@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/acquisition"
 	"github.com/crmarques/bootwright/internal/addons"
 	addonpackages "github.com/crmarques/bootwright/internal/addons/packages"
 )
@@ -20,8 +21,8 @@ var defaultCatalogRepositories = map[string]string{
 
 func DefaultCatalogRepository(name string) string { return defaultCatalogRepositories[name] }
 
-func operatorAcquisitions(catalog api.Catalog) []Row {
-	rows := addonCatalogAcquisitions(catalog)
+func operatorAcquisitions(catalog api.Catalog, declared acquisition.Declared) []acquisition.Fact {
+	rows := addonCatalogAcquisitions(catalog, declared)
 	for _, cluster := range catalog.OfKind(api.OpenShiftCluster) {
 		distribution := cluster.Spec().Get("distribution")
 		if distribution.Get("type").Text() != "openshift" {
@@ -33,26 +34,29 @@ func operatorAcquisitions(catalog api.Catalog) []Row {
 			if repository == "" {
 				continue
 			}
-			rows = append(rows, Row{Kind: "default catalog image", Artifact: repository, Version: releaseTag(distribution.Get("release", "version").Text()), Origin: repository,
-				Class: originClass("https://" + repository), Machines: nodes, Consumer: cluster.Identity()})
+			reference := repository
+			if tag := releaseTag(distribution.Get("release", "version").Text()); tag != "" {
+				reference += ":" + tag
+			}
+			rows = append(rows, imageAcquisition("default catalog image", reference, nodes, cluster.Identity(), declared, acquisition.RouteDirect))
 		}
-		rows = append(rows, Row{Kind: "update service", Artifact: "the cluster's update graph", Version: distribution.Get("release", "channel").Text(), Origin: UpdateServiceURL,
-			Class: originClass(UpdateServiceURL), Machines: nodes, Consumer: cluster.Identity()})
+		rows = append(rows, acquisition.Fact{Kind: "update service", Artifact: "the cluster's update graph", Version: distribution.Get("release", "channel").Text(), Origin: UpdateServiceURL,
+			Class: acquisition.ClassifyLocation(UpdateServiceURL, declared), Route: acquisition.RouteDirect, Verification: acquisition.VerifyTLS, Machines: nodes, Consumer: cluster.Identity()})
 	}
 	return rows
 }
 
-func addonCatalogAcquisitions(catalog api.Catalog) []Row {
+func addonCatalogAcquisitions(catalog api.Catalog, declared acquisition.Declared) []acquisition.Fact {
 	selected, _ := addons.Instances(catalog, addonpackages.Builtin())
-	var rows []Row
+	var rows []acquisition.Fact
 	for _, member := range selected {
 		image := member.Instance.Config.Get("subscription", "catalogSource", "image").Text()
 		cluster, found := catalog.Find(api.OpenShiftCluster, member.Instance.Cluster)
 		if image == "" || !found {
 			continue
 		}
-		row := imageAcquisition("add-on catalog image", image, clusterNodes(cluster), "ClusterAddonBinding/"+member.Instance.Binding)
-		if !slices.ContainsFunc(rows, func(seen Row) bool {
+		row := imageAcquisition("add-on catalog image", image, clusterNodes(cluster), "ClusterAddonBinding/"+member.Instance.Binding, declared, acquisition.RouteDirect)
+		if !slices.ContainsFunc(rows, func(seen acquisition.Fact) bool {
 			return seen.Artifact == row.Artifact && seen.Version == row.Version && seen.Consumer == row.Consumer
 		}) {
 			rows = append(rows, row)

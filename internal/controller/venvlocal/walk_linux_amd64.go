@@ -3,8 +3,8 @@
 package venvlocal
 
 import (
+	"errors"
 	"os"
-	"path/filepath"
 
 	"github.com/crmarques/bootwright/internal/nativefs"
 )
@@ -13,34 +13,34 @@ import (
 // account owns below directories it owns, none writable by a group or other
 // account, sticky or not.
 func (a *Adapter) ownedExecutable(path string) (string, error) {
-	resolved, err := filepath.EvalSymlinks(path)
+	resolved, info, err := a.rule().ResolveOwned(path)
 	if err != nil {
-		return "", failure(path + " is not installed")
+		return "", walkFailure(err, path+" is not installed")
 	}
-	info, err := os.Lstat(resolved)
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 || !a.owned(info) {
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
 		return "", failure(resolved + " is not an executable regular file root owns without group or other write")
-	}
-	if err := a.ownedDirectory(filepath.Dir(resolved)); err != nil {
-		return "", err
 	}
 	return resolved, nil
 }
 
 // ownedDirectory holds a directory and every parent to the same rule.
 func (a *Adapter) ownedDirectory(path string) error {
-	resolved, err := filepath.EvalSymlinks(path)
-	if err != nil || !filepath.IsAbs(resolved) {
+	_, info, err := a.rule().ResolveOwned(path)
+	if err != nil {
+		return walkFailure(err, path+" is not an installed directory")
+	}
+	if !info.IsDir() {
 		return failure(path + " is not an installed directory")
 	}
-	info, err := a.rule().Walk(resolved)
-	if fault, ok := err.(*nativefs.OwnershipFault); ok {
+	return nil
+}
+
+func walkFailure(err error, missing string) error {
+	var fault *nativefs.OwnershipFault
+	if errors.As(err, &fault) && (fault.Verdict == nativefs.ForeignOwner || fault.Verdict == nativefs.Writable) {
 		return failure(fault.Path + " is writable by an account other than root, or not owned by root")
 	}
-	if err != nil || !info.IsDir() {
-		return failure(resolved + " is writable by an account other than root, or not owned by root")
-	}
-	return nil
+	return failure(missing)
 }
 
 func (a *Adapter) rule() nativefs.Ownership {

@@ -236,78 +236,160 @@ def rpm_package(name, repoid, version="2", release="1", requires=(), recommends=
     return value
 
 
+IBM, APPSTREAM, BASEOS = "ibm-storage-ceph", "rhel-appstream", "rhel-baseos"
+SIGNERS = {IBM: native.CEPH_SIGNER, APPSTREAM: native.PLATFORM_SIGNER, BASEOS: native.PLATFORM_SIGNER}
+TREE = "https://tree.example.test/"
+SATELLITE = "https://satellite.example.test/pulp/content/org/env/content/dist/rhel9/9.8/x86_64/"
+
+
+def providers():
+    return [
+        rpm_package("cephadm", IBM, "20.2.1", "405.el9cp", requires=("ibm-storage-ceph-license", "lvm2", "python3"), recommends=("podman",)),
+        rpm_package("ceph-common", IBM, "20.2.1", "405.el9cp"),
+        rpm_package("cephadm-ansible", IBM, "5.0.3", "1.el9cp"),
+        rpm_package("ibm-storage-ceph-license", IBM, "9.1", "1.el9cp"),
+        rpm_package("lvm2", BASEOS), rpm_package("python3", BASEOS),
+        rpm_package("podman", APPSTREAM, "5.6.0", "1.el9_8", requires=("conmon",)), rpm_package("conmon", APPSTREAM),
+    ]
+
+
+def repository(identifier, base=None, signer=None):
+    return dict(id=identifier, localPath="/repositories/" + identifier, baseURL=base or TREE + identifier,
+                metadataSHA256="a" * 64, signer=signer or SIGNERS[identifier])
+
+
+def solve(available, repositories, plan=None):
+    """The production solve and DNF setup over a sack that honours the configured weak-dependency switch.
+
+    With a frozen plan the sack is the plan's local payloads, as the transaction re-solves it.
+    """
+    import sys
+    import types
+
+    class Conf(SimpleNamespace):
+        def __init__(self):
+            super().__init__(substitutions={})
+
+    class Base:
+        def __init__(self, conf):
+            self.conf, self.marked, self.transaction = conf, [], None
+            self.repos = SimpleNamespace(add=lambda repo: None)
+            self.sack = SimpleNamespace(query=lambda: SimpleNamespace(installed=lambda: []))
+
+        def fill_sack(self, **kwargs):
+            pass
+
+        def install(self, subject, strict):
+            pass
+
+        def add_remote_rpms(self, paths, strict):
+            return [copy.copy(candidate) for candidate in available]
+
+        def package_install(self, chosen, strict):
+            self.marked.append(chosen)
+
+        def resolve(self, allow_erasing):
+            closure, pending = {}, list(self.marked)
+            while pending:
+                chosen = pending.pop()
+                if chosen.name in closure:
+                    continue
+                closure[chosen.name] = chosen
+                wanted = chosen.requires | (chosen.recommends if self.conf.install_weak_deps else set())
+                pending.extend(candidate for candidate in available if candidate.name in wanted)
+            self.transaction = SimpleNamespace(install_set=list(closure.values()), remove_set=[])
+
+    def subject(value):
+        matches = [candidate for candidate in available if value in (candidate.name, candidate.name + "-" + candidate.version + "-" + candidate.release)]
+        query = SimpleNamespace(available=lambda: matches)
+        return SimpleNamespace(get_best_query=lambda sack, with_provides: query)
+
+    dnf = types.ModuleType("dnf")
+    dnf.__version__ = "4.14.0"
+    dnf.conf = SimpleNamespace(Conf=Conf)
+    dnf.Base = Base
+    dnf.repo = SimpleNamespace(Repo=lambda identifier, conf: SimpleNamespace(enable=lambda: None))
+    dnf.subject = SimpleNamespace(Subject=subject)
+    modules = {"dnf": dnf, "dnf.conf": dnf.conf, "dnf.subject": dnf.subject,
+               "rpm": SimpleNamespace(labelCompare=compare),
+               "hawkey": SimpleNamespace(chksum_name=lambda algorithm: "SHA256")}
+    request = {"policy": "ceph-package-transaction-v1", "requirements": {"cephPackages": True}, "snapshot": "/snapshot",
+               "platform": dict(os="rhel", release="9.8", architecture="amd64"),
+               "versions": {"ceph": "20.2.1-405.el9cp", "ansible": "5.0.3-1.el9cp", "license": "latest"},
+               "repositories": repositories}
+    local = None
+    if plan is not None:
+        request = dict(request, plan=plan)
+        local = {record["source"]["id"]: "/payloads/" + record["source"]["id"] + ".rpm" for record in plan["packages"]}
+    with tempfile.TemporaryDirectory() as scratch, patch.dict(sys.modules, modules):
+        return native.solve4(request, scratch, local_sources=local)
+
+
 class WeakDependencySolve(unittest.TestCase):
-    """The production solve and DNF setup over a sack that honours the configured weak-dependency switch."""
-
     def test_the_runtime_cephadm_only_recommends_is_installed_from_the_os_repositories(self):
-        import sys
-        import types
-
-        ibm, appstream, baseos = "ibm-storage-ceph", "rhel-appstream", "rhel-baseos"
-        podman = rpm_package("podman", appstream, "5.6.0", "1.el9_8", requires=("conmon",))
-        available = [
-            rpm_package("cephadm", ibm, "20.2.1", "405.el9cp", requires=("ibm-storage-ceph-license", "lvm2", "python3"), recommends=("podman",)),
-            rpm_package("ceph-common", ibm, "20.2.1", "405.el9cp"),
-            rpm_package("cephadm-ansible", ibm, "5.0.3", "1.el9cp"),
-            rpm_package("ibm-storage-ceph-license", ibm, "9.1", "1.el9cp"),
-            rpm_package("openssl", baseos), rpm_package("lvm2", baseos), rpm_package("python3", baseos),
-            podman, rpm_package("conmon", appstream),
-        ]
-
-        class Conf(SimpleNamespace):
-            def __init__(self):
-                super().__init__(substitutions={})
-
-        class Base:
-            def __init__(self, conf):
-                self.conf, self.marked, self.transaction = conf, [], None
-                self.repos = SimpleNamespace(add=lambda repo: None)
-                self.sack = SimpleNamespace(query=lambda: SimpleNamespace(installed=lambda: []))
-
-            def fill_sack(self, **kwargs):
-                pass
-
-            def install(self, subject, strict):
-                pass
-
-            def package_install(self, chosen, strict):
-                self.marked.append(chosen)
-
-            def resolve(self, allow_erasing):
-                closure, pending = {}, list(self.marked)
-                while pending:
-                    chosen = pending.pop()
-                    if chosen.name in closure:
-                        continue
-                    closure[chosen.name] = chosen
-                    wanted = chosen.requires | (chosen.recommends if self.conf.install_weak_deps else set())
-                    pending.extend(candidate for candidate in available if candidate.name in wanted)
-                self.transaction = SimpleNamespace(install_set=list(closure.values()), remove_set=[])
-
-        def subject(value):
-            matches = [candidate for candidate in available if value in (candidate.name, candidate.name + "-" + candidate.version + "-" + candidate.release)]
-            query = SimpleNamespace(available=lambda: matches)
-            return SimpleNamespace(get_best_query=lambda sack, with_provides: query)
-
-        dnf = types.ModuleType("dnf")
-        dnf.__version__ = "4.14.0"
-        dnf.conf = SimpleNamespace(Conf=Conf)
-        dnf.Base = Base
-        dnf.repo = SimpleNamespace(Repo=lambda identifier, conf: SimpleNamespace(enable=lambda: None))
-        dnf.subject = SimpleNamespace(Subject=subject)
-        modules = {"dnf": dnf, "dnf.conf": dnf.conf, "dnf.subject": dnf.subject,
-                   "rpm": SimpleNamespace(labelCompare=compare),
-                   "hawkey": SimpleNamespace(chksum_name=lambda algorithm: "SHA256")}
-        request = {"policy": "ceph-package-transaction-v1", "requirements": {"cephPackages": True}, "snapshot": "/snapshot",
-                   "platform": dict(os="rhel", release="9.8", architecture="amd64"),
-                   "versions": {"ceph": "20.2.1-405.el9cp", "ansible": "5.0.3-1.el9cp", "license": "latest"},
-                   "repositories": [dict(id=name, localPath="/repositories/" + name, baseURL="https://tree.example.test/" + name,
-                                         metadataSHA256="a" * 64, signer="b" * 40) for name in (baseos, appstream, ibm)]}
-        with tempfile.TemporaryDirectory() as scratch, patch.dict(sys.modules, modules):
-            plan = native.solve4(request, scratch)
+        available = providers() + [rpm_package("openssl", BASEOS)]
+        podman = next(candidate for candidate in available if candidate.name == "podman")
+        plan = solve(available, [repository(name) for name in (BASEOS, APPSTREAM, IBM)])
         installed = {action["after"]["name"]: action["reason"] for action in plan["actions"] if action["kind"] == "install"}
         self.assertEqual(installed.get("podman"), "root")
         self.assertEqual(installed.get("conmon"), "dependency")
         self.assertIn({"key": "runtime", "requested": "latest", "package": native.identity(podman)}, plan["roots"])
         record = next(value for value in plan["packages"] if value["name"] == "podman")
         self.assertEqual(record["source"]["url"], "https://tree.example.test/rhel-appstream/Packages/podman.rpm")
+
+
+class RootBinding(unittest.TestCase):
+    """Each root key binds one signer and its repository roles; a candidate outside them refuses."""
+
+    def test_a_broker_root_refuses_a_foreign_repository(self):
+        extra = "operator-extra"
+        for openssl, repositories in [
+            (rpm_package("openssl", IBM), [repository(name) for name in (BASEOS, APPSTREAM, IBM)]),
+            (rpm_package("openssl", extra), [repository(name) for name in (BASEOS, APPSTREAM, IBM)]
+             + [repository(extra, signer=native.PLATFORM_SIGNER)]),
+            (rpm_package("openssl", BASEOS), [repository(BASEOS, signer=native.CEPH_SIGNER), repository(APPSTREAM), repository(IBM)]),
+        ]:
+            with self.subTest(repository=openssl.repoid), self.assertRaises(native.RootBindingRefused):
+                solve(providers() + [openssl], repositories)
+
+    def test_an_equal_broker_build_from_a_foreign_repository_refuses(self):
+        repositories = [repository(name) for name in (BASEOS, APPSTREAM, IBM)]
+        with self.assertRaises(native.RootBindingRefused):
+            solve(providers() + [rpm_package("openssl", BASEOS), rpm_package("openssl", IBM)], repositories)
+
+    def test_a_satellite_layout_broker_root_resolves(self):
+        repositories = [repository(BASEOS, SATELLITE + "baseos/os"), repository(APPSTREAM, SATELLITE + "appstream/os"),
+                        repository(IBM, "https://publisher.example.test/ceph")]
+        plan = solve(providers() + [rpm_package("openssl", BASEOS)], repositories)
+        record = next(value for value in plan["packages"] if value["name"] == "openssl")
+        self.assertEqual(record["signer"], native.PLATFORM_SIGNER)
+        self.assertEqual(record["source"]["url"], SATELLITE + "baseos/os/Packages/openssl.rpm")
+
+    def test_a_provider_root_from_a_rhel_repository_refuses(self):
+        available = [candidate for candidate in providers() if candidate.name != "cephadm"]
+        available += [rpm_package("cephadm", APPSTREAM, "20.2.1", "405.el9cp"), rpm_package("openssl", BASEOS)]
+        with self.assertRaises(native.RootBindingRefused):
+            solve(available, [repository(name) for name in (BASEOS, APPSTREAM, IBM)])
+
+    def test_a_frozen_plan_root_outside_its_binding_refuses_the_local_resolution(self):
+        available = providers() + [rpm_package("openssl", BASEOS)]
+        repositories = [repository(name) for name in (BASEOS, APPSTREAM, IBM)]
+        plan = solve(available, repositories)
+        for candidate in available:
+            candidate.repoid = "@commandline"
+        self.assertEqual(solve(available, [], plan)["roots"], plan["roots"])
+        native.bound_roots(plan)
+        for damage in ("signer", "url", "missing"):
+            altered = copy.deepcopy(plan)
+            broker = next(value for value in altered["packages"] if value["name"] == "openssl")
+            if damage == "signer":
+                broker["signer"] = native.CEPH_SIGNER
+            elif damage == "url":
+                broker["source"]["url"] = TREE + IBM + "/Packages/openssl.rpm"
+            else:
+                altered["packages"].remove(broker)
+            with self.subTest(damage=damage), self.assertRaises(native.RootBindingRefused):
+                native.bound_roots(altered)
+            if damage != "missing":
+                with self.subTest(damage=damage, site="local"), self.assertRaises(native.RootBindingRefused):
+                    solve(available, [], altered)

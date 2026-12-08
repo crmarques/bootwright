@@ -7,28 +7,46 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/acquisition"
+	"github.com/crmarques/bootwright/internal/infrastructureservices"
 )
 
 func TestAShortImageNameIsClassedByTheRegistryItResolvesTo(t *testing.T) {
 	t.Parallel()
-	row := imageAcquisition("service image", "ubuntu/squid@sha256:"+strings.Repeat("a", 64), []string{"controller"}, "Proxy/egress")
+	row := imageAcquisition("service image", "ubuntu/squid@sha256:"+strings.Repeat("a", 64), []string{"controller"}, "Proxy/egress", acquisition.Declared{}, acquisition.RouteDirect)
 	if row.Artifact != "docker.io/ubuntu/squid" || row.Class != acquisition.ClassPublic {
 		t.Fatalf("a short name: %+v", row)
 	}
-	if row := imageAcquisition("service image", "registry.example.test:5000/squid@sha256:"+strings.Repeat("a", 64), nil, ""); row.Class != acquisition.ClassDeclared {
+	if row := imageAcquisition("service image", "registry.example.test:5000/squid@sha256:"+strings.Repeat("a", 64), nil, "", acquisition.NewDeclared("registry.example.test"), acquisition.RouteDirect); row.Class != acquisition.ClassDeclared {
 		t.Fatalf("an enterprise registry: %+v", row)
+	}
+}
+
+func TestEveryFactNamingARegistryGetsItsCompanionsWhateverItsKind(t *testing.T) {
+	t.Parallel()
+	rows := withRegistryHosts([]acquisition.Fact{
+		{Kind: "mirror image", Artifact: "docker.io/ubuntu/squid", Registry: "docker.io", Machines: []string{"mirror"}, Consumer: "Registry/mirror"},
+		{Kind: "a kind no list names", Artifact: "quay.io/org/image", Registry: "quay.io", Machines: []string{"mirror"}, Consumer: "Registry/mirror"},
+	}, acquisition.Declared{})
+	hosts := map[string]bool{}
+	for _, row := range rows[2:] {
+		hosts[row.Artifact] = slices.Contains(row.Machines, "mirror")
+	}
+	for _, host := range []string{"production.cloudfront.docker.com", "auth.docker.io", "registry-1.docker.io", "cdn.quay.io", "cdn06.quay.io"} {
+		if !hosts[host] {
+			t.Errorf("%s is not named on the mirror Machine: %+v", host, rows[2:])
+		}
 	}
 }
 
 func TestOnlyARegistryTheListKnowsGetsItsTokenAndDeliveryHosts(t *testing.T) {
 	t.Parallel()
-	rows := withRegistryHosts([]Row{
-		{Kind: "service image", Artifact: "docker.io/ubuntu/squid", Origin: "docker.io/ubuntu/squid", Machines: []string{"b"}, Consumer: "Proxy/two"},
-		{Kind: "service image", Artifact: "docker.io/4km3/dnsmasq", Origin: "docker.io/4km3/dnsmasq", Machines: []string{"a"}, Consumer: "DNSServer/one"},
-		{Kind: "service image", Artifact: "registry.example.test/squid", Origin: "registry.example.test/squid", Machines: []string{"c"}, Consumer: "Proxy/three"},
+	rows := withRegistryHosts([]acquisition.Fact{
+		{Kind: "service image", Artifact: "docker.io/ubuntu/squid", Origin: "docker.io/ubuntu/squid", Registry: "docker.io", Machines: []string{"b"}, Consumer: "Proxy/two"},
+		{Kind: "service image", Artifact: "docker.io/4km3/dnsmasq", Origin: "docker.io/4km3/dnsmasq", Registry: "docker.io", Machines: []string{"a"}, Consumer: "DNSServer/one"},
+		{Kind: "service image", Artifact: "registry.example.test/squid", Origin: "registry.example.test/squid", Registry: "registry.example.test", Machines: []string{"c"}, Consumer: "Proxy/three"},
 		{Kind: "client", Artifact: "helm", Origin: "https://quay.io/helm", Machines: []string{"d"}, Consumer: "Environment/lab"},
-	})
-	got := map[string]Row{}
+	}, acquisition.Declared{})
+	got := map[string]acquisition.Fact{}
 	for _, row := range rows[4:] {
 		got[row.Artifact] = row
 	}
@@ -45,11 +63,11 @@ func TestOnlyARegistryTheListKnowsGetsItsTokenAndDeliveryHosts(t *testing.T) {
 
 func TestAnImageNamedByTagKeepsTheTagAsItsVersion(t *testing.T) {
 	t.Parallel()
-	row := imageAcquisition("add-on catalog image", "registry.example.test:5000/team/catalog:v1.2", nil, "")
+	row := imageAcquisition("add-on catalog image", "registry.example.test:5000/team/catalog:v1.2", nil, "", acquisition.Declared{}, acquisition.RouteDirect)
 	if row.Artifact != "registry.example.test:5000/team/catalog" || row.Version != "v1.2" || row.SHA256 != "" {
 		t.Fatalf("a tagged reference: %+v", row)
 	}
-	if row := imageAcquisition("add-on catalog image", "registry.example.test:5000/team/catalog", nil, ""); row.Artifact != "registry.example.test:5000/team/catalog" || row.Version != "" {
+	if row := imageAcquisition("add-on catalog image", "registry.example.test:5000/team/catalog", nil, "", acquisition.Declared{}, acquisition.RouteDirect); row.Artifact != "registry.example.test:5000/team/catalog" || row.Version != "" {
 		t.Fatalf("a port is not a tag: %+v", row)
 	}
 }
@@ -65,10 +83,10 @@ func TestARepositoryKeyURLIsListedWithoutItsCredentialOrQuery(t *testing.T) {
 // registry's delivery edge is an approved fetch-only exception.
 func TestSharedCDNRowsKeepVendorDeliverySeparateFromPublicPulls(t *testing.T) {
 	t.Parallel()
-	rows := withRegistryHosts([]Row{
-		{Kind: "default catalog image", Origin: "registry.redhat.io/redhat/catalog", Machines: []string{"node"}, Consumer: "OpenShiftCluster/vendor"},
-		{Kind: "mirror release", Origin: "quay.io/openshift-release-dev/ocp-release", Machines: []string{"mirror"}, Consumer: "Registry/mirror"},
-	})
+	rows := withRegistryHosts([]acquisition.Fact{
+		{Kind: "default catalog image", Origin: "registry.redhat.io/redhat/catalog", Registry: "registry.redhat.io", Machines: []string{"node"}, Consumer: "OpenShiftCluster/vendor"},
+		{Kind: "mirror release", Origin: "quay.io/openshift-release-dev/ocp-release", Registry: "quay.io", Machines: []string{"mirror"}, Consumer: "Registry/mirror"},
+	}, acquisition.Declared{})
 	vendor, public := 0, 0
 	for _, row := range rows[2:] {
 		if row.Kind != "registry blob host" {
@@ -88,7 +106,7 @@ func TestSharedCDNRowsKeepVendorDeliverySeparateFromPublicPulls(t *testing.T) {
 		default:
 			t.Errorf("unexpected shared-host class: %+v", row)
 		}
-		if acquisition.OriginClass(row.Origin) != acquisition.ClassPublic {
+		if class, _ := acquisition.Classify(row.Origin, acquisition.Declared{}); class != acquisition.ClassPublic {
 			t.Errorf("the exception reclassified shared host %s globally", row.Origin)
 		}
 	}
@@ -120,5 +138,23 @@ func TestCatalogSelectionReplacesOnlyTheNamedToolsFillOrigins(t *testing.T) {
 	}
 	if clients[1] != other {
 		t.Fatalf("catalog selection changed a tool it names no source for: %+v", clients[1])
+	}
+}
+
+func TestAHostAnImageReferenceNamesIsDeclaredForTheListingAlone(t *testing.T) {
+	release := api.MapValue(api.FieldValue{Name: "distribution", Value: api.MapValue(api.FieldValue{Name: "release", Value: api.MapValue(
+		api.FieldValue{Name: "image", Value: api.StringValue("registry.example.test/own/release@sha256:" + strings.Repeat("a", 64))})})})
+	quay := api.MapValue(api.FieldValue{Name: "distribution", Value: api.MapValue(api.FieldValue{Name: "release", Value: api.MapValue(
+		api.FieldValue{Name: "image", Value: api.StringValue("quay.io/own/release@sha256:" + strings.Repeat("a", 64))})})})
+	catalog := api.NewCatalog([]api.Object{api.NewObject(api.OpenShiftCluster, "own", api.Value{}, release), api.NewObject(api.OpenShiftCluster, "quay", api.Value{}, quay)})
+	listed := ListedOrigins(catalog)
+	if class, _ := acquisition.Classify("registry.example.test", listed); class != acquisition.ClassDeclared {
+		t.Fatalf("a private registry an image reference names is classed %s", class)
+	}
+	if class, _ := acquisition.Classify("quay.io", listed); class != acquisition.ClassPublic {
+		t.Fatalf("a public registry an image reference names is classed %s", class)
+	}
+	if infrastructureservices.DeclaredOrigins(catalog).Has("registry.example.test") {
+		t.Fatal("an image reference declared an origin the routes read")
 	}
 }

@@ -2,7 +2,7 @@
 content artifact-server-nginx-v1 e6fb838554c68848747380f8e4728df0e306431bebf336bfa615fbfaab04ead2
 content controller-prerequisites 6a2400ed1beb9aa11925de43f43fe72fa0fde44cfaa7ea5233f79db435da2718
 content machine-vsphere-v1 b37034713406b77af922c3f6b11bf76a298e1b0225db6dccf5ecc0a9d6afec4d
-content os-install-anaconda-v1 93595880fa5d6790837b807aa5e3af212a6643b6789650666045dc7a87c5f09c
+content os-install-anaconda-v1 ab3242bfb04f9656d6a799f705723211364a48eece078ee7ef1f5b05ccf7a156
 content os-package-tree-v1 2bdbc2346d0d746df757d5a85498ff85d1c9784542bd23e3853a96b79521aefb
 # apply
 block controller-prerequisites
@@ -42,7 +42,7 @@ block machine-rhel-iso
   group verify-machine machines rhel-iso
   host rhel-iso off placed
 block os-install-rhel-clone
-  os-install Machine/rhel-clone os-install-anaconda-v1 stage machines request 0d2cba3223690f13
+  os-install Machine/rhel-clone os-install-anaconda-v1 stage machines request 62bc38fa819d1559
   depends controller-prerequisites machine-rhel-clone
   impact configure-network rhel-clone
   impact install-operating-system rhel-clone
@@ -59,7 +59,7 @@ block os-package-tree-rhel-iso-profile
   depends artifact-server-lab-artifacts controller-prerequisites
   impact publish-content /var/lib/bootwright-hosted/lab-vsphere-standalone/services/artifact-server/lab-artifacts/public/os/trees/rhel-iso-profile/ctx-cccccccccccccccccccccccccccccccc/tree
 block os-install-rhel-iso
-  os-install Machine/rhel-iso os-install-anaconda-v1 stage machines request bd18fef14f5d498b
+  os-install Machine/rhel-iso os-install-anaconda-v1 stage machines request 00947513834ae97a
   depends artifact-server-lab-artifacts controller-prerequisites machine-rhel-iso os-package-tree-rhel-iso-profile
   impact configure-network rhel-iso
   impact install-operating-system rhel-iso
@@ -81,7 +81,7 @@ block gate-managed
   impact stop Machine/rhel-clone and prove it powered off
   impact stop Machine/rhel-iso and prove it powered off
 block os-install-rhel-clone
-  Machine/rhel-clone os-install-anaconda-v1 stage machines request 0d2cba3223690f13
+  Machine/rhel-clone os-install-anaconda-v1 stage machines request 62bc38fa819d1559
   depends gate-managed
   group remove-published machines rhel-clone
   group verify-absence machines rhel-clone
@@ -92,7 +92,7 @@ block os-install-rhel-clone
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-rhel-iso
-  Machine/rhel-iso os-install-anaconda-v1 stage machines request bd18fef14f5d498b
+  Machine/rhel-iso os-install-anaconda-v1 stage machines request 00947513834ae97a
   depends gate-managed
   impact remove-content /var/lib/bootwright-hosted/lab-vsphere-standalone/services/artifact-server/lab-artifacts/public/private/os/machines/rhel-iso/ctx-cccccccccccccccccccccccccccccccc
   group remove-published machines rhel-iso

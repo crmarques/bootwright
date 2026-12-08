@@ -1,5 +1,5 @@
 implementation: mirror-release-v1
-content-digest: 0a7a0d06175c1ef9b6b76414cd6308f98605cb01e1791c10f2f29334c4fd9ade
+content-digest: 9433359eb167ca921324ccb5b8b0c875085b385b68f3d892df5b8fea4c961593
 request-version: mirror-release-v1
 automation-formats: none
 mark-formats: none
@@ -8,6 +8,7 @@ fixed-places: none
 effect-pins:
   explicit-https-route-for-client-downloads
   registry-incarnation-data
+  copy-by-verified-signature-digest
 request-identity:
   identity.context
   identity.cluster
@@ -57,6 +58,13 @@ request-schema:
   release.repository string
   release.tag string
   release.version string
+  signature struct mirrorfill.ReleaseSignature
+  signature.identity string
+  signature.signers []struct mirrorfill.ReleaseSigner
+  signature.signers[].keyData string
+  signature.signers[].name string
+  signature.signers[].type string
+  signature.stores []string
   version string
 evidence-schema:
   absent bool
@@ -67,6 +75,9 @@ evidence-schema:
   missing int
   postcondition bool
   request string
+  signature *struct mirrorfill.SignatureEvidence omitempty
+  signature.digest string
+  signature.signer string
   version string
 capability-contract:
   OpenShiftCluster role=runs-on-host

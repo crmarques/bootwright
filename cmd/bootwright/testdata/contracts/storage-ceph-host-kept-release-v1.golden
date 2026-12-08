@@ -68,11 +68,17 @@ request-schema:
   cluster.nfsGaneshaPackageVersion string omitempty
   cluster.owner string omitempty
   cluster.packageRepository string
-  cluster.packageRepositoryKey string
   cluster.packages *struct ceph.PackageRequest omitempty
   cluster.packages.licenseAccepted bool
   cluster.packages.packageRepositoryTrustBundleRef string omitempty
   cluster.packages.repositoryProxy string
+  cluster.packages.signers struct ceph.PackageSigners
+  cluster.packages.signers.ceph []struct ceph.PackageSigner
+  cluster.packages.signers.ceph[].keyData string
+  cluster.packages.signers.ceph[].name string
+  cluster.packages.signers.platform []struct ceph.PackageSigner
+  cluster.packages.signers.platform[].keyData string
+  cluster.packages.signers.platform[].name string
   cluster.packages.sources []struct ceph.PackageSource
   cluster.packages.sources[].certificateRef string
   cluster.packages.sources[].host string

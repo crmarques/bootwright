@@ -12,6 +12,8 @@
         "version": "4.3.1",
         "origin": "https://get.helm.sh/helm-v4.3.1-linux-amd64.tar.gz",
         "class": "public",
+        "route": "direct",
+        "verification": "digest",
         "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
         "bytes": 20368240,
         "machines": [
@@ -25,6 +27,8 @@
         "version": "",
         "origin": "the controller's dnf repositories",
         "class": "host repositories",
+        "route": "host repositories",
+        "verification": "package signer",
         "sha256": "",
         "bytes": 0,
         "machines": [

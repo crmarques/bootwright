@@ -69,7 +69,7 @@ func physicalRetirementFixtureFrom(t *testing.T, catalogOf func() (api.Catalog, 
 	execution := lifecycle.Execution{ApplyOperation: "apply-original", Operation: "remove-original", Block: block}
 	identity := PhysicalIdentity{UUID: "11111111-1111-4111-8111-111111111111", MACs: []string{"02:00:00:00:00:01"}}
 	proofs := map[string]PhysicalErasure{}
-	cluster.Packages = &PackageRequest{Sources: []PackageSource{}}
+	cluster.Packages = &PackageRequest{Signers: testPackageSigners(), Sources: []PackageSource{}}
 	for _, host := range cluster.Hosts {
 		claim := retirementBlock(t, "claim-"+host.Machine, string(api.Machine), host.Machine, "machine-baremetal-v1", []byte(`{}`))
 		execution.ApplyProved = append(execution.ApplyProved, retirementRecord(claim, reconciliation.Apply, []byte(`{}`)))

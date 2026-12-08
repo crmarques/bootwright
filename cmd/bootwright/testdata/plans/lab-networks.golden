@@ -1,5 +1,5 @@
 # content digests
-content addon-instance-v1 1395eb69c83884e1b8a16c46c86b36f595c9cc2225b0725f90afa81068b23dc4
+content addon-instance-v1 682c9ef5e876480b0d97df4a049666c3bf6fcd550ed5003c79cfbb80a7bf525d
 content artifact-server-nginx-v1 e6fb838554c68848747380f8e4728df0e306431bebf336bfa615fbfaab04ead2
 content cluster-install-agent-v1 6952f6fc28c33ebc47fc77884f4823b5b6602a7976d024067ffa20a42f6250dd
 content cluster-media-agent-v1 eaca7e25914f986932273c5b678200f2349cd8692ecedbe3081e74dd02775244
@@ -218,7 +218,7 @@ block addon-nmstate-networks
   host networks-04 on placed
   host networks-05 on placed
 block cluster-network-networks
-  cluster-network OpenShiftClusterNetwork/networks cluster-network-v1 stage add-ons request c05f450c8fed91ed
+  cluster-network OpenShiftClusterNetwork/networks cluster-network-v1 stage add-ons request 2fcd41facaeddc15
   depends addon-nmstate-networks cluster-install-networks cluster-media-networks controller-prerequisites
   impact configure-secondary-networks networks
   group configure-networks machines controller
@@ -246,7 +246,7 @@ block addon-metallb-networks
   on-kept with-cluster
   on-released leaves
 block cluster-network-networks
-  OpenShiftClusterNetwork/networks cluster-network-v1 stage add-ons request c05f450c8fed91ed
+  OpenShiftClusterNetwork/networks cluster-network-v1 stage add-ons request 2fcd41facaeddc15
   depends gate-managed
   cluster-owner networks
   effect configuration cluster/networks "the secondary-network objects of networks" leaves-with machine-networks-01 machine-networks-02 machine-networks-03 machine-networks-04 machine-networks-05

@@ -61,8 +61,8 @@ func openShiftClusterSchema() *Shape {
 	taints.ComparisonKeys = []string{"key", "effect"}
 	bridgeInterfaces := &Shape{Type: Sequence, Atomic: true, NameKey: "networkRef", Element: record(required("networkRef", nestedIn(Scope{Noun: "secondary network", Entries: []string{"networking", "secondaryNetworks"}})), required("interface", lexical(LexicalIfname)))}
 	node := record(required("name", name()), field("fqdn", dns()), required("role", enumeration("controlPlane", "worker", "infra")), required("machineRef", ref(Machine)), field("labels", stringsMap()), field("taints", taints), field("bridgeInterfaces", bridgeInterfaces))
-	distribution := record(defaulted("type", enumeration("openshift", "okd"), StringValue("openshift")), required("release", record(field("version", nonempty()), field("channel", nonempty()), field("image", image()))))
-	distribution.Suppress = []Suppression{{Field: "type", Value: StringValue("okd"), Fields: []string{"release.channel"}}}
+	distribution := record(defaulted("type", enumeration("openshift", "okd"), StringValue("openshift")), required("release", record(field("version", nonempty()), field("channel", nonempty()), field("image", image()), field("signerRefs", set(ref(TrustedSigner))))))
+	distribution.Suppress = []Suppression{{Field: "type", Value: StringValue("okd"), Fields: []string{"release.channel", "release.signerRefs"}}}
 	return record(
 		defaulted("distribution", distribution, MapValue()),
 		required("install", install),

@@ -31,7 +31,8 @@ func listAcquisitions(catalog api.Catalog) ([]cli.Acquisition, error) {
 	}
 	listed := make([]cli.Acquisition, 0, len(rows))
 	for _, row := range rows {
-		listed = append(listed, cli.Acquisition(row))
+		listed = append(listed, cli.Acquisition{Kind: row.Kind, Artifact: row.Artifact, Version: row.Version, Origin: row.Origin, Class: string(row.Class), Route: string(row.Route),
+			Verification: string(row.Verification), SHA256: row.SHA256, Bytes: row.Bytes, Machines: row.Machines, Consumer: row.Consumer})
 	}
 	return listed, nil
 }

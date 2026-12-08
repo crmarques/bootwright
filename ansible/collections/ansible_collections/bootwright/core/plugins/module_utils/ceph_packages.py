@@ -111,7 +111,7 @@ def transaction_request(request):
     if "nfsGaneshaPackageVersion" in request:
         versions["nfsGanesha"] = request["nfsGaneshaPackageVersion"]
     return {"policy": "ceph-package-transaction-v1", "platform": actual_platform(),
-            "requirements": {"cephPackages": True}, "versions": versions}
+            "requirements": {"cephPackages": True}, "versions": versions, "signers": request["packages"]["signers"]}
 
 
 class Journal:
@@ -167,6 +167,8 @@ def phase(reason, coordinate="Ceph package transaction"):
         raise
     except native_resolution.UnsupportedPlatform as error:
         raise platform_failure(error) from None
+    except native_resolution.RootBindingRefused as error:
+        raise ceph_native.NativeFailure("package-signature", coordinate, str(error)).with_traceback(error.__traceback__) from None
     except ceph_package_sources.AcquisitionLoss as error:
         raise ceph_native.NativeFailure("package-acquisition", error.artifact, error.cause).with_traceback(error.__traceback__) from None
     except Exception as error:
@@ -252,8 +254,7 @@ def prepare(request, host, certificate, *, trust=None, acquisition=None, journal
     binding = native_resolution.digest({"request": request, "host": host, "source": source,
                                         "certificateSHA256": hashlib.sha256(certificate.encode()).hexdigest()})
     acquire = acquisition or ceph_package_sources.Acquisition(source, certificate, repository=request["packageRepository"],
-                                                              repository_key=request["packageRepositoryKey"], trust=trust, trust_ref=trust_ref,
-                                                              proxy=request["packages"]["repositoryProxy"])
+                                                              trust=trust, trust_ref=trust_ref, proxy=request["packages"]["repositoryProxy"])
     with (journal or Journal(request)) as durable, tempfile.TemporaryDirectory(prefix="bootwright-ceph-packages-") as scratch:
         grant = transaction_request(request)
         record = durable.read("decision.json")
@@ -280,7 +281,6 @@ def prepare(request, host, certificate, *, trust=None, acquisition=None, journal
             prove_inherited_policy(verified, plan, request, host, source, binding)
             return {"changed": False, "planDigest": plan["digest"], "ready": True}
         with phase("package-signature"):
-            grant["publisherKeys"] = acquire.publisher_key(scratch)
             grant["payloads"] = acquire.payloads(scratch, plan)
             native_apply.verified_payloads(plan, grant["payloads"], scratch)
             native_signatures.verify(grant, scratch, grant["payloads"])

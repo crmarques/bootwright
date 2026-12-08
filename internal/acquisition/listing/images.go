@@ -49,24 +49,31 @@ func ImagePulls(catalog api.Catalog) ([]ImagePull, error) {
 	return pulls, nil
 }
 
-func imageAcquisitions(catalog api.Catalog) ([]Row, error) {
+func imageAcquisitions(catalog api.Catalog, declared acquisition.Declared) ([]acquisition.Fact, error) {
 	pulls, err := ImagePulls(catalog)
 	if err != nil {
 		return nil, err
 	}
-	var rows []Row
+	var facts []acquisition.Fact
 	for _, pull := range pulls {
-		rows = append(rows, imageAcquisition(pull.Kind, pull.Pulled, []string{pull.Machine}, pull.Consumer))
+		facts = append(facts, imageAcquisition(pull.Kind, pull.Pulled, []string{pull.Machine}, pull.Consumer, declared, PullRoute(pull)))
 	}
 	images, err := MirrorImages(catalog)
 	if err != nil || len(images) == 0 {
-		return rows, err
+		return facts, err
 	}
 	mirror, _ := infrastructureservices.ImageMirrorOf(catalog)
 	for _, image := range images {
-		rows = append(rows, imageAcquisition("mirror image", image.Source, []string{mirror.Registry.Spec().Get("machineRef").Text()}, mirror.Registry.Identity()))
+		facts = append(facts, imageAcquisition("mirror image", image.Source, []string{mirror.Registry.Spec().Get("machineRef").Text()}, mirror.Registry.Identity(), declared, acquisition.RouteDirect))
 	}
-	return rows, nil
+	return facts, nil
+}
+
+func PullRoute(pull ImagePull) acquisition.Route {
+	if pull.Pulled != pull.Origin {
+		return acquisition.RouteImageMirror
+	}
+	return acquisition.RouteDirect
 }
 
 func MirrorImages(catalog api.Catalog) ([]mirrorfill.Image, error) {
@@ -91,11 +98,13 @@ func MirrorImages(catalog api.Catalog) ([]mirrorfill.Image, error) {
 	return images, nil
 }
 
-func imageAcquisition(kind, reference string, machines []string, consumer string) Row {
+func imageAcquisition(kind, reference string, machines []string, consumer string, declared acquisition.Declared, route acquisition.Route) acquisition.Fact {
 	image := acquisition.ParseImageReference(reference).Qualified()
 	version := image.Tag
 	if image.Digest != "" {
 		version = "sha256:" + image.Digest
 	}
-	return Row{Kind: kind, Artifact: image.Repository, Version: version, Origin: image.Repository, Class: originClass("https://" + image.Repository), SHA256: image.Digest, Machines: machines, Consumer: consumer}
+	registry, _, _ := strings.Cut(image.Repository, "/")
+	return acquisition.Fact{Kind: kind, Artifact: image.Repository, Version: version, Origin: image.Repository, Class: acquisition.ClassifyLocation(image.Repository, declared),
+		Route: route, Verification: pinnedOr(image.Digest, acquisition.VerifyTLS), Registry: registry, SHA256: image.Digest, Machines: machines, Consumer: consumer}
 }

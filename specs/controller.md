@@ -60,10 +60,6 @@ hold, each refusing `controller.unsupported` with its remedy otherwise:
   computes from the highest manylinux tag among the locked wheels; another
   names a host whose glibc is that floor or newer.
 
-Not yet met: `nativeexec.Qualify` and the runtime guard's `ownedExecutable`
-walk the resolved file and the directories above it, and check neither a link
-on the way nor the directory that holds it; tracked as [B1779](milestones/m1.md#b1779).
-
 No release name appears in the admission. The lock's `tested` list names the
 releases a build was tested on, and [development](../docs/development.md#lock-refresh-and-tested-hosts)
 records it. A release outside it is admitted with the informational

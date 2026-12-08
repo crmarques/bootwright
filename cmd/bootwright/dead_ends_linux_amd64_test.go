@@ -23,14 +23,16 @@ func TestTheDeadEndTablesAreTheCatalogs(t *testing.T) {
 	}
 	text := string(data)
 	for _, table := range []struct {
-		heading  string
-		recovery diagnostics.Recovery
-		header   string
+		heading      string
+		recovery     diagnostics.Recovery
+		header       string
+		excludesCode func(string) bool
 	}{
-		{"### Accepted terminals", diagnostics.RecoveryAbandonContext, "| Stop | The standing it leaves | Its exit |"},
-		{"### Defect stops", diagnostics.RecoveryNone, "| Stop | What stopped |"},
+		{"### Accepted terminals", diagnostics.RecoveryAbandonContext, "| Stop | The standing it leaves | Its exit |", nil},
+		{"#### Defect codes A through M", diagnostics.RecoveryNone, "| Stop | What stopped |", func(code string) bool { return code >= "n" }},
+		{"#### Defect codes N through Z", diagnostics.RecoveryNone, "| Stop | What stopped |", func(code string) bool { return code < "n" }},
 	} {
-		want := deadEndTable(table.header, table.recovery)
+		want := deadEndTable(table.header, table.recovery, table.excludesCode)
 		start := strings.Index(text, table.heading+"\n")
 		if start < 0 {
 			t.Fatalf("%s holds no %q heading", path, table.heading)
@@ -60,10 +62,13 @@ func TestTheDeadEndTablesAreTheCatalogs(t *testing.T) {
 	}
 }
 
-func deadEndTable(header string, recovery diagnostics.Recovery) string {
+func deadEndTable(header string, recovery diagnostics.Recovery, excludesCode func(string) bool) string {
 	columns := strings.Count(header, "|") - 1
 	rows := []string{header, "|" + strings.Repeat(" --- |", columns)}
 	stops := slices.DeleteFunc(stopCatalog(), func(stop diagnostics.Stop) bool {
+		if excludesCode != nil && excludesCode(stop.Code) {
+			return true
+		}
 		if recovery == diagnostics.RecoveryAbandonContext {
 			return !stop.Terminal()
 		}

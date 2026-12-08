@@ -409,13 +409,13 @@ func mirrorShapes(environment api.Object, catalog api.Catalog) []UnsupportedShap
 	if err != nil {
 		return shapes
 	}
-	seen := map[string]bool{}
+	seen, declared := map[string]bool{}, infrastructureservices.DeclaredOrigins(catalog)
 	for _, tool := range tools {
 		key := tool.Kind
 		if tool.Compatibility == "okd" {
 			key = "okd"
 		}
-		if !tooltable.PublicOrigin(tool) || tool.SHA256 != "" || seen[key] {
+		if !tooltable.PublicSource(tool, declared) || tool.SHA256 != "" || seen[key] {
 			continue
 		}
 		seen[key] = true

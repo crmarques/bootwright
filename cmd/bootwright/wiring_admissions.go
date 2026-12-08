@@ -30,6 +30,7 @@ func lifecycleAdmissions(controller controllerDependencies, checker capacity.Cap
 		{ID: fipsAdmissionID, Point: lifecycle.AdmitInvocation, Check: fipsAdmission{host: controller.Host}},
 		{ID: listenerAdmissionID, Point: lifecycle.AdmitInvocation, Check: listenerAdmission{inspector: controller.Firewall}},
 		{ID: hostPortCheck, Point: lifecycle.AdmitInvocation, Check: hostPortRow{requirements: hostPortRequirements}},
+		{ID: publicOriginCheck, Point: lifecycle.AdmitInvocation, Check: publicOriginRow{}},
 		{ID: capacityAdmissionID, Point: lifecycle.AdmitInvocation, Guard: startsLibvirtMachine, Check: capacityAdmission{checker: checker}},
 		{ID: blockFirewallAdmissionID, Point: lifecycle.AdmitAttempt, Guard: publishesHostFirewallSockets, Check: blockFirewallAdmission{inspector: controller.Firewall},
 			Deferred: "The listener sockets a managed host firewall admits are proved open just before each step that needs them"},

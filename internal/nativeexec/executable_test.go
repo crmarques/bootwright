@@ -45,28 +45,51 @@ func TestQualificationProvesFileAndEveryResolvedAncestor(t *testing.T) {
 				}
 				return metadata{fs.ModeDir | 0o755, 0}, nil
 			}
-			if _, err := qualify("/usr/bin/tool", func(s string) (string, error) { return s, nil }, stat); err == nil {
+			if _, err := qualify("/usr/bin/tool", unlinked, stat); err == nil {
 				t.Fatal("untrusted executable admitted")
 			}
 		})
 	}
 	seen := map[string]bool{}
-	stat := func(path string) (fs.FileInfo, error) {
-		seen[path] = true
-		mode := fs.ModeDir | 0o755
-		if path == "/usr/bin/tool" {
-			mode = 0o755
-		}
-		return metadata{mode, 0}, nil
-	}
-	got, err := qualify("/bin/tool", func(string) (string, error) { return "/usr/bin/tool", nil }, stat)
-	if err != nil || got != "/usr/bin/tool" || len(seen) != 4 || !seen["/"] {
+	stat := linkedStat(seen, 0)
+	got, err := qualify("/bin/tool", usrMerge, stat)
+	if err != nil || got != "/usr/bin/tool" || len(seen) != 5 || !seen["/"] || !seen["/bin"] {
 		t.Fatalf("qualification %q %v, observed %v", got, err, seen)
 	}
 	if _, err := qualify("relative", func(string) (string, error) { t.Fatal("relative path resolved"); return "", nil }, stat); err == nil {
 		t.Fatal("relative executable admitted")
 	}
-	if _, err := qualify("/missing", func(string) (string, error) { return "", errors.New("missing") }, stat); err == nil {
+	if _, err := qualify("/missing", usrMerge, stat); err == nil {
 		t.Fatal("missing executable admitted")
+	}
+}
+
+func TestQualificationRefusesAForeignLinkOnTheWay(t *testing.T) {
+	if _, err := qualify("/bin/tool", usrMerge, linkedStat(map[string]bool{}, 1000)); err == nil {
+		t.Fatal("an executable reached through a foreign link admitted")
+	}
+}
+
+func unlinked(string) (string, error) { return "", errors.New("not a link") }
+
+func usrMerge(path string) (string, error) {
+	if path == "/bin" {
+		return "usr/bin", nil
+	}
+	return unlinked(path)
+}
+
+func linkedStat(seen map[string]bool, linkOwner uint32) func(string) (fs.FileInfo, error) {
+	return func(path string) (fs.FileInfo, error) {
+		seen[path] = true
+		switch path {
+		case "/bin":
+			return metadata{fs.ModeSymlink | 0o777, linkOwner}, nil
+		case "/usr/bin/tool":
+			return metadata{0o755, 0}, nil
+		case "/", "/usr", "/usr/bin":
+			return metadata{fs.ModeDir | 0o755, 0}, nil
+		}
+		return nil, fs.ErrNotExist
 	}
 }

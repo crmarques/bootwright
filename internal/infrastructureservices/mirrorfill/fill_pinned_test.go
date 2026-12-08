@@ -123,6 +123,7 @@ func pinnedKinds() []pinnedKind {
 				switch scenario {
 				case "complete":
 					evidence.Digest, evidence.Components, evidence.Postcondition = releaseDigest, []ComponentEvidence{component}, true
+					evidence.Signature = &SignatureEvidence{Digest: releaseDigest, Signer: "release"}
 				case "empty":
 					evidence.Postcondition = true
 				case "released":

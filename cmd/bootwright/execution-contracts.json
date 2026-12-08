@@ -80,8 +80,8 @@
     "fingerprint": "75fff9b66bb2a2027bf26bca40e13b19aee97df915a4a75f2d0cb517289b311b"
   },
   "mirror-release-v1": {
-    "contentDigest": "0a7a0d06175c1ef9b6b76414cd6308f98605cb01e1791c10f2f29334c4fd9ade",
-    "fingerprint": "8a08071cc3e2400bca87aadacb22ce9a19c7eb099bda5f2f46a8a061a288394c"
+    "contentDigest": "9433359eb167ca921324ccb5b8b0c875085b385b68f3d892df5b8fea4c961593",
+    "fingerprint": "cda76098516b18c36b69a32ddff0d8d9118a630d8662b959822185bdad0b8393"
   },
   "ntp-server-chrony-v1": {
     "contentDigest": "1a1926fe9e43cc54ba69203ca314791033722a3a6742df4548955e63664e94f6",
@@ -133,15 +133,15 @@
   },
   "storage-ceph-core-v1": {
     "contentDigest": "09af30089de7b53b872f7ffc61ab9d977f5a7b78def4e52eb3b04995d0da0c33",
-    "fingerprint": "7fe5deda2f9d91f8baffde1ec8077f14cdd1bbad6f17594058b244848a8e7839"
+    "fingerprint": "4a694963007afa6395cfeae6a82311997701653440026ea6b98582309f91ac7f"
   },
   "storage-ceph-host-kept-release-v1": {
     "contentDigest": "84513c593ac4137c1ac6fe782a824646090b8e4a9277e90ada84ff8c4e3d5043",
-    "fingerprint": "ff888482b6f09cc0489e305bab9449e46f7374d2d5bead72c99bcc9b3d7f8f4f"
+    "fingerprint": "3f66eb0a3942452c8085f925d7bc9ec90ef3a18496df6a04000f12733651cbad"
   },
   "storage-ceph-host-v1": {
     "contentDigest": "3ab7d435f2a9c3dbc87435104f92c999b67237cb5f093e03dbb8469ae63275ce",
-    "fingerprint": "e2772b0f9f50957eb738e70ecab690c499b9657a54446273e209babd743899e3"
+    "fingerprint": "d4c00c86311dee36420e99bfdac5109c5664c14f0b03fa22982961548936f63a"
   },
   "storage-ceph-image-v1": {
     "contentDigest": "f0822b3d0eb59977829abbed7248c391a51d33a21602d3cbba5e3035d50b62d8",
@@ -149,7 +149,7 @@
   },
   "storage-ceph-kept-teardown-v1": {
     "contentDigest": "7ab128ed4efad8b35b94b508bfcf8af64eab65aaa6f20cb57112c1b69c31d672",
-    "fingerprint": "929f948ff041983ca27d3e84b92b91d5adb1193b7fe34317107af56748c4f3aa"
+    "fingerprint": "d5714efa0c72ceaa1e58d3c905997e886fef84059827fd53dcc743975af0da9d"
   },
   "storage-ceph-physical-retirement-v1": {
     "contentDigest": "ae17123d1a8ca9d6479c714b8bc88b4393f7392033ef0ed24a1cc0655a54d93c",

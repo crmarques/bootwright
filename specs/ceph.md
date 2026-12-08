@@ -229,6 +229,20 @@ runtime `podman`, which cephadm only recommends, is resolved at its latest
 version from the host's BaseOS and AppStream sources, as `openssl`
 for the pull broker is, on every Ceph host, provided ones included, and
 cluster removal retains it like the other roots.
+Each root key binds one signer and the repository roles its package may come
+from; both the DVD tree and the Satellite layouts name their repositories by
+these roles:
+
+| Root key | Packages | Signer | Repository roles |
+| --- | --- | --- | --- |
+| `ceph`, `ansible`, `license`, `nfsGanesha` | `cephadm`, `ceph-common`, `cephadm-ansible`, `ibm-storage-ceph-license`, `nfs-ganesha` | IBM Ceph | `ibm-storage-ceph` |
+| `broker`, `runtime`, `inherited-policy` | `openssl`, `podman`, `crypto-policies`, `crypto-policies-scripts` | Red Hat | `rhel-baseos`, `rhel-appstream` |
+
+A root candidate, or an equal build of it, from another repository or one
+whose repository's signer differs refuses `package-signature` at resolution;
+a frozen decision whose root record names another signer, or whose source
+lies outside its roles' repositories, refuses `package-signature` before any
+payload is fetched and again when the transaction re-solves it.
 Freeze repository metadata, the complete signed RPM closure, authenticated
 package headers and the before/after RPM inventory in a separate durable
 package decision before installation. Acquisition reads the authored
@@ -238,8 +252,8 @@ selects its acquisition route; omission or `direct: {}` means direct. The
 selected external Proxy supplies an unauthenticated HTTP CONNECT endpoint in
 `connection.httpsProxy`. Its bypass choice is resolved against the repository
 origin while planning and the resulting endpoint is frozen with the package
-request. This route covers metadata, payloads and the same-origin publisher
-key, while the bound hosted DVD remains direct. Neither the process
+request. This route covers metadata and payloads, while the bound hosted DVD
+remains direct. Neither the process
 environment nor controller, installation or subscription routes select this
 connection. Proxy failure never falls back to direct access. HTTPS proxy
 endpoints, authenticated proxies and a Proxy-bound trust bundle refuse at
@@ -249,13 +263,16 @@ verifies that repository against `packageRepositoryTrustBundleRef` alone
 when it is set and
 against the host trust store otherwise, and a connection the anchor does not
 verify fails the package phase with a native error that names the repository
-and the anchor, never a credential; a publisher key connection that does not
-verify names the key location and its selected anchor, never credential bytes.
-An authored repository requires `packageRepositoryKey` at the same HTTPS
-origin (host and effective port); that key uses the repository's sole TLS
-anchor and the unchanged IBM publisher fingerprint. Omitted repository and
-key select the public source defaults together. Neither metadata, RPM payloads
-nor keys fall back to public sources. A connection lost in transport (closed
+and the anchor, never a credential. No publisher key is downloaded: the
+frozen request carries the OpenPGP key data of the TrustedSigners that
+[`packages.ceph.signerRefs` and `packages.platform.signerRefs`](api/ceph.md#package-signers)
+name for the `ceph` (IBM product) and `platform` (RHEL) roles, and
+Bootwright embeds no key or fingerprint. Each repository binds one role: the IBM repository `ceph`, the
+DVD or Satellite BaseOS and AppStream `platform`. Every downloaded RPM of the
+closure verifies, through the DNF and RPM signature check, in a scratch RPM
+database holding only its role's declared keys, any one of which may have
+signed it; a role the plan needs with no declared key refuses before any key
+import. Neither metadata nor RPM payloads fall back to public sources. A connection lost in transport (closed
 before a response, reset, truncated, refused, timed out, ended by TLS EOF, or
 without a route or a name answer yet because the network is down) is fetched
 again from its first byte from the same URL, at most three attempts within the
@@ -284,8 +301,8 @@ run. A refusal leaves no bootstrap attempt. Bootstrap retains its own
 container-engine initialization; a separate prerequisite-check process cannot
 initialize that invocation's state.
 After the closure verifies in a scratch keyring, the host's RPM database gains
-the pinned key of each signer the decision names, Red Hat's from the OS's own
-key file and IBM's from the acquired one, before the transaction checks them.
+every declared key of each role the decision names, never a key file of the
+host or a downloaded one, before the transaction checks them.
 Cluster removal retains shared host packages, publisher keys and the pulled
 image.
 
@@ -1047,7 +1064,7 @@ token its endpoint raised, and a package helper's own failure by the package
 phase it failed in: resolution, signature or transaction. A connection to a
 selected artifact lost in transport after its bounded attempts is instead
 `package-acquisition`, whose coordinate names only that artifact:
-`RPM <name>-[<epoch>:]<version>-<release>.<arch>`, `IBM Ceph publisher key`,
+`RPM <name>-[<epoch>:]<version>-<release>.<arch>`,
 `repository metadata <repository id>` or `installation tree metadata`, never a
 source URL; TLS verification, HTTP status, a name that does not exist, size,
 digest and signer failures keep their phase. Its detail names that

@@ -1,10 +1,12 @@
 ceph-cluster-key
 ceph-entitlement
+ceph-package-signers
 ceph-sample-storage
 cephfs-data-pool
 cephfs-metadata-pool
 controller-host
 helpers
 machine-key-ed25519
+package-signer-keys
 proxy
 rhel-boot

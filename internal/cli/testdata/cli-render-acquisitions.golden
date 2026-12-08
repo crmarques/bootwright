@@ -1,19 +1,23 @@
   ○ acquisition | helm
-      KIND         client
-      VERSION      4.3.1
-      CLASS        public
-      ORIGIN       https://get.helm.sh/helm-v4.3.1-linux-amd64.tar.gz
-      SHA-256      0000000000000000000000000000000000000000000000000000000000000000
-      SIZE         19 MiB
-      MACHINES     controller
-      SELECTED BY  Environment/lab
+      KIND          client
+      VERSION       4.3.1
+      CLASS         public
+      ROUTE         direct
+      VERIFICATION  digest
+      ORIGIN        https://get.helm.sh/helm-v4.3.1-linux-amd64.tar.gz
+      SHA-256       0000000000000000000000000000000000000000000000000000000000000000
+      SIZE          19 MiB
+      MACHINES      controller
+      SELECTED BY   Environment/lab
 
   ○ acquisition | podman
-      KIND         host package
-      VERSION      none
-      CLASS        host repositories
-      ORIGIN       the controller's dnf repositories
-      SHA-256      none
-      SIZE         none
-      MACHINES     controller
-      SELECTED BY  Environment/lab
+      KIND          host package
+      VERSION       none
+      CLASS         host repositories
+      ROUTE         host repositories
+      VERIFICATION  package signer
+      ORIGIN        the controller's dnf repositories
+      SHA-256       none
+      SIZE          none
+      MACHINES      controller
+      SELECTED BY   Environment/lab

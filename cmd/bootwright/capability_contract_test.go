@@ -2402,11 +2402,14 @@ func TestEveryQuiescenceProbesOrNamesItsDerivation(t *testing.T) {
 
 func contractMirrorReleasePresence(t *testing.T, execution lifecycle.Execution) map[string]any {
 	t.Helper()
-	if _, err := mirrorfill.DecodeReleaseRequest(execution.Block.Request); err != nil {
+	request, err := mirrorfill.DecodeReleaseRequest(execution.Block.Request)
+	if err != nil {
 		t.Fatal(err)
 	}
+	digest := "sha256:" + strings.Repeat("2", 64)
 	components := []any{map[string]any{"name": "cli", "digest": "sha256:" + strings.Repeat("1", 64)}}
-	return map[string]any{"postcondition": true, "digest": "sha256:" + strings.Repeat("2", 64), "components": components, "version": mirrorfill.ReleaseEvidenceVersion}
+	signature := map[string]any{"digest": digest, "signer": request.Signature.Signers[0].Name}
+	return map[string]any{"postcondition": true, "digest": digest, "components": components, "signature": signature, "version": mirrorfill.ReleaseEvidenceVersion}
 }
 
 func contractHardwarePresence(t *testing.T, execution lifecycle.Execution) map[string]any {

@@ -143,7 +143,7 @@ func TestAReleaseCopyOnAnInstalledMirrorHostConnectsAgainstItsInstallationsHostK
 		t.Fatalf("placement = %+v", request.Placement)
 	}
 	complete, _ := json.Marshal(ReleaseEvidence{Components: []ComponentEvidence{{Name: "cli", Digest: registryDigest}}, Digest: releaseDigest,
-		Postcondition: true, Request: digest, Version: ReleaseEvidenceVersion})
+		Postcondition: true, Request: digest, Signature: &SignatureEvidence{Digest: releaseDigest, Signer: "release"}, Version: ReleaseEvidenceVersion})
 	runner := &lendingRunner{}
 	runner.result = lifecycle.RunResult{Outcome: "changed", Evidence: complete}
 	proved := func(_ []lifecycle.BlockEvidence, machine, address string) (trust.HostKey, error) {

@@ -19,7 +19,7 @@ func TestAuthoredVersionsReachFrozenNativeRequestsWithoutCompatibilitySelection(
 				for _, path := range [][]string{{"release"}, {"packageVersion"}, {"cephadm", "ansible", "packageVersion"}, {"nfsGanesha", "packageVersion"}, {"image", "version"}} {
 					spec = spec.WithPath(api.StringValue(selection), path...)
 				}
-				return spec.WithPath(api.StringValue("https://packages.example.test/native"), "packageRepository").WithPath(api.StringValue("https://packages.example.test/keys/ibm.asc"), "packageRepositoryKey").WithPath(api.StringValue("cp.icr.io/other/selected-image"), "image", "base")
+				return spec.WithPath(api.StringValue("https://packages.example.test/native"), "packageRepository").WithPath(api.StringValue("cp.icr.io/other/selected-image"), "image", "base")
 			})
 			state := compilation.NewState(catalog, catalog, nil)
 			for _, kind := range []api.Kind{api.CephCluster, api.CephPool, api.CephClient} {

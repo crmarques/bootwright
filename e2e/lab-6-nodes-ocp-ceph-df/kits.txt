@@ -1,5 +1,6 @@
 ceph-cluster-key
 ceph-entitlement
+ceph-package-signers
 cephfs-data-pool
 cephfs-metadata-pool
 controller-host
@@ -7,5 +8,6 @@ guest-network
 helpers
 machine-key-ed25519
 openshift-pull-secret
+package-signer-keys
 proxy
 rhel-boot

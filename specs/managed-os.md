@@ -826,7 +826,7 @@ counts it as left. Observation reads durable work without creating it;
 identity and reachability reads use private invocation scratch, which is
 cleaned when those reads end.
 
-### Quiescence and cancellation
+## Quiescence and cancellation
 
 This block owns published installer content,
 which an installed Machine no longer reads, so its quiescence follows the

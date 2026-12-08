@@ -1,11 +1,6 @@
 package listing
 
-import (
-	"net/url"
-
-	api "github.com/crmarques/bootwright/api/v1alpha1"
-	"github.com/crmarques/bootwright/internal/acquisition"
-)
+import api "github.com/crmarques/bootwright/api/v1alpha1"
 
 func clusterNodes(cluster api.Object) []string {
 	var machines []string
@@ -15,12 +10,4 @@ func clusterNodes(cluster api.Object) []string {
 		}
 	}
 	return machines
-}
-
-func originClass(location string) string {
-	parsed, err := url.Parse(location)
-	if err != nil || parsed.Host == "" {
-		return acquisition.ClassDeclared
-	}
-	return acquisition.OriginClass(parsed.Host)
 }

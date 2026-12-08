@@ -1,6 +1,6 @@
 """A selected package artifact whose connection is lost after its bounded attempts is named by artifact and transport loss.
 
-The diagnostic names the publisher key, the repository metadata or the RPM, never a
+The diagnostic names the repository metadata or the RPM, never a
 source URL, and stays distinct from TLS trust, status, resolution, digest and signer
 refusals, which keep their own projection.
 """
@@ -27,7 +27,6 @@ from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import 
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils.test_ceph_packages import package_request  # pylint: disable=unused-import
 
 MIRROR = "https://mirror-7.private.example.test:8443/internal/ceph-9"
-KEY = "https://mirror-7.private.example.test:8443/internal/keys/RPM-GPG-KEY-IBM-CEPH"
 TREE = "https://192.0.2.10:8443/os/trees/rhel/ctx-cccccccccccccccccccccccccccccccc/tree"
 CLOSED = "Remote end closed connection without response"
 
@@ -75,7 +74,7 @@ def pauses(monkeypatch):
 def acquisition(faults):
     value = object.__new__(sources.Acquisition)
     value.source = {"url": TREE, "mediaSHA256": "c" * 64}
-    value.repository_base, value.repository_key = MIRROR, KEY
+    value.repository_base = MIRROR
     value.repository_opener = value.public = value.local = Opener(faults)
     value.anchor, value.total, value.expanded = "the host trust store", 0, 0
     value.deadline = sources.time.monotonic() + 600
@@ -85,7 +84,7 @@ def acquisition(faults):
 def package(name, epoch=0, architecture="x86_64"):
     url = MIRROR + "/" + name + ".rpm"
     return {"name": name, "epoch": epoch, "version": "20.2.1", "release": "405.el9cp", "architecture": architecture,
-            "signer": native_signatures.IBM_CEPH_SIGNER,
+            "signer": native_resolution.CEPH_SIGNER,
             "source": {"id": "native-" + hashlib.sha256(name.encode()).hexdigest()[:32], "url": url, "sha256": hashlib.sha256(b"payload").hexdigest(),
                        "bytes": 7}}
 
@@ -102,28 +101,21 @@ LOSSES = {
 
 
 @pytest.mark.parametrize("loss", sorted(LOSSES))
-def test_a_lost_publisher_key_connection_names_the_publisher_key(tmp_path, loss):
-    value = acquisition({"RPM-GPG-KEY-IBM-CEPH": LOSSES[loss]})
-    with pytest.raises(sources.AcquisitionLoss) as failure:
-        value.publisher_key(str(tmp_path))
-    assert failure.value.artifact == "IBM Ceph publisher key" and failure.value.cause == str(LOSSES[loss]())
-    assert isinstance(failure.value.__cause__, type(LOSSES[loss]())) and len(value.repository_opener.calls) == sources.TRANSPORT_ATTEMPTS
-
-
-@pytest.mark.parametrize("loss", sorted(LOSSES))
 def test_a_lost_rpm_connection_names_that_rpm(tmp_path, loss):
-    plan = {"packages": [package("ceph-common"), package("cephadm", epoch=2, architecture="noarch")]}
+    plan = {"packages": [package("ceph-common"), package("cephadm", epoch=2, architecture="noarch")], "roots": []}
     value = acquisition({"/cephadm.rpm": LOSSES[loss]})
     with pytest.raises(sources.AcquisitionLoss) as failure:
         value.payloads(str(tmp_path), plan)
-    assert failure.value.artifact == "RPM cephadm-2:20.2.1-405.el9cp.noarch"
+    assert failure.value.artifact == "RPM cephadm-2:20.2.1-405.el9cp.noarch" and failure.value.cause == str(LOSSES[loss]())
+    lost = [url for url in value.repository_opener.calls if url.endswith("/cephadm.rpm")]
+    assert isinstance(failure.value.__cause__, type(LOSSES[loss]())) and len(lost) == sources.TRANSPORT_ATTEMPTS
 
 
 @pytest.mark.parametrize("loss", sorted(LOSSES))
 def test_a_lost_repository_metadata_connection_names_the_repository(tmp_path, loss):
     value = acquisition({"/repodata/repomd.xml": LOSSES[loss]})
     with pytest.raises(sources.AcquisitionLoss) as failure:
-        value.repository(str(tmp_path), "ibm-storage-ceph", MIRROR, native_signatures.IBM_CEPH_SIGNER)
+        value.repository(str(tmp_path), "ibm-storage-ceph", MIRROR, native_resolution.CEPH_SIGNER)
     assert failure.value.artifact == "repository metadata ibm-storage-ceph"
 
 
@@ -137,18 +129,18 @@ def test_a_lost_installation_tree_connection_names_the_tree_metadata(tmp_path):
 @pytest.mark.parametrize("fault, raised", [
     (urllib.error.URLError(ssl.SSLCertVerificationError(1, "certificate verify failed")), sources.RepositoryTrustFailure),
     (ssl.SSLError(1, "wrong version number"), ssl.SSLError),
-    (urllib.error.HTTPError(KEY, 503, "Service Unavailable", {}, io.BytesIO()), urllib.error.HTTPError),
+    (urllib.error.HTTPError(MIRROR + "/repodata/repomd.xml", 503, "Service Unavailable", {}, io.BytesIO()), urllib.error.HTTPError),
     (urllib.error.URLError(socket.gaierror(-2, "Name or service not known")), urllib.error.URLError),
 ], ids=["tls-verification", "tls-protocol", "status", "name-resolution"])
 def test_trust_status_and_resolution_failures_are_not_transport_loss(tmp_path, fault, raised):
-    value = acquisition({"RPM-GPG-KEY-IBM-CEPH": fault})
+    value = acquisition({"/repodata/repomd.xml": fault})
     with pytest.raises(raised) as failure:
-        value.publisher_key(str(tmp_path))
+        value.repository(str(tmp_path), "ibm-storage-ceph", MIRROR, native_resolution.CEPH_SIGNER)
     assert not isinstance(failure.value, sources.AcquisitionLoss)
 
 
 def test_a_digest_refusal_is_not_transport_loss(tmp_path):
-    plan = {"packages": [dict(package("ceph-common"), source=dict(package("ceph-common")["source"], sha256="0" * 64))]}
+    plan = {"packages": [dict(package("ceph-common"), source=dict(package("ceph-common")["source"], sha256="0" * 64))], "roots": []}
     with pytest.raises(ceph_native.Refusal, match="^packages$"):
         acquisition({}).payloads(str(tmp_path), plan)
 
@@ -170,23 +162,17 @@ def prepared_fixture(monkeypatch):
     return plan, verified
 
 
-def prepare(package_request, faults, base=sources.IBM_BASE, key=sources.IBM_KEY, resolved=False):
+def prepare(package_request, faults, base=sources.IBM_BASE, resolved=False):
     value = acquisition(faults)
-    value.repository_base, value.repository_key = base, key
+    value.repository_base = base
     if resolved:
-        value.repositories = lambda scratch: [value.repository(scratch, "ibm-storage-ceph", base, native_signatures.IBM_CEPH_SIGNER)]
+        value.repositories = lambda scratch: [value.repository(scratch, "ibm-storage-ceph", base, native_resolution.CEPH_SIGNER)]
     else:
         value.repositories = lambda scratch: []
     journal = fixtures.Journal()
     with pytest.raises(ceph_native.NativeFailure) as failure:
         packages.prepare(package_request, "node-1", "public-certificate", acquisition=value, journal=journal)
     return failure.value, journal
-
-
-def test_a_lost_publisher_key_fails_package_acquisition_naming_the_key(package_request, prepared):
-    failure, journal = prepare(package_request, {"RPM-GPG-KEY-IBM-CEPH": LOSSES["closed-without-response"]})
-    assert str(failure) == "package-acquisition" and failure.native_error == {"coordinate": "IBM Ceph publisher key", "cause": CLOSED}
-    assert prepared[1] == [] and journal.writes == ["decision.json"]
 
 
 def test_a_lost_rpm_fails_package_acquisition_naming_the_rpm_and_its_site(package_request, prepared):
@@ -214,15 +200,16 @@ def test_a_genuine_signer_refusal_stays_package_signature(package_request, prepa
     assert str(failure) == "package-signature"
 
 
-@pytest.mark.parametrize("site", ["key", "rpm", "metadata"])
+@pytest.mark.parametrize("site", ["rpm", "metadata"])
 def test_package_acquisition_discloses_no_source_url(package_request, prepared, site):
     plan = prepared[0]
     for item in plan["packages"]:
         if item["source"]["url"].startswith(sources.IBM_BASE):
             item["source"]["url"] = MIRROR + "/" + item["name"] + ".rpm"
+    plan["repositories"] = [dict(item, baseURL=MIRROR) if item["id"] == "ibm-storage-ceph" else item for item in plan["repositories"]]
     plan["digest"] = native_resolution.digest({name: item for name, item in plan.items() if name != "digest"})
-    faults = {"key": {"RPM-GPG-KEY-IBM-CEPH": LOSSES["reset"]}, "rpm": {".rpm": LOSSES["reset"]}, "metadata": {"repomd.xml": LOSSES["reset"]}}[site]
-    failure, unused = prepare(package_request, faults, base=MIRROR, key=KEY, resolved=site == "metadata")
+    faults = {"rpm": {".rpm": LOSSES["reset"]}, "metadata": {"repomd.xml": LOSSES["reset"]}}[site]
+    failure, unused = prepare(package_request, faults, base=MIRROR, resolved=site == "metadata")
     published = json.dumps(ceph_package_worker.failure(failure))
     assert '"reason": "package-acquisition"' in published
     assert all(value not in published for value in ("mirror-7", "private", "internal", "https://", "192.0.2.10"))

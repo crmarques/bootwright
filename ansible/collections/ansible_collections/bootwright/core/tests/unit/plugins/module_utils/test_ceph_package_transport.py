@@ -75,7 +75,7 @@ def pauses_fixture(monkeypatch):
 def acquisition(opener, budget=600):
     value = object.__new__(sources.Acquisition)
     value.source = {"url": "https://192.0.2.10:8443/os/trees/rhel/ctx-cccccccccccccccccccccccccccccccc/tree"}
-    value.repository_base, value.repository_key = BASE, "https://public.dhe.ibm.com/ibmdl/export/pub/storage/ceph/RPM-GPG-KEY-IBM-CEPH"
+    value.repository_base = BASE
     value.repository_opener = value.public = value.local = opener
     value.anchor, value.total, value.expanded = "the host trust store", 0, 0
     value.deadline = sources.time.monotonic() + budget

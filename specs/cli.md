@@ -606,8 +606,14 @@ it; `--input-dir` conflicts with `--context`. It registers nothing, contacts
 nothing and reads no host. Each row names its kind, the artifact, its
 version, its origin and that origin's
 [class](security.md#acquisition-origins) (`vendor`, `vendor delivery`,
-`public`, `declared`, `host repositories`, `media store` or `artifact catalog`), the SHA-256 and size the build or the
+`public`, `declared`, `host repositories`, `media store` or `artifact catalog`), its route
+(`direct`, `image mirror`, `artifact mirror` or `host repositories`), how its
+content is verified (`digest`, `publisher checksum`, `publisher signature`,
+`package signer` or `tls`), the SHA-256 and size the build or the
 desired state pins, the Machines that read it and the object that selects it.
+Each row is an `acquisition.Fact` from the same selection the step that
+fetches it reads, and one classifier sets the class and route
+([acquisition origins](security.md#acquisition-origins)).
 The rows, sorted by kind, artifact and selecting object, cover:
 
 - the controller stage's host packages and clients, each client from its
@@ -623,7 +629,7 @@ The rows, sorted by kind, artifact and selecting object, cover:
   controller and the cluster's nodes; and each declared `imageDigestSources`
   mirror;
 - each storage cluster's image and auxiliary images, read by the controller
-  and its hosts, and its package repository and signing key;
+  and its hosts, and its package repository;
 - each MachineImage and hosted installation DVD of the media store;
 - each add-on binding's catalog image, which the add-on's `catalogSource`
   authors for a package or a `ClusterAddon`, read by the bound cluster's
@@ -649,7 +655,8 @@ The rows, sorted by kind, artifact and selecting object, cover:
   `cdn01.quay.io` to `cdn06.quay.io` blob hosts of `quay.io`,
   `registry.redhat.io` and `registry.access.redhat.com`, and the
   `access.redhat.com` signature store of the last; and `dd2.icr.io`, the
-  blob host of `icr.io`. A row merges every consumer and Machine that reaches
+  blob host of `icr.io`, for every row whose fact names that registry, the
+  mirror host's own copies included. A row merges every consumer and Machine that reaches
   the host and class. A vendor registry's shared blob-host edge is
   `vendor delivery`, kept separate from a public registry's `public` edge
   to the same host. A registry that serves its own token service names none,

@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from ansible_collections.bootwright.core.plugins.module_utils import ceph_crypto_policy as policy, ceph_native, native_signatures
+from ansible_collections.bootwright.core.plugins.module_utils import ceph_crypto_policy as policy, ceph_native, native_resolution
 
 
 def facts(path, data):
@@ -71,7 +71,7 @@ def signed_plan():
     packages = []
     for index, name in enumerate(sorted(policy.PACKAGES), 1):
         packages.append({"name": name, "epoch": 0, "version": "1", "release": "1", "architecture": "noarch",
-                         "signer": native_signatures.RHEL_SIGNER,
+                         "signer": native_resolution.PLATFORM_SIGNER,
                          "source": {"id": "native-" + str(index) * 32,
                                     "url": "https://192.0.2.10:8443/os/trees/rhel/ctx-cccccccccccccccccccccccccccccccc/tree/BaseOS/" + name + ".rpm"}})
     return {"digest": "b" * 64, "packages": packages}
@@ -118,7 +118,7 @@ def test_capture_refuses_unsigned_missing_or_foreign_policy_roots(damage):
     if damage == "missing-root":
         plan["packages"].pop()
     elif damage == "wrong-signer":
-        plan["packages"][0]["signer"] = native_signatures.IBM_CEPH_SIGNER
+        plan["packages"][0]["signer"] = native_resolution.CEPH_SIGNER
     elif damage == "foreign-source":
         plan["packages"][0]["source"]["url"] = "https://foreign.example.test/policy.rpm"
     else:

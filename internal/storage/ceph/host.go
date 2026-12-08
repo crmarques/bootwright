@@ -46,7 +46,6 @@ type ClusterScope struct {
 	NFSGaneshaPackageVersion string                       `json:"nfsGaneshaPackageVersion,omitempty"`
 	Owner                    string                       `json:"owner,omitempty"`
 	PackageRepository        string                       `json:"packageRepository"`
-	PackageRepositoryKey     string                       `json:"packageRepositoryKey"`
 	Packages                 *PackageRequest              `json:"packages,omitempty"`
 	PublicNetworks           []string                     `json:"publicNetworks"`
 	Registry                 string                       `json:"registry"`
@@ -104,6 +103,9 @@ func DecodeHostRequest(data []byte) (HostRequest, error) {
 	}
 	if r.Cluster.Version != Version || r.Cluster.Packages == nil {
 		return HostRequest{}, cephRequestInvalid.Fail("the frozen Ceph host request does not carry its cluster's package-bearing scope", "")
+	}
+	if !r.Cluster.Packages.Signers.valid() {
+		return HostRequest{}, cephRequestInvalid.Fail("the frozen Ceph host request does not bind a declared OpenPGP signer set for each package role", "")
 	}
 	if _, ok := r.target(); !ok {
 		return HostRequest{}, cephRequestInvalid.Fail("the frozen Ceph host request names a host outside its cluster", "")

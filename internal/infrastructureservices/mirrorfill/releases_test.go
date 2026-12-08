@@ -30,8 +30,8 @@ const (
 func clusterReleases(digest string) Releases {
 	return func(api.Catalog) ([]Release, error) {
 		return []Release{
-			{Client: ReleaseClientFor(releaseVersion, clientURL), Cluster: "sno", Digest: digest, PullSecretRef: "openshift-pull-secret", Version: releaseVersion},
-			{Client: ReleaseClientFor(releaseVersion, clientURL), Cluster: "compact", PullSecretRef: "openshift-pull-secret", Version: releaseVersion},
+			{Client: ReleaseClientFor(releaseVersion, clientURL), Cluster: "sno", Digest: digest, PullSecretRef: "openshift-pull-secret", Signers: testSigners(), Version: releaseVersion},
+			{Client: ReleaseClientFor(releaseVersion, clientURL), Cluster: "compact", PullSecretRef: "openshift-pull-secret", Signers: testSigners()[:1], Version: releaseVersion},
 		}, nil
 	}
 }
@@ -82,8 +82,8 @@ func TestTheReleaseFillCopiesEachClustersReleaseIntoTheRegistryOnItsMachine(t *t
 	}
 	pinned, _ := releaseRequest(t, releaseDigest)
 	tagged, _ := releaseRequest(t, "")
-	if pinned.Source() != "quay.io/openshift-release-dev/ocp-release@"+releaseDigest || tagged.Source() != "quay.io/openshift-release-dev/ocp-release:4.21.15-x86_64" {
-		t.Fatalf("sources = %s and %s", pinned.Source(), tagged.Source())
+	if pinned.Release.Digest != releaseDigest || tagged.Release.Digest != "" || tagged.Release.Tag != "4.21.15-x86_64" {
+		t.Fatalf("releases = %+v and %+v", pinned.Release, tagged.Release)
 	}
 	if pinned.Placement.Machine != "mirror" || pinned.Mirror.Host != "203.0.113.20:5000" || pinned.Mirror.TrustBundleRef != "mirror-ca" ||
 		pinned.Release.Components != "quay.io/openshift-release-dev/ocp-v4.0-art-dev" || pinned.Client.URL != clientURL ||
@@ -145,6 +145,24 @@ func TestAFrozenReleaseRequestThatCopiesAnotherReleaseRefuses(t *testing.T) {
 		"credential": func(r *ReleaseRequest) { r.Mirror.CredentialsRef = "" },
 		"anchor":     func(r *ReleaseRequest) { r.Mirror.TrustBundleRef = "" },
 		"pull":       func(r *ReleaseRequest) { r.PullSecretRef = "" },
+		"identity": func(r *ReleaseRequest) {
+			r.Signature.Identity = "quay.io/openshift-release-dev/ocp-release:4.21.14-x86_64"
+		},
+		"no signer": func(r *ReleaseRequest) { r.Signature.Signers = nil },
+		"stores":    func(r *ReleaseRequest) { r.Signature.Stores = []string{"https://example.test/signatures"} },
+		"key": func(r *ReleaseRequest) {
+			r.Signature.Signers = []ReleaseSigner{{Name: "release", Type: SignerSigstore, KeyData: "not a key"}}
+		},
+		"key type": func(r *ReleaseRequest) {
+			r.Signature.Signers = []ReleaseSigner{{Name: "release", Type: SignerOpenPGP, KeyData: testSigners()[0].KeyData}}
+		},
+		"armor": func(r *ReleaseRequest) {
+			r.Signature.Signers = []ReleaseSigner{{Name: "legacy", Type: SignerOpenPGP, KeyData: "comment\n" + testSigners()[1].KeyData}}
+		},
+		"twice": func(r *ReleaseRequest) { r.Signature.Signers = []ReleaseSigner{testSigners()[0], testSigners()[0]} },
+		"signer": func(r *ReleaseRequest) {
+			r.Signature.Signers = []ReleaseSigner{{Name: "Release", Type: SignerSigstore, KeyData: testSigners()[0].KeyData}}
+		},
 	} {
 		changed := request
 		mutate(&changed)
@@ -171,6 +189,12 @@ func TestTheReleaseFillReadsItsEffectFromWhatTheMirrorHolds(t *testing.T) {
 		apply, removal reconciliation.EffectState
 	}{
 		{"complete", ReleaseEvidence{Digest: releaseDigest, Components: []ComponentEvidence{component}, Postcondition: true}, reconciliation.EffectCompleted, reconciliation.EffectUnknown},
+		{"verified", ReleaseEvidence{Digest: releaseDigest, Components: []ComponentEvidence{component}, Postcondition: true, Signature: &SignatureEvidence{Digest: releaseDigest, Signer: "release"}},
+			reconciliation.EffectCompleted, reconciliation.EffectUnknown},
+		{"signed another digest", ReleaseEvidence{Digest: releaseDigest, Components: []ComponentEvidence{component}, Postcondition: true, Signature: &SignatureEvidence{Digest: registryDigest, Signer: "release"}},
+			reconciliation.EffectUnknown, reconciliation.EffectUnknown},
+		{"undeclared signer", ReleaseEvidence{Digest: releaseDigest, Components: []ComponentEvidence{component}, Postcondition: true, Signature: &SignatureEvidence{Digest: releaseDigest, Signer: "other"}},
+			reconciliation.EffectUnknown, reconciliation.EffectUnknown},
 		{"missing", ReleaseEvidence{Digest: releaseDigest, Components: []ComponentEvidence{component}, Missing: 1}, reconciliation.EffectPartial, reconciliation.EffectUnknown},
 		{"empty", ReleaseEvidence{Postcondition: true}, reconciliation.EffectNoEffect, reconciliation.EffectUnknown},
 		{"released", ReleaseEvidence{Absent: true, Postcondition: true}, reconciliation.EffectNoEffect, reconciliation.EffectCompleted},
@@ -187,8 +211,39 @@ func TestTheReleaseFillReadsItsEffectFromWhatTheMirrorHolds(t *testing.T) {
 		}
 	}
 	tagged, _ := releaseRequest(t, "")
-	if got := releaseEffect(cases[5].evidence, tagged, false); got != reconciliation.EffectCompleted {
+	if got := releaseEffect(cases[8].evidence, tagged, false); got != reconciliation.EffectCompleted {
 		t.Fatalf("a release copied by tag reads %s", got)
+	}
+}
+
+// A resolution of an apply left unknown settles it only with the signature the
+// fill verified: the observation never verifies one, so a release the mirror
+// already held, copied by another hand, reads partial and the apply runs again,
+// verifying it; a plain observation still reads the release complete.
+func TestAResolutionSettlesTheReleaseFillOnlyWithAVerifiedSignature(t *testing.T) {
+	_, block := releaseRequest(t, releaseDigest)
+	held := ReleaseEvidence{Components: []ComponentEvidence{{Name: "cli", Digest: registryDigest}}, Digest: releaseDigest, Postcondition: true,
+		Request: block.RequestDigest, Version: ReleaseEvidenceVersion}
+	signed := held
+	signed.Signature = &SignatureEvidence{Digest: releaseDigest, Signer: "release"}
+	for _, test := range []struct {
+		name       string
+		evidence   ReleaseEvidence
+		resolution int
+		want       reconciliation.EffectState
+	}{
+		{"observation", held, 0, reconciliation.EffectCompleted},
+		{"resolution without a signature", held, 1, reconciliation.EffectPartial},
+		{"resolution with the verified signature", signed, 1, reconciliation.EffectCompleted},
+	} {
+		data, _ := json.Marshal(test.evidence)
+		runner := &lendingRunner{}
+		runner.result = lifecycle.RunResult{Outcome: "unchanged", Evidence: data}
+		observation, err := NewReleases(runner, clusterReleases(releaseDigest), secretmaterial.RegistryAuth).Observe(context.Background(),
+			lifecycle.Execution{Context: "lab", Block: block, Material: releaseMaterial(), Resolution: test.resolution})
+		if err != nil || observation.Effect != test.want {
+			t.Errorf("%s: effect %s, want %s (%v)", test.name, observation.Effect, test.want, err)
+		}
 	}
 }
 
@@ -225,7 +280,7 @@ func TestTheReleaseFillLendsATwoEntryAuthDocumentToTheApplyAlone(t *testing.T) {
 	for _, failed := range []bool{false, true} {
 		runner := &lendingRunner{}
 		complete, _ := json.Marshal(ReleaseEvidence{Components: []ComponentEvidence{{Name: "cli", Digest: registryDigest}}, Digest: releaseDigest,
-			Postcondition: true, Request: block.RequestDigest, Version: ReleaseEvidenceVersion})
+			Postcondition: true, Request: block.RequestDigest, Signature: &SignatureEvidence{Digest: releaseDigest, Signer: "release"}, Version: ReleaseEvidenceVersion})
 		runner.result = lifecycle.RunResult{Outcome: "changed", Evidence: complete}
 		refused := releaseRefusals("lab", request)["release-unreachable"]
 		if failed {
@@ -260,7 +315,7 @@ func TestTheReleaseFillLendsATwoEntryAuthDocumentToTheApplyAlone(t *testing.T) {
 		if len(variables) != 4+len(lifecycle.Materials(request.Placement)) || variables["releaseAuth"] != secrets.ValuePart || variables["imagePassword"] != secrets.PasswordPart || variables["imageTrust"] != secrets.CertificatePart {
 			t.Fatalf("materials = %+v", runner.request.Materials)
 		}
-		if len(runner.request.Refusals) != 6 || runner.request.Deadline != releaseBound(ReleaseRequest{Budgets: releaseBudgets}).Deadline() {
+		if len(runner.request.Refusals) != 12 || runner.request.Deadline != releaseBound(ReleaseRequest{Budgets: releaseBudgets}).Deadline() {
 			t.Fatalf("refusals %v, deadline %s", runner.request.Refusals, runner.request.Deadline)
 		}
 		evidence, _ := json.Marshal(runner.result.Evidence)
@@ -297,7 +352,9 @@ func TestTheReleaseFillLendsATwoEntryAuthDocumentToTheApplyAlone(t *testing.T) {
 func TestTheReleaseFillNamesEachRefusalAsItsClusters(t *testing.T) {
 	request, _ := releaseRequest(t, releaseDigest)
 	want := map[string]string{"client-unreachable": "mirror.origin-unreachable", "client-digest-mismatch": "mirror.digest-mismatch", "release-unreachable": "mirror.origin-unreachable",
-		"release-incomplete": "mirror.release-incomplete", "release-digest-mismatch": "mirror.digest-mismatch", "mirror-unreadable": "mirror.unreadable"}
+		"release-incomplete": "mirror.release-incomplete", "release-digest-mismatch": "mirror.digest-mismatch", "mirror-unreadable": "mirror.unreadable",
+		"skopeo-missing": "mirror.skopeo-missing", "signature-unreachable": "mirror.origin-unreachable", "signature-missing": "mirror.signature-unverified",
+		"signature-invalid": "mirror.signature-unverified", "signature-identity": "mirror.signature-unverified", "registry-configuration": "mirror.registry-configuration"}
 	refusals := releaseRefusals("lab", request)
 	if len(refusals) != len(want) {
 		t.Fatalf("refusals = %v", slices.Sorted(maps.Keys(refusals)))
@@ -319,7 +376,7 @@ func TestMirrorReleaseRequestAndEvidenceGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	evidence, err := json.Marshal(ReleaseEvidence{Components: []ComponentEvidence{{Name: "cli", Digest: registryDigest}}, Digest: releaseDigest,
-		Missing: 0, Postcondition: true, Request: digest, Version: ReleaseEvidenceVersion})
+		Missing: 0, Postcondition: true, Request: digest, Signature: &SignatureEvidence{Digest: releaseDigest, Signer: "release"}, Version: ReleaseEvidenceVersion})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -336,6 +393,7 @@ func TestAReleaseWithNoPullSecretOrClientRefusesNamingItsCluster(t *testing.T) {
 	for code, change := range map[string]func(*Release){
 		"api.required":             func(r *Release) { r.PullSecretRef = "" },
 		"mirror.client-unselected": func(r *Release) { r.Client = ReleaseClientFor(releaseVersion, "") },
+		"api.required ":            func(r *Release) { r.Signers = nil },
 	} {
 		releases := func(catalog api.Catalog) ([]Release, error) {
 			listed, _ := clusterReleases("")(catalog)
@@ -344,7 +402,7 @@ func TestAReleaseWithNoPullSecretOrClientRefusesNamingItsCluster(t *testing.T) {
 		}
 		_, err := NewReleases(nil, releases, secretmaterial.RegistryAuth).Requests(registryCatalog(), "controller", "lab", "ctx-cccccccccccccccccccccccccccccccc")
 		reported := diagnostics.Of(err)
-		if len(reported) != 1 || reported[0].Code != code || !strings.Contains(reported[0].Message, "OpenShiftCluster/sno") || reported[0].Remediation == "" {
+		if len(reported) != 1 || reported[0].Code != strings.TrimSpace(code) || !strings.Contains(reported[0].Message, "OpenShiftCluster/sno") || reported[0].Remediation == "" {
 			t.Errorf("%s: %+v", code, reported)
 		}
 	}

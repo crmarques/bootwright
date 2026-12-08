@@ -1,0 +1,22 @@
+# A throwaway placeholder key generated for this example; its private half was
+# destroyed, so no package verifies against it and a live apply refuses until
+# it is replaced: declare here the Red Hat release key that the Ceph cluster
+# page of the API reference links.
+apiVersion: bootwright.io/v1alpha1
+kind: TrustedSigner
+metadata:
+  name: rhel-packages
+
+spec:
+  signedBy:
+    keyData: |
+      -----BEGIN PGP PUBLIC KEY BLOCK-----
+
+      mDMEaxhy3BYJKwYBBAHaRw8BAQdAbzBi3C0/OWFej2IxMGR4B638h2Ro9PM+LOXz
+      4GkJ2Oe0UUJvb3R3cmlnaHQgZXhhbXBsZSB0aHJvd2F3YXkgUkhFTCBwYWNrYWdl
+      IHNpZ25lciA8dGhyb3dhd2F5LXJoZWxAZXhhbXBsZS5pbnZhbGlkPoiTBBMWCgA7
+      FiEE0N0Yi5bSRm0exwKFgDWYI5KxA5sFAmsYctwCGwMFCwkIBwICIgIGFQoJCAsC
+      BBYCAwECHgcCF4AACgkQgDWYI5KxA5vqOgD/UFmUmAn37P8sePMb4hRfvj3U7Ioo
+      wrP5KymzmSp4hw0A/1KH4BWh6tVwIvc1sspDEqsUDHzGUoEJdmYpdNOa/FEG
+      =P2Dq
+      -----END PGP PUBLIC KEY BLOCK-----

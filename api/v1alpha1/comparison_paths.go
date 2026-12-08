@@ -16,9 +16,9 @@ var authoredComparisonPaths = map[Kind][]string{
 	},
 	CephCluster: {
 		"cephadm", "config", "distribution", "entitlementRef", "image", "images", "management",
-		"managementGateway", "mgrModules", "networks", "nfsGanesha", "packageRepository", "packageRepositoryKey",
+		"managementGateway", "mgrModules", "networks", "nfsGanesha", "packageRepository",
 		"packageRepositoryProxy", "packageRepositoryTLSVerification", "packageRepositoryTrustBundleRef",
-		"packageVersion", "registryProxy", "release", "security", "serviceBindings", "services", "topology",
+		"packageVersion", "packages", "registryProxy", "release", "security", "serviceBindings", "services", "topology",
 	},
 	CephConsumer: {
 		"clusterRef", "dataFoundation", "externalDetails",

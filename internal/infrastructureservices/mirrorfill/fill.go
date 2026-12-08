@@ -64,6 +64,7 @@ type fill[R, E any] struct {
 	lend        func(execution lifecycle.Execution, request R) (lifecycle.Execution, []lifecycle.MaterialFile, func(), error)
 	decodeProof func(data []byte, digest string) (E, error)
 	proven      func(E) bool
+	settles     func(E) bool
 	effect      func(evidence E, request R, removal bool) reconciliation.EffectState
 	drift       func(evidence E, request R) error
 	subject     func(R) string
@@ -228,6 +229,9 @@ func (c fill[R, E]) observe(ctx context.Context, execution lifecycle.Execution, 
 		return observation, nil
 	}
 	observation.Effect = c.effect(evidence, request, removal)
+	if observation.Effect == reconciliation.EffectCompleted && !removal && execution.Resolution != 0 && c.settles != nil && !c.settles(evidence) {
+		observation.Effect = reconciliation.EffectPartial
+	}
 	return observation, nil
 }
 

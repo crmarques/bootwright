@@ -21,6 +21,11 @@ FORMAT = "bootwright.native-plan-v1"
 MAX_PACKAGES = 512
 MAX_INVENTORY = 32768
 MAX_DATABASE = 512 << 20
+IBM_CEPH_ROLES = frozenset({"ibm-storage-ceph"})
+RHEL_ROLES = frozenset({"rhel-baseos", "rhel-appstream"})
+# Signer roles: the request declares the keys of each; a repository and its packages name the role.
+CEPH_SIGNER = "ceph"
+PLATFORM_SIGNER = "platform"
 
 
 def digest(value):
@@ -145,6 +150,55 @@ def selected_roots(request):
     if "inheritedPolicy" in versions:
         roots.extend(("inherited-policy", name, versions["inheritedPolicy"]) for name in ("crypto-policies", "crypto-policies-scripts"))
     return roots
+
+
+def root_binding(key):
+    """The signer role and the repository roles a Ceph root key's packages may come from.
+
+    A role names the set of keys the request declares for it; native_signatures
+    verifies each package with that set alone.
+    """
+    return {
+        "ceph": (CEPH_SIGNER, IBM_CEPH_ROLES),
+        "ansible": (CEPH_SIGNER, IBM_CEPH_ROLES),
+        "license": (CEPH_SIGNER, IBM_CEPH_ROLES),
+        "nfsGanesha": (CEPH_SIGNER, IBM_CEPH_ROLES),
+        "broker": (PLATFORM_SIGNER, RHEL_ROLES),
+        "runtime": (PLATFORM_SIGNER, RHEL_ROLES),
+        "inherited-policy": (PLATFORM_SIGNER, RHEL_ROLES),
+    }.get(key, (None, frozenset()))
+
+
+class RootBindingRefused(ValueError):
+    """A native root resolved outside the signer or repository roles its key binds."""
+
+
+def bind_root(key, record, repositories, repoid=None):
+    """Refuse a root record whose signer or repository role its key does not bind.
+
+    A resolved candidate names its repository; a frozen record is placed by
+    every plan repository whose base URL contains its source URL.
+    """
+    signer, roles = root_binding(key)
+    if repoid is None:
+        url = record["source"]["url"]
+        found = {repo["id"] for repo in repositories if url.startswith(repo["baseURL"].rstrip("/") + "/")}
+    else:
+        found = {repoid}
+    if signer is None or record["signer"] != signer or not found or not found <= roles:
+        raise RootBindingRefused("native root " + key + " is outside its signer and repository binding")
+
+
+def bound_roots(plan):
+    """Every root of a frozen plan carries a package record inside its key's binding."""
+    records = {}
+    for record in plan["packages"]:
+        records[canonical({name: record[name] for name in ("name", "epoch", "version", "release", "architecture")})] = record
+    for root in plan["roots"]:
+        record = records.get(canonical(root["package"]))
+        if record is None:
+            raise RootBindingRefused("native root " + root["key"] + " has no package record")
+        bind_root(root["key"], record, plan["repositories"])
 
 
 def local_repositories(request):
@@ -434,6 +488,11 @@ def solve4(request, scratch, local_sources=None, return_transaction=False):
             candidates = [pkg for pkg in local if pkg.name == name]
         package, peers = choose(candidates, "latest", compare)
         records = [package_record(peer, request) for peer in peers]
+        for peer, record in zip(peers, records):
+            if local is None:
+                bind_root(key, record, (), peer.repoid)
+            else:
+                bind_root(key, record, request["plan"]["repositories"])
         if any(
             record["source"]["sha256"] != records[0]["source"]["sha256"]
             for record in records

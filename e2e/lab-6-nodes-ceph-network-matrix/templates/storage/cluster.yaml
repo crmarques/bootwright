@@ -18,6 +18,13 @@ spec:
 
   release: {{ $c.release }}
   packageVersion: {{ $c.packageVersion }}
+  packages:
+    ceph:
+      signerRefs:
+        - ibm-ceph-packages
+    platform:
+      signerRefs:
+        - rhel-packages
 
   image:
     base: {{ $c.image.base }}

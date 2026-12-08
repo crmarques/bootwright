@@ -4,6 +4,7 @@ import (
 	"net/url"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/acquisition"
 )
 
 const (
@@ -11,14 +12,14 @@ const (
 	HostedContentHost      = "https://cdn.redhat.com"
 )
 
-func machineRepositoryAcquisitions(catalog api.Catalog) []Row {
+func machineRepositoryAcquisitions(catalog api.Catalog, declared acquisition.Declared) []acquisition.Fact {
 	installed := map[string][]string{}
 	for _, machine := range catalog.Machines() {
 		if profile := machine.InstallProfileRef; profile != "" {
 			installed[profile] = append(installed[profile], machine.Object.Name())
 		}
 	}
-	var rows []Row
+	var rows []acquisition.Fact
 	for _, profile := range catalog.OfKind(api.MachineInstallProfile) {
 		machines := installed[profile.Name()]
 		if len(machines) == 0 {
@@ -27,23 +28,29 @@ func machineRepositoryAcquisitions(catalog api.Catalog) []Row {
 		spec := profile.Spec()
 		version := spec.Get("os", "version").Text()
 		if entitlement, found := catalog.Find(api.Entitlement, spec.Get("subscription", "entitlementRef").Text()); found {
-			rows = append(rows, registrationAcquisitions(entitlement, version, machines, profile.Identity())...)
+			rows = append(rows, registrationAcquisitions(entitlement, version, machines, profile.Identity(), declared)...)
 		}
 		for _, repository := range spec.Get("customizations", "repositories", "configure").Items() {
 			if enabled := repository.Get("enabled"); enabled.Present() && !enabled.Bool() {
 				continue
 			}
 			id, source := repository.Get("id").Text(), repository.Get("baseURL").Text()
-			rows = append(rows, Row{Kind: "machine repository", Artifact: id, Version: version, Origin: source, Class: originClass(source), Machines: machines, Consumer: profile.Identity()})
+			verification := acquisition.VerifyTLS
+			if repository.Get("gpgCheck").Bool() {
+				verification = acquisition.VerifyPackageSigner
+			}
+			rows = append(rows, acquisition.Fact{Kind: "machine repository", Artifact: id, Version: version, Origin: source, Class: acquisition.ClassifyLocation(source, declared),
+				Route: acquisition.RouteHostRepositories, Verification: verification, Machines: machines, Consumer: profile.Identity()})
 			if key := repository.Get("gpgKeyURL").Text(); key != "" && repository.Get("gpgCheck").Bool() && remoteLocation(key) {
-				rows = append(rows, Row{Kind: "machine repository key", Artifact: id, Origin: redactedLocation(key), Class: originClass(key), Machines: machines, Consumer: profile.Identity()})
+				rows = append(rows, acquisition.Fact{Kind: "machine repository key", Artifact: id, Origin: redactedLocation(key), Class: acquisition.ClassifyLocation(key, declared),
+					Route: acquisition.RouteDirect, Verification: acquisition.VerifyTLS, Machines: machines, Consumer: profile.Identity()})
 			}
 		}
 	}
 	return rows
 }
 
-func registrationAcquisitions(entitlement api.Object, version string, machines []string, consumer string) []Row {
+func registrationAcquisitions(entitlement api.Object, version string, machines []string, consumer string, declared acquisition.Declared) []acquisition.Fact {
 	rhsm := entitlement.Spec().Get("rhsm")
 	if entitlement.Spec().Get("type").Text() != "redhatRhel" || rhsm.Get("management").Text() != "managed" {
 		return nil
@@ -52,9 +59,11 @@ func registrationAcquisitions(entitlement api.Object, version string, machines [
 	if satellite := rhsm.Get("satellite"); satellite.Present() {
 		registration, content = "https://"+satellite.Get("hostname").Text(), satellite.Get("contentBaseURL").Text()
 	}
-	return []Row{
-		{Kind: "machine registration", Artifact: "subscription registration", Origin: registration, Class: originClass(registration), Machines: machines, Consumer: consumer},
-		{Kind: "machine repositories", Artifact: "subscription repositories", Version: version, Origin: content, Class: originClass(content), Machines: machines, Consumer: consumer},
+	return []acquisition.Fact{
+		{Kind: "machine registration", Artifact: "subscription registration", Origin: registration, Class: acquisition.ClassifyLocation(registration, declared),
+			Route: acquisition.RouteDirect, Verification: acquisition.VerifyTLS, Machines: machines, Consumer: consumer},
+		{Kind: "machine repositories", Artifact: "subscription repositories", Version: version, Origin: content, Class: acquisition.ClassifyLocation(content, declared),
+			Route: acquisition.RouteHostRepositories, Verification: acquisition.VerifyPackageSigner, Machines: machines, Consumer: consumer},
 	}
 }
 

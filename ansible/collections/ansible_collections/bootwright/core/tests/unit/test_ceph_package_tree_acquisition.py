@@ -15,7 +15,6 @@ import gzip
 import hashlib
 import http.server
 import ipaddress
-from pathlib import Path
 import threading
 from types import SimpleNamespace
 import urllib.error
@@ -26,7 +25,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 import pytest
 
-from ansible_collections.bootwright.core.plugins.module_utils import ceph_native, ceph_package_sources as sources, native_signatures
+from ansible_collections.bootwright.core.plugins.module_utils import ceph_native, ceph_package_sources as sources, native_resolution
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils.test_ceph_package_sources import (
     DVD_COMPS, FILELISTS, MODULES, OTHER, PRIMARY, TREEINFO,
 )
@@ -115,7 +114,6 @@ def served_fixture(tmp_path, monkeypatch):
     seen = []
     server, thread, base = serve(root, chain, private, seen)
     monkeypatch.setattr(sources, "IBM_BASE", base + "/ibm/ceph/9/rhel9/x86_64")
-    monkeypatch.setattr(sources, "IBM_KEY", base + "/ibm/ceph/RPM-GPG-KEY-IBM-CEPH")
     source = {"host": "node-1", "profile": "rhel", "media": "rhel-dvd.iso", "mediaSHA256": "c" * 64, "mediaSize": 1000000,
               "publicationPath": "/var/lib/bootwright-hosted/example/services/artifact-server/artifacts/public/os/rhel/tree",
               "url": base + "/os/rhel/tree", "certificateRef": "serving-tls"}
@@ -127,7 +125,7 @@ def served_fixture(tmp_path, monkeypatch):
 
 @pytest.fixture(name="served_tree")
 def served_tree_fixture(served):
-    acquisition = sources.Acquisition(served.source, served.chain, repository=served.base + "/ibm/ceph/9/rhel9/x86_64", repository_key=sources.IBM_KEY)
+    acquisition = sources.Acquisition(served.source, served.chain, repository=served.base + "/ibm/ceph/9/rhel9/x86_64")
     # The served IBM stand-in shares the loopback anchor; production trusts the system store.
     acquisition.public = acquisition.repository_opener = acquisition.local
     return acquisition, served.base
@@ -149,7 +147,6 @@ def mirror_fixture(tmp_path):
         .sign(key, hashes.SHA256()))
     root = tmp_path / "mirror"
     repodata(root / "ceph", COMMON)
-    (root / "ceph" / "ibm.asc").write_bytes(b"synthetic publisher key")
     chain, private = serving_identity(tmp_path, (authority, key), "mirror")
     seen = []
     server, thread, base = serve(root, chain, private, seen)
@@ -165,9 +162,9 @@ def test_a_real_shaped_dvd_tree_and_ibm_repository_are_acquired_with_their_comps
     scratch.mkdir()
     repositories = acquisition.repositories(str(scratch))
     assert [(r["id"], r["baseURL"], r["signer"]) for r in repositories] == [
-        ("rhel-baseos", base + "/os/rhel/tree/BaseOS", native_signatures.RHEL_SIGNER),
-        ("rhel-appstream", base + "/os/rhel/tree/AppStream", native_signatures.RHEL_SIGNER),
-        ("ibm-storage-ceph", base + "/ibm/ceph/9/rhel9/x86_64", native_signatures.IBM_CEPH_SIGNER)]
+        ("rhel-baseos", base + "/os/rhel/tree/BaseOS", native_resolution.PLATFORM_SIGNER),
+        ("rhel-appstream", base + "/os/rhel/tree/AppStream", native_resolution.PLATFORM_SIGNER),
+        ("ibm-storage-ceph", base + "/ibm/ceph/9/rhel9/x86_64", native_resolution.CEPH_SIGNER)]
     for repository, comps in zip(repositories, (2, 2, 0)):
         stored = sorted(path.name for path in (scratch / "repositories" / repository["id"] / "repodata").iterdir())
         assert len([name for name in stored if "-comps-" in name]) == comps and "repomd.xml" in stored
@@ -175,19 +172,15 @@ def test_a_real_shaped_dvd_tree_and_ibm_repository_are_acquired_with_their_comps
 
 
 def test_acquisition_trusts_only_the_bound_bundle(served, mirror, tmp_path):
-    acquisition = sources.Acquisition(served.source, served.chain, repository=mirror.base,
-                                      repository_key=mirror.base + "/ibm.asc", trust=mirror.authority, trust_ref="repository-ca")
+    acquisition = sources.Acquisition(served.source, served.chain, repository=mirror.base, trust=mirror.authority, trust_ref="repository-ca")
     scratch = tmp_path / "stage"
     scratch.mkdir()
     repositories = acquisition.repositories(str(scratch))
     assert len(repositories) == 3
-    keys = acquisition.publisher_key(str(scratch))
-    assert Path(keys[native_signatures.IBM_CEPH_SIGNER]).read_bytes() == b"synthetic publisher key"
     ceph = repositories[2]
-    assert (ceph["id"], ceph["baseURL"], ceph["signer"]) == ("ibm-storage-ceph", mirror.base, native_signatures.IBM_CEPH_SIGNER)
+    assert (ceph["id"], ceph["baseURL"], ceph["signer"]) == ("ibm-storage-ceph", mirror.base, native_resolution.CEPH_SIGNER)
     assert mirror.seen and not [path for path in served.seen if path.startswith("/ibm/")]
-    untrusted = sources.Acquisition(served.source, served.chain, repository=mirror.base,
-                                    repository_key=mirror.base + "/ibm.asc", trust=served.chain, trust_ref="repository-ca")
+    untrusted = sources.Acquisition(served.source, served.chain, repository=mirror.base, trust=served.chain, trust_ref="repository-ca")
     other = tmp_path / "other"
     other.mkdir()
     with pytest.raises(sources.RepositoryTrustFailure) as failure:
@@ -198,8 +191,7 @@ def test_acquisition_trusts_only_the_bound_bundle(served, mirror, tmp_path):
 
 def test_acquisition_never_falls_back_to_the_default_repository(served, tmp_path):
     mirror = served.base + "/mirror/ceph"
-    acquisition = sources.Acquisition(served.source, served.chain, repository=mirror,
-                                      repository_key=mirror + "/ibm.asc", trust=served.chain, trust_ref="repository-ca")
+    acquisition = sources.Acquisition(served.source, served.chain, repository=mirror, trust=served.chain, trust_ref="repository-ca")
     scratch = tmp_path / "stage"
     scratch.mkdir()
     with pytest.raises(urllib.error.HTTPError):
@@ -207,21 +199,20 @@ def test_acquisition_never_falls_back_to_the_default_repository(served, tmp_path
     assert "/mirror/ceph/repodata/repomd.xml" in served.seen and not [path for path in served.seen if path.startswith("/ibm/")]
     requested = len(served.seen)
     package = {"name": "cephadm", "epoch": 0, "version": "20.2.1", "release": "405.el9cp", "architecture": "noarch",
-               "signer": native_signatures.IBM_CEPH_SIGNER,
+               "signer": native_resolution.CEPH_SIGNER,
                "source": {"id": "native-" + "a" * 32, "url": sources.IBM_BASE + "/cephadm.rpm", "sha256": "f" * 64, "bytes": 64}}
     with pytest.raises(ceph_native.Refusal, match="^packages$"):
-        acquisition.payloads(str(scratch), {"packages": [package]})
+        acquisition.payloads(str(scratch), {"packages": [package], "roots": []})
     assert len(served.seen) == requested
     with pytest.raises(TypeError):
         sources.Acquisition(served.source, served.chain)  # pylint: disable=missing-kwoa
 
 
-def test_mirror_key_requires_its_bound_anchor_without_host_fallback(served, mirror, tmp_path):
+def test_a_mirror_requires_its_bound_anchor_without_host_fallback(served, mirror, tmp_path):
     for trust, ref in ((None, None), (served.chain, "wrong-ca")):
-        acquisition = sources.Acquisition(served.source, served.chain, repository=mirror.base,
-                                          repository_key=mirror.base + "/ibm.asc", trust=trust, trust_ref=ref)
+        acquisition = sources.Acquisition(served.source, served.chain, repository=mirror.base, trust=trust, trust_ref=ref)
         scratch = tmp_path / (ref or "host-store")
         scratch.mkdir()
-        with pytest.raises(sources.RepositoryTrustFailure, match="publisher key"):
-            acquisition.publisher_key(str(scratch))
+        with pytest.raises(sources.RepositoryTrustFailure, match="package repository"):
+            acquisition.repositories(str(scratch))
     assert mirror.seen == []

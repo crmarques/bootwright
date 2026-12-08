@@ -41,5 +41,24 @@
     "tag": "4.21.15-x86_64",
     "version": "4.21.15"
   },
+  "signature": {
+    "identity": "quay.io/openshift-release-dev/ocp-release:4.21.15-x86_64",
+    "signers": [
+      {
+        "keyData": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAXuYAO267/EKLd82ImHv0ZoBnRWDcTH5On2IQBlePgOc=\n-----END PUBLIC KEY-----\n",
+        "name": "release",
+        "type": "sigstoreSigned"
+      },
+      {
+        "keyData": "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nmZYtNPBQz35iQHK+0AjrNnRS2y20rJGIWoNZSHRz89w=\n-----END PGP PUBLIC KEY BLOCK-----\n",
+        "name": "legacy",
+        "type": "signedBy"
+      }
+    ],
+    "stores": [
+      "https://storage.googleapis.com/openshift-release/official/signatures/openshift/release",
+      "https://mirror.openshift.com/pub/openshift-v4/signatures/openshift/release"
+    ]
+  },
   "version": "mirror-release-v1"
 }

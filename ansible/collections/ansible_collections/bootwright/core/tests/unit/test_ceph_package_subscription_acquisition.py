@@ -21,7 +21,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 import pytest
 
-from ansible_collections.bootwright.core.plugins.module_utils import ceph_native, ceph_package_sources as sources, native_signatures
+from ansible_collections.bootwright.core.plugins.module_utils import ceph_native, ceph_package_sources as sources, native_resolution
 from ansible_collections.bootwright.core.tests.unit.test_ceph_package_tree_acquisition import COMMON, Quiet, repodata, serve, serving_identity
 
 RELEASE = "/pulp/content/Default_Organization/Library/content/dist/rhel9/9.8/x86_64"
@@ -87,7 +87,7 @@ def satellite_fixture(tmp_path, monkeypatch):
 
 
 def acquisition(satellite, bundle, records):
-    return sources.Acquisition(satellite.source, bundle, repository=satellite.ibm, repository_key=satellite.ibm + "/ibm.asc",
+    return sources.Acquisition(satellite.source, bundle, repository=satellite.ibm,
                                trust=satellite.bundle, trust_ref="repository-ca", reader=lambda: records, inspect=root_owned)
 
 
@@ -96,9 +96,9 @@ def test_the_satellite_repositories_are_acquired_with_the_entitlement_certificat
     scratch.mkdir()
     repositories = acquisition(satellite, satellite.bundle, satellite.records).repositories(str(scratch))
     assert [(r["id"], r["baseURL"], r["signer"]) for r in repositories] == [
-        ("rhel-baseos", satellite.base + RELEASE + "/baseos/os", native_signatures.RHEL_SIGNER),
-        ("rhel-appstream", satellite.base + RELEASE + "/appstream/os", native_signatures.RHEL_SIGNER),
-        ("ibm-storage-ceph", satellite.ibm, native_signatures.IBM_CEPH_SIGNER)]
+        ("rhel-baseos", satellite.base + RELEASE + "/baseos/os", native_resolution.PLATFORM_SIGNER),
+        ("rhel-appstream", satellite.base + RELEASE + "/appstream/os", native_resolution.PLATFORM_SIGNER),
+        ("ibm-storage-ceph", satellite.ibm, native_resolution.CEPH_SIGNER)]
     assert RELEASE + "/baseos/os/repodata/repomd.xml" in satellite.seen and RELEASE + "/appstream/os/repodata/repomd.xml" in satellite.seen
     assert "/ceph/repodata/repomd.xml" in satellite.ibm_seen and not [path for path in satellite.seen if "/ceph/" in path]
 

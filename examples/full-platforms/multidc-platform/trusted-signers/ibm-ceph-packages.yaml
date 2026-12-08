@@ -1,0 +1,22 @@
+# A throwaway placeholder key generated for this example; its private half was
+# destroyed, so no package verifies against it and a live apply refuses until
+# it is replaced: declare here the IBM Storage Ceph RPM signing key that the
+# Ceph cluster page of the API reference links.
+apiVersion: bootwright.io/v1alpha1
+kind: TrustedSigner
+metadata:
+  name: ibm-ceph-packages
+
+spec:
+  signedBy:
+    keyData: |
+      -----BEGIN PGP PUBLIC KEY BLOCK-----
+
+      mDMEaxhy3BYJKwYBBAHaRw8BAQdAE0HYTShGKhB/PKHV1gBETWiMlf1m7qD+BqNp
+      R6HZ2Aa0UUJvb3R3cmlnaHQgZXhhbXBsZSB0aHJvd2F3YXkgQ2VwaCBwYWNrYWdl
+      IHNpZ25lciA8dGhyb3dhd2F5LWNlcGhAZXhhbXBsZS5pbnZhbGlkPoiTBBMWCgA7
+      FiEEEPW9JAzkFsU9JX9MaiPDmDKaOGoFAmsYctwCGwMFCwkIBwICIgIGFQoJCAsC
+      BBYCAwECHgcCF4AACgkQaiPDmDKaOGrHjgEAgeFRAoj4WonMvaJ1GfU/cvB3BeS1
+      cisEWvUX7IqZZsEBAOZOHg2VZBFhrHuBPCtsM3V0DwC/BxtVPtSwR8K16DYI
+      =UyYi
+      -----END PGP PUBLIC KEY BLOCK-----

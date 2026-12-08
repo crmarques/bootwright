@@ -33,13 +33,15 @@ func secretOf(name, kind string) api.Object {
 
 func TestAnImageMirrorServesEveryPublicOriginImageUnderItsOriginAtTheSameDigest(t *testing.T) {
 	digest := "@sha256:" + strings.Repeat("a", 64)
+	own := api.NewObject(api.Registry, "own", api.Value{}, api.MapValue(text("management", "external"), text("url", "registry.example.test:5000")))
 	catalog := catalogOf(mirrorEnvironment(), mirrorRegistry(text("credentialsRef", "mirror-pull"), text("trustBundleRef", "mirror-ca")),
-		secretOf("mirror-pull", "usernamePassword"), secretOf("mirror-ca", "caBundle"))
+		secretOf("mirror-pull", "usernamePassword"), secretOf("mirror-ca", "caBundle"), own)
 	for origin, want := range map[string]string{
 		"quay.io/metal3-io/sushy-tools" + digest:      "mirror.example.test:8443/images/quay.io/metal3-io/sushy-tools" + digest,
 		"library/nginx" + digest:                      "mirror.example.test:8443/images/docker.io/library/nginx" + digest,
 		"registry-1.docker.io/library/nginx" + digest: "mirror.example.test:8443/images/docker.io/library/nginx" + digest,
-		"localhost:5000/squid" + digest:               "localhost:5000/squid" + digest,
+		"localhost:5000/squid" + digest:               "mirror.example.test:8443/images/localhost:5000/squid" + digest,
+		"registry.example.test:5000/squid" + digest:   "registry.example.test:5000/squid" + digest,
 		"registry.access.redhat.com/ubi9" + digest:    "registry.access.redhat.com/ubi9" + digest,
 	} {
 		got, source := MirroredImage(catalog, origin, ImageConsumer{Identity: "Proxy/egress", Machine: "controller"})

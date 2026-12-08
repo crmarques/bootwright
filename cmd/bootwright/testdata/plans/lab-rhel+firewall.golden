@@ -4,7 +4,7 @@ content controller-prerequisites 6a2400ed1beb9aa11925de43f43fe72fa0fde44cfaa7ea5
 content dns-server-dnsmasq-v1 f10399d92e825db87cb664ef08b2ac4a347169f6a45181a71b69a9befed5b07c
 content machine-libvirt-v1 b4005db552aee2c5e30a8fab2d74eeeefe5a6d3fa0f34e4bda9b90f90f1d4ddf
 content ntp-server-chrony-v1 1a1926fe9e43cc54ba69203ca314791033722a3a6742df4548955e63664e94f6
-content os-install-anaconda-v1 93595880fa5d6790837b807aa5e3af212a6643b6789650666045dc7a87c5f09c
+content os-install-anaconda-v1 ab3242bfb04f9656d6a799f705723211364a48eece078ee7ef1f5b05ccf7a156
 content os-package-tree-v1 2bdbc2346d0d746df757d5a85498ff85d1c9784542bd23e3853a96b79521aefb
 content proxy-squid-v1 29cbb70943bba6258ea03791c83528c24c496202c5a58079739ae45d74c0aac1
 content substrate-host-libvirt-v1 787948e15656716418a279e670fb292eb4d91b1e20e17ddad9b64f564b9391ed
@@ -121,7 +121,7 @@ block os-package-tree-rhel-9-8-firewall
   depends artifact-server-lab-artifacts controller-prerequisites
   impact publish-content /var/lib/bootwright-hosted/lab-rhel-firewall/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8-firewall/ctx-cccccccccccccccccccccccccccccccc/tree
 block os-install-rhel-01
-  os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request 04467634158d1791
+  os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request 100429e3c60cd39f
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-01 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network rhel-01
   impact enable-bmc-media-verification rhel-01 (BMC-wide; retained)
@@ -139,7 +139,7 @@ block os-install-rhel-01
   group verify-completion machines rhel-01
   host rhel-01 off placed
 block os-install-rhel-fw
-  os-install Machine/rhel-fw os-install-anaconda-v1 stage machines request 3f690041567cbc5b
+  os-install Machine/rhel-fw os-install-anaconda-v1 stage machines request a73a107f76a5fad8
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-fw ntp-lab-ntp os-package-tree-rhel-9-8-firewall
   impact configure-network rhel-fw
   impact enable-bmc-media-verification rhel-fw (BMC-wide; retained)
@@ -162,7 +162,7 @@ block gate-managed
   impact stop Machine/rhel-01 and prove it powered off
   impact stop Machine/rhel-fw and prove it powered off
 block os-install-rhel-01
-  Machine/rhel-01 os-install-anaconda-v1 stage machines request 04467634158d1791
+  Machine/rhel-01 os-install-anaconda-v1 stage machines request 100429e3c60cd39f
   depends gate-managed
   impact remove-content /var/lib/bootwright-hosted/lab-rhel-firewall/services/artifact-server/lab-artifacts/public/os/machines/rhel-01/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines rhel-01
@@ -176,7 +176,7 @@ block os-install-rhel-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-rhel-fw
-  Machine/rhel-fw os-install-anaconda-v1 stage machines request 3f690041567cbc5b
+  Machine/rhel-fw os-install-anaconda-v1 stage machines request a73a107f76a5fad8
   depends gate-managed
   impact remove-content /var/lib/bootwright-hosted/lab-rhel-firewall/services/artifact-server/lab-artifacts/public/os/machines/rhel-fw/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines rhel-fw

@@ -39,13 +39,13 @@ func TestTheAcquisitionListNamesWhatEachOwnerAcquiresWithItsOrigin(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if row := find("client", "helm"); row.SHA256 != helm.Default.SHA256 || row.Class != acquisition.ClassPublic || !slices.Equal(row.Machines, []string{"controller"}) {
+	if row := find("client", "helm"); row.SHA256 != helm.Default.SHA256 || row.Class != string(acquisition.ClassPublic) || !slices.Equal(row.Machines, []string{"controller"}) {
 		t.Errorf("helm: %+v", row)
 	}
-	if row := find("client", "openshift-install"); row.Class != acquisition.ClassVendor || row.SHA256 != "" {
+	if row := find("client", "openshift-install"); row.Class != string(acquisition.ClassVendor) || row.SHA256 != "" {
 		t.Errorf("the installer, read from its vendor by the publisher's checksum, is %+v", row)
 	}
-	if row := find("client release metadata", "openshift-install"); row.Origin != "mirror.openshift.com" || row.Class != acquisition.ClassVendor {
+	if row := find("client release metadata", "openshift-install"); row.Origin != "mirror.openshift.com" || row.Class != string(acquisition.ClassVendor) {
 		t.Errorf("the installer's checksum read from its publisher is %+v", row)
 	}
 	if slices.ContainsFunc(acquired, func(item cli.Acquisition) bool { return item.Artifact == "helm" && item.Kind != "client" }) {
@@ -54,25 +54,25 @@ func TestTheAcquisitionListNamesWhatEachOwnerAcquiresWithItsOrigin(t *testing.T)
 	if row := find("host package", "lorax"); row.Class != "host repositories" {
 		t.Errorf("lorax: %+v", row)
 	}
-	if row := find("service image", "docker.io/ubuntu/squid"); row.Class != acquisition.ClassPublic || len(row.SHA256) != 64 || row.Consumer != "Proxy/lab-proxy" {
+	if row := find("service image", "docker.io/ubuntu/squid"); row.Class != string(acquisition.ClassPublic) || len(row.SHA256) != 64 || row.Consumer != "Proxy/lab-proxy" {
 		t.Errorf("the proxy image: %+v", row)
 	}
-	if row := find("emulated BMC image", "quay.io/metal3-io/sushy-tools"); row.Class != acquisition.ClassPublic {
+	if row := find("emulated BMC image", "quay.io/metal3-io/sushy-tools"); row.Class != string(acquisition.ClassPublic) {
 		t.Errorf("the emulated BMC image: %+v", row)
 	}
 	for _, repository := range []string{infrastructureservices.OpenShiftReleaseRepository, infrastructureservices.OpenShiftComponentRepository} {
-		if row := find("release", repository); row.Class != acquisition.ClassPublic || !slices.Contains(row.Machines, "controller") || len(row.Machines) < 2 {
+		if row := find("release", repository); row.Class != string(acquisition.ClassPublic) || !slices.Contains(row.Machines, "controller") || len(row.Machines) < 2 {
 			t.Errorf("the release repository %s: %+v", repository, row)
 		}
 	}
-	if row := find("storage image", "cp.icr.io/cp/ibm-ceph/ceph-9-rhel10"); row.Class != acquisition.ClassVendor || !slices.Contains(row.Machines, "rhel-01") {
+	if row := find("storage image", "cp.icr.io/cp/ibm-ceph/ceph-9-rhel10"); row.Class != string(acquisition.ClassVendor) || !slices.Contains(row.Machines, "rhel-01") {
 		t.Errorf("the Ceph image: %+v", row)
 	}
-	if row := find("storage packages", "cephadm and its packages"); row.Class != acquisition.ClassVendor || !strings.HasPrefix(row.Origin, "https://public.dhe.ibm.com/") {
+	if row := find("storage packages", "cephadm and its packages"); row.Class != string(acquisition.ClassVendor) || !strings.HasPrefix(row.Origin, "https://public.dhe.ibm.com/") {
 		t.Errorf("the Ceph packages: %+v", row)
 	}
 	catalogImage := "icr.io/cpopen/isf-data-foundation-catalog"
-	if row := find("add-on catalog image", catalogImage); row.Class != acquisition.ClassVendor || row.Consumer != "ClusterAddonBinding/compact-data-foundation" || row.Version != "sha256:"+strings.Repeat("2", 64) || !slices.Equal(row.Machines, []string{"compact-01", "compact-02", "compact-03"}) {
+	if row := find("add-on catalog image", catalogImage); row.Class != string(acquisition.ClassVendor) || row.Consumer != "ClusterAddonBinding/compact-data-foundation" || row.Version != "sha256:"+strings.Repeat("2", 64) || !slices.Equal(row.Machines, []string{"compact-01", "compact-02", "compact-03"}) {
 		t.Errorf("the add-on catalog image: %+v", row)
 	}
 	for _, name := range addons.DefaultCatalogs() {
@@ -80,23 +80,23 @@ func TestTheAcquisitionListNamesWhatEachOwnerAcquiresWithItsOrigin(t *testing.T)
 		if repository == "" {
 			t.Fatalf("the default catalog %s names no index repository", name)
 		}
-		if row := find("default catalog image", repository); row.Class != acquisition.ClassVendor || row.Version != "v4.21" || row.Consumer != "OpenShiftCluster/compact" || slices.Contains(row.Machines, "controller") {
+		if row := find("default catalog image", repository); row.Class != string(acquisition.ClassVendor) || row.Version != "v4.21" || row.Consumer != "OpenShiftCluster/compact" || slices.Contains(row.Machines, "controller") {
 			t.Errorf("the default catalog %s: %+v", repository, row)
 		}
 	}
-	if row := find("update service", "the cluster's update graph"); row.Origin != listing.UpdateServiceURL || row.Class != acquisition.ClassVendor || row.Version != "stable-4.21" {
+	if row := find("update service", "the cluster's update graph"); row.Origin != listing.UpdateServiceURL || row.Class != string(acquisition.ClassVendor) || row.Version != "stable-4.21" {
 		t.Errorf("the update service: %+v", row)
 	}
-	if row := find("machine repository", "ibm-storage-ceph-9"); row.Class != acquisition.ClassVendor || row.Consumer != "MachineInstallProfile/rhel-9-8" || !slices.Equal(row.Machines, []string{"rhel-01", "rhel-02", "rhel-03"}) {
+	if row := find("machine repository", "ibm-storage-ceph-9"); row.Class != string(acquisition.ClassVendor) || row.Consumer != "MachineInstallProfile/rhel-9-8" || !slices.Equal(row.Machines, []string{"rhel-01", "rhel-02", "rhel-03"}) {
 		t.Errorf("the Machines' configured repository: %+v", row)
 	}
-	if row := find("registry token service", "auth.docker.io"); row.Class != acquisition.ClassPublic || !slices.Contains(row.Machines, "controller") || !strings.Contains(row.Consumer, "Proxy/lab-proxy") {
+	if row := find("registry token service", "auth.docker.io"); row.Class != string(acquisition.ClassPublic) || !slices.Contains(row.Machines, "controller") || !strings.Contains(row.Consumer, "Proxy/lab-proxy") {
 		t.Errorf("the Docker Hub token service: %+v", row)
 	}
-	if row := find("registry blob host", "cdn01.quay.io", acquisition.ClassPublic); row.Class != acquisition.ClassPublic || !strings.Contains(row.Consumer, "OpenShiftCluster/compact") || !slices.Contains(row.Machines, "compact-01") {
+	if row := find("registry blob host", "cdn01.quay.io", string(acquisition.ClassPublic)); row.Class != string(acquisition.ClassPublic) || !strings.Contains(row.Consumer, "OpenShiftCluster/compact") || !slices.Contains(row.Machines, "compact-01") {
 		t.Errorf("a quay.io blob host: %+v", row)
 	}
-	if row := find("registry blob host", "dd2.icr.io"); row.Class != acquisition.ClassVendor || row.Consumer != "ClusterAddonBinding/compact-data-foundation" {
+	if row := find("registry blob host", "dd2.icr.io"); row.Class != string(acquisition.ClassVendor) || row.Consumer != "ClusterAddonBinding/compact-data-foundation" {
 		t.Errorf("an icr.io blob host: %+v", row)
 	}
 	for _, item := range acquired {
@@ -127,7 +127,7 @@ func TestAManagedArtifactMirrorIsFilledFromThePublisherOnItsHostAndReadByTheCont
 		if !strings.HasPrefix(read.Origin, "https://203.0.113.20/mirror/lab-sno-mirror-host/"+kind+"/") || !slices.Equal(read.Machines, []string{"controller"}) || read.SHA256 != pin.Default.SHA256 {
 			t.Errorf("the controller reads %s from %+v, not the managed mirror", kind, read)
 		}
-		if filled.Class != acquisition.ClassPublic || strings.Contains(filled.Origin, "203.0.113.20") || !slices.Equal(filled.Machines, []string{"mirror"}) ||
+		if filled.Class != string(acquisition.ClassPublic) || strings.Contains(filled.Origin, "203.0.113.20") || !slices.Equal(filled.Machines, []string{"mirror"}) ||
 			filled.Consumer != "ArtifactServer/mirror-artifacts" || filled.SHA256 != pin.Default.SHA256 || filled.Bytes != pin.Default.Bytes {
 			t.Errorf("the mirror host fills %s from %+v, not its publisher", kind, filled)
 		}
@@ -157,7 +157,7 @@ func TestAManagedImageMirrorIsFilledFromThePublicOriginsOnItsHostAndReadByItsCon
 		filled := slices.IndexFunc(acquired, func(item cli.Acquisition) bool {
 			return item.Kind == "mirror image" && item.Artifact == image.Repository
 		})
-		if filled < 0 || acquired[filled].Class != acquisition.ClassPublic || !slices.Equal(acquired[filled].Machines, []string{"mirror"}) ||
+		if filled < 0 || acquired[filled].Class != string(acquisition.ClassPublic) || !slices.Equal(acquired[filled].Machines, []string{"mirror"}) ||
 			acquired[filled].Consumer != "Registry/mirror-registry" || "sha256:"+acquired[filled].SHA256 != image.Digest {
 			t.Errorf("the mirror host fills %s from %+v", image.Source, acquired)
 		}
@@ -188,7 +188,7 @@ func TestAnInstalledMachineNamesItsHostedSubscriptionAndItsConfiguredRepositorie
 		if index < 0 {
 			t.Fatalf("the list names no %s", kind)
 		}
-		if row := acquired[index]; row.Origin != origin || row.Class != acquisition.ClassVendor || row.Consumer != "MachineInstallProfile/rhel-9-8" || !slices.Equal(row.Machines, []string{"rhel-01", "rhel-02", "rhel-03"}) {
+		if row := acquired[index]; row.Origin != origin || row.Class != string(acquisition.ClassVendor) || row.Consumer != "MachineInstallProfile/rhel-9-8" || !slices.Equal(row.Machines, []string{"rhel-01", "rhel-02", "rhel-03"}) {
 			t.Errorf("%s: %+v", kind, row)
 		}
 	}
@@ -221,7 +221,7 @@ func TestAMachineRegisteringWithASatelliteNamesTheSatelliteAndItsContentRoot(t *
 		if index < 0 {
 			t.Fatalf("the list names no %s", kind)
 		}
-		if row := acquired[index]; row.Origin != origin || row.Class != acquisition.ClassDeclared || !slices.Equal(row.Machines, []string{"rhel-01", "rhel-02", "rhel-03"}) {
+		if row := acquired[index]; row.Origin != origin || row.Class != string(acquisition.ClassDeclared) || !slices.Equal(row.Machines, []string{"rhel-01", "rhel-02", "rhel-03"}) {
 			t.Errorf("%s: %+v", kind, row)
 		}
 	}
@@ -243,7 +243,7 @@ func TestAnAuthoredAddOnNamesItsCatalogImageAloneOnTheRegistryItsAuthorChose(t *
 	if index < 0 {
 		t.Fatal("the list names no add-on catalog image")
 	}
-	if row := acquired[index]; row.Artifact != "registry.example.test/example-operator/catalog" || row.Class != acquisition.ClassDeclared || row.Consumer != "ClusterAddonBinding/widgets" || !slices.Equal(row.Machines, []string{"sno-01"}) {
+	if row := acquired[index]; row.Artifact != "registry.example.test/example-operator/catalog" || row.Class != string(acquisition.ClassDeclared) || row.Consumer != "ClusterAddonBinding/widgets" || !slices.Equal(row.Machines, []string{"sno-01"}) {
 		t.Errorf("the authored catalog: %+v", row)
 	}
 }
@@ -277,7 +277,7 @@ func TestAReleaseCopiedIntoAManagedImageMirrorIsReadFromQuayOnItsHostAlone(t *te
 	}
 	for _, repository := range []string{infrastructureservices.OpenShiftReleaseRepository, infrastructureservices.OpenShiftComponentRepository} {
 		copied := slices.IndexFunc(acquired, func(item cli.Acquisition) bool { return item.Kind == "mirror release" && item.Artifact == repository })
-		if copied < 0 || acquired[copied].Class != acquisition.ClassPublic || !slices.Equal(acquired[copied].Machines, []string{"mirror"}) ||
+		if copied < 0 || acquired[copied].Class != string(acquisition.ClassPublic) || !slices.Equal(acquired[copied].Machines, []string{"mirror"}) ||
 			acquired[copied].Consumer != "OpenShiftCluster/sno" || acquired[copied].Version != "4.21.15" {
 			t.Errorf("the mirror host copies %s as %+v", repository, acquired)
 		}
@@ -293,12 +293,17 @@ func TestAReleaseCopiedIntoAManagedImageMirrorIsReadFromQuayOnItsHostAlone(t *te
 	for kind, origin := range map[string]string{
 		"mirror release client":           "https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.21.15/openshift-client-linux-4.21.15.tar.gz",
 		"mirror release client checksums": "https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.21.15/sha256sum.txt",
-		"mirror release signatures":       "https://storage.googleapis.com/openshift-release/official/signatures/openshift/release",
+		"mirror release signatures":       "quay.io/openshift-release-dev/ocp-release",
 	} {
 		if !slices.ContainsFunc(acquired, func(item cli.Acquisition) bool {
 			return item.Kind == kind && item.Origin == origin && slices.Equal(item.Machines, []string{"mirror"})
 		}) {
 			t.Errorf("the mirror host reads no %s from %s", kind, origin)
+		}
+	}
+	for _, item := range acquired {
+		if item.Kind == "mirror release signatures" && item.Verification != string(acquisition.VerifyPublisherSignature) {
+			t.Errorf("the release signatures read from %s are labelled %q, though each verifies with a declared signer's key", item.Origin, item.Verification)
 		}
 	}
 	if !slices.ContainsFunc(acquired, func(item cli.Acquisition) bool {
@@ -323,7 +328,7 @@ func TestTheReleaseMirrorProfileAdmitsVendorDeliveryAndDeniesPublicRegistries(t 
 	}
 	want := map[string]bool{}
 	for _, row := range acquired {
-		if row.Class == acquisition.ClassVendorDelivery && slices.Contains(row.Machines, "sno-01") {
+		if row.Class == string(acquisition.ClassVendorDelivery) && slices.Contains(row.Machines, "sno-01") {
 			want[row.Origin+":443"] = true
 		}
 	}
@@ -335,8 +340,9 @@ func TestTheReleaseMirrorProfileAdmitsVendorDeliveryAndDeniesPublicRegistries(t 
 			t.Errorf("the profile omits vendor delivery destination %s", destination)
 		}
 	}
+	declared := infrastructureservices.DeclaredOrigins(catalog)
 	for _, destination := range allowed {
-		if acquisition.OriginClass(destination) == acquisition.ClassPublic && !want[destination] {
+		if class, _ := acquisition.Classify(destination, declared); class == acquisition.ClassPublic && !want[destination] {
 			t.Errorf("the profile admits public destination %s without a vendor delivery edge", destination)
 		}
 	}
@@ -352,7 +358,7 @@ func TestTheReleaseMirrorProfileAdmitsVendorDeliveryAndDeniesPublicRegistries(t 
 	}
 }
 
-func TestDisconnectedCephInventoryNamesBothMediaAndThePackageSigningKey(t *testing.T) {
+func TestDisconnectedCephInventoryNamesBothMediaAndTheMirroredPackages(t *testing.T) {
 	t.Parallel()
 	state, _ := compileAcceptance(t, exampleDirectory(t, "libvirt-3-nodes-ceph-disconnected"))
 	acquired, err := listAcquisitions(state.Effective())
@@ -360,16 +366,19 @@ func TestDisconnectedCephInventoryNamesBothMediaAndThePackageSigningKey(t *testi
 		t.Fatal(err)
 	}
 	media := map[string]bool{}
-	key := false
+	packages, keys := false, 0
 	for _, item := range acquired {
 		if item.Kind == "installation media" {
 			media[item.Artifact] = slices.Equal(item.Machines, []string{"controller"})
 		}
-		if item.Kind == "storage package key" {
-			key = strings.HasSuffix(item.Origin, "/keys/RPM-GPG-KEY-IBM-CEPH") && len(item.Machines) == 3
+		if item.Kind == "storage packages" {
+			packages = strings.HasPrefix(item.Origin, "https://mirror.lab.example.test/") && item.Verification == string(acquisition.VerifyPackageSigner) && len(item.Machines) == 3
+		}
+		if strings.Contains(item.Kind, "key") {
+			keys++
 		}
 	}
-	if len(media) != 2 || !media["local-media:rhel-9.8-x86_64-boot.iso"] || !media["local-media:rhel-9.8-x86_64-dvd.iso"] || !key {
-		t.Fatalf("installation media = %v, storage package key listed = %v", media, key)
+	if len(media) != 2 || !media["local-media:rhel-9.8-x86_64-boot.iso"] || !media["local-media:rhel-9.8-x86_64-dvd.iso"] || !packages || keys != 0 {
+		t.Fatalf("installation media = %v, mirrored packages listed = %v, downloaded keys = %d", media, packages, keys)
 	}
 }

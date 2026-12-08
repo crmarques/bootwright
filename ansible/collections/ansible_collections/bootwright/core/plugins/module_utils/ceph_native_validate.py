@@ -36,10 +36,7 @@ def scope_checks(request):
     if "nfsGaneshaPackageVersion" in request:
         coordinate = request["nfsGaneshaPackageVersion"]
         require(isinstance(coordinate, str) and 0 < len(coordinate.encode()) <= 1024 and not any(ord(char) < 32 or ord(char) == 127 for char in coordinate))
-    from urllib.parse import urlsplit
-    repository = urlsplit(package_url(request["packageRepository"]))
-    key = urlsplit(package_url(request["packageRepositoryKey"]))
-    require((repository.scheme, repository.hostname, repository.port or 443) == (key.scheme, key.hostname, key.port or 443), "artifact")
+    package_url(request["packageRepository"])
     require(named(request["clusterSSHUser"]))
     require(request["clusterSSHTransport"] == "verifiedTunnel")
     require(named(request["clusterKeyRef"]) and named(request["registryRef"]))
@@ -66,9 +63,10 @@ def scope_checks(request):
         require(request["singleHostDefaults"] is True and len(hosts) == 1 and "stretch" not in request, "request")
     package = request.get("packages")
     if package is not None:
-        require(isinstance(package, dict) and {"version", "licenseAccepted", "sources", "repositoryProxy"} <= set(package)
-                <= {"version", "licenseAccepted", "sources", "repositoryProxy", "packageRepositoryTrustBundleRef"})
+        require(isinstance(package, dict) and {"version", "licenseAccepted", "sources", "repositoryProxy", "signers"} <= set(package)
+                <= {"version", "licenseAccepted", "sources", "repositoryProxy", "signers", "packageRepositoryTrustBundleRef"})
         package_proxy(package["repositoryProxy"])
+        validate_package_signers(package["signers"])
         require(package["version"] == "ceph-packages-v1" and package["licenseAccepted"] is True)
         require("packageRepositoryTrustBundleRef" not in package or named(package["packageRepositoryTrustBundleRef"]))
         require(isinstance(package["sources"], list) and len(package["sources"]) == len(hosts))
@@ -81,6 +79,17 @@ def scope_checks(request):
     from ansible_collections.bootwright.core.plugins.module_utils import ceph_native_stretch
     ceph_native_stretch.validate(request, hosts)
     return hosts
+
+
+def validate_package_signers(signers):
+    """Each signer role holds one to eight named OpenPGP key blocks; the keys themselves are judged where they verify."""
+    require(isinstance(signers, dict) and set(signers) == {"ceph", "platform"})
+    for declared in signers.values():
+        require(isinstance(declared, list) and 0 < len(declared) <= 8)
+        for signer in declared:
+            require(isinstance(signer, dict) and set(signer) == {"name", "keyData"} and named(signer["name"]) and isinstance(signer["keyData"], str)
+                    and 0 < len(signer["keyData"]) <= 65536 and signer["keyData"].count("-----BEGIN PGP PUBLIC KEY BLOCK-----") == 1)
+        require(len({signer["name"] for signer in declared}) == len(declared))
 
 
 def validate_package_source(source):

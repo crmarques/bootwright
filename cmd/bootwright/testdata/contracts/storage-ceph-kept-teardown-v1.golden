@@ -213,11 +213,17 @@ request-schema:
   nvmeof.service string
   owner string omitempty
   packageRepository string
-  packageRepositoryKey string
   packages *struct ceph.PackageRequest omitempty
   packages.licenseAccepted bool
   packages.packageRepositoryTrustBundleRef string omitempty
   packages.repositoryProxy string
+  packages.signers struct ceph.PackageSigners
+  packages.signers.ceph []struct ceph.PackageSigner
+  packages.signers.ceph[].keyData string
+  packages.signers.ceph[].name string
+  packages.signers.platform []struct ceph.PackageSigner
+  packages.signers.platform[].keyData string
+  packages.signers.platform[].name string
   packages.sources []struct ceph.PackageSource
   packages.sources[].certificateRef string
   packages.sources[].host string

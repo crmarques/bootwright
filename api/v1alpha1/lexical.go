@@ -91,7 +91,6 @@ const (
 	LexicalRegistryHost         LexicalRule = "registry-host"
 	LexicalImage                LexicalRule = "image"
 	LexicalPackageRepository    LexicalRule = "package-repository"
-	LexicalPackageRepositoryKey LexicalRule = "package-repository-key"
 	LexicalNativeVersion        LexicalRule = "native-version"
 	LexicalImageVersion         LexicalRule = "image-version"
 	LexicalClusterRelease       LexicalRule = "cluster-release"
@@ -171,10 +170,6 @@ var lexicalRules = map[LexicalRule]func(string) bool{
 		u, err := neturl.Parse(value)
 		return len(value) <= 2048 && len(strings.TrimRight(value, "/")) <= packageRepositoryBase && validHTTPURL(value, true) && err == nil && u.Fragment == "" && u.RawQuery == "" && plainURLPath(u.Path)
 	},
-	LexicalPackageRepositoryKey: func(value string) bool {
-		u, err := neturl.Parse(value)
-		return len(value) <= 2048 && validHTTPURL(value, true) && err == nil && u.Fragment == "" && u.RawQuery == "" && plainURLPath(u.Path)
-	},
 	LexicalNativeVersion: func(value string) bool {
 		return len(value) > 0 && len(value) <= 1024 && utf8.ValidString(value) && strings.IndexFunc(value, func(r rune) bool { return unicode.IsControl(r) || r == 0x2028 || r == 0x2029 }) < 0
 	},
@@ -231,7 +226,7 @@ func ValidLexical(rule LexicalRule, value string) bool {
 	switch {
 	case !ok:
 		return false
-	case rule == LexicalChecksum:
+	case rule == LexicalChecksum || rule == LexicalPublicKey || rule == LexicalOpenPGPKey:
 		return valid(value)
 	case rule == LexicalKubernetesLabelValue && value == "":
 		return true

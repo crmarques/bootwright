@@ -4,7 +4,7 @@ Profile [P6](../../../specs/ceph-coverage.md#profile-catalog), the input for
 [B493](../../../specs/milestones/m2.md#b493) and the B484 core cells: three
 RHEL 9.8 guests on a libvirt network with `forward: none` (no default route)
 running an IBM Storage Ceph cluster (`ceph-lab`) whose core image, six
-auxiliary images, signed RPM repository and publisher key all come from an
+auxiliary images and signed RPM repository all come from an
 operator-prepared mirror at `mirror.lab.example.test`, trusted through the
 `mirror-ca` Secret. Prometheus runs on `rhel-01`, Alertmanager on `rhel-02`,
 Grafana on `rhel-03`, node-exporter on all three, and RGW plus an HTTP ingress
@@ -18,12 +18,12 @@ validation and planning only; no live acceptance is claimed.
   mirror storage. The memory covers the 11/11/8 GiB core baseline, 2 GiB OS
   headroom and a provisional 7 GiB auxiliary allowance per guest: a
   qualification budget, not a vendor figure or measured peak.
-- Bootwright consumes the mirror and does not install or populate it. The key
-  URL and repository share one HTTPS host and port with no redirect; the
-  registry serves all blobs locally. The publisher key fingerprint must match
-  the pin in
-  [native_signatures.py](../../../ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/native_signatures.py);
-  a mirror CA never substitutes for publisher authentication.
+- Bootwright consumes the mirror and does not install or populate it; the
+  registry serves all blobs locally. No key is downloaded: the publisher keys
+  are the `trusted-signers/` objects that `spec.packages` names,
+  throwaway placeholders here that you replace with IBM's and Red Hat's
+  [package signing keys](../../../specs/api/ceph.md#package-signers). A mirror
+  CA never substitutes for publisher authentication.
 - Every image digest in `storage/cluster.yaml` is synthetic
   (`sha256:1111...`); replace each with the verified linux/amd64 manifest
   digest from your mirror. Package selections (`20.2.2-349.el9cp`,

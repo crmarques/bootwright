@@ -1,5 +1,5 @@
 plan apply: err=nil definitions=2 secrets=[mirror-access-key mirror-ca mirror-known-hosts mirror-registry-credentials openshift-pull-secret]
-  definition mirror-release-compact digest=74d6973e1e9c3c77580319f2778837c7840e41995af904aeb5ecd562ff4d0b9b
+  definition mirror-release-compact digest=9b8db5e2fdae6e32d058559598c770eae6f4d2e9e5d595d082a2ee771afddc71
 {
     "id": "mirror-release-compact",
     "description": "copy the release 4.21.15 of compact into the image mirror on mirror",
@@ -17,7 +17,7 @@ plan apply: err=nil definitions=2 secrets=[mirror-access-key mirror-ca mirror-kn
     "kind": "OpenShiftCluster",
     "object": "compact",
     "implementation": "mirror-release-v1",
-    "contentDigest": "0a7a0d06175c1ef9b6b76414cd6308f98605cb01e1791c10f2f29334c4fd9ade",
+    "contentDigest": "9433359eb167ca921324ccb5b8b0c875085b385b68f3d892df5b8fea4c961593",
     "request": {
       "budgets": {
         "itemSeconds": 14400,
@@ -60,10 +60,24 @@ plan apply: err=nil definitions=2 secrets=[mirror-access-key mirror-ca mirror-kn
         "tag": "4.21.15-x86_64",
         "version": "4.21.15"
       },
+      "signature": {
+        "identity": "quay.io/openshift-release-dev/ocp-release:4.21.15-x86_64",
+        "signers": [
+          {
+            "keyData": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAXuYAO267/EKLd82ImHv0ZoBnRWDcTH5On2IQBlePgOc=\n-----END PUBLIC KEY-----\n",
+            "name": "release",
+            "type": "sigstoreSigned"
+          }
+        ],
+        "stores": [
+          "https://storage.googleapis.com/openshift-release/official/signatures/openshift/release",
+          "https://mirror.openshift.com/pub/openshift-v4/signatures/openshift/release"
+        ]
+      },
       "version": "mirror-release-v1"
     }
   }
-  definition mirror-release-sno digest=61b8acd1286b316209c8336b2fb0d337d5d9339bb503fba34d73882e874b26f5
+  definition mirror-release-sno digest=7e6abc053c5daa573f315bb150d8daa46c57cffbb50c103cf87de2c1483288a4
 {
     "id": "mirror-release-sno",
     "description": "copy the release 4.21.15 of sno into the image mirror on mirror",
@@ -81,7 +95,7 @@ plan apply: err=nil definitions=2 secrets=[mirror-access-key mirror-ca mirror-kn
     "kind": "OpenShiftCluster",
     "object": "sno",
     "implementation": "mirror-release-v1",
-    "contentDigest": "0a7a0d06175c1ef9b6b76414cd6308f98605cb01e1791c10f2f29334c4fd9ade",
+    "contentDigest": "9433359eb167ca921324ccb5b8b0c875085b385b68f3d892df5b8fea4c961593",
     "request": {
       "budgets": {
         "itemSeconds": 14400,
@@ -125,11 +139,30 @@ plan apply: err=nil definitions=2 secrets=[mirror-access-key mirror-ca mirror-kn
         "tag": "4.21.15-x86_64",
         "version": "4.21.15"
       },
+      "signature": {
+        "identity": "quay.io/openshift-release-dev/ocp-release:4.21.15-x86_64",
+        "signers": [
+          {
+            "keyData": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAXuYAO267/EKLd82ImHv0ZoBnRWDcTH5On2IQBlePgOc=\n-----END PUBLIC KEY-----\n",
+            "name": "release",
+            "type": "sigstoreSigned"
+          },
+          {
+            "keyData": "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nmZYtNPBQz35iQHK+0AjrNnRS2y20rJGIWoNZSHRz89w=\n-----END PGP PUBLIC KEY BLOCK-----\n",
+            "name": "legacy",
+            "type": "signedBy"
+          }
+        ],
+        "stores": [
+          "https://storage.googleapis.com/openshift-release/official/signatures/openshift/release",
+          "https://mirror.openshift.com/pub/openshift-v4/signatures/openshift/release"
+        ]
+      },
       "version": "mirror-release-v1"
     }
   }
 plan destroy: err=nil definitions=2 secrets=[mirror-access-key mirror-ca mirror-known-hosts mirror-registry-credentials openshift-pull-secret]
-  definition mirror-release-compact digest=74d6973e1e9c3c77580319f2778837c7840e41995af904aeb5ecd562ff4d0b9b
+  definition mirror-release-compact digest=9b8db5e2fdae6e32d058559598c770eae6f4d2e9e5d595d082a2ee771afddc71
 {
     "id": "mirror-release-compact",
     "description": "release the copy of compact's release in the image mirror on mirror, whose Registry's removal deletes it",
@@ -144,7 +177,7 @@ plan destroy: err=nil definitions=2 secrets=[mirror-access-key mirror-ca mirror-
     "kind": "OpenShiftCluster",
     "object": "compact",
     "implementation": "mirror-release-v1",
-    "contentDigest": "0a7a0d06175c1ef9b6b76414cd6308f98605cb01e1791c10f2f29334c4fd9ade",
+    "contentDigest": "9433359eb167ca921324ccb5b8b0c875085b385b68f3d892df5b8fea4c961593",
     "request": {
       "budgets": {
         "itemSeconds": 14400,
@@ -187,10 +220,24 @@ plan destroy: err=nil definitions=2 secrets=[mirror-access-key mirror-ca mirror-
         "tag": "4.21.15-x86_64",
         "version": "4.21.15"
       },
+      "signature": {
+        "identity": "quay.io/openshift-release-dev/ocp-release:4.21.15-x86_64",
+        "signers": [
+          {
+            "keyData": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAXuYAO267/EKLd82ImHv0ZoBnRWDcTH5On2IQBlePgOc=\n-----END PUBLIC KEY-----\n",
+            "name": "release",
+            "type": "sigstoreSigned"
+          }
+        ],
+        "stores": [
+          "https://storage.googleapis.com/openshift-release/official/signatures/openshift/release",
+          "https://mirror.openshift.com/pub/openshift-v4/signatures/openshift/release"
+        ]
+      },
       "version": "mirror-release-v1"
     }
   }
-  definition mirror-release-sno digest=61b8acd1286b316209c8336b2fb0d337d5d9339bb503fba34d73882e874b26f5
+  definition mirror-release-sno digest=7e6abc053c5daa573f315bb150d8daa46c57cffbb50c103cf87de2c1483288a4
 {
     "id": "mirror-release-sno",
     "description": "release the copy of sno's release in the image mirror on mirror, whose Registry's removal deletes it",
@@ -205,7 +252,7 @@ plan destroy: err=nil definitions=2 secrets=[mirror-access-key mirror-ca mirror-
     "kind": "OpenShiftCluster",
     "object": "sno",
     "implementation": "mirror-release-v1",
-    "contentDigest": "0a7a0d06175c1ef9b6b76414cd6308f98605cb01e1791c10f2f29334c4fd9ade",
+    "contentDigest": "9433359eb167ca921324ccb5b8b0c875085b385b68f3d892df5b8fea4c961593",
     "request": {
       "budgets": {
         "itemSeconds": 14400,
@@ -248,6 +295,25 @@ plan destroy: err=nil definitions=2 secrets=[mirror-access-key mirror-ca mirror-
         "repository": "quay.io/openshift-release-dev/ocp-release",
         "tag": "4.21.15-x86_64",
         "version": "4.21.15"
+      },
+      "signature": {
+        "identity": "quay.io/openshift-release-dev/ocp-release:4.21.15-x86_64",
+        "signers": [
+          {
+            "keyData": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAXuYAO267/EKLd82ImHv0ZoBnRWDcTH5On2IQBlePgOc=\n-----END PUBLIC KEY-----\n",
+            "name": "release",
+            "type": "sigstoreSigned"
+          },
+          {
+            "keyData": "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nmZYtNPBQz35iQHK+0AjrNnRS2y20rJGIWoNZSHRz89w=\n-----END PGP PUBLIC KEY BLOCK-----\n",
+            "name": "legacy",
+            "type": "signedBy"
+          }
+        ],
+        "stores": [
+          "https://storage.googleapis.com/openshift-release/official/signatures/openshift/release",
+          "https://mirror.openshift.com/pub/openshift-v4/signatures/openshift/release"
+        ]
       },
       "version": "mirror-release-v1"
     }
@@ -281,9 +347,9 @@ unresolved destroy absent beside held: true {Reason:the release copy of sno on M
 unresolved destroy other request: false {Reason: Remedy:}
 unresolved destroy garbage: false
 unresolved destroy broken request: false
-apply complete changed: outcome=changed evidence={"absent":false,"components":[{"digest":"sha256:3333333333333333333333333333333333333333333333333333333333333333","name":"cli"}],"digest":"sha256:5555555555555555555555555555555555555555555555555555555555555555","missing":0,"postcondition":true,"request":"61b8acd1286b316209c8336b2fb0d337d5d9339bb503fba34d73882e874b26f5","version":"mirror-release-evidence-v1"} err=nil
-  run mirror-release-v1 apply var=bootwright_mirror_release deadline=4h15m0s canonical=21c6727bfb4a machine=mirror materials=[image-username/imageUsername/username/mirror-registry-credentials image-password/imagePassword/password/mirror-registry-credentials image-trust/imageTrust/certificate/mirror-ca release-auth/releaseAuth/value/bootwright:release-auth id/identity/private-key/mirror-access-key known_hosts/knownHosts/value/mirror-known-hosts] material=[bootwright:release-auth mirror-ca mirror-registry-credentials] refusals=client-digest-mismatch=mirror.digest-mismatch|the oc archive Machine/mirror read from https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.21.15/openshift-client-linux-4.21.15.tar.gz does not match the SHA-256 its publisher lists, so it was not run|verify the publisher and the route from mirror to it, then run bootwright apply --context lab|OpenShiftCluster/sno // client-unreachable=mirror.origin-unreachable|Machine/mirror could not read the release's oc or its published checksums from https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.21.15/openshift-client-linux-4.21.15.tar.gz, so the release was not copied|give mirror a route to the origins bootwright render acquisitions --context lab names, then run bootwright apply --context lab|OpenShiftCluster/sno // mirror-unreadable=mirror.unreadable|Machine/mirror could not read the image mirror at 203.0.113.20:5000 with its credential and trust anchor|verify Registry/mirror-registry is ready and answers its credential, then run bootwright apply --context lab|OpenShiftCluster/sno // release-digest-mismatch=mirror.digest-mismatch|the image mirror at 203.0.113.20:5000 holds the release 4.21.15-x86_64 at another digest than the pinned one, so the fill stopped|verify spec.distribution.release.image on OpenShiftCluster/sno names the release 4.21.15, then run bootwright apply --context lab|OpenShiftCluster/sno // release-incomplete=mirror.release-incomplete|the image mirror at 203.0.113.20:5000 lacks the release 4.21.15 or one of its components after the copy, so the cluster would not install from it|verify the free space of Registry/mirror-registry's storage on mirror, then run bootwright apply --context lab|OpenShiftCluster/sno // release-unreachable=mirror.origin-unreachable|Machine/mirror could not copy the release 4.21.15 from quay.io/openshift-release-dev/ocp-release into the image mirror at 203.0.113.20:5000|verify that Secret/openshift-pull-secret holds a quay.io entry that reads the release, that mirror reaches quay.io and Registry/mirror-registry answers its credential, then run bootwright apply --context lab|OpenShiftCluster/sno
-apply complete unchanged: outcome=unchanged evidence={"absent":false,"components":[{"digest":"sha256:3333333333333333333333333333333333333333333333333333333333333333","name":"cli"}],"digest":"sha256:5555555555555555555555555555555555555555555555555555555555555555","missing":0,"postcondition":true,"request":"61b8acd1286b316209c8336b2fb0d337d5d9339bb503fba34d73882e874b26f5","version":"mirror-release-evidence-v1"} err=nil
+apply complete changed: outcome=changed evidence={"absent":false,"components":[{"digest":"sha256:3333333333333333333333333333333333333333333333333333333333333333","name":"cli"}],"digest":"sha256:5555555555555555555555555555555555555555555555555555555555555555","missing":0,"postcondition":true,"request":"7e6abc053c5daa573f315bb150d8daa46c57cffbb50c103cf87de2c1483288a4","signature":{"digest":"sha256:5555555555555555555555555555555555555555555555555555555555555555","signer":"release"},"version":"mirror-release-evidence-v1"} err=nil
+  run mirror-release-v1 apply var=bootwright_mirror_release deadline=4h15m0s canonical=ca75a2da200a machine=mirror materials=[image-username/imageUsername/username/mirror-registry-credentials image-password/imagePassword/password/mirror-registry-credentials image-trust/imageTrust/certificate/mirror-ca release-auth/releaseAuth/value/bootwright:release-auth id/identity/private-key/mirror-access-key known_hosts/knownHosts/value/mirror-known-hosts] material=[bootwright:release-auth mirror-ca mirror-registry-credentials] refusals=client-digest-mismatch=mirror.digest-mismatch|the oc archive Machine/mirror read from https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.21.15/openshift-client-linux-4.21.15.tar.gz does not match the SHA-256 its publisher lists, so it was not run|verify the publisher and the route from mirror to it, then run bootwright apply --context lab|OpenShiftCluster/sno // client-unreachable=mirror.origin-unreachable|Machine/mirror could not read the release's oc or its published checksums from https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.21.15/openshift-client-linux-4.21.15.tar.gz, so the release was not copied|give mirror a route to the origins bootwright render acquisitions --context lab names, then run bootwright apply --context lab|OpenShiftCluster/sno // mirror-unreadable=mirror.unreadable|Machine/mirror could not read the image mirror at 203.0.113.20:5000 with its credential and trust anchor|verify Registry/mirror-registry is ready and answers its credential, then run bootwright apply --context lab|OpenShiftCluster/sno // registry-configuration=mirror.registry-configuration|Machine/mirror has a /etc/containers/registries.conf.d drop-in that configures quay.io, which skopeo reads beside the verification's own configuration, so the release was neither verified nor copied|remove the quay.io registry entries from that drop-in on mirror, then run bootwright apply --context lab|OpenShiftCluster/sno // release-digest-mismatch=mirror.digest-mismatch|the image mirror at 203.0.113.20:5000 holds the release 4.21.15-x86_64 at another digest than the pinned one, so the fill stopped|verify spec.distribution.release.image on OpenShiftCluster/sno names the release 4.21.15, then run bootwright apply --context lab|OpenShiftCluster/sno // release-incomplete=mirror.release-incomplete|the image mirror at 203.0.113.20:5000 lacks the release 4.21.15 or one of its components after the copy, so the cluster would not install from it|verify the free space of Registry/mirror-registry's storage on mirror, then run bootwright apply --context lab|OpenShiftCluster/sno // release-unreachable=mirror.origin-unreachable|Machine/mirror could not copy the release 4.21.15 from quay.io/openshift-release-dev/ocp-release into the image mirror at 203.0.113.20:5000|verify that Secret/openshift-pull-secret holds a quay.io entry that reads the release, that mirror reaches quay.io and Registry/mirror-registry answers its credential, then run bootwright apply --context lab|OpenShiftCluster/sno // signature-identity=mirror.signature-unverified|the signatures that TrustedSigner/release or TrustedSigner/legacy made sign another release than quay.io/openshift-release-dev/ocp-release:4.21.15-x86_64, so the release was not copied|verify spec.distribution.release.version and image on OpenShiftCluster/sno name the same release, then run bootwright apply --context lab|OpenShiftCluster/sno // signature-invalid=mirror.signature-unverified|no signature of the release 4.21.15 verifies with a key of TrustedSigner/release or TrustedSigner/legacy, so it was not copied|verify that TrustedSigner/release or TrustedSigner/legacy holds the release publisher's current public key and spec.distribution.release.signerRefs on OpenShiftCluster/sno names it, then run bootwright apply --context lab|OpenShiftCluster/sno // signature-missing=mirror.signature-unverified|no signature of the release 4.21.15 at quay.io/openshift-release-dev/ocp-release, https://storage.googleapis.com/openshift-release/official/signatures/openshift/release and https://mirror.openshift.com/pub/openshift-v4/signatures/openshift/release was found for its digest, so it was not copied|verify spec.distribution.release on OpenShiftCluster/sno names a release its publisher signed, then run bootwright apply --context lab|OpenShiftCluster/sno // signature-unreachable=mirror.origin-unreachable|Machine/mirror could not read the release 4.21.15 or its signatures from quay.io/openshift-release-dev/ocp-release, https://storage.googleapis.com/openshift-release/official/signatures/openshift/release and https://mirror.openshift.com/pub/openshift-v4/signatures/openshift/release, so it verified no signature and copied nothing|give mirror a route to quay.io/openshift-release-dev/ocp-release, https://storage.googleapis.com/openshift-release/official/signatures/openshift/release and https://mirror.openshift.com/pub/openshift-v4/signatures/openshift/release, then run bootwright apply --context lab|OpenShiftCluster/sno // skopeo-missing=mirror.skopeo-missing|Machine/mirror has no working /usr/bin/skopeo, which verifies the release's signatures before the copy, so the release was not copied|install the skopeo package on mirror, then run bootwright apply --context lab|OpenShiftCluster/sno
+apply complete unchanged: outcome=unchanged evidence={"absent":false,"components":[{"digest":"sha256:3333333333333333333333333333333333333333333333333333333333333333","name":"cli"}],"digest":"sha256:5555555555555555555555555555555555555555555555555555555555555555","missing":0,"postcondition":true,"request":"7e6abc053c5daa573f315bb150d8daa46c57cffbb50c103cf87de2c1483288a4","signature":{"digest":"sha256:5555555555555555555555555555555555555555555555555555555555555555","signer":"release"},"version":"mirror-release-evidence-v1"} err=nil
 apply complete failed: outcome=unknown evidence= err=mirror.adapter-unproved|the mirror release adapter did not prove its postcondition|repeat the operation, which observes the mirror again|-
 apply empty changed: outcome=unknown evidence= err=mirror.adapter-unproved|the mirror release adapter did not prove its postcondition|repeat the operation, which observes the mirror again|-
 apply empty unchanged: outcome=unknown evidence= err=mirror.adapter-unproved|the mirror release adapter did not prove its postcondition|repeat the operation, which observes the mirror again|-
@@ -343,25 +409,25 @@ destroy foreign block object: outcome=unknown evidence= err=engine.request-defec
 destroy foreign block kind: outcome=unknown evidence= err=engine.request-defect|a declared removal runs no adapter: the engine settles block mirror-release-sno and never calls its capability|report the message as a defect|-
 destroy undecodable request: outcome=unknown evidence= err=engine.request-defect|a declared removal runs no adapter: the engine settles block mirror-release-sno and never calls its capability|report the message as a defect|-
 destroy empty execution: outcome=unknown evidence= err=engine.request-defect|a declared removal runs no adapter: the engine settles block  and never calls its capability|report the message as a defect|-
-observe complete changed: effect=completed evidence={"absent":false,"components":[{"digest":"sha256:3333333333333333333333333333333333333333333333333333333333333333","name":"cli"}],"digest":"sha256:5555555555555555555555555555555555555555555555555555555555555555","missing":0,"postcondition":true,"request":"61b8acd1286b316209c8336b2fb0d337d5d9339bb503fba34d73882e874b26f5","version":"mirror-release-evidence-v1"} err=nil
-  run mirror-release-v1 observe var=bootwright_mirror_release deadline=4h15m0s canonical=21c6727bfb4a machine=mirror materials=[image-username/imageUsername/username/mirror-registry-credentials image-password/imagePassword/password/mirror-registry-credentials image-trust/imageTrust/certificate/mirror-ca id/identity/private-key/mirror-access-key known_hosts/knownHosts/value/mirror-known-hosts] material=[mirror-ca mirror-registry-credentials] refusals=
-observe complete unchanged: effect=completed evidence={"absent":false,"components":[{"digest":"sha256:3333333333333333333333333333333333333333333333333333333333333333","name":"cli"}],"digest":"sha256:5555555555555555555555555555555555555555555555555555555555555555","missing":0,"postcondition":true,"request":"61b8acd1286b316209c8336b2fb0d337d5d9339bb503fba34d73882e874b26f5","version":"mirror-release-evidence-v1"} err=nil
-observe complete failed: effect=completed evidence={"absent":false,"components":[{"digest":"sha256:3333333333333333333333333333333333333333333333333333333333333333","name":"cli"}],"digest":"sha256:5555555555555555555555555555555555555555555555555555555555555555","missing":0,"postcondition":true,"request":"61b8acd1286b316209c8336b2fb0d337d5d9339bb503fba34d73882e874b26f5","version":"mirror-release-evidence-v1"} err=nil
-observe empty changed: effect=no-effect evidence={"absent":false,"components":[],"digest":"","missing":0,"postcondition":true,"request":"61b8acd1286b316209c8336b2fb0d337d5d9339bb503fba34d73882e874b26f5","version":"mirror-release-evidence-v1"} err=nil
-observe empty unchanged: effect=no-effect evidence={"absent":false,"components":[],"digest":"","missing":0,"postcondition":true,"request":"61b8acd1286b316209c8336b2fb0d337d5d9339bb503fba34d73882e874b26f5","version":"mirror-release-evidence-v1"} err=nil
-observe empty failed: effect=no-effect evidence={"absent":false,"components":[],"digest":"","missing":0,"postcondition":true,"request":"61b8acd1286b316209c8336b2fb0d337d5d9339bb503fba34d73882e874b26f5","version":"mirror-release-evidence-v1"} err=nil
-observe released changed: effect=no-effect evidence={"absent":true,"components":[],"digest":"","missing":0,"postcondition":true,"request":"61b8acd1286b316209c8336b2fb0d337d5d9339bb503fba34d73882e874b26f5","version":"mirror-release-evidence-v1"} err=nil
-observe released unchanged: effect=no-effect evidence={"absent":true,"components":[],"digest":"","missing":0,"postcondition":true,"request":"61b8acd1286b316209c8336b2fb0d337d5d9339bb503fba34d73882e874b26f5","version":"mirror-release-evidence-v1"} err=nil
-observe released failed: effect=no-effect evidence={"absent":true,"components":[],"digest":"","missing":0,"postcondition":true,"request":"61b8acd1286b316209c8336b2fb0d337d5d9339bb503fba34d73882e874b26f5","version":"mirror-release-evidence-v1"} err=nil
-observe partial changed: effect=partial evidence={"absent":false,"components":[{"digest":"sha256:3333333333333333333333333333333333333333333333333333333333333333","name":"cli"}],"digest":"sha256:5555555555555555555555555555555555555555555555555555555555555555","missing":1,"postcondition":false,"request":"61b8acd1286b316209c8336b2fb0d337d5d9339bb503fba34d73882e874b26f5","version":"mirror-release-evidence-v1"} err=nil
-observe partial unchanged: effect=partial evidence={"absent":false,"components":[{"digest":"sha256:3333333333333333333333333333333333333333333333333333333333333333","name":"cli"}],"digest":"sha256:5555555555555555555555555555555555555555555555555555555555555555","missing":1,"postcondition":false,"request":"61b8acd1286b316209c8336b2fb0d337d5d9339bb503fba34d73882e874b26f5","version":"mirror-release-evidence-v1"} err=nil
-observe partial failed: effect=partial evidence={"absent":false,"components":[{"digest":"sha256:3333333333333333333333333333333333333333333333333333333333333333","name":"cli"}],"digest":"sha256:5555555555555555555555555555555555555555555555555555555555555555","missing":1,"postcondition":false,"request":"61b8acd1286b316209c8336b2fb0d337d5d9339bb503fba34d73882e874b26f5","version":"mirror-release-evidence-v1"} err=nil
-observe foreign changed: effect=unknown evidence={"absent":false,"components":[{"digest":"sha256:3333333333333333333333333333333333333333333333333333333333333333","name":"cli"}],"digest":"sha256:3333333333333333333333333333333333333333333333333333333333333333","missing":0,"postcondition":true,"request":"61b8acd1286b316209c8336b2fb0d337d5d9339bb503fba34d73882e874b26f5","version":"mirror-release-evidence-v1"} err=nil
-observe foreign unchanged: effect=unknown evidence={"absent":false,"components":[{"digest":"sha256:3333333333333333333333333333333333333333333333333333333333333333","name":"cli"}],"digest":"sha256:3333333333333333333333333333333333333333333333333333333333333333","missing":0,"postcondition":true,"request":"61b8acd1286b316209c8336b2fb0d337d5d9339bb503fba34d73882e874b26f5","version":"mirror-release-evidence-v1"} err=nil
-observe foreign failed: effect=unknown evidence={"absent":false,"components":[{"digest":"sha256:3333333333333333333333333333333333333333333333333333333333333333","name":"cli"}],"digest":"sha256:3333333333333333333333333333333333333333333333333333333333333333","missing":0,"postcondition":true,"request":"61b8acd1286b316209c8336b2fb0d337d5d9339bb503fba34d73882e874b26f5","version":"mirror-release-evidence-v1"} err=nil
-observe absent beside held changed: effect=unknown evidence={"absent":true,"components":[],"digest":"sha256:5555555555555555555555555555555555555555555555555555555555555555","missing":0,"postcondition":false,"request":"61b8acd1286b316209c8336b2fb0d337d5d9339bb503fba34d73882e874b26f5","version":"mirror-release-evidence-v1"} err=nil
-observe absent beside held unchanged: effect=unknown evidence={"absent":true,"components":[],"digest":"sha256:5555555555555555555555555555555555555555555555555555555555555555","missing":0,"postcondition":false,"request":"61b8acd1286b316209c8336b2fb0d337d5d9339bb503fba34d73882e874b26f5","version":"mirror-release-evidence-v1"} err=nil
-observe absent beside held failed: effect=unknown evidence={"absent":true,"components":[],"digest":"sha256:5555555555555555555555555555555555555555555555555555555555555555","missing":0,"postcondition":false,"request":"61b8acd1286b316209c8336b2fb0d337d5d9339bb503fba34d73882e874b26f5","version":"mirror-release-evidence-v1"} err=nil
+observe complete changed: effect=completed evidence={"absent":false,"components":[{"digest":"sha256:3333333333333333333333333333333333333333333333333333333333333333","name":"cli"}],"digest":"sha256:5555555555555555555555555555555555555555555555555555555555555555","missing":0,"postcondition":true,"request":"7e6abc053c5daa573f315bb150d8daa46c57cffbb50c103cf87de2c1483288a4","signature":{"digest":"sha256:5555555555555555555555555555555555555555555555555555555555555555","signer":"release"},"version":"mirror-release-evidence-v1"} err=nil
+  run mirror-release-v1 observe var=bootwright_mirror_release deadline=4h15m0s canonical=ca75a2da200a machine=mirror materials=[image-username/imageUsername/username/mirror-registry-credentials image-password/imagePassword/password/mirror-registry-credentials image-trust/imageTrust/certificate/mirror-ca id/identity/private-key/mirror-access-key known_hosts/knownHosts/value/mirror-known-hosts] material=[mirror-ca mirror-registry-credentials] refusals=
+observe complete unchanged: effect=completed evidence={"absent":false,"components":[{"digest":"sha256:3333333333333333333333333333333333333333333333333333333333333333","name":"cli"}],"digest":"sha256:5555555555555555555555555555555555555555555555555555555555555555","missing":0,"postcondition":true,"request":"7e6abc053c5daa573f315bb150d8daa46c57cffbb50c103cf87de2c1483288a4","signature":{"digest":"sha256:5555555555555555555555555555555555555555555555555555555555555555","signer":"release"},"version":"mirror-release-evidence-v1"} err=nil
+observe complete failed: effect=completed evidence={"absent":false,"components":[{"digest":"sha256:3333333333333333333333333333333333333333333333333333333333333333","name":"cli"}],"digest":"sha256:5555555555555555555555555555555555555555555555555555555555555555","missing":0,"postcondition":true,"request":"7e6abc053c5daa573f315bb150d8daa46c57cffbb50c103cf87de2c1483288a4","signature":{"digest":"sha256:5555555555555555555555555555555555555555555555555555555555555555","signer":"release"},"version":"mirror-release-evidence-v1"} err=nil
+observe empty changed: effect=no-effect evidence={"absent":false,"components":[],"digest":"","missing":0,"postcondition":true,"request":"7e6abc053c5daa573f315bb150d8daa46c57cffbb50c103cf87de2c1483288a4","version":"mirror-release-evidence-v1"} err=nil
+observe empty unchanged: effect=no-effect evidence={"absent":false,"components":[],"digest":"","missing":0,"postcondition":true,"request":"7e6abc053c5daa573f315bb150d8daa46c57cffbb50c103cf87de2c1483288a4","version":"mirror-release-evidence-v1"} err=nil
+observe empty failed: effect=no-effect evidence={"absent":false,"components":[],"digest":"","missing":0,"postcondition":true,"request":"7e6abc053c5daa573f315bb150d8daa46c57cffbb50c103cf87de2c1483288a4","version":"mirror-release-evidence-v1"} err=nil
+observe released changed: effect=no-effect evidence={"absent":true,"components":[],"digest":"","missing":0,"postcondition":true,"request":"7e6abc053c5daa573f315bb150d8daa46c57cffbb50c103cf87de2c1483288a4","version":"mirror-release-evidence-v1"} err=nil
+observe released unchanged: effect=no-effect evidence={"absent":true,"components":[],"digest":"","missing":0,"postcondition":true,"request":"7e6abc053c5daa573f315bb150d8daa46c57cffbb50c103cf87de2c1483288a4","version":"mirror-release-evidence-v1"} err=nil
+observe released failed: effect=no-effect evidence={"absent":true,"components":[],"digest":"","missing":0,"postcondition":true,"request":"7e6abc053c5daa573f315bb150d8daa46c57cffbb50c103cf87de2c1483288a4","version":"mirror-release-evidence-v1"} err=nil
+observe partial changed: effect=partial evidence={"absent":false,"components":[{"digest":"sha256:3333333333333333333333333333333333333333333333333333333333333333","name":"cli"}],"digest":"sha256:5555555555555555555555555555555555555555555555555555555555555555","missing":1,"postcondition":false,"request":"7e6abc053c5daa573f315bb150d8daa46c57cffbb50c103cf87de2c1483288a4","version":"mirror-release-evidence-v1"} err=nil
+observe partial unchanged: effect=partial evidence={"absent":false,"components":[{"digest":"sha256:3333333333333333333333333333333333333333333333333333333333333333","name":"cli"}],"digest":"sha256:5555555555555555555555555555555555555555555555555555555555555555","missing":1,"postcondition":false,"request":"7e6abc053c5daa573f315bb150d8daa46c57cffbb50c103cf87de2c1483288a4","version":"mirror-release-evidence-v1"} err=nil
+observe partial failed: effect=partial evidence={"absent":false,"components":[{"digest":"sha256:3333333333333333333333333333333333333333333333333333333333333333","name":"cli"}],"digest":"sha256:5555555555555555555555555555555555555555555555555555555555555555","missing":1,"postcondition":false,"request":"7e6abc053c5daa573f315bb150d8daa46c57cffbb50c103cf87de2c1483288a4","version":"mirror-release-evidence-v1"} err=nil
+observe foreign changed: effect=unknown evidence={"absent":false,"components":[{"digest":"sha256:3333333333333333333333333333333333333333333333333333333333333333","name":"cli"}],"digest":"sha256:3333333333333333333333333333333333333333333333333333333333333333","missing":0,"postcondition":true,"request":"7e6abc053c5daa573f315bb150d8daa46c57cffbb50c103cf87de2c1483288a4","version":"mirror-release-evidence-v1"} err=nil
+observe foreign unchanged: effect=unknown evidence={"absent":false,"components":[{"digest":"sha256:3333333333333333333333333333333333333333333333333333333333333333","name":"cli"}],"digest":"sha256:3333333333333333333333333333333333333333333333333333333333333333","missing":0,"postcondition":true,"request":"7e6abc053c5daa573f315bb150d8daa46c57cffbb50c103cf87de2c1483288a4","version":"mirror-release-evidence-v1"} err=nil
+observe foreign failed: effect=unknown evidence={"absent":false,"components":[{"digest":"sha256:3333333333333333333333333333333333333333333333333333333333333333","name":"cli"}],"digest":"sha256:3333333333333333333333333333333333333333333333333333333333333333","missing":0,"postcondition":true,"request":"7e6abc053c5daa573f315bb150d8daa46c57cffbb50c103cf87de2c1483288a4","version":"mirror-release-evidence-v1"} err=nil
+observe absent beside held changed: effect=unknown evidence={"absent":true,"components":[],"digest":"sha256:5555555555555555555555555555555555555555555555555555555555555555","missing":0,"postcondition":false,"request":"7e6abc053c5daa573f315bb150d8daa46c57cffbb50c103cf87de2c1483288a4","version":"mirror-release-evidence-v1"} err=nil
+observe absent beside held unchanged: effect=unknown evidence={"absent":true,"components":[],"digest":"sha256:5555555555555555555555555555555555555555555555555555555555555555","missing":0,"postcondition":false,"request":"7e6abc053c5daa573f315bb150d8daa46c57cffbb50c103cf87de2c1483288a4","version":"mirror-release-evidence-v1"} err=nil
+observe absent beside held failed: effect=unknown evidence={"absent":true,"components":[],"digest":"sha256:5555555555555555555555555555555555555555555555555555555555555555","missing":0,"postcondition":false,"request":"7e6abc053c5daa573f315bb150d8daa46c57cffbb50c103cf87de2c1483288a4","version":"mirror-release-evidence-v1"} err=nil
 observe other request changed: effect=unknown evidence={"absent":false,"components":[{"digest":"sha256:3333333333333333333333333333333333333333333333333333333333333333","name":"cli"}],"digest":"sha256:5555555555555555555555555555555555555555555555555555555555555555","missing":0,"postcondition":true,"request":"other","version":"mirror-release-evidence-v1"} err=nil
 observe other request unchanged: effect=unknown evidence={"absent":false,"components":[{"digest":"sha256:3333333333333333333333333333333333333333333333333333333333333333","name":"cli"}],"digest":"sha256:5555555555555555555555555555555555555555555555555555555555555555","missing":0,"postcondition":true,"request":"other","version":"mirror-release-evidence-v1"} err=nil
 observe other request failed: effect=unknown evidence={"absent":false,"components":[{"digest":"sha256:3333333333333333333333333333333333333333333333333333333333333333","name":"cli"}],"digest":"sha256:5555555555555555555555555555555555555555555555555555555555555555","missing":0,"postcondition":true,"request":"other","version":"mirror-release-evidence-v1"} err=nil

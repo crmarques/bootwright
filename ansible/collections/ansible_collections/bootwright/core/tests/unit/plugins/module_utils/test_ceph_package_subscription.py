@@ -19,7 +19,7 @@ from types import ModuleType, SimpleNamespace
 import pytest
 
 from ansible_collections.bootwright.core.plugins.module_utils import ceph_crypto_policy as policy, ceph_native
-from ansible_collections.bootwright.core.plugins.module_utils import ceph_package_sources as sources, ceph_packages as packages, native_signatures
+from ansible_collections.bootwright.core.plugins.module_utils import ceph_package_sources as sources, ceph_packages as packages, native_resolution
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils.test_ceph_package_sources import FILELISTS, PRIMARY
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils.test_ceph_packages import package_request  # noqa: F401 pylint: disable=unused-import
 
@@ -155,7 +155,7 @@ def acquisition(request, monkeypatch, reader=None, inspect=owned):
     monkeypatch.setattr(sources.ssl, "create_default_context", lambda **kwargs: Context())
     monkeypatch.setattr(sources.urllib.request, "build_opener", lambda *handlers: openers.append(handlers) or SimpleNamespace(handlers=handlers))
     source = sources.source_for(subscribed(copy.deepcopy(request)), "node-1")
-    value = sources.Acquisition(source, "satellite-bundle", repository=MIRROR, repository_key=MIRROR + "/ibm.asc",
+    value = sources.Acquisition(source, "satellite-bundle", repository=MIRROR,
                                 reader=reader or (lambda: [record("baseos"), record("appstream")]), inspect=inspect)
     return value, contexts, openers
 
@@ -183,7 +183,7 @@ def test_an_unreadable_repository_file_or_entitlement_refuses_without_host_text(
     value, _contexts, _openers = acquisition(package_request, monkeypatch, reader=broken)
     with pytest.raises(ceph_native.Refusal, match="^packages$"):
         value.satellite_repositories()
-    for resumed in (lambda: value.publisher_key("/nonexistent"), lambda: value.payloads("/nonexistent", {"packages": []})):
+    for resumed in (lambda: value.payloads("/nonexistent", {"packages": []}),):
         monkeypatch.setattr(value, "stream", lambda *arguments, **options: pytest.fail("a resume downloaded before it read the host's repositories"))
         with pytest.raises(ceph_native.Refusal, match="^packages$"):
             resumed()
@@ -273,9 +273,9 @@ def test_repositories_return_the_satellite_baseos_appstream_and_the_ibm_reposito
         repository["opener"] = Served(kind, served, seen)
     repositories = value.repositories(str(tmp_path))
     assert [(r["id"], r["baseURL"], r["signer"]) for r in repositories] == [
-        ("rhel-baseos", RELEASE + "/baseos/os", native_signatures.RHEL_SIGNER),
-        ("rhel-appstream", RELEASE + "/appstream/os", native_signatures.RHEL_SIGNER),
-        ("ibm-storage-ceph", MIRROR, native_signatures.IBM_CEPH_SIGNER)]
+        ("rhel-baseos", RELEASE + "/baseos/os", native_resolution.PLATFORM_SIGNER),
+        ("rhel-appstream", RELEASE + "/appstream/os", native_resolution.PLATFORM_SIGNER),
+        ("ibm-storage-ceph", MIRROR, native_resolution.CEPH_SIGNER)]
     assert {name for name, url in seen if url.startswith(RELEASE + "/baseos/os/")} == {"baseos"}
     assert {name for name, url in seen if url.startswith(RELEASE + "/appstream/os/")} == {"appstream"}
     assert {name for name, url in seen if url.startswith(MIRROR + "/")} == {"ibm"} and len(seen) == 9
@@ -307,7 +307,7 @@ def test_repository_reader_warning_and_missing_repositories_refuse_before_downlo
     monkeypatch.setattr(value, "stream", lambda *_args, **_kwargs: pytest.fail("a failed repository read attempted a download"))
     with pytest.warns(RuntimeWarning, match="synthetic repository parse warning"):
         with pytest.raises(ceph_native.Refusal, match="^packages$"):
-            value.publisher_key("/nonexistent")
+            value.payloads("/nonexistent", {"packages": []})
 
 
 @pytest.mark.parametrize("wrapped", [False, True])

@@ -10,6 +10,9 @@ spec:
     release:
       version: 4.21.15
 
+      signerRefs:
+        - release-signer
+
   install:
     mode: connected
 

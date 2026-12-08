@@ -16,6 +16,15 @@ spec:
   release: 9.9.2.0
   packageVersion: 20.2.2-349.el9cp
 
+  packages:
+    ceph:
+      signerRefs:
+        - ibm-ceph-packages
+
+    platform:
+      signerRefs:
+        - rhel-packages
+
   image:
     base: cp.icr.io/cp/ibm-ceph/ceph-9-rhel10
     version: v9.9.2-26947

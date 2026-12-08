@@ -188,7 +188,7 @@ consumer supports only external unauthenticated HTTP CONNECT proxies
 whose `connection.httpsProxy` is a bare `http://` endpoint, with at most 128
 bypass entries and no Proxy `auth`, bound bundle or relaxed TLS policy; every
 other choice refuses at admission. The selected route is frozen for repository
-metadata, RPMs and the same-origin signing key; hosted DVD fetches remain
+metadata and RPMs; hosted DVD fetches remain
 direct. Repository TLS and publisher verification remain independent. See
 [package acquisition](../ceph.md#frozen-release-and-trust).
 
@@ -219,19 +219,9 @@ private bundle; a missing Secret or a Secret of another type refuses at
 admission. The bundle authenticates the connection only: each selected RPM
 still needs its publisher signature.
 
-`packageRepositoryKey` is required when `packageRepository` is
-authored and forbidden otherwise. It names the unchanged IBM publisher key
-at an HTTPS URL of at most 2048 bytes, without userinfo, query, fragment or
-traversal. Its scheme, host (case-insensitive) and effective port must match
-the repository; omitted HTTPS ports mean 443. The key may be outside the
-repository's path. The repository's trust bundle alone verifies the key
-connection when bound, otherwise the host trust store does. Neither acquisition
-falls back to a public origin. When both fields are omitted, the default
-repository uses IBM's public `RPM-GPG-KEY-IBM-CEPH` under
-`https://public.dhe.ibm.com/ibmdl/export/pub/storage/ceph/`.
-The frozen core and host requests retain the exact selected key URL. Serving
-a key from a mirror never changes the code-pinned IBM fingerprint: a mismatched
-key or unsigned RPM refuses before package installation.
+`packages.ceph.signerRefs` and `packages.platform.signerRefs` name the
+publisher keys that verify the selected RPMs; see
+[package signers](#package-signers).
 
 The `ibm` arm's `callHome` is required, with no default, and is `enabled` or
 `disabled`. `enabled` keeps the provider's Call Home reporting active after
@@ -334,6 +324,26 @@ Omission or an empty map preserves provider defaults. This best-effort target
 is neither a process memory cap nor qualification of a reduced host budget;
 provider sizing and measured resource acceptance remain separate.
 
+### Package signers
+
+`packages.ceph.signerRefs` names the publisher keys that verify the IBM
+Storage Ceph product packages, and `packages.platform.signerRefs` those of the
+Red Hat Enterprise Linux packages they depend on. Each is a set of
+[TrustedSigner](secrets.md#trustedsigner) names, any one of which verifies a
+package of its group. A referenced signer must hold `signedBy`, an OpenPGP key,
+since RPM signatures verify with nothing else; a `sigstoreSigned` signer
+refuses at admission. A plan that installs Ceph packages refuses with
+`api.required` naming an empty `signerRefs`, and with `api.invariant` naming
+one of more than eight signers. Bootwright ships no key and downloads none: the
+frozen core and host requests carry the declared key data, and every RPM
+verifies against its group's keys alone (see
+[frozen release and trust](../ceph.md#frozen-release-and-trust)). Declare the
+keys the publishers publish: IBM's
+[`RPM-GPG-KEY-IBM-CEPH`](https://public.dhe.ibm.com/ibmdl/export/pub/storage/ceph/RPM-GPG-KEY-IBM-CEPH)
+and the Red Hat release key on Red Hat's
+[product signing keys](https://access.redhat.com/security/team/key) page, and
+compare each fingerprint with the one the publisher lists.
+
 ### Host floor
 
 A managed cluster declares at least three hosts in `spec.topology.nodes`,
@@ -418,9 +428,9 @@ missing required field is `api.required`.
     the `base` and `version` of `image` and of each `images.<name>`;
   - `image.base` and each `images.<name>.base` lie beneath the Entitlement's
     registry namespace, refused at that `base`;
-  - `packageRepositoryKey` requires `packageRepository` and shares its HTTPS
-    scheme, host and port, and `packageRepositoryTrustBundleRef` requires
-    `packageRepository`;
+  - `packageRepositoryTrustBundleRef` requires `packageRepository`, and a
+    `packages.<group>.signerRefs` entry naming a `sigstoreSigned`
+    TrustedSigner refuses at that entry;
   - a FIPS cluster's Bootwright-installed node refuses at its `machineRef` unless
     the Machine's install profile enables FIPS;
   - `topology.nodes[].fips` refuses at that path on a cluster without

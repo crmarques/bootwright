@@ -10,6 +10,7 @@ from ansible_collections.bootwright.core.plugins.module_utils.controller_channel
 MAX_COMPONENTS = 512
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}\Z")
 NAME = re.compile(r"[a-z0-9]([a-z0-9._-]*[a-z0-9])?\Z")
+SIGNER = re.compile(r"[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\Z")
 
 
 def component(entry):
@@ -22,6 +23,19 @@ def component(entry):
     return {"digest": digest, "name": name}
 
 
+def signed(arguments, digest):
+    """The verified signature an apply publishes, or None: a digest and the name of the declared signer it verified with."""
+    signature = arguments.get("signature")
+    if signature is None:
+        return None
+    if not isinstance(signature, dict) or not isinstance(signature.get("digest"), str) or DIGEST.match(signature["digest"]) is None:
+        raise ValueError("mirror release signature")
+    signer = signature.get("signer")
+    if not isinstance(signer, str) or SIGNER.match(signer) is None:
+        raise ValueError("mirror release signature")
+    return {"digest": signature["digest"], "signer": signer}
+
+
 def completion(arguments):
     release, held = arguments.get("release"), arguments.get("held") or {}
     if not isinstance(release, dict) or not isinstance(held, dict):
@@ -32,17 +46,21 @@ def completion(arguments):
     if not isinstance(components, list) or len(components) > MAX_COMPONENTS:
         raise ValueError("mirror release")
     entries = [component(entry) for entry in components]
-    removed = bool(arguments.get("removed"))
-    pinned = release.get("digest") or ""
+    removed, observed = bool(arguments.get("removed")), bool(arguments.get("observed"))
+    pinned, signature = release.get("digest") or "", signed(arguments, digest)
     if removed:
         postcondition = not digest and not entries
     else:
         postcondition = bool(digest) and bool(entries) and missing == 0 and (not pinned or digest == pinned)
+    if not removed and not observed:
+        postcondition = postcondition and signature is not None and signature["digest"] == digest
     evidence = {"absent": removed and not digest and not entries, "components": entries, "digest": digest, "missing": missing,
                 "postcondition": postcondition, "request": adapter_protocol.request_digest(arguments.get("digest")), "version": "mirror-release-evidence-v1"}
+    if signature is not None:
+        evidence["signature"] = signature
     if adapter_protocol.publishes(evidence, arguments.get("observed")):
         return evidence, None
-    return evidence, adapter_protocol.unreached("the release copy", "not proved", ["digest", "components", "missing"])
+    return evidence, adapter_protocol.unreached("the release copy", "not proved", ["digest", "components", "missing", "signature"])
 
 
 # The refusals this publication names to its runner before the run fails, each
@@ -50,8 +68,12 @@ def completion(arguments):
 # (internal/infrastructureservices/mirrorfill, releases.go): a client archive
 # the host could not read, or whose SHA-256 is not the publisher's, a copy that
 # failed, a mirror lacking the release or a component after it, a release
-# held at another digest than the pin, and a mirror it could not read.
-REFUSALS = ("client-unreachable", "client-digest-mismatch", "release-unreachable", "release-incomplete", "release-digest-mismatch", "mirror-unreadable")
+# held at another digest than the pin, a mirror it could not read, a host
+# without skopeo, a host whose registries.conf.d drop-in configures quay.io,
+# and a release whose signatures could not be read, were absent, verified with
+# no declared signer or signed another release.
+REFUSALS = ("client-unreachable", "client-digest-mismatch", "release-unreachable", "release-incomplete", "release-digest-mismatch", "mirror-unreadable",
+            "skopeo-missing", "registry-configuration", "signature-unreachable", "signature-missing", "signature-invalid", "signature-identity")
 
 CAPABILITY = adapter_protocol.Capability(
     "mirror-release",

@@ -75,7 +75,12 @@ secrets as its README directs. Placeholder
 checksums and registry digests are not real content identities: replace them
 with values verified for your media and release. An IBM Storage Ceph Entitlement carries `license.accept: true` as a
 placeholder; reviewing the IBM license terms and accepting them is your explicit
-act. `validate` proves admission, not connectivity or readiness.
+act. Every `trusted-signers/` key is a throwaway placeholder whose private half
+was destroyed: Bootwright ships no publisher key, so replace each with the key
+its publisher publishes, for Ceph packages IBM's and Red Hat's
+[package signing keys](../specs/api/ceph.md#package-signers), and check its
+fingerprint against the publisher's page. `validate` proves admission, not
+connectivity or readiness.
 
 Context import freezes a copy of the input; edits to the source directory do
 not update the context. To replace applied intent, complete destroy while

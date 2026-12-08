@@ -24,13 +24,15 @@ const (
 	ForeignOwner
 	Writable
 	NotDirectory
+	LinkLoop
 )
 
 type Ownership struct {
-	Owners func(uint32) bool
-	Sticky Sticky
-	Top    string
-	Lstat  func(string) (fs.FileInfo, error)
+	Owners   func(uint32) bool
+	Sticky   Sticky
+	Top      string
+	Lstat    func(string) (fs.FileInfo, error)
+	Readlink func(string) (string, error)
 }
 
 type OwnershipFault struct {
@@ -47,6 +49,8 @@ func (f *OwnershipFault) Error() string {
 		return f.Path + " is writable by group or others"
 	case NotDirectory:
 		return f.Path + " is not a directory"
+	case LinkLoop:
+		return f.Path + " passes through too many symbolic links"
 	}
 	return f.Path + " is unavailable"
 }

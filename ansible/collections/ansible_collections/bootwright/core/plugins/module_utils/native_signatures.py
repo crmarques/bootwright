@@ -1,14 +1,27 @@
-"""Verify RPM payloads using only each frozen publisher's selected public key."""
+"""Verify RPM payloads using only the publisher keys a request declares for each signer role.
+
+No key or fingerprint is embedded here: every key comes from the operator's
+TrustedSigner blocks the request binds, and each fingerprint is derived from
+that key data by the native DNF key reader.
+"""
 
 from __future__ import annotations
 
 import os
 from pathlib import Path
-import stat
 import tempfile
 
-IBM_CEPH_SIGNER = "005f07b2f3838aedc2c0a4d91e1850467eaa5b6e"
-RHEL_SIGNER = "567e347ad0044ade55ba8a5f199e2f91fd431d51"
+MAX_ROLE_SIGNERS = 8
+MAX_KEY_BYTES = 64 << 10
+ARMOR_BEGIN = "-----BEGIN PGP PUBLIC KEY BLOCK-----"
+
+
+class UndeclaredSigner(ValueError):
+    """A signer role the transaction needs has no declared key."""
+
+    def __init__(self, role):
+        super().__init__("no TrustedSigner is declared for the " + role + " package signer role")
+        self.role = role
 
 
 def file_identity(info):
@@ -25,64 +38,68 @@ def file_identity(info):
     )
 
 
-def publisher_key(platform):
-    if platform["os"] == "rhel":
-        return "/etc/pki/rpm-gpg/RPM-GPG-KEY-redhat-release"
-    raise ValueError("native publisher platform")
+def valid_signer(value):
+    return (isinstance(value, dict) and set(value) == {"name", "keyData"} and isinstance(value["name"], str)
+            and 0 < len(value["name"]) <= 253 and isinstance(value["keyData"], str)
+            and 0 < len(value["keyData"]) <= MAX_KEY_BYTES and value["keyData"].isascii()
+            and value["keyData"].count(ARMOR_BEGIN) == 1)
 
 
-def read_key(path):
-    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
-    try:
-        info = os.fstat(descriptor)
-        if (
-            not stat.S_ISREG(info.st_mode)
-            or info.st_uid != 0
-            or info.st_mode & 0o022
-            or not 0 < info.st_size <= 1 << 20
-        ):
-            raise ValueError("native publisher key authority")
-        data = bytearray()
-        while len(data) <= info.st_size:
-            block = os.read(descriptor, min(65536, info.st_size + 1 - len(data)))
-            if not block:
-                break
-            data.extend(block)
-        if len(data) != info.st_size or file_identity(
-            os.fstat(descriptor)
-        ) != file_identity(info):
-            raise ValueError("native publisher key changed")
-        return bytes(data)
-    finally:
-        os.close(descriptor)
+def role_blocks(request, role):
+    """The armored key blocks the request declares for one role; an absent or empty role refuses."""
+    signers = request.get("signers")
+    if not isinstance(signers, dict):
+        raise UndeclaredSigner(role)
+    declared = signers.get(role)
+    if not isinstance(declared, list) or not declared:
+        raise UndeclaredSigner(role)
+    if len(declared) > MAX_ROLE_SIGNERS or not all(valid_signer(value) for value in declared):
+        raise ValueError("native publisher signers " + role)
+    if len({value["name"] for value in declared}) != len(declared):
+        raise ValueError("native publisher signers " + role)
+    return [value["keyData"].encode("ascii") for value in declared]
 
 
-def select_key(keys, fingerprint):
-    selected = [key for key in keys if key.fingerprint.lower() == fingerprint]
-    if len(selected) != 1:
-        raise ValueError("native publisher fingerprint")
-    return selected[0]
+def declared_keys(request, role):
+    """Every key the role's blocks hold, by the fingerprint DNF derives from the block itself."""
+    import dnf.crypto
+
+    keys = {}
+    for block in role_blocks(request, role):
+        # DNF 4.19+ reads a key through its descriptor, so the declared bytes get a real one.
+        with tempfile.TemporaryFile() as stream:
+            stream.write(block)
+            stream.seek(0)
+            infos = dnf.crypto.rawkey2infos(stream)
+        if not infos:
+            raise ValueError("native publisher key " + role)
+        for info in infos:
+            keys.setdefault(info.fingerprint.lower(), info)
+    return keys
 
 
-def key_for(request, signer):
-    if request.get("policy") != "ceph-package-transaction-v1":
-        return read_key(publisher_key(request["platform"]))
-    if signer == RHEL_SIGNER:
-        return read_key(publisher_key(request["platform"]))
-    if signer == IBM_CEPH_SIGNER and set(request.get("publisherKeys", {})) == {IBM_CEPH_SIGNER}:
-        return read_key(request["publisherKeys"][signer])
-    raise ValueError("Ceph publisher authority")
+def plan_roles(plan):
+    roles = sorted({package["signer"] for package in plan["packages"]})
+    if not 0 < len(roles) <= MAX_ROLE_SIGNERS:
+        raise ValueError("native publisher closure")
+    return roles
+
+
+def import_keys(transaction, keys, failure):
+    import dnf.yum.misc
+
+    for fingerprint in sorted(keys):
+        if transaction.pgpImportPubkey(dnf.yum.misc.procgpgkey(keys[fingerprint].raw_key)) != 0:
+            raise ValueError(failure)
 
 
 def import_ceph_keys(request):
-    """The frozen Ceph prerequisite grant retains each plan signer's exact key.
+    """The frozen Ceph prerequisite grant retains each declared key of the roles its plan names.
 
     Isolated verification of the entire downloaded closure must precede this
     call. Generic controller transactions never acquire this additional trust.
     An already present key is kept: RPM reports its import as success.
     """
-    import dnf.crypto
-    import dnf.yum.misc
     import rpm
 
     from ansible_collections.bootwright.core.plugins.module_utils import native_resolution
@@ -90,26 +107,17 @@ def import_ceph_keys(request):
     native_resolution.selected_roots(request)
     if request.get("policy") != "ceph-package-transaction-v1" or os.geteuid() != 0:
         raise ValueError("Ceph publisher import authority")
-    signers = sorted({package["signer"] for package in request["plan"]["packages"]})
-    if not 0 < len(signers) <= 8:
-        raise ValueError("native publisher closure")
-    keys = []
-    for signer in signers:
-        # DNF 4.19+ reads a key through its descriptor, so the validated bytes get a real one.
-        with tempfile.TemporaryFile() as stream:
-            stream.write(key_for(request, signer))
-            stream.seek(0)
-            keys.append(select_key(dnf.crypto.rawkey2infos(stream), signer))
-    for key in keys:
+    keys = [declared_keys(request, role) for role in plan_roles(request["plan"])]
+    for role_keys in keys:
         transaction = rpm.TransactionSet("/")
         try:
-            if transaction.pgpImportPubkey(dnf.yum.misc.procgpgkey(key.raw_key)) != 0:
-                raise ValueError("Ceph publisher key import")
+            import_keys(transaction, role_keys, "Ceph publisher key import")
         finally:
             transaction.closeDB()
 
 
 def verify(request, scratch, payloads):
+    """Each role's packages verify in a scratch RPM database that holds only that role's declared keys."""
     from ansible_collections.bootwright.core.plugins.module_utils import (
         native_resolution,
     )
@@ -117,26 +125,18 @@ def verify(request, scratch, payloads):
     plan = request["plan"]
     if plan["solver"] != "dnf4":
         raise ValueError("native publisher solver")
-    signers = sorted({package["signer"] for package in plan["packages"]})
-    if not 0 < len(signers) <= 8:
-        raise ValueError("native publisher closure")
-    for signer in signers:
-        keys = key_for(request, signer)
+    roles = plan_roles(plan)
+    declared = {role: declared_keys(request, role) for role in roles}
+    for role in roles:
+        keys = declared[role]
         with tempfile.TemporaryDirectory(prefix="publisher-", dir=scratch) as directory:
             root = Path(directory, "root")
             root.mkdir(mode=0o700)
-            key_path = Path(directory, "publisher.asc")
-            key_path.write_bytes(keys)
-            import dnf.crypto
-            import dnf.yum.misc
             import rpm
 
-            with key_path.open("rb") as stream:
-                key = select_key(dnf.crypto.rawkey2infos(stream), signer)
             transaction = rpm.TransactionSet(str(root))
             transaction.initDB()
-            if transaction.pgpImportPubkey(dnf.yum.misc.procgpgkey(key.raw_key)) != 0:
-                raise ValueError("native publisher key import")
+            import_keys(transaction, keys, "native publisher key import")
             transaction.closeDB()
             base = native_resolution.setup_dnf4(
                 request, directory, repositories=False, installroot=str(root)
@@ -145,7 +145,7 @@ def verify(request, scratch, payloads):
                 sources = [
                     payloads[package["source"]["id"]]
                     for package in plan["packages"]
-                    if package["signer"] == signer
+                    if package["signer"] == role
                 ]
                 for package in base.add_remote_rpms(sources, strict=True):
                     if base.package_signature_check(package)[0] != 0:

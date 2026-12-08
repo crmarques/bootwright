@@ -98,7 +98,6 @@
   "monIP": "",
   "owner": "apply-original",
   "packageRepository": "",
-  "packageRepositoryKey": "",
   "publicNetworks": null,
   "registry": "cp.icr.io",
   "registryRef": "registry",

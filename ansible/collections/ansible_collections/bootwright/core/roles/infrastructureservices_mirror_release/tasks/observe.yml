@@ -21,6 +21,9 @@
       - bootwright_mirror_release_request.client.url.endswith('/' ~ bootwright_mirror_release_request.client.file)
       - bootwright_mirror_release_request.client.checksums == 'https://mirror.openshift.com/pub/openshift-v4/clients/ocp/'
         ~ bootwright_mirror_release_request.release.version ~ '/sha256sum.txt'
+      - bootwright_mirror_release_request.signature.identity == bootwright_mirror_release_request.release.repository ~ ':'
+        ~ bootwright_mirror_release_request.release.tag
+      - bootwright_mirror_release_request.signature.signers | length > 0
       - bootwright_mirror_release_digest is match('^[0-9a-f]{64}$(?!\n)')
     quiet: true
   no_log: true

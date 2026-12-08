@@ -13,6 +13,7 @@ type Kind string
 const (
 	Environment           Kind = "Environment"
 	Entitlement           Kind = "Entitlement"
+	TrustedSigner         Kind = "TrustedSigner"
 	Machine               Kind = "Machine"
 	MachineImage          Kind = "MachineImage"
 	MachineInstallProfile Kind = "MachineInstallProfile"
@@ -51,7 +52,7 @@ const (
 	Secret                Kind = "Secret"
 )
 
-var kindOrder = []Kind{Environment, Entitlement, Machine, MachineImage, MachineInstallProfile, Network, NetworkConfig, InfraProvider, Proxy, DNSServer, NTPServer, ArtifactServer, Registry, LoadBalancer, OIDCProvider, LDAPServer, OpenShiftCluster, CephCluster, CephPlacementPolicy, CephPool, CephRBDImage, CephClient, CephFilesystem, CephSubvolume, CephObjectGateway, CephObjectUser, CephObjectBucket, CephNFSExport, CephSMBResource, CephSignOn, CephNVMeoFSubsystem, CephReplication, CephConsumer, ClusterAddon, ClusterAddonProfile, ClusterAddonBinding, CustomPlaybook, Secret}
+var kindOrder = []Kind{Environment, Entitlement, TrustedSigner, Machine, MachineImage, MachineInstallProfile, Network, NetworkConfig, InfraProvider, Proxy, DNSServer, NTPServer, ArtifactServer, Registry, LoadBalancer, OIDCProvider, LDAPServer, OpenShiftCluster, CephCluster, CephPlacementPolicy, CephPool, CephRBDImage, CephClient, CephFilesystem, CephSubvolume, CephObjectGateway, CephObjectUser, CephObjectBucket, CephNFSExport, CephSMBResource, CephSignOn, CephNVMeoFSubsystem, CephReplication, CephConsumer, ClusterAddon, ClusterAddonProfile, ClusterAddonBinding, CustomPlaybook, Secret}
 
 func Kinds() []Kind           { return slices.Clone(kindOrder) }
 func KindIndex(kind Kind) int { return slices.Index(kindOrder, kind) }

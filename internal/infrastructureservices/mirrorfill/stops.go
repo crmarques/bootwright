@@ -44,12 +44,18 @@ var (
 		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "the artifact mirror holds an entry no recorded manifest names, so nothing in it was pruned or removed",
 		Remedy:  "move the entry the message names out of the mirror, then repeat the operation"}
+	mirrorSignatureUnverified = diagnostics.Stop{Code: "mirror.signature-unverified", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyNone,
+		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Meaning: "no signature of the release verified with a declared signer for its digest and identity, so the mirror host copied nothing", Remedy: "declare the release publisher's current key as a TrustedSigner the cluster names, or correct the release, then repeat the apply"}
+	mirrorRegistryConfiguration = diagnostics.Stop{Code: "mirror.registry-configuration", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyNone,
+		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Meaning: "a registries.conf.d drop-in on the mirror host configures the registry the release verification reads, which skopeo reads beside the run's own configuration, so the mirror host verified and copied nothing", Remedy: "remove the quay.io entries from the drop-in on the mirror host, then repeat the apply"}
 	mirrorUnreadable = diagnostics.Stop{Code: "mirror.unreadable", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "the mirror host could not read the image mirror with its credential and trust anchor", Remedy: "verify the Registry is ready and answers its credential, then repeat the apply"}
 )
 
 var stops = []diagnostics.Stop{mirrorPlanningInputMissing, mirrorRequestInvalid, mirrorUnconfigured, mirrorAdapterUnproved, mirrorEvidenceMismatch,
-	mirrorDrift, mirrorClientUnselected, mirrorSkopeoMissing, mirrorDigestMismatch, mirrorReleaseIncomplete, mirrorOriginUnreachable, mirrorUnreadable, mirrorFilesForeign}
+	mirrorDrift, mirrorClientUnselected, mirrorSkopeoMissing, mirrorDigestMismatch, mirrorReleaseIncomplete, mirrorOriginUnreachable, mirrorSignatureUnverified, mirrorRegistryConfiguration, mirrorUnreadable, mirrorFilesForeign}
 
 func Stops() []diagnostics.Stop { return slices.Clone(stops) }

@@ -1156,47 +1156,98 @@ implementation `mirrorfill.ReleaseImplementation`, named
 block, and on a Machine Bootwright installs over the installed arm after its
 installation (`TestAReleaseCopyOnAnInstalledMirrorHostPlansAfterItsInstallation`), and copies the cluster's release, `quay.io/openshift-release-dev/ocp-release`
 at the digest its `spec.distribution.release.image` pins or else at the tag
-`<version>-x86_64`, with the release's own `oc`. It first reads the mirror:
-the release manifest at that reference, the image references in the release's
+`<version>-x86_64`, with the release's own `oc`.
+
+It first verifies the release, every release and a digest-pinned one
+included, before it reads or writes the mirror. A cluster whose
+`spec.distribution.release.signerRefs` names no
+[TrustedSigner](api/secrets.md#trustedsigner) refuses at plan, naming the
+cluster and that field; the request binds each named signer's public key and
+the release's identity, `quay.io/openshift-release-dev/ocp-release:<version>-x86_64`,
+so a changed key moves it (`TestTheReleaseRequestCarriesTheDeclaredSignersAndStores`).
+Bootwright holds no key of its own. The mirror host must run
+`/usr/bin/skopeo`, else `mirror.skopeo-missing`, and every verification runs
+it in a private `0700` directory of the run with its own home, XDG and
+temporary directories, an empty registry configuration and certificate
+directory, and a rendered `policy.json` and `registries.d`, never the host's
+`policy.json`, `registries.conf`, keys or the lent auth, through the frozen egress
+route (`test_verification_reads_no_host_containers_config`). skopeo still reads
+the host's `/etc/containers/registries.conf.d` drop-ins beside the run's own
+registry configuration, and offers no option to skip them, so before any run
+a drop-in that names `quay.io`, or a wildcard covering it, as a registry
+prefix, location or registry list refuses with
+`mirror.registry-configuration`, naming the file
+(`test_a_host_drop_in_that_configures_the_release_registry_refuses_before_any_run`);
+short-name aliases are read but name nothing a verification reads. `skopeo inspect
+--raw --no-creds` reads the release manifest at its pin or tag, and its SHA-256
+is the digest every later step uses; a pinned release served at another digest
+refuses with `mirror.digest-mismatch`. Each signer, in the order
+`signerRefs` names them, is checked by `skopeo copy --src-no-creds` of the
+release by that digest into the run's directory under a policy that rejects
+everything but one requirement spelled as the signer is declared,
+`sigstoreSigned`, or `signedBy` with `keyType: GPGKeys`, holding the signer's
+key and an `exactReference` identity of the version tag; skopeo judges the
+policy before it reads a layer, so a refusal reads only the manifest and the
+signatures. A `sigstoreSigned` check reads the signatures attached to the
+release on `quay.io` through a `registries.d` that sets
+`use-sigstore-attachments`. Before the first `signedBy` check, the simple
+signatures `signature-1` onwards are read from `storage.googleapis.com` and
+`mirror.openshift.com` at `<store>/sha256=<hex>`, over verified HTTPS through
+the same route, and each distinct one is staged in the run's directory at
+`<repository path>@sha256=<hex>/signature-N`, the lookaside layout a second
+`registries.d` names as `file://`, because the stores' layout is not it
+(`test_a_simple_signature_is_staged_in_the_lookaside_layout_and_verified_under_a_signed_by_policy`).
+The first signer whose signature verifies passes the release on; otherwise the fill
+refuses before any copy, with `mirror.origin-unreachable` naming the release
+repository and stores when none of them answered, else
+`mirror.signature-unverified`, naming the signers when a signature of a
+declared key signs another release or no declared key verifies one, and the
+sources when they hold no signature for the digest
+(`test_a_release_whose_signature_does_not_verify_refuses_before_the_mirror_is_read_or_written`).
+The directory is removed whatever the result.
+
+It then reads the mirror at the digest that verified:
+the release manifest, the image references in the release's
 own layers there, and each component's manifest by digest beneath
 `<registry location>/quay.io/openshift-release-dev/ocp-v4.0-art-dev`, the
 layout the cluster's [registry mirrors](openshift-clusters.md#installation-features)
 map. Each layer read is bounded in its compressed and expanded bytes, its
 archive headers and its total time, and must hash to its digest, as an index's
 `amd64` manifest must to the digest the index names. A release held with every
-component is not copied again, so a replay runs nothing and reports unchanged;
-a held copy that is damaged, with a layer missing or no readable image
-references, is copied over, while a mirror the host cannot read or one holding
-the release at another digest than a pinned one refuses. Otherwise it reads
+component is not copied again, so a replay verifies, copies nothing and
+reports unchanged; a held copy that is damaged, with a layer missing or no
+readable image references, is copied over, while a mirror the host cannot
+read refuses. Otherwise it reads
 `openshift-client-linux-<version>.tar.gz` from the source the controller
 stage reads that client from and `sha256sum.txt` from its publisher's release
 directory on `mirror.openshift.com`, through the frozen egress route selected
 for each URL by urllib3 on the mirror host over
 verified HTTPS, and extracts `oc` only when the archive's SHA-256 is the one
-listed, then runs `oc adm release mirror -a <auth> --from=<release>
---to=<location>/<components> --to-release-image=<location>/<release
-repository>:<tag> --insecure=false`, never `--insecure`, verifying the
-Registry against its anchor beside the system roots through `SSL_CERT_DIR`;
-oc also reads the release's signatures from `storage.googleapis.com` and
-`mirror.openshift.com`, only warning when it cannot, and its report of what it
-copied, which holds no credential, enters the run's log.
-A release named by its tag alone has no pinned digest: the release the mirror
-holds at that tag is compared with no digest, so a tag its publisher moves is
-not detected, and the copy rests on verified HTTPS to `quay.io` and `oc`'s
-warn-only signature read.
-The release is read back as before: a release or component the Registry then
-lacks fails the attempt with `mirror.release-incomplete` on the cluster, and a
-release whose image pins a digest and that the Registry holds at another, and
-an archive its publisher does not list, fail it with `mirror.digest-mismatch`; a client or copy the host
+listed, then runs `oc adm release mirror -a <auth> --from=<release
+repository>@<verified digest> --to=<location>/<components>
+--to-release-image=<location>/<release repository>:<tag> --insecure=false`,
+never `--insecure`, so a tag its publisher moves after the verification is not
+followed (`test_a_verified_release_is_copied_by_the_digest_that_verified_and_publishes_that_signature`),
+verifying the Registry against its anchor beside the system roots through
+`SSL_CERT_DIR`; oc's own warn-only signature read decides nothing, and its
+report of what it copied, which holds no credential, enters the run's log.
+The release is read back at that digest: a release or component the Registry then
+lacks fails the attempt with `mirror.release-incomplete` on the cluster, and an
+archive its publisher does not list fails it with `mirror.digest-mismatch`; a client or copy the host
 cannot read fails it with `mirror.origin-unreachable` and a Registry it cannot
 read with `mirror.unreadable`. The evidence names the release digest the
 Registry holds,
-each component by name and digest and how many it lacks
-(`TestTheReleaseFillReadsItsEffectFromWhatTheMirrorHolds`); its removal takes
-nothing back, as the image fill's does.
-
-Not yet met: the release fill verifies each release's signatures before it
-serves the release; tracked as [B1766](milestones/m1.md#b1766).
+each component by name and digest, how many it lacks, and the digest and
+signer that verified; an apply whose evidence names no verified signature for
+the digest the Registry holds proves nothing
+(`TestTheReleaseFillReadsItsEffectFromWhatTheMirrorHolds`,
+`TestReleaseEvidenceWithoutAVerifiedSignatureIsNotAPostcondition`). An
+observation reads the mirror alone and verifies nothing again, so the
+resolution of an apply whose outcome is unknown reads a release the mirror
+holds as partial, never complete: the apply runs again and verifies it, and a
+release another hand copied into the mirror is never accepted unverified
+(`TestAResolutionSettlesTheReleaseFillOnlyWithAVerifiedSignature`). Its removal
+takes nothing back, as the image fill's does.
 
 **Release custody.** The copy runs in the run's private scratch on the mirror
 host, mode `0700`, with its own `HOME`, XDG directories and `DOCKER_CONFIG`,

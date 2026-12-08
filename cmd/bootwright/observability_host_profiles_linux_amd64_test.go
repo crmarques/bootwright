@@ -13,9 +13,9 @@ func TestObservabilityAndHostProfilesProductionPlans(t *testing.T) {
 	for _, name := range []string{"libvirt-4-nodes-ceph-observability", "libvirt-3-nodes-ceph-host-variants"} {
 		t.Run(name, func(t *testing.T) {
 			state, report := compileAcceptance(t, exampleDirectory(t, name))
-			wantCount := 30
+			wantCount := 32
 			if name == "libvirt-4-nodes-ceph-observability" {
-				wantCount = 35
+				wantCount = 37
 			}
 			if report.Counts.FilesSeen != wantCount || report.Counts.ObjectsDecoded != wantCount {
 				t.Fatalf("counts: %+v, want %d files and objects", report.Counts, wantCount)

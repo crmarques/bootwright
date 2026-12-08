@@ -31,6 +31,7 @@ from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import 
 pytestmark = pytest.mark.usefixtures("ceph_creation_locks")
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import test_ceph_object_gateway as object_gateway
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import test_ceph_service_units as service_units
+from ansible_collections.bootwright.core.tests.unit.plugins.module_utils.test_ceph_packages import SIGNERS
 
 PASSWORD = "Xq7-Lm2_Rv9.Tk4-Wz8_Hn3.Pb6-Jd5_"
 SYNTHETIC_CA = (pathlib.Path(__file__).resolve().parents[4] / "tests" / "fixtures" / "ceph-discovery-synthetic-ca.golden").read_bytes()
@@ -48,8 +49,7 @@ def core_request():
             "fsid": "4c0a4300-aa43-458c-86d7-ac2256d1fc00", "image": "registry.example.test/ceph@sha256:" + "a" * 64,
             "cephadm": {"path": "/usr/sbin/cephadm", "packageVersion": "20.2.1-405.el9cp"},
             "release": "synthetic-release", "ansiblePackageVersion": "synthetic-ansible",
-            "packageRepository": "https://packages.example.test/native",
-            "packageRepositoryKey": "https://packages.example.test/keys/ibm.asc", "bootstrap": "node-1",
+            "packageRepository": "https://packages.example.test/native", "bootstrap": "node-1",
             "monIP": "192.0.2.1", "clusterSSHUser": "operator", "clusterSSHTransport": "verifiedTunnel", "clusterKeyRef": "cluster-key",
             "registryRef": "registry-key", "registry": "registry.example.test", "callHome": "enabled", "publicNetworks": ["192.0.2.0/24"],
             "clusterNetworks": [], "hosts": hosts,
@@ -387,7 +387,7 @@ class AppliedTransport:
 
 def host_block(core_request):
     cluster = {key: value for key, value in copy.deepcopy(core_request).items() if key != "action"}
-    cluster["packages"] = {"version": "ceph-packages-v1", "repositoryProxy": "", "licenseAccepted": True, "sources": [
+    cluster["packages"] = {"version": "ceph-packages-v1", "repositoryProxy": "", "licenseAccepted": True, "signers": copy.deepcopy(SIGNERS), "sources": [
         {"host": host["name"], "profile": "rhel", "media": "rhel-dvd.iso", "mediaSHA256": "e" * 64, "mediaSize": 1024,
          "publicationPath": "/var/lib/bootwright-hosted/example/services/public/os/trees/rhel/ctx-cccccccccccccccccccccccccccccccc/tree",
          "url": "https://192.0.2.10:8443/os/trees/rhel/ctx-cccccccccccccccccccccccccccccccc/tree",
@@ -2011,7 +2011,7 @@ class ReadinessTransport:
 
 
 def package_intent(core_request):
-    core_request["packages"] = {"version": "ceph-packages-v1", "repositoryProxy": "", "licenseAccepted": True, "sources": [
+    core_request["packages"] = {"version": "ceph-packages-v1", "repositoryProxy": "", "licenseAccepted": True, "signers": copy.deepcopy(SIGNERS), "sources": [
         {"host": host["name"], "profile": "rhel", "media": "rhel-dvd.iso", "publicationPath": "/private/example/os-tree",
          "url": "https://192.0.2.10:8443/os/trees/rhel/ctx-cccccccccccccccccccccccccccccccc/tree", "certificateRef": "serving-tls"}
         for host in core_request["hosts"]]}

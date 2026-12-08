@@ -25,7 +25,13 @@ options:
         C(release-unreachable) for a copy that failed, C(release-incomplete)
         for a mirror lacking the release or a component after the copy,
         C(release-digest-mismatch) for a release held at another digest than
-        the pinned one, or C(mirror-unreadable) for a mirror it could not read.
+        the pinned one, C(mirror-unreadable) for a mirror it could not read,
+        C(skopeo-missing) for a host without a working skopeo, or, before any
+        copy, C(signature-unreachable) for a release or signature source it
+        could not read, C(signature-missing) for no signature of the release,
+        C(signature-invalid) for signatures no declared signer verifies, and
+        C(signature-identity) for signatures of a declared signer made for
+        another release.
     type: str
     required: false
   release:
@@ -34,6 +40,13 @@ options:
     required: false
   held:
     description: What the mirror holds, with the release digest, each component and how many it lacks.
+    type: dict
+    required: false
+  signature:
+    description: >-
+      The signature the apply verified before the copy, with the verified
+      manifest digest and the declared signer's name; an apply proves its
+      postcondition only when it names the digest the mirror holds.
     type: dict
     required: false
   removed:

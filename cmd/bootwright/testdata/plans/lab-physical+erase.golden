@@ -2,15 +2,15 @@
 content artifact-server-nginx-v1 e6fb838554c68848747380f8e4728df0e306431bebf336bfa615fbfaab04ead2
 content cluster-install-agent-v1 6952f6fc28c33ebc47fc77884f4823b5b6602a7976d024067ffa20a42f6250dd
 content cluster-media-agent-v1 eaca7e25914f986932273c5b678200f2349cd8692ecedbe3081e74dd02775244
-content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
+content controller-prerequisites 6a2400ed1beb9aa11925de43f43fe72fa0fde44cfaa7ea5233f79db435da2718
 content dns-server-dnsmasq-v1 f10399d92e825db87cb664ef08b2ac4a347169f6a45181a71b69a9befed5b07c
 content machine-baremetal-v1 6e57381a45700b2ebe2c119278761057eea0347af980ff6f84c5b759b3e43ed8
 content ntp-server-chrony-v1 1a1926fe9e43cc54ba69203ca314791033722a3a6742df4548955e63664e94f6
-content physical-erase-v1 6c1c49685138b533ada39706c004909f33a27c52b3694793cb4e121e09f6643e
+content physical-erase-v1 28b54602c342664cec589e414e963b07f36d01a014bc7431798939a33826fa9e
 content proxy-squid-v1 29cbb70943bba6258ea03791c83528c24c496202c5a58079739ae45d74c0aac1
 # apply
 block controller-prerequisites
-  controller-prerequisites Environment/lab-physical controller-prerequisites stage controller request 8c855c6781e59090
+  controller-prerequisites Environment/lab-physical controller-prerequisites stage controller request 052e725ac1b09816
   impact install-host-package nmstate
   impact install-host-package podman
   impact publish-target-client helm v4.3.2
@@ -47,6 +47,7 @@ block machine-physical-01
   group reach-controller machines physical-01
   group prove-identity machines physical-01
   cluster-owner physical
+  host physical-01 off placed
 block machine-physical-02
   substrate-machine Machine/physical-02 machine-baremetal-v1 stage machines request 6de52319b98f384e
   depends controller-prerequisites
@@ -54,6 +55,7 @@ block machine-physical-02
   group reach-controller machines physical-02
   group prove-identity machines physical-02
   cluster-owner physical
+  host physical-02 off placed
 block machine-physical-03
   substrate-machine Machine/physical-03 machine-baremetal-v1 stage machines request c717478ec90021c8
   depends controller-prerequisites
@@ -61,6 +63,7 @@ block machine-physical-03
   group reach-controller machines physical-03
   group prove-identity machines physical-03
   cluster-owner physical
+  host physical-03 off placed
 block machine-physical-04
   substrate-machine Machine/physical-04 machine-baremetal-v1 stage machines request 836293231a5825b9
   depends controller-prerequisites
@@ -68,6 +71,7 @@ block machine-physical-04
   group reach-controller machines physical-04
   group prove-identity machines physical-04
   cluster-owner physical
+  host physical-04 off placed
 block machine-physical-05
   substrate-machine Machine/physical-05 machine-baremetal-v1 stage machines request ed9499b391e7076c
   depends controller-prerequisites
@@ -75,6 +79,7 @@ block machine-physical-05
   group reach-controller machines physical-05
   group prove-identity machines physical-05
   cluster-owner physical
+  host physical-05 off placed
 block ntp-lab-ntp
   managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request e7922acd16e50319
   depends controller-prerequisites
@@ -100,6 +105,7 @@ block physical-erase-physical-01
   exclusive bmc-media:bmc-01.example.test:443
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-physical-01
   cluster-owner physical
+  host physical-01 off placed
 block cluster-media-physical
   cluster-media OpenShiftCluster/physical cluster-media-agent-v1 stage clusters request 9aef5b4e52043544
   depends artifact-server-lab-artifacts controller-prerequisites physical-erase-physical-01
@@ -107,6 +113,7 @@ block cluster-media-physical
   impact publish-content /var/lib/bootwright-hosted/lab-physical-erase/services/artifact-server/lab-artifacts/public/private/clusters/physical
   group build-image machines controller
   group publish-image machines controller
+  host physical-01 off placed
 block cluster-install-physical
   cluster-install OpenShiftCluster/physical cluster-install-agent-v1 stage clusters request 86d2dc95fa546243
   exclusive bmc-media:bmc-01.example.test:443 bmc-media:bmc-02.example.test:443 bmc-media:bmc-03.example.test:443 bmc-media:bmc-04.example.test:443 bmc-media:bmc-05.example.test:443
@@ -132,6 +139,11 @@ block cluster-install-physical
   group wait-bootstrap machines physical-01 physical-02 physical-03 physical-04 physical-05
   group wait-install machines physical-01 physical-02 physical-03 physical-04 physical-05
   group release-media machines physical-01 physical-02 physical-03 physical-04 physical-05
+  host physical-01 off placed
+  host physical-02 off placed
+  host physical-03 off placed
+  host physical-04 off placed
+  host physical-05 off placed
 # removal
 block gate-managed
   StopGate/managed engine-stop-gate stage machines request 8943ca4352e14417
@@ -322,7 +334,7 @@ block machine-physical-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block controller-prerequisites
-  Environment/lab-physical controller-prerequisites stage controller request 8c855c6781e59090
+  Environment/lab-physical controller-prerequisites stage controller request 052e725ac1b09816
   depends artifact-server-lab-artifacts cluster-install-physical cluster-media-physical dns-lab-dns machine-physical-01 machine-physical-02 machine-physical-03 machine-physical-04 machine-physical-05 ntp-lab-ntp physical-erase-physical-01 proxy-lab-proxy
   group retain-clients machines controller
   effect configuration controller "the shared host packages and target clients of lab-physical" retained shared-host-software

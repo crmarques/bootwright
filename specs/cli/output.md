@@ -548,7 +548,11 @@ under the same disclosure authority as its raw command.
 Among the [plan checks](#preflight), read-only controller listener observations
 and host port requirements add these statuses: `listener-firewall` status is `open`, `closed` or `unknown`, and `remedy` is empty
 for an open socket; `host-port` status is `realized` or `manual`, and `remedy` is
-empty for a realized one ([host firewall requirements](../managed-os.md#host-firewall-requirements)).
+empty for a realized one ([host firewall requirements](../managed-os.md#host-firewall-requirements));
+`public-origin` status is `classed public`, or `warning` with a remedy for
+content verified by TLS alone, one row for each acquisition read from a
+declared origin the [classifier](../security.md#acquisition-origins) keeps
+public.
 Text output lists each kind under its own heading. These observations
 never change the frozen plan or register an operation. An apply preview
 also reports one `plan.consumer-outlives-destroy` warning for each consumer and

@@ -29,6 +29,7 @@ plugins/modules/infrastructureservices_mirror_image.py validate-modules:missing-
 plugins/modules/infrastructureservices_mirror_images_protocol.py validate-modules:missing-gplv3-license
 plugins/modules/infrastructureservices_mirror_release.py validate-modules:missing-gplv3-license
 plugins/modules/infrastructureservices_mirror_release_protocol.py validate-modules:missing-gplv3-license
+plugins/modules/infrastructureservices_mirror_release_signature.py validate-modules:missing-gplv3-license
 plugins/modules/libvirt_disk_ownership.py validate-modules:missing-gplv3-license
 plugins/modules/libvirt_domain_inspect.py validate-modules:missing-gplv3-license
 plugins/modules/libvirt_host_inspect.py validate-modules:missing-gplv3-license

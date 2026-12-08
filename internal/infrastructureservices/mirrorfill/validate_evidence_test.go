@@ -86,7 +86,7 @@ func TestTheFillsValidateTheirOwnEvidence(t *testing.T) {
 
 	_, releaseBlock := releaseRequest(t, releaseDigest)
 	releaseComplete := marshalled(t, ReleaseEvidence{Components: []ComponentEvidence{{Name: "cli", Digest: registryDigest}}, Digest: releaseDigest,
-		Postcondition: true, Request: releaseBlock.RequestDigest, Version: ReleaseEvidenceVersion})
+		Postcondition: true, Request: releaseBlock.RequestDigest, Signature: &SignatureEvidence{Digest: releaseDigest, Signer: "release"}, Version: ReleaseEvidenceVersion})
 	releaseRunner := &lendingRunner{}
 	releaseRunner.result = lifecycle.RunResult{Outcome: "changed", Evidence: releaseComplete}
 	releaseWritten := append(
@@ -144,7 +144,7 @@ func TestTheTakenBackFillsRefuseApplyEvidenceUnderDestroy(t *testing.T) {
 	}, Postcondition: true, Request: imagesBlock.RequestDigest, Version: ImagesEvidenceVersion})
 	_, releaseBlock := releaseRequest(t, releaseDigest)
 	releaseComplete := marshalled(t, ReleaseEvidence{Components: []ComponentEvidence{{Name: "cli", Digest: registryDigest}}, Digest: releaseDigest,
-		Postcondition: true, Request: releaseBlock.RequestDigest, Version: ReleaseEvidenceVersion})
+		Postcondition: true, Request: releaseBlock.RequestDigest, Signature: &SignatureEvidence{Digest: releaseDigest, Signer: "release"}, Version: ReleaseEvidenceVersion})
 	for name, fill := range map[string]struct {
 		capability evidenceValidator
 		block      reconciliation.Block

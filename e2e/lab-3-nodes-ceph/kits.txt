@@ -1,9 +1,11 @@
 ceph-cluster-key
 ceph-entitlement
 ceph-nvme
+ceph-package-signers
 controller-host
 guest-network
 helpers
 machine-key-ed25519
+package-signer-keys
 proxy
 rhel-boot

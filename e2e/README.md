@@ -329,6 +329,13 @@ read -r -p 'Absolute path to a required credential file: ' SECRET_FILE
 chmod 600 -- "${SECRET_FILE:?Enter the credential file path}"
 ```
 
+A Ceph case renders its [package signers](../specs/api/ceph.md#package-signers)
+from `cephPackageSigners.ceph` and `cephPackageSigners.platform`, each an
+ASCII-armored OpenPGP public key. Unset, each renders a throwaway placeholder
+whose private half was destroyed, and the apply refuses the Ceph packages.
+Before a live run, put the publishers' keys in a values file and pass it to
+`e2e/render.sh` with `--values`.
+
 Host preparation is complete. Return to the next step of the case runbook.
 
 ## Prepare listener firewall

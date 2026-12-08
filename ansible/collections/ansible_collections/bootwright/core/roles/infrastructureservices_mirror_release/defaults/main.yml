@@ -1,10 +1,11 @@
 ---
-# The release is read from quay.io by the digest the cluster pins, else by its
-# version's tag, and pushed to that tag in the mirror.
+# The release is read from quay.io by the digest whose signature verified,
+# which is the digest the cluster pins when it pins one, and pushed to its
+# version's tag in the mirror; the mirror is read at that digest.
 infrastructureservices_mirror_release_source: >-
-  {{ bootwright_mirror_release_request.release.repository
-     ~ (('@' ~ bootwright_mirror_release_request.release.digest) if (bootwright_mirror_release_request.release.digest | default('')) != ''
-        else (':' ~ bootwright_mirror_release_request.release.tag)) }}
+  {{ bootwright_mirror_release_request.release.repository ~ '@' ~ infrastructureservices_mirror_release_signed.digest }}
+infrastructureservices_mirror_release_verified_release: >-
+  {{ bootwright_mirror_release_request.release | combine({'digest': infrastructureservices_mirror_release_signed.digest}) }}
 infrastructureservices_mirror_release_target: '{{ bootwright_mirror_release_request.mirror.host }}'
 infrastructureservices_mirror_release_scratch: '{{ infrastructureservices_mirror_release_run.path | default("") }}'
 infrastructureservices_mirror_release_client: '{{ infrastructureservices_mirror_release_scratch }}/bin/oc'

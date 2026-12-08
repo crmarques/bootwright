@@ -29,6 +29,22 @@ spec:
     accept: true
 ---
 apiVersion: bootwright.io/v1alpha1
+kind: TrustedSigner
+metadata:
+  name: ibm-ceph-packages
+spec:
+  signedBy:
+    keyData: "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nmDMEaxhy3BYJKwYBBAHaRw8BAQdAE0HYTShGKhB/PKHV1gBETWiMlf1m7qD+BqNp\nR6HZ2Aa0UUJvb3R3cmlnaHQgZXhhbXBsZSB0aHJvd2F3YXkgQ2VwaCBwYWNrYWdl\nIHNpZ25lciA8dGhyb3dhd2F5LWNlcGhAZXhhbXBsZS5pbnZhbGlkPoiTBBMWCgA7\nFiEEEPW9JAzkFsU9JX9MaiPDmDKaOGoFAmsYctwCGwMFCwkIBwICIgIGFQoJCAsC\nBBYCAwECHgcCF4AACgkQaiPDmDKaOGrHjgEAgeFRAoj4WonMvaJ1GfU/cvB3BeS1\ncisEWvUX7IqZZsEBAOZOHg2VZBFhrHuBPCtsM3V0DwC/BxtVPtSwR8K16DYI\n=UyYi\n-----END PGP PUBLIC KEY BLOCK-----\n"
+---
+apiVersion: bootwright.io/v1alpha1
+kind: TrustedSigner
+metadata:
+  name: rhel-packages
+spec:
+  signedBy:
+    keyData: "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nmDMEaxhy3BYJKwYBBAHaRw8BAQdAbzBi3C0/OWFej2IxMGR4B638h2Ro9PM+LOXz\n4GkJ2Oe0UUJvb3R3cmlnaHQgZXhhbXBsZSB0aHJvd2F3YXkgUkhFTCBwYWNrYWdl\nIHNpZ25lciA8dGhyb3dhd2F5LXJoZWxAZXhhbXBsZS5pbnZhbGlkPoiTBBMWCgA7\nFiEE0N0Yi5bSRm0exwKFgDWYI5KxA5sFAmsYctwCGwMFCwkIBwICIgIGFQoJCAsC\nBBYCAwECHgcCF4AACgkQgDWYI5KxA5vqOgD/UFmUmAn37P8sePMb4hRfvj3U7Ioo\nwrP5KymzmSp4hw0A/1KH4BWh6tVwIvc1sspDEqsUDHzGUoEJdmYpdNOa/FEG\n=P2Dq\n-----END PGP PUBLIC KEY BLOCK-----\n"
+---
+apiVersion: bootwright.io/v1alpha1
 kind: Machine
 metadata:
   name: controller
@@ -632,6 +648,13 @@ spec:
         source: vendor
   release: 9.9.2.0
   packageVersion: 20.2.2-349.el9cp
+  packages:
+    ceph:
+      signerRefs:
+        - ibm-ceph-packages
+    platform:
+      signerRefs:
+        - rhel-packages
   image:
     base: cp.icr.io/cp/ibm-ceph/ceph-9-rhel10
     version: v9.9.2-26947

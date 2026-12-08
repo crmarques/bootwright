@@ -192,6 +192,81 @@
     }
   },
   {
+    "case": "refused skopeo-missing",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "skopeo-missing"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused signature-unreachable",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "signature-unreachable"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused signature-missing",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "signature-missing"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused signature-invalid",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "signature-invalid"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused signature-identity",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "signature-identity"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
     "case": "refused unnamed",
     "records": [],
     "result": {
@@ -218,7 +293,11 @@
             "missing": 0,
             "postcondition": true,
             "request": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-            "version": "mirror-release-evidence-v1"
+            "version": "mirror-release-evidence-v1",
+            "signature": {
+              "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "signer": "release"
+            }
           }
         },
         false
@@ -233,7 +312,7 @@
     "records": [],
     "result": {
       "failed": true,
-      "msg": "the release copy did not reach its postcondition; not proved: digest, components, missing"
+      "msg": "the release copy did not reach its postcondition; not proved: digest, components, missing, signature"
     }
   },
   {
@@ -255,7 +334,11 @@
             "missing": 3,
             "postcondition": false,
             "request": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-            "version": "mirror-release-evidence-v1"
+            "version": "mirror-release-evidence-v1",
+            "signature": {
+              "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "signer": "release"
+            }
           }
         },
         false
@@ -294,11 +377,35 @@
     "records": [],
     "result": {
       "failed": true,
-      "msg": "the release copy did not reach its postcondition; not proved: digest, components, missing"
+      "msg": "the release copy did not reach its postcondition; not proved: digest, components, missing, signature"
     }
   },
   {
     "case": "malformed",
+    "records": [],
+    "result": {
+      "failed": true,
+      "msg": "the release copy result could not be published"
+    }
+  },
+  {
+    "case": "completed unsigned",
+    "records": [],
+    "result": {
+      "failed": true,
+      "msg": "the release copy did not reach its postcondition; not proved: digest, components, missing, signature"
+    }
+  },
+  {
+    "case": "completed signed another digest",
+    "records": [],
+    "result": {
+      "failed": true,
+      "msg": "the release copy did not reach its postcondition; not proved: digest, components, missing, signature"
+    }
+  },
+  {
+    "case": "completed malformed signer",
     "records": [],
     "result": {
       "failed": true,

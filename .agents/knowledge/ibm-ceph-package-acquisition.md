@@ -8,7 +8,10 @@ The [IBM release table](https://www.ibm.com/support/pages/what-are-red-hat-and-i
 selected IBM Storage Ceph 9.9.1.2 and package version 20.2.1-405.el9cp. The
 [public IBM repository descriptor](https://public.dhe.ibm.com/ibmdl/export/pub/storage/ceph/ibm-storage-ceph-9-rhel-9.repo)
 uses the [IBM RPM signing key](https://public.dhe.ibm.com/ibmdl/export/pub/storage/ceph/RPM-GPG-KEY-IBM-CEPH),
-fingerprint `005F07B2F3838AEDC2C0A4D91E1850467EAA5B6E`.
+fingerprint `005F07B2F3838AEDC2C0A4D91E1850467EAA5B6E` on the inspection date.
+Bootwright no longer pins it: the operator declares it as a TrustedSigner that
+[`packages.ceph.signerRefs`](../../specs/api/ceph.md#package-signers) names
+([B2460](../../specs/milestones/m1.md#b2460)).
 
 Complete public RPMs were downloaded, their SHA-256 matched public primary
 metadata, and their header signature, header SHA-256 and payload SHA-256 passed
@@ -54,7 +57,7 @@ The existing immutable hosted RHEL DVD tree can supply BaseOS/AppStream
 repository metadata and signed dependency RPMs. The package consumer must
 bind the tree's media digest, publication URL and server TLS certificate,
 prove its ready lifecycle dependency, derive repository paths from validated
-tree metadata, and verify every RPM against the selected publisher key.
+tree metadata, and verify every RPM against its role's declared publisher keys.
 Public repository content needs only the TLS certificate's public half;
 RHSM organization, activation key, registry passwords and private keys must
 never enter the public tree or its repository metadata.
@@ -152,10 +155,11 @@ leaves the packages journal without `complete.json`.
   every RHEL-signed dependency fails until the live database has
   `gpg-pubkey-fd431d51`. `import_ceph_keys` in
   `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/native_signatures.py`
-  imports the pinned key of every signer in the plan; RPM reports an already
-  present key as a successful import. The DVD's `RPM-GPG-KEY-redhat-release`
-  holds release key 2 (`567E347A…FD431D51`) and auxiliary key 3
-  (`7E462425…5A6340B3`); sampled BaseOS and AppStream packages carry key 2.
+  imports every declared key of each signer role in the plan; RPM reports an
+  already present key as a successful import. The DVD's
+  `RPM-GPG-KEY-redhat-release` holds release key 2 (`567E347A…FD431D51`) and
+  auxiliary key 3 (`7E462425…5A6340B3`); sampled BaseOS and AppStream packages
+  carry key 2, so the `platform` role's TrustedSigner must hold release key 2.
 - DNF 4.14 (`python3-dnf-4.14.0-34.el9_8`) parses a key file with python-gpg
   `op_import(key_fo)`, which accepts `io.BytesIO`; DNF 4.19 and later call
   `keysFromFd(key_fo.fileno())`, which raises on it. The live import hands

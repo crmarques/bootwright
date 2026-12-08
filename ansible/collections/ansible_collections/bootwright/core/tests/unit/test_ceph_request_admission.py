@@ -36,7 +36,7 @@ CORE = {
     "ansiblePackageVersion": "synthetic-tool",
     "auxiliary": [{"image": "cp.icr.io/cp/ibm-ceph/haproxy-synthetic@sha256:" + "d" * 64, "name": "haproxy"}],
     "nfsGaneshaPackageVersion": "synthetic-nfs",
-    "packageRepository": "https://packages.example.test/selected", "packageRepositoryKey": "https://packages.example.test/keys/ibm.asc",
+    "packageRepository": "https://packages.example.test/selected",
     "cephadm": {"packageVersion": "20.2.1-405.el9cp", "path": "/usr/sbin/cephadm"},
     "client": {"access": "rw", "caps": {"mon": "profile rbd"}, "dataPools": [], "filesystem": "", "group": "", "name": "app", "pool": "data", "subvolume": ""},
     "cluster": "example",
@@ -77,6 +77,8 @@ CORE = {
     "packages": {
         "repositoryProxy": "", "licenseAccepted": True,
         "packageRepositoryTrustBundleRef": "repository-ca",
+        "signers": {role: [{"keyData": "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nthrowaway\n-----END PGP PUBLIC KEY BLOCK-----\n", "name": role + "-signer"}]
+                    for role in ("ceph", "platform")},
         "sources": [{
             "certificateRef": "package-ca",
             "host": "node-1",

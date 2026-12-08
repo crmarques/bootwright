@@ -16,6 +16,7 @@ import (
 var inputOnly = map[api.Kind]string{
 	api.Environment:           "the controller-prerequisites step reads it as the environment's input",
 	api.Entitlement:           "the registering steps read it as subscription input",
+	api.TrustedSigner:         "the release fill binds its public key into the request it freezes",
 	api.MachineImage:          "the machine and installation steps read it as input",
 	api.MachineInstallProfile: "the installation step reads it as input",
 	api.NetworkConfig:         "the machine and host steps read it as input",

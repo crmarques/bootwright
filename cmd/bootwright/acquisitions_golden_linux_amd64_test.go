@@ -39,7 +39,7 @@ func TestEveryExampleAcquisitionListMatchesItsGolden(t *testing.T) {
 				out.WriteString("refused: " + strings.ReplaceAll(err.Error(), "\n", " ") + "\n")
 			}
 			for _, row := range acquired {
-				out.WriteString(strings.Join([]string{row.Kind, row.Artifact, row.Version, row.Origin, row.Class, row.SHA256, strconv.FormatInt(row.Bytes, 10), strings.Join(row.Machines, ","), row.Consumer}, "|"))
+				out.WriteString(strings.Join([]string{row.Kind, row.Artifact, row.Version, row.Origin, row.Class, row.Route, row.Verification, row.SHA256, strconv.FormatInt(row.Bytes, 10), strings.Join(row.Machines, ","), row.Consumer}, "|"))
 				out.WriteString("\n")
 			}
 			if out.Len() == 0 {

@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/acquisition"
 	"github.com/crmarques/bootwright/internal/controller/evidence"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
 )
@@ -33,11 +34,18 @@ func ProviderTool(catalog api.Catalog, kind string) (evidence.ToolRequest, error
 	return request, nil
 }
 
-// PublicOrigin says whether a client is served from a host any account
-// publishes on, which a declared artifact mirror replaces.
-func PublicOrigin(request evidence.ToolRequest) bool {
-	descriptor, _ := DescriptorOf(request.Kind)
-	return descriptor.PublicOrigin || request.Compatibility == "okd"
+func PublicSource(request evidence.ToolRequest, declared acquisition.Declared) bool {
+	descriptor, known := DescriptorOf(request.Kind)
+	if !known {
+		return false
+	}
+	return descriptor.PublicSource(request.Compatibility, request.Version, declared)
+}
+
+func (d Descriptor) PublicSource(compatibility, version string, declared acquisition.Declared) bool {
+	base, _ := d.Publisher(compatibility, version)
+	class, _ := acquisition.Classify(acquisition.LocationHost(base), declared)
+	return class == acquisition.ClassPublic
 }
 
 func ArtifactMirror(catalog api.Catalog) (string, string) {
@@ -48,7 +56,7 @@ func ArtifactMirror(catalog api.Catalog) (string, string) {
 func Mirrored(catalog api.Catalog, request evidence.ToolRequest) evidence.ToolRequest {
 	location, _ := ArtifactMirror(catalog)
 	base := strings.TrimRight(location, "/")
-	if base == "" || !PublicOrigin(request) {
+	if base == "" || !PublicSource(request, infrastructureservices.DeclaredOrigins(catalog)) {
 		return request
 	}
 	request.Mirror = base + "/" + request.Kind

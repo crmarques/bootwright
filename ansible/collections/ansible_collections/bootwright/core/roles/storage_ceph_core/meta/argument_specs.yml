@@ -40,9 +40,6 @@ argument_specs:
           packageRepository:
             type: str
             required: true
-          packageRepositoryKey:
-            type: str
-            required: true
           cephadm:
             type: dict
             required: true
@@ -571,6 +568,30 @@ argument_specs:
               repositoryProxy:
                 type: str
                 required: true
+              signers:
+                type: dict
+                required: true
+                options:
+                  ceph:
+                    type: list
+                    elements: dict
+                    options:
+                      keyData:
+                        type: str
+                        required: true
+                      name:
+                        type: str
+                        required: true
+                  platform:
+                    type: list
+                    elements: dict
+                    options:
+                      keyData:
+                        type: str
+                        required: true
+                      name:
+                        type: str
+                        required: true
               sources:
                 type: list
                 elements: dict

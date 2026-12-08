@@ -23,8 +23,6 @@ var registryCompanions = map[string][]registryHost{
 	"icr.io":             {{"registry blob host", "dd2.icr.io"}},
 }
 
-var imagePullKinds = []string{"service image", "emulated BMC image", "release", "mirror release", "storage image", "add-on catalog image", "default catalog image"}
-
 func CompanionHosts(registry string) []string {
 	var hosts []string
 	for _, companion := range registryCompanions[registry] {
@@ -33,36 +31,40 @@ func CompanionHosts(registry string) []string {
 	return hosts
 }
 
-func withRegistryHosts(rows []Row) []Row {
-	type key struct{ kind, host, class string }
-	companions := map[key]*Row{}
+func withRegistryHosts(facts []acquisition.Fact, declared acquisition.Declared) []acquisition.Fact {
+	type key struct {
+		kind, host string
+		class      acquisition.Class
+	}
+	companions := map[key]*acquisition.Fact{}
 	consumers := map[key][]string{}
 	var order []key
-	for _, row := range rows {
-		if !slices.Contains(imagePullKinds, row.Kind) {
-			continue
-		}
-		registry, _, _ := strings.Cut(strings.TrimPrefix(row.Origin, "https://"), "/")
-		for _, companion := range registryCompanions[registry] {
-			class := acquisition.OriginClass(companion.host)
-			if companion.kind == "registry blob host" && acquisition.OriginClass(registry) == acquisition.ClassVendor && class == acquisition.ClassPublic {
+	for _, fact := range facts {
+		registryClass, _ := acquisition.Classify(fact.Registry, declared)
+		for _, companion := range registryCompanions[fact.Registry] {
+			class, _ := acquisition.Classify(companion.host, declared)
+			if companion.kind == "registry blob host" && registryClass == acquisition.ClassVendor && class == acquisition.ClassPublic {
 				class = acquisition.ClassVendorDelivery
 			}
 			name := key{companion.kind, companion.host, class}
 			existing, seen := companions[name]
 			if !seen {
-				existing = &Row{Kind: companion.kind, Artifact: companion.host, Origin: companion.host, Class: class}
+				existing = &acquisition.Fact{Kind: companion.kind, Artifact: companion.host, Origin: companion.host, Class: class, Route: acquisition.RouteDirect, Verification: acquisition.VerifyTLS}
 				companions[name] = existing
 				order = append(order, name)
 			}
-			existing.Machines = append(existing.Machines, row.Machines...)
-			consumers[name] = append(consumers[name], row.Consumer)
+			for _, machine := range fact.Machines {
+				if !slices.Contains(existing.Machines, machine) {
+					existing.Machines = append(existing.Machines, machine)
+				}
+			}
+			consumers[name] = append(consumers[name], fact.Consumer)
 		}
 	}
 	for _, name := range order {
 		slices.Sort(consumers[name])
 		companions[name].Consumer = strings.Join(slices.Compact(consumers[name]), ", ")
-		rows = append(rows, *companions[name])
+		facts = append(facts, *companions[name])
 	}
-	return rows
+	return facts
 }

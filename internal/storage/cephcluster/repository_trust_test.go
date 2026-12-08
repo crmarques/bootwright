@@ -17,7 +17,7 @@ func TestPackageRepositoryTrustBundleRequiresAnAuthoredRepository(t *testing.T) 
 			issues[0].Remediation != "set spec.packageRepository to the HTTPS repository this bundle verifies, or remove spec.packageRepositoryTrustBundleRef" {
 			t.Fatalf("%s: %+v", name, issues)
 		}
-		authored := bundled.WithSpec(bundled.Spec().WithPath(api.StringValue("https://packages.example.test/ceph"), "packageRepository").WithPath(api.StringValue("https://packages.example.test/keys/ibm.asc"), "packageRepositoryKey"))
+		authored := bundled.WithSpec(bundled.Spec().WithPath(api.StringValue("https://packages.example.test/ceph"), "packageRepository"))
 		if issues := issuesAt(Validate(authored, replace(catalog, authored)), field); len(issues) != 0 {
 			t.Fatalf("%s with an authored repository: %+v", name, issues)
 		}
@@ -28,37 +28,20 @@ func TestPackageRepositoryTrustBundleRequiresAnAuthoredRepository(t *testing.T) 
 	refuses("oss", find(t, oss, api.CephCluster, "storage"), oss)
 }
 
-func TestPackageRepositoryKeyIsRequiredAndSharesRepositoryOrigin(t *testing.T) {
+func TestPackageSignerRolesAdmitOnlyOpenPGPSigners(t *testing.T) {
 	cluster, catalog := vendorCluster(t)
-	for _, tc := range []struct {
-		name, key string
-		refused   bool
-	}{
-		{"missing", "", true},
-		{"mirror", "https://packages.example.test/keys/ibm.asc", false},
-		{"explicit default port", "https://packages.example.test:443/ibm.asc", false},
-		{"foreign host", "https://public.example.test/ibm.asc", true},
-		{"foreign port", "https://packages.example.test:444/ibm.asc", true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			spec := cluster.Spec().WithPath(api.StringValue("https://packages.example.test/ceph"), "packageRepository")
-			if tc.key != "" {
-				spec = spec.WithPath(api.StringValue(tc.key), "packageRepositoryKey")
-			}
-			authored := cluster.WithSpec(spec)
-			issues := issuesAt(Validate(authored, replace(catalog, authored)), "$.spec.packageRepositoryKey")
-			if (len(issues) > 0) != tc.refused {
-				t.Fatalf("issues: %+v", issues)
-			}
-		})
-	}
-}
-
-func TestPackageRepositoryKeyWithoutRepositoryRefuses(t *testing.T) {
-	cluster, catalog := vendorCluster(t)
-	cluster = cluster.WithSpec(cluster.Spec().WithPath(api.StringValue("https://packages.example.test/keys/ibm.asc"), "packageRepositoryKey"))
-	issues := issuesAt(Validate(cluster, replace(catalog, cluster)), "$.spec.packageRepositoryKey")
-	if len(issues) != 1 || issues[0].Code != "api.invariant" {
-		t.Fatalf("issues: %+v", issues)
+	catalog = replace(replace(catalog, object(api.TrustedSigner, "gpg", m("signedBy", m("keyData", "an armored block")))),
+		object(api.TrustedSigner, "cosign", m("sigstoreSigned", m("keyData", "a PEM key"))))
+	for _, role := range []string{"ceph", "platform"} {
+		named := cluster.WithSpec(cluster.Spec().WithPath(api.StringList("gpg", "cosign"), "packages", role, "signerRefs"))
+		issues := issuesAt(Validate(named, replace(catalog, named)), "$.spec.packages."+role+".signerRefs[1]")
+		if len(issues) != 1 || issues[0].Code != "api.invariant" ||
+			issues[0].Message != "TrustedSigner/cosign is a sigstoreSigned signer, and RPM package signatures verify only with an OpenPGP key" ||
+			issues[0].Remediation != "name a TrustedSigner whose spec.signedBy holds the package publisher's OpenPGP key in spec.packages."+role+".signerRefs" {
+			t.Fatalf("%s: %+v", role, issues)
+		}
+		if issues := issuesAt(Validate(named, replace(catalog, named)), "$.spec.packages."+role+".signerRefs[0]"); len(issues) != 0 {
+			t.Fatalf("%s: an OpenPGP signer refused: %+v", role, issues)
+		}
 	}
 }

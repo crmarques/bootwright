@@ -138,6 +138,13 @@ spec:
         source: vendor
   release: "9.9.1"
   packageVersion: "20.2.1-405.el9cp"
+  packages:
+    ceph:
+      signerRefs:
+        - ibm-ceph-packages
+    platform:
+      signerRefs:
+        - rhel-packages
   image:
     base: cp.icr.io/cp/ibm-ceph/ceph-9-rhel9
     version: "v9.9.1-27200"

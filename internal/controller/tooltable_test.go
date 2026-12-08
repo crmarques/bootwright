@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/acquisition"
 	"github.com/crmarques/bootwright/internal/controller"
 	"github.com/crmarques/bootwright/internal/controller/tooltable"
 )
@@ -63,7 +64,7 @@ func TestADeclaredArtifactMirrorServesEveryPublicOriginClientAndNoVendorOne(t *t
 		if mirror, listed := want[tool.Kind]; !listed || tool.Mirror != mirror {
 			t.Errorf("%s takes the mirror %q, want %q", tool.Kind, tool.Mirror, mirror)
 		}
-		if tooltable.PublicOrigin(tool) && tool.SHA256 == "" {
+		if tooltable.PublicSource(tool, acquisition.Declared{}) && tool.SHA256 == "" {
 			t.Errorf("%s behind the mirror lost its pin", tool.Kind)
 		}
 	}

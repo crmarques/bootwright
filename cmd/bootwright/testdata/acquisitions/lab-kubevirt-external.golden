@@ -1,36 +1,36 @@
-host package|podman||the controller's dnf repositories|host repositories||0|controller|Environment/lab-kubevirt-external
-host package|nmstate||the controller's dnf repositories|host repositories||0|controller|Environment/lab-kubevirt-external
-client|helm|4.3.2|https://get.helm.sh/helm-v4.3.2-linux-amd64.tar.gz|public|d1c0278d46beab79582d7e50f5b3dc206944ba8e577cde618513fd07daa53983|20371780|controller|Environment/lab-kubevirt-external
-client|openshift-clients|4.21.15|https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.21.15/openshift-client-linux-4.21.15.tar.gz|vendor||0|controller|Environment/lab-kubevirt-external
-client release metadata|openshift-clients|4.21.15|mirror.openshift.com|vendor||0|controller|Environment/lab-kubevirt-external
-client|openshift-install|4.21.15|https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.21.15/openshift-install-linux-4.21.15.tar.gz|vendor||0|controller|Environment/lab-kubevirt-external
-client release metadata|openshift-install|4.21.15|mirror.openshift.com|vendor||0|controller|Environment/lab-kubevirt-external
-client|virtctl|1.10.0|https://github.com/kubevirt/kubevirt/releases/download/v1.10.0/virtctl-v1.10.0-linux-amd64|public|a46a344917e7131c5bdebcc186804b16127b9b6606525e39beacfbb9e326e737|59310242|controller|Environment/lab-kubevirt-external
-client download redirect|virtctl|1.10.0|objects.githubusercontent.com|public||0|controller|Environment/lab-kubevirt-external
-client download redirect|virtctl|1.10.0|release-assets.githubusercontent.com|public||0|controller|Environment/lab-kubevirt-external
-service image|docker.io/4km3/dnsmasq|sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641|docker.io/4km3/dnsmasq|public|52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641|0|controller|DNSServer/lab-dns
-service image|docker.io/dockurr/chrony|sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025|docker.io/dockurr/chrony|public|f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025|0|controller|NTPServer/lab-ntp
-release|quay.io/openshift-release-dev/ocp-release|4.21.15|quay.io/openshift-release-dev/ocp-release|public||0|controller,kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
-release|quay.io/openshift-release-dev/ocp-v4.0-art-dev|4.21.15|quay.io/openshift-release-dev/ocp-v4.0-art-dev|public||0|controller,kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
-default catalog image|registry.redhat.io/redhat/redhat-operator-index|v4.21|registry.redhat.io/redhat/redhat-operator-index|vendor||0|kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
-default catalog image|registry.redhat.io/redhat/certified-operator-index|v4.21|registry.redhat.io/redhat/certified-operator-index|vendor||0|kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
-default catalog image|registry.redhat.io/redhat/community-operator-index|v4.21|registry.redhat.io/redhat/community-operator-index|vendor||0|kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
-default catalog image|registry.redhat.io/redhat/redhat-marketplace-index|v4.21|registry.redhat.io/redhat/redhat-marketplace-index|vendor||0|kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
-update service|the cluster's update graph|stable-4.21|https://api.openshift.com/api/upgrades_info/v1/graph|vendor||0|kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
-registry endpoint|registry-1.docker.io||registry-1.docker.io|public||0|controller,controller|DNSServer/lab-dns, NTPServer/lab-ntp
-registry token service|auth.docker.io||auth.docker.io|public||0|controller,controller|DNSServer/lab-dns, NTPServer/lab-ntp
-registry blob host|production.cloudfront.docker.com||production.cloudfront.docker.com|public||0|controller,controller|DNSServer/lab-dns, NTPServer/lab-ntp
-registry blob host|cdn.quay.io||cdn.quay.io|public||0|controller,kubevirt-01,kubevirt-02,kubevirt-03,controller,kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
-registry blob host|cdn01.quay.io||cdn01.quay.io|public||0|controller,kubevirt-01,kubevirt-02,kubevirt-03,controller,kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
-registry blob host|cdn02.quay.io||cdn02.quay.io|public||0|controller,kubevirt-01,kubevirt-02,kubevirt-03,controller,kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
-registry blob host|cdn03.quay.io||cdn03.quay.io|public||0|controller,kubevirt-01,kubevirt-02,kubevirt-03,controller,kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
-registry blob host|cdn04.quay.io||cdn04.quay.io|public||0|controller,kubevirt-01,kubevirt-02,kubevirt-03,controller,kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
-registry blob host|cdn05.quay.io||cdn05.quay.io|public||0|controller,kubevirt-01,kubevirt-02,kubevirt-03,controller,kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
-registry blob host|cdn06.quay.io||cdn06.quay.io|public||0|controller,kubevirt-01,kubevirt-02,kubevirt-03,controller,kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
-registry blob host|cdn.quay.io||cdn.quay.io|vendor delivery||0|kubevirt-01,kubevirt-02,kubevirt-03,kubevirt-01,kubevirt-02,kubevirt-03,kubevirt-01,kubevirt-02,kubevirt-03,kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
-registry blob host|cdn01.quay.io||cdn01.quay.io|vendor delivery||0|kubevirt-01,kubevirt-02,kubevirt-03,kubevirt-01,kubevirt-02,kubevirt-03,kubevirt-01,kubevirt-02,kubevirt-03,kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
-registry blob host|cdn02.quay.io||cdn02.quay.io|vendor delivery||0|kubevirt-01,kubevirt-02,kubevirt-03,kubevirt-01,kubevirt-02,kubevirt-03,kubevirt-01,kubevirt-02,kubevirt-03,kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
-registry blob host|cdn03.quay.io||cdn03.quay.io|vendor delivery||0|kubevirt-01,kubevirt-02,kubevirt-03,kubevirt-01,kubevirt-02,kubevirt-03,kubevirt-01,kubevirt-02,kubevirt-03,kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
-registry blob host|cdn04.quay.io||cdn04.quay.io|vendor delivery||0|kubevirt-01,kubevirt-02,kubevirt-03,kubevirt-01,kubevirt-02,kubevirt-03,kubevirt-01,kubevirt-02,kubevirt-03,kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
-registry blob host|cdn05.quay.io||cdn05.quay.io|vendor delivery||0|kubevirt-01,kubevirt-02,kubevirt-03,kubevirt-01,kubevirt-02,kubevirt-03,kubevirt-01,kubevirt-02,kubevirt-03,kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
-registry blob host|cdn06.quay.io||cdn06.quay.io|vendor delivery||0|kubevirt-01,kubevirt-02,kubevirt-03,kubevirt-01,kubevirt-02,kubevirt-03,kubevirt-01,kubevirt-02,kubevirt-03,kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
+host package|podman||the controller's dnf repositories|host repositories|host repositories|package signer||0|controller|Environment/lab-kubevirt-external
+host package|nmstate||the controller's dnf repositories|host repositories|host repositories|package signer||0|controller|Environment/lab-kubevirt-external
+client|helm|4.3.2|https://get.helm.sh/helm-v4.3.2-linux-amd64.tar.gz|public|direct|digest|d1c0278d46beab79582d7e50f5b3dc206944ba8e577cde618513fd07daa53983|20371780|controller|Environment/lab-kubevirt-external
+client|openshift-clients|4.21.15|https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.21.15/openshift-client-linux-4.21.15.tar.gz|vendor|direct|publisher checksum||0|controller|Environment/lab-kubevirt-external
+client release metadata|openshift-clients|4.21.15|mirror.openshift.com|vendor|direct|tls||0|controller|Environment/lab-kubevirt-external
+client|openshift-install|4.21.15|https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.21.15/openshift-install-linux-4.21.15.tar.gz|vendor|direct|publisher checksum||0|controller|Environment/lab-kubevirt-external
+client release metadata|openshift-install|4.21.15|mirror.openshift.com|vendor|direct|tls||0|controller|Environment/lab-kubevirt-external
+client|virtctl|1.10.0|https://github.com/kubevirt/kubevirt/releases/download/v1.10.0/virtctl-v1.10.0-linux-amd64|public|direct|digest|a46a344917e7131c5bdebcc186804b16127b9b6606525e39beacfbb9e326e737|59310242|controller|Environment/lab-kubevirt-external
+client download redirect|virtctl|1.10.0|objects.githubusercontent.com|public|direct|tls||0|controller|Environment/lab-kubevirt-external
+client download redirect|virtctl|1.10.0|release-assets.githubusercontent.com|public|direct|tls||0|controller|Environment/lab-kubevirt-external
+service image|docker.io/4km3/dnsmasq|sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641|docker.io/4km3/dnsmasq|public|direct|digest|52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641|0|controller|DNSServer/lab-dns
+service image|docker.io/dockurr/chrony|sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025|docker.io/dockurr/chrony|public|direct|digest|f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025|0|controller|NTPServer/lab-ntp
+release|quay.io/openshift-release-dev/ocp-release|4.21.15|quay.io/openshift-release-dev/ocp-release|public|direct|digest||0|controller,kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
+release|quay.io/openshift-release-dev/ocp-v4.0-art-dev|4.21.15|quay.io/openshift-release-dev/ocp-v4.0-art-dev|public|direct|digest||0|controller,kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
+default catalog image|registry.redhat.io/redhat/redhat-operator-index|v4.21|registry.redhat.io/redhat/redhat-operator-index|vendor|direct|tls||0|kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
+default catalog image|registry.redhat.io/redhat/certified-operator-index|v4.21|registry.redhat.io/redhat/certified-operator-index|vendor|direct|tls||0|kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
+default catalog image|registry.redhat.io/redhat/community-operator-index|v4.21|registry.redhat.io/redhat/community-operator-index|vendor|direct|tls||0|kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
+default catalog image|registry.redhat.io/redhat/redhat-marketplace-index|v4.21|registry.redhat.io/redhat/redhat-marketplace-index|vendor|direct|tls||0|kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
+update service|the cluster's update graph|stable-4.21|https://api.openshift.com/api/upgrades_info/v1/graph|vendor|direct|tls||0|kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
+registry endpoint|registry-1.docker.io||registry-1.docker.io|public|direct|tls||0|controller|DNSServer/lab-dns, NTPServer/lab-ntp
+registry token service|auth.docker.io||auth.docker.io|public|direct|tls||0|controller|DNSServer/lab-dns, NTPServer/lab-ntp
+registry blob host|production.cloudfront.docker.com||production.cloudfront.docker.com|public|direct|tls||0|controller|DNSServer/lab-dns, NTPServer/lab-ntp
+registry blob host|cdn.quay.io||cdn.quay.io|public|direct|tls||0|controller,kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
+registry blob host|cdn01.quay.io||cdn01.quay.io|public|direct|tls||0|controller,kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
+registry blob host|cdn02.quay.io||cdn02.quay.io|public|direct|tls||0|controller,kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
+registry blob host|cdn03.quay.io||cdn03.quay.io|public|direct|tls||0|controller,kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
+registry blob host|cdn04.quay.io||cdn04.quay.io|public|direct|tls||0|controller,kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
+registry blob host|cdn05.quay.io||cdn05.quay.io|public|direct|tls||0|controller,kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
+registry blob host|cdn06.quay.io||cdn06.quay.io|public|direct|tls||0|controller,kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
+registry blob host|cdn.quay.io||cdn.quay.io|vendor delivery|direct|tls||0|kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
+registry blob host|cdn01.quay.io||cdn01.quay.io|vendor delivery|direct|tls||0|kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
+registry blob host|cdn02.quay.io||cdn02.quay.io|vendor delivery|direct|tls||0|kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
+registry blob host|cdn03.quay.io||cdn03.quay.io|vendor delivery|direct|tls||0|kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
+registry blob host|cdn04.quay.io||cdn04.quay.io|vendor delivery|direct|tls||0|kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
+registry blob host|cdn05.quay.io||cdn05.quay.io|vendor delivery|direct|tls||0|kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt
+registry blob host|cdn06.quay.io||cdn06.quay.io|vendor delivery|direct|tls||0|kubevirt-01,kubevirt-02,kubevirt-03|OpenShiftCluster/kubevirt

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -60,6 +61,17 @@ type sourceEdits struct {
 	replace map[string][2]string
 	drop    []string
 	add     map[string]string
+}
+
+// releaseSignerFile is the release mirror example's TrustedSigner, whose
+// throwaway key no publisher holds, so a copied release fill plans.
+func releaseSignerFile(t *testing.T) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(examplePath(t, "lab-sno-release-mirror"), "trusted-signers", "release-signer.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
 }
 
 func editedSources(t *testing.T, sources desiredstate.Sources, edits sourceEdits) desiredstate.Sources {
@@ -201,17 +213,22 @@ func installedImageMirrorWith(t *testing.T, drop []string) desiredstate.Sources 
 	added := map[string]string{
 		"infra/components/mirror-registry.yaml":               strings.Replace(mirrorRegistryFile, "%s", "mirror", 1),
 		"secret-descriptors/mirror-registry-credentials.yaml": mirrorRegistryCredentialsFile,
+		"trusted-signers/release-signer.yaml":                 releaseSignerFile(t),
 	}
 	for path, data := range edgeFiles {
 		added[path] = data
 	}
+	replace := map[string][2]string{
+		"environment.yaml":              {"  mirror:\n", "  mirror:\n    registry:\n      registryRef: mirror-registry\n      endpointRef: ip\n\n"},
+		"infra/os/rhel-9-8-mirror.yaml": {"        - podman\n", "        - podman\n        - skopeo\n"},
+	}
+	if cluster := "clusters/sno/cluster.yaml"; !slices.Contains(drop, cluster) {
+		replace[cluster] = [2]string{"      version: 4.21.15\n", "      version: 4.21.15\n\n      signerRefs:\n        - release-signer\n"}
+	}
 	return editedSources(t, exampleDirectory(t, "lab-sno-installed-mirror-host"), sourceEdits{
-		replace: map[string][2]string{
-			"environment.yaml":              {"  mirror:\n", "  mirror:\n    registry:\n      registryRef: mirror-registry\n      endpointRef: ip\n\n"},
-			"infra/os/rhel-9-8-mirror.yaml": {"        - podman\n", "        - podman\n        - skopeo\n"},
-		},
-		drop: drop,
-		add:  added,
+		replace: replace,
+		drop:    drop,
+		add:     added,
 	})
 }
 

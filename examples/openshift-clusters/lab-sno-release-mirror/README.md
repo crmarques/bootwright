@@ -24,6 +24,13 @@ profile](../../../specs/milestones/backlog.md#b1250) owns its acceptance.
   copy is lent an auth document holding the pull secret's `quay.io` entry and
   the Registry's credential alone, in a private run directory it removes. The
   cluster's image build and installation wait for it.
+- Before that copy the mirror host verifies the release's sigstore signature
+  with the key of `release-signer`, the TrustedSigner the cluster names in
+  `spec.distribution.release.signerRefs`, and copies the release by the digest
+  that verified. The example's key is one nobody holds, so a live fill refuses
+  until it holds the publisher's key; the
+  [OpenShift cluster reference](../../../specs/api/openshift-clusters.md#distribution-and-release)
+  links where Red Hat publishes its keys.
 - Everything else is [lab-sno-mirror-host](../lab-sno-mirror-host/README.md).
 
 ## Vendor delivery policy

@@ -304,8 +304,8 @@ func requireObject(t *testing.T, catalog api.Catalog, kind api.Kind, name string
 func TestActualCLIRefusesFutureReferenceFeatures(t *testing.T) {
 	t.Parallel()
 	sources := exampleSources(t)
-	if len(sources.Files) != 106 {
-		t.Fatalf("reference discovery: got %d files, want 106", len(sources.Files))
+	if len(sources.Files) != 108 {
+		t.Fatalf("reference discovery: got %d files, want 108", len(sources.Files))
 	}
 	var out, errOut bytes.Buffer
 	code := run(context.Background(), []string{"validate", "--input-dir", sources.Roots[0], "--output", "json"}, &out, &errOut)
@@ -493,14 +493,14 @@ func TestActualCompilerRefusesFutureKindsAndAdditionalVariants(t *testing.T) {
 		t.Fatal("future reference unexpectedly compiled")
 	}
 	requireReferenceRefusals(t, diagnostics.Of(err), true)
-	if len(api.Kinds()) != 38 {
+	if len(api.Kinds()) != 39 {
 		t.Fatalf("kind catalog changed: %d", len(api.Kinds()))
 	}
 }
 
 // The projection is the full-wiring positive coverage the reference cannot
 // give while it declares refused families: every kind but the refused ones
-// reaches the effective graph from the reference, the replication profile or, for Network, the lab-networks example, and for CephSignOn the observability example. A kind added to the
+// reaches the effective graph from the reference, the replication profile or, for Network, the lab-networks example, for CephSignOn the observability example, and for TrustedSigner the release mirror example. A kind added to the
 // catalog without coverage, or a family admitted without leaving the
 // allow-list, fails here.
 func TestActualAdmissibleProjectionAdmitsEveryKindButTheRefusedFamilies(t *testing.T) {
@@ -509,13 +509,15 @@ func TestActualAdmissibleProjectionAdmitsEveryKindButTheRefusedFamilies(t *testi
 	replication, _ := compileAcceptance(t, exampleDirectory(t, "libvirt-2x4-nodes-ceph-multisite"))
 	networks, _ := compileAcceptance(t, exampleDirectory(t, "lab-networks"))
 	signOn, _ := compileAcceptance(t, exampleDirectory(t, "libvirt-4-nodes-ceph-observability"))
+	signers, _ := compileAcceptance(t, exampleDirectory(t, "lab-sno-release-mirror"))
 	kinds := api.Kinds()
-	if len(kinds) != 38 {
+	if len(kinds) != 39 {
 		t.Fatalf("kind catalog changed: %d; cover the new kind in the reference or the extras", len(kinds))
 	}
 	for _, kind := range kinds {
 		covered := len(state.Effective().OfKind(kind)) != 0 || kind == api.CephReplication && len(replication.Effective().OfKind(kind)) != 0 ||
-			kind == api.Network && len(networks.Effective().OfKind(kind)) != 0 || kind == api.CephSignOn && len(signOn.Effective().OfKind(kind)) != 0
+			kind == api.Network && len(networks.Effective().OfKind(kind)) != 0 || kind == api.CephSignOn && len(signOn.Effective().OfKind(kind)) != 0 ||
+			kind == api.TrustedSigner && len(signers.Effective().OfKind(kind)) != 0
 		switch refused := slices.Contains(refusedKinds, kind); {
 		case refused && covered:
 			t.Errorf("kind %s is admitted now: remove it from refusedKinds and cover it", kind)
@@ -523,7 +525,7 @@ func TestActualAdmissibleProjectionAdmitsEveryKindButTheRefusedFamilies(t *testi
 			t.Errorf("kind %s has no full-wiring positive admission coverage", kind)
 		}
 	}
-	if report.Counts != (compilation.Counts{FilesSeen: 94, ObjectsDecoded: 134}) {
+	if report.Counts != (compilation.Counts{FilesSeen: 96, ObjectsDecoded: 136}) {
 		t.Errorf("projection counts: %#v", report.Counts)
 	}
 	wantAdvisories := map[diagnosticTuple]bool{}

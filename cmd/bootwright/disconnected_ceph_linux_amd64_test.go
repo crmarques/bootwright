@@ -17,7 +17,7 @@ func TestDisconnectedProfileFreezesItsEntireMirrorClosure(t *testing.T) {
 	t.Parallel()
 	sources := exampleDirectory(t, "libvirt-3-nodes-ceph-disconnected")
 	state, _ := compileAcceptance(t, sources)
-	if len(sources.Files) != 27 {
+	if len(sources.Files) != 29 {
 		t.Fatalf("files: %d", len(sources.Files))
 	}
 	if refused := productionUnsupported(t, state); len(refused) != 0 {
@@ -32,7 +32,7 @@ func TestDisconnectedProfileFreezesItsEntireMirrorClosure(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if request.Cluster.PackageRepositoryKey != "https://mirror.lab.example.test/keys/RPM-GPG-KEY-IBM-CEPH" || request.Cluster.Packages == nil || request.Cluster.Packages.PackageRepositoryTrustBundleRef != "mirror-ca" {
+			if request.Cluster.Packages == nil || request.Cluster.Packages.PackageRepositoryTrustBundleRef != "mirror-ca" || !declaredPackageSigners(request.Cluster.Packages.Signers) {
 				t.Fatalf("host mirror: %+v", request)
 			}
 			hosts++
@@ -45,7 +45,7 @@ func TestDisconnectedProfileFreezesItsEntireMirrorClosure(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if request.PackageRepository != "https://mirror.lab.example.test/packages/ceph/9/rhel9/x86_64" || request.PackageRepositoryKey != "https://mirror.lab.example.test/keys/RPM-GPG-KEY-IBM-CEPH" || request.RegistryTrustBundleRef != "mirror-ca" {
+		if request.PackageRepository != "https://mirror.lab.example.test/packages/ceph/9/rhel9/x86_64" || request.RegistryTrustBundleRef != "mirror-ca" {
 			t.Fatalf("mirror identity: %+v", request)
 		}
 		if !strings.HasPrefix(request.Image, "mirror.lab.example.test/ceph/core@sha256:") {
@@ -93,4 +93,9 @@ func TestDisconnectedProfileMissingAuxiliaryClosureRefusesBeforePlanning(t *test
 	if !ok || cluster.Spec().Has("images") {
 		t.Fatal("fixture did not remove the closure")
 	}
+}
+
+func declaredPackageSigners(signers ceph.PackageSigners) bool {
+	return len(signers.Ceph) == 1 && signers.Ceph[0].Name == "ibm-ceph-packages" && len(signers.Platform) == 1 && signers.Platform[0].Name == "rhel-packages" &&
+		strings.HasPrefix(signers.Ceph[0].KeyData, "-----BEGIN PGP PUBLIC KEY BLOCK-----")
 }

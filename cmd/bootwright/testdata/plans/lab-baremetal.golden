@@ -4,7 +4,7 @@ content controller-prerequisites 6a2400ed1beb9aa11925de43f43fe72fa0fde44cfaa7ea5
 content dns-server-dnsmasq-v1 f10399d92e825db87cb664ef08b2ac4a347169f6a45181a71b69a9befed5b07c
 content machine-baremetal-v1 6e57381a45700b2ebe2c119278761057eea0347af980ff6f84c5b759b3e43ed8
 content ntp-server-chrony-v1 1a1926fe9e43cc54ba69203ca314791033722a3a6742df4548955e63664e94f6
-content os-install-anaconda-v1 93595880fa5d6790837b807aa5e3af212a6643b6789650666045dc7a87c5f09c
+content os-install-anaconda-v1 ab3242bfb04f9656d6a799f705723211364a48eece078ee7ef1f5b05ccf7a156
 content os-package-tree-v1 2bdbc2346d0d746df757d5a85498ff85d1c9784542bd23e3853a96b79521aefb
 # apply
 block controller-prerequisites
@@ -62,7 +62,7 @@ block os-package-tree-rhel-9-8
   depends artifact-server-lab-artifacts controller-prerequisites
   impact publish-content /var/lib/bootwright-hosted/lab-baremetal/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree
 block os-install-metal-01
-  os-install Machine/metal-01 os-install-anaconda-v1 stage machines request 3ea2a32f4a561a8f
+  os-install Machine/metal-01 os-install-anaconda-v1 stage machines request d6d2728eda1e57f7
   exclusive bmc-media:bmc-01.metal.example.test:443
   consumes data-loss
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-metal-01 ntp-lab-ntp os-package-tree-rhel-9-8
@@ -86,7 +86,7 @@ block gate-managed
   StopGate/managed engine-stop-gate stage machines request 2949b28a43c596d9
   impact stop Machine/metal-01 and prove it powered off
 block os-install-metal-01
-  Machine/metal-01 os-install-anaconda-v1 stage machines request 3ea2a32f4a561a8f
+  Machine/metal-01 os-install-anaconda-v1 stage machines request d6d2728eda1e57f7
   exclusive bmc-media:bmc-01.metal.example.test:443
   depends gate-managed
   impact remove-content /var/lib/bootwright-hosted/lab-baremetal/services/artifact-server/lab-artifacts/public/private/os/machines/metal-01/ctx-cccccccccccccccccccccccccccccccc

@@ -52,7 +52,7 @@ func MirroredImage(catalog api.Catalog, reference string, consumer ImageConsumer
 		image.Repository = "docker.io/" + rest
 	}
 	qualified := image.String()
-	if origin, _, _ := strings.Cut(qualified, "/"); !found || acquisition.OriginClass(origin) != acquisition.ClassPublic {
+	if origin, _, _ := strings.Cut(qualified, "/"); !found || acquisition.ClassifyLocation(origin, infrastructureservices.DeclaredOrigins(catalog)) != acquisition.ClassPublic {
 		return reference, nil
 	}
 	if mirror.Location == "" || mirror.Managed && (consumer.Machine == mirror.Registry.Spec().Get("machineRef").Text() || OriginConsumers(catalog, mirror)[consumer.Identity]) {

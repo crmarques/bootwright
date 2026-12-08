@@ -37,6 +37,16 @@ def synthetic_platform(monkeypatch):
     monkeypatch.setattr(packages, "actual_platform", lambda: {"os": "rhel", "release": "9.8", "architecture": "amd64"})
 
 
+# Throwaway stand-ins for the operator's declared TrustedSigner blocks: test data, never a publisher key.
+SIGNERS = {role: [{"name": role + "-signer", "keyData": "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nthrowaway-" + role + "\n-----END PGP PUBLIC KEY BLOCK-----\n"}]
+           for role in (native_resolution.CEPH_SIGNER, native_resolution.PLATFORM_SIGNER)}
+
+
+def baseline():
+    """The smallest Ceph request a package grant reads: its versions and declared signers."""
+    return {"cephadm": {"packageVersion": "20.2.1-405.el9cp"}, "ansiblePackageVersion": "5.0.3-1", "packages": {"signers": copy.deepcopy(SIGNERS)}}
+
+
 @pytest.fixture
 def package_request():
     hosts = [{"name": "node-" + str(i), "machine": "machine-" + str(i), "address": "192.0.2." + str(i), "user": "operator", "port": 22,
@@ -47,14 +57,13 @@ def package_request():
             "fsid": "4c0a4300-aa43-458c-86d7-ac2256d1fc00", "image": "registry.example.test/ceph@sha256:" + "a" * 64,
             "cephadm": {"path": "/usr/sbin/cephadm", "packageVersion": "20.2.1-405.el9cp"},
             "release": "synthetic-release", "ansiblePackageVersion": "5.0.3-1", "packageRepository": "https://publisher.example.test/ceph",
-            "packageRepositoryKey": "https://publisher.example.test/keys/ibm.asc",
             "bootstrap": "node-1",
             "monIP": "192.0.2.1", "clusterSSHUser": "operator", "clusterSSHTransport": "verifiedTunnel", "clusterKeyRef": "cluster-key",
             "registryRef": "registry-key", "registry": "registry.example.test", "callHome": "enabled", "publicNetworks": ["192.0.2.0/24"],
             "clusterNetworks": [], "hosts": hosts,
             "services": [{"service_type": "mon", "placement": {"hosts": names}}, {"service_type": "mgr", "placement": {"hosts": names, "count": 2}},
                          {"service_type": "osd", "service_id": "data", "placement": {"hosts": names}, "spec": {"data_devices": {"paths": ["/dev/vdb"]}}}],
-            "packages": {"version": "ceph-packages-v1", "repositoryProxy": "", "licenseAccepted": True,
+            "packages": {"version": "ceph-packages-v1", "repositoryProxy": "", "licenseAccepted": True, "signers": copy.deepcopy(SIGNERS),
                          "sources": [{"host": name, "profile": "rhel", "media": "rhel-dvd.iso", "mediaSHA256": "c" * 64, "mediaSize": 1000000,
                                       "publicationPath": ("/var/lib/bootwright-hosted/example/services/artifact-server/artifacts"
                                                           "/public/os/trees/rhel/ctx-cccccccccccccccccccccccccccccccc/tree"),
@@ -62,22 +71,28 @@ def package_request():
                                       "certificateRef": "serving-tls"} for name in names]}}
 
 
+TREE = "https://192.0.2.10:8443/os/trees/rhel/ctx-cccccccccccccccccccccccccccccccc/tree"
+
+
 def plan_fixture(actions=True, grant=None):
-    grant = grant or packages.transaction_request({"cephadm": {"packageVersion": "20.2.1-405.el9cp"}, "ansiblePackageVersion": "5.0.3-1"})
+    grant = grant or packages.transaction_request(baseline())
     values = []
     roots = []
     for key, name, requested in native_resolution.selected_roots(grant):
         epoch, rest = ("0:1-1" if requested == "latest" else requested if ":" in requested else "0:" + requested).split(":")
         version, release = rest.split("-", 1)
         identity = {"name": name, "epoch": int(epoch), "version": version, "release": release, "architecture": "noarch" if name != "ceph-common" else "x86_64"}
-        inherited = key == "inherited-policy"
-        base = "https://192.0.2.10:8443/os/trees/rhel/ctx-cccccccccccccccccccccccccccccccc/tree/BaseOS" if inherited else sources.IBM_BASE
+        signer = native_resolution.root_binding(key)[0]
+        base = TREE + "/BaseOS" if signer == native_resolution.PLATFORM_SIGNER else sources.IBM_BASE
         source = {"id": "native-" + hashlib.sha256(name.encode()).hexdigest()[:32], "url": base + "/" + name + ".rpm",
                   "sha256": "f" * 64, "bytes": 64}
-        values.append(dict(identity, signer=native_signatures.RHEL_SIGNER if inherited else native_signatures.IBM_CEPH_SIGNER, source=source))
+        values.append(dict(identity, signer=signer, source=source))
         roots.append({"key": key, "requested": requested, "package": identity})
+    repositories = [{"id": "ibm-storage-ceph", "baseURL": sources.IBM_BASE, "metadataSHA256": "e" * 64},
+                    {"id": "rhel-appstream", "baseURL": TREE + "/AppStream", "metadataSHA256": "e" * 64},
+                    {"id": "rhel-baseos", "baseURL": TREE + "/BaseOS", "metadataSHA256": "e" * 64}]
     plan = {"format": native_resolution.FORMAT, "platform": grant["platform"], "requirements": grant["requirements"], "requests": grant["versions"],
-            "solver": "dnf4", "solverVersion": "4.14.0", "roots": roots, "repositories": [], "packages": values,
+            "solver": "dnf4", "solverVersion": "4.14.0", "roots": roots, "repositories": repositories, "packages": values,
             "actions": [{"kind": "install", "after": r["package"], "sourceID": p["source"]["id"], "reason": "root"} for r, p in zip(roots, values)] if actions
             else [], "beforeSHA256": "a" * 64, "afterSHA256": "b" * 64 if actions else "a" * 64}
     plan["digest"] = native_resolution.digest(plan)
@@ -111,10 +126,6 @@ class Acquisition:
     def repositories(self, scratch):
         self.calls.append("metadata")
         return []
-
-    def publisher_key(self, scratch):
-        self.calls.append("key")
-        return {native_signatures.IBM_CEPH_SIGNER: str(Path(scratch, "key"))}
 
     def payloads(self, scratch, plan):
         self.calls.append("payloads")
@@ -152,7 +163,7 @@ def boundary(package_request, monkeypatch):
         assert journal.records["decision.json"]["plan"] == plan
         assert journal.records["verified.json"]["planDigest"] == plan["digest"]
         assert events == ["payload-integrity", "publisher-verification"]
-        assert acquisition.calls == ["metadata", "key", "payloads"]
+        assert acquisition.calls == ["metadata", "payloads"]
         events.append("transaction")
         state.update(inventorySHA256=plan["afterSHA256"], rootsReady=True)
         return {"changed": True, "planDigest": plan["digest"], "afterSHA256": plan["afterSHA256"]}
@@ -188,6 +199,37 @@ def test_an_unverified_repository_fails_its_package_phase_before_any_effect(pack
     assert boundary.journal.writes == written and "transaction" not in boundary.events
 
 
+def test_a_root_outside_its_binding_refuses_package_signature_before_any_decision(package_request, boundary, monkeypatch):
+    def refused(*args):
+        raise native_resolution.RootBindingRefused("native root broker is outside its signer and repository binding")
+
+    monkeypatch.setattr(native_resolution, "solve4", refused)
+    with pytest.raises(ceph_native.NativeFailure) as failure:
+        prepare(package_request, boundary)
+    assert str(failure.value) == "package-signature" and "broker" in failure.value.native_error["cause"]
+    assert boundary.journal.writes == [] and "transaction" not in boundary.events
+
+
+def test_a_frozen_broker_root_signed_by_ibm_refuses_before_any_payload(tmp_path):
+    acquisition = object.__new__(sources.Acquisition)
+    acquisition.source = {}
+    plan = plan_fixture()
+    seen = []
+    acquisition.file = lambda *args: seen.append(args)
+    acquisition.payloads(str(tmp_path), plan)
+    assert len(seen) == len(plan["packages"])
+    seen.clear()
+    broker = next(p for p in plan["packages"] if p["name"] == "openssl")
+    broker["signer"] = native_resolution.CEPH_SIGNER
+    with pytest.raises(native_resolution.RootBindingRefused):
+        acquisition.payloads(str(tmp_path), plan)
+    broker["signer"] = native_resolution.PLATFORM_SIGNER
+    broker["source"] = dict(broker["source"], url=sources.IBM_BASE + "/openssl.rpm")
+    with pytest.raises(native_resolution.RootBindingRefused):
+        acquisition.payloads(str(tmp_path), plan)
+    assert seen == []
+
+
 @pytest.mark.parametrize("site", ["solve4", "inspect"])
 def test_a_non_rhel_os_release_refuses_package_platform_naming_its_id(package_request, boundary, monkeypatch, site):
     def unsupported(grant, scratch):
@@ -212,7 +254,7 @@ def test_frozen_complete_closure_and_publisher_checks_precede_eula_transaction(p
     assert boundary.events[-1] == "transaction"
     replay = prepare(package_request, boundary)
     assert replay == dict(first, changed=False)
-    assert boundary.acquisition.calls == ["metadata", "key", "payloads"]
+    assert boundary.acquisition.calls == ["metadata", "payloads"]
     assert boundary.events.count("transaction") == 1
     assert "ACCEPT_EULA" not in os.environ
 
@@ -279,7 +321,7 @@ def test_replay_checks_installed_closure_without_repository_access(package_reque
     monkeypatch.setattr(packages, "integrity", lambda *args: False)
     with pytest.raises(ceph_native.Refusal, match="package-drift"):
         prepare(package_request, boundary)
-    assert boundary.acquisition.calls == ["metadata", "key", "payloads"]
+    assert boundary.acquisition.calls == ["metadata", "payloads"]
 
 
 @pytest.mark.parametrize("inventory", ["a" * 64, "f" * 64])
@@ -329,7 +371,7 @@ def test_license_acceptance_is_yes_scoped_and_never_inferred_from_environment(mo
 
 
 def test_shared_resolver_ceph_policy_has_only_exact_provider_roots():
-    grant = packages.transaction_request({"cephadm": {"packageVersion": "20.2.1-405.el9cp"}, "ansiblePackageVersion": "5.0.3-1"})
+    grant = packages.transaction_request(baseline())
     assert native_resolution.selected_roots(grant) == [("ceph", "cephadm", "20.2.1-405.el9cp"), ("ceph", "ceph-common", "20.2.1-405.el9cp"),
                                                        ("ansible", "cephadm-ansible", "5.0.3-1"), ("license", "ibm-storage-ceph-license", "latest"),
                                                        ("broker", "openssl", "latest"), ("runtime", "podman", "latest"),
@@ -341,37 +383,13 @@ def test_shared_resolver_ceph_policy_has_only_exact_provider_roots():
             native_resolution.selected_roots(dict(grant, **change))
 
 
-def test_publisher_keys_are_scoped_to_ibm_and_rhel(monkeypatch):
-    grant = packages.transaction_request({"cephadm": {"packageVersion": "20.2.1-405.el9cp"}, "ansiblePackageVersion": "5.0.3-1"})
-    grant["publisherKeys"] = {native_signatures.IBM_CEPH_SIGNER: "/private/ibm-key"}
-    seen = []
-    monkeypatch.setattr(native_signatures, "read_key", lambda path: seen.append(path) or b"public-key")
-    native_signatures.key_for(grant, native_signatures.IBM_CEPH_SIGNER)
-    native_signatures.key_for(grant, native_signatures.RHEL_SIGNER)
-    assert seen == ["/private/ibm-key", "/etc/pki/rpm-gpg/RPM-GPG-KEY-redhat-release"]
-    with pytest.raises(ValueError):
-        native_signatures.key_for(grant, "f" * 40)
-
-
-def test_publisher_keys_refuse_an_extra_key_and_a_redhat_signer_on_a_foreign_platform(monkeypatch):
-    events = []
-    live_key_doubles(monkeypatch, events)
-    seen = []
-    read = native_signatures.read_key
-    monkeypatch.setattr(native_signatures, "read_key", lambda path: seen.append(path) or read(path))
-    extra = live_key_grant()
-    extra["publisherKeys"] = {native_signatures.IBM_CEPH_SIGNER: "/private/ibm-key", "e" * 40: "/private/extra-key"}
-    with pytest.raises(ValueError, match="Ceph publisher authority"):
-        native_signatures.key_for(extra, native_signatures.IBM_CEPH_SIGNER)
-    assert seen == []
-    with pytest.raises(ValueError, match="Ceph publisher authority"):
-        native_signatures.import_ceph_keys(extra)
-    assert seen == [] and not [event for event in events if event[0] == "import"]
-    foreign = live_key_grant()
-    foreign["platform"] = dict(foreign["platform"], os="centos")
-    with pytest.raises(ValueError, match="native publisher platform"):
-        native_signatures.key_for(foreign, native_signatures.RHEL_SIGNER)
-    assert seen == []
+def test_the_grant_carries_only_the_declared_signer_roles(package_request):
+    grant = packages.transaction_request(package_request)
+    assert grant["signers"] == SIGNERS and "publisherKeys" not in grant
+    assert native_signatures.role_blocks(grant, native_resolution.CEPH_SIGNER) == [block(native_resolution.CEPH_SIGNER)]
+    del package_request["packages"]["signers"][native_resolution.PLATFORM_SIGNER][0]
+    with pytest.raises(native_signatures.UndeclaredSigner):
+        native_signatures.role_blocks(packages.transaction_request(package_request), native_resolution.PLATFORM_SIGNER)
 
 
 @pytest.mark.parametrize("relative",
@@ -392,7 +410,7 @@ def test_acquisition_never_uses_proxy_redirect_or_unverified_tls(package_request
     monkeypatch.setattr(sources.ssl, "create_default_context", context)
     monkeypatch.setattr(sources.tls_trust, "context", lambda certificate: (sources.ssl.create_default_context(cadata=certificate), None))
     monkeypatch.setattr(sources.urllib.request, "build_opener", lambda *handlers: openers.append(handlers) or SimpleNamespace())
-    sources.Acquisition(package_request["packages"]["sources"][0], "public-certificate", repository=sources.IBM_BASE, repository_key=sources.IBM_KEY)
+    sources.Acquisition(package_request["packages"]["sources"][0], "public-certificate", repository=sources.IBM_BASE)
     assert contexts == [{"cadata": "public-certificate"}, {}]
     assert all(handlers[0].proxies == {} for handlers in openers)
     with pytest.raises(ceph_native.Refusal):
@@ -415,14 +433,12 @@ def recording_openers(monkeypatch):
 def test_acquisition_without_a_bundle_keeps_the_host_trust_store(package_request, monkeypatch):
     source = package_request["packages"]["sources"][0]
     contexts, openers = recording_openers(monkeypatch)
-    acquisition = sources.Acquisition(source, "public-certificate", repository="https://mirror.example.test/ceph",
-                                      repository_key="https://mirror.example.test/keys/ibm.asc")
+    acquisition = sources.Acquisition(source, "public-certificate", repository="https://mirror.example.test/ceph")
     assert contexts == [{"cadata": "public-certificate"}, {}] and len(openers) == 2
     assert acquisition.repository_opener is acquisition.public and acquisition.anchor == "the host trust store"
     contexts.clear()
     openers.clear()
-    acquisition = sources.Acquisition(source, "public-certificate", repository="https://mirror.example.test/ceph",
-                                      repository_key="https://mirror.example.test/keys/ibm.asc", trust="bundle", trust_ref="repository-ca")
+    acquisition = sources.Acquisition(source, "public-certificate", repository="https://mirror.example.test/ceph", trust="bundle", trust_ref="repository-ca")
     assert contexts == [{"cadata": "public-certificate"}, {}, {"cadata": "bundle"}] and len(openers) == 3
     assert acquisition.repository_opener is not acquisition.public and acquisition.repository_opener is not acquisition.local
     assert acquisition.anchor == "trust bundle Secret repository-ca"
@@ -432,8 +448,7 @@ def test_acquisition_without_a_bundle_keeps_the_host_trust_store(package_request
     assert bundle.minimum_version == sources.ssl.TLSVersion.TLSv1_2
     for trust, trust_ref in (("bundle", None), (None, "repository-ca"), ("bundle", "Bad Name"), ("", "repository-ca"), (b"bundle", "repository-ca")):
         with pytest.raises(ceph_native.Refusal, match="^material$"):
-            sources.Acquisition(source, "public-certificate", repository="https://mirror.example.test/ceph",
-                                repository_key="https://mirror.example.test/keys/ibm.asc", trust=trust, trust_ref=trust_ref)
+            sources.Acquisition(source, "public-certificate", repository="https://mirror.example.test/ceph", trust=trust, trust_ref=trust_ref)
 
     def rejecting(**kwargs):
         if "bundle" in kwargs.get("cadata", ""):
@@ -442,8 +457,7 @@ def test_acquisition_without_a_bundle_keeps_the_host_trust_store(package_request
 
     monkeypatch.setattr(sources.ssl, "create_default_context", rejecting)
     with pytest.raises(ceph_native.Refusal, match="^material$"):
-        sources.Acquisition(source, "public-certificate", repository="https://mirror.example.test/ceph",
-                            repository_key="https://mirror.example.test/keys/ibm.asc", trust="bundle", trust_ref="repository-ca")
+        sources.Acquisition(source, "public-certificate", repository="https://mirror.example.test/ceph", trust="bundle", trust_ref="repository-ca")
 
 
 class Recorder:
@@ -461,16 +475,16 @@ def test_vendor_mode_unchanged(package_request, monkeypatch):
     seen = []
     recording_openers(monkeypatch)
     source = package_request["packages"]["sources"][0]
-    acquisition = sources.Acquisition(source, "public-certificate", repository=sources.IBM_BASE, repository_key=sources.IBM_KEY)
+    acquisition = sources.Acquisition(source, "public-certificate", repository=sources.IBM_BASE)
     assert acquisition.repository_opener is acquisition.public
     acquisition.local, acquisition.public = Recorder("local", seen), Recorder("public", seen)
     acquisition.repository_opener = acquisition.public
-    for url in (sources.IBM_BASE + "/repodata/repomd.xml", sources.IBM_KEY, source["url"] + "/BaseOS/repodata/repomd.xml"):
+    for url in (sources.IBM_BASE + "/repodata/repomd.xml", source["url"] + "/BaseOS/repodata/repomd.xml"):
         acquisition.stream(url, io.BytesIO(), 7)
-    assert [entry[0] for entry in seen] == ["public", "public", "local"]
+    assert [entry[0] for entry in seen] == ["public", "local"]
     called = []
     monkeypatch.setattr(packages, "prepare", lambda *args, **kwargs: called.append(kwargs) or {})
-    payload = {"request": dict(package_request, packageRepository=sources.IBM_BASE, packageRepositoryKey=sources.IBM_KEY), "host": "node-1",
+    payload = {"request": dict(package_request, packageRepository=sources.IBM_BASE), "host": "node-1",
                "private": {"certificate": "public-certificate"}}
     packages.entrypoint(payload)
     assert called == [{"trust": None}]
@@ -488,41 +502,38 @@ def test_signer_rule_unchanged_for_a_mirror(package_request, monkeypatch, tmp_pa
     seen = []
     recording_openers(monkeypatch)
     mirror = "https://mirror.example.test/ceph"
-    acquisition = sources.Acquisition(package_request["packages"]["sources"][0], "public-certificate", repository=mirror, repository_key=mirror + "/ibm.asc",
+    acquisition = sources.Acquisition(package_request["packages"]["sources"][0], "public-certificate", repository=mirror,
                                       trust="bundle", trust_ref="repository-ca")
     acquisition.local, acquisition.public, acquisition.repository_opener = Recorder("local", seen), Recorder("public", seen), Recorder("repository", seen)
     plan = plan_fixture()
     root = next(p for p in plan["packages"] if p["name"] == "cephadm")
     root["source"] = dict(root["source"], url=mirror + "/cephadm.rpm", sha256=hashlib.sha256(b"payload").hexdigest(), bytes=7)
     plan["packages"] = [root]
+    plan["roots"] = [value for value in plan["roots"] if value["package"]["name"] == "cephadm"]
+    plan["repositories"] = [dict(value, baseURL=mirror) if value["id"] == "ibm-storage-ceph" else value for value in plan["repositories"]]
     acquisition.payloads(str(tmp_path), plan)
     assert seen == [("repository", mirror + "/cephadm.rpm")]
-    root["signer"] = native_signatures.RHEL_SIGNER
-    with pytest.raises(ceph_native.Refusal, match="^packages$"):
+    root["signer"] = native_resolution.PLATFORM_SIGNER
+    with pytest.raises(native_resolution.RootBindingRefused):
         acquisition.payloads(str(tmp_path), plan)
     assert len(seen) == 1
     seen.clear()
     dvd = package_request["packages"]["sources"][0]["url"] + "/BaseOS/repodata/repomd.xml"
-    for url in (mirror + "/repodata/repomd.xml", mirror + "/ibm.asc", dvd):
+    for url in (mirror + "/repodata/repomd.xml", dvd):
         acquisition.stream(url, io.BytesIO(), 7)
-    assert seen == [("repository", mirror + "/repodata/repomd.xml"), ("repository", mirror + "/ibm.asc"), ("local", dvd)]
+    assert seen == [("repository", mirror + "/repodata/repomd.xml"), ("local", dvd)]
 
 
 @pytest.mark.parametrize("trust, trust_ref, anchor", [(None, None, "the host trust store"), ("bundle", "repository-ca", "trust bundle Secret repository-ca")])
-def test_a_failed_key_connection_names_the_key_location_never_the_repository(package_request, monkeypatch, trust, trust_ref, anchor):
+def test_a_failed_repository_connection_names_the_repository_and_its_anchor(package_request, monkeypatch, trust, trust_ref, anchor):
     recording_openers(monkeypatch)
     mirror = "https://mirror.example.test/ceph"
-    acquisition = sources.Acquisition(package_request["packages"]["sources"][0], "public-certificate", repository=mirror,
-                                      repository_key=mirror + "/ibm.asc", trust=trust, trust_ref=trust_ref)
+    acquisition = sources.Acquisition(package_request["packages"]["sources"][0], "public-certificate", repository=mirror, trust=trust, trust_ref=trust_ref)
 
     def unverified(request, timeout):
         raise urllib.error.URLError(ssl.SSLCertVerificationError("unknown authority"))
 
     failing = SimpleNamespace(open=unverified)
-    acquisition.repository_opener = failing
-    with pytest.raises(sources.RepositoryTrustFailure) as failure:
-        acquisition.stream(mirror + "/ibm.asc", io.BytesIO(), 7)
-    assert str(failure.value) == "TLS verification of the publisher key " + mirror + "/ibm.asc" + " failed against " + anchor
     acquisition.repository_opener = failing
     with pytest.raises(sources.RepositoryTrustFailure) as failure:
         acquisition.stream(mirror + "/repodata/repomd.xml", io.BytesIO(), 7)
@@ -550,7 +561,7 @@ def test_prepare_builds_the_acquisition_with_the_bound_repository_bundle(package
     with pytest.raises(Constructed):
         packages.prepare(package_request, "node-1", "public-certificate", trust=trust, journal=boundary.journal)
     assert received == [((sources.source_for(package_request, "node-1"), "public-certificate"),
-                         {"repository": package_request["packageRepository"], "repository_key": package_request["packageRepositoryKey"],
+                         {"repository": package_request["packageRepository"],
                           "trust": trust, "trust_ref": trust_ref, "proxy": ""})]
     assert boundary.journal.writes == []
 
@@ -575,7 +586,6 @@ def test_stream_download_enforces_hash_size_budget_and_origin(package_request):
     source = package_request["packages"]["sources"][0]
     acquisition = object.__new__(sources.Acquisition)
     acquisition.repository_base = sources.IBM_BASE
-    acquisition.repository_key = sources.IBM_KEY
     acquisition.repository_opener = None
     acquisition.source, acquisition.total, acquisition.deadline = source, 0, sources.time.monotonic() + 10
 
@@ -602,7 +612,6 @@ def test_root_payload_uses_acquired_hash_without_release_allowlist(tmp_path):
     acquisition = object.__new__(sources.Acquisition)
     acquisition.source = {}
     acquisition.repository_base = sources.IBM_BASE
-    acquisition.repository_key = sources.IBM_KEY
     plan = plan_fixture()
     plan["packages"][0]["source"]["sha256"] = "f" * 64
     seen = []
@@ -644,7 +653,6 @@ repository = AppStream
 def test_repository_selection_proves_actual_publication_pin_and_tree_layout(package_request):
     acquisition = object.__new__(sources.Acquisition)
     acquisition.repository_base = sources.IBM_BASE
-    acquisition.repository_key = sources.IBM_KEY
     acquisition.source = package_request["packages"]["sources"][0]
     base = acquisition.source["url"]
     documents = {base + "/.bootwright-tree-identity": ("c" * 64 + "\n").encode(), base + "/.treeinfo": TREEINFO}
@@ -653,8 +661,8 @@ def test_repository_selection_proves_actual_publication_pin_and_tree_layout(pack
     acquisition.repository = lambda scratch, identifier, url, signer: seen.append((identifier, url, signer)) or {"id": identifier}
     result = acquisition.repositories("/private/stage")
     assert len(result) == 3
-    assert seen[:2] == [("rhel-baseos", base + "/BaseOS", native_signatures.RHEL_SIGNER),
-                        ("rhel-appstream", base + "/AppStream", native_signatures.RHEL_SIGNER)]
+    assert seen[:2] == [("rhel-baseos", base + "/BaseOS", native_resolution.PLATFORM_SIGNER),
+                        ("rhel-appstream", base + "/AppStream", native_resolution.PLATFORM_SIGNER)]
     assert sources.source_for(package_request, "node-1")["publicationPath"].startswith("/var/lib/bootwright-hosted/")
     for metadata in (TREEINFO.replace(b"x86_64", b"aarch64"),
                      TREEINFO.replace(b"repository = BaseOS", b"repository = ../foreign")):
@@ -682,7 +690,6 @@ def test_metadata_decompression_proves_open_checksum_and_bounds_expansion(tmp_pa
 
     acquisition = object.__new__(sources.Acquisition)
     acquisition.repository_base = sources.IBM_BASE
-    acquisition.repository_key = sources.IBM_KEY
     acquisition.expanded, acquisition.deadline = 0, sources.time.monotonic() + 10
     payload = b"<metadata>bounded native input</metadata>"
     compressed = gzip.compress(payload)
@@ -706,7 +713,6 @@ def test_metadata_decompression_proves_open_checksum_and_bounds_expansion(tmp_pa
 def test_xz_metadata_is_rejected_before_loading_an_unbounded_dictionary(tmp_path):
     acquisition = object.__new__(sources.Acquisition)
     acquisition.repository_base = sources.IBM_BASE
-    acquisition.repository_key = sources.IBM_KEY
     acquisition.expanded, acquisition.deadline = 0, sources.time.monotonic() + 10
     path = tmp_path / "primary.xml.xz"
     # No decoder receives an untrusted XZ stream, including its dictionary header.
@@ -772,7 +778,7 @@ print(json.dumps(namespace["supervise"](delayed_effect, budget=0.1, grace=0.01))
 
 def test_fixed_publisher_import_follows_verification_and_before_inventory_check(monkeypatch, tmp_path):
     plan = plan_fixture()
-    grant = dict(packages.transaction_request({"cephadm": {"packageVersion": "20.2.1-405.el9cp"}, "ansiblePackageVersion": "5.0.3-1"}),
+    grant = dict(packages.transaction_request(baseline()),
                  plan=plan, operation="apply", payloads={})
     events = []
     base = SimpleNamespace(close=lambda: events.append("close"))
@@ -795,14 +801,17 @@ def test_fixed_publisher_import_follows_verification_and_before_inventory_check(
     assert "publisher-import" not in events and "transaction" not in events
 
 
+def block(role):
+    return SIGNERS[role][0]["keyData"].encode()
+
+
 class RawKey:
     def __init__(self, fingerprint):
         self.fingerprint, self.raw_key = fingerprint, b"raw-" + fingerprint.encode()
 
 
 def live_key_doubles(monkeypatch, events, results=None):
-    files = {native_signatures.publisher_key({"os": "rhel"}): b"redhat-release-keys", "/private/ibm-key": b"ibm-ceph-key"}
-    fingerprints = {b"redhat-release-keys": [native_signatures.RHEL_SIGNER, "f" * 40], b"ibm-ceph-key": [native_signatures.IBM_CEPH_SIGNER]}
+    fingerprints = {block(native_resolution.CEPH_SIGNER): ["C" * 40], block(native_resolution.PLATFORM_SIGNER): ["F" * 40, "B" * 40]}
     results = list(results or [])
 
     def rawkey2infos(stream):
@@ -828,28 +837,29 @@ def live_key_doubles(monkeypatch, events, results=None):
     for name, value in (("dnf", dnf), ("dnf.crypto", dnf.crypto), ("dnf.yum", dnf.yum), ("dnf.yum.misc", dnf.yum.misc), ("dnf.callback", dnf.callback),
                         ("rpm", SimpleNamespace(TransactionSet=TransactionSet))):
         monkeypatch.setitem(sys.modules, name, value)
-    monkeypatch.setattr(native_signatures, "read_key", lambda path: files[path])
     monkeypatch.setattr(os, "geteuid", lambda: 0)
 
 
 def live_key_grant(inherited_policy=True):
-    request = packages.transaction_request({"cephadm": {"packageVersion": "20.2.1-405.el9cp"}, "ansiblePackageVersion": "5.0.3-1"})
+    request = packages.transaction_request(baseline())
     if not inherited_policy:
         del request["versions"]["inheritedPolicy"]
-    grant = dict(request, plan=plan_fixture(grant=copy.deepcopy(request)), operation="apply", payloads={})
-    grant["publisherKeys"] = {native_signatures.IBM_CEPH_SIGNER: "/private/ibm-key"}
-    return grant
+    return dict(request, plan=plan_fixture(grant=copy.deepcopy(request)), operation="apply", payloads={})
 
 
-def test_live_rpmdb_gains_exactly_each_plan_signers_pinned_key_from_a_real_descriptor(monkeypatch):
+IMPORTED = [("parse", block("ceph")), ("parse", block("platform")), ("import", b"raw-" + b"C" * 40), "close-db",
+            ("import", b"raw-" + b"B" * 40), ("import", b"raw-" + b"F" * 40), "close-db"]
+
+
+def test_live_rpmdb_gains_every_declared_key_of_each_plan_role_from_a_real_descriptor(monkeypatch):
     events = []
     live_key_doubles(monkeypatch, events)
     native_signatures.import_ceph_keys(live_key_grant())
-    assert events == [("parse", b"ibm-ceph-key"), ("parse", b"redhat-release-keys"), ("import", b"raw-" + native_signatures.IBM_CEPH_SIGNER.encode()),
-                      "close-db", ("import", b"raw-" + native_signatures.RHEL_SIGNER.encode()), "close-db"]
+    assert events == IMPORTED
     events.clear()
     native_signatures.import_ceph_keys(live_key_grant(inherited_policy=False))
-    assert events == [("parse", b"ibm-ceph-key"), ("import", b"raw-" + native_signatures.IBM_CEPH_SIGNER.encode()), "close-db"]
+    # The broker and runtime roots are RHEL-signed, so the plan names both signers without the inherited policy too.
+    assert events == IMPORTED
     events.clear()
     live_key_doubles(monkeypatch, events, results=[0, 1])
     with pytest.raises(ValueError, match="key import"):
@@ -860,7 +870,7 @@ def test_live_rpmdb_gains_exactly_each_plan_signers_pinned_key_from_a_real_descr
     with pytest.raises(ValueError):
         native_signatures.import_ceph_keys(grant)
     assert not [event for event in events if event[0] == "import"]
-    for change in ({"policy": "unknown"}, {"publisherKeys": {}}):
+    for change in ({"policy": "unknown"}, {"signers": {}}, {"signers": {"ceph": SIGNERS["ceph"]}}):
         with pytest.raises(ValueError):
             native_signatures.import_ceph_keys(dict(live_key_grant(), **change))
     monkeypatch.setattr(os, "geteuid", lambda: 1000)
@@ -894,7 +904,7 @@ def test_live_signature_check_follows_every_signer_import_and_still_refuses_a_fa
     else:
         assert native_apply.apply(grant, str(tmp_path))["changed"] is True
     kinds = [event if isinstance(event, str) else event[0] for event in events]
-    assert kinds[:kinds.index("check")] == ["isolated", "parse", "parse", "import", "close-db", "import", "close-db"]
+    assert kinds[:kinds.index("check")] == ["isolated", "parse", "parse", "import", "close-db", "import", "import", "close-db"]
     assert base.conf.gpgcheck is True and base.conf.localpkg_gpgcheck is True
     assert ("transaction" in kinds) is not bool(signature) and kinds[-1] == "close"
 
@@ -965,9 +975,10 @@ def test_ordinary_transaction_adds_authenticated_inherited_policy_roots_before_t
     result = prepare(package_request, b)
     assert result["ready"] and b.events == ["payload-integrity", "publisher-verification", "transaction", "policy-installed"]
     assert b.journal.writes == ["decision.json", "verified.json", "complete.json"]
-    assert packages.transaction_request({"cephadm": {"packageVersion": "20.2.1-405.el9cp"}, "ansiblePackageVersion": "5.0.3-1"})["versions"] == {
+    assert packages.transaction_request(baseline())["versions"] == {
         "ceph": "20.2.1-405.el9cp", "ansible": "5.0.3-1", "license": "latest", "inheritedPolicy": "latest"}
-    assert [p["name"] for p in b.plan["packages"] if p["signer"] == native_signatures.RHEL_SIGNER] == ["crypto-policies", "crypto-policies-scripts"]
+    assert [p["name"] for p in b.plan["packages"] if p["signer"] == native_resolution.PLATFORM_SIGNER] == [
+        "openssl", "podman", "crypto-policies", "crypto-policies-scripts"]
     again = prepare(package_request, b)
     assert again == dict(result, changed=False) and b.events.count("transaction") == 1
     assert b.events.count("policy-installed") == 2
@@ -977,7 +988,7 @@ def test_ordinary_transaction_adds_authenticated_inherited_policy_roots_before_t
 def test_inherited_policy_authority_failure_cannot_publish_completed_packages(package_request, inherited_boundary, monkeypatch, damage):
     b = inherited_boundary
     if damage == "signer":
-        b.plan["packages"][-1]["signer"] = native_signatures.IBM_CEPH_SIGNER
+        b.plan["packages"][-1]["signer"] = native_resolution.CEPH_SIGNER
         b.plan["digest"] = native_resolution.digest({key: value for key, value in b.plan.items() if key != "digest"})
     elif damage == "profile-header":
         monkeypatch.setattr(packages, "rpm_query", lambda argv: b"algo|8\n")
@@ -1034,7 +1045,7 @@ def test_selected_older_root_reaches_native_transaction_and_frozen_retry(package
     assert prepare(package_request, boundary)["changed"] is True
     assert prepare(package_request, boundary)["changed"] is False
     assert boundary.events.count("transaction") == 1
-    assert boundary.acquisition.calls == ["metadata", "key", "payloads"]
+    assert boundary.acquisition.calls == ["metadata", "payloads"]
 
 
 def test_unrequested_host_policy_downgrade_refuses_before_effects(package_request, boundary):
@@ -1053,25 +1064,22 @@ def test_package_source_refuses_a_request_carrying_an_action(package_request):
         sources.source_for(dict(package_request, action="cluster"), "node-1")
 
 
-@pytest.mark.parametrize("key", [sources.IBM_KEY, "http://mirror.example.test/key", "https://mirror.example.test:444/key",
-                                 "https://user:secret@mirror.example.test/key", "https://mirror.example.test/key?token=secret",
-                                 "https://mirror.example.test/key#fragment", "https://mirror.example.test/%2e%2e/key",
-                                 "https://mirror.example.test:invalid/key"])
-def test_mirror_key_origin_refuses_before_any_connection(package_request, monkeypatch, key):
+@pytest.mark.parametrize("repository", ["http://mirror.example.test/ceph", "https://user:secret@mirror.example.test/ceph",
+                                        "https://mirror.example.test/ceph?token=secret", "https://mirror.example.test/ceph#fragment",
+                                        "https://mirror.example.test/%2e%2e/ceph", "https://mirror.example.test:invalid/ceph"])
+def test_an_unsafe_repository_origin_refuses_before_any_connection(package_request, monkeypatch, repository):
     calls = []
     monkeypatch.setattr(sources.ssl, "create_default_context", lambda **kwargs: calls.append(kwargs))
     with pytest.raises(ceph_native.Refusal):
-        sources.Acquisition(package_request["packages"]["sources"][0], "public-certificate",
-                            repository="https://mirror.example.test/ceph", repository_key=key)
+        sources.Acquisition(package_request["packages"]["sources"][0], "public-certificate", repository=repository)
     assert calls == []
 
 
-def test_disconnected_acquisition_closes_key_metadata_and_payload_egress(package_request, monkeypatch, tmp_path):
+def test_disconnected_acquisition_closes_metadata_and_payload_egress(package_request, monkeypatch):
     recording_openers(monkeypatch)
     source = package_request["packages"]["sources"][0]
-    mirror, key = "https://mirror.example.test/ceph", "https://mirror.example.test/keys/ibm.asc"
-    acquisition = sources.Acquisition(source, "public-certificate", repository=mirror, repository_key=key,
-                                      trust="mirror-ca", trust_ref="mirror-ca")
+    mirror = "https://mirror.example.test/ceph"
+    acquisition = sources.Acquisition(source, "public-certificate", repository=mirror, trust="mirror-ca", trust_ref="mirror-ca")
     seen = []
 
     class MirrorOnly(Recorder):
@@ -1086,53 +1094,28 @@ def test_disconnected_acquisition_closes_key_metadata_and_payload_egress(package
     acquisition.public = DeniedPublic()
     acquisition.repository_opener = MirrorOnly("mirror", seen)
     acquisition.local = Recorder("artifact", seen)
-    grant = acquisition.publisher_key(str(tmp_path))
-    assert set(grant) == {native_signatures.IBM_CEPH_SIGNER}
-    assert Path(grant[native_signatures.IBM_CEPH_SIGNER]).read_bytes() == b"payload"
     for url in (mirror + "/repodata/repomd.xml", mirror + "/cephadm.rpm", source["url"] + "/BaseOS/Packages/dependency.rpm"):
         acquisition.stream(url, io.BytesIO(), 7)
     before = list(seen)
-    for url in (sources.IBM_KEY, sources.IBM_BASE + "/cephadm.rpm", "https://mirror.example.test/other/key"):
+    for url in (sources.IBM_BASE + "/repodata/repomd.xml", sources.IBM_BASE + "/cephadm.rpm", "https://mirror.example.test/other/key"):
         with pytest.raises(ceph_native.Refusal, match="^packages$"):
             acquisition.stream(url, io.BytesIO(), 7)
-    assert seen == before and [row[0] for row in seen] == ["mirror", "mirror", "mirror", "artifact"]
+    assert seen == before and [row[0] for row in seen] == ["mirror", "mirror", "artifact"]
 
 
-def test_authored_mirror_key_with_a_different_fingerprint_refuses_before_install(package_request, monkeypatch, tmp_path):
-    recording_openers(monkeypatch)
-    acquisition = sources.Acquisition(package_request["packages"]["sources"][0], "public-certificate",
-                                      repository="https://mirror.example.test/ceph", repository_key="https://mirror.example.test/keys/ibm.asc")
-    seen = []
-    acquisition.repository_opener = Recorder("mirror", seen)
-    grant = live_key_grant(inherited_policy=False)
-    grant["publisherKeys"] = acquisition.publisher_key(str(tmp_path))
-    events = []
-    live_key_doubles(monkeypatch, events)
-    monkeypatch.setattr(native_signatures, "read_key", lambda path: Path(path).read_bytes())
-    monkeypatch.setattr(sys.modules["dnf.crypto"], "rawkey2infos", lambda stream: [RawKey("f" * 40)])
-    with pytest.raises(ValueError, match="native publisher fingerprint"):
-        native_signatures.verify(grant, str(tmp_path), {})
-    assert seen == [("mirror", "https://mirror.example.test/keys/ibm.asc")]
-    assert not events
-
-
-@pytest.mark.parametrize("key", [None, "https://foreign.example.test/key", "https://publisher.example.test:444/key"])
-def test_package_worker_refuses_an_absent_or_foreign_frozen_key_before_effect(package_request, monkeypatch, key):
-    if key is None:
-        del package_request["packageRepositoryKey"]
+@pytest.mark.parametrize("change", ["absent", "empty-role", "missing-role", "not-a-key", "duplicate"])
+def test_package_worker_refuses_undeclared_or_malformed_signers_before_effect(package_request, monkeypatch, change):
+    signers = package_request["packages"]["signers"]
+    if change == "absent":
+        del package_request["packages"]["signers"]
+    elif change == "empty-role":
+        signers[native_resolution.PLATFORM_SIGNER] = []
+    elif change == "missing-role":
+        del signers[native_resolution.CEPH_SIGNER]
+    elif change == "not-a-key":
+        signers[native_resolution.CEPH_SIGNER][0]["keyData"] = "https://publisher.example.test/keys/ibm.asc"
     else:
-        package_request["packageRepositoryKey"] = key
-    monkeypatch.setattr(sources, "Acquisition", lambda *args, **kwargs: pytest.fail("acquisition before frozen-key admission"))
+        signers[native_resolution.CEPH_SIGNER].append(dict(signers[native_resolution.CEPH_SIGNER][0]))
+    monkeypatch.setattr(sources, "Acquisition", lambda *args, **kwargs: pytest.fail("acquisition before signer admission"))
     with pytest.raises(ceph_native.Refusal):
         packages.entrypoint({"request": package_request, "host": "node-1", "private": {"certificate": "public-certificate"}})
-
-
-def test_key_always_uses_repository_anchor_even_with_overlapping_artifact_path(package_request, monkeypatch, tmp_path):
-    recording_openers(monkeypatch)
-    source = dict(package_request["packages"]["sources"][0], url="https://mirror.example.test/keys")
-    acquisition = sources.Acquisition(source, "artifact-ca", repository="https://mirror.example.test/ceph",
-                                      repository_key=source["url"] + "/ibm.asc", trust="repository-ca", trust_ref="repository-ca")
-    seen = []
-    acquisition.repository_opener, acquisition.local = Recorder("repository", seen), Recorder("artifact", seen)
-    acquisition.publisher_key(str(tmp_path))
-    assert seen == [("repository", source["url"] + "/ibm.asc")]

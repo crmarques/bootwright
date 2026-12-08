@@ -10,7 +10,6 @@ type Descriptor struct {
 	Compatibilities []string
 	Archive         string
 	Members         []string
-	PublicOrigin    bool
 	ClusterRelease  bool
 	Repository      string
 	Base            string
@@ -30,14 +29,14 @@ const (
 )
 
 var descriptors = []Descriptor{
-	{Kind: "helm", Compatibilities: []string{""}, Archive: "tar.gz", Members: []string{"linux-amd64/helm"}, PublicOrigin: true, Repository: "helm/helm",
+	{Kind: "helm", Compatibilities: []string{""}, Archive: "tar.gz", Members: []string{"linux-amd64/helm"}, Repository: "helm/helm",
 		Base: "https://get.helm.sh", Filename: "helm-{v}-linux-amd64.tar.gz", Checksum: "{publisher}.sha256sum", Refusal: generic},
-	{Kind: "govc", Compatibilities: []string{""}, Archive: "tar.gz", Members: []string{"govc"}, PublicOrigin: true, Repository: "vmware/govmomi",
+	{Kind: "govc", Compatibilities: []string{""}, Archive: "tar.gz", Members: []string{"govc"}, Repository: "vmware/govmomi",
 		Base: "https://github.com/vmware/govmomi/releases/download/{v}", Filename: "govc_Linux_x86_64.tar.gz",
 		Checksum: "https://github.com/vmware/govmomi/releases/download/{v}/checksums.txt", MirrorVersioned: true, Refusal: generic},
-	{Kind: "kubectl", Compatibilities: []string{""}, Archive: "binary", Members: []string{"kubectl"}, PublicOrigin: true,
+	{Kind: "kubectl", Compatibilities: []string{""}, Archive: "binary", Members: []string{"kubectl"},
 		Base: "https://dl.k8s.io/release/{v}/bin/linux/amd64", Filename: "kubectl", Checksum: "{publisher}.sha256", MirrorVersioned: true, Refusal: generic},
-	{Kind: "virtctl", Compatibilities: []string{"kubevirt"}, Archive: "binary", Members: []string{"virtctl"}, PublicOrigin: true, Repository: "kubevirt/kubevirt",
+	{Kind: "virtctl", Compatibilities: []string{"kubevirt"}, Archive: "binary", Members: []string{"virtctl"}, Repository: "kubevirt/kubevirt",
 		Base: "https://github.com/kubevirt/kubevirt/releases/download/{v}", Filename: "virtctl-{v}-linux-amd64", MirrorVersioned: true,
 		Refusal: "virtctl requires the upstream KubeVirt publisher"},
 	{Kind: "openshift-clients", Compatibilities: []string{"openshift", "okd"}, Archive: "tar.gz", Members: []string{"oc", "kubectl"}, ClusterRelease: true,

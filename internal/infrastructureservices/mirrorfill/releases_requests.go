@@ -33,6 +33,7 @@ type Release struct {
 	Cluster       string
 	Digest        string
 	PullSecretRef string
+	Signers       []ReleaseSigner
 	Version       string
 }
 
@@ -43,6 +44,10 @@ func (r Release) Refusal() error {
 	if r.PullSecretRef == "" {
 		return refusal("api.required", cluster+" names no pull secret, which the copy of its release into the managed image mirror reads quay.io with",
 			"set spec.install.pullSecretRef on "+cluster)
+	}
+	if len(r.Signers) == 0 {
+		return refusal("api.required", cluster+" names no TrustedSigner in spec.distribution.release.signerRefs, so the release fill could not verify the release it copies into the managed image mirror before the mirror serves it",
+			"declare a TrustedSigner holding the release publisher's public key and name it in spec.distribution.release.signerRefs on "+cluster)
 	}
 	if r.Client.URL == "" {
 		return mirrorClientUnselected.Fail("the controller stage selects no oc for release "+r.Version+" of "+cluster+", which the mirror host copies that release with",
@@ -76,6 +81,7 @@ type ReleaseRequest struct {
 	Placement     machine.Placement          `json:"placement"`
 	PullSecretRef string                     `json:"pullSecretRef"`
 	Release       ReleaseImage               `json:"release"`
+	Signature     ReleaseSignature           `json:"signature"`
 	Version       string                     `json:"version"`
 }
 
@@ -110,7 +116,7 @@ func (r ReleaseRequest) validate() error {
 		!managedservice.SafeSegment(r.Identity.Registry) || !reconciliation.ValidContextOwnershipID(r.Identity.OwnershipID) || r.PullSecretRef == "" ||
 		!releaseVersionPattern.MatchString(release.Version) || len(release.Version) > 64 || release.Tag != ReleaseTag(release.Version) ||
 		release.Repository != infrastructureservices.OpenShiftReleaseRepository || release.Components != infrastructureservices.OpenShiftComponentRepository ||
-		release.Digest != "" && !imageDigestPattern.MatchString(release.Digest) {
+		release.Digest != "" && !imageDigestPattern.MatchString(release.Digest) || !r.Signature.valid(release.Repository+":"+release.Tag) {
 		return invalid
 	}
 	if client != ReleaseClientFor(release.Version, client.URL) || !strings.HasPrefix(client.URL, "https://") || !strings.HasSuffix(client.URL, "/"+client.File) ||
@@ -123,13 +129,6 @@ func (r ReleaseRequest) validate() error {
 	return nil
 }
 
-func (r ReleaseRequest) Source() string {
-	if r.Release.Digest != "" {
-		return r.Release.Repository + "@" + r.Release.Digest
-	}
-	return r.Release.Repository + ":" + r.Release.Tag
-}
-
 func (r ReleaseRequest) SecretReferences() []string {
 	return append(append(r.Placement.SecretReferences(), r.Mirror.SecretReferences()...), r.PullSecretRef)
 }
@@ -139,7 +138,7 @@ func (r ReleaseRequest) SecretClasses() secrets.Classes {
 }
 
 func ReleaseContentDigest() string {
-	return reconciliation.ContentDigestOf("bootwright.infrastructureservices.mirror-fill-v1", ReleaseImplementation, ReleaseEvidenceVersion, "explicit-https-route-for-client-downloads", "registry-incarnation-data")
+	return reconciliation.ContentDigestOf("bootwright.infrastructureservices.mirror-fill-v1", ReleaseImplementation, ReleaseEvidenceVersion, "explicit-https-route-for-client-downloads", "registry-incarnation-data", "copy-by-verified-signature-digest")
 }
 
 func ReleaseBlockID(cluster string) string {

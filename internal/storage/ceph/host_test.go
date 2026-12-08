@@ -592,7 +592,7 @@ func TestRequestSchemaChangeLeavesHostDigest(t *testing.T) {
 		}
 	}
 	want := []string{"ansiblePackageVersion", "auxiliary", "bootstrap", "callHome", "callHomeProxy", "cephadm", "cluster", "clusterKeyRef", "clusterNetworks", "clusterSSHTransport", "clusterSSHUser",
-		"config", "controller", "delegated", "fsid", "hosts", "image", "monIP", "nfsGaneshaPackageVersion", "owner", "packageRepository", "packageRepositoryKey", "packages", "publicNetworks", "registry",
+		"config", "controller", "delegated", "fsid", "hosts", "image", "monIP", "nfsGaneshaPackageVersion", "owner", "packageRepository", "packages", "publicNetworks", "registry",
 		"registryProxy", "registryRef", "registryTrustBundleRef", "release", "security", "services", "singleHostDefaults", "stretch", "version"}
 	slices.Sort(want)
 	if got := jsonNames(reflect.TypeFor[ClusterScope]()); !slices.Equal(got, want) {

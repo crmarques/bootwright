@@ -987,7 +987,10 @@ Every artifact Bootwright selects or embeds is pinned by an immutable version
 and content digest: Go modules, `ansible-core`, collections, controller Python
 packages and SDKs, execution-environment images, playbooks, add-on packages,
 executables, and downloaded artifacts. Verify integrity and required publisher authenticity from
-separately trusted metadata before use. Repository-owned automation is
+separately trusted metadata before use. Bootwright embeds no publisher key or
+fingerprint: a signature it checks for a cluster's images or packages verifies
+only with keys the operator declares as
+[TrustedSigners](api/secrets.md#trustedsigner). Repository-owned automation is
 content-digested as part of the selected implementation. Implicit upgrade,
 floating tags during execution, and ambient external tools are forbidden for
 every artifact Bootwright selects or embeds. An operator an add-on installs
@@ -1116,8 +1119,8 @@ host, never who wrote the content:
 | --- | --- | --- |
 | The host's package repositories | Whoever the host's package manager is configured to trust ([W2](#the-controller-hosts-attacker-model)) | Each host's own package manager |
 | A vendor origin | Red Hat or IBM alone, the vendors of the platforms a context installs, as on a client download site, an entitled registry, Red Hat's subscription and update services or an add-on catalog IBM publishes | The Machine that needs the artifact, directly or through its declared proxy |
-| A public origin | Any account, or a project other than those vendors | The same Machine, unless the artifact's mirror route moves it |
-| A declared origin | Whoever the host the desired state names admits, such as an operator's own registry | The same Machine, by its declared route; never mirrored |
+| A public origin | Any account, or a project other than those vendors; also any host no list names and the desired state does not declare | The same Machine, unless the artifact's mirror route moves it |
+| A declared origin | Whoever the host the desired state declares as its own origin admits, such as an operator's own registry | The same Machine, by its declared route; never mirrored |
 
 OpenShift's release payload is vendor content served from a registry on which
 any account publishes, so its origin is public. IBM's `icr.io`, which serves
@@ -1125,17 +1128,42 @@ IBM's operator catalogs and images and on which IBM's cloud customers also
 publish, is a vendor origin by the owner's choice, so a cluster keeps taking
 its operators' later updates from it ([D250](milestones/backlog.md#d250)).
 
-[`acquisition.OriginClass`](../internal/acquisition/origins.go) holds the
-vendor and public host lists (`TestEveryOriginIsClassedByItsHost`). A listed
-host is classed by who may publish there; any other host is `declared`. The
-[acquisition list](cli.md#acquisition-list) also labels a host package row
-`host repositories`, an operator-named media row `media store` and a row of
-the fetch-only vendor-delivery exception `vendor delivery`.
+#### Origin classification
 
-Not yet met: a registry on which any account publishes is a public origin and
-follows its mirror route even when `acquisition.OriginClass` does not list its
-host; an unlisted one is classed `declared` and never mirrored; tracked as
-[B1774](milestones/m1.md#b1774).
+One classifier, [`acquisition.Classify`](../internal/acquisition/origins.go),
+decides the class of every origin: the acquisition list's rows, each managed
+service's and the emulated BMC's image route, and each target tool's route,
+by the host of its publisher URL. It holds the vendor and public host lists
+and takes the hosts the desired state declares, which
+[`infrastructureservices.DeclaredOrigins`](../internal/infrastructureservices/origins.go)
+collects: every Registry's URL and the selected image mirror's location, the
+artifact mirror, each Entitlement's registry and Satellite, each install
+profile's configured repositories and keys, each storage cluster's package
+repository and key, and each cluster's `imageDigestSources` mirrors. A host
+named only inside an image reference, such as `spec.image.public`, is not
+declared for any route; an operator's own image belongs in `spec.image.local`.
+The [acquisition list](cli.md#acquisition-list) alone classes it with the
+hosts that every desired-state image reference names (a service's
+`spec.image`, a cluster's `distribution.release.image`, a storage cluster's
+images and an add-on's catalog image), so a private registry named that way is
+listed declared while no route changes
+(`TestAHostAnImageReferenceNamesIsDeclaredForTheListingAlone`). The
+precedence is the vendor list, then the public list, then the declared hosts;
+any other host is public (`TestClassifyPrefersVendorThenPublicThenDeclared`,
+`TestClassifyClassesAnUnknownHostPublic`). A declared host on the public list
+stays public, since any account publishes there whoever names it; its
+content keeps the route its consumer takes. Every apply and dry run prints a
+`public-origin` [plan check](state-reconciliation.md#checks-before-the-first-effect)
+row for each listed acquisition read from it, naming the consumer, the route
+and the verification, or one row saying nothing is read from it; a row whose
+content is verified by TLS alone, neither digest-pinned, checksummed nor
+signed, is a warning with a remedy, never a refusal
+(`TestADeclaredOriginOnAPublicHostIsClassedPublicAndThePlanSaysSo`,
+`TestAPublicOriginRowNamesEachConsumersRouteAndWarnsOfUnverifiedContent`). The
+[acquisition list](cli.md#acquisition-list) also labels a host package row
+`host repositories`, an operator-named media row `media store`, a catalog
+selection `artifact catalog` and a row of the fetch-only vendor-delivery
+exception `vendor delivery`.
 
 An explicitly selected [artifact catalog](infrastructure-services.md#artifact-catalog)
 origin is a declared acquisition by the mirror host. The artifact registration
@@ -1143,25 +1171,29 @@ authorizes that endpoint and the consuming capability still pins the bytes.
 A controller-owned catalog payload travels as a public file input to the
 placement connection, outside the adapter's bound Secret material.
 
+#### Routes and verification
+
 A mirror route changes where the bytes come from. Where the request froze a
 digest, the consumer verifies it and the mirror is trusted for nothing
 ([remote principals](#remote-principals)). A storage cluster image authored
 by tag takes its digest from the registry its Entitlement names, so that
 registry, mirror or not, is trusted for that binding. Each artifact's owner
-states its route:
+states its route and how its content is verified, which the
+[acquisition list](cli.md#acquisition-list) prints as each row's Route and
+Verification:
 
-| Artifact | Default origin | Mirror route |
-| --- | --- | --- |
-| Host packages | The host's repositories | The host's own dnf configuration ([host packages](controller.md#host-packages)) |
-| Target tools | Each tool's publisher: a vendor origin for an OpenShift release's clients and installer, a public one for every other tool, an OKD release's included | The [artifact mirror](api/environment.md#artifact-mirror) serves every public-origin client at its pinned release; vendor clients stay on their publisher ([the controller stage](controller.md#the-controller-stage)) |
-| A managed service's image | The executable's compiled default | The [image mirror](api/environment.md#image-mirror) for a public-origin image, or the service's `spec.image.local` ([management and placement](api/infrastructure-services.md#management-and-placement)); a managed mirror's own [mirror host](infrastructure-services.md#mirror-host) copies the image from its origin by digest, with the Registry's credential and anchor lent to that copy alone, and its own services read their origins |
-| The emulated BMC's image | The executable's compiled default | The [image mirror](api/environment.md#image-mirror); without it the provider host acquires the image, and only when it does not hold it ([Machine realization](substrates.md#machine-realization)) |
-| Operating-system media | The file or URL the operator names | The operator's own choice of source ([media store](managed-os.md#media-store)) |
-| A container cluster's release images | The release's publisher registries | The cluster's [registry policy](api/openshift-clusters.md#registry-policy); under a managed image mirror the [mirror host](infrastructure-services.md#mirror-host) copies the release from `quay.io` with the release's own `oc`, checked against its publisher's `sha256sum.txt`, lent only the pull secret's `quay.io` token and the Registry's credential |
-| An add-on's catalog image | The `catalogSource` image the add-on authors, on the registry its author chose | The catalog's contents are the cluster's mirror tooling's (`oc-mirror`); the image's registry is classed by its host under `acquisition.OriginClass` |
-| A connected cluster's default OperatorHub catalogs and update service | `registry.redhat.io` and `api.openshift.com`, vendor origins, which Bootwright leaves enabled | The cluster's own GitOps, which disables the defaults ([OLM installation](add-ons.md#olm-installation)) |
-| An installed Machine's repositories | `cdn.redhat.com` and `subscription.rhsm.redhat.com` for a hosted subscription, a vendor origin | The Entitlement's Satellite, or the profile's `repositories.configure` entries ([registration](managed-os.md#registration)) |
-| A storage cluster's images and packages | The distribution's vendor origins | The Entitlement's registry namespace and the cluster's package repository ([CephCluster](api/ceph.md#cephcluster)) |
+| Artifact | Default origin | Mirror route | Verification |
+| --- | --- | --- | --- |
+| Host packages | The host's repositories | The host's own dnf configuration ([host packages](controller.md#host-packages)) | package signer |
+| Target tools | Each tool's publisher: a vendor origin for an OpenShift release's clients and installer, a public one for every other tool, an OKD release's included | The [artifact mirror](api/environment.md#artifact-mirror) serves every client whose publisher host `acquisition.Classify` classes public, at its pinned release; vendor clients stay on their publisher ([the controller stage](controller.md#the-controller-stage)) | digest where the tool table pins it, else the publisher's checksum |
+| A managed service's image | The executable's compiled default | The [image mirror](api/environment.md#image-mirror) for a public-origin image, or the service's `spec.image.local` ([management and placement](api/infrastructure-services.md#management-and-placement)); a managed mirror's own [mirror host](infrastructure-services.md#mirror-host) copies the image from its origin by digest, with the Registry's credential and anchor lent to that copy alone, and its own services read their origins | digest |
+| The emulated BMC's image | The executable's compiled default | The [image mirror](api/environment.md#image-mirror); without it the provider host acquires the image, and only when it does not hold it ([Machine realization](substrates.md#machine-realization)) | digest |
+| Operating-system media | The file or URL the operator names | The operator's own choice of source ([media store](managed-os.md#media-store)) | digest where the media add names a checksum |
+| A container cluster's release images | The release's publisher registries | The cluster's [registry policy](api/openshift-clusters.md#registry-policy); under a managed image mirror the [mirror host](infrastructure-services.md#mirror-host) copies the release from `quay.io` with the release's own `oc`, checked against its publisher's `sha256sum.txt`, lent only the pull secret's `quay.io` token and the Registry's credential, by the digest whose signature the host's skopeo verified first with the cluster's declared [TrustedSigners](api/secrets.md#trustedsigner), a pinned digest included | digest; a release the mirror host copies from its public origin, publisher signature, verified before the copy |
+| An add-on's catalog image | The `catalogSource` image the add-on authors, on the registry its author chose | The catalog's contents are the cluster's mirror tooling's (`oc-mirror`); the image's registry is classed by its host under `acquisition.Classify` | digest when its reference pins one, else TLS |
+| A connected cluster's default OperatorHub catalogs and update service | `registry.redhat.io` and `api.openshift.com`, vendor origins, which Bootwright leaves enabled | The cluster's own GitOps, which disables the defaults ([OLM installation](add-ons.md#olm-installation)) | TLS |
+| An installed Machine's repositories | `cdn.redhat.com` and `subscription.rhsm.redhat.com` for a hosted subscription, a vendor origin | The Entitlement's Satellite, or the profile's `repositories.configure` entries ([registration](managed-os.md#registration)) | package signer where the repository checks signatures, else TLS |
+| A storage cluster's images and packages | The distribution's vendor origins | The Entitlement's registry namespace and the cluster's package repository ([CephCluster](api/ceph.md#cephcluster)) | digest for a pinned image, else TLS to the Entitlement's registry; for packages, the publisher signature checked with the cluster's declared [package signers](api/ceph.md#package-signers) only |
 
 A registry's token service and blob delivery hosts take the class of the
 serving host as well: Docker Hub's and `quay.io`'s are public origins, and
@@ -1173,7 +1205,7 @@ a controlled network admits as fetch-only vendor-delivery exceptions
 [The acquisition list](cli.md#acquisition-list) labels that vendor registry's
 shared-host edge `vendor delivery`, separate from `public` rows for a
 `quay.io` pull on the same host. The serving host itself stays public in
-`acquisition.OriginClass`, so the exception changes no image mirror route.
+`acquisition.Classify`, so the exception changes no image mirror route.
 Docker Hub's token, registry and CloudFront hosts receive no exception.
 
 [Red Hat's delivery protocol](https://access.redhat.com/articles/7084334)

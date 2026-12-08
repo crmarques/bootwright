@@ -963,7 +963,7 @@ oc|okd||4.18.3
   source:   failed with diagnostics
   checksum:  failed with diagnostics
   contacts: [] failed with diagnostics
-  prefix: tool-oc-16ab2d06a15fbde20367a29c64e29119- public: true mirrored: "https://mirror.example.com/oc"
+  prefix: tool-oc-16ab2d06a15fbde20367a29c64e29119- public: false mirrored: ""
   definition: {Kind: Version: Compatibility: Archive: Source:{ID: URL: SHA256: Bytes:0} Files:[]} failed with diagnostics
   digest: e638127e558fa40f74d37d33a47268a1ece9303c4b08ea6062b8eda2690e82c9
 oc|okd||v1.2.3
@@ -971,7 +971,7 @@ oc|okd||v1.2.3
   source:   failed with diagnostics
   checksum:  failed with diagnostics
   contacts: [] failed with diagnostics
-  prefix: tool-oc-657bb7c037ea3d2b29e01f5ae088f9de- public: true mirrored: "https://mirror.example.com/oc"
+  prefix: tool-oc-657bb7c037ea3d2b29e01f5ae088f9de- public: false mirrored: ""
   definition: {Kind: Version: Compatibility: Archive: Source:{ID: URL: SHA256: Bytes:0} Files:[]} failed with diagnostics
   digest: e638127e558fa40f74d37d33a47268a1ece9303c4b08ea6062b8eda2690e82c9
 oc|okd|https://mirror.example.com/tools/oc|4.18.3
@@ -979,7 +979,7 @@ oc|okd|https://mirror.example.com/tools/oc|4.18.3
   source:   failed with diagnostics
   checksum:  failed with diagnostics
   contacts: [] failed with diagnostics
-  prefix: tool-oc-141f00c5f079fdd933c6edfed6e1c052- public: true mirrored: "https://mirror.example.com/oc"
+  prefix: tool-oc-141f00c5f079fdd933c6edfed6e1c052- public: false mirrored: ""
   definition: {Kind: Version: Compatibility: Archive: Source:{ID: URL: SHA256: Bytes:0} Files:[]} failed with diagnostics
   digest: e638127e558fa40f74d37d33a47268a1ece9303c4b08ea6062b8eda2690e82c9
 oc|okd|https://mirror.example.com/tools/oc|v1.2.3
@@ -987,7 +987,7 @@ oc|okd|https://mirror.example.com/tools/oc|v1.2.3
   source:   failed with diagnostics
   checksum:  failed with diagnostics
   contacts: [] failed with diagnostics
-  prefix: tool-oc-2ffcc7df5f65aaca2277499bf34d4196- public: true mirrored: "https://mirror.example.com/oc"
+  prefix: tool-oc-2ffcc7df5f65aaca2277499bf34d4196- public: false mirrored: ""
   definition: {Kind: Version: Compatibility: Archive: Source:{ID: URL: SHA256: Bytes:0} Files:[]} failed with diagnostics
   digest: e638127e558fa40f74d37d33a47268a1ece9303c4b08ea6062b8eda2690e82c9
 oc|kubevirt||4.18.3

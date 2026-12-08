@@ -459,10 +459,10 @@ func TestOnlyTheExactFrozenCephRepositoryIsExcludedFromRHELOrigin(t *testing.T) 
 		check           bool
 		satellite       bool
 	}{
-		{"exact Ceph repository with a trailing slash", DefaultPackageRepository + "/", DefaultPackageRepositoryKey, true, true},
-		{"different directory on the same publisher", DefaultPackageRepository + "/different", DefaultPackageRepositoryKey, true, false},
-		{"same URL with another publisher key", DefaultPackageRepository, "https://publisher.example.test/another-key", true, false},
-		{"same URL without GPG verification", DefaultPackageRepository, DefaultPackageRepositoryKey, false, false},
+		{"exact Ceph repository with a trailing slash", DefaultPackageRepository + "/", "https://publisher.example.test/key", true, true},
+		{"different directory on the same publisher", DefaultPackageRepository + "/different", "https://publisher.example.test/key", true, false},
+		{"same URL with any key the profile names", DefaultPackageRepository, "https://publisher.example.test/another-key", true, true},
+		{"same URL without GPG verification", DefaultPackageRepository, "https://publisher.example.test/key", false, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			objects := catalog.Objects()

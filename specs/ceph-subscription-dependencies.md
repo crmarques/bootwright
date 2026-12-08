@@ -110,8 +110,8 @@ others refuses with the token `package-limit`.
 `test_a_full_history_subscription_repository_pair_is_within_the_metadata_bounds`
 and `test_the_open_bound_admits_the_full_history_pair_and_refuses_past_it` hold
 the bounds. A download
-admits only a URL under one of the two repositories, the IBM repository or its
-publisher key. A lost connection is retried as the
+admits only a URL under one of the two repositories or the IBM repository.
+A lost connection is retried as the
 [acquisition classification](ceph.md#frozen-release-and-trust) says. A
 Satellite certificate the bundle does not verify fails the package phase
 naming the Satellite host, its content root and the CA bundle Secret, never a

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/acquisition"
 	"github.com/crmarques/bootwright/internal/controller/evidence"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/controller/tooltable"
@@ -37,7 +38,7 @@ func TestEveryDescriptorDerivesTheDefinitionsTheSwitchesBuilt(t *testing.T) {
 					fmt.Fprintf(&out, "  checksum: %s %v\n", checksum, err)
 					contacts, err := Contacts(request)
 					fmt.Fprintf(&out, "  contacts: %v %v\n", contacts, err)
-					fmt.Fprintf(&out, "  prefix: %s public: %v mirrored: %q\n", toolSourcePrefix(request), tooltable.PublicOrigin(request), mirroredFor(request))
+					fmt.Fprintf(&out, "  prefix: %s public: %v mirrored: %q\n", toolSourcePrefix(request), tooltable.PublicSource(request, acquisition.Declared{}), mirroredFor(request))
 					definition, err := toolDefinition(request, version, prerequisites.DependencySource{ID: toolSourcePrefix(request) + version, URL: source, SHA256: strings.Repeat("a", 64), Bytes: 10})
 					fmt.Fprintf(&out, "  definition: %+v %v\n", definition, err)
 					fmt.Fprintf(&out, "  digest: %s\n", prerequisites.ToolsDigest([]prerequisites.ToolDefinition{definition}))
@@ -72,7 +73,7 @@ func TestEveryDescriptorDerivesTheDefinitionsTheSwitchesBuilt(t *testing.T) {
 
 func mirroredFor(request evidence.ToolRequest) string {
 	request.Mirror = ""
-	if !tooltable.PublicOrigin(request) {
+	if !tooltable.PublicSource(request, acquisition.Declared{}) {
 		return ""
 	}
 	mirror := "https://mirror.example.com/" + request.Kind

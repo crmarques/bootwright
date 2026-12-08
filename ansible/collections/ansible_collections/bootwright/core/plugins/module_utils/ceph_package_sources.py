@@ -23,10 +23,11 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
-from ansible_collections.bootwright.core.plugins.module_utils import ceph_native, native_signatures, package_tree, private_files, tls_trust, transport_faults
+from ansible_collections.bootwright.core.plugins.module_utils import (
+    ceph_native, native_resolution, package_tree, private_files, tls_trust, transport_faults,
+)
 
 IBM_BASE = "https://public.dhe.ibm.com/ibmdl/export/pub/storage/ceph/9/rhel9/x86_64"
-IBM_KEY = "https://public.dhe.ibm.com/ibmdl/export/pub/storage/ceph/RPM-GPG-KEY-IBM-CEPH"
 PROVIDER_ROOTS = {"cephadm", "ceph-common", "cephadm-ansible", "nfs-ganesha", "ibm-storage-ceph-license"}
 TREE_SOURCE = {"host", "profile", "media", "mediaSHA256", "mediaSize", "publicationPath", "url", "certificateRef"}
 SUBSCRIPTION_SOURCE = {"host", "profile", "certificateRef", "subscription"}
@@ -128,8 +129,8 @@ class MetadataEncoding:
 def source_for(request, host):
     ceph_native.validate_scope(request)
     package = request.get("packages")
-    ceph_native.require(isinstance(package, dict) and {"version", "licenseAccepted", "sources", "repositoryProxy"} <= set(package)
-                        <= {"version", "licenseAccepted", "sources", "repositoryProxy", "packageRepositoryTrustBundleRef"}, "packages")
+    ceph_native.require(isinstance(package, dict) and {"version", "licenseAccepted", "sources", "repositoryProxy", "signers"} <= set(package)
+                        <= {"version", "licenseAccepted", "sources", "repositoryProxy", "signers", "packageRepositoryTrustBundleRef"}, "packages")
     ceph_native.require(package["version"] == "ceph-packages-v1" and package["licenseAccepted"] is True, "packages")
     ceph_native.require("packageRepositoryTrustBundleRef" not in package or ceph_native.named(package["packageRepositoryTrustBundleRef"]), "packages")
     sources = package["sources"]
@@ -310,18 +311,11 @@ class RepositoryHTTPS(urllib.request.HTTPSHandler):
 class Acquisition:
     """Never use ambient proxies, redirect credentials or unverified HTTPS."""
 
-    def __init__(self, source, certificate, budget=1800, *, repository, repository_key, trust=None, trust_ref=None, proxy="", reader=read_redhat_repo,
+    def __init__(self, source, certificate, budget=1800, *, repository, trust=None, trust_ref=None, proxy="", reader=read_redhat_repo,
                  inspect=os.lstat):
         ceph_native.require(isinstance(certificate, str) and 0 < len(certificate.encode()) <= 1 << 20, "material")
         ceph_native.package_proxy(proxy)
         self.repository_base = safe_url(repository).rstrip("/")
-        self.repository_key = safe_url(repository_key)
-
-        def origin(value):
-            parsed = urllib.parse.urlsplit(value)
-            return parsed.scheme, parsed.hostname, parsed.port or 443
-
-        ceph_native.require(origin(self.repository_base) == origin(self.repository_key), "packages")
         self.source = source
         self.deadline = time.monotonic() + budget
         self.total = 0
@@ -369,9 +363,7 @@ class Acquisition:
 
     def route(self, url):
         prefix = self.source["url"].rstrip("/") + "/"
-        ceph_native.require(url.startswith(prefix) or url.startswith(self.repository_base + "/") or url == self.repository_key, "packages")
-        if url == self.repository_key:
-            return self.repository_opener, ("the publisher key " + self.repository_key, self.anchor)
+        ceph_native.require(url.startswith(prefix) or url.startswith(self.repository_base + "/"), "packages")
         if url.startswith(prefix):
             return self.local, None
         return self.repository_opener, ("the package repository " + self.repository_base, self.anchor)
@@ -379,9 +371,7 @@ class Acquisition:
     def satellite_route(self, url):
         satellite = self.source["subscription"]
         content = satellite["contentBaseURL"].rstrip("/")
-        ceph_native.require(url.startswith(content + "/") or url.startswith(self.repository_base + "/") or url == self.repository_key, "packages")
-        if url == self.repository_key:
-            return self.repository_opener, ("the publisher key " + self.repository_key, self.anchor)
+        ceph_native.require(url.startswith(content + "/") or url.startswith(self.repository_base + "/"), "packages")
         if url.startswith(self.repository_base + "/"):
             return self.repository_opener, ("the package repository " + self.repository_base, self.anchor)
         for repository in self.satellite_repositories().values():
@@ -549,9 +539,9 @@ class Acquisition:
         if "subscription" in self.source:
             satellite = self.satellite_repositories()
             return [
-                self.repository(scratch, "rhel-baseos", satellite["baseos"]["url"], native_signatures.RHEL_SIGNER),
-                self.repository(scratch, "rhel-appstream", satellite["appstream"]["url"], native_signatures.RHEL_SIGNER),
-                self.repository(scratch, "ibm-storage-ceph", self.repository_base, native_signatures.IBM_CEPH_SIGNER),
+                self.repository(scratch, "rhel-baseos", satellite["baseos"]["url"], native_resolution.PLATFORM_SIGNER),
+                self.repository(scratch, "rhel-appstream", satellite["appstream"]["url"], native_resolution.PLATFORM_SIGNER),
+                self.repository(scratch, "ibm-storage-ceph", self.repository_base, native_resolution.CEPH_SIGNER),
             ]
         with artifact("installation tree metadata"):
             identity = self.bytes(child_url(self.source["url"], ".bootwright-tree-identity"), 65)
@@ -570,19 +560,20 @@ class Acquisition:
             repositories[variant] = child_url(self.source["url"], relative)
         ceph_native.require(repositories["BaseOS"] != repositories["AppStream"], "packages")
         return [
-            self.repository(scratch, "rhel-baseos", repositories["BaseOS"], native_signatures.RHEL_SIGNER),
-            self.repository(scratch, "rhel-appstream", repositories["AppStream"], native_signatures.RHEL_SIGNER),
-            self.repository(scratch, "ibm-storage-ceph", self.repository_base, native_signatures.IBM_CEPH_SIGNER),
+            self.repository(scratch, "rhel-baseos", repositories["BaseOS"], native_resolution.PLATFORM_SIGNER),
+            self.repository(scratch, "rhel-appstream", repositories["AppStream"], native_resolution.PLATFORM_SIGNER),
+            self.repository(scratch, "ibm-storage-ceph", self.repository_base, native_resolution.CEPH_SIGNER),
         ]
 
     def payloads(self, scratch, plan):
         if "subscription" in self.source:
             self.satellite_repositories()
+        native_resolution.bound_roots(plan)
         result = {}
         for package in plan["packages"]:
             source = package["source"]
             if package["name"] in PROVIDER_ROOTS:
-                ceph_native.require(package["signer"] == native_signatures.IBM_CEPH_SIGNER, "packages")
+                ceph_native.require(package["signer"] == native_resolution.CEPH_SIGNER, "packages")
             ceph_native.require(re.fullmatch(r"native-[0-9a-f]{32}", source["id"]) is not None, "packages")
             path = str(Path(scratch, source["id"] + ".rpm"))
             epoch = str(package["epoch"]) + ":" if package["epoch"] else ""
@@ -590,11 +581,3 @@ class Acquisition:
                 self.file(source["url"], path, 256 << 20, source["sha256"], source["bytes"])
             result[source["id"]] = path
         return result
-
-    def publisher_key(self, scratch):
-        if "subscription" in self.source:
-            self.satellite_repositories()
-        path = str(Path(scratch, "ibm-ceph-publisher.asc"))
-        with artifact("IBM Ceph publisher key"):
-            self.file(self.repository_key, path, 1 << 20)
-        return {native_signatures.IBM_CEPH_SIGNER: path}

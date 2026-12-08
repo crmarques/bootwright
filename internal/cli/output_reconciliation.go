@@ -169,7 +169,7 @@ func lifecycleHeadline(out io.Writer, result lifecycle.PlanResult) string {
 }
 
 func writeLifecycleSteps(text *display, result lifecycle.PlanResult) {
-	for _, section := range []struct{ id, title string }{{"listener-firewall", "Controller listener firewall"}, {"host-port", "Host firewall requirements"}} {
+	for _, section := range []struct{ id, title string }{{"listener-firewall", "Controller listener firewall"}, {"host-port", "Host firewall requirements"}, {"public-origin", "Public origins"}} {
 		shown := false
 		for _, check := range result.Checks {
 			if check.ID != section.id {

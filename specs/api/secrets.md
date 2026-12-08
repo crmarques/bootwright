@@ -1,14 +1,14 @@
 # Secrets and entitlements
 
-`Secret` and `Entitlement` carry names, types, source/generation declarations,
-subscription and license intent, never Secret values.
+`Secret`, `Entitlement` and `TrustedSigner` carry names, types, source/generation declarations,
+subscription and license intent and public signing keys, never Secret values.
 [The compiler boundary](../api.md#compiler-boundary) applies; materialization,
 generation, registration, login and license acceptance need effectful consumers.
 [Environment kind defaults](environment.md#kind-defaults) may supply only the
 fields permitted by that closed contract; this page owns their type-scoped
 validation and built-in defaults.
 
-`Secret` and `Entitlement` names follow the [one name rule](../api.md#object-names).
+`Secret`, `Entitlement` and `TrustedSigner` names follow the [one name rule](../api.md#object-names).
 
 ## Kinds
 
@@ -16,6 +16,7 @@ validation and built-in defaults.
 | --- | --- |
 | `Secret` | One credential, key, certificate or token whose material Bootwright stores, generates or reads; its bytes never appear in desired state. |
 | `Entitlement` | One product entitlement, `redhatRhel`, `redhatCeph` or `ibmStorageCeph`, with the subscription, registry and license arms its type permits. |
+| `TrustedSigner` | One publisher signing key a consumer verifies signed content with: a sigstore public key or an OpenPGP key. |
 
 ## Secret
 
@@ -230,3 +231,36 @@ whitespace, leading or trailing slash, empty path segment, `.` segment, or
 the Entitlement or in an applicable authored Environment kind default. This
 declarative acceptance is distinct from command authority for any later
 license or registration operation.
+
+## TrustedSigner
+
+`TrustedSigner` declares one publisher key that a consumer verifies signed
+content with. Its key is a public trust anchor, not Secret material: it sits in desired
+state, and each consumer binds it into the request it freezes, so changing a
+key moves that request. Bootwright ships no signing key, fingerprint or token
+of its own; every key it verifies with is one an operator declares here.
+A consumer names its signers by reference and accepts content that any one of
+them signed; the consumer derives the signed identity it requires, so a
+signer carries no identity. Two consumers name signers: the
+[release fill](../infrastructure-services.md#mirror-host), through
+[`spec.distribution.release.signerRefs`](openshift-clusters.md#distribution-and-release),
+and Ceph package installation, through
+[`CephCluster.spec.packages`](ceph.md#package-signers) `signerRefs`, which
+accepts only the `signedBy` arm.
+
+`TrustedSigner.spec` is a closed union of exactly one arm, spelled as the
+matching requirement of the containers `policy.json`. Unlike that file's
+base64 `keyData`, `keyData` here holds the key's own text, so the key a
+publisher's page shows is pasted as it is; a consumer renders the requirement
+from it. A signature made with any key the block holds is accepted, as the
+vendor verifier accepts it:
+
+| Arm | Field | Type | Required | Rule |
+| --- | --- | --- | --- | --- |
+| `sigstoreSigned` | `keyData` | string | yes | One PEM `PUBLIC KEY` block (ECDSA, RSA or Ed25519) that verifies sigstore signatures; text before the block, such as a publisher's download page heading, is ignored and the block alone is kept. |
+| `signedBy` | `keyData` | string | yes | One ASCII-armored OpenPGP `PUBLIC KEY BLOCK` whose first packet is a public key; text before the block is ignored and the block alone is kept. It verifies simple (atomic container) signatures and RPM package signatures. |
+
+Compilation checks only the key's shape: the PEM block parses as a public
+key, and the armored block decodes to a public-key packet. Whether a signature
+verifies is the consumer's verifier's judgment on the host that reads the
+signed content.

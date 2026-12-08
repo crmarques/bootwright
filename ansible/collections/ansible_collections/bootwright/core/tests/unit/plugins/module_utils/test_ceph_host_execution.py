@@ -21,6 +21,7 @@ from ansible_collections.bootwright.core.plugins.module_utils import (
 from ansible_collections.bootwright.core.plugins.modules import ceph_host
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import test_ceph_core as core_fixtures
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import test_ceph_host_runtime as host_fixtures
+from ansible_collections.bootwright.core.tests.unit.plugins.module_utils.test_ceph_packages import SIGNERS
 from ansible_collections.bootwright.core.tests.unit.ceph_goldens import IMAGES_SECONDS
 
 DIGEST = "d" * 64
@@ -36,7 +37,7 @@ POOL = {"application": "rbd", "autoscale": {"bulk": False, "maxPGs": 0, "minPGs"
 def host_request(request_value):
     cluster = copy.deepcopy(request_value)
     del cluster["action"]
-    cluster["packages"] = {"version": "ceph-packages-v1", "repositoryProxy": "", "licenseAccepted": True, "sources": [
+    cluster["packages"] = {"version": "ceph-packages-v1", "repositoryProxy": "", "licenseAccepted": True, "signers": copy.deepcopy(SIGNERS), "sources": [
         {"host": host["name"], "profile": "rhel", "media": "rhel-dvd.iso", "mediaSHA256": "e" * 64, "mediaSize": 1024,
          "publicationPath": "/var/lib/bootwright-hosted/example/services/public/os/trees/rhel/ctx-cccccccccccccccccccccccccccccccc/tree",
          "url": "https://192.0.2.10:8443/os/trees/rhel/ctx-cccccccccccccccccccccccccccccccc/tree",

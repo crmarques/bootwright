@@ -16,7 +16,7 @@ func TestExampleServicesPlansAllProtocols(t *testing.T) {
 	t.Parallel()
 	sources := exampleDirectory(t, servicesExample)
 	state, report := compileAcceptance(t, sources)
-	if report.Counts.FilesSeen != 46 || report.Counts.ObjectsDecoded != 46 {
+	if report.Counts.FilesSeen != 48 || report.Counts.ObjectsDecoded != 48 {
 		t.Fatalf("counts: %+v", report.Counts)
 	}
 	budget := exampleBudget(t, profileDeclarations(t, sources))

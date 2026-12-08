@@ -1,5 +1,5 @@
 # content digests
-content addon-instance-v1 1395eb69c83884e1b8a16c46c86b36f595c9cc2225b0725f90afa81068b23dc4
+content addon-instance-v1 682c9ef5e876480b0d97df4a049666c3bf6fcd550ed5003c79cfbb80a7bf525d
 content artifact-server-nginx-v1 e6fb838554c68848747380f8e4728df0e306431bebf336bfa615fbfaab04ead2
 content cluster-install-agent-v1 6952f6fc28c33ebc47fc77884f4823b5b6602a7976d024067ffa20a42f6250dd
 content cluster-media-agent-v1 eaca7e25914f986932273c5b678200f2349cd8692ecedbe3081e74dd02775244
@@ -155,7 +155,7 @@ block cluster-install-compact
   host compact-02 off placed
   host compact-03 off placed
 block addon-acm-compact
-  addon-instance ClusterAddonBinding/compact.acm addon-instance-v1 stage add-ons request d914f2e8700ee771
+  addon-instance ClusterAddonBinding/compact.acm addon-instance-v1 stage add-ons request 05110f052bc9d097
   depends cluster-install-compact cluster-media-compact controller-prerequisites
   impact install-addon acm compact
   group install-addon machines controller
@@ -164,7 +164,7 @@ block addon-acm-compact
   host compact-02 on placed
   host compact-03 on placed
 block addon-gitops-compact
-  addon-instance ClusterAddonBinding/compact.gitops addon-instance-v1 stage add-ons request 5efd5d7a6355210d
+  addon-instance ClusterAddonBinding/compact.gitops addon-instance-v1 stage add-ons request 9aff5ecd0ad949cf
   depends addon-acm-compact cluster-install-compact cluster-media-compact controller-prerequisites
   impact install-addon gitops compact
   group install-addon machines controller
@@ -179,7 +179,7 @@ block gate-managed
   impact stop Machine/compact-02 and prove it powered off
   impact stop Machine/compact-03 and prove it powered off
 block addon-gitops-compact
-  ClusterAddonBinding/compact.gitops addon-instance-v1 stage add-ons request 5efd5d7a6355210d
+  ClusterAddonBinding/compact.gitops addon-instance-v1 stage add-ons request 9aff5ecd0ad949cf
   depends gate-managed
   cluster-owner compact
   effect configuration cluster/compact "the objects of add-on gitops" leaves-with machine-compact-01 machine-compact-02 machine-compact-03
@@ -205,7 +205,7 @@ block proxy-lab-proxy
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block addon-acm-compact
-  ClusterAddonBinding/compact.acm addon-instance-v1 stage add-ons request d914f2e8700ee771
+  ClusterAddonBinding/compact.acm addon-instance-v1 stage add-ons request 05110f052bc9d097
   depends addon-gitops-compact
   cluster-owner compact
   effect configuration cluster/compact "the objects of add-on acm" leaves-with machine-compact-01 machine-compact-02 machine-compact-03
@@ -415,11 +415,11 @@ block cluster-install-compact
   is keeps-hosts
 block addon-acm-compact
   runs-on compact-01 compact-02 compact-03
-  is apply-only-material retires-offline
+  is apply-only-material keeps-hosts retires-offline
   hosted-on OpenShiftCluster/compact
 block addon-gitops-compact
   runs-on compact-01 compact-02 compact-03
-  is apply-only-material retires-offline
+  is apply-only-material keeps-hosts retires-offline
   hosted-on OpenShiftCluster/compact
 # staged kept hosts
 floor substrates scope 8

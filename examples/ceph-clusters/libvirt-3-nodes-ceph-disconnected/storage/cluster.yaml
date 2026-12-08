@@ -17,8 +17,16 @@ spec:
   release: 9.9.2.0
   packageVersion: 20.2.2-349.el9cp
   packageRepository: https://mirror.lab.example.test/packages/ceph/9/rhel9/x86_64
-  packageRepositoryKey: https://mirror.lab.example.test/keys/RPM-GPG-KEY-IBM-CEPH
   packageRepositoryTrustBundleRef: mirror-ca
+
+  packages:
+    ceph:
+      signerRefs:
+        - ibm-ceph-packages
+
+    platform:
+      signerRefs:
+        - rhel-packages
 
   image:
     base: mirror.lab.example.test/ceph/core

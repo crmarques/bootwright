@@ -20,6 +20,14 @@ spec:
     machineRef: controller
 ---
 apiVersion: bootwright.io/v1alpha1
+kind: TrustedSigner
+metadata:
+  name: release-signer
+spec:
+  sigstoreSigned:
+    keyData: "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEWZLYlFIjXOxHXVNY0ofCIZvpqR5u\n1UJFBDsIAkkXA8J+yH0Hf5dBJFMRZPKxaEoeWUGVezRW/eJUyh8aCTgYaQ==\n-----END PUBLIC KEY-----\n"
+---
+apiVersion: bootwright.io/v1alpha1
 kind: Machine
 metadata:
   name: controller
@@ -297,6 +305,8 @@ spec:
     release:
       version: 4.21.15
       channel: stable-4.21
+      signerRefs:
+        - release-signer
   install:
     mode: connected
     platform:

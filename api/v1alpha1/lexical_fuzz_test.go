@@ -38,7 +38,6 @@ var lexicalSeeds = map[LexicalRule]string{
 	"registry-host":          "registry.example.test:5000",
 	"image":                  "registry.example.test/team/app:1.2",
 	"package-repository":     "https://repo.example.test/el9",
-	"package-repository-key": "https://repo.example.test/RPM-GPG-KEY",
 	"native-version":         "1.2.3-rc.1+build",
 	"image-version":          "v1.2.3",
 	"cluster-release":        "4.20.1",
@@ -124,7 +123,7 @@ func FuzzValidLexical(f *testing.F) {
 		if strings.ContainsRune(value, 0) {
 			t.Fatalf("%s admitted %q holding a NUL", rule, value)
 		}
-		if rule != "checksum" && strings.TrimSpace(value) != value {
+		if rule != "checksum" && !signerKeyRule(rule) && strings.TrimSpace(value) != value {
 			t.Fatalf("%s admitted %q with surrounding white space", rule, value)
 		}
 		if value == "" && rule != "kubernetes-label-value" {
@@ -136,7 +135,7 @@ func FuzzValidLexical(f *testing.F) {
 		if (rule == "native-version" || rule == "ldap-dn" || rule == "ldap-filter") && !utf8.ValidString(value) {
 			t.Fatalf("%s admitted invalid UTF-8 %q", rule, value)
 		}
-		if !strings.HasSuffix(string(rule), "-path") && rule != "native-version" && rule != "ldap-dn" && rule != "ldap-filter" && rule != "checksum" && rule != "duration" && rule != "mac" {
+		if !strings.HasSuffix(string(rule), "-path") && rule != "native-version" && rule != "ldap-dn" && rule != "ldap-filter" && rule != "checksum" && rule != "duration" && rule != "mac" && !signerKeyRule(rule) {
 			for index := range len(value) {
 				if value[index] < 0x21 || value[index] > 0x7e {
 					t.Fatalf("%s admitted %q holding a byte outside printable ASCII", rule, value)

@@ -8,7 +8,7 @@ content machine-hardware-v1 c4e732ece12ed8edb121aa943d55d7d72b1fae18b451fe8fc34e
 content machine-libvirt-v1 b4005db552aee2c5e30a8fab2d74eeeefe5a6d3fa0f34e4bda9b90f90f1d4ddf
 content mirror-files-v1 c5245a2614387ecdfa96c95df2fc10f1c5ebf4ff60ff37656a5d9f263bab2e36
 content mirror-images-v1 57fc369958c485666eea94a4d58caaee2ee9de2e37ed835fc63617bb29f7edfa
-content mirror-release-v1 0a7a0d06175c1ef9b6b76414cd6308f98605cb01e1791c10f2f29334c4fd9ade
+content mirror-release-v1 9433359eb167ca921324ccb5b8b0c875085b385b68f3d892df5b8fea4c961593
 content ntp-server-chrony-v1 1a1926fe9e43cc54ba69203ca314791033722a3a6742df4548955e63664e94f6
 content os-provided-hostname-v1 030299f00c5d2d4bc7b7f83c4c04ff2d8987c2122061c1c84c6f8bb4d5c28175
 content proxy-squid-v1 29cbb70943bba6258ea03791c83528c24c496202c5a58079739ae45d74c0aac1
@@ -112,7 +112,7 @@ block mirror-images-lab-sno-release-mirror
   impact publish-content 203.0.113.20:5000/docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029
   impact publish-content 203.0.113.20:5000/quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e
 block mirror-release-sno
-  mirror-fill OpenShiftCluster/sno mirror-release-v1 stage infrastructure-services request 6cda43478faf4e5f
+  mirror-fill OpenShiftCluster/sno mirror-release-v1 stage infrastructure-services request 642f62ab254df95f
   exclusive registry-push:mirror-registry
   depends controller-mirrored-clients controller-prerequisites registry-mirror-registry
   impact publish-content 203.0.113.20:5000/quay.io/openshift-release-dev/ocp-v4.0-art-dev
@@ -286,7 +286,7 @@ block artifact-server-lab-artifacts
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block mirror-release-sno
-  OpenShiftCluster/sno mirror-release-v1 stage infrastructure-services request 6cda43478faf4e5f
+  OpenShiftCluster/sno mirror-release-v1 stage infrastructure-services request 642f62ab254df95f
   exclusive registry-push:mirror-registry
   depends cluster-media-sno
   survives mirror (removed by mirror-release-sno)

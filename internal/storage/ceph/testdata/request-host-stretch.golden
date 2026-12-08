@@ -127,10 +127,23 @@
     "monIP": "192.0.2.1",
     "owner": "apply-original",
     "packageRepository": "https://public.dhe.ibm.com/ibmdl/export/pub/storage/ceph/9/rhel9/x86_64",
-    "packageRepositoryKey": "https://public.dhe.ibm.com/ibmdl/export/pub/storage/ceph/RPM-GPG-KEY-IBM-CEPH",
     "packages": {
       "licenseAccepted": true,
       "repositoryProxy": "",
+      "signers": {
+        "ceph": [
+          {
+            "keyData": "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nmQAgZRd6tG8O3GPkNBDkyJiSwmxhOYF2f05lk8jSn1FlO+Q=\n-----END PGP PUBLIC KEY BLOCK-----\n",
+            "name": "ceph-packages"
+          }
+        ],
+        "platform": [
+          {
+            "keyData": "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nmQAgj0jt++leKr8SS9GQ2HZ4tOUVBjYTQHRE+UeLOYQgcFI=\n-----END PGP PUBLIC KEY BLOCK-----\n",
+            "name": "platform-packages"
+          }
+        ]
+      },
       "sources": [
         {
           "certificateRef": "serving-tls",

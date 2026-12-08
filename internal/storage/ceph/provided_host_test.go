@@ -254,7 +254,7 @@ func TestAProvidedHostsRefusedSatellitePackagesNameItsRegistration(t *testing.T)
 	satellite := SubscriptionSource{Hostname: "satellite.example.test", ContentBaseURL: "https://satellite.example.test/pulp/content"}
 	host := Host{Name: "tie", Machine: "tie", Address: tieAddress, Port: 22, User: "bootwright", SSHKeyRef: "fleet-key", KnownHostsRef: "tie-known-hosts", Provided: true, Devices: []Device{}}
 	r := HostRequest{Version: HostVersion, Host: "tie", Cluster: ClusterScope{Controller: "controller", Hosts: []Host{host},
-		Packages: &PackageRequest{Sources: []PackageSource{{Host: "tie", Profile: "subscribed", CertificateRef: "satellite-ca", Subscription: &satellite}}}}}
+		Packages: &PackageRequest{Signers: testPackageSigners(), Sources: []PackageSource{{Host: "tie", Profile: "subscribed", CertificateRef: "satellite-ca", Subscription: &satellite}}}}}
 	specialized := func(d []diagnostics.Diagnostic) bool {
 		return len(d) == 1 && d[0].Code == cephPackageUnproved.Code && strings.Contains(d[0].Message, "Machine/tie") && strings.Contains(d[0].Message, "Satellite satellite.example.test") &&
 			strings.Contains(d[0].Remediation, "declare spec.os.provided.subscription.entitlementRef on Machine/tie so Bootwright converges its registration onto the Satellite satellite.example.test") &&
@@ -401,7 +401,7 @@ func TestAProvidedHostOfAFIPSClusterIsPreparedOnlyWithItsObservedFIPSMode(t *tes
 }
 
 func TestAClusterBlockReadsAProvidedHostsFIPSModeFromItsHostBlock(t *testing.T) {
-	scope := ClusterScope{Cluster: "example", Version: Version, Security: &Security{FIPS: true, CephXKeyType: "aes256k"}, Packages: &PackageRequest{Sources: []PackageSource{{Host: "tie"}}},
+	scope := ClusterScope{Cluster: "example", Version: Version, Security: &Security{FIPS: true, CephXKeyType: "aes256k"}, Packages: &PackageRequest{Signers: testPackageSigners(), Sources: []PackageSource{{Host: "tie"}}},
 		Hosts: []Host{{Name: "tie", Machine: "tie", Provided: true, Devices: []Device{}}}}
 	request, err := HostRequest{Version: HostVersion, Host: "tie", Cluster: scope, ImagesSeconds: hostImagesBudget, Pulls: []ImagePull{}}.canonical()
 	if err != nil {

@@ -126,3 +126,29 @@ func TestAnInterpreterBelowTheGlibcFloorOrOfAnotherABIIsSkipped(t *testing.T) {
 		})
 	}
 }
+
+func TestAnInterpreterReachedThroughALinkInAWritableDirectoryIsRefused(t *testing.T) {
+	host := newFakeHost(t)
+	newest := host.interpreter("3.14", "3.14.8")
+	adapter := host.adapter(testLock(t, "3.14"))
+	shims := filepath.Join(host.root, "shims")
+	if err := os.Mkdir(shims, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../usr/bin", filepath.Join(shims, "bin")); err != nil {
+		t.Fatal(err)
+	}
+	through := filepath.Join(shims, "bin", "python3.14")
+	if resolved, err := adapter.ownedExecutable(through); err != nil || resolved != newest {
+		t.Fatalf("ownedExecutable = %q, %v", resolved, err)
+	}
+	if err := os.Chmod(shims, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := adapter.ownedExecutable(through); err == nil || err.Error() != failure(shims+" is writable by an account other than root, or not owned by root").Error() {
+		t.Fatalf("ownedExecutable through a writable directory's link = %v", err)
+	}
+	if err := adapter.ownedDirectory(filepath.Join(shims, "bin")); err == nil {
+		t.Fatal("a directory reached through a writable directory's link admitted")
+	}
+}

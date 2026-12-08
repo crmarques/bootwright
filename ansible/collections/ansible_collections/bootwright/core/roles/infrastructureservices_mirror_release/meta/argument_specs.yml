@@ -31,6 +31,9 @@ argument_specs:
           release:
             type: dict
             required: true
+          signature:
+            type: dict
+            required: true
           version:
             type: str
             required: true

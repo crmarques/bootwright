@@ -1597,8 +1597,8 @@ func shadowedRoute() diagnostics.Diagnostic {
 
 func goldenAcquisitions(api.Catalog) ([]Acquisition, error) {
 	return []Acquisition{
-		{Kind: "client", Artifact: "helm", Version: "4.3.1", Origin: "https://get.helm.sh/helm-v4.3.1-linux-amd64.tar.gz", Class: "public", SHA256: strings.Repeat("0", 64), Bytes: 20368240, Machines: []string{"controller"}, Consumer: "Environment/lab"},
-		{Kind: "host package", Artifact: "podman", Class: "host repositories", Origin: "the controller's dnf repositories", Machines: []string{"controller"}, Consumer: "Environment/lab"},
+		{Kind: "client", Artifact: "helm", Version: "4.3.1", Origin: "https://get.helm.sh/helm-v4.3.1-linux-amd64.tar.gz", Class: "public", Route: "direct", Verification: "digest", SHA256: strings.Repeat("0", 64), Bytes: 20368240, Machines: []string{"controller"}, Consumer: "Environment/lab"},
+		{Kind: "host package", Artifact: "podman", Class: "host repositories", Route: "host repositories", Verification: "package signer", Origin: "the controller's dnf repositories", Machines: []string{"controller"}, Consumer: "Environment/lab"},
 	}, nil
 }
 

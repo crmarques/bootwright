@@ -3,6 +3,7 @@ package mirrorfill
 import (
 	"regexp"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
@@ -13,6 +14,11 @@ type ComponentEvidence struct {
 	Name   string `json:"name"`
 }
 
+type SignatureEvidence struct {
+	Digest string `json:"digest"`
+	Signer string `json:"signer"`
+}
+
 type ReleaseEvidence struct {
 	Absent        bool                `json:"absent"`
 	Components    []ComponentEvidence `json:"components"`
@@ -20,6 +26,7 @@ type ReleaseEvidence struct {
 	Missing       int                 `json:"missing"`
 	Postcondition bool                `json:"postcondition"`
 	Request       string              `json:"request"`
+	Signature     *SignatureEvidence  `json:"signature,omitempty"`
 	Version       string              `json:"version"`
 }
 
@@ -36,6 +43,9 @@ func decodeReleaseEvidence(data []byte, digest string) (ReleaseEvidence, error) 
 	if len(evidence.Components) > MaxComponents || evidence.Missing < 0 || evidence.Missing > MaxComponents || evidence.Digest != "" && !imageDigestPattern.MatchString(evidence.Digest) {
 		return ReleaseEvidence{}, mirrorEvidenceMismatch.Fail("mirror release evidence names a component or digest outside its bounds", "")
 	}
+	if signature := evidence.Signature; signature != nil && (!imageDigestPattern.MatchString(signature.Digest) || !api.ValidLexical(api.LexicalName, signature.Signer)) {
+		return ReleaseEvidence{}, mirrorEvidenceMismatch.Fail("mirror release evidence names a signature outside its bounds", "")
+	}
 	for _, component := range evidence.Components {
 		if !componentNamePattern.MatchString(component.Name) || len(component.Name) > 128 || !imageDigestPattern.MatchString(component.Digest) {
 			return ReleaseEvidence{}, mirrorEvidenceMismatch.Fail("mirror release evidence names a component or digest outside its bounds", "")
@@ -46,6 +56,9 @@ func decodeReleaseEvidence(data []byte, digest string) (ReleaseEvidence, error) 
 
 func releaseEffect(evidence ReleaseEvidence, request ReleaseRequest, removal bool) reconciliation.EffectState {
 	foreign := evidence.Digest != "" && request.Release.Digest != "" && evidence.Digest != request.Release.Digest
+	if signature := evidence.Signature; signature != nil && (signature.Digest != evidence.Digest || !request.Signature.names(signature.Signer)) {
+		foreign = true
+	}
 	if foreign || evidence.Absent && (evidence.Digest != "" || len(evidence.Components) != 0) {
 		return reconciliation.EffectUnknown
 	}
@@ -60,6 +73,13 @@ func releaseEffect(evidence ReleaseEvidence, request ReleaseRequest, removal boo
 		return reconciliation.EffectNoEffect
 	}
 	return reconciliation.EffectPartial
+}
+
+func releaseProven(evidence ReleaseEvidence) bool {
+	if evidence.Absent {
+		return evidence.Postcondition && evidence.Signature == nil
+	}
+	return evidence.Postcondition && evidence.Signature != nil && evidence.Signature.Digest == evidence.Digest
 }
 
 func releaseDrift(evidence ReleaseEvidence, request ReleaseRequest) error {

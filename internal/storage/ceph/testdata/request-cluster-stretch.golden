@@ -139,7 +139,6 @@
   "monIP": "192.0.2.1",
   "owner": "apply-original",
   "packageRepository": "https://public.dhe.ibm.com/ibmdl/export/pub/storage/ceph/9/rhel9/x86_64",
-  "packageRepositoryKey": "https://public.dhe.ibm.com/ibmdl/export/pub/storage/ceph/RPM-GPG-KEY-IBM-CEPH",
   "publicNetworks": [
     "192.0.2.0/24",
     "198.51.100.0/24"

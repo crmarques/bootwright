@@ -172,11 +172,12 @@ func poolRequestCatalog(hostCount, osdHosts int) api.Catalog {
 			"access", requestMap("ssh", requestMap("addressRef", "ip", "user", "operator", "auth", requestMap("privateKeyRef", "fleet-key"))),
 		)))
 	}
+	objects = append(objects, packageSignerObjects()...)
 	objects = append(objects,
 		api.NewObject(api.InfraProvider, "hypervisor", api.Value{}, requestMap("libvirt", requestMap("machineProfiles", api.ListValue(requestMap("name", "guest", "dataDisks", api.ListValue(requestMap("name", "data", "sizeGiB", 1))))))),
 		api.NewObject(api.Entitlement, "ibm", api.Value{}, requestMap("license", requestMap("accept", true), "registry", requestMap("url", PinnedRegistry, "credentialsRef", "registry"))),
 		api.NewObject(api.CephCluster, "example", api.Value{}, requestMap(
-			"distribution", requestMap("ibm", requestMap("callHome", "enabled")), "release", "9.9.1.2", "packageVersion", "20.2.1-405.el9cp", "entitlementRef", "ibm",
+			"distribution", requestMap("ibm", requestMap("callHome", "enabled")), "release", "9.9.1.2", "packageVersion", "20.2.1-405.el9cp", "entitlementRef", "ibm", "packages", packageSignerRefs(),
 			"image", requestMap("base", PinnedRepository, "version", PinnedTag),
 			"cephadm", requestMap("ansible", requestMap("packageVersion", "5.0.3-1"), "clusterSSH", requestMap("user", "operator", "keyRef", "cluster-key"), "bootstrap", requestMap("nodeRef", "node-1")),
 			"networks", requestMap("publicCIDRs", api.StringList("192.0.2.0/24")),
@@ -370,7 +371,7 @@ func TestDeclaredRegistryTrustBundlePlansOnceConsumed(t *testing.T) {
 
 func TestDeclaredPackageRepositoryTrustBundlePlansOnceConsumed(t *testing.T) {
 	catalog := pinnedCatalog(t, func(spec api.Value) api.Value {
-		return spec.WithPath(api.StringValue("https://packages.example.test/ceph"), "packageRepository").WithPath(api.StringValue("https://packages.example.test/keys/ibm.asc"), "packageRepositoryKey").WithPath(api.StringValue("repository-ca"), "packageRepositoryTrustBundleRef")
+		return spec.WithPath(api.StringValue("https://packages.example.test/ceph"), "packageRepository").WithPath(api.StringValue("repository-ca"), "packageRepositoryTrustBundleRef")
 	})
 	if _, err := baseRequest(catalog, catalog.OfKind(api.CephCluster)[0], "synthetic"); err != nil {
 		t.Fatalf("base request: %v", diagnostics.Of(err))

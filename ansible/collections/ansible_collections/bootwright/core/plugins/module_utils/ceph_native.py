@@ -66,7 +66,7 @@ WORKER_DEADLINE = None
 
 SCOPE_MEMBERS = frozenset(("controller", "version", "cluster", "owner", "fsid", "image", "cephadm", "bootstrap", "hosts", "services", "clusterSSHUser",
                            "clusterSSHTransport", "monIP", "publicNetworks", "clusterNetworks", "callHome", "release", "ansiblePackageVersion",
-                           "packageRepository", "packageRepositoryKey", "clusterKeyRef", "registryRef", "registry"))
+                           "packageRepository", "clusterKeyRef", "registryRef", "registry"))
 SCOPE_OPTIONAL = frozenset(("security", "auxiliary", "config", "packages", "nfsGaneshaPackageVersion", "registryTrustBundleRef",
                             "registryProxy", "callHomeProxy", "stretch", "singleHostDefaults"))
 # The members that name one block's own resource beside its action; everything else a request carries is its cluster's.

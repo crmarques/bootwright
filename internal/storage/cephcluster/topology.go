@@ -2,8 +2,8 @@ package cephcluster
 
 import (
 	"net/netip"
-	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -77,13 +77,13 @@ func (a *admission) distribution(ceph api.Value) {
 }
 
 func (a *admission) packageRepositoryTrust(ceph api.Value) {
-	if ceph.Has("packageRepository") {
-		a.required(ceph, "packageRepositoryKey", "$.spec")
-		if ceph.Has("packageRepositoryKey") && !samePackageOrigin(textOf(ceph, "packageRepository"), textOf(ceph, "packageRepositoryKey")) {
-			a.issue("api.invariant", "$.spec.packageRepositoryKey", "the package publisher key must share the repository HTTPS scheme, host and port", "serve the unchanged IBM publisher key from the authored package repository origin")
+	for _, role := range []string{api.PackageSignerRoleCeph, api.PackageSignerRolePlatform} {
+		for index, name := range ceph.Get("packages", role, "signerRefs").Strings() {
+			if signer, found := a.catalog.Find(api.TrustedSigner, name); found && signer.Spec().Has("sigstoreSigned") {
+				a.issue("api.invariant", "$.spec.packages."+role+".signerRefs["+strconv.Itoa(index)+"]", signer.Identity()+" is a sigstoreSigned signer, and RPM package signatures verify only with an OpenPGP key",
+					"name a TrustedSigner whose spec.signedBy holds the package publisher's OpenPGP key in spec.packages."+role+".signerRefs")
+			}
 		}
-	} else if ceph.Has("packageRepositoryKey") {
-		a.issue("api.invariant", "$.spec.packageRepositoryKey", "an authored package publisher key requires an authored package repository", "set spec.packageRepository or remove spec.packageRepositoryKey")
 	}
 	if ceph.Has("packageRepositoryTrustBundleRef") && !ceph.Has("packageRepository") {
 		a.issue("api.invariant", "$.spec.packageRepositoryTrustBundleRef",
@@ -349,20 +349,4 @@ func (a *admission) stretch(ceph api.Value) {
 			a.invalid("$.spec.topology.stretch.dataSites", "stretch data site "+site+" needs a MON and at least two OSD hosts, which hold its two replicas", "place MON membership and at least two OSD-bearing nodes at site "+site)
 		}
 	}
-}
-
-func samePackageOrigin(repository, key string) bool {
-	origin := func(value string) string {
-		u, err := url.Parse(value)
-		if err != nil || u.Scheme != "https" || u.Hostname() == "" {
-			return ""
-		}
-		port := u.Port()
-		if port == "" {
-			port = "443"
-		}
-		return strings.ToLower(u.Hostname()) + ":" + port
-	}
-	a, b := origin(repository), origin(key)
-	return a != "" && a == b
 }

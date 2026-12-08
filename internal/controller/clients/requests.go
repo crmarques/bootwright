@@ -79,7 +79,7 @@ func (r Request) WithMirrorTrust(catalog api.Catalog) Request {
 
 func (r Request) MirrorReader() bool {
 	return slices.ContainsFunc(r.Tools, func(tool ToolRequest) bool {
-		return tool.SHA256 != "" && tooltable.PublicOrigin(tool.catalogRequest()) && tool.Mirror != ""
+		return tool.SHA256 != "" && tool.Mirror != ""
 	})
 }
 
@@ -89,10 +89,6 @@ func (r Request) Split() (Request, Request) {
 	clients := Request{Egress: r.Egress, Machine: r.Machine, MirrorTrust: r.MirrorTrust, Part: PartMirroredClients, Tools: r.Tools, Version: r.Version}
 	clients.Packages = prerequisites.StageRequirements(clients.native())
 	return packages, clients
-}
-
-func (t ToolRequest) catalogRequest() evidence.ToolRequest {
-	return evidence.ToolRequest{Kind: t.Kind, Version: t.Version, Compatibility: t.Compatibility, Mirror: t.Mirror, SHA256: t.SHA256, Bytes: t.Bytes}
 }
 
 func NewRequest(selection controller.Selection, requests []evidence.ToolRequest) Request {

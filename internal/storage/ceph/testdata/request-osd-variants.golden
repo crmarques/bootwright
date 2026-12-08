@@ -105,10 +105,23 @@
   "image": "cp.icr.io/cp/ibm-ceph/ceph-9-rhel9:v9.9.1-25074",
   "monIP": "",
   "packageRepository": "",
-  "packageRepositoryKey": "",
   "packages": {
     "licenseAccepted": true,
     "repositoryProxy": "",
+    "signers": {
+      "ceph": [
+        {
+          "keyData": "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nmQAgZRd6tG8O3GPkNBDkyJiSwmxhOYF2f05lk8jSn1FlO+Q=\n-----END PGP PUBLIC KEY BLOCK-----\n",
+          "name": "ceph-packages"
+        }
+      ],
+      "platform": [
+        {
+          "keyData": "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nmQAgj0jt++leKr8SS9GQ2HZ4tOUVBjYTQHRE+UeLOYQgcFI=\n-----END PGP PUBLIC KEY BLOCK-----\n",
+          "name": "platform-packages"
+        }
+      ]
+    },
     "sources": [
       {
         "certificateRef": "serving-tls",

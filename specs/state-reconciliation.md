@@ -3092,6 +3092,7 @@ engine; the [preflight](cli/output.md#preflight) shows these rows.
 | `controller-fips` | invocation | the controller kernel FIPS flag when a selected cluster declares FIPS | runs |
 | `listener-firewall` | invocation | the controller firewall's admission of each listener socket a starting block needs and no firewall block of the same invocation prepares | runs |
 | `host-port` | invocation | the host ports each Machine must admit, from the desired state only | runs |
+| `public-origin` | invocation | each host the desired state declares as its own origin that the [classifier](security.md#acquisition-origins) keeps public | runs |
 | `capacity` | invocation, guarded by any starting step of a Machine the plan places on libvirt | [capacity admission](substrates.md#capacity-admission) of every provider host | runs while every declared libvirt guest is on the controller's host; deferred while any is on a remote provider host, whose observation needs its managed login and `sudo` |
 | `block-firewall` | attempt, guarded by a block that needs a socket a managed host firewall publishes | the controller firewall's admission of those sockets | deferred |
 | `vip-free` | invocation, guarded by a starting installer step without a completed record | a bounded TCP connect to each installer VIP and the local neighbour of an answering VIP | runs |
@@ -3772,6 +3773,8 @@ A stop with Recovery `none` has no recovery command. Its remedy names an
 external action or a Bootwright defect to report. It is never an accepted
 terminal.
 
+#### Defect codes A through M
+
 | Stop | What stopped |
 | --- | --- |
 | `addon.addition-undecodable` | an add-on instance added to a completed apply froze a request this build cannot read, so nothing was added |
@@ -3819,6 +3822,11 @@ terminal.
 | `logs.truncated` | a warning: an attempt's retained output was cut short at its bound, so it holds less than the adapter printed |
 | `mirror.planning-input-missing` | the mirror capability was built without an input its plan reads, so it planned nothing |
 | `mirror.unconfigured` | the mirror capability runs without an adapter or helper it needs, so no adapter ran |
+
+#### Defect codes N through Z
+
+| Stop | What stopped |
+| --- | --- |
 | `openshift.adapter-unconfigured` | the OpenShift cluster capability runs without an adapter or reader it needs, so nothing began |
 | `openshift.plan-state-missing` | an OpenShift cluster capability was asked to plan without the compiled desired state |
 | `openshift.request-invalid` | the frozen request of an OpenShift cluster block breaks its bounds or its shape, so no adapter ran |

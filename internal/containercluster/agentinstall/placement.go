@@ -26,6 +26,8 @@ func (InstallCapability) FieldCoverage() []lifecycle.FieldCoverage {
 			Reason: "the reported version does not prove a release channel"},
 		lifecycle.FieldCoverage{Kind: api.OpenShiftCluster, Path: "spec.distribution.release.image", Class: lifecycle.CoverageUnobserved,
 			Reason: "the reported version does not prove a release image"},
+		lifecycle.FieldCoverage{Kind: api.OpenShiftCluster, Path: "spec.distribution.release.signerRefs", Class: lifecycle.CoverageUnobserved,
+			Reason: "the release fill verifies the signers before the mirror serves the release, and the installation reading does not re-verify them"},
 		lifecycle.FieldCoverage{Kind: api.OpenShiftCluster, Path: "spec.distribution.type", Class: lifecycle.CoverageUnobserved,
 			Reason: "the installation reading does not compare distribution type"},
 		lifecycle.FieldCoverage{Kind: api.OpenShiftCluster, Path: "spec.nodes[].labels", Class: lifecycle.CoverageObserved},

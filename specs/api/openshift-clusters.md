@@ -69,9 +69,23 @@ spec:
 | `spec.distribution.release.version` | string | conditional | — | Exact `major.minor.patch` publisher release, including prereleases such as `4.22.0-rc.1`; required unless a pinned `image` is present. |
 | `spec.distribution.release.channel` | string | no | derived for OpenShift | OpenShift-only. With OpenShift `version` and no `image`, omission defaults to `stable-<major>.<minor>`. |
 | `spec.distribution.release.image` | string | conditional | — | Release-image pull spec pinned by a version tag or SHA-256 digest; untagged and `latest` selections are rejected. |
+| `spec.distribution.release.signerRefs` | array of strings | conditional | — | OpenShift-only. Unique [`TrustedSigner`](secrets.md#trustedsigner) names whose keys the release must be signed with; required when the managed image mirror copies the release. |
 
 An authored image wins as the exact release payload. Declaration validity
 claims no renderer support for that release.
+
+When the Environment's managed image mirror copies the release, the
+[release fill](../infrastructure-services.md#mirror-host) verifies it with
+the signers `signerRefs` names before the mirror serves it, a digest-pinned
+release included, and a cluster that names none refuses at plan. Bootwright
+holds no publisher key: Red Hat lists its keys on its
+[product signing keys](https://access.redhat.com/security/team/key) page.
+Its OpenShift releases carry sigstore signatures made with
+[release key 3](https://security.access.redhat.com/data/63405576.txt), a PEM
+public key for a `sigstoreSigned` signer, and simple signatures made with
+[release key 2](https://security.access.redhat.com/data/fd431d51.txt), an
+armored OpenPGP key for a `signedBy` signer. Verify a downloaded key against
+the fingerprint that page publishes before declaring it.
 
 The [topology](#topology) rules are the general rule, and the installer judges
 the release (D162). `release.version` keys no specialization. A release pinned

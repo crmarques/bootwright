@@ -398,6 +398,7 @@ table of its field page in the change that adds it, which
 | --- | --- | --- | --- |
 | Environment | `Environment` | Environment | [environment](api/environment.md#kinds) |
 | Secrets and entitlements | `Secret`, `Entitlement` | Secrets owns `Secret` custody; Managed OS owns `redhatRhel` semantics; Storage owns `redhatCeph` and `ibmStorageCeph` semantics. | [secrets](api/secrets.md#kinds) |
+| Secrets and entitlements | `TrustedSigner` | Security owns signer trust; each consumer owns what it verifies with a signer it names. | [secrets](api/secrets.md#kinds) |
 | Machines and networks | `Machine`, `NetworkConfig` | Machine | [machines](api/machines.md#kinds) |
 | Machines and networks | `Network` | Network | [networks](api/networks.md#kinds) |
 | Managed operating systems | `MachineImage`, `MachineInstallProfile` | Managed OS | [machines](api/machines.md#kinds) |
@@ -620,8 +621,8 @@ not hold is not marked defaulted; it keeps its own remediation.
 
 Canonical effective output:
 
-1. orders kinds as `Environment`, `Entitlement`, `Machine`, `MachineImage`,
-   `MachineInstallProfile`, `Network`, `NetworkConfig`, `InfraProvider`, `Proxy`,
+1. orders kinds as `Environment`, `Entitlement`, `TrustedSigner`, `Machine`,
+   `MachineImage`, `MachineInstallProfile`, `Network`, `NetworkConfig`, `InfraProvider`, `Proxy`,
    `DNSServer`, `NTPServer`, `ArtifactServer`, `Registry`, `LoadBalancer`,
    `OIDCProvider`, `LDAPServer`, `OpenShiftCluster`, `CephCluster`, `CephPlacementPolicy`,
    `CephPool`, `CephRBDImage`, `CephClient`, `CephFilesystem`,

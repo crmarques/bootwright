@@ -15,7 +15,7 @@ import os
 import re
 import stat
 
-from ansible_collections.bootwright.core.plugins.module_utils import ceph_native, native_signatures
+from ansible_collections.bootwright.core.plugins.module_utils import ceph_native, native_resolution
 
 GENERATOR = "/usr/share/crypto-policies/python/update-crypto-policies.py"
 TARGETS = frozenset("/usr/share/crypto-policies/" + name + "/opensshserver.txt" for name in ("DEFAULT", "FUTURE", "FIPS", "LEGACY"))
@@ -45,7 +45,7 @@ def source_root(source):
 def selected(plan):
     result = [value for value in plan["packages"] if value["name"] in PACKAGES]
     require(len(result) == 2 and {value["name"] for value in result} == PACKAGES)
-    require(all(value["signer"] == native_signatures.RHEL_SIGNER for value in result))
+    require(all(value["signer"] == native_resolution.PLATFORM_SIGNER for value in result))
     return sorted(result, key=lambda value: value["name"])
 
 

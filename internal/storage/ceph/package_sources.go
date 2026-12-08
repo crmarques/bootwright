@@ -36,6 +36,7 @@ type PackageRequest struct {
 	LicenseAccepted                 bool            `json:"licenseAccepted"`
 	PackageRepositoryTrustBundleRef string          `json:"packageRepositoryTrustBundleRef,omitempty"`
 	RepositoryProxy                 string          `json:"repositoryProxy"`
+	Signers                         PackageSigners  `json:"signers"`
 	Sources                         []PackageSource `json:"sources"`
 	Version                         string          `json:"version"`
 }
@@ -63,7 +64,11 @@ func packageSources(c api.Catalog, r Request, contextName, ownershipID string) (
 	if !accepted {
 		return nil, cephLicenseUnaccepted.Fail("the frozen IBM package entitlement has no accepted license", "review the provider license and declare Entitlement.spec.license.accept")
 	}
-	result := &PackageRequest{LicenseAccepted: accepted, PackageRepositoryTrustBundleRef: cluster.Spec().Get("packageRepositoryTrustBundleRef").Text(), Version: PackageVersion, Sources: []PackageSource{}}
+	signers, err := packageSigners(c, cluster)
+	if err != nil {
+		return nil, err
+	}
+	result := &PackageRequest{LicenseAccepted: accepted, PackageRepositoryTrustBundleRef: cluster.Spec().Get("packageRepositoryTrustBundleRef").Text(), Signers: signers, Version: PackageVersion, Sources: []PackageSource{}}
 	proxy, err := packageRepositoryProxy(c, cluster, r.PackageRepository)
 	if err != nil {
 		return nil, err
@@ -128,9 +133,8 @@ func packageRepositoryIDs(profile api.Object, request Request) []string {
 	repository := strings.TrimRight(request.PackageRepository, "/")
 	var ids []string
 	for _, repo := range profile.Spec().Get("customizations", "repositories", "configure").Items() {
-		if repository != "" && request.PackageRepositoryKey != "" &&
+		if repository != "" &&
 			strings.TrimRight(repo.Get("baseURL").Text(), "/") == repository &&
-			repo.Get("gpgKeyURL").Text() == request.PackageRepositoryKey &&
 			(!repo.Has("gpgCheck") || repo.Get("gpgCheck").Bool()) {
 			ids = append(ids, repo.Get("id").Text())
 		}

@@ -1,5 +1,7 @@
 ceph-entitlement
+ceph-package-signers
 controller-host
 helpers
+package-signer-keys
 proxy
 rhel-boot

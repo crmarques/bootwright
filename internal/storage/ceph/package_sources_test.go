@@ -174,7 +174,7 @@ func TestPackageRequestFreezesTheRepositoryTrustBundle(t *testing.T) {
 	objects := packageCatalog().Objects()
 	for i, object := range objects {
 		if object.Kind() == api.CephCluster {
-			objects[i] = object.WithSpec(object.Spec().WithPath(api.StringValue("https://packages.example.test/ceph"), "packageRepository").WithPath(api.StringValue("https://packages.example.test/keys/ibm.asc"), "packageRepositoryKey").WithPath(api.StringValue("repository-ca"), "packageRepositoryTrustBundleRef"))
+			objects[i] = object.WithSpec(object.Spec().WithPath(api.StringValue("https://packages.example.test/ceph"), "packageRepository").WithPath(api.StringValue("repository-ca"), "packageRepositoryTrustBundleRef"))
 		}
 	}
 	catalog := api.NewCatalog(objects)

@@ -17,7 +17,6 @@ from ansible_collections.bootwright.core.plugins.module_utils import ceph_core, 
 
 REQUESTS = json.loads((Path(__file__).resolve().parent / "goldens/ceph_request_goldens.json").read_text(encoding="utf-8"))["requests"]
 DIGEST = "@sha256:" + "a" * 64
-KEY = "https://public.dhe.ibm.com/ibmdl/export/pub/storage/ceph/RPM-GPG-KEY-IBM-CEPH"
 CORE = "ceph-core-v1"
 HOST = "ceph-host-v1"
 IMAGE = "ceph-image-v1"
@@ -34,7 +33,7 @@ FRAGMENTS = {"osd-class", "osd-path-class"}
 SCOPE_DEFAULTS = {
     "ansiblePackageVersion": "5.0.3-1", "callHome": "enabled", "clusterNetworks": ["198.51.100.0/24"], "clusterSSHUser": "operator",
     "controller": "controller", "fsid": "11111111-2222-4333-8444-555555555555", "monIP": "192.0.2.1", "owner": "operation-1",
-    "packageRepository": "https://public.dhe.ibm.com/ibmdl/export/pub/storage/ceph/9/rhel9/x86_64", "packageRepositoryKey": KEY,
+    "packageRepository": "https://public.dhe.ibm.com/ibmdl/export/pub/storage/ceph/9/rhel9/x86_64",
     "publicNetworks": ["192.0.2.0/24"], "release": "9.9.1-25074",
 }
 
