@@ -4,7 +4,7 @@
     {
       "sequence": 1,
       "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
-      "revision": "rev-efefefefefefefefefefefefefefefef",
+      "revision": "rev-efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef",
       "entryPoint": "apply",
       "machines": [
         "node-01",
@@ -21,7 +21,7 @@
     {
       "sequence": 2,
       "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
-      "revision": "rev-efefefefefefefefefefefefefefefef",
+      "revision": "rev-efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef",
       "entryPoint": "prepare",
       "preparation": {
         "command": "machine prepare",

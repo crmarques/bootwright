@@ -138,7 +138,7 @@ func TestSignOnSuspendRefusesABasisThatMovedBeforeItsLease(t *testing.T) {
 	t.Parallel()
 	h, capability := appliedSignOn(t)
 	h.workspace.beforeMutation = func() {
-		h.workspace.revision = "rev-" + strings.Repeat("23", 16)
+		h.workspace.revision = "rev-" + strings.Repeat("23", 32)
 	}
 	result, err := h.service.SignOn().Suspend(context.Background(), signOnAsked())
 	signOnRefused(t, err, "engine.sign-on-moved")

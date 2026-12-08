@@ -35,7 +35,7 @@ func TestDestroySiteLabelsReadTheFrozenApplyRevision(t *testing.T) {
 	applied := completeApply(t, h)
 	original := h.workspace.revision
 	h.workspace.revisions = map[string]desiredstate.Sources{original: frozen}
-	h.workspace.revision = "changed-revision"
+	h.workspace.revision = fixtureRevision("changed-revision")
 	h.workspace.inputs = desiredstate.Sources{Files: []desiredstate.SourceFile{desiredstate.NewSourceFile("machine.yaml", []byte("changed-site"))}}
 	calls := 0
 	h.reconfigure(func(c *TestConfig) { c.Compiler = countingCompiler{inner: siteFixtureCompiler{}, calls: &calls} })

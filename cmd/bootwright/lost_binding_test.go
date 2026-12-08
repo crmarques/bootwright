@@ -119,7 +119,7 @@ func failedApplyNaming(t *testing.T, repository *contextfs.Store, binding string
 	stamp := exitStamp().Format(time.RFC3339)
 	operation := operationstore.Operation{
 		Contracts: fixtureContracts(t, plan),
-		Version:   operationstore.OperationVersion, ID: id, Verb: reconciliation.Apply, Context: "alpha", Revision: "rev-1",
+		Version:   operationstore.OperationVersion, ID: id, Verb: reconciliation.Apply, Context: "alpha", Revision: "rev-" + strings.Repeat("1", 64),
 		PlanDigest: digest, AutomationDigest: strings.Repeat("b", 64),
 		Executable: exitBuild().Executable, Closure: exitClosure(), Bindings: []string{binding}, State: reconciliation.OperationRunning, Created: stamp, Updated: stamp,
 	}

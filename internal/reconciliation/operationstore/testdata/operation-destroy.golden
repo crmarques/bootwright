@@ -4,7 +4,7 @@
   "verb": "destroy",
   "context": "example",
   "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
-  "revision": "rev-efefefefefefefefefefefefefefefef",
+  "revision": "rev-efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef",
   "planDigest": "1cfcaec32cf9f323091995b3371fbecdf06ae1ea489ae93eacc040833db52e24",
   "automationDigest": "2222222222222222222222222222222222222222222222222222222222222222",
   "contracts": {

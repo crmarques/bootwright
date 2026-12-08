@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -37,7 +38,7 @@ func TestContinuationReceiptsHaveIndependentOutcomes(t *testing.T) {
 		continued := request
 		continued.Sequence = sequence
 		changed := continued
-		changed.Revision = "rev-changed"
+		changed.Revision = "rev-" + strings.Repeat("cd", 32)
 		if _, err := store.AdmitApplyInvocation(ctx, changed, operation, plan, false); invocationCode(err) != "operations.record-invalid" {
 			t.Fatalf("the existing receipt admitted a different revision: %v", err)
 		}
@@ -284,7 +285,7 @@ func TestApplyInvocationRoomTellsTheLedgerLimitBeforeAdmissionDoes(t *testing.T)
 func TestInvocationHistoryRefusesMalformedReceipts(t *testing.T) {
 	ctx := context.Background()
 	valid := ApplyInvocation{
-		Sequence: 1, Revision: "rev-example", EntryPoint: "prepare",
+		Sequence: 1, Revision: "rev-" + strings.Repeat("ab", 32), EntryPoint: "prepare",
 		Preparation: &reconciliation.PreparationScope{Command: "machine discover", Kind: "inventory", Targets: []string{"node"}},
 		Started:     "2026-11-29T00:00:00Z", Recorded: "2026-11-29T00:00:00Z",
 	}

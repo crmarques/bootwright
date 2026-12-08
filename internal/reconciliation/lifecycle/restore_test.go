@@ -676,7 +676,7 @@ func TestARestoreCarriesAChangedInputInsideItsScope(t *testing.T) {
 	restoreWith(t, h)
 	restoring, plan := currentRecord(t, h)
 	charlie, _ := plan.Block("charlie")
-	if restoring.Revision != "rev-edited" || string(charlie.Request) != `{"moved":true,"name":"charlie"}` {
+	if restoring.Revision != fixtureRevision("rev-edited") || string(charlie.Request) != `{"moved":true,"name":"charlie"}` {
 		t.Fatalf("the restore froze %+v and %s", restoring, charlie.Request)
 	}
 	if len(h.capability.executions) != 1 || h.capability.executions[0].ApplyOperation != restoring.ID || ownerOfBlock(t, h, restoring.ID, "bravo") != applied {
@@ -758,7 +758,7 @@ func TestARestoreOfNothingSettlesAsAZeroBlockMember(t *testing.T) {
 	result := restoreWith(t, h)
 	settled, plan := currentRecord(t, h)
 	if settled.Restores != removal.ID || settled.Predecessor != removal.Source || len(plan.Blocks) != 0 || settled.State != reconciliation.OperationDone ||
-		settled.Revision != "rev-edited" || len(h.capability.applies) != 0 || result.Receipt.State != "done" {
+		settled.Revision != fixtureRevision("rev-edited") || len(h.capability.applies) != 0 || result.Receipt.State != "done" {
 		t.Fatalf("the settle recorded %+v over %v, ran %v and returned %+v", settled, planIDs(plan), h.capability.applies, result.Receipt)
 	}
 	if again := restoreWith(t, h); !again.Settled {

@@ -64,7 +64,7 @@ func testOperation(t *testing.T, plan reconciliation.Plan) Operation {
 	operation := Operation{
 		Contracts: contracts,
 		Version:   OperationVersion, ID: "op-" + strings.Repeat("ab", 16), Verb: plan.Verb,
-		Context: "example", OwnershipID: "ctx-" + strings.Repeat("c", 32), Revision: "rev-" + strings.Repeat("ef", 16),
+		Context: "example", OwnershipID: "ctx-" + strings.Repeat("c", 32), Revision: "rev-" + strings.Repeat("ef", 32),
 		PlanDigest: digest, AutomationDigest: strings.Repeat("2", 64),
 		Executable: Executable{Version: "devel", Commit: "abcdef1", SHA256: strings.Repeat("c", 64)},
 		Closure:    &Closure{Digest: strings.Repeat("3", 64), Python: "3.14", Ansible: "2.21.4"},

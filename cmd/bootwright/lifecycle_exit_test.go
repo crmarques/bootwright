@@ -41,7 +41,7 @@ func exitPlan(t *testing.T) reconciliation.Plan {
 // runs, and records the operation done.
 func registerDone(ctx context.Context, t *testing.T, store *operationstore.Store, id, source string, plan reconciliation.Plan, runs ...string) {
 	t.Helper()
-	registerDoneUnder(ctx, t, store, "rev-1", id, source, plan, runs...)
+	registerDoneUnder(ctx, t, store, "rev-"+strings.Repeat("1", 64), id, source, plan, runs...)
 }
 
 // registerDoneUnder is registerDone over the input revision the operation froze.

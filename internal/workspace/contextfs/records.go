@@ -14,6 +14,7 @@ import (
 
 	"github.com/crmarques/bootwright/internal/canonicaljson"
 	"github.com/crmarques/bootwright/internal/desiredstate"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
 
@@ -194,7 +195,7 @@ func identifier(value, prefix string) bool {
 }
 
 func revisionIdentifier(value string) bool {
-	return strings.HasPrefix(value, "rev-") && validSelectionDigest(value[len("rev-"):])
+	return reconciliation.ValidInputRevision(value)
 }
 
 func revisionDirectoryEntry(name string) bool {

@@ -127,7 +127,7 @@ func TestAnEqualPlanWithDifferentBytesSettlesTheNewRevisionWithoutSteps(t *testi
 		t.Fatalf("settling the byte edit = %+v (%+v), executed %d steps", result, diagnostics.Of(err), len(f.capability.executions)-before)
 	}
 	head, settled := currentRecord(t, f.harness)
-	if head.Predecessor != root.ID || head.Revision != "rev-2" || len(settled.Blocks) != 0 {
+	if head.Predecessor != root.ID || head.Revision != fixtureRevision("rev-2") || len(settled.Blocks) != 0 {
 		t.Fatalf("the settled registration = %+v with %+v", head, settled.Blocks)
 	}
 }

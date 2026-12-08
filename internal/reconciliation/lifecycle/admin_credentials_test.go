@@ -181,7 +181,7 @@ func TestAdminCredentialUpdateRefusesABasisThatMovedBeforeItsLease(t *testing.T)
 		t.Fatal(diagnostics.Of(err))
 	}
 	h.workspace.beforeMutation = func() {
-		h.workspace.revision = "rev-" + strings.Repeat("23", 16)
+		h.workspace.revision = "rev-" + strings.Repeat("23", 32)
 	}
 	request := UpdateAdminCredentialsRequest{ContextName: testContextName, Name: "edge", SkipConfirmation: true}
 	result, err := h.service.AdminCredentials().UpdateAdminCredentials(ctx, request)

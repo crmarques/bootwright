@@ -313,7 +313,7 @@ func TestAnInertOnlyEditSettlesReachingNoHost(t *testing.T) {
 	f.compiler.states[digestOf(f.workspace.inputs)] = withDescription("first")
 	first := f.apply(t)
 	calls := slices.Clone(f.capability.calls)
-	const revision = "rev-55555555555555555555555555555555"
+	revision := fixtureRevision("rev-55555555555555555555555555555555")
 	f.publish(revision, "second", withDescription("second"))
 	result, err := f.service.Apply(t.Context(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})
 	if err != nil || result == nil || result.Receipt.Operation == first || len(result.Steps) != 0 ||

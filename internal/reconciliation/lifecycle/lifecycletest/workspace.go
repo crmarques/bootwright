@@ -19,7 +19,7 @@ import (
 
 const (
 	ContextName = "lab"
-	Revision    = "rev-0123456789abcdef0123456789abcdef"
+	Revision    = "rev-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 )
 
 var errUnsupported = errors.New("the lifecycle fixture holds no controller preparation")

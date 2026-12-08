@@ -428,7 +428,7 @@ func TestExplicitDiscoveryWithChangedInputKeepsRecoveryScoped(t *testing.T) {
 		t.Fatal(err)
 	}
 	leaveFailedWithEveryBlockDone(t, h)
-	h.workspace.revision = "rev-" + strings.Repeat("b", 32)
+	h.workspace.revision = "rev-" + strings.Repeat("b", 64)
 	before := previewEffects(h)
 	_, err := h.service.PlanPreparation(ctx, request)
 	report := diagnostics.Of(err)

@@ -381,7 +381,7 @@ func newFixture(t *testing.T, blocks ...string) *fixture {
 	f.plan = plan
 	operation := operationstore.Operation{
 		Version: operationstore.OperationVersion, ID: operationID, Verb: reconciliation.Apply,
-		Context: "lab", Revision: "rev-" + strings.Repeat("ef", 16),
+		Context: "lab", Revision: "rev-" + strings.Repeat("ef", 32),
 		PlanDigest: digest, Contracts: fixtureOperationContracts(plan), AutomationDigest: strings.Repeat("2", 64),
 		Executable: operationstore.Executable{Version: "devel", Commit: "abcdef1", SHA256: strings.Repeat("c", 64)},
 		Closure:    &operationstore.Closure{Digest: strings.Repeat("3", 64), Python: "3.14", Ansible: "2.21.4"},

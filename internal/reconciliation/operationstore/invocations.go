@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strings"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
@@ -102,7 +101,7 @@ func (s *Store) readInvocations(ctx context.Context) (invocationHistory, []byte,
 func validateInvocation(receipt ApplyInvocation, sequence int) error {
 	if receipt.Sequence != sequence || receipt.Outcome > InvocationUnknown || receipt.Renewals < 0 || receipt.Renewals > MaxProofRenewals ||
 		!reconciliation.ValidContextOwnershipID(receipt.OwnershipID) ||
-		!validRevision(receipt.Revision) ||
+		!reconciliation.ValidInputRevision(receipt.Revision) ||
 		(receipt.EntryPoint != "apply" && receipt.EntryPoint != "prepare") ||
 		(receipt.Outcome == InvocationOpen && receipt.Started != receipt.Recorded) {
 		return recordError("apply invocation history contains an invalid receipt")
@@ -332,9 +331,4 @@ func (s *Store) FinishApplyInvocation(ctx context.Context, sequence int, outcome
 		return defectError("an apply invocation outcome must fit its admitted receipt")
 	}
 	return s.area.Replace(ctx, ApplyInvocationRecordPath, data, expected)
-}
-
-func validRevision(value string) bool {
-	address, found := strings.CutPrefix(value, "rev-")
-	return found && address != "" && len(address) <= 64 && strings.Trim(address, "0123456789abcdefghijklmnopqrstuvwxyz") == ""
 }

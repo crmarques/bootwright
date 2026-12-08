@@ -489,6 +489,9 @@ func validateOperation(operation Operation) error {
 			return recordError("lifecycle operation identity fields are incomplete")
 		}
 	}
+	if !reconciliation.ValidInputRevision(operation.Revision) {
+		return recordError("lifecycle operation names no valid input revision")
+	}
 	if !validExecutable(operation.Executable) {
 		return recordError("lifecycle operation executable identity is invalid")
 	}

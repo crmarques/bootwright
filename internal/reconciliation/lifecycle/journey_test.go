@@ -42,7 +42,7 @@ import (
 
 const (
 	testContextName = "lab"
-	testRevision    = "rev-0123456789abcdef0123456789abcdef"
+	testRevision    = "rev-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	testAutomaton   = "aaaa0123456789abcdef0123456789abcdef0123456789abcdef0123456789ab"
 )
 
@@ -1944,7 +1944,7 @@ func (w *testWorkspace) update(revision string, sources desiredstate.Sources) {
 		w.revisions = map[string]desiredstate.Sources{}
 	}
 	w.revisions[w.revision] = w.inputs
-	w.revision = revision
+	w.revision = fixtureRevision(revision)
 	w.inputs = sources
 }
 
@@ -4710,7 +4710,7 @@ func TestContinuationRefusesWhenTheBlockStatesChangedBeforeMutation(t *testing.T
 func TestFreshApplyRefusesWhenTheInputChangedBeforeMutation(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "artifact-server-lab")
-	published := "rev-fedcba9876543210fedcba9876543210"
+	published := fixtureRevision("rev-fedcba9876543210fedcba9876543210")
 	h.workspace.beforeMutation = func() {
 		h.workspace.beforeMutation = nil
 		h.update(published, desiredstate.Sources{Roots: []string{"/synthetic"}, Files: []desiredstate.SourceFile{

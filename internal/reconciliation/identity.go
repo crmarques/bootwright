@@ -67,6 +67,15 @@ func ValidOperationID(value string) bool { return validIdentity(operationIDPrefi
 
 func ValidContextOwnershipID(value string) bool { return validIdentity("ctx-", value) }
 
+func ValidInputRevision(value string) bool {
+	address, found := strings.CutPrefix(value, "rev-")
+	if !found || len(address) != 2*sha256.Size {
+		return false
+	}
+	decoded, err := hex.DecodeString(address)
+	return err == nil && hex.EncodeToString(decoded) == address
+}
+
 func validIdentity(prefix, value string) bool {
 	if !strings.HasPrefix(value, prefix) || len(value) != len(prefix)+2*operationEntropy {
 		return false
