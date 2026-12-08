@@ -1,6 +1,7 @@
 """The uid-preconditioned online removal of receipted objects against scripted oc processes."""
 from __future__ import annotations
 
+import itertools
 import json
 
 import pytest
@@ -33,7 +34,10 @@ def live(obj, uid, **extra):
     return dict({"apiVersion": obj["apiVersion"], "kind": obj["kind"], "metadata": {"name": obj["name"], "uid": uid}}, **extra)
 
 
-def remover(request, oc, clock=lambda: 0):
+def remover(request, oc, clock=None):
+    # Each read of the clock advances it, so a scripted answer missing from a test ends at the deadline, not in a loop.
+    clock = clock or itertools.count().__next__
+
     def write(action, obj, extra):
         return native.delete(dict(oc.base, object=obj, **extra))
     return Remover(request, oc.read, write, clock=clock, sleep=lambda seconds: None)
@@ -117,3 +121,12 @@ def test_no_removal_result_holds_a_body_or_secret_value(tmp_path):
     oc = ScriptedOC(tmp_path, [response(served), response({"kind": "Secret", "data": {"token": "c2VjcmV0"}}), response()])
     result = remover(removal_request(receipt(secret, "uid-s")), oc).remove()
     assert "c2VjcmV0" not in json.dumps(result) and "token" not in json.dumps(result)
+
+
+def test_a_conflict_on_an_object_still_carrying_the_receipt_uid_waits_for_its_absence(tmp_path):
+    # Deleting a Namespace already Terminating answers Conflict while its finalizers run; it is still ours.
+    conflict = {"stderr": "Error from server (Conflict): Operation cannot be fulfilled on namespaces \"example\": "
+                          "The system is ensuring all content is removed from this namespace.\n", "code": 1}
+    oc = ScriptedOC(tmp_path, [response(CORE), conflict, response(live(NAMESPACE, "uid-1")), response(live(NAMESPACE, "uid-1")), response()])
+    result = remover(removal_request(receipt(NAMESPACE, "uid-1")), oc).remove()
+    assert result["state"]["postcondition"] and result["state"]["removed"] == [model.ref(NAMESPACE)]

@@ -72,7 +72,8 @@ def basis(obj, live, context):
     """
     receipt = next((r for r in context.get("receipts", []) if identity(r) == identity(obj)), None)
     if receipt is not None and receipt.get("uid") == (live or {}).get("metadata", {}).get("uid"):
-        return "uid-matched"
+        # A mark never becomes a proof by being observed again.
+        return "mark-recovered" if receipt.get("basis") == "mark-recovered" else "uid-matched"
     return "mark-recovered"
 
 

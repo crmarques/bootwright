@@ -104,6 +104,15 @@ def test_a_receipt_records_the_basis_of_its_ownership(object_request):
     assert [r["basis"] for r in matched["state"]["receipts"]] == ["uid-matched"]
 
 
+def test_a_mark_recovered_receipt_never_becomes_a_proof_by_observation(object_request):
+    obj = object_request["program"]["steps"][0]["create"]
+    live = owned(object_request)
+    object_request["receipts"] = [dict(model.ref(obj), uid="uid-1", desiredDigest=obj["desiredDigest"],
+                                       disposition="unchanged", basis="mark-recovered")]
+    observed = Engine(object_request, lambda *_: {"answered": True, "object": live}).execute(observe=True)
+    assert [r["basis"] for r in observed["state"]["receipts"]] == ["mark-recovered"]
+
+
 @pytest.mark.parametrize("reason,retry", [
     ("InternalError", True), ("ServiceUnavailable", True), ("Timeout", True), ("ServerTimeout", True),
     ("TooManyRequests", True), ("Invalid", False), ("Forbidden", False)])

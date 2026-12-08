@@ -686,6 +686,8 @@ class Remover(Engine):
                 live = self.probe(receipt, [], wait=True)
                 if live is None:
                     return
+                if live.get("metadata", {}).get("uid") == receipt["uid"]:
+                    break
                 raise Refused(model.label(receipt) + " holds another uid, so it is not the object this block created")
             if not result.get("retryable"):
                 raise Refused(model.label(receipt) + " delete " + ("refused (" + result["reason"] + ")" if result.get("reason") else "unproved"))

@@ -276,7 +276,9 @@ refuses, naming its kind, namespace and name. Only a recorded `uid` proves owner
 outright; the mark is a recovery rule for an object whose receipt was lost with
 an interrupted or failed attempt, not a proof, because every value it hashes is
 readable from the cluster. A `mark-recovered` receipt records the `uid` the
-read returned, and the completion evidence carries each basis.
+read returned and keeps that basis when a later read finds the same `uid`, so
+a mark never becomes a proof by being observed again; the completion evidence
+carries each basis.
 
 ## The cluster object adapter
 
