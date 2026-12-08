@@ -1529,6 +1529,23 @@ created or removed the account or found it so, with evidence of the request
 digest and `ready` or `absent` alone, so its receipt proves no fact about the
 account beyond the postcondition its worker read.
 
+### Run deadlines
+
+A block's run deadline is derived from its frozen request alone: the work its
+budgets allow and the stop grace it declares (`termination.graceSeconds`,
+[process boundary](security.md#process-boundary)). A capability whose family
+the engine bounds offers it through `lifecycle.Bounded`; at plan time the
+engine reads each planned block's bound and refuses one past its family's
+ceiling with `plan.deadline-exceeded`, naming the block, its deadline, the
+count and unit that drove it, and the ceiling, so nothing is registered.
+Nothing is clamped to fit. A held family's ceiling is `MaxDeadline`: the
+add-on instance, cluster networking and the mirror fills, whose per-item
+budgets their requests freeze. An installation's ceiling is derived from the
+largest shape the build admits
+([managed OS budgets](managed-os.md#budgets)). The runner signals the
+adapter at the deadline less the grace, so the whole stop ends within the
+deadline.
+
 ### Resolution outcomes
 
 A resolution is the read-only observation that
@@ -2618,6 +2635,7 @@ link its role gives, and the guard keeps realizes-machine to the
 | Graph | block definition fields; `StageTailConsumer`, `ControllerIndependent`, `ControllerPrecursor`, `SharedClaimer` | A block names its waits as requirements, never block identities (a [reference edges](#reference-edges) row), its stage, the host resources it will not share and an optional throttle; host preparation adds the waits of [the table below](#host-preparation-relation). For a Machine the planning input names pendable and whose inventory is missing, an inventory capability returns a pending shape of each block it would plan, with the same identity, stage and requirements and never frozen. | planning, before the graph freezes |
 | Host relations | `Hosts` (every capability), `RetainedRootRelease`, `SurvivorCleanup`, `HostedConsumer`, `HostRetirement` | Through the port's facts and these, a block names the Machines its effects live on and how, the Machines it runs on or is a node of, the object hosting it, whether it powers those Machines itself or needs them [running at entry](#power-before-a-new-apply-or-destroy), the power its removal needs on each and its influence (the [removal power column](#removal-power-column)), what each host must have for it to [retire with its hosts](#retirement-need-and-host-coverage), which surviving hosts its own removal cleans, and whether it retires with them. | removal phases and staged destroy |
 | Machine power | `MachineStartPower`, `PowerContainment`, `MachineDeletion`, `MachineRelease`, `HostCoverage`, `RootDiskReset`, `ProvingClaimer` | A block that realizes its Machine is a [power target](#power-before-a-new-apply-or-destroy), read natively or by its host cluster's containment, whose node Machines its online removal needs `on`; it states whether its removal deletes or releases its host, what it [covers](#retirement-need-and-host-coverage) of it, and what root it resets. | power admission, quiescence, staged destroy |
+| Run deadline | `Bounded` | A block's run deadline is its frozen request's derived bound, refused at plan time past its family's ceiling ([run deadlines](#run-deadlines)). | planning |
 | Removal phase | `RemovalPrerequisites` | Through the port's facts, a removal opts into the [online or pre-stop order](#online-and-pre-stop-removal-order) only for its own blocks. | removal phases |
 | Kept hosts | `KeptHostAnswerer`, `KeptHostRemoval`, `DiskRereading` | A step of a [staged destroy](#staged-destroy) that reaches a kept Machine states its removal there, offline or online; its record answer, `admitted` or `refused`, is read only where its kept mode asks and only narrows it. | staged destroy |
 | Removal settlement | `RecordedRemoval`, `RemovalLoci`, `RemovalUnregisterer`, `NothingLive`, `Keeper` | A removal states what it decides from records, what it carries, relaxes or abandons, and what custody it hands over first. | removal attempts and resolution |

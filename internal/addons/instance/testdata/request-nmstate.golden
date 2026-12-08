@@ -3,6 +3,7 @@
   "budgetSeconds": 1800,
   "cluster": "cluster",
   "descriptor": "",
+  "overheadSeconds": 600,
   "package": "nmstate",
   "placement": {
     "connection": "local",

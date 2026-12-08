@@ -18,14 +18,12 @@ import (
 	"github.com/crmarques/bootwright/internal/secrets"
 )
 
-const (
-	FileStall   = 2 * time.Minute
-	fileBudget  = 10 * time.Minute
-	runOverhead = 15 * time.Minute
-)
+const FileStall = 2 * time.Minute
 
-func filesDeadline(request FilesRequest) time.Duration {
-	return min(lifecycle.MaxDeadline, runOverhead+time.Duration(len(request.Files))*fileBudget)
+var fileBudgets = FillBudgets{ItemSeconds: 600, OverheadSeconds: 900}
+
+func filesBound(request FilesRequest) lifecycle.Bound {
+	return request.Budgets.bound(len(request.Files), "files")
 }
 
 type Files struct {
@@ -54,7 +52,7 @@ func NewFiles(runner Runner, artifacts Artifacts, catalog ...CatalogSource) File
 		impacts:     filesImpacts,
 		references:  FilesRequest.SecretReferences,
 		classes:     func(request FilesRequest) secrets.Classes { return request.Placement.SecretClasses() },
-		deadline:    filesDeadline,
+		bound:       filesBound,
 		refusals:    filesRefusals,
 		decodeProof: decodeFilesEvidence,
 		proven:      func(evidence FilesEvidence) bool { return evidence.Postcondition },
@@ -170,7 +168,7 @@ func (c Files) request(ctx context.Context, catalog api.Catalog, controllerMachi
 	environment := catalog.OfKind(api.Environment)[0].Name()
 	served := artifactserver.ServedRoot(contextName, server.Name())
 	request := FilesRequest{
-		Egress: egress, Files: []File{}, Identity: Identity{Context: contextName, Environment: environment, OwnershipID: ownershipID, Server: server.Name()},
+		Budgets: fileBudgets, Egress: egress, Files: []File{}, Identity: Identity{Context: contextName, Environment: environment, OwnershipID: ownershipID, Server: server.Name()},
 		Placement: placement, Root: infrastructureservices.OwnedMirrorRoot(served, environment, ownershipID), ServedRoot: served, Version: FilesImplementation,
 	}
 	for _, artifact := range artifacts {

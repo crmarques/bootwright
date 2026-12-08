@@ -19,6 +19,9 @@ request-identity:
   release.tag
   placement.machine
 request-schema:
+  budgets struct mirrorfill.FillBudgets
+  budgets.itemSeconds int
+  budgets.overheadSeconds int
   client struct mirrorfill.ReleaseClient
   client.checksums string
   client.file string

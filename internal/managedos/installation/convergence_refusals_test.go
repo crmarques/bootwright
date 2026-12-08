@@ -107,7 +107,7 @@ func TestANetworkConvergenceRefusalNamesItsExit(t *testing.T) {
 func TestConvergenceRefusalsRenderOnlyKnownDetailAndFrozenBudgets(t *testing.T) {
 	execution := lifecycle.Execution{Context: "edge"}
 	request := Request{Identity: Identity{Object: "worker"}, Address: "192.0.2.20", Network: Network{CheckpointSeconds: 300},
-		Budgets: Budgets{NetworkApply: Budget{24, 5}, NetworkReconnect: Budget{12, 5}, Reboot: Budget{60, 10}}}
+		Budgets: Budgets{NetworkApply: Budget{Attempts: 24, DelaySeconds: 5}, NetworkReconnect: Budget{Attempts: 12, DelaySeconds: 5}, Reboot: Budget{Attempts: 60, DelaySeconds: 10}}}
 	request.Placement.Machine = "publisher"
 	for _, row := range []struct {
 		reason, detail, message, remedy string

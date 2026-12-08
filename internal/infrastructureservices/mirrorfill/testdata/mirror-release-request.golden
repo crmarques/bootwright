@@ -1,4 +1,8 @@
 {
+  "budgets": {
+    "itemSeconds": 14400,
+    "overheadSeconds": 900
+  },
   "client": {
     "checksums": "https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.21.15/sha256sum.txt",
     "file": "openshift-client-linux-4.21.15.tar.gz",

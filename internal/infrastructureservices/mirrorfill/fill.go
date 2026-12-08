@@ -3,7 +3,6 @@ package mirrorfill
 import (
 	"context"
 	"encoding/json"
-	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
@@ -34,6 +33,7 @@ type fillCapability interface {
 	Hosts(reconciliation.Block) ([]capability.HostUse, error)
 	Contract() capability.Contract
 	withHostKeys(lifecycle.InstalledHostKey) fillCapability
+	RunBound(reconciliation.BlockDefinition) (lifecycle.Bound, error)
 }
 
 type fill[R, E any] struct {
@@ -57,7 +57,7 @@ type fill[R, E any] struct {
 	takenBack   func(R) (string, string)
 	references  func(R) []string
 	classes     func(R) secrets.Classes
-	deadline    func(R) time.Duration
+	bound       func(R) lifecycle.Bound
 	materials   func(R) []lifecycle.MaterialFile
 	publicFiles func(context.Context, R) (map[string]string, error)
 	refusals    func(contextName string, request R) map[string]error
@@ -120,6 +120,14 @@ func (c fill[R, E]) Removal(ctx context.Context, block reconciliation.Block) (li
 	return removal, nil
 }
 
+func (c fill[R, E]) RunBound(definition reconciliation.BlockDefinition) (lifecycle.Bound, error) {
+	request, err := c.decode(definition.Request)
+	if err != nil {
+		return lifecycle.Bound{}, err
+	}
+	return c.bound(request), nil
+}
+
 func (fill[R, E]) Facts(reconciliation.Block) (lifecycle.Facts, error) {
 	return lifecycle.Facts{OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval)}, nil
 }
@@ -172,7 +180,7 @@ func (c fill[R, E]) run(ctx context.Context, execution lifecycle.Execution, oper
 	}
 	result, err := c.runner.Run(ctx, lifecycle.RunFor(execution, lifecycle.Invocation{Implementation: c.implementation,
 		Operation: operation, Variable: c.variable, Canonical: canonical, Placement: placement,
-		Materials: materials, Values: map[string]string{"creator": execution.ApplyOperation}, PublicFiles: publicFiles, Refusals: refusals, TransportRefusals: c.transportRefusals, Deadline: c.deadline(request),
+		Materials: materials, Values: map[string]string{"creator": execution.ApplyOperation}, PublicFiles: publicFiles, Refusals: refusals, TransportRefusals: c.transportRefusals, Deadline: c.bound(request).Deadline(),
 	}))
 	return result, request, err
 }

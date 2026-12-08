@@ -158,19 +158,19 @@ block cluster-install-host
   group wait-install machines host-01 host-02 host-03
   group release-media machines host-01 host-02 host-03
 block addon-kubevirt-host
-  addon-instance ClusterAddonBinding/host.kubevirt addon-instance-v1 stage add-ons request 055bea15685c5172
+  addon-instance ClusterAddonBinding/host.kubevirt addon-instance-v1 stage add-ons request 3a21161b06f41fdc
   depends cluster-install-host cluster-media-host controller-prerequisites
   impact install-addon kubevirt host
   group install-addon machines controller
   cluster-owner host
 block addon-nmstate-host
-  addon-instance ClusterAddonBinding/host.nmstate addon-instance-v1 stage add-ons request eb122b6c2783b06b
+  addon-instance ClusterAddonBinding/host.nmstate addon-instance-v1 stage add-ons request affa0aae8381ae42
   depends cluster-install-host cluster-media-host controller-prerequisites
   impact install-addon nmstate host
   group install-addon machines controller
   cluster-owner host
 block cluster-network-host
-  cluster-network OpenShiftClusterNetwork/host cluster-network-v1 stage add-ons request 4d35d7915507090f
+  cluster-network OpenShiftClusterNetwork/host cluster-network-v1 stage add-ons request 0f7a6fa1693b63ae
   depends addon-nmstate-host cluster-install-host cluster-media-host controller-prerequisites
   impact configure-secondary-networks host
   group configure-networks machines controller
@@ -323,7 +323,7 @@ block substrate-host-lab-kubevirt-nested
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block addon-kubevirt-host
-  ClusterAddonBinding/host.kubevirt addon-instance-v1 stage add-ons request 055bea15685c5172
+  ClusterAddonBinding/host.kubevirt addon-instance-v1 stage add-ons request 3a21161b06f41fdc
   depends substrate-host-lab-kubevirt-nested
   cluster-owner host
   effect configuration cluster/host "the objects of add-on kubevirt" leaves-with machine-host-01 machine-host-02 machine-host-03
@@ -331,7 +331,7 @@ block addon-kubevirt-host
   on-kept with-cluster
   on-released leaves
 block cluster-network-host
-  OpenShiftClusterNetwork/host cluster-network-v1 stage add-ons request 4d35d7915507090f
+  OpenShiftClusterNetwork/host cluster-network-v1 stage add-ons request 0f7a6fa1693b63ae
   depends substrate-host-lab-kubevirt-nested
   cluster-owner host
   effect configuration cluster/host "the secondary-network objects of host" leaves-with machine-host-01 machine-host-02 machine-host-03
@@ -339,7 +339,7 @@ block cluster-network-host
   on-kept with-cluster
   on-released leaves
 block addon-nmstate-host
-  ClusterAddonBinding/host.nmstate addon-instance-v1 stage add-ons request eb122b6c2783b06b
+  ClusterAddonBinding/host.nmstate addon-instance-v1 stage add-ons request affa0aae8381ae42
   depends cluster-network-host substrate-host-lab-kubevirt-nested
   cluster-owner host
   effect configuration cluster/host "the objects of add-on nmstate" leaves-with machine-host-01 machine-host-02 machine-host-03

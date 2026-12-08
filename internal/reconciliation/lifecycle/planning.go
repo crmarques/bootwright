@@ -138,7 +138,7 @@ func (s engine) planWith(ctx context.Context, identity ContextIdentity, state *c
 		if err != nil {
 			return OfflinePlan{}, capabilityBinding{}, err
 		}
-		if err := refuseUnnamedSecrets(bound.Implementation, capability, contribution); err != nil {
+		if err := admitContribution(bound.Implementation, capability, contribution); err != nil {
 			return OfflinePlan{}, capabilityBinding{}, err
 		}
 		claimed.record(bound, contribution.Definitions)

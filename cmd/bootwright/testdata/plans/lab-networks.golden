@@ -182,19 +182,19 @@ block cluster-install-networks
   group wait-install machines networks-01 networks-02 networks-03 networks-04 networks-05
   group release-media machines networks-01 networks-02 networks-03 networks-04 networks-05
 block addon-metallb-networks
-  addon-instance ClusterAddonBinding/networks.metallb addon-instance-v1 stage add-ons request 0507c860cbacb0c9
+  addon-instance ClusterAddonBinding/networks.metallb addon-instance-v1 stage add-ons request 560d4cd9c5e851d3
   depends cluster-install-networks cluster-media-networks controller-prerequisites
   impact install-addon metallb networks
   group install-addon machines controller
   cluster-owner networks
 block addon-nmstate-networks
-  addon-instance ClusterAddonBinding/networks.nmstate addon-instance-v1 stage add-ons request 278a8e4c117f4bbb
+  addon-instance ClusterAddonBinding/networks.nmstate addon-instance-v1 stage add-ons request 9154479c76202aff
   depends cluster-install-networks cluster-media-networks controller-prerequisites
   impact install-addon nmstate networks
   group install-addon machines controller
   cluster-owner networks
 block cluster-network-networks
-  cluster-network OpenShiftClusterNetwork/networks cluster-network-v1 stage add-ons request 24d3b98f0945f55d
+  cluster-network OpenShiftClusterNetwork/networks cluster-network-v1 stage add-ons request c05f450c8fed91ed
   depends addon-nmstate-networks cluster-install-networks cluster-media-networks controller-prerequisites
   impact configure-secondary-networks networks
   group configure-networks machines controller
@@ -208,7 +208,7 @@ block gate-managed
   impact stop Machine/networks-04 and prove it powered off
   impact stop Machine/networks-05 and prove it powered off
 block addon-metallb-networks
-  ClusterAddonBinding/networks.metallb addon-instance-v1 stage add-ons request 0507c860cbacb0c9
+  ClusterAddonBinding/networks.metallb addon-instance-v1 stage add-ons request 560d4cd9c5e851d3
   depends gate-managed
   cluster-owner networks
   effect configuration cluster/networks "the objects of add-on metallb" leaves-with machine-networks-01 machine-networks-02 machine-networks-03 machine-networks-04 machine-networks-05
@@ -217,7 +217,7 @@ block addon-metallb-networks
   on-kept with-cluster
   on-released leaves
 block cluster-network-networks
-  OpenShiftClusterNetwork/networks cluster-network-v1 stage add-ons request 24d3b98f0945f55d
+  OpenShiftClusterNetwork/networks cluster-network-v1 stage add-ons request c05f450c8fed91ed
   depends gate-managed
   cluster-owner networks
   effect configuration cluster/networks "the secondary-network objects of networks" leaves-with machine-networks-01 machine-networks-02 machine-networks-03 machine-networks-04 machine-networks-05
@@ -242,7 +242,7 @@ block proxy-lab-proxy
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block addon-nmstate-networks
-  ClusterAddonBinding/networks.nmstate addon-instance-v1 stage add-ons request 278a8e4c117f4bbb
+  ClusterAddonBinding/networks.nmstate addon-instance-v1 stage add-ons request 9154479c76202aff
   depends cluster-network-networks
   cluster-owner networks
   effect configuration cluster/networks "the objects of add-on nmstate" leaves-with machine-networks-01 machine-networks-02 machine-networks-03 machine-networks-04 machine-networks-05

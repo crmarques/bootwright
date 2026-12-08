@@ -13,7 +13,7 @@ import (
 
 const (
 	readinessBudgetSeconds = 1800
-	runDeadlineMargin      = 10 * time.Minute
+	runOverheadSeconds     = 600
 )
 
 type Tool struct {
@@ -22,17 +22,18 @@ type Tool struct {
 	Version       string `json:"version"`
 }
 type Request struct {
-	BudgetSeconds  int64                     `json:"budgetSeconds"`
-	Cluster        string                    `json:"cluster"`
-	Placement      machine.Placement         `json:"placement"`
-	ProducedInputs []lifecycle.ProducedInput `json:"producedInputs"`
-	Program        json.RawMessage           `json:"program"`
-	Tool           Tool                      `json:"tool"`
-	Version        string                    `json:"version"`
+	BudgetSeconds   int64                     `json:"budgetSeconds"`
+	Cluster         string                    `json:"cluster"`
+	OverheadSeconds int64                     `json:"overheadSeconds"`
+	Placement       machine.Placement         `json:"placement"`
+	ProducedInputs  []lifecycle.ProducedInput `json:"producedInputs"`
+	Program         json.RawMessage           `json:"program"`
+	Tool            Tool                      `json:"tool"`
+	Version         string                    `json:"version"`
 }
 
-func (r Request) Deadline() time.Duration {
-	return time.Duration(r.BudgetSeconds)*time.Second + runDeadlineMargin
+func (r Request) Bound() lifecycle.Bound {
+	return lifecycle.Bound{Work: time.Duration(r.BudgetSeconds+r.OverheadSeconds) * time.Second, Ceiling: lifecycle.MaxDeadline}
 }
 func (r Request) Canonical() ([]byte, error) {
 	if err := r.validate(); err != nil {
@@ -52,7 +53,7 @@ func (r Request) validate() error {
 	if r.Version != RequestVersion || !reconciliation.ValidSegment(r.Cluster) || !reconciliation.ValidSegment(BlockID(r.Cluster)) {
 		return fmt.Errorf("invalid cluster network identity")
 	}
-	if r.BudgetSeconds <= 0 || r.Deadline() > lifecycle.MaxDeadline {
+	if r.BudgetSeconds <= 0 || r.OverheadSeconds <= 0 {
 		return fmt.Errorf("invalid cluster network budget")
 	}
 	if !r.Placement.Local() || r.Placement.Check() != nil {

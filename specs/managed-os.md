@@ -622,8 +622,9 @@ installed machine answering through its identity channel (120 retries 30
 seconds apart), its fleet account accepting the reported key (30 retries 10
 seconds apart), `networkApply` (24 retries 5 seconds apart),
 `networkReconnect` (12 retries 5 seconds apart) and `reboot` (60 retries 10
-seconds apart), which bounds each of the restart's two waits: 8,880 seconds of
-pauses in all, the restart's budget counted twice. A read the BMC does not answer spends one
+seconds apart, each attempt bounded by its frozen 15 `attemptSeconds`, which
+hold the session's 10-second connect timeout), which bounds each of the
+restart's two waits: 10,680 seconds in all, the restart's counted twice. A read the BMC does not answer spends one
 retry of the installer wait rather than ending it. An installer that has not
 powered the Machine off when its budget ends refuses `installer-unfinished`
 with the last power state its management controller answered, reported as
@@ -634,15 +635,15 @@ from the budgets it froze: their pauses back to back, the network checkpoint's
 rollback time and 30 seconds, 330 seconds, one hour for the rest of
 the media work and each read's own time, and the
 [bound](substrates.md#identity-and-power-operations) of every call an apply
-makes to the machine's BMC, 1 hour 17 minutes 20 seconds, which is 4 hours
-50 minutes 50 seconds for these budgets, within `MaxDeadline`. A
+makes to the machine's BMC, 1 hour 17 minutes 20 seconds, which is 5 hours
+20 minutes 50 seconds for these budgets. A
 registering request adds 15 minutes for its
-[registration](#registration), 5 hours 5 minutes 50 seconds for these budgets,
-and a request updating `withinRelease` adds 45 minutes for its
-[update](#update-within-release) and the bound of its reboot's disk boot, 6
-minutes on a virtual Machine: 5 hours 41 minutes 50 seconds without a
-registration and 5 hours 56 minutes 50 seconds with one, within
-`MaxDeadline`. Those
+[registration](#registration), 5 hours 35 minutes 50 seconds for these budgets,
+and a request updating `withinRelease` adds 35 minutes for its
+[update](#update-within-release) sessions, its reboot budget's bound and the
+bound of its reboot's disk boot, 6 minutes on a virtual Machine: 6 hours 26
+minutes 50 seconds without a registration and 6 hours 41 minutes 50 seconds
+with one. Those
 calls are the pre-boot power read, the insert, the power-off, boot selection
 and power-on that boot the installer, the eject, disk selection and power-on
 that boot the installed system, the eject the verification repeats, and the
@@ -658,13 +659,12 @@ counts, are not budgets: they are part of each call's bound. Nor is the single
 retry, one second later, of an observation's reachability check, which is part
 of the reads that hour allows for.
 
-A physical installation's deadline is its own derivation and may exceed `MaxDeadline`; the runner clamps none.
+An installation's [run deadline](state-reconciliation.md#run-deadlines) is
+held to `installation.Ceiling`, the deadline of the largest shape this build
+admits, not `MaxDeadline`.
 
 The request freezes each worker session's timeout, an observation's
 `inspection` too, in `budgets.sessions` from the registration and update bounds.
-
-Not yet met: the update's reboot return does not count each attempt's
-10-second SSH connect timeout; tracked as [B878](milestones/m1.md#b878).
 
 ### Completion
 

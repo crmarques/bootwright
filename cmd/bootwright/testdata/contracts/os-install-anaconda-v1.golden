@@ -57,21 +57,27 @@ request-schema:
   bootMedia.size int64
   budgets struct installation.Budgets
   budgets.identity struct installation.Budget
+  budgets.identity.attemptSeconds int
   budgets.identity.attempts int
   budgets.identity.delaySeconds int
   budgets.installer struct installation.Budget
+  budgets.installer.attemptSeconds int
   budgets.installer.attempts int
   budgets.installer.delaySeconds int
   budgets.networkApply struct installation.Budget
+  budgets.networkApply.attemptSeconds int
   budgets.networkApply.attempts int
   budgets.networkApply.delaySeconds int
   budgets.networkReconnect struct installation.Budget
+  budgets.networkReconnect.attemptSeconds int
   budgets.networkReconnect.attempts int
   budgets.networkReconnect.delaySeconds int
   budgets.reachability struct installation.Budget
+  budgets.reachability.attemptSeconds int
   budgets.reachability.attempts int
   budgets.reachability.delaySeconds int
   budgets.reboot struct installation.Budget
+  budgets.reboot.attemptSeconds int
   budgets.reboot.attempts int
   budgets.reboot.delaySeconds int
   budgets.sessions struct installation.Sessions

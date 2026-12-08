@@ -68,6 +68,7 @@ type ReleaseImage struct {
 }
 
 type ReleaseRequest struct {
+	Budgets       FillBudgets                `json:"budgets"`
 	Client        ReleaseClient              `json:"client"`
 	Egress        managedservice.Egress      `json:"egress"`
 	Identity      ReleaseIdentity            `json:"identity"`
@@ -105,7 +106,7 @@ func ReleaseClientFor(version, location string) ReleaseClient {
 func (r ReleaseRequest) validate() error {
 	invalid := mirrorRequestInvalid.Fail("the frozen mirror release request names a release or client it could not copy into its mirror", "destroy it with the build that applied it")
 	release, client, mirror := r.Release, r.Client, r.Mirror
-	if r.Identity.Cluster == "" || !managedservice.SafeSegment(r.Identity.Context) || !managedservice.SafeSegment(r.Identity.Environment) ||
+	if r.Identity.Cluster == "" || !r.Budgets.valid() || !managedservice.SafeSegment(r.Identity.Context) || !managedservice.SafeSegment(r.Identity.Environment) ||
 		!managedservice.SafeSegment(r.Identity.Registry) || !reconciliation.ValidContextOwnershipID(r.Identity.OwnershipID) || r.PullSecretRef == "" ||
 		!releaseVersionPattern.MatchString(release.Version) || len(release.Version) > 64 || release.Tag != ReleaseTag(release.Version) ||
 		release.Repository != infrastructureservices.OpenShiftReleaseRepository || release.Components != infrastructureservices.OpenShiftComponentRepository ||

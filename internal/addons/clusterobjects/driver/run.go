@@ -17,7 +17,7 @@ type Config struct {
 	Implementation, Variable, EvidenceVersion string
 	Placement                                 machine.Placement
 	Tool                                      evidence.InstalledTool
-	BudgetSeconds                             int64
+	Deadline                                  time.Duration
 	ProducedInput                             lifecycle.ProducedInput
 }
 
@@ -80,7 +80,7 @@ func Run(ctx context.Context, runner Runner, execution lifecycle.Execution, oper
 	if err != nil {
 		return lifecycle.RunResult{}, err
 	}
-	invocation := lifecycle.Invocation{Implementation: config.Implementation, Operation: operation, Variable: config.Variable, Canonical: execution.Block.Request, Placement: config.Placement, Materials: []lifecycle.MaterialFile{{Name: "kubeconfig", Part: secrets.ValuePart, Secret: "produced:kubeconfig", Variable: "kubeconfig"}}, Values: map[string]string{"oc": tool, "operation": execution.ApplyOperation, "block": execution.Block.ID, "registered": execution.ApplyRegistered, "evidence": string(receiptData)}, Deadline: time.Duration(config.BudgetSeconds)*time.Second + 10*time.Minute}
+	invocation := lifecycle.Invocation{Implementation: config.Implementation, Operation: operation, Variable: config.Variable, Canonical: execution.Block.Request, Placement: config.Placement, Materials: []lifecycle.MaterialFile{{Name: "kubeconfig", Part: secrets.ValuePart, Secret: "produced:kubeconfig", Variable: "kubeconfig"}}, Values: map[string]string{"oc": tool, "operation": execution.ApplyOperation, "block": execution.Block.ID, "registered": execution.ApplyRegistered, "evidence": string(receiptData)}, Deadline: config.Deadline}
 	if operation == "apply" {
 		files, sources, err := placementMaterials(config.Placements, execution.Material)
 		if err != nil {

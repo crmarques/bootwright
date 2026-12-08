@@ -531,7 +531,7 @@ var stops = []diagnostics.Stop{engineRecordsFull, engineRecordsReadOnly, engineR
 	applyUnresolved, destroyUnresolved, applyIncomplete, destroyIncomplete, startPowerRefused, destroyInUse, destroyAccessUnproved, destroyConsumerSurvives,
 	engineRecordsContradict, engineOtherVerbIncomplete, applyRecordsMissing, destroyRecordsMissing, applyInputChanged, applyEdgesKeptFrozen,
 	applyNotAnAddition, applyPrerequisiteLost, applyNothingDeclared, applyStageEmpty, applyControllerUnproved, applyTargetOwnershipMissing, applyTargetUnknown, applyStageExcludesRetry, applyUntilUnknown,
-	planInputUncompilable, planInputInvalid, planCapabilityMissing, planCapabilityDefect, planHostKeyUnbound, apiHostKeyShared, planEnvironmentInvalid,
+	planInputUncompilable, planInputInvalid, planCapabilityMissing, planDeadlineExceeded, planCapabilityDefect, planHostKeyUnbound, apiHostKeyShared, planEnvironmentInvalid,
 	engineUnindexedRecords, engineRequestDefect, engineOtherBuild, engineEdgesMoved, destroyInverseMoved, destroyInverseUnstated, planPowerConflict, enginePlanMoved, engineInputMoved, engineBindingLost, authorizeUnneeded,
 	authorizeMissing, authorizeStale, authorizeRebindInvalid, destroyStageSelected,
 	destroyStageBelowFloor, destroyStageKeepsUnfinished, destroyStageKeepsHost, destroyKeptHostStopped, destroyStageOtherCluster, destroyStageChanged, applyKeptBlockChanged, applySettleReadsKeptOutput, applyRestoreAddsNew, applyUntilBeforePreparation, applyTargetBeforePreparation, applyInventoryPending,

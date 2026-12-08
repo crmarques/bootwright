@@ -230,26 +230,32 @@
       },
       "budgets": {
         "identity": {
+          "attemptSeconds": 0,
           "attempts": 120,
           "delaySeconds": 30
         },
         "installer": {
+          "attemptSeconds": 0,
           "attempts": 180,
           "delaySeconds": 20
         },
         "networkApply": {
+          "attemptSeconds": 0,
           "attempts": 24,
           "delaySeconds": 5
         },
         "networkReconnect": {
+          "attemptSeconds": 0,
           "attempts": 12,
           "delaySeconds": 5
         },
         "reachability": {
+          "attemptSeconds": 0,
           "attempts": 30,
           "delaySeconds": 10
         },
         "reboot": {
+          "attemptSeconds": 15,
           "attempts": 60,
           "delaySeconds": 10
         },
@@ -472,26 +478,32 @@
       },
       "budgets": {
         "identity": {
+          "attemptSeconds": 0,
           "attempts": 120,
           "delaySeconds": 30
         },
         "installer": {
+          "attemptSeconds": 0,
           "attempts": 180,
           "delaySeconds": 20
         },
         "networkApply": {
+          "attemptSeconds": 0,
           "attempts": 24,
           "delaySeconds": 5
         },
         "networkReconnect": {
+          "attemptSeconds": 0,
           "attempts": 12,
           "delaySeconds": 5
         },
         "reachability": {
+          "attemptSeconds": 0,
           "attempts": 30,
           "delaySeconds": 10
         },
         "reboot": {
+          "attemptSeconds": 15,
           "attempts": 60,
           "delaySeconds": 10
         },
@@ -690,26 +702,32 @@
       },
       "budgets": {
         "identity": {
+          "attemptSeconds": 0,
           "attempts": 120,
           "delaySeconds": 30
         },
         "installer": {
+          "attemptSeconds": 0,
           "attempts": 180,
           "delaySeconds": 20
         },
         "networkApply": {
+          "attemptSeconds": 0,
           "attempts": 24,
           "delaySeconds": 5
         },
         "networkReconnect": {
+          "attemptSeconds": 0,
           "attempts": 12,
           "delaySeconds": 5
         },
         "reachability": {
+          "attemptSeconds": 0,
           "attempts": 30,
           "delaySeconds": 10
         },
         "reboot": {
+          "attemptSeconds": 15,
           "attempts": 60,
           "delaySeconds": 10
         },

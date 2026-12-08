@@ -164,6 +164,7 @@
       "budgetSeconds": 2700,
       "cluster": "compact",
       "descriptor": "",
+      "overheadSeconds": 600,
       "package": "acm",
       "placement": {
         "connection": "local",
@@ -372,6 +373,7 @@
       "budgetSeconds": 1200,
       "cluster": "compact",
       "descriptor": "",
+      "overheadSeconds": 600,
       "package": "gitops",
       "placement": {
         "connection": "local",

@@ -17,6 +17,10 @@ argument_specs:
             type: int
             required: true
             description: Frozen budgetSeconds field.
+          overheadSeconds:
+            type: int
+            required: true
+            description: Frozen overheadSeconds field.
           cluster:
             type: str
             required: true
@@ -91,6 +95,10 @@ argument_specs:
             type: int
             required: true
             description: Frozen budgetSeconds field.
+          overheadSeconds:
+            type: int
+            required: true
+            description: Frozen overheadSeconds field.
           cluster:
             type: str
             required: true

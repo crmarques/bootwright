@@ -285,9 +285,9 @@ func convergenceMessage(reason, detail, meaning string, request Request) string 
 			return message + "the running network could not be read for comparison"
 		}
 	case "network-still-running":
-		wait := request.Budgets.NetworkApply.duration()
+		wait := request.Budgets.NetworkApply.bound()
 		if detail == "after-reconnect" {
-			wait += request.Budgets.NetworkReconnect.duration()
+			wait += request.Budgets.NetworkReconnect.bound()
 		}
 		return fmt.Sprintf("%sthe network change was still running after %d seconds", message, int64(wait/time.Second))
 	case "network-refused":
@@ -300,9 +300,9 @@ func convergenceMessage(reason, detail, meaning string, request Request) string 
 			return message + "NetworkManager refused the declared network"
 		}
 	case "network-unanswered":
-		wait := request.Budgets.Reboot.duration()
+		wait := request.Budgets.Reboot.bound()
 		if detail == "after-change" {
-			wait = request.Budgets.NetworkReconnect.duration() + time.Duration(request.Network.CheckpointSeconds+30)*time.Second
+			wait = request.Budgets.NetworkReconnect.bound() + time.Duration(request.Network.CheckpointSeconds+30)*time.Second
 		}
 		return fmt.Sprintf("%sthe pinned connection at %s did not answer within %d seconds", message, request.Address, int64(wait/time.Second))
 	case "network-differs", "network-drifted":
@@ -320,7 +320,7 @@ func convergenceMessage(reason, detail, meaning string, request Request) string 
 			return message + "the management controller did not confirm power Off within the restart budget"
 		case "wait-ssh":
 			return fmt.Sprintf("%sthe restarted Machine did not answer at %s on its pinned key within %d seconds",
-				message, request.Address, int64(request.Budgets.Reboot.duration()/time.Second))
+				message, request.Address, int64(request.Budgets.Reboot.bound()/time.Second))
 		}
 	case "restart-unproved":
 		switch detail {
@@ -333,7 +333,7 @@ func convergenceMessage(reason, detail, meaning string, request Request) string 
 		reboot := request.Budgets.Reboot
 		reboot.Attempts = max(reboot.Attempts-max(reboot.Attempts/4, 1), 1)
 		return fmt.Sprintf("%sthe updated Machine did not answer at %s on its pinned key within %d seconds of the restart",
-			message, request.Address, int64(reboot.duration()/time.Second))
+			message, request.Address, int64(reboot.bound()/time.Second))
 	case "tooling-not-installed":
 		if slices.Contains([]string{"mkksiso", "unshare", "xorriso"}, detail) {
 			return message + "/usr/bin/" + detail + " is missing on Machine/" + request.Placement.Machine + ", the publishing host"

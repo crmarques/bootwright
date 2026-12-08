@@ -1,4 +1,8 @@
 {
+  "budgets": {
+    "itemSeconds": 600,
+    "overheadSeconds": 900
+  },
   "egress": {
     "httpProxy": "http://proxy.example.test:3128",
     "httpsProxy": "http://proxy.example.test:3128",

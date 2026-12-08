@@ -207,7 +207,7 @@ block cluster-install-compact
   group wait-install machines compact-01 compact-02 compact-03
   group release-media machines compact-01 compact-02 compact-03
 block os-install-rhel-01
-  os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request d7c7a2d0375a2ec4
+  os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request 3a927f28cb220967
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-01 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network rhel-01
   impact enable-bmc-media-verification rhel-01 (BMC-wide; retained)
@@ -225,7 +225,7 @@ block os-install-rhel-01
   group verify-completion machines rhel-01
   cluster-owner ceph-lab
 block os-install-rhel-02
-  os-install Machine/rhel-02 os-install-anaconda-v1 stage machines request 18388ba98b464525
+  os-install Machine/rhel-02 os-install-anaconda-v1 stage machines request 3bd4388aa8b55c40
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-02 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network rhel-02
   impact enable-bmc-media-verification rhel-02 (BMC-wide; retained)
@@ -243,7 +243,7 @@ block os-install-rhel-02
   group verify-completion machines rhel-02
   cluster-owner ceph-lab
 block os-install-rhel-03
-  os-install Machine/rhel-03 os-install-anaconda-v1 stage machines request ca556e6dec5a76aa
+  os-install Machine/rhel-03 os-install-anaconda-v1 stage machines request 496951e46c5dfcf6
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-03 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network rhel-03
   impact enable-bmc-media-verification rhel-03 (BMC-wide; retained)
@@ -432,7 +432,7 @@ block ceph-subvolume-docs
   throttle ceph/ceph-lab
   cluster-owner ceph-lab
 block addon-fdf-compact
-  addon-instance ClusterAddonBinding/compact.fdf addon-instance-v1 stage add-ons request fd516b53db16b38c
+  addon-instance ClusterAddonBinding/compact.fdf addon-instance-v1 stage add-ons request 316f8f979ec92b7c
   depends ceph-consumer-compact-storage cluster-install-compact cluster-media-compact controller-prerequisites
   impact install-addon fdf compact
   group install-addon machines controller
@@ -447,7 +447,7 @@ block gate-managed
   impact stop Machine/rhel-02 and prove it powered off
   impact stop Machine/rhel-03 and prove it powered off
 block addon-fdf-compact
-  ClusterAddonBinding/compact.fdf addon-instance-v1 stage add-ons request fd516b53db16b38c
+  ClusterAddonBinding/compact.fdf addon-instance-v1 stage add-ons request 316f8f979ec92b7c
   depends gate-managed
   cluster-owner compact
   effect configuration cluster/compact "the objects of add-on fdf" leaves-with machine-compact-01 machine-compact-02 machine-compact-03
@@ -899,7 +899,7 @@ block ceph-image-ceph-lab
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-rhel-01
-  Machine/rhel-01 os-install-anaconda-v1 stage machines request d7c7a2d0375a2ec4
+  Machine/rhel-01 os-install-anaconda-v1 stage machines request 3a927f28cb220967
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01
   impact remove-content /var/lib/bootwright-hosted/lab-compact-df/services/artifact-server/lab-artifacts/public/os/machines/rhel-01/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines rhel-01
@@ -913,7 +913,7 @@ block os-install-rhel-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-rhel-02
-  Machine/rhel-02 os-install-anaconda-v1 stage machines request 18388ba98b464525
+  Machine/rhel-02 os-install-anaconda-v1 stage machines request 3bd4388aa8b55c40
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-02
   impact remove-content /var/lib/bootwright-hosted/lab-compact-df/services/artifact-server/lab-artifacts/public/os/machines/rhel-02/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines rhel-02
@@ -927,7 +927,7 @@ block os-install-rhel-02
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-rhel-03
-  Machine/rhel-03 os-install-anaconda-v1 stage machines request ca556e6dec5a76aa
+  Machine/rhel-03 os-install-anaconda-v1 stage machines request 496951e46c5dfcf6
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-03
   impact remove-content /var/lib/bootwright-hosted/lab-compact-df/services/artifact-server/lab-artifacts/public/os/machines/rhel-03/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines rhel-03

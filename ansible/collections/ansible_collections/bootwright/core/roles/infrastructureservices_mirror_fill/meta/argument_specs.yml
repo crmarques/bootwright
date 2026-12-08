@@ -6,6 +6,9 @@ argument_specs:
         type: dict
         required: true
         options:
+          budgets:
+            type: dict
+            required: true
           egress:
             type: dict
             required: true

@@ -265,6 +265,7 @@ The lifecycle engine's refusals of a plan, a preparation or an authorization
 | `plan.input-uncompilable` | context | none | input | - | change-input | the context's frozen desired state could not be compiled | repair the input with validate and import it again |
 | `plan.input-invalid` | context | none | input | - | change-input | the context's frozen desired state breaks a rule validation states | repair the input with validate and import it again |
 | `plan.capability-missing` | context | none | build | - | none | no lifecycle capability of this build plans the selected state | use a build that carries the capability; report it if this build should |
+| `plan.deadline-exceeded` | context | none | input | - | change-input | a block's run deadline, derived from its frozen budgets, is past the ceiling its family holds deadlines to, so nothing was registered | declare fewer of the items the message counts for that block, then repeat the command |
 | `plan.capability-defect` | context | none | defect | - | none | a capability planned a block it may not plan | report the message as a defect |
 | `plan.power-conflict` | context | none | defect | - | none | one removal step needs a Machine on and another needs it off in no frozen order, so nothing was registered | report the message as a defect |
 | `plan.host-key-unbound` | context | none | input | - | change-input | an SSH placement binds no host key, or reaches the controller where its pinned key does not apply | author access.ssh.knownHostsRef on the Machine the message names |

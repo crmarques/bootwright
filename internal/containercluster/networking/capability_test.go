@@ -28,8 +28,8 @@ func TestTheNetworkRequestFreezesItsReadinessBudgetAndRunDeadline(t *testing.T) 
 	if request.BudgetSeconds != readinessBudgetSeconds || readinessBudgetSeconds != 1800 {
 		t.Fatalf("budget = %d seconds, want %d", request.BudgetSeconds, readinessBudgetSeconds)
 	}
-	if want := 30*time.Minute + runDeadlineMargin; request.Deadline() != want || runDeadlineMargin != 10*time.Minute {
-		t.Fatalf("deadline = %s, want %s", request.Deadline(), want)
+	if bound := request.Bound(); bound.Deadline() != 40*time.Minute || bound.Ceiling != lifecycle.MaxDeadline {
+		t.Fatalf("bound = %+v, want 40m held to MaxDeadline", bound)
 	}
 }
 func TestNetworkPartialReceiptsSurviveButUnsafeEvidenceDoesNot(t *testing.T) {

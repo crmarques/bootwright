@@ -88,22 +88,22 @@ block os-package-tree-rhel-9-8
   depends artifact-server-lab-artifacts controller-prerequisites
   impact publish-content /var/lib/bootwright-hosted/physical-3-nodes-ceph/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree
 block physical-erase-metal-01
-  physical-erase Machine/metal-01 physical-erase-v1 stage machines request c807930f92cdcac1
+  physical-erase Machine/metal-01 physical-erase-v1 stage machines request 8f97e925d60dee0a
   exclusive bmc-media:bmc-01.metal.example.test:443
   depends artifact-server-lab-artifacts ceph-erase-ceph-lab controller-prerequisites dns-lab-dns machine-metal-01 ntp-lab-ntp
   cluster-owner ceph-lab
 block physical-erase-metal-02
-  physical-erase Machine/metal-02 physical-erase-v1 stage machines request fea823915a703d5e
+  physical-erase Machine/metal-02 physical-erase-v1 stage machines request dc23aabca844d5f4
   exclusive bmc-media:bmc-02.metal.example.test:443
   depends artifact-server-lab-artifacts ceph-erase-ceph-lab controller-prerequisites dns-lab-dns machine-metal-02 ntp-lab-ntp
   cluster-owner ceph-lab
 block physical-erase-metal-03
-  physical-erase Machine/metal-03 physical-erase-v1 stage machines request 8e7361367294cbb1
+  physical-erase Machine/metal-03 physical-erase-v1 stage machines request b9074f0807de6125
   exclusive bmc-media:bmc-03.metal.example.test:443
   depends artifact-server-lab-artifacts ceph-erase-ceph-lab controller-prerequisites dns-lab-dns machine-metal-03 ntp-lab-ntp
   cluster-owner ceph-lab
 block os-install-metal-01
-  os-install Machine/metal-01 os-install-anaconda-v1 stage machines request 574c4dc99fd66c71
+  os-install Machine/metal-01 os-install-anaconda-v1 stage machines request 7e4c66eb96a9c5da
   exclusive bmc-media:bmc-01.metal.example.test:443
   consumes data-loss
   depends artifact-server-lab-artifacts ceph-erase-ceph-lab controller-prerequisites dns-lab-dns machine-metal-01 ntp-lab-ntp os-package-tree-rhel-9-8 physical-erase-metal-01
@@ -124,7 +124,7 @@ block os-install-metal-01
   group verify-completion machines metal-01
   cluster-owner ceph-lab
 block os-install-metal-02
-  os-install Machine/metal-02 os-install-anaconda-v1 stage machines request 189505e4e531c800
+  os-install Machine/metal-02 os-install-anaconda-v1 stage machines request 5222abb3c511d623
   exclusive bmc-media:bmc-02.metal.example.test:443
   consumes data-loss
   depends artifact-server-lab-artifacts ceph-erase-ceph-lab controller-prerequisites dns-lab-dns machine-metal-02 ntp-lab-ntp os-package-tree-rhel-9-8 physical-erase-metal-02
@@ -145,7 +145,7 @@ block os-install-metal-02
   group verify-completion machines metal-02
   cluster-owner ceph-lab
 block os-install-metal-03
-  os-install Machine/metal-03 os-install-anaconda-v1 stage machines request 327f06bf3f965676
+  os-install Machine/metal-03 os-install-anaconda-v1 stage machines request 4c941faa2ac40bc7
   exclusive bmc-media:bmc-03.metal.example.test:443
   consumes data-loss
   depends artifact-server-lab-artifacts ceph-erase-ceph-lab controller-prerequisites dns-lab-dns machine-metal-03 ntp-lab-ntp os-package-tree-rhel-9-8 physical-erase-metal-03
@@ -432,7 +432,7 @@ block ceph-image-ceph-lab
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-metal-01
-  Machine/metal-01 os-install-anaconda-v1 stage machines request 574c4dc99fd66c71
+  Machine/metal-01 os-install-anaconda-v1 stage machines request 7e4c66eb96a9c5da
   exclusive bmc-media:bmc-01.metal.example.test:443
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-metal-01 ceph-host-ceph-lab-metal-02 ceph-host-ceph-lab-metal-03
   impact remove-content /var/lib/bootwright-hosted/physical-3-nodes-ceph/services/artifact-server/lab-artifacts/public/private/os/machines/metal-01/ctx-cccccccccccccccccccccccccccccccc
@@ -449,7 +449,7 @@ block os-install-metal-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-metal-02
-  Machine/metal-02 os-install-anaconda-v1 stage machines request 189505e4e531c800
+  Machine/metal-02 os-install-anaconda-v1 stage machines request 5222abb3c511d623
   exclusive bmc-media:bmc-02.metal.example.test:443
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-metal-01 ceph-host-ceph-lab-metal-02 ceph-host-ceph-lab-metal-03
   impact remove-content /var/lib/bootwright-hosted/physical-3-nodes-ceph/services/artifact-server/lab-artifacts/public/private/os/machines/metal-02/ctx-cccccccccccccccccccccccccccccccc
@@ -466,7 +466,7 @@ block os-install-metal-02
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-metal-03
-  Machine/metal-03 os-install-anaconda-v1 stage machines request 327f06bf3f965676
+  Machine/metal-03 os-install-anaconda-v1 stage machines request 4c941faa2ac40bc7
   exclusive bmc-media:bmc-03.metal.example.test:443
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-metal-01 ceph-host-ceph-lab-metal-02 ceph-host-ceph-lab-metal-03
   impact remove-content /var/lib/bootwright-hosted/physical-3-nodes-ceph/services/artifact-server/lab-artifacts/public/private/os/machines/metal-03/ctx-cccccccccccccccccccccccccccccccc
@@ -492,7 +492,7 @@ block os-package-tree-rhel-9-8
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block physical-erase-metal-01
-  Machine/metal-01 physical-erase-v1 stage machines request c807930f92cdcac1
+  Machine/metal-01 physical-erase-v1 stage machines request 8f97e925d60dee0a
   exclusive bmc-media:bmc-01.metal.example.test:443
   consumes data-loss
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-metal-01 ceph-host-ceph-lab-metal-02 ceph-host-ceph-lab-metal-03 os-install-metal-01
@@ -514,7 +514,7 @@ block physical-erase-metal-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block physical-erase-metal-02
-  Machine/metal-02 physical-erase-v1 stage machines request fea823915a703d5e
+  Machine/metal-02 physical-erase-v1 stage machines request dc23aabca844d5f4
   exclusive bmc-media:bmc-02.metal.example.test:443
   consumes data-loss
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-metal-01 ceph-host-ceph-lab-metal-02 ceph-host-ceph-lab-metal-03 os-install-metal-02
@@ -536,7 +536,7 @@ block physical-erase-metal-02
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block physical-erase-metal-03
-  Machine/metal-03 physical-erase-v1 stage machines request 8e7361367294cbb1
+  Machine/metal-03 physical-erase-v1 stage machines request b9074f0807de6125
   exclusive bmc-media:bmc-03.metal.example.test:443
   consumes data-loss
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-metal-01 ceph-host-ceph-lab-metal-02 ceph-host-ceph-lab-metal-03 os-install-metal-03

@@ -37,7 +37,7 @@ var installationBudgets = Budgets{
 	Reachability:     Budget{Attempts: 30, DelaySeconds: 10},
 	NetworkApply:     Budget{Attempts: 24, DelaySeconds: 5},
 	NetworkReconnect: Budget{Attempts: 12, DelaySeconds: 5},
-	Reboot:           Budget{Attempts: 60, DelaySeconds: 10},
+	Reboot:           Budget{AttemptSeconds: 15, Attempts: 60, DelaySeconds: 10},
 }
 
 // mediaMargin is what a run's deadline allows beyond its budgets: the bound of
@@ -130,9 +130,7 @@ const (
 
 const registrationBound = max(registrationSession+releasePinSession+satelliteSession+contentViewSession, unregistrationSession) + registrationInspection
 
-const updateBound = updateSession + updateRebootBound + updateGuestRead + updateCompletionSession + updateMarkerRead
-
-const updateRebootBound = 600 * time.Second
+const updateBound = updateSession + updateGuestRead + updateCompletionSession + updateMarkerRead
 
 func machineBootDisk(arm substrate.Arm) time.Duration {
 	if bounds, ok := substrate.MachineBoundsFor(arm); ok {

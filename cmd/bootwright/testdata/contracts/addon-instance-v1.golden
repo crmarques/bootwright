@@ -21,6 +21,7 @@ request-schema:
   budgetSeconds int64
   cluster string
   descriptor string
+  overheadSeconds int64
   package string
   placement struct machine.Placement
   placement.address string omitempty

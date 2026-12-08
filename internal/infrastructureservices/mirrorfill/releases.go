@@ -3,7 +3,6 @@ package mirrorfill
 import (
 	"slices"
 	"strings"
-	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -14,9 +13,11 @@ import (
 	"github.com/crmarques/bootwright/internal/secrets"
 )
 
-const releaseBudget = 4 * time.Hour
+var releaseBudgets = FillBudgets{ItemSeconds: 14400, OverheadSeconds: 900}
 
-func releaseDeadline() time.Duration { return min(lifecycle.MaxDeadline, runOverhead+releaseBudget) }
+func releaseBound(request ReleaseRequest) lifecycle.Bound {
+	return request.Budgets.bound(1, "release")
+}
 
 type ReleaseFill struct {
 	fillCapability
@@ -40,7 +41,7 @@ func NewReleases(runner Runner, releases Releases, auth ReleaseAuth) ReleaseFill
 		takenBack:   releaseTakenBack,
 		references:  ReleaseRequest.SecretReferences,
 		classes:     ReleaseRequest.SecretClasses,
-		deadline:    func(ReleaseRequest) time.Duration { return releaseDeadline() },
+		bound:       releaseBound,
 		materials:   func(request ReleaseRequest) []lifecycle.MaterialFile { return request.Mirror.Materials() },
 		refusals:    releaseRefusals,
 		lend:        c.lendRelease,
@@ -100,7 +101,7 @@ func (c ReleaseFill) Requests(catalog api.Catalog, controllerMachine, contextNam
 			return nil, err
 		}
 		request := ReleaseRequest{
-			Client: release.Client, Egress: host.egress, Mirror: host.source, Placement: host.placement, PullSecretRef: release.PullSecretRef, Version: ReleaseImplementation,
+			Budgets: releaseBudgets, Client: release.Client, Egress: host.egress, Mirror: host.source, Placement: host.placement, PullSecretRef: release.PullSecretRef, Version: ReleaseImplementation,
 			Identity: ReleaseIdentity{Cluster: release.Cluster, Context: contextName, OwnershipID: ownershipID, Environment: environment, Registry: host.registry.Name()},
 			Release: ReleaseImage{Components: infrastructureservices.OpenShiftComponentRepository, Digest: release.Digest,
 				Repository: infrastructureservices.OpenShiftReleaseRepository, Tag: ReleaseTag(release.Version), Version: release.Version},

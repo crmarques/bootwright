@@ -112,13 +112,13 @@ block cluster-install-sno
   group wait-install machines sno-01
   group release-media machines sno-01
 block addon-nmstate-sno
-  addon-instance ClusterAddonBinding/sno.nmstate addon-instance-v1 stage add-ons request 53edaa72f6e6c28b
+  addon-instance ClusterAddonBinding/sno.nmstate addon-instance-v1 stage add-ons request 1badccd0d0edbba8
   depends cluster-install-sno cluster-media-sno controller-prerequisites
   impact install-addon nmstate sno
   group install-addon machines controller
   cluster-owner sno
 block addon-metallb-sno
-  addon-instance ClusterAddonBinding/sno.metallb addon-instance-v1 stage add-ons request c6e773f66e7af658
+  addon-instance ClusterAddonBinding/sno.metallb addon-instance-v1 stage add-ons request fb9a5004bb66490f
   depends addon-nmstate-sno cluster-install-sno cluster-media-sno controller-prerequisites
   impact install-addon metallb sno
   group install-addon machines controller
@@ -128,7 +128,7 @@ block gate-managed
   StopGate/managed engine-stop-gate stage machines request 5232235f64eeb39c
   impact stop Machine/sno-01 and prove it powered off
 block addon-metallb-sno
-  ClusterAddonBinding/sno.metallb addon-instance-v1 stage add-ons request c6e773f66e7af658
+  ClusterAddonBinding/sno.metallb addon-instance-v1 stage add-ons request fb9a5004bb66490f
   depends gate-managed
   cluster-owner sno
   effect configuration cluster/sno "the objects of add-on metallb" leaves-with machine-sno-01
@@ -153,7 +153,7 @@ block proxy-lab-proxy
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block addon-nmstate-sno
-  ClusterAddonBinding/sno.nmstate addon-instance-v1 stage add-ons request 53edaa72f6e6c28b
+  ClusterAddonBinding/sno.nmstate addon-instance-v1 stage add-ons request 1badccd0d0edbba8
   depends addon-metallb-sno
   cluster-owner sno
   effect configuration cluster/sno "the objects of add-on nmstate" leaves-with machine-sno-01

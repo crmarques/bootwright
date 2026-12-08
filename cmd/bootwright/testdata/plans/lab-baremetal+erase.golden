@@ -68,11 +68,11 @@ block os-package-tree-rhel-9-8
   depends artifact-server-lab-artifacts controller-prerequisites
   impact publish-content /var/lib/bootwright-hosted/lab-baremetal-erase/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree
 block physical-erase-metal-erase
-  physical-erase Machine/metal-erase physical-erase-v1 stage machines request 744f1d341424254c
+  physical-erase Machine/metal-erase physical-erase-v1 stage machines request f08b1bc6c141cd7f
   exclusive bmc-media:bmc-erase.metal.example.test:443
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-metal-erase ntp-lab-ntp
 block os-install-metal-01
-  os-install Machine/metal-01 os-install-anaconda-v1 stage machines request 37cfa4786963085e
+  os-install Machine/metal-01 os-install-anaconda-v1 stage machines request 32e47702913d49fa
   exclusive bmc-media:bmc-01.metal.example.test:443
   consumes data-loss
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-metal-01 ntp-lab-ntp os-package-tree-rhel-9-8
@@ -91,7 +91,7 @@ block os-install-metal-01
   group converge-network machines metal-01
   group verify-completion machines metal-01
 block os-install-metal-erase
-  os-install Machine/metal-erase os-install-anaconda-v1 stage machines request 491e0c8f35447ed8
+  os-install Machine/metal-erase os-install-anaconda-v1 stage machines request 16678f5c8f7f741f
   exclusive bmc-media:bmc-erase.metal.example.test:443
   consumes data-loss
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-metal-erase ntp-lab-ntp os-package-tree-rhel-9-8 physical-erase-metal-erase
@@ -115,7 +115,7 @@ block gate-managed
   impact stop Machine/metal-01 and prove it powered off
   impact stop Machine/metal-erase and prove it powered off
 block os-install-metal-01
-  Machine/metal-01 os-install-anaconda-v1 stage machines request 37cfa4786963085e
+  Machine/metal-01 os-install-anaconda-v1 stage machines request 32e47702913d49fa
   exclusive bmc-media:bmc-01.metal.example.test:443
   depends gate-managed
   impact remove-content /var/lib/bootwright-hosted/lab-baremetal-erase/services/artifact-server/lab-artifacts/public/private/os/machines/metal-01/ctx-cccccccccccccccccccccccccccccccc
@@ -132,7 +132,7 @@ block os-install-metal-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-metal-erase
-  Machine/metal-erase os-install-anaconda-v1 stage machines request 491e0c8f35447ed8
+  Machine/metal-erase os-install-anaconda-v1 stage machines request 16678f5c8f7f741f
   exclusive bmc-media:bmc-erase.metal.example.test:443
   depends gate-managed
   impact remove-content /var/lib/bootwright-hosted/lab-baremetal-erase/services/artifact-server/lab-artifacts/public/private/os/machines/metal-erase/ctx-cccccccccccccccccccccccccccccccc
@@ -168,7 +168,7 @@ block os-package-tree-rhel-9-8
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block physical-erase-metal-erase
-  Machine/metal-erase physical-erase-v1 stage machines request 744f1d341424254c
+  Machine/metal-erase physical-erase-v1 stage machines request f08b1bc6c141cd7f
   exclusive bmc-media:bmc-erase.metal.example.test:443
   consumes data-loss
   depends os-install-metal-erase

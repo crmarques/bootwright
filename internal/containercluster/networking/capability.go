@@ -17,9 +17,14 @@ func (c Capability) run(ctx context.Context, execution lifecycle.Execution, oper
 	if err != nil {
 		return lifecycle.RunResult{}, request, err
 	}
-	config := driver.Config{Implementation: Implementation, Variable: "bootwright_cluster_network", EvidenceVersion: EvidenceVersion, Placement: request.Placement, Tool: evidence.InstalledTool{Kind: request.Tool.Kind, Compatibility: request.Tool.Compatibility, Version: request.Tool.Version, Executable: "oc"}, BudgetSeconds: request.BudgetSeconds, ProducedInput: request.ProducedInputs[0]}
+	config := driver.Config{Implementation: Implementation, Variable: "bootwright_cluster_network", EvidenceVersion: EvidenceVersion, Placement: request.Placement, Tool: evidence.InstalledTool{Kind: request.Tool.Kind, Compatibility: request.Tool.Compatibility, Version: request.Tool.Version, Executable: "oc"}, Deadline: request.Bound().Deadline(), ProducedInput: request.ProducedInputs[0]}
 	result, err := driver.Run(ctx, c.runner, execution, operation, config)
 	return result, request, err
+}
+
+func (Capability) RunBound(definition reconciliation.BlockDefinition) (lifecycle.Bound, error) {
+	request, err := DecodeRequest(definition.Request)
+	return request.Bound(), err
 }
 func (c Capability) Apply(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
 	result, request, err := c.run(ctx, execution, "apply")

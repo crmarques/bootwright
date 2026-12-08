@@ -95,16 +95,39 @@ func TestTheReleaseVariablePinsReleaseverInPost(t *testing.T) {
 	}
 }
 
+// The update's reboot return is bounded by its frozen budget at the worst
+// case: every attempt outruns its own frozen bound, which the guest command
+// enforces and which holds the session's 10-second connect timeout, and
+// pauses its delay after it; the deadline counts all of it.
+func TestTheUpdateRebootReturnCountsEachAttemptsConnectTimeout(t *testing.T) {
+	updating := pinnedRequest(t, labCatalog(updatingProfile(), rhelEntitlement()))
+	reboot := updating.Budgets.Reboot
+	const connectTimeout = 10
+	if reboot.AttemptSeconds < connectTimeout {
+		t.Fatalf("an attempt is bounded by %d seconds, less than its %d-second connect timeout", reboot.AttemptSeconds, connectTimeout)
+	}
+	worst := time.Duration(reboot.Attempts) * time.Duration(reboot.DelaySeconds+reboot.AttemptSeconds) * time.Second
+	if reboot.bound() != worst || worst <= time.Duration(reboot.Attempts*reboot.DelaySeconds)*time.Second {
+		t.Fatalf("the reboot bound %s does not count each attempt's own bound, worst case %s", reboot.bound(), worst)
+	}
+	registered := updating
+	registered.Update = nil
+	registered.freezeDerived()
+	if updating.Deadline()-registered.Deadline() < worst {
+		t.Fatalf("the update adds %s, less than its reboot return's worst case %s", updating.Deadline()-registered.Deadline(), worst)
+	}
+}
+
 func TestTheUpdateBoundCoversItsSessionsAndItsReboot(t *testing.T) {
-	sessions := 1800*time.Second + updateRebootBound + 120*time.Second + 120*time.Second + 60*time.Second
-	if updateBound != 45*time.Minute || sessions != updateBound {
-		t.Fatalf("the update bound is %s for %s of sessions and reboot, want 45m", updateBound, sessions)
+	sessions := 1800*time.Second + 120*time.Second + 120*time.Second + 60*time.Second
+	if updateBound != 35*time.Minute || sessions != updateBound {
+		t.Fatalf("the update bound is %s for %s of sessions, want 35m", updateBound, sessions)
 	}
 	updating := pinnedRequest(t, labCatalog(updatingProfile(), rhelEntitlement()))
 	registered := updating
 	registered.Update = nil
 	registered.freezeDerived()
-	if got := updating.Deadline() - registered.Deadline(); got != updateBound+substrate.LibvirtBootDiskBound {
+	if got := updating.Deadline() - registered.Deadline(); got != updateBound+updating.Budgets.Reboot.bound()+substrate.LibvirtBootDiskBound {
 		t.Fatalf("an update adds %s, want the bound and the disk boot's %s", got, substrate.LibvirtBootDiskBound)
 	}
 	unregistered := updating
@@ -114,11 +137,11 @@ func TestTheUpdateBoundCoversItsSessionsAndItsReboot(t *testing.T) {
 		request Request
 		want    time.Duration
 	}{
-		"updating":             {unregistered, 5*time.Hour + 41*time.Minute + 50*time.Second},
-		"registering updating": {updating, 5*time.Hour + 56*time.Minute + 50*time.Second},
+		"updating":             {unregistered, 6*time.Hour + 26*time.Minute + 50*time.Second},
+		"registering updating": {updating, 6*time.Hour + 41*time.Minute + 50*time.Second},
 	} {
-		if got := test.request.Deadline(); got != test.want || got > lifecycle.MaxDeadline {
-			t.Errorf("a %s lab-rhel installs under %s, want %s within %s", name, got, test.want, lifecycle.MaxDeadline)
+		if got := test.request.Deadline(); got != test.want || got > Ceiling() {
+			t.Errorf("a %s lab-rhel installs under %s, want %s within %s", name, got, test.want, Ceiling())
 		}
 		for _, operation := range []string{"apply", "observe", "observe-removal", "destroy"} {
 			if deadline := runDeadline(t, test.request, operation); deadline != test.want {
@@ -138,13 +161,34 @@ func TestAPhysicalUpdateAddsItsBoundAndThePhysicalDiskBoot(t *testing.T) {
 	unchanged := request
 	unchanged.Update = nil
 	bounds, _ := substrate.MachineBoundsFor(substrate.ArmBaremetal)
-	if got := request.Deadline() - unchanged.Deadline(); got != updateBound+bounds.BootDisk {
-		t.Fatalf("a physical update adds %s, want %s", got, updateBound+bounds.BootDisk)
+	if got, want := request.Deadline()-unchanged.Deadline(), updateBound+request.Budgets.Reboot.bound()+bounds.BootDisk; got != want {
+		t.Fatalf("a physical update adds %s, want %s", got, want)
 	}
-	// The registering, updating physical shape states more than six hours,
-	// which the runner honors rather than cutting at a ceiling (B878).
-	if want := 7*time.Hour + 38*time.Minute + 50*time.Second; request.Deadline() != want || want <= lifecycle.MaxDeadline {
-		t.Fatalf("a registering physical update installs under %s, want %s past %s", request.Deadline(), want, lifecycle.MaxDeadline)
+	if want := 8*time.Hour + 23*time.Minute + 50*time.Second; request.Deadline() != want {
+		t.Fatalf("a registering physical update installs under %s, want %s", request.Deadline(), want)
+	}
+}
+
+// The registering, updating physical shape states more than six hours; its
+// family's ceiling is derived from the largest shape this build admits, so the
+// engine admits it rather than cutting it at MaxDeadline.
+func TestAPhysicalInstallationPastMaxDeadlineButWithinItsCeilingIsAdmitted(t *testing.T) {
+	machine := eraseMachine()
+	request := requestOf(t, labCatalog(metalProvider(), machine, sshKeySecret(api.MapValue(field("generated", api.MapValue()))), updatingProfile(), rhelEntitlement()), machine.Name())
+	bound := request.Bound()
+	if bound.Deadline() != request.Deadline() || bound.Deadline() <= lifecycle.MaxDeadline || bound.Deadline() > bound.Ceiling || bound.Ceiling != Ceiling() {
+		t.Fatalf("a registering physical update bound %+v (deadline %s) is not admitted past %s within its ceiling", bound, bound.Deadline(), lifecycle.MaxDeadline)
+	}
+}
+
+// A request whose frozen budgets derive a deadline past the family's ceiling
+// is refused at plan time: the bound the engine reads is past its ceiling.
+func TestAPhysicalInstallationPastItsDerivedCeilingRefuses(t *testing.T) {
+	machine := eraseMachine()
+	request := requestOf(t, labCatalog(metalProvider(), machine, sshKeySecret(api.MapValue(field("generated", api.MapValue()))), updatingProfile(), rhelEntitlement()), machine.Name())
+	request.Budgets.Installer.Attempts *= 4
+	if bound := request.Bound(); bound.Deadline() <= bound.Ceiling {
+		t.Fatalf("a request frozen past the largest admitted shape is within its ceiling: %s of %s", bound.Deadline(), bound.Ceiling)
 	}
 }
 

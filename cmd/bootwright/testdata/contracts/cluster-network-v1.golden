@@ -13,6 +13,7 @@ request-identity:
 request-schema:
   budgetSeconds int64
   cluster string
+  overheadSeconds int64
   placement struct machine.Placement
   placement.address string omitempty
   placement.connection string

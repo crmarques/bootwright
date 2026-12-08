@@ -97,7 +97,7 @@ func networkJourney(t *testing.T) (*lifecycle.CapabilityJourney, *networkAdapter
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := networking.Request{Version: "cluster-network-request-v1", BudgetSeconds: 1800, Cluster: installedCluster, Placement: producerRequest.Placement, ProducedInputs: []lifecycle.ProducedInput{{Kind: "OpenShiftCluster", Object: installedCluster, Output: "kubeconfig"}}, Program: programData, Tool: networking.Tool{Kind: "openshift-clients", Compatibility: "openshift", Version: installedRelease}}
+	request := networking.Request{Version: "cluster-network-request-v1", BudgetSeconds: 1800, OverheadSeconds: 600, Cluster: installedCluster, Placement: producerRequest.Placement, ProducedInputs: []lifecycle.ProducedInput{{Kind: "OpenShiftCluster", Object: installedCluster, Output: "kubeconfig"}}, Program: programData, Tool: networking.Tool{Kind: "openshift-clients", Compatibility: "openshift", Version: installedRelease}}
 	data, err := request.Canonical()
 	if err != nil {
 		t.Fatal(err)

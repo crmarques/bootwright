@@ -64,11 +64,11 @@ func TestTheSessionBudgetsAndTheRunBoundsShareTheirConstants(t *testing.T) {
 		if time.Duration(max(got.Registration, got.Unregistration))*time.Second+registrationInspection > registrationBound {
 			t.Errorf("%s: a %+v session outlasts the registration bound %s", name, got, registrationBound)
 		}
-		if time.Duration(got.Update+got.UpdateCompletion)*time.Second+updateRebootBound+updateGuestRead+updateMarkerRead > updateBound {
+		if time.Duration(got.Update+got.UpdateCompletion)*time.Second+updateGuestRead+updateMarkerRead > updateBound {
 			t.Errorf("%s: a %+v session outlasts the update bound %s", name, got, updateBound)
 		}
 	}
-	if registrationBound != 15*time.Minute || updateBound != 45*time.Minute {
+	if registrationBound != 15*time.Minute || updateBound != 35*time.Minute {
 		t.Fatalf("bounds %s, %s", registrationBound, updateBound)
 	}
 }

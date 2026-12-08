@@ -78,7 +78,7 @@ func Render(selected addons.SelectedInstance, facts addons.ClusterFacts, control
 	}
 	slices.Sort(secrets)
 	secrets = slices.Compact(secrets)
-	request := Request{Binding: instance.Binding, BudgetSeconds: int64(budget / time.Second), Cluster: instance.Cluster, Descriptor: p.Descriptor, Package: p.Name, Placement: machine.Placement{Connection: machine.ConnectionLocal, Machine: controller}, PlacementNamespaces: placementNamespaces, ProducedInputs: produced, Program: data, Secrets: secrets, Tool: Tool{Compatibility: "openshift", Kind: "openshift-clients", Version: facts.Release}, Version: RequestVersion}
+	request := Request{Binding: instance.Binding, BudgetSeconds: int64(budget / time.Second), OverheadSeconds: runOverheadSeconds, Cluster: instance.Cluster, Descriptor: p.Descriptor, Package: p.Name, Placement: machine.Placement{Connection: machine.ConnectionLocal, Machine: controller}, PlacementNamespaces: placementNamespaces, ProducedInputs: produced, Program: data, Secrets: secrets, Tool: Tool{Compatibility: "openshift", Kind: "openshift-clients", Version: facts.Release}, Version: RequestVersion}
 	requires := []reconciliation.ObjectRef{{Kind: "OpenShiftCluster", Object: instance.Cluster, Family: reconciliation.EveryBlock}}
 	for _, provider := range selected.Providers {
 		if provider.Package != "" {

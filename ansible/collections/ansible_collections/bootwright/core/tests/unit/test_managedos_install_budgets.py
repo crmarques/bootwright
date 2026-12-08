@@ -139,7 +139,7 @@ def test_every_entry_point_requires_every_budget():
                 continue
             assert budget["required"] is True, (entry, name)
             assert {field: (option["type"], option["required"]) for field, option in budget["options"].items()} == {
-                "attempts": ("int", True), "delaySeconds": ("int", True)}, (entry, name)
+                "attemptSeconds": ("int", True), "attempts": ("int", True), "delaySeconds": ("int", True)}, (entry, name)
 
 
 def test_every_entry_point_requires_the_frozen_network():

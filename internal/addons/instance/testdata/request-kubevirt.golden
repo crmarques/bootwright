@@ -3,6 +3,7 @@
   "budgetSeconds": 2700,
   "cluster": "cluster",
   "descriptor": "",
+  "overheadSeconds": 600,
   "package": "kubevirt",
   "placement": {
     "connection": "local",

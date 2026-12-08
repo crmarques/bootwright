@@ -3,6 +3,7 @@
   "budgetSeconds": 3600,
   "cluster": "cluster",
   "descriptor": "",
+  "overheadSeconds": 600,
   "package": "fdf",
   "placement": {
     "connection": "local",

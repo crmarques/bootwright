@@ -3,6 +3,7 @@
   "budgetSeconds": 1200,
   "cluster": "cluster",
   "descriptor": "",
+  "overheadSeconds": 600,
   "package": "gitops",
   "placement": {
     "connection": "local",

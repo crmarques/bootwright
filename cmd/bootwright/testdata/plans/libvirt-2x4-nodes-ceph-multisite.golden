@@ -224,7 +224,7 @@ block os-package-tree-rhel-9-8
   depends artifact-server-lab-artifacts controller-prerequisites
   impact publish-content /var/lib/bootwright-hosted/libvirt-2x4-nodes-ceph-multisite/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree
 block os-install-client
-  os-install Machine/client os-install-anaconda-v1 stage machines request af762d074e388225
+  os-install Machine/client os-install-anaconda-v1 stage machines request f8f50c0ee34436d7
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-client ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network client
   impact enable-bmc-media-verification client (BMC-wide; retained)
@@ -241,7 +241,7 @@ block os-install-client
   group converge-network machines client
   group verify-completion machines client
 block os-install-primary-01
-  os-install Machine/primary-01 os-install-anaconda-v1 stage machines request bfc1bededf3adc2f
+  os-install Machine/primary-01 os-install-anaconda-v1 stage machines request fc432a6d56c4ef6e
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-primary-01 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network primary-01
   impact enable-bmc-media-verification primary-01 (BMC-wide; retained)
@@ -259,7 +259,7 @@ block os-install-primary-01
   group verify-completion machines primary-01
   cluster-owner primary
 block os-install-primary-02
-  os-install Machine/primary-02 os-install-anaconda-v1 stage machines request 13241faac9022426
+  os-install Machine/primary-02 os-install-anaconda-v1 stage machines request 9c6f303d8eb81dcc
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-primary-02 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network primary-02
   impact enable-bmc-media-verification primary-02 (BMC-wide; retained)
@@ -277,7 +277,7 @@ block os-install-primary-02
   group verify-completion machines primary-02
   cluster-owner primary
 block os-install-primary-03
-  os-install Machine/primary-03 os-install-anaconda-v1 stage machines request b3327ca7334e9da5
+  os-install Machine/primary-03 os-install-anaconda-v1 stage machines request f776294a7408fabb
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-primary-03 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network primary-03
   impact enable-bmc-media-verification primary-03 (BMC-wide; retained)
@@ -295,7 +295,7 @@ block os-install-primary-03
   group verify-completion machines primary-03
   cluster-owner primary
 block os-install-primary-04
-  os-install Machine/primary-04 os-install-anaconda-v1 stage machines request a923e92d786b60bd
+  os-install Machine/primary-04 os-install-anaconda-v1 stage machines request bbcf86b0870a59dd
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-primary-04 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network primary-04
   impact enable-bmc-media-verification primary-04 (BMC-wide; retained)
@@ -313,7 +313,7 @@ block os-install-primary-04
   group verify-completion machines primary-04
   cluster-owner primary
 block os-install-secondary-01
-  os-install Machine/secondary-01 os-install-anaconda-v1 stage machines request 451a4f0f6d61b02d
+  os-install Machine/secondary-01 os-install-anaconda-v1 stage machines request 0b455aa5626b1406
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-secondary-01 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network secondary-01
   impact enable-bmc-media-verification secondary-01 (BMC-wide; retained)
@@ -331,7 +331,7 @@ block os-install-secondary-01
   group verify-completion machines secondary-01
   cluster-owner secondary
 block os-install-secondary-02
-  os-install Machine/secondary-02 os-install-anaconda-v1 stage machines request 053597033a77fb57
+  os-install Machine/secondary-02 os-install-anaconda-v1 stage machines request b7f2c17e15d1b6cd
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-secondary-02 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network secondary-02
   impact enable-bmc-media-verification secondary-02 (BMC-wide; retained)
@@ -349,7 +349,7 @@ block os-install-secondary-02
   group verify-completion machines secondary-02
   cluster-owner secondary
 block os-install-secondary-03
-  os-install Machine/secondary-03 os-install-anaconda-v1 stage machines request dc176ba0bd7be5f8
+  os-install Machine/secondary-03 os-install-anaconda-v1 stage machines request 2c3b7bd7c3d75509
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-secondary-03 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network secondary-03
   impact enable-bmc-media-verification secondary-03 (BMC-wide; retained)
@@ -367,7 +367,7 @@ block os-install-secondary-03
   group verify-completion machines secondary-03
   cluster-owner secondary
 block os-install-secondary-04
-  os-install Machine/secondary-04 os-install-anaconda-v1 stage machines request 9518194ab324a883
+  os-install Machine/secondary-04 os-install-anaconda-v1 stage machines request 95f08750007ead5c
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-secondary-04 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network secondary-04
   impact enable-bmc-media-verification secondary-04 (BMC-wide; retained)
@@ -797,7 +797,7 @@ block ceph-service-secondary-crash
   on-kept online
   on-released leaves
 block os-install-client
-  Machine/client os-install-anaconda-v1 stage machines request af762d074e388225
+  Machine/client os-install-anaconda-v1 stage machines request f8f50c0ee34436d7
   depends gate-managed
   impact remove-content /var/lib/bootwright-hosted/libvirt-2x4-nodes-ceph-multisite/services/artifact-server/lab-artifacts/public/os/machines/client/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines client
@@ -1281,7 +1281,7 @@ block ceph-image-secondary
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-secondary-01
-  Machine/secondary-01 os-install-anaconda-v1 stage machines request 451a4f0f6d61b02d
+  Machine/secondary-01 os-install-anaconda-v1 stage machines request 0b455aa5626b1406
   depends ceph-cluster-secondary ceph-host-secondary-secondary-01
   impact remove-content /var/lib/bootwright-hosted/libvirt-2x4-nodes-ceph-multisite/services/artifact-server/lab-artifacts/public/os/machines/secondary-01/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines secondary-01
@@ -1295,7 +1295,7 @@ block os-install-secondary-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-secondary-02
-  Machine/secondary-02 os-install-anaconda-v1 stage machines request 053597033a77fb57
+  Machine/secondary-02 os-install-anaconda-v1 stage machines request b7f2c17e15d1b6cd
   depends ceph-cluster-secondary ceph-host-secondary-secondary-02
   impact remove-content /var/lib/bootwright-hosted/libvirt-2x4-nodes-ceph-multisite/services/artifact-server/lab-artifacts/public/os/machines/secondary-02/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines secondary-02
@@ -1309,7 +1309,7 @@ block os-install-secondary-02
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-secondary-03
-  Machine/secondary-03 os-install-anaconda-v1 stage machines request dc176ba0bd7be5f8
+  Machine/secondary-03 os-install-anaconda-v1 stage machines request 2c3b7bd7c3d75509
   depends ceph-cluster-secondary ceph-host-secondary-secondary-03
   impact remove-content /var/lib/bootwright-hosted/libvirt-2x4-nodes-ceph-multisite/services/artifact-server/lab-artifacts/public/os/machines/secondary-03/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines secondary-03
@@ -1323,7 +1323,7 @@ block os-install-secondary-03
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-secondary-04
-  Machine/secondary-04 os-install-anaconda-v1 stage machines request 9518194ab324a883
+  Machine/secondary-04 os-install-anaconda-v1 stage machines request 95f08750007ead5c
   depends ceph-cluster-secondary ceph-host-secondary-secondary-04
   impact remove-content /var/lib/bootwright-hosted/libvirt-2x4-nodes-ceph-multisite/services/artifact-server/lab-artifacts/public/os/machines/secondary-04/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines secondary-04
@@ -1436,7 +1436,7 @@ block machine-secondary-04
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-primary-01
-  Machine/primary-01 os-install-anaconda-v1 stage machines request bfc1bededf3adc2f
+  Machine/primary-01 os-install-anaconda-v1 stage machines request fc432a6d56c4ef6e
   depends ceph-cluster-primary ceph-host-primary-primary-01
   impact remove-content /var/lib/bootwright-hosted/libvirt-2x4-nodes-ceph-multisite/services/artifact-server/lab-artifacts/public/os/machines/primary-01/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines primary-01
@@ -1450,7 +1450,7 @@ block os-install-primary-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-primary-02
-  Machine/primary-02 os-install-anaconda-v1 stage machines request 13241faac9022426
+  Machine/primary-02 os-install-anaconda-v1 stage machines request 9c6f303d8eb81dcc
   depends ceph-cluster-primary ceph-host-primary-primary-02
   impact remove-content /var/lib/bootwright-hosted/libvirt-2x4-nodes-ceph-multisite/services/artifact-server/lab-artifacts/public/os/machines/primary-02/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines primary-02
@@ -1464,7 +1464,7 @@ block os-install-primary-02
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-primary-03
-  Machine/primary-03 os-install-anaconda-v1 stage machines request b3327ca7334e9da5
+  Machine/primary-03 os-install-anaconda-v1 stage machines request f776294a7408fabb
   depends ceph-cluster-primary ceph-host-primary-primary-03
   impact remove-content /var/lib/bootwright-hosted/libvirt-2x4-nodes-ceph-multisite/services/artifact-server/lab-artifacts/public/os/machines/primary-03/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines primary-03
@@ -1478,7 +1478,7 @@ block os-install-primary-03
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-primary-04
-  Machine/primary-04 os-install-anaconda-v1 stage machines request a923e92d786b60bd
+  Machine/primary-04 os-install-anaconda-v1 stage machines request bbcf86b0870a59dd
   depends ceph-cluster-primary ceph-host-primary-primary-04
   impact remove-content /var/lib/bootwright-hosted/libvirt-2x4-nodes-ceph-multisite/services/artifact-server/lab-artifacts/public/os/machines/primary-04/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines primary-04

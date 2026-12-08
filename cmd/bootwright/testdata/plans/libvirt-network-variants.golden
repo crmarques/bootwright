@@ -122,7 +122,7 @@ block os-package-tree-rhel-9-8
   depends artifact-server-lab-artifacts controller-prerequisites
   impact publish-content /var/lib/bootwright-hosted/libvirt-network-variants/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree
 block os-install-nv-bond
-  os-install Machine/nv-bond os-install-anaconda-v1 stage machines request 46b4893318dd48dc
+  os-install Machine/nv-bond os-install-anaconda-v1 stage machines request f85d9ba4adf2ef35
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-nv-bond ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network nv-bond
   impact enable-bmc-media-verification nv-bond (BMC-wide; retained)
@@ -139,7 +139,7 @@ block os-install-nv-bond
   group converge-network machines nv-bond
   group verify-completion machines nv-bond
 block os-install-nv-vlan
-  os-install Machine/nv-vlan os-install-anaconda-v1 stage machines request 187067d0c619e682
+  os-install Machine/nv-vlan os-install-anaconda-v1 stage machines request 7919d58a2a9f8eb9
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-nv-vlan ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network nv-vlan
   impact enable-bmc-media-verification nv-vlan (BMC-wide; retained)
@@ -156,7 +156,7 @@ block os-install-nv-vlan
   group converge-network machines nv-vlan
   group verify-completion machines nv-vlan
 block os-install-nv-vlan-bond
-  os-install Machine/nv-vlan-bond os-install-anaconda-v1 stage machines request 7dacc0756e935ffd
+  os-install Machine/nv-vlan-bond os-install-anaconda-v1 stage machines request f65355b03ebf9334
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-nv-vlan-bond ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network nv-vlan-bond
   impact enable-bmc-media-verification nv-vlan-bond (BMC-wide; retained)
@@ -179,7 +179,7 @@ block gate-managed
   impact stop Machine/nv-vlan and prove it powered off
   impact stop Machine/nv-vlan-bond and prove it powered off
 block os-install-nv-bond
-  Machine/nv-bond os-install-anaconda-v1 stage machines request 46b4893318dd48dc
+  Machine/nv-bond os-install-anaconda-v1 stage machines request f85d9ba4adf2ef35
   depends gate-managed
   impact remove-content /var/lib/bootwright-hosted/libvirt-network-variants/services/artifact-server/lab-artifacts/public/os/machines/nv-bond/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines nv-bond
@@ -193,7 +193,7 @@ block os-install-nv-bond
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-nv-vlan
-  Machine/nv-vlan os-install-anaconda-v1 stage machines request 187067d0c619e682
+  Machine/nv-vlan os-install-anaconda-v1 stage machines request 7919d58a2a9f8eb9
   depends gate-managed
   impact remove-content /var/lib/bootwright-hosted/libvirt-network-variants/services/artifact-server/lab-artifacts/public/os/machines/nv-vlan/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines nv-vlan
@@ -207,7 +207,7 @@ block os-install-nv-vlan
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-nv-vlan-bond
-  Machine/nv-vlan-bond os-install-anaconda-v1 stage machines request 7dacc0756e935ffd
+  Machine/nv-vlan-bond os-install-anaconda-v1 stage machines request f65355b03ebf9334
   depends gate-managed
   impact remove-content /var/lib/bootwright-hosted/libvirt-network-variants/services/artifact-server/lab-artifacts/public/os/machines/nv-vlan-bond/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines nv-vlan-bond

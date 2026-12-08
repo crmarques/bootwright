@@ -210,6 +210,10 @@ type RuntimeLock struct {
 // Capability is one domain's lifecycle implementation. It plans its own blocks
 // and owns what their completion, readiness, quiescence and absence mean; it
 // never schedules another domain's work or writes lifecycle state.
+type Bounded interface {
+	RunBound(reconciliation.BlockDefinition) (Bound, error)
+}
+
 type Capability interface {
 	Plan(context.Context, PlanInput) (CapabilityPlan, error)
 	// Claimed lists, independently of planning, the identities of the selected

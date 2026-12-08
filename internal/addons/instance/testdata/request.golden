@@ -3,6 +3,7 @@
   "budgetSeconds": 60,
   "cluster": "cluster",
   "descriptor": "",
+  "overheadSeconds": 600,
   "package": "fixture",
   "placement": {
     "connection": "local",

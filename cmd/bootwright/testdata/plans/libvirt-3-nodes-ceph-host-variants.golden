@@ -135,7 +135,7 @@ block os-package-tree-rhel-9-8
   depends artifact-server-lab-artifacts controller-prerequisites
   impact publish-content /var/lib/bootwright-hosted/libvirt-3-nodes-ceph-host-variants/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree
 block os-install-rhel-01
-  os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request d08b856172949641
+  os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request a381f7b24b4cb855
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-01 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network rhel-01
   impact enable-bmc-media-verification rhel-01 (BMC-wide; retained)
@@ -156,7 +156,7 @@ block os-install-rhel-01
   group verify-completion machines rhel-01
   cluster-owner ceph-lab
 block os-install-rhel-02
-  os-install Machine/rhel-02 os-install-anaconda-v1 stage machines request cefb43573ce53a49
+  os-install Machine/rhel-02 os-install-anaconda-v1 stage machines request c11ebec243728be8
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-02 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network rhel-02
   impact enable-bmc-media-verification rhel-02 (BMC-wide; retained)
@@ -177,7 +177,7 @@ block os-install-rhel-02
   group verify-completion machines rhel-02
   cluster-owner ceph-lab
 block os-install-rhel-03
-  os-install Machine/rhel-03 os-install-anaconda-v1 stage machines request 17fa570eef2a92be
+  os-install Machine/rhel-03 os-install-anaconda-v1 stage machines request a8d4b2d4037e60e9
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-03 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network rhel-03
   impact enable-bmc-media-verification rhel-03 (BMC-wide; retained)
@@ -258,7 +258,7 @@ block ceph-client-rbd-canary
   cluster-owner ceph-lab
 # removal
 block os-install-rhel-01
-  Machine/rhel-01 os-install-anaconda-v1 stage machines request d08b856172949641
+  Machine/rhel-01 os-install-anaconda-v1 stage machines request a381f7b24b4cb855
   impact power-off rhel-01
   impact power-on rhel-01
   impact remove-content /var/lib/bootwright-hosted/libvirt-3-nodes-ceph-host-variants/services/artifact-server/lab-artifacts/public/private/os/machines/rhel-01/ctx-cccccccccccccccccccccccccccccccc
@@ -281,7 +281,7 @@ block os-install-rhel-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-rhel-02
-  Machine/rhel-02 os-install-anaconda-v1 stage machines request cefb43573ce53a49
+  Machine/rhel-02 os-install-anaconda-v1 stage machines request c11ebec243728be8
   impact power-off rhel-02
   impact power-on rhel-02
   impact remove-content /var/lib/bootwright-hosted/libvirt-3-nodes-ceph-host-variants/services/artifact-server/lab-artifacts/public/private/os/machines/rhel-02/ctx-cccccccccccccccccccccccccccccccc
@@ -304,7 +304,7 @@ block os-install-rhel-02
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-rhel-03
-  Machine/rhel-03 os-install-anaconda-v1 stage machines request 17fa570eef2a92be
+  Machine/rhel-03 os-install-anaconda-v1 stage machines request a8d4b2d4037e60e9
   impact power-off rhel-03
   impact power-on rhel-03
   impact remove-content /var/lib/bootwright-hosted/libvirt-3-nodes-ceph-host-variants/services/artifact-server/lab-artifacts/public/private/os/machines/rhel-03/ctx-cccccccccccccccccccccccccccccccc

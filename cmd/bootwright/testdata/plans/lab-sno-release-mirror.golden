@@ -47,7 +47,7 @@ block artifact-server-mirror-artifacts
   group start-service machines mirror
   group verify-readiness machines mirror
 block mirror-files-lab-sno-release-mirror
-  mirror-fill ArtifactServer/mirror-artifacts mirror-files-v1 stage infrastructure-services request 11f0f8b31be223a7
+  mirror-fill ArtifactServer/mirror-artifacts mirror-files-v1 stage infrastructure-services request db4f544883a4f2bd
   exclusive path:/var/lib/bootwright-hosted/lab-sno-release-mirror/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-release-mirror/ctx-cccccccccccccccccccccccccccccccc
   depends artifact-server-mirror-artifacts controller-prerequisites
   impact publish-content /var/lib/bootwright-hosted/lab-sno-release-mirror/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-release-mirror/ctx-cccccccccccccccccccccccccccccccc
@@ -97,14 +97,14 @@ block substrate-host-lab-libvirt
   group define-networks machines controller
   group define-pool machines controller
 block mirror-images-lab-sno-release-mirror
-  mirror-fill Registry/mirror-registry mirror-images-v1 stage infrastructure-services request a00a188d3c655be2
+  mirror-fill Registry/mirror-registry mirror-images-v1 stage infrastructure-services request 40ec727fdee34ed9
   depends controller-mirrored-clients controller-prerequisites registry-mirror-registry
   impact publish-content 203.0.113.20:5000/docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641
   impact publish-content 203.0.113.20:5000/docker.io/dockurr/chrony@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025
   impact publish-content 203.0.113.20:5000/docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029
   impact publish-content 203.0.113.20:5000/quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e
 block mirror-release-sno
-  mirror-fill OpenShiftCluster/sno mirror-release-v1 stage infrastructure-services request 444866ea357e08ff
+  mirror-fill OpenShiftCluster/sno mirror-release-v1 stage infrastructure-services request 6cda43478faf4e5f
   exclusive registry-push:mirror-registry
   depends controller-mirrored-clients controller-prerequisites registry-mirror-registry
   impact publish-content 203.0.113.20:5000/quay.io/openshift-release-dev/ocp-v4.0-art-dev
@@ -276,7 +276,7 @@ block artifact-server-lab-artifacts
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block mirror-release-sno
-  OpenShiftCluster/sno mirror-release-v1 stage infrastructure-services request 444866ea357e08ff
+  OpenShiftCluster/sno mirror-release-v1 stage infrastructure-services request 6cda43478faf4e5f
   exclusive registry-push:mirror-registry
   depends cluster-media-sno
   survives mirror (removed by mirror-release-sno)
@@ -317,7 +317,7 @@ block substrate-host-lab-libvirt
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block mirror-images-lab-sno-release-mirror
-  Registry/mirror-registry mirror-images-v1 stage infrastructure-services request a00a188d3c655be2
+  Registry/mirror-registry mirror-images-v1 stage infrastructure-services request 40ec727fdee34ed9
   depends dns-lab-dns machine-sno-01 ntp-lab-ntp proxy-lab-proxy
   survives mirror (removed by mirror-images-lab-sno-release-mirror)
   effect regenerable-content service/Registry/mirror-registry "the images this fill pushed into it" taken-back-by registry-mirror-registry
@@ -352,7 +352,7 @@ block controller-mirrored-clients
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block mirror-files-lab-sno-release-mirror
-  ArtifactServer/mirror-artifacts mirror-files-v1 stage infrastructure-services request 11f0f8b31be223a7
+  ArtifactServer/mirror-artifacts mirror-files-v1 stage infrastructure-services request db4f544883a4f2bd
   exclusive path:/var/lib/bootwright-hosted/lab-sno-release-mirror/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-release-mirror/ctx-cccccccccccccccccccccccccccccccc
   depends controller-mirrored-clients
   impact remove-content /var/lib/bootwright-hosted/lab-sno-release-mirror/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-release-mirror/ctx-cccccccccccccccccccccccccccccccc

@@ -59,6 +59,7 @@
     managedos_install_anaconda_guest_command: '{{ managedos_install_anaconda_network_boot_id }}'
     managedos_install_anaconda_guest_retries: '{{ managedos_install_anaconda_reboot_return_attempts | int }}'
     managedos_install_anaconda_guest_pause: '{{ bootwright_os_install_request.budgets.reboot.delaySeconds | int }}'
+    managedos_install_anaconda_guest_timeout: '{{ bootwright_os_install_request.budgets.reboot.attemptSeconds | int }}'
 
 - name: Stop at a restarted machine that did not answer
   ansible.builtin.include_tasks: refuse.yml

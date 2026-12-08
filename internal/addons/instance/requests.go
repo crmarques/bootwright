@@ -25,6 +25,7 @@ type Request struct {
 	BudgetSeconds       int64                     `json:"budgetSeconds"`
 	Cluster             string                    `json:"cluster"`
 	Descriptor          string                    `json:"descriptor"`
+	OverheadSeconds     int64                     `json:"overheadSeconds"`
 	Package             string                    `json:"package"`
 	Placement           machine.Placement         `json:"placement"`
 	PlacementNamespaces []string                  `json:"placementNamespaces"`
@@ -38,8 +39,9 @@ type Request struct {
 func (r Request) SecretReferences() []string {
 	return lifecycle.SecretNames(append(slices.Clone(r.Secrets), r.Placement.SecretReferences()...)...)
 }
-func (r Request) Deadline() time.Duration {
-	return time.Duration(r.BudgetSeconds)*time.Second + 10*time.Minute
+
+func (r Request) Bound() lifecycle.Bound {
+	return lifecycle.Bound{Work: time.Duration(r.BudgetSeconds+r.OverheadSeconds) * time.Second, Ceiling: lifecycle.MaxDeadline}
 }
 func (r Request) Canonical() ([]byte, error) {
 	if err := r.validate(); err != nil {
@@ -81,7 +83,7 @@ func (r Request) validate() error {
 	if r.Descriptor != "" && (!validDescriptor(r.Descriptor) || len(r.PlacementNamespaces) != 0 || len(r.Secrets) != 0) {
 		return fmt.Errorf("invalid add-on descriptor")
 	}
-	if r.BudgetSeconds <= 0 || r.BudgetSeconds > int64(addons.MaxBudget/time.Second) || r.Deadline() > lifecycle.MaxDeadline {
+	if r.BudgetSeconds <= 0 || r.BudgetSeconds > int64(addons.MaxBudget/time.Second) || r.OverheadSeconds <= 0 {
 		return fmt.Errorf("invalid add-on instance budget")
 	}
 	if !r.Placement.Local() || r.Placement.Check() != nil {

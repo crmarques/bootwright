@@ -1,5 +1,6 @@
 binding OpenShiftClusterNetwork cluster-network-v1 cluster-network
   AdditionAnswerer
+  Bounded
   Hosts
   ProducedInputConsumer
   SecretClassifier
@@ -10,6 +11,7 @@ binding ClusterAddonBinding addon-instance-v1 addon-instance
   AdditionAnswerer
   AddonObjectInventory
   ApplyOnlyMaterial
+  Bounded
   DeltaAdmitter
   HostedConsumer
   Hosts
@@ -104,6 +106,7 @@ binding Machine physical-erase-v1 physical-erase
   decided-at-run=true
 binding Machine os-install-anaconda-v1 os-install
   AdditionAnswerer
+  Bounded
   ControllerPrecursor
   Hosts
   KeyRoleReferencer
@@ -538,6 +541,7 @@ binding ArtifactServer artifact-server-nginx-v1 managed-service
   serves-dependants=true
 binding ArtifactServer mirror-files-v1 mirror-fill
   AdditionAnswerer
+  Bounded
   ControllerPrecursor
   Hosts
   SecretClassifier
@@ -556,12 +560,14 @@ binding Machine machine-hardware-v1 machine-hardware
   bindingProver
 binding Registry mirror-images-v1 mirror-fill
   AdditionAnswerer
+  Bounded
   Hosts
   SecretClassifier
   SecretReferencer
   bindingProver
 binding OpenShiftCluster mirror-release-v1 mirror-fill
   AdditionAnswerer
+  Bounded
   Hosts
   SecretClassifier
   SecretReferencer

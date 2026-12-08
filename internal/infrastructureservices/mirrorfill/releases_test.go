@@ -97,8 +97,8 @@ func TestTheReleaseFillCopiesEachClustersReleaseIntoTheRegistryOnItsMachine(t *t
 	if _, precedes := any(ReleaseFill{}).(lifecycle.ControllerPrecursor); precedes {
 		t.Fatal("the release fill declares that it precedes the controller stage")
 	}
-	if releaseDeadline() > lifecycle.MaxDeadline || releaseDeadline() < releaseBudget {
-		t.Fatalf("deadline %s", releaseDeadline())
+	if bound := releaseBound(ReleaseRequest{Budgets: releaseBudgets}); bound.Deadline() > bound.Ceiling || bound.Ceiling != lifecycle.MaxDeadline || bound.Count != 1 {
+		t.Fatalf("bound %+v", bound)
 	}
 }
 
@@ -260,7 +260,7 @@ func TestTheReleaseFillLendsATwoEntryAuthDocumentToTheApplyAlone(t *testing.T) {
 		if len(variables) != 4+len(lifecycle.Materials(request.Placement)) || variables["releaseAuth"] != secrets.ValuePart || variables["imagePassword"] != secrets.PasswordPart || variables["imageTrust"] != secrets.CertificatePart {
 			t.Fatalf("materials = %+v", runner.request.Materials)
 		}
-		if len(runner.request.Refusals) != 6 || runner.request.Deadline != releaseDeadline() {
+		if len(runner.request.Refusals) != 6 || runner.request.Deadline != releaseBound(ReleaseRequest{Budgets: releaseBudgets}).Deadline() {
 			t.Fatalf("refusals %v, deadline %s", runner.request.Refusals, runner.request.Deadline)
 		}
 		evidence, _ := json.Marshal(runner.result.Evidence)

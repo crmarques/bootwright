@@ -81,7 +81,7 @@ block registry-mirror-registry
   group start-service machines mirror
   group verify-readiness machines mirror
 block mirror-images-lab-rhel-mirror-host
-  mirror-fill Registry/mirror-registry mirror-images-v1 stage infrastructure-services request d69fff780d9a8e14
+  mirror-fill Registry/mirror-registry mirror-images-v1 stage infrastructure-services request c02c08f95c9268c5
   depends controller-prerequisites registry-mirror-registry
   impact publish-content 203.0.113.20:5000/docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641
   impact publish-content 203.0.113.20:5000/docker.io/dockurr/chrony@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025
@@ -141,7 +141,7 @@ block proxy-lab-proxy
   group start-service machines controller
   group verify-readiness machines controller
 block os-install-rhel-01
-  os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request 8d72efda35f69b21
+  os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request 188d3a6f393df53a
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-01 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network rhel-01
   impact enable-bmc-media-verification rhel-01 (BMC-wide; retained)
@@ -183,7 +183,7 @@ block artifact-server-mirrored-artifacts
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-rhel-01
-  Machine/rhel-01 os-install-anaconda-v1 stage machines request 8d72efda35f69b21
+  Machine/rhel-01 os-install-anaconda-v1 stage machines request 188d3a6f393df53a
   depends gate-managed
   impact remove-content /var/lib/bootwright-hosted/artifact-server-through-mirror/services/artifact-server/lab-artifacts/public/os/machines/rhel-01/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines rhel-01
@@ -309,7 +309,7 @@ block artifact-server-lab-artifacts
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block mirror-images-lab-rhel-mirror-host
-  Registry/mirror-registry mirror-images-v1 stage infrastructure-services request d69fff780d9a8e14
+  Registry/mirror-registry mirror-images-v1 stage infrastructure-services request c02c08f95c9268c5
   depends artifact-server-mirrored-artifacts dns-lab-dns machine-rhel-01 ntp-lab-ntp proxy-lab-proxy
   survives mirror (removed by mirror-images-lab-rhel-mirror-host)
   effect regenerable-content service/Registry/mirror-registry "the images this fill pushed into it" taken-back-by registry-mirror-registry

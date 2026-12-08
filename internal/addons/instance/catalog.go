@@ -12,6 +12,8 @@ const (
 	Family          = addons.InstanceFamily
 	RequestVersion  = "addon-instance-request-v1"
 	EvidenceVersion = "addon-instance-evidence-v1"
+
+	runOverheadSeconds = 600
 )
 
 func BlockID(pkg, cluster string) string {

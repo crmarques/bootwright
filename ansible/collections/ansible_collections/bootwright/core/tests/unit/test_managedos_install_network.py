@@ -226,7 +226,8 @@ def test_a_checkpoint_rollback_or_commit_is_bounded_by_the_checkpoint():
         assert templar.template(task["vars"]["managedos_install_anaconda_guest_timeout"]) == \
             int(scope["bootwright_os_install_request"]["network"]["checkpointSeconds"])
     others = [task for task in tasks if task.get(INCLUDE) == "guest.yml" and not runs("rollback")(task) and not runs("commit")(task)]
-    assert others and not any("managedos_install_anaconda_guest_timeout" in (task.get("vars") or {}) for task in others)
+    attempt = "{{ bootwright_os_install_request.budgets.reboot.attemptSeconds | int }}"
+    assert others and all((task.get("vars") or {}).get("managedos_install_anaconda_guest_timeout", attempt) == attempt for task in others)
 
 
 def test_document_reaches_the_guest_on_stdin_only():

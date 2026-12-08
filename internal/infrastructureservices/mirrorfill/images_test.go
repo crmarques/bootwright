@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
@@ -268,4 +269,29 @@ func TestMirrorImagesRequestAndEvidenceGolden(t *testing.T) {
 func refusedWith(err error, code string) bool {
 	reported := diagnostics.Of(err)
 	return len(reported) == 1 && reported[0].Code == code
+}
+
+// A fill's bound is its frozen budgets times its count, never clamped to the
+// ceiling: past MaxDeadline the engine refuses the plan, and the bound it
+// reads names the count and each item's budget.
+func TestAMirrorFillPastMaxDeadlineRefusesNamingCountAndCeiling(t *testing.T) {
+	request, block := imagesRequest(t)
+	request.Images = slices.Repeat(request.Images[:1], MaxImages)
+	bound := imagesBound(request)
+	if bound.Deadline() <= bound.Ceiling || bound.Ceiling != lifecycle.MaxDeadline || bound.Count != MaxImages || bound.Unit != "images" || bound.Each != 20*time.Minute {
+		t.Fatalf("bound at the maximum = %+v", bound)
+	}
+	planned, err := NewImages(nil, nil).RunBound(block.BlockDefinition)
+	if err != nil || planned != imagesBound(mustImages(t, block)) {
+		t.Fatalf("the planned bound %+v is not the frozen request's: %v", planned, err)
+	}
+}
+
+func mustImages(t *testing.T, block reconciliation.Block) ImagesRequest {
+	t.Helper()
+	request, err := DecodeImagesRequest(block.Request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return request
 }

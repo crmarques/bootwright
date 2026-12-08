@@ -145,13 +145,13 @@ block cluster-install-compact
   group wait-install machines compact-01 compact-02 compact-03
   group release-media machines compact-01 compact-02 compact-03
 block addon-acm-compact
-  addon-instance ClusterAddonBinding/compact.acm addon-instance-v1 stage add-ons request 946002ff0f3c2294
+  addon-instance ClusterAddonBinding/compact.acm addon-instance-v1 stage add-ons request d914f2e8700ee771
   depends cluster-install-compact cluster-media-compact controller-prerequisites
   impact install-addon acm compact
   group install-addon machines controller
   cluster-owner compact
 block addon-gitops-compact
-  addon-instance ClusterAddonBinding/compact.gitops addon-instance-v1 stage add-ons request 140fd262bb2b8ae7
+  addon-instance ClusterAddonBinding/compact.gitops addon-instance-v1 stage add-ons request 5efd5d7a6355210d
   depends addon-acm-compact cluster-install-compact cluster-media-compact controller-prerequisites
   impact install-addon gitops compact
   group install-addon machines controller
@@ -163,7 +163,7 @@ block gate-managed
   impact stop Machine/compact-02 and prove it powered off
   impact stop Machine/compact-03 and prove it powered off
 block addon-gitops-compact
-  ClusterAddonBinding/compact.gitops addon-instance-v1 stage add-ons request 140fd262bb2b8ae7
+  ClusterAddonBinding/compact.gitops addon-instance-v1 stage add-ons request 5efd5d7a6355210d
   depends gate-managed
   cluster-owner compact
   effect configuration cluster/compact "the objects of add-on gitops" leaves-with machine-compact-01 machine-compact-02 machine-compact-03
@@ -189,7 +189,7 @@ block proxy-lab-proxy
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block addon-acm-compact
-  ClusterAddonBinding/compact.acm addon-instance-v1 stage add-ons request 946002ff0f3c2294
+  ClusterAddonBinding/compact.acm addon-instance-v1 stage add-ons request d914f2e8700ee771
   depends addon-gitops-compact
   cluster-owner compact
   effect configuration cluster/compact "the objects of add-on acm" leaves-with machine-compact-01 machine-compact-02 machine-compact-03

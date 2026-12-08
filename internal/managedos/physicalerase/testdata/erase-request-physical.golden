@@ -9,26 +9,32 @@
     },
     "budgets": {
       "identity": {
+        "attemptSeconds": 0,
         "attempts": 120,
         "delaySeconds": 30
       },
       "installer": {
+        "attemptSeconds": 0,
         "attempts": 180,
         "delaySeconds": 20
       },
       "networkApply": {
+        "attemptSeconds": 0,
         "attempts": 24,
         "delaySeconds": 5
       },
       "networkReconnect": {
+        "attemptSeconds": 0,
         "attempts": 12,
         "delaySeconds": 5
       },
       "reachability": {
+        "attemptSeconds": 0,
         "attempts": 30,
         "delaySeconds": 10
       },
       "reboot": {
+        "attemptSeconds": 15,
         "attempts": 60,
         "delaySeconds": 10
       },
@@ -164,7 +170,7 @@
     "user": "bootwright",
     "version": "os-install-anaconda-v1"
   },
-  "installDigest": "581bc5f8eed851bc354b2b6669955cded193136c25591d429bb48de01452510f",
+  "installDigest": "79236a018714bbbc52f9458db0d3e78f57468fdb9b477079e6048304199c9406",
   "network": "network --bootproto=static --device=enp1s0 --ip=198.51.100.41 --netmask=255.255.255.0 --hostname=metal-01.lab.example.test --onboot=on --activate --gateway=198.51.100.1 --nameserver=192.0.2.1\n",
   "targets": [
     {

@@ -66,7 +66,7 @@ func TestEveryCapabilityDeadlineCoversItsFrozenBudgets(t *testing.T) {
 		"lab-rhel-ssh-placed": labCatalog(servicesHost(), sshPlaced),
 	} {
 		request, _ := onlyRequest(t, catalog)
-		waits := time.Duration(request.Network.CheckpointSeconds)*time.Second + networkRollbackGrace + request.Budgets.Reboot.duration()
+		waits := time.Duration(request.Network.CheckpointSeconds)*time.Second + networkRollbackGrace + request.Budgets.Reboot.bound()
 		for wait, budget := range map[string]Budget{
 			"installer": request.Budgets.Installer, "identity": request.Budgets.Identity, "reachability": request.Budgets.Reachability,
 			"networkApply": request.Budgets.NetworkApply, "networkReconnect": request.Budgets.NetworkReconnect, "reboot": request.Budgets.Reboot,
@@ -74,7 +74,7 @@ func TestEveryCapabilityDeadlineCoversItsFrozenBudgets(t *testing.T) {
 			if budget.Attempts <= 0 || budget.DelaySeconds <= 0 {
 				t.Fatalf("%s freezes the %s wait as %+v, which waits for nothing", name, wait, budget)
 			}
-			waits += time.Duration(budget.Attempts*budget.DelaySeconds) * time.Second
+			waits += budget.bound()
 		}
 		for _, operation := range []string{"apply", "observe", "observe-removal", "destroy"} {
 			deadline := runDeadline(t, request, operation)
@@ -173,7 +173,7 @@ func TestTheMarginAllowsEveryControllerCallAnApplyMakes(t *testing.T) {
 		t.Errorf("the controller calls may take %s, want the %s the specification states", calls, want)
 	}
 	request, _ := onlyRequest(t, labCatalog())
-	if got, want := request.Deadline(), 4*time.Hour+50*time.Minute+50*time.Second; got != want {
+	if got, want := request.Deadline(), 5*time.Hour+20*time.Minute+50*time.Second; got != want {
 		t.Errorf("lab-rhel installs under %s, want the %s the specification states", got, want)
 	}
 }
@@ -197,7 +197,7 @@ func TestTheCheckpointOutlastsTheCommitBudgets(t *testing.T) {
 			t.Errorf("%s checkpoints %d s, not past the %d s its commit waits and a minute", name, request.Network.CheckpointSeconds, commit)
 		}
 		if request.Network.CheckpointSeconds != 300 || budgets.NetworkApply != (Budget{Attempts: 24, DelaySeconds: 5}) ||
-			budgets.NetworkReconnect != (Budget{Attempts: 12, DelaySeconds: 5}) || budgets.Reboot != (Budget{Attempts: 60, DelaySeconds: 10}) {
+			budgets.NetworkReconnect != (Budget{Attempts: 12, DelaySeconds: 5}) || budgets.Reboot != (Budget{AttemptSeconds: 15, Attempts: 60, DelaySeconds: 10}) {
 			t.Errorf("%s freezes checkpoint %d and budgets %+v", name, request.Network.CheckpointSeconds, budgets)
 		}
 	}
@@ -215,7 +215,8 @@ func TestTheDeadlineCoversTheNetworkBudgets(t *testing.T) {
 		"networkApply.delaySeconds":     {func(r *Request) *int { return &r.Budgets.NetworkApply.DelaySeconds }, 7 * 24 * time.Second},
 		"networkReconnect.attempts":     {func(r *Request) *int { return &r.Budgets.NetworkReconnect.Attempts }, 7 * 5 * time.Second},
 		"networkReconnect.delaySeconds": {func(r *Request) *int { return &r.Budgets.NetworkReconnect.DelaySeconds }, 7 * 12 * time.Second},
-		"reboot.attempts":               {func(r *Request) *int { return &r.Budgets.Reboot.Attempts }, 2 * 7 * 10 * time.Second},
+		"reboot.attempts":               {func(r *Request) *int { return &r.Budgets.Reboot.Attempts }, 2 * 7 * 25 * time.Second},
+		"reboot.attemptSeconds":         {func(r *Request) *int { return &r.Budgets.Reboot.AttemptSeconds }, 2 * 7 * 60 * time.Second},
 		"reboot.delaySeconds":           {func(r *Request) *int { return &r.Budgets.Reboot.DelaySeconds }, 2 * 7 * 60 * time.Second},
 		"network.checkpointSeconds":     {func(r *Request) *int { return &r.Network.CheckpointSeconds }, 7 * time.Second},
 	}
@@ -238,13 +239,13 @@ func TestRegistrationDeadlineCountsTheRegistrationBound(t *testing.T) {
 	if registrationBound != 15*time.Minute || registering.Deadline()-unregistered.Deadline() != registrationBound {
 		t.Fatalf("a registration adds %s to the deadline, want %s", registering.Deadline()-unregistered.Deadline(), 15*time.Minute)
 	}
-	if got, want := registering.Deadline(), 5*time.Hour+5*time.Minute+50*time.Second; got != want {
+	if got, want := registering.Deadline(), 5*time.Hour+35*time.Minute+50*time.Second; got != want {
 		t.Errorf("a registering lab-rhel installs under %s, want %s", got, want)
 	}
 	for _, operation := range []string{"apply", "observe", "observe-removal", "destroy"} {
 		deadline := runDeadline(t, registering, operation)
-		if deadline != registering.Deadline() || deadline > lifecycle.MaxDeadline {
-			t.Errorf("a registering %s states %s, want %s within %s", operation, deadline, registering.Deadline(), lifecycle.MaxDeadline)
+		if deadline != registering.Deadline() || deadline > Ceiling() {
+			t.Errorf("a registering %s states %s, want %s within %s", operation, deadline, registering.Deadline(), Ceiling())
 		}
 	}
 }

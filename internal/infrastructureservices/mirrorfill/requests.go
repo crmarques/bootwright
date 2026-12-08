@@ -3,6 +3,7 @@ package mirrorfill
 import (
 	"regexp"
 	"strings"
+	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -12,6 +13,7 @@ import (
 	"github.com/crmarques/bootwright/internal/infrastructureservices/managedservice"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
 const (
@@ -49,6 +51,7 @@ type File struct {
 }
 
 type FilesRequest struct {
+	Budgets    FillBudgets           `json:"budgets"`
 	Egress     managedservice.Egress `json:"egress"`
 	Files      []File                `json:"files"`
 	Identity   Identity              `json:"identity"`
@@ -56,6 +59,19 @@ type FilesRequest struct {
 	Root       string                `json:"root"`
 	ServedRoot string                `json:"servedRoot"`
 	Version    string                `json:"version"`
+}
+
+type FillBudgets struct {
+	ItemSeconds     int `json:"itemSeconds"`
+	OverheadSeconds int `json:"overheadSeconds"`
+}
+
+func (b FillBudgets) valid() bool { return b.ItemSeconds > 0 && b.OverheadSeconds > 0 }
+
+func (b FillBudgets) bound(count int, unit string) lifecycle.Bound {
+	each := time.Duration(b.ItemSeconds) * time.Second
+	return lifecycle.Bound{Work: time.Duration(b.OverheadSeconds)*time.Second + time.Duration(count)*each,
+		Ceiling: lifecycle.MaxDeadline, Count: count, Unit: unit, Each: each}
 }
 
 var (
@@ -78,7 +94,7 @@ func DecodeFilesRequest(data []byte) (FilesRequest, error) {
 
 func (r FilesRequest) validate() error {
 	invalid := mirrorRequestInvalid.Fail("the frozen mirror files request names a file it could not publish beneath its root", "destroy it with the build that applied it")
-	if len(r.Files) == 0 || len(r.Files) > MaxFiles || !managedservice.SafeSegment(r.Identity.Context) ||
+	if len(r.Files) == 0 || len(r.Files) > MaxFiles || !r.Budgets.valid() || !managedservice.SafeSegment(r.Identity.Context) ||
 		!managedservice.SafeSegment(r.Identity.Server) || !managedservice.SafeSegment(r.Identity.Environment) ||
 		!reconciliation.ValidContextOwnershipID(r.Identity.OwnershipID) ||
 		r.ServedRoot != artifactserver.ServedRoot(r.Identity.Context, r.Identity.Server) ||

@@ -26,6 +26,9 @@ argument_specs:
                 type: dict
                 required: true
                 options:
+                  attemptSeconds:
+                    type: int
+                    required: true
                   attempts:
                     type: int
                     required: true

@@ -1,4 +1,8 @@
 {
+  "budgets": {
+    "itemSeconds": 1200,
+    "overheadSeconds": 900
+  },
   "egress": {
     "noProxy": []
   },

@@ -17,6 +17,9 @@ request-identity:
   images[].digest
   placement.machine
 request-schema:
+  budgets struct mirrorfill.FillBudgets
+  budgets.itemSeconds int
+  budgets.overheadSeconds int
   egress struct managedservice.Egress
   egress.httpProxy string omitempty
   egress.httpsProxy string omitempty

@@ -1,6 +1,7 @@
 {
   "budgetSeconds": 1800,
   "cluster": "cluster",
+  "overheadSeconds": 600,
   "placement": {
     "connection": "local",
     "machine": "controller"

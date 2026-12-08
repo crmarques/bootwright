@@ -297,22 +297,23 @@ func TestMirrorFilesRequestAndEvidenceGolden(t *testing.T) {
 	matchesGolden(t, "mirror-files-evidence", evidence, false)
 }
 
-// Every run of a fill is bounded by a deadline that covers each file's stalled
-// read, the role's download timeout, with room for the transfer around it, and
-// stays within the ceiling the runner holds every request to.
+// Every run of a fill is bounded by a deadline its frozen budgets derive: it
+// covers each file's stalled read, the role's download timeout, with room for
+// the transfer around it, and is never clamped: past the ceiling the engine
+// refuses the plan, naming the count.
 func TestEveryCapabilityDeadlineCoversItsFrozenBudgets(t *testing.T) {
 	request, block := filesRequest(t)
 	for _, files := range []int{1, len(request.Files), MaxFiles} {
 		sized := request
 		sized.Files = slices.Repeat([]File{request.Files[0]}, files)
-		deadline := filesDeadline(sized)
-		if deadline <= time.Duration(files)*FileStall || deadline > lifecycle.MaxDeadline {
-			t.Errorf("%d files: deadline %s", files, deadline)
+		bound := filesBound(sized)
+		if bound.Deadline() <= time.Duration(files)*FileStall || bound.Ceiling != lifecycle.MaxDeadline || bound.Count != files {
+			t.Errorf("%d files: bound %+v", files, bound)
 		}
 	}
 	runner := &scriptedRunner{err: errors.New("stopped")}
 	_, _ = NewFiles(runner, clientArtifacts).Apply(context.Background(), lifecycle.Execution{Context: "lab", Block: block})
-	if runner.request.Deadline != filesDeadline(request) {
-		t.Fatalf("the run's deadline is %s, not the request's %s", runner.request.Deadline, filesDeadline(request))
+	if runner.request.Deadline != filesBound(request).Deadline() {
+		t.Fatalf("the run's deadline is %s, not the request's %s", runner.request.Deadline, filesBound(request).Deadline())
 	}
 }

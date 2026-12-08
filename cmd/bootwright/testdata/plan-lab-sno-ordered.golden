@@ -127,6 +127,7 @@
       "budgetSeconds": 1800,
       "cluster": "sno",
       "descriptor": "",
+      "overheadSeconds": 600,
       "package": "nmstate",
       "placement": {
         "connection": "local",
@@ -311,6 +312,7 @@
       "budgetSeconds": 1800,
       "cluster": "sno",
       "descriptor": "",
+      "overheadSeconds": 600,
       "package": "metallb",
       "placement": {
         "connection": "local",

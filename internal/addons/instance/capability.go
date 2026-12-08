@@ -222,8 +222,13 @@ func (c Capability) run(ctx context.Context, execution lifecycle.Execution, oper
 			placements = append(placements, step.Place.SecretPlacement)
 		}
 	}
-	result, err := driver.Run(ctx, c.runner, execution, operation, driver.Config{Placements: placements, Implementation: Implementation, Variable: "bootwright_addon_instance", EvidenceVersion: EvidenceVersion, Placement: request.Placement, Tool: evidence.InstalledTool{Kind: request.Tool.Kind, Compatibility: request.Tool.Compatibility, Version: request.Tool.Version, Executable: "oc"}, BudgetSeconds: request.BudgetSeconds, ProducedInput: request.ProducedInputs[0]})
+	result, err := driver.Run(ctx, c.runner, execution, operation, driver.Config{Placements: placements, Implementation: Implementation, Variable: "bootwright_addon_instance", EvidenceVersion: EvidenceVersion, Placement: request.Placement, Tool: evidence.InstalledTool{Kind: request.Tool.Kind, Compatibility: request.Tool.Compatibility, Version: request.Tool.Version, Executable: "oc"}, Deadline: request.Bound().Deadline(), ProducedInput: request.ProducedInputs[0]})
 	return result, request, err
+}
+
+func (Capability) RunBound(definition reconciliation.BlockDefinition) (lifecycle.Bound, error) {
+	request, err := DecodeRequest(definition.Request)
+	return request.Bound(), err
 }
 func (c Capability) ReadsMaterialOnlyInApply(block reconciliation.Block) bool {
 	_, err := DecodeRequest(block.Request)

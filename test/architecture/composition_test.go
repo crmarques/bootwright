@@ -54,7 +54,7 @@ func applicationValues() packageSymbols {
 		// History is a read result. RunHold owns the output releases passed
 		// to one invocation, with the workspace providing its files.
 		// Execution carries an invocation. DetailRefusal carries its diagnostic.
-		"internal/reconciliation/lifecycle": {"Probe": true, "Quiescence": true, "KeptHostAnswer": true, "ByteProgress": true, "ByteMeter": true, "UnknownCause": true, "Facts": true, "History": true, "RunHold": true, "Execution": true, "DetailRefusal": true, "Termination": true},
+		"internal/reconciliation/lifecycle": {"Probe": true, "Quiescence": true, "KeptHostAnswer": true, "ByteProgress": true, "ByteMeter": true, "UnknownCause": true, "Facts": true, "History": true, "RunHold": true, "Execution": true, "DetailRefusal": true, "Termination": true, "Bound": true},
 		// The two private records an operation opens and hands to the work it
 		// is recording. Each is an owned handle over the area it was opened
 		// from. OutputRef is the validated address of a recorded output.

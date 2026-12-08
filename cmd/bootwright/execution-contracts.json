@@ -1,7 +1,7 @@
 {
   "addon-instance-v1": {
     "contentDigest": "993b57e89d799b7d6b525517aa2dd88e8f31ece5cba2c1f1dcf19e590385f16c",
-    "fingerprint": "0a77f456eaad8c3050f9e09fa3957fe390b466a771ec789b4839679baa4e0fe9"
+    "fingerprint": "c13ee406fae4ba0fe0745bddf4e27ace1985662e09a4c72fa80687da3790ce75"
   },
   "artifact-server-nginx-v1": {
     "contentDigest": "e6fb838554c68848747380f8e4728df0e306431bebf336bfa615fbfaab04ead2",
@@ -21,7 +21,7 @@
   },
   "cluster-network-v1": {
     "contentDigest": "afe1ceb61b97e6e1db46f9f8cdbd258e943fc721257cb7753b63aab63457e366",
-    "fingerprint": "b0b33e7784aec184c9709f2ee4dc725be0bdddc4c7f6a8fe0e63b368a0e7450b"
+    "fingerprint": "619dac3d4e7abc817b19ef2e208b545a9526a9112350973cf07cc0b54f4b18a5"
   },
   "controller-prerequisites": {
     "contentDigest": "6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973",
@@ -65,15 +65,15 @@
   },
   "mirror-files-v1": {
     "contentDigest": "c5245a2614387ecdfa96c95df2fc10f1c5ebf4ff60ff37656a5d9f263bab2e36",
-    "fingerprint": "f4a3f1a19de3f1a2e466d392b0373daeab6f8befc2dde2f1a243580898348b9c"
+    "fingerprint": "ca5eb492e2f220ea24a6b702fd81018d09298a5e6881d6482b5c90c0fc83ea96"
   },
   "mirror-images-v1": {
     "contentDigest": "57fc369958c485666eea94a4d58caaee2ee9de2e37ed835fc63617bb29f7edfa",
-    "fingerprint": "874c1f15abe3b0100c6eeb83205142edb3410f8414183d79729091800ec35a12"
+    "fingerprint": "105093c774f9c16b4be2bff977bea3841b894f661dcf1d0b209c827563841a94"
   },
   "mirror-release-v1": {
     "contentDigest": "0a7a0d06175c1ef9b6b76414cd6308f98605cb01e1791c10f2f29334c4fd9ade",
-    "fingerprint": "2501f6b89f10ff3fb35009d1e6c11ee6aaa8f7cc4ded760b1e80839df12b1bcf"
+    "fingerprint": "a6e7b4b2c91e056e62c1e249b69ae18e217fdf204763e3a0fed0aa831776419e"
   },
   "ntp-server-chrony-v1": {
     "contentDigest": "1a1926fe9e43cc54ba69203ca314791033722a3a6742df4548955e63664e94f6",
@@ -89,7 +89,7 @@
   },
   "os-install-anaconda-v1": {
     "contentDigest": "93595880fa5d6790837b807aa5e3af212a6643b6789650666045dc7a87c5f09c",
-    "fingerprint": "b8bf7cff53bede7ca6b7d321b81508d671d1e9467aa9e6e724ce88ff95a7afb6"
+    "fingerprint": "19a6c5ff93a5769ffc1ea7215cbe58aa0e9d6ff106208d8cdf1cc08153be821e"
   },
   "os-package-tree-v1": {
     "contentDigest": "2bdbc2346d0d746df757d5a85498ff85d1c9784542bd23e3853a96b79521aefb",
@@ -113,7 +113,7 @@
   },
   "physical-erase-v1": {
     "contentDigest": "6c1c49685138b533ada39706c004909f33a27c52b3694793cb4e121e09f6643e",
-    "fingerprint": "79c14ac0a1cfa53498b68ab7df1b65c6d922c4eb487f4e5102a3383e34fd7ead"
+    "fingerprint": "4039a81a4f9ac0f150dfa47aa586b7027085d3d650ae456040ef255c4cba6c64"
   },
   "proxy-squid-v1": {
     "contentDigest": "29cbb70943bba6258ea03791c83528c24c496202c5a58079739ae45d74c0aac1",

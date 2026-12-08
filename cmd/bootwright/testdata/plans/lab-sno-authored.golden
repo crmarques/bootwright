@@ -112,7 +112,7 @@ block cluster-install-sno
   group wait-install machines sno-01
   group release-media machines sno-01
 block addon-widgets-sno
-  addon-instance ClusterAddonBinding/sno.widgets addon-instance-v1 stage add-ons request 3b020af61956c7fc
+  addon-instance ClusterAddonBinding/sno.widgets addon-instance-v1 stage add-ons request 7eb666a9f8ee27cb
   depends cluster-install-sno cluster-media-sno controller-prerequisites
   impact install-addon widgets sno
   group install-addon machines controller
@@ -122,7 +122,7 @@ block gate-managed
   StopGate/managed engine-stop-gate stage machines request 5232235f64eeb39c
   impact stop Machine/sno-01 and prove it powered off
 block addon-widgets-sno
-  ClusterAddonBinding/sno.widgets addon-instance-v1 stage add-ons request 3b020af61956c7fc
+  ClusterAddonBinding/sno.widgets addon-instance-v1 stage add-ons request 7eb666a9f8ee27cb
   depends gate-managed
   cluster-owner sno
   effect configuration cluster/sno "the objects of add-on widgets" leaves-with machine-sno-01

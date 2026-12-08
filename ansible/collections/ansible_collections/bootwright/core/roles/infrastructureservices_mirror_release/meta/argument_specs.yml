@@ -7,6 +7,9 @@ argument_specs:
         type: dict
         required: true
         options:
+          budgets:
+            type: dict
+            required: true
           client:
             type: dict
             required: true

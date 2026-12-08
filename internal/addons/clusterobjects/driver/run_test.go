@@ -26,11 +26,12 @@ func TestEveryCapabilityDeadlineCoversItsFrozenBudgets(t *testing.T) {
 		execution := lifecycle.Execution{ApplyOperation: "operation", ApplyRegistered: "2026-01-01T00:00:00Z", LendProduced: func(context.Context, lifecycle.ProducedInput) (secrets.Material, error) {
 			return secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte("private")}), nil
 		}, LocateTool: func(context.Context, evidence.InstalledTool) (string, error) { return "/qualified/oc", nil }}
-		_, err := Run(context.Background(), runner, execution, "apply", Config{BudgetSeconds: budget})
+		deadline := time.Duration(budget) * time.Second
+		_, err := Run(context.Background(), runner, execution, "apply", Config{Deadline: deadline})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := runner.request.Deadline; got != time.Duration(budget)*time.Second+10*time.Minute || got > lifecycle.MaxDeadline {
+		if got := runner.request.Deadline; got != deadline {
 			t.Fatal(got)
 		}
 	}

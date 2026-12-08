@@ -138,13 +138,13 @@ type Target struct {
 // Budget is one wait the installation performs: at most Attempts retries of
 // one read after the first, DelaySeconds apart.
 type Budget struct {
-	Attempts     int `json:"attempts"`
-	DelaySeconds int `json:"delaySeconds"`
+	AttemptSeconds int `json:"attemptSeconds"`
+	Attempts       int `json:"attempts"`
+	DelaySeconds   int `json:"delaySeconds"`
 }
 
-// duration is the longest this wait pauses between its reads.
-func (b Budget) duration() time.Duration {
-	return time.Duration(b.Attempts) * time.Duration(b.DelaySeconds) * time.Second
+func (b Budget) bound() time.Duration {
+	return time.Duration(b.Attempts) * time.Duration(b.DelaySeconds+b.AttemptSeconds) * time.Second
 }
 
 // Budgets are the waits an apply performs, frozen with the request so the
@@ -180,10 +180,9 @@ type Requires struct {
 	Update         bool `json:"update"`
 }
 
-// total is every pause the budgets allow, back to back.
 func (b Budgets) total() time.Duration {
-	return b.Installer.duration() + b.Identity.duration() + b.Reachability.duration() +
-		b.NetworkApply.duration() + b.NetworkReconnect.duration() + 2*b.Reboot.duration()
+	return b.Installer.bound() + b.Identity.bound() + b.Reachability.bound() +
+		b.NetworkApply.bound() + b.NetworkReconnect.bound() + 2*b.Reboot.bound()
 }
 
 type Network struct {
@@ -332,9 +331,24 @@ func (r Request) Deadline() time.Duration {
 		deadline += registrationBound
 	}
 	if r.Update != nil {
-		deadline += updateBound + machineBootDisk(r.Target.Substrate)
+		deadline += updateBound + r.Budgets.Reboot.bound() + machineBootDisk(r.Target.Substrate)
 	}
 	return deadline
+}
+
+func (r Request) Bound() lifecycle.Bound {
+	return lifecycle.Bound{Work: r.Deadline() - r.Termination.Grace(), Grace: r.Termination.Grace(), Ceiling: Ceiling()}
+}
+
+func Ceiling() time.Duration {
+	largest := time.Duration(0)
+	for _, arm := range substrate.Realized() {
+		r := Request{Budgets: installationBudgets, Network: Network{CheckpointSeconds: networkCheckpointSeconds}, Registration: &Registration{}, Update: &Update{},
+			Termination: &lifecycle.Termination{GraceSeconds: seconds(substrate.FirmwareStopGrace)}}
+		r.Target.Substrate, r.Target.Firmware = arm, &Firmware{Mode: substrate.FirmwareModeEnforce}
+		largest = max(largest, r.Deadline())
+	}
+	return largest
 }
 
 // Canonical encodes the request exactly as the plan digest and the adapter both

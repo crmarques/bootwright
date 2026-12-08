@@ -343,6 +343,11 @@ func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
 // published. The installed system is retained on every arm, and the erasure a
 // physical installation performed was acknowledged by the apply that performed
 // it, so removing this block consumes nothing.
+func (Capability) RunBound(definition reconciliation.BlockDefinition) (lifecycle.Bound, error) {
+	request, err := DecodeRequest(definition.Request)
+	return request.Bound(), err
+}
+
 func (c Capability) Removal(ctx context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
 	request, err := DecodeRequest(block.Request)
 	if err != nil {

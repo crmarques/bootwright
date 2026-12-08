@@ -3,7 +3,6 @@ package mirrorfill
 import (
 	"slices"
 	"strings"
-	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -14,13 +13,12 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
-const (
-	imageBudget  = 20 * time.Minute
-	SkopeoReason = "skopeo-missing"
-)
+const SkopeoReason = "skopeo-missing"
 
-func imagesDeadline(request ImagesRequest) time.Duration {
-	return min(lifecycle.MaxDeadline, runOverhead+time.Duration(len(request.Images))*imageBudget)
+var imageBudgets = FillBudgets{ItemSeconds: 1200, OverheadSeconds: 900}
+
+func imagesBound(request ImagesRequest) lifecycle.Bound {
+	return request.Budgets.bound(len(request.Images), "images")
 }
 
 type ImageFill struct {
@@ -44,7 +42,7 @@ func NewImages(runner Runner, images Images) ImageFill {
 		takenBack:   imagesTakenBack,
 		references:  ImagesRequest.SecretReferences,
 		classes:     ImagesRequest.SecretClasses,
-		deadline:    imagesDeadline,
+		bound:       imagesBound,
 		materials:   func(request ImagesRequest) []lifecycle.MaterialFile { return request.Mirror.Materials() },
 		refusals:    imagesRefusals,
 		decodeProof: decodeImagesEvidence,
@@ -105,7 +103,7 @@ func (c ImageFill) Request(catalog api.Catalog, controllerMachine, contextName, 
 	}
 	request := ImagesRequest{
 		Egress: host.egress, Identity: ImagesIdentity{Context: contextName, OwnershipID: ownershipID, Environment: catalog.OfKind(api.Environment)[0].Name(), Registry: host.registry.Name()},
-		Images: slices.Clone(images), Mirror: host.source, Placement: host.placement, Version: ImagesImplementation,
+		Budgets: imageBudgets, Images: slices.Clone(images), Mirror: host.source, Placement: host.placement, Version: ImagesImplementation,
 	}
 	slices.SortFunc(request.Images, func(x, y Image) int { return strings.Compare(x.Source, y.Source) })
 	request.Images = slices.Compact(request.Images)

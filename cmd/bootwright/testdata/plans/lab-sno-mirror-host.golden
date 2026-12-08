@@ -44,7 +44,7 @@ block artifact-server-mirror-artifacts
   group start-service machines mirror
   group verify-readiness machines mirror
 block mirror-files-lab-sno-mirror-host
-  mirror-fill ArtifactServer/mirror-artifacts mirror-files-v1 stage infrastructure-services request 71feaf218aab4876
+  mirror-fill ArtifactServer/mirror-artifacts mirror-files-v1 stage infrastructure-services request 4334cf8f4ab644fa
   exclusive path:/var/lib/bootwright-hosted/lab-sno-mirror-host/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-mirror-host/ctx-cccccccccccccccccccccccccccccccc
   depends artifact-server-mirror-artifacts controller-prerequisites
   impact publish-content /var/lib/bootwright-hosted/lab-sno-mirror-host/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-mirror-host/ctx-cccccccccccccccccccccccccccccccc
@@ -290,7 +290,7 @@ block controller-mirrored-clients
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block mirror-files-lab-sno-mirror-host
-  ArtifactServer/mirror-artifacts mirror-files-v1 stage infrastructure-services request 71feaf218aab4876
+  ArtifactServer/mirror-artifacts mirror-files-v1 stage infrastructure-services request 4334cf8f4ab644fa
   exclusive path:/var/lib/bootwright-hosted/lab-sno-mirror-host/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-mirror-host/ctx-cccccccccccccccccccccccccccccccc
   depends controller-mirrored-clients
   impact remove-content /var/lib/bootwright-hosted/lab-sno-mirror-host/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-mirror-host/ctx-cccccccccccccccccccccccccccccccc
