@@ -9,6 +9,7 @@ import (
 	"github.com/crmarques/bootwright/internal/containercluster/vipprobe"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/substrate"
 )
 
 type vipFreeAdmission struct{ probe vipprobe.Probe }
@@ -32,7 +33,8 @@ func (a vipFreeAdmission) Admit(ctx context.Context, request lifecycle.Admission
 		if len(vips) == 0 {
 			continue
 		}
-		nodes := vipprobe.DeclaredNodeMACs(request.Catalog, request.ContextName, cluster)
+		identity := substrate.LibvirtIdentity{Context: request.ContextName, OwnershipID: request.ContextOwnershipID}
+		nodes := vipprobe.DeclaredNodeMACsForContext(request.Catalog, identity, cluster)
 		for _, row := range vipprobe.Rows(ctx, a.probe, cluster.Name(), vips, nodes) {
 			checks = append(checks, lifecycle.PlanCheck{ID: vipprobe.CheckID, Status: row.Status, Summary: row.Summary, Remedy: row.Remedy})
 			if refusal == nil && row.Status == lifecycle.CheckFailed {

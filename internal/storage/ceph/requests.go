@@ -378,6 +378,10 @@ func (r *Request) sources(c api.Catalog, cluster api.Object) error {
 }
 
 func baseRequest(c api.Catalog, cluster api.Object, contextName string) (Request, error) {
+	return baseRequestForContext(c, cluster, substrate.LibvirtIdentity{Context: contextName})
+}
+
+func baseRequestForContext(c api.Catalog, cluster api.Object, identity substrate.LibvirtIdentity) (Request, error) {
 	spec := cluster.Spec()
 	if api.CephDistribution(spec) != "ibm" {
 		return Request{}, cephUnsupportedProfile.Fail(distributionReason, distributionRemedy)
@@ -445,7 +449,7 @@ func baseRequest(c api.Catalog, cluster api.Object, contextName string) (Request
 			return Request{}, unrealizedBinding(ref)
 		}
 	}
-	if err := bindHosts(&r, c, cluster, contextName); err != nil {
+	if err := bindHostsForContext(&r, c, cluster, identity); err != nil {
 		return Request{}, err
 	}
 	if err := locateHosts(&r, c, cluster); err != nil {
@@ -496,6 +500,10 @@ func singleHostProfile(r Request) error {
 }
 
 func bindHosts(r *Request, c api.Catalog, cluster api.Object, contextName string) error {
+	return bindHostsForContext(r, c, cluster, substrate.LibvirtIdentity{Context: contextName})
+}
+
+func bindHostsForContext(r *Request, c api.Catalog, cluster api.Object, identity substrate.LibvirtIdentity) error {
 	spec := cluster.Spec()
 	tiebreaker := spec.Get("topology", "stretch", "tiebreaker", "node").Text()
 	for _, node := range spec.Get("topology", "nodes").Items() {
@@ -550,37 +558,14 @@ func bindHosts(r *Request, c api.Catalog, cluster api.Object, contextName string
 			}
 			h.Devices, err = physicalDevices(c, cluster, m, name)
 		} else {
-			h.Devices, err = virtualDevices(c, m, contextName)
+			h.Devices, err = virtualDevices(c, m, identity)
 		}
 		if err != nil {
 			return err
 		}
 		r.Hosts = append(r.Hosts, h)
-		addressRef := spec.Get("cephadm", "addressRef").Text()
-		if node.Get("name").Text() == spec.Get("cephadm", "bootstrap", "nodeRef").Text() {
-			if v := spec.Get("cephadm", "bootstrap", "addressRef").Text(); v != "" {
-				addressRef = v
-			}
-			r.Bootstrap = name
-			r.MonIP = ssh.Address
-			if addressRef != "" {
-				var err error
-				r.MonIP, err = infrastructureservices.ResolveAddress(m, addressRef)
-				if err != nil {
-					return err
-				}
-				if r.MonIP != ssh.Address {
-					return cephUnsupportedTopology.Fail("CephCluster "+cluster.Name()+" spec.cephadm.bootstrap.addressRef (or inherited spec.cephadm.addressRef) resolves separately from Machine "+m.Name()+" fleet SSH", "select an addressRef resolving to the Machine access.ssh.addressRef address; separate bootstrap enrollment addresses are not implemented")
-				}
-			}
-		} else if addressRef != "" {
-			address, err := infrastructureservices.ResolveAddress(m, addressRef)
-			if err != nil {
-				return err
-			}
-			if address != ssh.Address {
-				return cephUnsupportedTopology.Fail("CephCluster "+cluster.Name()+" spec.cephadm.addressRef resolves separately from Machine "+m.Name()+" fleet SSH", "select an addressRef resolving to the Machine access.ssh.addressRef address; separate orchestration addresses are not implemented")
-			}
+		if err := bindEnrollmentAddress(r, spec, node, cluster, m, name, ssh.Address); err != nil {
+			return err
 		}
 	}
 	if len(r.Hosts) > hostBound(r.Stretch != nil) {
@@ -589,6 +574,36 @@ func bindHosts(r *Request, c api.Catalog, cluster api.Object, contextName string
 	slices.SortFunc(r.Hosts, func(a, b Host) int { return strings.Compare(a.Name, b.Name) })
 	if (!r.SingleHostDefaults && len(r.Hosts) < 3) || r.Bootstrap == "" {
 		return cephUnsupportedTopology.Fail("the core IBM profile requires at least three owned hosts and a bootstrap host", "declare a provider-supported topology with at least three hosts")
+	}
+	return nil
+}
+
+func bindEnrollmentAddress(r *Request, spec, node api.Value, cluster, m api.Object, name, address string) error {
+	addressRef := spec.Get("cephadm", "addressRef").Text()
+	if node.Get("name").Text() == spec.Get("cephadm", "bootstrap", "nodeRef").Text() {
+		if v := spec.Get("cephadm", "bootstrap", "addressRef").Text(); v != "" {
+			addressRef = v
+		}
+		r.Bootstrap = name
+		r.MonIP = address
+		if addressRef != "" {
+			var err error
+			r.MonIP, err = infrastructureservices.ResolveAddress(m, addressRef)
+			if err != nil {
+				return err
+			}
+			if r.MonIP != address {
+				return cephUnsupportedTopology.Fail("CephCluster "+cluster.Name()+" spec.cephadm.bootstrap.addressRef (or inherited spec.cephadm.addressRef) resolves separately from Machine "+m.Name()+" fleet SSH", "select an addressRef resolving to the Machine access.ssh.addressRef address; separate bootstrap enrollment addresses are not implemented")
+			}
+		}
+	} else if addressRef != "" {
+		resolved, err := infrastructureservices.ResolveAddress(m, addressRef)
+		if err != nil {
+			return err
+		}
+		if resolved != address {
+			return cephUnsupportedTopology.Fail("CephCluster "+cluster.Name()+" spec.cephadm.addressRef resolves separately from Machine "+m.Name()+" fleet SSH", "select an addressRef resolving to the Machine access.ssh.addressRef address; separate orchestration addresses are not implemented")
+		}
 	}
 	return nil
 }
@@ -762,8 +777,8 @@ func securityPolicy(c api.Catalog, spec api.Value, keyRef string) (*Security, er
 	return policy, nil
 }
 
-func virtualDevices(c api.Catalog, m api.Object, contextName string) ([]Device, error) {
-	disks, valid := substrate.GuestDataDisks(c, m, contextName)
+func virtualDevices(c api.Catalog, m api.Object, identity substrate.LibvirtIdentity) ([]Device, error) {
+	disks, valid := identity.GuestDataDisks(c, m)
 	if !valid {
 		return nil, cephUnsupportedDisk.Fail("unsupported virtual data disk media or targets", "use supported profile disks and media")
 	}

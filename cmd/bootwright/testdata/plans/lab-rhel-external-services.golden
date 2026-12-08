@@ -1,10 +1,10 @@
 # content digests
 content artifact-server-nginx-v1 c80b8cffbb57e3f714457d5ae54d7508444c597c9118856aaaddf6dde3622b8b
 content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
-content machine-libvirt-v1 90d1fcf10add887033395dd4ccd732dee3d67c664a357ce399bdcf03aa31e1f3
+content machine-libvirt-v1 b4005db552aee2c5e30a8fab2d74eeeefe5a6d3fa0f34e4bda9b90f90f1d4ddf
 content os-install-anaconda-v1 dc7aefb84228e396864c4e4587ffbc9acc9eb3d89e4df1540630af031368f3c9
 content os-package-tree-v1 62218223d7cca3604594c231a1265d351e6c12e0e9d6d8b31f2f51086a839445
-content substrate-host-libvirt-v1 8e372972481cf79cb1f5756fb88b4f3940138d6125b616721b64efc8041c2f94
+content substrate-host-libvirt-v1 787948e15656716418a279e670fb292eb4d91b1e20e17ddad9b64f564b9391ed
 # apply
 block controller-prerequisites
   controller-prerequisites Environment/lab-rhel-external-services controller-prerequisites stage controller request a9dd11ea1155ad28
@@ -38,7 +38,7 @@ block artifact-server-lab-artifacts
   group start-service machines controller
   group verify-readiness machines controller
 block substrate-host-lab-libvirt
-  substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 82237c70ed874882
+  substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request d976816ee196efe2
   depends controller-prerequisites
   impact create-bridge virbr-lab
   impact create-libvirt-network bootwright-lab-rhel-external-services-lab-guests
@@ -48,7 +48,7 @@ block substrate-host-lab-libvirt
   group define-networks machines controller
   group define-pool machines controller
 block machine-rhel-01
-  substrate-machine Machine/rhel-01 machine-libvirt-v1 stage machines request 4f64d8db4fb15696
+  substrate-machine Machine/rhel-01 machine-libvirt-v1 stage machines request 1dc3116a1829019f
   depends controller-prerequisites substrate-host-lab-libvirt
   impact create-container-unit bootwright-lab-rhel-external-services-bmc-rhel-01
   impact create-disk /var/lib/libvirt/images/bootwright/lab-rhel-external-services/machines/rhel-01/root.qcow2
@@ -65,7 +65,7 @@ block os-package-tree-rhel-9-8
   depends artifact-server-lab-artifacts controller-prerequisites
   impact publish-content /var/lib/bootwright-hosted/lab-rhel-external-services/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
 block os-install-rhel-01
-  os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request c6bd929dc8138f19
+  os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request 011c063616a8f026
   depends artifact-server-lab-artifacts controller-prerequisites machine-rhel-01 os-package-tree-rhel-9-8
   impact configure-network rhel-01
   impact enable-bmc-media-verification rhel-01 (BMC-wide; retained)
@@ -86,7 +86,7 @@ block gate-managed
   StopGate/managed engine-stop-gate stage machines request a5bd370a99921870
   impact stop Machine/rhel-01 and prove it powered off
 block os-install-rhel-01
-  Machine/rhel-01 os-install-anaconda-v1 stage machines request c6bd929dc8138f19
+  Machine/rhel-01 os-install-anaconda-v1 stage machines request 011c063616a8f026
   depends gate-managed
   impact remove-content /var/lib/bootwright-hosted/lab-rhel-external-services/services/artifact-server/lab-artifacts/public/os/rhel-01/install.iso
   group remove-published machines rhel-01
@@ -100,7 +100,7 @@ block os-install-rhel-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block machine-rhel-01
-  Machine/rhel-01 machine-libvirt-v1 stage machines request 4f64d8db4fb15696
+  Machine/rhel-01 machine-libvirt-v1 stage machines request 1dc3116a1829019f
   consumes data-loss
   depends os-install-rhel-01
   impact close-listener 127.0.0.1:8000
@@ -146,7 +146,7 @@ block artifact-server-lab-artifacts
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block substrate-host-lab-libvirt
-  InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 82237c70ed874882
+  InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request d976816ee196efe2
   depends machine-rhel-01
   impact remove-bridge virbr-lab
   impact remove-libvirt-network bootwright-lab-rhel-external-services-lab-guests

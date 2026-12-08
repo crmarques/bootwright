@@ -37,7 +37,7 @@ def proved(parent, name, claim, owner=0):
         return None
     try:
         info = os.fstat(directory)
-        return info.st_uid == owner and stat.S_IMODE(info.st_mode) == 0o755 and service_claims.owns_root(directory, claim)
+        return info.st_uid == owner and stat.S_IMODE(info.st_mode) == claim.root_mode and service_claims.owns_root(directory, claim)
     finally:
         os.close(directory)
 
@@ -69,7 +69,7 @@ def publish(parent, name, claim, owner=0):
     try:
         mark = service_claims.root_mark(descriptor, claim)
         atomic_publish.publish_at(descriptor, service_claims.ROOT_MARK, mark, 0o600, ".service-mark-")
-        os.fchmod(descriptor, 0o755)
+        os.fchmod(descriptor, claim.root_mode)
         os.fsync(descriptor)
         rename_exclusive(parent, stage, name)
         staged = False

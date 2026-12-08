@@ -35,6 +35,7 @@
     <disk type="file" device="disk">
       <driver name="qemu" type="qcow2" discard="unmap"/>
       <source file="{{ disk.path }}"/>
+      <backingStore/>
 {% if disk.media | default('') in ['ssd', 'hdd'] %}
       <target dev="{{ disk.target }}" bus="scsi" rotation_rate="{{ disk.rotationRate }}"/>
       <address type="drive" controller="0" bus="0" target="0" unit="{{ scsi.unit }}"/>
@@ -96,6 +97,8 @@
   <metadata>
     <bw:owner xmlns:bw="https://bootwright.io/substrate/v1">
       <bw:context>{{ bootwright_substrate_machine_request.identity.context }}</bw:context>
+      <bw:ownershipId>{{ bootwright_substrate_machine_request.identity.ownershipId }}</bw:ownershipId>
+      <bw:creator>{{ bootwright_substrate_machine_values.creator }}</bw:creator>
       <bw:machine>{{ bootwright_substrate_machine_request.identity.object }}</bw:machine>
     </bw:owner>
   </metadata>

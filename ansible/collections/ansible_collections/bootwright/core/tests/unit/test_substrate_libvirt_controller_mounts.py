@@ -22,6 +22,10 @@ from ansible_collections.bootwright.core.tests.unit.role_tasks import LOADER
 
 ROLE = pathlib.Path(__file__).resolve().parents[2] / "roles" / "substrate_libvirt_machine"
 
+from ansible_collections.bootwright.core.plugins.module_utils import service_claims
+
+CREATOR = "op-" + "d" * 32
+
 REQUEST = {
     "controller": {
         "address": "198.51.100.1",
@@ -29,7 +33,8 @@ REQUEST = {
         "port": 8000,
         "unit": "bootwright-lab-bmc-rhel-01",
     },
-    "identity": {"context": "lab", "object": "rhel-01"},
+    "identity": {"context": "lab", "object": "rhel-01", "ownershipId": "ctx-" + "c" * 32},
+    "version": "machine-libvirt-v1",
     "poolName": "bootwright-lab-hypervisor-vmedia",
     "poolPath": "/var/lib/libvirt/images/bootwright/lab/providers/hypervisor/vmedia",
     "uri": "qemu:///system",
@@ -40,6 +45,8 @@ REQUEST = {
 def render(template):
     variables = dict(LOADER.load_from_file(str(ROLE / "defaults" / "main.yml"), trusted_as_template=True))
     variables["bootwright_substrate_machine_request"] = REQUEST
+    claim = service_claims.for_request(REQUEST, CREATOR)
+    variables["substrate_libvirt_machine_controller_claim"] = {"mark": service_claims.ownership_label(claim)}
     templar = Templar(loader=LOADER, variables=variables)
     return str(templar.template(trust_as_template((ROLE / "templates" / template).read_text())))
 

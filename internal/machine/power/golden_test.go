@@ -181,7 +181,7 @@ func TestPowerRequestsMatchTheirGoldens(t *testing.T) {
 		"request-power": goldenCatalog(nil), "request-power-bundle": goldenCatalog(bundled),
 	} {
 		t.Run(name, func(t *testing.T) {
-			request, _, _, err := requestFor(machine.Standing{}, catalog, "lab", "metal", Stop, false, nil)
+			request, _, _, err := requestFor(machine.Standing{}, catalog, labIdentity, "metal", Stop, false, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -204,7 +204,7 @@ func TestPowerRequestsMatchTheirGoldens(t *testing.T) {
 		"survey-media-status": {goldenCatalog(nil), []string{"metal"}, true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			surveys, err := readSurveysFor(test.catalog, "lab", test.names, nil, nil)
+			surveys, err := readSurveysFor(test.catalog, labIdentity, test.names, nil, nil)
 			if err != nil || len(surveys) != 1 || len(surveys[0].Targets) != len(test.names) {
 				t.Fatalf("surveys = %+v (%v), want one host reading %d controllers", surveys, err, len(test.names))
 			}

@@ -67,12 +67,10 @@ func HostBlockID(provider string) string {
 
 func MachineBlockID(machine string) string { return reconciliation.BlockIdentity("machine-", machine) }
 
-// HostContentDigest and MachineContentDigest bind a plan to the exact behavior
-// this build implements, so changing the request shape, the pinned emulator or
-// the host layout invalidates a frozen plan.
+// The digests bind frozen plans to exact native behavior.
 func HostContentDigest() string {
 	return reconciliation.ContentDigestOf("bootwright.substrate.libvirt.host-v1", HostImplementation, HostRequestVersion,
-		strings.Join(hypervisorPackages, ","), substrate.ImagePrefix, substrate.Prefix, strings.Join(serviceUnits, ","), "bridge-use-claim", "vlan-refusal-v1", "nm-trunk-legs-v1", "routing-table-v1", "nm-unfrozen-connections-v1", "routing-ruleset-file-v1", "nm-carrier-policy-v1", "/etc/NetworkManager/conf.d")
+		strings.Join(hypervisorPackages, ","), substrate.ImagePrefix, substrate.Prefix, strings.Join(serviceUnits, ","), "bridge-use-claim", "vlan-refusal-v1", "nm-trunk-legs-v1", "routing-table-v1", "nm-unfrozen-connections-v1", "routing-ruleset-file-v1", "nm-carrier-policy-v1", "/etc/NetworkManager/conf.d", "context-pool-and-connection-ownership-v1")
 }
 
 const exactDiskSizePolicy = "exact-whole-gib-disk-size-v1"
@@ -80,7 +78,7 @@ const exactDiskSizePolicy = "exact-whole-gib-disk-size-v1"
 func MachineContentDigest() string {
 	return reconciliation.ContentDigestOf("bootwright.substrate.libvirt.machine-v1", MachineImplementation, MachineRequestVersion,
 		emulatorImage, substrate.ImagePrefix, substrate.Prefix, "data-media-ssd-scsi-v1", "shared-bmc-claim", "attached-disk-evidence-v1",
-		substrate.RedfishMediaPolicy, "typed-domain-definition-evidence-v1", exactDiskSizePolicy)
+		substrate.RedfishMediaPolicy, "typed-domain-definition-evidence-v1", exactDiskSizePolicy, "context-disk-custody-v1")
 }
 
 func EmulatorImage() string { return emulatorImage }

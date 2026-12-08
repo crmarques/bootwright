@@ -4786,7 +4786,7 @@ projection claiming any other field is refused as above.
 | Implementation | Object | Observed fields | Notes |
 | --- | --- | --- | --- |
 | `machine-libvirt-v1` | `Machine` | `spec.hardware.providerRef` | domain state; emulated BMC power |
-| `machine-libvirt-v1` | `InfraProvider` | `spec.libvirt.machineProfiles[].name`, `[].diskGiB`, `[].dataDisks[].name`, `[].dataDisks[].sizeGiB`, `[].dataDisks[].media` | missing disks; a data disk attached by hand beside a profile that declares none |
+| `machine-libvirt-v1` | `InfraProvider` | `spec.libvirt.machineProfiles[].name`, `[].diskGiB`, `[].dataDisks[].name`, `[].dataDisks[].sizeGiB`, `[].dataDisks[].media` | missing disks and data disks attached outside the frozen profile |
 | `cluster-install-agent-v1` | `OpenShiftCluster` | `spec.nodes[].labels`, `[].taints` | declared labels and taints a node lacks |
 | `os-install-anaconda-v1` | `MachineInstallProfile` | `spec.os.version`, held by the `Machine` whose `spec.os.install.profileRef` names it | `ID` and `VERSION_ID` of `/etc/os-release`, projected as the major alone with a note naming the minor under [`toLatest`](managed-os.md#to-latest); the running kernel |
 | `storage-ceph-core-v1` | `CephPool` | `spec.replicated.size`, `spec.replicated.minSize`, `spec.application`, `spec.autoscale.mode`, `spec.quota.maxBytes`, `spec.quota.maxObjects` | a pool's own block |
@@ -4807,7 +4807,7 @@ reach. A wildcard bind remains uncompared.
 | `registry-distribution-v1` | `Registry` | `spec.image.local`, `spec.image.public`, `spec.tls.minVersion` |
 | `artifact-server-nginx-v1` | `ArtifactServer` | `spec.image.local`, `spec.image.public`, `spec.tls.minVersion` |
 
-Not yet met: a guest whose profile declares data disks and also holds a disk attached by hand reads unknown; tracked as [B1119](milestones/backlog.md#b1119).
+With proved domain ownership, an attachment outside the frozen disk bindings projects as custody drift. Removal refuses until the disk bindings are reconciled.
 
 ## Bootstrap completion and GitOps readiness
 

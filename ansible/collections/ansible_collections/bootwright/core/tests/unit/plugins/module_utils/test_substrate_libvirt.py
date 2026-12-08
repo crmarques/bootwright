@@ -8,6 +8,7 @@ import sys
 
 import pytest
 
+from ansible_collections.bootwright.core.plugins.module_utils.libvirt_nm_connections import connection_uuid
 from ansible_collections.bootwright.core.plugins.module_utils.substrate_libvirt import (
     MAX_OUTPUT,
     collisions,
@@ -16,27 +17,36 @@ from ansible_collections.bootwright.core.plugins.module_utils.substrate_libvirt 
     domain_metadata,
     domain_state,
     invoke,
+    inventory_runner,
     listening,
     network_guests,
     network_state,
     no_hypervisor_process,
     observe_host,
-    observe_machine,
-    observe_machine_power,
+    observe_machine as read_machine,
+    observe_machine_power as read_machine_power,
     packages_present,
     pool_state,
     unit_enabled,
     unit_state,
+    unused_images,
     uuid_holder,
 )
 
-OWNED_NETWORK = """<network>
+CONTEXT_ID = "ctx-" + "c" * 32
+CREATOR = "op-" + "d" * 32
+HOST_IDENTITY = {"context": "lab", "object": "host", "ownershipId": CONTEXT_ID}
+NETWORK_UUID = "4c0a4300-aa43-458c-86d7-ac2256d1fc00"
+POOL_UUID = "4c0a4300-aa43-458c-86d7-ac2256d1fc09"
+
+OWNED_NETWORK = f"""<network>
   <name>bootwright-lab-guests</name>
   <uuid>4c0a4300-aa43-458c-86d7-ac2256d1fc00</uuid>
   <bridge name="virbr-lab"/>
   <metadata>
     <bw:owner xmlns:bw="https://bootwright.io/substrate/v1">
-      <bw:context>lab</bw:context><bw:attachment>bootwright-lab-guests</bw:attachment>
+      <bw:context>lab</bw:context><bw:ownershipId>{CONTEXT_ID}</bw:ownershipId><bw:creator>{CREATOR}</bw:creator>
+      <bw:provider>host</bw:provider><bw:attachment>bootwright-lab-guests</bw:attachment>
     </bw:owner>
   </metadata>
 </network>"""
@@ -47,11 +57,14 @@ FOREIGN_NETWORK = """<network>
 </network>"""
 
 DOMAIN_UUID = "1ab52b3c-0000-8000-8000-000000000000"
-OWNED_DOMAIN = """<domain type="kvm">
+OWNED_DOMAIN = f"""<domain type="kvm">
   <name>bootwright-lab-rhel-01</name>
   <uuid>1ab52b3c-0000-8000-8000-000000000000</uuid>
   <metadata>
-    <bw:owner xmlns:bw="https://bootwright.io/substrate/v1"><bw:context>lab</bw:context><bw:machine>rhel-01</bw:machine></bw:owner>
+    <bw:owner xmlns:bw="https://bootwright.io/substrate/v1">
+      <bw:context>lab</bw:context><bw:machine>rhel-01</bw:machine>
+      <bw:ownershipId>{CONTEXT_ID}</bw:ownershipId><bw:creator>{CREATOR}</bw:creator>
+    </bw:owner>
   </metadata>
 </domain>"""
 
@@ -89,9 +102,9 @@ def test_a_provider_host_lacking_only_the_container_runtime_is_not_provisioned(t
     request = {"networks": [], "packages": closure, "poolName": "p", "poolPath": str(tmp_path / "pool"), "services": [],
                "uri": "qemu:///system"}
     hypervisor_only = runner_for({"--query libvirt-client": (0, "", ""), "--query qemu-kvm-core": (0, "", "")})
-    assert observe_host(hypervisor_only, request)["hypervisor"] is False
+    assert observe_host(hypervisor_only, request, creator=CREATOR)["hypervisor"] is False
     everything = runner_for({"--query podman": (0, "", ""), "--query libvirt-client": (0, "", ""), "--query qemu-kvm-core": (0, "", "")})
-    assert observe_host(everything, request)["hypervisor"] is True
+    assert observe_host(everything, request, creator=CREATOR)["hypervisor"] is True
 
 
 def loaded(state):
@@ -130,18 +143,20 @@ def test_a_stopped_unit_that_still_exists_is_still_reported():
 def test_a_network_without_this_contexts_metadata_is_foreign():
     owned = runner_for({
         "net-dumpxml bootwright-lab-guests": (0, OWNED_NETWORK, ""),
-        "net-info bootwright-lab-guests": (0, "Active:         yes\nAutostart:      yes\n", ""),
+        "net-info " + NETWORK_UUID: (0, "Active:         yes\nAutostart:      yes\n", ""),
+        "net-dumpxml --inactive " + NETWORK_UUID: (0, OWNED_NETWORK, ""),
     })
-    assert network_state(owned, "qemu:///system", "bootwright-lab-guests", context="lab") == {
-        "answered": True, "autostart": True, "definition": False, "drifted": False, "state": "active", "owned": True,
+    assert network_state(owned, "qemu:///system", "bootwright-lab-guests", frozen=FROZEN_NETWORK, identity=HOST_IDENTITY, creator=CREATOR) == {
+        "answered": True, "autostart": True, "definition": False, "drifted": True, "state": "active", "owned": True,
         "bridge": "virbr-lab", "uuid": "4c0a4300-aa43-458c-86d7-ac2256d1fc00",
     }
-    assert network_state(owned, "qemu:///system", "bootwright-lab-guests", context="other")["owned"] is False
+    other = dict(HOST_IDENTITY, context="other")
+    assert network_state(owned, "qemu:///system", "bootwright-lab-guests", frozen=FROZEN_NETWORK, identity=other, creator=CREATOR)["owned"] is False
     foreign = runner_for({
         "net-dumpxml bootwright-lab-guests": (0, FOREIGN_NETWORK, ""),
         "net-info bootwright-lab-guests": (0, "Active:         yes\n", ""),
     })
-    assert network_state(foreign, "qemu:///system", "bootwright-lab-guests", context="lab")["owned"] is False
+    assert network_state(foreign, "qemu:///system", "bootwright-lab-guests", frozen=FROZEN_NETWORK, identity=HOST_IDENTITY, creator=CREATOR)["owned"] is False
 
 
 def test_an_absent_or_malformed_network_reports_no_state():
@@ -165,9 +180,21 @@ NETWORK_UNDEFINED = (1, "", "error: failed to get network 'bootwright-lab-guests
 POOL_UNDEFINED = (1, "", "error: failed to get pool 'p'\nerror: Storage pool not found: no storage pool with matching name 'p'\n")
 
 
+def pool_xml(name):
+    return f"<pool type='dir'><name>{name}</name><uuid>{POOL_UUID}</uuid><target><path>/pool</path></target></pool>"
+
+
+def test_a_renamed_pool_is_never_proved_absent_or_owned():
+    renamed = runner_for({"pool-info p": POOL_UNDEFINED, "pool-list --all --name": (0, "renamed\n", ""),
+                          "pool-list --all --uuid": (0, POOL_UUID + "\n", "")})
+    observation = pool_state(renamed, "qemu:///system", "p", "/pool", POOL_UUID)
+    assert not observation["answered"] and not observation["owned"]
+
+
 def test_a_network_or_pool_is_absent_only_when_its_driver_answered_for_it():
-    undefined = runner_for({"net-dumpxml bootwright-lab-guests": NETWORK_UNDEFINED, "net-list --all --name": (0, "default\n\n", "")})
-    assert network_state(undefined, "qemu:///system", "bootwright-lab-guests") == {
+    undefined = runner_for({"net-dumpxml bootwright-lab-guests": NETWORK_UNDEFINED, "net-list --all --name": (0, "default\n\n", ""),
+                            "net-list --all --uuid": (0, "", "")})
+    assert network_state(undefined, "qemu:///system", "bootwright-lab-guests", FROZEN_NETWORK) == {
         "answered": True, "autostart": False, "definition": False, "drifted": False, "state": "", "owned": False, "bridge": "",
         "uuid": "",
     }
@@ -183,20 +210,22 @@ def test_a_network_or_pool_is_absent_only_when_its_driver_answered_for_it():
             "answered": False, "autostart": False, "definition": False, "drifted": False, "state": "", "owned": False,
             "bridge": "", "uuid": "",
         }, name
-    undefined = runner_for({"pool-info p": POOL_UNDEFINED, "pool-list --all --name": (0, "default\n\n", "")})
-    assert pool_state(undefined, "qemu:///system", "p", "/pool") == {"answered": True, "state": "", "autostart": False, "owned": False}
+    undefined = runner_for({"pool-info p": POOL_UNDEFINED, "pool-list --all --name": (0, "default\n\n", ""),
+                            "pool-list --all --uuid": (0, "", "")})
+    assert pool_state(undefined, "qemu:///system", "p", "/pool", POOL_UUID) == {"answered": True, "state": "", "autostart": False, "owned": False}
     for name, answers in {
         "driver silent": {"pool-info p": POOL_UNDEFINED, "pool-list --all --name": (1, "", "error: Failed to list pools\n")},
         "listed after all": {"pool-info p": POOL_UNDEFINED, "pool-list --all --name": (0, "p\n\n", "")},
     }.items():
-        assert pool_state(runner_for(answers), "qemu:///system", "p", "/pool") == {
+        assert pool_state(runner_for(answers), "qemu:///system", "p", "/pool", POOL_UUID) == {
             "answered": False, "state": "", "autostart": False, "owned": False,
         }, name
     running = runner_for({
         "pool-info p": (0, "Name:           p\nState:          running\nAutostart:      yes\n", ""),
-        "pool-dumpxml p": (0, "<pool type='dir'><name>p</name><target><path>/pool</path></target></pool>", ""),
+        "pool-dumpxml p": (0, pool_xml("p"), ""),
+        "pool-dumpxml " + POOL_UUID: (0, pool_xml("p"), ""),
     })
-    assert pool_state(running, "qemu:///system", "p", "/pool") == {"answered": True, "state": "active", "autostart": True, "owned": True}
+    assert pool_state(running, "qemu:///system", "p", "/pool", POOL_UUID) == {"answered": True, "state": "active", "autostart": True, "owned": True}
 
 
 # The uri answering proves only that the hypervisor did: with the network driver
@@ -208,42 +237,46 @@ def test_a_host_whose_network_driver_is_silent_reports_the_network_unanswered(tm
         "net-list --all --name": (1, "", "error: Failed to list networks\n"),
         "pool-info bootwright-lab-p-vmedia": POOL_UNDEFINED,
         "pool-list --all --name": (0, "\n", ""),
+        "pool-list --all --uuid": (0, "\n", ""),
     })
     request = {
         "networks": [
-            {"name": "bootwright-lab-guests", "bridge": "virbr-lab", "managed": True},
+            {"name": "bootwright-lab-guests", "bridge": "virbr-lab", "managed": True, "uuid": NETWORK_UUID},
             {"name": "external", "bridge": "br0", "managed": False},
         ],
         "packages": [],
         "poolName": "bootwright-lab-p-vmedia",
+        "poolUUID": POOL_UUID,
         "poolPath": str(tmp_path / "pool"),
         "services": [],
         "uri": "qemu:///system",
     }
-    observation = observe_host(runner, request)
+    observation = observe_host(runner, request, creator=CREATOR)
     assert observation["uri"] is True
     assert [entry["answered"] for entry in observation["networks"]] == [False, False]
     assert (observation["pool"], observation["poolAnswered"]) == ("", True)
 
 
-def test_an_observed_network_carries_the_identity_libvirt_assigned_it(tmp_path):
-    """libvirt refuses to redefine a name under a new UUID, so apply reads it."""
+def test_an_observed_network_carries_the_frozen_uuid(tmp_path):
     runner = runner_for({
         "version": (0, "", ""),
         "net-dumpxml bootwright-lab-guests": (0, OWNED_NETWORK, ""),
-        "net-info bootwright-lab-guests": (0, "Active:         yes\n", ""),
+        "net-dumpxml --inactive " + NETWORK_UUID: (0, OWNED_NETWORK, ""),
+        "net-info " + NETWORK_UUID: (0, "Active:         yes\n", ""),
         "--query qemu-kvm": (0, "", ""),
         "ActiveState virtnetworkd.service": loaded("active"),
     })
     request = {
-        "networks": [{"name": "bootwright-lab-guests", "bridge": "virbr-lab", "managed": True}],
+        "identity": HOST_IDENTITY,
+        "networks": [{"name": "bootwright-lab-guests", "bridge": "virbr-lab", "managed": True, "uuid": NETWORK_UUID}],
         "packages": ["qemu-kvm"],
         "poolName": "bootwright-lab-p-vmedia",
+        "poolUUID": POOL_UUID,
         "poolPath": str(tmp_path / "pool"),
         "services": ["virtnetworkd.service"],
         "uri": "qemu:///system",
     }
-    observation = observe_host(runner, request)
+    observation = observe_host(runner, request, creator=CREATOR)
     assert observation["networks"][0]["uuid"] == "4c0a4300-aa43-458c-86d7-ac2256d1fc00"
     # A network without one reports no identity rather than inventing it.
     without = runner_for({
@@ -259,13 +292,13 @@ def test_an_observed_network_carries_the_identity_libvirt_assigned_it(tmp_path):
 # virNetworkDefFormatBuf in src/conf/network_conf.c, virNetworkSetBridgeMacAddr
 # from networkValidate in src/network/bridge_driver.c,
 # https://gitlab.com/libvirt/libvirt).
-FROZEN_NETWORK = {"name": "bootwright-lab-guests", "bridge": "virbr-lab", "address": "198.51.100.1/24", "forward": "nat", "managed": True}
-CARRIED_NETWORK = """<network>
+FROZEN_NETWORK = {"name": "bootwright-lab-guests", "bridge": "virbr-lab", "address": "198.51.100.1/24", "forward": "nat", "managed": True, "uuid": NETWORK_UUID}
+CARRIED_NETWORK = f"""<network>
   <name>bootwright-lab-guests</name>
   <uuid>4c0a4300-aa43-458c-86d7-ac2256d1fc00</uuid>
   <metadata>
     <bw:owner xmlns:bw="https://bootwright.io/substrate/v1">
-      <bw:context>lab</bw:context>
+      <bw:context>lab</bw:context><bw:ownershipId>{CONTEXT_ID}</bw:ownershipId><bw:creator>{CREATOR}</bw:creator><bw:provider>host</bw:provider>
       <bw:attachment>bootwright-lab-guests</bw:attachment>
     </bw:owner>
   </metadata>
@@ -284,11 +317,11 @@ def definition_of(live, kept=None):
     """The definition a network reports while it runs `live` and keeps `kept` for its next start."""
     answers = {
         "net-dumpxml bootwright-lab-guests": (0, live, ""),
-        "net-info bootwright-lab-guests": (0, "Active:         yes\n", ""),
+        "net-info " + NETWORK_UUID: (0, "Active:         yes\n", ""),
     }
     if kept is not None:
-        answers["net-dumpxml --inactive bootwright-lab-guests"] = kept
-    return network_state(runner_for(answers), "qemu:///system", "bootwright-lab-guests", FROZEN_NETWORK, "lab")["definition"]
+        answers["net-dumpxml --inactive " + NETWORK_UUID] = kept
+    return network_state(runner_for(answers), "qemu:///system", "bootwright-lab-guests", FROZEN_NETWORK, HOST_IDENTITY, creator=CREATOR)["definition"]
 
 
 # Defining an active network changes only the definition it next starts from,
@@ -329,19 +362,20 @@ def test_a_network_that_drifted_in_any_frozen_value_does_not_carry_its_definitio
     isolated = CARRIED_NETWORK.replace("<forward mode='nat'/>", "")
     answers = {
         "net-dumpxml bootwright-lab-guests": (0, isolated, ""),
-        "net-dumpxml --inactive bootwright-lab-guests": (0, isolated, ""),
-        "net-info bootwright-lab-guests": (0, "Active:         no\n", ""),
+        "net-dumpxml --inactive " + NETWORK_UUID: (0, isolated, ""),
+        "net-info " + NETWORK_UUID: (0, "Active:         no\n", ""),
     }
     frozen = dict(FROZEN_NETWORK, forward="none")
-    assert network_state(runner_for(answers), "qemu:///system", "bootwright-lab-guests", frozen, "lab")["definition"] is True
+    assert network_state(runner_for(answers), "qemu:///system", "bootwright-lab-guests", frozen, HOST_IDENTITY, creator=CREATOR)["definition"] is True
 
 
 def test_an_observed_managed_network_reports_whether_it_carries_its_frozen_entry(tmp_path):
     request = {
-        "identity": {"context": "lab"},
+        "identity": HOST_IDENTITY,
         "networks": [FROZEN_NETWORK, {"name": "external", "bridge": "br0", "managed": False}],
         "packages": [],
         "poolName": "bootwright-lab-p-vmedia",
+        "poolUUID": POOL_UUID,
         "poolPath": str(tmp_path / "pool"),
         "services": [],
         "uri": "qemu:///system",
@@ -349,10 +383,10 @@ def test_an_observed_managed_network_reports_whether_it_carries_its_frozen_entry
     answers = {
         "version": (0, "", ""),
         "net-dumpxml bootwright-lab-guests": (0, CARRIED_NETWORK, ""),
-        "net-dumpxml --inactive bootwright-lab-guests": (0, CARRIED_NETWORK, ""),
-        "net-info bootwright-lab-guests": (0, "Active:         yes\n", ""),
+        "net-dumpxml --inactive " + NETWORK_UUID: (0, CARRIED_NETWORK, ""),
+        "net-info " + NETWORK_UUID: (0, "Active:         yes\n", ""),
     }
-    observation = observe_host(runner_for(answers), request)
+    observation = observe_host(runner_for(answers), request, creator=CREATOR)
     assert [entry["definition"] for entry in observation["networks"]] == [True, False]
     other = observe_host(runner_for(answers), dict(request, identity={"context": "other"}))
     assert other["networks"][0]["definition"] is False
@@ -362,10 +396,10 @@ def drifted_of(live, kept, active="yes"):
     """Whether a network running `live`, keeping `kept`, reads as one only a restart converges."""
     answers = {
         "net-dumpxml bootwright-lab-guests": (0, live, ""),
-        "net-dumpxml --inactive bootwright-lab-guests": (0, kept, ""),
-        "net-info bootwright-lab-guests": (0, "Active:         %s\n" % active, ""),
+        "net-dumpxml --inactive " + NETWORK_UUID: (0, kept, ""),
+        "net-info " + NETWORK_UUID: (0, "Active:         %s\n" % active, ""),
     }
-    return network_state(runner_for(answers), "qemu:///system", "bootwright-lab-guests", FROZEN_NETWORK, "lab")["drifted"]
+    return network_state(runner_for(answers), "qemu:///system", "bootwright-lab-guests", FROZEN_NETWORK, HOST_IDENTITY, creator=CREATOR)["drifted"]
 
 
 # Defining a network again replaces what it keeps for its next start, so only
@@ -490,10 +524,11 @@ def test_a_listing_the_bound_cut_proves_nothing_idle():
 
 def drift_request(tmp_path):
     return {
-        "identity": {"context": "lab"},
+        "identity": HOST_IDENTITY,
         "networks": [FROZEN_NETWORK],
         "packages": [],
         "poolName": "bootwright-lab-p-vmedia",
+        "poolUUID": POOL_UUID,
         "poolPath": str(tmp_path / "pool"),
         "services": [],
         "uri": "qemu:///system",
@@ -509,7 +544,7 @@ def test_a_host_without_the_libvirt_client_reads_as_a_silent_hypervisor(tmp_path
             raise FileNotFoundError(2, "No such file or directory", argv[0])
         return 1, "", ""
 
-    observation = observe_host(run, drift_request(tmp_path))
+    observation = observe_host(run, drift_request(tmp_path), creator=CREATOR)
     assert observation["uri"] is False
     assert observation["networks"][0]["answered"] is False and observation["networkGuests"] == []
 
@@ -518,23 +553,23 @@ def test_the_observation_names_what_runs_on_each_owned_active_network(tmp_path):
     answers = guests_answers(**{
         "version": (0, "", ""),
         "net-dumpxml bootwright-lab-guests": (0, CARRIED_NETWORK, ""),
-        "net-dumpxml --inactive bootwright-lab-guests": (0, CARRIED_NETWORK, ""),
-        "net-info bootwright-lab-guests": (0, "Active:         yes\n", ""),
+        "net-dumpxml --inactive " + NETWORK_UUID: (0, CARRIED_NETWORK, ""),
+        "net-info " + NETWORK_UUID: (0, "Active:         yes\n", ""),
     })
-    observation = observe_host(runner_for(answers), drift_request(tmp_path))
+    observation = observe_host(runner_for(answers), drift_request(tmp_path), creator=CREATOR)
     assert observation["drifted"] == []
     assert observation["networkGuests"] == [
         {"name": "bootwright-lab-guests", "guests": ["Machine rhel-01", "domain workstation"], "guestsAnswered": True},
     ]
     silent = dict(answers, **{"list --name": (1, "", "error: failed to connect to the hypervisor\n")})
-    assert observe_host(runner_for(silent), drift_request(tmp_path))["networkGuests"] == [
+    assert observe_host(runner_for(silent), drift_request(tmp_path), creator=CREATOR)["networkGuests"] == [
         {"name": "bootwright-lab-guests", "guests": [], "guestsAnswered": False},
     ]
-    stopped = dict(answers, **{"net-info bootwright-lab-guests": (0, "Active:         no\n", "")})
-    assert observe_host(runner_for(stopped), drift_request(tmp_path))["networkGuests"] == []
+    stopped = dict(answers, **{"net-info " + NETWORK_UUID: (0, "Active:         no\n", "")})
+    assert observe_host(runner_for(stopped), drift_request(tmp_path), creator=CREATOR)["networkGuests"] == []
     # A state the driver did not return may be a running network: it is
     # unanswered, which refuses the removal, never inactive.
-    unread = observe_host(runner_for(dict(answers, **{"net-info bootwright-lab-guests": (1, "", "error\n")})), drift_request(tmp_path))
+    unread = observe_host(runner_for(dict(answers, **{"net-info " + NETWORK_UUID: (1, "", "error\n")})), drift_request(tmp_path), creator=CREATOR)
     assert unread["networks"][0]["answered"] is False and unread["networkGuests"] == []
 
 
@@ -542,10 +577,10 @@ def test_the_observation_names_what_runs_on_each_drifted_network_alone(tmp_path)
     answers = guests_answers(**{
         "version": (0, "", ""),
         "net-dumpxml bootwright-lab-guests": (0, READDRESSED_NETWORK, ""),
-        "net-dumpxml --inactive bootwright-lab-guests": (0, CARRIED_NETWORK, ""),
-        "net-info bootwright-lab-guests": (0, "Active:         yes\n", ""),
+        "net-dumpxml --inactive " + NETWORK_UUID: (0, CARRIED_NETWORK, ""),
+        "net-info " + NETWORK_UUID: (0, "Active:         yes\n", ""),
     })
-    observation = observe_host(runner_for(answers), drift_request(tmp_path))
+    observation = observe_host(runner_for(answers), drift_request(tmp_path), creator=CREATOR)
     assert observation["drifted"] == [
         {"name": "bootwright-lab-guests", "guests": ["Machine rhel-01", "domain workstation"], "guestsAnswered": True},
     ]
@@ -555,22 +590,22 @@ def test_the_observation_names_what_runs_on_each_drifted_network_alone(tmp_path)
         "net-dumpxml bootwright-lab-guests": (0, READDRESSED_NETWORK.replace("name='virbr-lab'", "name='virbr-old'"), ""),
         "dumpxml workstation": (0, BRIDGED_DOMAIN.replace("virbr-lab", "virbr-old"), ""),
     })
-    assert observe_host(runner_for(renamed), drift_request(tmp_path))["drifted"][0]["guests"] == [
+    assert observe_host(runner_for(renamed), drift_request(tmp_path), creator=CREATOR)["drifted"][0]["guests"] == [
         "Machine rhel-01", "domain workstation",
     ]
     silent = dict(answers, **{"list --name": (1, "", "error: failed to connect to the hypervisor\n")})
-    assert observe_host(runner_for(silent), drift_request(tmp_path))["drifted"] == [
+    assert observe_host(runner_for(silent), drift_request(tmp_path), creator=CREATOR)["drifted"] == [
         {"name": "bootwright-lab-guests", "guests": [], "guestsAnswered": False},
     ]
     # A network that runs the frozen definition is never restarted, so what
     # runs on it is not read at all.
     carried = dict(answers, **{"net-dumpxml bootwright-lab-guests": (0, CARRIED_NETWORK, ""), "list --name": (1, "", "")})
-    assert observe_host(runner_for(carried), drift_request(tmp_path))["drifted"] == []
+    assert observe_host(runner_for(carried), drift_request(tmp_path), creator=CREATOR)["drifted"] == []
 
 
 def test_a_domain_reports_its_identity_and_ownership():
     owned = runner_for({"dumpxml bootwright-lab-rhel-01": (0, OWNED_DOMAIN, "")})
-    assert domain_metadata(owned, "qemu:///system", "bootwright-lab-rhel-01", "lab", "rhel-01", DOMAIN_UUID) == {
+    assert domain_metadata(owned, "qemu:///system", "bootwright-lab-rhel-01", "lab", "rhel-01", DOMAIN_UUID, ownership_id=CONTEXT_ID, creator=CREATOR) == {
         "answered": True, "present": True, "owned": True, "uuid": "1ab52b3c-0000-8000-8000-000000000000",
     }
     assert domain_metadata(runner_for({}), "qemu:///system", "gone", "lab", "gone", DOMAIN_UUID) == {
@@ -580,14 +615,15 @@ def test_a_domain_reports_its_identity_and_ownership():
 
 def test_a_host_whose_connection_is_silent_reports_nothing_it_cannot_read(tmp_path):
     request = {
-        "networks": [{"name": "bootwright-lab-guests", "bridge": "virbr-lab", "managed": True}],
+        "networks": [{"name": "bootwright-lab-guests", "bridge": "virbr-lab", "managed": True, "uuid": NETWORK_UUID}],
         "packages": ["qemu-kvm"],
         "poolName": "bootwright-lab-p-vmedia",
+        "poolUUID": POOL_UUID,
         "poolPath": str(tmp_path / "pool"),
         "services": ["virtnetworkd.service"],
         "uri": "qemu:///system",
     }
-    observation = observe_host(runner_for({"ActiveState virtnetworkd.service": loaded("active")}), request)
+    observation = observe_host(runner_for({"ActiveState virtnetworkd.service": loaded("active")}), request, creator=CREATOR)
     assert observation["uri"] is False
     assert (observation["pool"], observation["poolAnswered"]) == ("", False)
     assert observation["networks"][0]["answered"] is False
@@ -609,11 +645,12 @@ def test_each_declared_driver_daemon_reports_its_state_and_enablement(tmp_path):
         "networks": [],
         "packages": ["qemu-kvm"],
         "poolName": "bootwright-lab-p-vmedia",
+        "poolUUID": POOL_UUID,
         "poolPath": str(tmp_path / "pool"),
         "services": ["virtnetworkd.service"],
         "uri": "qemu:///system",
     }
-    assert observe_host(runner, request)["services"] == [
+    assert observe_host(runner, request, creator=CREATOR)["services"] == [
         {"name": "virtnetworkd.service", "state": "active", "enabled": False},
     ]
 
@@ -659,12 +696,20 @@ def test_a_domain_the_hypervisor_does_not_define_is_told_apart_from_no_answer():
         assert metadata == {"answered": False, "present": False, "owned": False, "uuid": ""}, name
 
 
+def observe_machine(runner, request, read=None):
+    return read_machine(runner, request, read, creator=CREATOR)
+
+
+def observe_machine_power(runner, request, **options):
+    return read_machine_power(runner, request, creator=CREATOR, **options)
+
+
 def machine_request(disks=None):
     return {
         "controller": {"address": "192.0.2.1", "port": 8000, "unit": "bootwright-lab-bmc-rhel-01"},
         "disks": disks or [],
         "domain": "bootwright-lab-rhel-01",
-        "identity": {"block": "substrate-machine-rhel-01", "context": "lab", "object": "rhel-01"},
+        "identity": {"block": "substrate-machine-rhel-01", "context": "lab", "object": "rhel-01", "ownershipId": CONTEXT_ID},
         "uri": "qemu:///system",
         "uuid": DOMAIN_UUID,
     }
@@ -989,15 +1034,15 @@ def test_a_disk_attached_by_hand_is_observed_beside_the_frozen_ones(tmp_path):
     image = tmp_path / "hand.img"
     image.write_bytes(b"")
     domain = OWNED_DOMAIN.replace("</domain>", """<devices>
-<disk type="file" device="disk"><source file="/frozen/root.qcow2"/><target dev="vda" bus="virtio"/></disk>
-<disk type="file" device="disk"><source file="%s"/><target dev="vdc" bus="virtio"/></disk>
+<disk type="file" device="disk"><driver name="qemu" type="qcow2"/><backingStore/><source file="/frozen/root.qcow2"/><target dev="vda" bus="virtio"/></disk>
+<disk type="file" device="disk"><driver name="qemu" type="qcow2"/><backingStore/><source file="%s"/><target dev="vdc" bus="virtio"/></disk>
 <disk type="block" device="disk"><source dev="/dev/sdz"/><target dev="sdb" bus="scsi" rotation_rate="7200"/></disk>
 <disk type="file" device="cdrom"><source file="/iso/boot.iso"/><target dev="sda" bus="sata"/></disk>
 </devices></domain>""" % image)
     answers = {
         "dumpxml bootwright-lab-rhel-01": (0, domain, ""),
         "domstate bootwright-lab-rhel-01": (0, "running\n", ""),
-        "info --force-share --output json " + str(image): (0, '{"virtual-size": 32212254720}', ""),
+        "domblkinfo " + DOMAIN_UUID + " vdc": (0, "Capacity: 32212254720\n", ""),
     }
     request = machine_request([{"name": "root", "path": "/frozen/root.qcow2", "target": "vda", "sizeGiB": 60}])
     observation = observe_machine(runner_for(answers), request, reader())
@@ -1010,7 +1055,7 @@ def test_a_disk_attached_by_hand_is_observed_beside_the_frozen_ones(tmp_path):
 
 def test_a_domain_holding_only_its_frozen_disks_reports_none_attached():
     domain = OWNED_DOMAIN.replace("</domain>", """<devices>
-<disk type="file" device="disk"><source file="/frozen/root.qcow2"/><target dev="vda" bus="virtio"/></disk>
+<disk type="file" device="disk"><driver name="qemu" type="qcow2"/><backingStore/><source file="/frozen/root.qcow2"/><target dev="vda" bus="virtio"/></disk>
 </devices></domain>""")
     answers = {"dumpxml bootwright-lab-rhel-01": (0, domain, ""), "domstate bootwright-lab-rhel-01": (0, "running\n", "")}
     request = machine_request([{"name": "root", "path": "/frozen/root.qcow2", "target": "vda", "sizeGiB": 60}])
@@ -1075,7 +1120,7 @@ def host_answers(**replaced):
 
 
 def managed(address, bridge="virbr-lab"):
-    return [{"name": "bootwright-lab-guests", "bridge": bridge, "address": address, "managed": True}]
+    return [{"name": "bootwright-lab-guests", "bridge": bridge, "address": address, "managed": True, "uuid": NETWORK_UUID}]
 
 
 def test_a_managed_network_clear_of_every_host_link_and_route_collides_with_nothing():
@@ -1190,10 +1235,10 @@ def test_the_host_observation_carries_the_shadows_and_the_evidence_never_does(tm
     vpn = '{"dst": "10.0.0.0/8", "gateway": "192.0.2.254", "dev": "tun0"}'
     request = {"networks": managed("10.1.0.1/24"), "packages": [], "poolName": "p", "poolPath": str(tmp_path / "pool"),
                "services": [], "uri": "qemu:///system"}
-    observation = observe_host(routes_with(vpn), request)
+    observation = observe_host(routes_with(vpn), request, creator=CREATOR)
     assert (observation["collisions"], observation["collisionsAnswered"]) == ([], True)
     assert len(observation["shadows"]) == 1 and "route 10.0.0.0/8" in observation["shadows"][0]
-    assert observe_host(host_answers(), request)["shadows"] == []
+    assert observe_host(host_answers(), request, creator=CREATOR)["shadows"] == []
 
 
 def test_an_existing_link_of_the_bridges_name_refuses_naming_the_bridge():
@@ -1244,12 +1289,12 @@ def test_a_trunk_has_no_libvirt_network_so_only_its_bridge_is_matched():
 
 
 TAGGED = {
-    "identity": {"context": "lab", "object": "host"},
+    "identity": HOST_IDENTITY,
     "networks": [], "packages": [], "poolName": "p", "services": [], "uri": "qemu:///system",
     "trunks": [{"bridge": "br-lab", "mac": "52:54:00:aa:bb:01", "name": "bootwright-lab-host-trunk-br-lab",
-                "uuid": "0b1c2d3e-0000-8000-8000-000000000001"}],
+                "uuid": connection_uuid("lab", CONTEXT_ID, "bootwright-lab-host-trunk-br-lab")}],
     "legs": [{"address": "198.51.100.1/26", "cidr": "198.51.100.0/26", "device": "br-lab.110", "forward": "nat", "name": "bootwright-lab-ceph-public",
-              "network": "ceph-public", "trunk": "br-lab", "uuid": "0b1c2d3e-0000-8000-8000-000000000002", "vlan": 110}],
+              "network": "ceph-public", "trunk": "br-lab", "uuid": connection_uuid("lab", CONTEXT_ID, "bootwright-lab-ceph-public"), "vlan": 110}],
     "routing": {"forwarding": True, "keptPrefixes": ["198.51.100.0/26"], "managedDevices": ["br-lab", "br-lab.110"],
                 "natPrefixes": ["198.51.100.0/26"], "unit": "bootwright-lab-host-routing.service"},
 }
@@ -1299,10 +1344,10 @@ def test_the_host_observation_carries_the_trunks_and_legs(tmp_path, installed):
 def test_a_route_or_link_a_leg_would_take_reaches_the_host_collisions(tmp_path, installed):
     request = dict(TAGGED, poolPath=str(tmp_path / "pool"))
     route = tagged_answers(**{"/usr/sbin/ip -json -4 route show table all": (0, '[{"dst": "198.51.100.0/24", "dev": "eth1"}]', "")})
-    assert observe_host(route, request)["collisions"] == [
+    assert observe_host(route, request, creator=CREATOR)["collisions"] == [
         "route 198.51.100.0/24 dev eth1, which overlaps 198.51.100.0/26: change the address of attachment ceph-public"]
     link = tagged_answers(**{"/usr/sbin/ip -json link show": (0, '[{"ifname": "br-lab"}]', "")})
-    assert observe_host(link, request)["collisions"] == [
+    assert observe_host(link, request, creator=CREATOR)["collisions"] == [
         "link br-lab, which no network of this context runs: change the bridge of attachment bootwright-lab-host-trunk-br-lab"]
 
 
@@ -1395,14 +1440,15 @@ def test_the_definition_is_proved_against_its_own_domain_uuid_and_owner():
       <vcpu current='1'>2</vcpu>
       <metadata><bw:owner xmlns:bw="https://bootwright.io/substrate/v1">
         <bw:context>lab</bw:context><bw:machine>guest</bw:machine>
+        <bw:ownershipId>{CONTEXT_ID}</bw:ownershipId><bw:creator>{CREATOR}</bw:creator>
       </bw:owner></metadata></domain>"""
     runner = runner_for({"dumpxml --inactive guest": (0, xml, "")})
-    identity = {"context": "lab", "object": "guest"}
-    definition, owned = definition_fields(runner, "qemu:///system", "guest", identity, uuid)
+    identity = {"context": "lab", "object": "guest", "ownershipId": CONTEXT_ID}
+    definition, owned = definition_fields(runner, "qemu:///system", "guest", identity, uuid, creator=CREATOR)
     assert owned and definition["memoryBytes"] == 2097152 and definition["currentMemoryBytes"] == 1048576
     assert definition["vcpu"] == 2 and definition["currentVCPU"] == 1
-    assert definition_fields(runner, "qemu:///system", "guest", identity, "different") == (None, False)
-    assert definition_fields(runner, "qemu:///system", "guest", dict(identity, context="foreign"), uuid) == (None, False)
+    assert definition_fields(runner, "qemu:///system", "guest", identity, "different", creator=CREATOR) == (None, False)
+    assert definition_fields(runner, "qemu:///system", "guest", dict(identity, context="foreign"), uuid, creator=CREATOR) == (None, False)
 
 
 @pytest.mark.parametrize("reply", [
@@ -1422,8 +1468,77 @@ def test_only_an_apply_observation_reads_the_bridge_hooks(monkeypatch, tmp_path,
     monkeypatch.setattr(libvirt_routing, "bridge_netfilter", lambda table: checks.append(table) or ["trunk br-lab enables a bridge hook"])
     request = dict(TAGGED, poolPath=str(tmp_path / "pool"))
     runner = tagged_answers()
-    assert observe_host(runner, request)["routingApplyRefusals"] == []
+    assert observe_host(runner, request, creator=CREATOR)["routingApplyRefusals"] == []
     assert checks == []
     checked = observe_host(runner, request, check_routing_apply=True)
     assert checked["routingApplyRefusals"] == ["trunk br-lab enables a bridge hook"]
     assert len(checks) == 1 and checked["routingRefusals"] == []
+
+
+@pytest.mark.parametrize("binding", ("file", "volume", "backing", "unrelated", "implicit-chain", "foreign-qcow2", "staged-file", "staged-alias", "opaque"))
+def test_disks_still_used_by_another_domain_are_not_removable(tmp_path, binding):
+    root = tmp_path / "root.qcow2"
+    same_inode = tmp_path / "alias.qcow2"
+    other = tmp_path / "unrelated.qcow2"
+    root.touch()
+    os.link(root, same_inode)
+    other.touch()
+    stage = tmp_path / ".creating-root.qcow2"
+    stage.touch()
+    stage_alias = tmp_path / "stage-alias.qcow2"
+    os.link(stage, stage_alias)
+    request = {"uuid": DOMAIN_UUID, "uri": "qemu:///system", "disks": [{"path": str(root)}]}
+    consumer = "2ab52b3c-0000-8000-8000-000000000000"
+
+    def runner(argv, **kwargs):
+        if argv[-3:] == ["list", "--all", "--uuid"]:
+            return 0, consumer + "\n", ""
+        if argv[-5:] == ["vol-path", "--pool", "external", "--vol", "disk"]:
+            return 0, str(same_inode) + "\n", ""
+        if "dumpxml" in argv and argv[-1] == consumer:
+            source = f'<source file="{other}"/>'
+            chain = "" if binding == "implicit-chain" else "<backingStore/>"
+            image_format = "qcow2" if binding in ("implicit-chain", "foreign-qcow2", "backing") else "raw"
+            if "--inactive" in argv and binding == "file":
+                source = f'<source file="{same_inode}"/>'
+            elif "--inactive" in argv and binding in ("staged-file", "staged-alias"):
+                source = f'<source file="{stage if binding == "staged-file" else stage_alias}"/>'
+            elif "--inactive" in argv and binding == "opaque":
+                source = '<source type="unix" path="/run/synthetic.sock"/>'
+            elif "--inactive" in argv and binding == "volume":
+                source = '<source pool="external" volume="disk"/>'
+            elif "--inactive" in argv and binding == "backing":
+                chain = f'<backingStore><format type="raw"/><source file="{same_inode}"/><backingStore/></backingStore>'
+            xml = (f'<domain><uuid>{consumer}</uuid><devices><disk><driver name="qemu" type="{image_format}"/>'
+                   f'{source}{chain}</disk></devices></domain>')
+            return 0, xml, ""
+        pytest.fail(f"unexpected command {argv}")
+
+    assert unused_images(runner, request, retiring=True) is (binding == "unrelated")
+
+
+@pytest.mark.parametrize("uuid_listed", (False, True))
+def test_managed_network_absence_checks_the_name_and_uuid(uuid_listed):
+    absent_from_names = {
+        "net-dumpxml bootwright-lab-guests": NETWORK_UNDEFINED,
+        "net-list --all --name": (0, "renamed-network\n", ""),
+        "net-list --all --uuid": (0, NETWORK_UUID + "\n" if uuid_listed else "\n", ""),
+    }
+    assert network_state(runner_for(absent_from_names), "qemu:///system", "bootwright-lab-guests",
+                         FROZEN_NETWORK, HOST_IDENTITY, creator=CREATOR)["answered"] is not uuid_listed
+
+
+def test_image_inventory_clamps_each_probe_to_a_single_deadline():
+    elapsed = iter((100, 100, 128, 130))
+    timeouts = []
+
+    def runner(timeout, _limit):
+        timeouts.append(timeout)
+        return lambda argv, **kwargs: (0, "", "")
+
+    probe = inventory_runner(clock=lambda: next(elapsed), run=runner)
+    assert probe(["/usr/bin/virsh"]) == (0, "", "")
+    assert probe(["/usr/bin/virsh"]) == (0, "", "")
+    with pytest.raises(TimeoutError, match="disk inventory"):
+        probe(["/usr/bin/virsh"])
+    assert timeouts == [5, 2]

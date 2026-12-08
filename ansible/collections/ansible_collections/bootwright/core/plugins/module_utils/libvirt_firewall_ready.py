@@ -7,6 +7,7 @@ import re
 import stat
 
 from ansible_collections.bootwright.core.plugins.module_utils import atomic_publish
+from ansible_collections.bootwright.core.plugins.module_utils.libvirt_nm_connections import context_owner
 from ansible_collections.bootwright.core.plugins.module_utils.systemd_dropins import vendor_dropins
 
 SYSTEMD = "/etc/systemd/system"
@@ -34,9 +35,9 @@ def unit_name(request):
     return name
 
 
-def unit_content(name):
+def unit_content(name, context_id):
     return (
-        "# Bootwright owned readiness barrier: " + name + "\n"
+        "# Bootwright owned readiness barrier: " + name + " " + context_id + "\n"
         "[Unit]\nDescription=Bootwright managed network firewall readiness\n"
         "After=firewalld.service\nBefore=virtnetworkd.service\n\n"
         "[Service]\nType=oneshot\nRemainAfterExit=yes\nTimeoutStartSec=75\n"
@@ -45,7 +46,7 @@ def unit_content(name):
     ).encode()
 
 
-def inspect_files(name, root=SYSTEMD, owner=0):
+def inspect_files(name, context_id, root=SYSTEMD, owner=0):
     """Never follow the owned file or accept another enablement target."""
     for directory in (root, os.path.join(root, "virtnetworkd.service.wants")):
         if os.path.lexists(directory):
@@ -63,7 +64,7 @@ def inspect_files(name, root=SYSTEMD, owner=0):
             info = os.fstat(fd)
             present = True
             owned = (stat.S_ISREG(info.st_mode) and info.st_uid == owner and info.st_nlink == 1
-                     and stat.S_IMODE(info.st_mode) == 0o644 and os.read(fd, 16385) == unit_content(name))
+                     and stat.S_IMODE(info.st_mode) == 0o644 and os.read(fd, 16385) == unit_content(name, context_id))
         finally:
             os.close(fd)
     link = os.path.join(root, "virtnetworkd.service.wants", name)
@@ -99,7 +100,7 @@ def observe(runner, request, root=SYSTEMD, owner=0):
     if not name:
         return result
     try:
-        present, owned, enabled = inspect_files(name, root, owner)
+        present, owned, enabled = inspect_files(name, context_owner(request), root, owner)
         result.update(present=present or enabled, owned=owned, enabled=enabled)
         code, output, _error = command(runner, [SYSTEMCTL, "show", "--property=LoadState", "--property=ActiveState",
                                                 "--property=FragmentPath", "--property=DropInPaths", "--property=Type",
@@ -164,7 +165,7 @@ def manage(runner, request, state, root=SYSTEMD, owner=0):
         if code != 0 or output.strip() != "enabled":
             raise ValueError("firewalld.service must already be enabled for managed network restart; enable it before applying")
         if not os.path.exists(path):
-            atomic_publish.publish(root, name, unit_content(name), 0o644, ".bootwright-firewall-")
+            atomic_publish.publish(root, name, unit_content(name, context_owner(request)), 0o644, ".bootwright-firewall-")
             changed = True
         if not before["enabled"]:
             os.makedirs(wants, mode=0o755, exist_ok=True)

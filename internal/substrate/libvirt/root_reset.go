@@ -12,12 +12,12 @@ const RootResetOperation = "root_reset"
 
 const RootResetImplementation = "machine-libvirt-root-reset-v1"
 
-// RootResetMark is the file beside the root disk naming the staged destroy and step that blanked it.
-const RootResetMark = "root-reset.mark"
+// RootResetMark is the image attribute naming the staged destroy and step that blanked it.
+const RootResetMark = "user.bootwright.libvirt-root-reset"
 
 func RootResetContentDigest() string {
 	return reconciliation.ContentDigestOf("bootwright.substrate.libvirt.machine-root-reset-v1", RootResetImplementation, MachineRequestVersion,
-		"blank-root-image-v1", RootResetMark, exactDiskSizePolicy)
+		"blank-root-image-v1", RootResetMark, exactDiskSizePolicy, "exclusive-image-fence", MachineContentDigest())
 }
 
 type RootResetEvidence struct {
@@ -65,7 +65,9 @@ func (c MachineCapability) rootDisk(ctx context.Context, reset lifecycle.RootRes
 	}
 	result, err := c.runner.Run(ctx, lifecycle.RunFor(reset.Execution, lifecycle.Invocation{
 		Implementation: MachineImplementation, Operation: operation, Variable: machineVariable,
-		Canonical: canonical, Placement: request.Placement, Values: map[string]string{"rootReset": reset.Removal, "rootResetStep": reset.Step},
+		Canonical: canonical, Placement: request.Placement, Values: map[string]string{
+			"creator": reset.Execution.ApplyOperation, "rootReset": reset.Removal, "rootResetStep": reset.Step,
+		},
 	}))
 	if err != nil {
 		return reconciliation.OutcomeUnknown, reconciliation.EffectUnknown, err

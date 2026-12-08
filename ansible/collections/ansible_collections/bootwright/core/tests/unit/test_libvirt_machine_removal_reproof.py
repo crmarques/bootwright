@@ -32,7 +32,7 @@ READ = "Read the machine again by UUID before "
 
 def observation(state, answered=True, holder=""):
     defined = state != "absent"
-    return {"answered": answered, "domain": REQUEST["domain"] if defined else "", "owned": defined,
+    return {"absent": not defined and answered, "answered": answered, "domain": REQUEST["domain"] if defined else "", "owned": defined,
             "state": state if defined else "", "unit": "active", "uuid": REQUEST["uuid"] if defined else "",
             "uuidHolder": holder}
 
@@ -44,6 +44,16 @@ def removal(states):
     def execute(task, templar):
         if INSPECT in task:
             return {"changed": False, "observation": reads.pop(0)}
+        if "bootwright.core.infra_service_ownership" in task:
+            state = task["bootwright.core.infra_service_ownership"]["state"]
+            recorded = {"stopped": "/usr/bin/systemctl stop", "removed-unit": "delete controller unit",
+                        "removed-directory": "delete controller directory"}
+            if state in recorded:
+                effects.append(recorded[state])
+            return {"changed": state in recorded, "held": True, "owned": True}
+        if task.get("bootwright.core.libvirt_disk_ownership", {}).get("state") == "absent":
+            effects.append("delete " + DIRECTORY)
+            return {"changed": True}
         if "ansible.builtin.command" in task:
             argv = templar.template(task["ansible.builtin.command"]["argv"])
             effects.append(" ".join(argv[:1] + argv[3:5] if argv[0] == "/usr/bin/virsh" else argv[:2]))
@@ -77,9 +87,9 @@ def controller_kept(effects):
 
 
 def test_a_removal_of_a_machine_that_stays_shut_off_deletes_everything():
-    effects, refused, _message = removal([observation("shut off")] * 3 + [observation("absent")])
+    effects, refused, _message = removal([observation("shut off")] * 2 + [observation("absent")] * 2)
     assert refused is None
-    assert "/usr/bin/virsh undefine --nvram" in effects and "delete " + DIRECTORY in effects
+    assert "/usr/bin/virsh undefine --tpm" in effects and "delete " + DIRECTORY in effects
     assert not controller_kept(effects)
 
 
@@ -99,11 +109,12 @@ def test_a_machine_changed_before_its_undefine_refuses_with_its_controller_runni
 @pytest.mark.parametrize("appeared", [observation("running"), observation("absent", holder="renamed-by-hand")])
 def test_a_machine_that_appears_after_its_undefine_keeps_its_disks_and_names_the_hypervisor_remedy(appeared):
     effects, refused, message = removal([observation("shut off"), observation("shut off"), appeared])
-    assert refused.startswith("Refuse to delete the disks of a machine")
-    assert "/usr/bin/virsh undefine --nvram" in effects and "delete " + DIRECTORY not in effects
-    domain = appeared["uuidHolder"] or REQUEST["domain"]
-    assert "virsh --connect qemu:///system destroy " + domain in " ".join(message.split()), message
-    assert "bootwright machine stop" not in message
+    assert refused.startswith("Refuse to delete the disks")
+    assert "/usr/bin/virsh undefine --tpm" in effects and "delete " + DIRECTORY not in effects
+    if appeared["uuidHolder"]:
+        assert "virsh --connect qemu:///system destroy " + appeared["uuidHolder"] in " ".join(message.split()), message
+    else:
+        assert "did not prove the Machine domain gone" in message
 
 
 def test_each_read_by_uuid_names_a_uuid_holder_and_precedes_what_it_guards():
@@ -115,11 +126,16 @@ def test_each_read_by_uuid_names_a_uuid_holder_and_precedes_what_it_guards():
     removals = [index for index, task in enumerate(tasks)
                 if "undefine" in (task.get("ansible.builtin.command") or {}).get("argv", [])
                 or "rm" in (task.get("ansible.builtin.command") or {}).get("argv", [])
-                or (task.get("ansible.builtin.file") or {}).get("state") == "absent"
+                or (task.get("bootwright.core.infra_service_ownership") or {}).get("state") in ("removed-unit", "removed-directory")
+                or (task.get("bootwright.core.libvirt_disk_ownership") or {}).get("state") == "absent"
                 or (task.get("bootwright.core.hosted_area") or {}).get("state") == "absent"]
     disks = next(index for index in removals
-                 if (tasks[index].get("ansible.builtin.file") or {}).get("path") == "{{ bootwright_substrate_machine_request.directory }}")
-    stop = next(index for index, task in enumerate(tasks) if "stop" in (task.get("ansible.builtin.command") or {}).get("argv", []))
+                 if (tasks[index].get("bootwright.core.libvirt_disk_ownership") or {}).get("state") == "absent")
+    stop = next(index for index, task in enumerate(tasks)
+                if (task.get("bootwright.core.infra_service_ownership") or {}).get("state") == "stopped")
+    undefine = next(task["ansible.builtin.command"]["argv"] for task in tasks
+                    if "undefine" in task.get("ansible.builtin.command", {}).get("argv", []))
+    assert undefine[-1] == "{{ bootwright_substrate_machine_request.uuid }}"
     assert stop < reads[0] < min(removals) and reads[1] < disks
     between = tasks[reads[1] + 1:disks]
     assert all("ansible.builtin.assert" in task for task in between), between
@@ -134,5 +150,5 @@ def test_a_removal_refused_for_a_renamed_domain_is_admitted_once_it_is_stopped_a
     rename = "virsh domrename renamed-by-hand " + REQUEST["domain"]
     assert stop in remedy and rename in remedy and remedy.index(stop) < remedy.index(rename), remedy
 
-    effects, refused, _message = removal([observation("shut off")] * 3 + [observation("absent")])
-    assert refused is None and "/usr/bin/virsh undefine --nvram" in effects and "delete " + DIRECTORY in effects
+    effects, refused, _message = removal([observation("shut off")] * 2 + [observation("absent")] * 2)
+    assert refused is None and "/usr/bin/virsh undefine --tpm" in effects and "delete " + DIRECTORY in effects

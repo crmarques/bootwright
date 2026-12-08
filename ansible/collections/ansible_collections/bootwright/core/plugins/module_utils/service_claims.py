@@ -51,8 +51,10 @@ class Claim:
         if len(components) != 5:
             raise Refused("invalid hosted-service claim target")
         root, context, area, kind, name = components
-        if (root != hosted_area.ROOT or context != self.context or area != "services"
-                or not self.unit.startswith("bootwright-" + context + "-")):
+        prefix = "bootwright-" + context + "-"
+        service = area == "services" and self.unit.startswith(prefix)
+        machine = area == "machines" and name == "bmc" and self.unit == prefix + "bmc-" + kind
+        if root != hosted_area.ROOT or context != self.context or not (service or machine):
             raise Refused("invalid hosted-service claim target")
         hosted_area.names(context, (area, kind, name))
         if not isinstance(self.address, str) or self.address != str(ipaddress.ip_address(self.address)) or "%" in self.address:
@@ -61,6 +63,14 @@ class Claim:
                 or any(not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535 for port in self.ports)
                 or self.ports != tuple(sorted(set(self.ports)))):
             raise Refused("invalid hosted-service bind ports")
+
+    @property
+    def area(self):
+        return self.root.rsplit("/", 3)[-3:]
+
+    @property
+    def root_mode(self):
+        return 0o700 if self.area[0] == "machines" else 0o755
 
     def conflicts(self, held):
         if self.unit == held.unit or self.root == held.root:
@@ -74,6 +84,11 @@ class Claim:
 def for_request(request, creator):
     """Build a claim from the frozen resource and the engine's original apply."""
     identity = request["identity"]
+    if request.get("version") == "machine-libvirt-v1":
+        controller = request["controller"]
+        root = os.path.join(hosted_area.ROOT, identity["context"], "machines", identity["object"], "bmc")
+        return Claim(identity["ownershipId"], creator, identity["context"], controller["unit"], root,
+                     controller["address"], (controller["port"],))
     ports = {listener["port"] for listener in request["listeners"]} if "listeners" in request else {request["port"]}
     return Claim(identity["ownershipId"], creator, identity["context"], request["unit"], request["contentRoot"],
                  request["bindAddress"], tuple(sorted(ports)))

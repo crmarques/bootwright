@@ -27,8 +27,17 @@ description:
     domain proves nothing.
   - Performs no change and is safe to repeat.
 options:
+  creator:
+    description: The original apply operation that defined the owned domain.
+    type: str
+    required: true
   bootstrap:
     description: Admit a positively identified pristine provider host on the first apply.
+    type: bool
+    default: false
+  require_custody:
+    description:
+      - Include the owned disk binding proof in a power-only removal check.
     type: bool
     default: false
   uuid_holder:
@@ -64,6 +73,7 @@ EXAMPLES = r"""
 - name: Observe the realized machine
   bootwright.core.libvirt_domain_inspect:
     request: '{{ bootwright_substrate_machine_request }}'
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
 """
 
 RETURN = r"""
@@ -95,9 +105,11 @@ def main():
     module = AnsibleModule(
         argument_spec={
             "request": {"type": "dict", "required": True},
+            "creator": {"type": "str", "required": True},
             "power_only": {"type": "bool", "default": False},
             "bootstrap": {"type": "bool", "default": False},
             "uuid_holder": {"type": "bool", "default": False},
+            "require_custody": {"type": "bool", "default": False},
             "definition": {"type": "bool", "default": False},
             "definition_only": {"type": "bool", "default": False},
         },
@@ -106,22 +118,24 @@ def main():
         ],
         supports_check_mode=True,
     )
-    runner, request = command_runner(), module.params["request"]
+    runner, request, creator = command_runner(), module.params["request"], module.params["creator"]
     try:
         if module.params["definition_only"]:
             result = {}
         else:
             if module.params["power_only"]:
-                observation = observe_machine_power(runner, request, bootstrap=module.params["bootstrap"])
+                observation = observe_machine_power(
+                    runner, request, bootstrap=module.params["bootstrap"], creator=creator,
+                    require_custody=module.params["require_custody"])
             else:
-                observation = observe_machine(runner, request)
+                observation = observe_machine(runner, request, creator=creator)
             if module.params["uuid_holder"]:
                 holder = uuid_holder(runner, request["uri"], request["uuid"], request["domain"])
                 observation["uuidHolder"] = holder or ""
                 observation["answered"] = observation["answered"] and holder is not None
             result = {"observation": observation}
         if module.params["definition"] or module.params["definition_only"]:
-            definition, owned = definition_fields(runner, request["uri"], request["domain"], request["identity"], request["uuid"])
+            definition, owned = definition_fields(runner, request["uri"], request["domain"], request["identity"], request["uuid"], creator=creator)
             result["definition"] = definition
             result["definitionOwned"] = owned
             if not module.params["definition_only"]:

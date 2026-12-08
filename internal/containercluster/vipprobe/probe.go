@@ -49,12 +49,16 @@ func RefusalRemedy(cluster, slot, address string) string {
 }
 
 func DeclaredNodeMACs(catalog api.Catalog, contextName string, cluster api.Object) map[string]string {
+	return DeclaredNodeMACsForContext(catalog, substrate.LibvirtIdentity{Context: contextName}, cluster)
+}
+
+func DeclaredNodeMACsForContext(catalog api.Catalog, identity substrate.LibvirtIdentity, cluster api.Object) map[string]string {
 	nodes := map[string]bool{}
 	for _, name := range api.ClusterNodeMachines(cluster) {
 		nodes[name] = true
 	}
 	macs := map[string]string{}
-	for _, claim := range substrate.GuestMACClaims(catalog, contextName) {
+	for _, claim := range identity.GuestMACClaims(catalog) {
 		if nodes[claim.Machine] && claim.MAC != "" {
 			macs[strings.ToLower(claim.MAC)] = claim.Machine
 		}

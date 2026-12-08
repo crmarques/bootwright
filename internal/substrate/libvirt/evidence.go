@@ -116,12 +116,15 @@ type MachineEvidence struct {
 	// reports an empty Domain and State too, and neither then proves anything,
 	// so an empty Domain means absent only while Answered is true. Evidence
 	// without the field decodes as silent.
-	Answered   bool               `json:"answered"`
-	Attached   []DiskEvidence     `json:"attached,omitempty"`
-	Controller string             `json:"controller"`
-	Definition *MachineDefinition `json:"definition,omitempty"`
-	Disks      []DiskEvidence     `json:"disks"`
-	Domain     string             `json:"domain"`
+	Answered            bool               `json:"answered"`
+	Attached            []DiskEvidence     `json:"attached,omitempty"`
+	Controller          string             `json:"controller"`
+	ControllerClaimHeld bool               `json:"controllerClaimHeld,omitempty"`
+	DiskDirectoryHeld   bool               `json:"diskDirectoryHeld,omitempty"`
+	CustodyDrift        bool               `json:"custodyDrift,omitempty"`
+	Definition          *MachineDefinition `json:"definition,omitempty"`
+	Disks               []DiskEvidence     `json:"disks"`
+	Domain              string             `json:"domain"`
 	// HostIdle is a power admission's proof that no hypervisor daemon or guest
 	// process runs on the provider host, so no domain there can be running.
 	HostIdle bool `json:"hostIdle,omitempty"`
@@ -674,6 +677,9 @@ func ValidateMachinePresence(data []byte, request MachineRequest, digest string)
 	if err := machinePresence(evidence, request); err != nil {
 		return err
 	}
+	if evidence.CustodyDrift || len(evidence.Attached) != 0 {
+		return libvirtHostDrifted.Fail("the owned domain does not carry its frozen disk bindings", "")
+	}
 	if evidence.Definition == nil {
 		return libvirtHostSilent.Fail("the hypervisor did not prove the persistent domain definition", "")
 	}
@@ -764,6 +770,9 @@ func ValidateMachineAbsence(data []byte, digest string) error {
 		if disk.Present {
 			return libvirtRemovalIncomplete.Fail("the machine removal evidence still reports a disk", "")
 		}
+	}
+	if evidence.ControllerClaimHeld || evidence.DiskDirectoryHeld {
+		return libvirtRemovalIncomplete.Fail("the machine removal evidence still reports a native footprint claim", "")
 	}
 	if evidence.Listener == nil || *evidence.Listener {
 		return libvirtRemovalIncomplete.Fail("the machine removal evidence does not prove its controller socket free", "")
@@ -862,7 +871,8 @@ func ValidateMachinePartial(data []byte, request MachineRequest, digest string) 
 		}
 	}
 	if evidence.Postcondition {
-		if evidence.Definition == nil || matchesMachineDefinition(evidence.Definition, request) {
+		definitionDrift := evidence.Definition != nil && !matchesMachineDefinition(evidence.Definition, request)
+		if !definitionDrift && !evidence.CustodyDrift && len(evidence.Attached) == 0 {
 			return libvirtEvidenceMismatch.Fail("the machine evidence proves no partial realization", "")
 		}
 		if err := machinePresence(evidence, request); err != nil {

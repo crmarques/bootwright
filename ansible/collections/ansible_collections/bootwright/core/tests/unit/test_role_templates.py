@@ -83,12 +83,13 @@ NETWORK = {"address": "192.0.2.1/24", "bridge": "virbr-lab", "forward": "nat", "
            "name": "bootwright-lab-guests"}
 HOST = {
     "firewallReadyUnit": "bootwright-%s-host-firewalld-ready.service" % CONTEXT,
-    "identity": {"block": "provider-host", "context": CONTEXT, "object": "host"},
+    "identity": {"block": "provider-host", "context": CONTEXT, "object": "host", "ownershipId": OWNERSHIP_ID},
     "networks": [NETWORK],
     "packages": ["libvirt-daemon-kvm", "qemu-kvm"],
     "placement": LOCAL,
-    "poolName": "bootwright-%s-host" % CONTEXT,
+    "poolName": "bootwright-%s-host-vmedia" % CONTEXT,
     "poolPath": "/var/lib/libvirt/images/bootwright/%s/providers/host/vmedia" % CONTEXT,
+    "poolUUID": "4c0a4300-aa43-458c-86d7-ac2256d1fc09",
     "provisioned": True,
     "services": ["virtnetworkd.socket", "virtqemud.socket", "virtstoraged.socket"],
     "uri": "qemu:///system",
@@ -99,7 +100,7 @@ MACHINE = {
     "controller": {"address": "192.0.2.1", "certificateRef": "lab-bmc-tls", "credentialsRef": "lab-bmc", "endpoint":
                    "https://192.0.2.1:8001/redfish/v1/Systems/7b9ec716-85d4-8e28-84d3-f0d571d55f15",
                    "image": "registry.example.test/sushy-tools@sha256:" + DIGEST, "port": 8001,
-                   "unit": "bootwright-%s-rhel-01-bmc" % CONTEXT},
+                   "unit": "bootwright-%s-bmc-rhel-01" % CONTEXT},
     "directory": "/var/lib/libvirt/images/bootwright/%s/machines/rhel-01" % CONTEXT,
     "disks": [{"name": "root", "path": "/var/lib/libvirt/images/bootwright/%s/machines/rhel-01/root.qcow2" % CONTEXT,
                "sizeGiB": 40, "target": "vda"},
@@ -107,13 +108,13 @@ MACHINE = {
                "sizeGiB": 20, "target": "vdb"}],
     "domain": "bootwright-%s-rhel-01" % CONTEXT,
     "egress": EGRESS,
-    "identity": {"block": "machine-rhel-01", "context": CONTEXT, "object": "rhel-01"},
+    "identity": {"block": "machine-rhel-01", "context": CONTEXT, "object": "rhel-01", "ownershipId": OWNERSHIP_ID},
     "interfaces": [{"bridge": "virbr-lab", "macAddress": "52:54:00:b9:31:5b", "name": "enp1s0",
                     "network": "bootwright-lab-guests"},
                    {"bridge": "br-external", "macAddress": "52:54:00:b9:31:5c", "name": "enp2s0", "network": ""}],
     "memoryMiB": 8192,
     "placement": LOCAL,
-    "poolName": "bootwright-%s-host" % CONTEXT,
+    "poolName": "bootwright-%s-host-vmedia" % CONTEXT,
     "poolPath": "/var/lib/libvirt/images/bootwright/%s/providers/host/vmedia" % CONTEXT,
     "tpm": True,
     "uri": "qemu:///system",
@@ -152,8 +153,9 @@ SCOPES = {
         "Registry", "registry", "mirror", 5000, credentialsRef="mirror-push", labelLevel="s0:c130,c165",
         tls={"minVersion": "TLSv1.2", "secret": "mirror-serving"})},
     ("substrate_libvirt_host", "network.xml.j2"): {
-        "bootwright_substrate_host_request": HOST, "item": NETWORK,
-        "substrate_libvirt_host_network_uuids": {NETWORK["name"]: "4c0a4300-aa43-458c-86d7-ac2256d1fc00"}},
+        "bootwright_substrate_host_request": HOST, "item": dict(NETWORK, uuid="4c0a4300-aa43-458c-86d7-ac2256d1fc00"),
+        "bootwright_substrate_host_values": {"creator": CREATOR}},
+    ("substrate_libvirt_host", "pool.xml.j2"): {"bootwright_substrate_host_request": HOST},
     ("substrate_libvirt_machine", "domain.xml.j2"): {"bootwright_substrate_machine_request": MACHINE},
     ("substrate_libvirt_machine", "emulator.conf.j2"): {"bootwright_substrate_machine_request": MACHINE},
     ("substrate_libvirt_machine", "unit.container.j2"): {"bootwright_substrate_machine_request": MACHINE},
@@ -197,6 +199,10 @@ def scope(role, variables):
     if role == "infra_managed_service":
         claim = service_claims.for_request(found["bootwright_managed_service_request"], CREATOR)
         found["infra_managed_service_claim"] = {"mark": service_claims.ownership_label(claim)}
+    if role == "substrate_libvirt_machine":
+        found["bootwright_substrate_machine_values"] = {"creator": CREATOR}
+        claim = service_claims.for_request(found["bootwright_substrate_machine_request"], CREATOR)
+        found["substrate_libvirt_machine_controller_claim"] = {"mark": service_claims.ownership_label(claim)}
     return found
 
 

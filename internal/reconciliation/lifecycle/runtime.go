@@ -21,10 +21,11 @@ import (
 // Secret declarations that operation reads. Retain holds output until the caller finishes presenting it.
 // A reading with no hold discards what its adapter prints.
 type RuntimeRequest struct {
-	ContextName string
-	Secrets     []string
-	Retain      *RunHold
-	Drives      []Drive
+	ContextName        string
+	ContextOwnershipID string
+	Secrets            []string
+	Retain             *RunHold
+	Drives             []Drive
 }
 
 // RunHold keeps the shared locks on an invocation's retained output files
@@ -112,6 +113,20 @@ type Runtime struct {
 	Run               string
 }
 
+// ContextOwnershipID resolves the durable identity that bounded calls use to
+// derive native targets. The runtime checks it again under its shared hold.
+func (s Service) ContextOwnershipID(ctx context.Context, name string) (string, error) {
+	if err := s.available(ctx); err != nil {
+		return "", err
+	}
+	var owner string
+	err := s.workspace.ReadLifecycle(ctx, name, func(view View) error {
+		owner = view.Identity().OwnershipID
+		return nil
+	})
+	return owner, err
+}
+
 // WithRuntime lends the controller's approved execution boundary to one
 // bounded operation outside the lifecycle. It registers no operation, freezes
 // no plan and publishes no evidence: an operation that proves nothing about
@@ -138,6 +153,10 @@ func (s Service) WithRuntime(ctx context.Context, request RuntimeRequest, call f
 	}
 	defer clearMaterial(material)
 	return s.workspace.RunLifecycle(ctx, name, func(view RunView) error {
+		if request.ContextOwnershipID != "" && view.Identity().OwnershipID != request.ContextOwnershipID {
+			return enginePlanMoved.Fail("the context was reinitialized after the operation resolved its targets",
+				"repeat the command to resolve the targets of the current context")
+		}
 		if err := RefuseHeldDrives(view.Identity().Name, view.Controller().State.Reservations, request.Drives); err != nil {
 			return err
 		}
@@ -192,8 +211,9 @@ func (s Service) retain(ctx context.Context, view RunView, hold *RunHold) (*oper
 // consumer needs opened, and nothing else: a consumer that runs no adapter
 // needs neither the controller runtime nor a run identity.
 type MaterialRequest struct {
-	ContextName string
-	Secrets     []string
+	ContextName        string
+	ContextOwnershipID string
+	Secrets            []string
 }
 
 // WithMaterial opens exactly the declared Secrets for the length of one call

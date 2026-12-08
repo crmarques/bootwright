@@ -12,21 +12,23 @@ from pathlib import Path
 import pytest
 
 from ansible_collections.bootwright.core.plugins.module_utils import libvirt_routing as routing
+from ansible_collections.bootwright.core.plugins.module_utils.libvirt_nm_connections import connection_uuid
 
 UNIT = "bootwright-lab-host-routing.service"
 TABLE = "bootwright-lab-host-routing"
 ORIGINAL_REFERENCE_LISTING = routing.reference_listing
+OWNER = "ctx-cccccccccccccccccccccccccccccccc"
 REQUEST = {
-    "identity": {"context": "lab", "object": "host"},
+    "identity": {"context": "lab", "object": "host", "ownershipId": OWNER},
     "networks": [{"address": "192.0.2.1/24", "bridge": "virbr-user", "forward": "nat", "managed": True, "name": "bootwright-lab-user"},
                  {"bridge": "br-external", "managed": False, "name": "external"}],
     "trunks": [{"bridge": "br-lab", "mac": "52:54:00:aa:bb:01", "name": "bootwright-lab-host-trunk-br-lab",
-                "uuid": "0b1c2d3e-0000-8000-8000-000000000001"}],
+                "uuid": connection_uuid("lab", OWNER, "bootwright-lab-host-trunk-br-lab")}],
     "legs": [
         {"address": "198.51.100.1/26", "cidr": "198.51.100.0/26", "device": "br-lab.110", "forward": "nat", "name": "bootwright-lab-ceph-public",
-         "network": "ceph-public", "trunk": "br-lab", "uuid": "0b1c2d3e-0000-8000-8000-000000000002", "vlan": 110},
+         "network": "ceph-public", "trunk": "br-lab", "uuid": connection_uuid("lab", OWNER, "bootwright-lab-ceph-public"), "vlan": 110},
         {"address": "198.51.100.65/26", "cidr": "198.51.100.64/26", "device": "br-lab.150", "forward": "nat", "name": "bootwright-lab-ceph-arbiter",
-         "network": "ceph-arbiter", "trunk": "br-lab", "uuid": "0b1c2d3e-0000-8000-8000-000000000003", "vlan": 150},
+         "network": "ceph-arbiter", "trunk": "br-lab", "uuid": connection_uuid("lab", OWNER, "bootwright-lab-ceph-arbiter"), "vlan": 150},
     ],
     "routing": {
         "forwarding": True,
@@ -43,7 +45,7 @@ REQUEST = {
 RULESET = """table inet bootwright-lab-host-routing
 delete table inet bootwright-lab-host-routing
 table inet bootwright-lab-host-routing {
-comment "Bootwright owned routing: bootwright-lab-host-routing.service"
+comment "Bootwright owned routing: ctx-cccccccccccccccccccccccccccccccc bootwright-lab-host-routing.service"
 set trunks { type ifname; elements = { "br-lab" }; }
 set legs { type ifname; elements = { "br-lab.110", "br-lab.150" }; }
 set nat_legs { type ifname; elements = { "br-lab.110", "br-lab.150" }; }
@@ -83,7 +85,7 @@ ip saddr @nat_prefixes ip daddr != @kept_prefixes oifname != @managed masquerade
 CAPTURED = json.loads(
     '{"nftables":[{"metainfo":{"version":"1.1.6","release_name":"Commodore Bullmoose #7","json_schema_version":1}},'
     '{"table":{"family":"inet","name":"bootwright-lab-host-routing","handle":3,'
-    '"comment":"Bootwright owned routing: bootwright-lab-host-routing.service"}},'
+    '"comment":"Bootwright owned routing: ctx-cccccccccccccccccccccccccccccccc bootwright-lab-host-routing.service"}},'
     '{"chain":{"family":"inet","table":"bootwright-lab-host-routing","name":"input","handle":1,"type":"filter","hook":"input",'
     '"prio":-10,"policy":"accept"}},'
     '{"chain":{"family":"inet","table":"bootwright-lab-host-routing","name":"forward","handle":2,"type":"filter","hook":"forward",'
@@ -166,7 +168,7 @@ def listing(table):
     """What nft lists for a loaded frozen table, in the shape of CAPTURED."""
     name = table["table"]
     items = [{"metainfo": {"json_schema_version": 1}},
-             {"table": {"family": "inet", "name": name, "handle": 1, "comment": routing.TABLE_MARK + table["unit"]}}]
+             {"table": {"family": "inet", "name": name, "handle": 1, "comment": routing.table_mark(table)}}]
     for chain, (kind, hook, prio, _count) in CHAINS.items():
         items.append({"chain": {"family": "inet", "table": name, "name": chain, "type": kind, "hook": hook, "prio": prio, "policy": "accept"}})
     for set_name in ("trunks", "legs", "nat_legs", "managed", "addressless"):
@@ -191,7 +193,7 @@ def listing(table):
 
 def earlier_unit(table):
     """The earlier unit format, with its ruleset as StandardInputText= lines."""
-    lines = [routing.MARK + table["unit"], "[Unit]", "Description=Bootwright routes and isolates the VLAN legs on owned trunks",
+    lines = [routing.owner_mark(table) + table["unit"], "[Unit]", "Description=Bootwright routes and isolates the VLAN legs on owned trunks",
              "Before=network-pre.target NetworkManager.service", "Wants=network-pre.target", "",
              "[Service]", "Type=oneshot", "RemainAfterExit=yes", "StandardInput=data"]
     lines += ["StandardInputText=" + line for line in routing.ruleset(table).splitlines()]
@@ -408,7 +410,7 @@ def test_masquerade_translates_only_the_nat_legs_and_never_towards_a_kept_prefix
 def test_the_unit_loads_the_table_before_the_network_and_deletes_it_when_stopped():
     content = routing.unit_content(routing.model(REQUEST)).decode()
     lines = content.splitlines()
-    assert lines[0] == "# Bootwright owned routing: " + UNIT
+    assert lines[0] == "# Bootwright owned routing: " + OWNER + " " + UNIT
     load = "/usr/sbin/nft -f /etc/bootwright/routing/%s.nft" % TABLE
     listed = "/usr/sbin/nft list table inet " + TABLE
     for line in ("Type=oneshot", "RemainAfterExit=yes", "ExecStart=" + load,
@@ -432,7 +434,7 @@ def test_the_unit_reads_no_standard_input_and_its_ruleset_file_is_the_mark_then_
     content = routing.unit_content(table).decode()
     assert "StandardInput" not in content and " -f -" not in content
     assert routing.rules_path(table) == "/etc/bootwright/routing/%s.nft" % TABLE
-    assert routing.rules_content(table).decode() == "# Bootwright owned routing: %s\n" % UNIT + RULESET
+    assert routing.rules_content(table).decode() == "# Bootwright owned routing: %s %s\n" % (OWNER, UNIT) + RULESET
 
 
 def test_apply_replay_and_owned_removal(host):
@@ -463,7 +465,7 @@ def test_the_ruleset_file_and_its_directories_are_owned_and_written_atomically(h
     assert sorted(entry.name for entry in host.rules.iterdir()) == [TABLE + ".nft"]
 
 
-def test_a_host_holding_the_earlier_standard_input_unit_with_no_table_converges_by_reloading(host):
+def test_an_owned_unit_with_an_outdated_definition_and_no_table_converges_by_reloading(host):
     """B1335: an earlier unit can be enabled and active without a table or ruleset file."""
     table = routing.model(REQUEST)
     (host.root / UNIT).write_text(earlier_unit(table))

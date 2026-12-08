@@ -72,7 +72,7 @@ func wireMachine(deps machineDependencies) cli.Services {
 	runner := ansiblerunner.New(operationPlaybook(), deps.Stager).AdmitReadOnly(readOnlyOperations()...)
 	powered := power.New(deps.State, power.NewEvidenceRealization(deps.Lifecycle, deps.Lifecycle.DeletingMachineRealizer), machineIdentities{reconciler: deps.Lifecycle},
 		deps.Lifecycle, runner, runner.BeginInvocation, deps.Confirmer, deps.Reporter, selection).
-		WithStandings(standing).WithHostAccess(hostedAccess{lender: kubevirt.NewLender(runner), custody: deps.Custody})
+		WithStandings(standing).WithContextOwnership(deps.Lifecycle.ContextOwnershipID).WithHostAccess(hostedAccess{lender: kubevirt.NewLender(runner), custody: deps.Custody})
 	accessState := nodeAccessState{state: deps.State}
 	sessions := machineaccess.New(accessState, selection, machineaccess.Options{
 		InvokingUser: invokingSSHUser(deps.CopyAccount),

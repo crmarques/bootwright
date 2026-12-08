@@ -32,10 +32,8 @@ func Arms() []Arm { return []Arm{ArmBaremetal, ArmLibvirt, ArmVSphere, ArmKubeVi
 // Every other arm refuses before an operation registers.
 func Realized() []Arm { return []Arm{ArmBaremetal, ArmKubeVirt, ArmLibvirt, ArmVSphere} }
 
-// RealizesPhysicalNICs reports whether a provider's machines are operator-owned
-// hardware whose interfaces exist before Bootwright realizes anything. A
-// consumer asks this rather than naming an arm, so adding one changes this
-// answer alone.
+// RealizesPhysicalNICs reports whether a provider's operator-owned machines
+// already have physical NICs, without requiring consumers to know the arm.
 func RealizesPhysicalNICs(provider api.Object) bool { return Variant(provider) == ArmBaremetal }
 
 // The identity channels a substrate offers to prove what a machine holds.
@@ -155,6 +153,11 @@ type Target struct {
 
 // TargetFor derives a Machine target from the selected graph without effects.
 func TargetFor(catalog api.Catalog, machine api.Object, contextName, controllerMachine string) (Target, error) {
+	return TargetForContext(catalog, machine, LibvirtIdentity{Context: contextName}, controllerMachine)
+}
+
+// TargetForContext threads the context ownership ID into hosted targets that derive native identities from it.
+func TargetForContext(catalog api.Catalog, machine api.Object, identity LibvirtIdentity, controllerMachine string) (Target, error) {
 	reference := MachineProviderRef(machine)
 	if reference == "" {
 		return authoredTarget(catalog, machine, controllerMachine)
@@ -168,13 +171,13 @@ func TargetFor(catalog api.Catalog, machine api.Object, contextName, controllerM
 	target := Target{Provider: provider.Name(), Substrate: arm, Port: arm, Delivery: DeliveryOf(arm)}
 	switch arm {
 	case ArmLibvirt:
-		return virtualTarget(catalog, provider, machine, contextName, target)
+		return virtualTarget(catalog, provider, machine, identity, target)
 	case ArmBaremetal:
 		return physicalTarget(catalog, provider, machine, controllerMachine, target)
 	case ArmVSphere:
-		return vsphereTarget(catalog, provider, machine, contextName, controllerMachine, target)
+		return vsphereTarget(catalog, provider, machine, identity.Context, controllerMachine, target)
 	case ArmKubeVirt:
-		return kubevirtTarget(catalog, provider, machine, contextName, controllerMachine, target)
+		return kubevirtTarget(catalog, provider, machine, identity.Context, controllerMachine, target)
 	}
 	return Target{}, prebootUnrealizedSubstrate.Fail("this executable does not realize the substrate of "+provider.Identity(), "place "+machine.Identity()+" on a realized provider")
 }
@@ -226,7 +229,7 @@ func authoredController(machine api.Object) (Controller, error) {
 // virtualTarget derives a Machine the substrate creates. Its controller is
 // emulated at the port its provider's own allocation rule assigns, and its
 // identity channel reaches into the guest through the hypervisor.
-func virtualTarget(catalog api.Catalog, provider, machine api.Object, contextName string, target Target) (Target, error) {
+func virtualTarget(catalog api.Catalog, provider, machine api.Object, identity LibvirtIdentity, target Target) (Target, error) {
 	port, ok := ControllerPort(catalog, provider, machine.Name())
 	if !ok {
 		return Target{}, refusal("api.value", "the Machine's emulated BMC port does not allocate",
@@ -249,7 +252,7 @@ func virtualTarget(catalog api.Catalog, provider, machine api.Object, contextNam
 	}
 	address := provider.Spec().Get("libvirt", "bmcEmulation", "bindAddress").Text()
 	target.Controller = Controller{
-		Endpoint:       ControllerEndpoint(address, port, DomainUUID(contextName, machine.Name())),
+		Endpoint:       ControllerEndpoint(address, port, identity.DomainUUID(machine.Name())),
 		CredentialsRef: credentials,
 		// The serving certificate anchors this connection. The emulator
 		// enables fetch verification at realization; each insert imports its anchor.
@@ -260,12 +263,12 @@ func virtualTarget(catalog api.Catalog, provider, machine api.Object, contextNam
 	target.Identity = Identity{
 		Channel: ChannelGuestAgent,
 		URI:     provider.Spec().Get("libvirt", "uri").Text(),
-		Domain:  DomainName(contextName, machine.Name()),
+		Domain:  DomainName(identity.Context, machine.Name()),
 	}
 	if key := machine.Spec().Get("os", "install", "hostKeyRef").Text(); key != "" {
 		target.Identity = Identity{Channel: ChannelDeliveredKey, HostKeyRef: key}
 	}
-	interfaces, err := VirtualInterfaces(contextName, machine)
+	interfaces, err := identity.VirtualInterfaces(machine)
 	if err != nil {
 		return Target{}, err
 	}

@@ -79,6 +79,10 @@ def attached_of(observation):
     return [disk for disk in map(disk_evidence, attached) if ATTACHED_TARGET.fullmatch(disk.get("target", "")) and disk["name"] == disk["target"]]
 
 
+def held_footprints(observation):
+    return {key: True for key in ("controllerClaimHeld", "diskDirectoryHeld") if observation.get(key) is True}
+
+
 def presence(observation, power, system, request_digest):
     if power not in POWER_STATES:
         raise ValueError("power state")
@@ -97,6 +101,7 @@ def presence(observation, power, system, request_digest):
         "system": str(system or ""),
         "unit": str(observation.get("unit", "")),
     }
+    evidence.update(held_footprints(observation))
     complete = (
         evidence["answered"] and bool(evidence["domain"]) and evidence["owned"] and evidence["unit"] == "active"
         and bool(evidence["controller"]) and bool(evidence["system"]) and bool(evidence["power"])
@@ -108,6 +113,9 @@ def presence(observation, power, system, request_digest):
     attached = attached_of(observation)
     if attached:
         evidence["attached"] = attached
+    if observation.get("custodyDrift") is True:
+        evidence["custodyDrift"] = True
+        evidence["postcondition"] = False
     return evidence
 
 
@@ -117,7 +125,7 @@ def remaining(observation):
     These are field names, never values, so naming them is safe in a message
     that `no_log` would otherwise censor along with the evidence.
     """
-    names = []
+    names = list(held_footprints(observation))
     for name in ("domain", "unit", "controller", "listener"):
         if observation.get(name):
             names.append(name)
@@ -135,6 +143,8 @@ def unproved(evidence):
         names.append("domain")
     if not evidence["owned"]:
         names.append("ownership")
+    if evidence.get("custodyDrift"):
+        names.append("disk bindings")
     if evidence["unit"] != "active":
         names.append("unit")
     for name in ("controller", "system", "power"):
@@ -156,6 +166,7 @@ def gone(evidence):
         evidence["answered"] is True
         and not any(evidence[name] for name in ("domain", "unit", "controller", "state", "power", "system"))
         and not any(entry["present"] for entry in evidence["disks"])
+        and not held_footprints(evidence)
         and evidence["listener"] is False
     )
 
@@ -180,6 +191,7 @@ def absence(observation, power, system, request_digest):
         "system": system,
         "unit": str(observation.get("unit", "")),
     }
+    evidence.update(held_footprints(observation))
     evidence["postcondition"] = gone(evidence)
     return evidence
 

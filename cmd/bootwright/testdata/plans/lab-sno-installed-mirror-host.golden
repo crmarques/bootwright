@@ -4,13 +4,13 @@ content cluster-install-agent-v1 6952f6fc28c33ebc47fc77884f4823b5b6602a7976d0240
 content cluster-media-agent-v1 eaca7e25914f986932273c5b678200f2349cd8692ecedbe3081e74dd02775244
 content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
 content dns-server-dnsmasq-v1 f10399d92e825db87cb664ef08b2ac4a347169f6a45181a71b69a9befed5b07c
-content machine-libvirt-v1 90d1fcf10add887033395dd4ccd732dee3d67c664a357ce399bdcf03aa31e1f3
+content machine-libvirt-v1 b4005db552aee2c5e30a8fab2d74eeeefe5a6d3fa0f34e4bda9b90f90f1d4ddf
 content mirror-files-v1 3dac3ac33068752fddf0d022458fa7ec0a0c3eb1e62f5f288985d68d8538efe4
 content ntp-server-chrony-v1 1a1926fe9e43cc54ba69203ca314791033722a3a6742df4548955e63664e94f6
 content os-install-anaconda-v1 dc7aefb84228e396864c4e4587ffbc9acc9eb3d89e4df1540630af031368f3c9
 content os-package-tree-v1 62218223d7cca3604594c231a1265d351e6c12e0e9d6d8b31f2f51086a839445
 content proxy-squid-v1 29cbb70943bba6258ea03791c83528c24c496202c5a58079739ae45d74c0aac1
-content substrate-host-libvirt-v1 8e372972481cf79cb1f5756fb88b4f3940138d6125b616721b64efc8041c2f94
+content substrate-host-libvirt-v1 787948e15656716418a279e670fb292eb4d91b1e20e17ddad9b64f564b9391ed
 # apply
 block controller-prerequisites
   controller-prerequisites Environment/lab-sno-installed-mirror-host controller-prerequisites stage controller request 5f9f233ef4af0871
@@ -65,7 +65,7 @@ block ntp-lab-ntp
   group start-service machines controller
   group verify-readiness machines controller
 block substrate-host-lab-libvirt
-  substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request eda9877d3f780688
+  substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request d2737e3af3e41be9
   depends controller-prerequisites
   impact create-bridge virbr-lab
   impact create-libvirt-network bootwright-lab-sno-installed-mirror-host-lab-guests
@@ -75,7 +75,7 @@ block substrate-host-lab-libvirt
   group define-networks machines controller
   group define-pool machines controller
 block machine-mirror
-  substrate-machine Machine/mirror machine-libvirt-v1 stage machines request 98d342c35216a385
+  substrate-machine Machine/mirror machine-libvirt-v1 stage machines request b294404c7ccfb9f7
   depends controller-prerequisites substrate-host-lab-libvirt
   impact create-container-unit bootwright-lab-sno-installed-mirror-host-bmc-mirror
   impact create-disk /var/lib/libvirt/images/bootwright/lab-sno-installed-mirror-host/machines/mirror/root.qcow2
@@ -92,7 +92,7 @@ block os-package-tree-rhel-9-8-mirror
   depends artifact-server-lab-artifacts controller-prerequisites
   impact publish-content /var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/lab-artifacts/public/os/rhel-9-8-mirror/tree
 block os-install-mirror
-  os-install Machine/mirror os-install-anaconda-v1 stage machines request 17a88a574915d56f
+  os-install Machine/mirror os-install-anaconda-v1 stage machines request 64b824541ca2d8c1
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-mirror ntp-lab-ntp os-package-tree-rhel-9-8-mirror
   impact configure-network mirror
   impact enable-bmc-media-verification mirror (BMC-wide; retained)
@@ -133,14 +133,14 @@ block controller-mirrored-clients
   group publish-clients machines controller
   group verify-clients machines controller
 block cluster-media-sno
-  cluster-media OpenShiftCluster/sno cluster-media-agent-v1 stage clusters request bb585c32e9d9b3fc
+  cluster-media OpenShiftCluster/sno cluster-media-agent-v1 stage clusters request eea7066af3243406
   depends artifact-server-lab-artifacts controller-mirrored-clients controller-prerequisites
   impact create-path /var/lib/bootwright-hosted/lab-sno-installed-mirror-host/clusters/sno
   impact publish-content /var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/lab-artifacts/public/private/clusters/sno
   group build-image machines controller
   group publish-image machines controller
 block machine-sno-01
-  substrate-machine Machine/sno-01 machine-libvirt-v1 stage machines request 83fb7214caced734
+  substrate-machine Machine/sno-01 machine-libvirt-v1 stage machines request a56cf259d620d12a
   depends controller-mirrored-clients controller-prerequisites substrate-host-lab-libvirt
   impact create-container-unit bootwright-lab-sno-installed-mirror-host-bmc-sno-01
   impact create-disk /var/lib/libvirt/images/bootwright/lab-sno-installed-mirror-host/machines/sno-01/root.qcow2
@@ -163,7 +163,7 @@ block proxy-lab-proxy
   group start-service machines controller
   group verify-readiness machines controller
 block cluster-install-sno
-  cluster-install OpenShiftCluster/sno cluster-install-agent-v1 stage clusters request 891f7b3f97242963
+  cluster-install OpenShiftCluster/sno cluster-install-agent-v1 stage clusters request 3118a08181d76a44
   depends cluster-media-sno controller-mirrored-clients controller-prerequisites dns-lab-dns machine-sno-01 ntp-lab-ntp
   impact enable-bmc-media-verification sno-01 (BMC-wide; retained)
   impact install-cluster sno-01
@@ -179,7 +179,7 @@ block gate-managed
   impact stop Machine/mirror and prove it powered off
   impact stop Machine/sno-01 and prove it powered off
 block cluster-install-sno
-  OpenShiftCluster/sno cluster-install-agent-v1 stage clusters request 891f7b3f97242963
+  OpenShiftCluster/sno cluster-install-agent-v1 stage clusters request 3118a08181d76a44
   depends gate-managed
   impact eject-media sno-01
   group release-media machines sno-01
@@ -208,7 +208,7 @@ block proxy-lab-proxy
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block cluster-media-sno
-  OpenShiftCluster/sno cluster-media-agent-v1 stage clusters request bb585c32e9d9b3fc
+  OpenShiftCluster/sno cluster-media-agent-v1 stage clusters request eea7066af3243406
   depends cluster-install-sno
   impact remove-content /var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/lab-artifacts/public/private/clusters/sno
   impact remove-path /var/lib/bootwright-hosted/lab-sno-installed-mirror-host/clusters/sno
@@ -218,7 +218,7 @@ block cluster-media-sno
   on-kept records
   on-released leaves
 block machine-sno-01
-  Machine/sno-01 machine-libvirt-v1 stage machines request 83fb7214caced734
+  Machine/sno-01 machine-libvirt-v1 stage machines request a56cf259d620d12a
   consumes data-loss
   depends cluster-install-sno
   impact close-listener 127.0.0.1:8001
@@ -272,7 +272,7 @@ block artifact-server-mirror-artifacts
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-mirror
-  Machine/mirror os-install-anaconda-v1 stage machines request 17a88a574915d56f
+  Machine/mirror os-install-anaconda-v1 stage machines request 64b824541ca2d8c1
   depends artifact-server-mirror-artifacts mirror-files-lab-sno-installed-mirror-host
   impact remove-content /var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/lab-artifacts/public/os/mirror/install.iso
   group remove-published machines mirror
@@ -300,7 +300,7 @@ block dns-lab-dns
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block machine-mirror
-  Machine/mirror machine-libvirt-v1 stage machines request 98d342c35216a385
+  Machine/mirror machine-libvirt-v1 stage machines request b294404c7ccfb9f7
   consumes data-loss
   depends os-install-mirror
   impact close-listener 127.0.0.1:8000
@@ -361,7 +361,7 @@ block artifact-server-lab-artifacts
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block substrate-host-lab-libvirt
-  InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request eda9877d3f780688
+  InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request d2737e3af3e41be9
   depends machine-mirror machine-sno-01
   impact remove-bridge virbr-lab
   impact remove-libvirt-network bootwright-lab-sno-installed-mirror-host-lab-guests

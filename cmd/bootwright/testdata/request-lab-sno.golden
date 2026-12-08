@@ -5,7 +5,8 @@
       "identity": {
         "block": "substrate-host-lab-libvirt",
         "context": "lab",
-        "object": "lab-libvirt"
+        "object": "lab-libvirt",
+        "ownershipId": ""
       },
       "networks": [
         {
@@ -13,7 +14,8 @@
           "bridge": "virbr-lab",
           "forward": "nat",
           "managed": true,
-          "name": "bootwright-lab-lab-guests"
+          "name": "bootwright-lab-lab-guests",
+          "uuid": "e4871fb0-efa5-8821-87b7-cc85dc47825d"
         }
       ],
       "packages": [
@@ -34,6 +36,7 @@
       },
       "poolName": "bootwright-lab-lab-libvirt-vmedia",
       "poolPath": "/var/lib/libvirt/images/bootwright/lab/providers/lab-libvirt/vmedia",
+      "poolUUID": "46ceaf49-3fa1-8c3f-8468-8a346fe7c861",
       "provisioned": false,
       "services": [
         "virtqemud.service",
@@ -51,7 +54,7 @@
         "address": "127.0.0.1",
         "certificateRef": "lab-bmc-tls",
         "credentialsRef": "lab-bmc-credentials",
-        "endpoint": "https://127.0.0.1:8000/redfish/v1/Systems/99fb0e65-44db-88dc-80ee-660148714293",
+        "endpoint": "https://127.0.0.1:8000/redfish/v1/Systems/9e6e0f7b-2331-8e27-82e1-d2662a798f00",
         "image": "quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e",
         "port": 8000,
         "unit": "bootwright-lab-bmc-sno-01"
@@ -72,12 +75,13 @@
       "identity": {
         "block": "machine-sno-01",
         "context": "lab",
-        "object": "sno-01"
+        "object": "sno-01",
+        "ownershipId": ""
       },
       "interfaces": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:06:3e:11",
+          "macAddress": "52:54:00:bb:85:bb",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -91,7 +95,7 @@
       "poolPath": "/var/lib/libvirt/images/bootwright/lab/providers/lab-libvirt/vmedia",
       "tpm": true,
       "uri": "qemu:///system",
-      "uuid": "99fb0e65-44db-88dc-80ee-660148714293",
+      "uuid": "9e6e0f7b-2331-8e27-82e1-d2662a798f00",
       "vcpu": 8,
       "version": "machine-libvirt-v1"
     }

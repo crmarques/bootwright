@@ -93,15 +93,15 @@ def apply_claim(runner, directory, claim, transports, state):
         return {"changed": infra_service.stop_owned_unit(runner, claim)}
     if state == "removed-unit":
         return {"changed": infra_service.remove_owned_unit(runner, claim)}
-    kind, name = claim.root.rsplit("/", 2)[1:]
+    area = claim.area
     create = state == "directory"
-    held, paths, _created = hosted_area.walk(claim.context, ["services", kind], hosted_area.ROOT, 0, create)
+    held, paths, _created = hosted_area.walk(claim.context, area[:-1], hosted_area.ROOT, 0, create)
     try:
         if create:
-            return {"changed": owned_service_directory.publish(held[-1], name, claim)}
+            return {"changed": owned_service_directory.publish(held[-1], area[-1], claim)}
         if infra_service.named_unit(runner, claim.unit) or infra_service.container_owner(runner, claim) is not None:
             raise service_claims.Refused("the managed service is still loaded or has a container")
-        return {"changed": paths[-1] == os.path.dirname(claim.root) and owned_service_directory.retire(held[-1], name, claim)}
+        return {"changed": paths[-1] == os.path.dirname(claim.root) and owned_service_directory.retire(held[-1], area[-1], claim)}
     finally:
         for descriptor in held:
             os.close(descriptor)
@@ -119,7 +119,10 @@ def main():
         module.fail_json(msg="check mode permits only proving hosted-service ownership")
     try:
         claim = service_claims.for_request(request, creator)
-        transports = ("tcp",) if request["version"] == "artifact-server-nginx-v1" else infra_service.TRANSPORTS[request["kind"]]
+        if request["version"] in ("artifact-server-nginx-v1", "machine-libvirt-v1"):
+            transports = ("tcp",)
+        else:
+            transports = infra_service.TRANSPORTS[request["kind"]]
         runner = infra_service.command_runner()
         if state == "proved":
             with service_claims.hosted_root() as directory:

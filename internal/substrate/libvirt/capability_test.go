@@ -95,7 +95,7 @@ func TestAMachineOnAnSSHHostClaimsItsBMCSocketThere(t *testing.T) {
 	if err != nil || len(plan.Definitions) != 1 {
 		t.Fatalf("plan = %+v (%v)", plan, err)
 	}
-	if len(plan.Reservations) != 1 || !plan.Reservations[0].Shared || !slices.Contains(plan.Reservations[0].Keys, "bmc:192.0.2.5:8000/7b9ec716-85d4-8e28-84d3-f0d571d55f15") {
+	if len(plan.Reservations) != 1 || !plan.Reservations[0].Shared || !slices.Contains(plan.Reservations[0].Keys, "bmc:192.0.2.5:8000/4b4caa6e-c06f-8234-b938-c27ba93ac9a2") {
 		t.Fatalf("a Machine on an SSH host must claim its shared BMC endpoint: %+v", plan.Reservations)
 	}
 	if len(plan.SSHReservations) != 1 || plan.SSHReservations[0].Machine != "hypervisor" ||

@@ -17,6 +17,7 @@ import re
 import stat
 
 from ansible_collections.bootwright.core.plugins.module_utils import atomic_publish
+from ansible_collections.bootwright.core.plugins.module_utils.libvirt_nm_connections import context_owner
 from ansible_collections.bootwright.core.plugins.module_utils.systemd_dropins import vendor_dropins
 
 SYSTEMD = "/etc/systemd/system"
@@ -96,9 +97,13 @@ def sharing_metric(name, root):
     return sorted(entry for entry in os.listdir(root) if UNIT_FILE.match(entry) and entry != name and metric(entry) == value)
 
 
-def unit_content(name, networks):
+def owner_mark(context_id):
+    return MARK + context_id + " "
+
+
+def unit_content(name, networks, context_id):
     value = metric(name)
-    lines = [MARK + name, "[Unit]", "Description=Bootwright refuses host routing of VLAN subnets carried on managed bridges", "",
+    lines = [owner_mark(context_id) + name, "[Unit]", "Description=Bootwright refuses host routing of VLAN subnets carried on managed bridges", "",
              "[Service]", "Type=oneshot", "RemainAfterExit=yes"]
     lines += ["ExecStart=" + " ".join(route_arguments("add", network, value)) for network in networks]
     lines += ["ExecStopPost=-" + " ".join(route_arguments("del", network, value)) for network in networks]
@@ -110,14 +115,14 @@ def command(runner, arguments):
     return runner(arguments, check_rc=False, environ_update=ENVIRONMENT)
 
 
-def inspect_files(name, networks, root=SYSTEMD, owner=0):
+def inspect_files(name, networks, context_id, root=SYSTEMD, owner=0):
     """Never follow the owned file or accept another enablement target.
 
     Returns whether the unit file exists, whether it is this block's own (any
     set of subnets), whether it holds exactly the frozen set, and whether it is
     enabled.
     """
-    return unit_files(name, MARK, unit_content(name, networks), root, owner)
+    return unit_files(name, owner_mark(context_id), unit_content(name, networks, context_id), root, owner)
 
 
 def unit_files(name, mark, expected, root=SYSTEMD, owner=0):
@@ -246,7 +251,7 @@ def observe(runner, request, root=SYSTEMD, owner=0):
     if not name:
         return result
     try:
-        present, owned, _current, enabled = inspect_files(name, networks, root, owner)
+        present, owned, _current, enabled = inspect_files(name, networks, context_owner(request), root, owner)
         result.update(present=present or enabled, owned=owned and (present or enabled), enabled=enabled)
         code, output, _error = command(runner, [SYSTEMCTL, "show", "--property=LoadState", "--property=ActiveState",
                                                 "--property=FragmentPath", "--property=DropInPaths", name])
@@ -290,7 +295,7 @@ def settle(runner, request, root, owner, path):
     """Install and start the unit, or restore its routes, once nothing foreign overlaps."""
     networks = prefixes(request)
     name = unit_name(request)
-    present, _owned, current, enabled = inspect_files(name, networks, root, owner)
+    present, _owned, current, enabled = inspect_files(name, networks, context_owner(request), root, owner)
     before = observe(runner, request, root, owner)
     active = before["state"] == "active"
     changed = False
@@ -298,7 +303,7 @@ def settle(runner, request, root, owner, path):
         require(runner, [SYSTEMCTL, "stop", name])
         active, changed = False, True
     if not current:
-        write_unit(root, path, unit_content(name, networks))
+        write_unit(root, path, unit_content(name, networks, context_owner(request)))
         changed = True
     reload = not current or not enabled
     if not enabled:
@@ -333,6 +338,10 @@ def retire(runner, request, root, owner, path):
     if before["state"] not in ("", "inactive"):
         require(runner, [SYSTEMCTL, "stop", name])
         changed = True
+    remaining = observe(runner, request, root, owner)
+    if not remaining["answered"]:
+        raise ValueError("the host did not answer for the unit after stopping it")
+    changed = delete_held(runner, request, root, owner, remaining) or changed
     link = os.path.join(root, WANTS, name)
     if os.path.lexists(link):
         os.unlink(link)
@@ -343,16 +352,7 @@ def retire(runner, request, root, owner, path):
     require(runner, [SYSTEMCTL, "daemon-reload"])
     if before["state"] == "failed":
         command(runner, [SYSTEMCTL, "reset-failed", name])
-    return clear_held(runner, request, root, owner) or changed
-
-
-def clear_held(runner, request, root, owner):
-    """Delete the refusing routes the unit's stop left, such as after the unit was removed by hand."""
-    name = unit_name(request)
-    remaining = observe(runner, request, root, owner)
-    if not remaining["answered"] or remaining["present"]:
-        raise ValueError("the host did not prove the refusing routes left under the metric of %s its own, so none is deleted" % name)
-    return delete_held(runner, request, root, owner, remaining)
+    return changed
 
 
 def delete_held(runner, request, root, owner, observed):
@@ -360,16 +360,20 @@ def delete_held(runner, request, root, owner, observed):
 
     A route of the reserved protocol, in the main table, of type unreachable,
     under the metric the unit's own name derives and equal to a frozen subnet
-    is this unit's own key, so it is the unit's whether or not the unit file
-    remains; the observation already refused a host where another unit's name
-    derives the same metric. The IPv4 delete matches type, protocol, metric
+    is attributed to the unit only while its ownership mark remains on disk.
+    The observation also refuses when another unit uses the same metric. The IPv4 delete matches type, protocol, metric
     and table; the IPv6 delete matches table, destination, metric and
     protocol but not type, which is as exact because the kernel keys an IPv6
     route by table, destination and metric, so only the route the
     observation read as unreachable can hold that key. A delete that fails
     because the route went meanwhile is settled by the observation after it.
     """
-    name, value = unit_name(request), metric(unit_name(request))
+    if not observed["routes"]:
+        return False
+    name = unit_name(request)
+    if not observed["present"] or not observed["owned"]:
+        raise ValueError("refusing routes remain without an owned unit for %s, so none is deleted" % name)
+    value = metric(name)
     for network in prefixes(request):
         if str(network) in observed["routes"]:
             command(runner, route_arguments("del", network, value) + ["table", "main"])
@@ -397,6 +401,8 @@ def manage(runner, request, state, root=SYSTEMD, owner=0):
                          % (", ".join(sharing), name))
     if not before["answered"] or (before["present"] and not before["owned"]):
         raise ValueError("the host did not answer for the VLAN refusal unit or its routes, or the unit or its enablement is unknown or foreign: %s" % name)
+    if before["routes"] and not (before["present"] and before["owned"]):
+        raise ValueError("refusing routes remain without an owned unit for %s, so none is deleted" % name)
     path = os.path.join(root, name)
     if state == "absent" or not networks:
         return retire(runner, request, root, owner, path)

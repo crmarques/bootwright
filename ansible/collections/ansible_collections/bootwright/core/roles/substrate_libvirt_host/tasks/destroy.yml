@@ -23,8 +23,16 @@
     status: running
   no_log: true
 
+- name: Prove the owned media directory is empty before any effect
+  bootwright.core.libvirt_disk_ownership:
+    creator: '{{ bootwright_substrate_host_values.creator }}'
+    request: '{{ bootwright_substrate_host_request }}'
+    state: empty
+  register: substrate_libvirt_host_pool_owner
+
 - name: Observe the provider host before removal
   bootwright.core.libvirt_host_inspect:
+    creator: '{{ bootwright_substrate_host_values.creator }}'
     routing_presence: false
     request: '{{ bootwright_substrate_host_request }}'
   register: substrate_libvirt_host_before
@@ -102,7 +110,7 @@
 - name: Refuse to remove a same-named pool that targets another directory
   ansible.builtin.assert:
     that:
-      - substrate_libvirt_host_before.observation.pool | length == 0 or substrate_libvirt_host_before.observation.poolOwned
+      - substrate_libvirt_host_before.observation.pool | length == 0 or (substrate_libvirt_host_before.observation.poolOwned and substrate_libvirt_host_pool_owner.published)
     fail_msg: >-
       a libvirt storage pool named {{ bootwright_substrate_host_request.poolName }}
       exists and does not target {{ bootwright_substrate_host_request.poolPath }},
@@ -214,7 +222,7 @@
       - --connect
       - '{{ bootwright_substrate_host_request.uri }}'
       - net-destroy
-      - '{{ item.name }}'
+      - '{{ item.uuid }}'
   loop: '{{ substrate_libvirt_host_owned_networks }}'
   loop_control:
     label: '{{ item.name }}'
@@ -232,7 +240,7 @@
       - --connect
       - '{{ bootwright_substrate_host_request.uri }}'
       - net-undefine
-      - '{{ item.name }}'
+      - '{{ item.uuid }}'
   loop: '{{ substrate_libvirt_host_owned_networks }}'
   loop_control:
     label: '{{ item.name }}'
@@ -256,6 +264,29 @@
     status: running
   no_log: true
 
+- name: Reprove the pool directory's owner before using the native pool
+  bootwright.core.libvirt_disk_ownership:
+    creator: '{{ bootwright_substrate_host_values.creator }}'
+    request: '{{ bootwright_substrate_host_request }}'
+    state: empty
+  register: substrate_libvirt_host_pool_before_effect_path
+
+- name: Reprove the exact name and UUID of the native media pool
+  bootwright.core.libvirt_host_inspect:
+    creator: '{{ bootwright_substrate_host_values.creator }}'
+    request: '{{ bootwright_substrate_host_request }}'
+    routing_presence: false
+  register: substrate_libvirt_host_pool_before_effect
+
+- name: Refuse when the native pool is foreign or cannot be read
+  ansible.builtin.assert:
+    that:
+      - substrate_libvirt_host_pool_before_effect.observation.poolAnswered
+      - >-
+        (substrate_libvirt_host_pool_before_effect.observation.pool | length == 0) or (substrate_libvirt_host_pool_before_effect.observation.poolOwned and substrate_libvirt_host_pool_before_effect_path.published)
+    quiet: true
+    fail_msg: the native pool name, UUID and owned directory could not be proved
+
 - name: Destroy the virtual-media pool
   ansible.builtin.command:
     argv:
@@ -263,7 +294,8 @@
       - --connect
       - '{{ bootwright_substrate_host_request.uri }}'
       - pool-destroy
-      - '{{ bootwright_substrate_host_request.poolName }}'
+      - '{{ bootwright_substrate_host_request.poolUUID }}'
+  when: substrate_libvirt_host_pool_before_effect.observation.pool == 'active'
   register: substrate_libvirt_host_pool_destroyed
   failed_when:
     - substrate_libvirt_host_pool_destroyed.rc != 0
@@ -278,7 +310,8 @@
       - --connect
       - '{{ bootwright_substrate_host_request.uri }}'
       - pool-undefine
-      - '{{ bootwright_substrate_host_request.poolName }}'
+      - '{{ bootwright_substrate_host_request.poolUUID }}'
+  when: substrate_libvirt_host_pool_before_effect.observation.pool | length > 0
   register: substrate_libvirt_host_pool_undefined
   failed_when:
     - substrate_libvirt_host_pool_undefined.rc != 0
@@ -286,29 +319,11 @@
   changed_when: substrate_libvirt_host_pool_undefined.rc == 0
 
 - name: Remove the owned pool directory
-  ansible.builtin.file:
-    path: '{{ bootwright_substrate_host_request.poolPath }}'
+  bootwright.core.libvirt_disk_ownership:
+    creator: '{{ bootwright_substrate_host_values.creator }}'
+    request: '{{ bootwright_substrate_host_request }}'
     state: absent
   register: substrate_libvirt_host_pool_directory
-
-# Empty ancestors stop at the context; the shared prefix stays.
-- name: Remove the provider's and the context's image directories once empty
-  ansible.builtin.command:
-    argv:
-      - /usr/bin/rmdir
-      - '{{ item }}'
-  loop:
-    - '{{ bootwright_substrate_host_request.poolPath | dirname }}'
-    - '{{ bootwright_substrate_host_request.poolPath | dirname | dirname }}'
-    - '{{ bootwright_substrate_host_request.poolPath | dirname | dirname | dirname }}'
-  environment:
-    LC_ALL: C
-  register: substrate_libvirt_host_parents
-  failed_when:
-    - substrate_libvirt_host_parents.rc != 0
-    - '"Directory not empty" not in substrate_libvirt_host_parents.stderr'
-    - '"No such file or directory" not in substrate_libvirt_host_parents.stderr'
-  changed_when: substrate_libvirt_host_parents.rc == 0
 
 - name: Report pool removal completion
   bootwright.core.substrate_host_protocol:
@@ -344,6 +359,7 @@
 
 - name: Prove every owned resource is gone
   bootwright.core.libvirt_host_inspect:
+    creator: '{{ bootwright_substrate_host_values.creator }}'
     routing_presence: false
     request: '{{ bootwright_substrate_host_request }}'
   register: substrate_libvirt_host_after
@@ -363,7 +379,6 @@
          if (substrate_libvirt_host_pool_directory is changed
              or substrate_libvirt_host_before.observation.pool | length > 0
              or substrate_libvirt_host_owned_networks | length > 0
-             or substrate_libvirt_host_parents is changed
              or substrate_libvirt_host_firewall_ready is changed
              or substrate_libvirt_host_connections is changed
              or substrate_libvirt_host_routing is changed

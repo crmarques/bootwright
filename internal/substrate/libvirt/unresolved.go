@@ -92,6 +92,9 @@ func (HostCapability) Unresolved(verb reconciliation.Verb, block reconciliation.
 // machineRemains reports whether any part of the machine an observation reads
 // as this context's own is present.
 func machineRemains(observed MachineEvidence) bool {
+	if observed.ControllerClaimHeld || observed.DiskDirectoryHeld {
+		return true
+	}
 	if observed.Domain != "" || observed.Unit != "" || observed.Controller != "" {
 		return true
 	}

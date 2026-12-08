@@ -3,7 +3,8 @@ Description=Bootwright management controller for rhel-01
 After=network-online.target libvirtd.service
 
 [Container]
-ContainerName=bootwright-lab-rhel-rhel-01-bmc
+ContainerName=bootwright-lab-rhel-bmc-rhel-01
+Label=io.bootwright.service-owner=ctx-cccccccccccccccccccccccccccccccc.op-dddddddddddddddddddddddddddddddd.d55bc5a491573ac60272ddd64a259e8b9b6662de2a36b48b3cc1be8706e41b41
 Label=run-content-sha256=
 Image=registry.example.test/sushy-tools@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 Network=host

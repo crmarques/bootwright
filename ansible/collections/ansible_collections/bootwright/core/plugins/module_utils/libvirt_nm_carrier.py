@@ -25,10 +25,12 @@ def name(context, provider):
     return "90-bootwright-%s-%s-vlan-carrier.conf" % (context, provider)
 
 
-def content(context, provider, legs, pending=""):
+def content(context, provider, context_id, legs, pending=""):
     """Canonical bytes; the pending comment journals the configuration reload."""
     name(context, provider)
-    lines = [MARK + "context=%s provider=%s" % (context, provider)]
+    if not re.fullmatch(r"ctx-[0-9a-f]{32}", context_id):
+        raise ValueError("invalid VLAN carrier policy ownership ID")
+    lines = [MARK + "context=%s provider=%s ownershipId=%s" % (context, provider, context_id)]
     if pending:
         lines.append(PENDING + pending)
     for leg in sorted(legs, key=lambda entry: entry["device"]):
@@ -37,12 +39,12 @@ def content(context, provider, legs, pending=""):
     return ("\n".join(lines) + "\n").encode("ascii")
 
 
-def parsed(data, context, provider):
+def parsed(data, context, provider, context_id):
     """Accept only a canonical file this owner could publish, including its journal."""
     try:
         text = data.decode("ascii")
         lines = text.splitlines()
-        if not lines or lines[0] != MARK + "context=%s provider=%s" % (context, provider):
+        if not lines or lines[0] != MARK + "context=%s provider=%s ownershipId=%s" % (context, provider, context_id):
             return None
         pending = lines[1][len(PENDING):] if len(lines) > 1 and lines[1].startswith(PENDING) else ""
         if pending not in ("", "apply", "remove"):
@@ -64,7 +66,7 @@ def parsed(data, context, provider):
             legs.append({"device": device, "uuid": uuid})
         if len({leg["device"] for leg in legs}) != len(legs) or (not legs and pending != "remove"):
             return None
-        if content(context, provider, legs, pending) != data:
+        if content(context, provider, context_id, legs, pending) != data:
             return None
         return legs, pending
     except (UnicodeError, ValueError, configparser.Error):
@@ -99,7 +101,7 @@ def directory(root, owner, create=False):
         raise
 
 
-def inspect(context, provider, legs, root=CONFIG, owner=0):
+def inspect(context, provider, context_id, legs, root=CONFIG, owner=0):
     filename = name(context, provider)
     result = {"answered": True, "definition": not legs, "name": filename, "owned": False, "present": False}
     descriptor = None
@@ -125,8 +127,8 @@ def inspect(context, provider, legs, root=CONFIG, owner=0):
         after = os.stat(filename, dir_fd=descriptor, follow_symlinks=False)
         if file_identity(before) != file_identity(info) or file_identity(before) != file_identity(after):
             raise ValueError("VLAN carrier policy changed while being read")
-        result["owned"] = parsed(data, context, provider) is not None
-        result["definition"] = bool(legs) and result["owned"] and data == content(context, provider, legs)
+        result["owned"] = parsed(data, context, provider, context_id) is not None
+        result["definition"] = bool(legs) and result["owned"] and data == content(context, provider, context_id, legs)
         return result
     except (OSError, ValueError):
         result.update(answered=False, definition=False)
@@ -152,9 +154,9 @@ def write(descriptor, filename, data):
     atomic_publish.publish(descriptor, filename, data, 0o644, ".bootwright-carrier-")
 
 
-def reconcile(context, provider, legs, reload_config, root=CONFIG, owner=0):
+def reconcile(context, provider, context_id, legs, reload_config, root=CONFIG, owner=0):
     """Publish, reload and finalize, retaining a pending comment across failure."""
-    observed = inspect(context, provider, legs, root, owner)
+    observed = inspect(context, provider, context_id, legs, root, owner)
     require_owned(observed)
     if observed["definition"]:
         return False
@@ -163,10 +165,10 @@ def reconcile(context, provider, legs, reload_config, root=CONFIG, owner=0):
         return False
     try:
         pending = "apply" if legs else "remove"
-        write(descriptor, observed["name"], content(context, provider, legs, pending))
+        write(descriptor, observed["name"], content(context, provider, context_id, legs, pending))
         reload_config()
         if legs:
-            write(descriptor, observed["name"], content(context, provider, legs))
+            write(descriptor, observed["name"], content(context, provider, context_id, legs))
         else:
             os.unlink(observed["name"], dir_fd=descriptor)
             os.fsync(descriptor)

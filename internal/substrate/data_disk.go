@@ -43,6 +43,10 @@ type GuestDataDisk struct {
 }
 
 func GuestDataDisks(catalog api.Catalog, machine api.Object, contextName string) ([]GuestDataDisk, bool) {
+	return (LibvirtIdentity{Context: contextName}).GuestDataDisks(catalog, machine)
+}
+
+func (identity LibvirtIdentity) GuestDataDisks(catalog api.Catalog, machine api.Object) ([]GuestDataDisk, bool) {
 	_, profile, _ := SelectedProfile(catalog, machine)
 	disks := profile.Get("dataDisks").Items()
 	presentations, valid := DataDiskPresentations(disks)
@@ -54,7 +58,7 @@ func GuestDataDisks(catalog api.Catalog, machine api.Object, contextName string)
 		size, _ := disk.Get("sizeGiB").Int64()
 		result = append(result, GuestDataDisk{
 			Path:      "/dev/" + presentations[index].Target,
-			Serial:    DataDiskSerial(contextName, machine.Name(), disk.Get("name").Text()),
+			Serial:    identity.DataDiskSerial(machine.Name(), disk.Get("name").Text()),
 			SizeBytes: size << 30, Rotational: presentations[index].Media == "hdd",
 		})
 	}

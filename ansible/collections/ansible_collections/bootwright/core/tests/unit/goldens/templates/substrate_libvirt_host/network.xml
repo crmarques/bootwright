@@ -8,6 +8,9 @@
   <metadata>
     <bw:owner xmlns:bw="https://bootwright.io/substrate/v1">
       <bw:context>lab-rhel</bw:context>
+      <bw:ownershipId>ctx-cccccccccccccccccccccccccccccccc</bw:ownershipId>
+      <bw:creator>op-dddddddddddddddddddddddddddddddd</bw:creator>
+      <bw:provider>host</bw:provider>
       <bw:attachment>bootwright-lab-guests</bw:attachment>
     </bw:owner>
   </metadata>

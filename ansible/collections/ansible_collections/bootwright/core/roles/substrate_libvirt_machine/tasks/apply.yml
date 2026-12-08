@@ -24,6 +24,12 @@
     path: '{{ substrate_libvirt_machine_area }}'
     state: proved
 
+- name: Prove the owned disks before any effect
+  bootwright.core.libvirt_disk_ownership:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
+    request: '{{ bootwright_substrate_machine_request }}'
+    state: proved
+
 - name: Report disk creation
   bootwright.core.substrate_libvirt_machine_protocol:
     phase: group
@@ -33,6 +39,7 @@
 
 - name: Observe the machine before changing it
   bootwright.core.libvirt_domain_inspect:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
     definition: true
     request: '{{ bootwright_substrate_machine_request }}'
   register: substrate_libvirt_machine_before
@@ -59,6 +66,13 @@
     fail_msg: libvirt did not prove that this domain is absent or that its persistent definition belongs to this Machine
     quiet: true
 
+- name: Refuse to redefine a domain with changed disk custody
+  ansible.builtin.assert:
+    that:
+      - not (substrate_libvirt_machine_before.observation.custodyDrift | default(false))
+    fail_msg: the owned domain's disk bindings differ from the apply or could not be proved
+    quiet: true
+
 - name: Refuse an owned disk whose size is not the size the profile froze
   ansible.builtin.assert:
     that:
@@ -69,28 +83,19 @@
   loop_control:
     label: '{{ item.0.name }}'
 
-- name: Create the owned disk directory
-  ansible.builtin.file:
-    path: '{{ bootwright_substrate_machine_request.directory }}'
-    state: directory
-    owner: root
-    group: root
-    mode: '0711'
-  register: substrate_libvirt_machine_directory
+- name: Claim the Machine controller footprint for the original apply
+  bootwright.core.infra_service_ownership:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
+    request: '{{ bootwright_substrate_machine_request }}'
+    state: claimed
+  register: substrate_libvirt_machine_controller_claim
 
-- name: Create each disk the profile declares
-  ansible.builtin.command:
-    argv:
-      - /usr/bin/qemu-img
-      - create
-      - -f
-      - qcow2
-      - '{{ item.path }}'
-      - '{{ item.sizeGiB }}G'
-    creates: '{{ item.path }}'
-  loop: '{{ bootwright_substrate_machine_request.disks }}'
-  loop_control:
-    label: '{{ item.name }}'
+- name: Publish the owned disk directory and its images
+  bootwright.core.libvirt_disk_ownership:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
+    request: '{{ bootwright_substrate_machine_request }}'
+    state: present
+  register: substrate_libvirt_machine_directory
 
 - name: Report disk creation completion
   bootwright.core.substrate_libvirt_machine_protocol:
@@ -135,6 +140,7 @@
 
     - name: Compare the persistent definition the define left
       bootwright.core.libvirt_domain_inspect:
+        creator: '{{ bootwright_substrate_machine_values.creator }}'
         definition_only: true
         request: '{{ bootwright_substrate_machine_request }}'
       register: substrate_libvirt_machine_defined
@@ -166,19 +172,11 @@
     status: running
   no_log: true
 
-- name: Create the context's private hosted machine directories top-down
-  bootwright.core.hosted_area:
-    context: '{{ bootwright_substrate_machine_request.identity.context }}'
-    path: '{{ substrate_libvirt_machine_area[:2] }}'
-    state: present
-
-- name: Create the controller's private state directory
-  ansible.builtin.file:
-    path: '{{ substrate_libvirt_machine_state }}'
+- name: Create the owned controller state directory
+  bootwright.core.infra_service_ownership:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
+    request: '{{ bootwright_substrate_machine_request }}'
     state: directory
-    owner: root
-    group: root
-    mode: '0700'
   register: substrate_libvirt_machine_state_directory
 
 - name: Publish the controller configuration
@@ -344,6 +342,12 @@
       - daemon-reload
   changed_when: false
 
+- name: Prove controller ownership before starting or restarting the unit
+  bootwright.core.infra_service_ownership:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
+    request: '{{ bootwright_substrate_machine_request }}'
+    state: proved
+
 # A running controller keeps what it started with: its unit takes effect at a
 # start, and its configuration and password file are each mounted on their own,
 # so publishing one replaces the host's file while the controller keeps reading
@@ -449,6 +453,7 @@
 
 - name: Prove the machine carries everything the request froze
   bootwright.core.libvirt_domain_inspect:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
     definition: true
     request: '{{ bootwright_substrate_machine_request }}'
   register: substrate_libvirt_machine_after
@@ -458,7 +463,8 @@
     phase: completed
     outcome: >-
       {{ 'changed'
-         if (substrate_libvirt_machine_directory is changed
+         if (substrate_libvirt_machine_controller_claim is changed
+             or substrate_libvirt_machine_directory is changed
              or substrate_libvirt_machine_state_directory is changed
              or substrate_libvirt_machine_configuration is changed
              or substrate_libvirt_machine_credentials is changed or substrate_libvirt_machine_tls is changed

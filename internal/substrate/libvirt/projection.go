@@ -82,6 +82,9 @@ func placement(applied api.Catalog, machine string) (string, string) {
 
 func machineNotes(name string, observed MachineEvidence) []string {
 	var notes []string
+	if observed.CustodyDrift {
+		notes = append(notes, "machine-"+name+": its domain disk bindings differ from the frozen profile or could not be proved")
+	}
 	switch {
 	case slices.Contains(domainStates, observed.State):
 		notes = append(notes, "machine-"+name+": domain "+observed.State)

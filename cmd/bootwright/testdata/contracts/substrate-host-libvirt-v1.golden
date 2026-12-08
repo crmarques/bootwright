@@ -1,10 +1,10 @@
 implementation: substrate-host-libvirt-v1
-content-digest: 8e372972481cf79cb1f5756fb88b4f3940138d6125b616721b64efc8041c2f94
+content-digest: 787948e15656716418a279e670fb292eb4d91b1e20e17ddad9b64f564b9391ed
 request-version: substrate-host-libvirt-v1
-automation-formats: https://bootwright.io/substrate/v1
-mark-formats: Bootwright carrier reload, Bootwright owned VLAN carrier, Bootwright owned VLAN refusal, Bootwright owned readiness barrier, Bootwright owned routing, Description=Bootwright managed network firewall, bootwright.io.context, bootwright.io.network, bootwright.io.provider, bootwright.io.role, bootwright.substrate.libvirt.connection-v1, device-bootwright-, device-bootwright-%s, https://bootwright.io/substrate/v1
+automation-formats: https://bootwright.io/substrate/v1, user.bootwright.libvirt-owner
+mark-formats: Bootwright carrier reload, Bootwright owned VLAN carrier, Bootwright owned VLAN refusal, Bootwright owned readiness barrier, Bootwright owned routing, Description=Bootwright managed network firewall, bootwright.io.context, bootwright.io.network, bootwright.io.ownership-id, bootwright.io.provider, bootwright.io.role, bootwright.substrate.libvirt.connection-v1, device-bootwright-, device-bootwright-%s, https://bootwright.io/substrate/v1, user.bootwright.libvirt-owner
 proof-ids: none
-fixed-places: /etc/bootwright/routing, 90-bootwright-%s-%s-vlan-carrier.conf
+fixed-places: /etc/bootwright/routing, /var/lib/libvirt/images/bootwright, 90-bootwright-%s-%s-vlan-carrier.conf, bootwright-%s-%s-vmedia
 effect-pins:
   podman,libvirt-client,libvirt-daemon,libvirt-daemon-driver-network,libvirt-daemon-driver-qemu,libvirt-daemon-driver-storage-core,qemu-img,qemu-kvm-core,swtpm,swtpm-tools
   /var/lib/libvirt/images/bootwright
@@ -18,14 +18,18 @@ effect-pins:
   routing-ruleset-file-v1
   nm-carrier-policy-v1
   /etc/NetworkManager/conf.d
+  context-pool-and-connection-ownership-v1
 request-identity:
   identity.context
+  identity.ownershipId
   identity.object
   identity.block
   uri
   poolName
   poolPath
+  poolUUID
   networks[].name
+  networks[].uuid
   networks[].bridge
   firewallReadyUnit
   vlanRefusalUnit
@@ -42,6 +46,7 @@ request-schema:
   identity.block string
   identity.context string
   identity.object string
+  identity.ownershipId string
   legs []struct libvirt.Leg omitempty
   legs[].address string omitempty
   legs[].cidr string
@@ -59,6 +64,7 @@ request-schema:
   networks[].managed bool
   networks[].mtu int omitempty
   networks[].name string
+  networks[].uuid string omitempty
   packages []string
   placement struct machine.Placement
   placement.address string omitempty
@@ -71,6 +77,7 @@ request-schema:
   placement.user string omitempty
   poolName string
   poolPath string
+  poolUUID string
   provisioned bool
   refusedPrefixes []string omitempty
   routing *struct libvirt.Routing omitempty

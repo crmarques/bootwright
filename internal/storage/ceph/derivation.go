@@ -5,6 +5,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/substrate"
 )
 
 type derivation struct {
@@ -20,7 +21,8 @@ func contextDerivation(contextName string) derivation { return derivation{contex
 
 func (d derivation) base(c api.Catalog, cluster api.Object) (Request, error) {
 	shared, err := lifecycle.Derived(d.plan, "storage/ceph.base/"+cluster.Name(), func() (Request, error) {
-		return baseRequest(c, cluster, d.context)
+		identity := substrate.LibvirtIdentity{Context: d.context, OwnershipID: d.plan.Context.OwnershipID}
+		return baseRequestForContext(c, cluster, identity)
 	})
 	if err != nil {
 		return Request{}, err

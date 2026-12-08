@@ -13,7 +13,7 @@
     "interfaces": [
       {
         "bridge": "",
-        "mac": "52:54:00:83:2c:63",
+        "mac": "52:54:00:f4:37:27",
         "network": "bootwright-lab-lab-guests",
         "type": "network"
       }
@@ -36,6 +36,6 @@
   "power": "Off",
   "request": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "state": "shut off",
-  "system": "7b9ec716-85d4-8e28-84d3-f0d571d55f15",
+  "system": "4b4caa6e-c06f-8234-b938-c27ba93ac9a2",
   "unit": "active"
 }

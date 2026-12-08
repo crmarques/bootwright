@@ -28,12 +28,12 @@
       "devices": [
         {
           "path": "/dev/vdb",
-          "serial": "bwa177a3a03dc6186d98",
+          "serial": "bw55534ddc364e37c8f4",
           "sizeBytes": 53687091200
         },
         {
           "path": "/dev/vdc",
-          "serial": "bwb3c143fdf8f6a77665",
+          "serial": "bw2e18ffcc0d87381ea4",
           "sizeBytes": 53687091200
         }
       ],

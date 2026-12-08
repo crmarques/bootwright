@@ -5,7 +5,8 @@
       "identity": {
         "block": "substrate-host-lab-libvirt",
         "context": "lab",
-        "object": "lab-libvirt"
+        "object": "lab-libvirt",
+        "ownershipId": ""
       },
       "networks": [
         {
@@ -13,7 +14,8 @@
           "bridge": "virbr-nv",
           "forward": "nat",
           "managed": true,
-          "name": "bootwright-lab-nv-lab"
+          "name": "bootwright-lab-nv-lab",
+          "uuid": "76ae9119-0db0-8a1c-a6dd-2fd9ced0d8ad"
         },
         {
           "bridge": "br-nv",
@@ -39,6 +41,7 @@
       },
       "poolName": "bootwright-lab-lab-libvirt-vmedia",
       "poolPath": "/var/lib/libvirt/images/bootwright/lab/providers/lab-libvirt/vmedia",
+      "poolUUID": "46ceaf49-3fa1-8c3f-8468-8a346fe7c861",
       "provisioned": false,
       "refusedPrefixes": [
         "203.0.113.0/24"
@@ -59,7 +62,7 @@
         "address": "127.0.0.1",
         "certificateRef": "lab-bmc-tls",
         "credentialsRef": "lab-bmc-credentials",
-        "endpoint": "https://127.0.0.1:8000/redfish/v1/Systems/aba29103-d1de-8981-82e0-9cff228257f9",
+        "endpoint": "https://127.0.0.1:8000/redfish/v1/Systems/49b8707e-49dd-8473-84c6-dfe652415739",
         "image": "quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e",
         "port": 8000,
         "unit": "bootwright-lab-bmc-nv-bond"
@@ -80,18 +83,19 @@
       "identity": {
         "block": "machine-nv-bond",
         "context": "lab",
-        "object": "nv-bond"
+        "object": "nv-bond",
+        "ownershipId": ""
       },
       "interfaces": [
         {
           "bridge": "virbr-nv",
-          "macAddress": "52:54:00:e2:e9:54",
+          "macAddress": "52:54:00:b9:f3:ad",
           "name": "nic0",
           "network": "bootwright-lab-nv-lab"
         },
         {
           "bridge": "virbr-nv",
-          "macAddress": "52:54:00:97:ce:40",
+          "macAddress": "52:54:00:35:5e:07",
           "name": "nic1",
           "network": "bootwright-lab-nv-lab"
         }
@@ -105,7 +109,7 @@
       "poolPath": "/var/lib/libvirt/images/bootwright/lab/providers/lab-libvirt/vmedia",
       "tpm": true,
       "uri": "qemu:///system",
-      "uuid": "aba29103-d1de-8981-82e0-9cff228257f9",
+      "uuid": "49b8707e-49dd-8473-84c6-dfe652415739",
       "vcpu": 4,
       "version": "machine-libvirt-v1"
     },
@@ -114,7 +118,7 @@
         "address": "127.0.0.1",
         "certificateRef": "lab-bmc-tls",
         "credentialsRef": "lab-bmc-credentials",
-        "endpoint": "https://127.0.0.1:8001/redfish/v1/Systems/99955efc-42ad-8162-a1fb-9cdabe3b8e57",
+        "endpoint": "https://127.0.0.1:8001/redfish/v1/Systems/0e623ae3-f439-8f88-8c78-cf2b6084fd1b",
         "image": "quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e",
         "port": 8001,
         "unit": "bootwright-lab-bmc-nv-vlan"
@@ -135,12 +139,13 @@
       "identity": {
         "block": "machine-nv-vlan",
         "context": "lab",
-        "object": "nv-vlan"
+        "object": "nv-vlan",
+        "ownershipId": ""
       },
       "interfaces": [
         {
           "bridge": "br-nv",
-          "macAddress": "52:54:00:b3:96:58",
+          "macAddress": "52:54:00:5c:3f:1e",
           "name": "nic0",
           "network": ""
         }
@@ -154,7 +159,7 @@
       "poolPath": "/var/lib/libvirt/images/bootwright/lab/providers/lab-libvirt/vmedia",
       "tpm": true,
       "uri": "qemu:///system",
-      "uuid": "99955efc-42ad-8162-a1fb-9cdabe3b8e57",
+      "uuid": "0e623ae3-f439-8f88-8c78-cf2b6084fd1b",
       "vcpu": 4,
       "version": "machine-libvirt-v1"
     },
@@ -163,7 +168,7 @@
         "address": "127.0.0.1",
         "certificateRef": "lab-bmc-tls",
         "credentialsRef": "lab-bmc-credentials",
-        "endpoint": "https://127.0.0.1:8002/redfish/v1/Systems/f84ec133-de31-8b74-9989-e15275b6bca9",
+        "endpoint": "https://127.0.0.1:8002/redfish/v1/Systems/574d7a2a-93c9-8a74-96e0-9b2f3abe6169",
         "image": "quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e",
         "port": 8002,
         "unit": "bootwright-lab-bmc-nv-vlan-bond"
@@ -184,18 +189,19 @@
       "identity": {
         "block": "machine-nv-vlan-bond",
         "context": "lab",
-        "object": "nv-vlan-bond"
+        "object": "nv-vlan-bond",
+        "ownershipId": ""
       },
       "interfaces": [
         {
           "bridge": "br-nv",
-          "macAddress": "52:54:00:88:5b:99",
+          "macAddress": "52:54:00:23:35:e1",
           "name": "nic0",
           "network": ""
         },
         {
           "bridge": "br-nv",
-          "macAddress": "52:54:00:2c:47:47",
+          "macAddress": "52:54:00:31:d0:98",
           "name": "nic1",
           "network": ""
         }
@@ -209,7 +215,7 @@
       "poolPath": "/var/lib/libvirt/images/bootwright/lab/providers/lab-libvirt/vmedia",
       "tpm": true,
       "uri": "qemu:///system",
-      "uuid": "f84ec133-de31-8b74-9989-e15275b6bca9",
+      "uuid": "574d7a2a-93c9-8a74-96e0-9b2f3abe6169",
       "vcpu": 4,
       "version": "machine-libvirt-v1"
     }
@@ -418,7 +424,7 @@
         "channel": "guest-agent",
         "controller": {
           "credentialsRef": "lab-bmc-credentials",
-          "endpoint": "https://127.0.0.1:8000/redfish/v1/Systems/aba29103-d1de-8981-82e0-9cff228257f9",
+          "endpoint": "https://127.0.0.1:8000/redfish/v1/Systems/e404e48f-187d-8911-b4c5-1f7679f14096",
           "tlsVerify": true,
           "trustBundleRef": "lab-bmc-tls",
           "virtualMedia": {
@@ -432,7 +438,7 @@
         "hostKeyType": "ed25519",
         "machinePort": {
           "caVariable": "controllerCA",
-          "endpoint": "https://127.0.0.1:8000/redfish/v1/Systems/aba29103-d1de-8981-82e0-9cff228257f9",
+          "endpoint": "https://127.0.0.1:8000/redfish/v1/Systems/e404e48f-187d-8911-b4c5-1f7679f14096",
           "passwordVariable": "controllerPassword",
           "pinnedSerialVariable": "pinnedSerialBase64",
           "pinnedUUIDVariable": "pinnedUUIDBase64",
@@ -635,7 +641,7 @@
         "channel": "guest-agent",
         "controller": {
           "credentialsRef": "lab-bmc-credentials",
-          "endpoint": "https://127.0.0.1:8001/redfish/v1/Systems/99955efc-42ad-8162-a1fb-9cdabe3b8e57",
+          "endpoint": "https://127.0.0.1:8001/redfish/v1/Systems/cfbeba15-296f-8fcd-8b89-510bb1f3d9cf",
           "tlsVerify": true,
           "trustBundleRef": "lab-bmc-tls",
           "virtualMedia": {
@@ -649,7 +655,7 @@
         "hostKeyType": "ed25519",
         "machinePort": {
           "caVariable": "controllerCA",
-          "endpoint": "https://127.0.0.1:8001/redfish/v1/Systems/99955efc-42ad-8162-a1fb-9cdabe3b8e57",
+          "endpoint": "https://127.0.0.1:8001/redfish/v1/Systems/cfbeba15-296f-8fcd-8b89-510bb1f3d9cf",
           "passwordVariable": "controllerPassword",
           "pinnedSerialVariable": "pinnedSerialBase64",
           "pinnedUUIDVariable": "pinnedUUIDBase64",
@@ -895,7 +901,7 @@
         "channel": "guest-agent",
         "controller": {
           "credentialsRef": "lab-bmc-credentials",
-          "endpoint": "https://127.0.0.1:8002/redfish/v1/Systems/f84ec133-de31-8b74-9989-e15275b6bca9",
+          "endpoint": "https://127.0.0.1:8002/redfish/v1/Systems/878bc0c6-1fdb-8c83-9930-fdfe6bb7f3ed",
           "tlsVerify": true,
           "trustBundleRef": "lab-bmc-tls",
           "virtualMedia": {
@@ -909,7 +915,7 @@
         "hostKeyType": "ed25519",
         "machinePort": {
           "caVariable": "controllerCA",
-          "endpoint": "https://127.0.0.1:8002/redfish/v1/Systems/f84ec133-de31-8b74-9989-e15275b6bca9",
+          "endpoint": "https://127.0.0.1:8002/redfish/v1/Systems/878bc0c6-1fdb-8c83-9930-fdfe6bb7f3ed",
           "passwordVariable": "controllerPassword",
           "pinnedSerialVariable": "pinnedSerialBase64",
           "pinnedUUIDVariable": "pinnedUUIDBase64",

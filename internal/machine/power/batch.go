@@ -20,6 +20,7 @@ import (
 // target is one resolved Machine: its frozen request and its pin, if any.
 type target struct {
 	frozen   Request
+	owner    string
 	physical bool
 	removed  bool
 	standing machine.Standing
@@ -50,7 +51,8 @@ func normalized(names []string) ([]string, error) {
 
 // resolve freezes every member and reads its pin before anything is asked or
 // run; any other refusal than an undeclared name is the first Machine's.
-func (s Service) resolve(ctx context.Context, catalog api.Catalog, contextName string, names []string, request PowerRequest) ([]target, error) {
+func (s Service) resolve(ctx context.Context, catalog api.Catalog, identity substrate.LibvirtIdentity, names []string, request PowerRequest) ([]target, error) {
+	contextName := identity.Context
 	if err := undeclared(catalog, contextName, names); err != nil {
 		return nil, err
 	}
@@ -58,7 +60,7 @@ func (s Service) resolve(ctx context.Context, catalog api.Catalog, contextName s
 	command := batchCommand(contextName, request.Verb, names, request.Force)
 	targets := make([]target, 0, len(names))
 	for _, name := range names {
-		resolved, err := s.resolveOne(ctx, standing, catalog, contextName, name, command, request)
+		resolved, err := s.resolveOne(ctx, standing, catalog, identity, name, command, request)
 		if err != nil {
 			if len(names) > 1 && len(diagnostics.Of(err)) != 0 {
 				return nil, attributed(err, name)
@@ -107,7 +109,7 @@ func controllerAuthority(endpoint string) string {
 	return strings.ToLower(parsed.Scheme) + "://" + host + ":" + port
 }
 
-func (s Service) resolveOne(ctx context.Context, standing machine.Standing, catalog api.Catalog, contextName, name, command string, request PowerRequest) (target, error) {
+func (s Service) resolveOne(ctx context.Context, standing machine.Standing, catalog api.Catalog, identity substrate.LibvirtIdentity, name, command string, request PowerRequest) (target, error) {
 	controllerMachine, err := lifecycle.ControllerMachine(catalog)
 	if err != nil {
 		return target{}, err
@@ -116,7 +118,8 @@ func (s Service) resolveOne(ctx context.Context, standing machine.Standing, cata
 		return target{}, refusedOn(name, "Machine/"+name+" is the Environment's controller Machine, the host that runs Bootwright, so no power request may reach it",
 			"power the controller host from its own console or management controller, outside Bootwright")
 	}
-	frozen, physical, removed, err := requestFor(standing, catalog, contextName, name, request.Verb, request.Force, s.realized(ctx, contextName))
+	contextName := identity.Context
+	frozen, physical, removed, err := requestFor(standing, catalog, identity, name, request.Verb, request.Force, s.realized(ctx, contextName))
 	if err != nil {
 		return target{}, err
 	}
@@ -134,7 +137,7 @@ func (s Service) resolveOne(ctx context.Context, standing machine.Standing, cata
 		return target{}, refusedOn(name, "this executable lends no access to "+kind+"/"+frozen.Controller.HostCluster+", which hosts Machine/"+name+", so no power request was sent", "")
 	}
 	object, _ := catalog.Find(api.Machine, name)
-	resolved := target{frozen: frozen, physical: physical, standing: standing}
+	resolved := target{frozen: frozen, owner: identity.OwnershipID, physical: physical, standing: standing}
 	if physical || substrate.PortPinned(frozen.Arm) {
 		proved, found, err := s.identities.ProvedIdentity(ctx, contextName, frozen.Identity.Object)
 		if err != nil {

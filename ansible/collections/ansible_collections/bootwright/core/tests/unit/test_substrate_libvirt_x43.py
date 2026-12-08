@@ -1,18 +1,14 @@
 """A libvirt provider host and its machines touch only what is exactly their own.
 
-A same-named network is this context's only when its ownership metadata names
-this context and that network, and a same-named pool only when it targets the
-frozen directory; anything else is foreign and refuses on apply and on destroy
-before any effect. An external attachment is proved as a bridge device. Each
-network and the pool are set to autostart only once they run, and a destroy
-removes the provider's and the context's directories only once each is empty.
+A same-named network or pool must carry its frozen UUID. The network also
+names its context incarnation, provider and creator, and the pool targets its
+owned directory. Apply and destroy refuse an ambiguous or foreign target.
+An external attachment is proved by its bridge. Each network and pool is
+set to autostart only after it runs.
 
-A same-named domain is this context's only when its ownership names this
-context and Machine and its UUID is the frozen one. The emulated BMC's image is
-pulled only when absent, through the frozen egress; its unit stops it with
-SIGINT and its configuration renders every request value as data. A machine
-removal names its context in the stop it asks for and removes the context's
-empty parents.
+Domain identity includes the context incarnation, creating apply, Machine
+and frozen UUID. Its controller stops with SIGINT and renders configuration
+as data. Removal keeps unmarked ancestor directories.
 
 Evaluating the role's guards needs Ansible's controller (DataLoader and
 Templar), which ansible-test does not offer to unit tests under
@@ -40,9 +36,14 @@ ROLE = pathlib.Path(__file__).resolve().parents[2] / "roles" / "substrate_libvir
 URI = "qemu:///system"
 NAME = "bootwright-lab-guests"
 POOL = "bootwright-lab-host-vmedia"
+NETWORK_UUID = "4c0a4300-aa43-458c-86d7-ac2256d1fc00"
+POOL_UUID = "4c0a4300-aa43-458c-86d7-ac2256d1fc09"
+OWNER = "ctx-" + "c" * 32
+CREATOR = "op-" + "d" * 32
+IDENTITY = {"context": "lab", "object": "host", "ownershipId": OWNER}
 POOL_PATH = "/var/lib/libvirt/images/bootwright/lab/providers/host/vmedia"
-FROZEN = {"name": NAME, "bridge": "virbr-lab", "address": "198.51.100.1/24", "forward": "nat", "managed": True}
-REQUEST = {"identity": {"context": "lab", "object": "host"}, "poolName": POOL, "poolPath": POOL_PATH, "uri": URI}
+FROZEN = {"uuid": NETWORK_UUID, "name": NAME, "bridge": "virbr-lab", "address": "198.51.100.1/24", "forward": "nat", "managed": True}
+REQUEST = {"identity": IDENTITY, "poolName": POOL, "poolPath": POOL_PATH, "poolUUID": POOL_UUID, "uri": URI}
 
 
 def network_xml(context, attachment):
@@ -54,9 +55,12 @@ def network_xml(context, attachment):
     <bw:owner xmlns:bw="https://bootwright.io/substrate/v1">
       <bw:context>%s</bw:context>
       <bw:attachment>%s</bw:attachment>
+      <bw:ownershipId>%s</bw:ownershipId>
+      <bw:creator>%s</bw:creator>
+      <bw:provider>host</bw:provider>
     </bw:owner>
   </metadata>
-</network>""" % (NAME, context, attachment)
+</network>""" % (NAME, context, attachment, OWNER, CREATOR)
 
 
 def runner_for(answers):
@@ -72,13 +76,14 @@ def runner_for(answers):
 def network_runner(xml, info="Name:           %s\nActive:         yes\nAutostart:      yes\n" % NAME):
     return runner_for({
         "net-dumpxml " + NAME: (0, xml, ""),
-        "net-dumpxml --inactive " + NAME: (0, xml, ""),
+        "net-dumpxml --inactive " + NETWORK_UUID: (0, xml, ""),
         "net-info " + NAME: (0, info, ""),
+        "net-info " + NETWORK_UUID: (0, info, ""),
     })
 
 
 def pool_xml(path):
-    return "<pool type='dir'><name>%s</name><target><path>%s</path><permissions/></target></pool>" % (POOL, path)
+    return f"<pool type='dir'><name>{POOL}</name><uuid>{POOL_UUID}</uuid><target><path>{path}</path><permissions/></target></pool>"
 
 
 def flatten(listed):
@@ -119,25 +124,23 @@ def holds(task, variables):
 @pytest.mark.parametrize("context, attachment", [("other", NAME), ("lab", "bootwright-lab-other")],
                          ids=["another context", "another attachment"])
 def test_another_contexts_network_is_foreign_and_never_drifted(context, attachment):
-    state = network_state(network_runner(network_xml(context, attachment)), URI, NAME, FROZEN, "lab")
+    state = network_state(network_runner(network_xml(context, attachment)), URI, NAME, FROZEN, IDENTITY, creator=CREATOR)
     assert (state["answered"], state["state"], state["owned"], state["drifted"]) == (True, "active", False, False)
-    exact = network_state(network_runner(network_xml("lab", NAME)), URI, NAME, FROZEN, "lab")
+    exact = network_state(network_runner(network_xml("lab", NAME)), URI, NAME, FROZEN, IDENTITY, creator=CREATOR)
     assert exact["owned"] is True
 
 
 def guards(tasks, register):
     """The foreign-network and foreign-pool guards of one task file, by index."""
     network = index_of(tasks, lambda task: that(task) == ["item.state | length == 0 or item.owned"], "refuses a foreign network")
-    pool = index_of(
-        tasks,
-        lambda task: that(task) == ["%s.observation.pool | length == 0 or %s.observation.poolOwned" % (register, register)],
-        "refuses a foreign pool",
-    )
+    pool_proof = (f"{register}.observation.pool | length == 0 or "
+                  f"({register}.observation.poolOwned and substrate_libvirt_host_pool_owner.published)")
+    pool = index_of(tasks, lambda task: that(task) == [pool_proof], "refuses a foreign pool")
     return network, pool
 
 
 @pytest.mark.parametrize("name, register, effects", [
-    ("apply.yml", "substrate_libvirt_host_running", ("net-define", "pool-define-as", "net-destroy", "net-start", "pool-start")),
+    ("apply.yml", "substrate_libvirt_host_running", ("net-define", "pool-define", "net-destroy", "net-start", "pool-start")),
     ("destroy.yml", "substrate_libvirt_host_before", ("net-destroy", "net-undefine", "pool-destroy", "pool-undefine")),
 ])
 def test_a_foreign_network_or_pool_refuses_before_any_effect_on_apply_and_on_destroy(name, register, effects):
@@ -147,9 +150,14 @@ def test_a_foreign_network_or_pool_refuses_before_any_effect_on_apply_and_on_des
     assert not holds(tasks[network], dict(base, item={"name": NAME, "state": "active", "owned": False}))
     assert holds(tasks[network], dict(base, item={"name": NAME, "state": "active", "owned": True}))
     assert holds(tasks[network], dict(base, item={"name": NAME, "state": "", "owned": False}))
-    for pooled, owned, accepted in (("active", False, False), ("inactive", False, False), ("active", True, True), ("", False, True)):
-        variables = dict(base, **{register: {"observation": {"pool": pooled, "poolOwned": owned}}})
-        assert holds(tasks[pool], variables) is accepted, (pooled, owned)
+    for pooled, owned, published, accepted in (
+        ("active", False, True, False), ("inactive", False, False, False),
+        ("active", True, False, False), ("active", True, True, True),
+        ("", False, False, True),
+    ):
+        variables = dict(base, substrate_libvirt_host_pool_owner={"published": published},
+                         **{register: {"observation": {"pool": pooled, "poolOwned": owned}}})
+        assert holds(tasks[pool], variables) is accepted, (pooled, owned, published)
     for effect in effects:
         first = min(index for index, task in enumerate(tasks) if effect in argv_of(task))
         assert max(network, pool) < first, "%s runs %s before refusing a foreign network or pool" % (name, effect)
@@ -158,12 +166,13 @@ def test_a_foreign_network_or_pool_refuses_before_any_effect_on_apply_and_on_des
 def test_a_pool_is_owned_only_when_it_targets_the_frozen_directory():
     info = "Name:           %s\nState:          running\nAutostart:      yes\n" % POOL
     for path, owned in ((POOL_PATH, True), ("/var/lib/libvirt/images/other", False), (POOL_PATH + "/nested", False)):
-        runner = runner_for({"pool-info " + POOL: (0, info, ""), "pool-dumpxml " + POOL: (0, pool_xml(path), "")})
-        assert pool_state(runner, URI, POOL, POOL_PATH) == {"answered": True, "state": "active", "autostart": True, "owned": owned}
+        runner = runner_for({"pool-info " + POOL: (0, info, ""), "pool-dumpxml " + POOL: (0, pool_xml(path), ""),
+                             "pool-dumpxml " + POOL_UUID: (0, pool_xml(path), "")})
+        assert pool_state(runner, URI, POOL, POOL_PATH, POOL_UUID) == {"answered": True, "state": "active", "autostart": True, "owned": owned}
     unreadable = runner_for({"pool-info " + POOL: (0, info, ""), "pool-dumpxml " + POOL: (0, "not xml", "")})
-    assert pool_state(unreadable, URI, POOL, POOL_PATH)["owned"] is False
+    assert pool_state(unreadable, URI, POOL, POOL_PATH, POOL_UUID)["owned"] is False
     silent = runner_for({"pool-info " + POOL: (1, "", "error: failed to get pool\n"), "pool-list --all --name": (1, "", "")})
-    assert pool_state(silent, URI, POOL, POOL_PATH) == {"answered": False, "state": "", "autostart": False, "owned": False}
+    assert pool_state(silent, URI, POOL, POOL_PATH, POOL_UUID) == {"answered": False, "state": "", "autostart": False, "owned": False}
 
 
 # `virsh net-info` and `pool-info` print one padded label per line, Autostart
@@ -172,11 +181,11 @@ def test_a_pool_is_owned_only_when_it_targets_the_frozen_directory():
 @pytest.mark.parametrize("reported, autostart", [("yes", True), ("no", False)])
 def test_the_observation_reads_autostart(reported, autostart):
     network_info = "Name:           %s\nUUID:           u\nActive:         yes\nPersistent:     yes\nAutostart:      %s\nBridge:         virbr-lab\n"
-    state = network_state(network_runner(network_xml("lab", NAME), network_info % (NAME, reported)), URI, NAME, FROZEN, "lab")
+    state = network_state(network_runner(network_xml("lab", NAME), network_info % (NAME, reported)), URI, NAME, FROZEN, IDENTITY, creator=CREATOR)
     assert state["autostart"] is autostart
     pool_info = "Name:           %s\nUUID:           u\nState:          running\nPersistent:     yes\nAutostart:      %s\n"
     runner = runner_for({"pool-info " + POOL: (0, pool_info % (POOL, reported), ""), "pool-dumpxml " + POOL: (0, pool_xml(POOL_PATH), "")})
-    assert pool_state(runner, URI, POOL, POOL_PATH)["autostart"] is autostart
+    assert pool_state(runner, URI, POOL, POOL_PATH, POOL_UUID)["autostart"] is autostart
 
 
 def test_autostart_follows_a_successful_start():
@@ -196,17 +205,8 @@ def test_an_external_bridge_is_proved_by_its_bridge_directory(monkeypatch):
     assert asked == ["/sys/class/net/br0/bridge"]
 
 
-def test_a_destroy_removes_each_empty_parent_never_recursively():
+def test_a_destroy_validates_the_exact_pool_directory():
     tasks = load("destroy.yml")
-    directory = index_of(tasks, lambda task: task.get("name") == "Remove the owned pool directory", "removes the pool directory")
-    parents = index_of(tasks, lambda task: argv_of(task)[:1] == ["/usr/bin/rmdir"], "removes the empty parents")
-    assert parents == directory + 1
-    assert argv_of(tasks[parents]) == ["/usr/bin/rmdir", "{{ item }}"]
-    templar = Templar(loader=LOADER, variables={"bootwright_substrate_host_request": REQUEST})
-    assert templar.template(tasks[parents]["loop"]) == [
-        "/var/lib/libvirt/images/bootwright/lab/providers/host",
-        "/var/lib/libvirt/images/bootwright/lab/providers", "/var/lib/libvirt/images/bootwright/lab",
-    ]
     validate = index_of(tasks, lambda task: task.get("name") == "Validate the frozen provider host request", "validates the request")
     base = {"bootwright_substrate_host_digest": "0" * 64}
     request = dict(REQUEST, version="substrate-host-libvirt-v1")
@@ -217,24 +217,6 @@ def test_a_destroy_removes_each_empty_parent_never_recursively():
 
 def conditions(value):
     return value if isinstance(value, list) else [value]
-
-
-@pytest.mark.parametrize("result, failed, changed", [
-    ({"rc": 0, "stderr": ""}, False, True),
-    ({"rc": 1, "stderr": "rmdir: failed to remove '/x': Directory not empty"}, False, False),
-    ({"rc": 1, "stderr": "rmdir: failed to remove '/x': No such file or directory"}, False, False),
-    ({"rc": 1, "stderr": "rmdir: failed to remove '/x': Permission denied"}, True, False),
-], ids=["removed", "still holds another provider", "already gone", "refused"])
-def test_a_parent_that_is_not_empty_or_already_gone_never_fails_the_destroy(result, failed, changed):
-    tasks = load("destroy.yml")
-    task = tasks[index_of(tasks, lambda task: argv_of(task)[:1] == ["/usr/bin/rmdir"], "removes the empty parents")]
-    assert task["environment"] == {"LC_ALL": "C"}
-    assert task["register"] == "substrate_libvirt_host_parents"
-    templar = Templar(loader=LOADER, variables={"substrate_libvirt_host_parents": result})
-    evaluated = all(templar.evaluate_conditional(trust_as_template(item)) for item in conditions(task["failed_when"]))
-    assert evaluated is failed
-    evaluated = all(templar.evaluate_conditional(trust_as_template(item)) for item in conditions(task["changed_when"]))
-    assert evaluated is changed
 
 
 MACHINE_ROLE = ROLE.parent / "substrate_libvirt_machine"
@@ -266,6 +248,8 @@ def load_machine(name):
 def machine_variables(**extra):
     variables = dict(LOADER.load_from_file(str(MACHINE_ROLE / "defaults" / "main.yml"), trusted_as_template=True))
     variables["bootwright_substrate_machine_request"] = MACHINE
+    variables["bootwright_substrate_machine_values"] = {"creator": CREATOR}
+    variables["substrate_libvirt_machine_controller_claim"] = {"mark": "fixture-controller-claim"}
     variables.update(extra)
     return variables
 
@@ -300,9 +284,11 @@ def domain_xml(context, machine, uuid):
     <bw:owner xmlns:bw="https://bootwright.io/substrate/v1">
       <bw:context>%s</bw:context>
       <bw:machine>%s</bw:machine>
+      <bw:ownershipId>%s</bw:ownershipId>
+      <bw:creator>%s</bw:creator>
     </bw:owner>
   </metadata>
-</domain>""" % (DOMAIN, uuid, context, machine)
+</domain>""" % (DOMAIN, uuid, context, machine, OWNER, CREATOR)
 
 
 @pytest.mark.parametrize("context, machine, uuid, owned", [
@@ -313,13 +299,13 @@ def domain_xml(context, machine, uuid):
 ], ids=["exact", "another context", "another machine", "another uuid"])
 def test_another_contexts_domain_or_another_uuid_is_foreign(context, machine, uuid, owned):
     runner = runner_for({"dumpxml " + DOMAIN: (0, domain_xml(context, machine, uuid), "")})
-    metadata = domain_metadata(runner, URI, DOMAIN, "lab", "rhel-01", DOMAIN_UUID)
+    metadata = domain_metadata(runner, URI, DOMAIN, "lab", "rhel-01", DOMAIN_UUID, ownership_id=OWNER, creator=CREATOR)
     assert metadata == {"answered": True, "present": True, "owned": owned, "uuid": uuid}
 
 
 @pytest.mark.parametrize("name, effect", [
-    ("apply.yml", lambda task: task.get("name") == "Create the owned disk directory"),
-    ("destroy.yml", lambda task: argv_of(task)[:2] == ["/usr/bin/systemctl", "stop"]),
+    ("apply.yml", lambda task: task.get("name") == "Publish the owned disk directory and its images"),
+    ("destroy.yml", lambda task: task.get("name") == "Stop the owned management controller"),
 ])
 def test_a_foreign_domain_refuses_before_any_effect_on_apply_and_on_destroy(name, effect):
     tasks = load_machine(name)
@@ -356,28 +342,8 @@ def test_the_emulator_configuration_renders_the_uri_as_data():
         assert ast.literal_eval(value.strip()) == hostile, key
 
 
-def test_a_machine_destroy_removes_each_empty_context_parent():
+def test_a_machine_destroy_checks_the_frozen_directory_and_version():
     tasks = load_machine("destroy.yml")
-    templar = Templar(loader=LOADER, variables=machine_variables())
-    outcome = tasks[named(tasks, "Publish bounded machine removal evidence")]
-    hosted = tasks[named(tasks, "Remove the controller's private state") + 1]
-    assert hosted["bootwright.core.hosted_area"]["state"] == "absent"
-    assert templar.template(hosted["bootwright.core.hosted_area"]["context"]) == "lab"
-    assert templar.template(hosted["bootwright.core.hosted_area"]["path"]) == ["machines", "rhel-01", "bmc"]
-    assert hosted["register"] + " is changed" in str(outcome["bootwright.core.substrate_libvirt_machine_protocol"]["outcome"])
-    expected = "/var/lib/libvirt/images/bootwright/lab"
-    parent = tasks[named(tasks, "Delete every owned disk") + 1]
-    assert argv_of(parent) == ["/usr/bin/rmdir", "{{ item }}"]
-    assert templar.template(parent["loop"]) == [expected + "/machines", expected]
-    assert parent["environment"] == {"LC_ALL": "C"}
-    assert parent["register"] + " is changed" in str(outcome["bootwright.core.substrate_libvirt_machine_protocol"]["outcome"])
-    for result, failed in (
-        ({"rc": 0, "stderr": ""}, False),
-        ({"rc": 1, "stderr": "rmdir: failed to remove 'x': Directory not empty"}, False),
-        ({"rc": 1, "stderr": "rmdir: failed to remove 'x': No such file or directory"}, False),
-        ({"rc": 1, "stderr": "rmdir: failed to remove 'x': Permission denied"}, True),
-    ):
-        assert evaluate(parent["failed_when"], {parent["register"]: result}) is failed, result
     validate = named(tasks, "Validate the frozen machine request")
     base = {"bootwright_substrate_machine_digest": "0" * 64}
     assert holds(tasks[validate], dict(base, bootwright_substrate_machine_request=dict(MACHINE, version="machine-libvirt-v1")))
@@ -391,10 +357,8 @@ def test_the_machine_state_lies_beneath_its_hosted_machine_directory():
     state = templar.template(trust_as_template("{{ substrate_libvirt_machine_state }}"))
     assert state == "/var/lib/bootwright-hosted/lab/machines/rhel-01/bmc"
     tasks = load_machine("apply.yml")
-    create = named(tasks, "Create the context's private hosted machine directories top-down")
-    assert create == named(tasks, "Create the controller's private state directory") - 1
-    assert templar.template(tasks[create]["bootwright.core.hosted_area"]["path"]) == ["machines", "rhel-01"]
-    assert tasks[create]["bootwright.core.hosted_area"]["state"] == "present"
+    create = tasks[named(tasks, "Create the owned controller state directory")]
+    assert create["bootwright.core.infra_service_ownership"]["state"] == "directory"
     for entry in ("apply.yml", "destroy.yml"):
         listed = load_machine(entry)
         proof = listed[named(listed, "Complete the qualified execution handoff") + 1]
@@ -423,3 +387,12 @@ def test_external_bridge_mtu_is_read_without_mutation(monkeypatch, value, expect
     monkeypatch.setattr("builtins.open", read)
     assert substrate_libvirt.bridge_mtu("br-storage") == expected
     assert asked == ["/sys/class/net/br-storage/mtu"]
+
+
+@pytest.mark.parametrize("role", (ROLE, MACHINE_ROLE))
+def test_libvirt_destroy_leaves_unmarked_storage_ancestors_alone(role):
+    tasks = LOADER.load_from_file(str(role / "tasks/destroy.yml"))
+    assert not any("/usr/bin/rmdir" in argv_of(task) for task in tasks)
+    mutations = [task["bootwright.core.libvirt_disk_ownership"] for task in tasks
+                 if task.get("bootwright.core.libvirt_disk_ownership", {}).get("state") == "absent"]
+    assert len(mutations) == 1

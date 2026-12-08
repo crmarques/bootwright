@@ -134,7 +134,7 @@ def pending_removal(claim):
 
 def footprint_absent(runner, claim, transports, read_sockets=None):
     """Prove the hosted service's exact unit, content root, container and listener names are all free."""
-    hosted_area.prove(claim.context, ["services", os.path.basename(os.path.dirname(claim.root))])
+    hosted_area.prove(claim.context, claim.area[:-1])
     if has_path(claim.root) or has_path(UNIT_DIRECTORY + claim.unit + ".container") or named_unit(runner, claim.unit):
         return False
     if pending_removal(claim) or quadlet_overrides(claim):
@@ -147,12 +147,12 @@ def footprint_absent(runner, claim, transports, read_sockets=None):
 
 def content_root_owner(claim):
     """Read an existing directory's mark through its held parent and directory."""
-    kind, name = claim.root.rsplit("/", 2)[1:]
-    held, paths, _created = hosted_area.walk(claim.context, ["services", kind], hosted_area.ROOT, 0, False)
+    area = claim.area
+    held, paths, _created = hosted_area.walk(claim.context, area[:-1], hosted_area.ROOT, 0, False)
     try:
         if paths[-1] != os.path.dirname(claim.root):
             return None
-        return owned_service_directory.proved(held[-1], name, claim)
+        return owned_service_directory.proved(held[-1], area[-1], claim)
     finally:
         for descriptor in held:
             os.close(descriptor)

@@ -60,7 +60,7 @@ func TestAVirtualMachineIsReachedThroughItsEmulatedController(t *testing.T) {
 	if target.Substrate != ArmLibvirt || target.Physical {
 		t.Fatalf("target = %+v", target)
 	}
-	if target.Controller.Endpoint != ControllerEndpoint("192.0.2.1", 8000, DomainUUID("lab", "guest")) {
+	if target.Controller.Endpoint != ControllerEndpoint("192.0.2.1", 8000, (LibvirtIdentity{Context: "lab"}).DomainUUID("guest")) {
 		t.Fatalf("endpoint = %q", target.Controller.Endpoint)
 	}
 	if target.Controller.CredentialsRef != "emulated-bmc" {
@@ -78,7 +78,7 @@ func TestAVirtualMachineIsReachedThroughItsEmulatedController(t *testing.T) {
 	if len(target.Interfaces) != 1 || target.Interfaces[0].Name != "enp1s0" {
 		t.Fatalf("interfaces = %+v", target.Interfaces)
 	}
-	if target.Interfaces[0].MACAddress != InterfaceMAC("lab", "guest", "enp1s0") {
+	if target.Interfaces[0].MACAddress != (LibvirtIdentity{Context: "lab"}).InterfaceMAC("guest", "enp1s0") {
 		t.Fatalf("address = %q", target.Interfaces[0].MACAddress)
 	}
 }
@@ -98,7 +98,7 @@ func TestLibvirtExplicitHostKeySelectsDeliveredIdentity(t *testing.T) {
 // address meets and claims the same bracketed authority. An IPv4 listener's
 // endpoint is unchanged.
 func TestAnIPv6EmulatedControllerEndpointBracketsItsAddress(t *testing.T) {
-	uuid := DomainUUID("lab", "guest")
+	uuid := (LibvirtIdentity{Context: "lab"}).DomainUUID("guest")
 	objects := targetCatalog().Objects()
 	for index, object := range objects {
 		if object.Kind() == api.InfraProvider && object.Name() == "lab" {

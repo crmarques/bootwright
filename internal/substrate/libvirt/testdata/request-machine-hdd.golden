@@ -3,7 +3,7 @@
     "address": "192.0.2.1",
     "certificateRef": "lab-bmc-tls",
     "credentialsRef": "lab-bmc-credentials",
-    "endpoint": "https://192.0.2.1:8000/redfish/v1/Systems/7b9ec716-85d4-8e28-84d3-f0d571d55f15",
+    "endpoint": "https://192.0.2.1:8000/redfish/v1/Systems/4b4caa6e-c06f-8234-b938-c27ba93ac9a2",
     "image": "quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e",
     "port": 8000,
     "unit": "bootwright-lab-bmc-rhel-01"
@@ -22,7 +22,7 @@
       "name": "hdd",
       "path": "/var/lib/libvirt/images/bootwright/lab/machines/rhel-01/hdd.qcow2",
       "rotationRate": 7200,
-      "serial": "bw88bcbcf9cf76e48525",
+      "serial": "bwe7862e85474561d121",
       "sizeGiB": 20,
       "target": "sda"
     }
@@ -34,12 +34,13 @@
   "identity": {
     "block": "machine-rhel-01",
     "context": "lab",
-    "object": "rhel-01"
+    "object": "rhel-01",
+    "ownershipId": ""
   },
   "interfaces": [
     {
       "bridge": "virbr-lab",
-      "macAddress": "52:54:00:83:2c:63",
+      "macAddress": "52:54:00:f4:37:27",
       "name": "enp1s0",
       "network": "bootwright-lab-lab-guests"
     }
@@ -53,7 +54,7 @@
   "poolPath": "/var/lib/libvirt/images/bootwright/lab/providers/lab-libvirt/vmedia",
   "tpm": false,
   "uri": "qemu:///system",
-  "uuid": "7b9ec716-85d4-8e28-84d3-f0d571d55f15",
+  "uuid": "4b4caa6e-c06f-8234-b938-c27ba93ac9a2",
   "vcpu": 4,
   "version": "machine-libvirt-v1"
 }

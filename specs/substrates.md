@@ -218,8 +218,9 @@ definition writes as an XML-escaped attribute value, carrying its
 built-in resolver and DHCP disabled so a managed `DNSServer` may bind the
 bridge address, placed in the host firewall's trusted zone through explicit
 `zone="trusted"` on the XML bridge so its guests reach the controller's managed
-services, and carrying ownership metadata naming the
-context and the Network (the XML attribute keeps the name `attachment`). A
+services, and carrying ownership metadata naming the context, its
+`ownershipId`, the provider, the Network and the creating apply (the XML attribute keeps the name
+`attachment`). A
 provider segment's bridge is proved present as a bridge
 device, a `/sys/class/net/<name>/bridge` directory rather than any interface of
 that name, and is never defined, changed or removed; the fabric behind it is
@@ -227,9 +228,10 @@ provided and only verified ([project](project.md#product-scope)). The
 [host-wide rules](api/networks.md#libvirt-arm) give each bridge and each
 managed prefix of a host one owner
 (`TestOneHostNeverOverlapsTwoManagedPrefixes`). A
-network is this context's only when its ownership metadata names this context
-and the Network. A same-named network with none, or naming another
-context or another Network, is foreign and refuses, naming it, on apply and
+network requires the frozen UUID and exact owner metadata for this context,
+its ownership ID, provider, Network and creating apply. Mutations use the
+UUID, not the reusable name. A same-named network with a different UUID or
+with missing or different owner metadata refuses on apply and
 on destroy before any network or pool is defined, stopped or removed; an owned
 network whose definition differs from the frozen request is redefined, and
 restarted while it runs another one. Each managed network is started before it
@@ -414,9 +416,11 @@ to restore when the hypervisor did not answer.
 beneath `/var/lib/libvirt/images/bootwright/<context>/providers/<provider>/vmedia`,
 targeting exactly that directory, active and set to autostart, is the only
 location the provider's emulated BMCs may fetch media into. It is started
-before it is set to autostart. A pool carries no ownership metadata, so a
-same-named pool targeting another directory is foreign and refuses, naming it,
-on apply and on destroy before any effect.
+before it is set to autostart. A pool carries no ownership metadata. Its
+definition must have the frozen UUID and target path, and its directory must
+bear the creating apply's ownership mark. A same-named pool or a directory
+that fails either proof refuses on apply and destroy. Bootwright also refuses
+to remove a media directory that still holds files or volumes.
 
 The networks and pool this block owns are out of use only when the host shows
 it. A fresh destroy probes the host under the
@@ -487,9 +491,7 @@ or when the network driver did not answer for a managed network or the storage
 driver for the pool, or when a same-named network, pool or readiness resource
 is foreign or unknown, then
 destroys and undefines the networks and pool this context owns, removes the
-pool directory, then removes the provider's, `providers` and context directories
-beneath `/var/lib/libvirt/images/bootwright` each only once it is empty, never
-recursively, retaining `/var/lib/libvirt/images/bootwright` itself, and proves
+marked pool directory without removing its unmarked ancestors, and proves
 each absent: the networks
 and pool through a `uri` that answers and the driver that owns each, and the
 directory by its path. It also removes the owned readiness unit and enablement
@@ -782,12 +784,12 @@ no element can carry a quote or a statement
 (`test_a_managed_device_that_would_inject_a_statement_never_reaches_the_ruleset`).
 
 The unit holds the table as the VLAN refusal unit holds its routes, with the
-same ownership mark rule (mark `# Bootwright owned routing: <unit>`),
+same ownership mark rule (mark `# Bootwright owned routing: <ownershipId> <unit>`),
 enablement under `multi-user.target.wants`, the [drop-in rule](#owned-unit-drop-ins)
 and removal. Its file is exactly:
 
 ```text
-# Bootwright owned routing: <unit>
+# Bootwright owned routing: <ownershipId> <unit>
 [Unit]
 Description=Bootwright routes and isolates the VLAN legs on owned trunks
 Before=network-pre.target NetworkManager.service
@@ -837,11 +839,11 @@ while each present one is, and current only while both hold exactly the
 frozen content. The file replaces the table atomically and is exactly:
 
 ```text
-# Bootwright owned routing: <unit>
+# Bootwright owned routing: <ownershipId> <unit>
 table inet <table>
 delete table inet <table>
 table inet <table> {
-comment "Bootwright owned routing: <unit>"
+comment "Bootwright owned routing: <ownershipId> <unit>"
 set trunks { type ifname; elements = { <trunks> }; }
 set legs { type ifname; elements = { <legs> }; }
 set nat_legs { type ifname; elements = { <nat legs> }; }
@@ -910,7 +912,7 @@ needs a daemon reload, starts the unit while it does not run, and
 otherwise reloads it while either file differed, its loaded table differs or,
 with `forwarding`, `net.ipv4.ip_forward` is not 1; it never restarts or stops
 it, because only a stop deletes the table. An owned unit that is active with no loaded table converges by a reload
-(`test_a_host_holding_the_earlier_standard_input_unit_with_no_table_converges_by_reloading`).
+(`test_an_owned_unit_with_an_outdated_definition_and_no_table_converges_by_reloading`).
 `nft -f` applies the ruleset in one transaction, so a ruleset it refuses on a
 reload leaves the table it would replace loaded and the unit active, and the
 apply refuses; one it refuses on a start leaves no table and the unit failed
@@ -1036,8 +1038,10 @@ targets, target `rotation_rate="1"` for SSD or `rotation_rate="7200"` for HDD,
 and distinct controller-0 drive units in the same order.
 Each sequence is independent in a mixed profile. The domain inspection proves
 the frozen volume, target, bus, rotation rate, drive address and derived data
-disk serial before accepting ownership; positive explicit-media disk evidence
-carries the actual bus, target and rotation rate. The pinned sushy emulator places
+disk serial separately from the domain's ownership. Positive explicit-media
+disk evidence carries the actual bus, target and rotation rate. A domain with
+an extra attachment or a changed frozen binding still reports its owner and
+refuses removal or redefinition until the operator reconciles its bindings. The pinned sushy emulator places
 optical media on `sdx` and a free SCSI unit, avoiding the data units.
 Virtual media type proves guest presentation rather than physical storage
 performance. The root carries no WWN or serial
@@ -1060,16 +1064,13 @@ root disk first and optical media second: an empty disk falls through to
 inserted installer media, and once an installer has written that disk the
 machine boots it again without anything having to change the domain between the
 two boots. An eject leaves the disk the only bootable device, so the
-[boot entry point](#identity-and-power-operations) writes it again. A same-name domain whose ownership
-metadata does not name this context and Machine, or whose UUID is not the
-frozen one, is foreign and refuses on apply and on destroy before any effect;
-an owned domain with an owned disk, root or data, whose size differs from the
-profile refuses rather than resizing.
-
-Not yet met: the domain's name, UUID and ownership metadata derive from the
-context and Machine names alone, so a domain an abandoned context of the same
-name left, or a same-named context of another controller defined on this host,
-reads as this context's; tracked as [B568](milestones/backlog.md#b568).
+[boot entry point](#identity-and-power-operations) writes it again. The UUID,
+generated interface MACs and data-disk serials include the context ownership
+ID. The same name with a different UUID, ownership ID or original apply is
+foreign. The disk directory and each image carry marks tied to their inodes.
+Apply and destroy refuse unproved ownership or unexpected entries before
+touching an image. A disk whose size differs from its frozen profile refuses
+with its size unchanged.
 
 **Emulated BMC.** Each realized Machine has its own management controller: one
 sushy-tools container, digest-pinned in the substrate catalog and qualified as
@@ -1093,7 +1094,10 @@ The BMC
 endpoint is `https://<bindAddress>:<port>/redfish/v1/Systems/<uuid>`, with an
 IPv6 `bindAddress` bracketed (`https://[fd00::1]:8000/redfish/v1/Systems/<uuid>`),
 so it meets the BMC address grammar of
-[machines](api/machines.md#bmc-endpoint-identity); the plan's listener impact
+[machines](api/machines.md#bmc-endpoint-identity). The original apply claims
+the unit, private directory and listener in the host's ownership ledger before
+publishing the controller. It proves the matching Quadlet, running container
+and directory before taking them back. The plan's listener impact
 prints the socket in the same form. The password file keeps the hash it
 holds while bcrypt's `checkpw` still verifies the bound password with it,
 because bcrypt salts every hash afresh: hashing the password again would
@@ -1155,14 +1159,15 @@ context-bound stop command when the domain's power was read.
 `libvirt.machine-shutdown-unproved` asks the operator to restore the read
 or verify ownership when the shutdown could not be proved. Once the checks
 pass, the inverse removes the BMC, undefines the domain,
-reads again, deletes the disks this context owns and proves each absent. The
+reads again, deletes the disks this context owns and proves each absent.
+The removal proves no other domain names a final or prepared image, by path
+or inode. An opaque disk source or a foreign layered image with dependencies
+the hypervisor cannot prove is left untouched and the removal refuses. The
 BMC state is
 `/var/lib/bootwright-hosted/<context>/machines/<machine>/bmc/` in the
-context's [hosted directory](contexts.md#hosted-root). After the disks and the
-state it removes the context's directories beneath
-`/var/lib/libvirt/images/bootwright` and the Machine's, the machines' and the
-context's hosted directories when each is empty, never recursively, and
-retains `/var/lib/libvirt/images/bootwright` and the hosted root. It proves
+context's [hosted directory](contexts.md#hosted-root). The inverse removes
+only the marked disk and controller state directories, leaving their unmarked
+ancestors. It proves
 nothing listens on the BMC's socket before that reservation is released.
 A disk is present while anything exists at its path, whatever its image
 reports. Because the deleted disks may hold an installed operating system, the
@@ -1177,10 +1182,14 @@ Machine block's contract, before each attempt, resolution and continuation.
 The reset first proves its target as the apply derives it: the directory
 `/var/lib/libvirt/images/bootwright/<context>/machines/<object>`, resolving to
 itself, its `root.qcow2` a regular file or absent, and the domain's `vda`
-reading it. On this context's own domain, shut off, it deletes the mark
-`<directory>/root-reset.mark` and the root image, creates the image with
-`qemu-img create -f qcow2` at its frozen path and size, and, the domain still
-shut off, writes the mark `<operation>/<step>` `0600` through a rename. The
+reading it. On this context's own domain, shut off, it stages an empty image at the frozen size with `qemu-img create -f qcow2`
+while the replacement inode is still unnamed and attaches the reset witness `<operation>/<step>` to the new inode.
+It holds QEMU's exclusive file locks on the old and replacement images
+through the rename, so a guest cannot open either for writing during the
+replacement. It proves
+the domain still owned and shut off before atomically replacing the root image.
+The rename commits the new disk and its witness together, so a retry can
+recognize an image already blanked by this removal. The
 domain, its UUID, MACs, data disks, TPM state, BMC unit and claims stay. Its
 reading, in check mode too, is completed only under that mark at the frozen
 size with the domain shut off, so a reset cut short is redone. The mark stays

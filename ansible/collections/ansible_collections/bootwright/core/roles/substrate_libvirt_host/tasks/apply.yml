@@ -17,6 +17,13 @@
     phase: loaded
   no_log: true
 
+- name: Prove the provider's media directory before any effect
+  bootwright.core.libvirt_disk_ownership:
+    creator: '{{ bootwright_substrate_host_values.creator }}'
+    request: '{{ bootwright_substrate_host_request }}'
+    state: proved
+  register: substrate_libvirt_host_pool_owner
+
 - name: Report hypervisor preparation
   bootwright.core.substrate_host_protocol:
     phase: group
@@ -26,6 +33,7 @@
 
 - name: Observe the provider host before changing it
   bootwright.core.libvirt_host_inspect:
+    creator: '{{ bootwright_substrate_host_values.creator }}'
     request: '{{ bootwright_substrate_host_request }}'
     check_routing_apply: true
   register: substrate_libvirt_host_before
@@ -106,6 +114,7 @@
 # would be defined again. Every network and pool decision below reads this one.
 - name: Observe the provider host once its drivers run
   bootwright.core.libvirt_host_inspect:
+    creator: '{{ bootwright_substrate_host_values.creator }}'
     request: '{{ bootwright_substrate_host_request }}'
   register: substrate_libvirt_host_running
 
@@ -227,7 +236,7 @@
 - name: Refuse a same-named pool that targets another directory
   ansible.builtin.assert:
     that:
-      - substrate_libvirt_host_running.observation.pool | length == 0 or substrate_libvirt_host_running.observation.poolOwned
+      - substrate_libvirt_host_running.observation.pool | length == 0 or (substrate_libvirt_host_running.observation.poolOwned and substrate_libvirt_host_pool_owner.published)
     fail_msg: >-
       a libvirt storage pool named {{ bootwright_substrate_host_request.poolName }}
       exists and does not target {{ bootwright_substrate_host_request.poolPath }},
@@ -402,8 +411,11 @@
           - --connect
           - '{{ bootwright_substrate_host_request.uri }}'
           - net-destroy
-          - '{{ item.name }}'
-      loop: '{{ substrate_libvirt_host_restarted }}'
+          - '{{ item.uuid }}'
+      loop: >-
+        {{ substrate_libvirt_host_managed
+           | selectattr('name', 'in', substrate_libvirt_host_restarted | map(attribute='name') | list)
+           | list }}
       loop_control:
         label: '{{ item.name }}'
       changed_when: true
@@ -443,7 +455,7 @@
           - --connect
           - '{{ bootwright_substrate_host_request.uri }}'
           - net-start
-          - '{{ item.name }}'
+          - '{{ item.uuid }}'
       loop: '{{ substrate_libvirt_host_managed }}'
       loop_control:
         label: '{{ item.name }}'
@@ -464,12 +476,110 @@
           - --connect
           - '{{ bootwright_substrate_host_request.uri }}'
           - net-autostart
-          - '{{ item.name }}'
+          - '{{ item.uuid }}'
       loop: '{{ substrate_libvirt_host_autostarted }}'
       loop_control:
         label: '{{ item.name }}'
       register: substrate_libvirt_host_autostart
       changed_when: true
+    - name: Report network definition completion
+      bootwright.core.substrate_host_protocol:
+        phase: group
+        group: define-networks
+        status: ok
+      no_log: true
+
+    - name: Report pool definition
+      bootwright.core.substrate_host_protocol:
+        phase: group
+        group: define-pool
+        status: running
+      no_log: true
+
+    - name: Create the owned virtual-media pool directory
+      bootwright.core.libvirt_disk_ownership:
+        creator: '{{ bootwright_substrate_host_values.creator }}'
+        request: '{{ bootwright_substrate_host_request }}'
+        state: present
+      register: substrate_libvirt_host_pool_directory
+
+    - name: Write the exact pool definition
+      ansible.builtin.template:
+        src: pool.xml.j2
+        dest: '{{ substrate_libvirt_host_definitions }}/pool.xml'
+        owner: root
+        group: root
+        mode: '0600'
+      when: substrate_libvirt_host_running.observation.pool | length == 0
+      changed_when: false
+
+    - name: Define the managed pool
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/virsh
+          - --connect
+          - '{{ bootwright_substrate_host_request.uri }}'
+          - pool-define
+          - '{{ substrate_libvirt_host_definitions }}/pool.xml'
+      when: substrate_libvirt_host_running.observation.pool | length == 0
+      changed_when: true
+
+    - name: Reprove the pool directory's owner before using the native pool
+      bootwright.core.libvirt_disk_ownership:
+        creator: '{{ bootwright_substrate_host_values.creator }}'
+        request: '{{ bootwright_substrate_host_request }}'
+        state: proved
+      register: substrate_libvirt_host_pool_before_effect_path
+
+    - name: Reprove the exact name and UUID of the native media pool
+      bootwright.core.libvirt_host_inspect:
+        creator: '{{ bootwright_substrate_host_values.creator }}'
+        request: '{{ bootwright_substrate_host_request }}'
+        routing_presence: false
+      register: substrate_libvirt_host_pool_before_effect
+
+    - name: Refuse when the native pool is foreign or cannot be read
+      ansible.builtin.assert:
+        that:
+          - substrate_libvirt_host_pool_before_effect.observation.poolAnswered
+          - >-
+            substrate_libvirt_host_pool_before_effect.observation.poolOwned and substrate_libvirt_host_pool_before_effect_path.published
+        quiet: true
+        fail_msg: the native pool name, UUID and owned directory could not be proved
+
+    - name: Start the virtual-media pool
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/virsh
+          - --connect
+          - '{{ bootwright_substrate_host_request.uri }}'
+          - pool-start
+          - '{{ bootwright_substrate_host_request.poolUUID }}'
+      register: substrate_libvirt_host_pool_started
+      failed_when:
+        - substrate_libvirt_host_pool_started.rc != 0
+        - '"already active" not in substrate_libvirt_host_pool_started.stderr'
+      changed_when: substrate_libvirt_host_pool_started.rc == 0
+
+    - name: Autostart the virtual-media pool once it runs
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/virsh
+          - --connect
+          - '{{ bootwright_substrate_host_request.uri }}'
+          - pool-autostart
+          - '{{ bootwright_substrate_host_request.poolUUID }}'
+      register: substrate_libvirt_host_pool_autostart
+      when: not substrate_libvirt_host_running.observation.poolAutostart
+      changed_when: true
+
+    - name: Report pool definition completion
+      bootwright.core.substrate_host_protocol:
+        phase: group
+        group: define-pool
+        status: ok
+      no_log: true
+
   always:
     - name: Remove the private definition directory
       bootwright.core.lifecycle_scratch:
@@ -479,78 +589,9 @@
         remove_root: "{{ bootwright_substrate_host_request.placement.connection == 'ssh' }}"
       when: substrate_libvirt_host_scratch is succeeded
 
-- name: Report network definition completion
-  bootwright.core.substrate_host_protocol:
-    phase: group
-    group: define-networks
-    status: ok
-  no_log: true
-
-- name: Report pool definition
-  bootwright.core.substrate_host_protocol:
-    phase: group
-    group: define-pool
-    status: running
-  no_log: true
-
-- name: Create the virtual-media pool directory
-  ansible.builtin.file:
-    path: '{{ bootwright_substrate_host_request.poolPath }}'
-    state: directory
-    owner: root
-    group: root
-    mode: '0755'
-  register: substrate_libvirt_host_pool_directory
-
-- name: Define the virtual-media pool
-  ansible.builtin.command:
-    argv:
-      - /usr/bin/virsh
-      - --connect
-      - '{{ bootwright_substrate_host_request.uri }}'
-      - pool-define-as
-      - '{{ bootwright_substrate_host_request.poolName }}'
-      - dir
-      - --target
-      - '{{ bootwright_substrate_host_request.poolPath }}'
-  when: substrate_libvirt_host_running.observation.pool | length == 0
-  changed_when: substrate_libvirt_host_running.observation.pool | length == 0
-
-- name: Start the virtual-media pool
-  ansible.builtin.command:
-    argv:
-      - /usr/bin/virsh
-      - --connect
-      - '{{ bootwright_substrate_host_request.uri }}'
-      - pool-start
-      - '{{ bootwright_substrate_host_request.poolName }}'
-  register: substrate_libvirt_host_pool_started
-  failed_when:
-    - substrate_libvirt_host_pool_started.rc != 0
-    - '"already active" not in substrate_libvirt_host_pool_started.stderr'
-  changed_when: substrate_libvirt_host_pool_started.rc == 0
-
-- name: Autostart the virtual-media pool once it runs
-  ansible.builtin.command:
-    argv:
-      - /usr/bin/virsh
-      - --connect
-      - '{{ bootwright_substrate_host_request.uri }}'
-      - pool-autostart
-      - '{{ bootwright_substrate_host_request.poolName }}'
-  register: substrate_libvirt_host_pool_autostart
-  when: not substrate_libvirt_host_running.observation.poolAutostart
-  changed_when: true
-
-- name: Report pool definition completion
-  bootwright.core.substrate_host_protocol:
-    phase: group
-    group: define-pool
-    status: ok
-  no_log: true
-
 - name: Prove the provider host carries everything the request froze
   bootwright.core.libvirt_host_inspect:
+    creator: '{{ bootwright_substrate_host_values.creator }}'
     request: '{{ bootwright_substrate_host_request }}'
   register: substrate_libvirt_host_after
 

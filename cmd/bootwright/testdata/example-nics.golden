@@ -4,19 +4,19 @@
       "anysize-01": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:75:0c:71",
+          "macAddress": "52:54:00:be:68:43",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:7f:95:7c",
+          "macAddress": "52:54:00:e8:a8:af",
           "name": "enp2s0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-secondary",
-          "macAddress": "52:54:00:38:dc:e7",
+          "macAddress": "52:54:00:16:e1:40",
           "name": "enp3s0",
           "network": "bootwright-lab-lab-secondary"
         }
@@ -24,19 +24,19 @@
       "anysize-02": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:3b:96:54",
+          "macAddress": "52:54:00:68:46:d5",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:1b:d3:5e",
+          "macAddress": "52:54:00:8d:19:3f",
           "name": "enp2s0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-secondary",
-          "macAddress": "52:54:00:e0:9a:9b",
+          "macAddress": "52:54:00:ab:31:3e",
           "name": "enp3s0",
           "network": "bootwright-lab-lab-secondary"
         }
@@ -44,19 +44,19 @@
       "anysize-03": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:16:9b:27",
+          "macAddress": "52:54:00:af:2a:41",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:35:94:9e",
+          "macAddress": "52:54:00:9c:70:19",
           "name": "enp2s0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-secondary",
-          "macAddress": "52:54:00:22:52:ca",
+          "macAddress": "52:54:00:5b:0a:47",
           "name": "enp3s0",
           "network": "bootwright-lab-lab-secondary"
         }
@@ -64,19 +64,19 @@
       "anysize-04": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:70:e2:7d",
+          "macAddress": "52:54:00:29:03:4e",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:a4:aa:36",
+          "macAddress": "52:54:00:29:aa:a3",
           "name": "enp2s0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-secondary",
-          "macAddress": "52:54:00:d7:83:4b",
+          "macAddress": "52:54:00:41:da:11",
           "name": "enp3s0",
           "network": "bootwright-lab-lab-secondary"
         }
@@ -84,19 +84,19 @@
       "anysize-05": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:9c:73:6b",
+          "macAddress": "52:54:00:25:33:f4",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:be:33:1e",
+          "macAddress": "52:54:00:8d:81:f8",
           "name": "enp2s0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-secondary",
-          "macAddress": "52:54:00:42:19:ee",
+          "macAddress": "52:54:00:4c:ea:ce",
           "name": "enp3s0",
           "network": "bootwright-lab-lab-secondary"
         }
@@ -104,19 +104,19 @@
       "anysize-06": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:8f:e8:d2",
+          "macAddress": "52:54:00:1e:54:2c",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:ff:aa:38",
+          "macAddress": "52:54:00:5f:9b:7a",
           "name": "enp2s0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-secondary",
-          "macAddress": "52:54:00:8a:56:fd",
+          "macAddress": "52:54:00:60:0f:3c",
           "name": "enp3s0",
           "network": "bootwright-lab-lab-secondary"
         }
@@ -124,19 +124,19 @@
       "anysize-07": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:41:ce:67",
+          "macAddress": "52:54:00:df:b4:10",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:1d:aa:5b",
+          "macAddress": "52:54:00:fa:fb:19",
           "name": "enp2s0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-secondary",
-          "macAddress": "52:54:00:12:a1:69",
+          "macAddress": "52:54:00:c7:ea:bb",
           "name": "enp3s0",
           "network": "bootwright-lab-lab-secondary"
         }
@@ -144,19 +144,19 @@
       "anysize-08": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:30:6b:b2",
+          "macAddress": "52:54:00:3c:24:88",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:4d:b7:a1",
+          "macAddress": "52:54:00:f4:4b:20",
           "name": "enp2s0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-secondary",
-          "macAddress": "52:54:00:5e:65:ce",
+          "macAddress": "52:54:00:99:32:8e",
           "name": "enp3s0",
           "network": "bootwright-lab-lab-secondary"
         }
@@ -164,19 +164,19 @@
       "anysize-09": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:6a:d5:7a",
+          "macAddress": "52:54:00:b6:a3:4b",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:eb:d3:96",
+          "macAddress": "52:54:00:d0:0b:9a",
           "name": "enp2s0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-secondary",
-          "macAddress": "52:54:00:fd:73:20",
+          "macAddress": "52:54:00:1b:27:85",
           "name": "enp3s0",
           "network": "bootwright-lab-lab-secondary"
         }
@@ -184,19 +184,19 @@
       "anysize-10": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:bc:82:e1",
+          "macAddress": "52:54:00:26:b9:ba",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:36:70:71",
+          "macAddress": "52:54:00:93:3f:a0",
           "name": "enp2s0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-secondary",
-          "macAddress": "52:54:00:61:12:71",
+          "macAddress": "52:54:00:12:10:f6",
           "name": "enp3s0",
           "network": "bootwright-lab-lab-secondary"
         }
@@ -208,15 +208,15 @@
           "hostname": "infra-0",
           "interfaces": [
             {
-              "macAddress": "52:54:00:bc:82:e1",
+              "macAddress": "52:54:00:26:b9:ba",
               "name": "enp1s0"
             },
             {
-              "macAddress": "52:54:00:36:70:71",
+              "macAddress": "52:54:00:93:3f:a0",
               "name": "enp2s0"
             },
             {
-              "macAddress": "52:54:00:61:12:71",
+              "macAddress": "52:54:00:12:10:f6",
               "name": "enp3s0"
             }
           ],
@@ -240,7 +240,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:bc:82:e1",
+                "mac-address": "52:54:00:26:b9:ba",
                 "name": "enp1s0",
                 "state": "up",
                 "type": "ethernet"
@@ -253,7 +253,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:36:70:71",
+                "mac-address": "52:54:00:93:3f:a0",
                 "name": "enp2s0",
                 "state": "up",
                 "type": "ethernet"
@@ -291,7 +291,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:61:12:71",
+                "mac-address": "52:54:00:12:10:f6",
                 "mtu": 1500,
                 "name": "enp3s0",
                 "state": "up",
@@ -319,15 +319,15 @@
           "hostname": "master-0",
           "interfaces": [
             {
-              "macAddress": "52:54:00:75:0c:71",
+              "macAddress": "52:54:00:be:68:43",
               "name": "enp1s0"
             },
             {
-              "macAddress": "52:54:00:7f:95:7c",
+              "macAddress": "52:54:00:e8:a8:af",
               "name": "enp2s0"
             },
             {
-              "macAddress": "52:54:00:38:dc:e7",
+              "macAddress": "52:54:00:16:e1:40",
               "name": "enp3s0"
             }
           ],
@@ -351,7 +351,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:75:0c:71",
+                "mac-address": "52:54:00:be:68:43",
                 "name": "enp1s0",
                 "state": "up",
                 "type": "ethernet"
@@ -364,7 +364,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:7f:95:7c",
+                "mac-address": "52:54:00:e8:a8:af",
                 "name": "enp2s0",
                 "state": "up",
                 "type": "ethernet"
@@ -402,7 +402,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:38:dc:e7",
+                "mac-address": "52:54:00:16:e1:40",
                 "mtu": 1500,
                 "name": "enp3s0",
                 "state": "up",
@@ -430,15 +430,15 @@
           "hostname": "master-1",
           "interfaces": [
             {
-              "macAddress": "52:54:00:3b:96:54",
+              "macAddress": "52:54:00:68:46:d5",
               "name": "enp1s0"
             },
             {
-              "macAddress": "52:54:00:1b:d3:5e",
+              "macAddress": "52:54:00:8d:19:3f",
               "name": "enp2s0"
             },
             {
-              "macAddress": "52:54:00:e0:9a:9b",
+              "macAddress": "52:54:00:ab:31:3e",
               "name": "enp3s0"
             }
           ],
@@ -462,7 +462,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:3b:96:54",
+                "mac-address": "52:54:00:68:46:d5",
                 "name": "enp1s0",
                 "state": "up",
                 "type": "ethernet"
@@ -475,7 +475,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:1b:d3:5e",
+                "mac-address": "52:54:00:8d:19:3f",
                 "name": "enp2s0",
                 "state": "up",
                 "type": "ethernet"
@@ -513,7 +513,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:e0:9a:9b",
+                "mac-address": "52:54:00:ab:31:3e",
                 "mtu": 1500,
                 "name": "enp3s0",
                 "state": "up",
@@ -541,15 +541,15 @@
           "hostname": "master-2",
           "interfaces": [
             {
-              "macAddress": "52:54:00:16:9b:27",
+              "macAddress": "52:54:00:af:2a:41",
               "name": "enp1s0"
             },
             {
-              "macAddress": "52:54:00:35:94:9e",
+              "macAddress": "52:54:00:9c:70:19",
               "name": "enp2s0"
             },
             {
-              "macAddress": "52:54:00:22:52:ca",
+              "macAddress": "52:54:00:5b:0a:47",
               "name": "enp3s0"
             }
           ],
@@ -573,7 +573,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:16:9b:27",
+                "mac-address": "52:54:00:af:2a:41",
                 "name": "enp1s0",
                 "state": "up",
                 "type": "ethernet"
@@ -586,7 +586,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:35:94:9e",
+                "mac-address": "52:54:00:9c:70:19",
                 "name": "enp2s0",
                 "state": "up",
                 "type": "ethernet"
@@ -624,7 +624,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:22:52:ca",
+                "mac-address": "52:54:00:5b:0a:47",
                 "mtu": 1500,
                 "name": "enp3s0",
                 "state": "up",
@@ -652,15 +652,15 @@
           "hostname": "worker-0",
           "interfaces": [
             {
-              "macAddress": "52:54:00:70:e2:7d",
+              "macAddress": "52:54:00:29:03:4e",
               "name": "enp1s0"
             },
             {
-              "macAddress": "52:54:00:a4:aa:36",
+              "macAddress": "52:54:00:29:aa:a3",
               "name": "enp2s0"
             },
             {
-              "macAddress": "52:54:00:d7:83:4b",
+              "macAddress": "52:54:00:41:da:11",
               "name": "enp3s0"
             }
           ],
@@ -684,7 +684,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:70:e2:7d",
+                "mac-address": "52:54:00:29:03:4e",
                 "name": "enp1s0",
                 "state": "up",
                 "type": "ethernet"
@@ -697,7 +697,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:a4:aa:36",
+                "mac-address": "52:54:00:29:aa:a3",
                 "name": "enp2s0",
                 "state": "up",
                 "type": "ethernet"
@@ -735,7 +735,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:d7:83:4b",
+                "mac-address": "52:54:00:41:da:11",
                 "mtu": 1500,
                 "name": "enp3s0",
                 "state": "up",
@@ -763,15 +763,15 @@
           "hostname": "worker-1",
           "interfaces": [
             {
-              "macAddress": "52:54:00:9c:73:6b",
+              "macAddress": "52:54:00:25:33:f4",
               "name": "enp1s0"
             },
             {
-              "macAddress": "52:54:00:be:33:1e",
+              "macAddress": "52:54:00:8d:81:f8",
               "name": "enp2s0"
             },
             {
-              "macAddress": "52:54:00:42:19:ee",
+              "macAddress": "52:54:00:4c:ea:ce",
               "name": "enp3s0"
             }
           ],
@@ -795,7 +795,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:9c:73:6b",
+                "mac-address": "52:54:00:25:33:f4",
                 "name": "enp1s0",
                 "state": "up",
                 "type": "ethernet"
@@ -808,7 +808,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:be:33:1e",
+                "mac-address": "52:54:00:8d:81:f8",
                 "name": "enp2s0",
                 "state": "up",
                 "type": "ethernet"
@@ -846,7 +846,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:42:19:ee",
+                "mac-address": "52:54:00:4c:ea:ce",
                 "mtu": 1500,
                 "name": "enp3s0",
                 "state": "up",
@@ -874,15 +874,15 @@
           "hostname": "worker-2",
           "interfaces": [
             {
-              "macAddress": "52:54:00:8f:e8:d2",
+              "macAddress": "52:54:00:1e:54:2c",
               "name": "enp1s0"
             },
             {
-              "macAddress": "52:54:00:ff:aa:38",
+              "macAddress": "52:54:00:5f:9b:7a",
               "name": "enp2s0"
             },
             {
-              "macAddress": "52:54:00:8a:56:fd",
+              "macAddress": "52:54:00:60:0f:3c",
               "name": "enp3s0"
             }
           ],
@@ -906,7 +906,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:8f:e8:d2",
+                "mac-address": "52:54:00:1e:54:2c",
                 "name": "enp1s0",
                 "state": "up",
                 "type": "ethernet"
@@ -919,7 +919,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:ff:aa:38",
+                "mac-address": "52:54:00:5f:9b:7a",
                 "name": "enp2s0",
                 "state": "up",
                 "type": "ethernet"
@@ -957,7 +957,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:8a:56:fd",
+                "mac-address": "52:54:00:60:0f:3c",
                 "mtu": 1500,
                 "name": "enp3s0",
                 "state": "up",
@@ -985,15 +985,15 @@
           "hostname": "worker-3",
           "interfaces": [
             {
-              "macAddress": "52:54:00:41:ce:67",
+              "macAddress": "52:54:00:df:b4:10",
               "name": "enp1s0"
             },
             {
-              "macAddress": "52:54:00:1d:aa:5b",
+              "macAddress": "52:54:00:fa:fb:19",
               "name": "enp2s0"
             },
             {
-              "macAddress": "52:54:00:12:a1:69",
+              "macAddress": "52:54:00:c7:ea:bb",
               "name": "enp3s0"
             }
           ],
@@ -1017,7 +1017,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:41:ce:67",
+                "mac-address": "52:54:00:df:b4:10",
                 "name": "enp1s0",
                 "state": "up",
                 "type": "ethernet"
@@ -1030,7 +1030,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:1d:aa:5b",
+                "mac-address": "52:54:00:fa:fb:19",
                 "name": "enp2s0",
                 "state": "up",
                 "type": "ethernet"
@@ -1068,7 +1068,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:12:a1:69",
+                "mac-address": "52:54:00:c7:ea:bb",
                 "mtu": 1500,
                 "name": "enp3s0",
                 "state": "up",
@@ -1096,15 +1096,15 @@
           "hostname": "worker-4",
           "interfaces": [
             {
-              "macAddress": "52:54:00:30:6b:b2",
+              "macAddress": "52:54:00:3c:24:88",
               "name": "enp1s0"
             },
             {
-              "macAddress": "52:54:00:4d:b7:a1",
+              "macAddress": "52:54:00:f4:4b:20",
               "name": "enp2s0"
             },
             {
-              "macAddress": "52:54:00:5e:65:ce",
+              "macAddress": "52:54:00:99:32:8e",
               "name": "enp3s0"
             }
           ],
@@ -1128,7 +1128,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:30:6b:b2",
+                "mac-address": "52:54:00:3c:24:88",
                 "name": "enp1s0",
                 "state": "up",
                 "type": "ethernet"
@@ -1141,7 +1141,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:4d:b7:a1",
+                "mac-address": "52:54:00:f4:4b:20",
                 "name": "enp2s0",
                 "state": "up",
                 "type": "ethernet"
@@ -1179,7 +1179,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:5e:65:ce",
+                "mac-address": "52:54:00:99:32:8e",
                 "mtu": 1500,
                 "name": "enp3s0",
                 "state": "up",
@@ -1207,15 +1207,15 @@
           "hostname": "worker-5",
           "interfaces": [
             {
-              "macAddress": "52:54:00:6a:d5:7a",
+              "macAddress": "52:54:00:b6:a3:4b",
               "name": "enp1s0"
             },
             {
-              "macAddress": "52:54:00:eb:d3:96",
+              "macAddress": "52:54:00:d0:0b:9a",
               "name": "enp2s0"
             },
             {
-              "macAddress": "52:54:00:fd:73:20",
+              "macAddress": "52:54:00:1b:27:85",
               "name": "enp3s0"
             }
           ],
@@ -1239,7 +1239,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:6a:d5:7a",
+                "mac-address": "52:54:00:b6:a3:4b",
                 "name": "enp1s0",
                 "state": "up",
                 "type": "ethernet"
@@ -1252,7 +1252,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:eb:d3:96",
+                "mac-address": "52:54:00:d0:0b:9a",
                 "name": "enp2s0",
                 "state": "up",
                 "type": "ethernet"
@@ -1290,7 +1290,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:fd:73:20",
+                "mac-address": "52:54:00:1b:27:85",
                 "mtu": 1500,
                 "name": "enp3s0",
                 "state": "up",
@@ -1329,7 +1329,7 @@
       "compact-01": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:62:61:61",
+          "macAddress": "52:54:00:c5:8e:94",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -1337,7 +1337,7 @@
       "compact-02": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:2d:3f:9b",
+          "macAddress": "52:54:00:32:48:b8",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -1345,7 +1345,7 @@
       "compact-03": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:81:a2:a7",
+          "macAddress": "52:54:00:f1:01:bb",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -1357,7 +1357,7 @@
           "hostname": "master-0",
           "interfaces": [
             {
-              "macAddress": "52:54:00:62:61:61",
+              "macAddress": "52:54:00:c5:8e:94",
               "name": "enp1s0"
             }
           ],
@@ -1387,7 +1387,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:62:61:61",
+                "mac-address": "52:54:00:c5:8e:94",
                 "mtu": 1500,
                 "name": "enp1s0",
                 "state": "up",
@@ -1415,7 +1415,7 @@
           "hostname": "master-1",
           "interfaces": [
             {
-              "macAddress": "52:54:00:2d:3f:9b",
+              "macAddress": "52:54:00:32:48:b8",
               "name": "enp1s0"
             }
           ],
@@ -1445,7 +1445,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:2d:3f:9b",
+                "mac-address": "52:54:00:32:48:b8",
                 "mtu": 1500,
                 "name": "enp1s0",
                 "state": "up",
@@ -1473,7 +1473,7 @@
           "hostname": "master-2",
           "interfaces": [
             {
-              "macAddress": "52:54:00:81:a2:a7",
+              "macAddress": "52:54:00:f1:01:bb",
               "name": "enp1s0"
             }
           ],
@@ -1503,7 +1503,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:81:a2:a7",
+                "mac-address": "52:54:00:f1:01:bb",
                 "mtu": 1500,
                 "name": "enp1s0",
                 "state": "up",
@@ -1535,7 +1535,7 @@
       "compact-01": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:62:61:61",
+          "macAddress": "52:54:00:c5:8e:94",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -1543,7 +1543,7 @@
       "compact-02": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:2d:3f:9b",
+          "macAddress": "52:54:00:32:48:b8",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -1551,7 +1551,7 @@
       "compact-03": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:81:a2:a7",
+          "macAddress": "52:54:00:f1:01:bb",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -1559,7 +1559,7 @@
       "rhel-01": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:83:2c:63",
+          "macAddress": "52:54:00:f4:37:27",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -1567,7 +1567,7 @@
       "rhel-02": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:93:7e:f6",
+          "macAddress": "52:54:00:d5:d1:dd",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -1575,7 +1575,7 @@
       "rhel-03": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:0b:b1:92",
+          "macAddress": "52:54:00:db:2e:51",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -1598,7 +1598,7 @@
           "hostname": "master-0",
           "interfaces": [
             {
-              "macAddress": "52:54:00:62:61:61",
+              "macAddress": "52:54:00:c5:8e:94",
               "name": "enp1s0"
             }
           ],
@@ -1628,7 +1628,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:62:61:61",
+                "mac-address": "52:54:00:c5:8e:94",
                 "mtu": 1500,
                 "name": "enp1s0",
                 "state": "up",
@@ -1656,7 +1656,7 @@
           "hostname": "master-1",
           "interfaces": [
             {
-              "macAddress": "52:54:00:2d:3f:9b",
+              "macAddress": "52:54:00:32:48:b8",
               "name": "enp1s0"
             }
           ],
@@ -1686,7 +1686,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:2d:3f:9b",
+                "mac-address": "52:54:00:32:48:b8",
                 "mtu": 1500,
                 "name": "enp1s0",
                 "state": "up",
@@ -1714,7 +1714,7 @@
           "hostname": "master-2",
           "interfaces": [
             {
-              "macAddress": "52:54:00:81:a2:a7",
+              "macAddress": "52:54:00:f1:01:bb",
               "name": "enp1s0"
             }
           ],
@@ -1744,7 +1744,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:81:a2:a7",
+                "mac-address": "52:54:00:f1:01:bb",
                 "mtu": 1500,
                 "name": "enp1s0",
                 "state": "up",
@@ -1776,7 +1776,7 @@
       "compact-01": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:62:61:61",
+          "macAddress": "52:54:00:c5:8e:94",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -1784,7 +1784,7 @@
       "compact-02": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:2d:3f:9b",
+          "macAddress": "52:54:00:32:48:b8",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -1792,7 +1792,7 @@
       "compact-03": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:81:a2:a7",
+          "macAddress": "52:54:00:f1:01:bb",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -1804,7 +1804,7 @@
           "hostname": "master-0",
           "interfaces": [
             {
-              "macAddress": "52:54:00:62:61:61",
+              "macAddress": "52:54:00:c5:8e:94",
               "name": "enp1s0"
             }
           ],
@@ -1834,7 +1834,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:62:61:61",
+                "mac-address": "52:54:00:c5:8e:94",
                 "mtu": 1500,
                 "name": "enp1s0",
                 "state": "up",
@@ -1862,7 +1862,7 @@
           "hostname": "master-1",
           "interfaces": [
             {
-              "macAddress": "52:54:00:2d:3f:9b",
+              "macAddress": "52:54:00:32:48:b8",
               "name": "enp1s0"
             }
           ],
@@ -1892,7 +1892,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:2d:3f:9b",
+                "mac-address": "52:54:00:32:48:b8",
                 "mtu": 1500,
                 "name": "enp1s0",
                 "state": "up",
@@ -1920,7 +1920,7 @@
           "hostname": "master-2",
           "interfaces": [
             {
-              "macAddress": "52:54:00:81:a2:a7",
+              "macAddress": "52:54:00:f1:01:bb",
               "name": "enp1s0"
             }
           ],
@@ -1950,7 +1950,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:81:a2:a7",
+                "mac-address": "52:54:00:f1:01:bb",
                 "mtu": 1500,
                 "name": "enp1s0",
                 "state": "up",
@@ -1982,7 +1982,7 @@
       "features-01": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:11:d4:f6",
+          "macAddress": "52:54:00:12:ee:3b",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -1990,7 +1990,7 @@
       "features-02": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:54:4e:f9",
+          "macAddress": "52:54:00:e5:f8:78",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -1998,7 +1998,7 @@
       "features-03": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:04:53:9a",
+          "macAddress": "52:54:00:2d:76:9d",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -2010,7 +2010,7 @@
           "hostname": "master-0",
           "interfaces": [
             {
-              "macAddress": "52:54:00:11:d4:f6",
+              "macAddress": "52:54:00:12:ee:3b",
               "name": "enp1s0"
             }
           ],
@@ -2040,7 +2040,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:11:d4:f6",
+                "mac-address": "52:54:00:12:ee:3b",
                 "mtu": 1500,
                 "name": "enp1s0",
                 "state": "up",
@@ -2068,7 +2068,7 @@
           "hostname": "master-1",
           "interfaces": [
             {
-              "macAddress": "52:54:00:54:4e:f9",
+              "macAddress": "52:54:00:e5:f8:78",
               "name": "enp1s0"
             }
           ],
@@ -2098,7 +2098,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:54:4e:f9",
+                "mac-address": "52:54:00:e5:f8:78",
                 "mtu": 1500,
                 "name": "enp1s0",
                 "state": "up",
@@ -2126,7 +2126,7 @@
           "hostname": "master-2",
           "interfaces": [
             {
-              "macAddress": "52:54:00:04:53:9a",
+              "macAddress": "52:54:00:2d:76:9d",
               "name": "enp1s0"
             }
           ],
@@ -2156,7 +2156,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:04:53:9a",
+                "mac-address": "52:54:00:2d:76:9d",
                 "mtu": 1500,
                 "name": "enp1s0",
                 "state": "up",
@@ -2188,7 +2188,7 @@
       "features-01": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:11:d4:f6",
+          "macAddress": "52:54:00:12:ee:3b",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -2196,7 +2196,7 @@
       "features-02": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:54:4e:f9",
+          "macAddress": "52:54:00:e5:f8:78",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -2204,7 +2204,7 @@
       "features-03": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:04:53:9a",
+          "macAddress": "52:54:00:2d:76:9d",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -2216,7 +2216,7 @@
           "hostname": "master-0",
           "interfaces": [
             {
-              "macAddress": "52:54:00:11:d4:f6",
+              "macAddress": "52:54:00:12:ee:3b",
               "name": "enp1s0"
             }
           ],
@@ -2247,7 +2247,7 @@
                   "dhcp": false,
                   "enabled": true
                 },
-                "mac-address": "52:54:00:11:d4:f6",
+                "mac-address": "52:54:00:12:ee:3b",
                 "mtu": 1500,
                 "name": "enp1s0",
                 "state": "up",
@@ -2275,7 +2275,7 @@
           "hostname": "master-1",
           "interfaces": [
             {
-              "macAddress": "52:54:00:54:4e:f9",
+              "macAddress": "52:54:00:e5:f8:78",
               "name": "enp1s0"
             }
           ],
@@ -2306,7 +2306,7 @@
                   "dhcp": false,
                   "enabled": true
                 },
-                "mac-address": "52:54:00:54:4e:f9",
+                "mac-address": "52:54:00:e5:f8:78",
                 "mtu": 1500,
                 "name": "enp1s0",
                 "state": "up",
@@ -2334,7 +2334,7 @@
           "hostname": "master-2",
           "interfaces": [
             {
-              "macAddress": "52:54:00:04:53:9a",
+              "macAddress": "52:54:00:2d:76:9d",
               "name": "enp1s0"
             }
           ],
@@ -2365,7 +2365,7 @@
                   "dhcp": false,
                   "enabled": true
                 },
-                "mac-address": "52:54:00:04:53:9a",
+                "mac-address": "52:54:00:2d:76:9d",
                 "mtu": 1500,
                 "name": "enp1s0",
                 "state": "up",
@@ -2949,19 +2949,19 @@
       "host-01": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:27:e6:4d",
+          "macAddress": "52:54:00:6a:f5:eb",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-secondary",
-          "macAddress": "52:54:00:e6:30:e2",
+          "macAddress": "52:54:00:34:a6:6a",
           "name": "enp2s0",
           "network": "bootwright-lab-lab-secondary"
         },
         {
           "bridge": "virbr-routed",
-          "macAddress": "52:54:00:52:d6:5f",
+          "macAddress": "52:54:00:47:82:ef",
           "name": "enp3s0",
           "network": "bootwright-lab-lab-routed"
         }
@@ -2969,19 +2969,19 @@
       "host-02": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:9f:6d:ea",
+          "macAddress": "52:54:00:e3:f0:34",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-secondary",
-          "macAddress": "52:54:00:d3:79:19",
+          "macAddress": "52:54:00:b8:d3:d2",
           "name": "enp2s0",
           "network": "bootwright-lab-lab-secondary"
         },
         {
           "bridge": "virbr-routed",
-          "macAddress": "52:54:00:04:6a:c2",
+          "macAddress": "52:54:00:45:f5:a5",
           "name": "enp3s0",
           "network": "bootwright-lab-lab-routed"
         }
@@ -2989,19 +2989,19 @@
       "host-03": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:04:4c:4f",
+          "macAddress": "52:54:00:64:6a:46",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-secondary",
-          "macAddress": "52:54:00:c2:ae:14",
+          "macAddress": "52:54:00:fc:ee:61",
           "name": "enp2s0",
           "network": "bootwright-lab-lab-secondary"
         },
         {
           "bridge": "virbr-routed",
-          "macAddress": "52:54:00:f2:70:1f",
+          "macAddress": "52:54:00:16:ab:1a",
           "name": "enp3s0",
           "network": "bootwright-lab-lab-routed"
         }
@@ -3219,15 +3219,15 @@
           "hostname": "master-0",
           "interfaces": [
             {
-              "macAddress": "52:54:00:27:e6:4d",
+              "macAddress": "52:54:00:6a:f5:eb",
               "name": "enp1s0"
             },
             {
-              "macAddress": "52:54:00:e6:30:e2",
+              "macAddress": "52:54:00:34:a6:6a",
               "name": "enp2s0"
             },
             {
-              "macAddress": "52:54:00:52:d6:5f",
+              "macAddress": "52:54:00:47:82:ef",
               "name": "enp3s0"
             }
           ],
@@ -3257,7 +3257,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:27:e6:4d",
+                "mac-address": "52:54:00:6a:f5:eb",
                 "mtu": 1500,
                 "name": "enp1s0",
                 "state": "up",
@@ -3270,7 +3270,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:e6:30:e2",
+                "mac-address": "52:54:00:34:a6:6a",
                 "mtu": 1500,
                 "name": "enp2s0",
                 "state": "up",
@@ -3290,7 +3290,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:52:d6:5f",
+                "mac-address": "52:54:00:47:82:ef",
                 "mtu": 1500,
                 "name": "enp3s0",
                 "state": "up",
@@ -3318,15 +3318,15 @@
           "hostname": "master-1",
           "interfaces": [
             {
-              "macAddress": "52:54:00:9f:6d:ea",
+              "macAddress": "52:54:00:e3:f0:34",
               "name": "enp1s0"
             },
             {
-              "macAddress": "52:54:00:d3:79:19",
+              "macAddress": "52:54:00:b8:d3:d2",
               "name": "enp2s0"
             },
             {
-              "macAddress": "52:54:00:04:6a:c2",
+              "macAddress": "52:54:00:45:f5:a5",
               "name": "enp3s0"
             }
           ],
@@ -3356,7 +3356,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:9f:6d:ea",
+                "mac-address": "52:54:00:e3:f0:34",
                 "mtu": 1500,
                 "name": "enp1s0",
                 "state": "up",
@@ -3369,7 +3369,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:d3:79:19",
+                "mac-address": "52:54:00:b8:d3:d2",
                 "mtu": 1500,
                 "name": "enp2s0",
                 "state": "up",
@@ -3389,7 +3389,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:04:6a:c2",
+                "mac-address": "52:54:00:45:f5:a5",
                 "mtu": 1500,
                 "name": "enp3s0",
                 "state": "up",
@@ -3417,15 +3417,15 @@
           "hostname": "master-2",
           "interfaces": [
             {
-              "macAddress": "52:54:00:04:4c:4f",
+              "macAddress": "52:54:00:64:6a:46",
               "name": "enp1s0"
             },
             {
-              "macAddress": "52:54:00:c2:ae:14",
+              "macAddress": "52:54:00:fc:ee:61",
               "name": "enp2s0"
             },
             {
-              "macAddress": "52:54:00:f2:70:1f",
+              "macAddress": "52:54:00:16:ab:1a",
               "name": "enp3s0"
             }
           ],
@@ -3455,7 +3455,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:04:4c:4f",
+                "mac-address": "52:54:00:64:6a:46",
                 "mtu": 1500,
                 "name": "enp1s0",
                 "state": "up",
@@ -3468,7 +3468,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:c2:ae:14",
+                "mac-address": "52:54:00:fc:ee:61",
                 "mtu": 1500,
                 "name": "enp2s0",
                 "state": "up",
@@ -3488,7 +3488,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:f2:70:1f",
+                "mac-address": "52:54:00:16:ab:1a",
                 "mtu": 1500,
                 "name": "enp3s0",
                 "state": "up",
@@ -3520,19 +3520,19 @@
       "networks-01": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:9a:9d:94",
+          "macAddress": "52:54:00:f6:c2:bb",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-secondary",
-          "macAddress": "52:54:00:72:6b:87",
+          "macAddress": "52:54:00:09:78:94",
           "name": "enp2s0",
           "network": "bootwright-lab-lab-secondary"
         },
         {
           "bridge": "virbr-routed",
-          "macAddress": "52:54:00:f5:27:63",
+          "macAddress": "52:54:00:7b:0c:e3",
           "name": "enp3s0",
           "network": "bootwright-lab-lab-routed"
         }
@@ -3540,19 +3540,19 @@
       "networks-02": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:ff:d0:05",
+          "macAddress": "52:54:00:2d:df:f5",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-secondary",
-          "macAddress": "52:54:00:4d:cc:26",
+          "macAddress": "52:54:00:43:5b:fb",
           "name": "enp2s0",
           "network": "bootwright-lab-lab-secondary"
         },
         {
           "bridge": "virbr-routed",
-          "macAddress": "52:54:00:07:8b:96",
+          "macAddress": "52:54:00:7c:78:01",
           "name": "enp3s0",
           "network": "bootwright-lab-lab-routed"
         }
@@ -3560,19 +3560,19 @@
       "networks-03": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:ec:a0:59",
+          "macAddress": "52:54:00:23:32:9f",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-secondary",
-          "macAddress": "52:54:00:1b:1a:53",
+          "macAddress": "52:54:00:02:d4:0d",
           "name": "enp2s0",
           "network": "bootwright-lab-lab-secondary"
         },
         {
           "bridge": "virbr-routed",
-          "macAddress": "52:54:00:f2:a4:25",
+          "macAddress": "52:54:00:1c:80:06",
           "name": "enp3s0",
           "network": "bootwright-lab-lab-routed"
         }
@@ -3580,19 +3580,19 @@
       "networks-04": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:df:21:d9",
+          "macAddress": "52:54:00:87:f5:e4",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-secondary",
-          "macAddress": "52:54:00:44:83:f4",
+          "macAddress": "52:54:00:0f:bf:92",
           "name": "enp2s0",
           "network": "bootwright-lab-lab-secondary"
         },
         {
           "bridge": "virbr-routed",
-          "macAddress": "52:54:00:d6:27:63",
+          "macAddress": "52:54:00:20:51:88",
           "name": "enp3s0",
           "network": "bootwright-lab-lab-routed"
         }
@@ -3600,19 +3600,19 @@
       "networks-05": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:0d:37:ff",
+          "macAddress": "52:54:00:d8:0d:c0",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-secondary",
-          "macAddress": "52:54:00:ae:ad:58",
+          "macAddress": "52:54:00:84:ea:60",
           "name": "enp2s0",
           "network": "bootwright-lab-lab-secondary"
         },
         {
           "bridge": "virbr-routed",
-          "macAddress": "52:54:00:4f:43:4e",
+          "macAddress": "52:54:00:4c:45:1d",
           "name": "enp3s0",
           "network": "bootwright-lab-lab-routed"
         }
@@ -3624,15 +3624,15 @@
           "hostname": "master-0",
           "interfaces": [
             {
-              "macAddress": "52:54:00:9a:9d:94",
+              "macAddress": "52:54:00:f6:c2:bb",
               "name": "enp1s0"
             },
             {
-              "macAddress": "52:54:00:72:6b:87",
+              "macAddress": "52:54:00:09:78:94",
               "name": "enp2s0"
             },
             {
-              "macAddress": "52:54:00:f5:27:63",
+              "macAddress": "52:54:00:7b:0c:e3",
               "name": "enp3s0"
             }
           ],
@@ -3662,7 +3662,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:9a:9d:94",
+                "mac-address": "52:54:00:f6:c2:bb",
                 "mtu": 1500,
                 "name": "enp1s0",
                 "state": "up",
@@ -3675,7 +3675,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:72:6b:87",
+                "mac-address": "52:54:00:09:78:94",
                 "mtu": 1500,
                 "name": "enp2s0",
                 "state": "up",
@@ -3695,7 +3695,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:f5:27:63",
+                "mac-address": "52:54:00:7b:0c:e3",
                 "mtu": 1500,
                 "name": "enp3s0",
                 "state": "up",
@@ -3723,15 +3723,15 @@
           "hostname": "master-1",
           "interfaces": [
             {
-              "macAddress": "52:54:00:ff:d0:05",
+              "macAddress": "52:54:00:2d:df:f5",
               "name": "enp1s0"
             },
             {
-              "macAddress": "52:54:00:4d:cc:26",
+              "macAddress": "52:54:00:43:5b:fb",
               "name": "enp2s0"
             },
             {
-              "macAddress": "52:54:00:07:8b:96",
+              "macAddress": "52:54:00:7c:78:01",
               "name": "enp3s0"
             }
           ],
@@ -3761,7 +3761,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:ff:d0:05",
+                "mac-address": "52:54:00:2d:df:f5",
                 "mtu": 1500,
                 "name": "enp1s0",
                 "state": "up",
@@ -3774,7 +3774,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:4d:cc:26",
+                "mac-address": "52:54:00:43:5b:fb",
                 "mtu": 1500,
                 "name": "enp2s0",
                 "state": "up",
@@ -3794,7 +3794,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:07:8b:96",
+                "mac-address": "52:54:00:7c:78:01",
                 "mtu": 1500,
                 "name": "enp3s0",
                 "state": "up",
@@ -3822,15 +3822,15 @@
           "hostname": "master-2",
           "interfaces": [
             {
-              "macAddress": "52:54:00:ec:a0:59",
+              "macAddress": "52:54:00:23:32:9f",
               "name": "enp1s0"
             },
             {
-              "macAddress": "52:54:00:1b:1a:53",
+              "macAddress": "52:54:00:02:d4:0d",
               "name": "enp2s0"
             },
             {
-              "macAddress": "52:54:00:f2:a4:25",
+              "macAddress": "52:54:00:1c:80:06",
               "name": "enp3s0"
             }
           ],
@@ -3860,7 +3860,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:ec:a0:59",
+                "mac-address": "52:54:00:23:32:9f",
                 "mtu": 1500,
                 "name": "enp1s0",
                 "state": "up",
@@ -3873,7 +3873,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:1b:1a:53",
+                "mac-address": "52:54:00:02:d4:0d",
                 "mtu": 1500,
                 "name": "enp2s0",
                 "state": "up",
@@ -3893,7 +3893,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:f2:a4:25",
+                "mac-address": "52:54:00:1c:80:06",
                 "mtu": 1500,
                 "name": "enp3s0",
                 "state": "up",
@@ -3921,15 +3921,15 @@
           "hostname": "worker-0",
           "interfaces": [
             {
-              "macAddress": "52:54:00:df:21:d9",
+              "macAddress": "52:54:00:87:f5:e4",
               "name": "enp1s0"
             },
             {
-              "macAddress": "52:54:00:44:83:f4",
+              "macAddress": "52:54:00:0f:bf:92",
               "name": "enp2s0"
             },
             {
-              "macAddress": "52:54:00:d6:27:63",
+              "macAddress": "52:54:00:20:51:88",
               "name": "enp3s0"
             }
           ],
@@ -3959,7 +3959,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:df:21:d9",
+                "mac-address": "52:54:00:87:f5:e4",
                 "mtu": 1500,
                 "name": "enp1s0",
                 "state": "up",
@@ -3972,7 +3972,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:44:83:f4",
+                "mac-address": "52:54:00:0f:bf:92",
                 "mtu": 1500,
                 "name": "enp2s0",
                 "state": "up",
@@ -3992,7 +3992,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:d6:27:63",
+                "mac-address": "52:54:00:20:51:88",
                 "mtu": 1500,
                 "name": "enp3s0",
                 "state": "up",
@@ -4020,15 +4020,15 @@
           "hostname": "worker-1",
           "interfaces": [
             {
-              "macAddress": "52:54:00:0d:37:ff",
+              "macAddress": "52:54:00:d8:0d:c0",
               "name": "enp1s0"
             },
             {
-              "macAddress": "52:54:00:ae:ad:58",
+              "macAddress": "52:54:00:84:ea:60",
               "name": "enp2s0"
             },
             {
-              "macAddress": "52:54:00:4f:43:4e",
+              "macAddress": "52:54:00:4c:45:1d",
               "name": "enp3s0"
             }
           ],
@@ -4058,7 +4058,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:0d:37:ff",
+                "mac-address": "52:54:00:d8:0d:c0",
                 "mtu": 1500,
                 "name": "enp1s0",
                 "state": "up",
@@ -4071,7 +4071,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:ae:ad:58",
+                "mac-address": "52:54:00:84:ea:60",
                 "mtu": 1500,
                 "name": "enp2s0",
                 "state": "up",
@@ -4091,7 +4091,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:4f:43:4e",
+                "mac-address": "52:54:00:4c:45:1d",
                 "mtu": 1500,
                 "name": "enp3s0",
                 "state": "up",
@@ -4419,7 +4419,7 @@
       "rhel-01": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:83:2c:63",
+          "macAddress": "52:54:00:f4:37:27",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -4436,7 +4436,7 @@
       "rhel-01": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:83:2c:63",
+          "macAddress": "52:54:00:f4:37:27",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -4444,7 +4444,7 @@
       "rhel-02": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:93:7e:f6",
+          "macAddress": "52:54:00:d5:d1:dd",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -4452,7 +4452,7 @@
       "rhel-03": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:0b:b1:92",
+          "macAddress": "52:54:00:db:2e:51",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -4475,7 +4475,7 @@
       "rhel-01": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:83:2c:63",
+          "macAddress": "52:54:00:f4:37:27",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -4492,7 +4492,7 @@
       "rhel-01": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:83:2c:63",
+          "macAddress": "52:54:00:f4:37:27",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -4510,7 +4510,7 @@
       "sno-01": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:06:3e:11",
+          "macAddress": "52:54:00:bb:85:bb",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -4522,7 +4522,7 @@
           "hostname": "master-0",
           "interfaces": [
             {
-              "macAddress": "52:54:00:06:3e:11",
+              "macAddress": "52:54:00:bb:85:bb",
               "name": "enp1s0"
             }
           ],
@@ -4552,7 +4552,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:06:3e:11",
+                "mac-address": "52:54:00:bb:85:bb",
                 "mtu": 1500,
                 "name": "enp1s0",
                 "state": "up",
@@ -4584,7 +4584,7 @@
       "sno-01": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:06:3e:11",
+          "macAddress": "52:54:00:bb:85:bb",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -4596,7 +4596,7 @@
           "hostname": "master-0",
           "interfaces": [
             {
-              "macAddress": "52:54:00:06:3e:11",
+              "macAddress": "52:54:00:bb:85:bb",
               "name": "enp1s0"
             }
           ],
@@ -4626,7 +4626,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:06:3e:11",
+                "mac-address": "52:54:00:bb:85:bb",
                 "mtu": 1500,
                 "name": "enp1s0",
                 "state": "up",
@@ -4658,7 +4658,7 @@
       "mirror": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:62:94:a4",
+          "macAddress": "52:54:00:1b:80:da",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -4666,7 +4666,7 @@
       "sno-01": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:06:3e:11",
+          "macAddress": "52:54:00:bb:85:bb",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -4683,7 +4683,7 @@
           "hostname": "master-0",
           "interfaces": [
             {
-              "macAddress": "52:54:00:06:3e:11",
+              "macAddress": "52:54:00:bb:85:bb",
               "name": "enp1s0"
             }
           ],
@@ -4713,7 +4713,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:06:3e:11",
+                "mac-address": "52:54:00:bb:85:bb",
                 "mtu": 1500,
                 "name": "enp1s0",
                 "state": "up",
@@ -4745,7 +4745,7 @@
       "sno-01": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:06:3e:11",
+          "macAddress": "52:54:00:bb:85:bb",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -4757,7 +4757,7 @@
           "hostname": "master-0",
           "interfaces": [
             {
-              "macAddress": "52:54:00:06:3e:11",
+              "macAddress": "52:54:00:bb:85:bb",
               "name": "enp1s0"
             }
           ],
@@ -4787,7 +4787,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:06:3e:11",
+                "mac-address": "52:54:00:bb:85:bb",
                 "mtu": 1500,
                 "name": "enp1s0",
                 "state": "up",
@@ -4819,7 +4819,7 @@
       "sno-01": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:06:3e:11",
+          "macAddress": "52:54:00:bb:85:bb",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -4831,7 +4831,7 @@
           "hostname": "master-0",
           "interfaces": [
             {
-              "macAddress": "52:54:00:06:3e:11",
+              "macAddress": "52:54:00:bb:85:bb",
               "name": "enp1s0"
             }
           ],
@@ -4861,7 +4861,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:06:3e:11",
+                "mac-address": "52:54:00:bb:85:bb",
                 "mtu": 1500,
                 "name": "enp1s0",
                 "state": "up",
@@ -4893,7 +4893,7 @@
       "sno-01": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:06:3e:11",
+          "macAddress": "52:54:00:bb:85:bb",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -4905,7 +4905,7 @@
           "hostname": "master-0",
           "interfaces": [
             {
-              "macAddress": "52:54:00:06:3e:11",
+              "macAddress": "52:54:00:bb:85:bb",
               "name": "enp1s0"
             }
           ],
@@ -4935,7 +4935,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:06:3e:11",
+                "mac-address": "52:54:00:bb:85:bb",
                 "mtu": 1500,
                 "name": "enp1s0",
                 "state": "up",
@@ -4967,7 +4967,7 @@
       "sno-01": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:06:3e:11",
+          "macAddress": "52:54:00:bb:85:bb",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -4979,7 +4979,7 @@
           "hostname": "master-0",
           "interfaces": [
             {
-              "macAddress": "52:54:00:06:3e:11",
+              "macAddress": "52:54:00:bb:85:bb",
               "name": "enp1s0"
             }
           ],
@@ -5009,7 +5009,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:06:3e:11",
+                "mac-address": "52:54:00:bb:85:bb",
                 "mtu": 1500,
                 "name": "enp1s0",
                 "state": "up",
@@ -5041,7 +5041,7 @@
       "sno-01": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:06:3e:11",
+          "macAddress": "52:54:00:bb:85:bb",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5053,7 +5053,7 @@
           "hostname": "master-0",
           "interfaces": [
             {
-              "macAddress": "52:54:00:06:3e:11",
+              "macAddress": "52:54:00:bb:85:bb",
               "name": "enp1s0"
             }
           ],
@@ -5083,7 +5083,7 @@
                 "ipv6": {
                   "enabled": false
                 },
-                "mac-address": "52:54:00:06:3e:11",
+                "mac-address": "52:54:00:bb:85:bb",
                 "mtu": 1500,
                 "name": "enp1s0",
                 "state": "up",
@@ -5141,7 +5141,7 @@
       "client": [
         {
           "bridge": "virbr-primary",
-          "macAddress": "52:54:00:8e:ac:b2",
+          "macAddress": "52:54:00:10:d5:da",
           "name": "enp1s0",
           "network": "bootwright-lab-primary"
         }
@@ -5149,7 +5149,7 @@
       "primary-01": [
         {
           "bridge": "virbr-primary",
-          "macAddress": "52:54:00:37:98:a3",
+          "macAddress": "52:54:00:47:2c:02",
           "name": "enp1s0",
           "network": "bootwright-lab-primary"
         }
@@ -5157,7 +5157,7 @@
       "primary-02": [
         {
           "bridge": "virbr-primary",
-          "macAddress": "52:54:00:56:17:84",
+          "macAddress": "52:54:00:86:3d:5c",
           "name": "enp1s0",
           "network": "bootwright-lab-primary"
         }
@@ -5165,7 +5165,7 @@
       "primary-03": [
         {
           "bridge": "virbr-primary",
-          "macAddress": "52:54:00:65:d6:ad",
+          "macAddress": "52:54:00:8c:28:71",
           "name": "enp1s0",
           "network": "bootwright-lab-primary"
         }
@@ -5173,7 +5173,7 @@
       "primary-04": [
         {
           "bridge": "virbr-primary",
-          "macAddress": "52:54:00:54:0b:66",
+          "macAddress": "52:54:00:9e:b7:be",
           "name": "enp1s0",
           "network": "bootwright-lab-primary"
         }
@@ -5181,7 +5181,7 @@
       "secondary-01": [
         {
           "bridge": "virbr-secondary",
-          "macAddress": "52:54:00:38:57:e5",
+          "macAddress": "52:54:00:98:81:a8",
           "name": "enp1s0",
           "network": "bootwright-lab-secondary"
         }
@@ -5189,7 +5189,7 @@
       "secondary-02": [
         {
           "bridge": "virbr-secondary",
-          "macAddress": "52:54:00:fe:a8:46",
+          "macAddress": "52:54:00:93:b3:22",
           "name": "enp1s0",
           "network": "bootwright-lab-secondary"
         }
@@ -5197,7 +5197,7 @@
       "secondary-03": [
         {
           "bridge": "virbr-secondary",
-          "macAddress": "52:54:00:78:6a:6f",
+          "macAddress": "52:54:00:ed:15:5f",
           "name": "enp1s0",
           "network": "bootwright-lab-secondary"
         }
@@ -5205,7 +5205,7 @@
       "secondary-04": [
         {
           "bridge": "virbr-secondary",
-          "macAddress": "52:54:00:e6:69:ff",
+          "macAddress": "52:54:00:60:6f:7c",
           "name": "enp1s0",
           "network": "bootwright-lab-secondary"
         }
@@ -5246,7 +5246,7 @@
       "rhel-01": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:83:2c:63",
+          "macAddress": "52:54:00:f4:37:27",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5254,7 +5254,7 @@
       "rhel-02": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:93:7e:f6",
+          "macAddress": "52:54:00:d5:d1:dd",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5262,7 +5262,7 @@
       "rhel-03": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:0b:b1:92",
+          "macAddress": "52:54:00:db:2e:51",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5285,7 +5285,7 @@
       "rhel-01": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:83:2c:63",
+          "macAddress": "52:54:00:f4:37:27",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5293,7 +5293,7 @@
       "rhel-02": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:93:7e:f6",
+          "macAddress": "52:54:00:d5:d1:dd",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5301,7 +5301,7 @@
       "rhel-03": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:0b:b1:92",
+          "macAddress": "52:54:00:db:2e:51",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5324,7 +5324,7 @@
       "rhel-01": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:83:2c:63",
+          "macAddress": "52:54:00:f4:37:27",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5332,7 +5332,7 @@
       "rhel-02": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:93:7e:f6",
+          "macAddress": "52:54:00:d5:d1:dd",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5340,7 +5340,7 @@
       "rhel-03": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:0b:b1:92",
+          "macAddress": "52:54:00:db:2e:51",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5363,13 +5363,13 @@
       "rhel-01": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:6f:06:f3",
+          "macAddress": "52:54:00:cc:41:d8",
           "name": "nic0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:f6:00:1c",
+          "macAddress": "52:54:00:6a:75:35",
           "name": "nic1",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5377,13 +5377,13 @@
       "rhel-02": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:d9:82:5e",
+          "macAddress": "52:54:00:ea:aa:a1",
           "name": "nic0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:ca:c6:18",
+          "macAddress": "52:54:00:c1:28:f2",
           "name": "nic1",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5391,13 +5391,13 @@
       "rhel-03": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:aa:4a:1a",
+          "macAddress": "52:54:00:0d:9b:00",
           "name": "nic0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:dd:22:d2",
+          "macAddress": "52:54:00:58:fe:c9",
           "name": "nic1",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5426,7 +5426,7 @@
       "rhel-01": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:83:2c:63",
+          "macAddress": "52:54:00:f4:37:27",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5434,7 +5434,7 @@
       "rhel-02": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:93:7e:f6",
+          "macAddress": "52:54:00:d5:d1:dd",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5442,7 +5442,7 @@
       "rhel-03": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:0b:b1:92",
+          "macAddress": "52:54:00:db:2e:51",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5465,7 +5465,7 @@
       "rhel-01": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:83:2c:63",
+          "macAddress": "52:54:00:f4:37:27",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5473,7 +5473,7 @@
       "rhel-02": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:93:7e:f6",
+          "macAddress": "52:54:00:d5:d1:dd",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5481,7 +5481,7 @@
       "rhel-03": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:0b:b1:92",
+          "macAddress": "52:54:00:db:2e:51",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5504,7 +5504,7 @@
       "rhel-01": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:83:2c:63",
+          "macAddress": "52:54:00:f4:37:27",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5512,7 +5512,7 @@
       "rhel-02": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:93:7e:f6",
+          "macAddress": "52:54:00:d5:d1:dd",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5520,7 +5520,7 @@
       "rhel-03": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:0b:b1:92",
+          "macAddress": "52:54:00:db:2e:51",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5528,7 +5528,7 @@
       "rhel-04": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:6d:5b:83",
+          "macAddress": "52:54:00:30:67:96",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5554,7 +5554,7 @@
       "initiator": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:f5:9e:2d",
+          "macAddress": "52:54:00:72:e5:79",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5562,7 +5562,7 @@
       "rhel-01": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:83:2c:63",
+          "macAddress": "52:54:00:f4:37:27",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5570,7 +5570,7 @@
       "rhel-02": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:93:7e:f6",
+          "macAddress": "52:54:00:d5:d1:dd",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5578,7 +5578,7 @@
       "rhel-03": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:0b:b1:92",
+          "macAddress": "52:54:00:db:2e:51",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5586,7 +5586,7 @@
       "rhel-04": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:6d:5b:83",
+          "macAddress": "52:54:00:30:67:96",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5594,7 +5594,7 @@
       "rhel-05": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:7d:2c:4f",
+          "macAddress": "52:54:00:9c:95:5f",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5626,13 +5626,13 @@
       "rhel-01": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:6f:06:f3",
+          "macAddress": "52:54:00:cc:41:d8",
           "name": "nic0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:f6:00:1c",
+          "macAddress": "52:54:00:6a:75:35",
           "name": "nic1",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5640,13 +5640,13 @@
       "rhel-02": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:d9:82:5e",
+          "macAddress": "52:54:00:ea:aa:a1",
           "name": "nic0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:ca:c6:18",
+          "macAddress": "52:54:00:c1:28:f2",
           "name": "nic1",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5654,13 +5654,13 @@
       "rhel-03": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:aa:4a:1a",
+          "macAddress": "52:54:00:0d:9b:00",
           "name": "nic0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:dd:22:d2",
+          "macAddress": "52:54:00:58:fe:c9",
           "name": "nic1",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5668,13 +5668,13 @@
       "rhel-04": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:d9:82:18",
+          "macAddress": "52:54:00:c4:01:2f",
           "name": "nic0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:dc:0c:fd",
+          "macAddress": "52:54:00:2f:af:e2",
           "name": "nic1",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5682,13 +5682,13 @@
       "rhel-05": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:76:58:4d",
+          "macAddress": "52:54:00:8e:02:cc",
           "name": "nic0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:60:23:e8",
+          "macAddress": "52:54:00:18:01:b2",
           "name": "nic1",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5696,13 +5696,13 @@
       "rhel-06": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:5c:11:09",
+          "macAddress": "52:54:00:42:fa:c9",
           "name": "nic0",
           "network": "bootwright-lab-lab-guests"
         },
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:0a:45:a7",
+          "macAddress": "52:54:00:72:cc:02",
           "name": "nic1",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5740,7 +5740,7 @@
       "client": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:8e:ac:b2",
+          "macAddress": "52:54:00:10:d5:da",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5748,7 +5748,7 @@
       "rhel-01": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:83:2c:63",
+          "macAddress": "52:54:00:f4:37:27",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5756,7 +5756,7 @@
       "rhel-02": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:93:7e:f6",
+          "macAddress": "52:54:00:d5:d1:dd",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5764,7 +5764,7 @@
       "rhel-03": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:0b:b1:92",
+          "macAddress": "52:54:00:db:2e:51",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5772,7 +5772,7 @@
       "rhel-04": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:6d:5b:83",
+          "macAddress": "52:54:00:30:67:96",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5780,7 +5780,7 @@
       "rhel-05": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:7d:2c:4f",
+          "macAddress": "52:54:00:9c:95:5f",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5788,7 +5788,7 @@
       "rhel-06": [
         {
           "bridge": "virbr-lab",
-          "macAddress": "52:54:00:4a:60:6e",
+          "macAddress": "52:54:00:c6:07:29",
           "name": "enp1s0",
           "network": "bootwright-lab-lab-guests"
         }
@@ -5823,13 +5823,13 @@
       "nv-bond": [
         {
           "bridge": "virbr-nv",
-          "macAddress": "52:54:00:e2:e9:54",
+          "macAddress": "52:54:00:b9:f3:ad",
           "name": "nic0",
           "network": "bootwright-lab-nv-lab"
         },
         {
           "bridge": "virbr-nv",
-          "macAddress": "52:54:00:97:ce:40",
+          "macAddress": "52:54:00:35:5e:07",
           "name": "nic1",
           "network": "bootwright-lab-nv-lab"
         }
@@ -5837,7 +5837,7 @@
       "nv-vlan": [
         {
           "bridge": "br-nv",
-          "macAddress": "52:54:00:b3:96:58",
+          "macAddress": "52:54:00:5c:3f:1e",
           "name": "nic0",
           "network": ""
         }
@@ -5845,13 +5845,13 @@
       "nv-vlan-bond": [
         {
           "bridge": "br-nv",
-          "macAddress": "52:54:00:88:5b:99",
+          "macAddress": "52:54:00:23:35:e1",
           "name": "nic0",
           "network": ""
         },
         {
           "bridge": "br-nv",
-          "macAddress": "52:54:00:2c:47:47",
+          "macAddress": "52:54:00:31:d0:98",
           "name": "nic1",
           "network": ""
         }

@@ -233,7 +233,6 @@ func goFunctionsAwaitingSplit() []string {
 		"internal/secrets/localkeyring/localkeyring.go.validateIndex",
 		"internal/secrets/material/generation.go.Service.validateGeneratedCertificate",
 		"internal/storage/ceph/export_evidence.go.validateExportProduced",
-		"internal/storage/ceph/requests.go.bindHosts",
 		"internal/storage/cephcluster/native.go.admission.nativePlacement",
 		"internal/storage/cephcluster/native.go.admission.nativeServices",
 		"internal/storage/cephcluster/normalization.go.normalizeCluster",

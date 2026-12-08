@@ -35,7 +35,7 @@
       "address": "198.51.100.100",
       "controller": {
         "credentialsRef": "lab-bmc-credentials",
-        "endpoint": "https://192.0.2.1:8000/redfish/v1/Systems/566b9a1d-0751-86e3-ae9d-87255c81379e",
+        "endpoint": "https://192.0.2.1:8000/redfish/v1/Systems/e57999ad-c949-8471-9eb6-f532342363de",
         "tlsVerify": true,
         "trustBundleRef": "lab-bmc-tls",
         "virtualMedia": {
@@ -49,7 +49,7 @@
       "machine": "ocp-01",
       "machinePort": {
         "caVariable": "controllerCANode0",
-        "endpoint": "https://192.0.2.1:8000/redfish/v1/Systems/566b9a1d-0751-86e3-ae9d-87255c81379e",
+        "endpoint": "https://192.0.2.1:8000/redfish/v1/Systems/e57999ad-c949-8471-9eb6-f532342363de",
         "passwordVariable": "controllerPasswordNode0",
         "pinnedSerialVariable": "pinnedSerialBase64Node0",
         "pinnedUUIDVariable": "pinnedUUIDBase64Node0",
@@ -65,7 +65,7 @@
       "address": "198.51.100.101",
       "controller": {
         "credentialsRef": "lab-bmc-credentials",
-        "endpoint": "https://192.0.2.1:8001/redfish/v1/Systems/ae08d076-33d5-8cb7-9edd-060818340b06",
+        "endpoint": "https://192.0.2.1:8001/redfish/v1/Systems/f5ced598-3341-83e4-bbea-19a32236c059",
         "tlsVerify": true,
         "trustBundleRef": "lab-bmc-tls",
         "virtualMedia": {
@@ -79,7 +79,7 @@
       "machine": "ocp-02",
       "machinePort": {
         "caVariable": "controllerCANode1",
-        "endpoint": "https://192.0.2.1:8001/redfish/v1/Systems/ae08d076-33d5-8cb7-9edd-060818340b06",
+        "endpoint": "https://192.0.2.1:8001/redfish/v1/Systems/f5ced598-3341-83e4-bbea-19a32236c059",
         "passwordVariable": "controllerPasswordNode1",
         "pinnedSerialVariable": "pinnedSerialBase64Node1",
         "pinnedUUIDVariable": "pinnedUUIDBase64Node1",
@@ -95,7 +95,7 @@
       "address": "198.51.100.102",
       "controller": {
         "credentialsRef": "lab-bmc-credentials",
-        "endpoint": "https://192.0.2.1:8002/redfish/v1/Systems/9b149228-70e9-86ab-b2fa-998239057cb5",
+        "endpoint": "https://192.0.2.1:8002/redfish/v1/Systems/d738ef1e-907a-8371-b35b-5a9d8a935f8d",
         "tlsVerify": true,
         "trustBundleRef": "lab-bmc-tls",
         "virtualMedia": {
@@ -109,7 +109,7 @@
       "machine": "ocp-03",
       "machinePort": {
         "caVariable": "controllerCANode2",
-        "endpoint": "https://192.0.2.1:8002/redfish/v1/Systems/9b149228-70e9-86ab-b2fa-998239057cb5",
+        "endpoint": "https://192.0.2.1:8002/redfish/v1/Systems/d738ef1e-907a-8371-b35b-5a9d8a935f8d",
         "passwordVariable": "controllerPasswordNode2",
         "pinnedSerialVariable": "pinnedSerialBase64Node2",
         "pinnedUUIDVariable": "pinnedUUIDBase64Node2",
@@ -125,7 +125,7 @@
       "address": "198.51.100.103",
       "controller": {
         "credentialsRef": "lab-bmc-credentials",
-        "endpoint": "https://192.0.2.1:8003/redfish/v1/Systems/083b34a3-c07d-8764-8d78-9ac41c376c80",
+        "endpoint": "https://192.0.2.1:8003/redfish/v1/Systems/c5afd3cd-1b97-8e09-afd2-355cb99e6855",
         "tlsVerify": true,
         "trustBundleRef": "lab-bmc-tls",
         "virtualMedia": {
@@ -143,7 +143,7 @@
       "machine": "ocp-04",
       "machinePort": {
         "caVariable": "controllerCANode3",
-        "endpoint": "https://192.0.2.1:8003/redfish/v1/Systems/083b34a3-c07d-8764-8d78-9ac41c376c80",
+        "endpoint": "https://192.0.2.1:8003/redfish/v1/Systems/c5afd3cd-1b97-8e09-afd2-355cb99e6855",
         "passwordVariable": "controllerPasswordNode3",
         "pinnedSerialVariable": "pinnedSerialBase64Node3",
         "pinnedUUIDVariable": "pinnedUUIDBase64Node3",
@@ -159,7 +159,7 @@
       "address": "198.51.100.104",
       "controller": {
         "credentialsRef": "lab-bmc-credentials",
-        "endpoint": "https://192.0.2.1:8004/redfish/v1/Systems/8262c409-23e1-86b4-b1c1-ee64dde06d2b",
+        "endpoint": "https://192.0.2.1:8004/redfish/v1/Systems/02a3f8fe-7ab4-8d28-b8c7-3de2013e93e2",
         "tlsVerify": true,
         "trustBundleRef": "lab-bmc-tls",
         "virtualMedia": {
@@ -176,7 +176,7 @@
       "machine": "ocp-05",
       "machinePort": {
         "caVariable": "controllerCANode4",
-        "endpoint": "https://192.0.2.1:8004/redfish/v1/Systems/8262c409-23e1-86b4-b1c1-ee64dde06d2b",
+        "endpoint": "https://192.0.2.1:8004/redfish/v1/Systems/02a3f8fe-7ab4-8d28-b8c7-3de2013e93e2",
         "passwordVariable": "controllerPasswordNode4",
         "pinnedSerialVariable": "pinnedSerialBase64Node4",
         "pinnedUUIDVariable": "pinnedUUIDBase64Node4",
@@ -203,7 +203,7 @@
       "address": "198.51.100.105",
       "controller": {
         "credentialsRef": "lab-bmc-credentials",
-        "endpoint": "https://192.0.2.1:8005/redfish/v1/Systems/0e42e819-625a-8c49-8e40-06a51901f2a8",
+        "endpoint": "https://192.0.2.1:8005/redfish/v1/Systems/b3c91cd0-576a-8289-9208-d184cf3dd09e",
         "tlsVerify": true,
         "trustBundleRef": "lab-bmc-tls",
         "virtualMedia": {
@@ -220,7 +220,7 @@
       "machine": "ocp-06",
       "machinePort": {
         "caVariable": "controllerCANode5",
-        "endpoint": "https://192.0.2.1:8005/redfish/v1/Systems/0e42e819-625a-8c49-8e40-06a51901f2a8",
+        "endpoint": "https://192.0.2.1:8005/redfish/v1/Systems/b3c91cd0-576a-8289-9208-d184cf3dd09e",
         "passwordVariable": "controllerPasswordNode5",
         "pinnedSerialVariable": "pinnedSerialBase64Node5",
         "pinnedUUIDVariable": "pinnedUUIDBase64Node5",

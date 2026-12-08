@@ -56,7 +56,8 @@ LEG_KEYS = frozenset(("address", "cidr", "device", "forward", "name", "network",
 ZONE = "trusted"
 SUFFIX = ".nmconnection"
 CONNECTION_DOMAIN = "bootwright.substrate.libvirt.connection-v1"
-USER_KEYS = frozenset(("bootwright.io.context", "bootwright.io.network", "bootwright.io.provider", "bootwright.io.role"))
+OWNER_ID = re.compile(r"ctx-[0-9a-f]{32}")
+USER_KEYS = frozenset(("bootwright.io.context", "bootwright.io.ownership-id", "bootwright.io.network", "bootwright.io.provider", "bootwright.io.role"))
 
 
 def command(runner, arguments):
@@ -73,9 +74,17 @@ def identity(request):
     return context, provider
 
 
+def context_owner(request):
+    owner = request["identity"].get("ownershipId")
+    if not isinstance(owner, str) or not OWNER_ID.fullmatch(owner):
+        raise ValueError("invalid provider ownership ID")
+    return owner
+
+
 def trunks_of(request):
     """The frozen trunks, each validated, in request order."""
     context, provider = identity(request)
+    owner = context_owner(request)
     values = request.get("trunks") or []
     if not isinstance(values, list) or len(values) > MAX_TRUNKS:
         raise ValueError("invalid trunks")
@@ -86,7 +95,8 @@ def trunks_of(request):
         mac = value["mac"]
         if not BRIDGE.match(value["bridge"]) or not UUID.match(value["uuid"]) or not MAC.match(mac) or int(mac[:2], 16) & 1:
             raise ValueError("invalid trunk identity")
-        if value["name"] != "bootwright-%s-%s-trunk-%s" % (context, provider, value["bridge"]):
+        if (value["name"] != "bootwright-%s-%s-trunk-%s" % (context, provider, value["bridge"])
+                or value["uuid"] != connection_uuid(context, owner, value["name"])):
             raise ValueError("the trunk connection does not match the frozen provider")
         found.append(dict(value))
     return found
@@ -95,6 +105,7 @@ def trunks_of(request):
 def legs_of(request, trunks=None):
     """The frozen VLAN legs, each validated against its trunk, in request order."""
     context, _provider = identity(request)
+    owner = context_owner(request)
     trunks = trunks_of(request) if trunks is None else trunks
     bridges = {trunk["bridge"] for trunk in trunks}
     values = request.get("legs") or []
@@ -111,7 +122,8 @@ def legs_of(request, trunks=None):
             raise ValueError("invalid leg")
         if forward not in FORWARDS or not IDENTIFIER.match(value["network"]) or not UUID.match(value["uuid"]):
             raise ValueError("invalid leg identity")
-        if value["name"] != "bootwright-%s-%s" % (context, value["network"]) or value["trunk"] not in bridges:
+        if (value["name"] != "bootwright-%s-%s" % (context, value["network"]) or value["trunk"] not in bridges
+                or value["uuid"] != connection_uuid(context, owner, value["name"])):
             raise ValueError("the leg connection does not match the frozen provider")
         if value["device"] != "%s.%d" % (value["trunk"], value["vlan"]) or not DEVICE.match(value["device"]):
             raise ValueError("the leg device does not name its trunk and VLAN")
@@ -128,9 +140,9 @@ def legs_of(request, trunks=None):
     return found
 
 
-def connection_uuid(context, name):
-    """The connection's UUID as Go derives it: the version-8 UUID of the SHA-256 of the domain, the context and the name."""
-    digest = bytearray(hashlib.sha256(("%s\0%s\0%s" % (CONNECTION_DOMAIN, context, name)).encode()).digest()[:16])
+def connection_uuid(context, owner, name):
+    """The version-8 UUID Go derives from the context, ownership ID and connection."""
+    digest = bytearray(hashlib.sha256("\0".join((CONNECTION_DOMAIN, context, owner, name)).encode("ascii")).digest()[:16])
     digest[6] = digest[6] & 0x0F | 0x80
     digest[8] = digest[8] & 0x3F | 0x80
     value = digest.hex()
@@ -155,19 +167,21 @@ def wanted(request):
     legs = legs_of(request, trunks)
     if bool(trunks) != bool(legs) or {leg["trunk"] for leg in legs} != {trunk["bridge"] for trunk in trunks}:
         raise ValueError("every trunk carries a leg and every leg a frozen trunk")
-    found = [trunk_connection(context, provider, trunk) for trunk in trunks] + [leg_connection(context, provider, leg) for leg in legs]
+    owner = context_owner(request)
+    found = [trunk_connection(context, provider, owner, trunk) for trunk in trunks]
+    found.extend(leg_connection(context, provider, owner, leg) for leg in legs)
     unique([entry["name"] for entry in found], "connections")
     unique([entry["uuid"] for entry in found], "connections")
     unique([entry["device"] for entry in found], "connections")
     return found
 
 
-def user_data(context, provider, network, role):
-    return {"bootwright.io.context": context, "bootwright.io.network": network,
+def user_data(context, provider, owner, network, role):
+    return {"bootwright.io.context": context, "bootwright.io.ownership-id": owner, "bootwright.io.network": network,
             "bootwright.io.provider": provider, "bootwright.io.role": role}
 
 
-def trunk_connection(context, provider, trunk):
+def trunk_connection(context, provider, owner, trunk):
     bridge, mac = trunk["bridge"], trunk["mac"].upper()
     return {
         "name": trunk["name"], "uuid": trunk["uuid"], "role": "trunk", "device": bridge, "type": "bridge", "bridge": bridge,
@@ -177,7 +191,7 @@ def trunk_connection(context, provider, trunk):
             ("bridge", [("mac-address", mac), ("stp", "false"), ("vlan-filtering", "false")]),
             ("ipv4", [("method", "disabled")]),
             ("ipv6", [("method", "disabled")]),
-            ("user", sorted(user_data(context, provider, bridge, "trunk").items())),
+            ("user", sorted(user_data(context, provider, owner, bridge, "trunk").items())),
         ],
         "properties": {
             "connection.id": trunk["name"], "connection.uuid": trunk["uuid"], "connection.type": "bridge",
@@ -189,7 +203,7 @@ def trunk_connection(context, provider, trunk):
     }
 
 
-def leg_connection(context, provider, leg):
+def leg_connection(context, provider, owner, leg):
     address = leg["address"]
     entry = {
         "name": leg["name"], "uuid": leg["uuid"], "role": "leg", "device": leg["device"], "type": "vlan", "bridge": leg["trunk"],
@@ -200,7 +214,7 @@ def leg_connection(context, provider, leg):
             ("vlan", [("id", str(leg["vlan"])), ("parent", leg["trunk"])]),
             ("ipv4", [("address1", leg["address"]), ("method", "manual"), ("never-default", "true")]),
             ("ipv6", [("method", "disabled")]),
-            ("user", sorted(user_data(context, provider, leg["network"], "leg").items())),
+            ("user", sorted(user_data(context, provider, owner, leg["network"], "leg").items())),
         ],
         "properties": {
             "connection.id": leg["name"], "connection.uuid": leg["uuid"], "connection.type": "vlan",
@@ -319,20 +333,20 @@ def read_path(path, owner):
     return True, parse_keyfile(content)
 
 
-def owned_identity(groups, context, provider, name):
+def owned_identity(groups, context, provider, context_id, name):
     """The trunk or leg a keyfile proves this context and provider own under that name, or None.
 
-    Its `[user]` group is exactly the four keys naming this context and
-    provider, and its name, UUID, type and device are the ones the frozen
+    Its `[user]` group names this context, ownership ID and provider, and its name, UUID, type and device are the ones the frozen
     derivation gives a connection of that role.
     """
     if groups is None:
         return None
     user, connection = groups.get("user", {}), groups.get("connection", {})
-    if set(user) != USER_KEYS or user["bootwright.io.context"] != context or user["bootwright.io.provider"] != provider:
+    if (set(user) != USER_KEYS or user["bootwright.io.context"] != context or user["bootwright.io.provider"] != provider
+            or user["bootwright.io.ownership-id"] != context_id):
         return None
     role, network, device = user["bootwright.io.role"], user["bootwright.io.network"], connection.get("interface-name", "")
-    if connection.get("id") != name or connection.get("uuid") != connection_uuid(context, name):
+    if connection.get("id") != name or connection.get("uuid") != connection_uuid(context, context_id, name):
         return None
     if role == "trunk":
         valid = (BRIDGE.match(network) and name == "bootwright-%s-%s-trunk-%s" % (context, provider, network)
@@ -350,7 +364,7 @@ def owned_identity(groups, context, provider, name):
     return {"name": name, "uuid": connection["uuid"], "role": role, "device": device, "type": kind, "network": network}
 
 
-def unfrozen_keyfiles(root, owner, context, provider, frozen):
+def unfrozen_keyfiles(root, owner, context, provider, context_id, frozen):
     """Every keyfile of this context and provider whose connection the request does not freeze, with the identity it proves."""
     if not safe_root(root, owner):
         return []
@@ -364,7 +378,7 @@ def unfrozen_keyfiles(root, owner, context, provider, frozen):
         name = filename[:-len(SUFFIX)]
         if name in frozen:
             continue
-        entry = owned_identity(read_path(os.path.join(root, filename), owner)[1], context, provider, name)
+        entry = owned_identity(read_path(os.path.join(root, filename), owner)[1], context, provider, context_id, name)
         if entry is not None:
             found.append(entry)
     return found
@@ -491,12 +505,14 @@ def judge(runner, entry, listing, root, owner):
     record["present"] = True
     record["zone"] = shown.get("connection.zone", "")
     owned = (profile["name"] == entry["name"] and profile["type"] == entry["type"] and profile["filename"] == path
-             and shown.get("connection.interface-name") == entry["device"] and marked(groups, entry))
+             and marked(groups, entry))
     if not owned:
         record["collisions"].append("connection UUID %s is not this provider's %s %s: delete it or change the frozen identity" % (
             entry["uuid"], entry["role"], entry["name"]))
         return record
     record["owned"] = True
+    if profile["active"] == "yes" and profile["device"] != entry["device"]:
+        record["collisions"].append("owned connection %s is active on another interface" % entry["name"])
     record["active"] = profile["active"] == "yes" and profile["device"] == entry["device"]
     record["definition"] = carries(groups, entry) and all(shown.get(key) == value for key, value in entry["properties"].items())
     if record["active"] and not entry.get("address"):
@@ -598,9 +614,10 @@ def inspect(runner, request, root=None, owner=0, reuse=None):
     seen = {"ready": False, "answered": True, "records": [], "unfrozen": [], "collisions": [], "foreign": []}
     entries = wanted(request)
     context, provider = identity(request)
-    seen["carrierPolicy"] = carrier.inspect(context, provider, [entry for entry in entries if entry["role"] == "leg"],
+    context_id = context_owner(request)
+    seen["carrierPolicy"] = carrier.inspect(context, provider, context_id, [entry for entry in entries if entry["role"] == "leg"],
                                             CARRIER_CONFIG, owner)
-    unfrozen = unfrozen_keyfiles(root, owner, context, provider, {entry["name"] for entry in entries})
+    unfrozen = unfrozen_keyfiles(root, owner, context, provider, context_id, {entry["name"] for entry in entries})
     if not entries and not unfrozen:
         return seen
     state = service_state(runner)
@@ -855,7 +872,7 @@ def reconcile_carrier(runner, request, legs, owner):
             raise ValueError("NetworkManager must be active or stopped before changing VLAN carrier policy")
         require(runner, [NMCLI, "general", "reload", "conf"], "reload native configuration for VLAN carrier policy")
 
-    return carrier.reconcile(context, provider, legs, reload_config, CARRIER_CONFIG, owner)
+    return carrier.reconcile(context, provider, context_owner(request), legs, reload_config, CARRIER_CONFIG, owner)
 
 
 def prune(runner, request, guests, root, owner, sleep=time.sleep):
@@ -889,7 +906,7 @@ def manage(runner, request, state, guests, conflicts, root=None, owner=0, sleep=
     """
     root = CONNECTIONS if root is None else root
     context, provider = identity(request)
-    carrier.require_owned(carrier.inspect(context, provider, legs_of(request), CARRIER_CONFIG, owner))
+    carrier.require_owned(carrier.inspect(context, provider, context_owner(request), legs_of(request), CARRIER_CONFIG, owner))
     if state == "absent":
         return remove(runner, request, guests, root, owner, sleep)
     changed = prune(runner, request, guests, root, owner, sleep)

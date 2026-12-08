@@ -13,6 +13,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/substrate"
 )
 
 // update rewrites each golden this package compares instead of comparing it:
@@ -170,7 +171,7 @@ func TestFrozenPhysicalNodesMatchTheirGolden(t *testing.T) {
 			WithPath(api.BoolValue(true), "virtualMedia", "tls", "enableVerification")
 	})
 	declared, _ := catalog.Find(api.OpenShiftCluster, "metal")
-	nodes, err := nodeProjections(catalog, declared, testContext, "controller", &Requirements{})
+	nodes, err := nodeProjections(catalog, declared, substrate.LibvirtIdentity{Context: testContext}, "controller", &Requirements{})
 	if err != nil {
 		t.Fatalf("projecting: %v", diagnostics.Of(err))
 	}

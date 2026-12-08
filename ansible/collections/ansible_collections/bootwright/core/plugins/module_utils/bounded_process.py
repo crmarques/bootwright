@@ -84,6 +84,47 @@ def run(
     return result
 
 
+@contextlib.contextmanager
+def hold_prompt(argv, prompt, *, timeout, environment, pass_fds=()):
+    """Hold a fixed command after its bounded startup prompt and send it no input.
+
+    The caller rechecks that the leader is alive immediately before using the
+    hold. EOF releases an interactive child when its parent dies. On normal
+    exit the same process-group cleanup as run reaps the child.
+    """
+    require(argv and os.path.isabs(argv[0]) and prompt and timeout > 0, "command")
+    try:
+        # pylint: disable-next=ansible-bad-function
+        process = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                   env=environment, close_fds=True, pass_fds=pass_fds, start_new_session=True)
+    except (OSError, ValueError):
+        raise Failure("command") from None
+
+    def alive():
+        require(exited(process) is None, "command")
+
+    try:
+        deadline = time.monotonic() + timeout
+        with selectors.DefaultSelector() as selector:
+            selector.register(process.stdout, selectors.EVENT_READ)
+            found = bytearray()
+            while len(found) < len(prompt):
+                remaining = deadline - time.monotonic()
+                require(remaining > 0 and selector.select(remaining), "timeout")
+                chunk = os.read(process.stdout.fileno(), len(prompt) - len(found))
+                require(chunk, "command")
+                found.extend(chunk)
+                require(prompt.startswith(found), "command")
+        alive()
+        yield alive
+    except BaseException as failure:
+        stop(process, True)
+        if isinstance(failure, OSError):
+            raise Failure("command") from None
+        raise
+    require(stop(process, True), "command")
+
+
 def runner(timeout, limit=MAX_OUTPUT):
     """A run with the call shape of Ansible's module.run_command, for the modules whose helpers take that shape.
     Its environ_update is the whole environment, never merged into the module's own, and check_rc must be false.

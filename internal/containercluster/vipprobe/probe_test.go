@@ -89,6 +89,7 @@ func record(name string, value api.Value) api.Value {
 
 func TestVIPFreeAttributesEveryArmsNodeMAC(t *testing.T) {
 	const contextName = "vip-fixture"
+	identity := substrate.LibvirtIdentity{Context: contextName, OwnershipID: "ctx-cccccccccccccccccccccccccccccccc"}
 	const metalMAC = "02:00:00:00:00:45"
 	const sphereMAC = "00:50:56:04:01:01"
 	cases := []struct {
@@ -117,7 +118,9 @@ func TestVIPFreeAttributesEveryArmsNodeMAC(t *testing.T) {
 		objects = append(objects, machine)
 		nodes = append(nodes, record("machineRef", api.StringValue(tc.name)))
 		mac := tc.authored
-		if mac == "" {
+		if tc.arm == substrate.ArmLibvirt {
+			mac = identity.InterfaceMAC(machine.Name(), "eth0")
+		} else if mac == "" {
 			mac = substrate.NICAddress(tc.arm, contextName, machine, "eth0")
 		}
 		want[mac] = tc.name
@@ -126,7 +129,7 @@ func TestVIPFreeAttributesEveryArmsNodeMAC(t *testing.T) {
 		record("providerRef", api.StringValue("guest-provider")).With("nics", api.ListValue(record("name", api.StringValue("eth0")))))))
 	catalog := api.NewCatalog(objects)
 	cluster := object(api.OpenShiftCluster, "tested", record("nodes", api.ListValue(nodes...)))
-	got := DeclaredNodeMACs(catalog, contextName, cluster)
+	got := DeclaredNodeMACsForContext(catalog, identity, cluster)
 	if len(got) != len(want) {
 		t.Fatalf("node MACs = %v, wanted %v", got, want)
 	}

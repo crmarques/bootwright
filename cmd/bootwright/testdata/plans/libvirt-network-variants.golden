@@ -2,12 +2,12 @@
 content artifact-server-nginx-v1 c80b8cffbb57e3f714457d5ae54d7508444c597c9118856aaaddf6dde3622b8b
 content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
 content dns-server-dnsmasq-v1 f10399d92e825db87cb664ef08b2ac4a347169f6a45181a71b69a9befed5b07c
-content machine-libvirt-v1 90d1fcf10add887033395dd4ccd732dee3d67c664a357ce399bdcf03aa31e1f3
+content machine-libvirt-v1 b4005db552aee2c5e30a8fab2d74eeeefe5a6d3fa0f34e4bda9b90f90f1d4ddf
 content ntp-server-chrony-v1 1a1926fe9e43cc54ba69203ca314791033722a3a6742df4548955e63664e94f6
 content os-install-anaconda-v1 dc7aefb84228e396864c4e4587ffbc9acc9eb3d89e4df1540630af031368f3c9
 content os-package-tree-v1 62218223d7cca3604594c231a1265d351e6c12e0e9d6d8b31f2f51086a839445
 content proxy-squid-v1 29cbb70943bba6258ea03791c83528c24c496202c5a58079739ae45d74c0aac1
-content substrate-host-libvirt-v1 8e372972481cf79cb1f5756fb88b4f3940138d6125b616721b64efc8041c2f94
+content substrate-host-libvirt-v1 787948e15656716418a279e670fb292eb4d91b1e20e17ddad9b64f564b9391ed
 # apply
 block controller-prerequisites
   controller-prerequisites Environment/libvirt-network-variants controller-prerequisites stage controller request d68bfe1585550e2c
@@ -71,7 +71,7 @@ block proxy-lab-proxy
   group start-service machines controller
   group verify-readiness machines controller
 block substrate-host-lab-libvirt
-  substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 115017e8b38571d6
+  substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request a6a9a169c25c23f9
   depends controller-prerequisites
   impact create-bridge virbr-nv
   impact create-libvirt-network bootwright-libvirt-network-variants-nv-lab
@@ -81,7 +81,7 @@ block substrate-host-lab-libvirt
   group define-networks machines controller
   group define-pool machines controller
 block machine-nv-bond
-  substrate-machine Machine/nv-bond machine-libvirt-v1 stage machines request 04315afc9ed21a1f
+  substrate-machine Machine/nv-bond machine-libvirt-v1 stage machines request e0ec4bc8054982f9
   depends controller-prerequisites substrate-host-lab-libvirt
   impact create-container-unit bootwright-libvirt-network-variants-bmc-nv-bond
   impact create-disk /var/lib/libvirt/images/bootwright/libvirt-network-variants/machines/nv-bond/root.qcow2
@@ -93,7 +93,7 @@ block machine-nv-bond
   group start-controller machines nv-bond
   group verify-controller machines nv-bond
 block machine-nv-vlan
-  substrate-machine Machine/nv-vlan machine-libvirt-v1 stage machines request 40de7764186d3126
+  substrate-machine Machine/nv-vlan machine-libvirt-v1 stage machines request 99413aa919797a33
   depends controller-prerequisites substrate-host-lab-libvirt
   impact create-container-unit bootwright-libvirt-network-variants-bmc-nv-vlan
   impact create-disk /var/lib/libvirt/images/bootwright/libvirt-network-variants/machines/nv-vlan/root.qcow2
@@ -105,7 +105,7 @@ block machine-nv-vlan
   group start-controller machines nv-vlan
   group verify-controller machines nv-vlan
 block machine-nv-vlan-bond
-  substrate-machine Machine/nv-vlan-bond machine-libvirt-v1 stage machines request 05a92ad45ea83034
+  substrate-machine Machine/nv-vlan-bond machine-libvirt-v1 stage machines request 0f5e68a621d03d79
   depends controller-prerequisites substrate-host-lab-libvirt
   impact create-container-unit bootwright-libvirt-network-variants-bmc-nv-vlan-bond
   impact create-disk /var/lib/libvirt/images/bootwright/libvirt-network-variants/machines/nv-vlan-bond/root.qcow2
@@ -122,7 +122,7 @@ block os-package-tree-rhel-9-8
   depends artifact-server-lab-artifacts controller-prerequisites
   impact publish-content /var/lib/bootwright-hosted/libvirt-network-variants/services/artifact-server/lab-artifacts/public/os/rhel-9-8/tree
 block os-install-nv-bond
-  os-install Machine/nv-bond os-install-anaconda-v1 stage machines request 4840fcb5bdd9fe89
+  os-install Machine/nv-bond os-install-anaconda-v1 stage machines request cf989678bc5851de
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-nv-bond ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network nv-bond
   impact enable-bmc-media-verification nv-bond (BMC-wide; retained)
@@ -139,7 +139,7 @@ block os-install-nv-bond
   group converge-network machines nv-bond
   group verify-completion machines nv-bond
 block os-install-nv-vlan
-  os-install Machine/nv-vlan os-install-anaconda-v1 stage machines request 5c0cb1debcf6c2f7
+  os-install Machine/nv-vlan os-install-anaconda-v1 stage machines request 49001ade5edac7ee
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-nv-vlan ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network nv-vlan
   impact enable-bmc-media-verification nv-vlan (BMC-wide; retained)
@@ -156,7 +156,7 @@ block os-install-nv-vlan
   group converge-network machines nv-vlan
   group verify-completion machines nv-vlan
 block os-install-nv-vlan-bond
-  os-install Machine/nv-vlan-bond os-install-anaconda-v1 stage machines request beb006bf557ee0d3
+  os-install Machine/nv-vlan-bond os-install-anaconda-v1 stage machines request 31b469aa7368e224
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-nv-vlan-bond ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network nv-vlan-bond
   impact enable-bmc-media-verification nv-vlan-bond (BMC-wide; retained)
@@ -179,7 +179,7 @@ block gate-managed
   impact stop Machine/nv-vlan and prove it powered off
   impact stop Machine/nv-vlan-bond and prove it powered off
 block os-install-nv-bond
-  Machine/nv-bond os-install-anaconda-v1 stage machines request 4840fcb5bdd9fe89
+  Machine/nv-bond os-install-anaconda-v1 stage machines request cf989678bc5851de
   depends gate-managed
   impact remove-content /var/lib/bootwright-hosted/libvirt-network-variants/services/artifact-server/lab-artifacts/public/os/nv-bond/install.iso
   group remove-published machines nv-bond
@@ -193,7 +193,7 @@ block os-install-nv-bond
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-nv-vlan
-  Machine/nv-vlan os-install-anaconda-v1 stage machines request 5c0cb1debcf6c2f7
+  Machine/nv-vlan os-install-anaconda-v1 stage machines request 49001ade5edac7ee
   depends gate-managed
   impact remove-content /var/lib/bootwright-hosted/libvirt-network-variants/services/artifact-server/lab-artifacts/public/os/nv-vlan/install.iso
   group remove-published machines nv-vlan
@@ -207,7 +207,7 @@ block os-install-nv-vlan
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-nv-vlan-bond
-  Machine/nv-vlan-bond os-install-anaconda-v1 stage machines request beb006bf557ee0d3
+  Machine/nv-vlan-bond os-install-anaconda-v1 stage machines request 31b469aa7368e224
   depends gate-managed
   impact remove-content /var/lib/bootwright-hosted/libvirt-network-variants/services/artifact-server/lab-artifacts/public/os/nv-vlan-bond/install.iso
   group remove-published machines nv-vlan-bond
@@ -252,7 +252,7 @@ block dns-lab-dns
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block machine-nv-bond
-  Machine/nv-bond machine-libvirt-v1 stage machines request 04315afc9ed21a1f
+  Machine/nv-bond machine-libvirt-v1 stage machines request e0ec4bc8054982f9
   consumes data-loss
   depends os-install-nv-bond
   impact close-listener 127.0.0.1:8000
@@ -273,7 +273,7 @@ block machine-nv-bond
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block machine-nv-vlan
-  Machine/nv-vlan machine-libvirt-v1 stage machines request 40de7764186d3126
+  Machine/nv-vlan machine-libvirt-v1 stage machines request 99413aa919797a33
   consumes data-loss
   depends os-install-nv-vlan
   impact close-listener 127.0.0.1:8001
@@ -294,7 +294,7 @@ block machine-nv-vlan
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block machine-nv-vlan-bond
-  Machine/nv-vlan-bond machine-libvirt-v1 stage machines request 05a92ad45ea83034
+  Machine/nv-vlan-bond machine-libvirt-v1 stage machines request 0f5e68a621d03d79
   consumes data-loss
   depends os-install-nv-vlan-bond
   impact close-listener 127.0.0.1:8002
@@ -355,7 +355,7 @@ block artifact-server-lab-artifacts
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block substrate-host-lab-libvirt
-  InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 115017e8b38571d6
+  InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request a6a9a169c25c23f9
   depends machine-nv-bond machine-nv-vlan machine-nv-vlan-bond
   impact remove-bridge virbr-nv
   impact remove-libvirt-network bootwright-libvirt-network-variants-nv-lab

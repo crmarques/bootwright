@@ -7,11 +7,11 @@ content cluster-network-v1 afe1ceb61b97e6e1db46f9f8cdbd258e943fc721257cb7753b63a
 content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
 content dns-server-dnsmasq-v1 f10399d92e825db87cb664ef08b2ac4a347169f6a45181a71b69a9befed5b07c
 content machine-kubevirt-v1 30dc161ec4deb9d15ecd17091d357d4571a2a740c2b85e193836f8dc66c0d4e5
-content machine-libvirt-v1 90d1fcf10add887033395dd4ccd732dee3d67c664a357ce399bdcf03aa31e1f3
+content machine-libvirt-v1 b4005db552aee2c5e30a8fab2d74eeeefe5a6d3fa0f34e4bda9b90f90f1d4ddf
 content ntp-server-chrony-v1 1a1926fe9e43cc54ba69203ca314791033722a3a6742df4548955e63664e94f6
 content proxy-squid-v1 29cbb70943bba6258ea03791c83528c24c496202c5a58079739ae45d74c0aac1
 content substrate-host-kubevirt-v1 955661297223c45dd890e46953f5bc4cf4a872150e2f65e839b0cdfc4f5c4ee9
-content substrate-host-libvirt-v1 8e372972481cf79cb1f5756fb88b4f3940138d6125b616721b64efc8041c2f94
+content substrate-host-libvirt-v1 787948e15656716418a279e670fb292eb4d91b1e20e17ddad9b64f564b9391ed
 # apply
 block controller-prerequisites
   controller-prerequisites Environment/lab-kubevirt-nested controller-prerequisites stage controller request 65bf71e564db2b07
@@ -81,7 +81,7 @@ block proxy-lab-proxy
   group start-service machines controller
   group verify-readiness machines controller
 block substrate-host-lab-libvirt
-  substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 52a1b8629aac65d5
+  substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 17ecd8671df89853
   depends controller-prerequisites
   impact create-bridge virbr-lab
   impact create-bridge virbr-routed
@@ -95,14 +95,14 @@ block substrate-host-lab-libvirt
   group define-networks machines controller
   group define-pool machines controller
 block cluster-media-host
-  cluster-media OpenShiftCluster/host cluster-media-agent-v1 stage clusters request c46f6acfff6113e8
+  cluster-media OpenShiftCluster/host cluster-media-agent-v1 stage clusters request 0cf053fb6d6c384b
   depends artifact-server-lab-artifacts controller-prerequisites
   impact create-path /var/lib/bootwright-hosted/lab-kubevirt-nested/clusters/host
   impact publish-content /var/lib/bootwright-hosted/lab-kubevirt-nested/services/artifact-server/lab-artifacts/public/private/clusters/host
   group build-image machines controller
   group publish-image machines controller
 block machine-host-01
-  substrate-machine Machine/host-01 machine-libvirt-v1 stage machines request 6f397e1db8717471
+  substrate-machine Machine/host-01 machine-libvirt-v1 stage machines request 8690dd8f4831cf0f
   depends controller-prerequisites substrate-host-lab-libvirt
   impact create-container-unit bootwright-lab-kubevirt-nested-bmc-host-01
   impact create-disk /var/lib/libvirt/images/bootwright/lab-kubevirt-nested/machines/host-01/root.qcow2
@@ -115,7 +115,7 @@ block machine-host-01
   group verify-controller machines host-01
   cluster-owner host
 block machine-host-02
-  substrate-machine Machine/host-02 machine-libvirt-v1 stage machines request 61cb5ae7b4d11597
+  substrate-machine Machine/host-02 machine-libvirt-v1 stage machines request 3bd29f08bada54d0
   depends controller-prerequisites substrate-host-lab-libvirt
   impact create-container-unit bootwright-lab-kubevirt-nested-bmc-host-02
   impact create-disk /var/lib/libvirt/images/bootwright/lab-kubevirt-nested/machines/host-02/root.qcow2
@@ -128,7 +128,7 @@ block machine-host-02
   group verify-controller machines host-02
   cluster-owner host
 block machine-host-03
-  substrate-machine Machine/host-03 machine-libvirt-v1 stage machines request d47b7f1ec6b58a93
+  substrate-machine Machine/host-03 machine-libvirt-v1 stage machines request 76d873fb975deab5
   depends controller-prerequisites substrate-host-lab-libvirt
   impact create-container-unit bootwright-lab-kubevirt-nested-bmc-host-03
   impact create-disk /var/lib/libvirt/images/bootwright/lab-kubevirt-nested/machines/host-03/root.qcow2
@@ -141,7 +141,7 @@ block machine-host-03
   group verify-controller machines host-03
   cluster-owner host
 block cluster-install-host
-  cluster-install OpenShiftCluster/host cluster-install-agent-v1 stage clusters request 97cc0c4013bae38b
+  cluster-install OpenShiftCluster/host cluster-install-agent-v1 stage clusters request ca3fd8e66f2deee4
   depends cluster-media-host controller-prerequisites dns-lab-dns machine-host-01 machine-host-02 machine-host-03 ntp-lab-ntp
   impact enable-bmc-media-verification host-01 (BMC-wide; retained)
   impact enable-bmc-media-verification host-02 (BMC-wide; retained)
@@ -347,7 +347,7 @@ block addon-nmstate-host
   on-kept with-cluster
   on-released leaves
 block cluster-install-host
-  OpenShiftCluster/host cluster-install-agent-v1 stage clusters request 97cc0c4013bae38b
+  OpenShiftCluster/host cluster-install-agent-v1 stage clusters request ca3fd8e66f2deee4
   depends addon-kubevirt-host addon-nmstate-host cluster-install-child cluster-network-host machine-child-01 machine-child-02 machine-child-03 substrate-host-lab-kubevirt-nested
   impact eject-media host-01
   impact eject-media host-02
@@ -365,7 +365,7 @@ block cluster-install-host
   on-kept records
   on-released leaves
 block cluster-media-host
-  OpenShiftCluster/host cluster-media-agent-v1 stage clusters request c46f6acfff6113e8
+  OpenShiftCluster/host cluster-media-agent-v1 stage clusters request 0cf053fb6d6c384b
   depends addon-kubevirt-host addon-nmstate-host cluster-install-host cluster-network-host substrate-host-lab-kubevirt-nested
   impact remove-content /var/lib/bootwright-hosted/lab-kubevirt-nested/services/artifact-server/lab-artifacts/public/private/clusters/host
   impact remove-path /var/lib/bootwright-hosted/lab-kubevirt-nested/clusters/host
@@ -427,7 +427,7 @@ block artifact-server-lab-artifacts
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block machine-host-01
-  Machine/host-01 machine-libvirt-v1 stage machines request 6f397e1db8717471
+  Machine/host-01 machine-libvirt-v1 stage machines request 8690dd8f4831cf0f
   consumes data-loss
   depends cluster-install-host gate-online
   impact close-listener 127.0.0.1:8000
@@ -451,7 +451,7 @@ block machine-host-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block machine-host-02
-  Machine/host-02 machine-libvirt-v1 stage machines request 61cb5ae7b4d11597
+  Machine/host-02 machine-libvirt-v1 stage machines request 3bd29f08bada54d0
   consumes data-loss
   depends cluster-install-host gate-online
   impact close-listener 127.0.0.1:8001
@@ -475,7 +475,7 @@ block machine-host-02
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block machine-host-03
-  Machine/host-03 machine-libvirt-v1 stage machines request d47b7f1ec6b58a93
+  Machine/host-03 machine-libvirt-v1 stage machines request 76d873fb975deab5
   consumes data-loss
   depends cluster-install-host gate-online
   impact close-listener 127.0.0.1:8002
@@ -499,7 +499,7 @@ block machine-host-03
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block substrate-host-lab-libvirt
-  InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 52a1b8629aac65d5
+  InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 17ecd8671df89853
   depends machine-host-01 machine-host-02 machine-host-03
   impact remove-bridge virbr-lab
   impact remove-bridge virbr-routed

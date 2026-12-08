@@ -18,6 +18,10 @@ description:
     directory is observed by its path either way.
   - Performs no change and is safe to repeat.
 options:
+  creator:
+    description: The apply operation that created the network.
+    type: str
+    required: true
   check_routing_apply:
     description: Read apply-only routing prerequisites, including the bridge netfilter flags.
     type: bool
@@ -38,6 +42,7 @@ EXAMPLES = r"""
 - name: Observe the provider host
   bootwright.core.libvirt_host_inspect:
     request: '{{ bootwright_substrate_host_request }}'
+    creator: '{{ bootwright_substrate_host_values.creator }}'
 """
 
 RETURN = r"""
@@ -50,8 +55,8 @@ observation:
       anything exists at the pool directory's path.
     - Each managed network's autostart key and the poolAutostart key are
       whether it starts with the host, each network's owned key whether its
-      metadata names this context and that network, and the poolOwned key
-      whether the pool targets the frozen directory.
+      UUID and metadata match this network and its creating apply, and the
+      poolOwned key whether the pool has the frozen UUID and directory.
     - The routingApplyRefusals key reports apply-only prerequisites when
       O(check_routing_apply=true).
   returned: always
@@ -66,6 +71,7 @@ def main():
     module = AnsibleModule(
         argument_spec={
             "request": {"type": "dict", "required": True},
+            "creator": {"type": "str", "required": True},
             "check_routing_apply": {"type": "bool", "default": False},
             "routing_presence": {"type": "bool", "default": True},
         },
@@ -73,7 +79,7 @@ def main():
     )
     try:
         observation = observe_host(command_runner(), module.params["request"], module.params["check_routing_apply"],
-                                   module.params["routing_presence"])
+                                   module.params["routing_presence"], creator=module.params["creator"])
     except (OSError, ValueError, KeyError) as failure:
         module.fail_json(msg="the provider host could not be observed: %s" % type(failure).__name__)
         return

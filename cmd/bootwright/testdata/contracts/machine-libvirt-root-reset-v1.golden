@@ -1,16 +1,19 @@
 implementation: machine-libvirt-root-reset-v1
-content-digest: 9f150949b7a74093d3f50b20941faa790653c595c167c9a8f68fb83f59686a93
+content-digest: fc3ce0b9933baa9c5753a9548814105b984accf12d1c54517703bb30a1930a0f
 request-version: machine-libvirt-v1
-automation-formats: https://bootwright.io/substrate/v1
-mark-formats: https://bootwright.io/substrate/v1
+automation-formats: https://bootwright.io/substrate/v1, user.bootwright.libvirt-owner, user.bootwright.libvirt-root-reset
+mark-formats: https://bootwright.io/substrate/v1, user.bootwright.libvirt-owner, user.bootwright.libvirt-root-reset
 proof-ids: none
-fixed-places: root-reset.mark
+fixed-places: /var/lib/libvirt/images/bootwright
 effect-pins:
   blank-root-image-v1
-  root-reset.mark
+  user.bootwright.libvirt-root-reset
   exact-whole-gib-disk-size-v1
+  exclusive-image-fence
+  b4005db552aee2c5e30a8fab2d74eeeefe5a6d3fa0f34e4bda9b90f90f1d4ddf
 request-identity:
   identity.context
+  identity.ownershipId
   identity.object
   uri
   domain
@@ -53,6 +56,7 @@ request-schema:
   identity.block string
   identity.context string
   identity.object string
+  identity.ownershipId string
   interfaces []struct libvirt.Interface
   interfaces[].bridge string
   interfaces[].macAddress string

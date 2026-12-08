@@ -15,9 +15,10 @@ from ansible_collections.bootwright.core.plugins.module_utils.substrate_libvirt 
 TRUNK = "bootwright-lab-host-trunk-br-lab"
 PUBLIC = "bootwright-lab-ceph-public"
 ARBITER = "bootwright-lab-ceph-arbiter"
-UUIDS = {name: nm.connection_uuid("lab", name) for name in (TRUNK, PUBLIC, ARBITER)}
+OWNER = "ctx-" + "c" * 32
+UUIDS = {name: nm.connection_uuid("lab", OWNER, name) for name in (TRUNK, PUBLIC, ARBITER)}
 REQUEST = {
-    "identity": {"context": "lab", "object": "host"},
+    "identity": {"context": "lab", "object": "host", "ownershipId": OWNER},
     "uri": "qemu:///system",
     "trunks": [{"bridge": "br-lab", "mac": "52:54:00:aa:bb:01", "name": TRUNK, "uuid": UUIDS[TRUNK]}],
     "legs": [
@@ -50,6 +51,7 @@ method=disabled
 [user]
 bootwright.io.context=lab
 bootwright.io.network=br-lab
+bootwright.io.ownership-id=ctx-cccccccccccccccccccccccccccccccc
 bootwright.io.provider=host
 bootwright.io.role=trunk
 """ % UUIDS[TRUNK]
@@ -77,6 +79,7 @@ method=disabled
 [user]
 bootwright.io.context=lab
 bootwright.io.network=ceph-public
+bootwright.io.ownership-id=ctx-cccccccccccccccccccccccccccccccc
 bootwright.io.provider=host
 bootwright.io.role=leg
 """ % UUIDS[PUBLIC]
@@ -300,8 +303,8 @@ def test_the_leg_holds_its_address_without_a_default_route_and_no_ipv6():
     assert leg["properties"]["ipv4.gateway"] == "" and leg["properties"]["vlan.parent"] == "br-lab"
 
 
-@pytest.mark.parametrize("change", ["name", "type", "device", "filename", "user", "missing user key"])
-def test_ownership_needs_the_uuid_name_type_device_file_and_every_user_data_key(host, change):
+@pytest.mark.parametrize("change", ["name", "type", "filename", "user", "missing user key", "ownership ID"])
+def test_ownership_needs_the_uuid_name_type_file_and_every_user_data_key(host, change):
     manage(host, "present")
     profile = host.profiles[UUIDS[PUBLIC]]
     path = host.root / (PUBLIC + ".nmconnection")
@@ -309,12 +312,12 @@ def test_ownership_needs_the_uuid_name_type_device_file_and_every_user_data_key(
         profile["name"] = "someone-else"
     elif change == "type":
         profile["type"] = "bridge"
-    elif change == "device":
-        profile["interface"] = "br-lab.111"
     elif change == "filename":
         profile["filename"] = "/run/NetworkManager/system-connections/x.nmconnection"
     elif change == "user":
         path.write_text(PUBLIC_KEYFILE.replace("bootwright.io.context=lab", "bootwright.io.context=other"))
+    elif change == "ownership ID":
+        path.write_text(PUBLIC_KEYFILE.replace(OWNER, "ctx-" + "e" * 32))
     else:
         path.write_text(PUBLIC_KEYFILE.replace("bootwright.io.role=leg\n", ""))
     host.calls.clear()
@@ -487,8 +490,8 @@ def test_a_terse_line_splits_only_on_unescaped_colons():
 
 
 def test_the_connection_uuid_is_the_one_go_derives():
-    assert nm.connection_uuid("lab", "bootwright-lab-ceph-public") == nm.connection_uuid("lab", "bootwright-lab-ceph-public")
-    assert nm.connection_uuid("lab", PUBLIC)[14] == "8" and nm.connection_uuid("lab", PUBLIC) != nm.connection_uuid("lab-b", PUBLIC)
+    assert nm.connection_uuid("lab", OWNER, PUBLIC)[14] == "8"
+    assert nm.connection_uuid("lab", OWNER, PUBLIC) != nm.connection_uuid("lab", "ctx-" + "e" * 32, PUBLIC)
 
 
 def without_arbiter():
@@ -612,7 +615,7 @@ def test_carrier_reload_failure_blocks_connection_activation_and_replays(host):
 @pytest.mark.parametrize("state", ["inactive", "missing"])
 def test_file_only_carrier_policy_is_removed_with_networkmanager_stopped_or_absent(host, monkeypatch, state):
     path = Path(nm.CARRIER_CONFIG) / "90-bootwright-lab-host-vlan-carrier.conf"
-    path.write_bytes(nm.carrier.content("lab", "host", REQUEST["legs"], "apply"))
+    path.write_bytes(nm.carrier.content("lab", "host", OWNER, REQUEST["legs"], "apply"))
     host.state = state
     monkeypatch.setattr(nm, "executable", lambda path: state != "missing")
     plain = {"identity": REQUEST["identity"], "uri": "qemu:///system", "networks": []}

@@ -56,11 +56,11 @@ var reviewedInvocationValues = map[string]valueReview{
 	"internal/substrate/kubevirt/capability.go:machineInvocation":                     {keys: "block operation pinned registered", reason: "the operation lineage and proved host and VirtualMachine receipts"},
 	"internal/substrate/kubevirt/root_reset.go:rootDisk":                              {keys: "pinned rootReset rootResetStep", reason: "the reset lineage and ownership proof"},
 	"internal/substrate/kubevirt/start_power.go:StartPower":                           {keys: "startPower", reason: "the pre-start observation selector"},
-	"internal/substrate/libvirt/capability.go:run":                                    {keys: "removalObservation", reason: "the removal observation selector"},
-	"internal/substrate/libvirt/capability.go:runMachine":                             {keys: "inspectDefinition", reason: "the persistent definition selector for apply observation"},
-	"internal/substrate/libvirt/host_quiescence.go:Quiescent":                         {keys: "machines quiescence", reason: "the Machines within the quiescence request"},
-	"internal/substrate/libvirt/root_reset.go:rootDisk":                               {keys: "rootReset rootResetStep", reason: "the registered removal and root-reset step"},
-	"internal/substrate/libvirt/start_power.go:StartPower":                            {keys: "bootstrap startPower", reason: "the power and bootstrap observation selectors"},
+	"internal/substrate/libvirt/capability.go:run":                                    {keys: "creator removalObservation", reason: "the original apply owner and the removal observation selector"},
+	"internal/substrate/libvirt/capability.go:runMachine":                             {keys: "creator inspectDefinition", reason: "the original apply owner and the persistent definition selector"},
+	"internal/substrate/libvirt/host_quiescence.go:Quiescent":                         {keys: "creator machines quiescence", reason: "the original apply owner and the Machines within the quiescence request"},
+	"internal/substrate/libvirt/root_reset.go:rootDisk":                               {keys: "creator rootReset rootResetStep", reason: "the original apply owner and the registered removal and reset step"},
+	"internal/substrate/libvirt/start_power.go:StartPower":                            {keys: "bootstrap creator startPower", reason: "the original apply owner and the power and bootstrap observation selectors"},
 	"internal/substrate/vsphere/capability.go:run":                                    {keys: "block operation pinned registered", reason: "the operation lineage and previously proved vCenter identities"},
 }
 

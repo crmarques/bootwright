@@ -41,15 +41,20 @@ func Refusals(catalog api.Catalog) []lifecycle.Refusal {
 // HostRequests derives one frozen request per libvirt provider host, in
 // canonical object order. It reads no host, endpoint or Secret material.
 func HostRequests(catalog api.Catalog, controllerMachine, contextName string) ([]HostRequest, error) {
+	return hostRequests(catalog, controllerMachine, substrate.LibvirtIdentity{Context: contextName})
+}
+
+func hostRequests(catalog api.Catalog, controllerMachine string, identity substrate.LibvirtIdentity) ([]HostRequest, error) {
+	contextName := identity.Context
 	if !api.ValidLexical(api.LexicalName, contextName) {
 		return nil, libvirtRequestInvalid.Fail("the lifecycle context identity is invalid", "")
 	}
-	if err := substrate.GuestMACCollision(catalog, contextName); err != nil {
+	if err := identity.GuestMACCollision(catalog); err != nil {
 		return nil, err
 	}
 	var requests []HostRequest
 	for _, provider := range substrate.ProvidersOn(catalog, substrate.ArmLibvirt) {
-		request, err := hostRequestFor(catalog, provider, controllerMachine, contextName)
+		request, err := hostRequestFor(catalog, provider, controllerMachine, identity)
 		if err != nil {
 			return nil, err
 		}
@@ -58,7 +63,8 @@ func HostRequests(catalog api.Catalog, controllerMachine, contextName string) ([
 	return requests, nil
 }
 
-func hostRequestFor(catalog api.Catalog, provider api.Object, controllerMachine, contextName string) (HostRequest, error) {
+func hostRequestFor(catalog api.Catalog, provider api.Object, controllerMachine string, identity substrate.LibvirtIdentity) (HostRequest, error) {
+	contextName := identity.Context
 	name := provider.Name()
 	if !substrate.SafeSegment(name) {
 		return HostRequest{}, libvirtDeclarationInvalid.Fail("the provider name is not a safe host identifier", "rename "+provider.Identity())
@@ -67,7 +73,7 @@ func hostRequestFor(catalog api.Catalog, provider api.Object, controllerMachine,
 	if err != nil {
 		return HostRequest{}, err
 	}
-	networks, err := networksFor(catalog, provider, contextName)
+	networks, err := networksFor(catalog, provider, identity)
 	if err != nil {
 		return HostRequest{}, err
 	}
@@ -75,7 +81,7 @@ func hostRequestFor(catalog api.Catalog, provider api.Object, controllerMachine,
 	if uri == "" {
 		return HostRequest{}, refusal("api.required", "the libvirt provider declares no connection URI", "set spec.libvirt.uri on "+provider.Identity())
 	}
-	legs, trunks, err := legsFor(catalog, provider, contextName)
+	legs, trunks, err := legsFor(catalog, provider, identity)
 	if err != nil {
 		return HostRequest{}, err
 	}
@@ -96,13 +102,14 @@ func hostRequestFor(catalog api.Catalog, provider api.Object, controllerMachine,
 	}
 	return HostRequest{
 		FirewallReadyUnit: readyUnit,
-		Identity:          Identity{Block: HostBlockID(name), Context: contextName, Object: name},
+		Identity:          Identity{Block: HostBlockID(name), Context: contextName, Object: name, OwnershipID: identity.OwnershipID},
 		Legs:              legs,
 		Networks:          networks,
 		Packages:          HypervisorPackages(),
 		Placement:         placement,
 		PoolName:          substrate.PoolName(contextName, name),
 		PoolPath:          substrate.PoolPath(contextName, name),
+		PoolUUID:          identity.PoolUUID(name),
 		// The controller stage installs the closure on the controller, so this
 		// block proves it there and installs it only on a host reached over SSH.
 		Provisioned:     !placement.Local(),
@@ -119,7 +126,7 @@ func hostRequestFor(catalog api.Catalog, provider api.Object, controllerMachine,
 // networksFor derives one entry per segment: a managed Network naming the
 // provider is what this context defines; a provider segment names an existing
 // bridge it only proves.
-func networksFor(catalog api.Catalog, provider api.Object, contextName string) ([]Network, error) {
+func networksFor(catalog api.Catalog, provider api.Object, identity substrate.LibvirtIdentity) ([]Network, error) {
 	networks := []Network{}
 	for _, segment := range substrate.Segments(catalog, provider).Items() {
 		name := segment.Get("name").Text()
@@ -130,7 +137,7 @@ func networksFor(catalog api.Catalog, provider api.Object, contextName string) (
 		if !substrate.SafeSegment(name) {
 			return nil, libvirtDeclarationInvalid.Fail("the segment or Network name "+name+" is not a safe host identifier", "rename the "+name+" segment or Network")
 		}
-		network := Network{Bridge: arm.Get("bridge").Text(), Name: substrate.NetworkName(contextName, name), MTU: substrate.EmittedMTU(segment)}
+		network := Network{Bridge: arm.Get("bridge").Text(), Name: substrate.NetworkName(identity.Context, name), MTU: substrate.EmittedMTU(segment)}
 		if network.Bridge == "" {
 			return nil, refusal("api.required", "the "+name+" segment of "+provider.Identity()+" declares no bridge", "set spec.libvirt.bridge on Network/"+name+" or spec.segments[].libvirt.bridge on "+provider.Identity())
 		}
@@ -146,6 +153,7 @@ func networksFor(catalog api.Catalog, provider api.Object, contextName string) (
 			return nil, refusal("api.value", "the managed Network/"+name+" has no host address inside its subnet", "set spec.libvirt.hostAddress or a gateway on Network/"+name)
 		}
 		network.Address, network.Forward, network.Managed = managed.Prefix, managed.Forward, true
+		network.UUID = identity.NetworkUUID(provider.Name(), network.Name)
 		networks = append(networks, network)
 	}
 	slices.SortFunc(networks, func(x, y Network) int { return strings.Compare(x.Name, y.Name) })
@@ -156,10 +164,15 @@ func networksFor(catalog api.Catalog, provider api.Object, contextName string) (
 // object order across providers. The emulated BMC port comes from the
 // provider's base port and the Machine's position in that provider's own order.
 func MachineRequests(catalog api.Catalog, controllerMachine, contextName string) ([]MachineRequest, error) {
+	return machineRequests(catalog, controllerMachine, substrate.LibvirtIdentity{Context: contextName})
+}
+
+func machineRequests(catalog api.Catalog, controllerMachine string, identity substrate.LibvirtIdentity) ([]MachineRequest, error) {
+	contextName := identity.Context
 	if !api.ValidLexical(api.LexicalName, contextName) {
 		return nil, libvirtRequestInvalid.Fail("the lifecycle context identity is invalid", "")
 	}
-	if err := substrate.GuestMACCollision(catalog, contextName); err != nil {
+	if err := identity.GuestMACCollision(catalog); err != nil {
 		return nil, err
 	}
 	var requests []MachineRequest
@@ -178,7 +191,7 @@ func MachineRequests(catalog api.Catalog, controllerMachine, contextName string)
 			return nil, refusal("api.value", "the provider declares no emulated BMC port", "set spec.libvirt.bmcEmulation.port on "+provider.Identity())
 		}
 		for ordinal, machine := range substrate.HostedMachines(catalog, provider.Name()) {
-			request, err := machineRequestFor(catalog, provider, machine, placement, egress, contextName, int(base)+ordinal)
+			request, err := machineRequestFor(catalog, provider, machine, placement, egress, identity, int(base)+ordinal)
 			if err != nil {
 				return nil, err
 			}
@@ -189,7 +202,8 @@ func MachineRequests(catalog api.Catalog, controllerMachine, contextName string)
 	return requests, nil
 }
 
-func machineRequestFor(catalog api.Catalog, provider, machine api.Object, placement machineref.Placement, egress managedservice.Egress, contextName string, port int) (MachineRequest, error) {
+func machineRequestFor(catalog api.Catalog, provider, machine api.Object, placement machineref.Placement, egress managedservice.Egress, identity substrate.LibvirtIdentity, port int) (MachineRequest, error) {
+	contextName := identity.Context
 	name := machine.Name()
 	if !substrate.SafeSegment(name) {
 		return MachineRequest{}, libvirtDeclarationInvalid.Fail("the Machine name is not a safe host identifier", "rename "+machine.Identity())
@@ -201,11 +215,11 @@ func machineRequestFor(catalog api.Catalog, provider, machine api.Object, placem
 	if !found {
 		return MachineRequest{}, refusal("api.reference", "the Machine's profile does not resolve on its provider", "correct spec.hardware.profileRef on "+machine.Identity())
 	}
-	disks, err := disksFor(profile, machine.Identity(), contextName, name)
+	disks, err := disksFor(profile, machine.Identity(), identity, name)
 	if err != nil {
 		return MachineRequest{}, err
 	}
-	interfaces, err := interfacesFor(catalog, provider, machine, contextName)
+	interfaces, err := interfacesFor(catalog, provider, machine, identity)
 	if err != nil {
 		return MachineRequest{}, err
 	}
@@ -223,7 +237,7 @@ func machineRequestFor(catalog api.Catalog, provider, machine api.Object, placem
 		return MachineRequest{}, refusal("api.required", "the provider declares no emulated BMC serving certificate", "set spec.libvirt.bmcEmulation.certificateRef on "+provider.Identity())
 	}
 	address := provider.Spec().Get("libvirt", "bmcEmulation", "bindAddress").Text()
-	uuid := substrate.DomainUUID(contextName, name)
+	uuid := identity.DomainUUID(name)
 	image, source := managedservice.MirroredImage(catalog, emulatorImage, managedservice.EmulatedBMCConsumer(machine, placement.Machine))
 	return MachineRequest{
 		Controller: Controller{
@@ -234,7 +248,7 @@ func machineRequestFor(catalog api.Catalog, provider, machine api.Object, placem
 		Disks:      disks,
 		Domain:     substrate.DomainName(contextName, name),
 		Egress:     egress,
-		Identity:   Identity{Block: MachineBlockID(name), Context: contextName, Object: name},
+		Identity:   Identity{Block: MachineBlockID(name), Context: contextName, Object: name, OwnershipID: identity.OwnershipID},
 		Interfaces: interfaces,
 		MemoryMiB:  int(memory),
 		Placement:  placement,
@@ -250,25 +264,25 @@ func machineRequestFor(catalog api.Catalog, provider, machine api.Object, placem
 
 // disksFor derives the root disk and every declared data disk, in the target
 // order the domain presents them, so a replay compares the same devices.
-func disksFor(profile api.Value, identity, contextName, machine string) ([]Disk, error) {
+func disksFor(profile api.Value, subject string, identity substrate.LibvirtIdentity, machine string) ([]Disk, error) {
 	root, ok := profile.Get("diskGiB").Int64()
 	if !ok || root < 1 {
-		return nil, refusal("api.value", "the Machine's profile declares no root disk size", "set diskGiB on the profile of "+identity)
+		return nil, refusal("api.value", "the Machine's profile declares no root disk size", "set diskGiB on the profile of "+subject)
 	}
-	directory := substrate.DiskDirectory(contextName, machine)
+	directory := substrate.DiskDirectory(identity.Context, machine)
 	disks := []Disk{{Name: "root", Path: directory + "/root.qcow2", SizeGiB: int(root), Target: "vda"}}
 	dataDisks := profile.Get("dataDisks").Items()
 	presentations, valid := substrate.DataDiskPresentations(dataDisks)
 	if !valid {
-		return nil, refusal("api.value", "a libvirt profile declares unsupported data disk media or targets", "use at most seven dataDisks, omit media or set media: ssd or hdd, and keep root reserved on the profile of "+identity)
+		return nil, refusal("api.value", "a libvirt profile declares unsupported data disk media or targets", "use at most seven dataDisks, omit media or set media: ssd or hdd, and keep root reserved on the profile of "+subject)
 	}
 	for index, data := range dataDisks {
 		name := data.Get("name").Text()
 		size, ok := data.Get("sizeGiB").Int64()
 		if !substrate.SafeSegment(name) || name == "root" || !ok || size < 1 {
-			return nil, refusal("api.value", "a data disk declares no safe name or positive size", "correct dataDisks on the profile of "+identity)
+			return nil, refusal("api.value", "a data disk declares no safe name or positive size", "correct dataDisks on the profile of "+subject)
 		}
-		disk := Disk{Name: name, Path: directory + "/" + name + ".qcow2", Serial: substrate.DataDiskSerial(contextName, machine, name), SizeGiB: int(size)}
+		disk := Disk{Name: name, Path: directory + "/" + name + ".qcow2", Serial: identity.DataDiskSerial(machine, name), SizeGiB: int(size)}
 		presentation := presentations[index]
 		disk.Bus, disk.Media, disk.RotationRate, disk.Target = presentation.Bus, presentation.Media, presentation.RotationRate, presentation.Target
 		disks = append(disks, disk)
@@ -276,8 +290,8 @@ func disksFor(profile api.Value, identity, contextName, machine string) ([]Disk,
 	return disks, nil
 }
 
-func interfacesFor(catalog api.Catalog, provider, machine api.Object, contextName string) ([]Interface, error) {
-	nics, err := substrate.VirtualInterfaces(contextName, machine)
+func interfacesFor(catalog api.Catalog, provider, machine api.Object, identity substrate.LibvirtIdentity) ([]Interface, error) {
+	nics, err := identity.VirtualInterfaces(machine)
 	if err != nil {
 		return nil, err
 	}
@@ -290,7 +304,7 @@ func interfacesFor(catalog api.Catalog, provider, machine api.Object, contextNam
 		}
 		defined := ""
 		if network, managed := substrate.ManagedSegmentNetwork(segment); managed && !network.Tagged() {
-			defined = substrate.NetworkName(contextName, reference)
+			defined = substrate.NetworkName(identity.Context, reference)
 		}
 		interfaces = append(interfaces, Interface{
 			Bridge: segment.Get("libvirt", "bridge").Text(), MACAddress: nic.MACAddress, Name: nic.Name, Network: defined, MTU: substrate.EmittedMTU(segment),

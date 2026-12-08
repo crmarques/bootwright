@@ -35,7 +35,7 @@
       "address": "198.51.100.21",
       "controller": {
         "credentialsRef": "lab-bmc-credentials",
-        "endpoint": "https://192.0.2.1:8000/redfish/v1/Systems/99fb0e65-44db-88dc-80ee-660148714293",
+        "endpoint": "https://192.0.2.1:8000/redfish/v1/Systems/9e6e0f7b-2331-8e27-82e1-d2662a798f00",
         "tlsVerify": true,
         "trustBundleRef": "lab-bmc-tls",
         "virtualMedia": {
@@ -49,7 +49,7 @@
       "machine": "sno-01",
       "machinePort": {
         "caVariable": "controllerCANode0",
-        "endpoint": "https://192.0.2.1:8000/redfish/v1/Systems/99fb0e65-44db-88dc-80ee-660148714293",
+        "endpoint": "https://192.0.2.1:8000/redfish/v1/Systems/9e6e0f7b-2331-8e27-82e1-d2662a798f00",
         "passwordVariable": "controllerPasswordNode0",
         "pinnedSerialVariable": "pinnedSerialBase64Node0",
         "pinnedUUIDVariable": "pinnedUUIDBase64Node0",

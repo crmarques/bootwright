@@ -14,6 +14,7 @@ After=network-online.target libvirtd.service
 
 [Container]
 ContainerName={{ bootwright_substrate_machine_request.controller.unit }}
+Label=io.bootwright.service-owner={{ substrate_libvirt_machine_controller_claim.mark }}
 Label=run-content-sha256={{ substrate_libvirt_machine_content | default('') }}
 Image={{ bootwright_substrate_machine_request.controller.image }}
 Network=host

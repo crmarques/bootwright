@@ -25,7 +25,7 @@ Code:
 tests
 `test_the_unit_reads_no_standard_input_and_its_ruleset_file_is_the_mark_then_the_ruleset`
 and
-`test_a_host_holding_the_earlier_standard_input_unit_with_no_table_converges_by_reloading`
+`test_an_owned_unit_with_an_outdated_definition_and_no_table_converges_by_reloading`
 in
 [test_libvirt_routing.py](../../ansible/collections/ansible_collections/bootwright/core/tests/unit/plugins/module_utils/test_libvirt_routing.py);
 item [B1335](../../specs/milestones/delivered.md#x444--owner-acceptance-of-validated-operator-gates).

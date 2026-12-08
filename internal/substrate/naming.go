@@ -67,9 +67,7 @@ func DomainUUID(contextName, machine string) string {
 // InterfaceMAC derives one interface's hardware address from the context,
 // Machine and interface names under QEMU's locally administered prefix.
 func InterfaceMAC(contextName, machine, iface string) string {
-	sum := sha256.Sum256([]byte("bootwright.substrate.libvirt.interface-v1\x00" + contextName + "\x00" + machine + "\x00" + iface))
-	value := hex.EncodeToString(sum[:3])
-	return "52:54:00:" + value[0:2] + ":" + value[2:4] + ":" + value[4:6]
+	return libvirtMAC("bootwright.substrate.libvirt.interface-v1", contextName, machine, iface)
 }
 
 const MaxKubeVirtName = 47
@@ -188,9 +186,7 @@ func ConnectionUUID(contextName, connection string) string {
 }
 
 func TrunkMAC(contextName, provider, bridge string) string {
-	sum := sha256.Sum256([]byte("bootwright.substrate.libvirt.trunk-v1\x00" + contextName + "\x00" + provider + "\x00" + bridge))
-	value := hex.EncodeToString(sum[:3])
-	return "52:54:00:" + value[0:2] + ":" + value[2:4] + ":" + value[4:6]
+	return libvirtMAC("bootwright.substrate.libvirt.trunk-v1", contextName, provider, bridge)
 }
 
 func RoutingUnit(contextName, provider string) string {

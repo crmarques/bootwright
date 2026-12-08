@@ -81,7 +81,7 @@ func specRuleset(template string, request HostRequest) string {
 		}
 		template = strings.ReplaceAll(template, placeholder, value)
 	}
-	return strings.NewReplacer("<table>", RoutingTable(routing), "<unit>", routing.Unit).Replace(template)
+	return strings.NewReplacer("<table>", RoutingTable(routing), "<unit>", routing.Unit, "<ownershipId>", request.Identity.OwnershipID).Replace(template)
 }
 
 func specUnit(blocks []string, request HostRequest) string {
@@ -91,7 +91,7 @@ func specUnit(blocks []string, request HostRequest) string {
 		unit = strings.Replace(unit, "ExecStartPost=/usr/sbin/sysctl -w net.ipv4.ip_forward=1\n", "", 1)
 		unit = strings.Replace(unit, "ExecReload=/usr/sbin/sysctl -w net.ipv4.ip_forward=1\n", "", 1)
 	}
-	return strings.NewReplacer("<table>", RoutingTable(routing), "<unit>", routing.Unit).Replace(unit)
+	return strings.NewReplacer("<table>", RoutingTable(routing), "<unit>", routing.Unit, "<ownershipId>", request.Identity.OwnershipID).Replace(unit)
 }
 
 func TestTheRoutingUnitTheCollectionRendersMatchesSpec(t *testing.T) {

@@ -20,7 +20,7 @@ import (
 // host included; a shared claim beside another shared one, and this context's
 // own claims, let it go (REC-10, REC-09, D252 (2)).
 func TestAPowerCommandRefusesAServerAnotherContextReserves(t *testing.T) {
-	guest, _, _, err := requestFor(machine.Standing{}, catalog(), "lab", "guest", Start, false, realized())
+	guest, _, _, err := requestFor(machine.Standing{}, catalog(), labIdentity, "guest", Start, false, realized())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestAPowerCommandRefusesAServerAnotherContextReserves(t *testing.T) {
 			}
 			runtime, runner := &boundary{held: []infrastructureservices.HostReservation{test.held}}, &adapter{machine: test.machine, power: power}
 			request := PowerRequest{ContextName: "lab", Names: []string{test.machine}, Verb: test.verb, Force: test.force, SkipConfirmation: true}
-			_, err := New(stateSource{}, evidenceSource{}, proved, runtime, runner, nil, &answer{}, nil, nil).converge(context.Background(), request)
+			_, err := New(stateSource{}, evidenceSource{}, proved, runtime, runner, nil, &answer{}, nil, nil).WithContextOwnership(func(context.Context, string) (string, error) { return labIdentity.OwnershipID, nil }).converge(context.Background(), request)
 			if !test.refused {
 				if err != nil || runner.seen.Implementation == "" {
 					t.Fatalf("the run was refused or never ran: %v", err)
@@ -142,7 +142,7 @@ func TestAPowerRunDrivesTheCanonicalMACKey(t *testing.T) {
 // and refuses whole, naming each held Machine, so no member is powered while
 // another of the same command is refused.
 func TestAPowerBatchRefusesWholeWhenAnyMemberIsHeld(t *testing.T) {
-	guest, _, _, err := requestFor(machine.Standing{}, catalog(), "lab", "guest", Start, false, realized())
+	guest, _, _, err := requestFor(machine.Standing{}, catalog(), labIdentity, "guest", Start, false, realized())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,6 +152,7 @@ func TestAPowerBatchRefusesWholeWhenAnyMemberIsHeld(t *testing.T) {
 	}
 	runtime, runner := &boundary{held: held}, &adapter{power: machine.PowerOff}
 	_, err = New(stateSource{}, evidenceSource{}, &pins{}, runtime, runner, nil, &answer{}, nil, nil).
+		WithContextOwnership(func(context.Context, string) (string, error) { return labIdentity.OwnershipID, nil }).
 		Stop(context.Background(), PowerRequest{ContextName: "lab", Names: []string{"metal", "guest"}, Force: true, SkipConfirmation: true})
 	reported := diagnostics.Of(err)
 	if len(reported) != 2 || reported[0].Code != "controller.conflict" || reported[1].Code != "controller.conflict" ||

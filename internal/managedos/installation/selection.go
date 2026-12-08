@@ -179,15 +179,15 @@ type Requirements struct {
 // Requests derives one frozen request per Bootwright-installed Machine, in
 // canonical object order. It reads no host, endpoint or Secret material.
 func Requests(catalog api.Catalog, controllerMachine, contextName string) ([]Request, []Requirements, error) {
-	return requestsFor(catalog, controllerMachine, contextName, nil, nil, true)
+	return requestsFor(catalog, controllerMachine, substrate.LibvirtIdentity{Context: contextName}, nil, nil, true)
 }
 
 func IntentRequests(catalog api.Catalog, controllerMachine, contextName string) ([]Request, []Requirements, error) {
-	return requestsFor(catalog, controllerMachine, contextName, nil, nil, false)
+	return requestsFor(catalog, controllerMachine, substrate.LibvirtIdentity{Context: contextName}, nil, nil, false)
 }
 
-func requestsFor(catalog api.Catalog, controllerMachine, contextName string, proofs map[string]diskselection.Proof, pending []string, complete bool) ([]Request, []Requirements, error) {
-	if !api.ValidLexical(api.LexicalName, contextName) {
+func requestsFor(catalog api.Catalog, controllerMachine string, identity substrate.LibvirtIdentity, proofs map[string]diskselection.Proof, pending []string, complete bool) ([]Request, []Requirements, error) {
+	if !api.ValidLexical(api.LexicalName, identity.Context) {
 		return nil, nil, installRequestInvalid.Fail("the lifecycle context identity is invalid", "")
 	}
 	var requests []Request
@@ -198,7 +198,7 @@ func requestsFor(catalog api.Catalog, controllerMachine, contextName string, pro
 			proof = &found
 		}
 		waits := slices.Contains(pending, machine.Name())
-		request, needs, err := DeriveRequest(catalog, machine, controllerMachine, contextName, proof, complete && !waits)
+		request, needs, err := deriveRequest(catalog, machine, controllerMachine, identity, proof, complete && !waits)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -212,6 +212,10 @@ func requestsFor(catalog api.Catalog, controllerMachine, contextName string, pro
 }
 
 func DeriveRequest(catalog api.Catalog, machine api.Object, controllerMachine, contextName string, proof *diskselection.Proof, complete bool) (Request, Requirements, error) {
+	return deriveRequest(catalog, machine, controllerMachine, substrate.LibvirtIdentity{Context: contextName}, proof, complete)
+}
+
+func deriveRequest(catalog api.Catalog, machine api.Object, controllerMachine string, identity substrate.LibvirtIdentity, proof *diskselection.Proof, complete bool) (Request, Requirements, error) {
 	if !substrate.SafeSegment(machine.Name()) {
 		return Request{}, Requirements{}, installInputInvalid.Fail("the Machine name is not a safe host identifier", "rename "+machine.Identity())
 	}
@@ -223,19 +227,20 @@ func DeriveRequest(catalog api.Catalog, machine api.Object, controllerMachine, c
 		return Request{}, Requirements{}, installInputInvalid.Fail("the install profile name is not a safe host identifier", "rename "+profile.Identity())
 	}
 	if profile.Spec().Has("installer", "templateClone") {
-		return cloneRequest(catalog, machine, profile, controllerMachine, contextName)
+		return cloneRequest(catalog, machine, profile, controllerMachine, identity.Context)
 	}
-	return anacondaRequest(catalog, machine, profile, controllerMachine, contextName, proof, complete)
+	return anacondaRequest(catalog, machine, profile, controllerMachine, identity, proof, complete)
 }
 
-func anacondaRequest(catalog api.Catalog, machine, profile api.Object, controllerMachine, contextName string, proof *diskselection.Proof, complete bool) (Request, Requirements, error) {
+func anacondaRequest(catalog api.Catalog, machine, profile api.Object, controllerMachine string, identity substrate.LibvirtIdentity, proof *diskselection.Proof, complete bool) (Request, Requirements, error) {
+	contextName := identity.Context
 	name := machine.Name()
 	anaconda := profile.Spec().Get("installer", "anaconda")
 	boot, err := mediaFor(catalog, anaconda.Get("imageRef").Text(), profile.Identity())
 	if err != nil {
 		return Request{}, Requirements{}, err
 	}
-	target, err := targetFor(catalog, machine, contextName, controllerMachine)
+	target, err := targetFor(catalog, machine, identity, controllerMachine)
 	if err != nil {
 		return Request{}, Requirements{}, err
 	}
@@ -690,8 +695,8 @@ func publicationFor(catalog api.Catalog, selection api.Value, contextName, objec
 // targetFor reads the realized machine this installation acts on. Everything
 // substrate-specific about the installation follows from the answer, so this
 // is the one place the installation asks and it never asks which substrate.
-func targetFor(catalog api.Catalog, machine api.Object, contextName, controllerMachine string) (Target, error) {
-	derived, err := substrate.TargetFor(catalog, machine, contextName, controllerMachine)
+func targetFor(catalog api.Catalog, machine api.Object, identity substrate.LibvirtIdentity, controllerMachine string) (Target, error) {
+	derived, err := substrate.TargetForContext(catalog, machine, identity, controllerMachine)
 	if err != nil {
 		return Target{}, err
 	}

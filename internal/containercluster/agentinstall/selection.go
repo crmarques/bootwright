@@ -251,13 +251,17 @@ func mediaServer(catalog api.Catalog, cluster api.Object) (server, host api.Obje
 // Requests derives one media and one install request per selected cluster, in
 // canonical name order. It reads no host, endpoint or Secret material.
 func Requests(catalog api.Catalog, controllerMachine, contextName string) ([]MediaRequest, []InstallRequest, []Requirements, error) {
+	return requestsForContext(catalog, controllerMachine, substrate.LibvirtIdentity{Context: contextName})
+}
+
+func requestsForContext(catalog api.Catalog, controllerMachine string, identity substrate.LibvirtIdentity) ([]MediaRequest, []InstallRequest, []Requirements, error) {
 	var media []MediaRequest
 	var installs []InstallRequest
 	var requirements []Requirements
 	clusters := slices.Clone(catalog.OfKind(api.OpenShiftCluster))
 	slices.SortFunc(clusters, func(x, y api.Object) int { return strings.Compare(x.Name(), y.Name()) })
 	for _, cluster := range clusters {
-		mediaRequest, installRequest, needs, err := requestFor(catalog, cluster, controllerMachine, contextName)
+		mediaRequest, installRequest, needs, err := requestFor(catalog, cluster, controllerMachine, identity)
 		if err != nil {
 			return nil, nil, nil, err
 		}
@@ -268,7 +272,8 @@ func Requests(catalog api.Catalog, controllerMachine, contextName string) ([]Med
 	return media, installs, requirements, nil
 }
 
-func requestFor(catalog api.Catalog, cluster api.Object, controllerMachine, contextName string) (MediaRequest, InstallRequest, Requirements, error) {
+func requestFor(catalog api.Catalog, cluster api.Object, controllerMachine string, ownership substrate.LibvirtIdentity) (MediaRequest, InstallRequest, Requirements, error) {
+	contextName := ownership.Context
 	name := cluster.Name()
 	empty := func(err error) (MediaRequest, InstallRequest, Requirements, error) {
 		reported := diagnostics.Of(err)
@@ -288,7 +293,7 @@ func requestFor(catalog api.Catalog, cluster api.Object, controllerMachine, cont
 		return media, install, needs, pendingRefusal(pendingNode(catalog, cluster, reason), err)
 	}
 	needs := Requirements{}
-	nodes, err := nodeProjections(catalog, cluster, contextName, controllerMachine, &needs)
+	nodes, err := nodeProjections(catalog, cluster, ownership, controllerMachine, &needs)
 	if err != nil {
 		return empty(err)
 	}
@@ -499,7 +504,7 @@ func installerRootDeviceHints(catalog api.Catalog, bound api.Object, hints subst
 
 // nodeProjections derives every declared node in node-name order, which is the
 // order the installer's own rendezvous selection follows.
-func nodeProjections(catalog api.Catalog, cluster api.Object, contextName, controllerMachine string, needs *Requirements) ([]nodeProjection, error) {
+func nodeProjections(catalog api.Catalog, cluster api.Object, identity substrate.LibvirtIdentity, controllerMachine string, needs *Requirements) ([]nodeProjection, error) {
 	declared := slices.Clone(cluster.Spec().Get("nodes").Items())
 	slices.SortFunc(declared, func(x, y api.Value) int {
 		return strings.Compare(x.Get("name").Text(), y.Get("name").Text())
@@ -512,7 +517,7 @@ func nodeProjections(catalog api.Catalog, cluster api.Object, contextName, contr
 			return nil, refusal("api.reference", "a cluster node's Machine is not in the selected graph",
 				"declare "+reference+" or correct spec.nodes[].machineRef on "+cluster.Identity())
 		}
-		target, err := substrate.TargetFor(catalog, bound, contextName, controllerMachine)
+		target, err := substrate.TargetForContext(catalog, bound, identity, controllerMachine)
 		if err != nil {
 			return nil, err
 		}

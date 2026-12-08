@@ -14,6 +14,7 @@
 
 - name: Read the root disk a staged destroy blanks and its mark, changing nothing
   bootwright.core.libvirt_root_reset:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
     request: '{{ bootwright_substrate_machine_request }}'
     removal: '{{ bootwright_substrate_machine_values.rootReset }}'
     step: '{{ bootwright_substrate_machine_values.rootResetStep }}'
@@ -39,8 +40,25 @@
   ansible.builtin.meta: end_host
   when: bootwright_substrate_machine_values.rootReset is defined
 
+- name: Prove the owned disks before any effect
+  bootwright.core.libvirt_disk_ownership:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
+    request: '{{ bootwright_substrate_machine_request }}'
+    state: proved
+  register: substrate_libvirt_machine_disk_owner
+  when: not (bootwright_substrate_machine_values.startPower | default(false) | bool)
+
+- name: Prove the Machine controller footprint before observing it
+  bootwright.core.infra_service_ownership:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
+    request: '{{ bootwright_substrate_machine_request }}'
+    state: proved
+  register: substrate_libvirt_machine_controller_owner
+  when: not (bootwright_substrate_machine_values.startPower | default(false) | bool)
+
 - name: Observe the machine without changing any of it
   bootwright.core.libvirt_domain_inspect:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
     definition: '{{ bootwright_substrate_machine_values.inspectDefinition | default(false) | bool }}'
     bootstrap: '{{ bootwright_substrate_machine_values.bootstrap | default(false) | bool }}'
     power_only: '{{ bootwright_substrate_machine_values.startPower | default(false) | bool }}'
@@ -55,7 +73,11 @@
     verify: true
     ca_data: '{{ lookup("ansible.builtin.file", bootwright_substrate_machine_material.controllerCertificate, rstrip=false) }}'
     media: false
-  when: not (bootwright_substrate_machine_values.startPower | default(false) | bool)
+  when:
+    - not (bootwright_substrate_machine_values.startPower | default(false) | bool)
+    - substrate_libvirt_machine_controller_owner.owned
+    - substrate_libvirt_machine_observed.observation.owned
+    - substrate_libvirt_machine_observed.observation.unit == 'active'
   register: substrate_libvirt_machine_controller
   failed_when: false
   no_log: true
@@ -67,7 +89,10 @@
     power_only: '{{ bootwright_substrate_machine_values.startPower | default(false) | bool }}'
     outcome: unchanged
     digest: '{{ bootwright_substrate_machine_digest }}'
-    observation: '{{ substrate_libvirt_machine_observed.observation }}'
+    observation: >-
+      {{ substrate_libvirt_machine_observed.observation
+         | combine({'controllerClaimHeld': substrate_libvirt_machine_controller_owner.held | default(false),
+                    'diskDirectoryHeld': substrate_libvirt_machine_disk_owner.held | default(false)}) }}
     power: '{{ substrate_libvirt_machine_controller.power | default("") }}'
     system: '{{ substrate_libvirt_machine_observed.observation.uuid }}'
   no_log: true

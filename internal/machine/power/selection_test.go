@@ -87,22 +87,24 @@ func code(t *testing.T, err error) string {
 // that is no DNS label and a Machine the catalog does not declare, and a read
 // survey for a context name that is no DNS label or a realization that cannot
 // be read.
+var labIdentity = substrate.LibvirtIdentity{Context: "lab", OwnershipID: "ctx-cccccccccccccccccccccccccccccccc"}
+
 func TestARequestOrSurveyNamesOnlyWhatTheCommandTakes(t *testing.T) {
-	if _, _, _, err := requestFor(machine.Standing{}, catalog(), "lab", "guest", Verb("hibernate"), false, realized()); code(t, err) != powerRequestInvalid.Code {
+	if _, _, _, err := requestFor(machine.Standing{}, catalog(), labIdentity, "guest", Verb("hibernate"), false, realized()); code(t, err) != powerRequestInvalid.Code {
 		t.Fatalf("an unsupported verb = %v", err)
 	}
-	if _, _, _, err := requestFor(machine.Standing{}, catalog(), "Not_A_Label", "guest", Start, false, realized()); code(t, err) != powerRequestInvalid.Code {
+	if _, _, _, err := requestFor(machine.Standing{}, catalog(), substrate.LibvirtIdentity{Context: "Not_A_Label"}, "guest", Start, false, realized()); code(t, err) != powerRequestInvalid.Code {
 		t.Fatalf("an invalid context = %v", err)
 	}
-	if _, _, _, err := requestFor(machine.Standing{}, catalog(), "lab", "ghost", Start, false, realized()); err == nil {
+	if _, _, _, err := requestFor(machine.Standing{}, catalog(), labIdentity, "ghost", Start, false, realized()); err == nil {
 		t.Fatal("an undeclared Machine was requested")
 	}
-	if _, err := readSurveysFor(catalog(), "Not_A_Label", []string{"guest"}, realized(), nil); code(t, err) != powerRequestInvalid.Code {
+	if _, err := readSurveysFor(catalog(), substrate.LibvirtIdentity{Context: "Not_A_Label"}, []string{"guest"}, realized(), nil); code(t, err) != powerRequestInvalid.Code {
 		t.Fatalf("a survey of an invalid context = %v", err)
 	}
 	unreadable := errors.New("realization unreadable")
 	failing := realizations(func(string) (machine.OwnershipState, bool, error) { return machine.OwnershipState{}, false, unreadable })
-	if _, err := readSurveysFor(catalog(), "lab", []string{"guest"}, failing, nil); !errors.Is(err, unreadable) {
+	if _, err := readSurveysFor(catalog(), labIdentity, []string{"guest"}, failing, nil); !errors.Is(err, unreadable) {
 		t.Fatalf("a survey over an unreadable realization = %v", err)
 	}
 }
@@ -110,14 +112,14 @@ func TestARequestOrSurveyNamesOnlyWhatTheCommandTakes(t *testing.T) {
 // An emulated controller is reached at its own allocated port, from the host
 // that runs it, and the request names the credential rather than any material.
 func TestAnEmulatedControllerIsReachedFromItsProviderHost(t *testing.T) {
-	request, physical, _, err := requestFor(machine.Standing{}, catalog(), "lab", "guest", Stop, false, realized())
+	request, physical, _, err := requestFor(machine.Standing{}, catalog(), labIdentity, "guest", Stop, false, realized())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if physical {
 		t.Fatal("a Machine whose controller its provider emulates was resolved as physical")
 	}
-	want := "https://192.0.2.10:8000/redfish/v1/Systems/" + substrate.DomainUUID("lab", "guest")
+	want := "https://192.0.2.10:8000/redfish/v1/Systems/" + labIdentity.DomainUUID("guest")
 	if request.Controller.Endpoint != want {
 		t.Fatalf("endpoint = %q, want %q", request.Controller.Endpoint, want)
 	}
@@ -138,7 +140,7 @@ func TestAnEmulatedControllerIsReachedFromItsProviderHost(t *testing.T) {
 // An authored controller belongs to the machine itself, so it is reached from
 // the controller host and needs no realization of its own.
 func TestAnAuthoredControllerIsReachedFromTheControllerHost(t *testing.T) {
-	request, physical, _, err := requestFor(machine.Standing{}, catalog(), "lab", "metal", Start, false, nil)
+	request, physical, _, err := requestFor(machine.Standing{}, catalog(), labIdentity, "metal", Start, false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +187,7 @@ func TestPowerFollowsTheMachineBlockNotTheInstallation(t *testing.T) {
 				return test.state, test.found, nil
 			}
 			standing := machine.Standing{Held: test.found, Verb: test.state.Verb, State: test.state.State}
-			_, _, removed, err := requestFor(standing, catalog(), "lab", "guest", Stop, false, realized)
+			_, _, removed, err := requestFor(standing, catalog(), labIdentity, "guest", Stop, false, realized)
 			if strings.Join(asked, ",") != "guest" {
 				t.Fatalf("the realization was asked about %v", asked)
 			}
@@ -196,7 +198,7 @@ func TestPowerFollowsTheMachineBlockNotTheInstallation(t *testing.T) {
 				if err != nil {
 					t.Fatalf("the stop of a removed guest was refused: %v", err)
 				}
-				_, _, _, err := requestFor(machine.Standing{}, catalog(), "lab", "guest", Start, false, realized)
+				_, _, _, err := requestFor(machine.Standing{}, catalog(), labIdentity, "guest", Start, false, realized)
 				reported := diagnostics.Of(err)
 				if len(reported) != 1 || reported[0].Code != "access.unavailable" ||
 					reported[0].Message != "the destroy current in this context removed the realization of Machine/guest, so there is nothing to start" {
@@ -223,12 +225,12 @@ func TestPowerFollowsTheMachineBlockNotTheInstallation(t *testing.T) {
 		})
 	}
 	unread := errors.New("the current operation cannot be read")
-	if _, _, _, err := requestFor(machine.Standing{}, catalog(), "lab", "guest", Stop, false, func(string) (machine.OwnershipState, bool, error) {
+	if _, _, _, err := requestFor(machine.Standing{}, catalog(), labIdentity, "guest", Stop, false, func(string) (machine.OwnershipState, bool, error) {
 		return machine.OwnershipState{}, false, unread
 	}); !errors.Is(err, unread) {
 		t.Fatalf("an unreadable realization reported %v", err)
 	}
-	if _, _, _, err := requestFor(machine.Standing{}, catalog(), "lab", "metal", Stop, false, func(name string) (machine.OwnershipState, bool, error) {
+	if _, _, _, err := requestFor(machine.Standing{}, catalog(), labIdentity, "metal", Stop, false, func(name string) (machine.OwnershipState, bool, error) {
 		t.Fatalf("a physical Machine asked about the realization of %s", name)
 		return machine.OwnershipState{}, false, nil
 	}); err != nil {
@@ -237,21 +239,21 @@ func TestPowerFollowsTheMachineBlockNotTheInstallation(t *testing.T) {
 }
 
 func TestAnUnresolvableTargetOrVerbRefuses(t *testing.T) {
-	_, _, _, err := requestFor(machine.Standing{}, catalog(), "lab", "absent", Start, false, realized())
+	_, _, _, err := requestFor(machine.Standing{}, catalog(), labIdentity, "absent", Start, false, realized())
 	if code(t, err) != "access.target" {
 		t.Fatalf("unknown Machine: %v", err)
 	}
 	if remedy := diagnostics.Of(err)[0].Remediation; remedy != "list the Machines this context selects with bootwright machine list --context lab" {
 		t.Fatalf("unknown Machine remedy = %q", remedy)
 	}
-	_, _, _, err = requestFor(machine.Standing{}, catalog(), "lab", "controller", Start, false, realized())
+	_, _, _, err = requestFor(machine.Standing{}, catalog(), labIdentity, "controller", Start, false, realized())
 	if code(t, err) != "access.unavailable" {
 		t.Fatalf("a Machine with no controller at all: %v", err)
 	}
 	if remedy := diagnostics.Of(err)[0].Remediation; remedy != "declare spec.hardware.bmc on Machine/controller, or place it on a provider that emulates a management controller" {
 		t.Fatalf("a Machine with no controller remedy = %q", remedy)
 	}
-	if _, _, _, err := requestFor(machine.Standing{}, catalog(), "lab", "guest", "suspend", false, realized()); code(t, err) != "power.request-invalid" {
+	if _, _, _, err := requestFor(machine.Standing{}, catalog(), labIdentity, "guest", "suspend", false, realized()); code(t, err) != "power.request-invalid" {
 		t.Fatalf("unsupported verb: %v", err)
 	}
 }
@@ -278,7 +280,7 @@ func TestARemovedOrUnrealizedTargetNamesItsArmsController(t *testing.T) {
 			for _, state := range []realizations{nil, realizedAs(map[string]machine.OwnershipState{
 				test.name: {Verb: machine.VerbDestroy, State: machine.BlockDone},
 			})} {
-				request, _, _, err := requestFor(machine.Standing{}, test.catalog, "lab", test.name, Start, false, state)
+				request, _, _, err := requestFor(machine.Standing{}, test.catalog, labIdentity, test.name, Start, false, state)
 				got := diagnostics.Of(err)
 				if len(got) != 1 || got[0].Code != "access.unavailable" || !strings.Contains(got[0].Message, test.controller) ||
 					!strings.Contains(got[0].Remediation, "bootwright apply --context lab realizes Machine/"+test.name) ||

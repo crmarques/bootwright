@@ -65,9 +65,9 @@ func ReadContentDigest() string {
 // answers for every Machine behind the same host. A Machine with no reachable
 // controller is left out rather than refused, never denying the rest; a
 // realization or pin that cannot be read refuses.
-func readSurveysFor(catalog api.Catalog, contextName string, names []string, realized realizations,
+func readSurveysFor(catalog api.Catalog, identity substrate.LibvirtIdentity, names []string, realized realizations,
 	pinned func(string) (machine.HardwareIdentity, error)) ([]ReadSurvey, error) {
-	context, valid := api.ParseContextName(contextName)
+	context, valid := api.ParseContextName(identity.Context)
 	if !valid {
 		return nil, powerRequestInvalid.Fail("the context name is not a lowercase DNS label", "")
 	}
@@ -81,7 +81,7 @@ func readSurveysFor(catalog api.Catalog, contextName string, names []string, rea
 		if !ok {
 			continue
 		}
-		managed, err := managedTarget(catalog, object, contextName, controllerMachine)
+		managed, err := managedTarget(catalog, object, identity, controllerMachine)
 		if err != nil {
 			continue
 		}

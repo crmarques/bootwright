@@ -16,6 +16,10 @@ type GuestMAC struct {
 
 // GuestMACClaims derives Machine and provider trunk addresses without host reads.
 func GuestMACClaims(catalog api.Catalog, contextName string) []GuestMAC {
+	return (LibvirtIdentity{Context: contextName}).GuestMACClaims(catalog)
+}
+
+func (identity LibvirtIdentity) GuestMACClaims(catalog api.Catalog) []GuestMAC {
 	var claims []GuestMAC
 	for _, provider := range catalog.OfKind(api.InfraProvider) {
 		arm := Variant(provider)
@@ -24,14 +28,14 @@ func GuestMACClaims(catalog api.Catalog, contextName string) []GuestMAC {
 		}
 		for _, machine := range HostedMachines(catalog, provider.Name()) {
 			for _, nic := range MachineNICs(machine) {
-				mac, derived := guestMACAddress(arm, contextName, machine, nic)
+				mac, derived := guestMACAddress(arm, identity, machine, nic)
 				if mac != "" {
 					claims = append(claims, GuestMAC{MAC: mac, Machine: machine.Name(), NIC: nic, Provider: provider.Name(), Derived: derived})
 				}
 			}
 		}
 		if arm == ArmLibvirt {
-			claims = append(claims, trunkMACClaims(catalog, provider, contextName)...)
+			claims = append(claims, trunkMACClaims(catalog, provider, identity)...)
 		}
 	}
 	slices.SortFunc(claims, func(a, b GuestMAC) int {
@@ -40,19 +44,21 @@ func GuestMACClaims(catalog api.Catalog, contextName string) []GuestMAC {
 	return claims
 }
 
-func guestMACAddress(arm Arm, contextName string, machine api.Object, nic string) (string, bool) {
+func guestMACAddress(arm Arm, identity LibvirtIdentity, machine api.Object, nic string) (string, bool) {
 	authored := MachineMAC(machine, nic)
 	switch arm {
 	case ArmBaremetal:
 		return strings.ToLower(authored), false
 	case ArmVSphere:
-		return NICAddress(arm, contextName, machine, nic), authored == ""
+		return NICAddress(arm, identity.Context, machine, nic), authored == ""
+	case ArmLibvirt:
+		return identity.InterfaceMAC(machine.Name(), nic), true
 	default:
-		return InterfaceMAC(contextName, machine.Name(), nic), true
+		return InterfaceMAC(identity.Context, machine.Name(), nic), true
 	}
 }
 
-func trunkMACClaims(catalog api.Catalog, provider api.Object, contextName string) []GuestMAC {
+func trunkMACClaims(catalog api.Catalog, provider api.Object, identity LibvirtIdentity) []GuestMAC {
 	var claims []GuestMAC
 	seen := map[string]bool{}
 	for _, segment := range Segments(catalog, provider).Items() {
@@ -61,7 +67,7 @@ func trunkMACClaims(catalog api.Catalog, provider api.Object, contextName string
 			continue
 		}
 		seen[network.Bridge] = true
-		claims = append(claims, GuestMAC{MAC: TrunkMAC(contextName, provider.Name(), network.Bridge),
+		claims = append(claims, GuestMAC{MAC: identity.TrunkMAC(provider.Name(), network.Bridge),
 			NIC: network.Bridge, Provider: provider.Name(), Derived: true})
 	}
 	return claims
@@ -76,8 +82,12 @@ func (claim GuestMAC) owner() string {
 
 // GuestMACCollision reports derived-address collisions. Admission checks authored pairs.
 func GuestMACCollision(catalog api.Catalog, contextName string) error {
+	return (LibvirtIdentity{Context: contextName}).GuestMACCollision(catalog)
+}
+
+func (identity LibvirtIdentity) GuestMACCollision(catalog api.Catalog) error {
 	seen := map[string]GuestMAC{}
-	for _, claim := range GuestMACClaims(catalog, contextName) {
+	for _, claim := range identity.GuestMACClaims(catalog) {
 		if before, found := seen[claim.MAC]; found {
 			if before.Derived || claim.Derived {
 				remedy := guestMACShared.Remedy

@@ -52,12 +52,12 @@
     "fingerprint": "94c1ebfa53ac1d1b7bf1a46bdf8af4613ec80f5c2dc8e779c6fe3f5116bdd63a"
   },
   "machine-libvirt-root-reset-v1": {
-    "contentDigest": "9f150949b7a74093d3f50b20941faa790653c595c167c9a8f68fb83f59686a93",
-    "fingerprint": "7df276b15c6f5cbebd9588017307b77023b8369588ec5e23b52a727b04ed71e7"
+    "contentDigest": "fc3ce0b9933baa9c5753a9548814105b984accf12d1c54517703bb30a1930a0f",
+    "fingerprint": "10d7adff54dae88d09eefdebcfe4e2a2284063f1910bce705651c87b410d5686"
   },
   "machine-libvirt-v1": {
-    "contentDigest": "90d1fcf10add887033395dd4ccd732dee3d67c664a357ce399bdcf03aa31e1f3",
-    "fingerprint": "967ff8c28cf746ad7971298c69de23f823f9cf5cb669f0f2952feea56edd44f3"
+    "contentDigest": "b4005db552aee2c5e30a8fab2d74eeeefe5a6d3fa0f34e4bda9b90f90f1d4ddf",
+    "fingerprint": "95365c78c05a4d65671fe28e5066fa8c08a1202cd5b1b3bba21a94b63d4bc1a4"
   },
   "machine-vsphere-v1": {
     "contentDigest": "76b9bbce5229bfe1a439d8a2a70ec427e42126f273bbb7fbab4d8aa78dc300ca",
@@ -164,7 +164,7 @@
     "fingerprint": "5b7dba04cd446df7ba1469f8b80d89bff66539c59e77f6dc812c708ddf8a9c97"
   },
   "substrate-host-libvirt-v1": {
-    "contentDigest": "8e372972481cf79cb1f5756fb88b4f3940138d6125b616721b64efc8041c2f94",
-    "fingerprint": "7421f4b9d8532113e1415187c0e54773edfd0a294960646d4269bac3929417cd"
+    "contentDigest": "787948e15656716418a279e670fb292eb4d91b1e20e17ddad9b64f564b9391ed",
+    "fingerprint": "4ee7f470674804fa61de23f2961170eea4c8833f4d58859ec3d7bb949007a024"
   }
 }

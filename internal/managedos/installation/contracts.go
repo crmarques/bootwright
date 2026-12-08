@@ -13,6 +13,7 @@ import (
 	"github.com/crmarques/bootwright/internal/managedos"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/substrate"
 )
 
 // Runner performs one authorized installation operation through the fixed
@@ -91,7 +92,8 @@ type derivedRequests struct {
 func plannedRequests(input lifecycle.PlanInput, proofs map[string]diskselection.Proof, pending []string, complete bool) ([]Request, []Requirements, error) {
 	key := "managedos/installation.requests\x00" + strconv.FormatBool(complete) + "\x00" + fmt.Sprintf("%#v", proofs) + "\x00" + strings.Join(pending, "\x00")
 	derived, err := lifecycle.Derived(input, key, func() (derivedRequests, error) {
-		requests, requirements, err := requestsFor(input.State.Effective(), input.Controller, input.Context.Name, proofs, pending, complete)
+		identity := substrate.LibvirtIdentity{Context: input.Context.Name, OwnershipID: input.Context.OwnershipID}
+		requests, requirements, err := requestsFor(input.State.Effective(), input.Controller, identity, proofs, pending, complete)
 		return derivedRequests{requests: requests, requirements: requirements}, err
 	})
 	if err != nil {

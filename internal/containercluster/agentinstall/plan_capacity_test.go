@@ -11,6 +11,7 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
+	"github.com/crmarques/bootwright/internal/substrate"
 	"github.com/crmarques/bootwright/internal/substrate/baremetal"
 )
 
@@ -37,7 +38,7 @@ func TestFortyEightPhysicalNodesFitThePlanStateEnvelope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	projected, err := nodeProjections(catalog, declared, testContext, "controller", &Requirements{})
+	projected, err := nodeProjections(catalog, declared, substrate.LibvirtIdentity{Context: testContext}, "controller", &Requirements{})
 	if err != nil {
 		t.Fatal(err)
 	}

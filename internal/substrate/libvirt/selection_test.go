@@ -137,7 +137,7 @@ func TestMachineRequestDerivesTheDomainDisksAndController(t *testing.T) {
 		t.Fatalf("requests = %d (%v)", len(requests), err)
 	}
 	request := requests[0]
-	if request.Domain != "bootwright-lab-rhel-01" || request.UUID != substrate.DomainUUID(testContext, "rhel-01") {
+	if request.Domain != "bootwright-lab-rhel-01" || request.UUID != (substrate.LibvirtIdentity{Context: testContext}).DomainUUID("rhel-01") {
 		t.Fatalf("domain = %q uuid = %q", request.Domain, request.UUID)
 	}
 	if request.VCPU != 4 || request.MemoryMiB != 8192 || !request.TPM {

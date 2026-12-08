@@ -25,7 +25,7 @@ func (c MachineCapability) StartPower(ctx context.Context, probe lifecycle.Probe
 	if err != nil {
 		return lifecycle.Quiescence{}, err
 	}
-	values := map[string]string{"startPower": "true"}
+	values := map[string]string{"startPower": "true", "creator": probe.ApplyOperation}
 	if execution.ApplyOperation == "" {
 		values["bootstrap"] = "true"
 	}

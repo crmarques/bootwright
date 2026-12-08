@@ -30,10 +30,13 @@ from ansible_collections.bootwright.core.plugins.modules import (
 
 ARGV = [substrate_libvirt.VIRSH, "--connect", "qemu:///system", "version"]
 
+CREATOR = "op-" + "d" * 32
+OWNER = "ctx-" + "c" * 32
+
 CASES = [
-    (libvirt_domain_inspect, "observe_machine", {"request": {}}, "the machine could not be observed: TimeoutError"),
-    (libvirt_host_inspect, "observe_host", {"request": {}}, "the provider host could not be observed: TimeoutError"),
-    (libvirt_root_reset, "observe", {"request": {}, "removal": "op-" + "0" * 32, "step": "cluster-install-edge"},
+    (libvirt_domain_inspect, "observe_machine", {"request": {}, "creator": CREATOR}, "the machine could not be observed: TimeoutError"),
+    (libvirt_host_inspect, "observe_host", {"request": {}, "creator": CREATOR}, "the provider host could not be observed: TimeoutError"),
+    (libvirt_root_reset, "observe", {"request": {}, "creator": CREATOR, "removal": "op-" + "0" * 32, "step": "cluster-install-edge"},
      "the root disk could not be reset: TimeoutError"),
     (libvirt_firewall_ready, "manage", {"request": {}}, "the owned firewall readiness barrier could not be changed safely"),
     (libvirt_routing, "manage", {"request": {}}, "the owned routing table could not be changed safely"),
@@ -43,7 +46,7 @@ CASES = [
 IDS = [case[0].__name__.rsplit(".", 1)[-1] for case in CASES]
 
 
-def one_command(runner, *_args):
+def one_command(runner, *_args, **_kwargs):
     code, out, _err = runner(ARGV, check_rc=False, environ_update=substrate_libvirt.ENVIRONMENT)
     return {"code": code, "out": out} if code == 0 else False
 
@@ -107,15 +110,18 @@ def test_the_guest_agent_read_is_bounded_and_an_unfinished_one_is_unanswered(mon
 def test_opt_in_persistent_definition_is_bounded_and_included_in_observation(monkeypatch, capsys, bounded):
     calls, answer = bounded
     observation = {"domain": "guest", "answered": True, "owned": True}
-    monkeypatch.setattr(libvirt_domain_inspect, "observe_machine", lambda *_args: observation)
+    monkeypatch.setattr(libvirt_domain_inspect, "observe_machine", lambda *_args, **_kwargs: observation)
     uuid = "27bceb1d-a7fc-41e4-97e0-c9876a3be8de"
-    arguments = {"request": {"uri": "qemu:///system", "domain": "guest", "uuid": uuid, "identity": {"context": "lab", "object": "guest"}}}
+    request = {"uri": "qemu:///system", "domain": "guest", "uuid": uuid,
+               "identity": {"context": "lab", "object": "guest", "ownershipId": OWNER}}
+    arguments = {"creator": CREATOR, "request": request}
     original = result_of(libvirt_domain_inspect, arguments, capsys)
     assert "definition" not in original and original["observation"] == observation and calls == []
     arguments["definition"] = True
     xml = f"""<domain><uuid>{uuid}</uuid><memory unit="KiB">1024</memory><vcpu>2</vcpu>
       <metadata><bw:owner xmlns:bw="https://bootwright.io/substrate/v1">
         <bw:context>lab</bw:context><bw:machine>guest</bw:machine>
+        <bw:ownershipId>{OWNER}</bw:ownershipId><bw:creator>{CREATOR}</bw:creator>
       </bw:owner></metadata></domain>"""
     answer["result"] = bounded_process.Result(0, xml.encode(), b"")
     inspected = result_of(libvirt_domain_inspect, arguments, capsys)
@@ -146,7 +152,7 @@ def test_comparison_reads_only_the_definition_after_a_define(monkeypatch, capsys
     monkeypatch.setattr(libvirt_domain_inspect, "observe_machine", lambda *_args: pytest.fail("ran the full observation"))
     request = {"uri": "qemu:///system", "domain": "guest", "uuid": "27bceb1d-a7fc-41e4-97e0-c9876a3be8de",
                "identity": {"context": "lab", "object": "guest"}}
-    arguments = {"definition_only": True, "request": request}
+    arguments = {"definition_only": True, "request": request, "creator": CREATOR}
     answer["failure"] = "timeout"
     inspected = result_of(libvirt_domain_inspect, arguments, capsys)
     assert not inspected.get("failed") and "observation" not in inspected and inspected["definition"] is None

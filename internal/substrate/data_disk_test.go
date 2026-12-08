@@ -43,8 +43,8 @@ func TestGuestDataDisksProjectTheAssignedKernelPathAndSerial(t *testing.T) {
 	}
 	got, valid := GuestDataDisks(provider(data, hdd), guest, "lab")
 	want := []GuestDataDisk{
-		{Path: "/dev/vdb", Serial: DataDiskSerial("lab", "node", "data"), SizeBytes: 30 << 30},
-		{Path: "/dev/sda", Serial: DataDiskSerial("lab", "node", "rotating"), SizeBytes: 60 << 30, Rotational: true},
+		{Path: "/dev/vdb", Serial: (LibvirtIdentity{Context: "lab"}).DataDiskSerial("node", "data"), SizeBytes: 30 << 30},
+		{Path: "/dev/sda", Serial: (LibvirtIdentity{Context: "lab"}).DataDiskSerial("node", "rotating"), SizeBytes: 60 << 30, Rotational: true},
 	}
 	if !valid || !reflect.DeepEqual(got, want) || VirtioDiskAlias(got[0].Serial) != "/dev/disk/by-id/virtio-"+want[0].Serial {
 		t.Fatalf("guest disk projection = %v (%t), want %v", got, valid, want)

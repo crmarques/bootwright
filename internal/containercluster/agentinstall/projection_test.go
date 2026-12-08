@@ -70,10 +70,10 @@ func TestSingleNodeAgentConfigNamesTheRealizedHardware(t *testing.T) {
 	media, _, _ := onlyRequests(t, singleNodeCatalog())
 	const want = `{"additionalNTPSources":["192.0.2.1"],"apiVersion":"v1beta1",` +
 		`"hosts":[{"hostname":"master-0",` +
-		`"interfaces":[{"macAddress":"52:54:00:06:3e:11","name":"enp1s0"}],` +
+		`"interfaces":[{"macAddress":"52:54:00:bb:85:bb","name":"enp1s0"}],` +
 		`"networkConfig":{"dns-resolver":{"config":{"server":["192.0.2.1"]}},` +
 		`"interfaces":[{"ipv4":{"address":[{"ip":"198.51.100.21","prefix-length":24}],"dhcp":false,"enabled":true},` +
-		`"ipv6":{"enabled":false},"mac-address":"52:54:00:06:3e:11","name":"enp1s0","state":"up","type":"ethernet"}],` +
+		`"ipv6":{"enabled":false},"mac-address":"52:54:00:bb:85:bb","name":"enp1s0","state":"up","type":"ethernet"}],` +
 		`"routes":{"config":[{"destination":"0.0.0.0/0","next-hop-address":"198.51.100.1",` +
 		`"next-hop-interface":"enp1s0","table-id":254}]}},` +
 		`"role":"master","rootDeviceHints":{"deviceName":"/dev/vda"}}],` +
@@ -121,7 +121,7 @@ func TestExternallyAnsweredEndpointsUsePlatformNone(t *testing.T) {
 func TestPhysicalNodesAreFrozenAsOperatorOwnedHardware(t *testing.T) {
 	catalog := physicalCatalog()
 	declared, _ := catalog.Find(api.OpenShiftCluster, "metal")
-	nodes, err := nodeProjections(catalog, declared, testContext, "controller", &Requirements{})
+	nodes, err := nodeProjections(catalog, declared, substrate.LibvirtIdentity{Context: testContext}, "controller", &Requirements{})
 	if err != nil {
 		t.Fatalf("projecting: %v", diagnostics.Of(err))
 	}
@@ -647,7 +647,7 @@ func hostHints(t *testing.T, media MediaRequest) map[string]any {
 func TestEveryDeclaredRootDeviceHintReachesTheAgentConfig(t *testing.T) {
 	catalog := physicalHintsCatalog()
 	declared, _ := catalog.Find(api.OpenShiftCluster, "metal")
-	nodes, err := nodeProjections(catalog, declared, testContext, "controller", &Requirements{})
+	nodes, err := nodeProjections(catalog, declared, substrate.LibvirtIdentity{Context: testContext}, "controller", &Requirements{})
 	if err != nil {
 		t.Fatalf("projecting: %v", diagnostics.Of(err))
 	}
@@ -707,7 +707,7 @@ func TestARootDeviceTheAgentInstallerCannotCarryRefuses(t *testing.T) {
 			_, _, _, err := Requests(catalog, "controller", testContext)
 			refusedWith(t, err, oversized, shrink)
 			declared, _ := catalog.Find(api.OpenShiftCluster, "metal")
-			_, err = nodeProjections(catalog, declared, testContext, "controller", &Requirements{})
+			_, err = nodeProjections(catalog, declared, substrate.LibvirtIdentity{Context: testContext}, "controller", &Requirements{})
 			refusedWith(t, err, oversized, shrink)
 		})
 	}
@@ -836,7 +836,7 @@ func TestChangingMachineSubstratePreservesTheAgentClusterSettings(t *testing.T) 
 		if object.Kind() != api.Machine || !strings.HasPrefix(object.Name(), "ocp-") {
 			continue
 		}
-		interfaces, err := substrate.VirtualInterfaces(testContext, object)
+		interfaces, err := (substrate.LibvirtIdentity{Context: testContext}).VirtualInterfaces(object)
 		if err != nil || len(interfaces) != 1 {
 			t.Fatalf("fixture interfaces: %+v (%v)", interfaces, err)
 		}

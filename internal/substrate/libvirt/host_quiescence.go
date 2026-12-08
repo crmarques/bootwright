@@ -50,7 +50,7 @@ func (c HostCapability) Quiescent(ctx context.Context, probe lifecycle.Probe) (l
 		Remedy: "restore libvirt on the provider host"}
 	result, err := c.runner.Run(ctx, lifecycle.RunFor(execution, lifecycle.Invocation{
 		Implementation: HostImplementation, Operation: "observe", Variable: hostVariable,
-		Canonical: canonical, Placement: request.Placement, Values: map[string]string{"quiescence": "true", "machines": strings.Join(probe.Machines, ",")},
+		Canonical: canonical, Placement: request.Placement, Values: map[string]string{"quiescence": "true", "creator": probe.ApplyOperation, "machines": strings.Join(probe.Machines, ",")},
 	}))
 	if err != nil {
 		return unproved, ctx.Err()

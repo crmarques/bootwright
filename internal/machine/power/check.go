@@ -67,14 +67,14 @@ func (s Service) Check(ctx context.Context, request CheckRequest) (*CheckResult,
 	if err != nil {
 		return nil, err
 	}
-	target, err := managedTarget(state.Effective, object, name, controller)
+	target, err := managedTarget(state.Effective, object, substrate.LibvirtIdentity{Context: name}, controller)
 	if err != nil {
 		return nil, err
 	}
 	if !target.Physical || !target.Controller.TLSVerify || target.Controller.TLSVerification == "none" {
 		return nil, powerRequestInvalid.Fail("hardware check requires a physical Machine with verified management TLS", "select a physical Machine whose BMC has verified TLS")
 	}
-	surveys, err := readSurveysFor(state.Effective, name, []string{request.Name}, nil, nil)
+	surveys, err := readSurveysFor(state.Effective, substrate.LibvirtIdentity{Context: name}, []string{request.Name}, nil, nil)
 	if err != nil {
 		return nil, err
 	}

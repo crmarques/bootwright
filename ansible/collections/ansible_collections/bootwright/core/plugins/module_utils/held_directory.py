@@ -5,8 +5,8 @@ with O_NOFOLLOW, as internal/nativefs does. Every directory on the way, "/"
 included, must be owned by an admitted account and closed to group and other
 writes; the last one may admit other owners and must pass its own proof. A
 missing component is created with the given mode, and the parent synced, only
-when the walk creates; otherwise a missing last component yields None when the
-caller admits absence, and refuses anywhere else. A walk that proves holds each
+when the walk creates. A missing final component yields None when the caller
+admits absence. An explicit absent_parents policy also admits earlier absence. A walk that proves holds each
 component's identity (device, inode, owner, group, mode) and, after the caller
 is done, refuses when any name no longer names the directory it opened, or when
 an absent last component appeared. Without a follow rule a link on the way is
@@ -101,8 +101,8 @@ def reprove(chain):
 
 # The descriptors close on any exit; the re-proof after the yield is deliberately success-only.
 @contextlib.contextmanager
-def hold(path, owners, *, last=None, final=None, create=None, absent=False, prove=False, follow=None):
-    """Yield the descriptor of the directory at path, or None for an admitted absent last component."""
+def hold(path, owners, *, last=None, final=None, create=None, absent=False, absent_parents=False, prove=False, follow=None):
+    """Yield the directory descriptor, or None for an admitted missing component."""
     parts = components(path)
     held = [os.open("/", DIRECTORY)]
     chain = []
@@ -112,7 +112,7 @@ def hold(path, owners, *, last=None, final=None, create=None, absent=False, prov
             ending = index == len(parts) - 1
             descriptor = child(held[-1], "/" + "/".join(parts[:index]), name, create, follow)
             if descriptor is None:
-                if not (absent and ending):
+                if not (absent and (ending or absent_parents)):
                     raise Refused("held directory absent")
                 yield None
                 if prove:

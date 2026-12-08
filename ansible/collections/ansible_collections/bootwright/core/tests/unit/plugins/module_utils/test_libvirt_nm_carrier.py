@@ -8,6 +8,7 @@ import pytest
 
 from ansible_collections.bootwright.core.plugins.module_utils import libvirt_nm_carrier as carrier
 
+OWNER = "ctx-" + "c" * 32
 LEGS = [{"device": "br-lab.110", "uuid": "00000000-0000-8000-8000-000000000001"},
         {"device": "br-lab.150", "uuid": "00000000-0000-8000-8000-000000000002"}]
 
@@ -20,11 +21,11 @@ def policy(tmp_path):
 
     def reconcile(legs=None, reload=None):
         legs = LEGS if legs is None else legs
-        return carrier.reconcile("lab", "host", legs, reload or (lambda: calls.append("reload")), str(root), os.geteuid())
+        return carrier.reconcile("lab", "host", OWNER, legs, reload or (lambda: calls.append("reload")), str(root), os.geteuid())
 
     def inspect(legs=None):
         legs = LEGS if legs is None else legs
-        return carrier.inspect("lab", "host", legs, str(root), os.geteuid())
+        return carrier.inspect("lab", "host", OWNER, legs, str(root), os.geteuid())
 
     return root, root / carrier.name("lab", "host"), calls, reconcile, inspect
 
@@ -34,7 +35,7 @@ def test_exact_policy_replays_and_dropped_last_leg_removes_it(policy):
     unrelated = root / "operator.conf"
     unrelated.write_text("# operator\n")
     assert reconcile()
-    assert path.read_bytes() == carrier.content("lab", "host", LEGS)
+    assert path.read_bytes() == carrier.content("lab", "host", OWNER, LEGS)
     assert path.stat().st_mode & 0o777 == 0o644
     assert inspect()["definition"] and inspect()["owned"]
     assert not reconcile() and calls == ["reload"]
@@ -71,7 +72,7 @@ def test_reload_failure_leaves_owned_pending_policy_and_retries_even_with_same_b
 @pytest.mark.parametrize("damage", ["foreign", "wildcard", "extra", "symlink", "hardlink", "mode", "huge", "directory", "parent"])
 def test_foreign_or_unknown_path_refuses_before_reload_and_preserves_it(policy, damage):
     root, path, calls, reconcile, inspect = policy
-    path.write_bytes(carrier.content("lab", "host", LEGS))
+    path.write_bytes(carrier.content("lab", "host", OWNER, LEGS))
     path.chmod(0o644)
     if damage == "foreign":
         path.write_text("[device]\nmatch-device=*\nignore-carrier=yes\n")
@@ -120,10 +121,10 @@ def test_staging_failure_retains_original_and_removes_own_stage(policy, monkeypa
 def test_wrong_owner_and_symlinked_parent_are_unknown(policy):
     root, path, calls, reconcile, inspect = policy
     reconcile()
-    assert not carrier.inspect("lab", "host", LEGS, str(root), os.geteuid() + 1)["answered"]
+    assert not carrier.inspect("lab", "host", OWNER, LEGS, str(root), os.geteuid() + 1)["answered"]
     alias = root.parent / "alias"
     alias.symlink_to(root, target_is_directory=True)
-    assert not carrier.inspect("lab", "host", LEGS, str(alias), os.geteuid())["answered"]
+    assert not carrier.inspect("lab", "host", OWNER, LEGS, str(alias), os.geteuid())["answered"]
 
 
 def test_final_publication_failure_preserves_reload_journal_for_retry(policy, monkeypatch):

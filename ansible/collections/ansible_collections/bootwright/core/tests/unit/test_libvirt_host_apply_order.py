@@ -79,8 +79,7 @@ def test_every_network_and_pool_decision_reads_an_observation_taken_once_the_dri
     running = drivers_run(tasks)
     guard = index_of(tasks, lambda task: "item.state | length == 0 or item.owned" in conditions_of(task), "refuses a foreign network")
     bridge = index_of(tasks, lambda task: conditions_of(task) == ["item.bridge"], "proves an external bridge")
-    publish = index_of(tasks, lambda task: (task.get("ansible.builtin.template") or {}).get("src") == "network.xml.j2", "renders a network")
-    pool = index_of(tasks, lambda task: "pool-define-as" in argv_of(task), "defines the pool")
+    pool = index_of(tasks, lambda task: "pool-define" in argv_of(task), "defines the pool")
     define = index_of(tasks, lambda task: "net-define" in argv_of(task), "defines a network")
     stop = index_of(tasks, lambda task: "net-destroy" in argv_of(task), "stops a network")
     defaults = yaml.safe_load((ROLE / "defaults" / "main.yml").read_text())
@@ -88,11 +87,13 @@ def test_every_network_and_pool_decision_reads_an_observation_taken_once_the_dri
     decisions = {
         "the foreign-network guard": (guard, observations(tasks[guard].get("loop"))),
         "the external bridge proof": (bridge, observations(tasks[bridge].get("loop"))),
-        "each managed network's identity": (publish, observations(defaults["substrate_libvirt_host_network_uuids"])),
         "which managed networks to define": (define, observations(defaults["substrate_libvirt_host_carried"])),
         "which managed networks to restart": (stop, observations(defaults["substrate_libvirt_host_restarted"])),
         "whether to define the pool": (pool, observations(tasks[pool].get("when"))),
     }
+    for effect in ("net-destroy", "net-start", "net-autostart"):
+        task = tasks[index_of(tasks, lambda task: effect in argv_of(task), effect)]
+        assert argv_of(task)[-1] == "{{ item.uuid }}"
     for decision, (index, read) in decisions.items():
         observed = observed_at(tasks, read, decision)
         assert running < observed < index, "%s reads an observation taken before the drivers ran" % decision
@@ -107,7 +108,7 @@ def test_the_apply_refuses_what_a_running_driver_did_not_answer_for_before_defin
     network = index_of(tasks, lambda task: conditions_of(task) == ["item.answered"], "refuses an unanswered network")
     pool = index_of(
         tasks,
-        lambda task: any(condition.endswith(".observation.poolAnswered") for condition in conditions_of(task)),
+        lambda task: "substrate_libvirt_host_running.observation.poolAnswered" in conditions_of(task),
         "refuses an unanswered pool",
     )
     effect = next(

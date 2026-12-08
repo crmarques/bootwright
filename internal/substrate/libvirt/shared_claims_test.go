@@ -66,7 +66,7 @@ func TestAnEmulatedBMCClaimsItsControllerKeyShared(t *testing.T) {
 	reservations := planned(t, NewMachine(nil), labCatalog())
 	want := infrastructureservices.ControllerReservationKey(requests[0].Controller.Endpoint).String()
 	if len(reservations) != 2 || reservations[1].Kind != "substrate-machine-bmc" || !reservations[1].Shared ||
-		reservations[1].Service != "rhel-01" || !slices.Equal(reservations[1].Keys, []string{want}) || want != "bmc:192.0.2.1:8000/"+substrate.DomainUUID(testContext, "rhel-01") {
+		reservations[1].Service != "rhel-01" || !slices.Equal(reservations[1].Keys, []string{want}) || want != "bmc:192.0.2.1:8000/"+(substrate.LibvirtIdentity{Context: testContext}).DomainUUID("rhel-01") {
 		t.Fatalf("reservations = %+v, want the shared %s", reservations, want)
 	}
 }

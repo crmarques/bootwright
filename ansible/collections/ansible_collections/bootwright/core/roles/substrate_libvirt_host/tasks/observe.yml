@@ -12,8 +12,16 @@
     phase: loaded
   no_log: true
 
+- name: Prove the original apply holds the media directory
+  bootwright.core.libvirt_disk_ownership:
+    creator: '{{ bootwright_substrate_host_values.creator }}'
+    request: '{{ bootwright_substrate_host_request }}'
+    state: proved
+  register: substrate_libvirt_host_pool_owner
+
 - name: Observe the provider host without changing any of it
   bootwright.core.libvirt_host_inspect:
+    creator: '{{ bootwright_substrate_host_values.creator }}'
     routing_presence: >-
       {{ not (bootwright_substrate_host_values.quiescence | default(false) | bool
               or bootwright_substrate_host_values.removalObservation | default(false) | bool) }}
@@ -28,5 +36,8 @@
     machines: '{{ bootwright_substrate_host_values.machines | default("") }}'
     outcome: unchanged
     digest: '{{ bootwright_substrate_host_digest }}'
-    observation: '{{ substrate_libvirt_host_observed.observation }}'
+    observation: >-
+      {{ substrate_libvirt_host_observed.observation
+         | combine({'directory': substrate_libvirt_host_pool_owner.held,
+                    'poolOwned': substrate_libvirt_host_observed.observation.poolOwned and substrate_libvirt_host_pool_owner.published}) }}
   no_log: true

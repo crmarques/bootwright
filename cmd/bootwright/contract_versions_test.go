@@ -121,13 +121,6 @@ func operationContractVersions() []contractVersion {
 	}
 }
 
-// operationPlaces names the fixed places of an operation contract that no
-// automation literal scan sees, each of which its automation must still carry
-// as a quoted literal.
-func operationPlaces() map[string][]string {
-	return map[string][]string{libvirt.RootResetImplementation: {libvirt.RootResetMark}}
-}
-
 // Automation literal classes: what a versioned literal, or a literal naming a
 // Bootwright host path, name prefix or mark, in the embedded collection names.
 // A persisted format or a fixed value belongs to the contract of every
@@ -274,10 +267,15 @@ func automationFormats() map[string]automationFormat {
 		// The client and dashboard credential custody records, by kind.
 		"-custody-v1": persistedBy(ceph.Implementation, ceph.ConsumerImplementation),
 
-		// The namespace of the ownership metadata a libvirt network, pool or
+		// The namespace of the ownership metadata a libvirt network or
 		// domain carries, which a root disk reset also proves its domain by.
 		substrate.OwnershipNamespace: {class: formatPersisted, kind: kindMark,
 			implementations: []string{libvirt.HostImplementation, libvirt.MachineImplementation, libvirt.RootResetImplementation}},
+
+		"user.bootwright.libvirt-owner": {class: formatPersisted, kind: kindMark,
+			implementations: []string{libvirt.HostImplementation, libvirt.MachineImplementation, libvirt.RootResetImplementation}},
+		libvirt.RootResetMark: {class: formatPersisted, kind: kindMark,
+			implementations: []string{libvirt.RootResetImplementation}},
 
 		"ceph-host-image-v1":                         transient("the image facts a contained probe prints and the same call reads back"),
 		"ceph-host-device-id-v1":                     transient("the device identity a contained probe prints and the same call reads back"),
@@ -494,6 +492,9 @@ func automationIdentities() map[string]automationFormat {
 		"bootwright.substrate.libvirt.connection-v1": fixedBy(kindMark, "the derivation domain of a NetworkManager connection's UUID, which the libvirt host recomputes to prove an owned connection its request no longer freezes", libvirt.HostImplementation),
 		"bootwright-%s-%s-routing.service":           validated("the routing unit name a libvirt host request must carry"),
 		"/etc/bootwright/routing":                    fixedBy(kindPlace, "the directory of the routing unit's owned ruleset file, which the libvirt host writes, proves and removes beside the unit", libvirt.HostImplementation),
+		"bootwright.io.ownership-id":                 fixedBy(kindMark, "the keyfile user data key naming the exact context incarnation", libvirt.HostImplementation),
+		"/var/lib/libvirt/images/bootwright":         fixedBy(kindPlace, "the pinned root for marked libvirt storage directories", libvirt.HostImplementation, libvirt.MachineImplementation, libvirt.RootResetImplementation),
+		"bootwright-%s-%s-vmedia":                    fixedBy(kindPlace, "the pool name re-derived from the frozen context and provider", libvirt.HostImplementation),
 		"bootwright.io.context":                      fixedBy(kindMark, "the keyfile user data key naming the context a NetworkManager trunk or VLAN leg belongs to", libvirt.HostImplementation),
 		"bootwright.io.network":                      fixedBy(kindMark, "the keyfile user data key naming the Network of a VLAN leg or the bridge of a trunk", libvirt.HostImplementation),
 		"bootwright.io.provider":                     fixedBy(kindMark, "the keyfile user data key naming the provider a NetworkManager trunk or VLAN leg belongs to", libvirt.HostImplementation),
@@ -868,7 +869,6 @@ func TestNoAutomationCarriesAControllerOnlyPlace(t *testing.T) {
 // the pre-production policy promises no compatibility with earlier builds.
 func TestEveryImplementationContractMatchesItsGolden(t *testing.T) {
 	versions := contractVersions()
-	contractOfferedImplementations(t, versions)
 	recipes, identities := contractRecipes(), requestIdentities()
 	sections, formats := map[string]map[string][]string{}, automationFormats()
 	literals, _ := automationLiterals()
@@ -892,17 +892,6 @@ func TestEveryImplementationContractMatchesItsGolden(t *testing.T) {
 			sections[implementation] = map[string][]string{}
 		}
 		sections[implementation]["proof-ids"] = append(sections[implementation]["proof-ids"], proofs...)
-	}
-	for implementation, places := range operationPlaces() {
-		for _, place := range places {
-			if !automationCarries(`"` + place + `"`) {
-				t.Errorf("%s: no embedded automation carries its fixed place %q", implementation, place)
-			}
-		}
-		if sections[implementation] == nil {
-			sections[implementation] = map[string][]string{}
-		}
-		sections[implementation]["fixed-places"] = append(sections[implementation]["fixed-places"], places...)
 	}
 	directory := filepath.Join("testdata", "contracts")
 	wanted := map[string]bool{}
@@ -942,6 +931,9 @@ func TestEveryImplementationContractMatchesItsGolden(t *testing.T) {
 		if string(executionManifest) != string(data) {
 			t.Error("execution-contracts.json differs from the current contracts; regenerate with the contract golden guard -update")
 		}
+		// Planning uses the embedded manifest. Run it after recompiling a
+		// regenerated manifest, not in the process that just wrote it.
+		contractOfferedImplementations(t, versions)
 	}
 	entries, err := os.ReadDir(directory)
 	if err != nil && !*update {

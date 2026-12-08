@@ -21,10 +21,11 @@ type realizations func(name string) (machine.OwnershipState, bool, error)
 // learns which substrate answered. Whether the Machine is physical travels
 // beside the request rather than in it: it decides whether the operation holds
 // the Machine to a proved identity first, never what the adapter is asked.
-func requestFor(standing machine.Standing, catalog api.Catalog, contextName, name string, verb Verb, force bool, realized realizations) (Request, bool, bool, error) {
+func requestFor(standing machine.Standing, catalog api.Catalog, identity substrate.LibvirtIdentity, name string, verb Verb, force bool, realized realizations) (Request, bool, bool, error) {
 	if !slices.Contains([]Verb{Start, Stop, Restart, EjectMedia, RestartBMC}, verb) {
 		return Request{}, false, false, powerRequestInvalid.Fail("unsupported power verb", "")
 	}
+	contextName := identity.Context
 	context, valid := api.ParseContextName(contextName)
 	if !valid {
 		return Request{}, false, false, powerRequestInvalid.Fail("the context name is not a lowercase DNS label", "")
@@ -42,7 +43,7 @@ func requestFor(standing machine.Standing, catalog api.Catalog, contextName, nam
 			return Request{}, false, false, err
 		}
 	}
-	target, controller, placement, physical, removed, err := controllerFor(standing, catalog, object, contextName, controllerMachine, realized)
+	target, controller, placement, physical, removed, err := controllerFor(standing, catalog, object, identity, controllerMachine, realized)
 	if err != nil {
 		return Request{}, false, false, err
 	}
@@ -63,7 +64,7 @@ func requestFor(standing machine.Standing, catalog api.Catalog, contextName, nam
 }
 
 func physicalRedfish(catalog api.Catalog, object api.Object, contextName, controllerMachine string) error {
-	target, err := managedTarget(catalog, object, contextName, controllerMachine)
+	target, err := managedTarget(catalog, object, substrate.LibvirtIdentity{Context: contextName}, controllerMachine)
 	if err != nil {
 		return err
 	}
@@ -97,8 +98,8 @@ func undeclared(catalog api.Catalog, contextName string, names []string) error {
 // substrate realizes is reached through the controller that realization
 // created, so it answers only while that realization stands; a physical
 // Machine's controller exists without Bootwright and is never asked about.
-func controllerFor(standing machine.Standing, catalog api.Catalog, object api.Object, contextName, controllerMachine string, realized realizations) (substrate.Target, Access, machine.Placement, bool, bool, error) {
-	target, err := managedTarget(catalog, object, contextName, controllerMachine)
+func controllerFor(standing machine.Standing, catalog api.Catalog, object api.Object, identity substrate.LibvirtIdentity, controllerMachine string, realized realizations) (substrate.Target, Access, machine.Placement, bool, bool, error) {
+	target, err := managedTarget(catalog, object, identity, controllerMachine)
 	if err != nil {
 		return substrate.Target{}, Access{}, machine.Placement{}, false, false, err
 	}
@@ -110,7 +111,7 @@ func controllerFor(standing machine.Standing, catalog api.Catalog, object api.Ob
 		}
 		removed = gone
 		if !admitted && !removed {
-			exit, remedy := machine.NextStep(standing, state, contextName, object.Identity())
+			exit, remedy := machine.NextStep(standing, state, identity.Context, object.Identity())
 			return substrate.Target{}, Access{}, machine.Placement{}, false, false, failure("access.unavailable",
 				"this Machine's "+substrate.ControllerName(target.Port)+" is not realized", remedy, exit)
 		}
@@ -121,13 +122,13 @@ func controllerFor(standing machine.Standing, catalog api.Catalog, object api.Ob
 
 // managedTarget resolves the realized target whose controller manages a
 // Machine, without asking whether that controller exists yet.
-func managedTarget(catalog api.Catalog, object api.Object, contextName, controllerMachine string) (substrate.Target, error) {
+func managedTarget(catalog api.Catalog, object api.Object, identity substrate.LibvirtIdentity, controllerMachine string) (substrate.Target, error) {
 	if substrate.MachineProviderRef(object) == "" && !substrate.MachineBMC(object).Present() {
 		return substrate.Target{}, failure("access.unavailable",
 			"this Machine has no management controller this context can reach",
 			"declare "+substrate.BMCPath+" on "+object.Identity()+", or place it on a provider that emulates a management controller")
 	}
-	return substrate.TargetFor(catalog, object, contextName, controllerMachine)
+	return substrate.TargetForContext(catalog, object, identity, controllerMachine)
 }
 
 // reachable reports whether the block that realizes a Machine on its provider

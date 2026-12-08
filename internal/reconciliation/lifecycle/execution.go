@@ -182,20 +182,21 @@ func (s engine) admitApplyView(ctx context.Context, view View, decided operation
 	if err != nil {
 		return err
 	}
-	_, err = invocationRows(ctx, s.options.Admissions, admissionRequest(view.Identity().Name, state.Effective(), decided, false))
+	_, err = invocationRows(ctx, s.options.Admissions, admissionRequest(view.Identity(), state.Effective(), decided, false))
 	return err
 }
 
 // admissionRequest carries the starting blocks of one invocation and the
 // ownership its recorded states prove.
-func admissionRequest(name string, catalog api.Catalog, decided operationPlan, dryRun bool) AdmissionRequest {
+func admissionRequest(identity ContextIdentity, catalog api.Catalog, decided operationPlan, dryRun bool) AdmissionRequest {
 	owned := map[string]ObjectOwnership{}
 	for _, block := range decided.plan.Blocks {
 		if current := decided.states.Of(block.ID); current != reconciliation.BlockPending {
 			recordOwnership(owned, block, reconciliation.Apply, current)
 		}
 	}
-	return AdmissionRequest{ContextName: name, Catalog: catalog, Plan: decided.plan, Starting: decided.starting(), Owned: owned, States: decided.states, DryRun: dryRun}
+	return AdmissionRequest{ContextName: identity.Name, ContextOwnershipID: identity.OwnershipID, Catalog: catalog, Plan: decided.plan,
+		Starting: decided.starting(), Owned: owned, States: decided.states, DryRun: dryRun}
 }
 
 // BorrowedSSHRefusal keeps preview and execution on the same access contract.

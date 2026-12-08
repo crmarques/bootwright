@@ -361,7 +361,7 @@ func TestASurveyCarriesEachPinnedTargetsOwnIdentity(t *testing.T) {
 		}
 		return vmPin, nil
 	}
-	surveys, err := readSurveysFor(kubevirtCatalog(), "lab", []string{"node-0", "node-1", "vm-0"}, realizedAs(kubevirtRealized().states), pinned)
+	surveys, err := readSurveysFor(kubevirtCatalog(), labIdentity, []string{"node-0", "node-1", "vm-0"}, realizedAs(kubevirtRealized().states), pinned)
 	if err != nil || len(surveys) != 2 {
 		t.Fatalf("surveys = %+v (%v)", surveys, err)
 	}
@@ -371,7 +371,7 @@ func TestASurveyCarriesEachPinnedTargetsOwnIdentity(t *testing.T) {
 		t.Fatalf("hosted survey = %+v, values %v", hosted, readValues(hosted))
 	}
 	unread := errors.New("the evidence cannot be read")
-	if _, err := readSurveysFor(kubevirtCatalog(), "lab", []string{"vm-0"}, realizedAs(kubevirtRealized().states),
+	if _, err := readSurveysFor(kubevirtCatalog(), labIdentity, []string{"vm-0"}, realizedAs(kubevirtRealized().states),
 		func(string) (machine.HardwareIdentity, error) { return machine.HardwareIdentity{}, unread }); !errors.Is(err, unread) {
 		t.Fatalf("an unreadable pin reported %v", err)
 	}
@@ -380,7 +380,7 @@ func TestASurveyCarriesEachPinnedTargetsOwnIdentity(t *testing.T) {
 // The hosted power request and the pinned and hosted surveys are what the
 // adapter validates, so their exact bytes are pinned.
 func TestHostedPowerRequestsMatchTheirGoldens(t *testing.T) {
-	request, _, _, err := requestFor(machine.Standing{}, kubevirtCatalog(), "lab", "node-0", Restart, false, realizedAs(kubevirtRealized().states))
+	request, _, _, err := requestFor(machine.Standing{}, kubevirtCatalog(), labIdentity, "node-0", Restart, false, realizedAs(kubevirtRealized().states))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -390,7 +390,7 @@ func TestHostedPowerRequestsMatchTheirGoldens(t *testing.T) {
 	}
 	matchesGolden(t, "request-power-hosted", canonical, false)
 	readsBack[Request](t, "request-power-hosted")
-	surveys, err := readSurveysFor(kubevirtCatalog(), "lab", []string{"node-0", "node-1", "vm-0"}, realizedAs(kubevirtRealized().states),
+	surveys, err := readSurveysFor(kubevirtCatalog(), labIdentity, []string{"node-0", "node-1", "vm-0"}, realizedAs(kubevirtRealized().states),
 		func(string) (machine.HardwareIdentity, error) { return vmPin, nil })
 	if err != nil || len(surveys) != 2 {
 		t.Fatalf("surveys = %+v (%v)", surveys, err)

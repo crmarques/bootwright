@@ -617,12 +617,15 @@ def test_a_provider_host_a_driver_did_not_answer_for_proves_no_removal(monkeypat
             return answers.get(" ".join(argv[3:]) if argv[0].endswith("virsh") else argv[-1], (0, "", ""))
         return run
 
+    network_uuid = "4c0a4300-aa43-458c-86d7-ac2256d1fc00"
     request = {
-        "identity": {"context": "lab", "object": "p"},
+        "identity": {"context": "lab", "object": "p", "ownershipId": "ctx-" + "a" * 32},
         "vlanRefusalUnit": refusal,
-        "networks": [{"name": "bootwright-lab-guests", "bridge": "virbr-lab", "managed": True}],
+        "networks": [{"name": "bootwright-lab-guests", "bridge": "virbr-lab", "managed": True,
+                      "uuid": network_uuid}],
         "packages": ["qemu-kvm"],
         "poolName": "bootwright-lab-p-vmedia",
+        "poolUUID": "4c0a4300-aa43-458c-86d7-ac2256d1fc09",
         "poolPath": str(tmp_path / "pool"),
         "services": [],
         "uri": "qemu:///system",
@@ -632,10 +635,12 @@ def test_a_provider_host_a_driver_did_not_answer_for_proves_no_removal(monkeypat
         "net-list --all --name": (1, "", "error: Failed to list networks\n"),
         "pool-info bootwright-lab-p-vmedia": undefined,
         "pool-list --all --name": (0, "\n", ""),
+        "pool-list --all --uuid": (0, "\n", ""),
     }), request)
     pool_silent = observe_host(runner({
         "net-dumpxml bootwright-lab-guests": silent,
         "net-list --all --name": (0, "\n", ""),
+        "net-list --all --uuid": (0, "\n", ""),
         "pool-info bootwright-lab-p-vmedia": undefined,
         "pool-list --all --name": (1, "", "error: Failed to list pools\n"),
     }), request)

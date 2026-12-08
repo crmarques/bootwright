@@ -31,6 +31,7 @@
 
 - name: Blank the root disk under the staged destroy's mark
   bootwright.core.libvirt_root_reset:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
     request: '{{ bootwright_substrate_machine_request }}'
     removal: '{{ bootwright_substrate_machine_values.rootReset }}'
     step: '{{ bootwright_substrate_machine_values.rootResetStep }}'

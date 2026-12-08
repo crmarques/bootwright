@@ -31,7 +31,7 @@ import sys
 
 import pytest
 from ansible.template import Templar, trust_as_template
-from ansible_collections.bootwright.core.plugins.module_utils import substrate_libvirt, unit_content
+from ansible_collections.bootwright.core.plugins.module_utils import service_claims, substrate_libvirt, unit_content
 from ansible_collections.bootwright.core.tests.unit.role_tasks import LOADER
 
 ROLES = pathlib.Path(__file__).resolve().parents[2] / "roles"
@@ -293,6 +293,8 @@ def material_fixture(tmp_path):
     return tmp_path
 
 
+CREATOR = "op-" + "d" * 32
+OWNERSHIP_ID = "ctx-" + "c" * 32
 UNIT = "bootwright-lab-bmc-rhel-01"
 
 
@@ -300,8 +302,9 @@ def machine_scope(material, password="password"):
     variables = defaults(MACHINE)
     variables.update(
         bootwright_substrate_machine_request={
-            "controller": {"image": IMAGE, "unit": UNIT},
-            "identity": {"context": "lab", "object": "rhel-01"},
+            "controller": {"image": IMAGE, "unit": UNIT, "port": 8000, "address": "192.0.2.1"},
+            "identity": {"context": "lab", "object": "rhel-01", "ownershipId": OWNERSHIP_ID},
+            "version": "machine-libvirt-v1",
         },
         bootwright_substrate_machine_material={
             "controllerPassword": str(material / password),
@@ -503,6 +506,8 @@ def controller_attempt(material, newer=(), changed=(), start=None, unit="active"
     variables = machine_scope(material)
     variables["ansible_search_path"] = [str(ROLES / MACHINE)]
     variables.update({task["register"]: {"changed": False} for task in tasks if task.get("register")})
+    claim = service_claims.for_request(variables["bootwright_substrate_machine_request"], CREATOR)
+    variables["substrate_libvirt_machine_controller_claim"]["mark"] = service_claims.ownership_label(claim)
     variables["substrate_libvirt_machine_before"] = {
         "observation": {"controller": IMAGE, "disks": [], "domain": "bootwright-lab-rhel-01", "unit": unit},
         "definition": definitions[0],
@@ -646,7 +651,7 @@ def test_a_controller_not_proved_to_run_its_files_is_restarted(material, attempt
 
 # The restart starts the container from the unit the attempt published, so the
 # container then carries the label the next attempt reads.
-def test_a_controller_an_earlier_build_started_restarts_once_and_carries_the_label(material):
+def test_an_owned_controller_without_a_content_label_restarts_once(material):
     assert controller_attempt(material, start=NO_LABEL) == (True, "changed")
     assert controller_attempt(material) == (False, "unchanged")
 

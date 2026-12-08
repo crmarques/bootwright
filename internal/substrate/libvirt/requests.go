@@ -14,11 +14,12 @@ import (
 	"github.com/crmarques/bootwright/internal/substrate"
 )
 
-// Identity names the block, context and object one request belongs to.
+// Identity names the block, context incarnation and object one request belongs to.
 type Identity struct {
-	Block   string `json:"block"`
-	Context string `json:"context"`
-	Object  string `json:"object"`
+	Block       string `json:"block"`
+	Context     string `json:"context"`
+	Object      string `json:"object"`
+	OwnershipID string `json:"ownershipId"`
 }
 
 // Network is one libvirt network a provider host owns or requires. A managed
@@ -31,6 +32,7 @@ type Network struct {
 	Managed bool   `json:"managed"`
 	MTU     int    `json:"mtu,omitempty"`
 	Name    string `json:"name"`
+	UUID    string `json:"uuid,omitempty"`
 }
 
 // HostRequest is the complete frozen intent for one libvirt provider host: the
@@ -64,6 +66,7 @@ type HostRequest struct {
 	Placement         machineref.Placement `json:"placement"`
 	PoolName          string               `json:"poolName"`
 	PoolPath          string               `json:"poolPath"`
+	PoolUUID          string               `json:"poolUUID"`
 	// Provisioned is true when this block installs the closure itself through
 	// the host's own package manager, which it does only on a host reached over
 	// SSH. On the controller the controller stage installs the closure, so this

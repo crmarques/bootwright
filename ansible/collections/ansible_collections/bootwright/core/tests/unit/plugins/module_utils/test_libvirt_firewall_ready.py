@@ -10,7 +10,8 @@ import pytest
 from ansible_collections.bootwright.core.plugins.module_utils import libvirt_firewall_ready as ready
 
 NAME = "bootwright-lab-host-firewalld-ready.service"
-REQUEST = {"identity": {"context": "lab", "object": "host"}, "networks": [{"managed": True}], "firewallReadyUnit": NAME}
+OWNER = "ctx-cccccccccccccccccccccccccccccccc"
+REQUEST = {"identity": {"context": "lab", "object": "host", "ownershipId": OWNER}, "networks": [{"managed": True}], "firewallReadyUnit": NAME}
 
 
 class Host:
@@ -139,7 +140,7 @@ def test_interrupted_start_retains_owned_unit_for_replay(tmp_path):
     host.fail = "start"
     with pytest.raises(ValueError):
         host.manage("present")
-    assert (tmp_path / NAME).read_bytes() == ready.unit_content(NAME)
+    assert (tmp_path / NAME).read_bytes() == ready.unit_content(NAME, OWNER)
     host.fail = ""
     assert host.manage("present")
     host.fail = "daemon-reload"
@@ -171,7 +172,7 @@ def test_boot_barrier_waits_for_real_readiness_and_bounds_failure(monkeypatch, r
 
     monkeypatch.setattr(subprocess, "call", probe)
     monkeypatch.setattr(time, "sleep", sleeps.append)
-    content = ready.unit_content(NAME).decode()
+    content = ready.unit_content(NAME, OWNER).decode()
     command = next(line.removeprefix("ExecStart=") for line in content.splitlines() if line.startswith("ExecStart="))
     argv = shlex.split(command)
     assert argv[:2] == ["/usr/bin/python3", "-c"]
@@ -339,7 +340,7 @@ def test_effective_barrier_cannot_be_weakened_even_by_trusted_defaults(tmp_path,
     with pytest.raises(ValueError, match="loaded firewall readiness unit"):
         host.manage("present")
     assert not any(call[1] == "start" for call in host.calls)
-    assert (tmp_path / NAME).read_bytes() == ready.unit_content(NAME)
+    assert (tmp_path / NAME).read_bytes() == ready.unit_content(NAME, OWNER)
     assert not ready.observe(host.run, REQUEST, str(tmp_path), os.geteuid())["owned"]
 
 
@@ -372,7 +373,7 @@ def test_mixed_vendor_and_specific_overrides_refuse_apply_and_cleanup(tmp_path, 
             host.manage(state)
     assert all(call[1] == "show" for call in host.calls)
     assert path.read_text() == "[Service]\nNice=1\n"
-    assert (tmp_path / NAME).read_bytes() == ready.unit_content(NAME)
+    assert (tmp_path / NAME).read_bytes() == ready.unit_content(NAME, OWNER)
 
 
 def test_equivalent_effective_timeout_is_accepted(tmp_path):

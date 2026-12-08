@@ -32,7 +32,7 @@ func taggedObjects() []api.Object {
 
 func taggedHostRequest(t *testing.T, objects ...api.Object) HostRequest {
 	t.Helper()
-	requests, err := HostRequests(catalogOf(objects...), "controller", testContext)
+	requests, err := hostRequests(catalogOf(objects...), "controller", substrate.LibvirtIdentity{Context: testContext, OwnershipID: "ctx-cccccccccccccccccccccccccccccccc"})
 	if err != nil || len(requests) != 1 {
 		t.Fatalf("requests = %+v (%v)", requests, diagnostics.Of(err))
 	}
@@ -42,15 +42,16 @@ func taggedHostRequest(t *testing.T, objects ...api.Object) HostRequest {
 func TestATaggedManagedNetworkFreezesALegAndItsTrunk(t *testing.T) {
 	request := taggedHostRequest(t, taggedObjects()...)
 	trunk := substrate.TrunkConnectionName(testContext, "lab-libvirt", "br-trunk")
-	wantTrunks := []Trunk{{Bridge: "br-trunk", MAC: substrate.TrunkMAC(testContext, "lab-libvirt", "br-trunk"), Name: trunk, UUID: substrate.ConnectionUUID(testContext, trunk)}}
+	identity := substrate.LibvirtIdentity{Context: testContext, OwnershipID: "ctx-cccccccccccccccccccccccccccccccc"}
+	wantTrunks := []Trunk{{Bridge: "br-trunk", MAC: identity.TrunkMAC("lab-libvirt", "br-trunk"), Name: trunk, UUID: identity.ConnectionUUID(trunk)}}
 	if !slices.Equal(request.Trunks, wantTrunks) || trunk != "bootwright-lab-lab-libvirt-trunk-br-trunk" {
 		t.Fatalf("trunks = %+v", request.Trunks)
 	}
 	wantLegs := []Leg{
 		{Address: "203.0.113.129/26", CIDR: "203.0.113.128/26", Device: "br-trunk.150", Forward: "none", Name: "bootwright-lab-ceph-arbiter", Network: "ceph-arbiter", Trunk: "br-trunk",
-			UUID: substrate.ConnectionUUID(testContext, "bootwright-lab-ceph-arbiter"), VLAN: 150},
+			UUID: identity.ConnectionUUID("bootwright-lab-ceph-arbiter"), VLAN: 150},
 		{Address: "203.0.113.65/26", CIDR: "203.0.113.64/26", Device: "br-trunk.140", Forward: "nat", Name: "bootwright-lab-ceph-public", Network: "ceph-public", Trunk: "br-trunk",
-			UUID: substrate.ConnectionUUID(testContext, "bootwright-lab-ceph-public"), VLAN: 140},
+			UUID: identity.ConnectionUUID("bootwright-lab-ceph-public"), VLAN: 140},
 	}
 	if !slices.Equal(request.Legs, wantLegs) {
 		t.Fatalf("legs = %+v", request.Legs)

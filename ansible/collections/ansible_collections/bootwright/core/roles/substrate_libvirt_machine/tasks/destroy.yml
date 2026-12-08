@@ -22,6 +22,19 @@
     path: '{{ substrate_libvirt_machine_area }}'
     state: proved
 
+- name: Prove the owned disks before any effect
+  bootwright.core.libvirt_disk_ownership:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
+    request: '{{ bootwright_substrate_machine_request }}'
+    state: proved
+
+- name: Prove the original apply owns the controller before removal
+  bootwright.core.infra_service_ownership:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
+    request: '{{ bootwright_substrate_machine_request }}'
+    state: proved
+  register: substrate_libvirt_machine_controller_owner
+
 - name: Report controller removal
   bootwright.core.substrate_libvirt_machine_protocol:
     phase: group
@@ -31,6 +44,7 @@
 
 - name: Observe the machine before removal
   bootwright.core.libvirt_domain_inspect:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
     request: '{{ bootwright_substrate_machine_request }}'
     uuid_holder: true
   register: substrate_libvirt_machine_before
@@ -59,6 +73,13 @@
       {{ bootwright_substrate_machine_request.identity.object }} under UUID
       {{ bootwright_substrate_machine_request.uuid }}; remove that domain, which
       is not this context's, then repeat the removal
+    quiet: true
+
+- name: Refuse to remove a domain with changed disk custody
+  ansible.builtin.assert:
+    that:
+      - not (substrate_libvirt_machine_before.observation.custodyDrift | default(false))
+    fail_msg: the owned domain's disk bindings differ from the apply or could not be proved
     quiet: true
 
 # Removal finds the domain by its frozen name. A domain holding the frozen UUID
@@ -92,14 +113,13 @@
     - substrate_libvirt_machine_before.observation.domain | length > 0
     - substrate_libvirt_machine_before.observation.state != 'shut off'
 
-- name: Stop the machine's management controller
-  ansible.builtin.command:
-    argv:
-      - /usr/bin/systemctl
-      - stop
-      - '{{ substrate_libvirt_machine_service }}'
-  when: substrate_libvirt_machine_before.observation.unit | length > 0
-  changed_when: substrate_libvirt_machine_before.observation.unit | length > 0
+- name: Stop the owned management controller
+  bootwright.core.infra_service_ownership:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
+    request: '{{ bootwright_substrate_machine_request }}'
+    state: stopped
+  register: substrate_libvirt_machine_controller_stopped
+  when: substrate_libvirt_machine_controller_owner.held
 
 # The read before the first effect is old by now, and the controller only
 # stopped. A domain started, or renamed while it kept the frozen UUID, in
@@ -110,8 +130,10 @@
   block:
     - name: Read the machine again by UUID before undefining it
       bootwright.core.libvirt_domain_inspect:
+        creator: '{{ bootwright_substrate_machine_values.creator }}'
         request: '{{ bootwright_substrate_machine_request }}'
         power_only: true
+        require_custody: true
         uuid_holder: true
       register: substrate_libvirt_machine_before_undefine
 
@@ -119,6 +141,7 @@
       ansible.builtin.assert:
         that:
           - substrate_libvirt_machine_before_undefine.observation.answered
+          - not (substrate_libvirt_machine_before_undefine.observation.custodyDrift | default(false))
           - substrate_libvirt_machine_before_undefine.observation.domain | length == 0
             or (substrate_libvirt_machine_before_undefine.observation.owned
                 and substrate_libvirt_machine_before_undefine.observation.state == 'shut off')
@@ -165,44 +188,21 @@
       ansible.builtin.fail:
         msg: '{{ ansible_failed_result.msg }}'
 
-- name: Remove the controller unit definition
-  ansible.builtin.file:
-    path: '{{ substrate_libvirt_machine_unit_path }}'
-    state: absent
+- name: Remove the proved controller unit and container
+  bootwright.core.infra_service_ownership:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
+    request: '{{ bootwright_substrate_machine_request }}'
+    state: removed-unit
   register: substrate_libvirt_machine_unit_removed
+  when: substrate_libvirt_machine_controller_owner.held
 
-- name: Reload the host service manager so the unit generator runs
-  ansible.builtin.command:
-    argv:
-      - /usr/bin/systemctl
-      - daemon-reload
-  changed_when: false
-
-- name: Remove a container the stopped unit left behind
-  ansible.builtin.command:
-    argv:
-      - /usr/bin/podman
-      - rm
-      - --force
-      - --ignore
-      - '{{ bootwright_substrate_machine_request.controller.unit }}'
-  changed_when: false
-
-- name: Remove the controller's private state
-  ansible.builtin.file:
-    path: '{{ substrate_libvirt_machine_state }}'
-    state: absent
+- name: Remove the proved controller state directory
+  bootwright.core.infra_service_ownership:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
+    request: '{{ bootwright_substrate_machine_request }}'
+    state: removed-directory
   register: substrate_libvirt_machine_state_removed
-
-# The Machine's, the machines' and the context's hosted directories go once
-# nothing else remains in them, never recursively; one that still holds
-# another, or is already gone, is left as it is.
-- name: Remove the Machine's and the context's empty hosted directories
-  bootwright.core.hosted_area:
-    context: '{{ bootwright_substrate_machine_request.identity.context }}'
-    path: '{{ substrate_libvirt_machine_area }}'
-    state: absent
-  register: substrate_libvirt_machine_state_parent
+  when: substrate_libvirt_machine_controller_owner.held
 
 - name: Report controller removal completion
   bootwright.core.substrate_libvirt_machine_protocol:
@@ -225,9 +225,9 @@
       - --connect
       - '{{ bootwright_substrate_machine_request.uri }}'
       - undefine
-      - --nvram
       - --tpm
-      - '{{ bootwright_substrate_machine_request.domain }}'
+      - '{{ bootwright_substrate_machine_request.uuid }}'
+  when: substrate_libvirt_machine_before_undefine.observation.domain | length > 0
   register: substrate_libvirt_machine_undefined
   failed_when:
     - substrate_libvirt_machine_undefined.rc != 0
@@ -253,23 +253,22 @@
 # its disks, and names the hypervisor's own remedy.
 - name: Read the machine again by UUID before deleting its disks
   bootwright.core.libvirt_domain_inspect:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
     request: '{{ bootwright_substrate_machine_request }}'
     power_only: true
+    require_custody: true
     uuid_holder: true
   register: substrate_libvirt_machine_before_disks
 
-- name: Refuse to delete the disks of a machine that is no longer shut off or gone
+- name: Refuse to delete the disks while the machine domain is still defined
   ansible.builtin.assert:
     that:
       - substrate_libvirt_machine_before_disks.observation.answered
+      - substrate_libvirt_machine_before_disks.observation.absent
       - substrate_libvirt_machine_before_disks.observation.domain | length == 0
-        or (substrate_libvirt_machine_before_disks.observation.owned
-            and substrate_libvirt_machine_before_disks.observation.state == 'shut off')
     fail_msg: >-
-      the machine was started, or its hypervisor stopped answering, after its
-      controller was removed, so its disks are kept; stop it with virsh --connect
-      {{ bootwright_substrate_machine_request.uri }} destroy
-      {{ bootwright_substrate_machine_request.domain }} and repeat the removal
+      the hypervisor did not prove the Machine domain gone, so its disks are kept.
+      Restore access to libvirt, stop the Machine if it is running, and repeat the removal.
     quiet: true
 
 - name: Refuse to delete the disks of a machine whose UUID a domain of another name took
@@ -288,30 +287,12 @@
       {{ bootwright_substrate_machine_request.domain }}, then repeat the removal
     quiet: true
 
-- name: Delete every owned disk
-  ansible.builtin.file:
-    path: '{{ bootwright_substrate_machine_request.directory }}'
+- name: Delete the proved Machine images
+  bootwright.core.libvirt_disk_ownership:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
+    request: '{{ bootwright_substrate_machine_request }}'
     state: absent
   register: substrate_libvirt_machine_disks_removed
-
-# The context's disk directory goes once no other machine's disks or the
-# provider's pool remain, never recursively.
-- name: Remove the context's empty disk directory
-  ansible.builtin.command:
-    argv:
-      - /usr/bin/rmdir
-      - '{{ item }}'
-  loop:
-    - '{{ bootwright_substrate_machine_request.directory | dirname }}'
-    - '{{ bootwright_substrate_machine_request.directory | dirname | dirname }}'
-  environment:
-    LC_ALL: C
-  register: substrate_libvirt_machine_disks_parent
-  failed_when:
-    - substrate_libvirt_machine_disks_parent.rc != 0
-    - "'Directory not empty' not in substrate_libvirt_machine_disks_parent.stderr"
-    - "'No such file or directory' not in substrate_libvirt_machine_disks_parent.stderr"
-  changed_when: substrate_libvirt_machine_disks_parent.rc == 0
 
 - name: Report disk removal completion
   bootwright.core.substrate_libvirt_machine_protocol:
@@ -329,8 +310,16 @@
 
 - name: Prove every owned resource is gone
   bootwright.core.libvirt_domain_inspect:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
     request: '{{ bootwright_substrate_machine_request }}'
   register: substrate_libvirt_machine_after
+
+- name: Release the controller footprint after proving absence
+  bootwright.core.infra_service_ownership:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
+    request: '{{ bootwright_substrate_machine_request }}'
+    state: released
+  register: substrate_libvirt_machine_controller_release
 
 - name: Report absence verification completion
   bootwright.core.substrate_libvirt_machine_protocol:
@@ -344,11 +333,11 @@
     phase: completed
     outcome: >-
       {{ 'changed'
-         if (substrate_libvirt_machine_unit_removed is changed
+         if (substrate_libvirt_machine_controller_stopped is changed
+             or substrate_libvirt_machine_controller_release is changed
+             or substrate_libvirt_machine_unit_removed is changed
              or substrate_libvirt_machine_state_removed is changed
              or substrate_libvirt_machine_disks_removed is changed
-             or substrate_libvirt_machine_state_parent is changed
-             or substrate_libvirt_machine_disks_parent is changed
              or substrate_libvirt_machine_before.observation.domain | length > 0)
          else 'unchanged' }}
     digest: '{{ bootwright_substrate_machine_digest }}'

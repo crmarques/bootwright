@@ -37,17 +37,12 @@ def test_a_machine_removal_never_forces_its_domain_off():
 
 
 def test_a_machine_removal_refuses_a_domain_that_is_not_shut_off():
-    asserted = [
-        task for task in tasks("substrate_libvirt_machine", "destroy.yml")
-        if "assert" in str(task.get("ansible.builtin.assert", ""))
-        or isinstance(task.get("ansible.builtin.assert"), dict)
-    ]
-    conditions = " ".join(
-        str(condition)
-        for task in asserted
-        for condition in task["ansible.builtin.assert"].get("that") or []
-    )
-    assert "shut off" in conditions
+    destroy = tasks("substrate_libvirt_machine", "destroy.yml")
+    guard, = [task for task in destroy if task.get("name") == "Refuse to remove a machine that is not shut off"]
+    assert guard["ansible.builtin.include_tasks"] == "refuse.yml"
+    assert "substrate_libvirt_machine_before.observation.state != 'shut off'" in guard["when"]
+    assert destroy.index(guard) < next(index for index, task in enumerate(destroy)
+                                       if (task.get("bootwright.core.infra_service_ownership") or {}).get("state") == "stopped")
 
 
 # A hypervisor that did not answer reports no domain, which every other guard
@@ -63,11 +58,11 @@ def test_a_machine_removal_refuses_a_silent_hypervisor_before_it_stops_anything(
         str(condition).strip() == "substrate_libvirt_machine_before.observation.answered"
         for condition in (task.get("ansible.builtin.assert") or {}).get("that") or []
     ))
-    stop = first(lambda task: argv_of(task)[:2] == ["/usr/bin/systemctl", "stop"])
+    stop = first(lambda task: (task.get("bootwright.core.infra_service_ownership") or {}).get("state") == "stopped")
     effect = first(lambda task: "ansible.builtin.command" in task or "ansible.builtin.file" in task)
     assert refusal is not None, "the removal no longer refuses a hypervisor that did not answer"
     assert stop is not None, "the removal no longer stops the management controller"
-    assert refusal < effect <= stop
+    assert effect is not None and refusal < min(effect, stop)
 
 
 # A connection that does not answer reports no network and no pool, which the

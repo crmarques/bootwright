@@ -63,7 +63,7 @@ func TestAllSSDAndMixedProfilesKeepTheExistingTotalDiskBound(t *testing.T) {
 			t.Fatal("admitted data-disk bound changed")
 		}
 		profile := api.MapValue(number("diskGiB", "60"), field("dataDisks", api.ListValue(append(disks, mediaDisk("excess", true))...)))
-		if _, err := disksFor(profile, "Machine/synthetic", testContext, "synthetic"); err == nil {
+		if _, err := disksFor(profile, "Machine/synthetic", substrate.LibvirtIdentity{Context: testContext}, "synthetic"); err == nil {
 			t.Fatal("excess mixed/SSD disk passed the original total bound")
 		}
 	}
@@ -72,7 +72,7 @@ func TestAllSSDAndMixedProfilesKeepTheExistingTotalDiskBound(t *testing.T) {
 func TestMediaSelectionAndFrozenRequestsRefuseUnsupportedOrRootChanges(t *testing.T) {
 	for _, disk := range []api.Value{mediaDisk("root", true), mediaDisk("data", true).With("media", api.StringValue("nvme")), mediaDisk("data", true).With("media", api.StringValue("")), mediaDisk("data", true).With("media", api.BoolValue(true))} {
 		profile := api.MapValue(number("diskGiB", "60"), field("dataDisks", api.ListValue(disk)))
-		if _, err := disksFor(profile, "Machine/synthetic", testContext, "synthetic"); err == nil {
+		if _, err := disksFor(profile, "Machine/synthetic", substrate.LibvirtIdentity{Context: testContext}, "synthetic"); err == nil {
 			t.Fatal("unsupported media or root switch reached a request")
 		}
 	}

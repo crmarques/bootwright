@@ -36,6 +36,9 @@ argument_specs:
           poolPath:
             type: str
             required: true
+          poolUUID:
+            type: str
+            required: true
           provisioned:
             type: bool
             required: true

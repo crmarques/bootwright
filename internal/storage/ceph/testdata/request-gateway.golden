@@ -87,7 +87,7 @@
       "devices": [
         {
           "path": "/dev/vdb",
-          "serial": "bwdfe74888b831437e0a",
+          "serial": "bwa23bef7290267f7386",
           "sizeBytes": 1073741824
         }
       ],
@@ -107,7 +107,7 @@
       "devices": [
         {
           "path": "/dev/vdb",
-          "serial": "bwb915b15101775327fa",
+          "serial": "bw7cad77c1c9cc421072",
           "sizeBytes": 1073741824
         }
       ],
@@ -127,7 +127,7 @@
       "devices": [
         {
           "path": "/dev/vdb",
-          "serial": "bwc3fb2249231be58313",
+          "serial": "bw40d200642480e8e433",
           "sizeBytes": 1073741824
         }
       ],

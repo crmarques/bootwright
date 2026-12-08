@@ -25,7 +25,7 @@ import sys
 from ansible_collections.bootwright.core.plugins.module_utils import atomic_publish, bounded_process
 from ansible_collections.bootwright.core.plugins.module_utils.canonical_json import canonical
 from ansible_collections.bootwright.core.plugins.module_utils.systemd_dropins import vendor_dropins
-from ansible_collections.bootwright.core.plugins.module_utils.libvirt_nm_connections import DEVICE, identity, legs_of, trunks_of
+from ansible_collections.bootwright.core.plugins.module_utils.libvirt_nm_connections import DEVICE, context_owner, identity, legs_of, trunks_of
 from ansible_collections.bootwright.core.plugins.module_utils.libvirt_vlan_refusal import (
     ENVIRONMENT, SYSTEMCTL, SYSTEMD, WANTS, canonical_order, command, unit_files, write_unit)
 
@@ -148,7 +148,7 @@ def model(request):
     if forwarding != bool(nat_legs or routed):
         raise ValueError("forwarding is required exactly by a NAT leg or a routed pair")
     return {
-        "unit": unit, "table": unit[:-len(".service")], "forwarding": forwarding,
+        "unit": unit, "table": unit[:-len(".service")], "forwarding": forwarding, "owner": context_owner(request),
         "trunks": [trunk["bridge"] for trunk in trunks], "legs": devices, "nat_legs": nat_legs,
         "managed": list(managed), "routed": routed, "nat_prefixes": nat, "kept_prefixes": kept, "addressless": addressless,
     }
@@ -193,7 +193,7 @@ def ruleset(table):
     """
     name = table["table"]
     lines = ["table inet %s" % name, "delete table inet %s" % name, "table inet %s {" % name,
-             'comment "%s%s"' % (TABLE_MARK, table["unit"])]
+             'comment "%s"' % table_mark(table)]
     lines += [set_line(set_name, "ifname", ['"%s"' % device for device in table[set_name]])
               for set_name in ("trunks", "legs", "nat_legs", "managed", "addressless")]
     lines.append(set_line("routed", "ifname . ifname", ['"%s" . "%s"' % pair for pair in table["routed"]]))
@@ -232,9 +232,17 @@ def rules_path(table, rules=RULES):
     return os.path.join(rules, table["table"] + ".nft")
 
 
+def table_mark(table):
+    return TABLE_MARK + table["owner"] + " " + table["unit"]
+
+
+def owner_mark(table):
+    return MARK + table["owner"] + " "
+
+
 def rules_content(table):
     """The owned ruleset file: the mark line naming the unit, then the ruleset nft loads."""
-    return (MARK + table["unit"] + "\n" + ruleset(table)).encode()
+    return (owner_mark(table) + table["unit"] + "\n" + ruleset(table)).encode()
 
 
 def unit_content(table, rules=RULES):
@@ -246,7 +254,7 @@ def unit_content(table, rules=RULES):
     start or reload when nft exited 0 having loaded nothing.
     """
     name, path = table["table"], rules_path(table, rules)
-    lines = [MARK + table["unit"], "[Unit]", "Description=Bootwright routes and isolates the VLAN legs on owned trunks",
+    lines = [owner_mark(table) + table["unit"], "[Unit]", "Description=Bootwright routes and isolates the VLAN legs on owned trunks",
              "Before=network-pre.target NetworkManager.service", "Wants=network-pre.target", "",
              "[Service]", "Type=oneshot", "RemainAfterExit=yes"]
     load, listed, forwarding_line = "%s -f %s" % (NFT, path), "%s list table inet %s" % (NFT, name), "%s -w net.ipv4.ip_forward=1" % SYSCTL
@@ -295,7 +303,7 @@ def rules_file(table, rules=RULES, owner=0):
     finally:
         os.close(fd)
     owned = (info.st_uid == owner and info.st_nlink == 1 and stat.S_IMODE(info.st_mode) == 0o644
-             and content.startswith((MARK + table["unit"] + "\n").encode()))
+             and content.startswith((owner_mark(table) + table["unit"] + "\n").encode()))
     return True, owned, owned and content == expected
 
 
@@ -434,7 +442,7 @@ def canonical_listing(items, table):
             if not isinstance(elements, list):
                 elements = [elements]
             value["elem"] = sorted(elements, key=canonical)
-        if kind == "table" and value.get("comment") != TABLE_MARK + table["unit"]:
+        if kind == "table" and value.get("comment") != table_mark(table):
             return None
         entities[kind, name] = canonical(value)
     if ("table", table["table"]) not in entities or any(("chain", chain) not in entities for chain in rules):
@@ -500,7 +508,7 @@ def inspect_table(runner, table, root=SYSTEMD, owner=0, rules=RULES, prove_prese
     """
     result = blank(table["unit"])
     try:
-        present, owned, current, enabled = unit_files(table["unit"], MARK, unit_content(table, rules), root, owner)
+        present, owned, current, enabled = unit_files(table["unit"], owner_mark(table), unit_content(table, rules), root, owner)
     except OSError:
         # A symbolic link or another file that cannot be opened as a regular one is never the owned unit.
         present, owned, current, enabled = True, False, False, os.path.lexists(os.path.join(root, WANTS, table["unit"]))

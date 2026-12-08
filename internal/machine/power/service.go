@@ -26,17 +26,18 @@ import (
 const maxConcurrentMachines = lifecycle.MaxRunningBlocks
 
 type Service struct {
-	state       EffectiveState
-	realization Realization
-	identities  Identities
-	runtime     Runtime
-	runner      Runner
-	begin       lifecycle.BeginInvocation
-	confirmer   confirm.Confirmer
-	reporter    Reporter
-	selection   CurrentSelection
-	access      HostAccess
-	standings   machine.Standings
+	state        EffectiveState
+	realization  Realization
+	identities   Identities
+	runtime      Runtime
+	runner       Runner
+	begin        lifecycle.BeginInvocation
+	confirmer    confirm.Confirmer
+	reporter     Reporter
+	selection    CurrentSelection
+	access       HostAccess
+	standings    machine.Standings
+	contextOwner func(context.Context, string) (string, error)
 }
 
 // New binds a power service. begin is the power runner's invocation scope,
@@ -57,6 +58,21 @@ func (s Service) WithHostAccess(access HostAccess) Service {
 func (s Service) WithStandings(standings machine.Standings) Service {
 	s.standings = standings
 	return s
+}
+
+func (s Service) WithContextOwnership(read func(context.Context, string) (string, error)) Service {
+	s.contextOwner = read
+	return s
+}
+
+func (s Service) targetIdentity(ctx context.Context, name string) (substrate.LibvirtIdentity, error) {
+	identity := substrate.LibvirtIdentity{Context: name}
+	if s.contextOwner == nil {
+		return identity, nil
+	}
+	owner, err := s.contextOwner(ctx, name)
+	identity.OwnershipID = owner
+	return identity, err
 }
 
 // realized asks the Realization port about the Machines of one context, for
@@ -140,6 +156,10 @@ func (s Service) read(ctx context.Context, contextName string, names []string, m
 	if err != nil {
 		return "", nil, nil, err
 	}
+	identity, err := s.targetIdentity(ctx, name)
+	if err != nil {
+		return "", nil, nil, err
+	}
 	effective, err := s.state.RenderEffective(ctx, compilation.EffectiveRequest{ContextName: name})
 	if err != nil {
 		return "", nil, nil, err
@@ -149,7 +169,7 @@ func (s Service) read(ctx context.Context, contextName string, names []string, m
 			return "", nil, nil, err
 		}
 	}
-	surveys, err := readSurveysFor(effective.Effective, name, names, s.realized(ctx, name), s.pinned(ctx, name))
+	surveys, err := readSurveysFor(effective.Effective, identity, names, s.realized(ctx, name), s.pinned(ctx, name))
 	if err != nil {
 		return "", nil, nil, err
 	}
@@ -185,7 +205,7 @@ func (s Service) read(ctx context.Context, contextName string, names []string, m
 	for index := range positions {
 		positions[index] = index
 	}
-	err = s.runtime.WithRuntime(scoped, lifecycle.RuntimeRequest{ContextName: name, Secrets: references}, func(inner context.Context, runtime lifecycle.Runtime) error {
+	err = s.runtime.WithRuntime(scoped, lifecycle.RuntimeRequest{ContextName: name, ContextOwnershipID: identity.OwnershipID, Secrets: references}, func(inner context.Context, runtime lifecycle.Runtime) error {
 		answers := fanout.Run(inner, fanout.Options[int, map[string]string]{Limit: limit}, positions, func(ctx context.Context, index int) (map[string]string, error) {
 			survey := surveys[index]
 			step := readStep(survey, index+1, len(surveys))
@@ -279,11 +299,15 @@ func (s Service) converge(ctx context.Context, request PowerRequest) (*Results, 
 	if err != nil {
 		return nil, err
 	}
+	identity, err := s.targetIdentity(ctx, name)
+	if err != nil {
+		return nil, err
+	}
 	effective, err := s.state.RenderEffective(ctx, compilation.EffectiveRequest{ContextName: name})
 	if err != nil {
 		return nil, err
 	}
-	targets, err := s.resolve(ctx, effective.Effective, name, names, request)
+	targets, err := s.resolve(ctx, effective.Effective, identity, names, request)
 	if err != nil {
 		return nil, err
 	}
@@ -393,7 +417,7 @@ func (s Service) execute(ctx context.Context, name string, resolved target, posi
 	}
 	references := append(credentialReferences(frozen.Controller), frozen.Placement.SecretReferences()...)
 	var result, retained *Result
-	err = s.runtime.WithRuntime(ctx, lifecycle.RuntimeRequest{ContextName: name, Secrets: references, Retain: hold, Drives: resolved.drives}, func(inner context.Context, runtime lifecycle.Runtime) error {
+	err = s.runtime.WithRuntime(ctx, lifecycle.RuntimeRequest{ContextName: name, ContextOwnershipID: resolved.owner, Secrets: references, Retain: hold, Drives: resolved.drives}, func(inner context.Context, runtime lifecycle.Runtime) error {
 		retained = &Result{Machine: frozen.Identity.Object, LogLocation: runtime.LogLocation, Logs: slices.Clone(runtime.Logs), Run: runtime.Run}
 		if s.reporter != nil && total == 1 {
 			s.reporter.ReportLogLocation(inner, lifecycle.LogLocation{Path: runtime.LogLocation, Context: name, Run: runtime.Run})

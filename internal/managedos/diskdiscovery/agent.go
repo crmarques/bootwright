@@ -82,7 +82,8 @@ func agentInventoryRequest(catalog api.Catalog, m api.Object, input lifecycle.Pl
 
 func agentBoot(catalog api.Catalog, m, cluster api.Object, input lifecycle.PlanInput, records map[string]installation.MediaRecord) (DiscoveryRequest, installation.Requirements, error) {
 	needs := installation.Requirements{Machine: m.Name()}
-	target, err := substrate.TargetFor(catalog, m, input.Context.Name, input.Controller)
+	identity := substrate.LibvirtIdentity{Context: input.Context.Name, OwnershipID: input.Context.OwnershipID}
+	target, err := substrate.TargetForContext(catalog, m, identity, input.Controller)
 	if err != nil {
 		return DiscoveryRequest{}, needs, err
 	}

@@ -7,8 +7,9 @@ from ansible_collections.bootwright.core.plugins.module_utils.substrate_libvirt 
 
 
 XML = """<domain><devices>
-<disk type="file" device="disk"><source file="/owned/root.qcow2"/><target dev="vda" bus="virtio"/></disk>
-<disk type="file" device="disk"><source file="/owned/data.qcow2"/><target dev="vdb" bus="virtio"/><serial>bw1234</serial></disk>
+<disk type="file" device="disk"><driver name="qemu" type="qcow2"/><backingStore/><source file="/owned/root.qcow2"/><target dev="vda" bus="virtio"/></disk>
+<disk type="file" device="disk"><driver name="qemu" type="qcow2"/><backingStore/>
+<source file="/owned/data.qcow2"/><target dev="vdb" bus="virtio"/><serial>bw1234</serial></disk>
 </devices></domain>"""
 DISKS = [
     {"path": "/owned/root.qcow2", "target": "vda"},
@@ -26,6 +27,14 @@ def test_frozen_volume_target_and_serial_are_required():
     ('dev="vdb"', 'dev="vda"'),
     ('bus="virtio"', 'bus="scsi"'),
     ('<serial>bw1234</serial>', ''),
+    ('type="qcow2"', 'type="raw"'),
+    ('<driver name="qemu" type="qcow2"/>', ''),
+    ('<serial>bw1234</serial>', '<serial>bw1234</serial><shareable/>'),
+    ('<serial>bw1234</serial>', '<serial>bw1234</serial><readonly/>'),
+    ('<backingStore/>', '<backingStore><source file="/foreign/base.qcow2"/></backingStore>'),
+    ('<backingStore/>', ''),
+    ('<serial>bw1234</serial>', '<serial>bw1234</serial><mirror/>'),
+    ('<source file="/owned/data.qcow2"/>', '<source file="/owned/data.qcow2"><dataStore/></source>'),
 ])
 def test_redirected_or_ambiguous_disks_are_foreign(before, after):
     assert not domain_disk_bindings(ElementTree.fromstring(XML.replace(before, after)), DISKS)

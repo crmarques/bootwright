@@ -22,11 +22,13 @@
     <disk type="file" device="disk">
       <driver name="qemu" type="qcow2" discard="unmap"/>
       <source file="/var/lib/libvirt/images/bootwright/lab-rhel/machines/rhel-01/root.qcow2"/>
+      <backingStore/>
       <target dev="vda" bus="virtio"/>
     </disk>
     <disk type="file" device="disk">
       <driver name="qemu" type="qcow2" discard="unmap"/>
       <source file="/var/lib/libvirt/images/bootwright/lab-rhel/machines/rhel-01/data.qcow2"/>
+      <backingStore/>
       <target dev="vdb" bus="virtio"/>
     </disk>
     <interface type="network">
@@ -65,6 +67,8 @@
   <metadata>
     <bw:owner xmlns:bw="https://bootwright.io/substrate/v1">
       <bw:context>lab-rhel</bw:context>
+      <bw:ownershipId>ctx-cccccccccccccccccccccccccccccccc</bw:ownershipId>
+      <bw:creator>op-dddddddddddddddddddddddddddddddd</bw:creator>
       <bw:machine>rhel-01</bw:machine>
     </bw:owner>
   </metadata>

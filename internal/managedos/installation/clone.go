@@ -30,7 +30,7 @@ func cloneRequest(catalog api.Catalog, m, profile api.Object, controller, contex
 	if !clonePermitted(catalog, m, profile) {
 		return Request{}, Requirements{}, installUnsupported.Fail("the clone requires a Machine profile with a source template and cloud-init seed support", "select a machine profile that supports template cloning on "+m.Identity())
 	}
-	target, err := targetFor(catalog, m, contextName, controller)
+	target, err := targetFor(catalog, m, substrate.LibvirtIdentity{Context: contextName}, controller)
 	if err != nil {
 		return Request{}, Requirements{}, err
 	}

@@ -3,7 +3,8 @@
   "identity": {
     "block": "substrate-host-lab-libvirt",
     "context": "lab",
-    "object": "lab-libvirt"
+    "object": "lab-libvirt",
+    "ownershipId": ""
   },
   "networks": [
     {
@@ -12,7 +13,8 @@
       "forward": "nat",
       "managed": true,
       "mtu": 9000,
-      "name": "bootwright-lab-lab-guests"
+      "name": "bootwright-lab-lab-guests",
+      "uuid": "e4871fb0-efa5-8821-87b7-cc85dc47825d"
     }
   ],
   "packages": [
@@ -33,6 +35,7 @@
   },
   "poolName": "bootwright-lab-lab-libvirt-vmedia",
   "poolPath": "/var/lib/libvirt/images/bootwright/lab/providers/lab-libvirt/vmedia",
+  "poolUUID": "46ceaf49-3fa1-8c3f-8468-8a346fe7c861",
   "provisioned": false,
   "services": [
     "virtqemud.service",

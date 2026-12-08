@@ -38,6 +38,14 @@ func InterfaceNIC(machine api.Object, iface string) string {
 }
 
 func VirtualInterfaces(contextName string, machine api.Object) ([]Interface, error) {
+	return virtualInterfaces(machine, func(nic string) string { return InterfaceMAC(contextName, machine.Name(), nic) })
+}
+
+func (identity LibvirtIdentity) VirtualInterfaces(machine api.Object) ([]Interface, error) {
+	return virtualInterfaces(machine, func(nic string) string { return identity.InterfaceMAC(machine.Name(), nic) })
+}
+
+func virtualInterfaces(machine api.Object, mac func(nic string) string) ([]Interface, error) {
 	names := MachineNICs(machine)
 	if len(names) == 0 {
 		return nil, refusal("api.required", "the Machine declares no NIC for its provider to create",
@@ -45,7 +53,7 @@ func VirtualInterfaces(contextName string, machine api.Object) ([]Interface, err
 	}
 	interfaces := make([]Interface, 0, len(names))
 	for _, name := range names {
-		interfaces = append(interfaces, Interface{Name: name, MACAddress: InterfaceMAC(contextName, machine.Name(), name)})
+		interfaces = append(interfaces, Interface{Name: name, MACAddress: mac(name)})
 	}
 	return interfaces, nil
 }

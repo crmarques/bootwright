@@ -12,5 +12,4 @@ specs/cli/commands.md B55
 specs/managed-os.md B878
 specs/security.md B334
 specs/state-reconciliation.md B568
-specs/substrates.md B568
 specs/substrates.md B909

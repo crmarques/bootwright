@@ -198,7 +198,7 @@ func (s engine) planWithin(ctx context.Context, request PlanRequest, scope *reco
 			if err != nil {
 				return err
 			}
-			checks, err := invocationRows(ctx, s.options.Admissions, admissionRequest(name, state.Effective(), decided, true))
+			checks, err := invocationRows(ctx, s.options.Admissions, admissionRequest(view.Identity(), state.Effective(), decided, true))
 			result.Checks = append(result.Checks, checks...)
 			return err
 		}

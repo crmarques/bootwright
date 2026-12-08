@@ -23,14 +23,15 @@ type Admission struct {
 }
 
 type AdmissionRequest struct {
-	ContextName string
-	Catalog     api.Catalog
-	Plan        reconciliation.Plan
-	Starting    []reconciliation.Block
-	Owned       map[string]ObjectOwnership
-	States      reconciliation.BlockStates
-	Block       reconciliation.Block
-	DryRun      bool
+	ContextName        string
+	ContextOwnershipID string
+	Catalog            api.Catalog
+	Plan               reconciliation.Plan
+	Starting           []reconciliation.Block
+	Owned              map[string]ObjectOwnership
+	States             reconciliation.BlockStates
+	Block              reconciliation.Block
+	DryRun             bool
 }
 
 const (

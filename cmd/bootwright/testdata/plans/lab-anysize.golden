@@ -4,10 +4,10 @@ content cluster-install-agent-v1 6952f6fc28c33ebc47fc77884f4823b5b6602a7976d0240
 content cluster-media-agent-v1 eaca7e25914f986932273c5b678200f2349cd8692ecedbe3081e74dd02775244
 content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
 content dns-server-dnsmasq-v1 f10399d92e825db87cb664ef08b2ac4a347169f6a45181a71b69a9befed5b07c
-content machine-libvirt-v1 90d1fcf10add887033395dd4ccd732dee3d67c664a357ce399bdcf03aa31e1f3
+content machine-libvirt-v1 b4005db552aee2c5e30a8fab2d74eeeefe5a6d3fa0f34e4bda9b90f90f1d4ddf
 content ntp-server-chrony-v1 1a1926fe9e43cc54ba69203ca314791033722a3a6742df4548955e63664e94f6
 content proxy-squid-v1 29cbb70943bba6258ea03791c83528c24c496202c5a58079739ae45d74c0aac1
-content substrate-host-libvirt-v1 8e372972481cf79cb1f5756fb88b4f3940138d6125b616721b64efc8041c2f94
+content substrate-host-libvirt-v1 787948e15656716418a279e670fb292eb4d91b1e20e17ddad9b64f564b9391ed
 # apply
 block controller-prerequisites
   controller-prerequisites Environment/lab-anysize controller-prerequisites stage controller request ed54feda70ad8c0f
@@ -71,7 +71,7 @@ block proxy-lab-proxy
   group start-service machines controller
   group verify-readiness machines controller
 block substrate-host-lab-libvirt
-  substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 4f20a9db13e4e90b
+  substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request cb3da16d3c4628e3
   depends controller-prerequisites
   impact create-bridge virbr-lab
   impact create-bridge virbr-secondary
@@ -83,14 +83,14 @@ block substrate-host-lab-libvirt
   group define-networks machines controller
   group define-pool machines controller
 block cluster-media-anysize
-  cluster-media OpenShiftCluster/anysize cluster-media-agent-v1 stage clusters request d20834c694cd0031
+  cluster-media OpenShiftCluster/anysize cluster-media-agent-v1 stage clusters request f6a70522fcaf9b60
   depends artifact-server-lab-artifacts controller-prerequisites
   impact create-path /var/lib/bootwright-hosted/lab-anysize/clusters/anysize
   impact publish-content /var/lib/bootwright-hosted/lab-anysize/services/artifact-server/lab-artifacts/public/private/clusters/anysize
   group build-image machines controller
   group publish-image machines controller
 block machine-anysize-01
-  substrate-machine Machine/anysize-01 machine-libvirt-v1 stage machines request 444b0950388b8712
+  substrate-machine Machine/anysize-01 machine-libvirt-v1 stage machines request 821a0215749f39e6
   depends controller-prerequisites substrate-host-lab-libvirt
   impact create-container-unit bootwright-lab-anysize-bmc-anysize-01
   impact create-disk /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-01/root.qcow2
@@ -103,7 +103,7 @@ block machine-anysize-01
   group verify-controller machines anysize-01
   cluster-owner anysize
 block machine-anysize-02
-  substrate-machine Machine/anysize-02 machine-libvirt-v1 stage machines request 21c4ba19fbdd258d
+  substrate-machine Machine/anysize-02 machine-libvirt-v1 stage machines request bdf543fbc7542f94
   depends controller-prerequisites substrate-host-lab-libvirt
   impact create-container-unit bootwright-lab-anysize-bmc-anysize-02
   impact create-disk /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-02/root.qcow2
@@ -116,7 +116,7 @@ block machine-anysize-02
   group verify-controller machines anysize-02
   cluster-owner anysize
 block machine-anysize-03
-  substrate-machine Machine/anysize-03 machine-libvirt-v1 stage machines request 215435d4ba98cb57
+  substrate-machine Machine/anysize-03 machine-libvirt-v1 stage machines request 6181e00d74b0dcd4
   depends controller-prerequisites substrate-host-lab-libvirt
   impact create-container-unit bootwright-lab-anysize-bmc-anysize-03
   impact create-disk /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-03/root.qcow2
@@ -129,7 +129,7 @@ block machine-anysize-03
   group verify-controller machines anysize-03
   cluster-owner anysize
 block machine-anysize-04
-  substrate-machine Machine/anysize-04 machine-libvirt-v1 stage machines request eadb4a79c067427c
+  substrate-machine Machine/anysize-04 machine-libvirt-v1 stage machines request 6b9e6e158eb4c24e
   depends controller-prerequisites substrate-host-lab-libvirt
   impact create-container-unit bootwright-lab-anysize-bmc-anysize-04
   impact create-disk /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-04/root.qcow2
@@ -142,7 +142,7 @@ block machine-anysize-04
   group verify-controller machines anysize-04
   cluster-owner anysize
 block machine-anysize-05
-  substrate-machine Machine/anysize-05 machine-libvirt-v1 stage machines request 26bc69131a691b2c
+  substrate-machine Machine/anysize-05 machine-libvirt-v1 stage machines request 59f8097662774a99
   depends controller-prerequisites substrate-host-lab-libvirt
   impact create-container-unit bootwright-lab-anysize-bmc-anysize-05
   impact create-disk /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-05/root.qcow2
@@ -155,7 +155,7 @@ block machine-anysize-05
   group verify-controller machines anysize-05
   cluster-owner anysize
 block machine-anysize-06
-  substrate-machine Machine/anysize-06 machine-libvirt-v1 stage machines request b67ca661ae8c6953
+  substrate-machine Machine/anysize-06 machine-libvirt-v1 stage machines request 19f76253d7c0d510
   depends controller-prerequisites substrate-host-lab-libvirt
   impact create-container-unit bootwright-lab-anysize-bmc-anysize-06
   impact create-disk /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-06/root.qcow2
@@ -168,7 +168,7 @@ block machine-anysize-06
   group verify-controller machines anysize-06
   cluster-owner anysize
 block machine-anysize-07
-  substrate-machine Machine/anysize-07 machine-libvirt-v1 stage machines request 2fa3c30fe8125d61
+  substrate-machine Machine/anysize-07 machine-libvirt-v1 stage machines request 4a0afad6c18c1cfc
   depends controller-prerequisites substrate-host-lab-libvirt
   impact create-container-unit bootwright-lab-anysize-bmc-anysize-07
   impact create-disk /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-07/root.qcow2
@@ -181,7 +181,7 @@ block machine-anysize-07
   group verify-controller machines anysize-07
   cluster-owner anysize
 block machine-anysize-08
-  substrate-machine Machine/anysize-08 machine-libvirt-v1 stage machines request de17e571a840eab5
+  substrate-machine Machine/anysize-08 machine-libvirt-v1 stage machines request 8d81c7bcdb6d56f1
   depends controller-prerequisites substrate-host-lab-libvirt
   impact create-container-unit bootwright-lab-anysize-bmc-anysize-08
   impact create-disk /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-08/root.qcow2
@@ -194,7 +194,7 @@ block machine-anysize-08
   group verify-controller machines anysize-08
   cluster-owner anysize
 block machine-anysize-09
-  substrate-machine Machine/anysize-09 machine-libvirt-v1 stage machines request 9b0b175137d168c4
+  substrate-machine Machine/anysize-09 machine-libvirt-v1 stage machines request 330991b3e8a3874a
   depends controller-prerequisites substrate-host-lab-libvirt
   impact create-container-unit bootwright-lab-anysize-bmc-anysize-09
   impact create-disk /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-09/root.qcow2
@@ -207,7 +207,7 @@ block machine-anysize-09
   group verify-controller machines anysize-09
   cluster-owner anysize
 block machine-anysize-10
-  substrate-machine Machine/anysize-10 machine-libvirt-v1 stage machines request edc22aba03fba466
+  substrate-machine Machine/anysize-10 machine-libvirt-v1 stage machines request 9783a05c2aed60d9
   depends controller-prerequisites substrate-host-lab-libvirt
   impact create-container-unit bootwright-lab-anysize-bmc-anysize-10
   impact create-disk /var/lib/libvirt/images/bootwright/lab-anysize/machines/anysize-10/root.qcow2
@@ -220,7 +220,7 @@ block machine-anysize-10
   group verify-controller machines anysize-10
   cluster-owner anysize
 block cluster-install-anysize
-  cluster-install OpenShiftCluster/anysize cluster-install-agent-v1 stage clusters request 433075ca78a56d59
+  cluster-install OpenShiftCluster/anysize cluster-install-agent-v1 stage clusters request b0661a27d0198032
   depends cluster-media-anysize controller-prerequisites dns-lab-dns machine-anysize-01 machine-anysize-02 machine-anysize-03 machine-anysize-04 machine-anysize-05 machine-anysize-06 machine-anysize-07 machine-anysize-08 machine-anysize-09 machine-anysize-10 ntp-lab-ntp
   impact enable-bmc-media-verification anysize-01 (BMC-wide; retained)
   impact enable-bmc-media-verification anysize-02 (BMC-wide; retained)
@@ -271,7 +271,7 @@ block gate-managed
   impact stop Machine/anysize-09 and prove it powered off
   impact stop Machine/anysize-10 and prove it powered off
 block cluster-install-anysize
-  OpenShiftCluster/anysize cluster-install-agent-v1 stage clusters request 433075ca78a56d59
+  OpenShiftCluster/anysize cluster-install-agent-v1 stage clusters request b0661a27d0198032
   depends gate-managed
   impact eject-media anysize-01
   impact eject-media anysize-02
@@ -327,7 +327,7 @@ block proxy-lab-proxy
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block cluster-media-anysize
-  OpenShiftCluster/anysize cluster-media-agent-v1 stage clusters request d20834c694cd0031
+  OpenShiftCluster/anysize cluster-media-agent-v1 stage clusters request f6a70522fcaf9b60
   depends cluster-install-anysize
   impact remove-content /var/lib/bootwright-hosted/lab-anysize/services/artifact-server/lab-artifacts/public/private/clusters/anysize
   impact remove-path /var/lib/bootwright-hosted/lab-anysize/clusters/anysize
@@ -352,7 +352,7 @@ block dns-lab-dns
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block machine-anysize-01
-  Machine/anysize-01 machine-libvirt-v1 stage machines request 444b0950388b8712
+  Machine/anysize-01 machine-libvirt-v1 stage machines request 821a0215749f39e6
   consumes data-loss
   depends cluster-install-anysize
   impact close-listener 127.0.0.1:8000
@@ -374,7 +374,7 @@ block machine-anysize-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block machine-anysize-02
-  Machine/anysize-02 machine-libvirt-v1 stage machines request 21c4ba19fbdd258d
+  Machine/anysize-02 machine-libvirt-v1 stage machines request bdf543fbc7542f94
   consumes data-loss
   depends cluster-install-anysize
   impact close-listener 127.0.0.1:8001
@@ -396,7 +396,7 @@ block machine-anysize-02
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block machine-anysize-03
-  Machine/anysize-03 machine-libvirt-v1 stage machines request 215435d4ba98cb57
+  Machine/anysize-03 machine-libvirt-v1 stage machines request 6181e00d74b0dcd4
   consumes data-loss
   depends cluster-install-anysize
   impact close-listener 127.0.0.1:8002
@@ -418,7 +418,7 @@ block machine-anysize-03
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block machine-anysize-04
-  Machine/anysize-04 machine-libvirt-v1 stage machines request eadb4a79c067427c
+  Machine/anysize-04 machine-libvirt-v1 stage machines request 6b9e6e158eb4c24e
   consumes data-loss
   depends cluster-install-anysize
   impact close-listener 127.0.0.1:8003
@@ -440,7 +440,7 @@ block machine-anysize-04
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block machine-anysize-05
-  Machine/anysize-05 machine-libvirt-v1 stage machines request 26bc69131a691b2c
+  Machine/anysize-05 machine-libvirt-v1 stage machines request 59f8097662774a99
   consumes data-loss
   depends cluster-install-anysize
   impact close-listener 127.0.0.1:8004
@@ -462,7 +462,7 @@ block machine-anysize-05
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block machine-anysize-06
-  Machine/anysize-06 machine-libvirt-v1 stage machines request b67ca661ae8c6953
+  Machine/anysize-06 machine-libvirt-v1 stage machines request 19f76253d7c0d510
   consumes data-loss
   depends cluster-install-anysize
   impact close-listener 127.0.0.1:8005
@@ -484,7 +484,7 @@ block machine-anysize-06
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block machine-anysize-07
-  Machine/anysize-07 machine-libvirt-v1 stage machines request 2fa3c30fe8125d61
+  Machine/anysize-07 machine-libvirt-v1 stage machines request 4a0afad6c18c1cfc
   consumes data-loss
   depends cluster-install-anysize
   impact close-listener 127.0.0.1:8006
@@ -506,7 +506,7 @@ block machine-anysize-07
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block machine-anysize-08
-  Machine/anysize-08 machine-libvirt-v1 stage machines request de17e571a840eab5
+  Machine/anysize-08 machine-libvirt-v1 stage machines request 8d81c7bcdb6d56f1
   consumes data-loss
   depends cluster-install-anysize
   impact close-listener 127.0.0.1:8007
@@ -528,7 +528,7 @@ block machine-anysize-08
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block machine-anysize-09
-  Machine/anysize-09 machine-libvirt-v1 stage machines request 9b0b175137d168c4
+  Machine/anysize-09 machine-libvirt-v1 stage machines request 330991b3e8a3874a
   consumes data-loss
   depends cluster-install-anysize
   impact close-listener 127.0.0.1:8008
@@ -550,7 +550,7 @@ block machine-anysize-09
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block machine-anysize-10
-  Machine/anysize-10 machine-libvirt-v1 stage machines request edc22aba03fba466
+  Machine/anysize-10 machine-libvirt-v1 stage machines request 9783a05c2aed60d9
   consumes data-loss
   depends cluster-install-anysize
   impact close-listener 127.0.0.1:8009
@@ -603,7 +603,7 @@ block artifact-server-lab-artifacts
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block substrate-host-lab-libvirt
-  InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 4f20a9db13e4e90b
+  InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request cb3da16d3c4628e3
   depends machine-anysize-01 machine-anysize-02 machine-anysize-03 machine-anysize-04 machine-anysize-05 machine-anysize-06 machine-anysize-07 machine-anysize-08 machine-anysize-09 machine-anysize-10
   impact remove-bridge virbr-lab
   impact remove-bridge virbr-secondary

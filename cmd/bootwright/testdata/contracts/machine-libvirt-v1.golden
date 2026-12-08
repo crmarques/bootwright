@@ -1,10 +1,10 @@
 implementation: machine-libvirt-v1
-content-digest: 90d1fcf10add887033395dd4ccd732dee3d67c664a357ce399bdcf03aa31e1f3
+content-digest: b4005db552aee2c5e30a8fab2d74eeeefe5a6d3fa0f34e4bda9b90f90f1d4ddf
 request-version: machine-libvirt-v1
-automation-formats: https://bootwright.io/substrate/v1
-mark-formats: https://bootwright.io/substrate/v1
+automation-formats: https://bootwright.io/substrate/v1, user.bootwright.libvirt-owner
+mark-formats: https://bootwright.io/substrate/v1, user.bootwright.libvirt-owner
 proof-ids: none
-fixed-places: /var/lib/bootwright-hosted
+fixed-places: /var/lib/bootwright-hosted, /var/lib/libvirt/images/bootwright
 effect-pins:
   quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e
   /var/lib/libvirt/images/bootwright
@@ -15,8 +15,10 @@ effect-pins:
   verified-media-default
   typed-domain-definition-evidence-v1
   exact-whole-gib-disk-size-v1
+  context-disk-custody-v1
 request-identity:
   identity.context
+  identity.ownershipId
   identity.object
   identity.block
   uri
@@ -63,6 +65,7 @@ request-schema:
   identity.block string
   identity.context string
   identity.object string
+  identity.ownershipId string
   interfaces []struct libvirt.Interface
   interfaces[].bridge string
   interfaces[].macAddress string
@@ -97,6 +100,9 @@ evidence-schema:
   attached[].sizeGiB int
   attached[].target string omitempty
   controller string
+  controllerClaimHeld bool omitempty
+  diskDirectoryHeld bool omitempty
+  custodyDrift bool omitempty
   definition *struct libvirt.MachineDefinition omitempty
   definition.bootOrder []string
   definition.currentMemoryBytes uint64

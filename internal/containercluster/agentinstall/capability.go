@@ -45,7 +45,8 @@ type derivedRequests struct {
 
 func plannedRequests(input lifecycle.PlanInput) ([]MediaRequest, []InstallRequest, []Requirements, error) {
 	derived, err := lifecycle.Derived(input, "containercluster/agentinstall.requests", func() (derivedRequests, error) {
-		media, installs, requirements, err := Requests(input.State.Effective(), input.Controller, input.Context.Name)
+		identity := substrate.LibvirtIdentity{Context: input.Context.Name, OwnershipID: input.Context.OwnershipID}
+		media, installs, requirements, err := requestsForContext(input.State.Effective(), input.Controller, identity)
 		return derivedRequests{media: media, installs: installs, requirements: requirements}, err
 	})
 	if err != nil {

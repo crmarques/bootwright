@@ -2,12 +2,12 @@
 content artifact-server-nginx-v1 c80b8cffbb57e3f714457d5ae54d7508444c597c9118856aaaddf6dde3622b8b
 content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
 content dns-server-dnsmasq-v1 f10399d92e825db87cb664ef08b2ac4a347169f6a45181a71b69a9befed5b07c
-content machine-libvirt-v1 90d1fcf10add887033395dd4ccd732dee3d67c664a357ce399bdcf03aa31e1f3
+content machine-libvirt-v1 b4005db552aee2c5e30a8fab2d74eeeefe5a6d3fa0f34e4bda9b90f90f1d4ddf
 content ntp-server-chrony-v1 1a1926fe9e43cc54ba69203ca314791033722a3a6742df4548955e63664e94f6
 content os-install-anaconda-v1 dc7aefb84228e396864c4e4587ffbc9acc9eb3d89e4df1540630af031368f3c9
 content os-package-tree-v1 62218223d7cca3604594c231a1265d351e6c12e0e9d6d8b31f2f51086a839445
 content proxy-squid-v1 29cbb70943bba6258ea03791c83528c24c496202c5a58079739ae45d74c0aac1
-content substrate-host-libvirt-v1 8e372972481cf79cb1f5756fb88b4f3940138d6125b616721b64efc8041c2f94
+content substrate-host-libvirt-v1 787948e15656716418a279e670fb292eb4d91b1e20e17ddad9b64f564b9391ed
 # apply
 block controller-prerequisites
   controller-prerequisites Environment/lab-rhel controller-prerequisites stage controller request f0aaacdca10e407c
@@ -71,7 +71,7 @@ block proxy-lab-proxy
   group start-service machines controller
   group verify-readiness machines controller
 block substrate-host-lab-libvirt
-  substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 6567185837416eac
+  substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request fb4e2d43a09753d6
   depends controller-prerequisites
   impact create-bridge virbr-lab
   impact create-libvirt-network bootwright-lab-rhel-firewall-lab-guests
@@ -81,7 +81,7 @@ block substrate-host-lab-libvirt
   group define-networks machines controller
   group define-pool machines controller
 block machine-rhel-01
-  substrate-machine Machine/rhel-01 machine-libvirt-v1 stage machines request 0b0523a5b3d7237d
+  substrate-machine Machine/rhel-01 machine-libvirt-v1 stage machines request f0054b0708b98002
   depends controller-prerequisites substrate-host-lab-libvirt
   impact create-container-unit bootwright-lab-rhel-firewall-bmc-rhel-01
   impact create-disk /var/lib/libvirt/images/bootwright/lab-rhel-firewall/machines/rhel-01/root.qcow2
@@ -93,7 +93,7 @@ block machine-rhel-01
   group start-controller machines rhel-01
   group verify-controller machines rhel-01
 block machine-rhel-fw
-  substrate-machine Machine/rhel-fw machine-libvirt-v1 stage machines request e232562d0746afc4
+  substrate-machine Machine/rhel-fw machine-libvirt-v1 stage machines request d8f1cf4ef5ae3062
   depends controller-prerequisites substrate-host-lab-libvirt
   impact create-container-unit bootwright-lab-rhel-firewall-bmc-rhel-fw
   impact create-disk /var/lib/libvirt/images/bootwright/lab-rhel-firewall/machines/rhel-fw/root.qcow2
@@ -115,7 +115,7 @@ block os-package-tree-rhel-9-8-firewall
   depends artifact-server-lab-artifacts controller-prerequisites
   impact publish-content /var/lib/bootwright-hosted/lab-rhel-firewall/services/artifact-server/lab-artifacts/public/os/rhel-9-8-firewall/tree
 block os-install-rhel-01
-  os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request 4967e5621fff02af
+  os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request 20897eba0a162a5d
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-01 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network rhel-01
   impact enable-bmc-media-verification rhel-01 (BMC-wide; retained)
@@ -132,7 +132,7 @@ block os-install-rhel-01
   group converge-network machines rhel-01
   group verify-completion machines rhel-01
 block os-install-rhel-fw
-  os-install Machine/rhel-fw os-install-anaconda-v1 stage machines request 115e56c2b01b39f9
+  os-install Machine/rhel-fw os-install-anaconda-v1 stage machines request a87a53a9c865cb1c
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-fw ntp-lab-ntp os-package-tree-rhel-9-8-firewall
   impact configure-network rhel-fw
   impact enable-bmc-media-verification rhel-fw (BMC-wide; retained)
@@ -154,7 +154,7 @@ block gate-managed
   impact stop Machine/rhel-01 and prove it powered off
   impact stop Machine/rhel-fw and prove it powered off
 block os-install-rhel-01
-  Machine/rhel-01 os-install-anaconda-v1 stage machines request 4967e5621fff02af
+  Machine/rhel-01 os-install-anaconda-v1 stage machines request 20897eba0a162a5d
   depends gate-managed
   impact remove-content /var/lib/bootwright-hosted/lab-rhel-firewall/services/artifact-server/lab-artifacts/public/os/rhel-01/install.iso
   group remove-published machines rhel-01
@@ -168,7 +168,7 @@ block os-install-rhel-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-rhel-fw
-  Machine/rhel-fw os-install-anaconda-v1 stage machines request 115e56c2b01b39f9
+  Machine/rhel-fw os-install-anaconda-v1 stage machines request a87a53a9c865cb1c
   depends gate-managed
   impact remove-content /var/lib/bootwright-hosted/lab-rhel-firewall/services/artifact-server/lab-artifacts/public/os/rhel-fw/install.iso
   group remove-published machines rhel-fw
@@ -213,7 +213,7 @@ block dns-lab-dns
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block machine-rhel-01
-  Machine/rhel-01 machine-libvirt-v1 stage machines request 0b0523a5b3d7237d
+  Machine/rhel-01 machine-libvirt-v1 stage machines request f0054b0708b98002
   consumes data-loss
   depends os-install-rhel-01
   impact close-listener 127.0.0.1:8000
@@ -234,7 +234,7 @@ block machine-rhel-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block machine-rhel-fw
-  Machine/rhel-fw machine-libvirt-v1 stage machines request e232562d0746afc4
+  Machine/rhel-fw machine-libvirt-v1 stage machines request d8f1cf4ef5ae3062
   consumes data-loss
   depends os-install-rhel-fw
   impact close-listener 127.0.0.1:8001
@@ -304,7 +304,7 @@ block artifact-server-lab-artifacts
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block substrate-host-lab-libvirt
-  InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 6567185837416eac
+  InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request fb4e2d43a09753d6
   depends machine-rhel-01 machine-rhel-fw
   impact remove-bridge virbr-lab
   impact remove-libvirt-network bootwright-lab-rhel-firewall-lab-guests

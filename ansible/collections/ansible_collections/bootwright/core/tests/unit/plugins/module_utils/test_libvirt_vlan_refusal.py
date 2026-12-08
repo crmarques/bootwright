@@ -11,7 +11,8 @@ from ansible_collections.bootwright.core.plugins.module_utils import libvirt_vla
 NAME = "bootwright-lab-host-vlan-refusal.service"
 V4 = "203.0.113.0/26"
 V6 = "2001:db8:120::/64"
-REQUEST = {"identity": {"context": "lab", "object": "host"}, "networks": [{"managed": True}],
+OWNER = "ctx-cccccccccccccccccccccccccccccccc"
+REQUEST = {"identity": {"context": "lab", "object": "host", "ownershipId": OWNER}, "networks": [{"managed": True}],
            "vlanRefusalUnit": NAME, "refusedPrefixes": [V4, V6]}
 EMPTY = dict(REQUEST, refusedPrefixes=[])
 
@@ -171,9 +172,9 @@ def test_apply_replay_and_owned_removal_of_both_families(tmp_path):
 
 
 def test_unit_adds_and_deletes_only_a_route_of_its_own_type_protocol_and_metric():
-    content = refusal.unit_content(NAME, refusal.prefixes(REQUEST)).decode()
+    content = refusal.unit_content(NAME, refusal.prefixes(REQUEST), OWNER).decode()
     metric = refusal.metric(NAME)
-    assert content.startswith("# Bootwright owned VLAN refusal: " + NAME + "\n")
+    assert content.startswith("# Bootwright owned VLAN refusal: " + OWNER + " " + NAME + "\n")
     assert "ExecStart=%s -4 route add unreachable %s proto %s metric %d\n" % (refusal.IP, V4, refusal.PROTOCOL, metric) in content
     assert "ExecStart=%s -6 route add unreachable %s proto %s metric %d\n" % (refusal.IP, V6, refusal.PROTOCOL, metric) in content
     assert "ExecStopPost=-%s -4 route del unreachable %s proto %s metric %d\n" % (refusal.IP, V4, refusal.PROTOCOL, metric) in content
@@ -335,7 +336,8 @@ def test_a_request_that_does_not_match_the_provider_is_refused_unobserved(tmp_pa
 
 
 def unit_request(context, provider, prefixes):
-    return {"identity": {"context": context, "object": provider}, "networks": [{"managed": True}],
+    identity = {"context": context, "object": provider, "ownershipId": OWNER if context == "lab" else "ctx-" + "e" * 32}
+    return {"identity": identity, "networks": [{"managed": True}],
             "vlanRefusalUnit": "bootwright-%s-%s-vlan-refusal.service" % (context, provider), "refusedPrefixes": prefixes}
 
 
@@ -382,11 +384,12 @@ def test_a_context_that_adds_a_subnet_another_context_refuses_leaves_that_route_
     assert host.observe(other)["state"] == "active" and host.observe(other)["routes"] == [V6]
 
 
-def test_an_apply_adopts_the_units_own_routes_left_without_the_unit(tmp_path):
+def test_an_apply_refuses_routes_left_without_an_owned_unit(tmp_path):
     stale = {"type": "unreachable", "dst": V4, "protocol": refusal.PROTOCOL, "metric": refusal.metric(NAME), "flags": []}
     host = Host(tmp_path, v4=[stale], v6=[dict(stale, dst=V6)])
-    assert host.manage("present")
-    assert host.observe() == held()
+    with pytest.raises(ValueError, match="without an owned unit"):
+        host.manage("present")
+    assert effects(host) == []
     assert host.unreachable() == sorted([V4, V6])
 
 
@@ -447,17 +450,12 @@ def own_route(destination, **fields):
     return dict({"type": "unreachable", "dst": destination, "protocol": refusal.PROTOCOL, "metric": refusal.metric(NAME), "flags": []}, **fields)
 
 
-def test_a_removal_deletes_the_units_own_routes_left_without_the_unit_and_nothing_else(tmp_path):
-    foreign = [own_route(V4, protocol="static"), own_route(V4, metric=refusal.metric(NAME) + 1),
-               own_route("203.0.113.0/27"), own_route(V4, type="blackhole"), own_route(V4, table="vpn")]
-    host = Host(tmp_path, v4=foreign + [own_route(V4)], v6=[own_route(V6)])
-    assert host.observe() == {"name": NAME, "answered": True, "present": False, "owned": False, "enabled": False, "state": "", "routes": [V4, V6]}
-    assert host.manage("absent")
-    assert host.observe()["routes"] == []
-    assert host.routes[4][1:] == foreign and host.refusals(6) == []
-    deletes = [call for call in host.calls if call[0] == refusal.IP and "del" in call]
-    assert deletes == [refusal.route_arguments("del", ipaddress.ip_network(prefix), refusal.metric(NAME)) + ["table", "main"] for prefix in (V4, V6)]
-    assert not host.manage("absent")
+def test_a_removal_refuses_unattributed_routes_without_the_unit(tmp_path):
+    host = Host(tmp_path, v4=[own_route(V4)], v6=[own_route(V6)])
+    with pytest.raises(ValueError, match="without an owned unit"):
+        host.manage("absent")
+    assert host.observe()["routes"] == [V4, V6]
+    assert effects(host) == []
 
 
 def test_a_removal_deletes_the_routes_a_stopped_unit_left_behind(tmp_path):
@@ -507,6 +505,7 @@ def test_a_colliding_unit_refuses_before_any_effect_while_the_own_unit_is_held(t
 
 def test_a_route_that_goes_between_the_observation_and_its_delete_settles_the_removal(tmp_path, monkeypatch):
     host = Host(tmp_path, v4=[own_route(V4)])
+    (tmp_path / NAME).write_bytes(refusal.unit_content(NAME, refusal.prefixes(REQUEST), OWNER))
     real = host.ip
 
     def vanished(words):
@@ -522,6 +521,7 @@ def test_a_route_that_goes_between_the_observation_and_its_delete_settles_the_re
 
 def test_a_delete_that_fails_while_the_route_remains_refuses(tmp_path, monkeypatch):
     host = Host(tmp_path, v4=[own_route(V4)])
+    (tmp_path / NAME).write_bytes(refusal.unit_content(NAME, refusal.prefixes(REQUEST), OWNER))
     real = host.ip
     monkeypatch.setattr(host, "ip", lambda words: False if words[3] == "del" else real(words))
     with pytest.raises(ValueError, match="still holds a refusing route"):
@@ -532,6 +532,7 @@ def test_a_delete_that_fails_while_the_route_remains_refuses(tmp_path, monkeypat
 def test_a_removal_deletes_only_the_units_own_ipv6_route(tmp_path):
     foreign = [own_route(V6, metric=refusal.metric(NAME) + 1), own_route("2001:db8:120::/80"), own_route(V6, table="vpn")]
     host = Host(tmp_path, v6=foreign + [own_route(V6)])
+    (tmp_path / NAME).write_bytes(refusal.unit_content(NAME, refusal.prefixes(REQUEST), OWNER))
     assert host.manage("absent")
     assert host.routes[6][1:] == foreign
 

@@ -9,7 +9,7 @@
         "hostname": "master-0",
         "interfaces": [
           {
-            "macAddress": "52:54:00:b9:31:5b",
+            "macAddress": "52:54:00:cf:f9:4b",
             "name": "enp1s0"
           }
         ],
@@ -36,7 +36,7 @@
               "ipv6": {
                 "enabled": false
               },
-              "mac-address": "52:54:00:b9:31:5b",
+              "mac-address": "52:54:00:cf:f9:4b",
               "name": "enp1s0",
               "state": "up",
               "type": "ethernet"
@@ -62,7 +62,7 @@
         "hostname": "master-1",
         "interfaces": [
           {
-            "macAddress": "52:54:00:07:56:b8",
+            "macAddress": "52:54:00:9d:41:30",
             "name": "enp1s0"
           }
         ],
@@ -89,7 +89,7 @@
               "ipv6": {
                 "enabled": false
               },
-              "mac-address": "52:54:00:07:56:b8",
+              "mac-address": "52:54:00:9d:41:30",
               "name": "enp1s0",
               "state": "up",
               "type": "ethernet"
@@ -115,7 +115,7 @@
         "hostname": "master-2",
         "interfaces": [
           {
-            "macAddress": "52:54:00:e5:76:94",
+            "macAddress": "52:54:00:a0:97:0a",
             "name": "enp1s0"
           }
         ],
@@ -142,7 +142,7 @@
               "ipv6": {
                 "enabled": false
               },
-              "mac-address": "52:54:00:e5:76:94",
+              "mac-address": "52:54:00:a0:97:0a",
               "name": "enp1s0",
               "state": "up",
               "type": "ethernet"

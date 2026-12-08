@@ -12,9 +12,10 @@ import json
 import os
 import re
 import sys
+import time
 from xml.etree import ElementTree
 
-from ansible_collections.bootwright.core.plugins.module_utils import bounded_process, held_directory
+from ansible_collections.bootwright.core.plugins.module_utils import bounded_process, held_directory, libvirt_disks
 from ansible_collections.bootwright.core.plugins.module_utils.libvirt_firewall_ready import observe as observe_firewall_ready
 from ansible_collections.bootwright.core.plugins.module_utils.libvirt_nm_connections import observe as observe_connections
 from ansible_collections.bootwright.core.plugins.module_utils.libvirt_routing import forwarding_required, routing_apply_refusals
@@ -30,6 +31,7 @@ IP = "/usr/sbin/ip"
 
 MAX_OUTPUT = 1 << 20
 ATTACHED_DISK_LIMIT = 32
+NATIVE_UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 # An attached disk is listed only under a short kernel-style target, the name diff gives it; libvirt accepts any string there.
 ATTACHED_TARGET = re.compile(r"[a-z]{1,8}[0-9a-z]{0,8}\Z")
 MACHINE_NAME = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\Z")
@@ -48,6 +50,8 @@ DOMAIN_STATES = ("running", "idle", "paused", "in shutdown", "shut off", "crashe
 # OWNERSHIP is the metadata namespace a realized object carries. A same-named
 # object without it is foreign and is never changed or removed.
 OWNERSHIP = "https://bootwright.io/substrate/v1"
+OWNERSHIP_ID = re.compile(r"ctx-[0-9a-f]{32}")
+CREATOR_ID = re.compile(r"op-[0-9a-f]{32}")
 
 # NETWORK_BRIDGE is what the network template sets on a managed bridge besides
 # its name: the firewall zone its guests reach the controller's services
@@ -163,14 +167,14 @@ def uri_answers(runner, uri):
     return code == 0
 
 
-def listed(runner, uri, command, name):
+def listed(runner, uri, command, name, *, selector="--name"):
     """Report whether a driver's own listing names the object, or None when it is silent.
 
     Each listing exits 0 only after it has collected and printed every object,
     one name per line, so its answer is complete or it is no answer at all. An
     output the bound truncated could have dropped the name, so it is none.
     """
-    code, output = virsh(runner, uri, command, "--all", "--name")
+    code, output = virsh(runner, uri, command, "--all", selector)
     if code != 0 or len(output) >= MAX_OUTPUT:
         return None
     return name in [line.strip() for line in output.splitlines()]
@@ -191,19 +195,31 @@ def info_field(text, key):
     return ""
 
 
-def names_owner(root, context, key, value):
+def names_owner(root, context, key, value, *, ownership_id, provider=None, creator=None):
     """Whether a definition's ownership metadata names exactly this context and `key` as `value`.
 
     A same-named object whose metadata names another context, or another
     attachment of this one, belongs to that owner and is foreign here.
     """
-    owner = root.find("./metadata/{%s}owner" % OWNERSHIP)
-    if owner is None or not context:
+    owners = root.findall("./metadata/{%s}owner" % OWNERSHIP)
+    if len(owners) != 1 or not context or not value:
         return False
-    return (
-        (owner.findtext("{%s}context" % OWNERSHIP) or "").strip() == context
-        and (owner.findtext("{%s}%s" % (OWNERSHIP, key)) or "").strip() == value
-    )
+    if not isinstance(ownership_id, str) or not OWNERSHIP_ID.fullmatch(ownership_id):
+        return False
+    fields = {"context": context, key: value, "ownershipId": ownership_id}
+    if provider is not None:
+        if not provider:
+            return False
+        fields["provider"] = provider
+    if creator is not None:
+        if not isinstance(creator, str) or not CREATOR_ID.fullmatch(creator):
+            return False
+        fields["creator"] = creator
+    for field, expected in fields.items():
+        nodes = owners[0].findall("{%s}%s" % (OWNERSHIP, field))
+        if len(nodes) != 1 or nodes[0].text != expected:
+            return False
+    return True
 
 
 def same_address(element, host, prefix):
@@ -218,14 +234,15 @@ def same_address(element, host, prefix):
         return False
 
 
-def carries_definition(root, network, context):
+def carries_definition(root, network, identity):
     """Whether one network definition carries everything the request froze for it.
 
     Only what the network template writes is compared: the bridge with its
     zone and spanning tree, the forward mode or none, the resolver off, the one
     host address with its prefix and no DHCP, and the ownership naming this
-    context and network. libvirt adds elements of its own, such as a UUID and a
-    bridge MAC address, which are not compared, and formats each compared value
+    context and network. The frozen UUID and ownership are also proved separately.
+    Libvirt adds elements such as a bridge MAC address which are not compared.
+    It formats each compared value
     as it was defined (virNetworkDefParseXML and virNetworkDefFormatBuf in
     https://gitlab.com/libvirt/libvirt/-/blob/master/src/conf/network_conf.c).
     """
@@ -247,38 +264,41 @@ def carries_definition(root, network, context):
     host, _separator, prefix = str(network.get("address") or "").partition("/")
     if len(addresses) != 1 or not same_address(addresses[0], host, prefix) or addresses[0].find("./dhcp") is not None:
         return False
-    owner = root.find("./metadata/{%s}owner" % OWNERSHIP)
-    if owner is None:
-        return False
-    return (
-        (owner.findtext("{%s}context" % OWNERSHIP) or "").strip() == context
-        and (owner.findtext("{%s}attachment" % OWNERSHIP) or "").strip() == network.get("name")
-    )
+    return names_owner(root, identity.get("context", ""), "attachment", network.get("name"),
+                       ownership_id=identity.get("ownershipId", ""), provider=identity.get("object", ""))
 
 
-def keeps_definition(runner, uri, name, network, context):
-    """Whether the definition libvirt starts the network from next carries it too.
+def has_network_owner(root, name, uuid, identity, creator):
+    """Prove the frozen network by its name, UUID and context/provider mark."""
+    return (bool(creator and NATIVE_UUID.fullmatch(uuid)) and root.tag == "network" and
+            [node.text for node in root.findall("name")] == [name] and
+            [node.text for node in root.findall("uuid")] == [uuid] and
+            names_owner(root, identity.get("context", ""), "attachment", name,
+                        ownership_id=identity.get("ownershipId", ""), provider=identity.get("object", ""), creator=creator))
+
+
+def kept_network(runner, uri, uuid):
+    """The persistent definition found by exact UUID.
 
     Defining an active network leaves the running definition alone and keeps
     the new one for when the network next starts (virNetworkObjUpdateAssignDef,
     https://gitlab.com/libvirt/libvirt/-/blob/master/src/conf/virnetworkobj.c),
     and `--inactive` reads that one (tools/virsh-network.c).
     """
-    code, output = virsh(runner, uri, "net-dumpxml", "--inactive", name)
-    if code != 0:
-        return False
+    code, output = virsh(runner, uri, "net-dumpxml", "--inactive", uuid)
+    if code != 0 or len(output) >= MAX_OUTPUT or "<!DOCTYPE" in output:
+        return None
     try:
-        return carries_definition(ElementTree.fromstring(output), network, context)
+        return ElementTree.fromstring(output)
     except ElementTree.ParseError:
-        return False
+        return None
 
 
-def network_state(runner, uri, name, frozen=None, context=""):
+def network_state(runner, uri, name, frozen=None, identity=None, *, creator=""):
     """Report one network's state, ownership, bridge, identity and definition, unchanged.
 
-    The UUID is read because libvirt refuses to define a name that already
-    exists under a different one, so a repeated apply can only redefine a
-    network by offering back the identity the host already carries.
+    The UUID is frozen. Removing or changing a definition uses that UUID,
+    never the reusable name.
 
     `definition` is whether the network runs, and keeps for its next start,
     everything the `frozen` request entry sets for this `context`, so a replay
@@ -298,27 +318,35 @@ def network_state(runner, uri, name, frozen=None, context=""):
         "owned": False, "bridge": "", "uuid": "",
     }
     code, output = virsh(runner, uri, "net-dumpxml", name)
+    expected = (frozen or {}).get("uuid", "")
     if code != 0:
-        return dict(unanswered, answered=listed(runner, uri, "net-list", name) is False)
+        answered = bool(expected) and listed(runner, uri, "net-list", name) is False
+        answered = answered and listed(runner, uri, "net-list", expected, selector="--uuid") is False
+        return dict(unanswered, answered=answered)
     bridge, uuid = "", ""
     try:
+        if len(output) >= MAX_OUTPUT or "<!DOCTYPE" in output:
+            return unanswered
         root = ElementTree.fromstring(output)
     except ElementTree.ParseError:
         return unanswered
-    owned = names_owner(root, context, "attachment", name)
+    identity = identity or {}
+    owned = has_network_owner(root, name, expected, identity, creator)
     element = root.find("./bridge")
     if element is not None:
         bridge = element.get("name") or ""
     element = root.find("./uuid")
     if element is not None:
         uuid = (element.text or "").strip()
-    code, active = virsh(runner, uri, "net-info", name)
+    code, active = virsh(runner, uri, "net-info", expected if owned else name)
     if code != 0:
         return unanswered
     state = "active" if "Active:         yes" in active else "inactive"
     autostart = info_field(active, "Autostart") == "yes"
-    runs = frozen is not None and carries_definition(root, frozen, context)
-    definition = runs and keeps_definition(runner, uri, name, frozen, context)
+    held = kept_network(runner, uri, expected) if owned else None
+    owned = held is not None and has_network_owner(held, name, expected, identity, creator)
+    runs = owned and carries_definition(root, frozen, identity)
+    definition = runs and carries_definition(held, frozen, identity)
     drifted = frozen is not None and owned and state == "active" and not runs
     return {
         "answered": True, "autostart": autostart, "definition": definition, "drifted": drifted,
@@ -503,34 +531,41 @@ def collisions(runner, networks, ours):
     return conflicts[0], conflicts[2]
 
 
-def pool_target(runner, uri, name):
-    """The target path one pool's definition names, or None when it cannot be read."""
+def pool_identity(runner, uri, name):
+    """The UUID and target path of a directory-backed native pool."""
     code, output = virsh(runner, uri, "pool-dumpxml", name)
     if code != 0:
         return None
     try:
-        return (ElementTree.fromstring(output).findtext("./target/path") or "").strip()
+        if len(output) >= MAX_OUTPUT or "<!DOCTYPE" in output:
+            return None
+        root = ElementTree.fromstring(output)
+        if root.tag != "pool" or root.get("type") != "dir":
+            return None
+        return root.findtext("./name"), root.findtext("./uuid"), root.findtext("./target/path")
     except ElementTree.ParseError:
         return None
 
 
-def pool_state(runner, uri, name, path):
+def pool_state(runner, uri, name, path, uuid):
     """Report the pool's state, autostart and ownership, and whether the storage driver answered for it.
 
     The storage driver is a daemon of its own too, so a pool it did not answer
     for reports no state without being absent, exactly as a network does. A
-    pool carries no metadata of its own, so it is this provider's exactly when
-    its definition targets the frozen directory `path`.
+    pool carries no metadata, so its definition proves the frozen UUID and path.
     """
     code, output = virsh(runner, uri, "pool-info", name)
     if code != 0:
         answered = listed(runner, uri, "pool-list", name) is False
+        answered = bool(uuid) and answered and listed(runner, uri, "pool-list", uuid, selector="--uuid") is False
         return {"answered": answered, "state": "", "autostart": False, "owned": False}
+    exact = (name, uuid, str(path))
+    owned = bool(uuid) and pool_identity(runner, uri, name) == exact and pool_identity(runner, uri, uuid) == exact
     return {
         "answered": True,
         "state": "active" if "State:          running" in output else "inactive",
         "autostart": info_field(output, "Autostart") == "yes",
-        "owned": pool_target(runner, uri, name) == str(path),
+        "owned": owned,
     }
 
 
@@ -539,7 +574,7 @@ def domain_listed(runner, uri, name):
     return listed(runner, uri, "list", name)
 
 
-def domain_metadata(runner, uri, name, context="", machine="", uuid="", disks=None):
+def domain_metadata(runner, uri, name, context="", machine="", uuid="", disks=None, *, ownership_id="", creator="", inactive=False):
     """Report one domain's ownership and identity without changing it.
 
     `answered` separates a hypervisor that says it defines no such domain from
@@ -548,19 +583,23 @@ def domain_metadata(runner, uri, name, context="", machine="", uuid="", disks=No
     holds only when the ownership names exactly this context and Machine and
     the domain's UUID is the frozen one; any other same-named domain is foreign.
     """
-    code, output, err = virsh_reason(runner, uri, "dumpxml", name)
+    arguments = ("--inactive", name) if inactive else (name,)
+    code, output, err = virsh_reason(runner, uri, "dumpxml", *arguments)
     if code != 0:
         undefined = LOOKUP_REFUSED in err and domain_listed(runner, uri, name) is False
         return {"answered": undefined, "present": False, "owned": False, "uuid": ""}
     try:
+        if len(output) >= MAX_OUTPUT or "<!DOCTYPE" in output:
+            raise ElementTree.ParseError()
         root = ElementTree.fromstring(output)
+        if root.tag != "domain":
+            raise ElementTree.ParseError()
     except ElementTree.ParseError:
         return {"answered": True, "present": True, "owned": False, "uuid": ""}
     element = root.find("./uuid")
     observed = (element.text or "").strip() if element is not None else ""
-    owned = bool(machine and uuid) and observed == uuid and names_owner(root, context, "machine", machine)
-    if disks and any(d.get("serial") for d in disks):
-        owned = owned and domain_disk_bindings(root, disks)
+    owned = (bool(machine and uuid) and observed == uuid
+             and names_owner(root, context, "machine", machine, ownership_id=ownership_id, creator=creator))
     result = {
         "answered": True,
         "present": True,
@@ -570,6 +609,8 @@ def domain_metadata(runner, uri, name, context="", machine="", uuid="", disks=No
     if disks and any(d.get("media") in ("ssd", "hdd") for d in disks):
         result["diskMedia"] = {disk["name"]: disk_media(root, disk) for disk in disks if disk.get("media") in ("ssd", "hdd")}
     if disks:
+        result["diskBindings"] = domain_disk_bindings(root, disks)
+        result["auxiliary"] = domain_auxiliary_custody(root)
         attached = attached_disks(root, disks)
         if attached:
             result["attached"] = attached
@@ -635,7 +676,7 @@ def definition_memory(memory):
     return definition_number((memory.text or "").strip(), ((1 << 64) - 1) // scale) * scale
 
 
-def definition_fields(runner, uri, name, identity=None, uuid=""):
+def definition_fields(runner, uri, name, identity=None, uuid="", *, creator=""):
     """Read the persistent definition and whether its own XML carries the frozen owner."""
     owned = None
     try:
@@ -646,7 +687,8 @@ def definition_fields(runner, uri, name, identity=None, uuid=""):
         if root.tag != "domain":
             return None, owned
         if identity is not None:
-            owned = root.findtext("uuid") == uuid and names_owner(root, identity["context"], "machine", identity["object"])
+            owned = root.findtext("uuid") == uuid and names_owner(
+                root, identity["context"], "machine", identity["object"], ownership_id=identity.get("ownershipId", ""), creator=creator)
             if not owned:
                 return None, owned
         memory, vcpu = root.find("memory"), root.find("vcpu")
@@ -708,20 +750,18 @@ def attached_disks(root, disks):
     """List the disks the domain holds beyond the frozen ones, read-only and bounded.
 
     A disk is outside the request when its target is not one the request froze,
-    whoever attached it. Each is named by its target, in target order, and
-    carries the path its image is read from, or none when it is not a file.
+    whoever attached it. Each is named by its target, in target order.
     """
     frozen = {disk.get("target", "") for disk in disks}
     found = {}
     for item in root.findall("./devices/disk[@device='disk']"):
-        target, source = item.find("target"), item.find("source")
+        target = item.find("target")
         device = target.get("dev", "") if target is not None else ""
         if ATTACHED_TARGET.fullmatch(device) is None or device in frozen or device in found:
             continue
         rate = target.get("rotation_rate", "")
         found[device] = {
             "bus": target.get("bus", ""),
-            "path": source.get("file", "") if source is not None and item.get("type") == "file" else "",
             "rotationRate": int(rate) if rate.isascii() and rate.isdigit() and len(rate) <= 5 else 0,
             "target": device,
         }
@@ -738,6 +778,13 @@ def disk_media(root, disk):
     rate = target.get("rotation_rate", "")
     return {"bus": target.get("bus", ""), "target": target.get("dev", ""),
             "rotationRate": int(rate) if rate.isascii() and rate.isdigit() and len(rate) <= 5 else 0}
+
+
+def uses_exclusive_qcow2(item, source):
+    driver = item.find("driver")
+    return (driver is not None and driver.get("name") == "qemu" and driver.get("type") == "qcow2"
+            and item.find("readonly") is None and item.find("shareable") is None and item.find("mirror") is None
+            and chain_end(item.find("backingStore")) and source.find("dataStore") is None)
 
 
 def domain_disk_bindings(root, disks):
@@ -762,6 +809,8 @@ def domain_disk_bindings(root, disks):
         item = matches[0]
         source, target = item.find("source"), item.find("target")
         if item.get("type") != "file" or source is None or source.get("file") != disk["path"] or target.get("bus") != disk.get("bus", "virtio"):
+            return False
+        if not uses_exclusive_qcow2(item, source):
             return False
         if (item.findtext("serial") or "") != disk.get("serial", ""):
             return False
@@ -796,6 +845,16 @@ def domain_state(runner, uri, name):
     lines = [line.strip() for line in output.splitlines() if line.strip()]
     state = lines[0] if lines else ""
     return state if state in DOMAIN_STATES else ""
+
+
+def attached_size(runner, uri, uuid, target):
+    """Read capacity through libvirt, without opening the device named by foreign XML."""
+    code, output = virsh(runner, uri, "domblkinfo", uuid, target)
+    capacity = info_field(output, "Capacity")
+    if code or not capacity.isascii() or not capacity.isdigit() or len(capacity) > 20:
+        return 0
+    gib, remainder = divmod(int(capacity), 1 << 30)
+    return gib if not remainder else 0
 
 
 def disk_size_gib(runner, path):
@@ -937,7 +996,31 @@ def listening(address, port, read=None):
     return False
 
 
-def observe_host(runner, request, check_routing_apply=False, routing_presence=True):
+def observe_networks(runner, request, answers, identity, creator):
+    """Read network ownership, definition drift and native bridge occupancy."""
+    networks, drifted, ours, active = [], [], set(), []
+    context = str(identity.get("context") or "")
+    for network in request.get("networks") or []:
+        entry = {"name": network["name"], "managed": bool(network["managed"]), "bridge": bridge_present(network["bridge"])}
+        if network.get("mtu"):
+            entry["mtu"] = bridge_mtu(network["bridge"])
+        entry["answered"], entry["definition"], entry["state"], entry["owned"], entry["uuid"] = False, False, "", False, ""
+        entry["autostart"] = False
+        if entry["managed"] and answers:
+            state = network_state(runner, request["uri"], network["name"], network, identity, creator=creator)
+            entry["answered"], entry["definition"], entry["state"] = state["answered"], state["definition"], state["state"]
+            entry["owned"], entry["uuid"], entry["autostart"] = state["owned"], state["uuid"], state["autostart"]
+            if state["owned"] and state["state"] == "active":
+                ours.update({str(network["bridge"]), str(state["bridge"] or "")} - {""})
+                active.append((network["name"], state["bridge"]))
+            if state["drifted"]:
+                guests = network_guests(runner, request["uri"], network["name"], state["bridge"], context)
+                drifted.append({"name": network["name"], "guests": guests or [], "guestsAnswered": guests is not None})
+        networks.append(entry)
+    return networks, drifted, ours, active
+
+
+def observe_host(runner, request, check_routing_apply=False, routing_presence=True, *, creator=""):
     """Bounded read-only observation of everything the host block owns.
 
     `uri` reports whether the connection answered. Without an answer no
@@ -974,29 +1057,13 @@ def observe_host(runner, request, check_routing_apply=False, routing_presence=Tr
     reach `collisions`. `networkGuests` names, for each owned active managed
     network, the domains plugged into it, which a removal may not disconnect.
     """
-    networks, drifted, ours, active = [], [], set(), []
     answers = uri_answers(runner, request["uri"])
-    context = str((request.get("identity") or {}).get("context") or "")
-    for network in request.get("networks") or []:
-        entry = {"name": network["name"], "managed": bool(network["managed"]), "bridge": bridge_present(network["bridge"])}
-        if network.get("mtu"):
-            entry["mtu"] = bridge_mtu(network["bridge"])
-        entry["answered"], entry["definition"], entry["state"], entry["owned"], entry["uuid"] = False, False, "", False, ""
-        entry["autostart"] = False
-        if entry["managed"] and answers:
-            state = network_state(runner, request["uri"], network["name"], network, context)
-            entry["answered"], entry["definition"], entry["state"] = state["answered"], state["definition"], state["state"]
-            entry["owned"], entry["uuid"], entry["autostart"] = state["owned"], state["uuid"], state["autostart"]
-            if state["owned"] and state["state"] == "active":
-                ours.update({str(network["bridge"]), str(state["bridge"] or "")} - {""})
-                active.append((network["name"], state["bridge"]))
-            if state["drifted"]:
-                guests = network_guests(runner, request["uri"], network["name"], state["bridge"], context)
-                drifted.append({"name": network["name"], "guests": guests or [], "guestsAnswered": guests is not None})
-        networks.append(entry)
+    identity = request.get("identity") or {}
+    context = str(identity.get("context") or "")
+    networks, drifted, ours, active = observe_networks(runner, request, answers, identity, creator)
     pool = {"answered": False, "state": "", "autostart": False, "owned": False}
     if answers:
-        pool = pool_state(runner, request["uri"], request["poolName"], request["poolPath"])
+        pool = pool_state(runner, request["uri"], request["poolName"], request["poolPath"], request.get("poolUUID", ""))
     services = []
     for service in request.get("services") or []:
         services.append({
@@ -1130,7 +1197,7 @@ def unprovisioned_hypervisor(runner):
     return code != 0 and not err and sorted(out.splitlines()) == sorted(expected) and unused_domain_storage() and no_hypervisor_process()
 
 
-def observe_machine_power(runner, request, *, bootstrap=False):
+def observe_machine_power(runner, request, *, bootstrap=False, creator="", require_custody=False):
     """Read only the domain identity and power, without waking an inactive hypervisor."""
     identity = request["identity"]
     if request["uri"] != "qemu:///system":
@@ -1147,8 +1214,10 @@ def observe_machine_power(runner, request, *, bootstrap=False):
             return {"absent": True, "answered": True, "domain": "", "hostIdle": False, "owned": False, "state": "", "uuid": ""}
         idle = no_hypervisor_process()
         return {"absent": False, "answered": idle, "domain": "", "hostIdle": idle, "owned": False, "state": "", "uuid": ""}
-    metadata = domain_metadata(runner, request["uri"], request["domain"], identity["context"], identity["object"], request["uuid"])
-    return {
+    metadata = domain_metadata(runner, request["uri"], request["domain"], identity["context"], identity["object"], request["uuid"],
+                               request.get("disks") if require_custody else None,
+                               ownership_id=identity.get("ownershipId", ""), creator=creator)
+    evidence = {
         "hostIdle": False,
         "absent": metadata["answered"] and not metadata["present"],
         "answered": metadata["answered"],
@@ -1157,9 +1226,147 @@ def observe_machine_power(runner, request, *, bootstrap=False):
         "state": domain_state(runner, request["uri"], metadata["uuid"]) if metadata["owned"] else "",
         "uuid": metadata["uuid"],
     }
+    if require_custody and metadata["owned"] and not machine_custody(runner, request, metadata, creator):
+        evidence["custodyDrift"] = True
+    return evidence
 
 
-def observe_machine(runner, request, read=None):
+def inventory_runner(clock=time.monotonic, run=bounded_process.runner):
+    """Limit individual and cumulative native command time under the disk lock."""
+    deadline = clock() + 30
+
+    def invoke_native(argv, **kwargs):
+        remaining = deadline - clock()
+        if remaining <= 0:
+            raise TimeoutError("the libvirt disk inventory did not answer in time")
+        return run(min(5, remaining), MAX_OUTPUT)(argv, **kwargs)
+
+    return invoke_native
+
+
+def unused_images(runner, request, *, retiring):
+    """Prove no other domain's active or persistent XML references an image."""
+    uri, uuid = request["uri"], request["uuid"]
+    paths = {disk["path"] for disk in request["disks"]}
+    paths |= {os.path.join(os.path.dirname(path), libvirt_disks.stage_of(os.path.basename(path))) for path in paths}
+    try:
+        identities = {identity for path in paths if (identity := image_identity(path)) is not None}
+    except OSError:
+        return False
+    code, output = virsh(runner, uri, "list", "--all", "--uuid")
+    guests = output.split()
+    if code or len(output) >= MAX_OUTPUT or len(guests) > 1024 or any(not NATIVE_UUID.fullmatch(guest) for guest in guests):
+        return False
+    if retiring and uuid in guests:
+        return False
+    for guest in guests:
+        if guest != uuid and not reads_no_image(runner, uri, guest, paths, identities):
+            return False
+    return True
+
+
+def image_identity(path):
+    try:
+        info = os.stat(path)
+    except FileNotFoundError:
+        return None
+    return (info.st_dev, info.st_ino)
+
+
+def image_source(runner, uri, source):
+    path = source.get("file") or source.get("dev")
+    if path is None and ("pool" in source.attrib or "volume" in source.attrib):
+        pool, volume = source.get("pool", ""), source.get("volume", "")
+        if any(re.fullmatch(r"[A-Za-z0-9_.-]{1,255}", value) is None for value in (pool, volume)):
+            raise ValueError("unproved libvirt volume name")
+        code, output = virsh(runner, uri, "vol-path", "--pool", pool, "--vol", volume)
+        if code or len(output) >= MAX_OUTPUT or len(output.splitlines()) != 1:
+            raise ValueError("unproved libvirt volume path")
+        path = output.rstrip("\n")
+    if path is not None and not os.path.isabs(path):
+        raise ValueError("unproved libvirt image path")
+    if "fdgroup" in source.attrib:
+        raise ValueError("unproved libvirt file descriptor source")
+    return path
+
+
+def chain_end(backing):
+    return backing is not None and not backing.attrib and not len(backing)
+
+
+def disk_chain_proved(runner, uri, disk, root):
+    """Prove that the disk cannot implicitly use an unlisted local file."""
+    source = disk.find("source")
+    if source is None:
+        return disk.get("device") in {"cdrom", "floppy"}
+    if disk.find("mirror") is not None:
+        return False
+    driver = disk.find("driver")
+    if driver is None or driver.get("name") != "qemu":
+        return False
+    path = image_source(runner, uri, source)
+    if path is None:
+        return False
+    backing = disk.find("backingStore")
+    if driver.get("type") == "raw":
+        return backing is None or chain_end(backing)
+    if driver.get("type") != "qcow2" or not chain_end(backing) or source.find("dataStore") is not None:
+        return False
+    field = "./metadata/{%s}owner/{%s}" % (OWNERSHIP, OWNERSHIP)
+    return libvirt_disks.standalone_image(
+        path, root.findtext(field + "ownershipId"), root.findtext(field + "creator"),
+        root.findtext(field + "context"), root.findtext(field + "machine"), root.findtext("uuid"))
+
+
+def domain_auxiliary_custody(root):
+    """Refuse edited definitions that lend paths to native undefine."""
+    if any(root.find("./os/" + name) is not None for name in ("nvram", "loader", "varstore")):
+        return False
+    tpm = root.findall("./devices/tpm")
+    if not tpm:
+        return True
+    if len(tpm) != 1 or tpm[0].get("model") != "tpm-crb":
+        return False
+    backend = tpm[0].findall("backend")
+    return (len(backend) == 1 and backend[0].get("type") == "emulator"
+            and backend[0].get("version") == "2.0" and not len(backend[0]))
+
+
+def reads_no_image(runner, uri, uuid, paths, identities):
+    for flags in ((), ("--inactive",)):
+        code, output = virsh(runner, uri, "dumpxml", *flags, uuid)
+        if code or len(output) >= MAX_OUTPUT or "<!DOCTYPE" in output:
+            return False
+        try:
+            root = ElementTree.fromstring(output)
+        except ElementTree.ParseError:
+            return False
+        if root.tag != "domain" or root.findtext("uuid") != uuid:
+            return False
+        try:
+            for source in root.findall("./devices/disk//source"):
+                path = image_source(runner, uri, source)
+                if path is None or os.path.realpath(path) in paths or image_identity(path) in identities:
+                    return False
+            if any(not disk_chain_proved(runner, uri, disk, root) for disk in root.findall("./devices/disk")):
+                return False
+        except (OSError, ValueError):
+            return False
+    return True
+
+
+def machine_custody(runner, request, metadata, creator):
+    """Prove both the current and persistent disk bindings remain in the owning apply."""
+    if not metadata.get("owned") or not metadata.get("diskBindings") or not metadata.get("auxiliary"):
+        return False
+    identity = request["identity"]
+    inactive = domain_metadata(
+        runner, request["uri"], request["domain"], identity["context"], identity["object"], request.get("uuid", ""),
+        request.get("disks"), ownership_id=identity.get("ownershipId", ""), creator=creator, inactive=True)
+    return inactive.get("owned", False) and inactive.get("diskBindings", False) and inactive.get("auxiliary", False)
+
+
+def observe_machine(runner, request, read=None, *, creator=""):
     """Bounded read-only observation of everything the machine block owns.
 
     An empty `domain` means no such domain only while `answered` is true; with
@@ -1173,7 +1380,8 @@ def observe_machine(runner, request, read=None):
     controller = request["controller"]
     identity = request["identity"]
     metadata = domain_metadata(
-        runner, request["uri"], request["domain"], identity["context"], identity["object"], request["uuid"], request.get("disks"))
+        runner, request["uri"], request["domain"], identity["context"], identity["object"], request["uuid"], request.get("disks"),
+        ownership_id=identity.get("ownershipId", ""), creator=creator)
     disks = []
     for disk in request.get("disks") or []:
         entry = {
@@ -1199,10 +1407,12 @@ def observe_machine(runner, request, read=None):
         "uuid": metadata["uuid"],
     }
     attached = [
-        {"name": disk["target"], "present": True, "sizeGiB": disk_size_gib(runner, disk["path"]) if disk["path"] else 0,
+        {"name": disk["target"], "present": True, "sizeGiB": attached_size(runner, request["uri"], metadata["uuid"], disk["target"]),
          "bus": disk["bus"], "target": disk["target"], "rotationRate": disk["rotationRate"]}
-        for disk in metadata.get("attached", [])
+        for disk in metadata.get("attached", []) if metadata["owned"]
     ]
     if attached:
         observation["attached"] = attached
+    if metadata["owned"] and not machine_custody(runner, request, metadata, creator):
+        observation["custodyDrift"] = True
     return observation

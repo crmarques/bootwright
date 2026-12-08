@@ -307,6 +307,14 @@ func addObserveReads(add, addRealRun func(string, string, string, string, func(m
 	add("substrate_baremetal_machine", "observe.yml", observeCollection+"redfish_system_inspect", "reads the machine from its controller", read)
 	add("substrate_baremetal_machine", "identity_read.yml", "ansible.builtin.set_fact", "names the answers in memory", read)
 	add("substrate_libvirt_host", "observe.yml", observeCollection+"libvirt_host_inspect", "reads the provider host", read)
+	add("substrate_libvirt_host", "observe.yml", observeCollection+"libvirt_disk_ownership", "proves the native pool directory without changing it", func(params, _ map[string]any) bool {
+		return params["state"] == "proved"
+	})
+	for _, module := range []string{"libvirt_disk_ownership", "infra_service_ownership"} {
+		add("substrate_libvirt_machine", "observe.yml", observeCollection+module, "proves the native footprint without changing it", func(params, _ map[string]any) bool {
+			return params["state"] == "proved"
+		})
+	}
 	add("substrate_libvirt_machine", "observe.yml", observeCollection+"libvirt_domain_inspect", "reads the domain", read)
 	add("substrate_libvirt_machine", "observe.yml", observeCollection+"libvirt_root_reset", "reads the root disk and its reset mark without writing either", func(params, _ map[string]any) bool {
 		return params["reset"] == false

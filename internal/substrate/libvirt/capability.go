@@ -52,7 +52,8 @@ func (c HostCapability) Plan(ctx context.Context, input lifecycle.PlanInput) (li
 	if input.State == nil {
 		return lifecycle.CapabilityPlan{}, libvirtRequestInvalid.Fail("lifecycle planning requires compiled desired state", "")
 	}
-	requests, err := HostRequests(input.State.Effective(), input.Controller, input.Context.Name)
+	identity := substrate.LibvirtIdentity{Context: input.Context.Name, OwnershipID: input.Context.OwnershipID}
+	requests, err := hostRequests(input.State.Effective(), input.Controller, identity)
 	if err != nil {
 		return lifecycle.CapabilityPlan{}, err
 	}
@@ -182,7 +183,8 @@ func (c MachineCapability) Plan(ctx context.Context, input lifecycle.PlanInput) 
 		return lifecycle.CapabilityPlan{}, libvirtRequestInvalid.Fail("lifecycle planning requires compiled desired state", "")
 	}
 	catalog := input.State.Effective()
-	requests, err := MachineRequests(catalog, input.Controller, input.Context.Name)
+	identity := substrate.LibvirtIdentity{Context: input.Context.Name, OwnershipID: input.Context.OwnershipID}
+	requests, err := machineRequests(catalog, input.Controller, identity)
 	if err != nil {
 		return lifecycle.CapabilityPlan{}, err
 	}
@@ -415,9 +417,10 @@ func (c HostCapability) run(ctx context.Context, execution lifecycle.Execution, 
 	invocation := lifecycle.Invocation{
 		Implementation: HostImplementation, Operation: operation, Variable: hostVariable,
 		Canonical: canonical, Placement: request.Placement, Refusals: hostRefusals(execution, request, operation),
+		Values: map[string]string{"creator": execution.ApplyOperation},
 	}
 	if removalObservation {
-		invocation.Values = map[string]string{"removalObservation": "true"}
+		invocation.Values["removalObservation"] = "true"
 	}
 	return c.runner.Run(ctx, lifecycle.RunFor(execution, invocation))
 }
@@ -532,9 +535,10 @@ func (c MachineCapability) runMachine(ctx context.Context, execution lifecycle.E
 	invocation := lifecycle.Invocation{
 		Implementation: MachineImplementation, Operation: operation, Variable: machineVariable,
 		Canonical: canonical, Placement: request.Placement, Materials: materials, Refusals: machineRefusals(execution, request, operation),
+		Values: map[string]string{"creator": execution.ApplyOperation},
 	}
 	if inspectDefinition {
-		invocation.Values = map[string]string{"inspectDefinition": "true"}
+		invocation.Values["inspectDefinition"] = "true"
 	}
 	return c.runner.Run(ctx, lifecycle.RunFor(execution, invocation))
 }
