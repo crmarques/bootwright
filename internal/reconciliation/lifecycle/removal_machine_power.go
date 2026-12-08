@@ -97,6 +97,11 @@ func (s Service) stopRemovalGroup(ctx context.Context, run invocation, execution
 		live = append(live, proof)
 	}
 	for _, proof := range live {
+		if err := run.unheld(proof.Block.Object); err != nil {
+			return err
+		}
+	}
+	for _, proof := range live {
 		if err := s.driveMachine(ctx, run.material, execution, proof, false); err != nil {
 			return err
 		}
@@ -355,6 +360,19 @@ func (run invocation) destroyRepeat() string {
 
 func (run invocation) unprovedStop(message, machine string) error {
 	return destroyInUse.Fail(message, "restore native power access to Machine/"+machine+", then repeat "+run.destroyRepeat()+"; "+unprovedPowerExit(run.tx.Identity().Name))
+}
+
+func (run invocation) unheld(machine string) error {
+	if run.power == nil {
+		return nil
+	}
+	session := run.power.session(machine)
+	session.gate.Lock()
+	defer session.gate.Unlock()
+	if len(session.holders) != 0 {
+		return engineRequestDefect.Fail("a stop step would stop Machine/"+machine+" while a running step still needs it on; nothing was stopped", "")
+	}
+	return nil
 }
 
 func (run invocation) stoppedAgain(ctx context.Context, machine string) error {

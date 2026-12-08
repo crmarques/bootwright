@@ -133,7 +133,10 @@ func (c Capability) retireManagers(ctx context.Context, e lifecycle.Execution) e
 			return err
 		}
 	}
-	started := slices.DeleteFunc(managerRetirementMachines(r), func(machine string) bool { return slices.Contains(skipped, machine) })
+	own := ownRelaxations(e.Block)
+	started := slices.DeleteFunc(managerRetirementMachines(r), func(machine string) bool {
+		return slices.Contains(skipped, machine) || slices.Contains(own[machine], lifecycle.Abandon) || slices.Contains(e.Relaxations[machine], lifecycle.Abandon)
+	})
 	if err := e.ReleaseHosts(ctx, started); err != nil {
 		return err
 	}

@@ -41,8 +41,11 @@ func TestThePowerIntentIsDurableBeforeTheSessionStartsAMachine(t *testing.T) {
 // off.
 func TestAPutBackThatCannotStopLeavesItsIntentOpenAndTheNextDestroyClosesIt(t *testing.T) {
 	t.Parallel()
-	broken, refused := true, 0
+	broken, refused, starts := true, 0, 0
 	journey, cluster, fleet := startingRetirementJourney(t, func(start bool) error {
+		if start {
+			starts++
+		}
 		if !start && broken {
 			refused++
 			return unprovedStop.Fail("the stop has no answer", "")
@@ -69,9 +72,15 @@ func TestAPutBackThatCannotStopLeavesItsIntentOpenAndTheNextDestroyClosesIt(t *t
 	if err != nil || len(status.PowerIntents) != 1 || !slices.Contains(status.NextSteps, "bootwright machine stop --context lab --name example-node-a") {
 		t.Fatalf("status = %+v, %+v (%v)", status.PowerIntents, status.NextSteps, err)
 	}
-	broken = false
+	broken, started := false, starts
+	if started == 0 {
+		t.Fatal("the first destroy started no Machine, so the adoption proves nothing")
+	}
 	result, err := journey.Service.Destroy(context.Background(), destroy)
 	if err != nil || result.Receipt.State != string(reconciliation.OperationDone) || len(fleet.removed) != 2 || len(journey.PowerIntents(t)) != 0 {
 		t.Fatalf("the next destroy = %s (%+v), removed %v, intents %v", result.Receipt.State, diagnostics.Of(err), fleet.removed, journey.PowerIntents(t))
+	}
+	if starts != started {
+		t.Fatalf("the destroy that adopted the open intent started its Machine again (%d starts, %d before)", starts, started)
 	}
 }

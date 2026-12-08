@@ -112,3 +112,19 @@ func TestAManagerRetirementWithoutReleaseCustodyRefusesBeforeAnyRound(t *testing
 		t.Fatalf("a retirement without release custody = %+v after %v", diagnostics.Of(err), *f.calls)
 	}
 }
+
+// A manager host the destroy abandons keeps no on row, so the retirement never
+// asks to release it: such a release would refuse engine.power-undeclared.
+func TestTheManagerRetirementReleasesNoAbandonedHost(t *testing.T) {
+	f := physicalTiebreakerRetirement(t, stopReleased)
+	abandoned := f.hosts[0]
+	f.execution.Relaxations = map[string][]string{abandoned: {lifecycle.Abandon}}
+	freezeRelaxed(&f.execution, abandoned, lifecycle.Abandon)
+	f.running[abandoned] = false
+	_, _ = f.capability.Destroy(context.Background(), f.execution)
+	for _, call := range *f.calls {
+		if released, found := strings.CutPrefix(call, "release:"); found && slices.Contains(strings.Split(released, ","), abandoned) {
+			t.Fatalf("the retirement released the abandoned host %s: %v", abandoned, *f.calls)
+		}
+	}
+}

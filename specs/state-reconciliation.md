@@ -5239,7 +5239,8 @@ needs it on; a Machine is left as found on every exit (OD55, D306).
   restore's proof-off set and that set read one table
   (`TestRestoreAndAdditionShareOneReachTable`), which the preview lists as
   `powersOn`. Any other power-on refuses
-  `engine.power-undeclared` before anything is read, recorded or driven
+  `engine.power-undeclared` before that Machine is read, recorded or driven;
+  a Machine the step's declared rows already hold is returned as found
   (`TestAnUndeclaredPowerOnRefusesPowerUndeclared`).
 - The first holder reads the Machine fresh, identity re-proved. One read on
   stays on and is never powered off by the session. One read off gets a power
