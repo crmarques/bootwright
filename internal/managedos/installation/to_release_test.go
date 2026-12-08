@@ -144,9 +144,11 @@ func TestAnUpdateToReleaseStillOnItsEarlierMinorIsAPositivePartialAndCompletesOn
 		if effect, err := installationEffect(reconciliation.Apply, evidence, request, "digest", string(marker)); effect != reconciliation.EffectPartial {
 			t.Fatalf("%+v: effect = %s (%v)", update, effect, diagnostics.Of(err))
 		}
-		err := ValidatePresence(updateEvidence(t, request, string(marker), update, nil), request, "digest", string(marker))
-		if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Message != "the installed machine has not completed its update to release 9.9" {
-			t.Fatalf("%+v: refusal = %#v", update, reported)
+		for _, change := range []func(*Evidence){nil, func(evidence *Evidence) { evidence.OS.VersionID = "9.8" }} {
+			err := ValidatePresence(updateEvidence(t, request, string(marker), update, change), request, "digest", string(marker))
+			if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Message != "the installed machine has not completed its update to release 9.9" {
+				t.Fatalf("%+v: refusal = %#v", update, reported)
+			}
 		}
 	}
 	if err := ValidatePresence(updateEvidence(t, request, string(marker), completedUpdate(request), nil), request, "digest", string(marker)); err != nil {

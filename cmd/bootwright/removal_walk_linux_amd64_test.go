@@ -133,6 +133,7 @@ var walkPresenceOf = map[string]func(*testing.T, lifecycle.Execution, map[string
 		if request.Private != nil || request.CloudInit != nil {
 			fields["image"] = false
 		}
+		fields["os"] = map[string]any{"id": "rhel", "versionId": request.ExpectedRelease}
 		fields["fips"], fields["tpm2"], fields["rootEncryption"] = request.Requires.FIPS, request.Target.TPM2 || request.Requires.TPM2, request.Requires.RootEncryption
 		if request.Requires.Registration {
 			fields["registration"] = map[string]any{"consumer": "5a1b2c3d-0000-4000-8000-0000000000aa", "state": "owned"}

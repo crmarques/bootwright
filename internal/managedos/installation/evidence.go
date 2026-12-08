@@ -189,11 +189,11 @@ func releasePresence(evidence Evidence, request Request) error {
 	if evidence.OS.ID != "rhel" {
 		return installPostconditionUnmet.Fail("the installation did not prove the guest is RHEL", "")
 	}
-	if !installedReleaseMatches(request.ExpectedRelease, evidence.OS.VersionID) {
-		return releaseMismatchRefusal(request.Identity.Context, request, evidence.OS.VersionID)
-	}
 	if err := updatePresence(evidence.Update, request); err != nil {
 		return err
+	}
+	if !installedReleaseMatches(request.ExpectedRelease, evidence.OS.VersionID) {
+		return releaseMismatchRefusal(request.Identity.Context, request, evidence.OS.VersionID)
 	}
 	if request.Requires.Update && evidence.Update.Release != evidence.OS.VersionID {
 		return installEvidenceInvalid.Fail("the installed release contradicts the completed update", "")

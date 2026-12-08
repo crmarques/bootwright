@@ -810,6 +810,9 @@
 
     - name: Read the proved guest release for installation completion
       ansible.builtin.include_tasks: os_release.yml
+      vars:
+        managedos_install_anaconda_guest_retries: '{{ bootwright_os_install_request.budgets.reachability.attempts | int }}'
+        managedos_install_anaconda_guest_pause: '{{ bootwright_os_install_request.budgets.reachability.delaySeconds | int }}'
 
     - name: Prove everything this installation publishes is in place
       bootwright.core.managedos_install_inspect:

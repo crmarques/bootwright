@@ -69,6 +69,14 @@ def test_an_observation_reads_the_release_once_the_fleet_account_answered():
     assert not any(task.get(INCLUDE) == "os_release.yml" for task in flattened("destroy.yml"))
 
 
+def test_the_completion_read_retries_inside_the_reachability_budget():
+    applied = flattened("apply.yml")
+    read = applied[only(applied, lambda task: task.get(INCLUDE) == "os_release.yml", "read the release for completion")]
+    budget = "bootwright_os_install_request.budgets.reachability"
+    assert read["vars"]["managedos_install_anaconda_guest_retries"] == "{{ %s.attempts | int }}" % budget
+    assert read["vars"]["managedos_install_anaconda_guest_pause"] == "{{ %s.delaySeconds | int }}" % budget
+
+
 def test_the_release_read_only_reads():
     shell, flag, script, name, path = command()
     assert (shell, flag, name, path) == ("/usr/bin/bash", "-c", "bootwright-os-release", OS_RELEASE)
