@@ -27,6 +27,9 @@ func ValidateEvidence(evidence Evidence) error {
 			return fail()
 		}
 	}
+	if u := evidence.Unenacted; u != nil && (validateRef(u.Object) != nil || validateRef(u.Enactment) != nil || !revertSubject.MatchString(u.Subject) || !bounded(u.Reason)) {
+		return fail()
+	}
 	for _, olm := range evidence.OLM {
 		if len(olm.Plans) > 16 || len(olm.CSVs) > 16 {
 			return fail()

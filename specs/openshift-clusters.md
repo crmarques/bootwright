@@ -1424,8 +1424,10 @@ states no bridge mapping, waits for each policy `Available` and creates no
 ClusterUserDefinedNetwork ([D246](milestones/backlog.md#d246)). No other
 interface forwards because of Bootwright. The policies change with the pools
 only through a destroy and a fresh apply, like every object of the block, and
-an online removal restates forwarding off on each such interface before it
-deletes the policy (below).
+an online removal restates on each such interface the forwarding the
+cluster's mode gave it before the policy, off under `Restricted` or no mode,
+before it deletes the policy (below). Bootwright never enables forwarding on an
+interface of a cluster that declares `Global`.
 
 Every object is created through the
 [cluster object program](add-ons.md#the-cluster-object-program) under its
@@ -1445,16 +1447,25 @@ nmstate applied, so before it deletes a policy the removal applies nmstate's
 documented removal to that policy's `spec.desiredState`, pinned by a `test`
 on the policy's recorded uid: each bridge it created and that bridge's
 `ovs-interface` become `state: absent`, each bridge mapping becomes
-`{localnet, state: absent}`, a port whose addresses moved to the bridge gets
-its Machine-declared addresses back, and an interface it forwarded is
-restated with `ipv4.forwarding: false`. The removal then waits until the
-node's `NodeNetworkConfigurationEnactment` (`<node>.<policy>`, served at
-`nmstate.io/v1beta1`) reports a `status.policyGeneration` at least the
-reverted policy's generation and `Available`, and only then deletes the
-policy by its uid. An enactment reporting `Failing`, or none that reaches
-`Available` before the budget ends, ends the removal unproved naming the
-node, the policy still in place. The plan reports each node's interface
-configuration removed, naming the policy and the node. A ClusterUserDefinedNetwork whose
+`{localnet, state: absent}`, each port the bridge releases is restated as its
+Machine declares it (each declared IP family as declared, static addresses or
+DHCP, an undeclared family disabled, and its declared MTU), and an interface
+it forwarded is restated with the forwarding described above. Every created
+policy freezes exactly one such revert, a program invariant; a frozen program
+without one does not validate, so its removal refuses while the cluster runs
+and a fresh apply with the current build is needed first. The removal then
+waits until the node's `NodeNetworkConfigurationEnactment` (`<node>.<policy>`,
+served at `nmstate.io/v1beta1`) reports a `status.policyGeneration` at least
+the reverted policy's generation and `Available`, and only then deletes the
+policy by its uid. An enactment reporting `Failing` or `Aborted` ends the
+removal at once in `clusterobjects.revert-unenacted`, naming the node, the
+enactment and its failure condition, the policy still in place and the node
+as nmstate rolled it back; a repeated destroy reads the enactment again and
+proceeds once it reports the revert enacted. None reaching `Available` before
+the budget ends ends the removal unproved naming the node. The plan reports
+each node's interface configuration removed, naming the policy and the node,
+and a port no Machine declares retained `set-only-setting`, left
+unconfigured, naming the port and the node. A ClusterUserDefinedNetwork whose
 finalizer waits on attached pods or VMs stays present, and the attempt ends
 unknown at its budget, naming it. A condition reporting `Degraded`, a
 policy matching no node and a foreign attachment definition each fail the block

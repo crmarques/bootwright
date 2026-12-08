@@ -272,6 +272,52 @@ def test_a_revert_of_a_policy_under_another_uid_refuses_without_a_delete(tmp_pat
     assert [call["argv"][3] for call in oc.calls()] == ["patch", "get"]
 
 
+def reasoned(generation, *conditions):
+    live = enactment(generation)
+    live["status"]["conditions"] = [{"type": t, "status": s, "reason": r} for t, s, r in conditions]
+    return live
+
+
+def test_a_node_network_policy_without_a_revert_is_never_deleted(tmp_path):
+    request = revert_request(receipt(POLICY, "uid-p"))
+    request["program"]["reverts"] = []
+    oc = ScriptedOC(tmp_path, [])
+    with pytest.raises(Refused, match="^NodeNetworkConfigurationPolicy//bootwright-node-1 has no frozen revert"):
+        reverting(request, oc).remove()
+    assert oc.calls() == []
+
+
+def test_a_failing_node_records_the_enactment_it_did_not_take_back(tmp_path):
+    oc = ScriptedOC(tmp_path, [{"stdout": "2"}, response(reasoned(2, ("Failing", "True", "FailedToConfigure"), ("Available", "False", "")))])
+    engine = reverting(revert_request(receipt(POLICY, "uid-p")), oc)
+    with pytest.raises(Refused, match="failure condition Failing [(]FailedToConfigure[)]$"):
+        engine.remove()
+    assert engine.state["unenacted"] == {"object": model.ref(POLICY), "enactment": model.ref(ENACTED), "subject": "node node-1",
+                                         "reason": "failure condition Failing (FailedToConfigure)"}
+
+
+def test_a_failure_condition_without_a_reason_names_only_its_type(tmp_path):
+    oc = ScriptedOC(tmp_path, [{"stdout": "2"}, response(enactment(2, ("Failing", "True")))])
+    with pytest.raises(Refused, match="failure condition Failing$"):
+        reverting(revert_request(receipt(POLICY, "uid-p")), oc).remove()
+
+
+def test_an_aborted_enactment_ends_unproved_at_once_naming_its_node(tmp_path):
+    request = revert_request(receipt(POLICY, "uid-p"))
+    request["program"]["reverts"][0]["enacted"][0]["failOn"] = [{"type": "Failing", "status": "True"}, {"type": "Aborted", "status": "True"}]
+    oc = ScriptedOC(tmp_path, [{"stdout": "2"}, response(reasoned(2, ("Aborted", "True", "MaxUnavailableLimitReached")))])
+    with pytest.raises(Refused, match="^node node-1 did not take back .*failure condition Aborted"):
+        reverting(request, oc, clock=lambda: 0).remove()
+    assert "delete" not in [call["argv"][3] for call in oc.calls()]
+
+
+def test_a_repeated_removal_reads_the_enactment_again_and_proceeds_once_it_enacts(tmp_path):
+    oc = ScriptedOC(tmp_path, [{"stdout": "2"}, response(reasoned(2, ("Failing", "False", ""), ("Available", "True", "SuccessfullyConfigured"))),
+                               response(NMSTATE), response({"kind": "Status"}), response()])
+    result = reverting(revert_request(receipt(POLICY, "uid-p")), oc).remove()
+    assert result["state"]["postcondition"] and "unenacted" not in result["state"]
+
+
 def test_a_revert_path_outside_the_spec_is_refused_before_any_process(tmp_path):
     oc = ScriptedOC(tmp_path, [])
     with pytest.raises(ValueError):

@@ -343,12 +343,18 @@ any other uid refuses. A program may freeze a revert for a created object:
 a `spec` member path, the value nmstate or another operator documents as
 that object's removal, and the targets that report it enacted (a condition
 check, a `status` path whose integer must reach the generation the revert
-produced, and a subject such as `node <name>`). The delete form then first
+produced, and a subject such as `node <name>`), and the native members it
+releases without restoring them, which the plan names retained. A created
+nmstate `NodeNetworkConfigurationPolicy` must freeze exactly one revert, or
+the program does not validate and its delete form refuses before any write.
+The delete form then first
 patches that member with a JSON patch whose first operation tests
 `/metadata/uid` against the receipt's uid, reads `NotFound` as absent, and
 waits until every target reports the condition at that generation; a target
-reporting a failure condition, or the budget ending first, refuses naming
-the subject and deletes nothing. It then proves absence by not-found, naming a
+reporting a failure condition, named by its type and reason, refuses at once
+in `clusterobjects.revert-unenacted` naming the subject and the enactment,
+and the budget ending first refuses naming the subject; neither deletes
+anything. It then proves absence by not-found, naming a
 `Terminating` namespace's true conditions when its budget ends, and publishes
 what it removed before a refusal. It deletes
 the kinds a package declares in its removal order first, group by group (ACM's

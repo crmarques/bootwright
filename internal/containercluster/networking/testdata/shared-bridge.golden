@@ -61,6 +61,10 @@
               {
                 "status": "True",
                 "type": "Failing"
+              },
+              {
+                "status": "True",
+                "type": "Aborted"
               }
             ],
             "generation": "status.policyGeneration",
@@ -72,6 +76,9 @@
             "subject": "node node-a",
             "type": "Available"
           }
+        ],
+        "leaves": [
+          "eth1"
         ],
         "object": {
           "apiVersion": "nmstate.io/v1",
@@ -111,6 +118,10 @@
               {
                 "status": "True",
                 "type": "Failing"
+              },
+              {
+                "status": "True",
+                "type": "Aborted"
               }
             ],
             "generation": "status.policyGeneration",
@@ -122,6 +133,9 @@
             "subject": "node node-b",
             "type": "Available"
           }
+        ],
+        "leaves": [
+          "eth1"
         ],
         "object": {
           "apiVersion": "nmstate.io/v1",

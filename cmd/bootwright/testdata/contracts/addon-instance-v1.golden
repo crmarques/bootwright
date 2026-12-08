@@ -116,6 +116,21 @@ evidence-schema:
   observations[].ownership string
   observations[].equal bool
   unknown bool
+  unenacted *struct clusterobjects.Unenacted omitempty
+  unenacted.object struct clusterobjects.Ref
+  unenacted.object.apiVersion string
+  unenacted.object.kind string
+  unenacted.object.namespace string
+  unenacted.object.name string
+  unenacted.object.namespaced bool
+  unenacted.enactment struct clusterobjects.Ref
+  unenacted.enactment.apiVersion string
+  unenacted.enactment.kind string
+  unenacted.enactment.namespace string
+  unenacted.enactment.name string
+  unenacted.enactment.namespaced bool
+  unenacted.subject string
+  unenacted.reason string
   postcondition bool
   removed []struct clusterobjects.Ref omitempty
   removed[].apiVersion string

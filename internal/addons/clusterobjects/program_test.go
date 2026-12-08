@@ -349,3 +349,29 @@ func TestARevertNamesACreatedObjectASpecPathAndANamedTarget(t *testing.T) {
 		t.Error("two reverts of one object validate")
 	}
 }
+
+func TestACreatedNodeNetworkPolicyValidatesOnlyWithItsRevert(t *testing.T) {
+	ref := Ref{APIVersion: "nmstate.io/v1", Kind: "NodeNetworkConfigurationPolicy", Name: "bootwright-node-1"}
+	body := api.MapValue(api.FieldValue{Name: "apiVersion", Value: api.StringValue(ref.APIVersion)}, api.FieldValue{Name: "kind", Value: api.StringValue(ref.Kind)}, api.FieldValue{Name: "metadata", Value: api.MapValue(api.FieldValue{Name: "name", Value: api.StringValue(ref.Name)})}, api.FieldValue{Name: "spec", Value: api.MapValue(api.FieldValue{Name: "desiredState", Value: api.MapValue()})})
+	policy, err := NewObjectEntry(Object{Ref: ref, Body: body})
+	if err != nil {
+		t.Fatal(err)
+	}
+	program := Program{Version: Version, Steps: []Step{{Kind: "create", Create: &policy}}, Checks: []Check{}}
+	if err := Validate(program, Options{}); err == nil {
+		t.Fatal("a program that creates a node network policy validates with no revert, so its online removal would delete it and leave the node state")
+	}
+	target := Enacted{ConditionCheck: ConditionCheck{Ref: Ref{APIVersion: "nmstate.io/v1beta1", Kind: "NodeNetworkConfigurationEnactment", Name: "node-1.bootwright-node-1"}, Type: "Available", Status: "True"}, Generation: "status.policyGeneration", Subject: "node node-1"}
+	revert := Revert{Object: ref, Path: "spec.desiredState", Value: json.RawMessage(`{"interfaces":[]}`), Enacted: []Enacted{target}, Leaves: []string{"eth1"}}
+	program.Reverts = []Revert{revert}
+	if err := Validate(program, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, leaves := range [][]string{{""}, {"eth1; rm"}, {"eth1", "eth1"}, {strings.Repeat("e", 65)}} {
+		revert.Leaves = leaves
+		program.Reverts = []Revert{revert}
+		if err := Validate(program, Options{}); err == nil {
+			t.Errorf("a revert leaving %q validates", leaves)
+		}
+	}
+}

@@ -127,6 +127,7 @@ type Revert struct {
 	Path    string          `json:"path"`
 	Value   json.RawMessage `json:"value"`
 	Enacted []Enacted       `json:"enacted"`
+	Leaves  []string        `json:"leaves,omitempty"`
 }
 
 type Enacted struct {

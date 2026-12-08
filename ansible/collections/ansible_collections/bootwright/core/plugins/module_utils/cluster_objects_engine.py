@@ -635,6 +635,7 @@ class Engine:
 
 
 DELETABLE_BASES = ("created", "uid-matched")
+REVERTED_KINDS = ("NodeNetworkConfigurationPolicy",)
 
 
 def program_position(program, receipt):
@@ -673,9 +674,12 @@ class Remover(Engine):
     def remove(self):
         receipts = [dict(receipt) for receipt in self.request["receipts"]]
         self.fresh()
+        reverted = [model.identity(revert["object"]) for revert in self.request["program"].get("reverts") or []]
         for receipt in receipts:
             if receipt.get("basis") not in DELETABLE_BASES or not receipt.get("uid"):
                 raise Refused(model.label(receipt) + " has no recorded uid that proves ownership")
+            if receipt["kind"] in REVERTED_KINDS and model.identity(receipt) not in reverted:
+                raise Refused(model.label(receipt) + " has no frozen revert, so deleting it would leave its node state in place")
         for receipt in removal_order(self.request["program"], self.request.get("removal"), receipts):
             self.delete_one(receipt)
             self.state["removed"].append(model.ref(receipt))
@@ -751,6 +755,7 @@ class Remover(Engine):
             if isinstance(reached, int) and not isinstance(reached, bool) and reached >= generation:
                 ready, ignored_stale, last, failed = model.condition(target, live)
                 if failed:
+                    self.state["unenacted"] = {"object": model.ref(receipt), "enactment": model.ref(target), "subject": subject, "reason": last}
                     raise Refused(subject + " did not take back " + model.label(receipt) + ": " + last)
                 if ready:
                     return

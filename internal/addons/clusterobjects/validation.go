@@ -117,6 +117,9 @@ func Validate(program Program, options Options) error {
 
 var revertPath = regexp.MustCompile(`^spec(\.[A-Za-z][A-Za-z0-9]{0,63}){1,4}$`)
 var revertSubject = regexp.MustCompile(`^[a-z]{1,16} [a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$`)
+var leftMember = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+
+var nodeNetworkPolicy = GroupKind{Group: "nmstate.io", Kind: "NodeNetworkConfigurationPolicy"}
 
 func validateReverts(program Program) error {
 	created := map[string]bool{}
@@ -128,7 +131,7 @@ func validateReverts(program Program) error {
 	targets, seen := 0, map[string]bool{}
 	for _, revert := range program.Reverts {
 		key := identity(revert.Object)
-		if !created[key] || seen[key] || validateRef(revert.Object) != nil || !revertPath.MatchString(revert.Path) || len(revert.Enacted) == 0 || !json.Valid(revert.Value) {
+		if !created[key] || seen[key] || validateRef(revert.Object) != nil || !revertPath.MatchString(revert.Path) || len(revert.Enacted) == 0 || !json.Valid(revert.Value) || !validLeaves(revert.Leaves) {
 			return fmt.Errorf("invalid cluster object revert of %s", key)
 		}
 		seen[key] = true
@@ -142,7 +145,29 @@ func validateReverts(program Program) error {
 	if targets > MaxObjects {
 		return fmt.Errorf("cluster object reverts exceed 64 enactments")
 	}
+	for _, step := range program.Steps {
+		if step.Create != nil && groupOf(step.Create.Ref) == nodeNetworkPolicy && !seen[identity(step.Create.Ref)] {
+			return fmt.Errorf("node network policy %s has no revert, so its removal would leave its node state", step.Create.Name)
+		}
+	}
 	return nil
+}
+
+func groupOf(ref Ref) GroupKind {
+	group, _, found := strings.Cut(ref.APIVersion, "/")
+	if !found {
+		group = ""
+	}
+	return GroupKind{Group: group, Kind: ref.Kind}
+}
+
+func validLeaves(leaves []string) bool {
+	for i, member := range leaves {
+		if !leftMember.MatchString(member) || slices.Contains(leaves[:i], member) {
+			return false
+		}
+	}
+	return len(leaves) <= MaxObjects
 }
 
 func validateRemoval(groups []RemovalGroup) error {

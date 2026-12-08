@@ -69,6 +69,10 @@
               {
                 "status": "True",
                 "type": "Failing"
+              },
+              {
+                "status": "True",
+                "type": "Aborted"
               }
             ],
             "generation": "status.policyGeneration",
@@ -103,6 +107,18 @@
                 "enabled": true,
                 "forwarding": false
               },
+              "ipv6": {
+                "address": [
+                  {
+                    "ip": "2001:db8:1::11",
+                    "prefix-length": 64
+                  }
+                ],
+                "autoconf": false,
+                "dhcp": false,
+                "enabled": true
+              },
+              "mtu": 9000,
               "name": "eth1",
               "state": "up",
               "type": "ethernet"
@@ -118,6 +134,10 @@
               {
                 "status": "True",
                 "type": "Failing"
+              },
+              {
+                "status": "True",
+                "type": "Aborted"
               }
             ],
             "generation": "status.policyGeneration",
@@ -152,6 +172,10 @@
                 "enabled": true,
                 "forwarding": false
               },
+              "ipv6": {
+                "enabled": false
+              },
+              "mtu": 9000,
               "name": "eth1",
               "state": "up",
               "type": "ethernet"

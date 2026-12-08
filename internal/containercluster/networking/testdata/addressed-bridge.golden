@@ -43,6 +43,10 @@
               {
                 "status": "True",
                 "type": "Failing"
+              },
+              {
+                "status": "True",
+                "type": "Aborted"
               }
             ],
             "generation": "status.policyGeneration",
@@ -121,6 +125,10 @@
               {
                 "status": "True",
                 "type": "Failing"
+              },
+              {
+                "status": "True",
+                "type": "Aborted"
               }
             ],
             "generation": "status.policyGeneration",
@@ -147,6 +155,18 @@
               "name": "br-tenant",
               "state": "absent",
               "type": "ovs-bridge"
+            },
+            {
+              "ipv4": {
+                "enabled": false
+              },
+              "ipv6": {
+                "enabled": false
+              },
+              "mtu": 9000,
+              "name": "eth1",
+              "state": "up",
+              "type": "ethernet"
             }
           ],
           "ovn": {

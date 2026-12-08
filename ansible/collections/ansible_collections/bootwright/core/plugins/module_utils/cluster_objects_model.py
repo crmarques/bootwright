@@ -187,7 +187,8 @@ def condition(check, live):
         for item in conditions:
             if (item.get("type") == failure["type"] and item.get("status") == failure["status"]
                     and (not failure.get("reason") or item.get("reason") == failure["reason"])):
-                return False, False, "failure condition " + native(item.get("reason", "")), True
+                reason = native(item.get("reason", ""))
+                return False, False, "failure condition " + native(failure["type"]) + (" (" + reason + ")" if reason else ""), True
     item = next((c for c in conditions if c.get("type") == check["type"]), {})
     observed = item.get("observedGeneration", live.get("status", {}).get("observedGeneration"))
     current = observed is None or observed == generation

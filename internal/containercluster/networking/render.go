@@ -45,7 +45,7 @@ func RenderForwarding(cluster api.Object, catalog api.Catalog, forwarded []strin
 		}
 		policy := nodePolicy(node, networks, native, forwarded)
 		policies.Objects = append(policies.Objects, policy)
-		revert, err := nodeRevert(node, policy.Ref, networks, native, forwarded)
+		revert, err := nodeRevert(node, policy.Ref, networks, native, forwarded, priorForwarding(cluster))
 		if err != nil {
 			return co.Program{}, err
 		}
@@ -114,23 +114,38 @@ func nodePolicy(node api.Value, networks []api.Value, native api.Value, forwarde
 	return object("nmstate.io/v1", "NodeNetworkConfigurationPolicy", "bootwright-"+node.Get("name").Text(), mapping(field("nodeSelector", mapping(field("kubernetes.io/hostname", node.Get("name")))), field("desiredState", desired)))
 }
 
-func nodeRevert(node api.Value, policy co.Ref, networks []api.Value, native api.Value, forwarded []string) (co.Revert, error) {
-	interfaces, mappings, seen := []api.Value{}, []api.Value{}, map[string]bool{}
+func nodeRevert(node api.Value, policy co.Ref, networks []api.Value, native api.Value, forwarded []string, forwarding bool) (co.Revert, error) {
+	interfaces, mappings, seen, leaves := []api.Value{}, []api.Value{}, map[string]bool{}, []string{}
 	for _, network := range networks {
 		mapped := network.Get("bridgeMapping")
 		bridge := mapped.Get("bridge").Text()
 		if iface := openshift.BridgeInterface(node, network); iface != "" && !seen[bridge] {
 			seen[bridge] = true
-			if nic, addressed := addressedInterface(native, iface); addressed && mapped.Get("hostAddresses").Text() == "bridge" {
-				interfaces = append(interfaces, mapping(field("name", text(bridge)), field("type", text("ovs-interface")), field("state", text("absent"))), nativePort(nic))
+			if _, addressed := addressedInterface(native, iface); addressed && mapped.Get("hostAddresses").Text() == "bridge" {
+				interfaces = append(interfaces, mapping(field("name", text(bridge)), field("type", text("ovs-interface")), field("state", text("absent"))))
+			}
+			switch nic, declared := declaredInterface(native, iface); {
+			case declared && !restated(interfaces, iface):
+				interfaces = append(interfaces, nativePort(nic))
+			case !declared && !slices.Contains(leaves, iface):
+				leaves = append(leaves, iface)
 			}
 			interfaces = append(interfaces, mapping(field("name", text(bridge)), field("type", text("ovs-bridge")), field("state", text("absent"))))
 		}
 		mappings = append(mappings, mapping(field("localnet", network.Get("name")), field("state", text("absent"))))
 	}
 	for _, name := range forwarded {
-		if nic, addressed := addressedInterface(native, name); addressed && !slices.ContainsFunc(interfaces, func(entry api.Value) bool { return entry.Get("name").Text() == name }) {
-			interfaces = append(interfaces, mapping(field("name", nic.Get("name")), field("type", nic.Get("type")), field("state", text("up")), field("ipv4", addressFamily(nic.Get("ipv4", "address"), false).With("forwarding", api.BoolValue(false)))))
+		nic, addressed := addressedInterface(native, name)
+		if !addressed {
+			continue
+		}
+		if !restated(interfaces, name) {
+			interfaces = append(interfaces, nativePort(nic))
+		}
+		for i, entry := range interfaces {
+			if entry.Get("name").Text() == name && entry.Get("state").Text() == "up" {
+				interfaces[i] = entry.With("ipv4", entry.Get("ipv4").With("forwarding", api.BoolValue(forwarding)))
+			}
 		}
 	}
 	slices.SortFunc(interfaces, func(a, b api.Value) int {
@@ -153,16 +168,44 @@ func nodeRevert(node api.Value, policy co.Ref, networks []api.Value, native api.
 	}
 	name := node.Get("name").Text()
 	enactment := co.Ref{APIVersion: "nmstate.io/v1beta1", Kind: "NodeNetworkConfigurationEnactment", Name: name + "." + policy.Name}
-	target := co.Enacted{ConditionCheck: co.ConditionCheck{Ref: enactment, Type: "Available", Status: "True", FailOn: []co.Failure{{Type: "Failing", Status: "True"}}}, Generation: "status.policyGeneration", Subject: "node " + name}
-	return co.Revert{Object: policy, Path: "spec.desiredState", Value: body, Enacted: []co.Enacted{target}}, nil
+	target := co.Enacted{ConditionCheck: co.ConditionCheck{Ref: enactment, Type: "Available", Status: "True", FailOn: []co.Failure{{Type: "Failing", Status: "True"}, {Type: "Aborted", Status: "True"}}}, Generation: "status.policyGeneration", Subject: "node " + name}
+	revert := co.Revert{Object: policy, Path: "spec.desiredState", Value: body, Enacted: []co.Enacted{target}}
+	if len(leaves) > 0 {
+		revert.Leaves = leaves
+	}
+	return revert, nil
+}
+
+func priorForwarding(cluster api.Object) bool {
+	return cluster.Spec().Get("networking", "ovnKubernetesConfig", "gatewayConfig", "ipForwarding").Text() == "Global"
+}
+
+func restated(interfaces []api.Value, name string) bool {
+	return slices.ContainsFunc(interfaces, func(entry api.Value) bool { return entry.Get("name").Text() == name && entry.Get("state").Text() == "up" })
+}
+
+func declaredInterface(native api.Value, name string) (api.Value, bool) {
+	for _, nic := range native.Get("interfaces").Items() {
+		if nic.Get("name").Text() == name {
+			return nic, true
+		}
+	}
+	return api.Value{}, false
 }
 
 func nativePort(nic api.Value) api.Value {
-	port := mapping(field("name", nic.Get("name")), field("type", nic.Get("type")), field("state", text("up")), field("ipv4", addressFamily(nic.Get("ipv4", "address"), false)), field("ipv6", addressFamily(nic.Get("ipv6", "address"), true)))
+	port := mapping(field("name", nic.Get("name")), field("type", nic.Get("type")), field("state", text("up")), field("ipv4", declaredFamily(nic.Get("ipv4"))), field("ipv6", declaredFamily(nic.Get("ipv6"))))
 	if nic.Has("mtu") {
 		port = port.With("mtu", nic.Get("mtu"))
 	}
 	return port
+}
+
+func declaredFamily(mode api.Value) api.Value {
+	if !mode.Present() {
+		return mapping(field("enabled", api.BoolValue(false)))
+	}
+	return mode.Default("enabled", api.BoolValue(true))
 }
 
 func forwardInterfaces(interfaces []api.Value, native api.Value, forwarded []string) []api.Value {

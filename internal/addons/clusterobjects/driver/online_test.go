@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	co "github.com/crmarques/bootwright/internal/addons/clusterobjects"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
@@ -61,6 +62,29 @@ func TestAnOnlineRemovalIsCompletedOnlyWhenEveryReceiptReadsGone(t *testing.T) {
 	}
 	if _, err := DecodeEvidence(encoded(t, Evidence{Evidence: co.Evidence{}, Removed: []co.Ref{namespace}, Request: "digest", Version: evidenceVersion}), "digest", evidenceVersion); err == nil {
 		t.Fatal("an apply's evidence that names removed objects was admitted")
+	}
+}
+
+func TestARevertATargetDidNotEnactEndsInItsNamedStop(t *testing.T) {
+	policy := co.Ref{APIVersion: "nmstate.io/v1", Kind: "NodeNetworkConfigurationPolicy", Name: "bootwright-node-1"}
+	enactment := co.Ref{APIVersion: "nmstate.io/v1beta1", Kind: "NodeNetworkConfigurationEnactment", Name: "node-1.bootwright-node-1"}
+	evidence := func(unenacted *co.Unenacted) []byte {
+		return encoded(t, Evidence{Evidence: co.Evidence{Receipts: []co.Receipt{}, OLM: []co.OLMFacts{}, Dependents: []co.DependentFacts{}, Checks: []co.CheckResult{}, Observations: []co.ObjectObservation{}, Unenacted: unenacted},
+			Retired: true, Request: "digest", Version: evidenceVersion})
+	}
+	execution := lifecycle.Execution{Block: reconciliation.Block{RequestDigest: "digest"}}
+	ran := clusterobjectsRemovalUnproved.Fail("adapter failed", "")
+	_, err := Destroyed(execution, lifecycle.RunResult{Evidence: evidence(&co.Unenacted{Object: policy, Enactment: enactment, Subject: "node node-1", Reason: "failure condition Failing (FailedToConfigure)"})}, ran, evidenceVersion)
+	reported := diagnostics.Of(err)
+	if len(reported) != 1 || reported[0].Code != "clusterobjects.revert-unenacted" || !strings.Contains(reported[0].Message, "node node-1") ||
+		!strings.Contains(reported[0].Message, "FailedToConfigure") || !strings.Contains(reported[0].Remediation, "NodeNetworkConfigurationEnactment node-1.bootwright-node-1") {
+		t.Fatalf("a revert a node did not enact ends in %+v", reported)
+	}
+	if _, err := Destroyed(execution, lifecycle.RunResult{Evidence: evidence(nil)}, ran, evidenceVersion); err != ran {
+		t.Fatalf("a removal that failed for another cause ends in %v", err)
+	}
+	if _, err := DecodeEvidence(evidence(&co.Unenacted{Object: policy, Enactment: enactment, Subject: "node node-1; rm", Reason: "x"}), "digest", evidenceVersion); err == nil {
+		t.Fatal("evidence naming an unsafe subject was admitted")
 	}
 }
 

@@ -83,6 +83,13 @@ func (Capability) Facts(reconciliation.Block) (lifecycle.Facts, error) {
 }
 
 func (Capability) KeptHostsRefusal(block reconciliation.Block, records lifecycle.RemovalRecords, _ lifecycle.HostFate) lifecycle.KeptHostAnswer {
+	r, err := DecodeRequest(block.Request)
+	if err == nil {
+		_, err = r.Objects()
+	}
+	if err != nil {
+		return lifecycle.RefusedOnKeptHosts("this build cannot read its frozen program, or a node policy in it has no revert, so a removal would leave node state it cannot name; apply it again with this build first")
+	}
 	return driver.KeptRefusal(records, block.RequestDigest, EvidenceVersion)
 }
 
@@ -99,27 +106,31 @@ func (c Capability) KeptHostsRemoval(ctx context.Context, block reconciliation.B
 		return lifecycle.Removal{}, err
 	}
 	location := reconciliation.LocationCluster + "/" + r.Cluster
-	removal := driver.OnlineRemoval(program, location, "the secondary networks of "+r.Cluster,
-		"revert the node network configuration of running cluster "+r.Cluster+" on each node, then delete its secondary-network objects by their recorded uids", nodeState(program, location))
-	reverts := []string{}
-	for _, revert := range program.Reverts {
-		for _, target := range revert.Enacted {
-			reverts = append(reverts, "revert "+driver.Label(revert.Object)+" on "+target.Subject+" and wait until it is enacted, then delete it")
-		}
+	description := "delete the secondary-network objects of running cluster " + r.Cluster + " by their recorded uids"
+	if len(program.Reverts) > 0 {
+		description = "revert the node network configuration of running cluster " + r.Cluster + " on each node its policies name, then delete its secondary-network objects by their recorded uids"
 	}
-	removal.Impacts = append(reverts, removal.Impacts...)
+	effects, impacts := nodeState(program, location)
+	removal := driver.OnlineRemoval(program, location, "the secondary networks of "+r.Cluster, description, effects)
+	removal.Impacts = append(impacts, removal.Impacts...)
 	return removal, nil
 }
 
-func nodeState(program co.Program, location string) []reconciliation.LocatedEffect {
-	effects := []reconciliation.LocatedEffect{}
+func nodeState(program co.Program, location string) ([]reconciliation.LocatedEffect, []string) {
+	effects, impacts := []reconciliation.LocatedEffect{}, []string{}
 	for _, revert := range program.Reverts {
 		for _, target := range revert.Enacted {
 			effects = append(effects, reconciliation.RemovedEffect(reconciliation.EffectHostSetting, location,
 				"the interface configuration "+driver.Label(revert.Object)+" applied on "+target.Subject))
+			impacts = append(impacts, "revert "+driver.Label(revert.Object)+" on "+target.Subject+" and wait until it is enacted, then delete it")
+			for _, port := range revert.Leaves {
+				effects = append(effects, reconciliation.RetainedEffect(reconciliation.EffectHostSetting, location,
+					"interface "+port+" on "+target.Subject+", released by "+driver.Label(revert.Object)+" and left unconfigured", reconciliation.RetainedSetOnly))
+				impacts = append(impacts, "leave interface "+port+" on "+target.Subject+" unconfigured: no Machine declares the addressing it had before "+driver.Label(revert.Object))
+			}
 		}
 	}
-	return effects
+	return effects, impacts
 }
 func (c Capability) Destroy(ctx context.Context, e lifecycle.Execution) (lifecycle.Result, error) {
 	if err := ctx.Err(); err != nil {

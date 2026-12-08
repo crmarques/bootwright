@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -205,17 +206,17 @@ func TestAddressedBridgeRequestGolden(t *testing.T) {
 
 func TestHostAddressesNoneRendersTheAddresslessBridge(t *testing.T) {
 	cluster, _ := addressedFixture("")
-	want, err := renderRequest(cluster, api.NewCatalog(nil), "controller", nil)
+	want, err := Render(cluster, api.NewCatalog(nil))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, placement := range []string{"", "none"} {
 		cluster, catalog := addressedFixture(placement)
-		got, err := renderRequest(cluster, catalog, "controller", nil)
+		got, err := Render(cluster, catalog)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !bytes.Equal(got.Program, want.Program) {
+		if !reflect.DeepEqual(got.Steps, want.Steps) || !reflect.DeepEqual(got.Checks, want.Checks) {
 			t.Fatalf("hostAddresses %q changed the program of an addressed bridge interface", placement)
 		}
 	}

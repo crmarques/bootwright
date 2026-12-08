@@ -19,6 +19,11 @@ func previousReceipts(execution lifecycle.Execution, version string) ([]co.Recei
 func Destroyed(execution lifecycle.Execution, result lifecycle.RunResult, ran error, version string) (lifecycle.Result, error) {
 	safe := SafeEvidence(result.Evidence, execution.Block.RequestDigest, version)
 	if ran != nil {
+		if e, err := DecodeEvidence(safe, execution.Block.RequestDigest, version); err == nil && e.Unenacted != nil {
+			u := e.Unenacted
+			ran = clusterobjectsRevertUnenacted.Fail(u.Subject+" did not enact the revert of "+Label(u.Object)+": "+u.Reason,
+				"read the conditions of "+Label(u.Enactment)+", correct on "+u.Subject+" what its failure condition names, then repeat the destroy, which reads that enactment again and deletes "+Label(u.Object)+" once it reports the revert enacted; or destroy the hosts with their cluster, which needs no revert")
+		}
 		return lifecycle.Result{Outcome: lifecycle.AttemptOutcome(ran), Evidence: safe}, ran
 	}
 	effect, err := removedEffect(execution, result.Evidence, version)

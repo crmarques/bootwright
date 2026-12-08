@@ -859,6 +859,7 @@ The cluster objects add-on driver's stops (`internal/addons/clusterobjects/drive
 | `clusterobjects.evidence-mismatch` | block | possible | records | - | repeat | the evidence a cluster object adapter returned names another request or version | repeat the operation, which observes the objects again |
 | `clusterobjects.evidence-unsafe` | block | possible | defect | - | repeat | the evidence a cluster object adapter returned carries native values that may not be kept | repeat the operation, which observes the objects again |
 | `clusterobjects.removal-unproved` | block | possible | target | - | repeat | an online removal did not prove absent every object its apply created | repeat the destroy, which reads each receipted object again |
+| `clusterobjects.revert-unenacted` | block | possible | target | - | fix-then-repeat | a target reported a failure condition for the native revert an online removal applied, so the object was not deleted and the target keeps the state its tool left | read the failure condition of the enactment the message names, correct its cause on that target, then repeat the destroy, which reads the enactment again; or destroy the hosts with their cluster, which needs no revert |
 
 ## Add-on stops
 
