@@ -132,16 +132,12 @@
         - infrastructureservices_mirror_fill_upload_ready is not skipped
         - infrastructureservices_mirror_fill_upload_ready is succeeded
 
-    - name: Label the mirror for the artifact server's serving process
-      ansible.builtin.command:
-        argv:
-          - /usr/bin/chcon
-          - --recursive
-          - --reference
-          - '{{ infrastructureservices_mirror_fill_served_root }}'
-          - '{{ infrastructureservices_mirror_fill_served_root }}/mirror'
-        expand_argument_vars: false
-      changed_when: false
+    - name: Label each published mirror entry for the artifact server's serving process
+      bootwright.core.hosted_publication_owner:
+        request: '{{ bootwright_mirror_files_request }}'
+        creator: '{{ bootwright_mirror_files_values.creator }}'
+        kind: mirror-files
+        state: labeled
 
 - name: Read the mirror root
   ansible.builtin.stat:

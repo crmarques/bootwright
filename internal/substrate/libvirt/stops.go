@@ -67,13 +67,17 @@ var (
 		Cause: diagnostics.CauseEnvironment, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "the hypervisor did not prove the network or trunk is unused", Remedy: "restore the hypervisor connection, then repeat the operation",
 		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
+	libvirtHostPackagesBusy = diagnostics.Stop{Code: "libvirt.host-packages-busy", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyPossible,
+		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Meaning: "another package transaction held the provider host's host-packages lock past its wait", Remedy: "let the other transaction finish, then repeat the apply",
+		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
 )
 
 var stops = []diagnostics.Stop{
 	libvirtDeclarationInvalid, libvirtRequestInvalid, libvirtFrozenInvalid, libvirtUnconfigured, libvirtRecordsMissing, libvirtOutcomeUnusable, libvirtPostconditionUnproved,
 	libvirtEvidenceMismatch, libvirtHostDrifted, libvirtHostSilent, libvirtRemovalIncomplete, libvirtOwnershipConflict,
 	libvirtContentUnpublished, libvirtMachineNotShutOff, libvirtMachineShutdownUnproved,
-	libvirtToolingMissing, libvirtGuestsRunning, libvirtGuestsUnanswered,
+	libvirtToolingMissing, libvirtGuestsRunning, libvirtGuestsUnanswered, libvirtHostPackagesBusy,
 }
 
 func Stops() []diagnostics.Stop { return slices.Clone(stops) }

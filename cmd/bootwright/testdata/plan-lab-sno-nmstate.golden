@@ -69,7 +69,11 @@
       "create-bridge virbr-lab",
       "create-libvirt-network bootwright-lab-sno-nmstate-lab-guests",
       "create-libvirt-pool bootwright-lab-sno-nmstate-lab-libvirt-vmedia",
-      "create-path /var/lib/libvirt/images/bootwright/lab-sno-nmstate/providers/lab-libvirt/vmedia"
+      "create-path /var/lib/libvirt/images/bootwright/lab-sno-nmstate/providers/lab-libvirt/vmedia",
+      "enable-service virtnetworkd.service",
+      "enable-service virtqemud.service",
+      "enable-service virtstoraged.service",
+      "write-unit bootwright-lab-sno-nmstate-lab-libvirt-firewalld-ready.service"
     ]
   },
   {

@@ -36,12 +36,16 @@ block ceph-image-ceph-lab
   depends controller-prerequisites
   impact resolve-image mirror.lab.example.test/ceph/core@sha256:1111111111111111111111111111111111111111111111111111111111111111
 block substrate-host-lab-libvirt
-  substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 25ccbb1db925bc09
+  substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 8a2f126fe3b2cc19
   depends controller-prerequisites
   impact create-bridge virbr-lab
   impact create-libvirt-network bootwright-libvirt-3-nodes-ceph-disconnected-lab-guests
   impact create-libvirt-pool bootwright-libvirt-3-nodes-ceph-disconnected-lab-libvirt-vmedia
   impact create-path /var/lib/libvirt/images/bootwright/libvirt-3-nodes-ceph-disconnected/providers/lab-libvirt/vmedia
+  impact enable-service virtnetworkd.service
+  impact enable-service virtqemud.service
+  impact enable-service virtstoraged.service
+  impact write-unit bootwright-libvirt-3-nodes-ceph-disconnected-lab-libvirt-firewalld-ready.service
   group install-hypervisor machines controller
   group define-networks machines controller
   group define-pool machines controller
@@ -823,7 +827,7 @@ block artifact-server-lab-artifacts
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block substrate-host-lab-libvirt
-  InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 25ccbb1db925bc09
+  InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 8a2f126fe3b2cc19
   depends artifact-server-lab-artifacts dns-lab-dns machine-rhel-01 machine-rhel-02 machine-rhel-03 ntp-lab-ntp
   impact remove-bridge virbr-lab
   impact remove-libvirt-network bootwright-libvirt-3-nodes-ceph-disconnected-lab-guests
@@ -833,6 +837,7 @@ block substrate-host-lab-libvirt
   group remove-pool machines controller
   group verify-absence machines controller
   effect configuration controller "the libvirt networks, bridges and media pool of lab-libvirt" removed
+  effect configuration controller "the owned systemd unit bootwright-libvirt-3-nodes-ceph-disconnected-lab-libvirt-firewalld-ready.service" removed
   effect host-setting controller "the libvirt driver daemons lab-libvirt enabled" retained shared-host-software
   on-kept refuses
   on-released leaves

@@ -52,12 +52,16 @@ block machine-hardware-mirror
   group read-hardware machines mirror
   host mirror none placed
 block substrate-host-lab-libvirt
-  substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 557428129855205b
+  substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 4b428eb6257a9a29
   depends controller-prerequisites
   impact create-bridge virbr-lab
   impact create-libvirt-network bootwright-artifact-server-through-mirror-lab-guests
   impact create-libvirt-pool bootwright-artifact-server-through-mirror-lab-libvirt-vmedia
   impact create-path /var/lib/libvirt/images/bootwright/artifact-server-through-mirror/providers/lab-libvirt/vmedia
+  impact enable-service virtnetworkd.service
+  impact enable-service virtqemud.service
+  impact enable-service virtstoraged.service
+  impact write-unit bootwright-artifact-server-through-mirror-lab-libvirt-firewalld-ready.service
   group install-hypervisor machines controller
   group define-networks machines controller
   group define-pool machines controller
@@ -325,7 +329,7 @@ block mirror-images-lab-rhel-mirror-host
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block substrate-host-lab-libvirt
-  InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 557428129855205b
+  InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 4b428eb6257a9a29
   depends machine-rhel-01
   impact remove-bridge virbr-lab
   impact remove-libvirt-network bootwright-artifact-server-through-mirror-lab-guests
@@ -335,6 +339,7 @@ block substrate-host-lab-libvirt
   group remove-pool machines controller
   group verify-absence machines controller
   effect configuration controller "the libvirt networks, bridges and media pool of lab-libvirt" removed
+  effect configuration controller "the owned systemd unit bootwright-artifact-server-through-mirror-lab-libvirt-firewalld-ready.service" removed
   effect host-setting controller "the libvirt driver daemons lab-libvirt enabled" retained shared-host-software
   on-kept refuses
   on-released leaves

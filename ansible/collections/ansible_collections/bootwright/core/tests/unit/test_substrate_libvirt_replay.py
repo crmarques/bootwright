@@ -665,18 +665,11 @@ def package_task():
                 "installs the hypervisor closure")
 
 
-def test_the_hypervisor_closure_is_one_dnf_transaction_over_every_requested_package():
+def test_the_hypervisor_closure_runs_under_the_host_packages_lock_and_refuses_a_busy_one():
+    """The closure is one module call that serializes on host-packages.lock and records its added set; busy is a closed refusal."""
     task = package_task()
-    packages = ["libvirt-daemon-driver-qemu", "qemu-kvm", "libvirt-client"]
-    variables = {"bootwright_substrate_host_request": {"packages": packages, "provisioned": True}}
-    rendered = Templar(loader=LOADER, variables=variables).template(task["ansible.builtin.command"]["argv"])
-    assert "loop" not in task
-    assert rendered == ["/usr/bin/dnf", "--assumeyes", "--setopt=install_weak_deps=False", "install", "--"] + packages
-
-
-@pytest.mark.parametrize("stdout, changed", [("Nothing to do.\nComplete!\n", False), ("Installing:\n qemu-kvm\nComplete!\n", True), ("", True)])
-def test_the_closure_reports_a_change_only_when_dnf_changed_something(stdout, changed):
-    task = package_task()
-    variables = {"substrate_libvirt_host_packages": {"stdout": stdout, "rc": 0}}
-    assert Templar(loader=LOADER, variables=variables).evaluate_conditional(trust_as_template(str(task["changed_when"]))) is changed
-    assert task["environment"] == {"LC_ALL": "C"}
+    assert task["bootwright.core.libvirt_host_packages"] == {"request": "{{ bootwright_substrate_host_request }}"}
+    assert "ansible.builtin.command" not in task and "loop" not in task
+    refuse = only(load("substrate_libvirt_host", "apply.yml"), lambda task: task.get("name") == "Refuse while another package transaction holds the host",
+                  "refuses a busy package lock")
+    assert refuse["vars"]["substrate_libvirt_host_refusal_kind"] == "holder"

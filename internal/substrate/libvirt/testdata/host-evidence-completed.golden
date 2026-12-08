@@ -40,11 +40,11 @@
   "postcondition": true,
   "request": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "routing": {
-    "answered": false,
+    "answered": true,
     "enabled": false,
     "forwarding": false,
     "loaded": false,
-    "name": "",
+    "name": "bootwright-lab-lab-libvirt-routing.service",
     "owned": false,
     "present": false,
     "state": "",

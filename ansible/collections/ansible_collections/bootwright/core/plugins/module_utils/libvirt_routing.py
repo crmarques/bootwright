@@ -22,12 +22,12 @@ import os
 import stat
 import sys
 
-from ansible_collections.bootwright.core.plugins.module_utils import atomic_publish, bounded_process
+from ansible_collections.bootwright.core.plugins.module_utils import atomic_publish, bounded_process, host_packages, owned_unit
 from ansible_collections.bootwright.core.plugins.module_utils.canonical_json import canonical
 from ansible_collections.bootwright.core.plugins.module_utils.systemd_dropins import vendor_dropins
 from ansible_collections.bootwright.core.plugins.module_utils.libvirt_nm_connections import DEVICE, context_owner, identity, legs_of, trunks_of
 from ansible_collections.bootwright.core.plugins.module_utils.libvirt_vlan_refusal import (
-    ENVIRONMENT, SYSTEMCTL, SYSTEMD, WANTS, canonical_order, command, unit_files, write_unit)
+    ENVIRONMENT, SYSTEMCTL, SYSTEMD, WANTS, canonical_order, command)
 
 NFT = "/usr/sbin/nft"
 UNSHARE = "/usr/bin/unshare"
@@ -64,7 +64,9 @@ TABLE_MARK = "Bootwright owned routing: "
 MAX_OUTPUT = 1 << 20
 MAX_DEVICES = 64
 MAX_PREFIXES = 128
-ROUTING_KEYS = frozenset(("forwarding", "keptPrefixes", "managedDevices", "natPrefixes", "routed", "unit"))
+SETTINGS = "/var/lib/bootwright/host-settings"
+SETTING_VERSION = "host-setting-prior-v1"
+ROUTING_KEYS = frozenset(("forwarding", "keptPrefixes", "managedDevices", "natPrefixes", "routed"))
 
 
 def executable(path):
@@ -102,15 +104,31 @@ def routed_pairs(values, devices):
     return pairs
 
 
+def unit_of(request):
+    """The provider's routing unit, named whether or not it is wanted so a later apply or removal takes it back."""
+    context, provider = identity(request)
+    unit = "bootwright-%s-%s-routing.service" % (context, provider)
+    if request.get("routingUnit") != unit:
+        raise ValueError("the routing unit does not match the frozen provider")
+    return unit
+
+
+def idle(request):
+    """The table a provider with no VLAN leg holds none of: its unit and marks only, for its removal by name."""
+    unit = unit_of(request)
+    return {"unit": unit, "table": unit[:-len(".service")], "forwarding": False, "owner": context_owner(request), "trunks": [], "legs": [],
+            "nat_legs": [], "managed": [], "routed": [], "nat_prefixes": [], "kept_prefixes": [], "addressless": []}
+
+
 def model(request):
     """The frozen table, or None when the provider has no VLAN leg.
 
     Every value is validated against the frozen trunks and legs, so the unit
     can only route, NAT and isolate what the request declares.
     """
+    unit = unit_of(request)
     if not any(request.get(key) for key in ("legs", "routing", "trunks")):
         return None
-    context, provider = identity(request)
     trunks = trunks_of(request)
     legs = legs_of(request, trunks)
     routing = request.get("routing")
@@ -120,9 +138,6 @@ def model(request):
         return None
     if not isinstance(routing, dict) or not set(routing) <= ROUTING_KEYS:
         raise ValueError("invalid routing")
-    unit = "bootwright-%s-%s-routing.service" % (context, provider)
-    if routing.get("unit") != unit:
-        raise ValueError("the routing unit does not match the frozen provider")
     forwarding = routing.get("forwarding", False)
     managed = routing.get("managedDevices") or []
     if not isinstance(forwarding, bool) or not isinstance(managed, list) or len(managed) > MAX_DEVICES:
@@ -226,6 +241,10 @@ def ruleset(table):
         "}",
     ]
     return "\n".join(lines) + "\n"
+
+
+def owned_of(table, root=SYSTEMD, owner=0, rules=RULES):
+    return owned_unit.unit(table["unit"], (owner_mark(table) + table["unit"] + "\n").encode(), unit_content(table, rules), WANTS, root, owner)
 
 
 def rules_path(table, rules=RULES):
@@ -339,7 +358,9 @@ def write_rules(table, rules, owner):
                 raise
             continue
         try:
-            atomic_publish.publish(held, os.path.basename(rules_path(table, rules)), rules_content(table), 0o644, ".bootwright-routing-")
+            prefix = owned_unit.stage_prefix(table["unit"]).replace("-unit-", "-routing-", 1)
+            owned_unit.sweep(held, prefix)
+            atomic_publish.publish(held, os.path.basename(rules_path(table, rules)), rules_content(table), 0o644, prefix)
         finally:
             os.close(held)
         return
@@ -460,6 +481,38 @@ def loaded(items, table, reference):
     return expected is not None and canonical_listing(items, table) == expected
 
 
+def checked_prior(row):
+    """A forwarding record this version wrote: the value the host held before this provider first set it."""
+    if not isinstance(row, dict) or set(row) != {"version", "key", "prior"} or row["version"] != SETTING_VERSION:
+        return None
+    return row if row["key"] == "net.ipv4.ip_forward" and row["prior"] in ("0", "1") else None
+
+
+def prior_record(table, settings=SETTINGS, owner=0):
+    return host_packages.FileJournal(settings, "%s-%s.json" % (table["owner"], table["table"]), owner, checked_prior)
+
+
+def record_prior_forwarding(table, settings=SETTINGS, owner=0):
+    """Record the host's forwarding value once, before the unit first sets it; a later apply keeps the first record."""
+    record = prior_record(table, settings, owner)
+    if record.read() is not None:
+        return
+    try:
+        with open(FORWARDING, encoding="ascii") as source:
+            value = source.read(8).strip()
+    except (OSError, ValueError):
+        value = ""
+    if value not in ("0", "1"):
+        raise ValueError("the host's net.ipv4.ip_forward could not be read before the routing table first sets it")
+    record.write({"version": SETTING_VERSION, "key": "net.ipv4.ip_forward", "prior": value})
+
+
+def release_prior_forwarding(request, settings=SETTINGS, owner=0):
+    """Release the forwarding record and answer the value it held, or empty when none was recorded; the setting stays."""
+    row = prior_record(idle(request), settings, owner).remove()
+    return row["prior"] if row else ""
+
+
 def forwarding():
     try:
         with open(FORWARDING, encoding="ascii") as source:
@@ -495,8 +548,13 @@ def inspect(runner, request, root=SYSTEMD, owner=0, rules=RULES, prove_presence=
     """The frozen table's unit, ruleset file, enablement and live table, read-only, or a blank answer when there is none."""
     table = model(request)
     if table is None:
-        return blank(), None
+        return inspect_table(runner, idle(request), root, owner, rules, False), None
     return inspect_table(runner, table, root, owner, rules, prove_presence), table
+
+
+def removed_pending_reload(shown):
+    """A unit systemd still holds after its files went, stopped and awaiting the reload a cut-off removal did not reach."""
+    return shown[3] and shown[0] in ("inactive", "failed")
 
 
 def inspect_table(runner, table, root=SYSTEMD, owner=0, rules=RULES, prove_presence=True):
@@ -508,7 +566,7 @@ def inspect_table(runner, table, root=SYSTEMD, owner=0, rules=RULES, prove_prese
     """
     result = blank(table["unit"])
     try:
-        present, owned, current, enabled = unit_files(table["unit"], owner_mark(table), unit_content(table, rules), root, owner)
+        present, owned, current, enabled = owned_unit.inspect(owned_of(table, root, owner, rules))
     except OSError:
         # A symbolic link or another file that cannot be opened as a regular one is never the owned unit.
         present, owned, current, enabled = True, False, False, os.path.lexists(os.path.join(root, WANTS, table["unit"]))
@@ -521,9 +579,9 @@ def inspect_table(runner, table, root=SYSTEMD, owner=0, rules=RULES, prove_prese
         result["answered"] = False
         return result
     result["state"], result["stale"] = shown[0], shown[3]
-    if not shown[1] or (not present and shown[2]):
+    if not shown[1] or (not present and shown[2] and not removed_pending_reload(shown)):
         result.update(present=True, owned=False)
-    listed = table_listed(runner, table["table"])
+    listed = table_listed(runner, table["table"]) if executable(NFT) or table["legs"] else False
     if listed is None:
         result["answered"] = False
         return result
@@ -641,17 +699,15 @@ def observe(runner, request, root=SYSTEMD, owner=0, rules=RULES, prove_presence=
     try:
         result, table = inspect(runner, request, root, owner, rules, prove_presence)
     except (ValueError, KeyError, TypeError, OSError):
-        unit = (request.get("routing") or {}).get("unit") if isinstance(request.get("routing"), dict) else ""
+        unit = request.get("routingUnit")
         return dict(blank(unit if isinstance(unit, str) else ""), answered=False), ["the frozen routing table could not be read"], []
     apply_refusals = [REFERENCE_UNANSWERED] if result.get("reference_unanswered") else []
-    return evidence(result), refusals(result, table), apply_refusals
+    return evidence(result), refusals(result, table or idle(request), table is not None), apply_refusals
 
 
-def refusals(result, table):
-    if table is None:
-        return []
+def refusals(result, table, wanted=True):
     found = []
-    if not executable(NFT):
+    if wanted and not executable(NFT):
         found.append("a tagged managed Network needs /usr/sbin/nft installed; Bootwright never installs it")
     if not result["answered"]:
         found.append("the host did not answer systemctl show or nft list for routing unit %s, so nothing proves it free; "
@@ -671,7 +727,7 @@ def require(runner, arguments):
         raise ValueError("a routing table operation failed; check systemctl status of the unit and repeat")
 
 
-def settle(runner, table, root, owner, rules, before):
+def settle(runner, table, root, owner, rules, before, settings=SETTINGS):
     """Install, enable and start the unit, or reload it while its files or live table drifted.
 
     The ruleset file is written before the unit that loads it. A reload
@@ -679,24 +735,14 @@ def settle(runner, table, root, owner, rules, before):
     the table, so the legs are never left without one; only a unit that does
     not run is started.
     """
-    name, path = table["unit"], os.path.join(root, table["unit"])
+    name = table["unit"]
     changed = False
+    if table["forwarding"]:
+        record_prior_forwarding(table, settings, owner)
     if not before["rules_current"]:
         write_rules(table, rules, owner)
         changed = True
-    if not before["unit_current"]:
-        write_unit(root, path, unit_content(table, rules))
-        changed = True
-    if not before["enabled"]:
-        wants = os.path.join(root, WANTS)
-        os.makedirs(wants, mode=0o755, exist_ok=True)
-        if not stat.S_ISDIR(os.lstat(wants).st_mode):
-            raise ValueError("the multi-user wants directory is not a directory")
-        os.chmod(wants, 0o755)
-        os.symlink(path, os.path.join(wants, name))
-        changed = True
-    if not before["unit_current"] or not before["enabled"] or before.get("stale"):
-        require(runner, [SYSTEMCTL, "daemon-reload"])
+    changed = owned_unit.converge(runner, owned_of(table, root, owner, rules)) or changed
     if before["state"] != "active":
         require(runner, [SYSTEMCTL, "start", name])
         changed = True
@@ -714,19 +760,12 @@ def settle(runner, table, root, owner, rules, before):
 
 def retire(runner, table, root, owner, rules, before):
     """Stop and remove the unit, delete the table it held, then remove its ruleset file, and prove all gone."""
-    name, path = table["unit"], os.path.join(root, table["unit"])
+    name = table["unit"]
     changed = False
     if before["state"] not in ("", "inactive"):
         require(runner, [SYSTEMCTL, "stop", name])
         changed = True
-    link = os.path.join(root, WANTS, name)
-    for owned_path in (link, path):
-        if os.path.lexists(owned_path):
-            os.unlink(owned_path)
-            changed = True
-    require(runner, [SYSTEMCTL, "daemon-reload"])
-    if before["state"] == "failed":
-        command(runner, [SYSTEMCTL, "reset-failed", name])
+    changed = owned_unit.remove(runner, owned_of(table, root, owner, rules)) or changed
     if before["state"] == "active" and table_listed(runner, table["table"]):
         require(runner, [NFT, "delete", "table", "inet", table["table"]])
     changed = remove_rules(table, rules, owner) or changed
@@ -736,13 +775,14 @@ def retire(runner, table, root, owner, rules, before):
     return changed
 
 
-def manage(runner, request, state, root=SYSTEMD, owner=0, rules=RULES):
+def manage(runner, request, state, root=SYSTEMD, owner=0, rules=RULES, settings=SETTINGS):
     """Hold the frozen table under its owned unit and ruleset file, or remove them, refusing what is not this provider's."""
     table = model(request)
-    if table is None:
-        return False
+    wanted = table is not None
+    if not wanted:
+        table, state = idle(request), "absent"
     result = inspect_table(runner, table, root, owner, rules, prove_presence=state == "present")
-    found = refusals(result, table)
+    found = refusals(result, table, wanted)
     if state == "present":
         found += bridge_netfilter(table)
         if result.get("reference_unanswered"):
@@ -751,4 +791,4 @@ def manage(runner, request, state, root=SYSTEMD, owner=0, rules=RULES):
         raise ValueError("the routing table refuses before any change: %s" % "; ".join(found))
     if state == "absent":
         return retire(runner, table, root, owner, rules, result)
-    return settle(runner, table, root, owner, rules, result)
+    return settle(runner, table, root, owner, rules, result, settings)

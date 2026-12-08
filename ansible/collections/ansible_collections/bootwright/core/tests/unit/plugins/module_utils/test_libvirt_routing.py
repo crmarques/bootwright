@@ -36,8 +36,8 @@ REQUEST = {
         "managedDevices": ["br-lab", "br-lab.110", "br-lab.150", "virbr-user"],
         "natPrefixes": ["198.51.100.0/26", "198.51.100.64/26"],
         "routed": [{"from": "br-lab.110", "to": "br-lab.150"}, {"from": "br-lab.150", "to": "br-lab.110"}],
-        "unit": UNIT,
     },
+    "routingUnit": UNIT,
 }
 
 # The exact nft input of the two-leg example, as nft 1.1.6 loaded it into a
@@ -289,6 +289,10 @@ class Host:
             return 1, "", "injected failure"
         if action == "show":
             present = (self.root / UNIT).exists()
+            if "--value" in argv:
+                # systemctl show --value prints the bare value of the one property asked (systemctl(1)).
+                asked = argv[2][len("--property="):]
+                return 0, {"NeedDaemonReload": "yes" if self.stale else "no", "ActiveState": self.state or "inactive"}[asked] + "\n", ""
             return 0, "LoadState=%s\nActiveState=%s\nFragmentPath=%s\nDropInPaths=%s\nNeedDaemonReload=%s\n" % (
                 "loaded" if present else "not-found", self.state or "inactive", str(self.root / UNIT) if present else "", self.dropins,
                 "yes" if self.stale else "no"), ""
@@ -320,7 +324,7 @@ class Host:
         return 1, "", "Error: No such file or directory"
 
     def manage(self, state, frozen=None):
-        return routing.manage(self.run, frozen or REQUEST, state, str(self.root), os.geteuid(), str(self.rules))
+        return routing.manage(self.run, frozen or REQUEST, state, str(self.root), os.geteuid(), str(self.rules), str(self.settings))
 
     def observe(self, frozen=None):
         return routing.observe(self.run, frozen or REQUEST, str(self.root), os.geteuid(), str(self.rules))[:2]
@@ -344,8 +348,37 @@ def host(tmp_path, monkeypatch):
     systemd.mkdir()
     (tmp_path / "etc").mkdir()
     found = Host(systemd, tmp_path / "etc" / "bootwright" / "routing", forwarding)
+    found.settings = tmp_path / "lib" / "host-settings"
     found.expect(REQUEST)
     return found
+
+
+def test_prior_ip_forward_recorded_before_first_forwarding_load(host):
+    """The host's forwarding value is recorded once, before the unit that sets it first starts, and a removal reports it."""
+    host.forwarding.write_text("0\n")
+    seen = []
+    run = host.run
+
+    def recording(argv, **kwargs):
+        if argv[1:3] == ["start", UNIT]:
+            seen.append(routing.prior_record(routing.model(REQUEST), str(host.settings), os.geteuid()).read())
+        return run(argv, **kwargs)
+
+    host.run = recording
+    assert host.manage("present")
+    assert seen == [{"version": routing.SETTING_VERSION, "key": "net.ipv4.ip_forward", "prior": "0"}]
+    host.forwarding.write_text("1\n")
+    host.manage("absent")
+    host.manage("present")
+    assert routing.release_prior_forwarding(REQUEST, str(host.settings), os.geteuid()) == "0"
+    assert routing.release_prior_forwarding(REQUEST, str(host.settings), os.geteuid()) == ""
+
+
+def test_an_unreadable_ip_forward_refuses_before_the_table_sets_it(host):
+    host.forwarding.unlink()
+    with pytest.raises(ValueError, match="ip_forward could not be read"):
+        host.manage("present")
+    assert not any(call[1] in ("start", "daemon-reload") for call in host.calls if call[0] != routing.NFT)
 
 
 def held(**fields):
@@ -707,12 +740,42 @@ def test_removal_that_cannot_prove_the_table_gone_refuses(host, monkeypatch):
         host.manage("absent")
 
 
+PLAIN = {"identity": REQUEST["identity"], "networks": [{"managed": True}], "routingUnit": UNIT}
+
+
 def test_a_provider_without_a_vlan_leg_holds_no_table(host):
-    plain = {"identity": REQUEST["identity"], "networks": [{"managed": True}]}
-    assert not host.manage("present", plain)
-    assert not host.manage("absent", plain)
-    assert host.calls == []
-    assert routing.observe(host.run, plain) == (routing.blank(), [], [])
+    assert not host.manage("present", PLAIN)
+    assert not host.manage("absent", PLAIN)
+    assert host.effects() == []
+    evidence, refusals = host.observe(PLAIN)
+    assert refusals == [] and evidence["name"] == UNIT and not evidence["present"] and not evidence["owned"]
+
+
+def test_a_provider_that_drops_its_last_vlan_leg_removes_its_routing_unit_by_name(host):
+    host.expect(REQUEST)
+    assert host.manage("present")
+    assert (host.root / UNIT).exists() and TABLE in host.tables
+    assert host.manage("present", PLAIN)
+    assert not (host.root / UNIT).exists() and not host.rules_file().exists() and host.tables == {}
+    assert not (host.root / "multi-user.target.wants" / UNIT).is_symlink()
+    assert not host.manage("present", PLAIN)
+
+
+def test_a_dropped_routing_unit_of_another_ownership_refuses_and_stays(host):
+    host.expect(REQUEST)
+    assert host.manage("present")
+    other = dict(PLAIN, identity=dict(REQUEST["identity"], ownershipId="ctx-" + "d" * 32))
+    with pytest.raises(ValueError, match="refuses before any change"):
+        host.manage("present", other)
+    assert (host.root / UNIT).exists() and TABLE in host.tables
+
+
+def test_an_unchanged_apply_reloads_nothing(host):
+    host.expect(REQUEST)
+    assert host.manage("present")
+    host.calls.clear()
+    assert not host.manage("present")
+    assert host.effects() == []
 
 
 @pytest.mark.parametrize("fields", [

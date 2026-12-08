@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import os
 import re
-import stat
 
-from ansible_collections.bootwright.core.plugins.module_utils import atomic_publish
+from ansible_collections.bootwright.core.plugins.module_utils import owned_unit
 from ansible_collections.bootwright.core.plugins.module_utils.libvirt_nm_connections import context_owner
 from ansible_collections.bootwright.core.plugins.module_utils.systemd_dropins import vendor_dropins
 
 SYSTEMD = "/etc/systemd/system"
 SYSTEMCTL = "/usr/bin/systemctl"
+WANTS = "virtnetworkd.service.wants"
 ENVIRONMENT = {"PATH": "/usr/bin:/usr/sbin", "LC_ALL": "C.UTF-8"}
 POLL = (
     "import subprocess,time,sys; "
@@ -22,22 +22,25 @@ POLL = (
 
 
 def unit_name(request):
+    """The provider's readiness unit, named whether or not it is wanted so a later apply or removal takes it back."""
     name = request.get("firewallReadyUnit", "")
-    expected = ""
-    if any(network.get("managed") for network in request.get("networks", [])) or request.get("legs"):
-        identity = request["identity"]
-        for value in (identity["context"], identity["object"]):
-            if not isinstance(value, str) or not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?", value):
-                raise ValueError("invalid readiness unit identity")
-        expected = "bootwright-%s-%s-firewalld-ready.service" % (identity["context"], identity["object"])
-    if name != expected or len(name) > 255:
+    identity = request["identity"]
+    for value in (identity["context"], identity["object"]):
+        if not isinstance(value, str) or not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?", value):
+            raise ValueError("invalid readiness unit identity")
+    if name != "bootwright-%s-%s-firewalld-ready.service" % (identity["context"], identity["object"]) or len(name) > 255:
         raise ValueError("readiness unit does not match the frozen provider")
     return name
 
 
+def wanted(request):
+    """The barrier is held while the provider defines a managed network or a VLAN leg."""
+    return any(network.get("managed") for network in request.get("networks", [])) or bool(request.get("legs"))
+
+
 def unit_content(name, context_id):
     return (
-        "# Bootwright owned readiness barrier: " + name + " " + context_id + "\n"
+        mark_line(name, context_id).decode() +
         "[Unit]\nDescription=Bootwright managed network firewall readiness\n"
         "After=firewalld.service\nBefore=virtnetworkd.service\n\n"
         "[Service]\nType=oneshot\nRemainAfterExit=yes\nTimeoutStartSec=75\n"
@@ -46,35 +49,13 @@ def unit_content(name, context_id):
     ).encode()
 
 
-def inspect_files(name, context_id, root=SYSTEMD, owner=0):
-    """Never follow the owned file or accept another enablement target."""
-    for directory in (root, os.path.join(root, "virtnetworkd.service.wants")):
-        if os.path.lexists(directory):
-            info = os.lstat(directory)
-            if not stat.S_ISDIR(info.st_mode) or info.st_uid != owner or stat.S_IMODE(info.st_mode) & 0o022:
-                raise ValueError("unsafe readiness unit directory")
-    path = os.path.join(root, name)
-    present, owned = False, True
-    try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
-    except FileNotFoundError:
-        pass
-    else:
-        try:
-            info = os.fstat(fd)
-            present = True
-            owned = (stat.S_ISREG(info.st_mode) and info.st_uid == owner and info.st_nlink == 1
-                     and stat.S_IMODE(info.st_mode) == 0o644 and os.read(fd, 16385) == unit_content(name, context_id))
-        finally:
-            os.close(fd)
-    link = os.path.join(root, "virtnetworkd.service.wants", name)
-    enabled = os.path.lexists(link)
-    if enabled:
-        info = os.lstat(link)
-        owned = owned and stat.S_ISLNK(info.st_mode) and info.st_uid == owner and os.readlink(link) == path
-    if os.path.lexists(path + ".d"):
-        present, owned = True, False
-    return present, owned, enabled
+def mark_line(name, context_id):
+    return ("# Bootwright owned readiness barrier: " + name + " " + context_id + "\n").encode()
+
+
+def owned(request, root=SYSTEMD, owner=0):
+    name, context_id = unit_name(request), context_owner(request)
+    return owned_unit.unit(name, mark_line(name, context_id), unit_content(name, context_id), WANTS, root, owner)
 
 
 def command(runner, arguments):
@@ -97,11 +78,10 @@ def observe(runner, request, root=SYSTEMD, owner=0):
     except (ValueError, KeyError):
         result["answered"] = False
         return result
-    if not name:
-        return result
     try:
-        present, owned, enabled = inspect_files(name, context_owner(request), root, owner)
-        result.update(present=present or enabled, owned=owned, enabled=enabled)
+        files = owned_unit.inspect(owned(request, root, owner))
+        present, enabled = files.present, files.enabled
+        result.update(present=present or enabled, owned=files.owned, enabled=enabled)
         code, output, _error = command(runner, [SYSTEMCTL, "show", "--property=LoadState", "--property=ActiveState",
                                                 "--property=FragmentPath", "--property=DropInPaths", "--property=Type",
                                                 "--property=RemainAfterExit", "--property=TimeoutStartUSec",
@@ -147,64 +127,33 @@ def require(runner, arguments):
 
 
 def manage(runner, request, state, root=SYSTEMD, owner=0):
+    """Hold the barrier while the provider wants it, else take back only this context's own unit.
+
+    systemd reloads only when a file or link changed or still holds an older
+    definition, so an unchanged apply restarts and reloads nothing."""
     name = unit_name(request)
-    if not name:
-        return False
+    unit = owned(request, root, owner)
     before = observe(runner, request, root, owner)
-    path = os.path.join(root, name)
-    wants = os.path.join(root, "virtnetworkd.service.wants")
-    link = os.path.join(wants, name)
     if not before["answered"] or (before["present"] and not before["owned"]):
         message = "the firewall readiness unit or its enablement is unknown or foreign"
+        path, link = os.path.join(root, name), os.path.join(root, WANTS, name)
         if before["answered"] and before["state"] == "failed" and not os.path.lexists(path) and not os.path.lexists(link):
             message += "; systemctl reset-failed %s clears a failed readiness unit whose files are gone; then repeat" % name
         raise ValueError(message)
-    changed = False
-    if state == "present":
+    if state == "present" and wanted(request):
         code, output, _error = command(runner, [SYSTEMCTL, "is-enabled", "firewalld.service"])
         if code != 0 or output.strip() != "enabled":
             raise ValueError("firewalld.service must already be enabled for managed network restart; enable it before applying")
-        if not os.path.exists(path):
-            atomic_publish.publish(root, name, unit_content(name, context_owner(request)), 0o644, ".bootwright-firewall-")
-            changed = True
-        if not before["enabled"]:
-            os.makedirs(wants, mode=0o755, exist_ok=True)
-            if not stat.S_ISDIR(os.lstat(wants).st_mode):
-                raise ValueError("the network driver's wants directory is not a directory")
-            os.chmod(wants, 0o755)
-            os.symlink(path, link)
-            changed = True
-        require(runner, [SYSTEMCTL, "daemon-reload"])
+        changed = owned_unit.converge(runner, unit)
         loaded = observe(runner, request, root, owner)
         if not loaded["answered"] or not loaded["present"] or not loaded["owned"]:
             raise ValueError("the loaded firewall readiness unit does not preserve its owned boot barrier")
         if before["state"] != "active":
             require(runner, [SYSTEMCTL, "start", name])
             changed = True
-    else:
-        if before["state"] not in ("", "inactive"):
-            require(runner, [SYSTEMCTL, "stop", name])
-            changed = True
-        if before["enabled"]:
-            os.unlink(link)
-            changed = True
-        if os.path.lexists(path):
-            os.unlink(path)
-            changed = True
-        # Reload even after an interrupted unlink, to discard stale loaded state.
-        require(runner, [SYSTEMCTL, "daemon-reload"])
-        changed = reset_failed(runner, name) or changed
-    return changed
-
-
-def reset_failed(runner, name):
-    """systemd keeps a failed unit loaded until reset-failed, which would read as foreign."""
-    code, output, _error = command(runner, [SYSTEMCTL, "show", "--property=ActiveState", "--value", name])
-    if code not in (0, 4):
-        raise ValueError("the firewall readiness operation failed; restore firewalld and repeat")
-    if output.strip() != "failed":
-        return False
-    code, _output, error = command(runner, [SYSTEMCTL, "reset-failed", name])
-    if code != 0 and "not loaded" not in error:
-        raise ValueError("the firewall readiness operation failed; restore firewalld and repeat")
-    return code == 0
+        return changed
+    changed = False
+    if before["state"] not in ("", "inactive"):
+        require(runner, [SYSTEMCTL, "stop", name])
+        changed = True
+    return owned_unit.remove(runner, unit) or changed

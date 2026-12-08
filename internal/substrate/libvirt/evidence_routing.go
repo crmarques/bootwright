@@ -19,14 +19,14 @@ func (e RoutingEvidence) holdsAnything() bool {
 }
 
 func matchRouting(observed RoutingEvidence, request HostRequest, running bool) error {
+	if !observed.Answered || observed.Name != request.RoutingUnit {
+		return libvirtEvidenceMismatch.Fail("the provider host evidence does not prove its frozen routing unit", routingRemedy)
+	}
 	if request.Routing == nil {
-		if observed.Name != "" || observed.holdsAnything() {
-			return libvirtHostDrifted.Fail("the provider host evidence reports an undeclared routing unit or table", "")
+		if observed.holdsAnything() {
+			return libvirtHostDrifted.Fail("the provider host still holds a routing unit or table its request no longer wants", routingRemedy)
 		}
 		return nil
-	}
-	if !observed.Answered || observed.Name != request.Routing.Unit {
-		return libvirtEvidenceMismatch.Fail("the provider host evidence does not prove its frozen routing unit", routingRemedy)
 	}
 	if !observed.Present || !observed.Owned || !observed.Enabled {
 		return libvirtHostDrifted.Fail("the provider's routing unit is not owned and enabled", routingRemedy)
@@ -34,7 +34,7 @@ func matchRouting(observed RoutingEvidence, request HostRequest, running bool) e
 	if !running {
 		return nil
 	}
-	if observed.State != "active" || observed.Table != RoutingTable(*request.Routing) || !observed.Loaded {
+	if observed.State != "active" || observed.Table != RoutingTable(request.RoutingUnit) || !observed.Loaded {
 		return libvirtHostDrifted.Fail("the provider's routing unit is not active with exactly its frozen table loaded", routingRemedy)
 	}
 	if request.Routing.Forwarding && !observed.Forwarding {

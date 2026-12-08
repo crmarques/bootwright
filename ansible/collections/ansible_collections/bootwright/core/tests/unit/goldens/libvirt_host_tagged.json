@@ -207,9 +207,9 @@
           "from": "br-trunk.150",
           "to": "br-trunk.140"
         }
-      ],
-      "unit": "bootwright-lab-lab-libvirt-routing.service"
+      ]
     },
+    "routingUnit": "bootwright-lab-lab-libvirt-routing.service",
     "services": [
       "virtqemud.service",
       "virtnetworkd.service",

@@ -65,7 +65,7 @@ def test_the_evidence_go_accepts_is_what_the_protocol_publishes_from_its_observa
 def test_the_frozen_routing_table_is_accepted_and_rendered_as_the_unit_go_holds_to_the_spec():
     request = shared()["request"]
     table = libvirt_routing.model(request)
-    assert table["unit"] == request["routing"]["unit"] and table["forwarding"] is request["routing"]["forwarding"]
+    assert table["unit"] == request["routingUnit"] and table["forwarding"] is request["routing"]["forwarding"]
     assert table["routed"] == [(pair["from"], pair["to"]) for pair in request["routing"]["routed"]]
     for golden, content in ((ROUTING_UNIT, libvirt_routing.unit_content(table)), (ROUTING_RULESET, libvirt_routing.rules_content(table))):
         if UPDATE:

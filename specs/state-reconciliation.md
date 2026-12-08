@@ -2194,16 +2194,17 @@ A context that selects no client or native closure beyond the host baseline
 contributes no controller block, and a plan without one is ordered by its
 capabilities alone.
 
-A controller block is the only block whose effects are shared host state, not
-this context's own, so its closure outlives the context: its removal retains
-what it installed, and a destroy proves, never deletes, the shared area it
-published into. Because it extends what
+A controller block's effects are shared host state, not this context's own, so
+its closure outlives the context: its removal retains what it installed, and
+a destroy proves, never deletes, the shared area it published into. Because it extends what
 [controller setup](controller.md) prepared, the engine hands that block the
 retained setup evidence, the shared publication area and its sealing, the
 durable dependency record that precedes acquisition and the before-state
 publication that precedes a host transaction. No other block receives them.
 No block holds or hands over a native package lock: a launch holds only its
-runtime's shared launch lock, which never blocks the host's package manager.
+runtime's shared launch lock, which never blocks the host's package manager,
+and `host-packages.lock` serializes only Bootwright's own transactions, each
+of which the package manager still locks natively.
 
 A stage selection is the set of stages an invocation may start; an omitted
 selection admits every stage, and a selection that includes `controller` also
@@ -2459,6 +2460,41 @@ fresh budget (`TestAThirdExpiryInOneInvocationStopsAndANewInvocationRenews`).
 An expiry naming an object outside the group renews nothing and fails with the
 dependent's own refusal (`TestAnExpiryOutsideTheGroupRenewsNothing`). The kill
 harness's `proof-renewal` journey kills each write of the renewal.
+
+## Shared host footprint
+
+Every block that leaves software, units, settings, packages or files on a host
+it does not delete names each of them among its removal's effects: removed, or
+retained with its reason. A retained setting that held a value before
+Bootwright set it on a host Bootwright did not install also has that prior
+value recorded on the host, and the removal reports it. Each apply impact verb
+that leaves something on a host names one row below, and the block's removal
+declares that row's disposition over the real frozen plan of every planning
+corpus input (`TestEveryApplyHostImpactHasADispositionInEveryCorpusPlan`); the
+table is `reconciliation.HostFootprint`
+(`TestTheSharedHostFootprintTableMatchesTheDeclaration`). A row owed to another
+item names that item, and its block plans no impact for it.
+
+| Implementation | Item | Apply verb | Class | Disposition | Reason | Record | Owed to |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `substrate-host-libvirt-v1` | virtualization packages | `install-package` | configuration | retained | `shared-host-software` | added set under host-packages.lock | - |
+| `substrate-host-libvirt-v1` | libvirt driver daemons enabled | `enable-service` | host-setting | retained | `shared-host-software` | - | - |
+| `substrate-host-libvirt-v1` | net.ipv4.ip_forward | `set-sysctl` | host-setting | retained | `set-only-setting` | prior value | - |
+| `substrate-host-libvirt-v1` | owned systemd units | `write-unit` | configuration | removed | - | removed by name through the ownership identity | - |
+| `controller-prerequisites` | controller host packages | `install-host-package` | configuration | retained | `shared-host-software` | - | - |
+| `mirror-files-v1` | mirror files | - | regenerable-content | removed | - | removed entry by entry | - |
+| `storage-ceph-host-v1` | Ceph host packages | - | configuration | retained | `shared-host-software` | - | B1370 |
+| `storage-ceph-host-v1` | Ceph podman drop-in | - | host-setting | removed | - | - | B1370 |
+
+Owned systemd units go through one helper, `owned_unit` of the collection,
+which publishes a unit and its enablement link atomically, reloads systemd
+only when either changed or systemd reports `NeedDaemonReload`, refuses a unit
+another ownership marked and removes its own by name. Every package
+transaction on a host Bootwright does not own runs under the host-wide
+`host-packages.lock` through `host_packages` of the collection, which records
+the installed set before the transaction in a pending row and settles it with
+exactly the packages the transaction added; a cut-off attempt is completed
+from that row by the next apply.
 
 ## Dependency safety during recovery
 

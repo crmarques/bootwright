@@ -49,6 +49,9 @@ argument_specs:
           routing:
             type: dict
             required: false
+          routingUnit:
+            type: str
+            required: true
           services:
             type: list
             elements: str
@@ -67,7 +70,7 @@ argument_specs:
               - substrate-host-libvirt-v1
           vlanRefusalUnit:
             type: str
-            required: false
+            required: true
       bootwright_substrate_host_digest:
         type: str
         required: true

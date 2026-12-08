@@ -51,10 +51,23 @@ func hostRefusals(execution lifecycle.Execution, request HostRequest, operation 
 		"guests-unanswered":      libvirtGuestRefusal(execution, request, operation, libvirtGuestsUnanswered),
 	}
 	if operation == "apply" {
+		refusals["host-packages-busy"] = libvirtPackagesBusy(execution, request, operation)
 		refusals["tooling-not-installed"] = libvirtToolingMissing.Fail("InfraProvider/"+request.Identity.Object+": "+libvirtToolingMissing.Meaning,
 			"run "+execution.ContextCommand("apply", "--stage", "controller")+", then "+libvirtRetry(execution, operation))
 	}
 	return refusals
+}
+
+var packagesHolder = regexp.MustCompile(`^holder\.([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\.ctx-[0-9a-f]{32}$`)
+
+func libvirtPackagesBusy(execution lifecycle.Execution, request HostRequest, operation string) lifecycle.DetailRefusal {
+	return lifecycle.DetailRefusal{Render: func(detail string) error {
+		message := "InfraProvider/" + request.Identity.Object + ": " + libvirtHostPackagesBusy.Meaning
+		if match := packagesHolder.FindStringSubmatch(detail); match != nil {
+			message += " (held by context " + match[1] + ")"
+		}
+		return libvirtHostPackagesBusy.Fail(message, "let the other package transaction on "+request.Placement.Machine+" finish, then "+libvirtRetry(execution, operation))
+	}}
 }
 
 func libvirtGuestRefusal(execution lifecycle.Execution, request HostRequest, operation string, stop diagnostics.Stop) lifecycle.DetailRefusal {

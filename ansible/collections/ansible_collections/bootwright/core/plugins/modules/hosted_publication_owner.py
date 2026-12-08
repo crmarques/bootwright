@@ -31,12 +31,19 @@ options:
     type: str
     required: true
   state:
-    description: Observe, claim, rebuild or remove the owned directory.
+    description:
+      - Observe, claim, rebuild or remove the owned directory.
+      - C(labeled) relabels an artifact mirror and each entry of its manifest
+        like the served root, one held entry at a time and never through a link.
+      - An artifact mirror's removal unlinks only its manifest's files and
+        directories, and refuses with C(mirror-files-foreign) before any removal
+        when it holds any other entry.
     choices:
       - proved
       - present
       - rebuilt
       - clean-staging
+      - labeled
       - absent
     type: str
     required: true
@@ -59,17 +66,33 @@ exists:
   returned: success
   type: bool
 retiring:
-  description: Whether a recursive removal still needs to settle.
+  description: Whether a removal still needs to settle.
   returned: when the proved publication is being retired
   type: bool
+refused:
+  description: C(mirror-files-foreign) when an artifact mirror holds an entry its manifest does not name.
+  returned: failure
+  type: str
 """
 
 from contextlib import ExitStack, contextmanager
 import os
+import stat
 
 from ansible.module_utils.basic import AnsibleModule
 
-from ansible_collections.bootwright.core.plugins.module_utils import host_lock, hosted_area, infra_service, owned_service_directory, service_claims
+from ansible_collections.bootwright.core.plugins.module_utils import (
+    bounded_process, host_lock, hosted_area, infra_service, owned_service_directory, service_claims,
+)
+
+
+LABEL_ENVIRONMENT = {"LC_ALL": "C", "PATH": "/usr/bin:/usr/sbin"}
+
+
+def manifest_for(request, kind):
+    if kind != "mirror-files":
+        return None
+    return owned_service_directory.manifest_tree([entry["path"] for entry in request["files"]])
 
 
 def claim_for(request, creator, kind):
@@ -93,7 +116,7 @@ def claim_for(request, creator, kind):
     return service_claims.PublicationClaim(owner, creator, context, root, subject, kind)
 
 
-def open_child(stack, parent, name, *, create=False, mode=0o755):
+def open_child(stack, parent, name, *, create=False, mode=0o755, owner=0):
     made = False
     try:
         child = os.open(name, hosted_area.FLAGS, dir_fd=parent)
@@ -108,7 +131,7 @@ def open_child(stack, parent, name, *, create=False, mode=0o755):
         child = os.open(name, hosted_area.FLAGS, dir_fd=parent)
     stack.callback(os.close, child)
     info = os.fstat(child)
-    if info.st_uid != 0 or info.st_mode & 0o022 or owned_service_directory.mount_id(child) != owned_service_directory.mount_id(parent):
+    if info.st_uid != owner or info.st_mode & 0o022 or owned_service_directory.mount_id(child) != owned_service_directory.mount_id(parent):
         raise service_claims.Refused("a publication ancestor is not a directory only root may write")
     if made:
         os.fchmod(child, mode)
@@ -211,6 +234,55 @@ def remove_tree_stage(parent, name, claim):
         return True, True
 
 
+def label(entry, reference):
+    """Relabel one held entry like the reference through chcon, which reaches the held inode and never a path."""
+    argv = ["/usr/bin/chcon", "--reference=/proc/self/fd/%d" % reference, "/proc/self/fd/%d" % entry]
+    try:
+        result = bounded_process.run(argv, timeout=30, limit=4096, environment=LABEL_ENVIRONMENT, pass_fds=(reference, entry))
+    except bounded_process.Failure:
+        raise service_claims.Refused("chcon could not label an artifact mirror entry") from None
+    if result.code != 0:
+        raise service_claims.Refused("chcon could not label an artifact mirror entry")
+
+
+def label_entry(stack, above, leaf, directory_entry, owner):
+    """Hold one manifest entry without following a link, or None when it is absent."""
+    try:
+        info = os.stat(leaf, dir_fd=above, follow_symlinks=False)
+    except FileNotFoundError:
+        return None
+    if directory_entry and stat.S_ISDIR(info.st_mode):
+        return open_child(stack, above, leaf, owner=owner)
+    if directory_entry or not stat.S_ISREG(info.st_mode):
+        raise owned_service_directory.ForeignEntry("an artifact mirror entry is not the kind its manifest names")
+    held = os.open(leaf, os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=above)
+    stack.callback(os.close, held)
+    if not stat.S_ISREG(os.fstat(held).st_mode):
+        raise owned_service_directory.ForeignEntry("an artifact mirror entry is not the kind its manifest names")
+    return held
+
+
+def label_mirror(parent, claim, manifest, owner=0):
+    """Label the mirror's ancestors below the served root, its root and each manifest entry the fill published."""
+    files, directories = manifest
+    with ExitStack() as stack:
+        mirror = open_child(stack, parent, "..", owner=owner)
+        served = open_child(stack, mirror, "..", owner=owner)
+        root = open_child(stack, parent, os.path.basename(claim.root), owner=owner)
+        if root is None or not service_claims.owns_root(root, claim):
+            raise service_claims.Refused("the artifact mirror does not carry this owner and creator")
+        for ancestor in (mirror, parent, root):
+            label(ancestor, served)
+        held = {"": root}
+        for path in sorted(files | directories, key=lambda path: (path.count("/"), path)):
+            above, _slash, leaf = path.rpartition("/")
+            if held.get(above) is None:
+                continue
+            held[path] = label_entry(stack, held[above], leaf, path in directories, owner)
+            if held[path] is not None:
+                label(held[path], served)
+
+
 def retiring(parent, claim):
     for entry in owned_service_directory.removal_names(claim):
         try:
@@ -221,7 +293,21 @@ def retiring(parent, claim):
     return False
 
 
-def converge(claim, state):
+def converge_label(claim, manifest):
+    if claim.kind != "mirror-files" or manifest is None:
+        raise service_claims.Refused("only an artifact mirror labels its manifest entries")
+    with parent_for(claim, False) as parent:
+        if parent is None:
+            raise service_claims.Refused("the artifact mirror's served directory is not available")
+        label_mirror(parent, claim, manifest)
+    return {"changed": False, "exists": True}
+
+
+def converge(claim, state, manifest=None):
+    if claim.kind == "mirror-files" and manifest is None:
+        raise service_claims.Refused("an artifact mirror is changed only through its manifest")
+    if state == "labeled":
+        return converge_label(claim, manifest)
     if claim.kind == "registry-mirror":
         if state != "proved":
             raise service_claims.Refused("mirror fills may only prove the Registry's storage")
@@ -250,7 +336,7 @@ def converge(claim, state):
             return {"changed": changed, "exists": exists}
         changed = False
         if pending or state in ("rebuilt", "absent"):
-            changed = owned_service_directory.retire(parent, name, claim)
+            changed = owned_service_directory.retire(parent, name, claim, manifest=manifest)
             if state == "absent":
                 return {"changed": changed, "exists": False}
         return {"changed": owned_service_directory.publish(parent, name, claim) or changed, "exists": True}
@@ -267,18 +353,21 @@ def main():
                 "installer-work", "mirror-files", "registry-mirror",
             ],
         },
-        "state": {"type": "str", "required": True, "choices": ["proved", "present", "rebuilt", "clean-staging", "absent"]},
+        "state": {"type": "str", "required": True, "choices": ["proved", "present", "rebuilt", "clean-staging", "labeled", "absent"]},
     }, supports_check_mode=True)
     state = module.params["state"]
     if module.check_mode and state != "proved":
         module.fail_json(msg="check mode permits only proving a managed OS publication")
     try:
         claim = claim_for(module.params["request"], module.params["creator"], module.params["kind"])
+        manifest = manifest_for(module.params["request"], module.params["kind"])
         if state == "proved":
-            result = converge(claim, state)
+            result = converge(claim, state, manifest)
         else:
             with host_lock.exclusive(service_claims.LOCK, claim.creator, wait=host_lock.GRACE):
-                result = converge(claim, state)
+                result = converge(claim, state, manifest)
+    except owned_service_directory.ForeignEntry:
+        module.fail_json(msg="the artifact mirror holds an entry its manifest does not name", refused="mirror-files-foreign")
     except (KeyError, TypeError, ValueError, OSError, host_lock.Busy):
         module.fail_json(msg="the managed OS publication has no safe, matching owner proof")
     else:

@@ -227,7 +227,7 @@ func requestIdentities() map[string][]string {
 		networking.OnlineRemovalImplementation: {"cluster", "placement.machine"},
 		clients.Implementation:                 {"packages", "tools[].kind"},
 		libvirt.HostImplementation: {"identity.context", "identity.ownershipId", "identity.object", "identity.block", "uri", "poolName", "poolPath", "poolUUID", "networks[].name", "networks[].uuid",
-			"networks[].bridge", "firewallReadyUnit", "vlanRefusalUnit", "trunks[].bridge", "trunks[].name", "trunks[].uuid", "legs[].name", "legs[].device", "legs[].uuid", "routing.unit"},
+			"networks[].bridge", "firewallReadyUnit", "vlanRefusalUnit", "trunks[].bridge", "trunks[].name", "trunks[].uuid", "legs[].name", "legs[].device", "legs[].uuid", "routingUnit"},
 		libvirt.MachineImplementation: {"identity.context", "identity.ownershipId", "identity.object", "identity.block", "uri", "domain", "uuid", "directory", "poolName",
 			"poolPath", "disks[].name", "disks[].path", "interfaces[].macAddress", "controller.unit", "controller.port"},
 		libvirt.RootResetImplementation:       {"identity.context", "identity.ownershipId", "identity.object", "uri", "domain", "uuid", "directory", "disks[].name", "disks[].path", "disks[].sizeGiB", "disks[].target"},

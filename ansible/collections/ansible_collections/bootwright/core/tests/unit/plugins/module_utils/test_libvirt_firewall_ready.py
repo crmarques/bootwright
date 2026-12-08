@@ -23,8 +23,17 @@ class Host:
         self.fail = ""
         self.calls = []
         self.dropins = ""
+        self.loaded = self.snapshot()
         self.effective = {"Type": "oneshot", "RemainAfterExit": "yes", "TimeoutStartUSec": "1min 15s",
                           "Before": "virtnetworkd.service shutdown.target", "After": "sysinit.target firewalld.service"}
+
+    def snapshot(self):
+        path, link = self.root / NAME, self.root / "virtnetworkd.service.wants" / NAME
+        return (path.read_bytes() if path.exists() else None, link.is_symlink())
+
+    def stale(self):
+        """NeedDaemonReload: systemd holds a definition whose files changed since its last reload (systemd.unit(5))."""
+        return self.loaded[0] is not None and self.snapshot() != self.loaded
 
     def run(self, argv, **kwargs):
         assert kwargs["check_rc"] is False
@@ -38,10 +47,14 @@ class Host:
             present = (self.root / NAME).exists()
             if "--value" in argv:
                 # systemctl show --value prints the bare property value (systemctl(1)).
+                if argv[2] == "--property=NeedDaemonReload":
+                    return 0, ("yes" if self.stale() else "no") + "\n", ""
                 return 0, self.state + "\n", ""
             return 0, ("LoadState=%s\nActiveState=%s\nFragmentPath=%s\nDropInPaths=%s\n" % (
                 "loaded" if present else "not-found", self.state, str(self.root / NAME) if present else "", self.dropins)
                 + "".join("%s=%s\n" % item for item in self.effective.items())), ""
+        if action == "daemon-reload":
+            self.loaded = self.snapshot()
         if action == "is-enabled":
             return (0, "enabled\n", "") if self.enabled else (1, "disabled\n", "")
         if action == "reset-failed":
@@ -111,7 +124,7 @@ def test_reset_failed_tolerates_not_loaded(tmp_path):
 def test_reset_failed_other_error_refuses(tmp_path):
     host = failed_barrier(tmp_path)
     host.fail = "reset-failed"
-    with pytest.raises(ValueError, match="restore firewalld and repeat"):
+    with pytest.raises(ValueError, match="reset-failed"):
         host.manage("absent")
 
 
@@ -188,10 +201,37 @@ def test_boot_barrier_waits_for_real_readiness_and_bounds_failure(monkeypatch, r
 
 
 def test_external_only_provider_creates_no_barrier(tmp_path):
-    request = dict(REQUEST, networks=[{"managed": False}], firewallReadyUnit="")
-    calls = []
-    assert not ready.manage(calls.append, request, "present", str(tmp_path), os.geteuid())
-    assert not calls and not list(tmp_path.iterdir())
+    host = Host(tmp_path)
+    request = dict(REQUEST, networks=[{"managed": False}])
+    assert not ready.manage(host.run, request, "present", str(tmp_path), os.geteuid())
+    assert all(call[1] == "show" for call in host.calls) and not list(tmp_path.iterdir())
+
+
+def test_unchanged_apply_does_not_reload(tmp_path):
+    host = Host(tmp_path)
+    assert host.manage("present")
+    host.calls.clear()
+    assert not host.manage("present")
+    assert not any(call[1] in ("daemon-reload", "start", "restart", "stop") for call in host.calls)
+
+
+def test_a_provider_that_drops_its_last_managed_network_removes_its_barrier(tmp_path):
+    host = Host(tmp_path)
+    assert host.manage("present")
+    dropped = dict(REQUEST, networks=[{"managed": False}])
+    assert ready.manage(host.run, dropped, "present", str(tmp_path), os.geteuid())
+    assert not (tmp_path / NAME).exists() and not (tmp_path / "virtnetworkd.service.wants" / NAME).is_symlink()
+    assert [ready.SYSTEMCTL, "stop", NAME] in host.calls
+    assert not ready.manage(host.run, dropped, "present", str(tmp_path), os.geteuid())
+
+
+def test_a_dropped_barrier_of_another_ownership_is_never_removed(tmp_path):
+    host = Host(tmp_path)
+    assert host.manage("present")
+    other = dict(REQUEST, networks=[{"managed": False}], identity=dict(REQUEST["identity"], ownershipId="ctx-" + "d" * 32))
+    with pytest.raises(ValueError, match="foreign"):
+        ready.manage(host.run, other, "present", str(tmp_path), os.geteuid())
+    assert (tmp_path / NAME).exists()
 
 
 @pytest.mark.parametrize("prerequisite", ["enabled", "running"])

@@ -70,7 +70,11 @@
       "create-bridge virbr-lab",
       "create-libvirt-network bootwright-lab-compact-hub-lab-guests",
       "create-libvirt-pool bootwright-lab-compact-hub-lab-libvirt-vmedia",
-      "create-path /var/lib/libvirt/images/bootwright/lab-compact-hub/providers/lab-libvirt/vmedia"
+      "create-path /var/lib/libvirt/images/bootwright/lab-compact-hub/providers/lab-libvirt/vmedia",
+      "enable-service virtnetworkd.service",
+      "enable-service virtqemud.service",
+      "enable-service virtstoraged.service",
+      "write-unit bootwright-lab-compact-hub-lab-libvirt-firewalld-ready.service"
     ]
   },
   {

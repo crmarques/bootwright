@@ -55,19 +55,29 @@
       restore its safe path or remove the foreign file before retrying
     quiet: true
 
+# One dnf transaction under the host-wide host-packages lock, recording exactly
+# the packages it added; a cut-off attempt is completed by the next apply, so
+# the module runs whether or not the closure already answers.
 - name: Install the hypervisor closure this provider runs
-  ansible.builtin.command:
-    argv: >-
-      {{ ['/usr/bin/dnf', '--assumeyes', '--setopt=install_weak_deps=False', 'install', '--']
-         + bootwright_substrate_host_request.packages }}
-  environment:
-    LC_ALL: C
+  bootwright.core.libvirt_host_packages:
+    request: '{{ bootwright_substrate_host_request }}'
   register: substrate_libvirt_host_packages
   when:
     - bootwright_substrate_host_request.provisioned
     - bootwright_substrate_host_request.packages | length > 0
-    - not substrate_libvirt_host_before.observation.hypervisor
-  changed_when: "'Nothing to do.' not in substrate_libvirt_host_packages.stdout"
+  failed_when:
+    - substrate_libvirt_host_packages.failed | default(false)
+    - substrate_libvirt_host_packages.refusal is not defined
+
+- name: Refuse while another package transaction holds the host
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    substrate_libvirt_host_refusal: '{{ substrate_libvirt_host_packages.refusal }}'
+    substrate_libvirt_host_refusal_kind: holder
+    substrate_libvirt_host_refusal_resource: '{{ substrate_libvirt_host_packages.holder }}'
+  when:
+    - substrate_libvirt_host_packages is not skipped
+    - substrate_libvirt_host_packages.refusal is defined
 
 # On the controller the closure is a context prerequisite the controller stage
 # installs, so this block proves it and installs nothing. Failing here names the
@@ -437,7 +447,7 @@
       until: (substrate_libvirt_host_firewall_state.rc | default(1)) == 0
       changed_when: false
       failed_when: false
-      when: bootwright_substrate_host_request.firewallReadyUnit | length > 0
+      when: substrate_libvirt_host_barrier_wanted | bool
 
     - name: Refuse when the host firewall did not answer
       ansible.builtin.assert:
@@ -448,7 +458,7 @@
           two seconds apart; start firewalld.service, confirm firewall-cmd
           --state reports running, then repeat the apply
         quiet: true
-      when: bootwright_substrate_host_request.firewallReadyUnit | length > 0
+      when: substrate_libvirt_host_barrier_wanted | bool
 
     - name: Start each managed network
       ansible.builtin.command:

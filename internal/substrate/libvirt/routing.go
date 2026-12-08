@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
-	"github.com/crmarques/bootwright/internal/substrate"
 )
 
 type RoutedPair struct {
@@ -21,16 +20,15 @@ type Routing struct {
 	ManagedDevices []string     `json:"managedDevices"`
 	NATPrefixes    []string     `json:"natPrefixes"`
 	Routed         []RoutedPair `json:"routed"`
-	Unit           string       `json:"unit"`
 }
 
-func RoutingTable(r Routing) string { return strings.TrimSuffix(r.Unit, ".service") }
+func RoutingTable(unit string) string { return strings.TrimSuffix(unit, ".service") }
 
-func routingFor(catalog api.Catalog, provider api.Object, contextName string, networks []Network, legs []Leg, trunks []Trunk, refused []string) *Routing {
+func routingFor(catalog api.Catalog, provider api.Object, networks []Network, legs []Leg, trunks []Trunk, refused []string) *Routing {
 	if len(legs) == 0 {
 		return nil
 	}
-	routing := Routing{KeptPrefixes: []string{}, ManagedDevices: []string{}, NATPrefixes: []string{}, Routed: []RoutedPair{}, Unit: substrate.RoutingUnit(contextName, provider.Name())}
+	routing := Routing{KeptPrefixes: []string{}, ManagedDevices: []string{}, NATPrefixes: []string{}, Routed: []RoutedPair{}}
 	var kept, nat []netip.Prefix
 	devices := map[string]string{}
 	for _, network := range networks {

@@ -81,7 +81,7 @@ block proxy-lab-proxy
   group start-service machines controller
   group verify-readiness machines controller
 block substrate-host-lab-libvirt
-  substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 17ecd8671df89853
+  substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 544fa5d255b23216
   depends controller-prerequisites
   impact create-bridge virbr-lab
   impact create-bridge virbr-routed
@@ -91,6 +91,10 @@ block substrate-host-lab-libvirt
   impact create-libvirt-network bootwright-lab-kubevirt-nested-lab-secondary
   impact create-libvirt-pool bootwright-lab-kubevirt-nested-lab-libvirt-vmedia
   impact create-path /var/lib/libvirt/images/bootwright/lab-kubevirt-nested/providers/lab-libvirt/vmedia
+  impact enable-service virtnetworkd.service
+  impact enable-service virtqemud.service
+  impact enable-service virtstoraged.service
+  impact write-unit bootwright-lab-kubevirt-nested-lab-libvirt-firewalld-ready.service
   group install-hypervisor machines controller
   group define-networks machines controller
   group define-pool machines controller
@@ -560,7 +564,7 @@ block machine-host-03
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block substrate-host-lab-libvirt
-  InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 17ecd8671df89853
+  InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 544fa5d255b23216
   depends machine-host-01 machine-host-02 machine-host-03
   impact remove-bridge virbr-lab
   impact remove-bridge virbr-routed
@@ -574,6 +578,7 @@ block substrate-host-lab-libvirt
   group remove-pool machines controller
   group verify-absence machines controller
   effect configuration controller "the libvirt networks, bridges and media pool of lab-libvirt" removed
+  effect configuration controller "the owned systemd unit bootwright-lab-kubevirt-nested-lab-libvirt-firewalld-ready.service" removed
   effect host-setting controller "the libvirt driver daemons lab-libvirt enabled" retained shared-host-software
   on-kept refuses
   on-released leaves

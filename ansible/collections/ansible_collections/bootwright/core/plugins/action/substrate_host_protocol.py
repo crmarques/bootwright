@@ -120,7 +120,7 @@ def firewall_realized(evidence):
     entry = evidence["firewallReady"]
     # A VLAN leg needs the trusted zone as a managed network does, so either freezes the barrier.
     if not any(network["managed"] for network in evidence["networks"]) and not evidence.get("connections"):
-        return entry["answered"] and not entry["name"] and not entry["present"] and not entry["enabled"]
+        return entry["answered"] and not entry["present"] and not entry["enabled"]
     return (entry["answered"] and bool(entry["name"]) and entry["present"] and entry["owned"]
             and entry["enabled"] and entry["ready"] and entry["state"] == "active")
 
@@ -192,12 +192,11 @@ def routing_of(observation):
 
 
 def routing_realized(evidence):
-    """Whether the frozen table is held by its owned unit, or no table is frozen and none is held."""
+    """Whether the frozen table is held by its owned unit, or nothing of the unit is held; Go compares which the request wants."""
     routing = evidence["routing"]
-    if not routing["name"]:
-        return routing["answered"] and not routing_left(evidence)
-    return (routing["answered"] and routing["present"] and routing["owned"] and routing["enabled"]
+    held = (routing["answered"] and routing["present"] and routing["owned"] and routing["enabled"]
             and routing["state"] == "active" and routing["loaded"])
+    return held or (routing["answered"] and not routing_left(evidence))
 
 
 def forwarding_proved(observation, evidence):
@@ -519,7 +518,8 @@ def shadowed(arguments):
     return [{"code": "libvirt.network-shadowed", "message": shadow} for shadow in shadows if isinstance(shadow, str)]
 
 
-REFUSALS = ("tooling-not-installed", "network-guests-running", "trunk-guests-running", "trunk-plugged", "guests-unanswered")
+REFUSALS = ("tooling-not-installed", "network-guests-running", "trunk-guests-running", "trunk-plugged", "guests-unanswered",
+            "host-packages-busy")
 DETAIL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.@-]{0,127}\Z")
 
 
@@ -527,7 +527,7 @@ def guests_detail(arguments):
     """Transfer only bounded names from the provider's native attachment check."""
     kind, resource = arguments.get("resource_kind"), arguments.get("resource")
     pieces = []
-    if kind in ("network", "trunk") and isinstance(resource, str) and DETAIL_NAME.fullmatch(resource):
+    if kind in ("network", "trunk", "holder") and isinstance(resource, str) and DETAIL_NAME.fullmatch(resource):
         pieces.append(kind + "." + resource)
     omitted = False
     for guest in arguments.get("guests") or []:

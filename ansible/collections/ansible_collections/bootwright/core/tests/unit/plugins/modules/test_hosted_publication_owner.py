@@ -25,8 +25,8 @@ def test_main_proves_the_exact_publication_and_locks_only_a_mutation(monkeypatch
         yield
         calls.append("unlock")
 
-    def converge(claim, state):
-        assert claim.creator == CREATOR and claim.root == BASE + "/os/trees/profile/" + OWNER
+    def converge(claim, state, manifest):
+        assert manifest is None and claim.creator == CREATOR and claim.root == BASE + "/os/trees/profile/" + OWNER
         calls.append(state)
         return {"changed": state != "proved", "exists": True}
 
@@ -71,8 +71,8 @@ def test_work_is_rebuilt_only_after_its_owner_mark_is_proved(tmp_path, monkeypat
     monkeypatch.setattr(hosted_publication_owner, "parent_for", parent)
 
     def local_owner(method):
-        def owned(parent_fd, name, claim, owner=None):
-            return method(parent_fd, name, claim, os.geteuid() if owner is None else owner)
+        def owned(parent_fd, name, claim, owner=None, **manifest):
+            return method(parent_fd, name, claim, os.geteuid() if owner is None else owner, **manifest)
         return owned
 
     for method in ("publish", "proved", "retire"):

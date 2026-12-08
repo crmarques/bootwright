@@ -14,9 +14,8 @@ import ipaddress
 import json
 import os
 import re
-import stat
 
-from ansible_collections.bootwright.core.plugins.module_utils import atomic_publish
+from ansible_collections.bootwright.core.plugins.module_utils import owned_unit
 from ansible_collections.bootwright.core.plugins.module_utils.libvirt_nm_connections import context_owner
 from ansible_collections.bootwright.core.plugins.module_utils.systemd_dropins import vendor_dropins
 
@@ -45,16 +44,13 @@ UNIT_FILE = re.compile(r"bootwright-[a-z0-9-]+-vlan-refusal\.service\Z")
 
 
 def unit_name(request):
-    """The frozen unit, or the empty string when the provider defines no managed network and no VLAN leg."""
+    """The frozen unit, named whether or not it refuses a subnet so a later apply or removal takes it back."""
     name = request.get("vlanRefusalUnit", "")
-    expected = ""
-    if any(network.get("managed") for network in request.get("networks", [])) or request.get("legs"):
-        identity = request["identity"]
-        for value in (identity["context"], identity["object"]):
-            if not isinstance(value, str) or not IDENTIFIER.match(value):
-                raise ValueError("invalid VLAN refusal unit identity")
-        expected = "bootwright-%s-%s-vlan-refusal.service" % (identity["context"], identity["object"])
-    if name != expected or len(name) > 255:
+    identity = request["identity"]
+    for value in (identity["context"], identity["object"]):
+        if not isinstance(value, str) or not IDENTIFIER.match(value):
+            raise ValueError("invalid VLAN refusal unit identity")
+    if name != "bootwright-%s-%s-vlan-refusal.service" % (identity["context"], identity["object"]) or len(name) > 255:
         raise ValueError("the VLAN refusal unit does not match the frozen provider")
     return name
 
@@ -115,6 +111,11 @@ def command(runner, arguments):
     return runner(arguments, check_rc=False, environ_update=ENVIRONMENT)
 
 
+def owned(request, networks, root=SYSTEMD, owner=0):
+    name, context_id = unit_name(request), context_owner(request)
+    return owned_unit.unit(name, (owner_mark(context_id) + name + "\n").encode(), unit_content(name, networks, context_id), WANTS, root, owner)
+
+
 def inspect_files(name, networks, context_id, root=SYSTEMD, owner=0):
     """Never follow the owned file or accept another enablement target.
 
@@ -122,46 +123,8 @@ def inspect_files(name, networks, context_id, root=SYSTEMD, owner=0):
     set of subnets), whether it holds exactly the frozen set, and whether it is
     enabled.
     """
-    return unit_files(name, owner_mark(context_id), unit_content(name, networks, context_id), root, owner)
-
-
-def unit_files(name, mark, expected, root=SYSTEMD, owner=0):
-    """What one owned unit's files prove: present, owned by its mark, holding `expected`, and enabled.
-
-    Every owned oneshot unit of a provider host shares these rules: a regular
-    root file of mode 0644 starting with the mark line naming the unit, a
-    symbolic enablement link under multi-user.target.wants pointing at it, and
-    no drop-in directory.
-    """
-    for directory in (root, os.path.join(root, WANTS)):
-        if os.path.lexists(directory):
-            info = os.lstat(directory)
-            if not stat.S_ISDIR(info.st_mode) or info.st_uid != owner or stat.S_IMODE(info.st_mode) & 0o022:
-                raise ValueError("unsafe systemd unit directory")
-    path = os.path.join(root, name)
-    present, owned, current = False, True, False
-    try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
-    except FileNotFoundError:
-        pass
-    else:
-        try:
-            info = os.fstat(fd)
-            present = True
-            content = os.read(fd, max(16385, len(expected) + 1))
-            owned = (stat.S_ISREG(info.st_mode) and info.st_uid == owner and info.st_nlink == 1
-                     and stat.S_IMODE(info.st_mode) == 0o644 and content.startswith((mark + name + "\n").encode()))
-            current = owned and content == expected
-        finally:
-            os.close(fd)
-    link = os.path.join(root, WANTS, name)
-    enabled = os.path.lexists(link)
-    if enabled:
-        info = os.lstat(link)
-        owned = owned and stat.S_ISLNK(info.st_mode) and info.st_uid == owner and os.readlink(link) == path
-    if os.path.lexists(path + ".d"):
-        present, owned = True, False
-    return present, owned, current, enabled
+    mark = (owner_mark(context_id) + name + "\n").encode()
+    return owned_unit.inspect(owned_unit.unit(name, mark, unit_content(name, networks, context_id), WANTS, root, owner))
 
 
 def host_routes(runner):
@@ -248,13 +211,11 @@ def observe(runner, request, root=SYSTEMD, owner=0):
     except (ValueError, KeyError, TypeError):
         result["answered"] = False
         return result
-    if not name:
-        return result
     try:
-        present, owned, _current, enabled = inspect_files(name, networks, context_owner(request), root, owner)
-        result.update(present=present or enabled, owned=owned and (present or enabled), enabled=enabled)
+        present, mine, _current, enabled = inspect_files(name, networks, context_owner(request), root, owner)
+        result.update(present=present or enabled, owned=mine and (present or enabled), enabled=enabled)
         code, output, _error = command(runner, [SYSTEMCTL, "show", "--property=LoadState", "--property=ActiveState",
-                                                "--property=FragmentPath", "--property=DropInPaths", name])
+                                                "--property=FragmentPath", "--property=DropInPaths", "--property=NeedDaemonReload", name])
         values = dict(line.split("=", 1) for line in output.splitlines() if "=" in line)
         if code not in (0, 4) or values.get("LoadState") not in ("loaded", "not-found"):
             result["answered"] = False
@@ -265,7 +226,8 @@ def observe(runner, request, root=SYSTEMD, owner=0):
             fragment = values.get("FragmentPath", "")
             if not vendor_dropins(values.get("DropInPaths")) or fragment not in ("", os.path.join(root, name)):
                 result.update(present=True, owned=False)
-            if not present and values.get("LoadState") == "loaded":
+            pending = values.get("NeedDaemonReload") == "yes" and result["state"] in ("inactive", "failed")
+            if not present and values.get("LoadState") == "loaded" and not pending:
                 result.update(present=True, owned=False)
         routes = host_routes(runner)
         if routes is None:
@@ -285,37 +247,23 @@ def require(runner, arguments):
         raise ValueError("a VLAN refusal operation failed; check systemctl status of the unit and repeat")
 
 
-def write_unit(root, path, content):
-    if os.path.dirname(path) != root:
-        raise ValueError("a unit file is published only directly beneath its unit directory")
-    atomic_publish.publish(root, os.path.basename(path), content, 0o644, ".bootwright-vlan-")
+def settle(runner, request, root, owner):
+    """Install and start the unit, or restore its routes, once nothing foreign overlaps.
 
-
-def settle(runner, request, root, owner, path):
-    """Install and start the unit, or restore its routes, once nothing foreign overlaps."""
+    A unit whose subnets change is stopped first, so its stop deletes the
+    routes it held; systemd reloads only when a file or link changed or still
+    holds an older definition."""
     networks = prefixes(request)
     name = unit_name(request)
-    present, _owned, current, enabled = inspect_files(name, networks, context_owner(request), root, owner)
+    unit = owned(request, networks, root, owner)
+    files = owned_unit.inspect(unit)
     before = observe(runner, request, root, owner)
     active = before["state"] == "active"
     changed = False
-    if present and active and not current:
+    if files.present and active and not files.current:
         require(runner, [SYSTEMCTL, "stop", name])
         active, changed = False, True
-    if not current:
-        write_unit(root, path, unit_content(name, networks, context_owner(request)))
-        changed = True
-    reload = not current or not enabled
-    if not enabled:
-        wants = os.path.join(root, WANTS)
-        os.makedirs(wants, mode=0o755, exist_ok=True)
-        if not stat.S_ISDIR(os.lstat(wants).st_mode):
-            raise ValueError("the multi-user wants directory is not a directory")
-        os.chmod(wants, 0o755)
-        os.symlink(path, os.path.join(wants, name))
-        changed = True
-    if reload:
-        require(runner, [SYSTEMCTL, "daemon-reload"])
+    changed = owned_unit.converge(runner, unit, files) or changed
     if not active:
         if before["routes"]:
             delete_held(runner, request, root, owner, before)
@@ -331,7 +279,7 @@ def settle(runner, request, root, owner, path):
     return changed
 
 
-def retire(runner, request, root, owner, path):
+def retire(runner, request, root, owner):
     name = unit_name(request)
     before = observe(runner, request, root, owner)
     changed = False
@@ -342,14 +290,7 @@ def retire(runner, request, root, owner, path):
     if not remaining["answered"]:
         raise ValueError("the host did not answer for the unit after stopping it")
     changed = delete_held(runner, request, root, owner, remaining) or changed
-    link = os.path.join(root, WANTS, name)
-    if os.path.lexists(link):
-        os.unlink(link)
-        changed = True
-    if os.path.lexists(path):
-        os.unlink(path)
-        changed = True
-    require(runner, [SYSTEMCTL, "daemon-reload"])
+    changed = owned_unit.remove(runner, owned(request, prefixes(request), root, owner)) or changed
     if before["state"] == "failed":
         command(runner, [SYSTEMCTL, "reset-failed", name])
     return changed
@@ -390,8 +331,6 @@ def manage(runner, request, state, root=SYSTEMD, owner=0):
     a subnet removes the unit it installed earlier.
     """
     name = unit_name(request)
-    if not name:
-        return False
     networks = prefixes(request)
     before = observe(runner, request, root, owner)
     sharing = sharing_metric(name, root) if before["routes"] else []
@@ -403,9 +342,8 @@ def manage(runner, request, state, root=SYSTEMD, owner=0):
         raise ValueError("the host did not answer for the VLAN refusal unit or its routes, or the unit or its enablement is unknown or foreign: %s" % name)
     if before["routes"] and not (before["present"] and before["owned"]):
         raise ValueError("refusing routes remain without an owned unit for %s, so none is deleted" % name)
-    path = os.path.join(root, name)
     if state == "absent" or not networks:
-        return retire(runner, request, root, owner, path)
+        return retire(runner, request, root, owner)
     routes = host_routes(runner)
     if routes is None:
         raise ValueError("the host did not answer ip route show table all, so nothing proves no route overlaps a VLAN subnet to refuse")
@@ -413,4 +351,4 @@ def manage(runner, request, state, root=SYSTEMD, owner=0):
     if found:
         raise ValueError("the host already routes a VLAN subnet a managed bridge carries, and a route this block does not own is never "
                          "replaced: %s; change the Network's cidr or remove the route, then repeat the apply" % "; ".join(found))
-    return settle(runner, request, root, owner, path)
+    return settle(runner, request, root, owner)

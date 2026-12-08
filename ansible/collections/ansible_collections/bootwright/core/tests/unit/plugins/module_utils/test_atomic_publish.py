@@ -6,7 +6,7 @@ from unittest import mock
 
 import pytest
 
-from ansible_collections.bootwright.core.plugins.module_utils import atomic_publish, libvirt_nm_connections, libvirt_vlan_refusal
+from ansible_collections.bootwright.core.plugins.module_utils import atomic_publish, libvirt_nm_connections, owned_unit
 
 
 def synced(monkeypatch):
@@ -83,7 +83,8 @@ def test_a_name_outside_the_directory_or_a_visible_stage_refuses(tmp_path, name,
 
 def test_the_unit_and_keyfile_writers_that_synced_no_directory_now_sync_it(tmp_path, monkeypatch):
     calls = synced(monkeypatch)
-    libvirt_vlan_refusal.write_unit(str(tmp_path), str(tmp_path / "bootwright-vlan.service"), b"[Unit]\n")
+    mark = b"# Bootwright owned VLAN refusal: bootwright-vlan.service\n"
+    owned_unit.publish(owned_unit.unit("bootwright-vlan.service", mark, mark + b"[Unit]\n", "multi-user.target.wants", str(tmp_path), os.geteuid()))
     entry = {"name": "bootwright-leg", "sections": [("connection", [("id", "bootwright-leg")])]}
     libvirt_nm_connections.write_keyfile(str(tmp_path / "connections"), entry)
     assert calls == [False, True, False, True]

@@ -16,7 +16,7 @@ func TestTheRoutingRequestFreezesEveryDeclaredPairAndNoOther(t *testing.T) {
 	isolated := legNetwork("isolated", "203.0.113.193/26", "160", text("forward", "none"), field("routedNetworkRefs", api.StringList("lab-guests", "missing")))
 	request := taggedHostRequest(t, append(taggedObjects(), isolated)...)
 	routing := request.Routing
-	if routing == nil || routing.Unit != "bootwright-lab-lab-libvirt-routing.service" || RoutingTable(*routing) != "bootwright-lab-lab-libvirt-routing" {
+	if routing == nil || request.RoutingUnit != "bootwright-lab-lab-libvirt-routing.service" || RoutingTable(request.RoutingUnit) != "bootwright-lab-lab-libvirt-routing" {
 		t.Fatalf("routing = %+v", routing)
 	}
 	want := []RoutedPair{{From: "br-trunk.140", To: "br-trunk.150"}, {From: "br-trunk.150", To: "br-trunk.140"}}
@@ -109,18 +109,18 @@ func TestTheRoutingTableIsProvedOwnedLoadedAndForwarding(t *testing.T) {
 		t.Fatalf("an owned, enabled routing unit that failed read as a started removal: %v", err)
 	}
 	for name, routing := range map[string]RoutingEvidence{
-		"a remaining table": {Answered: true, Name: request.Routing.Unit, Table: RoutingTable(*request.Routing)},
-		"a remaining unit":  {Answered: true, Name: request.Routing.Unit, Present: true, Owned: true},
-		"an unanswered":     {Name: request.Routing.Unit},
+		"a remaining table": {Answered: true, Name: request.RoutingUnit, Table: RoutingTable(request.RoutingUnit)},
+		"a remaining unit":  {Answered: true, Name: request.RoutingUnit, Present: true, Owned: true},
+		"an unanswered":     {Name: request.RoutingUnit},
 	} {
 		if err := routingAbsent(routing); err == nil {
 			t.Errorf("absence accepted %s", name)
 		}
 	}
-	if err := routingAbsent(RoutingEvidence{Answered: true, Name: request.Routing.Unit}); err != nil {
+	if err := routingAbsent(RoutingEvidence{Answered: true, Name: request.RoutingUnit}); err != nil {
 		t.Errorf("absence refused a removed unit and table: %v", err)
 	}
-	if _, err := routingOwned(RoutingEvidence{Answered: true, Name: request.Routing.Unit, Table: RoutingTable(*request.Routing)}); err == nil {
+	if _, err := routingOwned(RoutingEvidence{Answered: true, Name: request.RoutingUnit, Table: RoutingTable(request.RoutingUnit)}); err == nil {
 		t.Error("a table of the routing name with no owned unit read as this provider's")
 	}
 }

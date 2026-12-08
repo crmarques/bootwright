@@ -86,16 +86,36 @@ func TestATaggedNetworkTheHostHoldsAnAddressInIsLeftRouted(t *testing.T) {
 	}
 }
 
-func TestAProviderWithManagedNetworksAlwaysNamesTheUnitThatRemovesAnEarlierRefusal(t *testing.T) {
+// TestEveryProviderNamesItsUnitsSoALaterApplyRemovesThem holds B1229: a
+// provider that drops its last managed Network or VLAN leg still names each
+// owned unit, so the apply that drops it takes back the unit it installed.
+func TestEveryProviderNamesItsUnitsSoALaterApplyRemovesThem(t *testing.T) {
 	request := refusalRequest(t, controller(), provider(), labNetwork())
 	if len(request.RefusedPrefixes) != 0 || request.VLANRefusalUnit == "" {
 		t.Fatalf("refusal = %v in %q", request.RefusedPrefixes, request.VLANRefusalUnit)
 	}
 	external := refusalRequest(t, controller(), provider(field("segments", api.ListValue(api.MapValue(
 		text("name", "lab-guests"), field("libvirt", api.MapValue(text("bridge", "br-lab"))))))))
-	if external.VLANRefusalUnit != "" || external.RefusedPrefixes != nil {
-		t.Fatalf("an external-only provider names %q %v", external.VLANRefusalUnit, external.RefusedPrefixes)
+	if external.VLANRefusalUnit != request.VLANRefusalUnit || external.FirewallReadyUnit != request.FirewallReadyUnit || external.RoutingUnit != request.RoutingUnit ||
+		external.RefusedPrefixes != nil || len(external.wantedUnits()) != 0 {
+		t.Fatalf("an external-only provider names %q %q %q, wants %v", external.FirewallReadyUnit, external.VLANRefusalUnit, external.RoutingUnit, external.wantedUnits())
 	}
+	if external.RoutingUnit != "bootwright-lab-lab-libvirt-routing.service" {
+		t.Fatalf("routing unit = %q", external.RoutingUnit)
+	}
+	if !slices.Contains(hostEffectObjects(request), "the owned systemd unit "+request.FirewallReadyUnit) || slices.ContainsFunc(hostEffectObjects(external), func(object string) bool {
+		return strings.HasPrefix(object, "the owned systemd unit ")
+	}) {
+		t.Fatalf("unit effects = %v and %v", hostEffectObjects(request), hostEffectObjects(external))
+	}
+}
+
+func hostEffectObjects(request HostRequest) []string {
+	var objects []string
+	for _, effect := range hostEffects(request) {
+		objects = append(objects, effect.Object)
+	}
+	return objects
 }
 
 func refusingEvidence(t *testing.T, request HostRequest, damage func(*HostEvidence)) error {

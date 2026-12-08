@@ -495,8 +495,8 @@ destroys and undefines the networks and pool this context owns, removes the
 marked pool directory without removing its unmarked ancestors, and proves
 each absent: the networks
 and pool through a `uri` that answers and the driver that owns each, and the
-directory by its path. It also removes the owned readiness unit and enablement
-link and proves their absence. It leaves packages, foreign networks and external
+directory by its path. It also removes the [owned units](#provider-host-footprint) by name and
+proves their absence. It leaves packages, foreign networks and external
 bridges untouched. Observation is read-only against the frozen request and
 reports whether the `uri` answered, which a host without the libvirt client,
 as a freshly installed one is until the apply installs its closure, reads as
@@ -552,6 +552,33 @@ utility, which the three units call.
 Held by: `test_malformed_specific_or_unproved_dropins_refuse`,
 `test_vendor_provenance_rejects_unsafe_files_and_ancestors` and the `dropin`
 collision cases of the VLAN refusal and routing unit tests.
+
+## Provider host footprint
+
+What a libvirt provider host leaves on a host it does not delete is a row of
+the [shared host footprint](state-reconciliation.md#shared-host-footprint).
+
+**Owned units.** The request always names the readiness, VLAN refusal and
+routing units, wanted or not, so an apply that drops the last managed network
+or VLAN leg removes the unit an earlier apply installed, by name, only when
+its mark carries this ownership identity
+(`TestEveryProviderNamesItsUnitsSoALaterApplyRemovesThem`). Each goes through
+the collection's `owned_unit` helper, which reloads systemd only when the unit
+or its link changed or systemd reports `NeedDaemonReload`, so an unchanged
+apply reloads nothing and one cut off before its reload reloads on the next.
+
+**Packages.** On an SSH host the one dnf transaction, without weak
+dependencies, runs under the host-wide `host-packages.lock` through the
+collection's `host_packages` helper, so two contexts' package steps on one
+host serialize; a holder past its wait refuses
+[`libvirt.host-packages-busy`](cli/stops.md#libvirt-substrate-stops), naming
+the other context when its label is one Bootwright wrote. Before the
+transaction a pending record under `/var/lib/bootwright/host-packages`, one per
+ownership identity and provider, carries the installed set; after it the
+record holds exactly the packages the transaction added, so a package present
+before is never recorded, and an attempt cut off after dnf is settled from that
+pending record by the next apply (`test_host_packages.py`). A removal releases
+the record and leaves the packages, which the plan reports as retained.
 
 ## Provider host trunks and routing
 
@@ -816,7 +843,12 @@ reload load the same ruleset file, so a reload replaces the table in place,
 and the listing after each load fails the start or reload when `nft` exited 0
 having loaded no table. Forwarding is the
 one host setting outside its NetworkManager connections and table that
-Bootwright sets, and it is never reset.
+Bootwright sets, and it is never reset: before the unit first sets it, the
+apply records the value the host held under `/var/lib/bootwright/host-settings`,
+refusing when it cannot read it, and keeps that first record across later
+applies; the removal releases the record, leaves the setting and reports the
+prior value, which the plan shows as a retained `set-only-setting`
+(`test_prior_ip_forward_recorded_before_first_forwarding_load`).
 
 #### Routing ruleset file
 

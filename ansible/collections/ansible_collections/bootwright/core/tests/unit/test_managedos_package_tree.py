@@ -99,8 +99,8 @@ class Host:
         for name in ("proved", "publish", "retire"):
             original = getattr(owned_service_directory, name)
 
-            def as_fixture_owner(parent, leaf, claim, owner=os.getuid(), *, call=original):
-                return call(parent, leaf, claim, owner)
+            def as_fixture_owner(parent, leaf, claim, owner=os.getuid(), *, call=original, **manifest):
+                return call(parent, leaf, claim, owner, **manifest)
 
             monkeypatch.setattr(owned_service_directory, name, as_fixture_owner)
         remove_entries = owned_service_directory.remove_entries

@@ -164,7 +164,7 @@ func TestAnOwnedConnectionAloneIsAPartialRealization(t *testing.T) {
 		e.Postcondition, e.Pool, e.PoolOwned, e.Directory = false, "", false, observed(false)
 		e.FirewallReady = FirewallReadyEvidence{Name: request.FirewallReadyUnit, Answered: true}
 		e.VLANRefusal = VLANRefusalEvidence{Name: request.VLANRefusalUnit, Answered: true}
-		e.Routing = RoutingEvidence{Name: request.Routing.Unit, Answered: true}
+		e.Routing = RoutingEvidence{Name: request.RoutingUnit, Answered: true}
 		e.Networks = []NetworkEvidence{{Answered: true, Managed: true, Name: request.Networks[0].Name}}
 		for index := range e.Connections {
 			if e.Connections[index].Role == roleLeg {

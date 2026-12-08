@@ -71,12 +71,16 @@ block proxy-lab-proxy
   group start-service machines controller
   group verify-readiness machines controller
 block substrate-host-lab-libvirt
-  substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request e30bd3b268410e6e
+  substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request f61638072eadba10
   depends controller-prerequisites
   impact create-bridge virbr-lab
   impact create-libvirt-network bootwright-lab-rhel-3-nodes-lab-guests
   impact create-libvirt-pool bootwright-lab-rhel-3-nodes-lab-libvirt-vmedia
   impact create-path /var/lib/libvirt/images/bootwright/lab-rhel-3-nodes/providers/lab-libvirt/vmedia
+  impact enable-service virtnetworkd.service
+  impact enable-service virtqemud.service
+  impact enable-service virtstoraged.service
+  impact write-unit bootwright-lab-rhel-3-nodes-lab-libvirt-firewalld-ready.service
   group install-hypervisor machines controller
   group define-networks machines controller
   group define-pool machines controller
@@ -361,7 +365,7 @@ block artifact-server-lab-artifacts
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block substrate-host-lab-libvirt
-  InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request e30bd3b268410e6e
+  InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request f61638072eadba10
   depends machine-rhel-01 machine-rhel-02 machine-rhel-03
   impact remove-bridge virbr-lab
   impact remove-libvirt-network bootwright-lab-rhel-3-nodes-lab-guests
@@ -371,6 +375,7 @@ block substrate-host-lab-libvirt
   group remove-pool machines controller
   group verify-absence machines controller
   effect configuration controller "the libvirt networks, bridges and media pool of lab-libvirt" removed
+  effect configuration controller "the owned systemd unit bootwright-lab-rhel-3-nodes-lab-libvirt-firewalld-ready.service" removed
   effect host-setting controller "the libvirt driver daemons lab-libvirt enabled" retained shared-host-software
   on-kept refuses
   on-released leaves

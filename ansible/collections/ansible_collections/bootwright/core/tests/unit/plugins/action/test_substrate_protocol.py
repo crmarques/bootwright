@@ -613,7 +613,9 @@ def test_a_provider_host_a_driver_did_not_answer_for_proves_no_removal(monkeypat
     def runner(answers):
         def run(argv, check_rc=False, environ_update=None):
             del check_rc, environ_update
-            answers.setdefault(refusal, (0, "LoadState=not-found\nActiveState=inactive\nFragmentPath=\nDropInPaths=\n", ""))
+            for unit in (refusal, "bootwright-lab-p-routing.service"):
+                answers.setdefault(unit, (0, "LoadState=not-found\nActiveState=inactive\nFragmentPath=\nDropInPaths=\n", ""))
+            answers.setdefault("tables", (0, '{"nftables": [{"metainfo": {}}]}', ""))
             return answers.get(" ".join(argv[3:]) if argv[0].endswith("virsh") else argv[-1], (0, "", ""))
         return run
 
@@ -621,6 +623,7 @@ def test_a_provider_host_a_driver_did_not_answer_for_proves_no_removal(monkeypat
     request = {
         "identity": {"context": "lab", "object": "p", "ownershipId": "ctx-" + "a" * 32},
         "vlanRefusalUnit": refusal,
+        "routingUnit": "bootwright-lab-p-routing.service",
         "networks": [{"name": "bootwright-lab-guests", "bridge": "virbr-lab", "managed": True,
                       "uuid": network_uuid}],
         "packages": ["qemu-kvm"],

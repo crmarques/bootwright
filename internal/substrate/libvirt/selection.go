@@ -85,10 +85,6 @@ func hostRequestFor(catalog api.Catalog, provider api.Object, controllerMachine 
 	if err != nil {
 		return HostRequest{}, err
 	}
-	readyUnit := ""
-	if len(legs) != 0 || slices.ContainsFunc(networks, func(network Network) bool { return network.Managed }) {
-		readyUnit = "bootwright-" + contextName + "-" + name + "-firewalld-ready.service"
-	}
 	refused := refusedPrefixes(catalog, provider)
 	if len(refused) > MaxRefusedPrefixes {
 		return HostRequest{}, &diagnostics.Failure{Diagnostics: []diagnostics.Diagnostic{{Severity: "error", Code: "api.invariant",
@@ -96,12 +92,8 @@ func hostRequestFor(catalog api.Catalog, provider api.Object, controllerMachine 
 			Object:      &diagnostics.ObjectIdentity{APIVersion: api.APIVersion, Kind: string(provider.Kind()), Name: provider.Name()},
 			Remediation: fmt.Sprintf("name at most %d such subnets across spec.libvirt.taggedNetworkRefs of the managed Networks of %s, or give the host an address in some of them", MaxRefusedPrefixes, provider.Identity())}}}
 	}
-	refusalUnit := ""
-	if readyUnit != "" {
-		refusalUnit = VLANRefusalUnit(contextName, name)
-	}
 	return HostRequest{
-		FirewallReadyUnit: readyUnit,
+		FirewallReadyUnit: "bootwright-" + contextName + "-" + name + "-firewalld-ready.service",
 		Identity:          Identity{Block: HostBlockID(name), Context: contextName, Object: name, OwnershipID: identity.OwnershipID},
 		Legs:              legs,
 		Networks:          networks,
@@ -114,12 +106,13 @@ func hostRequestFor(catalog api.Catalog, provider api.Object, controllerMachine 
 		// block proves it there and installs it only on a host reached over SSH.
 		Provisioned:     !placement.Local(),
 		RefusedPrefixes: refused,
-		Routing:         routingFor(catalog, provider, contextName, networks, legs, trunks, refused),
+		Routing:         routingFor(catalog, provider, networks, legs, trunks, refused),
+		RoutingUnit:     substrate.RoutingUnit(contextName, name),
 		Services:        ServiceUnits(),
 		Trunks:          trunks,
 		URI:             uri,
 		Version:         HostRequestVersion,
-		VLANRefusalUnit: refusalUnit,
+		VLANRefusalUnit: VLANRefusalUnit(contextName, name),
 	}, nil
 }
 

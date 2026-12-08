@@ -1059,9 +1059,14 @@ directory, so it cannot serve files left at the same relative destination by a
 different incarnation. Each file is read from its publisher over verified HTTPS through the
 mirror host's frozen egress route, direct or an external Proxy and never an
 ambient proxy, into a temporary file whose size and SHA-256 must equal the build's pin
-before it is renamed into place, owned by root, mode `0644` and labeled like
-the served root. A file already present at its pinned size and SHA-256 is not
-read again, so a replay copies nothing and reports unchanged. A file whose
+before it is renamed into place, owned by root, mode `0644`. A file already
+present at its pinned size and SHA-256 is not read again, so a replay copies
+nothing and reports unchanged. The fill labels like the served root, one entry
+at a time through a held no-follow descriptor, only the directories above its
+incarnation directory, that directory and each request file and directory
+present beneath it; a link or another kind of entry where the request names
+one refuses, and no relabel is recursive
+(`test_apply_labels_each_published_entry_once_like_the_served_root`). A file whose
 SHA-256 differs publishes nothing and fails the attempt with
 `mirror.digest-mismatch` on the server; a publisher the host cannot read, or a
 file it cannot write on its own storage, fails it with
@@ -1076,6 +1081,14 @@ SHA-256 match the pin; a held file the request does not name in that place is
 unknown (`TestTheFillReadsItsEffectFromTheFilesTheMirrorHolds`). The fill's
 removal deletes only `mirror/<environment>/<ownershipId>` after proving its
 inode, context incarnation and original apply, before the server's own removal.
+It first scans that directory without following links and, when it holds any
+entry the request does not name as that kind, a link included, fails naming
+`mirror-files-foreign` before any removal and leaves every entry in place;
+otherwise it unlinks each request file and then removes each emptied
+directory bottom-up, never recursively, and a removal cut off part-way
+completes on the next run
+(`test_an_unexpected_entry_refuses_before_any_removal_and_no_link_is_followed`,
+`test_a_removal_cut_off_after_its_first_unlink_completes_on_the_next_run`).
 The publisher downloader uses urllib3 on the mirror host and evaluates the
 bypass list again for every permitted HTTPS redirect. The controller runtime
 ships urllib3. On a remote mirror host its Ansible Python must provide it.

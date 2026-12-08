@@ -353,6 +353,15 @@
     state: absent
   register: substrate_libvirt_host_vlan_refusal
 
+# The packages stay as shared host software; only Bootwright's own record of
+# what this provider added, and of the forwarding setting it found, is taken
+# back.
+- name: Release the records of the packages and setting this provider changed
+  bootwright.core.libvirt_host_packages:
+    request: '{{ bootwright_substrate_host_request }}'
+    state: absent
+  register: substrate_libvirt_host_package_record
+
 - name: Report absence verification
   bootwright.core.substrate_host_protocol:
     phase: group

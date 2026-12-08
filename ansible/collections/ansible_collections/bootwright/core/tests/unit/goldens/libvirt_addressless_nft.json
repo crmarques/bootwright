@@ -655,8 +655,7 @@
         "virbr-lab"
       ],
       "natPrefixes": [],
-      "routed": [],
-      "unit": "bootwright-lab-lab-libvirt-routing.service"
+      "routed": []
     },
     "services": [
       "virtqemud.service",
@@ -673,6 +672,7 @@
     ],
     "uri": "qemu:///system",
     "version": "substrate-host-libvirt-v1",
-    "vlanRefusalUnit": "bootwright-lab-lab-libvirt-vlan-refusal.service"
+    "vlanRefusalUnit": "bootwright-lab-lab-libvirt-vlan-refusal.service",
+    "routingUnit": "bootwright-lab-lab-libvirt-routing.service"
   }
 }

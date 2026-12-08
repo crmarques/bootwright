@@ -15,9 +15,9 @@ func TestEveryLibvirtReservationKeyKeepsItsText(t *testing.T) {
 			{Name: "lab-net", Bridge: "virbr-lab", Managed: true, Address: "192.0.2.1/24"},
 			{Name: "shared", Bridge: "br-shared"},
 		},
-		Routing: &Routing{Unit: "bootwright-lab-routing.service"},
-		Trunks:  []Trunk{{Name: "trunk-160", Bridge: "br-trunk"}},
-		Legs:    []Leg{{Name: "leg-160", Device: "br-leg", CIDR: "203.0.113.193/26"}},
+		Routing: &Routing{}, RoutingUnit: "bootwright-lab-routing.service",
+		Trunks: []Trunk{{Name: "trunk-160", Bridge: "br-trunk"}},
+		Legs:   []Leg{{Name: "leg-160", Device: "br-leg", CIDR: "203.0.113.193/26"}},
 	}
 	want := []string{
 		"bridge:br-leg", "bridge:br-trunk", "bridge:virbr-lab", "libvirt-network:lab-net", "libvirt-pool:lab-pool",

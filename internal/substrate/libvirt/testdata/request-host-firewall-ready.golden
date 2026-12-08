@@ -36,6 +36,7 @@
   "poolPath": "/var/lib/libvirt/images/bootwright/lab/providers/lab-libvirt/vmedia",
   "poolUUID": "46ceaf49-3fa1-8c3f-8468-8a346fe7c861",
   "provisioned": false,
+  "routingUnit": "bootwright-lab-lab-libvirt-routing.service",
   "services": [
     "virtqemud.service",
     "virtnetworkd.service",

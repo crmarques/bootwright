@@ -397,7 +397,7 @@ func hostEvidence(request HostRequest, digest string) json.RawMessage {
 		services = append(services, ServiceEvidence{Enabled: true, Name: service, State: "active"})
 	}
 	ready := FirewallReadyEvidence{Name: request.FirewallReadyUnit, Answered: true}
-	if ready.Name != "" {
+	if request.firewallReadyWanted() {
 		ready.Present, ready.Owned, ready.Enabled, ready.Ready, ready.State = true, true, true, true, "active"
 	}
 	connections := []ConnectionEvidence{}
@@ -409,10 +409,10 @@ func hostEvidence(request HostRequest, digest string) json.RawMessage {
 	if len(request.RefusedPrefixes) != 0 {
 		refusal.Present, refusal.Owned, refusal.Enabled, refusal.State, refusal.Routes = true, true, true, "active", request.RefusedPrefixes
 	}
-	routing := RoutingEvidence{}
+	routing := RoutingEvidence{Answered: true, Name: request.RoutingUnit}
 	if request.Routing != nil {
-		routing = RoutingEvidence{Answered: true, Enabled: true, Forwarding: request.Routing.Forwarding, Loaded: true, Name: request.Routing.Unit, Owned: true,
-			Present: true, State: "active", Table: RoutingTable(*request.Routing)}
+		routing = RoutingEvidence{Answered: true, Enabled: true, Forwarding: request.Routing.Forwarding, Loaded: true, Name: request.RoutingUnit, Owned: true,
+			Present: true, State: "active", Table: RoutingTable(request.RoutingUnit)}
 	}
 	data, _ := json.Marshal(HostEvidence{
 		CarrierPolicy: CarrierPolicyEvidence{Answered: true, Definition: true, Name: carrierPolicyName(request), Present: len(request.Legs) > 0, Owned: len(request.Legs) > 0},

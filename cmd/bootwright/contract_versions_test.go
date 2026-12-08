@@ -511,6 +511,11 @@ func automationIdentities() map[string]automationFormat {
 		"bootwright.io.provider":                     fixedBy(kindMark, "the keyfile user data key naming the provider a NetworkManager trunk or VLAN leg belongs to", libvirt.HostImplementation),
 		"bootwright.io.role":                         fixedBy(kindMark, "the keyfile user data key saying whether a NetworkManager connection is a trunk or a VLAN leg", libvirt.HostImplementation),
 
+		"/var/lib/bootwright/host-packages": fixedBy(kindPlace, "the root-only directory of each provider's package attempt records, which its removal releases", libvirt.HostImplementation),
+		"/var/lib/bootwright/host-settings": fixedBy(kindPlace, "the root-only directory of the forwarding value a routing table found, which its removal releases", libvirt.HostImplementation),
+		"host-packages-attempt-v1":          persistedBy(libvirt.HostImplementation),
+		"host-setting-prior-v1":             persistedBy(libvirt.HostImplementation),
+
 		"/var/lib/bootwright/media":  {class: formatController, reason: "the controller's media store; a block reads media by the name its request carries"},
 		"/var/lib/bootwright/media/": {class: formatController, reason: "the controller's media store; a block reads media by the name its request carries"},
 
@@ -523,9 +528,7 @@ func automationIdentities() map[string]automationFormat {
 		"/bootwright/core/plugins/":                         inProcess,
 		"bootwright_node_%03d":                              transient("the inventory alias the runner gives each node within one run"),
 		".bootwright-":                                      scratch,
-		".bootwright-firewall-":                             scratch,
-		".bootwright-vlan-":                                 scratch,
-		".bootwright-routing-":                              scratch,
+		".bootwright-unit-%s-":                              scratch,
 		"bootwright-ceph-":                                  scratch,
 		"bootwright-ceph-packages-":                         scratch,
 		"bootwright-host-probe-":                            scratch,

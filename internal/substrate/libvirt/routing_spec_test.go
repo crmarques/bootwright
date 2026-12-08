@@ -81,7 +81,7 @@ func specRuleset(template string, request HostRequest) string {
 		}
 		template = strings.ReplaceAll(template, placeholder, value)
 	}
-	return strings.NewReplacer("<table>", RoutingTable(routing), "<unit>", routing.Unit, "<ownershipId>", request.Identity.OwnershipID).Replace(template)
+	return strings.NewReplacer("<table>", RoutingTable(request.RoutingUnit), "<unit>", request.RoutingUnit, "<ownershipId>", request.Identity.OwnershipID).Replace(template)
 }
 
 func specUnit(blocks []string, request HostRequest) string {
@@ -91,7 +91,7 @@ func specUnit(blocks []string, request HostRequest) string {
 		unit = strings.Replace(unit, "ExecStartPost=/usr/sbin/sysctl -w net.ipv4.ip_forward=1\n", "", 1)
 		unit = strings.Replace(unit, "ExecReload=/usr/sbin/sysctl -w net.ipv4.ip_forward=1\n", "", 1)
 	}
-	return strings.NewReplacer("<table>", RoutingTable(routing), "<unit>", routing.Unit, "<ownershipId>", request.Identity.OwnershipID).Replace(unit)
+	return strings.NewReplacer("<table>", RoutingTable(request.RoutingUnit), "<unit>", request.RoutingUnit, "<ownershipId>", request.Identity.OwnershipID).Replace(unit)
 }
 
 func TestTheRoutingUnitTheCollectionRendersMatchesSpec(t *testing.T) {
@@ -123,9 +123,9 @@ func TestTheRoutingUnitReadsNoStandardInputAndLoadsItsRulesetFile(t *testing.T) 
 	if strings.Contains(unit, "StandardInput") || strings.Contains(unit, " -f -") {
 		t.Errorf("the routing unit feeds nft its standard input, which SELinux keeps nft from reading (B1335):\n%s", unit)
 	}
-	path := "/etc/bootwright/routing/" + RoutingTable(*request.Routing) + ".nft"
+	path := "/etc/bootwright/routing/" + RoutingTable(request.RoutingUnit) + ".nft"
 	for _, line := range []string{"ExecStart=/usr/sbin/nft -f " + path, "ExecReload=/usr/sbin/nft -f " + path,
-		"ExecStartPost=/usr/sbin/nft list table inet " + RoutingTable(*request.Routing)} {
+		"ExecStartPost=/usr/sbin/nft list table inet " + RoutingTable(request.RoutingUnit)} {
 		if !strings.Contains(unit, line+"\n") {
 			t.Errorf("the routing unit lacks %q", line)
 		}

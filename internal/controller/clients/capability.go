@@ -164,7 +164,7 @@ func impacts(verb reconciliation.Verb, request Request) []string {
 		impacts = append(impacts, "publish-target-client "+tool.Kind+" "+tool.Version)
 	}
 	for _, requirement := range request.Packages {
-		impacts = append(impacts, "install-host-package "+requirement)
+		impacts = append(impacts, reconciliation.ImpactInstallHostPackage+" "+requirement)
 	}
 	slices.Sort(impacts)
 	return slices.Compact(impacts)

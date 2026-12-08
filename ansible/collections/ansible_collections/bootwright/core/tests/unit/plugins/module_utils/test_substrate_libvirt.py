@@ -1321,7 +1321,8 @@ TAGGED = {
     "legs": [{"address": "198.51.100.1/26", "cidr": "198.51.100.0/26", "device": "br-lab.110", "forward": "nat", "name": "bootwright-lab-ceph-public",
               "network": "ceph-public", "trunk": "br-lab", "uuid": connection_uuid("lab", CONTEXT_ID, "bootwright-lab-ceph-public"), "vlan": 110}],
     "routing": {"forwarding": True, "keptPrefixes": ["198.51.100.0/26"], "managedDevices": ["br-lab", "br-lab.110"],
-                "natPrefixes": ["198.51.100.0/26"], "unit": "bootwright-lab-host-routing.service"},
+                "natPrefixes": ["198.51.100.0/26"]},
+    "routingUnit": "bootwright-lab-host-routing.service",
 }
 
 

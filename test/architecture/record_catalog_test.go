@@ -65,6 +65,9 @@ var hostRecords = []string{
 	"`/etc/bootwright/root-wwn`",
 	"The install marker, `/etc/bootwright/install-marker.json`",
 	"Locks under `/run/bootwright`",
+	"`/run/bootwright/host-packages.lock`",
+	"Attempt records under `/var/lib/bootwright/host-packages`",
+	"Prior settings under `/var/lib/bootwright/host-settings`",
 }
 
 // catalogRows returns the first cell of each row of the table that follows a

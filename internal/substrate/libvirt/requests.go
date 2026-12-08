@@ -74,6 +74,7 @@ type HostRequest struct {
 	Provisioned     bool     `json:"provisioned"`
 	RefusedPrefixes []string `json:"refusedPrefixes,omitempty"`
 	Routing         *Routing `json:"routing,omitempty"`
+	RoutingUnit     string   `json:"routingUnit"`
 	// Services are the libvirt driver daemons this provider depends on, in
 	// canonical order. Each is enabled as well as started, because a network
 	// and a pool set to autostart only come back after a restart when the
@@ -82,7 +83,7 @@ type HostRequest struct {
 	Trunks          []Trunk  `json:"trunks,omitempty"`
 	URI             string   `json:"uri"`
 	Version         string   `json:"version"`
-	VLANRefusalUnit string   `json:"vlanRefusalUnit,omitempty"`
+	VLANRefusalUnit string   `json:"vlanRefusalUnit"`
 }
 
 // Disk is one qcow2 image a domain owns, at the exact size the profile froze.
@@ -221,11 +222,12 @@ func validateDiskMedia(disks []Disk) error {
 // its first effect, so a second context refuses rather than taking them.
 func (r HostRequest) ReservationKeys() []string {
 	keys := []string{infrastructureservices.PathReservationKey(r.PoolPath).String(), infrastructureservices.LibvirtPoolReservationKey(r.PoolName).String()}
-	if r.FirewallReadyUnit != "" {
-		keys = append(keys, infrastructureservices.UnitReservationKey(strings.TrimSuffix(r.FirewallReadyUnit, ".service")).String())
+	if r.firewallReadyWanted() {
+		keys = append(keys, infrastructureservices.UnitReservationKey(strings.TrimSuffix(r.FirewallReadyUnit, ".service")).String(),
+			infrastructureservices.UnitReservationKey(strings.TrimSuffix(r.VLANRefusalUnit, ".service")).String())
 	}
-	if r.VLANRefusalUnit != "" {
-		keys = append(keys, infrastructureservices.UnitReservationKey(strings.TrimSuffix(r.VLANRefusalUnit, ".service")).String())
+	if r.Routing != nil {
+		keys = append(keys, infrastructureservices.UnitReservationKey(RoutingTable(r.RoutingUnit)).String())
 	}
 	for _, network := range r.Networks {
 		if !network.Managed {
@@ -235,9 +237,6 @@ func (r HostRequest) ReservationKeys() []string {
 		if prefix, err := netip.ParsePrefix(network.Address); err == nil {
 			keys = append(keys, infrastructureservices.PrefixReservationKey(prefix).String())
 		}
-	}
-	if r.Routing != nil {
-		keys = append(keys, infrastructureservices.UnitReservationKey(RoutingTable(*r.Routing)).String())
 	}
 	for _, trunk := range r.Trunks {
 		keys = append(keys, infrastructureservices.BridgeReservationKey(trunk.Bridge).String(), infrastructureservices.ConnectionReservationKey(trunk.Name).String())

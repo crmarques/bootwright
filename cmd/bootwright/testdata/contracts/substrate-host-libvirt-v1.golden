@@ -1,10 +1,10 @@
 implementation: substrate-host-libvirt-v1
 content-digest: 787948e15656716418a279e670fb292eb4d91b1e20e17ddad9b64f564b9391ed
 request-version: substrate-host-libvirt-v1
-automation-formats: https://bootwright.io/substrate/v1, user.bootwright.libvirt-owner
+automation-formats: host-packages-attempt-v1, host-setting-prior-v1, https://bootwright.io/substrate/v1, user.bootwright.libvirt-owner
 mark-formats: Bootwright carrier reload, Bootwright owned VLAN carrier, Bootwright owned VLAN refusal, Bootwright owned readiness barrier, Bootwright owned routing, Description=Bootwright managed network firewall, bootwright.io.context, bootwright.io.network, bootwright.io.ownership-id, bootwright.io.provider, bootwright.io.role, bootwright.substrate.libvirt.connection-v1, device-bootwright-, device-bootwright-%s, https://bootwright.io/substrate/v1, user.bootwright.libvirt-owner
 proof-ids: none
-fixed-places: /etc/bootwright/routing, /var/lib/libvirt/images/bootwright, 90-bootwright-%s-%s-vlan-carrier.conf, bootwright-%s-%s-vmedia
+fixed-places: /etc/bootwright/routing, /var/lib/bootwright/host-packages, /var/lib/bootwright/host-settings, /var/lib/libvirt/images/bootwright, 90-bootwright-%s-%s-vlan-carrier.conf, bootwright-%s-%s-vmedia
 effect-pins:
   podman,libvirt-client,libvirt-daemon,libvirt-daemon-driver-network,libvirt-daemon-driver-qemu,libvirt-daemon-driver-storage-core,qemu-img,qemu-kvm-core,swtpm,swtpm-tools
   /var/lib/libvirt/images/bootwright
@@ -39,7 +39,7 @@ request-identity:
   legs[].name
   legs[].device
   legs[].uuid
-  routing.unit
+  routingUnit
 request-schema:
   firewallReadyUnit string
   identity struct libvirt.Identity
@@ -88,7 +88,7 @@ request-schema:
   routing.routed []struct libvirt.RoutedPair
   routing.routed[].from string
   routing.routed[].to string
-  routing.unit string
+  routingUnit string
   services []string
   trunks []struct libvirt.Trunk omitempty
   trunks[].bridge string
@@ -97,7 +97,7 @@ request-schema:
   trunks[].uuid string
   uri string
   version string
-  vlanRefusalUnit string omitempty
+  vlanRefusalUnit string
 evidence-schema:
   absent bool
   carrierPolicy struct libvirt.CarrierPolicyEvidence

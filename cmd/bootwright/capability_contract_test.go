@@ -1788,7 +1788,7 @@ func contractHostPresence(t *testing.T, execution lifecycle.Execution) map[strin
 		})
 	}
 	ready := map[string]any{"name": request.FirewallReadyUnit, "answered": true}
-	if request.FirewallReadyUnit != "" {
+	if len(request.Legs) > 0 || slices.ContainsFunc(request.Networks, func(network libvirt.Network) bool { return network.Managed }) {
 		ready["present"], ready["owned"], ready["enabled"], ready["ready"], ready["state"] = true, true, true, true, "active"
 	}
 	refusal := map[string]any{"name": request.VLANRefusalUnit, "answered": true, "routes": request.RefusedPrefixes}
@@ -1797,7 +1797,7 @@ func contractHostPresence(t *testing.T, execution lifecycle.Execution) map[strin
 	}
 	return map[string]any{
 		"postcondition": true, "hypervisor": true, "services": services, "uri": true, "pool": "active", "poolAnswered": true, "networks": networks,
-		"firewallReady": ready, "vlanRefusal": refusal, "connectionsAnswered": true,
+		"firewallReady": ready, "vlanRefusal": refusal, "connectionsAnswered": true, "routing": map[string]any{"name": request.RoutingUnit, "answered": true},
 		"carrierPolicy": map[string]any{"answered": true, "definition": true, "name": "90-bootwright-" + request.Identity.Context + "-" + request.Identity.Object + "-vlan-carrier.conf", "present": len(request.Legs) > 0, "owned": len(request.Legs) > 0},
 		"directory":     true, "poolAutostart": true, "poolOwned": true,
 	}

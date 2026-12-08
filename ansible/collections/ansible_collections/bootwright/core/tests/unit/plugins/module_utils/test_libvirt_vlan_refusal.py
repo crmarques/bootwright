@@ -44,6 +44,16 @@ class Host:
         self.calls = []
         self.routes = {4: [route("default", gateway="192.0.2.1")] + (v4 or []), 6: [route("default", gateway="fe80::1")] + (v6 or [])}
         self.dropins = ""
+        self.loaded = {}
+
+    def snapshot(self, name):
+        path, link = self.root / name, self.root / refusal.WANTS / name
+        return (path.read_bytes() if path.exists() else None, link.is_symlink())
+
+    def stale(self, name):
+        """NeedDaemonReload: systemd holds a definition whose files changed since its last reload (systemd.unit(5))."""
+        loaded = self.loaded.get(name, (None, False))
+        return loaded[0] is not None and self.snapshot(name) != loaded
 
     @property
     def state(self):
@@ -84,11 +94,17 @@ class Host:
         if action == self.fail:
             return 1, "", "injected failure"
         state = self.states.get(name, "inactive")
+        if action == "daemon-reload":
+            self.loaded = {entry.name: self.snapshot(entry.name) for entry in self.root.iterdir() if entry.name.endswith(".service")}
         if action == "show":
             path = self.root / name
             present = path.exists()
-            return 0, "LoadState=%s\nActiveState=%s\nFragmentPath=%s\nDropInPaths=%s\n" % (
-                "loaded" if present else "not-found", state, str(path) if present else "", self.dropins), ""
+            if "--value" in argv:
+                # systemctl show --value prints the bare value of the one property asked (systemctl(1)).
+                return 0, ("yes" if self.stale(name) else "no") if argv[2] == "--property=NeedDaemonReload" else state, ""
+            return 0, "LoadState=%s\nActiveState=%s\nFragmentPath=%s\nDropInPaths=%s\nNeedDaemonReload=%s\n" % (
+                "loaded" if present else "not-found", state, str(path) if present else "", self.dropins,
+                "yes" if self.stale(name) else "no"), ""
         if action in ("stop", "restart") and state in ("active", "failed"):
             self.exec_lines(name, "ExecStopPost=-")
             self.states[name] = "inactive"
@@ -267,10 +283,42 @@ def test_no_subnet_removes_the_unit_installed_earlier(tmp_path):
 
 def test_a_provider_without_managed_networks_installs_nothing(tmp_path):
     host = Host(tmp_path)
-    request = {"identity": REQUEST["identity"], "networks": [{"managed": False}]}
+    request = {"identity": REQUEST["identity"], "networks": [{"managed": False}], "vlanRefusalUnit": NAME}
     assert not host.manage("present", request)
     assert not host.manage("absent", request)
-    assert host.calls == []
+    assert all(call[1] == "show" or call[0] == refusal.IP and "-json" in call for call in host.calls)
+    assert not list(tmp_path.iterdir())
+
+
+def test_a_provider_that_drops_its_last_managed_network_removes_its_unit(tmp_path):
+    host = Host(tmp_path)
+    assert host.manage("present")
+    dropped = {"identity": REQUEST["identity"], "networks": [{"managed": False}], "vlanRefusalUnit": NAME}
+    assert host.manage("present", dropped)
+    assert not (tmp_path / NAME).exists() and not host.refusals(4) and not host.refusals(6)
+    assert not host.manage("present", dropped)
+
+
+def test_an_apply_cut_off_before_its_reload_reloads_on_the_next(tmp_path):
+    host = Host(tmp_path)
+    assert host.manage("present")
+    narrowed = dict(REQUEST, refusedPrefixes=[V4])
+    host.fail = "daemon-reload"
+    with pytest.raises(ValueError):
+        host.manage("present", narrowed)
+    host.fail = ""
+    host.calls.clear()
+    host.manage("present", narrowed)
+    assert [refusal.SYSTEMCTL, "daemon-reload"] in host.calls
+    assert host.observe(narrowed)["routes"] == [V4]
+
+
+def test_an_unchanged_apply_reloads_nothing(tmp_path):
+    host = Host(tmp_path)
+    assert host.manage("present")
+    host.calls.clear()
+    assert not host.manage("present")
+    assert not any(call[0] == refusal.SYSTEMCTL and call[1] != "show" for call in host.calls)
 
 
 def test_a_failed_start_leaves_the_owned_unit_for_a_replay(tmp_path):

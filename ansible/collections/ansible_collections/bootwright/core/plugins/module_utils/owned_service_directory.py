@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import ExitStack
 import ctypes
 import errno
 import os
@@ -13,6 +14,12 @@ from ansible_collections.bootwright.core.plugins.module_utils import atomic_publ
 
 
 RENAME_NOREPLACE = 1
+MANIFEST_FILES = 128
+MANIFEST_DIRECTORIES = 512
+
+
+class ForeignEntry(service_claims.Refused):
+    """The directory holds an entry its manifest does not name as that kind."""
 
 
 def rename_exclusive(parent, stage, name):
@@ -120,8 +127,82 @@ def remove_entries(directory, mount, *, keep=""):
                 os.close(child)
 
 
-def retire(parent, name, claim, owner=0):
-    """Remove the marked directory or resume its durably identified deletion."""
+def manifest_tree(paths):
+    """Split a bounded manifest of relative file paths into its files and every directory above them."""
+    if not isinstance(paths, list) or not 0 < len(paths) <= MANIFEST_FILES or len(set(paths)) != len(paths):
+        raise service_claims.Refused("the manifest is empty, too long or repeats a file")
+    directories = set()
+    for path in paths:
+        parts = path.split("/") if isinstance(path, str) else [""]
+        if any(part in ("", ".", "..") or "\x00" in part for part in parts):
+            raise service_claims.Refused("a manifest file does not lie beneath the directory in normal form")
+        directories.update("/".join(parts[:end]) for end in range(1, len(parts)))
+    if directories & set(paths) or len(directories) > MANIFEST_DIRECTORIES:
+        raise service_claims.Refused("the manifest names a file as a directory or too many directories")
+    return frozenset(paths), frozenset(directories)
+
+
+def scan_manifest(directory, mount, manifest, prefix=""):
+    """Refuse an entry the manifest does not name as exactly that kind, links and other mounts included."""
+    files, directories = manifest
+    with os.scandir(directory) as entries:
+        for entry in entries:
+            path = prefix + entry.name
+            if (not prefix and entry.name == service_claims.ROOT_MARK) or (path in files and entry.is_file(follow_symlinks=False)):
+                continue
+            if path not in directories or not entry.is_dir(follow_symlinks=False):
+                raise ForeignEntry("the directory holds an entry its manifest does not name")
+            child = os.open(entry.name, hosted_area.FLAGS, dir_fd=directory)
+            try:
+                if mount_id(child) != mount:
+                    raise ForeignEntry("the directory holds a mounted directory")
+                scan_manifest(child, mount, manifest, path + "/")
+            finally:
+                os.close(child)
+
+
+def remove_at(directory, mount, path, directory_entry):
+    """Remove one manifest entry through held no-follow descriptors; an absent entry is already removed."""
+    *parents, name = path.split("/")
+    with ExitStack() as stack:
+        held = directory
+        for part in parents:
+            try:
+                held = os.open(part, hosted_area.FLAGS, dir_fd=held)
+            except FileNotFoundError:
+                return
+            stack.callback(os.close, held)
+            if mount_id(held) != mount:
+                raise ForeignEntry("the directory holds a mounted directory")
+        try:
+            info = os.stat(name, dir_fd=held, follow_symlinks=False)
+        except FileNotFoundError:
+            return
+        if not (stat.S_ISDIR if directory_entry else stat.S_ISREG)(info.st_mode):
+            raise ForeignEntry("a manifest entry changed its kind")
+        try:
+            (os.rmdir if directory_entry else os.unlink)(name, dir_fd=held)
+        except FileNotFoundError:
+            return
+        except OSError as failure:
+            if failure.errno in (errno.ENOTEMPTY, errno.EEXIST):
+                raise ForeignEntry("a manifest directory holds an entry the manifest does not name") from None
+            raise
+        os.fsync(held)
+
+
+def remove_manifest(directory, mount, manifest):
+    """Scan first, then unlink each manifest file and remove each emptied directory bottom-up, never recursively."""
+    scan_manifest(directory, mount, manifest)
+    files, directories = manifest
+    for path in sorted(files):
+        remove_at(directory, mount, path, False)
+    for path in sorted(directories, key=lambda path: (-path.count("/"), path)):
+        remove_at(directory, mount, path, True)
+
+
+def retire(parent, name, claim, owner=0, manifest=None):
+    """Remove the marked directory or resume its durably identified deletion, entry by entry when a manifest names them."""
     if os.path.basename(claim.root) != name:
         raise service_claims.Refused("the hosted-service content directory differs from the claim")
     stage, record = removal_names(claim)
@@ -152,6 +233,8 @@ def retire(parent, name, claim, owner=0):
             if (info.st_uid != owner or stat.S_IMODE(info.st_mode) != claim.mode or not service_claims.owns_root(held, claim)
                     or intent is not None and intent != mark or mount_id(held) != mount_id(parent)):
                 raise service_claims.Refused("the hosted-service directory cannot be proved for removal")
+            if manifest is not None:
+                scan_manifest(held, mount_id(parent), manifest)
             if intent is None:
                 atomic_publish.publish_at(parent, record, mark, 0o600, ".service-removal-stage-")
                 intent = mark
@@ -168,7 +251,10 @@ def retire(parent, name, claim, owner=0):
             raise service_claims.Refused("the staged service directory differs from the recorded removal")
         os.fsync(parent)
         if service_claims.owns_root(held, claim):
-            remove_entries(held, mount, keep=service_claims.ROOT_MARK)
+            if manifest is None:
+                remove_entries(held, mount, keep=service_claims.ROOT_MARK)
+            else:
+                remove_manifest(held, mount, manifest)
             os.fsync(held)
             os.unlink(service_claims.ROOT_MARK, dir_fd=held)
             os.fsync(held)

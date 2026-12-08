@@ -42,7 +42,7 @@ block ceph-image-secondary
   depends controller-prerequisites
   impact resolve-image cp.icr.io/cp/ibm-ceph/ceph-9-rhel10:v9.9.2-26947
 block substrate-host-lab-libvirt
-  substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request f68de1cf147d8f60
+  substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 1e7a8e4d30f468d6
   depends controller-prerequisites
   impact create-bridge virbr-primary
   impact create-bridge virbr-secondary
@@ -50,6 +50,10 @@ block substrate-host-lab-libvirt
   impact create-libvirt-network bootwright-libvirt-2x4-nodes-ceph-multisite-secondary
   impact create-libvirt-pool bootwright-libvirt-2x4-nodes-ceph-multisite-lab-libvirt-vmedia
   impact create-path /var/lib/libvirt/images/bootwright/libvirt-2x4-nodes-ceph-multisite/providers/lab-libvirt/vmedia
+  impact enable-service virtnetworkd.service
+  impact enable-service virtqemud.service
+  impact enable-service virtstoraged.service
+  impact write-unit bootwright-libvirt-2x4-nodes-ceph-multisite-lab-libvirt-firewalld-ready.service
   group install-hypervisor machines controller
   group define-networks machines controller
   group define-pool machines controller
@@ -1821,7 +1825,7 @@ block artifact-server-lab-artifacts
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block substrate-host-lab-libvirt
-  InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request f68de1cf147d8f60
+  InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 1e7a8e4d30f468d6
   depends artifact-server-lab-artifacts dns-lab-dns machine-client machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04 machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04 ntp-lab-ntp proxy-lab-proxy
   impact remove-bridge virbr-primary
   impact remove-bridge virbr-secondary
@@ -1833,6 +1837,7 @@ block substrate-host-lab-libvirt
   group remove-pool machines controller
   group verify-absence machines controller
   effect configuration controller "the libvirt networks, bridges and media pool of lab-libvirt" removed
+  effect configuration controller "the owned systemd unit bootwright-libvirt-2x4-nodes-ceph-multisite-lab-libvirt-firewalld-ready.service" removed
   effect host-setting controller "the libvirt driver daemons lab-libvirt enabled" retained shared-host-software
   on-kept refuses
   on-released leaves

@@ -132,10 +132,8 @@ func hostImpacts(verb reconciliation.Verb, request HostRequest) []string {
 		path, pool, network, bridge, link, table = "remove-path", "remove-libvirt-pool", "remove-libvirt-network", "remove-bridge", "remove-vlan-link", "remove-nft-table"
 	}
 	impacts := []string{path + " " + request.PoolPath, pool + " " + request.PoolName}
-	if request.Provisioned && verb != reconciliation.Destroy {
-		for _, name := range request.Packages {
-			impacts = append(impacts, "install-package "+name)
-		}
+	if verb != reconciliation.Destroy {
+		impacts = append(impacts, hostSettingImpacts(request)...)
 	}
 	for _, declared := range request.Networks {
 		if declared.Managed {
@@ -143,7 +141,7 @@ func hostImpacts(verb reconciliation.Verb, request HostRequest) []string {
 		}
 	}
 	if request.Routing != nil {
-		impacts = append(impacts, table+" inet "+RoutingTable(*request.Routing))
+		impacts = append(impacts, table+" inet "+RoutingTable(request.RoutingUnit))
 	}
 	for _, trunk := range request.Trunks {
 		impacts = append(impacts, bridge+" "+trunk.Bridge)
@@ -314,14 +312,55 @@ func (c HostCapability) Removal(ctx context.Context, block reconciliation.Block)
 	}, nil
 }
 
+func hostSettingImpacts(request HostRequest) []string {
+	var impacts []string
+	if request.Provisioned {
+		for _, name := range request.Packages {
+			impacts = append(impacts, reconciliation.ImpactInstallPackage+" "+name)
+		}
+	}
+	for _, name := range request.Services {
+		impacts = append(impacts, reconciliation.ImpactEnableService+" "+name)
+	}
+	if request.Routing != nil && request.Routing.Forwarding {
+		impacts = append(impacts, reconciliation.ImpactSetSysctl+" "+ForwardingSysctl)
+	}
+	for _, unit := range request.wantedUnits() {
+		impacts = append(impacts, reconciliation.ImpactWriteUnit+" "+unit)
+	}
+	return impacts
+}
+
+func (r HostRequest) wantedUnits() []string {
+	var units []string
+	if r.firewallReadyWanted() {
+		units = append(units, r.FirewallReadyUnit)
+	}
+	if len(r.RefusedPrefixes) != 0 {
+		units = append(units, r.VLANRefusalUnit)
+	}
+	if r.Routing != nil {
+		units = append(units, r.RoutingUnit)
+	}
+	return units
+}
+
+const ForwardingSysctl = "net.ipv4.ip_forward"
+
 func hostEffects(request HostRequest) []reconciliation.LocatedEffect {
 	location := request.Placement.Location()
 	effects := []reconciliation.LocatedEffect{reconciliation.RemovedEffect(reconciliation.EffectConfiguration, location, "the libvirt networks, bridges and media pool of "+request.Identity.Object)}
 	if request.Provisioned && len(request.Packages) != 0 {
-		effects = append(effects, reconciliation.RetainedEffect(reconciliation.EffectConfiguration, location, "the virtualization packages of "+request.Identity.Object, reconciliation.RetainedSharedSoftware))
+		effects = append(effects, reconciliation.RetainedEffect(reconciliation.EffectConfiguration, location, "the virtualization packages "+request.Identity.Object+" added", reconciliation.RetainedSharedSoftware))
 	}
 	if len(request.Services) != 0 {
 		effects = append(effects, reconciliation.RetainedEffect(reconciliation.EffectHostSetting, location, "the libvirt driver daemons "+request.Identity.Object+" enabled", reconciliation.RetainedSharedSoftware))
+	}
+	if request.Routing != nil && request.Routing.Forwarding {
+		effects = append(effects, reconciliation.RetainedEffect(reconciliation.EffectHostSetting, location, ForwardingSysctl+" set by "+request.Identity.Object+", with the value it held before", reconciliation.RetainedSetOnly))
+	}
+	for _, unit := range request.wantedUnits() {
+		effects = append(effects, reconciliation.RemovedEffect(reconciliation.EffectConfiguration, location, "the owned systemd unit "+unit))
 	}
 	return effects
 }

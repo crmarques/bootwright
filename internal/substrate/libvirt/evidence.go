@@ -274,10 +274,10 @@ func ValidateHostPresence(data []byte, request HostRequest, digest string) error
 	if err := matchServices(evidence.Services, request.Services); err != nil {
 		return err
 	}
-	if err := matchFirewallReady(evidence.FirewallReady, request.FirewallReadyUnit); err != nil {
+	if err := matchFirewallReady(evidence.FirewallReady, request); err != nil {
 		return err
 	}
-	if request.FirewallReadyUnit != "" && !evidence.FirewallReady.Ready {
+	if request.firewallReadyWanted() && !evidence.FirewallReady.Ready {
 		return libvirtHostDrifted.Fail("the provider host firewall is not proved enabled and ready",
 			"start firewalld.service, confirm firewall-cmd --state reports running, then repeat the apply")
 	}
@@ -316,17 +316,21 @@ func ValidateHostPresence(data []byte, request HostRequest, digest string) error
 
 const firewallUnitRemedy = "repeat the apply to restore the owned readiness unit; start firewalld first if it is not answering"
 
-func matchFirewallReady(observed FirewallReadyEvidence, name string) error {
-	if !observed.Answered || observed.Name != name {
+func (r HostRequest) firewallReadyWanted() bool {
+	return len(r.Legs) != 0 || slices.ContainsFunc(r.Networks, func(network Network) bool { return network.Managed })
+}
+
+func matchFirewallReady(observed FirewallReadyEvidence, request HostRequest) error {
+	if !observed.Answered || observed.Name != request.FirewallReadyUnit {
 		remedy := firewallUnitRemedy
-		if name == "" {
+		if !request.firewallReadyWanted() {
 			remedy = ""
 		}
 		return libvirtEvidenceMismatch.Fail("the provider host evidence does not prove its frozen firewalld readiness unit", remedy)
 	}
-	if name == "" {
+	if !request.firewallReadyWanted() {
 		if observed.Present || observed.Owned || observed.Enabled || observed.Ready || observed.State != "" {
-			return libvirtHostDrifted.Fail("the provider host evidence reports an undeclared firewalld readiness unit", "")
+			return libvirtHostDrifted.Fail("the provider host still holds a firewalld readiness unit its request no longer wants", firewallUnitRemedy)
 		}
 		return nil
 	}
@@ -534,12 +538,6 @@ func decodeHostRemains(data []byte, digest string) (HostEvidence, error) {
 const vlanRefusalRemedy = "repeat the apply, which restores or adopts the refusing routes under the unit's own key; remove any other route that overlaps a VLAN subnet it names"
 
 func matchVLANRefusal(observed VLANRefusalEvidence, request HostRequest, running bool) error {
-	if request.VLANRefusalUnit == "" {
-		if observed.Name != "" || observed.Present || observed.Owned || observed.Enabled || len(observed.Routes) > 0 || observed.State != "" {
-			return libvirtHostDrifted.Fail("the provider host evidence reports an undeclared VLAN refusal unit", "")
-		}
-		return nil
-	}
 	if !observed.Answered || observed.Name != request.VLANRefusalUnit {
 		return libvirtEvidenceMismatch.Fail("the provider host evidence does not prove its frozen VLAN refusal unit", vlanRefusalRemedy)
 	}
@@ -558,11 +556,11 @@ func matchVLANRefusal(observed VLANRefusalEvidence, request HostRequest, running
 	return nil
 }
 
-func matchFirewallHeld(observed FirewallReadyEvidence, name string) error {
-	if name == "" {
-		return matchFirewallReady(observed, name)
+func matchFirewallHeld(observed FirewallReadyEvidence, request HostRequest) error {
+	if !request.firewallReadyWanted() {
+		return matchFirewallReady(observed, request)
 	}
-	if !observed.Answered || observed.Name != name {
+	if !observed.Answered || observed.Name != request.FirewallReadyUnit {
 		return libvirtEvidenceMismatch.Fail("the provider host evidence does not prove its frozen firewalld readiness unit", "")
 	}
 	if !observed.Present || !observed.Owned || !observed.Enabled {
@@ -572,7 +570,7 @@ func matchFirewallHeld(observed FirewallReadyEvidence, name string) error {
 }
 
 func unremoved(evidence HostEvidence, request HostRequest) error {
-	if err := matchFirewallHeld(evidence.FirewallReady, request.FirewallReadyUnit); err != nil {
+	if err := matchFirewallHeld(evidence.FirewallReady, request); err != nil {
 		return err
 	}
 	if err := matchVLANRefusal(evidence.VLANRefusal, request, false); err != nil {

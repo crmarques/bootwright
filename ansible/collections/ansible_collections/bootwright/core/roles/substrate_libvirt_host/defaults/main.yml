@@ -4,6 +4,11 @@
 substrate_libvirt_host_definitions: '{{ bootwright_run_scratch }}/libvirt-host'
 substrate_libvirt_host_managed: >-
   {{ bootwright_substrate_host_request.networks | selectattr('managed') | list }}
+# The firewall readiness barrier is held while the provider defines a managed
+# network or a VLAN leg; its unit is named either way, so an apply that drops
+# the last one takes it back.
+substrate_libvirt_host_barrier_wanted: >-
+  {{ substrate_libvirt_host_managed | length > 0 or bootwright_substrate_host_request.legs | default([]) | length > 0 }}
 # The managed networks that were not already active and owned once the drivers
 # ran, before this attempt defined any. Their count is what makes an apply
 # changed rather than a replay.
