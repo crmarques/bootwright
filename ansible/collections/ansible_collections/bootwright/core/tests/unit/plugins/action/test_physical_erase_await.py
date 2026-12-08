@@ -13,7 +13,7 @@ from ansible.plugins.action import ActionBase
 from ansible_collections.bootwright.core.plugins.action import physical_erase_await as action
 
 GiB = 1024**3
-REQUEST = {"deadlineSeconds": 14400, "install": {"address": "192.0.2.10"},
+REQUEST = {"deadlineSeconds": 14400, "source": {"address": "192.0.2.10"},
            "targets": [{"deviceName": "/dev/sda", "method": "logicalOverwrite"}, {"deviceName": "/dev/sdb", "method": "metadataClear"}]}
 RECEIPT = {"state": "complete"}
 

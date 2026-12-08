@@ -133,12 +133,12 @@ func mustDecodeErase(t *testing.T, block reconciliation.Block) EraseRequest {
 
 func TestARelaxedEraseFitsThePlanBoundsForTheLongestMachineName(t *testing.T) {
 	request, block, _ := relaxableErase(t, relaxableMachine(EraseLogicalOverwrite, EraseMetadataClear))
-	request.Install.Identity.Object = strings.Repeat("m", 63)
+	request.Source.Identity.Object = strings.Repeat("m", 63)
 	for _, relaxation := range []string{"", lifecycle.EraseMetadataClear, lifecycle.EraseRetain} {
 		removal := eraseRemoval(request, relaxation)
 		definition := block.BlockDefinition
 		definition.ID, definition.Object, definition.Description, definition.Impacts, definition.Consumes, definition.Relaxation =
-			"long", request.Install.Identity.Object, removal.Description, removal.Impacts, removal.Consumes, relaxation
+			"long", request.Source.Identity.Object, removal.Description, removal.Impacts, removal.Consumes, relaxation
 		definition.Stage = reconciliation.StageMachines
 		if _, err := reconciliation.NewPlan(reconciliation.Destroy, []reconciliation.BlockDefinition{definition}); err != nil {
 			t.Fatalf("the %q removal of a 63-character Machine does not plan: %v", relaxation, diagnostics.Of(err))
@@ -148,14 +148,14 @@ func TestARelaxedEraseFitsThePlanBoundsForTheLongestMachineName(t *testing.T) {
 
 func TestAWaivedEraseSaysWhatAnEarlierEraseMayHaveLeft(t *testing.T) {
 	request, block, _ := relaxableErase(t, relaxableMachine(EraseLogicalOverwrite, EraseMetadataClear))
-	request.Install.Identity.Object = strings.Repeat("m", 63)
+	request.Source.Identity.Object = strings.Repeat("m", 63)
 	removal := eraseRemoval(request, lifecycle.EraseRetain)
 	if !strings.Contains(removal.Impacts[0], "no earlier removal's erase overwrote") {
 		t.Fatalf("the waived erase says %q, want what an earlier removal's erase may have overwritten named", removal.Impacts)
 	}
 	definition := block.BlockDefinition
 	definition.ID, definition.Object, definition.Description, definition.Impacts, definition.Consumes, definition.Relaxation =
-		"long", request.Install.Identity.Object, removal.Description, removal.Impacts, removal.Consumes, lifecycle.EraseRetain
+		"long", request.Source.Identity.Object, removal.Description, removal.Impacts, removal.Consumes, lifecycle.EraseRetain
 	definition.Stage, definition.Inverse = reconciliation.StageMachines, nil
 	if _, err := reconciliation.NewPlan(reconciliation.Destroy, []reconciliation.BlockDefinition{definition}); err != nil {
 		t.Fatalf("the waived removal of a 63-character Machine does not plan: %v", diagnostics.Of(err))

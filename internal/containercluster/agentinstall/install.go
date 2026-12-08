@@ -117,6 +117,7 @@ func installRequires(needs Requirements) []reconciliation.ObjectRef {
 	for _, name := range needs.Machines {
 		references = append(references, reconciliation.ObjectRef{Kind: "Machine", Object: name, Family: reconciliation.EveryBlock})
 	}
+	references = append(references, eraseRequires(needs)...)
 	for _, name := range needs.DNSServers {
 		references = append(references, reconciliation.ObjectRef{Kind: "DNSServer", Object: name, Family: infrastructureservices.ManagedServiceFamily})
 	}
@@ -125,6 +126,14 @@ func installRequires(needs Requirements) []reconciliation.ObjectRef {
 	}
 	for _, name := range needs.Proxies {
 		references = append(references, reconciliation.ObjectRef{Kind: "Proxy", Object: name, Family: infrastructureservices.ManagedServiceFamily})
+	}
+	return references
+}
+
+func eraseRequires(needs Requirements) []reconciliation.ObjectRef {
+	var references []reconciliation.ObjectRef
+	for _, name := range needs.ErasingMachines {
+		references = append(references, reconciliation.ObjectRef{Kind: "Machine", Object: name, Family: reconciliation.PhysicalEraseFamily})
 	}
 	return references
 }

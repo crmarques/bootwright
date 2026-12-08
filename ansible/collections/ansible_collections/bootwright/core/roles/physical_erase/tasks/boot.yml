@@ -46,7 +46,7 @@
     argv:
       - /usr/bin/chcon
       - --reference
-      - '{{ bootwright_physical_erase_request.install.servedRoot }}'
+      - '{{ bootwright_physical_erase_request.source.servedRoot }}'
       - --recursive
       - '{{ bootwright_physical_erase_request.publication.path }}'
     expand_argument_vars: false

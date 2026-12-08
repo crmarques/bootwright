@@ -111,10 +111,27 @@ func TestDiskAdmissionRefusesRemovalAndDataDisksOffAnInstalledPhysicalMachine(t 
 	diskOneIssue(t, validateDisks(erasing, false), "$.spec.hardware.rootDisk.onRemoval")
 	diskOneIssue(t, validateDisks(data, false), "$.spec.hardware.dataDisks")
 	diskNoIssues(t, validateDisks(diskMachine(diskRoot("retain")), false))
+}
+
+func TestOnRemovalAndDataDisksAreAdmittedOnAPhysicalClusterNode(t *testing.T) {
 	clusterInstalled := m("clusterInstalled", m())
-	diskOneIssue(t, physicalDisks(diskSet(erasing, clusterInstalled, "os")), "$.spec.hardware.rootDisk.onRemoval")
-	diskOneIssue(t, physicalDisks(diskSet(data, clusterInstalled, "os")), "$.spec.hardware.dataDisks")
-	diskNoIssues(t, physicalDisks(diskSet(diskMachine(diskRoot("retain")), clusterInstalled, "os")))
+	node := func(root api.Value, disks ...api.Value) api.Object {
+		return diskSet(diskMachine(root, disks...), clusterInstalled, "os")
+	}
+	image := func(o api.Object) api.Object {
+		return diskSet(o, api.StringValue("rhel-erase"), "hardware", "eraseImageRef")
+	}
+	issue := diskOneIssue(t, physicalDisks(node(diskRoot("logicalOverwrite"))), "$.spec.hardware.eraseImageRef")
+	if !strings.Contains(issue.Message, "RHEL boot image") {
+		t.Fatalf("issue = %+v", issue)
+	}
+	diskNoIssues(t, physicalDisks(image(node(diskRoot("logicalOverwrite")))))
+	diskNoIssues(t, physicalDisks(image(node(diskRoot(""), dataDisk("5000000000000001", "DATA-01", "metadataClear")))))
+	diskOneIssue(t, physicalDisks(image(node(diskRoot("metadataClear"), clearedDisk("5000000000000001", "DATA-01")))), "$.spec.hardware.dataDisks[0].onInstall")
+	diskOneIssue(t, validateDisks(node(diskRoot("logicalOverwrite")), false), "$.spec.hardware.rootDisk.onRemoval")
+	diskNoIssues(t, physicalDisks(node(diskRoot("retain"))))
+	diskOneIssue(t, physicalDisks(image(node(diskRoot("retain")))), "$.spec.hardware.eraseImageRef")
+	diskOneIssue(t, physicalDisks(image(diskMachine(diskRoot("logicalOverwrite")))), "$.spec.hardware.eraseImageRef")
 }
 
 func TestDiskAdmissionRefusesOnRemovalAndDataDisksOnAnOSReadyMachine(t *testing.T) {

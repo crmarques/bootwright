@@ -1371,7 +1371,10 @@ the Machine's root.
 A non-retain `onRemoval`
 ([disk actions](api/machines.md#data-disks-and-disk-actions)) plans a separate Managed OS erase
 capability before the installation so removal runs cleanup first, offline erase
-second and claim release last. Its
+second and claim release last. A bare-metal OpenShift node
+(`os.clusterInstalled`) plans the same capability before its cluster's
+installation and media, booting its
+[erase image](state-reconciliation.md#erase-image). Its
 [physical erase contract](state-reconciliation.md#opt-in-physical-logical-overwrite)
 owns the `logicalOverwrite` and `metadataClear` methods, exact identities,
 private RAM boot, direct I/O, receipt acknowledgement and failure recovery. Omission retains disks. An original installation proved never

@@ -92,7 +92,7 @@ var authoredComparisonPaths = map[Kind][]string{
 	},
 	Machine: {
 		"access", "firewall", "hardware.bmc.address", "hardware.bmc.credentialsRef", "hardware.bmc.tls",
-		"hardware.bmc.virtualMedia", "hardware.dataDisks", "hardware.firmware", "hardware.nics[].macAddress",
+		"hardware.bmc.virtualMedia", "hardware.dataDisks", "hardware.eraseImageRef", "hardware.firmware", "hardware.nics[].macAddress",
 		"hardware.nics[].name", "hardware.nics[].segmentRef", "hardware.profileRef", "hardware.providerRef",
 		"hardware.rootDisk", "network.addresses[].address", "network.addresses[].interface", "network.addresses[].name", "network.configRef", "network.inline",
 		"network.installAddressRef", "network.interfaceMatches", "network.overrides", "os", "proxy", "site",

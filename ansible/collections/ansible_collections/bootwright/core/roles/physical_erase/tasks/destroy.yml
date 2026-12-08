@@ -8,11 +8,11 @@
   ansible.builtin.assert:
     that:
       - bootwright_physical_erase_request.version == 'physical-erase-v1'
-      - bootwright_physical_erase_request.install.target.physical | bool
-      - bootwright_physical_erase_request.install.target.substrate == 'baremetal'
-      - bootwright_physical_erase_request.install.target.controller.tlsVerify | bool
-      - bootwright_physical_erase_request.install.target.controller.endpoint.startswith('https://')
-      - bootwright_physical_erase_request.install.target.controller.virtualMedia.trust in ['established', 'importCertificate', 'disableVerification']
+      - bootwright_physical_erase_request.source.target.physical | bool
+      - bootwright_physical_erase_request.source.target.substrate == 'baremetal'
+      - bootwright_physical_erase_request.source.target.controller.tlsVerify | bool
+      - bootwright_physical_erase_request.source.target.controller.endpoint.startswith('https://')
+      - bootwright_physical_erase_request.source.target.controller.virtualMedia.trust in ['established', 'importCertificate', 'disableVerification']
     quiet: true
   no_log: true
 

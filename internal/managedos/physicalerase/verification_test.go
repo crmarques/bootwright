@@ -15,7 +15,7 @@ func TestInstallationAndEraseKeepTheExplicitVerificationPolicy(t *testing.T) {
 	if !request.Target.Controller.VirtualMedia.EnableVerification {
 		t.Fatal("installation lost verification setup intent")
 	}
-	erase := EraseRequest{Install: request}
+	erase := EraseRequest{Source: installSource(request)}
 	if !slices.ContainsFunc(eraseImpacts(erase), func(impact string) bool { return strings.HasPrefix(impact, "enable-bmc-media-verification ") }) {
 		t.Fatal("erase preview lost verification setup intent")
 	}

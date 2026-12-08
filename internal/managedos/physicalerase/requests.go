@@ -13,6 +13,7 @@ import (
 	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/substrate"
 )
 
@@ -43,13 +44,60 @@ func eraseTargetOrder(a, b EraseTarget) int {
 
 type EraseRequest struct {
 	DeadlineSeconds int                      `json:"deadlineSeconds"`
-	Install         installation.Request     `json:"install"`
-	InstallDigest   string                   `json:"installDigest"`
 	Network         installation.BootNetwork `json:"network"`
+	Original        EraseOriginal            `json:"original"`
 	Publication     installation.Publication `json:"publication"`
 	Root            EraseRoot                `json:"root"`
+	Source          EraseSource              `json:"source"`
 	Targets         []EraseTarget            `json:"targets"`
 	Version         string                   `json:"version"`
+}
+
+type EraseSource struct {
+	Address            string                `json:"address"`
+	BootMedia          installation.Media    `json:"bootMedia"`
+	FleetKeyRef        string                `json:"fleetKeyRef"`
+	Identity           installation.Identity `json:"identity"`
+	InstallerArguments []string              `json:"installerArguments"`
+	Placement          machineref.Placement  `json:"placement"`
+	ServedRoot         string                `json:"servedRoot"`
+	Target             installation.Target   `json:"target"`
+}
+
+const (
+	OriginalAnaconda = "anaconda"
+	OriginalAgent    = "agent"
+)
+
+type EraseOriginal struct {
+	Block          string `json:"block"`
+	Digest         string `json:"digest,omitempty"`
+	Discovered     bool   `json:"discovered,omitempty"`
+	Implementation string `json:"implementation,omitempty"`
+	Installer      string `json:"installer"`
+	RootWWN        bool   `json:"rootWWN,omitempty"`
+}
+
+func (s EraseSource) SecretReferences(publication installation.Publication) []string {
+	references := append(s.Placement.SecretReferences(), s.Target.Controller.CredentialsRef, s.Target.Controller.TrustBundleRef, s.FleetKeyRef)
+	if publication.CertificateRef != "" {
+		references = append(references, publication.CertificateRef)
+	}
+	references = slices.DeleteFunc(references, func(reference string) bool { return reference == "" })
+	slices.Sort(references)
+	return slices.Compact(references)
+}
+
+func (s EraseSource) SecretClasses(publication installation.Publication) secrets.Classes {
+	return s.Placement.SecretClasses().
+		Add(installation.ControllerCredentialClass(s.Target.Substrate), s.Target.Controller.CredentialsRef).
+		Add(secrets.TrustAnchor, s.Target.Controller.TrustBundleRef, publication.CertificateRef).
+		Add(secrets.EffectMaterial, s.FleetKeyRef)
+}
+
+func installSource(install installation.Request) EraseSource {
+	return EraseSource{Address: install.Address, BootMedia: install.BootMedia, FleetKeyRef: install.FleetKeyRef, Identity: install.Identity,
+		InstallerArguments: install.InstallerArguments, Placement: install.Placement, ServedRoot: install.ServedRoot, Target: install.Target}
 }
 
 const (
@@ -87,22 +135,22 @@ func EraseContentDigest() string {
 
 func (r EraseRequest) Canonical() ([]byte, error) { return reconciliation.Freeze(r, "physical erase") }
 
-func (r EraseRequest) SecretReferences() []string { return r.Install.SecretReferences() }
+func (r EraseRequest) SecretReferences() []string { return r.Source.SecretReferences(r.Publication) }
 
 func DecodeEraseRequest(data []byte) (EraseRequest, error) {
 	request, err := reconciliation.ThawVersion[EraseRequest](data, "physical erase", EraseRequestVersion)
 	if err != nil || len(request.Targets) == 0 && request.Root == (EraseRoot{}) {
 		return request, err
 	}
-	if request.Root != eraseRootOf(request.Targets, request.Install.Target.Hardware) || !discoveredRootFrozen(request) {
+	if request.Root != eraseRootOf(request.Targets, request.Source.Target.Hardware) || !discoveredRootFrozen(request) {
 		return EraseRequest{}, stopRecordsMissing.Fail("the frozen physical erase request names another root disposition than its targets and declared root disk", "destroy it with the build that applied it")
 	}
 	return request, nil
 }
 
 func discoveredRootFrozen(request EraseRequest) bool {
-	hardware := request.Install.Target.Hardware
-	if request.Install.DiscoveryProof == nil || request.Root.Target < 0 {
+	hardware := request.Source.Target.Hardware
+	if !request.Original.Discovered || request.Root.Target < 0 {
 		return true
 	}
 	target := request.Targets[request.Root.Target]
@@ -115,26 +163,32 @@ func IsErase(implementation string) bool { return implementation == EraseImpleme
 const eraseDeadlineSeconds = 14400
 
 func eraseRequestOf(machine api.Object, install installation.Request, network installation.BootNetwork, publication installation.Publication) (EraseRequest, error) {
-	declared := substrate.EraseTargets(machine)
-	request := EraseRequest{Version: EraseRequestVersion, Install: install, DeadlineSeconds: eraseDeadlineSeconds}
-	var err error
-	request.InstallDigest, err = installation.RequestDigestOf(install)
+	digest, err := installation.RequestDigestOf(install)
 	if err != nil {
-		return request, err
+		return EraseRequest{}, err
 	}
-	if !install.Target.Physical || install.Private == nil || !api.MachineInstalled(machine) || len(declared) == 0 {
-		return request, refusal("api.invariant", "physical erase requires a managed physical Anaconda Machine and the logicalOverwrite or metadataClear onRemoval", "set onRemoval to retain, or omit it, on spec.hardware.rootDisk and every spec.hardware.dataDisks entry to retain its disks")
+	if install.Private == nil || !api.MachineInstalled(machine) || publication.Path == install.Private.Path {
+		return EraseRequest{}, refusal("api.invariant", "physical erase requires a managed physical Anaconda Machine and its own private publication", "plan the destroy again with this release")
 	}
-	if network.Address != install.Address || publication.Path == "" || publication.Path == install.Private.Path {
+	original := EraseOriginal{Block: install.Identity.Block, Digest: digest, Installer: OriginalAnaconda, Discovered: install.DiscoveryProof != nil, RootWWN: install.Requires.RootWWN}
+	if substrate.MachineRootDisk(machine).Has("discover") && substrate.RootEraseSelected(machine) && (install.Target.Hardware == nil || !original.Discovered) {
+		return EraseRequest{}, refusal("api.invariant", "physical erase of a discovered root requires the identity its installation froze from its discovery proof", "plan the destroy again once the installation's discovery is recorded")
+	}
+	return eraseRequestFrom(machine, installSource(install), original, network, publication)
+}
+
+func eraseRequestFrom(machine api.Object, source EraseSource, original EraseOriginal, network installation.BootNetwork, publication installation.Publication) (EraseRequest, error) {
+	request := EraseRequest{Version: EraseRequestVersion, Source: source, Original: original, DeadlineSeconds: eraseDeadlineSeconds}
+	if !source.Target.Physical || len(substrate.EraseTargets(machine)) == 0 {
+		return request, refusal("api.invariant", "physical erase requires a physical Machine an installer writes and the logicalOverwrite or metadataClear onRemoval", "set onRemoval to retain, or omit it, on spec.hardware.rootDisk and every spec.hardware.dataDisks entry to retain its disks")
+	}
+	if network.Address != source.Address || publication.Path == "" {
 		return request, refusal("api.invariant", "physical erase requires its own private publication and the boot network of its installation's address", "plan the destroy again with this release")
 	}
 	request.Network, request.Publication = network, publication
 	root := substrate.DeclaredRootDevicePath(machine)
-	hardware := install.Target.Hardware
-	if substrate.MachineRootDisk(machine).Has("discover") && substrate.RootEraseSelected(machine) {
-		if hardware == nil || install.DiscoveryProof == nil {
-			return request, refusal("api.invariant", "physical erase of a discovered root requires the identity its installation froze from its discovery proof", "plan the destroy again once the installation's discovery is recorded")
-		}
+	hardware := source.Target.Hardware
+	if original.Discovered {
 		root = hardware.RootDevice
 	}
 	targets, err := eraseTargetsOf(machine, hardware)

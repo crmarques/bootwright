@@ -1229,7 +1229,9 @@ and KubeVirt nodes, through their root reset ([libvirt](substrates.md#machine-re
 [KubeVirt](substrates.md#kubevirt-machine-realization)). The
 work area's marks are then expected and read nowhere. Otherwise a recorded
 boot refuses `destroy.stage-keeps-host` naming why: a kept physical node
-refuses, since no step of a context blanks a physical node's disks
+refuses, since a staged destroy blanks no physical node's disks; a whole
+destroy erases each node disk whose `onRemoval` is not `retain`
+([physical removal](managed-os.md#physical-removal))
 (`TestAStagedDestroyBlanksTheRootDisksOfVirtualNodesAnInstallationBooted`). A
 node the scope releases, as `--from-stage machines --clusters <c>` releases the
 nodes only that cluster owns, needs no blank: the installation is taken back

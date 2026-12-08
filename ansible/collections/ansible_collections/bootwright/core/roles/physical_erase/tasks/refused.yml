@@ -16,7 +16,7 @@
 - name: Stop at the refused physical erase phase
   ansible.builtin.fail:
     msg: >-
-      the physical erase of Machine {{ bootwright_physical_erase_request.install.identity.object }}
+      the physical erase of Machine {{ bootwright_physical_erase_request.source.identity.object }}
       refused: {{ physical_erase_refused.refused | bootwright.core.printable }}{{
       (': ' ~ (physical_erase_refused.controller | bootwright.core.printable)[:512])
       if physical_erase_refused.controller | default('') else '' }}

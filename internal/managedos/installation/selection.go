@@ -456,6 +456,10 @@ func PinDiscoveryBootMedia(catalog api.Catalog, request Request, records map[str
 // PinInventoryImage binds the x86_64 RHEL media used by the shared RAM
 // inventory boot, independent of the operating system it precedes.
 func PinInventoryImage(catalog api.Catalog, reference, owner string, records map[string]MediaRecord) (Media, error) {
+	return pinRHELImage(catalog, reference, owner, records, "Linux preflight")
+}
+
+func pinRHELImage(catalog api.Catalog, reference, owner string, records map[string]MediaRecord, purpose string) (Media, error) {
 	media, err := mediaFor(catalog, reference, owner)
 	if err != nil {
 		return Media{}, err
@@ -463,7 +467,7 @@ func PinInventoryImage(catalog api.Catalog, reference, owner string, records map
 	image, _ := catalog.Find(api.MachineImage, reference)
 	release := records[media.Name].Release
 	if media.declared == "" || !release.Present() || release.Arch != "x86_64" || (release.Family != "" && release.Family != "Red Hat Enterprise Linux") {
-		return Media{}, installMediaUnusable.Fail("Linux preflight requires a checksum-pinned x86_64 RHEL inventory image",
+		return Media{}, installMediaUnusable.Fail(purpose+" requires a checksum-pinned x86_64 RHEL boot image",
 			"import the qualified RHEL boot ISO and set spec.bootMedia and spec.checksum on "+image.Identity())
 	}
 	return pinned(media, records, image.Identity(), "spec.bootMedia", image.Identity())
@@ -485,23 +489,6 @@ func InventoryPublication(catalog api.Catalog, selection api.Value, controller, 
 	}
 	private.CertificateRef = certificate
 	return *private, placement, server.Name(), nil
-}
-
-func ErasePublication(catalog api.Catalog, machine api.Object, contextName, ownershipID string) (Publication, error) {
-	profile, ok := catalog.Find(api.MachineInstallProfile, api.MachineInstallProfileRef(machine))
-	if !ok {
-		return Publication{}, installRequestInvalid.Fail(machine.Identity()+" names no install profile for its erase publication", "")
-	}
-	consumer, object, err := publicationSubtree(erasePublications, machine.Name(), ownershipID)
-	if err != nil {
-		return Publication{}, err
-	}
-	_, private, certificate, err := privatePublication(catalog, profile.Spec().Get("installer", "anaconda", "redfishVirtualMedia", "artifactServerEndpoint"), contextName, consumer, object, profile.Identity())
-	if err != nil {
-		return Publication{}, err
-	}
-	private.CertificateRef = certificate
-	return *private, nil
 }
 
 func pinBootMedia(catalog api.Catalog, profile api.Object, media Media, records map[string]MediaRecord) (Media, error) {

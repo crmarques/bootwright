@@ -51,12 +51,12 @@ func TestADiscoveredRootIsErasedByTheIdentityTheInstallFroze(t *testing.T) {
 		"another serial": func(r *EraseRequest) { r.Targets[r.Root.Target].SerialNumber = "DISCOVERED-02" },
 		"another size":   func(r *EraseRequest) { r.Targets[r.Root.Target].SizeBytes = discoveredSize + 4096 },
 		"a later proof": func(r *EraseRequest) {
-			r.Install.Target.Hardware = &installation.Hardware{SerialNumber: "LATER-01", SizeBytes: discoveredSize}
+			r.Source.Target.Hardware = &installation.Hardware{SerialNumber: "LATER-01", SizeBytes: discoveredSize}
 		},
 	} {
 		changed := request
 		changed.Targets = slices.Clone(request.Targets)
-		changed.Install.Target.Hardware = request.Install.Target.Hardware
+		changed.Source.Target.Hardware = request.Source.Target.Hardware
 		tamper(&changed)
 		frozen, _ := changed.Canonical()
 		if _, err := DecodeEraseRequest(frozen); err == nil {

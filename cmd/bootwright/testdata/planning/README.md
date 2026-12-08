@@ -36,6 +36,7 @@ example's listing is in `exampleRefusals`.
 | `ceph-filesystem-nfs` | A CephNFSExport bound to a whole CephFilesystem. |
 | `ceph-object-gateway-pools` | A CephObjectGateway naming its index, data and data-extra CephPools. |
 | `lab-rhel+provided-update-pin` | A provided update pinned to a hosted DVD profile. |
+| `lab-physical+erase` | A bare-metal OpenShift node whose root disk is erased on removal through its `eraseImageRef`, so the cluster's media and installation order after its physical erase. |
 | `lab-baremetal+discovery`, `lab-baremetal+erase`, `lab-rhel+*`, `libvirt-3-nodes-ceph-object+*` | The capability contract suite's inputs, one per binding no example declares. |
 
 `env-ha-shape` declares its Ceph root disks explicitly: a discovered root needs

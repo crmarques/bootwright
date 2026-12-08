@@ -64,7 +64,7 @@ func machineHardwareSchema() *Shape {
 		field("linuxPreflight", record(required("imageRef", ref(MachineImage)), field("sshPort", port()))),
 		field("hints", hints), field("onRemoval", removalAction()))
 	dataDisks := &Shape{Type: Sequence, Atomic: true, NameKey: "serialNumber", Element: record(required("serialNumber", nonempty()), required("sizeBytes", diskSize()), field("wwn", nonempty()), field("onInstall", enumeration("retain", "metadataClear")), field("onRemoval", removalAction()))}
-	return record(field("providerRef", ref(InfraProvider)), field("profileRef", nestedIn(profile)), field("bmc", machineBMCSchema()), field("firmware", machineFirmwareSchema()), field("nics", nics), field("rootDisk", rootDisk), field("dataDisks", dataDisks))
+	return record(field("providerRef", ref(InfraProvider)), field("profileRef", nestedIn(profile)), field("bmc", machineBMCSchema()), field("firmware", machineFirmwareSchema()), field("nics", nics), field("rootDisk", rootDisk), field("dataDisks", dataDisks), field("eraseImageRef", ref(MachineImage)))
 }
 
 func machineSchema() *Shape {

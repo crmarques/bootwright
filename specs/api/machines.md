@@ -513,7 +513,7 @@ refuses `api.invariant` at its path, naming the provider and its arm; an
 | `nics[].macAddress` | required on every NIC of a non-provided Machine; EUI-48 | refused | optional, in the manual assignment range `00:50:56:00:00:00` through `00:50:56:3f:ff:ff` ([vSphere realization](../substrates.md#vsphere-machine-realization)) |
 | `nics[].segmentRef` | a segment of the provider; refused without `providerRef` | a segment of the provider | a segment of the provider |
 | `rootDisk` | [root disk](#root-disk) | refused: the provider creates it and the installer uses `/dev/vda`, derived | refused |
-| `dataDisks` | [data disks](#data-disks-and-disk-actions) | refused | refused |
+| `dataDisks`, `eraseImageRef` | [data disks](#data-disks-and-disk-actions) | refused | refused |
 
 A NIC's `segmentRef` names a segment of the provider whose arm matches. Omitted,
 a NIC takes the provider's sole segment, whatever its name. With two or more
@@ -1117,7 +1117,8 @@ Declare all three exact identity fields beside `linuxPreflight`, or
 [none yet](../managed-os.md#agent-node-inventory). A
 `volumeRef`, `bootVolume`, `discover`, any other root hint, authored
 `dataDisks`, an active storage protection, or `firmware.mode: enforce`
-refuses. Root removal defaults to `retain`.
+refuses. Root removal defaults to `retain`; an erasing `rootDisk.onRemoval`
+boots `hardware.eraseImageRef`, or this `imageRef` when that is absent.
 
 ### Automatic root-disk discovery
 
@@ -1195,10 +1196,22 @@ because a map key is no path segment.
 A destructive disk action is declared beside the identity it destroys: the
 `rootDisk` carries `onRemoval`, and each `dataDisks[]` entry carries
 `onInstall` and `onRemoval`. An absent action is `retain`, which is never
-materialized, and leaves the disk untouched. Only a Bootwright-installed
-bare-metal Machine (`os.install`) admits a `dataDisks` entry or an erasing
-action; any other Machine refuses them at its own path, a provided one any
-`onRemoval`, as nothing there performs one. A declaration identifies a disk and
+materialized, and leaves the disk untouched. Only a bare-metal Machine an
+installer writes, its own installation (`os.install`) or an OpenShift
+cluster's Agent installer (`os.clusterInstalled`), admits a `dataDisks` entry
+or an erasing action; any other Machine refuses them at its own path, a
+provided one any `onRemoval`, as nothing there performs one. The Agent
+installer clears no data disk, so a cluster node's data disk refuses
+`onInstall`.
+
+The erase boots a checksum-pinned x86_64 RHEL boot `MachineImage` from the
+controller's media store. An `os.install` Machine's erase boots its install
+profile's image and refuses `hardware.eraseImageRef`. An erasing
+`os.clusterInstalled` bare-metal Machine names its image in
+`hardware.eraseImageRef`, which defaults to `rootDisk.linuxPreflight.imageRef`;
+neither refuses `api.invariant` at `hardware.eraseImageRef`. The reference is
+refused on a Machine that erases nothing or is not a bare-metal cluster node.
+The image is pinned when the erase plans, not at admission. A declaration identifies a disk and
 authorizes nothing: the destructive operation is authorized when it runs.
 `rootDisk.onRemoval` and `hardware.dataDisks` are authored only on a Machine:
 no `InfraProvider` defaults either, and an Environment kind default of either

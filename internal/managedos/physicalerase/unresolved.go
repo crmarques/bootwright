@@ -101,7 +101,7 @@ func (Capability) Unresolved(verb reconciliation.Verb, block reconciliation.Bloc
 	if err != nil {
 		return lifecycle.Unresolved{}, false
 	}
-	host := "Machine " + request.Install.Identity.Object
+	host := "Machine " + request.Source.Identity.Object
 	var unread *unreadable
 	subject := "the physical erase policy"
 	if verb == reconciliation.Destroy {

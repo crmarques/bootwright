@@ -19,6 +19,7 @@ import (
 	"github.com/crmarques/bootwright/internal/managedos/physicalerase"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/secrets"
 )
 
 type waivingRunner struct {
@@ -88,19 +89,12 @@ func waivableErase(t *testing.T) (*lifecycle.CapabilityJourney, *waivingRunner, 
 	if err := json.Unmarshal(data, &erase); err != nil {
 		t.Fatal(err)
 	}
-	install := erase.Install
-	private := *install.Private
-	private.Path, private.URL = strings.TrimSuffix(private.Path, "-erase"), strings.TrimSuffix(private.URL, "-erase")
-	install.Private = &private
-	installed, err := install.Canonical()
-	if err != nil {
-		t.Fatal(diagnostics.Of(err))
-	}
-	machine := install.Identity.Object
+	machine := erase.Source.Identity.Object
+	installed := json.RawMessage(`{"machine":"` + machine + `"}`)
 	installing := reconciliation.BlockDefinition{ID: installation.BlockID(machine), Description: "install the operating system of " + machine, Stage: reconciliation.StageMachines,
 		Dependencies: []string{physicalerase.EraseBlockID(machine)}, Impacts: []string{"install-operating-system " + machine}, Consumes: []string{},
 		Kind: installation.Kind, Object: machine, Implementation: installation.Implementation, ContentDigest: installation.ContentDigest(), Request: installed}
-	erase.InstallDigest, err = reconciliation.RequestDigest(installing)
+	erase.Original.Digest, err = reconciliation.RequestDigest(installing)
 	if err != nil {
 		t.Fatal(diagnostics.Of(err))
 	}
@@ -121,7 +115,11 @@ func waivableErase(t *testing.T) (*lifecycle.CapabilityJourney, *waivingRunner, 
 		{Binding: lifecycle.CapabilityBinding{Kind: installation.Kind, Implementation: physicalerase.EraseImplementation}, Capability: physicalerase.New(runner).WithIdentities(pinnedMachine{})},
 		{Binding: lifecycle.CapabilityBinding{Kind: installation.Kind, Implementation: installation.Implementation}, Capability: installedSystem{}},
 	}, lifecycle.CapabilityPlan{Definitions: definitions, Secrets: erase.SecretReferences()})
-	holdInstallationSecrets(journey, install)
+	for _, name := range erase.SecretReferences() {
+		journey.Holding(name, secrets.NewMaterial(map[secrets.Part][]byte{
+			secrets.PrivateKeyPart: []byte("PRIVATE"), secrets.UsernamePart: []byte("admin"), secrets.PasswordPart: []byte("password"), secrets.CertificatePart: []byte("CERTIFICATE"),
+		}))
+	}
 	return journey, runner, machine
 }
 

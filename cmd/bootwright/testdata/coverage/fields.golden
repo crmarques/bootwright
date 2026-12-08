@@ -401,6 +401,7 @@ Machine/machine-baremetal-v1 Machine spec.hardware.bmc.credentialsRef unobserved
 Machine/machine-baremetal-v1 Machine spec.hardware.bmc.tls unobserved projector not built
 Machine/machine-baremetal-v1 Machine spec.hardware.bmc.virtualMedia unobserved projector not built
 Machine/machine-baremetal-v1 Machine spec.hardware.dataDisks unobserved projector not built
+Machine/machine-baremetal-v1 Machine spec.hardware.eraseImageRef unobserved projector not built
 Machine/machine-baremetal-v1 Machine spec.hardware.firmware unobserved projector not built
 Machine/machine-baremetal-v1 Machine spec.hardware.nics[].macAddress proved baremetal.inventory-mismatch whole set the complete MAC address set matches the frozen set
 Machine/machine-baremetal-v1 Machine spec.hardware.nics[].name unobserved projector not built
@@ -427,6 +428,7 @@ Machine/machine-enrollment-v1 Machine spec.hardware.bmc.credentialsRef unobserve
 Machine/machine-enrollment-v1 Machine spec.hardware.bmc.tls unobserved projector not built
 Machine/machine-enrollment-v1 Machine spec.hardware.bmc.virtualMedia unobserved projector not built
 Machine/machine-enrollment-v1 Machine spec.hardware.dataDisks unobserved projector not built
+Machine/machine-enrollment-v1 Machine spec.hardware.eraseImageRef unobserved projector not built
 Machine/machine-enrollment-v1 Machine spec.hardware.firmware unobserved projector not built
 Machine/machine-enrollment-v1 Machine spec.hardware.nics[].macAddress unobserved projector not built
 Machine/machine-enrollment-v1 Machine spec.hardware.nics[].name unobserved projector not built
@@ -453,6 +455,7 @@ Machine/machine-hardware-v1 Machine spec.hardware.bmc.credentialsRef unobserved 
 Machine/machine-hardware-v1 Machine spec.hardware.bmc.tls unobserved projector not built
 Machine/machine-hardware-v1 Machine spec.hardware.bmc.virtualMedia unobserved projector not built
 Machine/machine-hardware-v1 Machine spec.hardware.dataDisks unobserved projector not built
+Machine/machine-hardware-v1 Machine spec.hardware.eraseImageRef unobserved projector not built
 Machine/machine-hardware-v1 Machine spec.hardware.firmware unobserved projector not built
 Machine/machine-hardware-v1 Machine spec.hardware.nics[].macAddress unobserved projector not built
 Machine/machine-hardware-v1 Machine spec.hardware.nics[].name unobserved projector not built
@@ -512,6 +515,7 @@ Machine/machine-kubevirt-v1 Machine spec.hardware.bmc.credentialsRef unobserved 
 Machine/machine-kubevirt-v1 Machine spec.hardware.bmc.tls unobserved projector not built
 Machine/machine-kubevirt-v1 Machine spec.hardware.bmc.virtualMedia unobserved projector not built
 Machine/machine-kubevirt-v1 Machine spec.hardware.dataDisks unobserved projector not built
+Machine/machine-kubevirt-v1 Machine spec.hardware.eraseImageRef unobserved projector not built
 Machine/machine-kubevirt-v1 Machine spec.hardware.firmware unobserved projector not built
 Machine/machine-kubevirt-v1 Machine spec.hardware.nics[].macAddress unobserved projector not built
 Machine/machine-kubevirt-v1 Machine spec.hardware.nics[].name unobserved projector not built
@@ -571,6 +575,7 @@ Machine/machine-libvirt-v1 Machine spec.hardware.bmc.credentialsRef unobserved p
 Machine/machine-libvirt-v1 Machine spec.hardware.bmc.tls unobserved projector not built
 Machine/machine-libvirt-v1 Machine spec.hardware.bmc.virtualMedia unobserved projector not built
 Machine/machine-libvirt-v1 Machine spec.hardware.dataDisks unobserved projector not built
+Machine/machine-libvirt-v1 Machine spec.hardware.eraseImageRef unobserved projector not built
 Machine/machine-libvirt-v1 Machine spec.hardware.firmware unobserved projector not built
 Machine/machine-libvirt-v1 Machine spec.hardware.nics[].macAddress unobserved projector not built
 Machine/machine-libvirt-v1 Machine spec.hardware.nics[].name unobserved projector not built
@@ -630,6 +635,7 @@ Machine/machine-vsphere-v1 Machine spec.hardware.bmc.credentialsRef unobserved p
 Machine/machine-vsphere-v1 Machine spec.hardware.bmc.tls unobserved projector not built
 Machine/machine-vsphere-v1 Machine spec.hardware.bmc.virtualMedia unobserved projector not built
 Machine/machine-vsphere-v1 Machine spec.hardware.dataDisks unobserved projector not built
+Machine/machine-vsphere-v1 Machine spec.hardware.eraseImageRef unobserved projector not built
 Machine/machine-vsphere-v1 Machine spec.hardware.firmware unobserved projector not built
 Machine/machine-vsphere-v1 Machine spec.hardware.nics[].macAddress unobserved projector not built
 Machine/machine-vsphere-v1 Machine spec.hardware.nics[].name unobserved projector not built
@@ -656,6 +662,7 @@ Machine/os-disk-discovery-v1 Machine spec.hardware.bmc.credentialsRef unobserved
 Machine/os-disk-discovery-v1 Machine spec.hardware.bmc.tls unobserved projector not built
 Machine/os-disk-discovery-v1 Machine spec.hardware.bmc.virtualMedia unobserved projector not built
 Machine/os-disk-discovery-v1 Machine spec.hardware.dataDisks unobserved projector not built
+Machine/os-disk-discovery-v1 Machine spec.hardware.eraseImageRef unobserved projector not built
 Machine/os-disk-discovery-v1 Machine spec.hardware.firmware unobserved projector not built
 Machine/os-disk-discovery-v1 Machine spec.hardware.nics[].macAddress unobserved projector not built
 Machine/os-disk-discovery-v1 Machine spec.hardware.nics[].name unobserved projector not built
@@ -682,6 +689,7 @@ Machine/os-host-firewall-v1 Machine spec.hardware.bmc.credentialsRef unobserved 
 Machine/os-host-firewall-v1 Machine spec.hardware.bmc.tls unobserved projector not built
 Machine/os-host-firewall-v1 Machine spec.hardware.bmc.virtualMedia unobserved projector not built
 Machine/os-host-firewall-v1 Machine spec.hardware.dataDisks unobserved projector not built
+Machine/os-host-firewall-v1 Machine spec.hardware.eraseImageRef unobserved projector not built
 Machine/os-host-firewall-v1 Machine spec.hardware.firmware unobserved projector not built
 Machine/os-host-firewall-v1 Machine spec.hardware.nics[].macAddress unobserved projector not built
 Machine/os-host-firewall-v1 Machine spec.hardware.nics[].name unobserved projector not built
@@ -708,6 +716,7 @@ Machine/os-install-anaconda-v1 Machine spec.hardware.bmc.credentialsRef unobserv
 Machine/os-install-anaconda-v1 Machine spec.hardware.bmc.tls unobserved projector not built
 Machine/os-install-anaconda-v1 Machine spec.hardware.bmc.virtualMedia unobserved projector not built
 Machine/os-install-anaconda-v1 Machine spec.hardware.dataDisks unobserved projector not built
+Machine/os-install-anaconda-v1 Machine spec.hardware.eraseImageRef unobserved projector not built
 Machine/os-install-anaconda-v1 Machine spec.hardware.firmware unobserved projector not built
 Machine/os-install-anaconda-v1 Machine spec.hardware.nics[].macAddress unobserved projector not built
 Machine/os-install-anaconda-v1 Machine spec.hardware.nics[].name unobserved projector not built
@@ -744,6 +753,7 @@ Machine/os-provided-hostname-v1 Machine spec.hardware.bmc.credentialsRef unobser
 Machine/os-provided-hostname-v1 Machine spec.hardware.bmc.tls unobserved projector not built
 Machine/os-provided-hostname-v1 Machine spec.hardware.bmc.virtualMedia unobserved projector not built
 Machine/os-provided-hostname-v1 Machine spec.hardware.dataDisks unobserved projector not built
+Machine/os-provided-hostname-v1 Machine spec.hardware.eraseImageRef unobserved projector not built
 Machine/os-provided-hostname-v1 Machine spec.hardware.firmware unobserved projector not built
 Machine/os-provided-hostname-v1 Machine spec.hardware.nics[].macAddress unobserved projector not built
 Machine/os-provided-hostname-v1 Machine spec.hardware.nics[].name unobserved projector not built
@@ -770,6 +780,7 @@ Machine/os-provided-registration-v1 Machine spec.hardware.bmc.credentialsRef uno
 Machine/os-provided-registration-v1 Machine spec.hardware.bmc.tls unobserved projector not built
 Machine/os-provided-registration-v1 Machine spec.hardware.bmc.virtualMedia unobserved projector not built
 Machine/os-provided-registration-v1 Machine spec.hardware.dataDisks unobserved projector not built
+Machine/os-provided-registration-v1 Machine spec.hardware.eraseImageRef unobserved projector not built
 Machine/os-provided-registration-v1 Machine spec.hardware.firmware unobserved projector not built
 Machine/os-provided-registration-v1 Machine spec.hardware.nics[].macAddress unobserved projector not built
 Machine/os-provided-registration-v1 Machine spec.hardware.nics[].name unobserved projector not built
@@ -796,6 +807,7 @@ Machine/os-provided-time-v1 Machine spec.hardware.bmc.credentialsRef unobserved 
 Machine/os-provided-time-v1 Machine spec.hardware.bmc.tls unobserved projector not built
 Machine/os-provided-time-v1 Machine spec.hardware.bmc.virtualMedia unobserved projector not built
 Machine/os-provided-time-v1 Machine spec.hardware.dataDisks unobserved projector not built
+Machine/os-provided-time-v1 Machine spec.hardware.eraseImageRef unobserved projector not built
 Machine/os-provided-time-v1 Machine spec.hardware.firmware unobserved projector not built
 Machine/os-provided-time-v1 Machine spec.hardware.nics[].macAddress unobserved projector not built
 Machine/os-provided-time-v1 Machine spec.hardware.nics[].name unobserved projector not built
@@ -822,6 +834,7 @@ Machine/os-provided-update-v1 Machine spec.hardware.bmc.credentialsRef unobserve
 Machine/os-provided-update-v1 Machine spec.hardware.bmc.tls unobserved projector not built
 Machine/os-provided-update-v1 Machine spec.hardware.bmc.virtualMedia unobserved projector not built
 Machine/os-provided-update-v1 Machine spec.hardware.dataDisks unobserved projector not built
+Machine/os-provided-update-v1 Machine spec.hardware.eraseImageRef unobserved projector not built
 Machine/os-provided-update-v1 Machine spec.hardware.firmware unobserved projector not built
 Machine/os-provided-update-v1 Machine spec.hardware.nics[].macAddress unobserved projector not built
 Machine/os-provided-update-v1 Machine spec.hardware.nics[].name unobserved projector not built
@@ -848,6 +861,7 @@ Machine/physical-erase-v1 Machine spec.hardware.bmc.credentialsRef unobserved pr
 Machine/physical-erase-v1 Machine spec.hardware.bmc.tls unobserved projector not built
 Machine/physical-erase-v1 Machine spec.hardware.bmc.virtualMedia unobserved projector not built
 Machine/physical-erase-v1 Machine spec.hardware.dataDisks unobserved projector not built
+Machine/physical-erase-v1 Machine spec.hardware.eraseImageRef unobserved projector not built
 Machine/physical-erase-v1 Machine spec.hardware.firmware unobserved projector not built
 Machine/physical-erase-v1 Machine spec.hardware.nics[].macAddress unobserved projector not built
 Machine/physical-erase-v1 Machine spec.hardware.nics[].name unobserved projector not built

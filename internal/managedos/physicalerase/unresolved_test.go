@@ -58,7 +58,7 @@ func TestErasePhysicalExplainsEachEvidenceItsObservationReadsUnknown(t *testing.
 	f := newEraseFixture(t)
 	waived := f.block
 	waived.Relaxation = lifecycle.EraseRetain
-	host := "Machine " + f.request.Install.Identity.Object
+	host := "Machine " + f.request.Source.Identity.Object
 	for _, tc := range []struct {
 		name     string
 		verb     reconciliation.Verb

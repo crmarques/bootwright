@@ -22,7 +22,6 @@ from ansible_collections.bootwright.core.tests.unit.role_tasks import LOADER
 
 GOLDENS = json.loads((pathlib.Path(__file__).resolve().parent / "goldens" / "managedos_request_goldens.json").read_text(encoding="utf-8"))["requests"]
 INSTALLS = {name: request for name, request in GOLDENS.items() if name.startswith("request-")}
-INSTALLS.update({name + ".install": request["install"] for name, request in GOLDENS.items() if "install" in request})
 TREES = {name: request for name, request in GOLDENS.items() if name.startswith("tree-")}
 R = "bootwright_os_install_request"
 
@@ -61,7 +60,7 @@ def render(expression, **variables):
 
 
 def test_every_request_golden_is_read():
-    assert len(INSTALLS) == 20 and len(TREES) == 1
+    assert len(INSTALLS) == 19 and len(TREES) == 1
     assert any(request["requires"]["registration"] for request in INSTALLS.values())
     assert any(request["requires"]["update"] for request in INSTALLS.values())
     assert any(request["requires"]["fips"] for request in INSTALLS.values())

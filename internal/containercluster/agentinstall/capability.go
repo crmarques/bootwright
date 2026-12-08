@@ -97,6 +97,7 @@ func mediaRequires(needs Requirements) []reconciliation.ObjectRef {
 	for _, name := range needs.VolumeMachines {
 		references = append(references, reconciliation.ObjectRef{Kind: "Machine", Object: name, Family: substrate.MachineFamily})
 	}
+	references = append(references, eraseRequires(needs)...)
 	for _, name := range needs.Proxies {
 		references = append(references, reconciliation.ObjectRef{Kind: "Proxy", Object: name, Family: infrastructureservices.ManagedServiceFamily})
 	}

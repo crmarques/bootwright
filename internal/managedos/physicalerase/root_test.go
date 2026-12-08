@@ -49,8 +49,8 @@ func frozenErase(t *testing.T, machine api.Object, install installation.Request,
 	}
 	definition := reconciliation.BlockDefinition{ID: installation.BlockID(machine.Name()), Kind: installation.Kind, Object: machine.Name(), Implementation: installation.Implementation, ContentDigest: installation.ContentDigest(), Request: installed}
 	digest, err := reconciliation.RequestDigest(definition)
-	if err != nil || digest != request.InstallDigest {
-		t.Fatalf("installation digest %s, erase names %s: %v", digest, request.InstallDigest, err)
+	if err != nil || digest != request.Original.Digest {
+		t.Fatalf("installation digest %s, erase names %s: %v", digest, request.Original.Digest, err)
 	}
 	original := lifecycle.BlockEvidence{Kind: installation.Kind, Implementation: installation.Implementation, Object: machine.Name(), Verb: reconciliation.Apply, State: state,
 		Block: reconciliation.Block{BlockDefinition: definition, RequestDigest: digest}}
@@ -68,7 +68,7 @@ func withTargets(t *testing.T, erase rootErase, targets ...EraseTarget) rootEras
 	t.Helper()
 	erase.request.Targets = slices.Clone(targets)
 	slices.SortFunc(erase.request.Targets, eraseTargetOrder)
-	erase.request.Root = eraseRootOf(erase.request.Targets, erase.request.Install.Target.Hardware)
+	erase.request.Root = eraseRootOf(erase.request.Targets, erase.request.Source.Target.Hardware)
 	canonical, err := erase.request.Canonical()
 	if err != nil {
 		t.Fatal(err)

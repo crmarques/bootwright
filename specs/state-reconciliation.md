@@ -2840,7 +2840,7 @@ reviewed golden difference.
 | `os-install` `Machine` | `CephCluster` from `storage-physical-retirement` | a storage cluster whose retirement releases this physical Machine first |
 | `os-host-firewall` `Machine` | `Machine` from `os-install` | the Machine itself, whose installation its services' ports wait for |
 | `physical-erase` `Machine` | `Machine` from `substrate-machine` | the Machine itself |
-| `physical-erase` `Machine` | `ArtifactServer` from `every-block` | the erase image's artifact endpoint |
+| `physical-erase` `Machine` | `ArtifactServer` from `every-block` | the erase image's artifact endpoint: the install profile's, or the cluster's Agent installer's for an `os.clusterInstalled` Machine |
 | `physical-erase` `Machine` | `DNSServer` from `managed-service` | the `dns` selections of the Machine's network configuration |
 | `physical-erase` `Machine` | `NTPServer` from `managed-service` | `spec.os.install.ntp[].serverRef` |
 | `physical-erase` `Machine` | `CephCluster` from `storage-physical-retirement` | a storage cluster whose retirement releases this physical Machine first |
@@ -2874,6 +2874,8 @@ reviewed golden difference.
 | `cluster-media` `OpenShiftCluster` | `Proxy` from `managed-service` | `spec.install.proxy.proxyRef` |
 | `cluster-media` `OpenShiftCluster` | `OpenShiftCluster` from `mirror-fill` | its release copy |
 | `cluster-media` `OpenShiftCluster` | `Machine` from `substrate-machine` | each node Machine whose root device hint names a volume its substrate creates |
+| `cluster-media` `OpenShiftCluster` | `Machine` from `physical-erase` | each bare-metal node Machine with a disk whose `onRemoval` is not `retain` |
+| `cluster-install` `OpenShiftCluster` | `Machine` from `physical-erase` | each bare-metal node Machine with a disk whose `onRemoval` is not `retain` |
 | `cluster-install` `OpenShiftCluster` | `OpenShiftCluster` from `cluster-media` | the cluster's own discovery image |
 | `cluster-install` `OpenShiftCluster` | `Machine` from `every-block` | `spec.nodes[].machineRef` |
 | `cluster-install` `OpenShiftCluster` | `DNSServer` from `managed-service` | the `dns` selections of each node's network configuration |
@@ -6082,6 +6084,20 @@ as possibly written, so the next attempt runs the frozen erase under its
 data-loss authorization.
 
 ### Erase image
+
+An `os.install` Machine's erase boots its install profile's boot media from
+the profile's artifact endpoint and binds the original `os-install` step by
+its request digest. An `os.clusterInstalled` bare-metal node's erase boots the
+[erase image](api/machines.md#data-disks-and-disk-actions) the Machine names,
+pinned by checksum to an x86_64 RHEL boot image of the controller's media
+store, from the cluster's Agent installer artifact endpoint, on the boot
+network derived from the node's own network configuration. It binds the
+cluster's `cluster-install` step by implementation, which carries no per-node
+digest: the node is erased once that step recorded anything beyond a pending
+plan, and its records missing or written by another implementation refuse
+`erase.records-missing`
+(`TestAClusterNodeEraseReadsItsClusterInstallationsRecords`). The request
+freezes the original step it binds and the installer that wrote the root.
 
 The private image contains only network configuration and a nonreturning
 Anaconda `%pre` which launches a dedicated RAM service. The service masks and

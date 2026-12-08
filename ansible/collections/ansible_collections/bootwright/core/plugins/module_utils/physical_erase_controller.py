@@ -133,7 +133,7 @@ def directory(path, create, mode=0o700):
 
 def machine_port(request):
     """The frozen machine port, which names the controller's account and trust material."""
-    port = request["install"]["target"].get("machinePort")
+    port = request["source"]["target"].get("machinePort")
     if (not isinstance(port, dict)
             or not all(isinstance(port.get(key), str) and port[key] for key in ("userVariable", "passwordVariable"))
             or not isinstance(port.get("caVariable", ""), str)):
@@ -161,7 +161,7 @@ class Controller:
         self.request, self.digest, self.material = request, digest, material
         if request.get("version") != REQUEST_VERSION or not re.fullmatch("[0-9a-f]{64}", digest):
             raise worker.Refusal("request")
-        identity = request["install"]["identity"]
+        identity = request["source"]["identity"]
         if not all(re.fullmatch("[a-z0-9][a-z0-9-]*", identity[key]) for key in ("context", "object")):
             raise worker.Refusal("identity")
         operation = material.get("applyOperation", "")
@@ -197,7 +197,7 @@ class Controller:
         targets = self.request["targets"]
         if method == METADATA_CLEAR:
             targets = [dict(target, method=METADATA_CLEAR) for target in targets]
-        hardware = self.request["install"]["target"]["hardware"]
+        hardware = self.request["source"]["target"]["hardware"]
         try:
             wwn = base64.b64decode(self.material["rootWWNBase64"], validate=True).decode("ascii")
         except (KeyError, ValueError):
@@ -401,7 +401,7 @@ class Controller:
                 {"secret": "erase-fleet", "type": self.material["authorizedKey"].split()[0], "usage": "fleet"},
             ],
         )
-        for name, data in (("ssh_config", policy["configuration"]), ("known_hosts", self.request["install"]["address"] + " " + public_key + "\n")):
+        for name, data in (("ssh_config", policy["configuration"]), ("known_hosts", self.request["source"]["address"] + " " + public_key + "\n")):
             path = self.root / name
             if path.exists():
                 if read(path).decode() != data:
@@ -447,11 +447,11 @@ class Controller:
     def build(self):
         state = self.load()
         boot.network_profiles(self.request["network"])
-        source = MEDIA / self.request["install"]["bootMedia"]["name"]
+        source = MEDIA / self.request["source"]["bootMedia"]["name"]
         if source.parent != MEDIA:
             raise worker.Refusal("media-identity")
         directory(MEDIA, False, None)
-        media = self.request["install"]["bootMedia"]
+        media = self.request["source"]["bootMedia"]
         descriptor = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
         try:
             info = os.fstat(descriptor)
@@ -466,7 +466,7 @@ class Controller:
             image = self.root / "erase.iso"
             if image.exists():
                 image.unlink()
-            arguments = self.request["install"]["installerArguments"] + [
+            arguments = self.request["source"]["installerArguments"] + [
                 "bootwright.erase=1",
                 "inst.text",
                 "inst.noninteractive",
@@ -545,7 +545,7 @@ class Controller:
             policy_host_key_algorithms=policy["hostKeyAlgorithms"],
             identity=self.material["fleetIdentity"],
             user="root",
-            address=self.request["install"]["address"],
+            address=self.request["source"]["address"],
             remote_argv=[command],
         )
         return contact(argv, data)
@@ -616,7 +616,7 @@ class Controller:
 
     def control(self, phase):
         state = self.load()
-        config, port = self.request["install"]["target"]["controller"], machine_port(self.request)
+        config, port = self.request["source"]["target"]["controller"], machine_port(self.request)
         user = read(Path(self.material[port["userVariable"]])).decode()
         password = read(Path(self.material[port["passwordVariable"]])).decode()
         ca_variable = port.get("caVariable", "")

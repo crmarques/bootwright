@@ -29,6 +29,9 @@ func applicationValues() packageSymbols {
 		"internal/workspace/catalogpurge":   {"Kind": true, "Entry": true},
 		// A frozen installation request owns bytes and derivations, with no service.
 		"internal/managedos/installation": {"Request": true},
+		// The frozen source a physical erase boots from: data inside its own
+		// request, with no service.
+		"internal/managedos/physicalerase": {"EraseSource": true},
 		// ScopedFailure is the failure value a dependency adapter raises for
 		// its caller's scope to render; it binds no replaceable service.
 		"internal/controller/prerequisites": {"ScopedFailure": true},

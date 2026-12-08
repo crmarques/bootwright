@@ -39,7 +39,7 @@ class ControllerTests(unittest.TestCase):
                 if create:
                     path.mkdir(mode=0o700)
 
-            request = {"version": "physical-erase-v1", "install": {"identity": {"context": "lab", "object": "metal-01"}}}
+            request = {"version": "physical-erase-v1", "source": {"identity": {"context": "lab", "object": "metal-01"}}}
             material = {"applyOperation": "op-" + "0" * 32}
             with patch.object(controller, "ROOT", root), patch.object(controller, "directory", side_effect=proved):
                 instance = controller.Controller(request, "a" * 64, material, create=True)
@@ -56,7 +56,7 @@ class ControllerTests(unittest.TestCase):
     def test_the_worker_compares_the_root_wwn_go_names_and_the_root_serial_number(self):
         hardware = {"interfaces": [{"macAddress": "52:54:00:9A:1B:01"}], "serialNumber": "ZC1A2B3C"}
         request = {"targets": [{"method": "metadataClear", "serialNumber": "ZC1A2B3C", "sizeBytes": 8192}], "deadlineSeconds": 14400,
-                   "install": {"target": {"hardware": hardware}}}
+                   "source": {"target": {"hardware": hardware}}}
         instance = object.__new__(controller.Controller)
         instance.request, instance.digest = request, "a" * 64
         instance.material = {"pinnedUUIDBase64": base64.b64encode(b"Example-System\n").decode(),
@@ -89,7 +89,7 @@ class ControllerTests(unittest.TestCase):
             instance.request = {
                 "network": {"address": "192.0.2.10", "prefix": 24, "interface": "eno1.20", "type": "vlan", "vlanBase": "eno1", "vlanID": 20},
                 "publication": {"path": str(published)},
-                "install": {
+                "source": {
                     "bootMedia": {"name": "boot", "size": len(original), "sha256": hashlib.sha256(original).hexdigest()},
                     "installerArguments": ["ifname=eno1:52:54:00:00:00:01"],
                 },
@@ -161,7 +161,7 @@ class ControllerTests(unittest.TestCase):
         instance.request = {
             "network": {"address": "192.0.2.10", "prefix": 24, "interface": "eno1.20", "type": "vlan", "vlanBase": "eno1", "vlanID": 20},
             "publication": {"path": str(published)},
-            "install": {"bootMedia": {"name": "boot", "size": len(original), "sha256": hashlib.sha256(original).hexdigest()},
+            "source": {"bootMedia": {"name": "boot", "size": len(original), "sha256": hashlib.sha256(original).hexdigest()},
                         "installerArguments": []},
         }
         token = published / ("a" * 64)
@@ -223,7 +223,7 @@ class ControllerTests(unittest.TestCase):
             instance.request = {"network": "network --bootproto=static --device=bond0 --bondslaves=eno1 "
                                            "--bondopts=miimon=100,mode=active-backup --ip=192.0.2.10 "
                                            "--netmask=255.255.255.0 --hostname=metal-01",
-                                "install": {"bootMedia": {"name": "boot"}}}
+                                "source": {"bootMedia": {"name": "boot"}}}
             instance.load = lambda: {"token": "a" * 64}
             with patch.object(controller, "native") as native, patch.object(os, "open") as opened:
                 with self.assertRaisesRegex(controller.worker.Refusal, "^install-network$"):
@@ -406,7 +406,7 @@ class RemovalCustodyTests(unittest.TestCase):
         publication.mkdir(exist_ok=True)
         request = {"version": "physical-erase-v1", "network": {"address": "192.0.2.10", "prefix": 24, "interface": "eno1", "type": "ethernet"},
                    "publication": {"path": str(publication), "url": "https://artifact.example.test/private"},
-                   "install": {"identity": {"context": "lab", "object": "metal-01"}, "address": "192.0.2.10"}}
+                   "source": {"identity": {"context": "lab", "object": "metal-01"}, "address": "192.0.2.10"}}
         material = {"applyOperation": self.OPERATION, "originalAttempt": attempt, "authorizedKey": "ssh-ed25519 AAAA fleet"}
 
         def keygen(argv, timeout=60):
@@ -537,7 +537,7 @@ class RelaxationTests(unittest.TestCase):
     def instance(self, **material):
         hardware = {"interfaces": [{"macAddress": "52:54:00:9A:1B:01"}], "serialNumber": "ROOT"}
         instance = object.__new__(controller.Controller)
-        instance.request = {"targets": VECTORS["declared"], "deadlineSeconds": 14400, "install": {"target": {"hardware": hardware}}}
+        instance.request = {"targets": VECTORS["declared"], "deadlineSeconds": 14400, "source": {"target": {"hardware": hardware}}}
         instance.digest = "a" * 64
         instance.material = dict({"pinnedUUIDBase64": base64.b64encode(b"example-system").decode(),
                                   "rootWWNBase64": base64.b64encode(b"0x5000c500a1b2c3d4").decode()}, **material)
@@ -609,7 +609,7 @@ class WithdrawalTests(unittest.TestCase):
             stack.enter_context(patch.object(controller.Controller, name, side_effect=AssertionError(name + " reached by a retained erase")))
         stack.enter_context(patch.object(controller.redfish, "Client", side_effect=AssertionError("management controller contacted")))
         self.request = {"version": "physical-erase-v1", "publication": {"path": str(self.publication)},
-                        "install": {"identity": {"context": "lab", "object": "metal-01"}}}
+                        "source": {"identity": {"context": "lab", "object": "metal-01"}}}
 
     @contextlib.contextmanager
     def opened(self, create=False):
@@ -793,7 +793,7 @@ class MachinePortMaterial(unittest.TestCase):
         config = {"endpoint": "https://bmc.example.test/redfish/v1/Systems/1", "tlsVerification": "full",
                   "virtualMedia": {"trust": "lent", "enableVerification": True}}
         instance.request = {"publication": {"url": "https://artifacts.example.test/private"},
-                            "install": {"target": {"controller": config, "machinePort": port}}}
+                            "source": {"target": {"controller": config, "machinePort": port}}}
         instance.material = {"portUser": "/lent/user", "portPassword": "/lent/password", "portCA": "/lent/ca", "artifactCertificate": "/lent/artifact"}
         instance.worker_request = {}
         contents = {"/lent/user": b"synthetic user", "/lent/password": b"synthetic password", "/lent/ca": b"synthetic ca",

@@ -943,3 +943,17 @@ func TestALinuxPreflightCompilesBeforeItsRootIdentityAndPlansOnlyAfterIt(t *test
 		t.Fatalf("declared preflight refused at planning: %s", reason)
 	}
 }
+
+func TestLinuxPreflightAdmitsARootEraseAndRefusesDataDisks(t *testing.T) {
+	original, catalog := fixture()
+	original = original.WithSpec(original.Spec().WithPath(m("verification", "full"), "hardware", "bmc", "tls"))
+	root := m("linuxPreflight", m("imageRef", "inventory-rhel"), "wwn", "0x5000c500a1b2c3d4", "serialNumber", "EXAMPLE-RAID", "sizeBytes", api.IntegerValue("8192"), "onRemoval", "logicalOverwrite")
+	erasing := original.WithSpec(original.Spec().WithPath(root, "hardware", "rootDisk"))
+	if reason, remedy := AgentRootDeviceRefusal(replaced(catalog, erasing), erasing); reason != "" {
+		t.Fatalf("a preflight root erase refused at planning: %s (%s)", reason, remedy)
+	}
+	data := erasing.WithSpec(erasing.Spec().WithPath(list(m("serialNumber", "DATA-01", "sizeBytes", api.IntegerValue("8192"), "onRemoval", "metadataClear")), "hardware", "dataDisks"))
+	if reason, _ := AgentRootDeviceRefusal(replaced(catalog, data), data); !strings.Contains(reason, "no additional drive declarations") {
+		t.Fatalf("a preflight data disk was admitted: %q", reason)
+	}
+}

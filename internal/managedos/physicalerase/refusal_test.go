@@ -45,7 +45,7 @@ func eraseDestroyExecution(t *testing.T) (EraseRequest, lifecycle.Execution) {
 
 func TestPhysicalEraseNamesEachRefusalWithItsCauseAndTheDestroyRemedy(t *testing.T) {
 	request, execution := eraseDestroyExecution(t)
-	machine := request.Install.Identity.Object
+	machine := request.Source.Identity.Object
 	destroy := "bootwright destroy --context lab again"
 	stop := "bootwright machine stop --context lab --name " + machine + " --force"
 	retain := "bootwright destroy --context lab --authorize erase=" + machine + ":retain"
@@ -77,7 +77,7 @@ func TestPhysicalEraseNamesEachRefusalWithItsCauseAndTheDestroyRemedy(t *testing
 		eraseControllerDeadline: {"within its time bound", destroy},
 		erasePowerOffUnproved:   {"did not power off", stop, destroy},
 		eraseWorkerFailed:       {"stopped without a complete receipt", stop, destroy},
-		eraseWorkerUnreachable:  {"did not reach the RAM erase worker", "of the wait's start", request.Install.Address + " on port 22", stop, destroy, retain},
+		eraseWorkerUnreachable:  {"did not reach the RAM erase worker", "of the wait's start", request.Source.Address + " on port 22", stop, destroy, retain},
 		eraseForeignWorker:      {"another host key", "BMC console and boot order", stop, destroy, retain},
 		eraseReceiptTimeout:     {"within the erase deadline", stop, destroy},
 		eraseForeignCustody:     {"belongs to another request", "inspect " + custody + " on the execution host", "under " + request.Publication.Path + ",", "remove " + custody + " whole", destroy},
@@ -139,8 +139,8 @@ func TestAnUnansweredEraseWorkerNoteIsWordedFromItsClosedDetailOnly(t *testing.T
 // account material refuses before any run.
 func TestEraseMaterialsTakeTheirNamesFromTheMachinePort(t *testing.T) {
 	request, execution := eraseDestroyExecution(t)
-	request.Install.Target.Controller.TrustBundleRef = "lab-bmc-ca"
-	request.Install.Target.MachinePort.UserVariable, request.Install.Target.MachinePort.PasswordVariable, request.Install.Target.MachinePort.CAVariable = "portUser", "portPassword", "portCA"
+	request.Source.Target.Controller.TrustBundleRef = "lab-bmc-ca"
+	request.Source.Target.MachinePort.UserVariable, request.Source.Target.MachinePort.PasswordVariable, request.Source.Target.MachinePort.CAVariable = "portUser", "portPassword", "portCA"
 	canonical, err := request.Canonical()
 	if err != nil {
 		t.Fatal(err)
@@ -158,7 +158,7 @@ func TestEraseMaterialsTakeTheirNamesFromTheMachinePort(t *testing.T) {
 	if named["bmc-user"] != "portUser" || named["bmc-password"] != "portPassword" || named["bmc-ca"] != "portCA" {
 		t.Fatalf("the controller material is named %v", named)
 	}
-	request.Install.Target.MachinePort.PasswordVariable = ""
+	request.Source.Target.MachinePort.PasswordVariable = ""
 	if execution.Block.Request, err = request.Canonical(); err != nil {
 		t.Fatal(err)
 	}

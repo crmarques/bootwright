@@ -20,12 +20,29 @@ const MaxLogicalOverwriteBytes int64 = 896 << 30
 var clearDevicePath = regexp.MustCompile(`^/dev/disk/by-id/wwn-0x([0-9a-f]{16}(?:[0-9a-f]{16})?)$`)
 
 func validateDisks(o api.Object, physical bool) []api.Issue {
-	physicalInstall := installed(o) && physical
+	physicalInstall := (installed(o) || api.MachineClusterInstalled(o)) && physical
 	issues := validateRootRemoval(o, physicalInstall)
 	if o.Spec().Has("hardware", "dataDisks") {
 		issues = append(issues, validateDataDisks(o, physicalInstall)...)
 	}
-	return issues
+	return append(issues, validateEraseImage(o, physicalInstall)...)
+}
+
+func validateEraseImage(o api.Object, physicalInstall bool) []api.Issue {
+	path := "$." + substrate.HardwarePath + ".eraseImageRef"
+	declared := o.Spec().Has("hardware", "eraseImageRef")
+	erases := len(substrate.EraseTargets(o)) > 0
+	switch {
+	case declared && installed(o):
+		return []api.Issue{invariant(path, "the erase of a Bootwright-installed Machine boots its install profile's image, so it names no erase image", "remove "+path[2:]+" from "+o.Identity())}
+	case declared && !physicalInstall:
+		return []api.Issue{invariant(path, "eraseImageRef names the image a physical cluster node's erase boots, and "+o.Identity()+" is not a bare-metal cluster node", "remove "+path[2:]+" from "+o.Identity())}
+	case declared && !erases:
+		return []api.Issue{invariant(path, "eraseImageRef names the image a physical cluster node's erase boots, and "+o.Identity()+" erases no disk on removal", "remove "+path[2:]+", or set an onRemoval other than retain on a disk of "+o.Identity())}
+	case erases && physicalInstall && api.MachineClusterInstalled(o) && !declared && !substrate.MachineLinuxPreflight(o).Has("imageRef"):
+		return []api.Issue{invariant(path, "the erase of a cluster-installed bare-metal Machine boots a checksum-pinned x86_64 RHEL boot image, and "+o.Identity()+" names none", "set "+path[2:]+" to a MachineImage of such an image, or set onRemoval to retain on every disk")}
+	}
+	return nil
 }
 
 func validateRootRemoval(o api.Object, physicalInstall bool) []api.Issue {
@@ -41,7 +58,7 @@ func validateRootRemoval(o api.Object, physicalInstall bool) []api.Issue {
 		return nil
 	}
 	if !physicalInstall {
-		return []api.Issue{invariant(path, "erasing the root disk on removal requires a Bootwright-installed bare-metal Machine", "remove "+path[2:]+" to retain the root disk")}
+		return []api.Issue{invariant(path, "erasing the root disk on removal requires a bare-metal Machine an installer writes (os.install or os.clusterInstalled)", "remove "+path[2:]+" to retain the root disk")}
 	}
 	if refusal, refused := eraseTrustRefusal(o, path); refused {
 		return []api.Issue{refusal}
@@ -93,7 +110,7 @@ func eraseTrustRefusal(o api.Object, path string) (api.Issue, bool) {
 func validateDataDisks(o api.Object, physicalInstall bool) []api.Issue {
 	path := "$." + substrate.DataDisksPath
 	if !physicalInstall {
-		return []api.Issue{invariant(path, "data disks are declared only on a Bootwright-installed bare-metal Machine, the one whose installation clears and whose removal erases them", "remove "+path[2:]+" from "+o.Identity())}
+		return []api.Issue{invariant(path, "data disks are declared only on a bare-metal Machine an installer writes, the one whose installation clears or whose removal erases them", "remove "+path[2:]+" from "+o.Identity())}
 	}
 	disks := substrate.MachineDataDisks(o)
 	issues := []api.Issue{}
@@ -129,6 +146,9 @@ func validateDataDisks(o api.Object, physicalInstall bool) []api.Issue {
 		}
 		if serial != "" && serial == rootSerial || wwn != "" && rootWWN != "" && clearWWN(wwn) == rootWWN {
 			issues = append(issues, invariant(field(""), "a data disk must not be the root disk, by serialNumber or wwn", "remove the root disk from "+path[2:]+"; "+substrate.RootDiskPath+" declares it and its onRemoval"))
+		}
+		if substrate.ClearsOnInstall(disk) && api.MachineClusterInstalled(o) {
+			issues = append(issues, invariant(field("onInstall"), "the Agent installer clears no data disk, so a cluster node's data disk declares no onInstall action", "remove onInstall from the entry and set an onRemoval other than retain, or remove the entry"))
 		}
 		if !substrate.ClearsOnInstall(disk) && !substrate.Erases(disk) {
 			issues = append(issues, invariant(field(""), "data disk "+serial+" of "+o.Identity()+" declares no action: its onInstall and onRemoval both retain it",

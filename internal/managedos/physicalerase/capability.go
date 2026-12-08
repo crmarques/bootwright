@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -28,6 +29,7 @@ type Capability struct {
 	media              installation.MediaRecords
 	retirementPolicies []installation.RetirementPolicy
 	discoveredRoots    installation.DiscoveredRoots
+	clusterInstall     ClusterInstall
 }
 
 func New(runner Runner) Capability { return Capability{runner: runner} }
@@ -84,7 +86,7 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 			return plan, err
 		}
 		waits := slices.Contains(pending, machine.Name())
-		request := EraseRequest{Version: EraseRequestVersion, Install: install, DeadlineSeconds: eraseDeadlineSeconds}
+		request := EraseRequest{Version: EraseRequestVersion, Source: installSource(install), DeadlineSeconds: eraseDeadlineSeconds}
 		if waits {
 			_, err = declaredEraseTargets(machine)
 		} else {
@@ -97,38 +99,68 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 		if err != nil {
 			return plan, err
 		}
-		needs := installation.RequiredObjects(requirements[index])
-		needs = slices.DeleteFunc(needs, func(ref reconciliation.ObjectRef) bool { return ref.Kind == "Machine" })
-		needs = append(needs, reconciliation.ObjectRef{Kind: "Machine", Object: machine.Name(), Family: substrate.MachineFamily})
-		retirement, err := installation.RetirementRequirements(c.retirementPolicies, catalog, machine.Name())
+		definition, err := c.eraseDefinition(catalog, input, machine, request, canonical, requirements[index])
 		if err != nil {
 			return plan, err
-		}
-		definition := reconciliation.BlockDefinition{ID: EraseBlockID(machine.Name()), Description: "retain the verified physical erase policy of " + machine.Name(), Stage: reconciliation.StageMachines,
-			Requires: append(needs, retirement...), Family: installation.EraseFamily, Kind: installation.Kind, Object: machine.Name(), Implementation: EraseImplementation, ContentDigest: EraseContentDigest(), Request: canonical, Exclusive: install.ExclusiveKeys()}
-		if input.Verb == reconciliation.Destroy {
-			definition.Description = eraseDescription + machine.Name()
-			definition.Consumes = []string{reconciliation.AuthorizationDataLoss}
-			definition.Impacts = eraseImpacts(request)
-			definition.Groups = eraseGroups(request)
 		}
 		if waits {
 			plan.Pending = append(plan.Pending, definition)
 			continue
 		}
-		plan.Definitions = append(plan.Definitions, definition)
-		plan.Secrets = append(plan.Secrets, install.SecretReferences()...)
-		plan.Reservations = append(plan.Reservations, infrastructureservices.HostReservation{
-			Context: input.Context.Name, Kind: installation.EraseFamily, Service: machine.Name(), ObjectKind: installation.Kind,
-			Keys: []string{infrastructureservices.ControllerMediaReservationKey(install.Target.Controller.Endpoint).String(), infrastructureservices.PathReservationKey(request.Publication.Path).String()},
-		})
+		plan = withErase(plan, input, definition, request)
 	}
-	if len(selected) > 0 {
-		return plan, refusal("api.invariant", "a non-retain onRemoval requires a Bootwright-installed physical Machine", "set onRemoval to retain, or omit it, on spec.hardware.rootDisk and every spec.hardware.dataDisks entry of provided or virtual Machines")
+	for _, name := range slices.Sorted(maps.Keys(selected)) {
+		machine := selected[name]
+		if !api.MachineClusterInstalled(machine) {
+			return plan, refusal("api.invariant", "a non-retain onRemoval requires a physical Machine an installer writes", "set onRemoval to retain, or omit it, on spec.hardware.rootDisk and every spec.hardware.dataDisks entry of provided or virtual Machines")
+		}
+		request, needs, err := c.nodeRequest(catalog, input, machine, records)
+		if err != nil {
+			return plan, err
+		}
+		canonical, err := request.Canonical()
+		if err != nil {
+			return plan, err
+		}
+		definition, err := c.eraseDefinition(catalog, input, machine, request, canonical, needs)
+		if err != nil {
+			return plan, err
+		}
+		plan = withErase(plan, input, definition, request)
 	}
 	slices.Sort(plan.Secrets)
 	plan.Secrets = slices.Compact(plan.Secrets)
 	return plan, nil
+}
+
+func (c Capability) eraseDefinition(catalog api.Catalog, input lifecycle.PlanInput, machine api.Object, request EraseRequest, canonical []byte, requirements installation.Requirements) (reconciliation.BlockDefinition, error) {
+	needs := installation.RequiredObjects(requirements)
+	needs = slices.DeleteFunc(needs, func(ref reconciliation.ObjectRef) bool { return ref.Kind == "Machine" })
+	needs = append(needs, reconciliation.ObjectRef{Kind: "Machine", Object: machine.Name(), Family: substrate.MachineFamily})
+	retirement, err := installation.RetirementRequirements(c.retirementPolicies, catalog, machine.Name())
+	if err != nil {
+		return reconciliation.BlockDefinition{}, err
+	}
+	definition := reconciliation.BlockDefinition{ID: EraseBlockID(machine.Name()), Description: "retain the verified physical erase policy of " + machine.Name(), Stage: reconciliation.StageMachines,
+		Requires: append(needs, retirement...), Family: installation.EraseFamily, Kind: installation.Kind, Object: machine.Name(), Implementation: EraseImplementation, ContentDigest: EraseContentDigest(), Request: canonical,
+		Exclusive: []string{infrastructureservices.ControllerMediaReservationKey(request.Source.Target.Controller.Endpoint).String()}}
+	if input.Verb == reconciliation.Destroy {
+		definition.Description = eraseDescription + machine.Name()
+		definition.Consumes = []string{reconciliation.AuthorizationDataLoss}
+		definition.Impacts = eraseImpacts(request)
+		definition.Groups = eraseGroups(request)
+	}
+	return definition, nil
+}
+
+func withErase(plan lifecycle.CapabilityPlan, input lifecycle.PlanInput, definition reconciliation.BlockDefinition, request EraseRequest) lifecycle.CapabilityPlan {
+	plan.Definitions = append(plan.Definitions, definition)
+	plan.Secrets = append(plan.Secrets, request.SecretReferences()...)
+	plan.Reservations = append(plan.Reservations, infrastructureservices.HostReservation{
+		Context: input.Context.Name, Kind: installation.EraseFamily, Service: definition.Object, ObjectKind: installation.Kind,
+		Keys: []string{infrastructureservices.ControllerMediaReservationKey(request.Source.Target.Controller.Endpoint).String(), infrastructureservices.PathReservationKey(request.Publication.Path).String()},
+	})
+	return plan
 }
 
 func (Capability) frozenRequest(catalog api.Catalog, input lifecycle.PlanInput, machine api.Object, install installation.Request) (EraseRequest, error) {
@@ -142,11 +174,15 @@ func (Capability) frozenRequest(catalog api.Catalog, input lifecycle.PlanInput, 
 	if err != nil {
 		return EraseRequest{}, err
 	}
-	publication, err := installation.ErasePublication(catalog, machine, input.Context.Name, input.Context.OwnershipID)
+	selection, owner, err := installation.ProfileEraseSelection(catalog, machine)
 	if err != nil {
 		return EraseRequest{}, err
 	}
-	return eraseRequestOf(machine, install, installation.BootNetworkOf(network), publication)
+	boot, err := installation.EraseBootOn(catalog, selection, input.Controller, input.Context.Name, input.Context.OwnershipID, machine.Name(), owner)
+	if err != nil {
+		return EraseRequest{}, err
+	}
+	return eraseRequestOf(machine, install, installation.BootNetworkOf(network), boot.Publication)
 }
 
 func (Capability) RemovalPrerequisites(block reconciliation.Block) ([]lifecycle.Unremovable, error) {
@@ -176,7 +212,7 @@ func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
 }
 
 func eraseGroups(request EraseRequest) []reconciliation.Group {
-	machines := []string{request.Install.Identity.Object}
+	machines := []string{request.Source.Identity.Object}
 	groups := make([]reconciliation.Group, 0, len(request.Targets))
 	for index, target := range request.Targets {
 		description := "zero and read back " + eraseTargetName(target)
@@ -196,17 +232,17 @@ func removalImpacts(request EraseRequest, relaxation string) []string {
 	if relaxation == lifecycle.EraseRetain {
 		return relaxedImpacts(request, relaxation)
 	}
-	impacts := []string{"boot-offline-erase " + request.Install.Identity.Object}
+	impacts := []string{"boot-offline-erase " + request.Source.Identity.Object}
 	if relaxation != "" {
 		impacts = append(impacts, relaxedImpacts(request, relaxation)...)
 	}
-	if request.Install.Target.Controller.VirtualMedia.EnableVerification {
-		impacts = append(impacts, "enable-bmc-media-verification "+request.Install.Identity.Object+" (BMC-wide; retained)")
+	if request.Source.Target.Controller.VirtualMedia.EnableVerification {
+		impacts = append(impacts, "enable-bmc-media-verification "+request.Source.Identity.Object+" (BMC-wide; retained)")
 	}
-	if request.Install.Target.Controller.VirtualMedia.Trust == substrate.TrustDisableVerification {
-		impacts = append(impacts, "fetch-private-media-without-certificate-verification "+request.Install.Identity.Object)
-		if request.Install.Target.Controller.VirtualMedia.RestoreVerification {
-			impacts = append(impacts, "restore-bmc-media-verification-after-boot "+request.Install.Identity.Object)
+	if request.Source.Target.Controller.VirtualMedia.Trust == substrate.TrustDisableVerification {
+		impacts = append(impacts, "fetch-private-media-without-certificate-verification "+request.Source.Identity.Object)
+		if request.Source.Target.Controller.VirtualMedia.RestoreVerification {
+			impacts = append(impacts, "restore-bmc-media-verification-after-boot "+request.Source.Identity.Object)
 		}
 	}
 	for _, target := range request.Targets {
@@ -248,7 +284,7 @@ func (Capability) RecordProves(record lifecycle.BlockEvidence) bool {
 	block, data := record.Block, record.Evidence
 	request, err := DecodeEraseRequest(block.Request)
 	if err != nil || block.Kind != installation.Kind || block.Implementation != EraseImplementation ||
-		block.ID != EraseBlockID(block.Object) || request.Install.Identity.Object != block.Object || block.RequestDigest == "" {
+		block.ID != EraseBlockID(block.Object) || request.Source.Identity.Object != block.Object || block.RequestDigest == "" {
 		return false
 	}
 	proof, err := reconciliation.DecodeEvidence[EraseEvidence](data, 32768, "physical erase")
@@ -358,7 +394,7 @@ func observedRemoval(effective EraseRequest, waived bool, digest string, evidenc
 	effect, unread := removalReading(effective, waived, digest, evidence)
 	observation := lifecycle.Observation{Effect: effect, Evidence: evidence}
 	if unread != nil && unread.decode != nil {
-		observation.Unknown = unread.cause("the physical erase of the declared disks", "Machine "+effective.Install.Identity.Object)
+		observation.Unknown = unread.cause("the physical erase of the declared disks", "Machine "+effective.Source.Identity.Object)
 	}
 	return observation
 }
@@ -385,7 +421,7 @@ func (Capability) ShapedRemoval(ctx context.Context, block reconciliation.Block,
 	if err != nil {
 		return lifecycle.Removal{}, err
 	}
-	machine := request.Install.Identity.Object
+	machine := request.Source.Identity.Object
 	if recorded.Answer != reconciliation.RecordedNoAction {
 		return lifecycle.Removal{}, stopRecordsMissing.Fail("the removal plan froze the recorded answer "+recorded.Answer+" for the erase of Machine/"+machine+", which an erase never answers", "")
 	}
@@ -413,11 +449,11 @@ func frozenUnstarted(block reconciliation.Block, request EraseRequest, started b
 	if !started || !lifecycle.RecordedNoAction(block) {
 		return nil
 	}
-	return stopRecordsMissing.Fail("the removal plan froze that the installation of "+request.Install.Identity.Object+" never booted its installer, and its original apply records now show it did", "")
+	return stopRecordsMissing.Fail("the removal plan froze that the installation of "+request.Source.Identity.Object+" never booted its installer, and its original apply records now show it did", "")
 }
 
 func frozenUnbooted(execution lifecycle.Execution, request EraseRequest) error {
-	machine := request.Install.Identity.Object
+	machine := request.Source.Identity.Object
 	next := execution.Continuation
 	if next == "" {
 		next = "bootwright destroy --context " + execution.Context + " again"
@@ -428,20 +464,35 @@ func frozenUnbooted(execution lifecycle.Execution, request EraseRequest) error {
 	return failure
 }
 
-func installationStarted(execution lifecycle.Execution, request EraseRequest) (bool, error) {
-	for _, original := range execution.OriginalRemovalDependents {
-		if original.Block.ID != installation.BlockID(request.Install.Identity.Object) {
+func originalRecord(dependents []lifecycle.BlockEvidence, request EraseRequest) (lifecycle.BlockEvidence, bool) {
+	for _, original := range dependents {
+		if original.Block.ID != request.Original.Block {
 			continue
 		}
-		if !installation.OriginalInstall(original, request.Install.Identity.Object) || original.Block.RequestDigest != request.InstallDigest {
-			break
+		digest, err := reconciliation.RequestDigest(original.Block.BlockDefinition)
+		switch request.Original.Installer {
+		case OriginalAnaconda:
+			return original, installation.OriginalInstall(original, request.Source.Identity.Object) && original.Block.RequestDigest == request.Original.Digest
+		case OriginalAgent:
+			return original, original.Verb == reconciliation.Apply && original.Implementation == request.Original.Implementation && original.Block.Implementation == request.Original.Implementation &&
+				err == nil && digest == original.Block.RequestDigest
 		}
-		if original.State == reconciliation.BlockPending && len(original.Evidence) == 0 {
-			return false, nil
-		}
-		return !refusedBeforeBoot(original), nil
+		return original, false
 	}
-	return false, stopRecordsMissing.Fail("physical erase has no original installation effect boundary", "")
+	return lifecycle.BlockEvidence{}, false
+}
+
+func installationStarted(execution lifecycle.Execution, request EraseRequest) (bool, error) {
+	original, found := originalRecord(execution.OriginalRemovalDependents, request)
+	switch {
+	case !found:
+		return false, stopRecordsMissing.Fail("physical erase has no original installation effect boundary", "")
+	case original.State == reconciliation.BlockPending && len(original.Evidence) == 0:
+		return false, nil
+	case request.Original.Installer == OriginalAgent:
+		return true, nil
+	}
+	return !refusedBeforeBoot(original), nil
 }
 
 func eraseAttempted(attempts []lifecycle.RemovalAttempt) bool {
@@ -463,17 +514,11 @@ func refusedBeforeBoot(original lifecycle.BlockEvidence) bool {
 }
 
 func installedRootWWN(execution lifecycle.Execution, request EraseRequest) (string, error) {
-	install := request.Install.Identity.Object
-	for _, original := range execution.OriginalRemovalDependents {
-		if original.Block.ID != installation.BlockID(install) {
-			continue
-		}
-		if !installation.OriginalInstall(original, install) || original.Block.RequestDigest != request.InstallDigest {
-			break
-		}
-		return installation.RecordedRootWWN(original, request.Install, request.InstallDigest)
+	original, found := originalRecord(execution.OriginalRemovalDependents, request)
+	if !found {
+		return "", stopRecordsMissing.Fail("physical erase has no original installation effect boundary", "")
 	}
-	return "", stopRecordsMissing.Fail("physical erase has no original installation effect boundary", "")
+	return installation.RecordedRootWWN(original, request.Original.RootWWN, request.Original.Digest)
 }
 
 func (Capability) Quiescent(context.Context, lifecycle.Probe) (lifecycle.Quiescence, error) {
@@ -485,7 +530,7 @@ func (Capability) Coverage(block reconciliation.Block) string {
 		return ""
 	}
 	request, err := DecodeEraseRequest(block.Request)
-	if err != nil || request.Install.Identity.Object != block.Object || !request.Install.Target.Physical || len(request.Targets) == 0 {
+	if err != nil || request.Source.Identity.Object != block.Object || !request.Source.Target.Physical || len(request.Targets) == 0 {
 		return ""
 	}
 	switch {
@@ -507,7 +552,7 @@ func (c Capability) identity(execution lifecycle.Execution, request EraseRequest
 	if len(proofs) == 0 {
 		proofs = execution.Proved
 	}
-	pin, found, err := c.identities.PinnedIdentity(request.Install.Identity.Object, proofs)
+	pin, found, err := c.identities.PinnedIdentity(request.Source.Identity.Object, proofs)
 	if err != nil {
 		return nil, err
 	}
@@ -546,11 +591,11 @@ func (c Capability) invoke(ctx context.Context, execution lifecycle.Execution, r
 	if err != nil {
 		return lifecycle.RunResult{}, nil, err
 	}
-	install := request.Install
+	install := request.Source
 	if install.Target.Hardware == nil {
 		return lifecycle.RunResult{}, nil, stopRecordsMissing.Fail("physical erase has no frozen physical hardware", "")
 	}
-	if err := installation.ProveDiscoveredRootRecord(execution.OriginalRemovalDependents, install, request.InstallDigest); err != nil {
+	if err := installation.ProveDiscoveredRootRecord(execution.OriginalRemovalDependents, install.Identity.Object, request.Original.Digest, request.Original.Discovered); err != nil {
 		return lifecycle.RunResult{}, nil, err
 	}
 	recorded, err := installedRootWWN(execution, request)
@@ -565,7 +610,7 @@ func (c Capability) invoke(ctx context.Context, execution lifecycle.Execution, r
 		rootWWN = recorded
 	}
 	values["rootWWNBase64"] = base64.StdEncoding.EncodeToString([]byte(rootWWN))
-	key, err := installation.AuthorizedKey(execution, install)
+	key, err := installation.FleetAuthorizedKey(execution, install.FleetKeyRef)
 	if err != nil {
 		return lifecycle.RunResult{}, nil, err
 	}
@@ -586,7 +631,7 @@ func (c Capability) invoke(ctx context.Context, execution lifecycle.Execution, r
 		{Name: "fleet-id", Part: secrets.PrivateKeyPart, Secret: install.FleetKeyRef, Variable: "fleetIdentity"},
 		{Name: "bmc-user", Part: secrets.UsernamePart, Secret: install.Target.Controller.CredentialsRef, Variable: port.UserVariable},
 		{Name: "bmc-password", Part: secrets.PasswordPart, Secret: install.Target.Controller.CredentialsRef, Variable: port.PasswordVariable},
-		{Name: "artifact-ca", Part: secrets.CertificatePart, Secret: install.TLSCertificateRef, Variable: "artifactCertificate"},
+		{Name: "artifact-ca", Part: secrets.CertificatePart, Secret: request.Publication.CertificateRef, Variable: "artifactCertificate"},
 	}
 	if port.CAVariable != "" {
 		materials = append(materials, lifecycle.MaterialFile{Name: "bmc-ca", Part: secrets.CertificatePart, Secret: install.Target.Controller.TrustBundleRef, Variable: port.CAVariable})
@@ -667,7 +712,7 @@ func (Capability) ProveBinding(_ context.Context, contextName string, block reco
 	if err != nil {
 		return err
 	}
-	return request.Install.Placement.ProveHostPin(contextName, material)
+	return request.Source.Placement.ProveHostPin(contextName, material)
 }
 
 func (Capability) SecretReferences(block reconciliation.Block) ([]string, error) {
@@ -683,7 +728,7 @@ func (Capability) SecretClasses(block reconciliation.Block) (secrets.Classes, er
 	if err != nil {
 		return nil, err
 	}
-	return request.Install.SecretClasses(), nil
+	return request.Source.SecretClasses(request.Publication), nil
 }
 
 func (Capability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {

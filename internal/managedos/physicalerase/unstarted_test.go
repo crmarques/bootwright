@@ -197,7 +197,7 @@ func TestAnUncodedFailedInstallStillCountsAsStarted(t *testing.T) {
 
 func TestAFrozenEraseOverAnUnbootedInstallRefusesWithTheReplacementExit(t *testing.T) {
 	request, execution := eraseDestroyExecution(t)
-	machine := request.Install.Identity.Object
+	machine := request.Source.Identity.Object
 	execution.OriginalRemovalDependents = []lifecycle.BlockEvidence{refusedInstall(t, "install.foreign-installation")}
 	runner := &fakeRunner{}
 	capability := New(runner).WithIdentities(&pinReader{pinned: true, identity: machineref.HardwareIdentity{UUID: "example-system"}})

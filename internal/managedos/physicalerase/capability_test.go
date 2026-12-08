@@ -56,7 +56,7 @@ func TestPhysicalEraseFrozenRequestAndReceiptGoldens(t *testing.T) {
 }
 
 func eraseFixtureReceipt(request EraseRequest) EraseReceipt {
-	return EraseReceipt{Version: EraseImplementation, State: "complete", OriginalAttempt: "remove-1/" + EraseBlockID(request.Install.Identity.Object) + "/1", Request: strings.Repeat("a", 64), UUID: "example-system", MACs: []string{"52:54:00:9a:1b:01"}, Targets: []EraseCoverage{{EraseTarget: request.Targets[0], Written: request.Targets[0].SizeBytes, Verified: request.Targets[0].SizeBytes}}}
+	return EraseReceipt{Version: EraseImplementation, State: "complete", OriginalAttempt: "remove-1/" + EraseBlockID(request.Source.Identity.Object) + "/1", Request: strings.Repeat("a", 64), UUID: "example-system", MACs: []string{"52:54:00:9a:1b:01"}, Targets: []EraseCoverage{{EraseTarget: request.Targets[0], Written: request.Targets[0].SizeBytes, Verified: request.Targets[0].SizeBytes}}}
 }
 
 func TestPhysicalEraseBindsOriginalUUIDAndRemovalLineageBeforeAcknowledgement(t *testing.T) {
@@ -238,7 +238,7 @@ func TestPhysicalEraseOrdersAfterClaimAndBeforeInstallation(t *testing.T) {
 	}
 	claim, erasure, installed := slices.Index(ids, baremetal.BlockID(machine.Name())), slices.Index(ids, EraseBlockID(machine.Name())), slices.Index(ids, installation.BlockID(machine.Name()))
 	frozen, err := DecodeEraseRequest(plan.Blocks[erasure].Request)
-	if err != nil || frozen.InstallDigest != plan.Blocks[installed].RequestDigest {
+	if err != nil || frozen.Original.Digest != plan.Blocks[installed].RequestDigest {
 		t.Fatalf("erase policy did not freeze the actual installation digest: %v", err)
 	}
 	if !(claim < erasure && erasure < installed) {
@@ -572,8 +572,8 @@ func recordsNoAction(owner Capability, block reconciliation.Block, records lifec
 
 func TestADataDiskWhoseIdentifierIsOutsideTheGrammarNeverLocatesAtTheRoot(t *testing.T) {
 	var request EraseRequest
-	request.Install.Identity.Object = "metal-01"
-	request.Install.Target.Hardware = &installation.Hardware{RootDevice: "/dev/disk/by-id/wwn-0x6000000000000001", WWN: "0x6000000000000001"}
+	request.Source.Identity.Object = "metal-01"
+	request.Source.Target.Hardware = &installation.Hardware{RootDevice: "/dev/disk/by-id/wwn-0x6000000000000001", WWN: "0x6000000000000001"}
 	long := strings.Repeat("WD ", 40)
 	request.Targets = []EraseTarget{
 		{DeviceName: "/dev/disk/by-id/wwn-0x6000000000000001", Method: EraseLogicalOverwrite, SerialNumber: "ROOT01", WWN: "0x6000000000000001"},

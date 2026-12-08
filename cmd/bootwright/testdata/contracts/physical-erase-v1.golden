@@ -11,204 +11,19 @@ effect-pins:
   install-contract
   ab3242bfb04f9656d6a799f705723211364a48eece078ee7ef1f5b05ccf7a156
 request-identity:
-  install.identity.context
-  install.identity.object
-  install.identity.block
-  installDigest
+  source.identity.context
+  source.identity.object
+  source.identity.block
+  original.block
+  original.digest
+  original.implementation
+  publication.path
   targets[].deviceName
   targets[].serialNumber
   targets[].sizeBytes
   targets[].wwn
 request-schema:
   deadlineSeconds int
-  install struct installation.Request
-  install.address string
-  install.bootMedia struct installation.Media omitzero
-  install.bootMedia.name string
-  install.bootMedia.sha256 string
-  install.bootMedia.size int64
-  install.budgets struct installation.Budgets
-  install.budgets.identity struct installation.Budget
-  install.budgets.identity.attemptSeconds int
-  install.budgets.identity.attempts int
-  install.budgets.identity.delaySeconds int
-  install.budgets.installer struct installation.Budget
-  install.budgets.installer.attemptSeconds int
-  install.budgets.installer.attempts int
-  install.budgets.installer.delaySeconds int
-  install.budgets.networkApply struct installation.Budget
-  install.budgets.networkApply.attemptSeconds int
-  install.budgets.networkApply.attempts int
-  install.budgets.networkApply.delaySeconds int
-  install.budgets.networkReconnect struct installation.Budget
-  install.budgets.networkReconnect.attemptSeconds int
-  install.budgets.networkReconnect.attempts int
-  install.budgets.networkReconnect.delaySeconds int
-  install.budgets.reachability struct installation.Budget
-  install.budgets.reachability.attemptSeconds int
-  install.budgets.reachability.attempts int
-  install.budgets.reachability.delaySeconds int
-  install.budgets.reboot struct installation.Budget
-  install.budgets.reboot.attemptSeconds int
-  install.budgets.reboot.attempts int
-  install.budgets.reboot.delaySeconds int
-  install.budgets.sessions struct installation.Sessions
-  install.budgets.sessions.inspection int omitempty
-  install.budgets.sessions.registration int
-  install.budgets.sessions.unregistration int
-  install.budgets.sessions.update int
-  install.budgets.sessions.updateCompletion int
-  install.cloudInit *struct installation.CloudInit omitempty
-  install.cloudInit.growRootFilesystem bool
-  install.cloudInit.keyType string
-  install.cloudInit.network opaque
-  install.cloudInit.rootDiskBytes int64
-  install.cloudInit.userData opaque
-  install.discoveryProof *struct diskselection.Proof omitempty
-  install.discoveryProof.inventoried []string omitempty
-  install.discoveryProof.reportDigest string
-  install.discoveryProof.selected struct diskselection.DiskIdentity
-  install.discoveryProof.selected.serialNumber string omitempty
-  install.discoveryProof.selected.sizeBytes int64
-  install.discoveryProof.selected.wwn string omitempty
-  install.discoveryProof.selectionFingerprint string
-  install.diskEncryption *struct installation.DiskEncryption omitempty
-  install.diskEncryption.recoveryPassphraseRef string
-  install.eraseOnRemoval bool omitempty
-  install.expectedRelease string
-  install.fleetKeyRef string
-  install.hostKeyPath string
-  install.hostname string
-  install.identity struct installation.Identity
-  install.identity.block string
-  install.identity.context string
-  install.identity.object string
-  install.identity.ownershipId string
-  install.identity.profile string
-  install.image *struct installation.Publication omitempty
-  install.image.certificateRef string omitempty
-  install.image.path string
-  install.image.url string
-  install.installerArguments []string
-  install.kickstart string
-  install.markerPath string
-  install.network struct installation.Network
-  install.network.checkpointSeconds int
-  install.network.document opaque
-  install.network.documentPath string
-  install.network.markerPath string
-  install.placement struct machine.Placement
-  install.placement.address string omitempty
-  install.placement.connection string
-  install.placement.knownHostsRef string omitempty
-  install.placement.machine string
-  install.placement.port int omitempty
-  install.placement.privateKeyRef string omitempty
-  install.placement.privilege string omitempty
-  install.placement.user string omitempty
-  install.private *struct installation.Publication omitempty
-  install.private.certificateRef string omitempty
-  install.private.path string
-  install.private.url string
-  install.registration *struct installation.Registration omitempty
-  install.registration.activationKeyRef string
-  install.registration.entitlementRef string
-  install.registration.installSource bool omitempty
-  install.registration.organizationRef string
-  install.registration.repositories struct installation.SubscriptionRepositories
-  install.registration.repositories.disable []string
-  install.registration.repositories.enable []string
-  install.registration.satellite *struct installation.Satellite omitempty
-  install.registration.satellite.contentBaseURL string
-  install.registration.satellite.contentView string omitempty
-  install.registration.satellite.hostname string
-  install.registration.satellite.lifecycleEnvironment string omitempty
-  install.registration.satellite.trustBundleRef string
-  install.requires struct installation.Requires
-  install.requires.cloudInit bool omitempty
-  install.requires.fips bool
-  install.requires.registration bool
-  install.requires.rootEncryption bool
-  install.requires.rootWWN bool
-  install.requires.tpm2 bool omitempty
-  install.requires.update bool
-  install.servedRoot string
-  install.target struct installation.Target
-  install.target.channel string
-  install.target.controller struct installation.Controller
-  install.target.controller.credentialsRef string
-  install.target.controller.endpoint string
-  install.target.controller.tlsVerification string omitempty
-  install.target.controller.tlsVerify bool
-  install.target.controller.trustBundleRef string omitempty
-  install.target.controller.virtualMedia struct installation.VirtualMedia
-  install.target.controller.virtualMedia.enableVerification bool
-  install.target.controller.virtualMedia.removeCertificate bool
-  install.target.controller.virtualMedia.restoreVerification bool
-  install.target.controller.virtualMedia.trust string
-  install.target.domain string omitempty
-  install.target.firmware *struct installation.Firmware omitempty
-  install.target.firmware.biosAttributes []struct installation.BIOSAttribute omitempty
-  install.target.firmware.biosAttributes[].boolean *bool omitempty
-  install.target.firmware.biosAttributes[].integer *int64 omitempty
-  install.target.firmware.biosAttributes[].name string
-  install.target.firmware.biosAttributes[].string *string omitempty
-  install.target.firmware.bootMode string omitempty
-  install.target.firmware.mode string
-  install.target.firmware.secureBoot *bool omitempty
-  install.target.hardware *struct installation.Hardware omitempty
-  install.target.hardware.clearOnInstall []struct installation.ClearTarget omitempty
-  install.target.hardware.clearOnInstall[].deviceName string omitempty
-  install.target.hardware.clearOnInstall[].intervals []struct installation.EraseRegion
-  install.target.hardware.clearOnInstall[].intervals[].length int64
-  install.target.hardware.clearOnInstall[].intervals[].offset int64
-  install.target.hardware.clearOnInstall[].serialNumber string
-  install.target.hardware.clearOnInstall[].sizeBytes int64
-  install.target.hardware.clearOnInstall[].wwn string omitempty
-  install.target.hardware.interfaces []struct installation.Interface
-  install.target.hardware.interfaces[].macAddress string
-  install.target.hardware.interfaces[].name string
-  install.target.hardware.rootDevice string omitempty
-  install.target.hardware.rootVolumeRef *struct substrate.VolumeRef omitempty
-  install.target.hardware.rootVolumeRef.firmware bool omitempty
-  install.target.hardware.rootVolumeRef.storageId string omitempty
-  install.target.hardware.rootVolumeRef.volumeId string omitempty
-  install.target.hardware.serialNumber string omitempty
-  install.target.hardware.sizeBytes int64 omitempty
-  install.target.hardware.wwn string omitempty
-  install.target.hostKeyRef string omitempty
-  install.target.hostKeyType string omitempty
-  install.target.machinePort struct substrate.MachinePort
-  install.target.machinePort.caVariable string omitempty
-  install.target.machinePort.endpoint string
-  install.target.machinePort.mediaVolume string omitempty
-  install.target.machinePort.passwordVariable string omitempty
-  install.target.machinePort.pinnedSerialVariable string omitempty
-  install.target.machinePort.pinnedUUIDVariable string omitempty
-  install.target.machinePort.userVariable string
-  install.target.machinePort.verification string omitempty
-  install.target.machinePort.verify bool
-  install.target.physical bool
-  install.target.portMACs []string omitempty
-  install.target.substrate string
-  install.target.tpm2 bool omitempty
-  install.target.uri string omitempty
-  install.termination *struct lifecycle.Termination omitempty
-  install.termination.graceSeconds int
-  install.tlsCertificateRef string omitempty
-  install.tree *struct installation.Publication omitempty
-  install.tree.certificateRef string omitempty
-  install.tree.path string
-  install.tree.url string
-  install.treeMedia *struct installation.Media omitempty
-  install.treeMedia.name string
-  install.treeMedia.sha256 string
-  install.treeMedia.size int64
-  install.update *struct installation.Update omitempty
-  install.update.policy string
-  install.user string
-  install.version string
-  installDigest string
   network struct installation.BootNetwork
   network.address string
   network.bondOptions []string omitempty
@@ -219,6 +34,13 @@ request-schema:
   network.type string
   network.vlanBase string omitempty
   network.vlanID int omitempty
+  original struct physicalerase.EraseOriginal
+  original.block string
+  original.digest string omitempty
+  original.discovered bool omitempty
+  original.implementation string omitempty
+  original.installer string
+  original.rootWWN bool omitempty
   publication struct installation.Publication
   publication.certificateRef string omitempty
   publication.path string
@@ -226,6 +48,90 @@ request-schema:
   root struct physicalerase.EraseRoot
   root.disposition string
   root.target int
+  source struct physicalerase.EraseSource
+  source.address string
+  source.bootMedia struct installation.Media
+  source.bootMedia.name string
+  source.bootMedia.sha256 string
+  source.bootMedia.size int64
+  source.fleetKeyRef string
+  source.identity struct installation.Identity
+  source.identity.block string
+  source.identity.context string
+  source.identity.object string
+  source.identity.ownershipId string
+  source.identity.profile string
+  source.installerArguments []string
+  source.placement struct machine.Placement
+  source.placement.address string omitempty
+  source.placement.connection string
+  source.placement.knownHostsRef string omitempty
+  source.placement.machine string
+  source.placement.port int omitempty
+  source.placement.privateKeyRef string omitempty
+  source.placement.privilege string omitempty
+  source.placement.user string omitempty
+  source.servedRoot string
+  source.target struct installation.Target
+  source.target.channel string
+  source.target.controller struct installation.Controller
+  source.target.controller.credentialsRef string
+  source.target.controller.endpoint string
+  source.target.controller.tlsVerification string omitempty
+  source.target.controller.tlsVerify bool
+  source.target.controller.trustBundleRef string omitempty
+  source.target.controller.virtualMedia struct installation.VirtualMedia
+  source.target.controller.virtualMedia.enableVerification bool
+  source.target.controller.virtualMedia.removeCertificate bool
+  source.target.controller.virtualMedia.restoreVerification bool
+  source.target.controller.virtualMedia.trust string
+  source.target.domain string omitempty
+  source.target.firmware *struct installation.Firmware omitempty
+  source.target.firmware.biosAttributes []struct installation.BIOSAttribute omitempty
+  source.target.firmware.biosAttributes[].boolean *bool omitempty
+  source.target.firmware.biosAttributes[].integer *int64 omitempty
+  source.target.firmware.biosAttributes[].name string
+  source.target.firmware.biosAttributes[].string *string omitempty
+  source.target.firmware.bootMode string omitempty
+  source.target.firmware.mode string
+  source.target.firmware.secureBoot *bool omitempty
+  source.target.hardware *struct installation.Hardware omitempty
+  source.target.hardware.clearOnInstall []struct installation.ClearTarget omitempty
+  source.target.hardware.clearOnInstall[].deviceName string omitempty
+  source.target.hardware.clearOnInstall[].intervals []struct installation.EraseRegion
+  source.target.hardware.clearOnInstall[].intervals[].length int64
+  source.target.hardware.clearOnInstall[].intervals[].offset int64
+  source.target.hardware.clearOnInstall[].serialNumber string
+  source.target.hardware.clearOnInstall[].sizeBytes int64
+  source.target.hardware.clearOnInstall[].wwn string omitempty
+  source.target.hardware.interfaces []struct installation.Interface
+  source.target.hardware.interfaces[].macAddress string
+  source.target.hardware.interfaces[].name string
+  source.target.hardware.rootDevice string omitempty
+  source.target.hardware.rootVolumeRef *struct substrate.VolumeRef omitempty
+  source.target.hardware.rootVolumeRef.firmware bool omitempty
+  source.target.hardware.rootVolumeRef.storageId string omitempty
+  source.target.hardware.rootVolumeRef.volumeId string omitempty
+  source.target.hardware.serialNumber string omitempty
+  source.target.hardware.sizeBytes int64 omitempty
+  source.target.hardware.wwn string omitempty
+  source.target.hostKeyRef string omitempty
+  source.target.hostKeyType string omitempty
+  source.target.machinePort struct substrate.MachinePort
+  source.target.machinePort.caVariable string omitempty
+  source.target.machinePort.endpoint string
+  source.target.machinePort.mediaVolume string omitempty
+  source.target.machinePort.passwordVariable string omitempty
+  source.target.machinePort.pinnedSerialVariable string omitempty
+  source.target.machinePort.pinnedUUIDVariable string omitempty
+  source.target.machinePort.userVariable string
+  source.target.machinePort.verification string omitempty
+  source.target.machinePort.verify bool
+  source.target.physical bool
+  source.target.portMACs []string omitempty
+  source.target.substrate string
+  source.target.tpm2 bool omitempty
+  source.target.uri string omitempty
   targets []struct physicalerase.EraseTarget
   targets[].deviceName string omitempty
   targets[].method string

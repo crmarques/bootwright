@@ -248,7 +248,7 @@ func requestIdentities() map[string][]string {
 		providedregistration.Implementation:   {"identity.context", "identity.object", "identity.block", "placement.machine", "satellite.hostname", "satellite.contentBaseURL"},
 		hostfirewall.FirewallImplementation:   {"identity.context", "identity.object", "identity.block", "services[].name", "address", "placement.machine"},
 		diskdiscovery.DiscoveryImplementation: {"identity.context", "identity.ownershipId", "identity.object", "identity.block", "agent.cluster", "agent.root.wwn", "agent.root.serialNumber", "agent.root.sizeBytes"},
-		physicalerase.EraseImplementation: {"install.identity.context", "install.identity.object", "install.identity.block", "installDigest",
+		physicalerase.EraseImplementation: {"source.identity.context", "source.identity.object", "source.identity.block", "original.block", "original.digest", "original.implementation", "publication.path",
 			"targets[].deviceName", "targets[].serialNumber", "targets[].sizeBytes", "targets[].wwn"},
 		installation.Implementation: {"identity.context", "identity.ownershipId", "identity.object", "identity.block", "identity.profile", "hostname", "markerPath",
 			"hostKeyPath", "network.documentPath", "network.markerPath", "private.path", "image.path", "target.domain", "target.uri",

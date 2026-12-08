@@ -781,9 +781,6 @@ func agentRootDeviceRefusal(c api.Catalog, o api.Object, admitPending bool) (str
 		if firmware := substrate.MachineFirmware(o); firmware != nil && firmware.Mode == substrate.FirmwareModeEnforce {
 			return "Linux root preflight requires stable firmware between inventory and installation", "apply and qualify the firmware outside this Agent installation, then remove firmware enforcement or use observe mode"
 		}
-		if action := substrate.MachineRootDisk(o).Get("onRemoval").Text(); action != "" && action != "retain" {
-			return "Linux root preflight is an Agent installation proof", "set rootDisk.onRemoval to retain or remove it"
-		}
 		return "", ""
 	}
 	if hints.Discovery {

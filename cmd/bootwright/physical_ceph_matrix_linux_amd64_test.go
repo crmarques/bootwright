@@ -76,7 +76,7 @@ func TestPhysicalCephMatrixPreservesCanonicalPlans(t *testing.T) {
 						t.Fatal("missing explicit erase policy", host.Machine)
 					}
 					policy, err := physicalerase.DecodeEraseRequest(erase.Request)
-					if err != nil || len(policy.Targets) != len(host.Devices)+1 || !policy.Install.Target.Physical || policy.Install.Target.Hardware == nil || len(policy.Install.Target.Hardware.Interfaces) == 0 || policy.Install.Private == nil || !policy.Install.Target.Controller.TLSVerify || policy.Install.Target.Controller.TrustBundleRef == "" {
+					if err != nil || len(policy.Targets) != len(host.Devices)+1 || !policy.Source.Target.Physical || policy.Source.Target.Hardware == nil || len(policy.Source.Target.Hardware.Interfaces) == 0 || policy.Publication.Path == "" || !policy.Source.Target.Controller.TLSVerify || policy.Source.Target.Controller.TrustBundleRef == "" {
 						t.Fatalf("incomplete original root/data erase policy: %+v %v", policy, err)
 					}
 					install, ok := plan.Block(installation.BlockID(host.Machine))

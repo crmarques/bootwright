@@ -60,7 +60,7 @@ func PhysicalEraseUnstarted(original []lifecycle.BlockEvidence, removed []lifecy
 	if err != nil {
 		return false, err
 	}
-	if erasure.InstallDigest != install.Block.RequestDigest || erasure.Install.Identity.Object != machine {
+	if erasure.Original.Digest != install.Block.RequestDigest || erasure.Source.Identity.Object != machine {
 		return unknown()
 	}
 	var completions []lifecycle.RemovalEvidence

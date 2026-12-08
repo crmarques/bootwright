@@ -29,7 +29,7 @@ func relaxesMachine(block reconciliation.Block) bool {
 		return false
 	}
 	request, err := DecodeEraseRequest(block.Request)
-	return err == nil && request.Install.Identity.Object == block.Object
+	return err == nil && request.Source.Identity.Object == block.Object
 }
 
 func (Capability) Loci(block reconciliation.Block) []lifecycle.Locus {
@@ -48,7 +48,7 @@ func (c Capability) Relax(_ context.Context, block reconciliation.Block, method,
 	if err != nil {
 		return lifecycle.Removal{}, err
 	}
-	without := "repeat bootwright destroy --context " + request.Install.Identity.Context + " without " + token
+	without := "repeat bootwright destroy --context " + request.Source.Identity.Context + " without " + token
 	switch method {
 	case lifecycle.EraseRetain:
 	case lifecycle.EraseMetadataClear:
@@ -64,7 +64,7 @@ func (c Capability) Relax(_ context.Context, block reconciliation.Block, method,
 }
 
 func eraseRemoval(request EraseRequest, relaxation string) lifecycle.Removal {
-	machine := request.Install.Identity.Object
+	machine := request.Source.Identity.Object
 	removal := lifecycle.Removal{Reads: true, Description: eraseDescription + machine, Impacts: removalImpacts(request, relaxation), Consumes: []string{reconciliation.AuthorizationDataLoss}}
 	removal.Effects = eraseEffects(request, relaxation)
 	switch relaxation {
@@ -81,7 +81,7 @@ func eraseRemoval(request EraseRequest, relaxation string) lifecycle.Removal {
 }
 
 func relaxedImpacts(request EraseRequest, relaxation string) []string {
-	machine := request.Install.Identity.Object
+	machine := request.Source.Identity.Object
 	if relaxation == lifecycle.EraseRetain {
 		return []string{
 			"retain-disks " + machine + " (erase waived; data, installed OS and Ceph host state remain where no earlier removal's erase overwrote them)",
@@ -112,10 +112,10 @@ func relaxedRequest(request EraseRequest, relaxation string) (EraseRequest, erro
 
 func eraseMACs(request EraseRequest) []string {
 	macs := []string{}
-	if request.Install.Target.Hardware == nil {
+	if request.Source.Target.Hardware == nil {
 		return macs
 	}
-	for _, nic := range request.Install.Target.Hardware.Interfaces {
+	for _, nic := range request.Source.Target.Hardware.Interfaces {
 		macs = append(macs, strings.ToLower(nic.MACAddress))
 	}
 	slices.Sort(macs)
@@ -151,7 +151,7 @@ func (c Capability) withdraw(ctx context.Context, execution lifecycle.Execution,
 		"originalAttempt":  execution.Operation + "/" + execution.Block.ID + "/" + strconv.Itoa(execution.Attempt),
 		"applyOperation":   execution.ApplyOperation,
 	}
-	install := request.Install
+	install := request.Source
 	return c.runner.Run(ctx, lifecycle.RunFor(execution, lifecycle.Invocation{Implementation: EraseImplementation, Operation: operation, Variable: eraseVariable, Canonical: canonical,
 		Placement: install.Placement, Values: values, Deadline: withdrawDeadline, NativeErrors: true,
 		Refusals: eraseRefusals(execution.Context, execution.Continuation, install.Identity.Object, install.Target.Controller.Endpoint, install.Address,
@@ -178,7 +178,7 @@ func (c Capability) observeWaived(ctx context.Context, execution lifecycle.Execu
 }
 
 func eraseEffects(request EraseRequest, relaxation string) []reconciliation.LocatedEffect {
-	machine := request.Install.Identity.Object
+	machine := request.Source.Identity.Object
 	var effects []reconciliation.LocatedEffect
 	for _, target := range effectiveTargets(request, relaxation) {
 		object := "the contents of " + eraseTargetName(target)
@@ -191,7 +191,7 @@ func eraseEffects(request EraseRequest, relaxation string) []reconciliation.Loca
 		}
 		effects = append(effects, effect)
 	}
-	media := request.Install.Target.Controller.VirtualMedia
+	media := request.Source.Target.Controller.VirtualMedia
 	effects = append(effects, substrate.KeptMediaTrust(machine, media.Trust, media.EnableVerification, media.RemoveCertificate)...)
 	if relaxation != lifecycle.EraseRetain {
 		effects = append(effects, lifecycle.ReleasedMedia(machine))
@@ -201,7 +201,7 @@ func eraseEffects(request EraseRequest, relaxation string) []reconciliation.Loca
 }
 
 func eraseLocation(request EraseRequest, target EraseTarget) string {
-	machine := request.Install.Identity.Object
+	machine := request.Source.Identity.Object
 	if root := request.Root.Target; root >= 0 && root < len(request.Targets) && sameDisk(request.Targets[root], target) {
 		return reconciliation.RootOf(machine)
 	}

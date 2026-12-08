@@ -88,7 +88,7 @@ func contractEraseAbsence(t *testing.T, execution lifecycle.Execution) map[strin
 		t.Fatal(err)
 	}
 	macs := []string{}
-	for _, nic := range request.Install.Target.Hardware.Interfaces {
+	for _, nic := range request.Source.Target.Hardware.Interfaces {
 		macs = append(macs, strings.ToLower(nic.MACAddress))
 	}
 	slices.Sort(macs)

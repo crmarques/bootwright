@@ -128,15 +128,16 @@ func TestThePlannedEraseFreezesATypedBootNetworkAndItsOwnReservedPublication(t *
 	machine := eraseMachine()
 	catalog := labCatalog(metalProvider(), machine, sshKeySecret(api.MapValue(field("generated", api.MapValue()))))
 	request, keys := plannedErase(t, catalog, machine.Name())
-	if reason := installation.ValidateBootNetwork(request.Network); reason != "" || request.Network.Address != request.Install.Address {
-		t.Fatalf("network = %+v (%s), want the carried fact of %s", request.Network, reason, request.Install.Address)
+	installed := requestOf(t, catalog, machine.Name())
+	if reason := installation.ValidateBootNetwork(request.Network); reason != "" || request.Network.Address != request.Source.Address {
+		t.Fatalf("network = %+v (%s), want the carried fact of %s", request.Network, reason, request.Source.Address)
 	}
-	for _, line := range strings.Split(request.Install.Kickstart, "\n") {
+	for _, line := range strings.Split(installed.Kickstart, "\n") {
 		if strings.HasPrefix(line, "network ") && !strings.Contains(line, "--device="+request.Network.Interface+" ") && request.Network.Type == "ethernet" {
 			t.Fatalf("the fact names %s, the installer's line %q another device", request.Network.Interface, line)
 		}
 	}
-	erase, install := request.Publication.Path, request.Install.Private.Path
+	erase, install := request.Publication.Path, installed.Private.Path
 	if !strings.Contains(erase, "/private/os-erase/machines/"+machine.Name()+"/") || strings.HasPrefix(erase, install) || strings.HasPrefix(install, erase) ||
 		request.Publication.CertificateRef == "" || !strings.HasPrefix(request.Publication.URL, "https://") {
 		t.Fatalf("erase publication %+v, install publication %s", request.Publication, install)

@@ -448,7 +448,8 @@ func bindInstallations(resolver capabilityResolver, runner capabilityRunner, rec
 		}
 		switch {
 		case bound.kind == installation.Kind && bound.implementation == physicalerase.EraseImplementation:
-			resolver[index].capability = physicalerase.New(runner).WithIdentities(provedIdentities{}).WithMedia(records).WithRetirementPolicies(policies...).WithDiscoveredRoots(discovery.Roots)
+			resolver[index].capability = physicalerase.New(runner).WithIdentities(provedIdentities{}).WithMedia(records).WithRetirementPolicies(policies...).WithDiscoveredRoots(discovery.Roots).
+				WithClusterInstall(physicalerase.ClusterInstall{Block: agentinstall.InstallBlockID, Implementation: agentinstall.InstallImplementation})
 		case bound.kind == installation.Kind && bound.implementation == installation.Implementation:
 			resolver[index].capability = installation.New(runner).WithIdentities(provedIdentities{}).WithMedia(records).WithRetirementPolicies(policies...).WithDiscoveredRoots(discovery.Roots).WithDiscoveredRootProof(discovery.ProveRoot)
 		}

@@ -42,7 +42,7 @@ func eraseRequest(machine api.Object, install installation.Request) (EraseReques
 	publication := installation.Publication{}
 	if install.Private != nil {
 		publication = installation.Publication{Path: strings.Replace(install.Private.Path, "/private/os/", "/private/os-erase/", 1),
-			URL: strings.Replace(install.Private.URL, "/private/os/", "/private/os-erase/", 1), CertificateRef: install.Private.CertificateRef}
+			URL: strings.Replace(install.Private.URL, "/private/os/", "/private/os-erase/", 1), CertificateRef: install.TLSCertificateRef}
 	}
 	return eraseRequestOf(machine, install, network, publication)
 }

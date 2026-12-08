@@ -17,11 +17,14 @@ argument_specs:
           deadlineSeconds:
             type: int
             required: true
-          install:
+          # The source is what the erase boots: the installation's own
+          # inputs or, for a cluster node, its erase image; original names
+          # the step that wrote the root, which Go proves before any run.
+          source:
             type: dict
             required: true
-          installDigest:
-            type: str
+          original:
+            type: dict
             required: true
           # The boot-network fact, the publication and the root disposition
           # are typed in Go; physical_erase_boot.py checks the fact's closed

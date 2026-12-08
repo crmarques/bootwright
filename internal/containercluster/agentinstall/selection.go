@@ -30,6 +30,7 @@ var unsupportedSelections = [][]string{
 type Requirements struct {
 	ArtifactServers []string
 	DNSServers      []string
+	ErasingMachines []string
 	VolumeMachines  []string
 	Machines        []string
 	NTPServers      []string
@@ -335,7 +336,7 @@ func requestFor(catalog api.Catalog, cluster api.Object, controllerMachine strin
 	}
 	needs.ArtifactServers = sortedUnique(needs.ArtifactServers)
 	needs.DNSServers, needs.NTPServers = sortedUnique(needs.DNSServers), sortedUnique(needs.NTPServers)
-	needs.Machines = sortedUnique(needs.Machines)
+	needs.Machines, needs.ErasingMachines = sortedUnique(needs.Machines), sortedUnique(needs.ErasingMachines)
 	mediaRequest := MediaRequest{
 		AgentConfig: agent, Budgets: mediaBudgets, DeliveryKind: delivery, Identity: identity(MediaBlockID(name)), Image: image,
 		InstallConfig: install, Manifests: manifests, Placement: placement, PullSecretRef: pullSecret,
@@ -543,6 +544,9 @@ func nodeProjections(catalog api.Catalog, cluster api.Object, identity substrate
 				"declare its hardware or its network interfaces on "+bound.Identity())
 		}
 		needs.Machines = append(needs.Machines, bound.Name())
+		if target.Physical && len(substrate.EraseTargets(bound)) > 0 {
+			needs.ErasingMachines = append(needs.ErasingMachines, bound.Name())
+		}
 		projections = append(projections, nodeProjection{
 			address: address, interfaces: interfaces, machine: bound,
 			name: node.Get("name").Text(), network: network, role: node.Get("role").Text(),

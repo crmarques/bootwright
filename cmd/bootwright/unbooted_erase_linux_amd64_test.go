@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
-	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/managedos/physicalerase"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -30,10 +29,9 @@ func unbootedInstalls(t *testing.T, applied reconciliation.Plan) func(context.Co
 		if err != nil {
 			t.Fatal(err)
 		}
-		machine := request.Install.Identity.Object
-		if install, found := applied.Block(installation.BlockID(machine)); found {
-			records.Dependents = []lifecycle.BlockEvidence{{Operation: "op-" + strings.Repeat("a", 32), Block: install, Kind: installation.Kind, Object: machine,
-				Implementation: installation.Implementation, Verb: reconciliation.Apply, State: reconciliation.BlockPending}}
+		if original, found := applied.Block(request.Original.Block); found {
+			records.Dependents = []lifecycle.BlockEvidence{{Operation: "op-" + strings.Repeat("a", 32), Block: original, Kind: original.Kind, Object: original.Object,
+				Implementation: original.Implementation, Verb: reconciliation.Apply, State: reconciliation.BlockPending}}
 		}
 		return records, nil
 	}

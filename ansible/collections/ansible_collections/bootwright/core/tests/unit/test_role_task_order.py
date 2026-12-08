@@ -220,7 +220,7 @@ def test_every_physical_erase_effect_phase_is_followed_by_its_named_refusal():
     assert "no_log" not in stop and set(REFERENCE.findall(stop["ansible.builtin.fail"]["msg"])) & {"material", "detail", "private", "url"} == set()
 
 
-ERASE_REQUEST = {"version": "physical-erase-v1", "install": {"target": {
+ERASE_REQUEST = {"version": "physical-erase-v1", "source": {"target": {
     "physical": True, "substrate": "baremetal",
     "controller": {"tlsVerify": True, "endpoint": "https://bmc.example.test", "virtualMedia": {"trust": "established"}}}}}
 RETAIN_MATERIAL = {"relaxationBase64": "cmV0YWlu", "applyOperation": "op-" + "0" * 32, "originalAttempt": "op-remove-2/erase-metal-01/1"}
