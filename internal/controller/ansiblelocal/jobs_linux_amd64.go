@@ -15,12 +15,34 @@ const (
 	jobPrefix      = "bootwright-controller-run-"
 	scratchPrefix  = "bootwright-controller-scratch-"
 	jobLockName    = "lock"
+	jobsLockName   = "bootwright-controller.lock"
 	settlePoll     = 10 * time.Millisecond
 )
 
 type controllerJob struct {
 	path, scratch string
 	lock          *os.File
+}
+
+func sweepAndClaim(jobParent, scratchParent string, owner int) (controllerJob, error) {
+	jobs, err := os.OpenFile(filepath.Join(jobParent, jobsLockName), os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW, 0600)
+	if err != nil {
+		return controllerJob{}, failure("controller.install", "private Ansible invocation storage is unavailable")
+	}
+	defer jobs.Close()
+	info, err := jobs.Stat()
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if err != nil || !ok || !info.Mode().IsRegular() || int(stat.Uid) != owner || stat.Mode&0077 != 0 || syscall.Flock(int(jobs.Fd()), syscall.LOCK_EX) != nil {
+		return controllerJob{}, failure("controller.install", "private Ansible invocation storage is unavailable")
+	}
+	if err := sweepJobs(jobParent, scratchParent, owner); err != nil {
+		return controllerJob{}, err
+	}
+	claimed, err := claimJob(jobParent)
+	if err != nil {
+		return controllerJob{}, failure("controller.install", "private Ansible invocation storage is unavailable")
+	}
+	return claimed, nil
 }
 
 func claimJob(parent string) (controllerJob, error) {
@@ -86,6 +108,12 @@ func sweepJobs(jobParent, scratchParent string, owner int) error {
 		return failure("controller.install", "private Ansible invocation storage is unavailable")
 	}
 	for _, entry := range entries {
+		if birth, crashed := strings.CutPrefix(entry.Name(), jobBirthPrefix); crashed && birth != "" {
+			if _, private := privateDirectory(filepath.Join(jobParent, entry.Name()), owner); private {
+				os.RemoveAll(filepath.Join(jobParent, entry.Name()))
+			}
+			continue
+		}
 		suffix, ok := strings.CutPrefix(entry.Name(), jobPrefix)
 		if !ok || suffix == "" {
 			continue

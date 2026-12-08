@@ -419,7 +419,12 @@ the processes it forks. A later controller run, the setup's and a context's cont
 alike, refuses with `controller.conflict` while an earlier job's lock is still
 held, and removes a job no process holds any more with its scratch; a run
 whose tree still holds the lock when it settles keeps its job for that refusal
-(`TestAControllerRunsSuccessorRefusesWhileItsTreeHoldsTheLock`).
+(`TestAControllerRunsSuccessorRefusesWhileItsTreeHoldsTheLock`). A run sweeps
+and claims while it holds `/run/bootwright-controller.lock` exclusively, so two
+runs started together never both claim
+(`TestTheSweepAndTheClaimHoldTheJobsLock`), and the sweep removes a
+`bootwright-controller-new-<n>` directory a crash left between a job's birth
+and its rename.
 
 Each lifecycle adapter invocation owns a job directory `bootwright-run-<n>`
 beneath `/run`, which holds its lent material and never survives a reboot, and

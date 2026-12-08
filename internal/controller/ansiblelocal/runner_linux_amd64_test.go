@@ -175,8 +175,8 @@ func TestRunnerDrainsCompletionAfterChildExit(t *testing.T) {
 		t.Fatalf("completion lost: %s %v", result.Outcome, err)
 	}
 	entries, err := os.ReadDir(boundary.jobParent)
-	if err != nil || len(entries) != 0 {
-		t.Fatal("invocation files retained")
+	if err != nil || len(entries) != 1 || entries[0].Name() != jobsLockName {
+		t.Fatalf("invocation files retained beside the jobs lock: %v", entries)
 	}
 }
 

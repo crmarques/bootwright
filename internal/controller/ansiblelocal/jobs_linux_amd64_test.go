@@ -78,3 +78,53 @@ func TestAHeldJobIsKeptPastItsSettle(t *testing.T) {
 		t.Fatalf("a held job was removed at its settle: %v", err)
 	}
 }
+
+// A crash between a job's birth and its rename leaves a birth directory no
+// run will claim; the next sweep removes it.
+func TestASweepRemovesAJobBirthACrashLeft(t *testing.T) {
+	parent, scratch := t.TempDir(), t.TempDir()
+	birth := filepath.Join(parent, jobBirthPrefix+"1234")
+	if err := os.Mkdir(birth, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(birth, jobLockName), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := sweepJobs(parent, scratch, os.Geteuid()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(birth); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the sweep left the crashed birth: %v", err)
+	}
+}
+
+// Sweeping and claiming hold one lock, so two controller runs started together
+// never both find the parent empty and both claim a job.
+func TestTheSweepAndTheClaimHoldTheJobsLock(t *testing.T) {
+	parent, scratch := t.TempDir(), t.TempDir()
+	held, err := os.OpenFile(filepath.Join(parent, jobsLockName), os.O_RDWR|os.O_CREATE, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	if err := syscall.Flock(int(held.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+	claimed := make(chan error, 1)
+	go func() {
+		job, err := sweepAndClaim(parent, scratch, os.Geteuid())
+		if err == nil {
+			job.lock.Close()
+		}
+		claimed <- err
+	}()
+	select {
+	case err := <-claimed:
+		t.Fatalf("a claim went ahead while another run held the jobs lock: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	_ = syscall.Flock(int(held.Fd()), syscall.LOCK_UN)
+	if err := <-claimed; err != nil {
+		t.Fatalf("the claim after the lock was released returned %v", err)
+	}
+}

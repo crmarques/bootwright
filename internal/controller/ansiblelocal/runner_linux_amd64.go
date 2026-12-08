@@ -105,12 +105,9 @@ func runProcess(ctx context.Context, launch prerequisites.PythonLaunch, tree sta
 	if err := requireClientStageCeiling(request); err != nil {
 		return result, err
 	}
-	if err := sweepJobs(boundary.jobParent, boundary.scratchParent, boundary.owner); err != nil {
-		return result, err
-	}
-	claimed, err := claimJob(boundary.jobParent)
+	claimed, err := sweepAndClaim(boundary.jobParent, boundary.scratchParent, boundary.owner)
 	if err != nil {
-		return result, failure("controller.install", "private Ansible invocation storage is unavailable")
+		return result, err
 	}
 	run := &protocolRun{request: request, publish: publish, report: report, result: result, completedDrain: boundary.completedDrain, authorizedDrain: boundary.authorizedDrain}
 	canceled := false
