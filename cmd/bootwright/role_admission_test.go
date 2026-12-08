@@ -333,7 +333,7 @@ func TestTheDiscoveryRolesAdmitTheRequestsThisBuildSends(t *testing.T) {
 		{name: "automatic", inventory: diskdiscovery.InventoryAutomatic, port: 22},
 		{name: "boot", inventory: diskdiscovery.InventoryBoot, port: 2222},
 		{name: "agent", inventory: diskdiscovery.InventoryBoot, port: 22, agent: &diskdiscovery.AgentPreflight{
-			Cluster: "example", Root: diskselection.DiskIdentity{WWN: "0x5000000000000001", SerialNumber: "EXAMPLE-OS", SizeBytes: 128849018880},
+			Cluster: "example", ProofLifetimeSeconds: diskdiscovery.AgentProofLifetimeSeconds, Root: diskselection.DiskIdentity{WWN: "0x5000000000000001", SerialNumber: "EXAMPLE-OS", SizeBytes: 128849018880},
 		}},
 	} {
 		request := diskdiscovery.DiscoveryRequest{

@@ -197,12 +197,15 @@ type killHost struct {
 	// declared names the blocks whose removal declares no action of its own,
 	// so the engine settles it and leaves the host's state in place.
 	declared map[string]bool
+	// expiries is how many more applies of a block find the proofs of its
+	// proof-window group expired and unused, before any effect.
+	expiries map[string]int
 }
 
 func newKillHost(definitions []reconciliation.BlockDefinition) *killHost {
 	return &killHost{
 		definitions: definitions, realized: map[string]bool{}, effects: map[string]int{}, failures: map[string]int{},
-		lost: map[string]int{}, partial: map[string]bool{}, foreign: map[string]bool{}, silent: map[string]bool{}, marks: map[string]string{},
+		lost: map[string]int{}, partial: map[string]bool{}, foreign: map[string]bool{}, silent: map[string]bool{}, marks: map[string]string{}, expiries: map[string]int{},
 	}
 }
 
@@ -213,6 +216,7 @@ func (h *killHost) clone() *killHost {
 		definitions: h.definitions, realized: maps.Clone(h.realized), rejected: maps.Clone(h.rejected), effects: maps.Clone(h.effects), failures: maps.Clone(h.failures),
 		lost: maps.Clone(h.lost), partial: maps.Clone(h.partial), foreign: maps.Clone(h.foreign), silent: maps.Clone(h.silent), online: maps.Clone(h.online), runsOn: h.runsOn, preStop: maps.Clone(h.preStop),
 		claims: h.claims, marks: maps.Clone(h.marks), keptOnline: h.keptOnline, local: h.local, abandonable: h.abandonable, declared: h.declared,
+		expiries: maps.Clone(h.expiries),
 	}
 }
 
@@ -278,6 +282,9 @@ func (h *killHost) Destroy(ctx context.Context, execution Execution) (Result, er
 // fall on either side of it.
 func (h *killHost) effect(ctx context.Context, execution Execution, verb reconciliation.Verb) (Result, error) {
 	block := execution.Block.ID
+	if expired := h.expired(verb, block); len(expired) != 0 {
+		return Result{Outcome: reconciliation.OutcomeFailed}, ProofExpired{Objects: expired, Refusal: failure("lifecycle.state", "the proofs of "+block+" expired", "")}
+	}
 	killLog(ctx, execution, "converging")
 	h.mutex.Lock()
 	h.effects[string(verb)+" "+block]++
@@ -314,6 +321,23 @@ func (h *killHost) effect(ctx context.Context, execution Execution, verb reconci
 	}
 	killLog(ctx, execution, "converged")
 	return Result{Outcome: reconciliation.OutcomeChanged, Evidence: killEvidence(block, verb == reconciliation.Apply), Produced: killProduced(block, true)}, nil
+}
+
+// expired names the objects whose proofs one apply of block finds expired.
+func (h *killHost) expired(verb reconciliation.Verb, block string) []string {
+	h.mutex.Lock()
+	defer h.mutex.Unlock()
+	if verb != reconciliation.Apply || h.expiries[block] < 1 {
+		return nil
+	}
+	h.expiries[block]--
+	var objects []string
+	for _, definition := range h.definitions {
+		if definition.ProofWindow != nil && definition.ProofWindow.Dependent == block {
+			objects = append(objects, definition.Object)
+		}
+	}
+	return objects
 }
 
 // killProducer is the block whose proved completion leaves material the
@@ -1397,6 +1421,12 @@ func killJourneys() []killJourney {
 		rig.host.definitions = slices.DeleteFunc(rig.host.definitions, func(definition reconciliation.BlockDefinition) bool { return definition.ID == "b" })
 		rig.harness.update("rev-2", diffSources("kind: Environment\n# dropped b\n"))
 	}
+	expiring := func(_ context.Context, _ *testing.T, rig *killRig) {
+		a, b, c := definition("a"), keyed(dependent("b", "a"), "bmc-media"), definition("c")
+		a.ProofWindow = &reconciliation.ProofWindow{Dependent: "b", LifetimeSeconds: 3600}
+		rig.host.definitions = []reconciliation.BlockDefinition{a, b, c}
+		rig.host.expiries["b"] = 1
+	}
 	restored := func(ctx context.Context, t *testing.T, rig *killRig) {
 		t.Helper()
 		trimmedAt(reconciliation.StageClusters)(ctx, t, rig)
@@ -1418,6 +1448,7 @@ func killJourneys() []killJourney {
 		{name: "staged-then-whole", bound: killBoundStagedThenWhole, start: trimmedAt(reconciliation.StageClusters), run: reconciliation.Destroy, retry: reconciliation.Destroy},
 		{name: "staged-kept-online", bound: killBoundDestroy, start: keptOnline, run: reconciliation.Destroy, retry: reconciliation.Destroy, floor: reconciliation.StageClusters},
 		{name: "a", bound: killBoundFreshApply, run: reconciliation.Apply, retry: reconciliation.Apply},
+		{name: "proof-renewal", bound: killBoundFreshApply, start: expiring, run: reconciliation.Apply, retry: reconciliation.Apply, reaches: killProofRenewal()},
 		{name: "b", bound: killBoundDestroy, start: applied, run: reconciliation.Destroy, retry: reconciliation.Destroy},
 		{name: "c", bound: killBoundContinuation, start: failedOnce, run: reconciliation.Apply, retry: reconciliation.Apply},
 		{name: "c-rejected-receipt", bound: killBoundContinuation, start: rejectedOnce, run: reconciliation.Apply, retry: reconciliation.Apply},
@@ -1434,6 +1465,19 @@ func killJourneys() []killJourney {
 		{name: "automatic-preparation-removal", bound: killBoundSupersede, start: automatic, run: reconciliation.Apply, retry: reconciliation.Destroy, finish: reconciliation.Destroy},
 		{name: "preparation-installation", bound: killBoundFreshApply, start: prepared, run: reconciliation.Apply, retry: reconciliation.Apply},
 	}, slices.Concat(killFlowJourneys(), killEngineJourneys())...)
+}
+
+// killProofRenewal is every write of a proof-window renewal, in order: the
+// invocation's renewal count, the dependent's attempt record naming the
+// renewed proof, which commits it, and the proof's and the dependent's block
+// records returned to pending (specs/state-reconciliation.md, Proof windows).
+func killProofRenewal() []string {
+	return []string{
+		"replace apply-invocations.json#2",
+		"replace <op>/blocks/b/attempt-000001.json#1",
+		"replace <op>/blocks/a/state.json#4",
+		"replace <op>/blocks/b/state.json#3",
+	}
 }
 
 // killRemovalResolution is every write of a removal's resolution of one

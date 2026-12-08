@@ -51,7 +51,7 @@ func (s engine) attempt(ctx context.Context, run invocation, block reconciliatio
 }
 
 func (s engine) runAttempt(ctx context.Context, run invocation, block reconciliation.Block, retired map[string]bool, position, total int, warn func([]operationstore.Warning)) (reconciliation.BlockState, bool, error) {
-	if run.effects != nil && !run.effects[block.ID] {
+	if run.effects != nil && !run.effects[block.ID] && (block.ProofWindow == nil || !run.effects[block.ProofWindow.Dependent]) {
 		return "", false, engineRequestDefect.Fail("block "+block.ID+" is outside the reviewed apply effects", "review the current apply preview and repeat")
 	}
 	tx, store, boundary, operation, plan := run.tx, run.store, run.boundary, run.operation, run.plan
@@ -120,6 +120,10 @@ func (s engine) runAttempt(ctx context.Context, run invocation, block reconcilia
 		return s.applyAdmitted(inner, plan, capability, execution, operation)
 	})
 	runErr = stageReading(runErr, block, operation.Verb, tx.Identity().Name)
+	renewed, settled, runErr := s.renewal(ctx, run, block, number, log, runErr)
+	if renewed {
+		return s.reported(ctx, block, settled, position, total), true, runErr
+	}
 	outcome := result.Outcome
 	if !reconciliation.ValidOutcome(outcome) || outcome == reconciliation.OutcomeAbandoned {
 		outcome = reconciliation.OutcomeUnknown
@@ -258,7 +262,9 @@ func retryWaiting(ctx context.Context, store OperationStore, operation operation
 	if err != nil {
 		return true, false
 	}
-	return last.Phase != "observed" || state != record.State ||
+	// Only a proof-window renewal moves a done block back to pending.
+	renewed := state == reconciliation.BlockDone && record.State == reconciliation.BlockPending
+	return last.Phase != "observed" || state != record.State && !renewed ||
 		last.Removal && last.Outcome == reconciliation.OutcomeFailed && last.Effect == reconciliation.EffectUnknown, false
 }
 

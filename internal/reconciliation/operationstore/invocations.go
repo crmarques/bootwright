@@ -50,6 +50,7 @@ type ApplyInvocation struct {
 	Machines    []string                         `json:"machines,omitempty"`
 	Preparation *reconciliation.PreparationScope `json:"preparation,omitempty"`
 	Continued   []string                         `json:"continued,omitempty"`
+	Renewals    int                              `json:"renewals"`
 	Outcome     InvocationOutcome                `json:"outcome"`
 	Started     string                           `json:"started"`
 	Recorded    string                           `json:"recorded"`
@@ -98,7 +99,7 @@ func (s *Store) readInvocations(ctx context.Context) (invocationHistory, []byte,
 }
 
 func validateInvocation(receipt ApplyInvocation, sequence int) error {
-	if receipt.Sequence != sequence || receipt.Outcome > InvocationUnknown ||
+	if receipt.Sequence != sequence || receipt.Outcome > InvocationUnknown || receipt.Renewals < 0 || receipt.Renewals > MaxProofRenewals ||
 		!reconciliation.ValidContextOwnershipID(receipt.OwnershipID) ||
 		!reconciliation.ValidSegment(receipt.Revision) ||
 		(receipt.EntryPoint != "apply" && receipt.EntryPoint != "prepare") ||
@@ -307,6 +308,8 @@ func invocationLimit(reason string) error {
 }
 
 func (s *Store) FinishApplyInvocation(ctx context.Context, sequence int, outcome InvocationOutcome) error {
+	s.ledger.Lock()
+	defer s.ledger.Unlock()
 	history, expected, err := s.readInvocations(ctx)
 	if err != nil {
 		return err

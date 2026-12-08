@@ -2026,7 +2026,12 @@ inventory before a preflight report, and offers the fields to declare when its
 one disk qualifies ([output](cli/output.md#machine-results)). The inventory
 lists whole SCSI and NVMe disks only, so the preflight can still refuse a node
 for another block device or a multipath path it finds. The installation's root
-proof never reads the inventory step's record.
+proof never reads the inventory step's record. The preflight step, never the
+inventory step, declares a one-hour
+[proof window](state-reconciliation.md#proof-windows) naming its cluster's
+installation; its request freezes the hour as
+`agent.proofLifetimeSeconds`, from `diskdiscovery.AgentProofLifetimeSeconds`,
+and the installation's root proof reads the lifetime from there.
 
 Code: [Agent requests](../internal/managedos/diskdiscovery/agent.go) and
 [preparation](../internal/managedos/diskdiscovery/preparation.go).
@@ -2034,7 +2039,9 @@ Held by: `TestAgentNodeInventoriesBeforeItsRootIdentityIsDeclared`,
 `TestAgentNodeDiscoveryAdmitsOnlyANodeOfAnUnownedCluster`,
 `TestAnAgentApplyKeepsThePreparedInventoryUnchangedBesideItsPreflight`,
 `TestAnAgentRootRefinementAcceptsOnlyTheRecordedSoleDisk`,
-`TestTheExplicitInventoryAnswersBeforeAnAgentPreflight` and
+`TestTheExplicitInventoryAnswersBeforeAnAgentPreflight`,
+`TestAgentDiscoveryPlansOnlyWithAPinnedImageAndNoProtectedDisks`,
+`TestAnAgentPreflightWithoutItsFrozenLifetimeProvesNoRoot` and
 `TestAgentProofRequiresItsOwnExactSingleDiskAndCurrentLineage`.
 
 ## Root-disk encryption

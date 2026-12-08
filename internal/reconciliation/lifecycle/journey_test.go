@@ -1087,8 +1087,10 @@ type testCapability struct {
 	unclassified map[string][]string
 	// keyRoles names, per block, the role of each SSH key Secret it references.
 	keyRoles map[string][]secrets.KeyReference
-	// lessors names the blocks whose proof expires.
-	lessors []string
+	// expiring names, per block, the objects whose proofs it finds expired,
+	// and expiries how many of its attempts find them so.
+	expiring map[string][]string
+	expiries map[string]int
 	// identity names the identity a produced output presents; nil names none.
 	identity func(string, secrets.Material) string
 }
@@ -1102,13 +1104,6 @@ func (c *testCapability) ProducedIdentity(_ reconciliation.Block, name string, m
 		return "", nil
 	}
 	return identity(name, material), nil
-}
-
-// LeasesProof answers from the fixture.
-func (c *testCapability) LeasesProof(block reconciliation.Block) bool {
-	c.mutex.Lock()
-	defer c.mutex.Unlock()
-	return slices.Contains(c.lessors, block.ID)
 }
 
 // KeyRoles answers from the fixture.
@@ -1350,6 +1345,10 @@ func (c *testCapability) Apply(ctx context.Context, execution Execution) (Result
 	c.material = append(c.material, maps.Clone(execution.Material))
 	c.executions = append(c.executions, execution)
 	hold, released, scripted, failure := c.hold, c.released, c.outcomeFor[execution.Block.ID], c.errorFor[execution.Block.ID]
+	if c.expiries[execution.Block.ID] > 0 {
+		c.expiries[execution.Block.ID]--
+		failure = ProofExpired{Objects: c.expiring[execution.Block.ID], Refusal: errors.New("the proof expired")}
+	}
 	c.mutex.Unlock()
 	if hold != nil {
 		hold(execution.Block.ID)

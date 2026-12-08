@@ -170,6 +170,9 @@ func TestPhysicalAgentPlanWaitsForEveryOptedInNodeAfterBuildingMedia(t *testing.
 	dependencies := plan.Blocks[len(plan.Blocks)-1].Dependencies
 	for _, definition := range preflight.Definitions {
 		id := definition.ID
+		if window := plan.Blocks[slices.IndexFunc(plan.Blocks, func(block reconciliation.Block) bool { return block.ID == id })].ProofWindow; window == nil || window.Dependent != plan.Blocks[len(plan.Blocks)-1].ID {
+			t.Fatalf("preflight %s proof window = %+v, want the installation", id, window)
+		}
 		if !slices.Contains(dependencies, id) || len(definition.Consumes) != 0 {
 			t.Fatalf("installation dependencies %v, preflight %s consumes %v", dependencies, id, definition.Consumes)
 		}

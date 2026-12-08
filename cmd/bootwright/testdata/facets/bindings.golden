@@ -592,7 +592,6 @@ binding Machine os-disk-discovery-v1 os-disk-discovery
   AdditionAnswerer
   DiskRereading
   Hosts
-  ProofLessor
   RecordedRemoval
   SecretClassifier
   SecretReferencer

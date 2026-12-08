@@ -792,6 +792,7 @@ type OperationStore interface {
 	LastResolution(context.Context, string, string, int) (operationstore.Attempt, bool, error)
 	CompleteResolution(context.Context, string, string, int, int, reconciliation.Outcome, reconciliation.EffectState, reconciliation.BlockState, json.RawMessage, *operationstore.ObservationFailure) error
 	RollForward(context.Context, string, string) (reconciliation.BlockState, bool, error)
+	RenewProofWindow(context.Context, string, string, int, []string) (bool, error)
 	OpenLog(context.Context, string) (*operationstore.Log, error)
 	OpenAdapterOutput(context.Context, string) *operationstore.AdapterOutput
 	LogPaths(context.Context, string, reconciliation.Plan) ([]string, error)
@@ -1217,7 +1218,11 @@ type KeyRoleReferencer interface {
 	KeyRoles(reconciliation.Block) ([]secrets.KeyReference, error)
 }
 
-// TEMPORARY guard for audit 010 D12c-F01, until TB-W6.
-type ProofLessor interface {
-	LeasesProof(reconciliation.Block) bool
+type ProofExpired struct {
+	Objects []string
+	Refusal error
 }
+
+func (e ProofExpired) Error() string { return e.Refusal.Error() }
+
+func (e ProofExpired) Unwrap() error { return e.Refusal }

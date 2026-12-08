@@ -43,6 +43,7 @@ type Store struct {
 	measured bool
 	room     int64
 	attempts sync.Mutex
+	ledger   sync.Mutex
 	inflight map[string]int
 	reserves map[string]reservation
 }
@@ -1371,6 +1372,9 @@ func (s *Store) RollForward(ctx context.Context, id, block string) (reconciliati
 		attempt, err := s.Attempt(ctx, id, block, record.Attempts)
 		if err != nil || attempt.Phase != "observed" {
 			return record.State, false, err
+		}
+		if len(attempt.Renewed) != 0 {
+			return s.finishRenewal(ctx, id, block, attempt.Renewed)
 		}
 		_, state, err = reconciliation.AttemptTransition(attempt.Outcome)
 		if err != nil {

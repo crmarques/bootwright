@@ -64,6 +64,11 @@ var (
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "a new apply or destroy could not prove every managed machine powered off or absent, or a step an apply adds could not start a kept machine it needs running", Remedy: "stop or start the named machines as the message says, or restore access to their power state, and repeat the command; for a machine that can never answer again, the orphan-acknowledged context deletion",
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}, {Kind: diagnostics.ExitRun, Verb: "apply"}}}
+	proofWindowExhausted = diagnostics.Stop{Code: "lifecycle.proof-window-exhausted", Level: diagnostics.LevelAttempt, Certainty: diagnostics.CertaintyNone,
+		Cause: diagnostics.CauseDeadline, Recovery: diagnostics.RecoveryRepeat,
+		Meaning: "a step found the proofs it uses expired and unused after this apply had renewed its proof windows twice, so it performed no effect",
+		Remedy:  "run bootwright apply --context <context> again; a new apply renews the expired proofs with a fresh budget, and no destroy is needed",
+		Exits:   []diagnostics.Exit{{Kind: diagnostics.ExitRepeat}}}
 	destroyInUse = diagnostics.Stop{Code: "destroy.in-use", Level: diagnostics.LevelRemoval, Certainty: diagnostics.CertaintyNone,
 		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning:  "a removal would take back state that is still in use, that it could not prove idle, or that its capability refuses by design, so it takes back nothing at that boundary",
@@ -528,7 +533,7 @@ var (
 )
 
 var stops = []diagnostics.Stop{engineRecordsFull, engineRecordsReadOnly, engineRecordsDenied, engineRecordsDevice, engineEscaped, engineStartUnrecorded, engineDependencyUnsettled, applyServingUnready, lendUndeclared,
-	applyUnresolved, destroyUnresolved, applyIncomplete, destroyIncomplete, startPowerRefused, destroyInUse, destroyAccessUnproved, destroyConsumerSurvives,
+	applyUnresolved, destroyUnresolved, applyIncomplete, destroyIncomplete, startPowerRefused, proofWindowExhausted, destroyInUse, destroyAccessUnproved, destroyConsumerSurvives,
 	engineRecordsContradict, engineOtherVerbIncomplete, applyRecordsMissing, destroyRecordsMissing, applyInputChanged, applyEdgesKeptFrozen,
 	applyNotAnAddition, applyPrerequisiteLost, applyNothingDeclared, applyStageEmpty, applyControllerUnproved, applyTargetOwnershipMissing, applyTargetUnknown, applyStageExcludesRetry, applyUntilUnknown,
 	planInputUncompilable, planInputInvalid, planCapabilityMissing, planDeadlineExceeded, planCapabilityDefect, planHostKeyUnbound, apiHostKeyShared, planEnvironmentInvalid,

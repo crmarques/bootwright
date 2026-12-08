@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "receipts": [
+    {
+      "sequence": 1,
+      "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+      "revision": "rev-efefefefefefefefefefefefefefefef",
+      "entryPoint": "apply",
+      "renewals": 1,
+      "outcome": 0,
+      "started": "2026-09-11T12:00:01Z",
+      "recorded": "2026-09-11T12:00:01Z"
+    }
+  ]
+}

@@ -180,6 +180,10 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 			Groups:      discoveryGroups(r.Identity.Object, input.Verb == reconciliation.Destroy),
 			Impacts:     discoveryImpacts(r),
 			Requires:    dependencies, Exclusive: []string{infrastructureservices.ControllerMediaReservationKey(r.Controller.Endpoint).String(), infrastructureservices.ControllerReservationKey(r.Controller.Endpoint).String()}})
+		if r.Agent != nil && input.Verb == reconciliation.Apply {
+			plan.Definitions[len(plan.Definitions)-1].ProofWindow = &reconciliation.ProofWindow{LifetimeSeconds: r.Agent.ProofLifetimeSeconds,
+				Consumer: reconciliation.ObjectRef{Kind: string(api.OpenShiftCluster), Object: r.Agent.Cluster, Family: agentInstallFamily}}
+		}
 		if r.Controller.VirtualMedia.EnableVerification {
 			plan.Definitions[len(plan.Definitions)-1].Impacts = append(plan.Definitions[len(plan.Definitions)-1].Impacts,
 				"enable-bmc-media-verification "+r.Identity.Object+" (BMC-wide; retained)")
@@ -670,11 +674,6 @@ func (Capability) SecretClasses(block reconciliation.Block) (secrets.Classes, er
 	}
 	return r.Placement.SecretClasses().Add(secrets.AccessCredential, r.Controller.CredentialsRef).
 		Add(secrets.TrustAnchor, r.Controller.TrustBundleRef, r.Private.CertificateRef), nil
-}
-
-func (Capability) LeasesProof(block reconciliation.Block) bool {
-	request, err := DecodeDiscoveryRequest(block.Request)
-	return err == nil && request.Agent != nil
 }
 
 func (c Capability) Hosts(block reconciliation.Block) ([]capability.HostUse, error) {

@@ -32,6 +32,8 @@ type step struct {
 	announced bool
 	position  int
 	warnings  []operationstore.Warning
+	members   map[string]reconciliation.BlockState
+	renewed   bool
 }
 
 // scheduler starts every block the frozen plan admits, up to the bound, and
@@ -57,8 +59,7 @@ type scheduler struct {
 	causedByObservation map[string]bool
 	// held maps each exclusive resource in use to the block using it.
 	held          map[string]string
-	leases        map[string]proofLease
-	leasedKeys    map[string]*leaseHold
+	windows       proofWindows
 	throttled     map[string]int
 	throttle      int
 	causes        map[string]error
@@ -180,7 +181,7 @@ func (s engine) newScheduler(work invocation, states reconciliation.BlockStates,
 		service:   s, invocation: work, selection: selection, bound: s.concurrency(),
 		states: states, readiness: newReadiness(work.ordered(), states), running: map[string]bool{}, observed: map[string]bool{}, worked: map[string]bool{},
 		unstarted: map[string]bool{}, causedByObservation: map[string]bool{}, announced: map[string]int{},
-		held: map[string]string{}, leases: s.proofLeases(plan), leasedKeys: map[string]*leaseHold{}, throttled: map[string]int{}, throttle: s.Throttle(), causes: map[string]error{},
+		held: map[string]string{}, windows: newProofWindows(plan), throttled: map[string]int{}, throttle: s.Throttle(), causes: map[string]error{},
 		results: make(chan step, len(plan.Blocks)),
 		phases:  phases, removalPlanPhases: removalPlanPhases,
 	}
@@ -240,6 +241,7 @@ func (c *scheduler) refusedAfterResolution() error {
 // already in flight is waited for either way.
 func (c *scheduler) admit(ctx context.Context) {
 	for len(c.running) < c.bound && !c.boundary.faulted() && len(c.unstarted) == 0 && !c.onlineBlocked && !c.stopAdmission {
+		c.reserveContinuations()
 		block, position, ok := c.next()
 		if !ok {
 			return
@@ -388,7 +390,7 @@ func (c *scheduler) free(block reconciliation.Block) bool {
 			return false
 		}
 	}
-	return c.leaseFree(block)
+	return c.windowFree(block)
 }
 
 // start puts one block in flight under its own goroutine. Its position is the
@@ -407,7 +409,7 @@ func (c *scheduler) start(ctx context.Context, block reconciliation.Block, posit
 	for _, key := range block.Exclusive {
 		c.held[key] = block.ID
 	}
-	c.takeLease(block)
+	c.takeSpan(block)
 	if block.Throttle != "" {
 		c.throttled[block.Throttle]++
 	}
@@ -448,7 +450,12 @@ func (c *scheduler) start(ctx context.Context, block reconciliation.Block, posit
 				state = c.reread(ctx, block.ID, prior, state, recorded)
 			}
 		}
-		c.results <- step{block: block.ID, state: state, err: err, unstarted: unstarted, observing: observing, announced: announced, position: position + 1, warnings: warnings}
+		renewed := errors.As(err, new(proofsRenewed))
+		if renewed {
+			err = nil
+		}
+		c.results <- step{block: block.ID, state: state, err: err, unstarted: unstarted, observing: observing, announced: announced, position: position + 1, warnings: warnings,
+			members: c.memberStates(ctx, block.ID, state), renewed: renewed}
 	}()
 }
 
@@ -513,7 +520,7 @@ func (c *scheduler) settle(finished step) {
 	}
 	c.readiness.moved(finished.block, c.states.Of(finished.block), finished.state)
 	c.states[finished.block] = finished.state
-	c.settleLease(finished)
+	c.settleWindow(finished)
 	c.warn(finished)
 	if c.keepGoing && c.worked[finished.block] && finished.state == reconciliation.BlockFailed {
 		c.stopAdmission = !localRemovalFailure(finished.err) || !c.fence(finished.block) || c.stopAdmission

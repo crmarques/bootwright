@@ -53,6 +53,7 @@ var optionalRecordMembers = map[string]string{
 	"Plan.blocks[].throttle":                             "No throttle group.",
 	"Plan.blocks[].relaxation":                           "No removal relaxation.",
 	"Plan.blocks[].inverse":                              "No inverse on this apply step.",
+	"Plan.blocks[].proofWindow":                          "The step's proof does not expire.",
 	"Plan.blocks[].inverse.leavesWith":                   "No step takes this effect away indirectly.",
 	"Plan.blocks[].inverse.keptHosts":                    "No kept Machine on which this removal completes.",
 	"Plan.blocks[].inverse.blanks":                       "No kept Machine root to blank.",
@@ -85,6 +86,7 @@ var optionalRecordMembers = map[string]string{
 	"Attempt and resolution.failure":             "No failure diagnostic.",
 	"Attempt and resolution.failure.remediation": "No remedy accompanies the diagnostic.",
 	"Attempt and resolution.warnings":            "No adapter advisory.",
+	"Attempt and resolution.renewed":             "The attempt renewed no proof window.",
 	"Attempt and resolution.warnings[].object":   "The warning names no particular object.",
 
 	"Invocation ledger.receipts[].stages":      "Every stage is selected.",

@@ -345,23 +345,20 @@ and off state before each new insert. Root Storage inventory from Redfish
 is unnecessary for this route.
 
 A new Agent handoff can start for one hour following the controller's durable
-RAM boot preparation. So that no other installation on the same BMC slips into
-that hour, an apply starts a node's preflight only while every exclusive key of
-the installation waiting on it, its BMC media keys, is free; the preflight holds
-those keys while it runs and, once
-done, keeps them for that installation until it starts, when the apply's
-selection admits it and every other block it waits on is done or still to
-run. The preflights of one installation's nodes share that hold and run
-together, each under its own BMC media key. Another cluster's installation that
-shares a BMC media key waits for this cluster's to start
-(`TestALinuxPreflightKeepsItsInstallationsKeysUntilItStarts`); clusters that
-share no BMC run their preflights and installations together
-(`TestInstallationsSharingNoKeyRunTogetherWithTheirPreflights`).
-This is a temporary scheduling guard, read from the frozen graph and blocks
-alone; a continuation keeps no such hold, and a later design keeps the proof
-and its installation in one scheduling unit. A candidate receipt from a
-different apply, an invalid receipt, or an expired receipt for a node still
-to boot prevents a new handoff. A retry may continue waiting for a node with a durable Agent boot mark
+RAM boot preparation: each node's preflight declares a
+[proof window](state-reconciliation.md#proof-windows) that names its
+cluster's installation and freezes that hour as
+`diskdiscovery.AgentProofLifetimeSeconds` in its request. The preflights of one
+cluster form the installation's group, so the installation's BMC media keys are
+held from the first preflight's start until the installation settles, and no
+other installation on the same BMC slips into that hour; clusters that share no
+BMC run their preflights and installations together. An installation that finds
+a node's receipt expired before it handed media to any node ends its attempt
+with no effect, and the apply runs the expired preflights again and then the
+installation, at most twice in one apply; a third expiry stops with
+`lifecycle.proof-window-exhausted`, and another apply renews them again with no
+destroy. A candidate receipt from a different apply or an invalid receipt
+prevents a new handoff. A retry may continue waiting for a node with a durable Agent boot mark
 that is still running from this installation's owned media. A marked node
 that stopped requires recovery because storage writes may have started. Existing scoped recovery enforces its custody
 rules. Review `bootwright destroy --dry-run --from-stage clusters --clusters

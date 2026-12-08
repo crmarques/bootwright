@@ -84,6 +84,7 @@ func (c InstallCapability) Plan(ctx context.Context, input lifecycle.PlanInput) 
 			Groups:         installGroups(input.Verb, request),
 			Kind:           Kind,
 			Object:         request.Identity.Cluster,
+			Family:         InstallFamily,
 			Implementation: InstallImplementation,
 			ContentDigest:  digest,
 			Request:        canonical,
@@ -689,6 +690,8 @@ func nodeRefusal(reason string, index int) string { return reason + "-node-" + s
 func (c InstallCapability) pinValues(execution lifecycle.Execution, operation string, request InstallRequest) (map[string]string, error) {
 	values := map[string]string{}
 	now := time.Now()
+	used := slices.ContainsFunc(execution.ApplyPreparations, func(data json.RawMessage) bool { return validBootPreparation(data) == nil })
+	var expired []string
 	for index, node := range request.Nodes {
 		pinnedPort := node.PortPinned
 		if !pinnedPort && !node.Physical {
@@ -720,9 +723,8 @@ func (c InstallCapability) pinValues(execution lifecycle.Execution, operation st
 			if err != nil {
 				return nil, err
 			}
-			if deadline <= now.Unix() && !slices.ContainsFunc(execution.ApplyPreparations, func(data json.RawMessage) bool { return validBootPreparation(data) == nil }) {
-				return nil, openshiftMachineProofMissing.Fail("the Linux root preflight expired for Machine/"+node.Machine+" before Agent handoff",
-					"review bootwright destroy --dry-run --from-stage clusters --clusters "+request.Identity.Cluster+" --context "+execution.Context+" before a fresh apply")
+			if deadline <= now.Unix() && !used {
+				expired = append(expired, node.Machine)
 			}
 			values["linuxPreflightUntil"+nodeVariable(index)] = strconv.FormatInt(deadline, 10)
 		}
@@ -732,6 +734,10 @@ func (c InstallCapability) pinValues(execution lifecycle.Execution, operation st
 			return nil, openshiftMachineProofMissing.Fail("Machine/"+node.Machine+"'s machine block recorded no identity its port is pinned to in this operation, so no entry point of that port can prove it",
 				"run bootwright apply --context "+execution.Context+" so the Machine's block records them")
 		}
+	}
+	if len(expired) != 0 {
+		return nil, lifecycle.ProofExpired{Objects: expired, Refusal: openshiftMachineProofMissing.Fail("the Linux root preflight expired for Machine/"+strings.Join(expired, ", Machine/")+" before Agent handoff",
+			"run bootwright apply --context "+execution.Context+" again, which repeats the expired preflights before the installation")}
 	}
 	return values, nil
 }

@@ -91,7 +91,7 @@ func validateStopGates(known map[string]BlockDefinition) error {
 		}
 		if gate.ID != StopGatePrefix+gate.Object || gate.Implementation != StopGateEngine || gate.ContentDigest != StopGateContentDigest || gate.Stage != StageMachines ||
 			gate.Inverse != nil || len(gate.Consumes) != 0 || gate.Relaxation != "" || len(gate.Prerequisites) != 0 || gate.Description != stopGateDescription(gate.Object) ||
-			len(gate.Exclusive) != 0 || gate.Throttle != "" || len(gate.ClusterOwners) != 0 || len(gate.Groups) != 0 {
+			len(gate.Exclusive) != 0 || gate.Throttle != "" || len(gate.ClusterOwners) != 0 || len(gate.Groups) != 0 || gate.ProofWindow != nil {
 			return planError("lifecycle stop gate " + gate.ID + " is not an engine stop gate")
 		}
 		request, err := StopGateMembers(gate)

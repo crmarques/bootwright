@@ -24,7 +24,7 @@ func TestAgentProofRequiresItsOwnExactSingleDiskAndCurrentLineage(t *testing.T) 
 	op := "op-" + strings.Repeat("a", 32)
 	sha := strings.Repeat("b", 64)
 	root := inventoryDisk("EXAMPLE-RAID", "0x5000000000000001", 1<<30)
-	request := DiscoveryRequest{Agent: &AgentPreflight{Cluster: cluster, Root: root.DiskIdentity}, BootMedia: installation.Media{SHA256: sha},
+	request := DiscoveryRequest{Agent: &AgentPreflight{Cluster: cluster, ProofLifetimeSeconds: AgentProofLifetimeSeconds, Root: root.DiskIdentity}, BootMedia: installation.Media{SHA256: sha},
 		Identity: installation.Identity{Context: testContext, Object: name, Block: DiscoveryBlockID(name)}, Inventory: InventoryBoot, Version: DiscoveryVersion,
 		Interfaces: []installation.Interface{{MACAddress: mac, Name: "eno1"}}}
 	wire, err := request.Canonical()
@@ -167,8 +167,14 @@ func TestAgentDiscoveryPlansOnlyWithAPinnedImageAndNoProtectedDisks(t *testing.T
 				t.Fatalf("Agent inventory blocks = %v", plan.Definitions)
 			}
 			r, err := DecodeDiscoveryRequest(plan.Definitions[0].Request)
-			if err != nil || r.Agent == nil || r.Agent.Cluster != "edge" || r.Inventory != InventoryBoot || r.BootMedia.SHA256 != installationtest.BootDigest || r.SSH.Port != 2222 {
+			if err != nil || r.Agent == nil || r.Agent.Cluster != "edge" || r.Inventory != InventoryBoot || r.BootMedia.SHA256 != installationtest.BootDigest || r.SSH.Port != 2222 ||
+				r.Agent.ProofLifetimeSeconds != AgentProofLifetimeSeconds {
 				t.Fatalf("unproved Agent request = %+v (%v)", r, err)
+			}
+			window := plan.Definitions[0].ProofWindow
+			if want := (reconciliation.ObjectRef{Kind: string(api.OpenShiftCluster), Object: "edge", Family: "cluster-install"}); window == nil ||
+				window.Consumer != want || window.LifetimeSeconds != AgentProofLifetimeSeconds {
+				t.Fatalf("the Agent preflight declares the proof window %+v", window)
 			}
 		})
 	}
@@ -185,23 +191,17 @@ func explicitInventory(t *testing.T, name string) lifecycle.BlockEvidence {
 		Block: reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: InventoryBlockID(name), ContentDigest: DiscoveryContentDigest(), Request: wire}, RequestDigest: strings.Repeat("f", 64)}}
 }
 
-// Only an Agent node's Linux root preflight leases its installation's keys:
-// its proof expires, and an inventory read does not.
-func TestOnlyAnAgentPreflightLeasesItsProof(t *testing.T) {
-	for name, request := range map[string]DiscoveryRequest{
-		"agent":     {Agent: &AgentPreflight{Cluster: "edge"}, Version: DiscoveryVersion},
-		"inventory": {Version: DiscoveryVersion},
-	} {
-		wire, err := request.Canonical()
-		if err != nil {
-			t.Fatal(err)
-		}
-		block := reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{Request: wire}}
-		if leases := (Capability{}).LeasesProof(block); leases != (name == "agent") {
-			t.Fatalf("%s preflight leases its proof: %v", name, leases)
-		}
+// A preflight whose request froze no proof lifetime proves no root.
+func TestAnAgentPreflightWithoutItsFrozenLifetimeProvesNoRoot(t *testing.T) {
+	request := DiscoveryRequest{Agent: &AgentPreflight{Cluster: "edge"}, Version: DiscoveryVersion}
+	wire, err := request.Canonical()
+	if err != nil {
+		t.Fatal(err)
 	}
-	if (Capability{}).LeasesProof(reconciliation.Block{}) {
-		t.Fatal("an undecodable request leases a proof")
+	record := lifecycle.BlockEvidence{Operation: "op-" + strings.Repeat("a", 32), Kind: installation.Kind, Object: "node-one", Implementation: DiscoveryImplementation, Verb: reconciliation.Apply, State: reconciliation.BlockDone,
+		Block: reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: DiscoveryBlockID("node-one"), ContentDigest: DiscoveryContentDigest(), Request: wire}, RequestDigest: strings.Repeat("c", 64)}}
+	e := lifecycle.Execution{Context: testContext, ApplyOperation: record.Operation, Proved: []lifecycle.BlockEvidence{record}}
+	if _, err := ProveAgentRoot(e, "edge", "node-one", "", nil, diskselection.DiskIdentity{}, time.Unix(10000, 0)); err == nil {
+		t.Fatal("a preflight with no frozen lifetime proved its root")
 	}
 }

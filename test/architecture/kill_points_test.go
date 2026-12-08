@@ -150,6 +150,9 @@ var killPointRegistry = map[string]string{
 	// A receipt per call, a continuation's included (audit 009 P1.1).
 	"operationstore/invocations.go:Store.AdmitApplyInvocation":  `^replace apply-invocations\.json#`,
 	"operationstore/invocations.go:Store.FinishApplyInvocation": `^replace apply-invocations\.json#`,
+	"operationstore/renewal.go:Store.RenewProofWindow":          `^replace <op>/blocks/[^/]+/attempt-\d{6}\.json#`,
+	"operationstore/renewal.go:Store.countRenewal":              `^replace apply-invocations\.json#`,
+	"operationstore/renewal.go:Store.finishRenewal":             `^replace <op>/blocks/[^/]+/state\.json#`,
 	"operationstore/logs.go:AdapterOutput.Close":                adapterOutputRetry,
 	"operationstore/logs.go:AdapterOutput.Write":                adapterOutputRetry,
 	"operationstore/logs.go:AdapterOutput.flush":                adapterOutputRetry,

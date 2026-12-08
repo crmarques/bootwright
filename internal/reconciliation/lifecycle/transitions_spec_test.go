@@ -1043,9 +1043,19 @@ func checkBlockTransitions(t *testing.T, lines []string) {
 		}
 		observed[string(block)] = true
 	}
-	covered := map[string]bool{}
+	covered, renewed := map[string]bool{}, map[string]bool{}
+	_, _, renewal := reconciliation.RenewalTransition()
 	for _, row := range specTable(t, lines, "### Block transitions", "Block state", "Step", "Leads to") {
 		state := reconciliation.BlockState(specCode(t, row[0]))
+		if row[1] == specList("renew") {
+			// A renewal moves the dependent's running attempt and each done
+			// proof it renews, and nothing else.
+			if state != reconciliation.BlockRunning && state != reconciliation.BlockDone || row[2] != specList(string(renewal)) {
+				t.Errorf("row %q: a renewal moves a running dependent or a done proof to %s", row, renewal)
+			}
+			cover(t, renewed, string(state))
+			continue
+		}
 		step := blockStep(t, state)
 		var leads string
 		switch step {
@@ -1062,6 +1072,9 @@ func checkBlockTransitions(t *testing.T, lines []string) {
 		cover(t, covered, string(state))
 	}
 	requireVocabulary(t, covered, "BlockState")
+	if len(renewed) != 2 {
+		t.Errorf("the table names the renewal of %v, want a running dependent and a done proof", renewed)
+	}
 }
 
 // precedenceConditions is what each precedence row means, keyed by the

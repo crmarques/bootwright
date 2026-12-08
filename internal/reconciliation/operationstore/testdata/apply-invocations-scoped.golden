@@ -13,6 +13,7 @@
       "continued": [
         "op-9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a"
       ],
+      "renewals": 0,
       "outcome": 1,
       "started": "2026-09-11T12:00:01Z",
       "recorded": "2026-09-11T12:00:02Z"
@@ -30,6 +31,7 @@
         ],
         "preparePrerequisites": true
       },
+      "renewals": 0,
       "outcome": 0,
       "started": "2026-09-11T12:00:03Z",
       "recorded": "2026-09-11T12:00:03Z"

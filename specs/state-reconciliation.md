@@ -1289,6 +1289,9 @@ of the exact registration in the same directory.
 | `.blocks[].implementation` | required | the resolved implementation identity |
 | `.blocks[].contentDigest` | required | the implementation content digest |
 | `.blocks[].request` | required | the canonical secret-free request, a JSON object the table does not descend into |
+| `.blocks[].proofWindow` | optional: absent means its proof does not expire; only an apply carries it | the [proof window](#proof-windows) the read-only block declares |
+| `.blocks[].proofWindow.dependent` | required | the one direct dependent that uses the proof |
+| `.blocks[].proofWindow.lifetimeSeconds` | required | how long the proof stays valid, 1 to `reconciliation.MaxProofLifetimeSeconds` seconds |
 | `.blocks[].requestDigest` | required | the request's frozen digest |
 
 ### Block record
@@ -1329,6 +1332,7 @@ of the exact registration in the same directory.
 | `.warnings[].object` | optional | the object it concerns |
 | `.warnings[].object.kind` | required | its kind |
 | `.warnings[].object.name` | required | its name |
+| `.renewed` | optional: absent means no renewal; only on an attempt | the sorted proof blocks a [renewal](#proof-windows) returned to pending; the attempt reads outcome `failed` and effect `no-effect`, and its block `pending` |
 | `.build` | required | the build that ran it |
 | `.build.automationDigest` | required | the automation digest the executable embeds |
 | `.build.contentDigest` | required | the block's content digest |
@@ -1362,6 +1366,7 @@ of the exact registration in the same directory.
 | `.receipts[].preparation.targets` | required | the resources it selects |
 | `.receipts[].preparation.preparePrerequisites` | required | whether it prepares the prerequisites too |
 | `.receipts[].continued` | optional: absent means it continued none | the published operations it was admitted to continue |
+| `.receipts[].renewals` | required | the [proof-window renewals](#proof-windows) the invocation made, 0 to `operationstore.MaxProofRenewals`, one digit so a count fits the admitted receipt |
 | `.receipts[].outcome` | required | the invocation's outcome as one digit, named as [history](#reading-operation-history) reads it |
 | `.receipts[].started` | required | the canonical UTC admission time |
 | `.receipts[].recorded` | required | the canonical UTC time of its last write, equal to `started` while open |
@@ -1940,6 +1945,12 @@ entry custody holds.
 | `running` | `observe` | `failed`, `unknown` or `done` |
 | `unknown` | `observe` | `failed`, `unknown` or `done` |
 | `done` | `none` | `done` |
+| `running` | `renew` | `pending` |
+| `done` | `renew` | `pending` |
+
+A `renew` step is a [proof-window renewal](#proof-windows): it moves the
+dependent whose attempt found its proofs expired and unused, and each proof it
+renews, back to `pending`, and nothing else takes it.
 
 An `attempt` starts once every dependency is `done` and the block's stage is
 selected; a `retry` is a new attempt of a failed block the selection admits,
@@ -2370,6 +2381,63 @@ external-version mechanism above. A missing, ambiguous, unsupported, or
 drifted implementation refuses before the affected side effect; continuation
 never re-resolves to a different implementation.
 
+## Proof windows
+
+A read-only block whose proof expires declares a *proof window*: the one
+direct dependent that uses the proof, and how long the proof stays valid. The
+capability names the dependent as a requirement does, by the API object and
+family it realizes, and reconciliation resolves it to that one block before it
+freezes the plan, which carries the window as `.blocks[].proofWindow`. The
+lifetime is a frozen budget of the block's request. The plan refuses a window
+on a removal, on a block that consumes an authorization or states an inverse,
+a lifetime outside its bound, a dependent that does not depend on the block
+directly, declares a window itself or holds no claim, and a proof that any
+other block depends on (`TestAProofWindowMustNameADirectDependentHoldingTheSpan`,
+`TestOnlyAReadOnlyBlockDeclaresAProofWindow`). A changed window is a changed
+block, not an edge change.
+
+Every block whose window names one dependent forms that dependent's *group*.
+The group and its dependent hold the dependent's own claims (its
+`.exclusive` keys) as one span. The scheduler starts the group only when each
+of its proofs is ready by itself, every other dependency of the dependent is
+done, the selection admits the dependent, and every spanned claim and each
+proof's own claims are free; the span is taken when the group starts and
+released when the dependent settles, or when a proof of the group does not
+complete. While a span is held, no block outside its group and dependent takes
+a spanned claim, so no other installation starts between a preflight's start
+and its installation's settlement
+(`TestNoOtherInstallStartsBetweenAPreflightAndItsInstallSettle`,
+`TestTheSpanHoldsFromTheGroupsStartUntilItsDependentSettles`,
+`TestGroupAdmissionWaitsForTheInstallsOtherDependencies`). The proofs of one
+group start together when their own claims allow
+(`TestThreePreflightsOfOneClusterStartTogetherThenTheInstallWithNoStall`). On a
+continuation, a dependent whose group is done and whose dependencies are all
+done takes the spanned claims before any other ready block
+(`TestAContinuationGivesTheInstallTheSpannedClaimsFirst`). The span is
+scheduling state only: it is never recorded, and a continuation rebuilds it.
+
+A dependent that finds the proofs of named objects expired and unused before
+its first effect returns `lifecycle.ProofExpired`. When each object names one
+done proof of its group, the engine *renews* them in one store transition
+(`operationstore.Store.RenewProofWindow`): it counts the renewal in the
+invocation's [ledger receipt](#invocation-ledger), then completes the
+dependent's attempt with outcome `failed`, effect `no-effect` and the renewed
+proofs in `.renewed`, which commits the renewal, then returns each renewed
+proof and the dependent to `pending` (the `renew` rows of
+[block transitions](#block-transitions)); a cut after the commit is finished by
+the next invocation's roll-forward of the dependent's running record. The
+renewal keeps the span, and the same invocation runs the group and the
+dependent again; a proof it re-runs counts under its dependent's reviewed
+effects (`TestExpiredUnusedProofsReturnToPendingInOneTransaction`). Only an
+attempt finding a proof expired and unused renews it: a proof the dependent
+used stays done. An invocation renews at most `operationstore.MaxProofRenewals`
+times; a further expiry ends the dependent's attempt `failed` with no effect
+and `lifecycle.proof-window-exhausted`, whose remedy, another apply, starts a
+fresh budget (`TestAThirdExpiryInOneInvocationStopsAndANewInvocationRenews`).
+An expiry naming an object outside the group renews nothing and fails with the
+dependent's own refusal (`TestAnExpiryOutsideTheGroupRenewsNothing`). The kill
+harness's `proof-renewal` journey kills each write of the renewal.
+
 ## Dependency safety during recovery
 
 A continuation executes its immutable saved plan through the current build's
@@ -2646,7 +2714,7 @@ link its role gives, and the guard keeps realizes-machine to the
 | Kept hosts | `KeptHostAnswerer`, `KeptHostRemoval`, `DiskRereading` | A step of a [staged destroy](#staged-destroy) that reaches a kept Machine states its removal there, offline or online; its record answer, `admitted` or `refused`, is read only where its kept mode asks and only narrows it. | staged destroy |
 | Removal settlement | `RecordedRemoval`, `RemovalLoci`, `RemovalUnregisterer`, `NothingLive`, `Keeper` | A removal states what it decides from records, what it carries, relaxes or abandons, and what custody it hands over first. | removal attempts and resolution |
 | Produced output | `ProducedOutputProvider`, `ProducedIdentifier`, `ProducedInputConsumer`, `ServiceConsumer`, `SignOnSuspender`, `ToolLocator`, `ProvedClientReader` | A block names the outputs other blocks borrow, the [produced material](#produced-material-custody) it reads and the [service kinds](#consumer-edges) it keeps using. | custody and attempts |
-| Material | `SecretReferencer`, `SecretClassifier`, `KeyRoleReferencer`, `ApplyOnlyMaterial`, `AdminCredentialUpdater`, `ProofLessor`, the binding proof | A block names every Secret it reads; one that reads material only in its apply is reopened leniently afterwards. A capability whose block names a Secret proves its bound material on bind and rebind, or declares why it checks none ([bound material proof](secrets.md#bound-material-proof)). | binding, reopening, rebind |
+| Material | `SecretReferencer`, `SecretClassifier`, `KeyRoleReferencer`, `ApplyOnlyMaterial`, `AdminCredentialUpdater`, the binding proof | A block names every Secret it reads; one that reads material only in its apply is reopened leniently afterwards. A capability whose block names a Secret proves its bound material on bind and rebind, or declares why it checks none ([bound material proof](secrets.md#bound-material-proof)). | binding, reopening, rebind |
 | Admission and explanation | `UnsupportedReporter`, `DeltaAdmitter`, `AdditionAnswerer`, the start checks and prompts | A capability refuses what it cannot realize before registration and explains each unknown it records through the port's `Unresolved` with a closed cause, or declares with its spec section that it records none. | admission, resolution, status |
 | Inspection | `Projector`, `Discoverer`, `Carrier`, `AddonObjectInventory` | Each binding classifies its fields through the required `FieldCoverage` method. It projects observed fields and carries objects it realizes without a block. An add-on binding also reads [owned object identities](add-ons.md#gitops-handoff-evidence) from its apply completion evidence. | diff and status |
 

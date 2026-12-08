@@ -100,6 +100,10 @@ func AttemptTransition(outcome Outcome) (EffectState, BlockState, error) {
 	return "", "", stateError("lifecycle attempt outcome is not recognized")
 }
 
+func RenewalTransition() (Outcome, EffectState, BlockState) {
+	return OutcomeFailed, EffectNoEffect, BlockPending
+}
+
 // ResolutionTransition applies the resolution table: only durable positive
 // evidence moves an unknown attempt. Positive absence and a positive partial
 // realization are both failures, because each names a target the capability

@@ -96,7 +96,7 @@ func TestInvocationAdmissionPreservesRemovalCapacityAndRejectsLostHistory(t *tes
 	}
 	delete(area.files, "retained.bin")
 	receipts, _ := store.ApplyInvocations(ctx)
-	full := invocationHistory{Version: 1}
+	full := invocationHistory{Version: InvocationLedgerVersion}
 	for sequence := 1; sequence <= MaxApplyInvocations; sequence++ {
 		receipt := receipts[0]
 		receipt.Sequence = sequence
@@ -117,7 +117,7 @@ func TestInvocationAdmissionPreservesRemovalCapacityAndRejectsLostHistory(t *tes
 	if receipts, err := store.ApplyInvocations(ctx); err != nil || len(receipts) != MaxApplyInvocations+1 {
 		t.Fatalf("the ledger past the limit reads %d receipts (%v)", len(receipts), err)
 	}
-	full = invocationHistory{Version: 1}
+	full = invocationHistory{Version: InvocationLedgerVersion}
 	for sequence := 1; sequence <= MaxInvocationReceipts; sequence++ {
 		receipt := receipts[0]
 		receipt.Sequence, receipt.Outcome = sequence, InvocationFailed
@@ -200,7 +200,7 @@ func TestApplyInvocationRoomTellsTheLedgerLimitBeforeAdmissionDoes(t *testing.T)
 	}
 	receipts, _ := store.ApplyInvocations(ctx)
 	padded := func(count int, edit func(*ApplyInvocation)) {
-		history := invocationHistory{Version: 1}
+		history := invocationHistory{Version: InvocationLedgerVersion}
 		for sequence := 1; sequence <= count; sequence++ {
 			receipt := receipts[0]
 			receipt.Sequence = sequence
@@ -303,10 +303,12 @@ func TestInvocationHistoryRefusesMalformedReceipts(t *testing.T) {
 			h.Receipts[0].Continued = []string{"op-abababababababababababababababab", "op-abababababababababababababababab"}
 		}},
 		{"too-many-continuations", func(h *invocationHistory) { h.Receipts[0].Continued = []string{"a", "b", "c"} }},
+		{"renewals-over-budget", func(h *invocationHistory) { h.Receipts[0].Renewals = MaxProofRenewals + 1 }},
+		{"negative-renewals", func(h *invocationHistory) { h.Receipts[0].Renewals = -1 }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			store, area := newStore(t)
-			history := invocationHistory{Version: 1, Receipts: []ApplyInvocation{valid}}
+			history := invocationHistory{Version: InvocationLedgerVersion, Receipts: []ApplyInvocation{valid}}
 			test.edit(&history)
 			data, err := encode(history, MaxInvocationHistoryBytes)
 			if err != nil {

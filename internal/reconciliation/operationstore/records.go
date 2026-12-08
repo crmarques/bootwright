@@ -226,6 +226,7 @@ type Attempt struct {
 	Preparation     json.RawMessage            `json:"preparation,omitempty"`
 	Failure         *ObservationFailure        `json:"failure,omitempty"`
 	Warnings        []Warning                  `json:"warnings,omitempty"`
+	Renewed         []string                   `json:"renewed,omitempty"`
 	Build           Build                      `json:"build"`
 	Started         string                     `json:"started"`
 	Updated         string                     `json:"updated"`
@@ -740,6 +741,9 @@ func validateAttempt(record Attempt) error {
 	}
 	if !validWarnings(record) {
 		return recordError("lifecycle attempt warnings are invalid")
+	}
+	if !validRenewal(record) {
+		return recordError("lifecycle attempt renewal is invalid")
 	}
 	if err := validateBuild(record.Build); err != nil {
 		return err

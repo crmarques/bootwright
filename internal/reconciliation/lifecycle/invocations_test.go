@@ -99,7 +99,7 @@ func TestApplyInvocationLimitsLeaveDestroyAvailable(t *testing.T) {
 	full, err := json.Marshal(struct {
 		Version  int                              `json:"version"`
 		Receipts []operationstore.ApplyInvocation `json:"receipts"`
-	}{1, records})
+	}{operationstore.InvocationLedgerVersion, records})
 	if err != nil {
 		t.Fatal(err)
 	}

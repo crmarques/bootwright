@@ -1,0 +1,68 @@
+{
+  "verb": "apply",
+  "blocks": [
+    {
+      "id": "preflight",
+      "description": "prove preflight",
+      "stage": "clusters",
+      "dependencies": [],
+      "impacts": [
+        "boot preflight"
+      ],
+      "consumes": [],
+      "groups": [
+        {
+          "id": "boot",
+          "description": "boot it",
+          "machines": [
+            "preflight"
+          ]
+        }
+      ],
+      "kind": "Machine",
+      "object": "preflight",
+      "implementation": "os-disk-discovery-v1",
+      "contentDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "request": {
+        "name": "preflight"
+      },
+      "proofWindow": {
+        "dependent": "install",
+        "lifetimeSeconds": 3600
+      },
+      "requestDigest": "8fd040ad60a4adf8ad0a353bc99ea66c289f2aa25c486cdd1ba94b227f39771d"
+    },
+    {
+      "id": "install",
+      "description": "prove install",
+      "stage": "clusters",
+      "dependencies": [
+        "preflight"
+      ],
+      "exclusive": [
+        "bmc-media"
+      ],
+      "impacts": [
+        "boot install"
+      ],
+      "consumes": [],
+      "groups": [
+        {
+          "id": "boot",
+          "description": "boot it",
+          "machines": [
+            "install"
+          ]
+        }
+      ],
+      "kind": "Machine",
+      "object": "install",
+      "implementation": "os-disk-discovery-v1",
+      "contentDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "request": {
+        "name": "install"
+      },
+      "requestDigest": "80b8390e77151ed64fa5efd34f8951509d97486c213b7c9d819e1c6e2c3e4745"
+    }
+  ]
+}

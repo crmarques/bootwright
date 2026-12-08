@@ -142,6 +142,13 @@ type BlockDefinition struct {
 	Implementation string          `json:"implementation"`
 	ContentDigest  string          `json:"contentDigest"`
 	Request        json.RawMessage `json:"request"`
+	ProofWindow    *ProofWindow    `json:"proofWindow,omitempty"`
+}
+
+type ProofWindow struct {
+	Consumer        ObjectRef `json:"-"`
+	Dependent       string    `json:"dependent"`
+	LifetimeSeconds int       `json:"lifetimeSeconds"`
 }
 
 type Inverse struct {
@@ -297,6 +304,9 @@ func NewPlan(verb Verb, definitions []BlockDefinition) (Plan, error) {
 		if definition.Relaxation != "" && verb != Destroy {
 			return Plan{}, planError("lifecycle plan relaxes a block it does not remove")
 		}
+		if definition.ProofWindow != nil && verb != Apply {
+			return Plan{}, planError("lifecycle plan declares a proof window for a block it does not apply")
+		}
 		if definition.Inverse != nil && verb != Destroy {
 			return Plan{}, planError("lifecycle plan states the inverse of a block it does not remove")
 		}
@@ -396,7 +406,7 @@ func (p Plan) Inverse() (Plan, error) {
 	definitions := make([]BlockDefinition, 0, len(p.Blocks))
 	for _, block := range p.Blocks {
 		definition := clone(block.BlockDefinition)
-		definition.Dependencies = dependents[block.ID]
+		definition.Dependencies, definition.ProofWindow = dependents[block.ID], nil
 		definitions = append(definitions, definition)
 	}
 	return NewPlan(Destroy, definitions)
@@ -416,6 +426,9 @@ func (p Plan) Retain(ids []string) (Plan, error) {
 		definition.Dependencies = slices.DeleteFunc(definition.Dependencies, func(id string) bool {
 			return !slices.Contains(ids, id)
 		})
+		if definition.ProofWindow != nil && !slices.Contains(ids, definition.ProofWindow.Dependent) {
+			definition.ProofWindow = nil
+		}
 		definitions = append(definitions, definition)
 	}
 	result, err := NewPlan(p.Verb, definitions)
@@ -546,6 +559,13 @@ func ResolveRequirementsBeside(definitions []BlockDefinition, external func(Obje
 		slices.Sort(dependencies)
 		definition.Dependencies = slices.Compact(dependencies)
 		definition.Requires, definition.Family, definition.Provides = nil, "", nil
+		if window := definition.ProofWindow; window != nil && window.Consumer != (ObjectRef{}) {
+			consumers := realized[ObjectRef{Kind: window.Consumer.Kind, Object: window.Consumer.Object, Family: window.Consumer.Family}]
+			if len(consumers) != 1 {
+				return nil, nil, planError("lifecycle block " + definition.ID + " declares a proof window for " + window.Consumer.Kind + "/" + window.Consumer.Object + ", which no single block in this plan realizes")
+			}
+			definition.ProofWindow = &ProofWindow{Dependent: consumers[0], LifetimeSeconds: window.LifetimeSeconds}
+		}
 		resolved = append(resolved, definition)
 	}
 	slices.SortFunc(outside, func(a, b ObjectRef) int {
@@ -623,6 +643,9 @@ func order(definitions []BlockDefinition) ([]BlockDefinition, error) {
 		}
 	}
 	if err := validateStopGates(known); err != nil {
+		return nil, err
+	}
+	if err := validateProofWindows(known); err != nil {
 		return nil, err
 	}
 	wave, err := waves(known)
@@ -835,6 +858,45 @@ func validateDefinition(definition BlockDefinition) error {
 	return canonicalRequest(definition.Request)
 }
 
+const MaxProofLifetimeSeconds = 24 * 60 * 60
+
+func validateProofWindows(known map[string]BlockDefinition) error {
+	for _, definition := range known {
+		window := definition.ProofWindow
+		if window == nil {
+			continue
+		}
+		refuse := func(rule string) error {
+			return planError("lifecycle block " + definition.ID + " declares a proof window " + rule)
+		}
+		dependent, found := known[window.Dependent]
+		switch {
+		case window.Consumer != (ObjectRef{}) || !ValidSegment(window.Dependent):
+			return refuse("whose dependent is not resolved")
+		case window.LifetimeSeconds < 1 || window.LifetimeSeconds > MaxProofLifetimeSeconds:
+			return refuse("whose lifetime is outside its bound")
+		case len(definition.Consumes) != 0 || definition.Inverse != nil || definition.Relaxation != "" || IsStopGate(definition):
+			return refuse("but is not a read-only block")
+		case !found || !slices.Contains(dependent.Dependencies, definition.ID):
+			return refuse("for a block that does not directly depend on it")
+		case dependent.ProofWindow != nil:
+			return refuse("for a block that declares a proof window itself")
+		case len(SpannedClaims(dependent)) == 0:
+			return refuse("for a block that holds no claim the window spans")
+		}
+		for _, other := range known {
+			if other.ID != window.Dependent && slices.Contains(other.Dependencies, definition.ID) {
+				return refuse("but " + other.ID + " also depends on it")
+			}
+		}
+	}
+	return nil
+}
+
+func SpannedClaims(dependent BlockDefinition) []string {
+	return dependent.Exclusive
+}
+
 func validateInverse(definition BlockDefinition) error {
 	inverse := definition.Inverse
 	if inverse == nil {
@@ -1040,6 +1102,11 @@ func clone(definition BlockDefinition) BlockDefinition {
 		}
 		inverse.Relaxed = slices.Clone(inverse.Relaxed)
 		definition.Inverse = &inverse
+	}
+	if definition.ProofWindow != nil {
+		window := *definition.ProofWindow
+		window.Consumer = ObjectRef{}
+		definition.ProofWindow = &window
 	}
 	return definition
 }

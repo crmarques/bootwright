@@ -17,11 +17,14 @@ import (
 )
 
 type AgentPreflight struct {
-	Cluster string                     `json:"cluster"`
-	Root    diskselection.DiskIdentity `json:"root"`
+	Cluster              string                     `json:"cluster"`
+	ProofLifetimeSeconds int                        `json:"proofLifetimeSeconds"`
+	Root                 diskselection.DiskIdentity `json:"root"`
 }
 
-const agentProofLifetime = time.Hour
+const AgentProofLifetimeSeconds = 60 * 60
+
+const agentInstallFamily = "cluster-install"
 
 func InventoryBlockID(name string) string {
 	return reconciliation.BlockIdentity("os-disk-inventory-", name)
@@ -66,7 +69,7 @@ func agentRequest(catalog api.Catalog, m api.Object, input lifecycle.PlanInput, 
 	if err != nil {
 		return DiscoveryRequest{}, needs, err
 	}
-	r.Agent = &AgentPreflight{Cluster: cluster.Name(), Root: diskselection.DiskIdentity{WWN: hints.WWN, SerialNumber: hints.SerialNumber, SizeBytes: size}}
+	r.Agent = &AgentPreflight{Cluster: cluster.Name(), ProofLifetimeSeconds: AgentProofLifetimeSeconds, Root: diskselection.DiskIdentity{WWN: hints.WWN, SerialNumber: hints.SerialNumber, SizeBytes: size}}
 	return r, needs, nil
 }
 
@@ -169,7 +172,7 @@ func ProveAgentRoot(e lifecycle.Execution, cluster, machine, uuid string, macs [
 			return 0, refuse()
 		}
 		request, err := DecodeDiscoveryRequest(record.Block.Request)
-		if err != nil || request.Agent == nil || request.Agent.Cluster != cluster || request.Agent.Root != root ||
+		if err != nil || request.Agent == nil || request.Agent.Cluster != cluster || request.Agent.Root != root || request.Agent.ProofLifetimeSeconds < 1 ||
 			request.Identity.Context != e.Context || request.Identity.Object != machine || request.Inventory != InventoryBoot {
 			return 0, refuse()
 		}
@@ -184,7 +187,7 @@ func ProveAgentRoot(e lifecycle.Execution, cluster, machine, uuid string, macs [
 			b.UUID != strings.ToLower(strings.TrimSpace(uuid)) || !slices.Equal(b.MACs, macs) || !slices.Equal(b.MACs, discoveryMACs(request)) {
 			return 0, refuse()
 		}
-		deadline = evidence.BootStartedAt + int64(agentProofLifetime/time.Second)
+		deadline = evidence.BootStartedAt + int64(request.Agent.ProofLifetimeSeconds)
 	}
 	if deadline == 0 {
 		return 0, refuse()

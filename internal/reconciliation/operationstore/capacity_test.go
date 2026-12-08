@@ -42,7 +42,7 @@ func TestCapacityUsageAgreesWithAdmission(t *testing.T) {
 	}
 	receipts, _ := store.ApplyInvocations(ctx)
 	padded := func(count int) {
-		history := invocationHistory{Version: 1}
+		history := invocationHistory{Version: InvocationLedgerVersion}
 		for sequence := 1; sequence <= count; sequence++ {
 			receipt := receipts[0]
 			receipt.Sequence = sequence
