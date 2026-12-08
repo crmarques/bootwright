@@ -632,3 +632,75 @@ class Engine:
                     and all(d.get("uid") for d in self.state["dependents"]))
         self.state.update(unknown=self.unknown, postcondition=complete)
         return {"changed": self.changed, "state": self.state}
+
+
+DELETABLE_BASES = ("created", "uid-matched")
+
+
+def program_position(program, receipt):
+    for index, step in enumerate(program["steps"]):
+        value = step.get(step["kind"])
+        if step["kind"] == "place":
+            value = {"apiVersion": "v1", "kind": "Secret", "namespace": value["namespace"], "name": value["name"], "namespaced": True}
+        if isinstance(value, dict) and model.identity(value) == model.identity(receipt):
+            return index
+    return -1
+
+
+def removal_order(program, removal, receipts):
+    """Declared pre-delete groups first, in their order, then every other receipt in reverse program order."""
+    remaining = sorted(receipts, key=lambda receipt: -program_position(program, receipt))
+    ordered = []
+    for group in removal or []:
+        kinds = [(kind["group"], kind["kind"]) for kind in group["kinds"]]
+        for receipt in list(remaining):
+            group_name = receipt["apiVersion"].split("/")[0] if "/" in receipt["apiVersion"] else ""
+            if (group_name, receipt["kind"]) in kinds:
+                ordered.append(receipt)
+                remaining.remove(receipt)
+    return ordered + remaining
+
+
+class Remover(Engine):
+    """Takes back only receipted objects, each by its recorded uid, and proves each absent by not-found."""
+
+    def remove(self):
+        receipts = [dict(receipt) for receipt in self.request["receipts"]]
+        for receipt in receipts:
+            if receipt.get("basis") not in DELETABLE_BASES or not receipt.get("uid"):
+                raise Refused(model.label(receipt) + " has no recorded uid that proves ownership")
+        removed = []
+        for receipt in removal_order(self.request["program"], self.request.get("removal"), receipts):
+            self.delete_one(receipt)
+            removed.append(model.ref(receipt))
+        self.state = {"removed": removed, "unknown": False, "postcondition": True}
+        return {"changed": self.changed, "state": self.state}
+
+    def delete_one(self, receipt):
+        while True:
+            result = self.write("delete", receipt, {"uid": receipt["uid"]})
+            if result.get("accepted"):
+                self.changed = self.changed or not result.get("absent")
+                break
+            if result.get("conflict"):
+                live = self.probe(receipt, [], wait=True)
+                if live is None:
+                    return
+                raise Refused(model.label(receipt) + " holds another uid, so it is not the object this block created")
+            if not result.get("retryable"):
+                raise Refused(model.label(receipt) + " delete " + ("refused (" + result["reason"] + ")" if result.get("reason") else "unproved"))
+            self.pause(model.label(receipt) + " delete not answered")
+        while True:
+            live = self.probe(receipt, ["status.phase", "status.conditions"] if receipt["kind"] == "Namespace" else [], wait=True)
+            if live is None or live.get("metadata", {}).get("uid") != receipt["uid"]:
+                return
+            self.pause(model.label(receipt) + " still present" + terminating(live))
+
+
+def terminating(live):
+    status = live.get("status") or {}
+    if status.get("phase") != "Terminating":
+        return ""
+    held = [model.native(condition.get("type", "")) for condition in (status.get("conditions") or [])[:8]
+            if isinstance(condition, dict) and condition.get("status") == "True"]
+    return " and terminating" + (": " + ", ".join(held) if held else "")

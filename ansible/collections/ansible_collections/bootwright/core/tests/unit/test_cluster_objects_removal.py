@@ -1,0 +1,119 @@
+"""The uid-preconditioned online removal of receipted objects against scripted oc processes."""
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from ansible_collections.bootwright.core.plugins.module_utils import cluster_objects_model as model
+from ansible_collections.bootwright.core.plugins.module_utils import cluster_objects_native as native
+from ansible_collections.bootwright.core.plugins.module_utils.cluster_objects_engine import Refused, Remover, removal_order
+
+from ansible_collections.bootwright.core.tests.unit.test_cluster_objects import ScriptedOC, response
+
+NAMESPACE = {"apiVersion": "v1", "kind": "Namespace", "name": "example", "namespace": "", "namespaced": False}
+SUBSCRIPTION = {"apiVersion": "operators.coreos.com/v1alpha1", "kind": "Subscription", "name": "example",
+                "namespace": "example", "namespaced": True}
+CORE = {"resources": [{"name": "namespaces", "kind": "Namespace", "namespaced": False},
+                      {"name": "namespaces/status", "kind": "Namespace", "namespaced": False}]}
+OLM = {"resources": [{"name": "subscriptions", "kind": "Subscription", "namespaced": True}]}
+
+
+def receipt(obj, uid, basis="created"):
+    return dict(obj, uid=uid, desiredDigest="d" * 64, disposition="created", basis=basis)
+
+
+def removal_request(*receipts):
+    steps = [{"kind": "create", "create": dict(NAMESPACE, body={})}, {"kind": "create", "create": dict(SUBSCRIPTION, body={})}]
+    return {"program": {"version": model.VERSION, "steps": steps, "checks": []}, "operation": "operation", "block": "block",
+            "registered": "2026-01-01T00:00:00Z", "receipts": list(receipts), "deadline": 100}
+
+
+def live(obj, uid, **extra):
+    return dict({"apiVersion": obj["apiVersion"], "kind": obj["kind"], "metadata": {"name": obj["name"], "uid": uid}}, **extra)
+
+
+def remover(request, oc, clock=lambda: 0):
+    def write(action, obj, extra):
+        return native.delete(dict(oc.base, object=obj, **extra))
+    return Remover(request, oc.read, write, clock=clock, sleep=lambda seconds: None)
+
+
+def test_delete_sends_delete_options_with_the_recorded_uid_precondition(tmp_path):
+    oc = ScriptedOC(tmp_path, [response(CORE), response({"kind": "Status"}), response()])
+    result = remover(removal_request(receipt(NAMESPACE, "uid-1")), oc).remove()
+    assert result["changed"] and result["state"]["postcondition"]
+    calls = oc.calls()
+    assert calls[0]["argv"][3:] == ["get", "--raw", "/api/v1"]
+    assert calls[1]["argv"][3:] == ["delete", "--raw", "/api/v1/namespaces/example", "-f", "-"]
+    assert json.loads(calls[1]["stdin"]) == {"kind": "DeleteOptions", "apiVersion": "v1", "preconditions": {"uid": "uid-1"},
+                                             "propagationPolicy": "Foreground"}
+    assert "--ignore-not-found=true" in calls[2]["argv"]
+
+
+def test_a_namespaced_object_reads_its_plural_from_discovery(tmp_path):
+    oc = ScriptedOC(tmp_path, [response(OLM), response({"kind": "Status"}), response()])
+    remover(removal_request(receipt(SUBSCRIPTION, "uid-2")), oc).remove()
+    calls = oc.calls()
+    assert calls[0]["argv"][3:] == ["get", "--raw", "/apis/operators.coreos.com/v1alpha1"]
+    assert calls[1]["argv"][5] == "/apis/operators.coreos.com/v1alpha1/namespaces/example/subscriptions/example"
+
+
+def test_an_unserved_or_ambiguous_kind_refuses_without_a_delete(tmp_path):
+    oc = ScriptedOC(tmp_path, [response({"resources": []})])
+    with pytest.raises(Refused):
+        remover(removal_request(receipt(NAMESPACE, "uid-1")), oc).remove()
+    assert [call["argv"][3] for call in oc.calls()] == ["get"]
+
+
+def test_a_uid_precondition_conflict_reads_the_object_and_refuses_a_foreign_one(tmp_path):
+    conflict = {"stderr": "Error from server (Conflict): Precondition failed: UID in precondition: uid-1, UID in object meta: uid-9\n", "code": 1}
+    oc = ScriptedOC(tmp_path, [response(CORE), conflict, response(live(NAMESPACE, "uid-9"))])
+    with pytest.raises(Refused, match="holds another uid"):
+        remover(removal_request(receipt(NAMESPACE, "uid-1")), oc).remove()
+    second = tmp_path / "second"
+    second.mkdir()
+    oc = ScriptedOC(second, [response(CORE), conflict, response()])
+    assert remover(removal_request(receipt(NAMESPACE, "uid-1")), oc).remove()["state"]["postcondition"]
+
+
+def test_a_lost_delete_reply_is_resolved_by_not_found(tmp_path):
+    lost = {"stderr": "Unable to connect to the server: EOF\n", "code": 1}
+    gone = {"stderr": "Error from server (NotFound): namespaces \"example\" not found\n", "code": 1}
+    oc = ScriptedOC(tmp_path, [response(CORE), lost, response(CORE), gone, response()])
+    result = remover(removal_request(receipt(NAMESPACE, "uid-1")), oc).remove()
+    assert result["state"]["removed"] == [model.ref(NAMESPACE)] and not result["changed"]
+
+
+def test_a_terminating_namespace_is_reported_from_its_conditions(tmp_path):
+    terminating = live(NAMESPACE, "uid-1", status={"phase": "Terminating", "conditions": [
+        {"type": "NamespaceContentRemaining", "status": "True"}, {"type": "NamespaceDeletionDiscoveryFailure", "status": "False"}]})
+    oc = ScriptedOC(tmp_path, [response(CORE), response({"kind": "Status"}), response(terminating)])
+    with pytest.raises(Refused, match="terminating: NamespaceContentRemaining$"):
+        remover(removal_request(receipt(NAMESPACE, "uid-1")), oc, clock=lambda: 200).remove()
+
+
+def test_removal_follows_the_declared_pre_delete_order_then_reverse_program_order():
+    program = removal_request()["program"]
+    secret = dict(NAMESPACE, kind="Secret", namespace="example", name="pull", namespaced=True)
+    hub = {"apiVersion": "operator.open-cluster-management.io/v1", "kind": "MultiClusterHub", "name": "hub", "namespace": "example", "namespaced": True}
+    program["steps"].insert(1, {"kind": "place", "place": {"namespace": "example", "name": "pull"}})
+    program["steps"].append({"kind": "create", "create": dict(hub, body={})})
+    receipts = [receipt(NAMESPACE, "a"), receipt(secret, "b"), receipt(SUBSCRIPTION, "c"), receipt(hub, "d")]
+    order = removal_order(program, [{"kinds": [{"group": "operators.coreos.com", "kind": "Subscription"}]}], receipts)
+    assert [item["kind"] for item in order] == ["Subscription", "MultiClusterHub", "Secret", "Namespace"]
+
+
+def test_a_mark_recovered_receipt_refuses_before_any_delete(tmp_path):
+    oc = ScriptedOC(tmp_path, [])
+    with pytest.raises(Refused, match="no recorded uid"):
+        remover(removal_request(receipt(SUBSCRIPTION, "c"), receipt(NAMESPACE, "a", basis="mark-recovered")), oc).remove()
+    assert oc.calls() == []
+
+
+def test_no_removal_result_holds_a_body_or_secret_value(tmp_path):
+    secret = dict(NAMESPACE, kind="Secret", namespace="example", name="pull", namespaced=True)
+    served = {"resources": [{"name": "secrets", "kind": "Secret", "namespaced": True}]}
+    oc = ScriptedOC(tmp_path, [response(served), response({"kind": "Secret", "data": {"token": "c2VjcmV0"}}), response()])
+    result = remover(removal_request(receipt(secret, "uid-s")), oc).remove()
+    assert "c2VjcmV0" not in json.dumps(result) and "token" not in json.dumps(result)

@@ -235,3 +235,43 @@ def approve(params):
             "--namespace", params["object"]["namespace"], "--type=json", "--patch", json.dumps(patches), "-o", "name"]
     code, ignored_output, ignored_error = run(params["oc"], params["kubeconfig"], argv, params["deadline"])
     return {"accepted": code == 0}
+
+
+def api_path(params, obj):
+    """The raw path of one object, its plural read from the served discovery document, never guessed."""
+    resource(obj)
+    version = obj["apiVersion"]
+    base = "/api/" + version if "/" not in version else "/apis/" + version
+    code, output, error = run(params["oc"], params["kubeconfig"], ["get", "--raw", base], params["deadline"])
+    if code:
+        return None, {"accepted": False, "retryable": transient_status(output, error)}
+    try:
+        served = json.loads(output)
+        names = [item["name"] for item in served["resources"]
+                 if item.get("kind") == obj["kind"] and "/" not in item["name"] and item.get("namespaced") is bool(obj.get("namespace"))]
+    except (ValueError, TypeError, KeyError):
+        return None, {"accepted": False, "retryable": False}
+    if len(names) != 1 or not re.fullmatch(r"[a-z][a-z0-9.-]*", names[0]):
+        return None, {"accepted": False, "retryable": False}
+    scope = "/namespaces/" + obj["namespace"] if obj.get("namespace") else ""
+    return base + scope + "/" + names[0] + "/" + obj["name"], None
+
+
+def delete(params):
+    """Delete one object only while it still carries the receipt's uid: DeleteOptions preconditions travel in the body."""
+    obj, uid = params["object"], params["uid"]
+    if not isinstance(uid, str) or not uid or len(uid.encode()) > 256 or any(not c.isprintable() for c in uid):
+        raise ValueError("invalid receipt uid")
+    path, refused = api_path(params, obj)
+    if refused is not None:
+        return refused
+    body = {"kind": "DeleteOptions", "apiVersion": "v1", "preconditions": {"uid": uid}, "propagationPolicy": "Foreground"}
+    code, output, error = run(params["oc"], params["kubeconfig"], ["delete", "--raw", path, "-f", "-"], params["deadline"], json.dumps(body))
+    if not code:
+        return {"accepted": True}
+    reason = status_reason(output, error).get("reason", "")
+    if reason == "NotFound":
+        return {"accepted": True, "absent": True}
+    if reason == "Conflict":
+        return {"accepted": False, "conflict": True}
+    return {"accepted": False, "retryable": transient_status(output, error), "reason": reason}

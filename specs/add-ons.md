@@ -321,8 +321,19 @@ value. An InstallPlan is read through a projection of its `spec`, owner
 references and `status.bundleLookups`, never `status.plan`.
 
 Results name objects by kind, namespace and name only; no request body, API
-response or material reaches evidence, logs or output. The adapter has no
-removal entry point: an instance is [retired](#retirement).
+response or material reaches evidence, logs or output. No capability calls a
+removal yet, so an instance is [retired](#retirement). The adapter's one
+delete form exists for the online removal of
+[B769](milestones/backlog.md#b769): it deletes only an object a receipt with
+basis `created` or `uid-matched` names, refusing before any delete when a
+receipt is `mark-recovered`; it reads the object's plural from the served
+discovery document, sends `oc delete --raw <path> -f -` whose body is a
+`DeleteOptions` with `preconditions.uid` set to the receipt's uid and
+`propagationPolicy: Foreground`, reads `NotFound` as absent, a `Conflict` as a
+failed precondition after which a present object of another uid refuses, and
+a transient status as a retry, then proves absence by not-found, naming a
+`Terminating` namespace's true conditions when its budget ends. It deletes
+declared pre-delete kinds first, then the rest in reverse program order.
 
 When execution refuses after partial progress, its receipts and observations
 are published on the private result channel before the attempt fails. The
