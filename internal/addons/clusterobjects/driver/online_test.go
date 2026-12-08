@@ -105,3 +105,29 @@ func TestANamespaceReceiptConsumesDataLossAndNamesEverythingInIt(t *testing.T) {
 		t.Fatalf("a removal of no namespace consumes %v", removal.Consumes)
 	}
 }
+
+func TestARevertWhoseTargetLeftEndsInItsNamedStop(t *testing.T) {
+	policy := co.Ref{APIVersion: "nmstate.io/v1", Kind: "NodeNetworkConfigurationPolicy", Name: "bootwright-node-1"}
+	enactment := co.Ref{APIVersion: "nmstate.io/v1beta1", Kind: "NodeNetworkConfigurationEnactment", Name: "node-1.bootwright-node-1"}
+	evidence := func(unenacted *co.Unenacted, retriggered []co.Ref) []byte {
+		return encoded(t, Evidence{Evidence: co.Evidence{Receipts: []co.Receipt{}, OLM: []co.OLMFacts{}, Dependents: []co.DependentFacts{}, Checks: []co.CheckResult{}, Observations: []co.ObjectObservation{}, Unenacted: unenacted, Retriggered: retriggered},
+			Retired: true, Request: "digest", Version: evidenceVersion})
+	}
+	execution := lifecycle.Execution{Block: reconciliation.Block{RequestDigest: "digest"}}
+	ran := clusterobjectsRemovalUnproved.Fail("adapter failed", "")
+	left := &co.Unenacted{Object: policy, Enactment: enactment, Subject: "node node-1", Reason: "failure condition Ignored (NoMatchingNode)", Unmatched: true}
+	_, err := Destroyed(execution, lifecycle.RunResult{Evidence: evidence(left, nil)}, ran, evidenceVersion)
+	reported := diagnostics.Of(err)
+	if len(reported) != 1 || reported[0].Code != "clusterobjects.revert-unmatched" || !strings.Contains(reported[0].Message, "node node-1 no longer matches NodeNetworkConfigurationPolicy bootwright-node-1") ||
+		!strings.Contains(reported[0].Remediation, "delete NodeNetworkConfigurationPolicy bootwright-node-1 yourself") {
+		t.Fatalf("a revert whose node left the cluster ends in %+v", reported)
+	}
+	failed := &co.Unenacted{Object: policy, Enactment: enactment, Subject: "node node-1", Reason: "failure condition Failing"}
+	_, err = Destroyed(execution, lifecycle.RunResult{Evidence: evidence(failed, []co.Ref{policy})}, ran, evidenceVersion)
+	if reported = diagnostics.Of(err); len(reported) != 1 || !strings.Contains(reported[0].Remediation, "apply the revert again") {
+		t.Fatalf("a revert failing after its retrigger ends in %+v", reported)
+	}
+	if _, err := DecodeEvidence(evidence(nil, []co.Ref{{APIVersion: "nmstate.io/v1", Kind: "Node; rm", Name: "x"}}), "digest", evidenceVersion); err == nil {
+		t.Fatal("evidence naming an unsafe retriggered object was admitted")
+	}
+}

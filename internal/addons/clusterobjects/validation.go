@@ -137,9 +137,13 @@ func validateReverts(program Program) error {
 		seen[key] = true
 		for _, target := range revert.Enacted {
 			targets++
-			if validateCheck(Check{Condition: &target.ConditionCheck}) != nil || !phasePath.MatchString(target.Generation) || !revertSubject.MatchString(target.Subject) {
+			if validateCheck(Check{Condition: &target.ConditionCheck}) != nil || !phasePath.MatchString(target.Generation) || !revertSubject.MatchString(target.Subject) ||
+				target.Unmatched != nil && (target.Unmatched.Type == "" || !conditionStatus(target.Unmatched.Status)) {
 				return fmt.Errorf("invalid enactment of the revert of %s", key)
 			}
+		}
+		if revert.Retrigger != nil && !validRetrigger(revert) {
+			return fmt.Errorf("invalid retrigger of the revert of %s", key)
 		}
 	}
 	if targets > MaxObjects {
@@ -150,7 +154,32 @@ func validateReverts(program Program) error {
 			return fmt.Errorf("node network policy %s has no revert, so its removal would leave its node state", step.Create.Name)
 		}
 	}
+	for _, revert := range program.Reverts {
+		if groupOf(revert.Object) == nodeNetworkPolicy && (revert.Retrigger == nil || slices.ContainsFunc(revert.Enacted, func(target Enacted) bool { return target.Unmatched == nil })) {
+			return fmt.Errorf("node network policy %s revert names no retrigger or no unmatched condition, so a repeated removal could not converge", revert.Object.Name)
+		}
+	}
 	return nil
+}
+
+func validRetrigger(revert Revert) bool {
+	retrigger := revert.Retrigger
+	if !revertPath.MatchString(retrigger.Path) || retrigger.Path == revert.Path || len(retrigger.Values) != 2 {
+		return false
+	}
+	canonical := [2]string{}
+	for i, value := range retrigger.Values {
+		var decoded any
+		if len(value) > 256 || json.Unmarshal(value, &decoded) != nil {
+			return false
+		}
+		data, err := json.Marshal(decoded)
+		if err != nil {
+			return false
+		}
+		canonical[i] = string(data)
+	}
+	return canonical[0] != canonical[1]
 }
 
 func groupOf(ref Ref) GroupKind {

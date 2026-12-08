@@ -118,6 +118,7 @@ type Evidence struct {
 	Observations []ObjectObservation `json:"observations"`
 	Unknown      bool                `json:"unknown"`
 	Unenacted    *Unenacted          `json:"unenacted,omitempty"`
+	Retriggered  []Ref               `json:"retriggered,omitempty"`
 }
 
 type Unenacted struct {
@@ -125,6 +126,7 @@ type Unenacted struct {
 	Enactment Ref    `json:"enactment"`
 	Subject   string `json:"subject"`
 	Reason    string `json:"reason"`
+	Unmatched bool   `json:"unmatched,omitempty"`
 }
 
 type Probe struct {

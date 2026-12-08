@@ -56,7 +56,12 @@
             "namespaced": false,
             "status": "True",
             "subject": "node node-a",
-            "type": "Available"
+            "type": "Available",
+            "unmatched": {
+              "reason": "NoMatchingNode",
+              "status": "True",
+              "type": "Ignored"
+            }
           }
         ],
         "object": {
@@ -67,6 +72,13 @@
           "namespaced": false
         },
         "path": "spec.desiredState",
+        "retrigger": {
+          "path": "spec.maxUnavailable",
+          "values": [
+            1,
+            "100%"
+          ]
+        },
         "value": {
           "interfaces": [
             {
@@ -138,7 +150,12 @@
             "namespaced": false,
             "status": "True",
             "subject": "node node-b",
-            "type": "Available"
+            "type": "Available",
+            "unmatched": {
+              "reason": "NoMatchingNode",
+              "status": "True",
+              "type": "Ignored"
+            }
           }
         ],
         "object": {
@@ -149,6 +166,13 @@
           "namespaced": false
         },
         "path": "spec.desiredState",
+        "retrigger": {
+          "path": "spec.maxUnavailable",
+          "values": [
+            1,
+            "100%"
+          ]
+        },
         "value": {
           "interfaces": [
             {

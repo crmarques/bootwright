@@ -727,39 +727,86 @@ class Remover(Engine):
             self.pause(model.label(receipt) + " still present" + terminating(live))
 
     def reverted(self, receipt, revert):
-        """Restates the receipted object's native removal and waits until each target enacts it; False once it is absent."""
+        """Restates the receipted object's native removal and waits until each target enacts it; False once it is absent.
+
+        A restatement that leaves the generation where it was finds each target as an earlier attempt left it, and a target its
+        tool retries only for a new generation, as kubernetes-nmstate does, never applies it again by itself: a target failing
+        at that generation is asked once, through the revert's retrigger member, to apply the same removal again."""
+        retrigger = revert.get("retrigger")
+        live = self.probe(receipt, [retrigger["path"]] if retrigger else [], wait=True)
+        if live is None:
+            return False
+        if live.get("metadata", {}).get("uid") != receipt["uid"]:
+            raise Refused(model.label(receipt) + " holds another uid, so it is not the object this block created")
+        generation = self.restated(receipt, revert["path"], revert["value"])
+        if generation is None:
+            return False
+        again = None
+        if retrigger and generation == live.get("metadata", {}).get("generation"):
+            values = retrigger["values"]
+            value = values[1] if model.path_value(live, retrigger["path"]) == values[0] else values[0]
+            again = (retrigger["path"], value)
+        for target in revert["enacted"]:
+            generation = self.enacted(receipt, target, generation, again)
+            if generation is None:
+                return False
+            again = None
+        return True
+
+    def restated(self, receipt, path, value):
+        """Writes one spec member under the receipt's uid; the generation it reaches, or None once the object is absent."""
         while True:
-            result = self.write("revert", receipt, {"uid": receipt["uid"], "path": revert["path"], "value": revert["value"]})
+            result = self.write("revert", receipt, {"uid": receipt["uid"], "path": path, "value": value})
             if result.get("accepted"):
                 if result.get("absent"):
-                    return False
-                self.changed, generation = True, result["generation"]
-                break
+                    return None
+                self.changed = True
+                return result["generation"]
             if not result.get("retryable"):
                 live = self.probe(receipt, [], wait=True)
                 if live is None:
-                    return False
+                    return None
                 if live.get("metadata", {}).get("uid") != receipt["uid"]:
                     raise Refused(model.label(receipt) + " holds another uid, so it is not the object this block created")
                 raise Refused(model.label(receipt) + " revert " + ("refused (" + result["reason"] + ")" if result.get("reason") else "unproved"))
             self.pause(model.label(receipt) + " revert not answered")
-        for target in revert["enacted"]:
-            self.enacted(receipt, target, generation)
-        return True
 
-    def enacted(self, receipt, target, generation):
+    def enacted(self, receipt, target, generation, again=None):
+        """Waits until the target enacts the generation; the generation it enacted, or None once the object is absent."""
         subject = model.native(target["subject"])
         while True:
             live = self.probe(target, ["status.conditions", target["generation"]], wait=True)
+            if live is None and target.get("unmatched") and self.unmatched(receipt, target, subject):
+                return None
             reached = model.path_value(live, target["generation"]) if live else None
             if isinstance(reached, int) and not isinstance(reached, bool) and reached >= generation:
                 ready, ignored_stale, last, failed = model.condition(target, live)
+                if failed and again:
+                    generation, again = self.restated(receipt, *again), None
+                    self.state.setdefault("retriggered", []).append(model.ref(receipt))
+                    if generation is None:
+                        return None
+                    continue
                 if failed:
                     self.state["unenacted"] = {"object": model.ref(receipt), "enactment": model.ref(target), "subject": subject, "reason": last}
                     raise Refused(subject + " did not take back " + model.label(receipt) + ": " + last)
                 if ready:
-                    return
+                    return generation
             self.pause(subject + " has not enacted the revert of " + model.label(receipt))
+
+    def unmatched(self, receipt, target, subject):
+        """True once the object is absent; refuses once it reports that no target matches it: the target left, or its labels moved."""
+        live = self.probe(receipt, ["status.conditions"], wait=True)
+        if live is None:
+            return True
+        if live.get("metadata", {}).get("uid") != receipt["uid"]:
+            raise Refused(model.label(receipt) + " holds another uid, so it is not the object this block created")
+        ignored_ready, ignored_stale, last, failed = model.condition({"type": "", "failOn": [target["unmatched"]]}, live)
+        if failed:
+            self.state["unenacted"] = {"object": model.ref(receipt), "enactment": model.ref(target), "subject": subject, "reason": last,
+                                       "unmatched": True}
+            raise Refused(subject + " no longer matches " + model.label(receipt) + ": " + last)
+        return False
 
 
 def terminating(live):

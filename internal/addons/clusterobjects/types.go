@@ -126,14 +126,21 @@ type Revert struct {
 	Object  Ref             `json:"object"`
 	Path    string          `json:"path"`
 	Value   json.RawMessage `json:"value"`
-	Enacted []Enacted       `json:"enacted"`
-	Leaves  []string        `json:"leaves,omitempty"`
+	Enacted   []Enacted       `json:"enacted"`
+	Leaves    []string        `json:"leaves,omitempty"`
+	Retrigger *Retrigger      `json:"retrigger,omitempty"`
+}
+
+type Retrigger struct {
+	Path   string            `json:"path"`
+	Values []json.RawMessage `json:"values"`
 }
 
 type Enacted struct {
 	ConditionCheck
-	Generation string `json:"generation"`
-	Subject    string `json:"subject"`
+	Generation string   `json:"generation"`
+	Subject    string   `json:"subject"`
+	Unmatched  *Failure `json:"unmatched,omitempty"`
 }
 
 type RemovalGroup struct {

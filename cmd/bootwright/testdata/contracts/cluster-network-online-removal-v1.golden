@@ -121,6 +121,13 @@ evidence-schema:
   unenacted.enactment.namespaced bool
   unenacted.subject string
   unenacted.reason string
+  unenacted.unmatched bool omitempty
+  retriggered []struct clusterobjects.Ref omitempty
+  retriggered[].apiVersion string
+  retriggered[].kind string
+  retriggered[].namespace string
+  retriggered[].name string
+  retriggered[].namespaced bool
   postcondition bool
   removed []struct clusterobjects.Ref omitempty
   removed[].apiVersion string

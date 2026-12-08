@@ -343,18 +343,28 @@ any other uid refuses. A program may freeze a revert for a created object:
 a `spec` member path, the value nmstate or another operator documents as
 that object's removal, and the targets that report it enacted (a condition
 check, a `status` path whose integer must reach the generation the revert
-produced, and a subject such as `node <name>`), and the native members it
-releases without restoring them, which the plan names retained. A created
-nmstate `NodeNetworkConfigurationPolicy` must freeze exactly one revert, or
+produced, a subject such as `node <name>`, and optionally a condition of the
+reverted object that reports no target matching it), the native members it
+releases without restoring them, which the plan names retained, and
+optionally a retrigger: another `spec` member and two distinct values that
+make the target's tool apply an unchanged revert again. A created
+nmstate `NodeNetworkConfigurationPolicy` must freeze exactly one revert with a
+retrigger and an unmatched condition on each target, or
 the program does not validate and its delete form refuses before any write.
 The delete form then first
-patches that member with a JSON patch whose first operation tests
+reads the object (absent ends its removal, another uid refuses), sets that
+member with a JSON patch `add` whose first operation tests
 `/metadata/uid` against the receipt's uid, reads `NotFound` as absent, and
-waits until every target reports the condition at that generation; a target
-reporting a failure condition, named by its type and reason, refuses at once
-in `clusterobjects.revert-unenacted` naming the subject and the enactment,
-and the budget ending first refuses naming the subject; neither deletes
-anything. It then proves absence by not-found, naming a
+waits until every target reports the condition at that generation. When the
+patch left the generation it read and a target reports a failure condition
+at it, the delete form sets the retrigger member, once, to the value it does
+not hold, records the object as `retriggered` in its evidence, and waits for
+the new generation. A target still reporting a failure condition, named by
+its type and reason, refuses
+in `clusterobjects.revert-unenacted` naming the subject and the enactment;
+an absent target while the object reports its unmatched condition refuses at
+once in `clusterobjects.revert-unmatched`; and the budget ending first refuses
+naming the subject; none deletes anything. It then proves absence by not-found, naming a
 `Terminating` namespace's true conditions when its budget ends, and publishes
 what it removed before a refusal. It deletes
 the kinds a package declares in its removal order first, group by group (ACM's

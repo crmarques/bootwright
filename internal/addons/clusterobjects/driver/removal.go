@@ -20,9 +20,7 @@ func Destroyed(execution lifecycle.Execution, result lifecycle.RunResult, ran er
 	safe := SafeEvidence(result.Evidence, execution.Block.RequestDigest, version)
 	if ran != nil {
 		if e, err := DecodeEvidence(safe, execution.Block.RequestDigest, version); err == nil && e.Unenacted != nil {
-			u := e.Unenacted
-			ran = clusterobjectsRevertUnenacted.Fail(u.Subject+" did not enact the revert of "+Label(u.Object)+": "+u.Reason,
-				"read the conditions of "+Label(u.Enactment)+", correct on "+u.Subject+" what its failure condition names, then repeat the destroy, which reads that enactment again and deletes "+Label(u.Object)+" once it reports the revert enacted; or destroy the hosts with their cluster, which needs no revert")
+			ran = unenacted(*e.Unenacted)
 		}
 		return lifecycle.Result{Outcome: lifecycle.AttemptOutcome(ran), Evidence: safe}, ran
 	}
@@ -51,4 +49,13 @@ func removedEffect(execution lifecycle.Execution, data json.RawMessage, version 
 		return reconciliation.EffectUnknown, err
 	}
 	return Removed(data, receipts, execution.Block.RequestDigest, version)
+}
+
+func unenacted(u co.Unenacted) error {
+	if u.Unmatched {
+		return clusterobjectsRevertUnmatched.Fail(u.Subject+" no longer matches "+Label(u.Object)+": "+u.Reason,
+			"if "+u.Subject+" left the cluster, the state "+Label(u.Object)+" applied there left with it: delete "+Label(u.Object)+" yourself, then repeat the destroy, which reads it absent and continues; if "+u.Subject+" is still in the cluster, give it back the labels the object selects, then repeat the destroy; or destroy the hosts with their cluster, which needs no revert")
+	}
+	return clusterobjectsRevertUnenacted.Fail(u.Subject+" did not enact the revert of "+Label(u.Object)+": "+u.Reason,
+		"read the conditions of "+Label(u.Enactment)+", correct on "+u.Subject+" what its failure condition names, then repeat the destroy, which has "+u.Subject+" apply the revert again and deletes "+Label(u.Object)+" once it reports the revert enacted; or destroy the hosts with their cluster, which needs no revert")
 }

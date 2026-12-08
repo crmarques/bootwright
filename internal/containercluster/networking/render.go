@@ -3,6 +3,7 @@ package networking
 
 import (
 	"cmp"
+	"encoding/json"
 	"fmt"
 	"slices"
 
@@ -168,8 +169,10 @@ func nodeRevert(node api.Value, policy co.Ref, networks []api.Value, native api.
 	}
 	name := node.Get("name").Text()
 	enactment := co.Ref{APIVersion: "nmstate.io/v1beta1", Kind: "NodeNetworkConfigurationEnactment", Name: name + "." + policy.Name}
-	target := co.Enacted{ConditionCheck: co.ConditionCheck{Ref: enactment, Type: "Available", Status: "True", FailOn: []co.Failure{{Type: "Failing", Status: "True"}, {Type: "Aborted", Status: "True"}}}, Generation: "status.policyGeneration", Subject: "node " + name}
-	revert := co.Revert{Object: policy, Path: "spec.desiredState", Value: body, Enacted: []co.Enacted{target}}
+	target := co.Enacted{ConditionCheck: co.ConditionCheck{Ref: enactment, Type: "Available", Status: "True", FailOn: []co.Failure{{Type: "Failing", Status: "True"}, {Type: "Aborted", Status: "True"}}}, Generation: "status.policyGeneration", Subject: "node " + name,
+		Unmatched: &co.Failure{Type: "Ignored", Status: "True", Reason: "NoMatchingNode"}}
+	retrigger := &co.Retrigger{Path: "spec.maxUnavailable", Values: []json.RawMessage{json.RawMessage(`1`), json.RawMessage(`"100%"`)}}
+	revert := co.Revert{Object: policy, Path: "spec.desiredState", Value: body, Enacted: []co.Enacted{target}, Retrigger: retrigger}
 	if len(leaves) > 0 {
 		revert.Leaves = leaves
 	}

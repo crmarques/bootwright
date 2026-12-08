@@ -214,3 +214,21 @@ func TestEachEnactmentEndsAtOnceWhenNmstateAbortsIt(t *testing.T) {
 		}
 	}
 }
+
+func TestEachRevertAsksNmstateAgainThroughMaxUnavailableAndNamesALeftNode(t *testing.T) {
+	program, err := Render(clusterFixture(), noMachines)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, revert := range program.Reverts {
+		retrigger := revert.Retrigger
+		if retrigger == nil || retrigger.Path != "spec.maxUnavailable" || len(retrigger.Values) != 2 || string(retrigger.Values[0]) != `1` || string(retrigger.Values[1]) != `"100%"` {
+			t.Fatalf("the revert of %s re-triggers nmstate through %+v", revert.Object.Name, retrigger)
+		}
+		for _, target := range revert.Enacted {
+			if target.Unmatched == nil || *target.Unmatched != (co.Failure{Type: "Ignored", Status: "True", Reason: "NoMatchingNode"}) {
+				t.Fatalf("the enactment of %s names no policy matching no node: %+v", revert.Object.Name, target.Unmatched)
+			}
+		}
+	}
+}

@@ -361,8 +361,9 @@ func TestACreatedNodeNetworkPolicyValidatesOnlyWithItsRevert(t *testing.T) {
 	if err := Validate(program, Options{}); err == nil {
 		t.Fatal("a program that creates a node network policy validates with no revert, so its online removal would delete it and leave the node state")
 	}
-	target := Enacted{ConditionCheck: ConditionCheck{Ref: Ref{APIVersion: "nmstate.io/v1beta1", Kind: "NodeNetworkConfigurationEnactment", Name: "node-1.bootwright-node-1"}, Type: "Available", Status: "True"}, Generation: "status.policyGeneration", Subject: "node node-1"}
-	revert := Revert{Object: ref, Path: "spec.desiredState", Value: json.RawMessage(`{"interfaces":[]}`), Enacted: []Enacted{target}, Leaves: []string{"eth1"}}
+	target := Enacted{ConditionCheck: ConditionCheck{Ref: Ref{APIVersion: "nmstate.io/v1beta1", Kind: "NodeNetworkConfigurationEnactment", Name: "node-1.bootwright-node-1"}, Type: "Available", Status: "True"}, Generation: "status.policyGeneration", Subject: "node node-1", Unmatched: &Failure{Type: "Ignored", Status: "True", Reason: "NoMatchingNode"}}
+	revert := Revert{Object: ref, Path: "spec.desiredState", Value: json.RawMessage(`{"interfaces":[]}`), Enacted: []Enacted{target}, Leaves: []string{"eth1"},
+		Retrigger: &Retrigger{Path: "spec.maxUnavailable", Values: []json.RawMessage{json.RawMessage(`1`), json.RawMessage(`"100%"`)}}}
 	program.Reverts = []Revert{revert}
 	if err := Validate(program, Options{}); err != nil {
 		t.Fatal(err)
@@ -372,6 +373,41 @@ func TestACreatedNodeNetworkPolicyValidatesOnlyWithItsRevert(t *testing.T) {
 		program.Reverts = []Revert{revert}
 		if err := Validate(program, Options{}); err == nil {
 			t.Errorf("a revert leaving %q validates", leaves)
+		}
+	}
+}
+
+func TestANodeNetworkPolicyRevertNamesItsRetriggerAndItsUnmatchedCondition(t *testing.T) {
+	ref := Ref{APIVersion: "nmstate.io/v1", Kind: "NodeNetworkConfigurationPolicy", Name: "bootwright-node-1"}
+	body := api.MapValue(api.FieldValue{Name: "apiVersion", Value: api.StringValue(ref.APIVersion)}, api.FieldValue{Name: "kind", Value: api.StringValue(ref.Kind)}, api.FieldValue{Name: "metadata", Value: api.MapValue(api.FieldValue{Name: "name", Value: api.StringValue(ref.Name)})}, api.FieldValue{Name: "spec", Value: api.MapValue(api.FieldValue{Name: "desiredState", Value: api.MapValue()})})
+	policy, err := NewObjectEntry(Object{Ref: ref, Body: body})
+	if err != nil {
+		t.Fatal(err)
+	}
+	unmatched := &Failure{Type: "Ignored", Status: "True", Reason: "NoMatchingNode"}
+	target := Enacted{ConditionCheck: ConditionCheck{Ref: Ref{APIVersion: "nmstate.io/v1beta1", Kind: "NodeNetworkConfigurationEnactment", Name: "node-1.bootwright-node-1"}, Type: "Available", Status: "True"}, Generation: "status.policyGeneration", Subject: "node node-1", Unmatched: unmatched}
+	retrigger := &Retrigger{Path: "spec.maxUnavailable", Values: []json.RawMessage{json.RawMessage(`1`), json.RawMessage(`"100%"`)}}
+	valid := Revert{Object: ref, Path: "spec.desiredState", Value: json.RawMessage(`{"interfaces":[]}`), Enacted: []Enacted{target}, Retrigger: retrigger}
+	program := Program{Version: Version, Steps: []Step{{Kind: "create", Create: &policy}}, Checks: []Check{}, Reverts: []Revert{valid}}
+	if err := Validate(program, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	invalid := map[string]func(*Revert){
+		"no retrigger":           func(r *Revert) { r.Retrigger = nil },
+		"no unmatched condition": func(r *Revert) { r.Enacted = []Enacted{{ConditionCheck: target.ConditionCheck, Generation: target.Generation, Subject: target.Subject}} },
+		"one value":              func(r *Revert) { r.Retrigger = &Retrigger{Path: retrigger.Path, Values: retrigger.Values[:1]} },
+		"equal values":           func(r *Revert) { r.Retrigger = &Retrigger{Path: retrigger.Path, Values: []json.RawMessage{json.RawMessage(`1`), json.RawMessage(` 1`)}} },
+		"invalid value":          func(r *Revert) { r.Retrigger = &Retrigger{Path: retrigger.Path, Values: []json.RawMessage{json.RawMessage(`1`), json.RawMessage(`{`)}} },
+		"the revert path":        func(r *Revert) { r.Retrigger = &Retrigger{Path: r.Path, Values: retrigger.Values} },
+		"a path outside spec":    func(r *Revert) { r.Retrigger = &Retrigger{Path: "metadata.labels", Values: retrigger.Values} },
+		"an unnamed condition":   func(r *Revert) { r.Enacted = []Enacted{{ConditionCheck: target.ConditionCheck, Generation: target.Generation, Subject: target.Subject, Unmatched: &Failure{Status: "True"}}} },
+	}
+	for name, change := range invalid {
+		revert := valid
+		change(&revert)
+		program.Reverts = []Revert{revert}
+		if err := Validate(program, Options{}); err == nil {
+			t.Errorf("a node network policy revert with %s validates", name)
 		}
 	}
 }

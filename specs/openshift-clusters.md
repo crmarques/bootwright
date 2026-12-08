@@ -1460,9 +1460,22 @@ the reverted policy's generation and `Available`, and only then deletes the
 policy by its uid. An enactment reporting `Failing` or `Aborted` ends the
 removal at once in `clusterobjects.revert-unenacted`, naming the node, the
 enactment and its failure condition, the policy still in place and the node
-as nmstate rolled it back; a repeated destroy reads the enactment again and
-proceeds once it reports the revert enacted. None reaching `Available` before
-the budget ends ends the removal unproved naming the node. The plan reports
+as nmstate rolled it back. kubernetes-nmstate applies a policy again only when
+its generation moves, so a repeated destroy whose revert leaves the generation
+where it was and finds the enactment failing at it has nmstate apply the same
+revert once more by setting the policy's `spec.maxUnavailable` to `1`, or to
+`"100%"` when it already reads `1` (both allow its one matched node), records
+the policy as retriggered in the removal evidence, and proceeds once the
+enactment reports the new generation `Available`; failing again, it stops as
+before, never retriggering twice in one destroy. An absent enactment while
+the policy reports `Ignored` `True` with reason `NoMatchingNode` (nmstate
+deletes a Node's enactments with it, and a selector that no longer matches
+deletes them too) ends the removal at once in
+`clusterobjects.revert-unmatched`, naming the node and the policy: a node that
+left the cluster took the state with it, so the operator deletes the policy
+and repeats the destroy, which reads it absent; a node still present needs its
+`kubernetes.io/hostname` label back. None reaching `Available` before the
+budget ends ends the removal unproved naming the node. The plan reports
 each node's interface configuration removed, naming the policy and the node,
 and a port no Machine declares retained `set-only-setting`, left
 unconfigured, naming the port and the node. A ClusterUserDefinedNetwork whose
