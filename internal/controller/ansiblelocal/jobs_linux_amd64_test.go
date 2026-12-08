@@ -112,7 +112,7 @@ func TestTheSweepAndTheClaimHoldTheJobsLock(t *testing.T) {
 	}
 	claimed := make(chan error, 1)
 	go func() {
-		job, err := sweepAndClaim(parent, scratch, os.Geteuid())
+		job, err := sweepAndClaim(context.Background(), parent, scratch, os.Geteuid())
 		if err == nil {
 			job.lock.Close()
 		}
@@ -126,5 +126,47 @@ func TestTheSweepAndTheClaimHoldTheJobsLock(t *testing.T) {
 	_ = syscall.Flock(int(held.Fd()), syscall.LOCK_UN)
 	if err := <-claimed; err != nil {
 		t.Fatalf("the claim after the lock was released returned %v", err)
+	}
+}
+
+// A run waiting for another run's sweep ends with its own cancellation: a
+// stuck sweep never holds every later run uncancellably.
+func TestAClaimWaitingForTheJobsLockEndsWithItsContext(t *testing.T) {
+	parent, scratch := t.TempDir(), t.TempDir()
+	held, err := os.OpenFile(filepath.Join(parent, jobsLockName), os.O_RDWR|os.O_CREATE, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	if err := syscall.Flock(int(held.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(100*time.Millisecond, cancel)
+	claimed := make(chan error, 1)
+	go func() {
+		_, err := sweepAndClaim(ctx, parent, scratch, os.Geteuid())
+		claimed <- err
+	}()
+	select {
+	case err := <-claimed:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("the canceled claim returned %v, want its cancellation", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("a claim waiting for the jobs lock ignored its cancellation")
+	}
+}
+
+// A file whose status cannot be read is not private, and reading it panics
+// nothing.
+func TestAFileWhoseStatusCannotBeReadIsNotPrivate(t *testing.T) {
+	file, err := os.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	file.Close()
+	if privateFile(file, os.Geteuid()) {
+		t.Fatal("a closed file read as private")
 	}
 }

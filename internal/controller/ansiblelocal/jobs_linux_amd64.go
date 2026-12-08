@@ -1,6 +1,8 @@
 package ansiblelocal
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -24,16 +26,17 @@ type controllerJob struct {
 	lock          *os.File
 }
 
-func sweepAndClaim(jobParent, scratchParent string, owner int) (controllerJob, error) {
+func sweepAndClaim(ctx context.Context, jobParent, scratchParent string, owner int) (controllerJob, error) {
 	jobs, err := os.OpenFile(filepath.Join(jobParent, jobsLockName), os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW, 0600)
 	if err != nil {
 		return controllerJob{}, failure("controller.install", "private Ansible invocation storage is unavailable")
 	}
 	defer jobs.Close()
-	info, err := jobs.Stat()
-	stat, ok := info.Sys().(*syscall.Stat_t)
-	if err != nil || !ok || !info.Mode().IsRegular() || int(stat.Uid) != owner || stat.Mode&0077 != 0 || syscall.Flock(int(jobs.Fd()), syscall.LOCK_EX) != nil {
+	if !privateFile(jobs, owner) {
 		return controllerJob{}, failure("controller.install", "private Ansible invocation storage is unavailable")
+	}
+	if err := lockJobs(ctx, jobs); err != nil {
+		return controllerJob{}, err
 	}
 	if err := sweepJobs(jobParent, scratchParent, owner); err != nil {
 		return controllerJob{}, err
@@ -161,11 +164,35 @@ func privateLock(job string, owner int) (*os.File, bool) {
 	if err != nil {
 		return nil, false
 	}
-	info, err := lock.Stat()
-	stat, ok := info.Sys().(*syscall.Stat_t)
-	if err != nil || !ok || !info.Mode().IsRegular() || int(stat.Uid) != owner || stat.Mode&0077 != 0 {
+	if !privateFile(lock, owner) {
 		lock.Close()
 		return nil, false
 	}
 	return lock, true
+}
+
+func privateFile(file *os.File, owner int) bool {
+	info, err := file.Stat()
+	if err != nil {
+		return false
+	}
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	return ok && info.Mode().IsRegular() && int(stat.Uid) == owner && stat.Mode&0077 == 0
+}
+
+func lockJobs(ctx context.Context, jobs *os.File) error {
+	for {
+		err := syscall.Flock(int(jobs.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		switch {
+		case err == nil:
+			return nil
+		case !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EINTR):
+			return failure("controller.install", "private Ansible invocation storage is unavailable")
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(settlePoll):
+		}
+	}
 }

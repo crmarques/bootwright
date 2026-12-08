@@ -105,7 +105,7 @@ func runProcess(ctx context.Context, launch prerequisites.PythonLaunch, tree sta
 	if err := requireClientStageCeiling(request); err != nil {
 		return result, err
 	}
-	claimed, err := sweepAndClaim(boundary.jobParent, boundary.scratchParent, boundary.owner)
+	claimed, err := sweepAndClaim(ctx, boundary.jobParent, boundary.scratchParent, boundary.owner)
 	if err != nil {
 		return result, err
 	}
