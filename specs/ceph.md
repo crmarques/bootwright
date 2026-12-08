@@ -3330,6 +3330,11 @@ the FSID's layout back onto one just cleaned
   control reads it off, re-read before and after the round, before the
   tiebreaker removal, in observation and before each retained-root FSID
   removal; found on, it refuses `ceph.boundary-unproved`. Its erase runs.
+- **Never abandoned.** The cluster step's part on each installed host guards
+  other Machines and offers no abandonment, so `abandon=<m>` of a manager
+  host refuses `destroy.abandon-unsafe`; a frozen plan that abandons one
+  anyway refuses `ceph.request-invalid` before the round reaches any host
+  (`TestAnAbandonedManagerHostRefusesBeforeAnyRound`).
 
 Not yet met: a retained-root host that does not answer cannot retire;
 [B1811](milestones/m2.md#b1811).

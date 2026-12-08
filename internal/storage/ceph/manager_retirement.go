@@ -109,11 +109,17 @@ func (c Capability) retireManagers(ctx context.Context, e lifecycle.Execution) e
 	if c.runner == nil || e.ReleaseHosts == nil || e.PrepareRemoval == nil || lifecycle.ReadOnlyRun(e) {
 		return managerRetirementPowerError()
 	}
+	own := ownRelaxations(e.Block)
+	for _, machine := range managerRetirementMachines(r) {
+		if slices.Contains(own[machine], lifecycle.Abandon) || slices.Contains(e.Relaxations[machine], lifecycle.Abandon) {
+			return cephRequestInvalid.Fail("the destroy plan abandons Machine/"+machine+", whose Ceph managers this cluster's retirement must stop, and a manager host is never abandoned", "")
+		}
+	}
 	saved, err := savedManagerRetirement(e, r)
 	if err != nil {
 		return err
 	}
-	skipped := poweredOffMachines(r, ownRelaxations(e.Block), e.Relaxations)
+	skipped := poweredOffMachines(r, own, e.Relaxations)
 	if !saved {
 		if err := provePoweredOff(ctx, e, skipped); err != nil {
 			return err
@@ -133,10 +139,7 @@ func (c Capability) retireManagers(ctx context.Context, e lifecycle.Execution) e
 			return err
 		}
 	}
-	own := ownRelaxations(e.Block)
-	started := slices.DeleteFunc(managerRetirementMachines(r), func(machine string) bool {
-		return slices.Contains(skipped, machine) || slices.Contains(own[machine], lifecycle.Abandon) || slices.Contains(e.Relaxations[machine], lifecycle.Abandon)
-	})
+	started := slices.DeleteFunc(managerRetirementMachines(r), func(machine string) bool { return slices.Contains(skipped, machine) })
 	if err := e.ReleaseHosts(ctx, started); err != nil {
 		return err
 	}

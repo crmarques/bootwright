@@ -5358,7 +5358,11 @@ derivation reads only the step's [facts](#capability-contract):
 
 A wholly [abandoned](#abandoned-removal) step keeps no row, and a step keeps
 none on a Machine whose part on it is frozen `abandon` or `powered-off`, as
-neither is ever powered for that step; influence is unchanged. The order its
+neither is ever powered for that step. A Machine the plan abandons through any
+step keeps no `on` row in any step, so the session never boots it; its `off`
+rows stay (`TestAMachineAbandonedThroughAnotherStepKeepsNoOnRow`); a Ceph
+manager host is [never abandoned](ceph.md#manager-retirement). Influence is
+unchanged. The order its
 facts set stays, so a powered-off host's erase still follows its online
 retirement
 (`TestStartPowerAndQuiescenceSkipOnlyTheAbandonedMachine`,

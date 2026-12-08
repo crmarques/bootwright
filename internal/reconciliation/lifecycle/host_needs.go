@@ -11,7 +11,7 @@ import (
 
 func (s Service) removalColumn(plan reconciliation.Plan, retired map[string]bool, consumerHosts map[string][]string) (map[string][]reconciliation.HostNeed, map[string][]string, map[string]string) {
 	power, influence, gone := map[string][]reconciliation.HostNeed{}, map[string][]string{}, map[string]string{}
-	waived, followed := waivedRoots(plan), s.followedContainers(plan)
+	waived, followed, held := waivedRoots(plan), s.followedContainers(plan), frozenLoci(plan)
 	for _, block := range plan.Blocks {
 		facts, _ := s.factsOf(withWaivedRoots(block, waived))
 		var rows []reconciliation.HostNeed
@@ -43,7 +43,7 @@ func (s Service) removalColumn(plan reconciliation.Plan, retired map[string]bool
 			need(reconciliation.PowerOff, consumerHosts[block.ID]...)
 		}
 		rows = append(rows, s.keptNeeds(block, frozenKeptHosts(block))...)
-		rows = slices.DeleteFunc(rows, func(row reconciliation.HostNeed) bool { return leavesPower(block, row.Machine) })
+		rows = slices.DeleteFunc(rows, func(row reconciliation.HostNeed) bool { return leavesPower(block, row, held) })
 		if rows = sortedNeeds(rows); len(rows) != 0 {
 			power[block.ID] = rows
 		}
@@ -74,12 +74,12 @@ func (s Service) touchesKeptHost(block reconciliation.Block) bool {
 	return err == nil && releases
 }
 
-func leavesPower(block reconciliation.Block, machine string) bool {
-	if block.Relaxation == Abandon {
+func leavesPower(block reconciliation.Block, row reconciliation.HostNeed, held map[string][]string) bool {
+	if block.Relaxation == Abandon || row.Power == reconciliation.PowerOn && slices.Contains(held[row.Machine], Abandon) {
 		return true
 	}
 	return slices.ContainsFunc(relaxedLoci(block), func(part reconciliation.RelaxedLocus) bool {
-		return part.Machine == machine && (part.Method == Abandon || part.Method == PoweredOff)
+		return part.Machine == row.Machine && (part.Method == Abandon || part.Method == PoweredOff)
 	})
 }
 

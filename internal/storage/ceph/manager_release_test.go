@@ -113,18 +113,30 @@ func TestAManagerRetirementWithoutReleaseCustodyRefusesBeforeAnyRound(t *testing
 	}
 }
 
-// A manager host the destroy abandons keeps no on row, so the retirement never
-// asks to release it: such a release would refuse engine.power-undeclared.
-func TestTheManagerRetirementReleasesNoAbandonedHost(t *testing.T) {
+// A manager host is never abandoned: the cluster step's locus on it guards
+// other Machines and offers no abandonment, so the destroy plan refuses the
+// token (destroy.abandon-unsafe); a frozen plan that holds one anyway refuses
+// before any round reaches a host, rather than counting its managers stopped
+// or reaching a host the session never started.
+func TestAnAbandonedManagerHostRefusesBeforeAnyRound(t *testing.T) {
 	f := physicalTiebreakerRetirement(t, stopReleased)
+	loci := f.capability.Loci(f.execution.Block)
+	r, err := DecodeRequest(f.execution.Block.Request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, machine := range managerRetirementMachines(r) {
+		at := slices.IndexFunc(loci, func(locus lifecycle.Locus) bool { return locus.Machine == machine })
+		if at < 0 || !loci[at].GuardsOthers || slices.Contains(loci[at].Methods, lifecycle.Abandon) {
+			t.Fatalf("the manager host %s may be abandoned: %+v", machine, loci)
+		}
+	}
 	abandoned := f.hosts[0]
 	f.execution.Relaxations = map[string][]string{abandoned: {lifecycle.Abandon}}
-	freezeRelaxed(&f.execution, abandoned, lifecycle.Abandon)
 	f.running[abandoned] = false
-	_, _ = f.capability.Destroy(context.Background(), f.execution)
-	for _, call := range *f.calls {
-		if released, found := strings.CutPrefix(call, "release:"); found && slices.Contains(strings.Split(released, ","), abandoned) {
-			t.Fatalf("the retirement released the abandoned host %s: %v", abandoned, *f.calls)
-		}
+	_, err = f.capability.Destroy(context.Background(), f.execution)
+	reported := diagnostics.Of(err)
+	if len(reported) != 1 || reported[0].Code != "ceph.request-invalid" || !strings.Contains(reported[0].Message, "Machine/"+abandoned) || len(*f.calls) != 0 {
+		t.Fatalf("an abandoned manager host = %+v after %v", reported, *f.calls)
 	}
 }
