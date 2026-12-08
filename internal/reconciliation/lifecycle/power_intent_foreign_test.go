@@ -104,7 +104,7 @@ func TestAForeignIntentOnAMachineReadOffIsTakenOverBeforeTheStart(t *testing.T) 
 		t.Fatalf("the start ran under the intents %+v, want this operation's", during)
 	}
 	warnings := run.power.takenWarnings()
-	if len(warnings) != 1 || warnings[0].Code != powerIntentTakenOver.Code || !strings.Contains(warnings[0].Message, foreignOperation) {
+	if len(warnings) != 1 || warnings[0].Code != powerIntentTakenOver.Code || !strings.Contains(warnings[0].Message, foreignOperation) || !strings.Contains(warnings[0].Message, "returns it off") {
 		t.Fatalf("the takeover warnings = %+v", warnings)
 	}
 	if left := served.closeSessions(context.Background(), run); left != nil {
@@ -112,5 +112,21 @@ func TestAForeignIntentOnAMachineReadOffIsTakenOverBeforeTheStart(t *testing.T) 
 	}
 	if got := driven(); !slices.Equal(got, []string{"on:first"}) || len(intentsOf(t, store)) != 0 {
 		t.Fatalf("drove %v, left the intents %+v", got, intentsOf(t, store))
+	}
+}
+
+// A takeover of a Machine the plan keeps on drops the foreign intent and adds
+// none, so its warning says this operation keeps the Machine on, never that
+// it returns it off.
+func TestATakeoverOfAKeptOnMachineWordsItsWarningFromTheSameDecision(t *testing.T) {
+	t.Parallel()
+	h, run, step, proof, _, _ := foreignSession(t, Quiescent)
+	run.power.keptOn["node-a"] = true
+	if err := h.service.acquire(context.Background(), run, step, onRows(step), "node-a", proof); err != nil {
+		t.Fatalf("the takeover: %+v", diagnostics.Of(err))
+	}
+	warnings := run.power.takenWarnings()
+	if len(warnings) != 1 || !strings.Contains(warnings[0].Message, "keeps it on") || strings.Contains(warnings[0].Message, "returns it off") {
+		t.Fatalf("the kept-on takeover warnings = %+v", warnings)
 	}
 }

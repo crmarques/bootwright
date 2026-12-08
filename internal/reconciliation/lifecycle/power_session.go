@@ -22,7 +22,7 @@ type powerSessions struct {
 	pending  map[string]map[string]bool
 	intents  []operationstore.PowerIntent
 	foreign  map[string]bool
-	taken    []operationstore.PowerIntent
+	taken    []takenIntent
 	keptOn   map[string]bool
 	log      *operationstore.Log
 }
@@ -156,6 +156,11 @@ func (p *powerSessions) foreignIntent(machine string) (operationstore.PowerInten
 	return p.intentOf(machine)
 }
 
+type takenIntent struct {
+	operationstore.PowerIntent
+	keptOn bool
+}
+
 func (p *powerSessions) takeOver(ctx context.Context, run invocation, step, block, machine string) (bool, error) {
 	p.mutex.Lock()
 	defer p.mutex.Unlock()
@@ -171,7 +176,7 @@ func (p *powerSessions) takeOver(ctx context.Context, run invocation, step, bloc
 		return false, err
 	}
 	delete(p.foreign, machine)
-	p.taken = append(p.taken, foreign)
+	p.taken = append(p.taken, takenIntent{PowerIntent: foreign, keptOn: p.keptOn[machine]})
 	return true, nil
 }
 
@@ -183,8 +188,12 @@ func (p *powerSessions) takenWarnings() []diagnostics.Diagnostic {
 	defer p.mutex.Unlock()
 	warnings := make([]diagnostics.Diagnostic, 0, len(p.taken))
 	for _, foreign := range p.taken {
+		ending := "returns it off"
+		if foreign.keptOn {
+			ending = "keeps it on, as a kept Machine"
+		}
 		warnings = append(warnings, warned(powerIntentTakenOver, "operation "+foreign.Operation+" left the power intent of Machine/"+foreign.Machine+" open for the step "+foreign.Step+
-			"; this operation read it off, took the intent over to start it, and returns it off", ""))
+			"; this operation read it off, took the intent over to start it, and "+ending, ""))
 	}
 	return warnings
 }

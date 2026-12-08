@@ -3774,7 +3774,7 @@ terminal.
 | `libvirt.network-shadowed` | a warning: a libvirt host apply admitted a main-table route broader than a managed network's |
 | `libvirt.request-invalid` | a plan reached the libvirt capability without compiled state, or a request it composed breaks its shape or its bounds, so no adapter ran |
 | `libvirt.unconfigured` | a libvirt capability runs without its adapter |
-| `lifecycle.power-intent-taken-over` | a warning: a step needed on a machine another operation's open power intent names, read it off, and took the intent over, so this operation returns it off |
+| `lifecycle.power-intent-taken-over` | a warning: a step needed on a machine another operation's open power intent names, read it off, and took the intent over, so this operation returns it off, or keeps it on when its step keeps that machine on |
 | `logs.records-unreadable` | a warning: a record of the operation could not be read, so its logs are shown without the block order, verb or state the records give |
 | `logs.truncated` | a warning: an attempt's retained output was cut short at its bound, so it holds less than the adapter printed |
 | `mirror.planning-input-missing` | the mirror capability was built without an input its plan reads, so it planned nothing |

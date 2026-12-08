@@ -486,6 +486,10 @@ var (
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "an abandonment names a Machine with a guarding part or a declared erase, or whose root disk this destroy keeps while steps that cannot be abandoned still take back what they placed on it, so nothing was registered", Remedy: "repeat the destroy without that abandonment once the Machine can boot",
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}, {Kind: diagnostics.ExitDeleteContext}}}
+	destroyMachinesLeftRunning = diagnostics.Stop{Code: "destroy.machines-left-running", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
+		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryNone,
+		Meaning: "a warning that a destroy started Machines for a hosted removal and completed without stopping them again", Remedy: "stop the Machines the message names before a new apply or destroy",
+		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitDefect}}}
 	enginePowerUndeclared = diagnostics.Stop{Code: "engine.power-undeclared", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseDefect, Recovery: diagnostics.RecoveryNone,
 		Meaning: "an engine path asked to start a machine its step's column does not need on", Remedy: "report the message as a defect",
@@ -497,7 +501,7 @@ var (
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
 	powerIntentTakenOver = diagnostics.Stop{Code: "lifecycle.power-intent-taken-over", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryNone,
-		Meaning: "a warning: a step needed on a machine another operation's open power intent names, read it off, and took the intent over, so this operation returns it off",
+		Meaning: "a warning: a step needed on a machine another operation's open power intent names, read it off, and took the intent over, so this operation returns it off, or keeps it on when its step keeps that machine on",
 		Remedy:  "nothing to do; a failed return names lifecycle.power-left-on",
 		Exits:   []diagnostics.Exit{{Kind: diagnostics.ExitDefect}}}
 	cephUnhealthy = diagnostics.Stop{Code: "ceph.unhealthy", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
