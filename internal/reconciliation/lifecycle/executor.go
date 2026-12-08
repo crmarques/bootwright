@@ -24,12 +24,16 @@ func (s engine) execute(ctx context.Context, name string, decided operationPlan,
 	// its transactions, so what it collects once it registers existed before
 	// it began: a binding issued since is never touched.
 	var held []string
+	var heldErr error
 	if decided.fresh {
-		held = s.held(ctx, name)
+		held, heldErr = s.binder.Bindings(ctx, custody.BindingsRequest{ContextName: name})
+		if heldErr != nil {
+			held = nil
+		}
 	}
 	record := &registering{}
 	if decided.fresh && decided.verb == reconciliation.Apply {
-		protected, err := s.protect(ctx, name, decided, record, check)
+		protected, err := s.protect(ctx, name, decided, record, check, heldErr == nil && len(held) == 0)
 		if err != nil {
 			return nil, s.unregistered(ctx, name, decided, "", record, err)
 		}

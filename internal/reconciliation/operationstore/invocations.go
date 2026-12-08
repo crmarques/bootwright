@@ -58,6 +58,7 @@ type ApplyInvocation struct {
 
 type invocationHistory struct {
 	Version  int               `json:"version"`
+	Summary  string            `json:"summary,omitempty"`
 	Receipts []ApplyInvocation `json:"receipts"`
 }
 
@@ -73,12 +74,27 @@ func applyInvocationFrom(ctx context.Context) int {
 }
 
 func (s *Store) readInvocations(ctx context.Context) (invocationHistory, []byte, error) {
+	index, err := s.Index(ctx)
+	if err != nil {
+		return invocationHistory{}, nil, err
+	}
+	fresh := invocationHistory{Version: InvocationLedgerVersion, Summary: index.Summary, Receipts: []ApplyInvocation{}}
+	var summary HistorySummary
+	if index.Summary != "" {
+		summary, err = s.readSummary(ctx, index.Summary)
+		if err != nil {
+			return invocationHistory{}, nil, err
+		}
+	}
 	data, found, err := s.area.Read(ctx, ApplyInvocationRecordPath, MaxInvocationHistoryBytes)
 	if err != nil {
 		return invocationHistory{}, nil, err
 	}
 	if !found {
-		return invocationHistory{Version: InvocationLedgerVersion, Receipts: []ApplyInvocation{}}, nil, nil
+		return fresh, nil, nil
+	}
+	if summary.Ledger != "" && summaryDigest(data) == summary.Ledger {
+		return fresh, data, nil
 	}
 	var history invocationHistory
 	if err := decodeUnder(data, MaxInvocationHistoryBytes, &history, s.running); err != nil {
@@ -86,6 +102,9 @@ func (s *Store) readInvocations(ctx context.Context) (invocationHistory, []byte,
 	}
 	if history.Version != InvocationLedgerVersion || len(history.Receipts) == 0 || len(history.Receipts) > MaxInvocationReceipts {
 		return invocationHistory{}, nil, recordError("apply invocation history has an invalid header")
+	}
+	if history.Summary != index.Summary {
+		return invocationHistory{}, nil, recordError("apply invocation history does not match the indexed summary")
 	}
 	for i, receipt := range history.Receipts {
 		if receipt.OwnershipID != s.area.ContextOwnershipID() {

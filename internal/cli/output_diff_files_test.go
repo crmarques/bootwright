@@ -13,7 +13,9 @@ import (
 	stateencoding "github.com/crmarques/bootwright/internal/desiredstate/encoding"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	artifactrendering "github.com/crmarques/bootwright/internal/nativeartifacts/rendering"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
 
@@ -512,5 +514,37 @@ func TestHistoryAndUpdatePolicyEscapeEveryString(t *testing.T) {
 				t.Fatalf("structured output escaped unequally: %q (%v)", out.String(), err)
 			}
 		})
+	}
+}
+
+// History reports a compaction's summary in both forms, escaping each string
+// it names, and omits it when no compaction ran.
+func TestHistoryReportsACompactedSummary(t *testing.T) {
+	const raw = "sentinel\x1b\xff"
+	escaped := escapeDisplayLine(raw)
+	history := &lifecycle.History{Operations: []lifecycle.HistoryOperation{}, Summary: &operationstore.HistorySummary{
+		Cycles: 3, Operations: 6, Invocations: 3, Since: "2026-09-11T12:00:00Z",
+		Through:   operationstore.SummaryThrough{Operation: "op-d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1", Updated: "2026-09-12T12:00:00Z"},
+		Lingering: []operationstore.Lingering{{Operation: "op-d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1", Block: raw, Life: reconciliation.LifeAbandoned}},
+	}}
+	var out bytes.Buffer
+	if err := writeHistory(&out, "status", lifecycle.ContextIdentity{Name: "example"}, history, false); err != nil ||
+		!strings.Contains(out.String(), "Compacted history") || !strings.Contains(out.String(), "6 operations of 3 apply and destroy cycles") ||
+		!strings.Contains(out.String(), escaped+" abandoned by op-d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1") {
+		t.Fatalf("the text history = %q (%v)", out.String(), err)
+	}
+	out.Reset()
+	if err := writeHistory(&out, "status", lifecycle.ContextIdentity{Name: "example"}, history, true); err != nil {
+		t.Fatal(err)
+	}
+	var product struct{ Result historyResult }
+	if err := json.Unmarshal(out.Bytes(), &product); err != nil || product.Result.Compacted == nil ||
+		product.Result.Compacted.Operations != 6 || product.Result.Compacted.Lingering[0].Block != escaped {
+		t.Fatalf("the structured history = %q (%v)", out.String(), err)
+	}
+	history.Summary = nil
+	out.Reset()
+	if err := writeHistory(&out, "status", lifecycle.ContextIdentity{Name: "example"}, history, true); err != nil || strings.Contains(out.String(), "compacted") {
+		t.Fatalf("a history no compaction replaced = %q (%v)", out.String(), err)
 	}
 }

@@ -16,6 +16,8 @@ var historyResultTables = []struct {
 	shape reflect.Type
 }{
 	{"History object", reflect.TypeFor[historyResult]()},
+	{"Compacted history", reflect.TypeFor[historyCompaction]()},
+	{"Lingering holding", reflect.TypeFor[historyLingering]()},
 	{"Desired selections", reflect.TypeFor[desiredSelectionHistory]()},
 	{"Desired selection", reflect.TypeFor[desiredSelection]()},
 	{"Apply invocation", reflect.TypeFor[historyInvocation]()},

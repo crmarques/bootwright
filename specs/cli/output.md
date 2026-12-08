@@ -409,7 +409,7 @@ pin nested shapes.
 | `secret info` | `SecretInfo` | `context`, `secrets` |  |
 | `secret list` | `SecretList` | `context`, `secrets` |  |
 | `status` | `ContextStatus` | `context`, `mutationActive`, `setupChecks`, `desired`, `clusters`, `storageClusters`, `shared`, `secrets`, `readiness`, `nextSteps`, `lifecycle`, `handoff`, `contradictions` | `verdict`, `holders`, `machines`, `owned`, `addonObjects`, `powerIntents`, `registration`, `damaged`, `capacity`, `outdatedClients`, `paths` |
-| `status` | `LifecycleHistory` | `context`, `selectedRevision`, `coverage`, `operations`, `desiredSelections`, `applyInvocations`, `applyInvocationLimit` | `currentOperation` |
+| `status` | `LifecycleHistory` | `context`, `selectedRevision`, `coverage`, `operations`, `desiredSelections`, `applyInvocations`, `applyInvocationLimit` | `currentOperation`, `compacted` |
 | `uninstall` | `Uninstall` | `outcome`, `packages`, `paths`, `kept` | `actions` |
 | `validate` | `Validation` | `counts`, `excludedContainerClusters`, `excludedStorageClusters`, `advisories` |  |
 | `version` | `Version` | `version`, `commit`, `source`, `go`, `target`, `dependencyBundle`, `vulnerabilityCheck` |  |
@@ -1415,6 +1415,32 @@ They name the selected input separately as `selectedRevision`.
 | `desiredSelections` | object, [desired selections](#desired-selections) | always |
 | `applyInvocations` | array of [apply invocation](#apply-invocation) rows, in sequence order | always |
 | `applyInvocationLimit` | number, `operationstore.MaxApplyInvocations` | always |
+| `compacted` | object, [compacted history](#compacted-history) | when a [history compaction](../state-reconciliation.md#compacting-history-after-a-whole-destroy) replaced the operations before the linked ones |
+
+### Compacted history
+
+The checked summary that replaced the history before the linked operations;
+the text result prints it under "Compacted history".
+
+| Member | Shape | Present |
+| --- | --- | --- |
+| `cycles` | number of compactions folded into it | always |
+| `operations` | number of operations it replaced | always |
+| `invocations` | number of apply invocations it replaced | always |
+| `since` | string, UTC RFC 3339 creation time of the oldest replaced operation | always |
+| `through` | string, the completed whole destroy it was taken over | always |
+| `updated` | string, UTC RFC 3339 time of that destroy's last write | always |
+| `lingering` | array of [lingering holding](#lingering-holding) rows | always |
+
+### Lingering holding
+
+| Member | Shape | Present |
+| --- | --- | --- |
+| `block` | string, the block that held it | always |
+| `kind` | string, its object kind | when it names one |
+| `object` | string, its object | when it names one |
+| `life` | string, `retained`, `leaving` or `abandoned` | always |
+| `operation` | string, the whole destroy that left it | always |
 
 ### Desired selections
 

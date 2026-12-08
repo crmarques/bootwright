@@ -211,6 +211,31 @@ func (a *operationLogArea) Retain(ctx context.Context, keep []string) {
 	_ = a.store.retainOperationLogs(ctx, operations, keep)
 }
 
+func (a *operationLogArea) Release(ctx context.Context, ids []string) {
+	if a.available(ctx, true) != nil {
+		return
+	}
+	operations, release, err := a.root(ctx, false)
+	if err != nil {
+		return
+	}
+	defer release()
+	removed := false
+	for _, id := range ids {
+		if !reconciliation.ValidOperationID(id) {
+			continue
+		}
+		stat, err := listedEntry(operations, id)
+		if err != nil || stat.Mode&syscall.S_IFMT != syscall.S_IFDIR {
+			continue
+		}
+		removed = a.store.removeLogTree(ctx, operations, id, stat, 0) == nil || removed
+	}
+	if removed {
+		_ = a.store.syncDirectory(ctx, operations)
+	}
+}
+
 // retainOperationLogs removes the oldest log directories but keep, by
 // modification time then name, until fewer than operationstore.MaxOperationLogs remain
 // within operationstore.RetainedLogBytes; one holding what this store never creates is left.

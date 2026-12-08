@@ -27,6 +27,7 @@ var schemaLeaves = []struct {
 	{"Block record", reflect.TypeFor[BlockRecord](), "BlockRecordVersion"},
 	{"Attempt and resolution", reflect.TypeFor[Attempt](), "AttemptVersion"},
 	{"Invocation ledger", reflect.TypeFor[invocationHistory](), "InvocationLedgerVersion"},
+	{"History summary", reflect.TypeFor[HistorySummary](), "HistorySummaryVersion"},
 	{"Sign-on suspension", reflect.TypeFor[Suspension](), "SuspensionVersion"},
 }
 

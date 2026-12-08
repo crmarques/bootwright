@@ -588,8 +588,13 @@ func TestTheRecordsThatEndAnAttemptLogOutliveItsProgress(t *testing.T) {
 // name current.
 type retainingArea struct {
 	*memoryArea
-	kept    [][]string
-	current []string
+	kept     [][]string
+	current  []string
+	released [][]string
+}
+
+func (a *retainingArea) Release(_ context.Context, ids []string) {
+	a.released = append(a.released, ids)
 }
 
 func (a *retainingArea) Retain(_ context.Context, keep []string) { a.kept = append(a.kept, keep) }

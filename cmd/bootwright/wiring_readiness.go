@@ -8,10 +8,23 @@ import (
 	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets/custody"
+	"github.com/crmarques/bootwright/internal/secrets/secretstore"
 )
 
 type secretReadiness interface {
 	Readiness(context.Context, custody.ReadinessRequest) ([]custody.ReadinessRow, error)
+}
+
+type custodyHistoryHold struct{ binder *custody.Service }
+
+func (h custodyHistoryHold) HoldsHistory(ctx context.Context, tx lifecycle.Transaction) (bool, error) {
+	var held bool
+	err := tx.Secrets(ctx, func(selected secretstore.Context, area secretstore.Area) error {
+		var err error
+		held, err = h.binder.HoldsHistoryInArea(ctx, selected, area)
+		return err
+	})
+	return held, err
 }
 
 func statusReadiness(secrets secretReadiness, media installation.MediaRecords) lifecycle.Readiness {

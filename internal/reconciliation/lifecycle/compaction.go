@@ -1,0 +1,53 @@
+package lifecycle
+
+import (
+	"context"
+
+	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
+)
+
+func (s engine) compact(ctx context.Context, tx Transaction, store OperationStore, decided operationPlan) (bool, error) {
+	if decided.basis.operation == "" || holdsReservation(tx) || !readsAs(tx, reconciliation.PristineEvidence()) {
+		return false, nil
+	}
+	for _, hold := range s.options.HistoryHolds {
+		if holds, err := hold.HoldsHistory(ctx, tx); err != nil || holds {
+			return false, nil
+		}
+	}
+	current, err := readInventoryMember(ctx, store, decided.basis.operation)
+	if err != nil || current.operation.Verb != reconciliation.Destroy ||
+		current.operation.State != reconciliation.OperationDone || staged(current.operation) {
+		return false, err
+	}
+	lineage, err := inventoryLineage(ctx, store, current)
+	if err != nil || proveInventoryRecords(ctx, store, lineage) != nil {
+		return false, nil
+	}
+	lingering, owns := lingeringOf(lineage.ownership())
+	if owns {
+		return false, nil
+	}
+	return store.Compact(ctx, operationstore.Compaction{Through: current.operation.ID, Lingering: lingering})
+}
+
+func lingeringOf(ownership reconciliation.Ownership) ([]operationstore.Lingering, bool) {
+	if ownership.Err() != nil {
+		return nil, true
+	}
+	lingering := []operationstore.Lingering{}
+	for _, holding := range ownership.Holdings() {
+		if holding.State != reconciliation.BlockDone {
+			return nil, true
+		}
+		switch holding.Life {
+		case reconciliation.LifeAbsent:
+		case reconciliation.LifeRetained, reconciliation.LifeLeaving, reconciliation.LifeAbandoned:
+			lingering = append(lingering, operationstore.Lingering{Block: holding.Block.ID, Kind: holding.Block.Kind, Object: holding.Block.Object, Life: holding.Life})
+		default:
+			return nil, true
+		}
+	}
+	return lingering, false
+}

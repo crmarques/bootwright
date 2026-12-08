@@ -2,6 +2,7 @@ package custody
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 
@@ -205,5 +206,35 @@ func TestProducedAvailabilityInspectsMetadataWithoutUnlockingOrReadingMaterial(t
 	access.session = nil
 	if present, err := service.ProducedAvailable(t.Context(), ReadProducedRequest{ContextName: "fixture", Block: "cluster-install-sno", Name: "token"}); err != nil || present {
 		t.Fatalf("uninitialized presence %t, error %v", present, err)
+	}
+}
+
+func TestHistoryHoldChecksProducedEntriesAndBindingsInTheLentArea(t *testing.T) {
+	service, access, _, _ := serviceFixture(t, declarationYAML("token", ""))
+	selected := access.snapshot.Context
+	areas, contexts, views, transactions := len(access.areas), access.contexts, access.views, access.transactions
+	for _, tt := range []struct {
+		name     string
+		snapshot secretstore.Snapshot
+		holds    bool
+	}{
+		{name: "empty"},
+		{name: "binding", snapshot: secretstore.Snapshot{Bindings: []secretstore.Binding{{ID: "binding-0"}}}, holds: true},
+		{name: "unproved output", snapshot: secretstore.Snapshot{Produced: []secretstore.Produced{{Block: "cluster", Name: "token", Unproved: true}}}, holds: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			access.session.snapshot = tt.snapshot
+			holds, err := service.HoldsHistoryInArea(t.Context(), selected, nil)
+			if err != nil || holds != tt.holds || access.session.reads != 0 || access.session.writes != 0 {
+				t.Fatalf("held %t, error %v, reads %d, writes %d", holds, err, access.session.reads, access.session.writes)
+			}
+		})
+	}
+	if len(access.areas) != areas+3 || access.contexts != contexts || access.views != views || access.transactions != transactions {
+		t.Fatal("history inspection did not stay within the transaction's area")
+	}
+	access.failure = errors.New("custody unreadable")
+	if _, err := service.HoldsHistoryInArea(t.Context(), selected, nil); !errors.Is(err, access.failure) {
+		t.Fatalf("the history hold discarded the inspection failure: %v", err)
 	}
 }

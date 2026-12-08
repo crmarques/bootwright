@@ -1037,11 +1037,13 @@ A continuation of the registered operation is not new work: it may pass that
 limit up to the hard ceiling `operationstore.MaxInvocationReceipts`, the count
 at which receipts of 512 bytes fill the ledger's bytes, and the operation
 area's budget (`TestAContinuationIsNeverRefusedByTheApplyLedger`), and status
-withholds a continuation past it (`TestStatusOffersAContinuationUntilTheLedgerCeiling`). Nothing
-prunes the ledger and a destroy frees none of it, so only deleting the context
-frees it. The refusal names taking back what the context owns with destroy,
+withholds a continuation past it (`TestStatusOffersAContinuationUntilTheLedgerCeiling`). A
+destroy frees none of the ledger; only a history compaction or deleting the
+context frees it. The refusal names taking back what the context owns with destroy,
 then deleting the context and creating it again, and `bootwright status` offers
-that removal and deletion in place of the apply it would refuse. Destroy keeps
+that removal and deletion in place of the apply it would refuse. A
+[history compaction](#compacting-history-after-a-whole-destroy) retires the
+ledger with the history it counts. Destroy keeps
 its existing reserve and can still resolve unknown effects. Purging the context removes the
 ledger along with its other records. History excludes raw arguments,
 authorization tokens, manifest values and adapter output.
@@ -1063,6 +1065,62 @@ and operation at interrupted publication boundaries.
 the removal path. `TestStatusOffersNoApplyTheInvocationLedgerLimitRefuses` and
 `TestTheInvocationLedgerLimitNamesExitsThatFreeIt` check the offer and the
 exits at the limit.
+
+### Compacting history after a whole destroy
+
+A fresh apply admitted over a completed whole destroy replaces the history
+before it with one checked summary when the context provably owns nothing
+(OD63). Its protecting transaction decides this after the reclaim of stale
+claims and before it surveys the area, and compacts only when every proof
+holds:
+
+- the index names that destroy: `done`, unstaged, with no log fault and no
+  pending block;
+- the mutation evidence reads pristine, the context holds no host
+  reservation, and no Secret binding was held before the apply began;
+- every `lifecycle.HistoryHold` the engine is given answers that nothing
+  outside the operation records still needs the history. The custody hold
+  checks for bindings and produced entries, including unproved entries, in
+  the secret area lent by the protecting transaction;
+- the destroy's ownership lineage and its records prove, and its fold holds
+  every holding `done` and `absent`, `retained`, `leaving` or `abandoned`;
+- every operation directory is one the index reaches, none holds a sign-on
+  suspension, and every one reads valid.
+
+Any proof that cannot be completed keeps the history, writes nothing and
+refuses nothing: the apply registers over the destroy as it would without
+compaction.
+
+The summary, `history-summary-<sha256>.json` at the area root, is named by the
+SHA-256 of its bytes. It folds in the summary it replaces: the cycles, the
+operations and apply invocations counted, the oldest creation time, the
+whole destroy it was taken over, the directories it retires, the digest of the
+retired ledger, and the holdings that still linger on a host, the newest of
+each block and object. The store writes it exclusively and durably, then
+publishes the index naming it and no operation, which commits the compaction,
+and only then removes each retired directory records first, the retired ledger,
+any other summary, and the retired operations' logs. It keeps the last
+destroy's log until the next operation registers and moves the current log
+link. A compaction killed
+before its commit leaves the whole history, which the next fresh apply
+compacts again to the same bytes; one killed after it leaves retired
+directories that no longer read as started, and each later reclaim finishes
+their removal (`TestACompactionKilledAtAnyWriteConvergesOnTheNextRun`).
+
+Every read holds the summary to the digest its index names: changed bytes
+refuse `engine.records-damaged`, and a missing summary
+`operations.record-missing`. A retired ledger the index's summary names
+reads as empty, and the next ledger numbers its receipts from one again: no
+operation the index reaches names a retired receipt, and the summary counts
+the retired ones. The new ledger names the summary's digest so a receipt with
+the same bytes and timestamps as a retired receipt still survives
+(`TestCompactionPreservesANewLedgerWithIdenticalReceipts`).
+History reports the summary beside the operations after it.
+The abandonment inventory includes the summary's abandoned holdings
+(`TestAbandonmentInventoryIncludesCompactedHoldings`).
+A lab context so cycles apply and destroy
+without reaching an operation bound
+(`TestFiftyApplyAndDestroyCyclesStayWithinTheOperationBounds`).
 
 ### Record encoding and versions
 
@@ -1128,6 +1186,7 @@ The member tables of every record the operation store keeps, read by
 contexts/<name>/state/operations/
   index.json
   apply-invocations.json
+  history-summary-<sha256>.json
   <operation-id>/
     operation.json
     status.json
@@ -1138,7 +1197,7 @@ contexts/<name>/state/operations/
     suspensions/<block-id>.json
 ```
 
-`apply-invocations.json` lies at the area root beside `index.json`. A member
+`apply-invocations.json` and the history summary lie at the area root beside `index.json`. A member
 is `required` when the record always writes it, an empty value included; one its
 record type tags `omitempty` is `optional` and its absence means what the row
 says. Each table names the member paths the reflection of
@@ -1153,6 +1212,7 @@ member, fails the test.
 | --- | --- | --- |
 | `.version` | required | the index version |
 | `.current` | required; empty means no current operation | the one operation the index names, see [operation records](#operation-records) |
+| `.summary` | optional: absent means no compaction ran | the SHA-256 of the [history summary](#history-summary) every read is held to |
 
 Machine access and power read the engine's decision state through
 `Service.Standing` under the shared workspace lock.
@@ -1366,6 +1426,7 @@ of the exact registration in the same directory.
 | Member | Presence | Meaning |
 | --- | --- | --- |
 | `.version` | required | the ledger version |
+| `.summary` | optional: absent means no compaction | the SHA-256 of the summary the index names |
 | `.receipts` | required | the receipts in sequence order, at least one |
 | `.receipts[].sequence` | required | the durable sequence |
 | `.receipts[].ownershipId` | required | the registry owner that admitted the invocation |
@@ -1385,6 +1446,31 @@ of the exact registration in the same directory.
 | `.receipts[].outcome` | required | the invocation's outcome as one digit, named as [history](#reading-operation-history) reads it |
 | `.receipts[].started` | required | the canonical UTC admission time |
 | `.receipts[].recorded` | required | the canonical UTC time of its last write, equal to `started` while open |
+
+### History summary
+
+`history-summary-<sha256>.json`, version `operationstore.HistorySummaryVersion`, written by a [compaction](#compacting-history-after-a-whole-destroy); 1 MiB.
+
+| Member | Presence | Meaning |
+| --- | --- | --- |
+| `.version` | required | the summary version |
+| `.ownershipId` | required | the context owner it belongs to |
+| `.cycles` | required | the compactions folded into it, at least one |
+| `.operations` | required | the operations every compaction retired |
+| `.invocations` | required | the apply invocations every compaction retired |
+| `.since` | required | the canonical UTC creation time of the oldest retired operation |
+| `.through` | required | the completed whole destroy this compaction was taken over |
+| `.through.operation` | required | its operation |
+| `.through.revision` | required | its input revision |
+| `.through.updated` | required | the canonical UTC time of its last write |
+| `.compacted` | required | the operation directories this compaction retired, sorted, at most 1024 |
+| `.ledger` | optional: absent means it retired no ledger | the SHA-256 of the invocation ledger it retired |
+| `.lingering` | required | the holdings still on a host, sorted by block, kind and object, at most 1024 |
+| `.lingering[].operation` | required | the whole destroy that left it |
+| `.lingering[].block` | required | the block that held it |
+| `.lingering[].kind` | optional: absent means none | its object kind |
+| `.lingering[].object` | optional: absent means none | its object |
+| `.lingering[].life` | required | `retained`, `leaving` or `abandoned` |
 
 ### Sign-on suspension
 

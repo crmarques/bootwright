@@ -83,6 +83,7 @@ func TestApplyInvocationLimitsLeaveDestroyAvailable(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	f := newDiffHarness(t, "alpha")
+	keepHistory(f.harness, keptHistory{})
 	id := f.apply(t)
 	request := StatusRequest{ContextName: testContextName, History: true}
 	status, err := f.service.Status(ctx, request)

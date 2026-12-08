@@ -445,3 +445,29 @@ func TestALogAreaWriteFailureLatchesRuntimeLog(t *testing.T) {
 		t.Fatalf("the refused directory was repaired (%v)", err)
 	}
 }
+
+// Releasing the logs of operations a history compaction retired removes each
+// one's whole directory, skips a name that is invalid or already gone, and
+// leaves every other operation's logs.
+func TestReleasingRetiredOperationLogsRemovesOnlyThose(t *testing.T) {
+	t.Parallel()
+	store, _ := lifecycleFixture(t)
+	base := time.Now().Add(-time.Hour)
+	retired, kept, gone := fmt.Sprintf("op-%032x", 1), fmt.Sprintf("op-%032x", 2), fmt.Sprintf("op-%032x", 3)
+	plantOperationLog(t, store, retired, base, 1)
+	plantOperationLog(t, store, kept, base, 1)
+	ctx := context.Background()
+	if err := store.MutateLifecycle(ctx, "example", func(tx lifecycle.Transaction) error {
+		retention, retains := tx.Logs().(operationstore.LogRetention)
+		if !retains {
+			t.Fatal("the context log area offers no retention")
+		}
+		retention.Release(ctx, []string{retired, gone, "../escape"})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if held := heldNamesOf(t, filepath.Join(contextLogsPath(store, "example"), operationLogs)); slices.Contains(held, retired) || !slices.Contains(held, kept) {
+		t.Fatalf("the release left %v, want %s removed and %s kept", held, retired, kept)
+	}
+}

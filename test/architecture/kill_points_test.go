@@ -181,6 +181,12 @@ var killPointRegistry = map[string]string{
 	"operationstore/store.go:Store.completeRecord":             `^replace <op>/blocks/[^/]+/attempt-\d{6}(-resolution-\d{6})?\.json#`,
 	"operationstore/store.go:Store.ensureOperation":            `^ensure <op>#`,
 	"operationstore/store.go:Store.publishBlock":               `^replace <op>/blocks/[^/]+/state\.json#`,
+	"operationstore/summary.go:Store.Compact":                  "TestACompactionKilledAtAnyWriteConvergesOnTheNextRun",
+	"operationstore/summary.go:Store.finishCompaction":         "TestACompactionKilledAtAnyWriteConvergesOnTheNextRun",
+	"operationstore/summary.go:Store.removeRetiredLedger":      "TestACompactionKilledAtAnyWriteConvergesOnTheNextRun",
+	"operationstore/summary.go:Store.removeStraySummaries":     "TestACompactionKilledAtAnyWriteConvergesOnTheNextRun",
+	"operationstore/summary.go:Store.removeTree":               "TestACompactionKilledAtAnyWriteConvergesOnTheNextRun",
+	"operationstore/summary.go:Store.writeSummary":             "TestACompactionKilledAtAnyWriteConvergesOnTheNextRun",
 	"operationstore/suspension.go:Store.ClearSuspension":       "owed: no journey suspends a sign-on, so no kill reaches its clearing",
 	"operationstore/suspension.go:Store.PublishSuspension":     "owed: no journey suspends a sign-on, so no kill reaches its publication",
 }

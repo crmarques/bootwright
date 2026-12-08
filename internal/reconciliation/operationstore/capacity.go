@@ -2,6 +2,7 @@ package operationstore
 
 import (
 	"context"
+	"strings"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
@@ -105,7 +106,9 @@ func ClaimRegistrationBytes(plan reconciliation.Plan) (int, error) {
 	if err != nil {
 		return 0, boundError("lifecycle plan exceeds its encoded plan limit")
 	}
-	index, err := encode(Index{Version: IndexVersion, Current: "op-00000000000000000000000000000000"}, MaxIndexBytes)
+	index, err := encode(Index{
+		Version: IndexVersion, Current: "op-00000000000000000000000000000000", Summary: strings.Repeat("0", 64),
+	}, MaxIndexBytes)
 	if err != nil {
 		return 0, err
 	}

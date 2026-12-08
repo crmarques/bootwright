@@ -15,6 +15,7 @@ type History struct {
 	Operations        []HistoryOperation
 	Selections        contexts.SelectionHistory
 	Invocations       []HistoryInvocation
+	Summary           *operationstore.HistorySummary
 	Filtered          bool
 	MissingOperation  string
 	linkedRevisions   map[string]bool
@@ -111,6 +112,13 @@ func (s Service) history(ctx context.Context, identity ContextIdentity, selectio
 		return nil, err
 	}
 	history := &History{Current: index.Current, Selected: identity.Revision, Operations: []HistoryOperation{}, Selections: selections}
+	if index.Summary != "" {
+		summary, _, err := store.Summary(ctx)
+		if err != nil {
+			return nil, err
+		}
+		history.Summary = &summary
+	}
 	history.Invocations = make([]HistoryInvocation, len(receipts))
 	for i, receipt := range receipts {
 		history.Invocations[i] = HistoryInvocation{Receipt: receipt, Operations: []string{}}

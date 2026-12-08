@@ -682,6 +682,9 @@ func (s *Store) RegisteredRevisions(ctx context.Context) ([]string, error) {
 // records of a registration no operation the index reaches names; it keeps
 // every directory with block records or other content.
 func (s *Store) Reclaim(ctx context.Context) ([]string, error) {
+	if err := s.finishCompaction(ctx); err != nil {
+		return nil, err
+	}
 	reclaimed := []string{}
 	err := s.eachIdle(ctx, func(idle idleDirectory) error {
 		for _, record := range idle.records {
@@ -868,7 +871,11 @@ func (s *Store) holdsNothing(ctx context.Context, id string) ([]string, bool, er
 // reads no record it finds.
 func (s *Store) Started(ctx context.Context, id string) (bool, error) {
 	entries, err := s.area.Entries(ctx, path.Join(id, "blocks"))
-	return len(entries) != 0, err
+	if err != nil || len(entries) == 0 {
+		return false, err
+	}
+	retired, err := s.retired(ctx, id)
+	return !retired, err
 }
 
 func (s *Store) ensureOperation(ctx context.Context, id string) error {

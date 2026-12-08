@@ -212,20 +212,31 @@ func (s Service) HeldProduced(ctx context.Context, request ReadProducedRequest) 
 // HeldProducedInArea names, through the lent area, every produced entry
 // custody holds, from metadata alone.
 func (s Service) HeldProducedInArea(ctx context.Context, selected secretstore.Context, area secretstore.Area) ([]secretstore.Produced, error) {
+	snapshot, err := s.inspectLentArea(ctx, selected, area)
+	return snapshot.Produced, err
+}
+
+// HoldsHistoryInArea checks the bindings and outputs that pin operation history.
+func (s Service) HoldsHistoryInArea(ctx context.Context, selected secretstore.Context, area secretstore.Area) (bool, error) {
+	snapshot, err := s.inspectLentArea(ctx, selected, area)
+	return len(snapshot.Bindings) != 0 || len(snapshot.Produced) != 0, err
+}
+
+func (s Service) inspectLentArea(ctx context.Context, selected secretstore.Context, area secretstore.Area) (secretstore.Snapshot, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return secretstore.Snapshot{}, err
 	}
 	if s.access == nil {
-		return nil, secretstore.Failure("store.implementation", "secret service is not configured")
+		return secretstore.Snapshot{}, secretstore.Failure("store.implementation", "secret service is not configured")
 	}
-	var held []secretstore.Produced
+	var snapshot secretstore.Snapshot
 	err := s.access.MutateArea(ctx, selected, area, func(session secretstore.StoreSession, _ secretstore.Selection) error {
 		if session == nil {
 			return nil
 		}
-		snapshot, err := session.Inspect(ctx)
-		held = snapshot.Produced
+		var err error
+		snapshot, err = session.Inspect(ctx)
 		return err
 	})
-	return held, err
+	return snapshot, err
 }

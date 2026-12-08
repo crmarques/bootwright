@@ -155,8 +155,9 @@ func requireGuardAdmitsAs(t *testing.T, h *harness, command string) {
 	}
 }
 
-// A refusal at the ledger limit names the exits that exist, and says that a
-// destroy frees no apply invocation: over evidence that reads as pristine the
+// A refusal at the ledger limit, over a history a hold keeps from
+// compaction, names the exits that exist, and says that a destroy frees no
+// apply invocation: over evidence that reads as pristine the
 // deletion and the init after it, over evidence that does not the destroy that
 // takes back what the context owns before that deletion, and over evidence the
 // guard cannot read the acknowledged deletion, followed by the init of another
@@ -176,6 +177,7 @@ func TestTheInvocationLedgerLimitNamesExitsThatFreeIt(t *testing.T) {
 	}
 	t.Run("over pristine evidence", func(t *testing.T) {
 		h := newPlannedHarness(t, chainedDefinitions())
+		keepHistory(h, keptHistory{})
 		completeApply(t, h)
 		if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
 			t.Fatal(err)
@@ -191,6 +193,7 @@ func TestTheInvocationLedgerLimitNamesExitsThatFreeIt(t *testing.T) {
 	})
 	t.Run("over a trimmed context", func(t *testing.T) {
 		h := newPlannedHarness(t, chainedDefinitions())
+		keepHistory(h, keptHistory{})
 		completeApply(t, h)
 		stagedDestroy(t, h, reconciliation.StageClusters)
 		fillLedger(t, h)

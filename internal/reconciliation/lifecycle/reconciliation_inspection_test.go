@@ -70,15 +70,13 @@ func TestHistoryIncludesFailedAttemptBeforeSuccessfulRetry(t *testing.T) {
 	f.capability.errorFor = nil
 	applyID := f.apply(t)
 	destroyID := f.destroy(t)
-	recreatedID := f.apply(t)
 	writes := countWrites(f.harness)
 	result, err := f.service.Status(ctx, StatusRequest{ContextName: "lab", History: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h := result.History; h == nil || h.Selected != testRevision || h.Current != recreatedID ||
-		len(h.Operations) != 3 || h.Operations[0].ID != applyID || h.Operations[1].ID != destroyID ||
-		h.Operations[2].ID != recreatedID || h.Operations[2].PreviousPublished != destroyID {
+	if h := result.History; h == nil || h.Selected != testRevision || h.Current != destroyID || h.Summary != nil ||
+		len(h.Operations) != 2 || h.Operations[0].ID != applyID || h.Operations[1].ID != destroyID {
 		t.Fatalf("history = %+v", h)
 	}
 	recordedRemoval := result.History.Operations[1]
@@ -86,12 +84,10 @@ func TestHistoryIncludesFailedAttemptBeforeSuccessfulRetry(t *testing.T) {
 		t.Fatalf("recorded removal lost its source or build: %+v", recordedRemoval)
 	}
 	invocations := result.History.Invocations
-	if len(invocations) != 3 || invocations[0].Receipt.Outcome != operationstore.InvocationFailed ||
+	if len(invocations) != 2 || invocations[0].Receipt.Outcome != operationstore.InvocationFailed ||
 		invocations[1].Receipt.Outcome != operationstore.InvocationSucceeded ||
-		invocations[2].Receipt.Outcome != operationstore.InvocationSucceeded ||
 		!slices.Equal(invocations[0].Operations, []string{applyID}) ||
-		!slices.Equal(invocations[1].Operations, []string{applyID}) ||
-		!slices.Equal(invocations[2].Operations, []string{recreatedID}) {
+		!slices.Equal(invocations[1].Operations, []string{applyID}) {
 		t.Fatalf("invocations = %+v", invocations)
 	}
 	operation := result.History.Operations[0]

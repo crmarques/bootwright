@@ -64,4 +64,5 @@ type Area interface {
 type LogRetention interface {
 	Retain(ctx context.Context, keep []string)
 	MarkCurrent(ctx context.Context, id string)
+	Release(ctx context.Context, ids []string)
 }

@@ -135,6 +135,61 @@ type historyResult struct {
 	DesiredSelections    desiredSelectionHistory `json:"desiredSelections"`
 	ApplyInvocations     []historyInvocation     `json:"applyInvocations"`
 	ApplyInvocationLimit int                     `json:"applyInvocationLimit"`
+	Compacted            *historyCompaction      `json:"compacted,omitempty"`
+}
+
+// historyCompaction is the checked summary that replaced the history before
+// the linked operations.
+type historyCompaction struct {
+	Cycles      int                `json:"cycles"`
+	Operations  int                `json:"operations"`
+	Invocations int                `json:"invocations"`
+	Since       string             `json:"since"`
+	Through     string             `json:"through"`
+	Updated     string             `json:"updated"`
+	Lingering   []historyLingering `json:"lingering"`
+}
+
+type historyLingering struct {
+	Block     string `json:"block"`
+	Kind      string `json:"kind,omitempty"`
+	Object    string `json:"object,omitempty"`
+	Life      string `json:"life"`
+	Operation string `json:"operation"`
+}
+
+func presentCompaction(history *lifecycle.History, text inspectionStrings) *historyCompaction {
+	summary := history.Summary
+	if summary == nil {
+		return nil
+	}
+	compaction := &historyCompaction{Cycles: summary.Cycles, Operations: summary.Operations, Invocations: summary.Invocations,
+		Since: text.line(summary.Since), Through: text.line(summary.Through.Operation), Updated: text.line(summary.Through.Updated), Lingering: []historyLingering{}}
+	for _, item := range summary.Lingering {
+		compaction.Lingering = append(compaction.Lingering, historyLingering{Block: text.line(item.Block), Kind: text.line(item.Kind), Object: text.line(item.Object),
+			Life: text.line(string(item.Life)), Operation: text.line(item.Operation)})
+	}
+	return compaction
+}
+
+func displayCompaction(text *display, compaction *historyCompaction) {
+	if compaction == nil {
+		return
+	}
+	text.section("Compacted history")
+	text.lines([]string{fmt.Sprintf("%d operations of %d apply and destroy cycles, through the whole destroy %s, were replaced by a checked summary", compaction.Operations, compaction.Cycles, compaction.Through)})
+	text.fields(field{Label: "Since", Value: compaction.Since}, field{Label: "Through", Value: compaction.Updated},
+		field{Label: "Apply invocations", Value: fmt.Sprint(compaction.Invocations)})
+	if len(compaction.Lingering) == 0 {
+		text.lines([]string{"Nothing lingered on a host."})
+	}
+	for _, item := range compaction.Lingering {
+		subject := item.Block
+		if item.Kind != "" && item.Object != "" {
+			subject = item.Kind + "/" + item.Object + " (" + item.Block + ")"
+		}
+		text.lines([]string{subject + " " + item.Life + " by " + item.Operation})
+	}
 }
 
 func (historyResult) resultKind() string { return "LifecycleHistory" }
@@ -314,7 +369,7 @@ type historyAttempt struct {
 func displayHistory(identity lifecycle.ContextIdentity, history *lifecycle.History, text inspectionStrings) historyResult {
 	result := historyResult{Context: resultContext{Name: text.line(identity.Name), Mode: text.line(identity.Mode)}, Selected: text.line(history.Selected), Current: text.line(history.Current),
 		Coverage: "linked-records-only", Operations: []historyOperation{}, DesiredSelections: presentSelections(history, text),
-		ApplyInvocations: []historyInvocation{}, ApplyInvocationLimit: operationstore.MaxApplyInvocations}
+		ApplyInvocations: []historyInvocation{}, ApplyInvocationLimit: operationstore.MaxApplyInvocations, Compacted: presentCompaction(history, text)}
 	if history.Filtered {
 		result.Coverage = "linked-records-filtered"
 	}
@@ -359,6 +414,7 @@ func writeHistory(out io.Writer, command string, identity lifecycle.ContextIdent
 		field{Label: "Current operation", Value: displayValue(result.Current)})
 	displaySelections(&text, result.DesiredSelections)
 	displayInvocations(&text, result.ApplyInvocations, result.ApplyInvocationLimit)
+	displayCompaction(&text, result.Compacted)
 	text.section("Linked operations")
 	text.lines([]string{"Operation coverage is limited to linked records. Invocation results and native field values may be unavailable."})
 	if history.MissingOperation != "" {

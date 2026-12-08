@@ -793,6 +793,8 @@ type OperationStore interface {
 	ReadOperation(context.Context, string) (operationstore.Operation, error)
 	ReadIndexedOperation(context.Context, []byte) (operationstore.Operation, error)
 	ReadPlan(context.Context, string) (reconciliation.Plan, error)
+	Compact(context.Context, operationstore.Compaction) (bool, error)
+	Summary(context.Context) (operationstore.HistorySummary, bool, error)
 	UpdateOperation(context.Context, operationstore.Operation) error
 	AdmitStatusUpdate(context.Context, string) error
 	BlockStates(context.Context, string, reconciliation.Plan) (reconciliation.BlockStates, error)
@@ -1245,3 +1247,7 @@ type ProofExpired struct {
 func (e ProofExpired) Error() string { return e.Refusal.Error() }
 
 func (e ProofExpired) Unwrap() error { return e.Refusal }
+
+type HistoryHold interface {
+	HoldsHistory(context.Context, Transaction) (bool, error)
+}

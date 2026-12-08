@@ -52,10 +52,11 @@ type Options struct {
 	Operations  OperationStoreFactory
 	// Setup and Lock locate the controller runtime every launch runs, and
 	// Rebuild republishes it when only its directory is missing.
-	Setup   SetupReader
-	Lock    RuntimeLock
-	Rebuild RuntimeRebuilder
-	Paths   ContextPaths
+	Setup        SetupReader
+	Lock         RuntimeLock
+	Rebuild      RuntimeRebuilder
+	Paths        ContextPaths
+	HistoryHolds []HistoryHold
 }
 
 // Service holds only the dependencies New fixes; what one invocation asks is its Command.

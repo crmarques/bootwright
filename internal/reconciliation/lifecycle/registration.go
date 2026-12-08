@@ -136,7 +136,7 @@ func (s Service) raise(ctx context.Context, tx Transaction, verb reconciliation.
 // protect re-proves, reclaims idle claims, and claims a fresh apply before raising its evidence.
 // An interrupted claim may already exclude older applies; its listing determines who must
 // restore the evidence if registration fails.
-func (s engine) protect(ctx context.Context, name string, decided operationPlan, record *registering, check func(View) error) (operationPlan, error) {
+func (s engine) protect(ctx context.Context, name string, decided operationPlan, record *registering, check func(View) error, bindingsAbsent bool) (operationPlan, error) {
 	protected := decided
 	err := s.mutateAdmitted(ctx, name, check, func(tx Transaction) error {
 		store := s.store(tx)
@@ -144,6 +144,16 @@ func (s engine) protect(ctx context.Context, name string, decided operationPlan,
 			return err
 		}
 		reclaim(ctx, tx, store)
+		if bindingsAbsent {
+			compacted, err := s.compact(ctx, tx, store, decided)
+			if err != nil {
+				return err
+			}
+			if compacted {
+				decided.basis = decided.basis.overNoOperation()
+				protected.basis = decided.basis
+			}
+		}
 		if err := record.survey(ctx, store); err != nil {
 			return err
 		}

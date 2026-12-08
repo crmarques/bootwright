@@ -92,6 +92,7 @@ func AdmissionBytes(plan reconciliation.Plan, registration int) int64 {
 type Index struct {
 	Version int    `json:"version"`
 	Current string `json:"current"`
+	Summary string `json:"summary,omitempty"`
 }
 
 type Executable struct {
@@ -449,6 +450,9 @@ func validateIndex(index Index) error {
 	}
 	if index.Current != "" && !reconciliation.ValidOperationID(index.Current) {
 		return recordError("lifecycle index names an invalid operation")
+	}
+	if index.Summary != "" && !validDigest(index.Summary) {
+		return recordError("lifecycle index names an invalid history summary")
 	}
 	return nil
 }

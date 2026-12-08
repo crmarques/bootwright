@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"cmp"
 	"context"
 	"slices"
 
@@ -421,14 +422,36 @@ func ownedLineage(ctx context.Context, store recordReader, current lineageMember
 	return lineage{current}, nil
 }
 
-// ReadInventory requires the complete indexed ownership for an abandonment preview.
+// ReadInventory gives an abandonment preview of indexed ownership and compacted abandonments.
 func ReadInventory(ctx context.Context, store OperationStore) ([]reconciliation.OwnedObject, error) {
-	current, err := indexedInventoryMember(ctx, store)
+	index, err := store.Index(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if current.operation.ID == "" {
+	if index.Current == "" && index.Summary == "" {
 		return nil, engineRecordsDamaged.Fail("the index names no current operation for the retained ownership", "")
+	}
+	var inventory []reconciliation.OwnedObject
+	if index.Current != "" {
+		inventory, err = provedInventory(ctx, store, index.Current)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if index.Summary == "" {
+		return inventory, nil
+	}
+	summary, _, err := store.Summary(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return compactedAbandonments(inventory, summary.Lingering), nil
+}
+
+func provedInventory(ctx context.Context, store OperationStore, id string) ([]reconciliation.OwnedObject, error) {
+	current, err := readInventoryMember(ctx, store, id)
+	if err != nil {
+		return nil, err
 	}
 	held, err := inventoryLineage(ctx, store, current)
 	if err != nil {
@@ -438,6 +461,39 @@ func ReadInventory(ctx context.Context, store OperationStore) ([]reconciliation.
 		return nil, err
 	}
 	return inventoryFromLineage(held)
+}
+
+func compactedAbandonments(inventory []reconciliation.OwnedObject, lingering []operationstore.Lingering) []reconciliation.OwnedObject {
+	positions := make(map[[2]string]int, len(inventory))
+	for i, object := range inventory {
+		positions[[2]string{object.Kind, object.Object}] = i
+	}
+	for _, holding := range lingering {
+		if holding.Life != reconciliation.LifeAbandoned || holding.Kind == "" || holding.Object == "" {
+			continue
+		}
+		key := [2]string{holding.Kind, holding.Object}
+		position, found := positions[key]
+		if !found {
+			position = len(inventory)
+			positions[key] = position
+			inventory = append(inventory, reconciliation.OwnedObject{
+				Kind: holding.Kind, Object: holding.Object, Operation: holding.Operation,
+				State: reconciliation.BlockDone, Verb: reconciliation.Destroy, Life: holding.Life,
+			})
+		}
+		object := &inventory[position]
+		if !slices.Contains(object.Abandoned, holding.Block) {
+			object.Abandoned = append(object.Abandoned, holding.Block)
+		}
+		if !slices.Contains(object.Blocks, holding.Block) {
+			object.Blocks = append(object.Blocks, holding.Block)
+		}
+	}
+	slices.SortFunc(inventory, func(a, b reconciliation.OwnedObject) int {
+		return cmp.Or(cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Object, b.Object))
+	})
+	return inventory
 }
 
 func proveInventoryRecords(ctx context.Context, store OperationStore, held lineage) error {
@@ -490,7 +546,11 @@ func indexedInventoryMember(ctx context.Context, store OperationStore) (lineageM
 	if err != nil || index.Current == "" {
 		return lineageMember{}, err
 	}
-	operation, err := store.ReadOperation(ctx, index.Current)
+	return readInventoryMember(ctx, store, index.Current)
+}
+
+func readInventoryMember(ctx context.Context, store OperationStore, id string) (lineageMember, error) {
+	operation, err := store.ReadOperation(ctx, id)
 	if err != nil {
 		return lineageMember{}, err
 	}

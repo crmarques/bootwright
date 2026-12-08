@@ -120,6 +120,10 @@ func (b basis) describe() string {
 	return "operation " + b.operation + " (" + string(b.state) + ")"
 }
 
+func (b basis) overNoOperation() basis {
+	return basis{revision: b.revision, input: b.input, evidence: b.evidence, claimed: b.claimed, claims: b.claims, context: b.context}
+}
+
 func (p operationPlan) starting() []reconciliation.Block {
 	var starting []reconciliation.Block
 	effects, _ := reachableEffects(p.plan, p.states, p.selection)
