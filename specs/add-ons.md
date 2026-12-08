@@ -607,16 +607,18 @@ OLM installation, and a pending later upgrade is reported as there.
 
 ## Retirement
 
-An instance is retired with its cluster when its removal also takes its
-cluster's nodes, and removed online when a staged destroy keeps them running
-(`OnKept` derives `online` from the capability's `KeptOnline` fact; its
-`RetiresOffline` contract still covers the whole destroy). Retired with its
-cluster, the instance's removal runs nothing and contacts no cluster: its
-removal completes, and its removal check is answered, from its frozen
-request.
+An instance is retired with its cluster. Its kept mode is `with-cluster`: a
+staged destroy that keeps the cluster's nodes running while it takes back an
+instance refuses, naming the holder, and the instance's kept-host answer
+refuses with "online removal of an add-on instance stays parked until its
+review" ([B2429](milestones/backlog.md#b2429)). Retired with its cluster, the
+instance's removal runs nothing and contacts no cluster: its removal
+completes, and its removal check is answered, from its frozen request.
 
-Removed online (kept contract `instance.OnlineRemovalImplementation`), the
-removal borrows the cluster's produced kubeconfig and the controller's `oc`
+The online removal below is implemented and parked: no plan reaches it until
+[B2429](milestones/backlog.md#b2429) re-enables the `online` mode. Removed
+online (kept contract `instance.OnlineRemovalImplementation`), the removal
+borrows the cluster's produced kubeconfig and the controller's `oc`
 and runs the adapter's [delete form](#the-cluster-object-adapter) over the
 receipts of the apply that created the instance. It refuses before any delete,
 naming the object, when a receipt is `mark-recovered` or has no uid ("no

@@ -1176,7 +1176,7 @@ block addon-fdf-ocp-east
   effect credential cluster/ocp-east "the Secret openshift-storage/rook-ceph-external-cluster-details add-on fdf placed" retained released-machine
   check reads nothing
   inverted 0
-  on-kept online
+  on-kept with-cluster
   on-released leaves
 block addon-fdf-ocp-west
   ClusterAddonBinding/ocp-west.fdf addon-instance-v1 stage add-ons request 42390ed432c053d1
@@ -1186,7 +1186,7 @@ block addon-fdf-ocp-west
   effect credential cluster/ocp-west "the Secret openshift-storage/rook-ceph-external-cluster-details add-on fdf placed" retained released-machine
   check reads nothing
   inverted 0
-  on-kept online
+  on-kept with-cluster
   on-released leaves
 block ceph-gateway-rgw-default
   CephObjectGateway/rgw-default storage-ceph-core-v1 stage clusters request 725d716b577d9557
@@ -2659,15 +2659,7 @@ floor clusters scope 37
   power machine-ocp-west-01 ocp-west-01 off
   power machine-ocp-west-02 ocp-west-02 off
   power machine-ocp-west-03 ocp-west-03 off
-floor add-ons scope 2
-  keeps addon-fdf-ocp-east ocp-east-01 ocp-east-02 ocp-east-03 online
-  keeps addon-fdf-ocp-west ocp-west-01 ocp-west-02 ocp-west-03 online
-  power machine-ocp-east-01 ocp-east-01 on
-  power machine-ocp-east-02 ocp-east-02 on
-  power machine-ocp-east-03 ocp-east-03 on
-  power machine-ocp-west-01 ocp-west-01 on
-  power machine-ocp-west-02 ocp-west-02 on
-  power machine-ocp-west-03 ocp-west-03 on
+floor add-ons refuses destroy.stage-keeps-host
 # entry targets
   apply ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ocp-east-01 ocp-east-02 ocp-east-03 ocp-west-01 ocp-west-02 ocp-west-03
   destroy ocp-east-01 ocp-east-02 ocp-east-03 ocp-west-01 ocp-west-02 ocp-west-03 ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03

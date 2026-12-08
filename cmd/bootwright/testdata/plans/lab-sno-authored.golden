@@ -131,7 +131,7 @@ block addon-widgets-sno
   effect configuration cluster/sno "the objects of add-on widgets" leaves-with machine-sno-01
   check reads nothing
   inverted 0
-  on-kept online
+  on-kept with-cluster
   on-released leaves
 block proxy-lab-proxy
   Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 8311dbf8220b35de
@@ -303,9 +303,7 @@ floor machines scope 4
 floor clusters scope 3
   keeps cluster-install-sno sno-01
   power machine-sno-01 sno-01 off
-floor add-ons scope 1
-  keeps addon-widgets-sno sno-01 online
-  power machine-sno-01 sno-01 on
+floor add-ons refuses destroy.stage-keeps-host
 # entry targets
   apply sno-01
   destroy sno-01

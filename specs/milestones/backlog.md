@@ -55,6 +55,7 @@ Alias cell.
 | [B2417](#b2417) | new, 2026-12-07 (WP7.47) | enabling | Workspace | Add the remote hold behind the documented lease interface | WP8.59 owns the remote lease. |
 | [B2418](#b2418) | new, 2026-12-07 (WP7.48) | enabling | State reconciliation | Record and recover each day-two action in the context journal | WP8.16 owns actor, admitting and terminal action records. |
 | [B2426](#b2426) | new, 2026-12-08 (X1095) | enabling | Adapter runner, with Controller | Prove a stopped adapter's end by an emptied cgroup of its own | Durable replacement for the tree lock, subreaper walk and proven exit status; needs cgroup delegation for both runners. |
+| [B2429](#b2429) | new, 2026-12-08 (WP8.64) | product | Add-ons | Re-enable the online removal of an add-on instance after its review, with its review fixes and `destroy --operation` | The owner parked the add-on work of WP8.64 for review on 2026-12-08. |
 | [B2292](#b2292) | new, 2026-12-04 (X994) | enabling | Substrate | The remote capacity observer proves an existing allocation's reuse credit through one reader interface and each unknown reason names its command | B1099's remaining parts wait for phase 9 or later; X994 delivered only its absent-root part |
 | [B2274](#b2274) | new, 2026-12-04 (X976) | enabling | Workspace and Add-ons | The stored half of the add-on marker leaves the context manifest, the input digest and the constants | Audit 010 WP8.20 owns it, in window B: it removes the manifest marker category, `Sources.Markers`, the `Max*Marker*` constants and the input digest collection, each of which moves stored bytes or digests; a context whose last stored revision holds a marker gets a new input digest on its next admission |
 | [B2221](#b2221) | new, 2026-12-03 (D300) | product | Reconciliation | One deliberately paused partial apply: one declared rule for a never-attempted block beyond an intentional pause (audit 006 follow-up 001 step 5) | The [scenarios page](../deferred/reconciliation-scenarios.md) says a successor over a paused apply needs its own admission decision and exit evidence |
@@ -3586,6 +3587,52 @@ contracts, compatibility checks and operator gates.
 It replaces the [process boundary](../security.md#process-boundary)'s tree lock and subreaper walk as the proof, and the supervisor's proven exit status the runner reads, and it also ends a process an Ansible module starts through `subprocess` with `close_fds`, which holds no tree lock and today ends a stop `runner.stop-unproved`.
 **Requires:** the controller's cgroup delegation for both runners, the elevated one included; found in the 2026-12-08 review of WP8.29 (X1095).
 **Exit evidence:** a stop whose tree holds a session-isolated and a `close_fds` descendant ends canceled only once the cgroup reads empty, and a supervisor killed mid-sweep still ends `runner.stop-unproved`.
+
+### B2429
+
+**Owner:** Add-ons. **Kind:** product. **Definition:** Candidate, parked until
+the owner reviews it. **Outcome:** An add-on instance is removed online from a
+cluster that stays, the remainder of [B769](#b769). WP8.64 (X1130) landed the
+mechanism behind a refusal: the instance's kept mode stays `with-cluster` and
+its kept-host answer refuses ("online removal of an add-on instance is parked
+until its review"), while the cluster network removal stays online.
+Re-enabling it carries:
+
+1. The instance's `KeptOnline` fact and an admitting kept-host answer
+   (`internal/addons/instance/capability.go`).
+2. Review fix 1: evidence written before a `mark-recovered` receipt kept its
+   basis can carry `uid-matched`; bump `instance.EvidenceVersion` and
+   `networking.EvidenceVersion` so it refuses.
+3. Review fix 5: a settled apply with no evidence admits the removal and
+   reports it complete with nothing deleted
+   (`internal/addons/clusterobjects/driver/online.go`, `KeptRefusal`;
+   `removal.go`, `previousReceipts`); refuse it, or report it unproved.
+4. The OLM uninstall: OLM documents deleting the Subscription, then its
+   ClusterServiceVersion. The removal never deletes a CSV by name, so in a
+   shared or unreceipted operator namespace the operator keeps running. The
+   candidate deletes the CSV the Subscription's `installedCSV` names, by its
+   uid.
+5. The GitOps findings: `Remover.delete_one`
+   (`ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/cluster_objects_engine.py`)
+   deletes without reading finalizers, so a
+   `resources-finalizer.argocd.argoproj.io` added to the bootstrap
+   `Application` would prune what Argo CD synchronized, against the
+   [bootstrap object](../add-ons.md#the-gitops-bootstrap-object) promise;
+   and `OLMRetained` (`internal/addons/clusterobjects/driver/online.go`)
+   does not name operands the operator created, such as the default Argo CD
+   instance, as retained.
+6. The addition seed `destroy --operation <op-ID>`: it takes back one
+   additive apply and what depends on it, with a `stage.additions` record,
+   its refusals (the lineage's first apply, a destroy or restore, an ID
+   outside the lineage), the additive preview's take-back line, and the
+   journeys that take an addition back and add it again.
+7. A kill journey: an online add-on removal killed after its delete landed
+   resolves by not-found on the next destroy.
+
+**Requires:** the owner's review of items 2 to 6.
+**Exit evidence:** the add-ons floor admitted over a started instance on a
+running cluster, a removal test per item, and the addition-seed and kill
+journeys.
 
 ## Retired
 

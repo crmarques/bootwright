@@ -41,6 +41,7 @@ that unlocks it.
 | A kept vSphere Machine whose root disk a step needs blanked | Refuses `destroy.stage-keeps-host`, since vSphere resets no root disk | [B733](../milestones/m9.md#b733) |
 | A never-used Ceph cluster whose scope deletes or releases only some of its hosts | Refuses | [B1895](../milestones/m2.md#b1895) |
 | A Ceph cluster that handed out access | Refuses `destroy.stage-keeps-host` until the serving-cluster contract | [B491](../milestones/m2.md#b491) |
+| One add-on instance taken back online from a cluster that stays | Instances retire offline with their cluster's install; the online removal is implemented and parked | [B2429](../milestones/backlog.md#b2429) |
 
 ## Kept and released modes
 
@@ -101,7 +102,7 @@ rewrites.
 | CephSignOn | storage-ceph-signon-v1 | `online` | `leaves` | none | record answer |
 | CephSubvolume | storage-ceph-core-v1 | `online` | `erase` | none | record answer |
 | CephSubvolume | storage-ceph-core-v1 | `online` | `leaves` | none | record answer |
-| ClusterAddonBinding | addon-instance-v1 | `online` | `leaves` | none | record answer |
+| ClusterAddonBinding | addon-instance-v1 | `with-cluster` | `leaves` | none | settles |
 | DNSServer | dns-server-dnsmasq-v1 | `refuses` | `leaves` | it states no removal of its own on a Machine that stays | settles |
 | Environment | controller-prerequisites | `refuses` | `leaves` | it states no removal of its own on a Machine that stays | settles |
 | InfraProvider | substrate-host-kubevirt-v1 | `refuses` | `leaves` | it states no removal of its own on a Machine that stays | settles |

@@ -2,11 +2,14 @@ binding OpenShiftClusterNetwork cluster-network-v1 cluster-network
   AdditionAnswerer
   Bounded
   Hosts
+  KeptHostAnswerer
+  KeptHostRemoval
   ProducedInputConsumer
   SecretClassifier
   SecretReferencer
   UnsupportedReporter
   retires-offline=true
+  kept-hosts-contract=cluster-network-online-removal-v1
 binding ClusterAddonBinding addon-instance-v1 addon-instance
   AdditionAnswerer
   AddonObjectInventory
@@ -15,12 +18,15 @@ binding ClusterAddonBinding addon-instance-v1 addon-instance
   DeltaAdmitter
   HostedConsumer
   Hosts
+  KeptHostAnswerer
+  KeptHostRemoval
   ProducedInputConsumer
   SecretClassifier
   SecretReferencer
   StageTailConsumer
   UnsupportedReporter
   retires-offline=true
+  kept-hosts-contract=addon-instance-online-removal-v1
 binding Environment controller-prerequisites controller-prerequisites
   AdditionAnswerer
   Hosts

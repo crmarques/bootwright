@@ -148,11 +148,11 @@ func addonEffects(request Request) ([]reconciliation.LocatedEffect, error) {
 }
 
 func (Capability) Facts(reconciliation.Block) (lifecycle.Facts, error) {
-	return lifecycle.Facts{OnKept: lifecycle.KeptAs(reconciliation.OnKeptRecords), KeptOnline: true}, nil
+	return lifecycle.Facts{OnKept: lifecycle.KeptAs(reconciliation.OnKeptRecords)}, nil
 }
 
-func (Capability) KeptHostsRefusal(block reconciliation.Block, records lifecycle.RemovalRecords, _ lifecycle.HostFate) lifecycle.KeptHostAnswer {
-	return driver.KeptRefusal(records, block.RequestDigest, EvidenceVersion)
+func (Capability) KeptHostsRefusal(reconciliation.Block, lifecycle.RemovalRecords, lifecycle.HostFate) lifecycle.KeptHostAnswer {
+	return lifecycle.RefusedOnKeptHosts("online removal of an add-on instance stays parked until its review")
 }
 
 func (c Capability) KeptHostsRemoval(ctx context.Context, block reconciliation.Block) (lifecycle.Removal, error) {

@@ -7,8 +7,8 @@ profiles. [Add-ons](add-ons.md) owns the lifecycle every package shares, the
 [add-on API](api/addons.md#built-in-packages) owns each package's fields and
 admission rules, and [M4](milestones/m4.md) owns delivery and sequencing. Rows
 describe day-0 bootstrap, never a day-2 control plane: an instance is retired
-with its cluster, or removed online by its recorded uids when a staged destroy
-keeps its cluster running ([retirement](add-ons.md#retirement)). Naming a package the registry does not hold
+with its cluster, and removing one add-on from a running cluster waits on its
+review ([B2429](milestones/backlog.md#b2429)). Naming a package the registry does not hold
 under `spec.packages` is refused as an unknown field, never silently omitted.
 
 ## Release evidence
@@ -435,7 +435,8 @@ operator provides, its packages and its operator gate.
 ## Left out
 
 Designs M4 leaves out are parked items, each with its reason and the evidence
-that would revive it: add-on preflight
+that would revive it: online removal of one instance
+([B769](milestones/backlog.md#b769)), add-on preflight
 ([B770](milestones/backlog.md#b770)), OLM v1
 ([B772](milestones/backlog.md#b772)), the global pull-secret merge
 ([B773](milestones/backlog.md#b773)), a least-privilege cluster identity

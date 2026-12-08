@@ -15,12 +15,11 @@ func removalEvidence(t *testing.T, digest string, postcondition bool, removed ..
 		Evidence: co.Evidence{Receipts: []co.Receipt{}, Observations: []co.ObjectObservation{}, Checks: []co.CheckResult{}, OLM: []co.OLMFacts{}, Dependents: []co.DependentFacts{}}})
 }
 
-// An instance whose cluster's nodes a staged destroy keeps running derives the
-// online mode, names its kept contract, and removes its objects through the
-// adapter's destroy operation over the receipts its apply recorded; only a
-// removal read that finds every receipt gone completes it, so a lost reply
-// resolves by not-found. A removal that also takes the nodes still runs nothing.
-func TestAnAddonOnRunningKeptNodesDerivesOnlineAndRemovesByUID(t *testing.T) {
+// Online removal of an instance is parked until its review: it no longer
+// derives the online mode and refuses on kept hosts, while the destroy
+// operation it would run still removes its objects only by their recorded
+// uids, and a removal that also takes the nodes still runs nothing.
+func TestAnAddonOnRunningKeptNodesIsParkedAndItsRemovalStaysByUID(t *testing.T) {
 	request := fixtureRequest(t)
 	execution := fixtureExecution(t, request)
 	applied := fixtureEvidence(t, request, execution.Block.RequestDigest)
@@ -32,8 +31,12 @@ func TestAnAddonOnRunningKeptNodesDerivesOnlineAndRemovesByUID(t *testing.T) {
 	runner := &scriptedRunner{}
 	capability := New(runner, fixtureRegistry(t), nil)
 	facts, err := capability.Facts(execution.Block)
-	if err != nil || !facts.KeptOnline || capability.Contract().KeptHosts.Implementation != OnlineRemovalImplementation || capability.Contract().RetiresOffline == "" {
-		t.Fatalf("facts %+v and contract %+v do not remove the instance while its nodes run", facts, capability.Contract())
+	if err != nil || facts.KeptOnline || capability.Contract().KeptHosts.Implementation != OnlineRemovalImplementation || capability.Contract().RetiresOffline == "" {
+		t.Fatalf("facts %+v and contract %+v derive the parked online removal", facts, capability.Contract())
+	}
+	records := lifecycle.RemovalRecords{State: reconciliation.BlockDone, Completed: true, Previous: execution.PreviousEvidence}
+	if answer := capability.KeptHostsRefusal(execution.Block, records, lifecycle.HostsKept); answer.Verdict != lifecycle.KeptRefused || answer.Reason != "online removal of an add-on instance stays parked until its review" {
+		t.Fatalf("the parked online removal answered %+v", answer)
 	}
 	var _ lifecycle.KeptHostRemoval = capability
 	execution.Block.Inverse = &reconciliation.Inverse{KeptHosts: []string{"node"}}

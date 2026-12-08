@@ -208,6 +208,36 @@
             }
           }
         ],
+        "removal": [
+          {
+            "kinds": [
+              {
+                "group": "observability.open-cluster-management.io",
+                "kind": "MultiClusterObservability"
+              }
+            ]
+          },
+          {
+            "kinds": [
+              {
+                "group": "discovery.open-cluster-management.io",
+                "kind": "DiscoveryConfig"
+              },
+              {
+                "group": "agent-install.openshift.io",
+                "kind": "AgentServiceConfig"
+              }
+            ]
+          },
+          {
+            "kinds": [
+              {
+                "group": "operator.open-cluster-management.io",
+                "kind": "MultiClusterHub"
+              }
+            ]
+          }
+        ],
         "steps": [
           {
             "create": {
@@ -423,6 +453,24 @@
                 "Available"
               ]
             }
+          }
+        ],
+        "removal": [
+          {
+            "kinds": [
+              {
+                "group": "argoproj.io",
+                "kind": "Application"
+              }
+            ]
+          },
+          {
+            "kinds": [
+              {
+                "group": "pipelines.openshift.io",
+                "kind": "GitopsService"
+              }
+            ]
           }
         ],
         "steps": [

@@ -14,10 +14,9 @@ import (
 
 // Over the frozen HA reference plan each kept-host refusal names the take-back
 // the exit search computes, as a dry-run with its step count and impact: the
-// machines floor, whose Ceph hosts it would partly delete (B1895), first the
-// add-ons floor, whose instances leave their running clusters online (OD62),
-// then itself. The add-ons floor, alone or for one cluster, is admitted. A
-// refusal no smaller seed resolves names none.
+// add-ons floor the clusters floor of the clusters its add-ons belong to, and
+// the machines floor, whose Ceph hosts it would partly delete (B1895), both
+// commands in order. A refusal no smaller seed resolves names none.
 func TestEveryKeptHostRefusalNamesTheComputedExit(t *testing.T) {
 	t.Parallel()
 	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
@@ -27,18 +26,16 @@ func TestEveryKeptHostRefusalNamesTheComputedExit(t *testing.T) {
 		clusters []string
 		want     []string
 	}{
-		"the add-ons floor":     {floor: reconciliation.StageAddOns},
-		"one cluster's add-ons": {floor: reconciliation.StageAddOns, clusters: []string{"ocp-east"}},
+		"the add-ons floor": {floor: reconciliation.StageAddOns,
+			want: []string{"; the least harmful take-back admitted over these records is bootwright destroy --dry-run --context corpus --from-stage clusters --clusters ocp-east,ocp-west (6 steps, impact none)"}},
+		"one cluster's add-ons": {floor: reconciliation.StageAddOns, clusters: []string{"ocp-east"},
+			want: []string{"; the least harmful take-back admitted over these records is bootwright destroy --dry-run --context corpus --from-stage clusters --clusters ocp-east (3 steps, impact none)"}},
 		"the machines floor (B1895)": {floor: reconciliation.StageMachines,
-			want: []string{"; or take back in two steps: first bootwright destroy --dry-run --context corpus --from-stage add-ons (2 steps, impact erase: the removal of addon-fdf-ocp-east needs data-loss", "), then bootwright destroy --dry-run --context corpus --from-stage machines"}},
+			want: []string{"; or take back in two steps: first bootwright destroy --dry-run --context corpus --from-stage clusters (37 steps, impact erase: the removal of ceph-cluster-ceph-shape needs data-loss", "), then bootwright destroy --dry-run --context corpus --from-stage machines"}},
 	} {
 		kept := lifecycle.ContractStagedScope(context.Background(), resolver, plan, test.floor, test.clusters, true)
 		reported := diagnostics.Of(kept.Refusal)
-		if test.want == nil && (len(reported) != 0 || len(kept.Scope) == 0) {
-			t.Errorf("%s returned %+v over %v, want it admitted", name, reported, kept.Scope)
-			continue
-		}
-		if test.want != nil && (len(reported) != 1 || !inOrder(reported[0].Remediation, test.want)) {
+		if len(reported) != 1 || !inOrder(reported[0].Remediation, test.want) {
 			t.Errorf("%s returned %+v, want the remedy to hold %q in order", name, reported, test.want)
 		}
 	}

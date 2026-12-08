@@ -389,7 +389,7 @@ block addon-kubevirt-host
   cluster-owner host
   effect configuration cluster/host "the objects of add-on kubevirt" leaves-with machine-host-01 machine-host-02 machine-host-03
   check reads nothing
-  on-kept online
+  on-kept with-cluster
   on-released leaves
 block cluster-network-host
   OpenShiftClusterNetwork/host cluster-network-v1 stage add-ons request 0f7a6fa1693b63ae
@@ -405,7 +405,7 @@ block addon-nmstate-host
   cluster-owner host
   effect configuration cluster/host "the objects of add-on nmstate" leaves-with machine-host-01 machine-host-02 machine-host-03
   check reads nothing
-  on-kept online
+  on-kept with-cluster
   on-released leaves
 block cluster-install-host
   OpenShiftCluster/host cluster-install-agent-v1 stage clusters request ca3fd8e66f2deee4

@@ -3665,10 +3665,9 @@ every apply of the lineage was admitted with the room of this removal and of
 one such replacement ([operation-area admission](contexts.md#operation-area-admission)). No
 whole removal is sourced at an apply other than the head. A staged destroy
 at the `add-ons` floor takes back add-on instance steps while their cluster
-keeps running: each such step is `online` and deletes the objects its apply
-created by their recorded uids ([add-on retirement](add-ons.md#retirement)),
-and its inverse names the footprint it leaves on that cluster as residue the
-preview states. A predecessor record the store lost refuses
+keeps running only once its online removal is re-enabled
+([add-on retirement](add-ons.md#retirement)); until then such a destroy
+refuses, naming the holder. A predecessor record the store lost refuses
 the removal, as a lost frozen plan does.
 
 The removal presents each step one Secret binding: the one the apply that
