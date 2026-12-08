@@ -190,7 +190,9 @@ func (c clusterCapabilities) Destroy(ctx context.Context, execution lifecycle.Ex
 	return c.pick(execution.Block).Destroy(ctx, located(execution))
 }
 
-func (c clusterCapabilities) Contract() capability.Contract { return capability.Contract{} }
+func (c clusterCapabilities) Contract() capability.Contract {
+	return capability.Contract{Outputs: c.install.Contract().Outputs}
+}
 
 func (c clusterCapabilities) Unresolved(verb reconciliation.Verb, block reconciliation.Block, evidence json.RawMessage, owned []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
 	return c.pick(block).Unresolved(verb, block, evidence, owned)
@@ -207,7 +209,7 @@ func (c clusterCapabilities) Keeps(block reconciliation.Block) (lifecycle.KeptEn
 	return c.media.Keeps(block)
 }
 
-func (c clusterCapabilities) Keep(ctx context.Context, execution lifecycle.Execution) ([]lifecycle.Produced, error) {
+func (c clusterCapabilities) Keep(ctx context.Context, execution lifecycle.Execution) (lifecycle.KeptCopy, error) {
 	return c.media.Keep(ctx, execution)
 }
 
@@ -292,7 +294,7 @@ func TestAKeptKubeconfigMovesIntoCustodyBeforeItsWorkAreaIsRemoved(t *testing.T)
 		journal []string
 		kept    []string
 	}{
-		{"the destroy completes", false, "done", []string{"produce unproved " + agentinstall.InstallBlockID(installedCluster), "withdraw"}, []string{}},
+		{"the destroy completes", false, "done", []string{"produce unproved " + agentinstall.InstallBlockID(installedCluster), "withdraw " + agentinstall.InstallBlockID(installedCluster) + "/kubeconfig"}, []string{}},
 		{"the destroy stops once the work area is gone", true, "failed", []string{"produce unproved " + agentinstall.InstallBlockID(installedCluster)}, []string{entry}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -302,7 +304,7 @@ func TestAKeptKubeconfigMovesIntoCustodyBeforeItsWorkAreaIsRemoved(t *testing.T)
 				h.failRemoval = tc.fails
 				h.atRemoval = func() { held = journey.Kept() }
 			})
-			result, err := journey.Service.Destroy(context.Background(), lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true})
+			result, err := journey.Service.Destroy(context.Background(), lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true, Authorizations: []string{reconciliation.AuthorizationDataLoss}})
 			if result == nil || result.Receipt.State != tc.state || (err == nil) == tc.fails {
 				t.Fatalf("the removal = %+v, %+v (%v), want %s", result, diagnostics.Of(err), err, tc.state)
 			}
@@ -332,7 +334,7 @@ func TestAWorkAreaKeepingNothingLogsNoKeptCopy(t *testing.T) {
 	t.Parallel()
 	journey, host := keptJourney(t)
 	host.set(func(h *keptHost) { h.kept = "" })
-	result, err := journey.Service.Destroy(context.Background(), lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true})
+	result, err := journey.Service.Destroy(context.Background(), lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true, Authorizations: []string{reconciliation.AuthorizationDataLoss}})
 	if err != nil || result.Receipt.State != "done" {
 		t.Fatalf("the removal = %+v, %+v (%v)", result, diagnostics.Of(err), err)
 	}
@@ -357,7 +359,7 @@ func TestAKeptKubeconfigStoppedBetweenTheMoveAndTheRemovalIsInBothPlaces(t *test
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	host.set(func(h *keptHost) { h.stopRemoval = cancel })
-	if _, err := journey.Service.Destroy(ctx, lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true}); err == nil {
+	if _, err := journey.Service.Destroy(ctx, lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true, Authorizations: []string{reconciliation.AuthorizationDataLoss}}); err == nil {
 		t.Fatal("the stopped removal reported no failure")
 	}
 	host.took()
@@ -366,7 +368,7 @@ func TestAKeptKubeconfigStoppedBetweenTheMoveAndTheRemovalIsInBothPlaces(t *test
 		t.Fatalf("the work area is %t keeping %q and custody keeps %v, want the copy in both", work, kept, journey.Kept())
 	}
 	host.set(func(h *keptHost) { h.stopRemoval = nil })
-	result, err := journey.Service.Destroy(context.Background(), lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true})
+	result, err := journey.Service.Destroy(context.Background(), lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true, Authorizations: []string{reconciliation.AuthorizationDataLoss}})
 	if err != nil || result.Receipt.State != "done" {
 		t.Fatalf("the continued removal = %+v, %+v (%v), want the stopped removal resolved as not performed and retried", result, diagnostics.Of(err), err)
 	}
@@ -376,7 +378,7 @@ func TestAKeptKubeconfigStoppedBetweenTheMoveAndTheRemovalIsInBothPlaces(t *test
 	if work, _ := host.holds(); work {
 		t.Fatal("the continued removal left the work area")
 	}
-	journal := []string{"produce unproved " + agentinstall.InstallBlockID(installedCluster), "withdraw"}
+	journal := []string{"produce unproved " + agentinstall.InstallBlockID(installedCluster), "withdraw " + agentinstall.InstallBlockID(installedCluster) + "/kubeconfig"}
 	if got := journey.CustodyJournal(); !slices.Equal(got, journal) {
 		t.Fatalf("custody committed %v, want %v", got, journal)
 	}
@@ -388,14 +390,14 @@ func TestAProvedKubeconfigIsNotKeptAgainBeforeTheWorkAreaIsRemoved(t *testing.T)
 	t.Parallel()
 	journey, host := keptJourney(t)
 	host.set(func(h *keptHost) { h.poweredOff = false })
-	result, err := journey.Service.Destroy(context.Background(), lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true})
+	result, err := journey.Service.Destroy(context.Background(), lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true, Authorizations: []string{reconciliation.AuthorizationDataLoss}})
 	if err != nil || result.Receipt.State != "done" {
 		t.Fatalf("the removal = %+v, %+v (%v)", result, diagnostics.Of(err), err)
 	}
 	if calls := host.took(); !slices.Equal(calls, []string{"install:observe", "install:destroy", "media:destroy"}) {
 		t.Fatalf("the removal ran %v", calls)
 	}
-	journal := []string{"produce " + agentinstall.InstallBlockID(installedCluster), "withdraw"}
+	journal := []string{"produce " + agentinstall.InstallBlockID(installedCluster), "withdraw " + agentinstall.InstallBlockID(installedCluster) + "/kubeconfig"}
 	if got := journey.CustodyJournal(); !slices.Equal(got, journal) {
 		t.Fatalf("custody committed %v, want %v", got, journal)
 	}
@@ -419,7 +421,7 @@ func TestARefusedKeepLeavesTheWorkAreaInPlace(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			journey, host := keptJourney(t)
 			journey.FailPublication(secretstore.OutcomeFailure("store.conflict", "secret publication refused", "", test.outcome))
-			result, err := journey.Service.Destroy(context.Background(), lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true})
+			result, err := journey.Service.Destroy(context.Background(), lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true, Authorizations: []string{reconciliation.AuthorizationDataLoss}})
 			if got := diagnostics.Of(err); result == nil || result.Receipt.State != string(test.state) ||
 				len(got) == 0 || got[0].Code != "secret.store.conflict" || got[0].Certainty != test.certainty {
 				t.Fatalf("the removal = %+v, %+v (%v), want custody's %s refusal", result, got, err, test.certainty)
@@ -440,8 +442,14 @@ func TestARefusedKeepLeavesTheWorkAreaInPlace(t *testing.T) {
 	}
 }
 
-func (clusterCapabilities) Facts(reconciliation.Block) (lifecycle.Facts, error) {
-	return lifecycle.Facts{OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval)}, nil
+func (c clusterCapabilities) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
+	facts := lifecycle.Facts{OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval)}
+	if block.Implementation != agentinstall.MediaImplementation {
+		installed, err := c.install.Facts(block)
+		facts.Outputs = installed.Outputs
+		return facts, err
+	}
+	return facts, nil
 }
 
 func (c clusterCapabilities) ValidateEvidence(block reconciliation.Block, verb reconciliation.Verb, evidence json.RawMessage) error {

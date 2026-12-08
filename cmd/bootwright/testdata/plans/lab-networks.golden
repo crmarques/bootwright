@@ -288,6 +288,10 @@ block cluster-install-networks
   impact eject-media networks-05
   group release-media machines networks-01 networks-02 networks-03 networks-04 networks-05
   group verify-absence machines networks-01 networks-02 networks-03 networks-04 networks-05
+  effect credential cluster/networks "custody cluster-install-networks/admin-password" leaves-with machine-networks-01 machine-networks-02 machine-networks-03 machine-networks-04 machine-networks-05
+  effect credential cluster/networks "custody cluster-install-networks/admin-password-update" leaves-with machine-networks-01 machine-networks-02 machine-networks-03 machine-networks-04 machine-networks-05
+  effect credential cluster/networks "custody cluster-install-networks/console-password" leaves-with machine-networks-01 machine-networks-02 machine-networks-03 machine-networks-04 machine-networks-05
+  effect credential cluster/networks "custody cluster-install-networks/kubeconfig" leaves-with machine-networks-01 machine-networks-02 machine-networks-03 machine-networks-04 machine-networks-05
   effect data cluster/networks "the installed cluster networks on its nodes' disks" leaves-with machine-networks-01 machine-networks-02 machine-networks-03 machine-networks-04 machine-networks-05
   effect configuration machine/networks-01/bmc "the agent installer media attached to networks-01" removed
   effect host-setting machine/networks-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-networks-01
@@ -537,7 +541,7 @@ block machine-networks-05
 block cluster-install-networks
   names networks-01 networks-02 networks-03 networks-04 networks-05 networks-01 networks-02 networks-03 networks-04 networks-05
   runs-on networks-01 networks-02 networks-03 networks-04 networks-05
-  produces kubeconfig console-password
+  produces kubeconfig console-password admin-password admin-password-update
   is keeps-hosts
 block addon-metallb-networks
   runs-on networks-01 networks-02 networks-03 networks-04 networks-05

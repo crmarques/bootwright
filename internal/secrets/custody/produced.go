@@ -35,27 +35,6 @@ func (s Service) Produce(ctx context.Context, selected secretstore.Context, area
 	return result, nil
 }
 
-// Withdraw removes every produced entry through the lent area. A store never
-// initialized holds none, so there is nothing to withdraw.
-func (s Service) Withdraw(ctx context.Context, selected secretstore.Context, area secretstore.Area) (bool, error) {
-	if err := ctx.Err(); err != nil {
-		return false, err
-	}
-	if s.access == nil {
-		return false, secretstore.Failure("store.implementation", "secret service is not configured")
-	}
-	withdrawn := false
-	err := s.access.MutateArea(ctx, selected, area, func(session secretstore.StoreSession, _ secretstore.Selection) error {
-		if session == nil {
-			return nil
-		}
-		var err error
-		withdrawn, err = session.Withdraw(ctx)
-		return err
-	})
-	return withdrawn, err
-}
-
 func (s Service) WithdrawBlocks(ctx context.Context, selected secretstore.Context, area secretstore.Area, blocks []string) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
@@ -203,4 +182,50 @@ func (s Service) ProducedAvailable(ctx context.Context, request ReadProducedRequ
 		return nil
 	})
 	return found, err
+}
+
+// HeldProduced names every produced entry custody holds for a context, from
+// metadata alone: it neither unlocks the store nor reads material.
+func (s Service) HeldProduced(ctx context.Context, request ReadProducedRequest) ([]secretstore.Produced, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if s.access == nil {
+		return nil, secretstore.Failure("store.implementation", "secret service is not configured")
+	}
+	selected, err := s.access.Context(ctx, request.ContextName)
+	if err != nil {
+		return nil, err
+	}
+	var held []secretstore.Produced
+	err = s.access.View(ctx, selected.Context, false, func(session secretstore.StoreSession, _ secretstore.Selection) error {
+		if session == nil {
+			return nil
+		}
+		snapshot, err := session.Inspect(ctx)
+		held = snapshot.Produced
+		return err
+	})
+	return held, err
+}
+
+// HeldProducedInArea names, through the lent area, every produced entry
+// custody holds, from metadata alone.
+func (s Service) HeldProducedInArea(ctx context.Context, selected secretstore.Context, area secretstore.Area) ([]secretstore.Produced, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if s.access == nil {
+		return nil, secretstore.Failure("store.implementation", "secret service is not configured")
+	}
+	var held []secretstore.Produced
+	err := s.access.MutateArea(ctx, selected, area, func(session secretstore.StoreSession, _ secretstore.Selection) error {
+		if session == nil {
+			return nil
+		}
+		snapshot, err := session.Inspect(ctx)
+		held = snapshot.Produced
+		return err
+	})
+	return held, err
 }

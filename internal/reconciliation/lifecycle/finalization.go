@@ -197,7 +197,7 @@ func (s engine) finalize(ctx context.Context, name string, decided operationPlan
 		// given back under the recording boundary, interrupted or not: the
 		// produced material first, then the reservations.
 		recording := recordingContext(ctx)
-		if err := s.withdraw(recording, tx); err != nil {
+		if err := s.withdrawFrozen(recording, tx, frozen, nil, nil); err != nil {
 			return err
 		}
 		if err := releaseHeld(recording, tx); err != nil {

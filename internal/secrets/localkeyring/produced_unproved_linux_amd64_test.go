@@ -60,7 +60,7 @@ func TestAnUnprovedEntryIsMarkedUntilAProvedCaptureClearsIt(t *testing.T) {
 	if len(again) != 1 || again[0] != kept[0] || !bytes.Equal(h.storeRecord(), record) {
 		t.Fatalf("an unproved copy replaced the entry custody holds: %+v after %+v", again, kept)
 	}
-	proved := h.produceInput(producedBlock, secretstore.ProducedInput{Name: producedName, Material: opaque(firstKubeconfig)})
+	proved := h.produceInput(producedBlock, secretstore.ProducedInput{Name: producedName, Material: opaque(firstKubeconfig), Identity: "identity of " + producedName})
 	if len(proved) != 1 || proved[0].Unproved || proved[0].Version != kept[0].Version {
 		t.Fatalf("the proved capture = %+v, want the same version without the mark", proved)
 	}

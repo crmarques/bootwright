@@ -119,7 +119,7 @@ func TestProducedVersionsAreRefusedOutsideTheirEntry(t *testing.T) {
 		}, "invalid produced entry"},
 		{"out of order", func(index *indexRecord) {
 			index.Versions = append(index.Versions, storedVersion{ID: fixedID("ver-", 4), Sequence: 1, Declaration: producedDeclaration("cluster-install-aaa", producedName), Parts: []storedPart{{Part: secrets.ValuePart, BlobID: fixedID("blob-", 4), KeyID: fixedID("key-", 2), Generation: fixedID("gen-", 2), Size: 1}}})
-			index.Produced = append(index.Produced, secretstore.Produced{Block: "cluster-install-aaa", Name: producedName, Version: fixedID("ver-", 4)})
+			index.Produced = append(index.Produced, secretstore.Produced{Block: "cluster-install-aaa", Name: producedName, Version: fixedID("ver-", 4), Identity: "identity of " + producedName})
 		}, "invalid produced entry order"},
 		{"absent", func(index *indexRecord) { index.Produced = nil }, "invalid index header"},
 	} {

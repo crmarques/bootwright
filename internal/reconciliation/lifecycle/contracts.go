@@ -145,7 +145,8 @@ type SecretBinder interface {
 	Bindings(context.Context, custody.BindingsRequest) ([]string, error)
 	Produce(context.Context, secretstore.Context, secretstore.Area, custody.ProduceRequest) ([]secretstore.Produced, error)
 	Holds(ctx context.Context, selected secretstore.Context, area secretstore.Area, block, name string) (bool, error)
-	Withdraw(context.Context, secretstore.Context, secretstore.Area) (bool, error)
+	HeldProduced(context.Context, custody.ReadProducedRequest) ([]secretstore.Produced, error)
+	HeldProducedInArea(context.Context, secretstore.Context, secretstore.Area) ([]secretstore.Produced, error)
 	WithdrawBlocks(context.Context, secretstore.Context, secretstore.Area, []string) (bool, error)
 	ReadProducedInArea(context.Context, secretstore.Context, secretstore.Area, string, string) (secretstore.ProducedMaterial, bool, error)
 	ReadProduced(context.Context, custody.ReadProducedRequest) (secretstore.ProducedMaterial, bool, error)
@@ -158,10 +159,6 @@ type SecretClassifier interface {
 
 type SecretReferencer interface {
 	SecretReferences(reconciliation.Block) ([]string, error)
-}
-
-type ProducedIdentifier interface {
-	ProducedIdentity(block reconciliation.Block, name string, material secrets.Material) (string, error)
 }
 
 type HostIdentity interface {
@@ -272,7 +269,21 @@ type AddonObjectInventory interface {
 // before removal when custody has no entry (D124).
 type Keeper interface {
 	Keeps(reconciliation.Block) (KeptEntry, bool, error)
-	Keep(context.Context, Execution) ([]Produced, error)
+	Keep(context.Context, Execution) (KeptCopy, error)
+}
+
+type KeptState string
+
+const (
+	KeptAbsent      KeptState = "absent"
+	KeptOffered     KeptState = "offered"
+	KeptUnofferable KeptState = "unofferable"
+)
+
+type KeptCopy struct {
+	State        KeptState
+	Produced     []Produced
+	Path, Reason string
 }
 
 type ProvingClaimer interface {
@@ -497,6 +508,12 @@ type Facts struct {
 	KeptOnline       bool
 	OnlineKept       []string
 	OnKept           KeptDeclaration
+	Outputs          []ProducedOutput
+}
+
+type ProducedOutput struct {
+	Name     string
+	Location string
 }
 
 type KeptDeclaration struct {
@@ -1155,10 +1172,6 @@ type ServiceConsumer interface {
 	UsedServiceKinds(reconciliation.Block) ([]string, error)
 }
 
-type ProducedOutputProvider interface {
-	ProducedOutputs(reconciliation.Block) ([]string, error)
-}
-
 type StageTailConsumer interface {
 	StageTail(reconciliation.BlockDefinition) (reconciliation.ObjectRef, bool, error)
 }
@@ -1193,11 +1206,13 @@ type AdminLogin struct {
 	Custody                          AdminCustody
 }
 
+const pendingSuffix = "-update"
+
 func pendingEntry(l AdminLogin) string {
 	if l.Custody == AdminProducedPassword {
-		return l.Output + "-update"
+		return l.Output + pendingSuffix
 	}
-	return l.Name + "-update"
+	return l.Name + pendingSuffix
 }
 
 var AdminLoginNames = []string{"console", "dashboard", "prometheus", "alertmanager", "grafana"}

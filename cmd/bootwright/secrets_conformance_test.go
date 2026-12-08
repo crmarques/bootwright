@@ -325,17 +325,6 @@ func (s *memorySession) Produce(ctx context.Context, block string, outputs []sec
 	return result, s.publish(ctx)
 }
 
-func (s *memorySession) Withdraw(ctx context.Context) (bool, error) {
-	if err := s.authorized(); err != nil {
-		return false, err
-	}
-	if len(s.state.produced) == 0 {
-		return false, nil
-	}
-	clear(s.state.produced)
-	return true, s.publish(ctx)
-}
-
 func (s *memorySession) WithdrawBlocks(ctx context.Context, blocks []string) (bool, error) {
 	if err := s.authorized(); err != nil {
 		return false, err

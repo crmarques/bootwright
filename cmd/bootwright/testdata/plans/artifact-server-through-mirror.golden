@@ -211,6 +211,7 @@ block os-time-mirror
   exclusive provided-os/mirror
   depends gate-managed
   survives mirror (removed by os-time-mirror)
+  effect configuration machine/mirror/root "os-provided-time-v1 on Machine/mirror keeps using NTPServer/lab-ntp" retained outlived-provider
   effect configuration machine/mirror/root "the receipt /etc/bootwright/provided-time.json" retained operator-owned-host
   effect host-setting machine/mirror/root "the chrony package and /etc/chrony.conf" retained operator-owned-host
   basis declared

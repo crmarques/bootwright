@@ -112,6 +112,9 @@ func requiredTokens(plan reconciliation.Plan) []string {
 			}
 		}
 	}
+	if len(plan.Withdraws) != 0 && !slices.Contains(required, reconciliation.AuthorizationDataLoss) {
+		required = append(required, reconciliation.AuthorizationDataLoss)
+	}
 	return required
 }
 

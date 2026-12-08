@@ -320,6 +320,7 @@ block ceph-client-rbd-canary
   cluster-owner ceph-lab
   leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   needs root-gone
+  effect credential service/ceph/ceph-lab "custody ceph-client-rbd-canary/client" leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   effect data service/ceph/ceph-lab "Ceph client rbd-canary" leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   influence metal-01 metal-02 metal-03
   inverted 0
@@ -441,6 +442,9 @@ block ceph-cluster-ceph-lab
   throttle ceph/ceph-lab
   leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   needs root-gone
+  effect credential service/ceph/ceph-lab "custody ceph-cluster-ceph-lab/admin-password" leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
+  effect credential service/ceph/ceph-lab "custody ceph-cluster-ceph-lab/admin-password-update" leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
+  effect credential service/ceph/ceph-lab "custody ceph-cluster-ceph-lab/dashboard" leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   effect data service/ceph/ceph-lab "Ceph cluster ceph-lab" leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   influence metal-01 metal-02 metal-03
   on-kept online
@@ -775,6 +779,7 @@ block ceph-host-ceph-lab-metal-03
 block ceph-cluster-ceph-lab
   names metal-01 metal-02 metal-03 metal-01 metal-02 metal-03 metal-01 metal-02 metal-03 metal-01 metal-02 metal-03
   runs-on metal-01 metal-02 metal-03
+  produces dashboard admin-password admin-password-update
   is online-removal keeps-hosts
   online-kept-hosts metal-01 metal-02 metal-03
 block ceph-policy-ssd-hosts
@@ -805,6 +810,7 @@ block ceph-service-ceph-lab-crash
 block ceph-client-rbd-canary
   names metal-01 metal-02 metal-03
   runs-on metal-01 metal-02 metal-03
+  produces client
   is online-removal keeps-hosts
   online-kept-hosts metal-01 metal-02 metal-03
 block ceph-filesystem-files

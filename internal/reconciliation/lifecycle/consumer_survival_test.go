@@ -16,7 +16,6 @@ type consumingTestCapability struct {
 	*retiringTestCapability
 	inputs   map[string][]ProducedInput
 	unread   map[string]bool
-	outputs  map[string][]string
 	homes    map[string]reconciliation.ObjectRef
 	nodes    map[string][]string
 	admitted bool
@@ -27,10 +26,6 @@ func (c *consumingTestCapability) ProducedInputs(block reconciliation.Block) ([]
 		return nil, errors.New("unreadable produced inputs")
 	}
 	return c.inputs[block.ID], nil
-}
-
-func (c *consumingTestCapability) ProducedOutputs(block reconciliation.Block) ([]string, error) {
-	return c.outputs[block.ID], nil
 }
 
 func (c *consumingTestCapability) HostObject(block reconciliation.Block) (reconciliation.ObjectRef, error) {
@@ -93,7 +88,7 @@ func consumerHarness(t *testing.T) (*harness, *consumingTestCapability, deleting
 
 func consumed(c *consumingTestCapability) {
 	c.inputs = map[string][]ProducedInput{"consumer": {{Kind: "ArtifactServer", Object: "storage", Output: "details"}}}
-	c.outputs = map[string][]string{"storage": {"details"}}
+	c.declare("storage", "details")
 	c.homes = map[string]reconciliation.ObjectRef{"consumer": {Kind: "ArtifactServer", Object: "cluster"}}
 	c.nodes = map[string][]string{"cluster": {"ocp-01"}}
 }
@@ -179,7 +174,7 @@ func TestRetirementProceedsWhenTheConsumerLeavesWithItsNodes(t *testing.T) {
 	}
 	result, err := destroy(h)
 	if err != nil || result.Receipt.State != string(reconciliation.OperationDone) {
-		t.Fatalf("virtual consumer removal = %+v (%v)", result, err)
+		t.Fatalf("virtual consumer removal = %+v (%v)", result, diagnostics.Of(err))
 	}
 	if flagged := retiredProbes(capability.retiringTestCapability); !flagged["storage"] || !flagged["core"] {
 		t.Fatalf("retirement flag = %v, want storage and core retired", flagged)

@@ -191,9 +191,7 @@ binding OpenShiftCluster cluster-install-agent-v1 cluster-install
   Hosts
   KeptHostAnswerer
   KeptHostRemoval
-  ProducedIdentifier
   ProducedInputConsumer
-  ProducedOutputProvider
   Projector
   SecretClassifier
   SecretReferencer
@@ -439,7 +437,6 @@ binding CephConsumer ceph-export-v1 storage-consumer
   Hosts
   KeptHostAnswerer
   KeptHostRemoval
-  ProducedOutputProvider
   SecretClassifier
   SecretReferencer
   bindingProver

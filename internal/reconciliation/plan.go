@@ -293,6 +293,7 @@ type Plan struct {
 	Preparation *PreparationScope `json:"preparation,omitempty"`
 	Verb        Verb              `json:"verb"`
 	Blocks      []Block           `json:"blocks"`
+	Withdraws   []string          `json:"withdraws,omitempty"`
 }
 
 // NewPlan orders definitions deterministically and freezes canonical requests.
@@ -445,6 +446,9 @@ func (p Plan) Retain(ids []string) (Plan, error) {
 		definitions = append(definitions, definition)
 	}
 	result, err := NewPlan(p.Verb, definitions)
+	if err == nil {
+		result, err = result.WithWithdraws(p.Withdraws)
+	}
 	if err != nil {
 		return Plan{}, err
 	}
@@ -498,12 +502,16 @@ func (p Plan) Digest() (string, error) {
 			return "", err
 		}
 	}
+	if _, err := p.WithWithdraws(p.Withdraws); err != nil {
+		return "", err
+	}
 	data, err := json.Marshal(struct {
 		Domain      string            `json:"domain"`
 		Verb        Verb              `json:"verb"`
 		Blocks      []Block           `json:"blocks"`
 		Preparation *PreparationScope `json:"preparation,omitempty"`
-	}{"bootwright.reconciliation.plan-v1", p.Verb, p.Blocks, p.Preparation})
+		Withdraws   []string          `json:"withdraws,omitempty"`
+	}{"bootwright.reconciliation.plan-v1", p.Verb, p.Blocks, p.Preparation, p.Withdraws})
 	if err != nil {
 		return "", planError("lifecycle plan cannot be canonically represented")
 	}
@@ -913,7 +921,7 @@ func SpannedClaims(dependent BlockDefinition) []string {
 func validateInverse(definition BlockDefinition) error {
 	inverse := definition.Inverse
 	if inverse == nil {
-		return nil
+		return validWithdrawals(definition)
 	}
 	if !inverse.Stated() {
 		return planError("lifecycle block inverse must state its effects, what it leaves with, the hosts it keeps or its recorded answer")
@@ -1039,6 +1047,8 @@ func validRelaxation(value string) bool {
 		return (c < 'a' || c > 'z') && (c < 'A' || c > 'Z')
 	})
 }
+
+func FitsDescription(value string) bool { return safeDescription(value) }
 
 func safeDescription(value string) bool {
 	return safeDescriptionWithin(value, maxDescription)

@@ -2458,7 +2458,7 @@ func checkpointLentSecretScenario() checkpointScenario {
 				return checkpointSecretAccess(store).MutateArea(ctx, selected, area, func(session secretstore.StoreSession, _ secretstore.Selection) error {
 					material := secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte("produced-canary")})
 					defer material.Clear()
-					_, err := session.Produce(ctx, "cluster-install-example", []secretstore.ProducedInput{{Name: "kubeconfig", Material: material}})
+					_, err := session.Produce(ctx, "cluster-install-example", []secretstore.ProducedInput{{Name: "kubeconfig", Identity: "the example cluster", Material: material}})
 					return err
 				})
 			})

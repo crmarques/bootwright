@@ -3,10 +3,12 @@ package lifecycle
 import (
 	"context"
 	"slices"
+	"strings"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
+	"github.com/crmarques/bootwright/internal/secrets/custody"
 )
 
 // freshDestroy plans removal from the plan the operation being removed froze,
@@ -31,14 +33,123 @@ func (s engine) freshDestroy(ctx context.Context, contextName string, frozenBy o
 	if err := s.proveContracts(scope.owned, scope.contracts); err != nil {
 		return operationPlan{}, engineOtherBuild.Fail(contractMessage(err), removeWith(frozenBy))
 	}
-	plan, err := s.removalOf(ctx, scope.owned, frozenBy, removalInputs{relaxations: s.command.relaxing.machines(), unregistered: s.command.relaxing.unregisteredMachines(), poweredOff: s.command.relaxing.poweredOffMachines(), recorded: s.recordedShape(scope.records), keptHosts: scope.keptHosts, blanks: scope.blanks})
+	plan, err := s.removalOf(ctx, scope.owned, frozenBy, removalInputs{relaxations: s.command.relaxing.machines(), unregistered: s.command.relaxing.unregisteredMachines(), poweredOff: s.command.relaxing.poweredOffMachines(), recorded: s.recordedShape(scope.records), keptHosts: scope.keptHosts, blanks: scope.blanks, context: contextName})
+	var unlisted []diagnostics.Diagnostic
+	if err == nil {
+		plan, unlisted, err = s.withOrphans(ctx, contextName, plan, !scope.narrowed)
+	}
 	if err != nil {
 		return operationPlan{}, err
 	}
 	return operationPlan{
-		fresh: true, verb: reconciliation.Destroy, plan: plan,
+		fresh: true, unlisted: unlisted, verb: reconciliation.Destroy, plan: plan,
 		source: source, reopen: scope.presents.lineage, presents: scope.presents, replacements: scope.inherited, release: scope.release, takes: scope.operations,
 	}, nil
+}
+
+// withOrphans freezes every custodied or kept entry no step of a whole removal produces, or warns when custody cannot be listed.
+func (s Service) withOrphans(ctx context.Context, contextName string, plan reconciliation.Plan, whole bool) (reconciliation.Plan, []diagnostics.Diagnostic, error) {
+	held, err := s.binder.HeldProduced(ctx, custody.ReadProducedRequest{ContextName: contextName})
+	if _, unreadable := unreadableMaterial(err); unreadable {
+		if refused := refusePendingWithdrawal(plan, nil, true, contextName); refused != nil {
+			return reconciliation.Plan{}, nil, refused
+		}
+		return plan, []diagnostics.Diagnostic{s.unlistedCustody(ctx, contextName, err)}, nil
+	}
+	if err != nil {
+		return reconciliation.Plan{}, nil, err
+	}
+	var keys []string
+	for _, entry := range held {
+		keys = append(keys, entry.Block+"/"+entry.Name)
+	}
+	if err := refusePendingWithdrawal(plan, keys, false, contextName); err != nil || !whole {
+		return plan, nil, err
+	}
+	kept, err := s.keptEntries(plan)
+	if err != nil {
+		return reconciliation.Plan{}, nil, err
+	}
+	frozen := frozenCustody(plan, nil)
+	var orphans []string
+	for _, key := range append(keys, kept...) {
+		if !slices.Contains(frozen, key) {
+			orphans = append(orphans, key)
+		}
+	}
+	slices.Sort(orphans)
+	if plan, err = plan.WithWithdraws(slices.Compact(orphans)); err != nil {
+		return reconciliation.Plan{}, nil, err
+	}
+	return plan, nil, refusePendingWithdrawal(plan, keys, false, contextName)
+}
+
+func (s Service) keptEntries(plan reconciliation.Plan) ([]string, error) {
+	var entries []string
+	for _, block := range plan.Blocks {
+		keeper, keeps := s.capabilityOf(block).(Keeper)
+		if !keeps {
+			continue
+		}
+		entry, kept, err := keeper.Keeps(block)
+		if err != nil {
+			return nil, err
+		}
+		if _, produced := plan.Block(entry.Block); kept && !produced {
+			entries = append(entries, entry.Block+"/"+entry.Name)
+		}
+	}
+	return entries, nil
+}
+
+func refusePendingWithdrawal(plan reconciliation.Plan, held []string, unlisted bool, contextName string) error {
+	pending := func(entry string) bool {
+		return strings.HasSuffix(entry, pendingSuffix) && (unlisted || slices.Contains(held, entry))
+	}
+	refuse := func(entry, name string) error {
+		return engineCredentialPending.Fail("this destroy would withdraw "+entry+", a pending administrator credential no command exports, while the cluster it opens stays",
+			"finish the retained update with bootwright cluster update-admin-creds --context "+contextName+name+", then repeat the destroy")
+	}
+	for _, block := range plan.Blocks {
+		if block.Inverse == nil {
+			continue
+		}
+		for _, effect := range block.Inverse.Effects {
+			entry, custodied := reconciliation.CustodyEntryOf(effect)
+			if !custodied || effect.Class != reconciliation.EffectData || !pending(entry) {
+				continue
+			}
+			cluster := block.Object
+			if location, err := reconciliation.ParseLocation(effect.Location); err == nil && location.Name != "" {
+				cluster = location.Name
+			}
+			return refuse(entry, " --name "+cluster)
+		}
+	}
+	for _, entry := range plan.Withdraws {
+		if pending(entry) {
+			return refuse(entry, "")
+		}
+	}
+	return nil
+}
+
+// unlistedCustody names the keyring's path and the store's words, never its content.
+func (s Service) unlistedCustody(ctx context.Context, contextName string, cause error) diagnostics.Diagnostic {
+	reported := diagnostics.Of(cause)
+	keyring := "the keyring of context " + contextName
+	if s.options.Paths != nil {
+		if paths, _, err := s.options.Paths.Paths(ctx, contextName); err == nil {
+			for _, place := range paths {
+				if place.Kind == "store" {
+					keyring = "the keyring at " + place.Path + "/secrets"
+				}
+			}
+		}
+	}
+	return warned(planAccessOutlivesDestroy,
+		"this destroy cannot list the entries custody holds ("+reported[0].Code+": "+keyring+" reports "+reported[0].Message+"), so it freezes no withdrawal; it takes the infrastructure back and its completion refuses until the keyring reads again",
+		keyringRemedy(contextName, cause)+", then repeat the destroy to complete it; or run "+lostBindingExit(contextName)+", which abandons what custody holds")
 }
 
 // stopsFirst names the objects whose removal the quiescence gate refuses while
@@ -94,7 +205,7 @@ func (s Service) removalOf(ctx context.Context, owned reconciliation.Plan, execu
 	if err != nil {
 		return reconciliation.Plan{}, err
 	}
-	return s.freezeInverse(plan, claims, inputs.relaxations)
+	return s.freezeInverse(plan, claims, inputs.relaxations, inputs.context)
 }
 
 func (s Service) removalFor(ctx context.Context, block reconciliation.Block, executable operationstore.Executable, inputs removalInputs) (Removal, blockRelaxation, error) {
@@ -166,6 +277,10 @@ func invertOwned(owned reconciliation.Plan) (reconciliation.Plan, error) {
 	for index, block := range owned.Blocks {
 		identities = append(identities, block.ID)
 		owned.Blocks[index].Inverse = nil
+		owned.Blocks[index].Impacts = slices.DeleteFunc(slices.Clone(block.Impacts), func(impact string) bool {
+			_, _, withdraws := exportOfImpact(impact)
+			return withdraws
+		})
 	}
 	return owned.Retain(identities)
 }

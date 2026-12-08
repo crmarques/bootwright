@@ -66,7 +66,7 @@ func (d decider) stagedDecision(ctx context.Context, view View, store decisionRe
 	if scope.owned, err = scope.owned.RetainClosed(ids); err != nil {
 		return operationPlan{}, true, err
 	}
-	scope.started, scope.keptHosts, scope.blanks = len(scope.owned.Blocks), answered.hosts, answered.blanks
+	scope.started, scope.keptHosts, scope.blanks, scope.narrowed = len(scope.owned.Blocks), answered.hosts, answered.blanks, true
 	decided, err := d.planner.freshDestroy(ctx, name, operation.Executable, live.source, scope, false)
 	if err != nil {
 		return operationPlan{}, true, err
@@ -948,6 +948,17 @@ func (s engine) planBinding(decided operationPlan) (*confirm.PlanBinding, error)
 		}
 	}
 	slices.Sort(binding.Retained)
+	for _, block := range decided.plan.Blocks {
+		if block.Inverse != nil {
+			binding.Withdraws = append(binding.Withdraws, withdrawnAccess(block.Inverse.Effects)...)
+		}
+		for _, impact := range block.Impacts {
+			if _, command, found := exportOfImpact(impact); found && command != "" {
+				binding.Exports = append(binding.Exports, command)
+			}
+		}
+	}
+	binding.Withdraws = append(binding.Withdraws, decided.plan.Withdraws...)
 	binding.Releases, binding.Ends = slices.Clone(decided.releases), decided.settles()
 	binding.Attended = decided.widens != nil && len(requiredTokens(decided.plan)) == 0 || attendedRelaxation(s.command.relaxing, decided.plan) || decided.settles()
 	return binding, nil

@@ -28,8 +28,8 @@ func (c *onlineTestCapability) requiresPreStopRemoval(block reconciliation.Block
 	return c.preStop[block.ID]
 }
 
-func (*onlineTestCapability) Contract() hostuse.Contract {
-	return hostuse.Contract{ProbesQuiescence: true}
+func (c *onlineTestCapability) Contract() hostuse.Contract {
+	return hostuse.Contract{ProbesQuiescence: true, Outputs: c.testCapability.Contract().Outputs}
 }
 
 func (c *onlineTestCapability) Quiescent(ctx context.Context, probe Probe) (Quiescence, error) {

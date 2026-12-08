@@ -64,8 +64,17 @@ var mediaRefusalStops = []namedStop{
 	}},
 }
 
+type keptUnreadable struct{ detail string }
+
+func (k keptUnreadable) Error() string {
+	return "the kept administrator access cannot be read whole: " + k.detail
+}
+
 func mediaRefusals(execution lifecycle.Execution, request MediaRequest, operation string) map[string]error {
 	refusals := map[string]error{}
+	if operation != "apply" {
+		refusals["keep-unreadable"] = lifecycle.DetailRefusal{Render: func(detail string) error { return keptUnreadable{detail: detail} }}
+	}
 	for _, refusal := range mediaRefusalStops {
 		if operation != "apply" && refusal.reason != "media-foreign" {
 			continue

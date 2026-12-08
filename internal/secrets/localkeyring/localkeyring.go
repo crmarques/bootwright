@@ -499,7 +499,7 @@ func validateIndex(index indexRecord, selector secretstore.Selector) error {
 func validateProduced(entries []secretstore.Produced, versions map[string]storedVersion, referenced map[string]bool) error {
 	for position, entry := range entries {
 		version, exists := versions[entry.Version]
-		if !exists || !validName(entry.Block) || !validName(entry.Name) || !validProducedIdentity(entry.Identity) || entry.Unproved && entry.Identity != "" || referenced[entry.Version] || version.Declaration != producedDeclaration(entry.Block, entry.Name) || version.Sequence != 1 || len(version.Parts) != 1 || version.Parts[0].Size < 1 {
+		if !exists || !validName(entry.Block) || !validName(entry.Name) || !validProducedIdentity(entry.Identity) || entry.Unproved == (entry.Identity != "") || referenced[entry.Version] || version.Declaration != producedDeclaration(entry.Block, entry.Name) || version.Sequence != 1 || len(version.Parts) != 1 || version.Parts[0].Size < 1 {
 			return errors.New("invalid produced entry")
 		}
 		if position > 0 && compareProduced(entries[position-1], entry) >= 0 {

@@ -34,6 +34,7 @@ func reboundAdminHarness(t *testing.T) *harness {
 	catalog := api.NewCatalog(append(old.Objects(), api.NewObject(api.CephCluster, "edge", api.Value{}, api.MapValue()), grafanaDeclaration))
 	h.reconfigure(func(c *TestConfig) { c.Compiler = testCompiler{state: compilation.NewState(catalog, catalog, nil)} })
 	capability := &credentialCapability{testCapability: h.capability, logins: map[string][]AdminLogin{"edge-monitoring": {grafanaLogin}, "cluster": nil}, failing: map[string]bool{}}
+	h.capability.declare("edge-monitoring", "access")
 	h.reconfigure(func(c *TestConfig) {
 		c.Capabilities = testResolver{capability: capability, bindings: []CapabilityBinding{{Kind: monitoring.Kind, Implementation: monitoring.Implementation}}}
 	})

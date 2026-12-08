@@ -20,7 +20,8 @@ import (
 
 const (
 	installedCluster = "sno"
-	adminAccess      = "apiVersion: v1\nkind: Config\n# agent-install-admin-canary\n"
+	adminAccess      = "apiVersion: v1\nkind: Config\nclusters:\n- name: sno\n  cluster:\n    server: https://api.sno.lab.test:6443\n    certificate-authority-data: QUFBQQ==\n" +
+		"users:\n- name: admin\n  user:\n    client-certificate-data: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJUakNCOWFBREFnRUNBZ0VCTUFvR0NDcUdTTTQ5QkFNQ01EQXhGekFWQmdOVkJBb1REbk41YzNSbGJUcHQKWVhOMFpYSnpNUlV3RXdZRFZRUURFd3h6ZVhOMFpXMDZZV1J0YVc0d0lCY05OekF3TVRBeE1EQXdNREF3V2hnUApNakV3TmpBeU1EY3dOakk0TVRaYU1EQXhGekFWQmdOVkJBb1REbk41YzNSbGJUcHRZWE4wWlhKek1SVXdFd1lEClZRUURFd3h6ZVhOMFpXMDZZV1J0YVc0d1dUQVRCZ2NxaGtqT1BRSUJCZ2dxaGtqT1BRTUJCd05DQUFRbERJc2IKQ2dVb3hZV3U5d1NnbWt1NG13aUpwdFZUS3B3VE5LclYra3BQb3Bnc3ZNWnZFY0ZuOWRKdjJNZm5ySWduMWF3cAo4dnJ3c0Z2aHBaenpMQmpaTUFvR0NDcUdTTTQ5QkFNQ0EwZ0FNRVVDSUgyRWhiVTJYeU56bm96OU1hV3VGWlUwCkVqek5XT3padTNsMG5pMXVlbXBsQWlFQXNmZTM0K2pYaTJ2ay9GZDlhY2huNWVmdm82ZEFUZmlWTE5iMFJkWFYKaFBFPQotLS0tLUVORCBDRVJUSUZJQ0FURS0tLS0tCg==\n# agent-install-admin-canary\n"
 	installedRelease = "4.21.15"
 	installIdentity  = "17edaacca4b95042edb9ca00270c5c837fd3db4b8c1f76174c9973e40e3ce7b7"
 )
@@ -198,7 +199,7 @@ func TestAnAgentInstallWhosePublicationFailedIsCapturedBeforeItsRemoval(t *testi
 		held      []string
 		journal   []string
 	}{
-		{"its observation proves the installation complete", true, []string{"observe", "destroy"}, access, []string{"produce " + block, "withdraw"}},
+		{"its observation proves the installation complete", true, []string{"observe", "destroy"}, access, []string{"produce " + block, "withdraw " + block + "/kubeconfig"}},
 		{"its observation reads the installation part way", false, []string{"observe", "observe-removal", "destroy"}, []string{}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -208,7 +209,7 @@ func TestAnAgentInstallWhosePublicationFailedIsCapturedBeforeItsRemoval(t *testi
 			adapter.completed = tc.completed
 			adapter.atRemoval = func() { held = journey.Kept() }
 			adapter.mutex.Unlock()
-			result, err := journey.Service.Destroy(context.Background(), lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true})
+			result, err := journey.Service.Destroy(context.Background(), lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true, Authorizations: []string{reconciliation.AuthorizationDataLoss}})
 			if err != nil || result.Receipt.Verb != "destroy" || result.Receipt.State != "done" {
 				t.Fatalf("the removal = %+v, %+v (%v)", result, diagnostics.Of(err), err)
 			}

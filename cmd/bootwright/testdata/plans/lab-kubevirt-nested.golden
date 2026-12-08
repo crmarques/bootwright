@@ -273,6 +273,10 @@ block cluster-install-child
   impact power-off host-03
   group release-media machines child-01 child-02 child-03
   group verify-absence machines child-01 child-02 child-03
+  effect credential cluster/child "custody cluster-install-child/admin-password" leaves-with machine-child-01 machine-child-02 machine-child-03
+  effect credential cluster/child "custody cluster-install-child/admin-password-update" leaves-with machine-child-01 machine-child-02 machine-child-03
+  effect credential cluster/child "custody cluster-install-child/console-password" leaves-with machine-child-01 machine-child-02 machine-child-03
+  effect credential cluster/child "custody cluster-install-child/kubeconfig" leaves-with machine-child-01 machine-child-02 machine-child-03
   effect data cluster/child "the installed cluster child on its nodes' disks" leaves-with machine-child-01 machine-child-02 machine-child-03
   effect configuration machine/child-01/bmc "the agent installer media attached to child-01" removed
   effect configuration machine/child-02/bmc "the agent installer media attached to child-02" removed
@@ -419,6 +423,10 @@ block cluster-install-host
   impact eject-media host-03
   group release-media machines host-01 host-02 host-03
   group verify-absence machines host-01 host-02 host-03
+  effect credential cluster/host "custody cluster-install-host/admin-password" leaves-with machine-host-01 machine-host-02 machine-host-03
+  effect credential cluster/host "custody cluster-install-host/admin-password-update" leaves-with machine-host-01 machine-host-02 machine-host-03
+  effect credential cluster/host "custody cluster-install-host/console-password" leaves-with machine-host-01 machine-host-02 machine-host-03
+  effect credential cluster/host "custody cluster-install-host/kubeconfig" leaves-with machine-host-01 machine-host-02 machine-host-03
   effect data cluster/host "the installed cluster host on its nodes' disks" leaves-with machine-host-01 machine-host-02 machine-host-03
   effect configuration machine/host-01/bmc "the agent installer media attached to host-01" removed
   effect host-setting machine/host-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-host-01
@@ -628,7 +636,7 @@ block machine-host-03
 block cluster-install-host
   names host-01 host-02 host-03 host-01 host-02 host-03
   runs-on host-01 host-02 host-03
-  produces kubeconfig console-password
+  produces kubeconfig console-password admin-password admin-password-update
   is keeps-hosts
 block addon-kubevirt-host
   runs-on host-01 host-02 host-03
@@ -658,7 +666,7 @@ block machine-child-03
 block cluster-install-child
   names child-01 child-02 child-03 child-01 child-02 child-03
   runs-on child-01 child-02 child-03 host-01 host-02 host-03
-  produces kubeconfig console-password
+  produces kubeconfig console-password admin-password admin-password-update
   is keeps-hosts
 # staged kept hosts
 floor substrates scope 15

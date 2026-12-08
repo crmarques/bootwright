@@ -517,18 +517,27 @@ func TestTheMediaRemovalKeepsTheInstallationsKubeconfig(t *testing.T) {
 	}
 	access := []lifecycle.Produced{{Name: KubeconfigOutput, Material: secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte("apiVersion: v1\n")})}}
 	runner := &fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: mediaEvidence(t, testDigest, nil), Produced: access}}
-	produced, err := NewMedia(runner, material.AuthorizedKey).Keep(context.Background(), execution)
+	copied, err := NewMedia(runner, material.AuthorizedKey).Keep(context.Background(), execution)
+	produced := copied.Produced
 	defer lifecycle.ClearProduced(produced)
-	if err != nil || len(produced) != 1 || produced[0].Name != KubeconfigOutput {
-		t.Fatalf("keep = %+v (%v)", produced, err)
+	if err != nil || copied.State != lifecycle.KeptOffered || len(produced) != 1 || produced[0].Name != KubeconfigOutput {
+		t.Fatalf("keep = %+v (%v)", copied, err)
 	}
 	if len(runner.requests) != 1 || runner.requests[0].Operation != "observe" ||
 		!slices.Equal(runner.requests[0].Outputs, []lifecycle.OutputFile{{Name: KubeconfigOutput, Variable: KubeconfigOutput}}) {
 		t.Fatalf("adapter invocation = %+v", runner.requests)
 	}
 	failing := &fakeRunner{err: errors.New("unreachable")}
-	if produced, err := NewMedia(failing, material.AuthorizedKey).Keep(context.Background(), execution); err == nil || len(produced) != 0 {
-		t.Fatalf("a failed keep = %+v (%v)", produced, err)
+	if copied, err := NewMedia(failing, material.AuthorizedKey).Keep(context.Background(), execution); err == nil || len(copied.Produced) != 0 {
+		t.Fatalf("a failed keep = %+v (%v)", copied, err)
+	}
+	empty := &fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: mediaEvidence(t, testDigest, nil)}}
+	if copied, err := NewMedia(empty, material.AuthorizedKey).Keep(context.Background(), execution); err != nil || copied.State != lifecycle.KeptAbsent {
+		t.Fatalf("a keep of no copy = %+v (%v)", copied, err)
+	}
+	unreadable := &fakeRunner{err: keptUnreadable{detail: "not-regular"}}
+	if copied, err := NewMedia(unreadable, material.AuthorizedKey).Keep(context.Background(), execution); err != nil || copied.State != lifecycle.KeptUnofferable || copied.Reason != "not-regular" {
+		t.Fatalf("a keep of an unreadable copy = %+v (%v)", copied, err)
 	}
 	other := &fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: mediaEvidence(t, testDigest, nil)}}
 	if _, err := NewMedia(other, material.AuthorizedKey).ObserveRemoval(context.Background(), execution); err != nil || len(other.requests[0].Outputs) != 0 {

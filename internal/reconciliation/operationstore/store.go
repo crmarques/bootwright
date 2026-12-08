@@ -1018,6 +1018,9 @@ func (s *Store) ReadPlan(ctx context.Context, id string) (reconciliation.Plan, e
 	if err == nil {
 		rebuilt, err = rebuilt.WithPreparation(plan.Preparation)
 	}
+	if err == nil {
+		rebuilt, err = rebuilt.WithWithdraws(plan.Withdraws)
+	}
 	if err != nil {
 		return reconciliation.Plan{}, s.planOtherBuild(ctx, id)
 	}

@@ -1325,6 +1325,9 @@ block ceph-cluster-secondary
   throttle ceph/secondary
   leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
   needs host-released
+  effect credential service/ceph/secondary "custody ceph-cluster-secondary/admin-password" leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+  effect credential service/ceph/secondary "custody ceph-cluster-secondary/admin-password-update" leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
+  effect credential service/ceph/secondary "custody ceph-cluster-secondary/dashboard" leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
   effect data service/ceph/secondary "Ceph cluster secondary" leaves-with machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04
   influence secondary-01 secondary-02 secondary-03 secondary-04
   on-kept online
@@ -1351,6 +1354,9 @@ block ceph-cluster-primary
   throttle ceph/primary
   leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
   needs host-released
+  effect credential service/ceph/primary "custody ceph-cluster-primary/admin-password" leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+  effect credential service/ceph/primary "custody ceph-cluster-primary/admin-password-update" leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
+  effect credential service/ceph/primary "custody ceph-cluster-primary/dashboard" leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
   effect data service/ceph/primary "Ceph cluster primary" leaves-with machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04
   influence primary-01 primary-02 primary-03 primary-04
   on-kept online
@@ -1979,11 +1985,13 @@ block ceph-host-secondary-secondary-04
 block ceph-cluster-primary
   names primary-01 primary-02 primary-03 primary-04 primary-01 primary-02 primary-03 primary-04 primary-01 primary-02 primary-03 primary-04
   runs-on primary-01 primary-02 primary-03 primary-04
+  produces dashboard admin-password admin-password-update
   is online-removal keeps-hosts
   online-kept-hosts primary-01 primary-02 primary-03 primary-04
 block ceph-cluster-secondary
   names secondary-01 secondary-02 secondary-03 secondary-04 secondary-01 secondary-02 secondary-03 secondary-04 secondary-01 secondary-02 secondary-03 secondary-04
   runs-on secondary-01 secondary-02 secondary-03 secondary-04
+  produces dashboard admin-password admin-password-update
   is online-removal keeps-hosts
   online-kept-hosts secondary-01 secondary-02 secondary-03 secondary-04
 block ceph-gateway-primary-objects-pool-buckets-data

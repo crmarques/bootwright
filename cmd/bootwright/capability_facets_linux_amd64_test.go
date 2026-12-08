@@ -143,7 +143,7 @@ func (plantedDeletion) DeletesMachine(reconciliation.Block) bool { return true }
 func TestTheFacetsGoldenShowsAPlantedFacet(t *testing.T) {
 	t.Parallel()
 	facets := lifecycleFacets(t)
-	for _, facet := range []string{"MachineDeletion", "KeptHostRemoval", "ProducedOutputProvider", "bindingProver"} {
+	for _, facet := range []string{"MachineDeletion", "KeptHostRemoval", "ProducedInputConsumer", "bindingProver"} {
 		if _, found := facets[facet]; !found && facet != "bindingProver" {
 			t.Errorf("the facet list lacks %s", facet)
 		}

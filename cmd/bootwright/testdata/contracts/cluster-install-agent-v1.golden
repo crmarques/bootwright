@@ -167,6 +167,9 @@ evidence-schema:
   vipsNotProbed []string omitempty
 capability-contract:
   OpenShiftCluster role=cluster
-  OpenShiftCluster faces=produced-identity
   OpenShiftCluster entry-power=off
   OpenShiftCluster preparation=stated
+  OpenShiftCluster outputs=admin-password identity=evidence borrowable=false reveal="cluster info --secrets" reveal-flag=""
+  OpenShiftCluster outputs=admin-password-update identity=evidence borrowable=false reveal="" reveal-flag=""
+  OpenShiftCluster outputs=console-password identity=evidence borrowable=false reveal="cluster info --secrets" reveal-flag=""
+  OpenShiftCluster outputs=kubeconfig identity=material borrowable=true reveal="cluster kubeconfig" reveal-flag=""

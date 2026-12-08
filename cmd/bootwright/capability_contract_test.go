@@ -56,6 +56,7 @@ import (
 	"github.com/crmarques/bootwright/internal/managedos/providedtime"
 	"github.com/crmarques/bootwright/internal/managedos/providedupdate"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle/lifecycletest"
 	"github.com/crmarques/bootwright/internal/secrets"
@@ -383,7 +384,7 @@ func contractRows() []contractRow {
 		{kind: agentinstall.Kind, implementation: agentinstall.MediaImplementation, example: "lab-sno", quiescenceDerivedBy: "an installed cluster no longer reads its media, and its node Machines are proved stopped (specs/openshift-clusters.md#installation)", presence: contractMediaPresence,
 			drift: map[string]any{"installer": "0.0.0"}},
 		{kind: agentinstall.Kind, implementation: agentinstall.InstallImplementation, example: "lab-sno", quiescenceDerivedBy: "a running cluster no longer reads its installation state, and its node Machines are proved stopped (specs/openshift-clusters.md#installation)", presence: contractClusterPresence,
-			absence: map[string]any{"booted": false, "inserted": false}, removalKeepsPresence: true, drift: map[string]any{"release": "0.0.0"}},
+			absence: map[string]any{"booted": false, "inserted": false}, removalKeepsPresence: true, drift: map[string]any{"release": "0.0.0"}, produced: contractClusterProduced},
 		{kind: string(proxy.Definition().Kind), implementation: proxy.Definition().Implementation, example: "lab-rhel", quiescenceDerivedBy: "the engine names each declared consumer that outlives the removal (specs/state-reconciliation.md#consumer-edges)", presence: contractServicePresence,
 			readiness: "answers", removalPartial: contractStoppedService, drift: contractFailedUnit},
 		{kind: string(dnsServerDefinition().Kind), implementation: dnsServerDefinition().Implementation, example: "lab-rhel", quiescenceDerivedBy: "the engine names each declared consumer that outlives the removal (specs/state-reconciliation.md#consumer-edges)", presence: contractServicePresence,
@@ -518,7 +519,7 @@ var contractProperties = []string{
 	"observe-unproved", "observe-returns-runner-failure", "quiescence-unproved",
 	"observe-removal-request", "observe-removal-unproved", "observe-removal-evidence-proves-request",
 	"observe-removal-proves-absence", "observe-removal-reads-presence", "observe-removal-reads-partial",
-	"observe-removal-ignores-readiness", "produced-only-on-proved-completion", "role-admits-request",
+	"observe-removal-ignores-readiness", "produced-only-on-proved-completion", "produced-declared-with-identity", "role-admits-request",
 	"observe-unknown-explained", "runner-free-accepts-its-evidence", "runner-free-repeats-its-answer", "runner-free-refuses-without-evidence", "runner-free-refuses-unretired", "runner-free-never-reaches-the-runner", "observation-read-only", "probe-read-only", "diff-observation",
 	"apply-outcome-of-cancellation", "destroy-outcome-of-cancellation", "cancellation-reaches-runner",
 	"observe-cancellation-unproved", "apply-replay-identical", "destroy-replay-identical",
@@ -1143,11 +1144,19 @@ func contractProduced(t *testing.T, row contractRow, execution lifecycle.Executi
 						findings.record(row, "produced-only-on-proved-completion",
 							fmt.Sprintf("%s: %s reporting %s on %s offered %s", execution.Block.ID, operation, outcome, scripted, output.Name))
 					}
+					if contracted, found := capability.Contract().Output(output.Name); !found || output.Identity == "" || !lifecycleIdentityMode(contracted) {
+						findings.record(row, "produced-declared-with-identity",
+							fmt.Sprintf("%s: %s offered %s, which its contract does not declare or which presents no identity", execution.Block.ID, operation, output.Name))
+					}
 					output.Material.Clear()
 				}
 			}
 		}
 	}
+}
+
+func lifecycleIdentityMode(output capability.Output) bool {
+	return capability.KnownIdentityMode(output.Identity)
 }
 
 // contractCall performs one operation, reporting the outcome an attempt
@@ -2637,6 +2646,7 @@ var contractPropertyOperations = map[string][]string{
 	"observe-removal-proves-absence": {"observe-removal"}, "observe-removal-reads-presence": {"observe-removal"}, "observe-removal-reads-partial": {"observe-removal"},
 	"observe-removal-ignores-readiness": {"observe-removal"},
 	"observation-read-only":             {"observe", "observe-removal"}, "produced-only-on-proved-completion": {"apply", "observe", "destroy", "observe-removal"},
+	"produced-declared-with-identity":  {"apply", "observe"},
 	"role-admits-request":              {"apply", "observe", "destroy", "observe-removal"},
 	"runner-free-accepts-its-evidence": {}, "runner-free-repeats-its-answer": {}, "runner-free-refuses-without-evidence": {}, "runner-free-refuses-unretired": {}, "runner-free-never-reaches-the-runner": {},
 }

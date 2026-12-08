@@ -245,7 +245,7 @@ func TestAddonInstanceEngineContinuesLostOutcomeAndSettledApplyContactsNothing(t
 			}
 		}
 		adapter.unreachable = true
-		if _, err := journey.Service.Destroy(ctx, lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true}); err != nil {
+		if _, err := journey.Service.Destroy(ctx, lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true, Authorizations: []string{reconciliation.AuthorizationDataLoss}}); err != nil {
 			t.Fatal(diagnostics.Of(err))
 		}
 		if len(adapter.calls) != 2 {
@@ -291,7 +291,7 @@ func TestAddonStatusShowsOnlyHeldCompletionEvidence(t *testing.T) {
 			t.Fatalf("expected %+v among %+v", want, rows)
 		}
 		adapter.unreachable = true
-		if _, err := journey.Service.Destroy(ctx, lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true}); err != nil {
+		if _, err := journey.Service.Destroy(ctx, lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true, Authorizations: []string{reconciliation.AuthorizationDataLoss}}); err != nil {
 			t.Fatal(err)
 		}
 		if rows := status(); len(rows) != 0 {
@@ -332,7 +332,7 @@ func TestAddonInstanceUnknownRetiresAfterAFailedApplyObservation(t *testing.T) {
 			t.Fatalf("interrupted apply reports the add-on done: %+v", result)
 		}
 		adapter.unreachable = true
-		if _, err := journey.Service.Destroy(ctx, lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true}); err != nil {
+		if _, err := journey.Service.Destroy(ctx, lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true, Authorizations: []string{reconciliation.AuthorizationDataLoss}}); err != nil {
 			t.Fatal(diagnostics.Of(err))
 		}
 		if result := findBlock(reconciliation.Destroy); result.State != string(reconciliation.BlockDone) || result.Outcome != string(reconciliation.OutcomeUnchanged) {
@@ -402,7 +402,7 @@ func TestAddonInstanceRefusesAForeignObjectAndRetiresAfterAFailedApplyObservatio
 			t.Fatalf("status listed objects from foreign or incomplete evidence: %+v, %v", status, err)
 		}
 		adapter.unreachable = true
-		if _, err := journey.Service.Destroy(ctx, lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true}); err != nil {
+		if _, err := journey.Service.Destroy(ctx, lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true, Authorizations: []string{reconciliation.AuthorizationDataLoss}}); err != nil {
 			t.Fatal(diagnostics.Of(err))
 		}
 		if !slices.Equal(adapter.calls, []string{"apply", "observe"}) {
@@ -433,7 +433,7 @@ func addonTrace(t *testing.T, subject addonSubject) string {
 	_, err = journey.Service.Apply(ctx, apply)
 	note(err)
 	adapter.unreachable = true
-	_, err = journey.Service.Destroy(ctx, lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true})
+	_, err = journey.Service.Destroy(ctx, lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true, Authorizations: []string{reconciliation.AuthorizationDataLoss}})
 	note(err)
 	return fmt.Sprint(adapter.calls) + " " + strings.Join(effects, ",")
 }

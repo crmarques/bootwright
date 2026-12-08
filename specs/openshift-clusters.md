@@ -1067,7 +1067,11 @@ under the same entry, marked unproved. The custodied copy
 is withdrawn when the removal taking this block back completes, not its
 inverse, so a destroy that stops part way keeps the only access, and `cluster
 kubeconfig` reveals it until then, with a warning when it is unproved
-([administrator access export](cli.md#administrator-access-export)). The
+([administrator access export](cli.md#administrator-access-export)). Both
+outputs open the cluster: a destroy that deletes its node Machines withdraws
+them silently, and one that releases bare-metal nodes, which stay bootable,
+withdraws them as a confirmed loss of data that names the export command
+([custody follows its effect](state-reconciliation.md#custody-follows-its-effect)). The
 installer console password is also captured as `console-password` after proved
 completion; [explicit disclosure and updates](cli/cluster-admin-credentials.md)
 use protected custody. No copy is ever

@@ -402,8 +402,9 @@ func (e *corpusEngine) write(write func(r corpusRecorder)) {
 // copyTree copies the state root and the log root of a corpus store into dest
 // as the owner-only trees the store requires, since a checkout keeps no such
 // modes, and leaves out the links, which a checkout cannot hold as files.
-// Reading a store back restores the link its log root keeps to the newest log
-// and binds the store to the directories it now lives in.
+// Reading a store back restores the empty parts directory git cannot keep and
+// the link its log root keeps to the newest log, and binds the store to the
+// directories it now lives in.
 func copyTree(t *testing.T, source, dest string, reading bool) {
 	t.Helper()
 	for _, tree := range []string{"state", "logs"} {
@@ -430,6 +431,12 @@ func copyTree(t *testing.T, source, dest string, reading bool) {
 		}
 	}
 	if reading {
+		stores, _ := filepath.Glob(filepath.Join(dest, "state", "contexts", "*", "secrets"))
+		for _, store := range stores {
+			if err := os.MkdirAll(filepath.Join(store, "parts"), 0700); err != nil {
+				t.Fatal(err)
+			}
+		}
 		restoreLogLink(t, dest)
 		bindStore(t, filepath.Join(dest, "state"))
 	}

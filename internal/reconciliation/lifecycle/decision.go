@@ -766,7 +766,7 @@ func (d decider) supersede(ctx context.Context, view View, store decisionRecords
 	if err != nil {
 		return operationPlan{}, err
 	}
-	scope.keptHosts, scope.blanks = frozenKept(frozen), frozenBlanks(frozen)
+	scope.keptHosts, scope.blanks, scope.narrowed = frozenKept(frozen), frozenBlanks(frozen), staged(operation)
 	decided, err := d.planner.freshDestroy(ctx, name, operation.Executable, operation.Source, scope, false)
 	if err != nil {
 		return operationPlan{}, err

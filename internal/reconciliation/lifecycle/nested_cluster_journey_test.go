@@ -88,7 +88,9 @@ func (c nestedHostBlocks) produced(block reconciliation.Block) []lifecycle.Produ
 	if block.Implementation != nestedHostInstall {
 		return nil
 	}
-	return adminKubeconfig()
+	produced := adminKubeconfig()
+	produced[0].Identity = "the nested host installation " + block.Object
+	return produced
 }
 
 func (c nestedHostBlocks) Apply(_ context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
@@ -121,7 +123,9 @@ func (c nestedHostBlocks) Destroy(_ context.Context, execution lifecycle.Executi
 	return lifecycle.Result{Outcome: reconciliation.OutcomeChanged, Evidence: json.RawMessage(`{"absent":true}`)}, nil
 }
 
-func (nestedHostBlocks) Contract() capability.Contract { return capability.Contract{} }
+func (nestedHostBlocks) Contract() capability.Contract {
+	return capability.Contract{Outputs: []capability.Output{{Name: agentinstall.KubeconfigOutput, Identity: capability.IdentityMaterial, Borrowable: true}}}
+}
 
 func (nestedHostBlocks) Unresolved(reconciliation.Verb, reconciliation.Block, json.RawMessage, []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
 	return lifecycle.Unresolved{}, false
@@ -129,13 +133,6 @@ func (nestedHostBlocks) Unresolved(reconciliation.Verb, reconciliation.Block, js
 
 func (nestedHostBlocks) ObserveRemoval(context.Context, lifecycle.Execution) (lifecycle.Observation, error) {
 	return lifecycle.Observation{Effect: reconciliation.EffectCompleted, Evidence: json.RawMessage(`{"absent":true}`)}, nil
-}
-
-func (nestedHostBlocks) ProducedOutputs(block reconciliation.Block) ([]string, error) {
-	if block.Implementation != nestedHostInstall {
-		return nil, nil
-	}
-	return []string{agentinstall.KubeconfigOutput}, nil
 }
 
 // lend is the host's TokenRequest: it is handed the host installation's
@@ -964,7 +961,11 @@ func TestANestedClusterOnABareMetalHostIsDestroyedInOneRemoval(t *testing.T) {
 
 func (c nestedHostBlocks) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
 	nodes, err := c.nodeMachines(block)
-	return lifecycle.Facts{OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval), Hosts: lifecycle.LinkHosts(lifecycle.NodeOf, nodes)}, err
+	facts := lifecycle.Facts{OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval), Hosts: lifecycle.LinkHosts(lifecycle.NodeOf, nodes)}
+	if block.Implementation == nestedHostInstall {
+		facts.Outputs = []lifecycle.ProducedOutput{{Name: agentinstall.KubeconfigOutput, Location: reconciliation.LocationCluster + "/" + block.Object}}
+	}
+	return facts, err
 }
 
 func (nestedHostBlocks) ValidateEvidence(reconciliation.Block, reconciliation.Verb, json.RawMessage) error {

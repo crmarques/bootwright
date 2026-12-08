@@ -262,11 +262,11 @@ func (p plannedCapability) Keeps(block reconciliation.Block) (KeptEntry, bool, e
 	return KeptEntry{}, false, nil
 }
 
-func (p plannedCapability) Keep(ctx context.Context, execution Execution) ([]Produced, error) {
+func (p plannedCapability) Keep(ctx context.Context, execution Execution) (KeptCopy, error) {
 	if keeper, ok := p.Capability.(Keeper); ok {
 		return keeper.Keep(ctx, execution)
 	}
-	return nil, nil
+	return KeptCopy{State: KeptAbsent}, nil
 }
 
 // Facts answers the wrapped capability's facts as a block bound to its hosts
@@ -446,12 +446,6 @@ func (j *CapabilityJourney) Declaring(objects ...api.Object) {
 func (p plannedCapability) ProducedInputs(block reconciliation.Block) ([]ProducedInput, error) {
 	if consumer, ok := p.Capability.(ProducedInputConsumer); ok {
 		return consumer.ProducedInputs(block)
-	}
-	return nil, nil
-}
-func (p plannedCapability) ProducedOutputs(block reconciliation.Block) ([]string, error) {
-	if producer, ok := p.Capability.(ProducedOutputProvider); ok {
-		return producer.ProducedOutputs(block)
 	}
 	return nil, nil
 }

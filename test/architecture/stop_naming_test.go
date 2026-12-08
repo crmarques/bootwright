@@ -33,7 +33,6 @@ func unnamedStops() map[string]bool {
 		"engine.credential-cluster-unknown":  true,
 		"engine.credential-external-cluster": true,
 		"engine.credential-custody-unproved": true,
-		"engine.produced-name-invalid":       true,
 	}
 }
 

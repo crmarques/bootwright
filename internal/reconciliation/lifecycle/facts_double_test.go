@@ -40,6 +40,11 @@ func keptDeclaration(double any) KeptDeclaration {
 func doubleFacts(double any, block reconciliation.Block) (Facts, error) {
 	facts := ownFacts(double, block)
 	var errs []error
+	if declared, declares := double.(interface {
+		declaredOutputs(reconciliation.Block) []ProducedOutput
+	}); declares {
+		facts.Outputs = declared.declaredOutputs(block)
+	}
 	if bound, binds := double.(interface {
 		hostMachines(reconciliation.Block) ([]string, error)
 	}); binds {

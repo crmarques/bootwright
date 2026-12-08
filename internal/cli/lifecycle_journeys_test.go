@@ -270,6 +270,13 @@ func lifecycleQuestions() map[string]func() confirm.Question {
 			return journeyAsked(journeyUnfinishedStaged(), lifecycle.DestroyRequest{Command: lifecycle.Command{Floor: string(reconciliation.StageSubstrates)}})
 		},
 		"cli-confirm-destroy-remains": func() confirm.Question { return journeyAsked(journeyRemaining(), lifecycle.DestroyRequest{}) },
+		"cli-confirm-destroy-withdraws": func() confirm.Question {
+			return confirm.Question{Kind: confirm.Destroy, Context: "lab", Plan: &confirm.PlanBinding{
+				Digest: "e8a448ad1931e8a448ad1931e8a448ad1931e8a448ad1931e8a448ad1931e8a4", Steps: 4, Consuming: 1,
+				Withdraws: []string{"cluster-install-bm/console-password", "cluster-install-bm/kubeconfig"},
+				Exports:   []string{"bootwright cluster info --secrets --context lab --name bm", "bootwright cluster kubeconfig --context lab --name bm"},
+			}}
+		},
 		"cli-confirm-context-delete-remains": func() confirm.Question {
 			return confirm.Question{Kind: confirm.DeleteContext, Context: "lab", Detail: "delete, leaving on 2 Machines what its last destroy kept"}
 		},

@@ -111,7 +111,7 @@ func inverseOf(recorded *reconciliation.Recorded, leavesWith, keptHosts, blanks 
 	return inverse
 }
 
-func (s Service) freezeInverse(plan reconciliation.Plan, claims map[string]removalClaim, requested map[string]string) (reconciliation.Plan, error) {
+func (s Service) freezeInverse(plan reconciliation.Plan, claims map[string]removalClaim, requested map[string]string, contextName string) (reconciliation.Plan, error) {
 	if err := s.refuseBothPhases(plan); err != nil {
 		return reconciliation.Plan{}, err
 	}
@@ -146,6 +146,10 @@ func (s Service) freezeInverse(plan reconciliation.Plan, claims map[string]remov
 		definition.Inverse = withRelaxed(withModes(withColumn(withEffects(withOrder(inverseOf(claim.recorded, phases.leavesWith[block.ID], keptHosts, blanks, phases.covers[block.ID], phases.needs[block.ID], phases.survives[block.ID]), phases.order[block.ID], replaySafe), effects[block.ID], bases[block.ID]), hosts, phases.influence[block.ID]), phases.modes[block.ID]), relaxedLoci(block))
 		definition.Dependencies = phases.order[block.ID].dependencies
 		definition.Impacts = withPowerImpacts(definition.Impacts, hosts)
+		if withdrawn := s.accessImpacts(block, effects[block.ID], contextName); len(withdrawn) != 0 {
+			definition.Impacts = append(slices.Clone(definition.Impacts), withdrawn...)
+			definition.Consumes = slices.Compact(slices.Sorted(slices.Values(append(slices.Clone(definition.Consumes), reconciliation.AuthorizationDataLoss))))
+		}
 		if unread(claim, bases[block.ID]) {
 			definition.Inverse = withUnread(definition.Inverse)
 		}

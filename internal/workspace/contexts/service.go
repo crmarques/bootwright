@@ -568,11 +568,13 @@ func damageOf(damage []Damage, name string) *Damage {
 
 // deleteAction is what a deletion's confirmation asks, naming what it abandons:
 // objects bootwright status lists, or objects that cannot be listed and why,
-// and with them any custodied cluster kubeconfig the keyring it removes holds,
-// with the command that exports it first. A lost context's keyring went with
-// its directory, so its confirmation names none.
+// and with them any custodied access the keyring it removes holds, with the
+// commands that export it first. A lost context's keyring went with its
+// directory, so its confirmation names none.
+var RevealCommands = []string{"cluster kubeconfig", "cluster info --secrets", "cluster keyring", "cluster info --object-user"}
+
 func deleteAction(plan DeletionPlan) string {
-	custody := " any custodied cluster kubeconfig (export it first with bootwright cluster kubeconfig --context " + plan.Context + " --name <cluster>)"
+	custody := " any custodied access (export it first with bootwright " + strings.Join(RevealCommands[:len(RevealCommands)-1], ", ") + " or " + RevealCommands[len(RevealCommands)-1] + ", each with --context " + plan.Context + " --name <object>)"
 	left := retained(plan.WorkAreas) + " (remove the abandoned objects by hand and never use the same context name for a context again, on this controller or on another that shares a provider host)"
 	switch {
 	case plan.LeavesDirectory:

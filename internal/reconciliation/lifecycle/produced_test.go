@@ -253,7 +253,7 @@ func TestADestroyNeverCaptures(t *testing.T) {
 		if resolved && !slices.Contains(h.capability.calls, "observe-removal:install") {
 			t.Fatalf("calls %v", h.capability.calls)
 		}
-		if !slices.Equal(h.binder.journal, []string{"produce install", "withdraw"}) || !slices.Equal(withdrawn, []string{"install/kubeconfig=" + producedCanary}) || len(kept(h)) != 0 {
+		if !slices.Equal(h.binder.journal, []string{"produce install", "withdraw install/kubeconfig"}) || !slices.Equal(withdrawn, []string{"install/kubeconfig=" + producedCanary}) || len(kept(h)) != 0 {
 			t.Fatalf("custody journal %v, withdrew %v, kept %v", h.binder.journal, withdrawn, kept(h))
 		}
 	}
@@ -265,6 +265,7 @@ func TestADestroyNeverCaptures(t *testing.T) {
 func TestAFreshDestroyCapturesWhatItsResolutionOfTheApplyProves(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "install")
+	h.capability.declare("install", "kubeconfig")
 	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeUnknown}}
 	if _, err := apply(h); err == nil {
 		t.Fatal("an unknown outcome completed")
@@ -273,7 +274,7 @@ func TestAFreshDestroyCapturesWhatItsResolutionOfTheApplyProves(t *testing.T) {
 	if _, err := destroy(h); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(h.capability.calls, "observe:install") || !slices.Equal(h.binder.journal, []string{"produce install", "withdraw"}) || len(kept(h)) != 0 {
+	if !slices.Contains(h.capability.calls, "observe:install") || !slices.Equal(h.binder.journal, []string{"produce install", "withdraw install/kubeconfig"}) || len(kept(h)) != 0 {
 		t.Fatalf("calls %v, custody journal %v, kept %v", h.capability.calls, h.binder.journal, kept(h))
 	}
 }
@@ -299,7 +300,7 @@ func TestACompletedRemovalWithdrawsEveryEntryBeforeReleasingReservations(t *test
 	if _, err := destroy(h); err != nil {
 		t.Fatal(err)
 	}
-	if reservedAtWithdrawal == 0 || len(kept(h)) != 0 || len(h.workspace.reservations) != 0 || h.binder.journal[len(h.binder.journal)-1] != "withdraw" {
+	if reservedAtWithdrawal == 0 || len(kept(h)) != 0 || len(h.workspace.reservations) != 0 || h.binder.journal[len(h.binder.journal)-1] != "withdraw install/kubeconfig media/password" {
 		t.Fatalf("reserved at withdrawal %d, kept %v, reserved %v, journal %v", reservedAtWithdrawal, kept(h), h.workspace.reservations, h.binder.journal)
 	}
 	if !sameEvidence(h.workspace.evidence, pristineEvidence(t)) {
@@ -327,7 +328,7 @@ func TestAStoppedDestroyKeepsTheAccess(t *testing.T) {
 	if err == nil || result.Receipt.State != string(reconciliation.OperationFailed) || !slices.Equal(h.capability.destroys, []string{"install", "media"}) {
 		t.Fatalf("destroy = %+v, %v after removing %v", result, err, h.capability.destroys)
 	}
-	if blockState(t, h, "install") != reconciliation.BlockDone || !slices.Equal(kept(h), []string{"install/kubeconfig=" + producedCanary}) || slices.Contains(h.binder.journal, "withdraw") {
+	if blockState(t, h, "install") != reconciliation.BlockDone || !slices.Equal(kept(h), []string{"install/kubeconfig=" + producedCanary}) || slices.ContainsFunc(h.binder.journal, func(entry string) bool { return strings.HasPrefix(entry, "withdraw") }) {
 		t.Fatalf("the stopped removal kept %v after %v", kept(h), h.binder.journal)
 	}
 }
@@ -362,7 +363,7 @@ func TestAFinalizationWithdrawsWhatAnInterruptedRemovalLeft(t *testing.T) {
 			if err != nil && verb == reconciliation.Destroy {
 				t.Fatal(err)
 			}
-			if len(kept(h)) != 0 || !slices.Equal(h.binder.journal, []string{"produce install", "withdraw"}) {
+			if len(kept(h)) != 0 || !slices.Equal(h.binder.journal, []string{"produce install", "withdraw install/kubeconfig"}) {
 				t.Fatalf("the %s finalization left custody %v after %v (%v)", verb, kept(h), h.binder.journal, err)
 			}
 		})
@@ -440,9 +441,9 @@ func (k *recordingKeeper) Keeps(block reconciliation.Block) (KeptEntry, bool, er
 	return KeptEntry{Block: block.ID, Name: "kubeconfig"}, true, nil
 }
 
-func (k *recordingKeeper) Keep(_ context.Context, execution Execution) ([]Produced, error) {
+func (k *recordingKeeper) Keep(_ context.Context, execution Execution) (KeptCopy, error) {
 	k.executions = append(k.executions, execution)
-	return nil, nil
+	return KeptCopy{State: KeptAbsent}, nil
 }
 
 type dashboardKeeper struct {
@@ -453,8 +454,8 @@ func (c dashboardKeeper) Keeps(block reconciliation.Block) (KeptEntry, bool, err
 	return KeptEntry{Block: block.ID, Name: "dashboard"}, true, nil
 }
 
-func (c dashboardKeeper) Keep(context.Context, Execution) ([]Produced, error) {
-	return []Produced{{Name: "dashboard", Material: secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte("dashboard-password")})}}, nil
+func (c dashboardKeeper) Keep(context.Context, Execution) (KeptCopy, error) {
+	return KeptCopy{State: KeptOffered, Produced: []Produced{{Name: "dashboard", Material: secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte("dashboard-password")})}}}, nil
 }
 
 // A removal marks unproved whatever output its keeper hands over, a
@@ -572,6 +573,7 @@ func TestARecaptureOfAnotherIdentityRefusesBetweenAttempts(t *testing.T) {
 		t.Fatal("an unknown outcome completed")
 	}
 	h.binder.produced = map[string]string{"install/kubeconfig": "authority-a\nfirst"}
+	h.binder.identities = map[string]string{"install/kubeconfig": "authority-a"}
 	observed := func(value string) []Observation {
 		return []Observation{{Effect: reconciliation.EffectCompleted, Evidence: json.RawMessage(`{"ok":true}`),
 			Produced: []Produced{{Name: "kubeconfig", Material: secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte(value)})}}}}
@@ -609,6 +611,7 @@ func TestARecaptureThroughAWrappedBinderStillChecksItsIdentity(t *testing.T) {
 		t.Fatal("an unknown outcome completed")
 	}
 	h.binder.produced = map[string]string{"install/kubeconfig": "authority-a\nfirst"}
+	h.binder.identities = map[string]string{"install/kubeconfig": "authority-a"}
 	h.capability.observations = []Observation{{Effect: reconciliation.EffectCompleted, Evidence: json.RawMessage(`{"ok":true}`),
 		Produced: []Produced{{Name: "kubeconfig", Material: secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte("authority-b\nsecond")})}}}}
 	_, err := apply(h)
@@ -623,8 +626,8 @@ func TestARecaptureThroughAWrappedBinderStillChecksItsIdentity(t *testing.T) {
 // A producer that presents its output's identity beside the material, as a
 // Ceph output presents its cluster's fsid and principal, has custody record
 // it: a recapture presenting another refuses engine.recapture-mismatch and leaves the
-// original, one presenting the same replaces the bytes, and an entry recorded
-// with no identity is replaced and records the one presented.
+// original, one presenting the same replaces the bytes, and a proved entry
+// recorded with no identity is replaced by none.
 func TestARecordedRecaptureIdentityRefusesAnotherBetweenAttempts(t *testing.T) {
 	t.Parallel()
 	observed := func(value, identity string) []Observation {
@@ -659,10 +662,7 @@ func TestARecordedRecaptureIdentityRefusesAnotherBetweenAttempts(t *testing.T) {
 	}
 	h = pending("")
 	h.capability.observations = observed("recorded", "cluster fsid b as client.lab")
-	if _, err := apply(h); err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(kept(h), []string{"install/client=recorded"}) || h.binder.identities["install/client"] != "cluster fsid b as client.lab" {
-		t.Fatalf("custody %v recorded identity %q over an entry with none", kept(h), h.binder.identities["install/client"])
+	if _, err := apply(h); firstCode(err) != "engine.recapture-mismatch" || !slices.Equal(kept(h), []string{"install/client=first"}) {
+		t.Fatalf("a proved entry with no identity was replaced: %v, custody %v", diagnostics.Of(err), kept(h))
 	}
 }

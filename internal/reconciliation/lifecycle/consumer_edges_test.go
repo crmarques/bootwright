@@ -56,11 +56,11 @@ func serviceEdgeHarness(t *testing.T) (*harness, serviceUsingCapability) {
 
 const keptServicePair = "ArtifactServer/consumer consumes ArtifactServer/storage"
 
-// The phase's temporary guard, owed to WP8.54: a fresh destroy that starts a
-// removal refuses destroy.consumer-survives before registration, in its
-// preview too, while a consumer on a kept managed Machine uses a service it
-// takes back through a declared edge, and the apply warned of exactly that.
-func TestADestroyRefusesAKeptManagedServiceConsumerWhenItStartsARemoval(t *testing.T) {
+// A fresh destroy refuses destroy.consumer-survives before registration, in
+// its preview and in the removal preview too, while a consumer on a kept
+// managed Machine uses a service it takes back through a declared edge, and
+// the apply warned of exactly that.
+func TestAKeptManagedServiceConsumerRefusesOnEveryInvocation(t *testing.T) {
 	t.Parallel()
 	h, user := serviceEdgeHarness(t)
 	user.uses["consumer"] = []string{"ArtifactServer"}
@@ -69,6 +69,9 @@ func TestADestroyRefusesAKeptManagedServiceConsumerWhenItStartsARemoval(t *testi
 		return d.Code == "plan.consumer-outlives-destroy" && strings.Contains(d.Message, "refuses before registration while "+keptServicePair+" and outlives")
 	}) {
 		t.Fatalf("apply plan warnings = %+v (%v)", preview.Warnings, err)
+	}
+	if removal, err := RemovalPreview(context.Background(), h.service.capabilities, appliedConsumers(t), nil); err != nil || firstCode(removal.SurvivorRefusal) != "destroy.consumer-survives" {
+		t.Fatalf("the removal preview = %v (%v)", removal.SurvivorRefusal, err)
 	}
 	completeApply(t, h)
 	user.admitted = true
@@ -85,10 +88,10 @@ func TestADestroyRefusesAKeptManagedServiceConsumerWhenItStartsARemoval(t *testi
 	}
 }
 
-// The guard runs only where a destroy starts a removal: a destroy that
-// continues an earlier one does not run it, and the frozen removal holds no
-// service edge as a survivor.
-func TestTheServiceEdgeGuardSkipsAContinuedDestroy(t *testing.T) {
+// The same fold runs when a destroy continues: a consumer that starts using a
+// service the removal takes back, on a kept managed Machine, refuses the
+// continuation before any further removal runs.
+func TestAContinuedDestroyRefusesANewlyKeptManagedServiceConsumer(t *testing.T) {
 	t.Parallel()
 	h, user := serviceEdgeHarness(t)
 	completeApply(t, h)
@@ -104,9 +107,18 @@ func TestTheServiceEdgeGuardSkipsAContinuedDestroy(t *testing.T) {
 	ran := len(h.capability.destroys)
 	user.uses["consumer"] = []string{"ArtifactServer"}
 	_, err := destroy(h)
-	if firstCode(err) == "destroy.consumer-survives" || len(h.capability.destroys) == ran {
-		t.Fatalf("the guard refused a continued destroy: %+v", diagnostics.Of(err))
+	if firstCode(err) != "destroy.consumer-survives" || len(h.capability.destroys) != ran {
+		t.Fatalf("a continued destroy admitted a kept managed consumer: %+v, %d removals after %d", diagnostics.Of(err), len(h.capability.destroys), ran)
 	}
+}
+
+func appliedConsumers(t *testing.T) reconciliation.Plan {
+	t.Helper()
+	applied, err := reconciliation.NewPlan(reconciliation.Apply, consumerDefinitions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return applied
 }
 
 func consumerRemoval(t *testing.T) reconciliation.Plan {
@@ -122,50 +134,68 @@ func consumerRemoval(t *testing.T) reconciliation.Plan {
 	return removal
 }
 
-// A service edge is never frozen: the removal's phases, its survivors and
-// retirements, are the same with the edge as without it.
-func TestAServiceEdgeLeavesTheFrozenRemovalUnchanged(t *testing.T) {
+// A service edge joins the one fold: a consumer on a kept managed Machine
+// survives its own provider alone, without unretiring any block or moving the
+// Machines the removal takes, and adds no retained line.
+func TestAServiceEdgeJoinsTheFrozenRemoval(t *testing.T) {
 	t.Parallel()
 	h, user := serviceEdgeHarness(t)
 	removal := consumerRemoval(t)
 	before := h.service.computePhases(removal)
 	user.uses["consumer"] = []string{"ArtifactServer"}
-	if len(h.service.serviceEdges(removal)) == 0 {
-		t.Fatal("the fixture found no service edge")
-	}
 	if machines := h.service.removedMachines(removal); !slices.Equal(machines, []string{"ocp-01", "rhel-01"}) {
 		t.Fatalf("the removal's realized Machines = %v", machines)
 	}
 	after := h.service.computePhases(removal)
-	if len(after.survivors) != 0 || !maps.Equal(before.retired, after.retired) || !maps.Equal(before.machines, after.machines) {
-		t.Fatalf("a service edge moved the frozen removal: survivors %v, retired %v to %v", after.survivors, before.retired, after.retired)
+	if !slices.ContainsFunc(after.survivors["storage"], func(found SurvivingConsumer) bool {
+		return found.Consumer.Object == "consumer" && found.Machine == "ocp-01"
+	}) ||
+		!maps.Equal(before.retired, after.retired) || !maps.Equal(before.machines, after.machines) || len(after.outlived) != 0 {
+		t.Fatalf("a kept managed service edge folded as survivors %v, retired %v to %v, outlived %v", after.survivors, before.retired, after.retired, after.outlived)
 	}
 }
 
 // A service use or a consumer location the removal cannot read counts as a
-// consumer that outlives it, as an unreadable produced input does: the guard
-// refuses rather than skipping the edge.
+// consumer on a kept managed Machine, as an unreadable produced input does: the
+// fold refuses rather than skipping the edge.
 func TestAnUnreadableServiceUseOrLocationCountsAsSurviving(t *testing.T) {
 	t.Parallel()
 	h, user := serviceEdgeHarness(t)
 	removal := consumerRemoval(t)
 	user.failing["consumer"] = true
-	if err := h.service.serviceEdgeGuardOwedToWP854(removal); firstCode(err) != "destroy.consumer-survives" {
+	if err := survivorRefusal(removal.Blocks, h.service.computePhases(removal).survivors); firstCode(err) != "destroy.consumer-survives" {
 		t.Fatalf("an unreadable service use = %v", err)
 	}
 	user.failing["consumer"] = false
 	user.uses["consumer"] = []string{"ArtifactServer"}
 	user.homes["consumer"] = reconciliation.ObjectRef{}
-	if err := h.service.serviceEdgeGuardOwedToWP854(removal); firstCode(err) != "destroy.consumer-survives" {
+	if err := survivorRefusal(removal.Blocks, h.service.computePhases(removal).survivors); firstCode(err) != "destroy.consumer-survives" {
 		t.Fatalf("an unlocated consumer = %v", err)
 	}
 }
 
-// OD40 warns of a provided service consumer, but a produced-input consumer on
-// a provided host keeps refusing until WP8.54 joins the folds.
-func TestAProvidedProducedInputConsumerStillRefuses(t *testing.T) {
+// OD40 warns: a produced-input consumer on a provided host no longer refuses.
+// Its provider retires as its witnesses decide, the apply warns of it, and the
+// frozen consumer step holds one engine-written retained line naming the host,
+// the consumer and the provider.
+func TestAProvidedProducedInputConsumerIsRetainedAndWarned(t *testing.T) {
 	t.Parallel()
 	h, user := serviceEdgeHarness(t)
+	providedConsumer(h)
+	consumed(user.consumingTestCapability)
+	assertProvidedLine(t, h, "ArtifactServer/storage")
+}
+
+// A provided service consumer gets the same frozen line and warning.
+func TestAProvidedServiceConsumerIsRetainedAndWarned(t *testing.T) {
+	t.Parallel()
+	h, user := serviceEdgeHarness(t)
+	providedConsumer(h)
+	user.uses["consumer"] = []string{"ArtifactServer"}
+	assertProvidedLine(t, h, "ArtifactServer/storage")
+}
+
+func providedConsumer(h *harness) {
 	machines := providedNode{}
 	h.reconfigure(func(cfg *TestConfig) {
 		resolver := cfg.Capabilities.(keptResolver)
@@ -176,10 +206,38 @@ func TestAProvidedProducedInputConsumerStillRefuses(t *testing.T) {
 			}
 		}
 	})
-	consumed(user.consumingTestCapability)
+}
+
+func assertProvidedLine(t *testing.T, h *harness, provider string) {
+	t.Helper()
 	removal := consumerRemoval(t)
-	if err := survivorRefusal(removal.Blocks, h.service.computePhases(removal).survivors); firstCode(err) != "destroy.consumer-survives" {
-		t.Fatalf("a provided produced-input consumer = %v", err)
+	phases := h.service.computePhases(removal)
+	if err := survivorRefusal(removal.Blocks, phases.survivors); err != nil || len(phases.outlived) == 0 {
+		t.Fatalf("a provided consumer = %v, outlived %v", err, phases.outlived)
+	}
+	preview, err := RemovalPreview(context.Background(), h.service.capabilities, appliedConsumers(t), nil)
+	if err != nil || preview.SurvivorRefusal != nil {
+		t.Fatalf("the removal preview = %v (%v)", preview.SurvivorRefusal, err)
+	}
+	consumer, _ := preview.Plan.Block("consumer")
+	through := consumer.Family
+	if through == "" {
+		through = consumer.Implementation
+	}
+	want := reconciliation.LocatedEffect{Class: reconciliation.EffectConfiguration, Location: "machine/ocp-01/root",
+		Object:      through + " on Machine/ocp-01 keeps using " + provider,
+		Disposition: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedOutlivedService}}
+	if consumer.Inverse == nil || !slices.ContainsFunc(consumer.Inverse.Effects, want.Equal) {
+		t.Fatalf("the frozen consumer step = %+v, want the line %s", consumer.Inverse, want.Line())
+	}
+	if warnings := outlivedWarnings(preview.Plan); !slices.ContainsFunc(warnings, func(d diagnostics.Diagnostic) bool { return strings.Contains(d.Message, want.Object) }) {
+		t.Fatalf("the destroy warnings = %+v", warnings)
+	}
+	applied, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName})
+	if err != nil || !slices.ContainsFunc(applied.Warnings, func(d diagnostics.Diagnostic) bool {
+		return d.Code == "plan.consumer-outlives-destroy" && strings.Contains(d.Message, "freezes it as a retained line")
+	}) {
+		t.Fatalf("apply plan warnings = %+v (%v)", applied.Warnings, err)
 	}
 }
 
@@ -239,7 +297,7 @@ func TestAProvidedServiceConsumerIsNamedAndTheDestroyRuns(t *testing.T) {
 	named := func(warnings []diagnostics.Diagnostic) bool {
 		return slices.ContainsFunc(warnings, func(d diagnostics.Diagnostic) bool {
 			return d.Code == "plan.consumer-outlives-destroy" &&
-				strings.Contains(d.Message, "removes ArtifactServer/storage while Machine/ocp-01, which that destroy keeps, still uses it through ")
+				strings.Contains(d.Message, "on Machine/ocp-01 keeps using ArtifactServer/storage")
 		})
 	}
 	preview, err := h.service.Plan(context.Background(), PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName, Readiness: true})
@@ -254,5 +312,53 @@ func TestAProvidedServiceConsumerIsNamedAndTheDestroyRuns(t *testing.T) {
 	probe, _ := probed.(Probe)
 	if found := probe.Consumers; len(found) != 1 || found[0].Machine != "ocp-01" || found[0].Consumer.Object != "consumer" {
 		t.Fatalf("the provider's quiescence probe named %+v", found)
+	}
+}
+
+// A narrowed removal, as a failed apply's rollback or a replacement over the
+// remaining blocks, can keep a Machine another block realizes and this plan
+// does not carry: neither installed nor claimed here, it is no provided host,
+// so a service consumer on it still survives its provider and refuses.
+func TestAServiceConsumerOnAMachineANarrowedRemovalNeitherInstallsNorClaimsSurvives(t *testing.T) {
+	t.Parallel()
+	h, user := serviceEdgeHarness(t)
+	user.uses["consumer"] = []string{"ArtifactServer"}
+	removal := consumerRemoval(t)
+	var remaining []string
+	for _, block := range removal.Blocks {
+		if block.ID != "node" {
+			remaining = append(remaining, block.ID)
+		}
+	}
+	narrowed, err := removal.Retain(remaining)
+	if err != nil {
+		t.Fatal(err)
+	}
+	phases := h.service.computePhases(narrowed)
+	if err := survivorRefusal(narrowed.Blocks, phases.survivors); firstCode(err) != "destroy.consumer-survives" || len(phases.outlived) != 0 {
+		t.Fatalf("a consumer on a Machine the narrowed removal neither installs nor claims = %v, outlived %v", err, phases.outlived)
+	}
+}
+
+// The outlived line fits an effect object however long the names it joins
+// are, so a freeze never refuses its own engine-written line, and it always
+// names the provider the consumer keeps using.
+func TestAnOutlivedLineFitsAnEffectObjectAtMaximumNameLengths(t *testing.T) {
+	t.Parallel()
+	long := func(prefix string) string { return prefix + strings.Repeat("x", 63-len(prefix)) }
+	for _, family := range []string{"", long("family-")} {
+		consumer := reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: long("consumer-"), Kind: long("Kind"), Object: long("object-"), Implementation: long("implementation-"), Family: family}}
+		provider := reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: long("provider-"), Kind: long("Provider"), Object: long("service-")}}
+		lines := outlivedLines([]consumerEdge{{consumer: consumer, provider: provider, kept: []string{long("machine-")}, class: providedEdge}}, consumer.ID)
+		if len(lines) != 1 || len(lines[0].Object) > 200 || !strings.HasSuffix(lines[0].Object, "keeps using "+provider.Kind+"/"+provider.Object) {
+			t.Fatalf("the outlived line through %q = %+v", family, lines)
+		}
+		inverse := &reconciliation.Inverse{Effects: lines}
+		step := consumer.BlockDefinition
+		step.Impacts, step.Groups, step.ContentDigest, step.Request = []string{"remove it"}, []reconciliation.Group{}, strings.Repeat("a", 64), []byte(`{}`)
+		step.Stage, step.Description, step.Inverse = reconciliation.StageClusters, "remove it", inverse
+		if _, err := reconciliation.NewPlan(reconciliation.Destroy, []reconciliation.BlockDefinition{step}); err != nil {
+			t.Fatalf("a removal holding the line %q refuses: %v", lines[0].Object, err)
+		}
 	}
 }

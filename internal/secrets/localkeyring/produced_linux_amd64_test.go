@@ -21,7 +21,7 @@ func (h *integrationStore) produce(block string, outputs map[string]string) []se
 	h.t.Helper()
 	inputs := []secretstore.ProducedInput{}
 	for _, name := range slices.Sorted(maps.Keys(outputs)) {
-		inputs = append(inputs, secretstore.ProducedInput{Name: name, Material: opaque(outputs[name])})
+		inputs = append(inputs, secretstore.ProducedInput{Name: name, Material: opaque(outputs[name]), Identity: "identity of " + name})
 	}
 	var produced []secretstore.Produced
 	if err := h.mutate(func(session secretstore.StoreSession) error {
@@ -185,7 +185,7 @@ func TestAProducedEntrySurvivesAnUnrelatedPublication(t *testing.T) {
 			return err
 		},
 		func(session secretstore.StoreSession) error {
-			_, err := session.Produce(context.Background(), "cluster-install-other", []secretstore.ProducedInput{{Name: producedName, Material: opaque("other")}})
+			_, err := session.Produce(context.Background(), "cluster-install-other", []secretstore.ProducedInput{{Name: producedName, Material: opaque("other"), Identity: "identity of " + producedName}})
 			return err
 		},
 	}
@@ -238,7 +238,7 @@ func TestWithdrawRemovesEveryEntryAndCollectsItsParts(t *testing.T) {
 		var withdrawn bool
 		if err := h.mutate(func(session secretstore.StoreSession) error {
 			var err error
-			withdrawn, err = session.Withdraw(context.Background())
+			withdrawn, err = session.WithdrawBlocks(context.Background(), []string{producedBlock, "cluster-install-other"})
 			return err
 		}); err != nil {
 			t.Fatal(err)

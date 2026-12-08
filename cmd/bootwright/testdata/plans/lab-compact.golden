@@ -167,6 +167,10 @@ block cluster-install-compact
   impact eject-media compact-03
   group release-media machines compact-01 compact-02 compact-03
   group verify-absence machines compact-01 compact-02 compact-03
+  effect credential cluster/compact "custody cluster-install-compact/admin-password" leaves-with machine-compact-01 machine-compact-02 machine-compact-03
+  effect credential cluster/compact "custody cluster-install-compact/admin-password-update" leaves-with machine-compact-01 machine-compact-02 machine-compact-03
+  effect credential cluster/compact "custody cluster-install-compact/console-password" leaves-with machine-compact-01 machine-compact-02 machine-compact-03
+  effect credential cluster/compact "custody cluster-install-compact/kubeconfig" leaves-with machine-compact-01 machine-compact-02 machine-compact-03
   effect data cluster/compact "the installed cluster compact on its nodes' disks" leaves-with machine-compact-01 machine-compact-02 machine-compact-03
   effect configuration machine/compact-01/bmc "the agent installer media attached to compact-01" removed
   effect host-setting machine/compact-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-compact-01
@@ -375,7 +379,7 @@ block machine-compact-03
 block cluster-install-compact
   names compact-01 compact-02 compact-03 compact-01 compact-02 compact-03
   runs-on compact-01 compact-02 compact-03
-  produces kubeconfig console-password
+  produces kubeconfig console-password admin-password admin-password-update
   is keeps-hosts
 # staged kept hosts
 floor substrates scope 6

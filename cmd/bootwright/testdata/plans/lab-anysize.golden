@@ -309,6 +309,10 @@ block cluster-install-anysize
   impact eject-media anysize-10
   group release-media machines anysize-01 anysize-02 anysize-03 anysize-04 anysize-05 anysize-06 anysize-07 anysize-08 anysize-09 anysize-10
   group verify-absence machines anysize-01 anysize-02 anysize-03 anysize-04 anysize-05 anysize-06 anysize-07 anysize-08 anysize-09 anysize-10
+  effect credential cluster/anysize "custody cluster-install-anysize/admin-password" leaves-with machine-anysize-01 machine-anysize-02 machine-anysize-03 machine-anysize-04 machine-anysize-05 machine-anysize-06 machine-anysize-07 machine-anysize-08 machine-anysize-09 machine-anysize-10
+  effect credential cluster/anysize "custody cluster-install-anysize/admin-password-update" leaves-with machine-anysize-01 machine-anysize-02 machine-anysize-03 machine-anysize-04 machine-anysize-05 machine-anysize-06 machine-anysize-07 machine-anysize-08 machine-anysize-09 machine-anysize-10
+  effect credential cluster/anysize "custody cluster-install-anysize/console-password" leaves-with machine-anysize-01 machine-anysize-02 machine-anysize-03 machine-anysize-04 machine-anysize-05 machine-anysize-06 machine-anysize-07 machine-anysize-08 machine-anysize-09 machine-anysize-10
+  effect credential cluster/anysize "custody cluster-install-anysize/kubeconfig" leaves-with machine-anysize-01 machine-anysize-02 machine-anysize-03 machine-anysize-04 machine-anysize-05 machine-anysize-06 machine-anysize-07 machine-anysize-08 machine-anysize-09 machine-anysize-10
   effect data cluster/anysize "the installed cluster anysize on its nodes' disks" leaves-with machine-anysize-01 machine-anysize-02 machine-anysize-03 machine-anysize-04 machine-anysize-05 machine-anysize-06 machine-anysize-07 machine-anysize-08 machine-anysize-09 machine-anysize-10
   effect configuration machine/anysize-01/bmc "the agent installer media attached to anysize-01" removed
   effect host-setting machine/anysize-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-anysize-01
@@ -708,7 +712,7 @@ block machine-anysize-10
 block cluster-install-anysize
   names anysize-01 anysize-02 anysize-03 anysize-04 anysize-05 anysize-06 anysize-07 anysize-08 anysize-09 anysize-10 anysize-01 anysize-02 anysize-03 anysize-04 anysize-05 anysize-06 anysize-07 anysize-08 anysize-09 anysize-10
   runs-on anysize-01 anysize-02 anysize-03 anysize-04 anysize-05 anysize-06 anysize-07 anysize-08 anysize-09 anysize-10
-  produces kubeconfig console-password
+  produces kubeconfig console-password admin-password admin-password-update
   is keeps-hosts
 # staged kept hosts
 floor substrates scope 13

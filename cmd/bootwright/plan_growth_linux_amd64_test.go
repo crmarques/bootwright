@@ -22,7 +22,7 @@ const (
 	templateCephHosts    = 6
 	grownClusterHosts    = 11
 	largestAdmittedHosts = 110
-	removalThawsPerBlock = 74
+	removalThawsPerBlock = 76
 	removalThawsSpread   = 3.0
 )
 

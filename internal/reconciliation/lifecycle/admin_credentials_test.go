@@ -15,6 +15,7 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -52,7 +53,27 @@ func (c *credentialCapability) AdminCredentialIdentity(_ context.Context, e Exec
 	if login.Custody == AdminProducedPassword {
 		return "original-cluster-admin", nil
 	}
-	return "", nil
+	if login.Output != "" {
+		return "original-" + login.Output, nil
+	}
+	return "original-" + login.Name, nil
+}
+
+// Contract declares every login's entries beside the fixture's outputs.
+func (c *credentialCapability) Contract() capability.Contract {
+	contract := c.testCapability.Contract()
+	logins := []AdminLogin{consoleLogin}
+	for _, named := range c.logins {
+		logins = append(logins, named...)
+	}
+	for _, login := range logins {
+		for _, name := range []string{login.Output, pendingEntry(login)} {
+			if _, found := contract.Output(name); name != "" && !found {
+				contract.Outputs = append(contract.Outputs, capability.Output{Name: name, Identity: capability.IdentityEvidence})
+			}
+		}
+	}
+	return contract
 }
 func (c *credentialCapability) GenerateAdminCredential(_ context.Context, login AdminLogin, _ reconciliation.Entropy) (secrets.Material, error) {
 	c.generated++
@@ -121,6 +142,7 @@ func adminHarness(t *testing.T) (*harness, *credentialCapability) {
 	catalog := api.NewCatalog(objects)
 	h.reconfigure(func(c *TestConfig) { c.Compiler = testCompiler{state: compilation.NewState(catalog, catalog, nil)} })
 	capability := &credentialCapability{testCapability: h.capability}
+	h.capability.declare(block.ID, "access")
 	h.reconfigure(func(c *TestConfig) {
 		c.Capabilities = testResolver{capability: capability, bindings: []CapabilityBinding{{Kind: block.Kind, Implementation: block.Implementation}}}
 	})

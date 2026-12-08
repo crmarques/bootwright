@@ -135,6 +135,10 @@ block cluster-install-kubevirt
   impact eject-media kubevirt-05
   group release-media machines kubevirt-01 kubevirt-02 kubevirt-03 kubevirt-04 kubevirt-05
   group verify-absence machines kubevirt-01 kubevirt-02 kubevirt-03 kubevirt-04 kubevirt-05
+  effect credential cluster/kubevirt "custody cluster-install-kubevirt/admin-password" leaves-with machine-kubevirt-01 machine-kubevirt-02 machine-kubevirt-03 machine-kubevirt-04 machine-kubevirt-05
+  effect credential cluster/kubevirt "custody cluster-install-kubevirt/admin-password-update" leaves-with machine-kubevirt-01 machine-kubevirt-02 machine-kubevirt-03 machine-kubevirt-04 machine-kubevirt-05
+  effect credential cluster/kubevirt "custody cluster-install-kubevirt/console-password" leaves-with machine-kubevirt-01 machine-kubevirt-02 machine-kubevirt-03 machine-kubevirt-04 machine-kubevirt-05
+  effect credential cluster/kubevirt "custody cluster-install-kubevirt/kubeconfig" leaves-with machine-kubevirt-01 machine-kubevirt-02 machine-kubevirt-03 machine-kubevirt-04 machine-kubevirt-05
   effect data cluster/kubevirt "the installed cluster kubevirt on its nodes' disks" leaves-with machine-kubevirt-01 machine-kubevirt-02 machine-kubevirt-03 machine-kubevirt-04 machine-kubevirt-05
   effect configuration machine/kubevirt-01/bmc "the agent installer media attached to kubevirt-01" removed
   effect configuration machine/kubevirt-02/bmc "the agent installer media attached to kubevirt-02" removed
@@ -320,7 +324,7 @@ block machine-kubevirt-05
 block cluster-install-kubevirt
   names kubevirt-01 kubevirt-02 kubevirt-03 kubevirt-04 kubevirt-05 kubevirt-01 kubevirt-02 kubevirt-03 kubevirt-04 kubevirt-05
   runs-on kubevirt-01 kubevirt-02 kubevirt-03 kubevirt-04 kubevirt-05
-  produces kubeconfig console-password
+  produces kubeconfig console-password admin-password admin-password-update
   is keeps-hosts
 # staged kept hosts
 floor substrates scope 8

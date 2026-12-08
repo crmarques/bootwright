@@ -145,7 +145,6 @@ var killPointRegistry = map[string]string{
 	"localkeyring/mutations.go:session.writeSealedParts":                      contextCheckpoints,
 	"localkeyring/produced.go:session.Discard":                                "owed: no harness kills the discard of one produced entry",
 	"localkeyring/produced.go:session.Produce":                                `^publish produced material#`,
-	"localkeyring/produced.go:session.Withdraw":                               `^withdraw produced material#`,
 	"localkeyring/produced.go:session.WithdrawBlocks":                         `^withdraw produced material#`,
 	// A receipt per call, a continuation's included (audit 009 P1.1).
 	"operationstore/invocations.go:Store.AdmitApplyInvocation":  `^replace apply-invocations\.json#`,

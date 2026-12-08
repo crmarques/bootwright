@@ -23,13 +23,6 @@ func (s *serviceSession) Produce(_ context.Context, block string, outputs []secr
 	return result, nil
 }
 
-func (s *serviceSession) Withdraw(context.Context) (bool, error) {
-	s.writes++
-	withdrawn := len(s.snapshot.Produced) != 0
-	s.snapshot.Produced = []secretstore.Produced{}
-	return withdrawn, nil
-}
-
 func (s *serviceSession) WithdrawBlocks(_ context.Context, blocks []string) (bool, error) {
 	s.writes++
 	before := len(s.snapshot.Produced)
@@ -142,7 +135,7 @@ func TestProduceAndWithdrawUseOnlyTheHeldArea(t *testing.T) {
 	if err != nil || len(produced) != 1 || produced[0].Block != "cluster-install-sno" || produced[0].Name != "kubeconfig" {
 		t.Fatalf("produce = %+v, %v", produced, err)
 	}
-	withdrawn, err := service.Withdraw(context.Background(), selected, lent)
+	withdrawn, err := service.WithdrawBlocks(context.Background(), selected, lent, []string{"cluster-install-sno"})
 	if err != nil || !withdrawn {
 		t.Fatalf("withdraw = %t, %v", withdrawn, err)
 	}
@@ -154,7 +147,7 @@ func TestProduceAndWithdrawUseOnlyTheHeldArea(t *testing.T) {
 func TestWithdrawOnAnUninitializedStoreWithdrawsNothing(t *testing.T) {
 	service, access, _, _ := serviceFixture(t, declarationYAML("token", ""))
 	access.session = nil
-	withdrawn, err := service.Withdraw(context.Background(), access.snapshot.Context, &struct{ secretstore.Area }{})
+	withdrawn, err := service.WithdrawBlocks(context.Background(), access.snapshot.Context, &struct{ secretstore.Area }{}, []string{"cluster-install-sno"})
 	if err != nil || withdrawn {
 		t.Fatalf("withdraw over an uninitialized store = %t, %v", withdrawn, err)
 	}

@@ -81,8 +81,12 @@ func (b *binder) Holds(context.Context, secretstore.Context, secretstore.Area, s
 	return false, nil
 }
 
-func (b *binder) Withdraw(context.Context, secretstore.Context, secretstore.Area) (bool, error) {
-	return false, nil
+func (b *binder) HeldProduced(context.Context, custody.ReadProducedRequest) ([]secretstore.Produced, error) {
+	return nil, nil
+}
+
+func (b *binder) HeldProducedInArea(context.Context, secretstore.Context, secretstore.Area) ([]secretstore.Produced, error) {
+	return nil, nil
 }
 
 func (b *binder) WithdrawBlocks(context.Context, secretstore.Context, secretstore.Area, []string) (bool, error) {

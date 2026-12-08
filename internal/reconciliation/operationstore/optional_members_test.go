@@ -49,6 +49,7 @@ var optionalRecordMembers = map[string]string{
 	"Operation status.pauseCause":    "The operation did not stop at an invocation boundary.",
 
 	"Plan.preparation":                                   "No explicit preparation scope.",
+	"Plan.withdraws":                                     "No custodied entry outside the frozen producers is withdrawn.",
 	"Plan.blocks[].prerequisites":                        "No prerequisite block.",
 	"Plan.blocks[].clusterOwners":                        "No cluster owner.",
 	"Plan.blocks[].exclusive":                            "No exclusive resource.",

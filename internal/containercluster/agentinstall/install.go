@@ -327,7 +327,11 @@ func (c InstallCapability) mutate(ctx context.Context, execution lifecycle.Execu
 		lifecycle.ClearProduced(result.Produced)
 		return unknown, err
 	}
-	return lifecycle.Result{Outcome: outcome, Evidence: result.Evidence, Produced: offered(result.Produced, operation == "apply")}, nil
+	produced, err := offered(result.Produced, operation == "apply")
+	if err != nil {
+		return unknown, err
+	}
+	return lifecycle.Result{Outcome: outcome, Evidence: result.Evidence, Produced: produced}, nil
 }
 
 func kubeconfigOutputs() []lifecycle.OutputFile {
@@ -336,7 +340,7 @@ func kubeconfigOutputs() []lifecycle.OutputFile {
 
 // offered keeps the administrator access when the run proved completion and
 // clears everything it discards.
-func offered(produced []lifecycle.Produced, proved bool) []lifecycle.Produced {
+func offered(produced []lifecycle.Produced, proved bool) ([]lifecycle.Produced, error) {
 	var kept []lifecycle.Produced
 	for _, output := range produced {
 		if proved && (output.Name == KubeconfigOutput || output.Name == ConsolePasswordOutput) && !slices.ContainsFunc(kept, func(held lifecycle.Produced) bool { return held.Name == output.Name }) {
@@ -345,7 +349,33 @@ func offered(produced []lifecycle.Produced, proved bool) []lifecycle.Produced {
 		}
 		output.Material.Clear()
 	}
-	return kept
+	return identified(kept)
+}
+
+func identified(kept []lifecycle.Produced) ([]lifecycle.Produced, error) {
+	if len(kept) == 0 {
+		return nil, nil
+	}
+	at := slices.IndexFunc(kept, func(output lifecycle.Produced) bool { return output.Name == KubeconfigOutput })
+	identity := ""
+	if at >= 0 {
+		value, _ := kept[at].Material.Part(secrets.ValuePart)
+		var err error
+		identity, err = kubeconfigIdentity(value)
+		clear(value)
+		if err != nil {
+			lifecycle.ClearProduced(kept)
+			return nil, err
+		}
+	}
+	if identity == "" {
+		lifecycle.ClearProduced(kept)
+		return nil, openshiftKubeconfigUnnamed.Fail("the installation offered its console password without the kubeconfig that names the cluster it opens", "")
+	}
+	for index := range kept {
+		kept[index].Identity = identity
+	}
+	return kept, nil
 }
 
 // Observe is read-only. The cluster this operation installed, answering at the
@@ -426,7 +456,10 @@ func (c InstallCapability) observe(ctx context.Context, execution lifecycle.Exec
 		}
 	}
 	effect, _ := installEffect(verb, result.Evidence, request, execution.Block.RequestDigest, len(execution.ApplyPreparations) != 0, kept(execution.Block))
-	produced := offered(result.Produced, len(outputs) != 0 && effect == reconciliation.EffectCompleted)
+	produced, err := offered(result.Produced, len(outputs) != 0 && effect == reconciliation.EffectCompleted)
+	if err != nil {
+		return unknown, err
+	}
 	observation := lifecycle.Observation{Effect: effect, Evidence: result.Evidence, Produced: produced}
 	if verb == reconciliation.Apply && len(result.Produced) == 0 && (effect == reconciliation.EffectPartial || effect == reconciliation.EffectUnknown) {
 		detail := installReadDetail(result.Evidence, request, execution.Block.RequestDigest)
@@ -459,7 +492,9 @@ func (InstallCapability) Facts(block reconciliation.Block) (lifecycle.Facts, err
 	}
 	machines := request.Machines()
 	slices.Sort(machines)
-	return lifecycle.Facts{OnKept: lifecycle.KeptAs(reconciliation.OnKeptRecords), Hosts: lifecycle.LinkHosts(lifecycle.NodeOf, slices.Compact(machines))}, nil
+	location := reconciliation.LocationCluster + "/" + request.Identity.Cluster
+	return lifecycle.Facts{OnKept: lifecycle.KeptAs(reconciliation.OnKeptRecords), Hosts: lifecycle.LinkHosts(lifecycle.NodeOf, slices.Compact(machines)),
+		Outputs: []lifecycle.ProducedOutput{{Name: KubeconfigOutput, Location: location}, {Name: ConsolePasswordOutput, Location: location}}}, nil
 }
 
 // Unsupported refuses every selected cluster this capability cannot install,
@@ -770,23 +805,6 @@ func (c InstallCapability) pinValues(execution lifecycle.Execution, operation st
 // order, so the adapter reads the credential of the node it is booting without
 // a name the request would have to make safe for a variable.
 func nodeVariable(index int) string { return "Node" + strconv.Itoa(index) }
-
-// ProducedOutputs names the custodied administrator identity this install proves.
-func (c InstallCapability) ProducedOutputs(block reconciliation.Block) ([]string, error) {
-	if _, err := DecodeInstallRequest(block.Request); err != nil {
-		return nil, err
-	}
-	return []string{KubeconfigOutput, ConsolePasswordOutput}, nil
-}
-
-func (c InstallCapability) ProducedIdentity(_ reconciliation.Block, name string, material secrets.Material) (string, error) {
-	if name != KubeconfigOutput {
-		return "", nil
-	}
-	value, _ := material.Part(secrets.ValuePart)
-	defer clear(value)
-	return kubeconfigIdentity(value)
-}
 
 func (InstallCapability) UsedServiceKinds(reconciliation.Block) ([]string, error) {
 	return []string{"DNSServer", "NTPServer", "Proxy"}, nil

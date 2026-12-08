@@ -130,19 +130,6 @@ type ConsumerCapability struct {
 	proofs DependencyProofs
 }
 
-var _ lifecycle.ProducedOutputProvider = ConsumerCapability{}
-
-func (c ConsumerCapability) ProducedOutputs(block reconciliation.Block) ([]string, error) {
-	r, err := DecodeConsumerRequest(block.Request)
-	if err != nil {
-		return nil, err
-	}
-	if block.Kind != string(api.CephConsumer) || block.Object != r.Name || block.ID != ConsumerBlockID(r.Name) || block.Implementation != ConsumerImplementation {
-		return nil, cephRequestInvalid.Fail("Ceph consumer output does not match its frozen block identity", "")
-	}
-	return []string{ConsumerOutput}, nil
-}
-
 func NewConsumer(runner Runner) ConsumerCapability { return ConsumerCapability{runner: runner} }
 func (c ConsumerCapability) WithProofs(proofs DependencyProofs) ConsumerCapability {
 	c.proofs = proofs

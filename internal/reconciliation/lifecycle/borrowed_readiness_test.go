@@ -25,8 +25,8 @@ const borrowingImplementation = "os-package-tree-v1"
 
 type servingDouble struct{ *testCapability }
 
-func (servingDouble) Contract() capability.Contract {
-	return capability.Contract{Role: capability.RunsOnHost, EntryPower: capability.EntryRunning, ServesDependants: true}
+func (c servingDouble) Contract() capability.Contract {
+	return capability.Contract{Role: capability.RunsOnHost, EntryPower: capability.EntryRunning, ServesDependants: true, Outputs: c.testCapability.Contract().Outputs}
 }
 
 type borrowingDouble struct{ *testCapability }
@@ -263,8 +263,8 @@ func TestAReproofThatCannotReadReturnsItsOwnCause(t *testing.T) {
 
 type servingAddons struct{ *addonCapability }
 
-func (servingAddons) Contract() capability.Contract {
-	return capability.Contract{Role: capability.RunsOnHost, EntryPower: capability.EntryRunning, ServesDependants: true}
+func (c servingAddons) Contract() capability.Contract {
+	return capability.Contract{Role: capability.RunsOnHost, EntryPower: capability.EntryRunning, ServesDependants: true, Outputs: c.addonCapability.Contract().Outputs}
 }
 
 // observedMaterial records what each observation was lent while it ran.
@@ -482,8 +482,8 @@ func TestServingDiagnosticsOnlyReportSafeDetails(t *testing.T) {
 
 type servingProducedObservation struct{ borrowedObservationCapability }
 
-func (servingProducedObservation) Contract() capability.Contract {
-	return capability.Contract{ServesDependants: true}
+func (c servingProducedObservation) Contract() capability.Contract {
+	return capability.Contract{ServesDependants: true, Outputs: c.lendingCapability.Contract().Outputs}
 }
 
 func TestServingReadinessKeepsProducedInputOutOfItsRefusal(t *testing.T) {

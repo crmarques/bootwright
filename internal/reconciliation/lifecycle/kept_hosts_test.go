@@ -128,14 +128,14 @@ func (keptNodeMedia) Keeps(reconciliation.Block) (KeptEntry, bool, error) {
 	return KeptEntry{Block: "install", Name: "kubeconfig"}, true, nil
 }
 
-func (keptNodeMedia) Keep(context.Context, Execution) ([]Produced, error) {
-	return []Produced{{Name: "kubeconfig", Material: secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte("authority-a\nkept")})}}, nil
+func (keptNodeMedia) Keep(context.Context, Execution) (KeptCopy, error) {
+	return KeptCopy{State: KeptOffered, Produced: []Produced{{Name: "kubeconfig", Material: secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte("authority-a\nkept")})}}}, nil
 }
 
 type keptNodeAddon struct{ *testCapability }
 
-func (keptNodeAddon) Contract() capability.Contract {
-	return capability.Contract{RetiresOffline: "test retirement"}
+func (c keptNodeAddon) Contract() capability.Contract {
+	return capability.Contract{RetiresOffline: "test retirement", Outputs: c.testCapability.Contract().Outputs}
 }
 
 type keptCluster struct {
@@ -189,6 +189,7 @@ func keptClusterHarness(t *testing.T, physical bool, addonOn string) keptCluster
 			{Kind: "OpenShiftAddon", Implementation: "addon-v1"}:                                              keptNodeAddon{cluster.addon},
 		}
 	})
+	cluster.install.declare("install", "kubeconfig")
 	h.capability = cluster.install.testCapability
 	return cluster
 }

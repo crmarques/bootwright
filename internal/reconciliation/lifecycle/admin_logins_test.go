@@ -154,6 +154,9 @@ func cephAdminHarness(t *testing.T, extra ...reconciliation.BlockDefinition) (*h
 	for _, block := range extra {
 		capability.logins[block.ID] = nil
 	}
+	for _, block := range []string{"edge-cluster", "edge-gateway", "edge-monitoring"} {
+		h.capability.declare(block, "access")
+	}
 	h.reconfigure(func(c *TestConfig) {
 		c.Capabilities = testResolver{capability: capability, bindings: []CapabilityBinding{{Kind: string(api.CephCluster), Implementation: blocks[0].Implementation}}}
 	})
@@ -166,6 +169,10 @@ func cephAdminHarness(t *testing.T, extra ...reconciliation.BlockDefinition) (*h
 		h.binder.produced = map[string]string{}
 	}
 	h.binder.produced["edge-gateway/monitoring"] = activeMonitoring
+	if h.binder.identities == nil {
+		h.binder.identities = map[string]string{}
+	}
+	h.binder.identities["edge-gateway/monitoring"] = "original-monitoring"
 	return h, capability
 }
 

@@ -16,10 +16,13 @@ type takeBackImpact int
 const (
 	impactNone takeBackImpact = iota
 	impactRelease
+	impactWithdraw
 	impactErase
 )
 
-func (i takeBackImpact) String() string { return [...]string{"none", "release", "erase"}[i] }
+func (i takeBackImpact) String() string {
+	return [...]string{"none", "release", "withdraw", "erase"}[i]
+}
 
 type takeBackExit struct {
 	seed    stagedFloor
@@ -224,12 +227,32 @@ func (s engine) impactOf(ctx context.Context, live reconciliation.Plan, seed sta
 				note(impactRelease, "releases Machine/"+block.Object)
 			}
 		}
-		if slices.Contains(block.Consumes, reconciliation.AuthorizationDataLoss) {
+		erases, withdrawn := lossesOf(block)
+		for _, entry := range withdrawn {
+			note(impactWithdraw, "the removal of "+block.ID+" withdraws access to "+entry+"; it needs data-loss")
+		}
+		if erases {
 			note(impactErase, "the removal of "+block.ID+" needs data-loss")
 		}
 	}
 	slices.Sort(exit.impacts)
 	return exit, nil
+}
+
+func lossesOf(block reconciliation.Block) (bool, []string) {
+	if !slices.Contains(block.Consumes, reconciliation.AuthorizationDataLoss) {
+		return false, nil
+	}
+	var effects []reconciliation.LocatedEffect
+	if block.Inverse != nil {
+		effects = block.Inverse.Effects
+	}
+	withdrawn := withdrawnAccess(effects)
+	erases := len(withdrawn) == 0 || block.Relaxation != "" || len(block.Inverse.Blanks) != 0 || slices.ContainsFunc(effects, func(effect reconciliation.LocatedEffect) bool {
+		return !reconciliation.IsCustody(effect) && effect.Disposition.Kind == reconciliation.DispositionRemoved &&
+			(effect.Class == reconciliation.EffectData || effect.Class == reconciliation.EffectDiskOverwrite)
+	})
+	return erases, withdrawn
 }
 
 func exitOrder(a, b takeBackExit) int {

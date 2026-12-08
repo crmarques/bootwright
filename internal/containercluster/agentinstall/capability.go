@@ -2,9 +2,12 @@ package agentinstall
 
 import (
 	"context"
+	"errors"
 	"maps"
+	"path"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/crmarques/bootwright/internal/controller/evidence"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
@@ -265,17 +268,25 @@ func (MediaCapability) Keeps(block reconciliation.Block) (lifecycle.KeptEntry, b
 // as its one output, so the adapter hands over the kubeconfig the
 // installation kept in the work area, whole and within its bound, whatever
 // the installation proved. A work area that holds none hands over nothing.
-func (c MediaCapability) Keep(ctx context.Context, execution lifecycle.Execution) ([]lifecycle.Produced, error) {
+func (c MediaCapability) Keep(ctx context.Context, execution lifecycle.Execution) (lifecycle.KeptCopy, error) {
 	request, err := c.prepare(ctx, execution)
 	if err != nil {
-		return nil, err
+		return lifecycle.KeptCopy{}, err
 	}
 	result, err := c.runWithOutputs(ctx, execution, "observe", request, []lifecycle.OutputFile{{Name: KubeconfigOutput, Variable: KubeconfigOutput}})
+	var unreadable keptUnreadable
+	if errors.As(err, &unreadable) {
+		lifecycle.ClearProduced(result.Produced)
+		return lifecycle.KeptCopy{State: lifecycle.KeptUnofferable, Path: path.Join(request.WorkRoot, ".bootwright-kubeconfig"), Reason: strings.TrimSpace(unreadable.detail)}, nil
+	}
 	if err != nil {
 		lifecycle.ClearProduced(result.Produced)
-		return nil, err
+		return lifecycle.KeptCopy{}, err
 	}
-	return result.Produced, nil
+	if len(result.Produced) == 0 {
+		return lifecycle.KeptCopy{State: lifecycle.KeptAbsent}, nil
+	}
+	return lifecycle.KeptCopy{State: lifecycle.KeptOffered, Produced: result.Produced}, nil
 }
 
 // Quiescent is derived rather than probed. This block owns a published image

@@ -155,14 +155,23 @@ block gate-managed
 block cluster-install-physical
   OpenShiftCluster/physical cluster-install-agent-v1 stage clusters request 86d2dc95fa546243
   exclusive bmc-media:bmc-01.example.test:443 bmc-media:bmc-02.example.test:443 bmc-media:bmc-03.example.test:443 bmc-media:bmc-04.example.test:443 bmc-media:bmc-05.example.test:443
+  consumes data-loss
   depends gate-managed
   impact eject-media physical-01
   impact eject-media physical-02
   impact eject-media physical-03
   impact eject-media physical-04
   impact eject-media physical-05
+  impact withdraw-access cluster-install-physical/admin-password (export it first with bootwright cluster info --secrets --context <context> --name physical)
+  impact withdraw-access cluster-install-physical/admin-password-update
+  impact withdraw-access cluster-install-physical/console-password (export it first with bootwright cluster info --secrets --context <context> --name physical)
+  impact withdraw-access cluster-install-physical/kubeconfig (export it first with bootwright cluster kubeconfig --context <context> --name physical)
   group release-media machines physical-01 physical-02 physical-03 physical-04 physical-05
   group verify-absence machines physical-01 physical-02 physical-03 physical-04 physical-05
+  effect data cluster/physical "custody cluster-install-physical/admin-password" removed
+  effect data cluster/physical "custody cluster-install-physical/admin-password-update" removed
+  effect data cluster/physical "custody cluster-install-physical/console-password" removed
+  effect data cluster/physical "custody cluster-install-physical/kubeconfig" removed
   effect configuration machine/physical-01/bmc "the agent installer media attached to physical-01" removed
   effect host-setting machine/physical-01/bmc "the BMC-wide virtual media certificate verification" retained released-machine
   effect host-setting machine/physical-01/bmc "the artifact server's certificate authority imported into the BMC of physical-01" retained released-machine
@@ -386,7 +395,7 @@ block cluster-media-physical
 block cluster-install-physical
   names physical-01 physical-02 physical-03 physical-04 physical-05 physical-01 physical-01 physical-02 physical-03 physical-04 physical-05
   runs-on physical-01 physical-02 physical-03 physical-04 physical-05
-  produces kubeconfig console-password
+  produces kubeconfig console-password admin-password admin-password-update
   is keeps-hosts
 # staged kept hosts
 floor substrates scope 8

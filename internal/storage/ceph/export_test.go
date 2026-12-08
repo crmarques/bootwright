@@ -81,9 +81,9 @@ func TestExportRequestGolden(t *testing.T) {
 
 func TestExportDeclaresProducedOutputOnlyForItsFrozenIdentity(t *testing.T) {
 	block := reconciliation.Block{BlockDefinition: managedExportPlan(t, false)}
-	outputs, err := NewConsumer(nil).ProducedOutputs(block)
-	if err != nil || !slices.Equal(outputs, []string{ConsumerOutput}) {
-		t.Fatalf("produced outputs: %v %v", outputs, err)
+	facts, err := NewConsumer(nil).Facts(block)
+	if err != nil || len(facts.Outputs) != 1 || facts.Outputs[0] != (lifecycle.ProducedOutput{Name: ConsumerOutput, Location: reconciliation.ServiceOf("ceph", "example")}) {
+		t.Fatalf("produced outputs: %v %v", facts.Outputs, err)
 	}
 	for _, mutate := range []func(*reconciliation.Block){
 		func(b *reconciliation.Block) { b.ID = "other" },
@@ -94,7 +94,7 @@ func TestExportDeclaresProducedOutputOnlyForItsFrozenIdentity(t *testing.T) {
 	} {
 		wrong := block
 		mutate(&wrong)
-		if outputs, err := NewConsumer(nil).ProducedOutputs(wrong); err == nil || len(outputs) != 0 {
+		if facts, err := NewConsumer(nil).Facts(wrong); err == nil || len(facts.Outputs) != 0 {
 			t.Fatal("foreign or malformed block declared produced output")
 		}
 	}

@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
@@ -23,6 +24,7 @@ type operationPlan struct {
 	// which only a transaction of its own reclaims.
 	idle       bool
 	keeps      bool
+	unlisted   []diagnostics.Diagnostic
 	stage      *operationstore.Stage
 	widens     *widening
 	requested  stagedFloor

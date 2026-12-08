@@ -255,6 +255,27 @@ func TestTheExitImpactReadsTheContextsRecords(t *testing.T) {
 	}
 }
 
+// A take-back whose only loss is the withdrawal of access to an effect that
+// stays ranks as a withdrawal, below an erase, and names what it withdraws.
+func TestTheExitImpactNamesAWithdrawalOfAccess(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, "install")
+	h.capability.outputAt = map[string]string{"install": reconciliation.LocationController}
+	h.capability.outcomes = []Result{changedWithKubeconfig()}
+	if _, err := apply(h); err != nil {
+		t.Fatal(err)
+	}
+	_, plan := currentRecord(t, h)
+	exit, err := h.service.serving(command{}).impactOf(context.Background(), plan, stagedFloor{stage: reconciliation.StageMachines}, []string{"install"}, keptAnswer{}, nil)
+	want := []string{"the removal of install withdraws access to install/kubeconfig; it needs data-loss"}
+	if err != nil || exit.impact != impactWithdraw || !slices.Equal(exit.impacts, want) {
+		t.Fatalf("the impact is %v %v (%v), want withdraw %v", exit.impact, exit.impacts, err, want)
+	}
+	if impactWithdraw <= impactRelease || impactWithdraw >= impactErase || impactWithdraw.String() != "withdraw" {
+		t.Fatalf("a withdrawal ranks %d (%s) between release and erase", impactWithdraw, impactWithdraw)
+	}
+}
+
 // Widening the clusters of a floor that cannot narrow drops them; the search
 // for foreign clusters then ends instead of widening forever.
 func TestForeignClustersEndWhenTheWideningStopsNarrowing(t *testing.T) {

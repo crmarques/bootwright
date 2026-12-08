@@ -1,0 +1,1 @@
+Confirm destroy for context lab: plan e8a448ad1931, withdrawing cluster-install-bm/console-password, cluster-install-bm/kubeconfig for good, export first with bootwright cluster info --secrets --context lab --name bm; bootwright cluster kubeconfig --context lab --name bm, 4 steps, 1 losing data? [y/N]

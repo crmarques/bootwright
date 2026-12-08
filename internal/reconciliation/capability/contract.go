@@ -28,12 +28,11 @@ const (
 	Relax                  Face = "relax"
 	ControllerIndependence Face = "controller-independence"
 	RecordProves           Face = "record-proves"
-	ProducedIdentity       Face = "produced-identity"
 	Carries                Face = "carries"
 )
 
 func Faces() []Face {
-	return []Face{StartPower, RootReset, Deletion, Release, Relax, ControllerIndependence, RecordProves, ProducedIdentity, Carries}
+	return []Face{StartPower, RootReset, Deletion, Release, Relax, ControllerIndependence, RecordProves, Carries}
 }
 
 type EntryPower string
@@ -46,6 +45,25 @@ const (
 type Identity struct {
 	Implementation string
 	ContentDigest  string
+}
+
+type IdentityMode string
+
+const (
+	IdentityMaterial IdentityMode = "material"
+	IdentityEvidence IdentityMode = "evidence"
+)
+
+func KnownIdentityMode(mode IdentityMode) bool {
+	return mode == IdentityMaterial || mode == IdentityEvidence
+}
+
+type Output struct {
+	Name       string
+	Identity   IdentityMode
+	Borrowable bool
+	Reveal     string
+	RevealFlag string
 }
 
 type Convergible struct {
@@ -71,6 +89,16 @@ type Contract struct {
 	ServesDependants          bool
 	Preparation               string
 	Convergible               []Convergible
+	Outputs                   []Output
 }
 
 func (c Contract) Has(face Face) bool { return slices.Contains(c.Faces, face) }
+
+func (c Contract) Output(name string) (Output, bool) {
+	for _, output := range c.Outputs {
+		if output.Name == name {
+			return output, true
+		}
+	}
+	return Output{}, false
+}

@@ -276,7 +276,7 @@ func TestEveryEffectHasADisposition(t *testing.T) {
 					default:
 						t.Errorf("%s: the %s removal step %s gives %s no single disposition of the closed set", planned.name, arm, block.ID, effect.Line())
 					}
-					if disposition.Kind == reconciliation.DispositionRemoved && len(inverse.LeavesWith) != 0 &&
+					if disposition.Kind == reconciliation.DispositionRemoved && len(inverse.LeavesWith) != 0 && !reconciliation.IsCustody(effect) &&
 						(actsWhileRetiring[block.Implementation] == "" || !strings.HasPrefix(effect.Object, actsWhileRetiring[block.Implementation])) {
 						t.Errorf("%s: the %s removal step %s retires with its hosts and still freezes %s, which its own removal does not touch while retiring", planned.name, arm, block.ID, effect.Line())
 					}
@@ -407,7 +407,8 @@ func TestTheFixtureDestroyStillPlansCephCoreHostAndSignOn(t *testing.T) {
 // A host whose erase the operator waives or whose Machine step is abandoned
 // keeps its data, so a retiring step's service effect never leaves with that
 // step: it stays retained with the waiver or abandonment, under every
-// relaxation arm the corpus offers.
+// relaxation arm the corpus offers, and the custodied access to it is withdrawn
+// as a loss of data.
 func TestAServiceEffectIsRetainedWhereItsHostsStepIsWaivedOrAbandoned(t *testing.T) {
 	t.Parallel()
 	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
@@ -432,6 +433,12 @@ func TestAServiceEffectIsRetainedWhereItsHostsStepIsWaivedOrAbandoned(t *testing
 				waives := slices.ContainsFunc(block.Inverse.LeavesWith, func(id string) bool { return waived[id] })
 				for _, effect := range block.Inverse.Effects {
 					if location, _ := reconciliation.ParseLocation(effect.Location); location.Scope != reconciliation.LocationService || effect.Disposition.Kind == reconciliation.DispositionAbsent {
+						continue
+					}
+					if reconciliation.IsCustody(effect) {
+						if waives && (effect.Class != reconciliation.EffectData || effect.Disposition.Kind != reconciliation.DispositionRemoved) {
+							t.Errorf("%s %s: %s keeps a waived service and freezes %s, not a withdrawal of access to it", planned.name, arm, block.ID, effect.Line())
+						}
 						continue
 					}
 					reason := effect.Disposition.Reason

@@ -1252,6 +1252,7 @@ block ceph-consumer-fdf-ocp-east
   leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
   needs host-released
   survives ceph-dc3-arbiter (removed by ceph-cluster-ceph-shape)
+  effect credential service/ceph/ceph-shape "custody ceph-consumer-fdf-ocp-east/external-details" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
   effect credential service/ceph/ceph-shape "the Ceph consumer fdf-ocp-east and its keys" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
   power-off ocp-east-01 ocp-east-02 ocp-east-03
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
@@ -1269,6 +1270,7 @@ block ceph-consumer-fdf-ocp-west
   leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
   needs host-released
   survives ceph-dc3-arbiter (removed by ceph-cluster-ceph-shape)
+  effect credential service/ceph/ceph-shape "custody ceph-consumer-fdf-ocp-west/external-details" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
   effect credential service/ceph/ceph-shape "the Ceph consumer fdf-ocp-west and its keys" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
   power-off ocp-west-01 ocp-west-02 ocp-west-03
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
@@ -1390,12 +1392,21 @@ block ceph-pool-rgw-default
 block cluster-install-ocp-east
   OpenShiftCluster/ocp-east cluster-install-agent-v1 stage clusters request 5251d75d6268e364
   exclusive bmc-media:east-bmc-01.example.test:443 bmc-media:east-bmc-02.example.test:443 bmc-media:east-bmc-03.example.test:443
+  consumes data-loss
   depends addon-fdf-ocp-east
   impact eject-media ocp-east-01
   impact eject-media ocp-east-02
   impact eject-media ocp-east-03
+  impact withdraw-access cluster-install-ocp-east/admin-password (export it first with bootwright cluster info --secrets --context <context> --name ocp-east)
+  impact withdraw-access cluster-install-ocp-east/admin-password-update
+  impact withdraw-access cluster-install-ocp-east/console-password (export it first with bootwright cluster info --secrets --context <context> --name ocp-east)
+  impact withdraw-access cluster-install-ocp-east/kubeconfig (export it first with bootwright cluster kubeconfig --context <context> --name ocp-east)
   group release-media machines ocp-east-01 ocp-east-02 ocp-east-03
   group verify-absence machines ocp-east-01 ocp-east-02 ocp-east-03
+  effect data cluster/ocp-east "custody cluster-install-ocp-east/admin-password" removed
+  effect data cluster/ocp-east "custody cluster-install-ocp-east/admin-password-update" removed
+  effect data cluster/ocp-east "custody cluster-install-ocp-east/console-password" removed
+  effect data cluster/ocp-east "custody cluster-install-ocp-east/kubeconfig" removed
   effect configuration machine/ocp-east-01/bmc "the agent installer media attached to ocp-east-01" removed
   effect host-setting machine/ocp-east-01/bmc "the BMC-wide virtual media certificate verification" retained released-machine
   effect host-setting machine/ocp-east-01/bmc "the artifact server's certificate authority imported into the BMC of ocp-east-01" retained released-machine
@@ -1414,12 +1425,21 @@ block cluster-install-ocp-east
 block cluster-install-ocp-west
   OpenShiftCluster/ocp-west cluster-install-agent-v1 stage clusters request 0bcf5f659736f7ad
   exclusive bmc-media:west-bmc-01.example.test:443 bmc-media:west-bmc-02.example.test:443 bmc-media:west-bmc-03.example.test:443
+  consumes data-loss
   depends addon-fdf-ocp-west
   impact eject-media ocp-west-01
   impact eject-media ocp-west-02
   impact eject-media ocp-west-03
+  impact withdraw-access cluster-install-ocp-west/admin-password (export it first with bootwright cluster info --secrets --context <context> --name ocp-west)
+  impact withdraw-access cluster-install-ocp-west/admin-password-update
+  impact withdraw-access cluster-install-ocp-west/console-password (export it first with bootwright cluster info --secrets --context <context> --name ocp-west)
+  impact withdraw-access cluster-install-ocp-west/kubeconfig (export it first with bootwright cluster kubeconfig --context <context> --name ocp-west)
   group release-media machines ocp-west-01 ocp-west-02 ocp-west-03
   group verify-absence machines ocp-west-01 ocp-west-02 ocp-west-03
+  effect data cluster/ocp-west "custody cluster-install-ocp-west/admin-password" removed
+  effect data cluster/ocp-west "custody cluster-install-ocp-west/admin-password-update" removed
+  effect data cluster/ocp-west "custody cluster-install-ocp-west/console-password" removed
+  effect data cluster/ocp-west "custody cluster-install-ocp-west/kubeconfig" removed
   effect configuration machine/ocp-west-01/bmc "the agent installer media attached to ocp-west-01" removed
   effect host-setting machine/ocp-west-01/bmc "the BMC-wide virtual media certificate verification" retained released-machine
   effect host-setting machine/ocp-west-01/bmc "the artifact server's certificate authority imported into the BMC of ocp-west-01" retained released-machine
@@ -1499,6 +1519,9 @@ block ceph-service-ceph-shape-mgmt-gateway
   leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
   needs host-released
   survives ceph-dc3-arbiter (removed by ceph-cluster-ceph-shape)
+  effect credential service/ceph/ceph-shape "custody ceph-service-ceph-shape-mgmt-gateway/alertmanager-update" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
+  effect credential service/ceph/ceph-shape "custody ceph-service-ceph-shape-mgmt-gateway/monitoring" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
+  effect credential service/ceph/ceph-shape "custody ceph-service-ceph-shape-mgmt-gateway/prometheus-update" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
   effect data service/ceph/ceph-shape "Ceph service mgmt-gateway of ceph-shape" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
   on-kept online
@@ -1676,6 +1699,9 @@ block ceph-cluster-ceph-shape
   survives ceph-dc3-arbiter (removed by ceph-cluster-ceph-shape)
   effect configuration machine/ceph-dc3-arbiter/root "Bootwright's own Ceph records of ceph-shape under /var/lib/bootwright/ceph" retained operator-owned-host
   effect configuration machine/ceph-dc3-arbiter/root "the tiebreaker monitor of ceph-shape and its Ceph state" removed
+  effect credential service/ceph/ceph-shape "custody ceph-cluster-ceph-shape/admin-password" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
+  effect credential service/ceph/ceph-shape "custody ceph-cluster-ceph-shape/admin-password-update" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
+  effect credential service/ceph/ceph-shape "custody ceph-cluster-ceph-shape/dashboard" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
   effect data service/ceph/ceph-shape "Ceph cluster ceph-shape" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
   power-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
@@ -2366,12 +2392,12 @@ block os-registration-ceph-dc3-arbiter
 block cluster-install-ocp-east
   names ocp-east-01 ocp-east-02 ocp-east-03 ocp-east-01 ocp-east-02 ocp-east-03
   runs-on ocp-east-01 ocp-east-02 ocp-east-03
-  produces kubeconfig console-password
+  produces kubeconfig console-password admin-password admin-password-update
   is keeps-hosts
 block cluster-install-ocp-west
   names ocp-west-01 ocp-west-02 ocp-west-03 ocp-west-01 ocp-west-02 ocp-west-03
   runs-on ocp-west-01 ocp-west-02 ocp-west-03
-  produces kubeconfig console-password
+  produces kubeconfig console-password admin-password admin-password-update
   is keeps-hosts
 block os-time-ceph-dc3-arbiter
   names ceph-dc3-arbiter ceph-dc3-arbiter ceph-dc3-arbiter ceph-dc3-arbiter
@@ -2489,6 +2515,7 @@ block ceph-host-ceph-shape-ceph-dc3-arbiter
 block ceph-cluster-ceph-shape
   names ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter ceph-dc3-arbiter ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter ceph-dc3-arbiter ceph-dc3-arbiter ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
   runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+  produces dashboard admin-password admin-password-update
   is online-removal keeps-hosts abandons-machine
   online-retirement ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
   online-kept-hosts ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
@@ -2585,6 +2612,7 @@ block ceph-service-ceph-shape-monitoring
 block ceph-service-ceph-shape-mgmt-gateway
   names ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
   runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
+  produces monitoring alertmanager-update prometheus-update
   is online-removal keeps-hosts
   online-kept-hosts ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
 block ceph-consumer-fdf-ocp-east

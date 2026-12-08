@@ -27,9 +27,10 @@
 # Declared only before a removal that deletes this work area while custody
 # holds no administrator access for the cluster: the copy the installation
 # kept is handed over, unproved, so it is never deleted while custody holds
-# none. Only a whole regular file within the bound is offered. An area an
-# earlier context of the same name built offers nothing and refuses, naming it,
-# so the removal after this read never runs.
+# none. Only a whole regular file within the bound is offered; a kept copy that
+# is present but not a regular file, a link included, or over the bound refuses,
+# naming it, as does an area an earlier context of the same name built, so the
+# removal after this read never runs. An empty or absent copy offers nothing.
 - name: Refuse the hand-over from a work area an earlier context of the same name built
   ansible.builtin.include_tasks: refuse.yml
   vars:
@@ -47,6 +48,20 @@
   register: containercluster_media_agent_kept
   when: bootwright_cluster_media_output is defined
   no_log: true
+
+- name: Refuse a kept administrator access that cannot be read whole
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    containercluster_media_agent_refusal: keep-unreadable
+    containercluster_media_agent_refusal_detail: >-
+      {{ 'not-regular' if not (containercluster_media_agent_kept.stat.isreg | default(false)) else 'over-bound' }}
+  when:
+    - bootwright_cluster_media_output is defined
+    - not (containercluster_media_agent_foreign | bool)
+    - containercluster_media_agent_kept.stat.exists | default(false)
+    - >-
+      not (containercluster_media_agent_kept.stat.isreg | default(false))
+      or containercluster_media_agent_kept.stat.size | default(0) > containercluster_media_agent_kubeconfig_bound
 
 - name: Offer the kept administrator access for custody, unproved
   check_mode: false

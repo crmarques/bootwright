@@ -64,6 +64,9 @@ func authorize(contextName string, verb reconciliation.Verb, floor stagedFloor, 
 			consumers[token] = append(consumers[token], "step "+strconv.Itoa(index+1)+" ("+block.Description+")")
 		}
 	}
+	if len(scoped.Withdraws) != 0 {
+		consumers[reconciliation.AuthorizationDataLoss] = append(consumers[reconciliation.AuthorizationDataLoss], "withdrawing "+strings.Join(scoped.Withdraws, ", ")+", whose producer this plan does not hold")
+	}
 	var authFlags []string
 	for _, token := range required {
 		if unattended {

@@ -59,7 +59,7 @@ type Question struct {
 // PlanBinding names the plan a lifecycle question approves: the digest its
 // presented plan printed last, its step count, the steps it keeps, the steps
 // that consume data-loss with the Machines and disks they affect, the floor
-// flags of a staged destroy and what an explicit lower floor widens. Attended
+// flags of a staged destroy, what a lower floor widens and the access it withdraws. Attended
 // marks a plan an unattended run refuses, so no refusal suggests --yes.
 type PlanBinding struct {
 	Digest    string
@@ -75,6 +75,8 @@ type PlanBinding struct {
 	Remains   int
 	Releases  []string
 	Ends      bool
+	Withdraws []string
+	Exports   []string
 }
 
 // ServerKey is the server identity a trust-on-first-use question shows.

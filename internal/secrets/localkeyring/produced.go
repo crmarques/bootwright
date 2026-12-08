@@ -85,27 +85,6 @@ func (s *session) Produce(ctx context.Context, block string, outputs []secretsto
 	return results, nil
 }
 
-func (s *session) Withdraw(ctx context.Context) (bool, error) {
-	if err := s.usable(ctx, true); err != nil {
-		return false, err
-	}
-	if len(s.index.Produced) == 0 {
-		return false, nil
-	}
-	next := cloneIndex(s.index)
-	next.Produced = []secretstore.Produced{}
-	collectVersions(&next)
-	canonicalizeIndex(&next)
-	key, err := s.key(ctx, next.ActiveKey)
-	if err != nil {
-		return false, err
-	}
-	if err := s.publish(ctx, &next, nil, publicationKey{id: next.ActiveKey, value: key}, nil); err != nil {
-		return false, err
-	}
-	return true, nil
-}
-
 func (s *session) WithdrawBlocks(ctx context.Context, blocks []string) (bool, error) {
 	if err := s.usable(ctx, true); err != nil {
 		return false, err
@@ -175,7 +154,7 @@ func validateProducedInputs(block string, outputs []secretstore.ProducedInput) e
 	}
 	names := make(map[string]bool, len(outputs))
 	for _, output := range outputs {
-		if !validName(output.Name) || names[output.Name] || !validProducedIdentity(output.Identity) || output.Unproved && output.Identity != "" {
+		if !validName(output.Name) || names[output.Name] || !validProducedIdentity(output.Identity) || output.Unproved == (output.Identity != "") {
 			return secretstore.Failure("declaration", "produced material names an invalid or duplicated output or identity")
 		}
 		names[output.Name] = true

@@ -529,7 +529,27 @@ func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
 		facts.OnlineRetirement = managerRetirementMachines(r)
 	}
 	facts.OnlineKept = requestMachines(r)
+	facts.Outputs = coreOutputs(r)
 	return facts, nil
+}
+
+func coreOutputs(r Request) []lifecycle.ProducedOutput {
+	var names []string
+	switch {
+	case r.Action == "client":
+		names = []string{ClientOutput}
+	case r.Action == "object-user":
+		names = []string{ObjectUserOutput}
+	case r.Action == "cluster":
+		names = []string{DashboardOutput}
+	case len(credentialServices(r)) != 0:
+		names = []string{MonitoringOutput}
+	}
+	outputs := make([]lifecycle.ProducedOutput, 0, len(names))
+	for _, name := range names {
+		outputs = append(outputs, lifecycle.ProducedOutput{Name: name, Location: reconciliation.ServiceOf("ceph", r.Cluster)})
+	}
+	return outputs
 }
 
 func (c Capability) identity(ctx context.Context, e lifecycle.Execution) (Request, error) {

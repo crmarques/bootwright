@@ -84,9 +84,8 @@ type StoreSession interface {
 	// version, and the block's entries of other names stay. An unproved
 	// output never replaces an entry that exists.
 	Produce(ctx context.Context, block string, outputs []ProducedInput) ([]Produced, error)
-	// Withdraw removes every produced entry in one publication, and reports
-	// false without publishing when there is none.
-	Withdraw(context.Context) (bool, error)
+	// WithdrawBlocks removes every produced entry of the named blocks in one
+	// publication, and reports false without publishing when there is none.
 	WithdrawBlocks(context.Context, []string) (bool, error)
 	Discard(ctx context.Context, block, name string) (bool, error)
 	ReadProduced(ctx context.Context, block, name string) (ProducedMaterial, bool, error)

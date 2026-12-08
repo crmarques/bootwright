@@ -91,7 +91,7 @@ func TestMediaRefusalsPreserveTheWorkAreaAndBindCommandsToContext(t *testing.T) 
 	}
 	observe := mediaRefusals(lifecycle.Execution{Context: "edge"}, media, "observe")
 	foreign := renderRoleRefusal(t, observe, "media-foreign", "", "cluster.media-foreign")
-	if len(observe) != 1 || !strings.Contains(foreign.Remediation, "preserve any kept administrator access") ||
+	if _, unreadable := observe["keep-unreadable"]; len(observe) != 2 || !unreadable || !strings.Contains(foreign.Remediation, "preserve any kept administrator access") ||
 		!strings.Contains(foreign.Remediation, "bootwright status --context edge") {
 		t.Fatal(foreign)
 	}

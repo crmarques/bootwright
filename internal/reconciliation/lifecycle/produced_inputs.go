@@ -52,15 +52,11 @@ func (s Service) producedProducer(ref ProducedInput, definitions []reconciliatio
 		if !ok {
 			continue
 		}
-		provider, ok := capability.(ProducedOutputProvider)
-		if !ok {
-			continue
-		}
-		outputs, err := provider.ProducedOutputs(reconciliation.Block{BlockDefinition: definition})
+		outputs, err := outputsOf(capability, reconciliation.Block{BlockDefinition: definition})
 		if err != nil {
 			return "", err
 		}
-		if !slices.Contains(outputs, ref.Output) {
+		if declared, _ := capability.Contract().Output(ref.Output); !slices.Contains(outputNames(outputs), ref.Output) || !declared.Borrowable {
 			continue
 		}
 		if producer != "" {

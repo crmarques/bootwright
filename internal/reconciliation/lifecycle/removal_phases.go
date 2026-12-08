@@ -21,6 +21,7 @@ type removalPhases struct {
 	preStop          map[string]bool
 	preStopMachines  map[string]bool
 	survivors        map[string][]SurvivingConsumer
+	outlived         []consumerEdge
 	covers, needs    map[string]string
 	survives         map[string][]reconciliation.Survivor
 	power            map[string][]reconciliation.HostNeed
@@ -39,11 +40,11 @@ func (s Service) computePhases(plan reconciliation.Plan) removalPhases {
 	}
 	plan = removalGraph(plan)
 	proofs := map[string][][]string{}
-	retired, consumerHosts, survivors, witnesses := s.retiredWithHosts(plan, proofs)
+	retired, consumerHosts, survivors, witnesses, outlived := s.retiredWithHosts(plan, proofs)
 	roles, waived := s.survivorRoles(plan), waivedRoots(plan)
 	for {
 		boundary := s.deferral(plan, retired)
-		boundary.retired, boundary.survivors, boundary.retirementProofs = retired, survivors, proofs
+		boundary.retired, boundary.survivors, boundary.retirementProofs, boundary.outlived = retired, survivors, proofs, outlived
 		boundary.leavesWith = map[string][]string{}
 		unretired := false
 		for _, block := range plan.Blocks {
@@ -231,7 +232,7 @@ func reachBefore(plan reconciliation.Plan) map[string]map[string]bool {
 	return before
 }
 
-func (s Service) retiredWithHosts(plan reconciliation.Plan, proofs map[string][][]string) (map[string]bool, map[string][]string, map[string][]SurvivingConsumer, map[string][]string) {
+func (s Service) retiredWithHosts(plan reconciliation.Plan, proofs map[string][][]string) (map[string]bool, map[string][]string, map[string][]SurvivingConsumer, map[string][]string, []consumerEdge) {
 	before, steps := reachBefore(plan), s.candidateSteps(plan)
 	meets := func(block, after reconciliation.Block, need, machine string) bool {
 		return before[block.ID][after.ID] && s.meetsNeed(steps[block.ID], block, after, need, machine)
@@ -262,7 +263,7 @@ func (s Service) retiredWithHosts(plan reconciliation.Plan, proofs map[string][]
 			proofs[block.ID] = perHost
 		}
 	}
-	consumerHosts, direct := s.consumers(plan, retired, before, roles.leaves)
+	consumerHosts, direct, outlived := s.consumers(plan, retired, before, roles)
 	survivors := map[string][]SurvivingConsumer{}
 	for _, block := range plan.Blocks {
 		if _, bound := retired[block.ID]; !bound {
@@ -281,7 +282,20 @@ func (s Service) retiredWithHosts(plan reconciliation.Plan, proofs map[string][]
 		survivors[block.ID] = slices.Compact(found)
 		retired[block.ID] = false
 	}
-	return retired, consumerHosts, survivors, witnessed
+	return retired, consumerHosts, s.withServiceEdges(plan, survivors, &outlived), witnessed, outlived
+}
+
+func (s Service) withServiceEdges(plan reconciliation.Plan, survivors map[string][]SurvivingConsumer, outlived *[]consumerEdge) map[string][]SurvivingConsumer {
+	for _, edge := range s.serviceEdges(plan) {
+		if edge.class == providedEdge {
+			*outlived = append(*outlived, edge)
+			continue
+		}
+		found := append(survivors[edge.provider.ID], edge.survivor())
+		slices.SortFunc(found, compareSurvivors)
+		survivors[edge.provider.ID] = slices.Compact(found)
+	}
+	return survivors
 }
 
 type candidateStep struct {
@@ -370,9 +384,10 @@ func retirementNeed(capability Capability, block reconciliation.Block) string {
 	return need
 }
 
-func (s Service) consumers(plan reconciliation.Plan, bound map[string]bool, before map[string]map[string]bool, leaves map[string]bool) (map[string][]string, map[string][]SurvivingConsumer) {
-	removed := func(machine string) bool { return leaves[machine] }
+func (s Service) consumers(plan reconciliation.Plan, bound map[string]bool, before map[string]map[string]bool, roles hostFates) (map[string][]string, map[string][]SurvivingConsumer, []consumerEdge) {
+	removed := func(machine string) bool { return roles.leaves[machine] }
 	hosts, survivors := map[string][]string{}, map[string][]SurvivingConsumer{}
+	var outlived []consumerEdge
 	for _, consumer := range plan.Blocks {
 		capability, ok := s.capabilities.Resolve(consumer.Kind, consumer.Implementation)
 		reader, reads := capability.(ProducedInputConsumer)
@@ -391,9 +406,15 @@ func (s Service) consumers(plan reconciliation.Plan, bound map[string]bool, befo
 		}
 		home, machines := s.home(plan, consumer, capability)
 		leaves := len(machines) != 0 && !slices.ContainsFunc(machines, func(machine string) bool { return !removed(machine) })
+		kept := slices.DeleteFunc(slices.Clone(machines), removed)
+		provided := len(kept) != 0 && !slices.ContainsFunc(kept, func(machine string) bool { return roles.installed[machine] || !roles.claimed[machine] })
 		for _, input := range inputs {
 			for _, provider := range plan.Blocks {
 				if _, isBound := bound[provider.ID]; !isBound || provider.Kind != input.Kind || provider.Object != input.Object {
+					continue
+				}
+				if !leaves && provided {
+					outlived = append(outlived, consumerEdge{consumer: consumer, provider: provider, kept: kept, class: providedEdge})
 					continue
 				}
 				if !leaves {
@@ -408,7 +429,7 @@ func (s Service) consumers(plan reconciliation.Plan, bound map[string]bool, befo
 		slices.Sort(hosts[id])
 		hosts[id] = slices.Compact(hosts[id])
 	}
-	return hosts, survivors
+	return hosts, survivors, outlived
 }
 
 func (s Service) home(plan reconciliation.Plan, consumer reconciliation.Block, capability Capability) (reconciliation.ObjectRef, []string) {
@@ -485,7 +506,7 @@ func (s Service) removalWarnings(plan reconciliation.Plan) []diagnostics.Diagnos
 	if err != nil {
 		return nil
 	}
-	_, _, survivors, _ := s.retiredWithHosts(inverse, nil)
+	_, _, survivors, _, outlived := s.retiredWithHosts(inverse, nil)
 	var found []SurvivingConsumer
 	for _, block := range inverse.Blocks {
 		found = append(found, survivors[block.ID]...)
@@ -497,14 +518,8 @@ func (s Service) removalWarnings(plan reconciliation.Plan) []diagnostics.Diagnos
 			"a destroy of this context refuses before registration while "+consumption([]SurvivingConsumer{survivor})+" and outlives that destroy",
 			outlivingConsumerRemedy))
 	}
-	for _, edge := range s.serviceEdges(inverse) {
-		if edge.class == providedEdge {
-			warnings = append(warnings, edge.providedWarning())
-			continue
-		}
-		warnings = append(warnings, warned(planConsumerOutlivesDestroy,
-			"a destroy of this context refuses before registration while "+consumption([]SurvivingConsumer{edge.survivor()})+" and outlives that destroy",
-			outlivingConsumerRemedy))
+	for _, edge := range outlived {
+		warnings = append(warnings, edge.providedWarning())
 	}
 	return warnings
 }

@@ -1229,6 +1229,7 @@ of the exact registration in the same directory.
 | `.preparation.command` | required | the command that prepared |
 | `.preparation.kind` | required | what it prepared |
 | `.preparation.targets` | required | the resources it selected |
+| `.withdraws` | optional: absent means none; a destroy only | each custodied `<block>/<output>` entry a whole destroy froze that no step of it produces, sorted, which its completion withdraws ([custody follows its effect](#custody-follows-its-effect)) |
 | `.preparation.preparePrerequisites` | required | whether it prepared the prerequisites too |
 | `.verb` | required | `apply` or `destroy` |
 | `.blocks` | required | the blocks, in the plan's one canonical order |
@@ -1251,6 +1252,11 @@ of the exact registration in the same directory.
 | `.blocks[].hosts[].machine` | required | a Machine the step lands on or reaches |
 | `.blocks[].hosts[].power` | required | `off`, `on` or `none` |
 | `.blocks[].hosts[].placed` | optional: absent means false | whether the step lands on it |
+
+#### Removal inverse
+
+| Member | Presence | Meaning |
+| --- | --- | --- |
 | `.blocks[].inverse` | optional: absent means none; only a removal carries it | what the removal states, see [frozen requests](#frozen-requests-and-contract-guards) |
 | `.blocks[].inverse.leavesWith` | optional | the removal blocks its effect leaves with |
 | `.blocks[].inverse.keptHosts` | optional | the kept Machines a staged removal is complete on |
@@ -1288,6 +1294,11 @@ of the exact registration in the same directory.
 | `.blocks[].inverse.relaxed` | optional: absent means no part of the step is relaxed | ordered Machine parts relaxed on a step that still runs ([abandoned removal](#abandoned-removal)) |
 | `.blocks[].inverse.relaxed[].machine` | required | the Machine of the relaxed part |
 | `.blocks[].inverse.relaxed[].method` | required | `abandon`, `metadataClear`, `retain` or `powered-off` |
+
+#### Block implementation and proof
+
+| Member | Presence | Meaning |
+| --- | --- | --- |
 | `.blocks[].kind` | required | the object kind; `StopGate` names a removal's [stop step](#stop-steps), whose request lists its Machine blocks and Machines |
 | `.blocks[].object` | required | the object name |
 | `.blocks[].implementation` | required | the resolved implementation identity |
@@ -1834,11 +1845,11 @@ that proves before any effect or inverse follows. A `failed` block would be
 retried by an `apply` but never observed by a `destroy`, whose inverses could
 then delete the only copy.
 A removal's attempt, and its resolution of its own block, capture nothing
-proved. A completed removal
-withdraws every entry (a staged one its taken-back producers' alone) in the
-transaction that records or finalizes its completion, before it releases its
-reservations, and a removal that stops part way keeps them, so a partly removed
-context never first loses the access it holds. A destroy that resolved an installation by its
+proved. A completed removal withdraws exactly the entries it froze
+([custody follows its effect](#custody-follows-its-effect)) in the transaction
+that records or finalizes its completion, before it releases its reservations,
+and a removal that stops part way keeps them, so a partly removed context never
+first loses the access it holds. A destroy that resolved an installation by its
 removal check, its completion unproved, captures nothing then, yet the
 installer's own copy of the access is never deleted while custody holds none
 for that cluster (D124). Before an inverse that deletes the copy a block's work
@@ -1849,8 +1860,9 @@ holds none, proved or unproved, the capability's read-only observation hands
 the copy over under the same output bounds, the engine publishes it in one
 publication under that entry marked unproved, its completion never proved, and
 only then does the inverse run. A kept copy that is present but is not a regular
-file, or exceeds the output bound, fails the observation naming its path, so the
-removal records `failed` and keeps the work area; an absent or empty copy holds
+file, a link included, or exceeds the output bound refuses
+`destroy.keep-unreadable` naming its path, so the removal records `failed`
+before its inverse and keeps the work area; an absent or empty copy holds
 no access and hands over nothing. A crash between the publication and the
 inverse leaves the copy in custody and the work area both, and the next
 removal finds custody holding it and keeps nothing more; a crash before the
@@ -1862,10 +1874,6 @@ copy never replaces an entry custody holds, a proved capture of the same entry
 clears the mark, and the entry is withdrawn as every entry is. No record, log,
 evidence or adapter output carries
 the material.
-
-Not yet met: the media block's observation skips a kept copy that is not a
-regular file or exceeds the output bound, so its removal deletes the work area
-while custody holds none; tracked as [B1768](milestones/m3.md#b1768).
 
 A block may name, as a *produced input*, an output another block of its plan,
 or for an additive apply of its lineage, produces, by that block's kind and object and the output's name. Each
@@ -1912,12 +1920,73 @@ consumer's evaluation reads unknown, and offers no details, over evidence
 naming another fsid than the one its owner and cluster derive or another
 principal set than its frozen request, that identity never differs between
 its captures: it records which cluster the details are for, and detects no
-cluster bootstrapped again under the same derived fsid. An entry
-recorded with no identity is replaced and records the one presented; a
-recapture that presents none keeps the recorded one. An entry
-custody marks unproved is replaced by a proved capture whatever it presents.
+cluster bootstrapped again under the same derived fsid. Every
+output a capability's contract declares names an identity mode, `material`
+(derived from the bytes, as a kubeconfig's) or `evidence` (derived from the
+proved evidence, as a Ceph output's), and every proved capture presents a
+non-empty identity: one that presents none, or names an output its contract
+does not declare, refuses `engine.produced-name-invalid` before publication
+and records the attempt `unknown`. A `console-password` presents its
+installation's kubeconfig identity, so a recapture of another cluster's
+password refuses. An entry custody marks unproved holds no identity and is
+replaced by a proved capture whatever it presents.
 Custody is the context's: a block of an additive apply borrows the entry a block
 of its lineage captured, and never captures, copies or replaces it.
+
+#### Custody follows its effect
+
+Each output a block's [`Facts`](#capability-contract) names carries the location of the
+effect it opens: an installation's `kubeconfig` and `console-password` its
+cluster, a Ceph output its service. A producer's removal freezes, for each
+output, a located effect `custody <block>/<output>` among its
+[removal dispositions](#removal-dispositions). When the effect the output opens
+leaves with this step or the steps it names, because the producer's own
+effects at that location are removed or leave with them, or because the
+cluster's Machines are deleted, the withdrawal is silent (class `credential`).
+Otherwise, as for a released bare-metal cluster that stays bootable, it is a
+loss of data (class `data`, disposition `removed`): the step gains the impact
+`withdraw-access <block>/<output>` naming the complete export command its
+contract's reveal builds, with `--context`, the cluster's `--name` and, for a
+CephClient or CephObjectUser, `--client` or `--object-user` naming the object
+(`TestEveryRevealIsACompleteCommandTheCatalogAdmits`), consumes
+`data-loss`, and every invocation of the destroy warns
+`plan.access-outlives-destroy` naming that command; the confirmation names
+each withdrawal and each export command. It is never refused, except that a
+held pending administrator candidate (`<login>-update`), which no command
+reveals, refuses the destroy `engine.credential-update-pending` before
+registration until its update is finished
+(`TestAWithdrawalOfAPendingCredentialNoCommandExportsRefuses`); a keyring whose
+listing cannot be read counts a frozen pending candidate held, and a pending
+candidate the plan's `withdraws` names refuses the same way
+(`TestAPendingCredentialRefusesUnlistedOrOrphaned`). A step settled by declaration still freezes its custody effects
+and `withdraw-access` impacts, which are the engine's own withdrawal and no
+effect of the step. Only the engine writes them: no capability claims an
+object named `custody ...`, a frozen custody effect names an entry of its own
+step, as a `credential` removed or leaving with steps or as `data` removed,
+and the step's `withdraw-access` impacts name exactly its removed `data`
+entries (`TestACustodyEffectAndItsWithdrawalBindToTheirOwnStep`).
+
+A fresh whole destroy also freezes in the plan's `withdraws` every entry
+custody holds that no step of it produces, such as one an earlier removal of
+its producer left, and every entry a step of it keeps before its removal runs
+whose producer it does not hold, and consumes `data-loss` and warns for it
+(`TestAKeptEntryOfAProducerOutsideTheRemovalIsFrozen`). Freezing reads
+custody metadata only, never material; a continuation never reads it again.
+A keyring whose custody listing reports its material corrupt or undecryptable
+freezes none and does not hold the teardown back: the preview and result warn
+`plan.access-outlives-destroy`, naming the store's code, the keyring's path and
+never its content, that the completion refuses until the keyring reads again,
+and the completion, which lists custody again before withdrawing, then refuses
+with the store's own `secret.store.corrupt` or `secret.store.crypto`
+(`TestAnUnreadableKeyringWarnsAndTheCompletionRefuses`).
+Completion withdraws the frozen entries of the steps it took back and the
+plan's `withdraws`; a staged destroy withdraws its taken-back steps' alone,
+and those of a step a destroy it replaced took back only as that destroy froze
+them, refusing `engine.records-damaged` for any other
+(`TestAReplacedStagedDestroyWithdrawsOnlyTheCarriedStepsFrozenCustody`).
+A whole destroy that finds custody holding an entry outside its frozen set
+refuses `engine.records-damaged` before withdrawing any, and after withdrawing
+asserts custody empty.
 
 #### Lent access
 
@@ -2779,7 +2848,7 @@ link its role gives, and the guard keeps realizes-machine to the
 | Removal phase | `RemovalPrerequisites` | Through the port's facts, a removal opts into the [online or pre-stop order](#online-and-pre-stop-removal-order) only for its own blocks. | removal phases |
 | Kept hosts | `KeptHostAnswerer`, `KeptHostRemoval`, `DiskRereading` | A step of a [staged destroy](#staged-destroy) that reaches a kept Machine states its removal there, offline or online; its record answer, `admitted` or `refused`, is read only where its kept mode asks and only narrows it. | staged destroy |
 | Removal settlement | `RecordedRemoval`, `RemovalLoci`, `RemovalUnregisterer`, `NothingLive`, `Keeper` | A removal states what it decides from records, what it carries, relaxes or abandons, and what custody it hands over first. | removal attempts and resolution |
-| Produced output | `ProducedOutputProvider`, `ProducedIdentifier`, `ProducedInputConsumer`, `ServiceConsumer`, `SignOnSuspender`, `ToolLocator`, `ProvedClientReader` | A block names the outputs other blocks borrow, the [produced material](#produced-material-custody) it reads and the [service kinds](#consumer-edges) it keeps using. | custody and attempts |
+| Produced output | `ProducedInputConsumer`, `ServiceConsumer`, `SignOnSuspender`, `ToolLocator`, `ProvedClientReader` | A contract declares each output once with its identity mode, whether other blocks may borrow it and its reveal command; a block's facts name the outputs it produces, each at the location of the effect it opens ([custody follows its effect](#custody-follows-its-effect)); a block names the [produced material](#produced-material-custody) it reads and the [service kinds](#consumer-edges) it keeps using. | custody and attempts |
 | Material | `SecretReferencer`, `SecretClassifier`, `KeyRoleReferencer`, `ApplyOnlyMaterial`, `AdminCredentialUpdater`, the binding proof | A block names every Secret it reads; one that reads material only in its apply is reopened leniently afterwards. A capability whose block names a Secret proves its bound material on bind and rebind, or declares why it checks none ([bound material proof](secrets.md#bound-material-proof)). | binding, reopening, rebind |
 | Admission and explanation | `UnsupportedReporter`, `DeltaAdmitter`, `AdditionAnswerer`, the start checks and prompts | A capability refuses what it cannot realize before registration and explains each unknown it records through the port's `Unresolved` with a closed cause, or declares with its spec section that it records none. | admission, resolution, status |
 | Inspection | `Projector`, `Discoverer`, `Carrier`, `AddonObjectInventory` | Each binding classifies its fields through the required `FieldCoverage` method. It projects observed fields and carries objects it realizes without a block. An add-on binding also reads [owned object identities](add-ons.md#gitops-handoff-evidence) from its apply completion evidence. | diff and status |
@@ -3798,7 +3867,7 @@ terminal.
 | `discovery.request-invalid` | the frozen disk discovery request names something its adapter cannot run, so no adapter ran |
 | `discovery.unconfigured` | disk discovery runs without compiled state or one of the readers and sources it depends on |
 | `engine.power-undeclared` | an engine path asked to start a machine its step's column does not need on |
-| `engine.produced-name-invalid` | a block offered produced material under an invalid or repeated name, so custody kept none of it |
+| `engine.produced-name-invalid` | a block offered produced material under an invalid, repeated or undeclared name, or with no identity, so custody kept none of it |
 | `engine.request-defect` | a capability declared or requested something the engine refuses to compose |
 | `erase.unconfigured` | the physical erase capability runs without compiled state or a collaborator it needs |
 | `firewall.request-invalid` | the host firewall request a plan composed breaks its bounds or its shape, so no adapter ran |
@@ -3894,7 +3963,7 @@ remedy.
 | Frozen inverse | at every decision that removes something, preview included | the inverse this build plans against the frozen one: `leavesWith`, covers, needs, survivors, effects, basis and unread, phase, the frozen order and its inverted edges, replay safety and relaxed parts | [`destroy.inverse-moved`](cli/stops.md#decisions) |
 | Kept contracts | at the decision of a continuation, preview included, and at each attempt before its effect | the kept-hosts and root-reset contract fingerprints against the operation's recorded contracts | [`engine.other-build`](cli/stops.md#decisions) |
 | Binding reopen | after confirmation, before the exclusive lock; the preview only checks the listing | each Secret binding the removal presents ([bindings of a removal](#bindings-of-a-removal)) | [`engine.binding-lost`](cli/stops.md#decisions) |
-| Surviving consumers | under the exclusive lock at the start of every invocation, continuation included, and again in each quiescence proof; in a `--keep-going` preview; the [service-edge guard](#consumer-edges) only when a fresh destroy starts a removal, preview included, a temporary guard | the survivors each removal phase froze; the declared service edges of the removal plan | [`destroy.consumer-survives`](cli/stops.md#execution-and-removal) |
+| Surviving consumers | under the exclusive lock at the start of every invocation, continuation included, and again in each quiescence proof; in a `--keep-going` preview | the survivors each removal phase froze, [consumer edges](#consumer-edges) of both kinds included | [`destroy.consumer-survives`](cli/stops.md#execution-and-removal) |
 | Kept power targets | every invocation of a staged destroy, under the exclusive lock, before the proofs below ([Kept power targets](#staged-destroy)) | `stage.keptPower` and each Machine's power through its holder's records | [`destroy.in-use`](cli/stops.md#execution-and-removal), [`destroy.kept-host-stopped`](cli/stops.md#staged-destroy-decisions) |
 | Re-proof under the lock | under the exclusive lock, before the proofs below; a continuation at its registration ([re-proof under the lock](#re-proof-under-the-lock)) | the index, the operation, the frozen plan digest and block states | [`engine.plan-moved`](cli/stops.md#decisions) |
 | Unproved-effects proof | under the exclusive lock, before registration, for a fresh destroy or a widening, and for a continuation whose record defers source proofs ([resolving an unknown outcome](#resolving-an-unknown-outcome), [keep-going removal](#keep-going-removal)) | each unproved block of the lineage, observed read-only | [`destroy.unproved-effects`](cli/stops.md#execution-and-removal) |
@@ -4061,13 +4130,16 @@ set, its own scope with what every staged destroy it `replaces` took back.
   take-back the records admit: the engine plans each floor, alone and narrowed
   to the clusters the refused seeds belong to, and the objects of the refused
   seeds together and each alone, keeps those whose scope holds every refused
-  seed, and ranks them by impact (none, release, erase, read
+  seed, and ranks them by impact (none, release, withdraw, erase, read
   from the removal plan the destroy would freeze over the same records and
   relaxations; a candidate whose removal cannot be planned is dropped), then
   an object seed before a floor
   (`TestTheExitSearchOffersObjectSeedsFirstWithinOneImpact`), then by step
   count, printing the `--dry-run` command, the count and the first
-  three impacts. When none holds them all, a
+  three impacts. A step whose `data-loss` comes only from a
+   [withdrawal of access](#custody-follows-its-effect) ranks withdraw and reads
+   "the removal of <step> withdraws access to <block>/<output>; it needs
+   data-loss" (`TestTheExitImpactNamesAWithdrawalOfAccess`). When none holds them all, a
   higher floor of the same clusters that is admitted is named first, then the
   refused command (B1895). The real destroy proves everything again
   (`TestAKeptPhysicalNodeRefusalNamesTheClustersOwnTakeBack`). The closure
@@ -4452,7 +4524,10 @@ abandoned. Else an effect is retained, the engine's reason first: under
 capability's own reason, `shared-host-software`, `set-only-setting`,
 `outlives-context`, `unproved-owner` (its apply records do not prove this
 installation owns the effect, so the step does not take it) or `not-read` (the
-removal never reads the place the effect lives, so it cannot prove it gone). A
+removal never reads the place the effect lives, so it cannot prove it gone).
+The engine alone writes `outlived-provider`, on a provided
+[consumer edge](#consumer-edges)'s line; no capability claims it
+(`TestTheOutlivedProviderReasonIsEngineOnly`). A
 capability's retained claim may also name an `exit`, a bounded phrase of what
 the operator does about the kept effect, which the plan freezes beside the
 reason and the preview prints after it; any other disposition refuses one. A
@@ -5497,11 +5572,14 @@ virtual Machine destroyed by the same removal or a physical host its
 [physical retirement](ceph.md#devices-and-destructive-ownership) covers, is
 retired with them, provided no
 consumer of its produced output, or of an effect removed before it, survives
-the removal: each consumer's cluster must leave with node Machines the same
+the removal on a kept managed Machine: each consumer's cluster must leave with node Machines the same
 removal deletes (owned virtual, not only erased) or releases (bare-metal
 [managed power targets](#power-before-a-new-apply-or-destroy), D293); otherwise,
-as when the removal keeps a node, it refuses before registration, before any quiescence probe and whatever a capability
-would answer, naming the consumer and what it consumes. The apply's `--dry-run` preview
+as when the removal keeps a node it installed, or cannot read or locate the
+consumer, it refuses before registration, before any quiescence probe and whatever a capability
+would answer, naming the consumer and what it consumes. A consumer whose kept
+Machines are all provided does not withhold retirement: it is warned and
+frozen as a [consumer edge](#consumer-edges) states. The apply's `--dry-run` preview
 warns of each such consumer with `plan.consumer-outlives-destroy`, from the
 decision taken over the apply's inverse. It is not an
 online effect, its Machines are `Power off before running`, its quiescence derives from
@@ -5542,10 +5620,6 @@ every finding is such a refusal naming one catalog stop, the gate reports it,
 not `destroy.in-use`
 (`TestARemovalGateRefusedOnlyByOneCapabilityStopReportsThatStop`). Each Machine inverse revalidates its target
 just before removing it.
-
-Not yet met: a continued removal still needs to re-prove the frozen
-consumer edges and the retained line; tracked as
-[B2386](milestones/backlog.md#b2386).
 
 #### Online and pre-stop removal order
 
@@ -5856,32 +5930,40 @@ it keeps using at run time (provided time: `NTPServer`; an installation:
 `DNSServer`, `NTPServer`; a cluster installation: `DNSServer`, `NTPServer`,
 `Proxy`), and each such managed service its block depends on has an edge to
 it. A consumer is located on its hosted home's node Machines, else on its own
-hosts, and leaves when every located Machine leaves (deleted, or released and
-realized, and not abandoned). The produced-input and host-bound edges are
-folded into the frozen survivors as
-[quiescence before removal](#quiescence-before-removal) states. A consumer
-whose service use or location cannot be read counts as one on a kept managed
-Machine (`TestAnUnreadableServiceUseOrLocationCountsAsSurviving`). A service
-edge is not frozen (`TestAServiceEdgeLeavesTheFrozenRemovalUnchanged`): a
-consumer on a kept managed Machine refuses `destroy.consumer-survives` for
-every provider, through a temporary guard a fresh destroy that starts a
-removal runs before registration, in its preview too
-(`TestADestroyRefusesAKeptManagedServiceConsumerWhenItStartsARemoval`); no
-production binding places a service consumer on a kept managed Machine, so the
-guard refuses only an unreadable consumer until one does. A provided produced-input consumer
-keeps refusing as above
-(`TestAProvidedProducedInputConsumerStillRefuses`); a
-consumer on a provided host or the controller is outside the guarantee, so
-the apply warns of it with `plan.consumer-outlives-destroy`, and the fresh
-destroy's preview and result name it and leave that setting as it is
-(`TestAProvidedHostConsumerOfAManagedNTPServerIsWarnedAndNamed`). The
-removal gate hands each managed service the consumers of its edges that
-outlive the removal, and its quiescence answer names them and stays
-quiescent (`TestAManagedServiceQuiescenceNamesItsOutlivingConsumers`). A
-destroy that continues an earlier removal runs neither
-(`TestTheServiceEdgeGuardSkipsAContinuedDestroy`); since only a destroy that
-starts a new flow from an apply runs them, a replacing destroy and a whole
-destroy over a staged one do not either.
+hosts; a produced-input consumer leaves when every located Machine leaves
+(deleted, or released and realized), and a service consumer when every one
+not abandoned does. One fold over both edge kinds classifies each consumer
+that stays. A consumer on a kept Machine the removal installed, or one whose
+inputs, service use or location cannot be read
+(`TestAnUnreadableServiceUseOrLocationCountsAsSurviving`), is a survivor: a
+produced-input one withholds its provider's retirement as
+[quiescence before removal](#quiescence-before-removal) states, and a service
+one survives its own provider alone, retiring nothing less
+(`TestAServiceEdgeJoinsTheFrozenRemoval`). Every survivor refuses
+`destroy.consumer-survives` at every invocation, in the preview, the removal
+preview and a continuation too, before registration or before any further
+effect (`TestAKeptManagedServiceConsumerRefusesOnEveryInvocation`,
+`TestAContinuedDestroyRefusesANewlyKeptManagedServiceConsumer`). A consumer
+whose kept Machines are all provided, of either edge kind, is outside the
+guarantee; a kept Machine a narrowed removal neither installs nor claims is no
+provided host
+(`TestAServiceConsumerOnAMachineANarrowedRemovalNeitherInstallsNorClaimsSurvives`): the apply warns of it with `plan.consumer-outlives-destroy`, and
+the destroy freezes on the consumer's step one engine-written `retained` line
+per kept Machine, class `configuration` at that Machine's root, reason
+`outlived-provider`, naming the Machine, the consumer and the removed provider,
+and shortened deterministically to fit an effect object by dropping the
+Machine, which its location names, then the consumer, which its step names
+(`TestAnOutlivedLineFitsAnEffectObjectAtMaximumNameLengths`);
+every invocation's preview and result repeat it as that warning, and leave
+that setting as it is (`TestAProvidedProducedInputConsumerIsRetainedAndWarned`,
+`TestAProvidedServiceConsumerIsRetainedAndWarned`,
+`TestAProvidedHostConsumerOfAManagedNTPServerIsWarnedAndNamed`). No
+capability may claim that reason. A continuation derives the lines again
+and refuses `destroy.inverse-moved` when they differ, as for every
+[removal disposition](#removal-dispositions). The removal gate hands each
+managed service the provided consumers that outlive it, and its quiescence
+answer names them and stays quiescent
+(`TestAManagedServiceQuiescenceNamesItsOutlivingConsumers`).
 
 ## Physical disk safety
 
@@ -6540,6 +6622,7 @@ capability's text: `released-machine` "released, left as it is",
 no removal reverts",
 `outlives-context` "outlives this context", `operator-waiver` "kept by
 erase=<m>:retain", `operator-abandonment` "left by abandon=<m>",
+`outlived-provider` "still uses a service this destroy removes",
 `unproved-owner` and `not-read` each with its own phrase
 (`TestEveryRemainsReasonHasOnePhrase`). A cluster object every node Machine of
 which a staged destroy keeps reads "stays on <c>, which this destroy keeps"

@@ -2,6 +2,7 @@ package agentinstall
 
 import (
 	"context"
+	"crypto/x509/pkix"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -915,7 +916,9 @@ func TestTheInstallationIsAlwaysQuiescent(t *testing.T) {
 // a removal and an observation outside any operation declare no output at all, and whatever a run hands back that is
 // not offered is cleared rather than dropped.
 func TestTheInstallOffersItsKubeconfigOnlyOnProvedCompletion(t *testing.T) {
-	const access = "apiVersion: v1\nkind: Config\n"
+	accessMaterial := kubeconfigOf("https://api.sno.test:6443", "QUFBQQ==", clientCertificate(t, pkix.Name{CommonName: "system:admin"}))
+	accessBytes, _ := accessMaterial.Part(secrets.ValuePart)
+	access := string(accessBytes)
 	notCompleted := func(e *InstallEvidence) { e.Completed = false }
 	partial := func(e *InstallEvidence) {
 		e.Postcondition, e.Completed, e.Media, e.OwnMedia = false, false, []string{"sno-01"}, []string{"sno-01"}
@@ -957,7 +960,7 @@ func TestTheInstallOffersItsKubeconfigOnlyOnProvedCompletion(t *testing.T) {
 				t.Fatalf("the run declared %v", runner.requests[0].Outputs)
 			}
 			if test.offers {
-				if len(produced) != 1 || produced[0].Name != KubeconfigOutput {
+				if len(produced) != 1 || produced[0].Name != KubeconfigOutput || produced[0].Identity == "" {
 					t.Fatalf("offered %v", produced)
 				}
 				if value, _ := produced[0].Material.Part(secrets.ValuePart); string(value) != access {

@@ -86,7 +86,7 @@ var (
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
 	destroyConsumerSurvives = diagnostics.Stop{Code: "destroy.consumer-survives", Level: diagnostics.LevelRemoval, Certainty: diagnostics.CertaintyNone,
 		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
-		Meaning: "a removal would retire what a consumer that outlives it still uses, through a produced input, a host-bound host, or a declared service use on a kept managed Machine",
+		Meaning: "a removal would retire what a consumer that outlives it on a kept managed Machine, or that cannot be read or located, still uses, through a produced input, a host-bound host, or a declared service use",
 		Remedy:  survivingConsumerRemedy,
 		Exits:   []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
 	engineRecordsContradict = diagnostics.Stop{Code: "engine.records-contradict", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
@@ -448,7 +448,7 @@ var (
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
 	engineProducedNameInvalid = diagnostics.Stop{Code: "engine.produced-name-invalid", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseDefect, Recovery: diagnostics.RecoveryNone,
-		Meaning: "a block offered produced material under an invalid or repeated name, so custody kept none of it", Remedy: "report the message as a defect",
+		Meaning: "a block offered produced material under an invalid, repeated or undeclared name, or with no identity, so custody kept none of it", Remedy: "report the message as a defect",
 		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitDefect}}}
 	planControllerOrder = diagnostics.Stop{Code: "plan.controller-order", Level: diagnostics.LevelContext, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
@@ -480,7 +480,15 @@ var (
 		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitChangeInput}, {Kind: diagnostics.ExitRepeat}}}
 	planConsumerOutlivesDestroy = diagnostics.Stop{Code: "plan.consumer-outlives-destroy", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryChangeInput,
-		Meaning: "a warning that a consumer runs where a destroy of this context will neither delete nor release it, so that destroy will refuse before registration; or that a provided host keeps using a managed service that destroy removes, which a fresh destroy's preview and result name again", Remedy: "run the consumer on Machines this context deletes or releases, or keep this context while the consumer runs",
+		Meaning: "a warning that a consumer runs on a managed Machine a destroy of this context will neither delete nor release, so that destroy will refuse before registration; or that a provided host keeps using what that destroy removes, which the destroy freezes as a retained line and every invocation's preview and result name again", Remedy: "run the consumer on Machines this context deletes or releases, or keep this context while the consumer runs",
+		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitChangeInput}, {Kind: diagnostics.ExitRepeat}}}
+	destroyKeepUnreadable = diagnostics.Stop{Code: "destroy.keep-unreadable", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone, Confinement: diagnostics.ConfinementNone,
+		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Meaning: "a kept copy of produced access cannot be read whole, so the removal that would delete it did not run", Remedy: "inspect the named path; replace it with a regular file within its bound to keep the access, or move it aside to accept losing it, then repeat the destroy",
+		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
+	planAccessOutlivesDestroy = diagnostics.Stop{Code: "plan.access-outlives-destroy", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
+		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryChangeInput,
+		Meaning: "a warning that a destroy withdraws custodied access while the effect it opens stays, such as a released bare-metal cluster's kubeconfig and console password, or withdraws an entry whose producer it does not hold, the withdrawal consuming data-loss; or that the keyring cannot list custody, so the completion refuses until it reads again", Remedy: "export the access with the command the warning names before confirming, or keep this context while it is needed; for an unlisted keyring, restore it as the warning says before the completion",
 		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitChangeInput}, {Kind: diagnostics.ExitRepeat}}}
 	destroyAbandonUnsafe = diagnostics.Stop{Code: "destroy.abandon-unsafe", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryFixThenRepeat,
@@ -562,7 +570,7 @@ var stops = []diagnostics.Stop{engineRecordsFull, engineRecordsReadOnly, engineR
 	engineCredentialPreparationInvalid, engineCredentialUpdateUnproved, engineControllerUnprepared, engineControllerUnbound, engineControllerOtherHost,
 	engineRuntimeUnprepared, engineClientNotInstalled, engineWiringMissing, engineLogUnmaintained, engineProducedNameInvalid,
 	planControllerOrder, planRemovalUnavailable, planReservationKeyTooLong, planHostKeyUnreadable, planSocketConflict, planTemplateValue, planObjectUnsupported,
-	planConsumerOutlivesDestroy, destroyAbandonUnsafe, destroyMachinesLeftRunning, enginePowerUndeclared, powerLeftOn, powerIntentTakenOver, cephUnhealthy, cephUnready, libvirtNetworkShadowed, controllerOutdatedClient,
+	planConsumerOutlivesDestroy, planAccessOutlivesDestroy, destroyKeepUnreadable, destroyAbandonUnsafe, destroyMachinesLeftRunning, enginePowerUndeclared, powerLeftOn, powerIntentTakenOver, cephUnhealthy, cephUnready, libvirtNetworkShadowed, controllerOutdatedClient,
 	engineSignOnUnapplied, engineSignOnClusterUnknown, engineSignOnExternal, engineSignOnAbsent, engineSignOnSuspensionDamaged, engineSignOnMoved}
 
 var relayedWarnings = []string{cephUnhealthy.Code, cephUnready.Code, libvirtNetworkShadowed.Code, "kubevirt.access-unrevoked", OutputRedactedWarning}

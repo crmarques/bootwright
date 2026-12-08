@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -267,7 +268,14 @@ func (c ConsumerCapability) Observe(ctx context.Context, e lifecycle.Execution) 
 }
 func (ConsumerCapability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
 	r, err := DecodeConsumerRequest(block.Request)
-	return lifecycle.Facts{OnKept: lifecycle.KeptAs(reconciliation.OnKeptRecords), Hosts: lifecycle.LinkHosts(lifecycle.RunsOn, boundMachines(r.Machines, r.Provided)), Bound: true, OnlineRemoval: true, KeptOnline: true, OnlineKept: r.Machines}, err
+	if err == nil && (block.Kind != string(api.CephConsumer) || block.Object != r.Name || block.ID != ConsumerBlockID(r.Name) || block.Implementation != ConsumerImplementation) {
+		err = cephRequestInvalid.Fail("Ceph consumer output does not match its frozen block identity", "")
+	}
+	facts := lifecycle.Facts{OnKept: lifecycle.KeptAs(reconciliation.OnKeptRecords), Hosts: lifecycle.LinkHosts(lifecycle.RunsOn, boundMachines(r.Machines, r.Provided)), Bound: true, OnlineRemoval: true, KeptOnline: true, OnlineKept: r.Machines}
+	if err == nil {
+		facts.Outputs = []lifecycle.ProducedOutput{{Name: ConsumerOutput, Location: reconciliation.ServiceOf("ceph", r.Cluster)}}
+	}
+	return facts, err
 }
 func (c ConsumerCapability) Removal(ctx context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
 	return c.removal().Removal(ctx, block)

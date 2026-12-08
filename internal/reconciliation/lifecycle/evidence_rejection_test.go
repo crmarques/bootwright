@@ -9,6 +9,7 @@ import (
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
@@ -162,8 +163,12 @@ func TestARejectedObservationStaysUnknown(t *testing.T) {
 
 type producingCapability struct{ Capability }
 
-func (producingCapability) ProducedOutputs(reconciliation.Block) ([]string, error) {
-	return []string{"kubeconfig"}, nil
+func (producingCapability) Facts(reconciliation.Block) (Facts, error) {
+	return Facts{Outputs: []ProducedOutput{{Name: "kubeconfig", Location: reconciliation.LocationController}}}, nil
+}
+
+func (producingCapability) Contract() capability.Contract {
+	return capability.Contract{Outputs: []capability.Output{{Name: "kubeconfig", Identity: capability.IdentityEvidence}}}
 }
 
 // Capture stores material only on apply, so a producer's rejected destroy

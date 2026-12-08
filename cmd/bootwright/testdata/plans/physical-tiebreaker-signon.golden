@@ -625,6 +625,7 @@ block ceph-consumer-fdf-ocp-east
   leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   needs host-released
   survives ceph-dc3-arbiter (removed by ceph-cluster-ceph-shape)
+  effect credential service/ceph/ceph-shape "custody ceph-consumer-fdf-ocp-east/external-details" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   effect credential service/ceph/ceph-shape "the Ceph consumer fdf-ocp-east and its keys" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
   check reads nothing
@@ -716,6 +717,9 @@ block ceph-service-ceph-shape-mgmt-gateway
   leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   needs host-released
   survives ceph-dc3-arbiter (removed by ceph-cluster-ceph-shape)
+  effect credential service/ceph/ceph-shape "custody ceph-service-ceph-shape-mgmt-gateway/alertmanager-update" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
+  effect credential service/ceph/ceph-shape "custody ceph-service-ceph-shape-mgmt-gateway/monitoring" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
+  effect credential service/ceph/ceph-shape "custody ceph-service-ceph-shape-mgmt-gateway/prometheus-update" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   effect data service/ceph/ceph-shape "Ceph service mgmt-gateway of ceph-shape" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
   on-kept online
@@ -801,6 +805,9 @@ block ceph-cluster-ceph-shape
   survives ceph-dc3-arbiter (removed by ceph-cluster-ceph-shape)
   effect configuration machine/ceph-dc3-arbiter/root "Bootwright's own Ceph records of ceph-shape under /var/lib/bootwright/ceph" retained operator-owned-host
   effect configuration machine/ceph-dc3-arbiter/root "the tiebreaker monitor of ceph-shape and its Ceph state" removed
+  effect credential service/ceph/ceph-shape "custody ceph-cluster-ceph-shape/admin-password" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
+  effect credential service/ceph/ceph-shape "custody ceph-cluster-ceph-shape/admin-password-update" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
+  effect credential service/ceph/ceph-shape "custody ceph-cluster-ceph-shape/dashboard" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   effect data service/ceph/ceph-shape "Ceph cluster ceph-shape" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   power-on ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
@@ -1371,6 +1378,7 @@ block ceph-host-ceph-shape-ceph-dc3-arbiter
 block ceph-cluster-ceph-shape
   names ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter ceph-dc3-arbiter ceph-dc3-arbiter ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02
   runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+  produces dashboard admin-password admin-password-update
   is online-removal keeps-hosts abandons-machine
   online-retirement ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02
   online-kept-hosts ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
@@ -1417,6 +1425,7 @@ block ceph-service-ceph-shape-monitoring
 block ceph-service-ceph-shape-mgmt-gateway
   names ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02
   runs-on ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
+  produces monitoring alertmanager-update prometheus-update
   is online-removal keeps-hosts
   online-kept-hosts ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
 block ceph-consumer-fdf-ocp-east

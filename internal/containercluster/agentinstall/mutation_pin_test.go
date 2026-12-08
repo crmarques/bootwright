@@ -3,6 +3,7 @@ package agentinstall
 import (
 	"bytes"
 	"context"
+	"crypto/x509/pkix"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -252,7 +253,7 @@ func TestAnInstallationClearsWhatItProducedOnEveryExit(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			handed := []lifecycle.Produced{
-				{Name: KubeconfigOutput, Material: secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte("apiVersion: v1\n")})},
+				{Name: KubeconfigOutput, Material: kubeconfigOf("https://api.sno.test:6443", "QUFBQQ==", clientCertificate(t, pkix.Name{CommonName: "system:admin"}))},
 				{Name: "password", Material: secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte("kubeadmin")})},
 			}
 			runner := &fakeRunner{result: lifecycle.RunResult{Outcome: test.outcome, Evidence: test.evidence, Produced: handed}, err: test.err}

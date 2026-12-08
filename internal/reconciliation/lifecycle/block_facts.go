@@ -85,11 +85,11 @@ func ContractFacts(ctx context.Context, capabilities CapabilityResolver, applied
 			return nil, nil, err
 		}
 		capability := s.capabilityOf(block)
-		if provider, provides := capability.(ProducedOutputProvider); provides {
-			if fact.Produced, err = provider.ProducedOutputs(block); err != nil {
-				return nil, nil, err
-			}
+		outputs, err := outputsOf(capability, block)
+		if err != nil {
+			return nil, nil, err
 		}
+		fact.Produced = outputNames(outputs)
 		scoped, scopes := capability.(ApplyOnlyMaterial)
 		fact.ApplyOnlyMaterial = scopes && scoped.ReadsMaterialOnlyInApply(block)
 		independent, isIndependent := capability.(ControllerIndependent)

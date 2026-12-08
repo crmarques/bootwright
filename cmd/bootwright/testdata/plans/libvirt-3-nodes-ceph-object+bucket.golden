@@ -418,6 +418,7 @@ block ceph-object-user-app-writer
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
+  effect credential service/ceph/ceph-lab "custody ceph-object-user-app-writer/object-user" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   effect data service/ceph/ceph-lab "Ceph object user app-writer" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   influence rhel-01 rhel-02 rhel-03
   on-kept online
@@ -549,6 +550,9 @@ block ceph-cluster-ceph-lab
   throttle ceph/ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
+  effect credential service/ceph/ceph-lab "custody ceph-cluster-ceph-lab/admin-password" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  effect credential service/ceph/ceph-lab "custody ceph-cluster-ceph-lab/admin-password-update" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  effect credential service/ceph/ceph-lab "custody ceph-cluster-ceph-lab/dashboard" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   effect data service/ceph/ceph-lab "Ceph cluster ceph-lab" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   influence rhel-01 rhel-02 rhel-03
   on-kept online
@@ -851,6 +855,7 @@ block ceph-host-ceph-lab-rhel-03
 block ceph-cluster-ceph-lab
   names rhel-01 rhel-02 rhel-03 rhel-01 rhel-02 rhel-03 rhel-01 rhel-02 rhel-03
   runs-on rhel-01 rhel-02 rhel-03
+  produces dashboard admin-password admin-password-update
   is online-removal keeps-hosts
   online-kept-hosts rhel-01 rhel-02 rhel-03
 block ceph-gateway-objects-pool-buckets-data
@@ -906,6 +911,7 @@ block ceph-gateway-objects
 block ceph-object-user-app-writer
   names rhel-01 rhel-02 rhel-03
   runs-on rhel-01 rhel-02 rhel-03
+  produces object-user
   is online-removal keeps-hosts
   online-kept-hosts rhel-01 rhel-02 rhel-03
 block ceph-object-bucket-app-data

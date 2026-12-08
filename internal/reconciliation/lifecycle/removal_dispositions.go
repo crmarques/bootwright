@@ -236,16 +236,36 @@ func (s Service) dispositionsOf(plan reconciliation.Plan, phases removalPhases, 
 			removes = removes || effect.Disposition.Kind == reconciliation.DispositionRemoved
 			effects[block.ID] = append(effects[block.ID], effect)
 		}
-		slices.SortFunc(effects[block.ID], reconciliation.CompareEffects)
-		basis, err := noActionBasis(block, claim, removes)
+		settled, basis, err := s.closedEffects(block, claim, removes, effects[block.ID], locations, nodes, phases.leavesWith[block.ID])
 		if err != nil {
 			return nil, nil, err
 		}
+		effects[block.ID] = withOutlived(settled, outlivedLines(phases.outlived, block.ID))
 		if basis != "" {
 			bases[block.ID] = basis
 		}
 	}
 	return effects, bases, nil
+}
+
+func (s Service) closedEffects(block reconciliation.Block, claim removalClaim, removes bool, settled []reconciliation.LocatedEffect, locations effectLocations, nodes, leavesWith []string) ([]reconciliation.LocatedEffect, string, error) {
+	custodied, err := s.custodyEffects(block, settled, locations, nodes, leavesWith)
+	if err != nil {
+		return nil, "", err
+	}
+	settled = append(settled, custodied...)
+	slices.SortFunc(settled, reconciliation.CompareEffects)
+	basis, err := noActionBasis(block, claim, removes)
+	return settled, basis, err
+}
+
+func withOutlived(settled, lines []reconciliation.LocatedEffect) []reconciliation.LocatedEffect {
+	if len(lines) == 0 {
+		return settled
+	}
+	settled = append(settled, lines...)
+	slices.SortFunc(settled, reconciliation.CompareEffects)
+	return slices.CompactFunc(settled, func(a, b reconciliation.LocatedEffect) bool { return reconciliation.CompareEffects(a, b) == 0 })
 }
 
 func takerOf(plan reconciliation.Plan, step reconciliation.Block, location reconciliation.Location, claims map[string]removalClaim) string {

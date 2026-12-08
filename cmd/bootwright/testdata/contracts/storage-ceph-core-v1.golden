@@ -443,6 +443,7 @@ capability-contract:
   CephClient kept-hosts=storage-ceph-kept-teardown-v1@7ab128ed4efad8b35b94b508bfcf8af64eab65aaa6f20cb57112c1b69c31d672
   CephClient entry-power=running
   CephClient preparation=stated
+  CephClient outputs=client identity=evidence borrowable=false reveal="cluster keyring" reveal-flag="client"
   CephCluster role=cluster
   CephCluster faces=relax
   CephCluster retirement-need=host-released
@@ -450,6 +451,13 @@ capability-contract:
   CephCluster kept-hosts=storage-ceph-kept-teardown-v1@7ab128ed4efad8b35b94b508bfcf8af64eab65aaa6f20cb57112c1b69c31d672
   CephCluster entry-power=running
   CephCluster preparation=stated
+  CephCluster outputs=admin-password identity=evidence borrowable=false reveal="cluster info --secrets" reveal-flag=""
+  CephCluster outputs=admin-password-update identity=evidence borrowable=false reveal="" reveal-flag=""
+  CephCluster outputs=alertmanager-update identity=evidence borrowable=false reveal="" reveal-flag=""
+  CephCluster outputs=dashboard identity=evidence borrowable=false reveal="cluster info --secrets" reveal-flag=""
+  CephCluster outputs=grafana-update identity=evidence borrowable=false reveal="" reveal-flag=""
+  CephCluster outputs=monitoring identity=evidence borrowable=false reveal="cluster info --secrets" reveal-flag=""
+  CephCluster outputs=prometheus-update identity=evidence borrowable=false reveal="" reveal-flag=""
   CephFilesystem role=cluster
   CephFilesystem faces=relax
   CephFilesystem retirement-need=host-released
@@ -494,6 +502,7 @@ capability-contract:
   CephObjectUser kept-hosts=storage-ceph-kept-teardown-v1@7ab128ed4efad8b35b94b508bfcf8af64eab65aaa6f20cb57112c1b69c31d672
   CephObjectUser entry-power=running
   CephObjectUser preparation=stated
+  CephObjectUser outputs=object-user identity=evidence borrowable=false reveal="cluster info" reveal-flag="object-user"
   CephPlacementPolicy role=cluster
   CephPlacementPolicy faces=relax
   CephPlacementPolicy retirement-need=host-released

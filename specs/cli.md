@@ -1501,7 +1501,10 @@ apply that proves the installation complete, or from the removal that kept the
 unproved copy before deleting the installer's work area
 ([produced material custody](state-reconciliation.md#produced-material-custody)),
 until the destroy that completes the context's removal withdraws it, and
-`context delete --purge --allow-orphans` removes it with the keyring. Explicit
+`context delete --purge --allow-orphans` removes it with the keyring. A destroy
+that withdraws it while the effect it opens stays names the withdrawal, warns
+and consumes `data-loss`
+([custody follows its effect](state-reconciliation.md#custody-follows-its-effect)). Explicit
 JSON or YAML output wraps the same sensitive bytes in the
 [structured export envelope](cli/output.md#streams-and-exit-status), places any
 unproved-access warning in envelope diagnostics, and leaves standard error
@@ -1724,7 +1727,10 @@ diagnostics, and leaves standard error empty. The entry exists from the apply
 that creates the client
 ([produced material custody](state-reconciliation.md#produced-material-custody))
 until the destroy that completes the context's removal withdraws it, and
-`context delete --purge --allow-orphans` removes it with the keyring.
+`context delete --purge --allow-orphans` removes it with the keyring. A destroy
+that withdraws it while the effect it opens stays names the withdrawal, warns
+and consumes `data-loss`
+([custody follows its effect](state-reconciliation.md#custody-follows-its-effect)).
 
 ### Host-key trust
 

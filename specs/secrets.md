@@ -621,9 +621,8 @@ leaves, such as the administrator kubeconfig a
 copy of it a removal keeps unproved (D124, below).
 It is keyed by the block that captured it and the output's name, never by a
 Secret declaration. Only the lifecycle holds and withdraws it: the engine
-publishes a block's outputs in one publication, withdraws every entry of
-the context, or of the producers a done staged destroy took back, in one
-publication, and discards one entry, a
+publishes a block's outputs in one publication, withdraws exactly the
+entries a done removal froze in one publication, and discards one entry, a
 [credential update](cli/cluster-admin-credentials.md#monitoring-logins)'s
 retained candidate that nothing holds, in one publication, through the secret area the
 [Workspace lends its transaction](contexts.md#storage-locking-and-publication)

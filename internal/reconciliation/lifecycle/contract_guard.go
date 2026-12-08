@@ -24,7 +24,6 @@ func ContractFaces() []ContractFace {
 		{capability.Relax, "RemovalLoci", func(c Capability) bool { _, has := c.(RemovalLoci); return has }},
 		{capability.ControllerIndependence, "ControllerIndependent", func(c Capability) bool { _, has := c.(ControllerIndependent); return has }},
 		{capability.RecordProves, "NothingLive", func(c Capability) bool { _, has := c.(NothingLive); return has }},
-		{capability.ProducedIdentity, "ProducedIdentifier", func(c Capability) bool { _, has := c.(ProducedIdentifier); return has }},
 		{capability.Carries, "Carrier", func(c Capability) bool { _, has := c.(Carrier); return has }},
 	}
 }

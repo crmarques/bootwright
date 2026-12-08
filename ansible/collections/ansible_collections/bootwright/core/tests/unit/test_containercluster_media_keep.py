@@ -79,6 +79,27 @@ def test_the_observation_hands_over_a_whole_kept_kubeconfig_privately_before_it_
     assert entries[receipt]["when"] == OUTPUT + " is defined"
 
 
+def test_a_kept_copy_that_cannot_be_read_whole_refuses_before_any_copy():
+    entries = tasks("observe.yml")
+    read = position(entries, lambda task: "ansible.builtin.stat" in task)
+    refuse = position(entries, lambda task: task.get("vars", {}).get("containercluster_media_agent_refusal") == "keep-unreadable")
+    copy = position(entries, lambda task: OUTPUT in str((task.get("ansible.builtin.copy") or {}).get("dest", "")))
+    assert read < refuse < copy
+    task = entries[refuse]
+    assert task["ansible.builtin.include_tasks"] == "refuse.yml"
+    detail = task["vars"]["containercluster_media_agent_refusal_detail"]
+    assert "not-regular" in detail and "over-bound" in detail
+    when = task["when"]
+    assert when[:3] == [
+        OUTPUT + " is defined",
+        "not (containercluster_media_agent_foreign | bool)",
+        "containercluster_media_agent_kept.stat.exists | default(false)",
+    ]
+    assert "not (containercluster_media_agent_kept.stat.isreg | default(false))" in when[3]
+    assert "containercluster_media_agent_kept.stat.size | default(0) > containercluster_media_agent_kubeconfig_bound" in when[3]
+    assert "size | default(0) > 0" not in when[3]
+
+
 def test_only_the_observation_offers_it():
     for name in ("apply.yml", "build.yml", "destroy.yml"):
         assert OUTPUT not in (ROLE / "tasks" / name).read_text(), name

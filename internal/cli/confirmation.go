@@ -211,6 +211,13 @@ func lifecycleQuestion(asked confirm.Question) confirmation {
 	if len(plan.Retained) != 0 {
 		parts = append([]string{"keeping Ceph data on " + escapeDisplayLine(strings.Join(plan.Retained, ", "))}, parts...)
 	}
+	if len(plan.Withdraws) != 0 {
+		export := "export first"
+		if len(plan.Exports) != 0 {
+			export = "export first with " + escapeDisplayLine(strings.Join(plan.Exports, "; "))
+		}
+		parts = append(parts, "withdrawing "+escapeDisplayLine(strings.Join(plan.Withdraws, ", "))+" for good, "+export)
+	}
 	switch {
 	case plan.Ends:
 	case len(plan.Floor) != 0:

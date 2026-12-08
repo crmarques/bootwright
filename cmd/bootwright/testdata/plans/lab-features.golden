@@ -167,6 +167,10 @@ block cluster-install-features
   impact eject-media features-03
   group release-media machines features-01 features-02 features-03
   group verify-absence machines features-01 features-02 features-03
+  effect credential cluster/features "custody cluster-install-features/admin-password" leaves-with machine-features-01 machine-features-02 machine-features-03
+  effect credential cluster/features "custody cluster-install-features/admin-password-update" leaves-with machine-features-01 machine-features-02 machine-features-03
+  effect credential cluster/features "custody cluster-install-features/console-password" leaves-with machine-features-01 machine-features-02 machine-features-03
+  effect credential cluster/features "custody cluster-install-features/kubeconfig" leaves-with machine-features-01 machine-features-02 machine-features-03
   effect data cluster/features "the installed cluster features on its nodes' disks" leaves-with machine-features-01 machine-features-02 machine-features-03
   effect configuration machine/features-01/bmc "the agent installer media attached to features-01" removed
   effect host-setting machine/features-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-features-01
@@ -374,7 +378,7 @@ block machine-features-03
 block cluster-install-features
   names features-01 features-02 features-03 features-01 features-02 features-03
   runs-on features-01 features-02 features-03
-  produces kubeconfig console-password
+  produces kubeconfig console-password admin-password admin-password-update
   is keeps-hosts
 # staged kept hosts
 floor substrates scope 6

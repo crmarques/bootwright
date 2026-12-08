@@ -240,7 +240,16 @@ func (h *killHost) requiresPreStopRemoval(block reconciliation.Block) bool {
 	return h.preStop[block.ID]
 }
 
-func (*killHost) Contract() capability.Contract { return capability.Contract{ProbesQuiescence: true} }
+func (*killHost) Contract() capability.Contract {
+	return capability.Contract{ProbesQuiescence: true, Outputs: []capability.Output{{Name: "kubeconfig", Identity: capability.IdentityMaterial}}}
+}
+
+func (*killHost) declaredOutputs(block reconciliation.Block) []ProducedOutput {
+	if block.ID != killProducer {
+		return nil
+	}
+	return []ProducedOutput{{Name: "kubeconfig", Location: ownAccess(block.ID)}}
+}
 
 func (h *killHost) Claimed(catalog api.Catalog) []string {
 	return plannedKinds(h.definitions, catalog)
@@ -267,11 +276,15 @@ func (*killHost) SecretReferences(reconciliation.Block) ([]string, error) {
 }
 
 func (h *killHost) Removal(_ context.Context, block reconciliation.Block) (Removal, error) {
-	return Removal{
+	removal := Removal{
 		Description: "remove the host state of " + block.Object,
 		Impacts:     []string{"remove-host-state " + block.Object},
 		Groups:      []reconciliation.Group{{ID: "remove", Description: "remove it", Machines: []string{block.Object}}},
-	}, nil
+	}
+	if block.ID == killProducer {
+		removal.Effects = []reconciliation.LocatedEffect{reconciliation.RemovedEffect(reconciliation.EffectConfiguration, ownAccess(block.ID), "what "+block.Object+" opens")}
+	}
+	return removal, nil
 }
 
 func (h *killHost) Quiescent(context.Context, Probe) (Quiescence, error) {
@@ -358,7 +371,7 @@ func killProduced(block string, realized bool) []Produced {
 	if block != killProducer || !realized {
 		return nil
 	}
-	return []Produced{{Name: "kubeconfig", Material: secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte("kubeconfig of " + block)})}}
+	return []Produced{{Name: "kubeconfig", Identity: "the cluster of " + block, Material: secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte("kubeconfig of " + block)})}}
 }
 
 // Observe answers an apply's resolution from the host alone: a realized block
@@ -737,7 +750,7 @@ func killCloneBinder(b *testBinder) *testBinder {
 	return &testBinder{
 		bound: slices.Clone(b.bound), released: slices.Clone(b.released), issued: b.issued, material: material,
 		bindErr: b.bindErr, releaseErr: b.releaseErr, bindingsErr: b.bindingsErr,
-		produced: maps.Clone(b.produced), journal: slices.Clone(b.journal), produceErr: b.produceErr, withdrawErr: b.withdrawErr,
+		produced: maps.Clone(b.produced), unproved: maps.Clone(b.unproved), identities: maps.Clone(b.identities), journal: slices.Clone(b.journal), produceErr: b.produceErr, withdrawErr: b.withdrawErr,
 		versions: maps.Clone(b.versions), pins: pins, versionMaterial: b.versionMaterial, rebinds: slices.Clone(b.rebinds),
 	}
 }

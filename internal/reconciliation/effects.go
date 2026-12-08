@@ -58,6 +58,7 @@ const (
 	RetainedReleasedMachine = "released-machine"
 	RetainedUnprovedOwner   = "unproved-owner"
 	RetainedNotRead         = "not-read"
+	RetainedOutlivedService = "outlived-provider"
 	BasisDeclared           = "declared"
 )
 
@@ -79,7 +80,7 @@ func KnownEffectClass(class string) bool {
 }
 
 func KnownRetainedReason(reason string) bool {
-	return slices.Contains([]string{RetainedSharedSoftware, RetainedOperatorHost, RetainedSetOnly, RetainedOutlivesContext, RetainedOperatorWaiver, RetainedAbandonment, RetainedReleasedMachine, RetainedUnprovedOwner, RetainedNotRead}, reason)
+	return slices.Contains([]string{RetainedSharedSoftware, RetainedOperatorHost, RetainedSetOnly, RetainedOutlivesContext, RetainedOperatorWaiver, RetainedAbandonment, RetainedReleasedMachine, RetainedUnprovedOwner, RetainedNotRead, RetainedOutlivedService}, reason)
 }
 
 type Location struct {
@@ -144,6 +145,10 @@ func (e LocatedEffect) Line() string {
 }
 
 func (e LocatedEffect) ValidClaim() bool {
+	return !strings.HasPrefix(e.Object, custodyPrefix) && e.Disposition.Reason != RetainedOutlivedService && e.validShape()
+}
+
+func (e LocatedEffect) validShape() bool {
 	if !KnownEffectClass(e.Class) || !safeDescription(e.Object) || len(e.Disposition.Blocks) != 0 || e.Disposition.Exit != "" && (e.Disposition.Kind != DispositionRetained || !safeDescription(e.Disposition.Exit)) {
 		return false
 	}
@@ -192,10 +197,10 @@ func validEffects(definition BlockDefinition) error {
 		disposition := effect.Disposition
 		claim := effect
 		claim.Disposition = Disposition{}
-		if !claim.ValidClaim() {
-			return planError("lifecycle block effect must hold a known class, a location of the grammar and a safe object")
+		if !claim.validShape() || strings.HasPrefix(effect.Object, custodyPrefix) && !validCustody(definition, effect) {
+			return planError("lifecycle block effect must hold a known class, a location of the grammar and a safe object, and a custody effect its own step's entry")
 		}
-		if disposition.Kind == DispositionRemoved {
+		if disposition.Kind == DispositionRemoved && !IsCustody(effect) {
 			removes = true
 		}
 		if err := validDisposition(definition, effect.Location, disposition); err != nil {
@@ -205,11 +210,14 @@ func validEffects(definition BlockDefinition) error {
 	if err := validRecorded(definition); err != nil {
 		return err
 	}
+	if !slices.Equal(withdrawnEntries(definition.Impacts), lostEntries(inverse.Effects)) {
+		return planError("lifecycle block withdraw-access impacts must name exactly the custody entries its removal loses")
+	}
 	switch inverse.Basis {
 	case "":
 		return nil
 	case BasisDeclared:
-		if len(definition.Impacts) != 0 || definition.Relaxation != "" || removes {
+		if slices.ContainsFunc(definition.Impacts, func(impact string) bool { return !strings.HasPrefix(impact, WithdrawsAccessImpact+" ") }) || definition.Relaxation != "" || removes {
 			return planError("lifecycle block settled by declaration performs, relaxes or removes an effect")
 		}
 		return nil
@@ -300,4 +308,83 @@ func RetainedEffect(class, location, object, reason string) LocatedEffect {
 
 func ExternalOf(reference string) string {
 	return LocationExternal + "/" + reference
+}
+
+const custodyPrefix = "custody "
+
+func CustodyObject(block, output string) string {
+	return custodyPrefix + block + "/" + output
+}
+
+func CustodyEntryOf(effect LocatedEffect) (string, bool) {
+	entry, custodied := strings.CutPrefix(effect.Object, custodyPrefix)
+	block, output, split := strings.Cut(entry, "/")
+	return entry, custodied && split && ValidSegment(block) && ValidSegment(output)
+}
+
+const WithdrawsAccessImpact = "withdraw-access"
+
+func validCustody(definition BlockDefinition, effect LocatedEffect) bool {
+	entry, custodied := CustodyEntryOf(effect)
+	block, _, _ := strings.Cut(entry, "/")
+	if !custodied || block != definition.ID {
+		return false
+	}
+	switch effect.Class {
+	case EffectCredential:
+		return effect.Disposition.Kind == DispositionRemoved || effect.Disposition.Kind == DispositionLeavesWith
+	case EffectData:
+		return effect.Disposition.Kind == DispositionRemoved
+	}
+	return false
+}
+
+func withdrawnEntries(impacts []string) []string {
+	var entries []string
+	for _, impact := range impacts {
+		if rest, found := strings.CutPrefix(impact, WithdrawsAccessImpact+" "); found {
+			entry, _, _ := strings.Cut(rest, " ")
+			entries = append(entries, entry)
+		}
+	}
+	slices.Sort(entries)
+	return entries
+}
+
+func lostEntries(effects []LocatedEffect) []string {
+	var entries []string
+	for _, effect := range effects {
+		if entry, custodied := CustodyEntryOf(effect); custodied && effect.Class == EffectData {
+			entries = append(entries, entry)
+		}
+	}
+	slices.Sort(entries)
+	return entries
+}
+
+func validWithdrawals(definition BlockDefinition) error {
+	if definition.Inverse == nil && len(withdrawnEntries(definition.Impacts)) != 0 {
+		return planError("lifecycle block withdraw-access impacts must name exactly the custody entries its removal loses")
+	}
+	return nil
+}
+
+func IsCustody(effect LocatedEffect) bool {
+	_, custodied := CustodyEntryOf(effect)
+	return custodied
+}
+
+func (p Plan) WithWithdraws(entries []string) (Plan, error) {
+	if len(entries) == 0 {
+		p.Withdraws = nil
+		return p, nil
+	}
+	if p.Verb != Destroy || len(entries) > MaxBlocks || !uniqueSorted(entries) || slices.ContainsFunc(entries, func(entry string) bool {
+		block, output, split := strings.Cut(entry, "/")
+		return !split || !ValidSegment(block) || !ValidSegment(output)
+	}) {
+		return Plan{}, planError("lifecycle plan withdraws a custodied entry outside a removal, out of order or outside the entry grammar")
+	}
+	p.Withdraws = slices.Clone(entries)
+	return p, nil
 }

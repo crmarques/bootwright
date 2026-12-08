@@ -14,7 +14,7 @@ from ansible_collections.bootwright.core.plugins.module_utils.controller_channel
     emit,
 )
 
-REFUSALS = ("tooling-not-installed", "build-source-unreachable", "build-refused", "media-held", "media-foreign")
+REFUSALS = ("tooling-not-installed", "build-source-unreachable", "build-refused", "media-held", "media-foreign", "keep-unreadable")
 
 
 def recorded(value):

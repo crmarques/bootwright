@@ -177,8 +177,11 @@ func TestBindingAndProducedServicesRefuseWithoutAccessOrACaller(t *testing.T) {
 			_, err := s.Bindings(c, BindingsRequest{ContextName: "fixture"})
 			return err
 		},
-		"release":      func(s Service, c context.Context) error { _, err := s.Release(c, request); return err },
-		"withdraw":     func(s Service, c context.Context) error { _, err := s.Withdraw(c, selected, lent); return err },
+		"release": func(s Service, c context.Context) error { _, err := s.Release(c, request); return err },
+		"withdraw": func(s Service, c context.Context) error {
+			_, err := s.WithdrawBlocks(c, selected, lent, []string{"cluster-install-sno"})
+			return err
+		},
 		"holds":        func(s Service, c context.Context) error { _, err := s.Holds(c, selected, lent, "b", "n"); return err },
 		"readProduced": func(s Service, c context.Context) error { _, _, err := s.ReadProduced(c, produced); return err },
 		"readProducedInArea": func(s Service, c context.Context) error {

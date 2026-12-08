@@ -13,8 +13,8 @@ import (
 
 type offlineRetirement struct{ *testCapability }
 
-func (offlineRetirement) Contract() capability.Contract {
-	return capability.Contract{Role: capability.Cluster, RetiresOffline: "test retirement", EntryPower: capability.EntryRunning}
+func (c offlineRetirement) Contract() capability.Contract {
+	return capability.Contract{Role: capability.Cluster, RetiresOffline: "test retirement", EntryPower: capability.EntryRunning, Outputs: c.testCapability.Contract().Outputs}
 }
 
 func TestAFreshDestroyReadsAnOfflineRetirementsApplyObservationFirst(t *testing.T) {
@@ -28,7 +28,7 @@ func TestAFreshDestroyReadsAnOfflineRetirementsApplyObservationFirst(t *testing.
 		custody  []string
 	}{
 		{name: "an apply observation that proves completion", observed: []Observation{{Effect: reconciliation.EffectCompleted, Evidence: json.RawMessage(`{"ok":true}`), Produced: producedKubeconfig()}},
-			effect: reconciliation.EffectCompleted, outcome: reconciliation.OutcomeChanged, state: reconciliation.BlockDone, custody: []string{"produce install", "withdraw"}},
+			effect: reconciliation.EffectCompleted, outcome: reconciliation.OutcomeChanged, state: reconciliation.BlockDone, custody: []string{"produce install", "withdraw install/kubeconfig"}},
 		{name: "an apply observation that proves nothing", observed: []Observation{{Effect: reconciliation.EffectUnknown}, {Effect: reconciliation.EffectCompleted}},
 			effect: reconciliation.EffectUnknown, outcome: reconciliation.OutcomeFailed, state: reconciliation.BlockFailed},
 	} {
@@ -36,6 +36,7 @@ func TestAFreshDestroyReadsAnOfflineRetirementsApplyObservationFirst(t *testing.
 			t.Parallel()
 			h := newHarness(t, "install")
 			h.capability.unread = map[string]bool{"install": true}
+			h.capability.declare("install", "kubeconfig")
 			h.reconfigure(func(cfg *TestConfig) { cfg.Capabilities = testResolver{capability: offlineRetirement{h.capability}} })
 			h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeUnknown}}
 			if _, err := apply(h); err == nil {

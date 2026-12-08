@@ -86,11 +86,11 @@ func (p *projectingCapability) Keeps(reconciliation.Block) (KeptEntry, bool, err
 	return KeptEntry{}, false, nil
 }
 
-func (p *projectingCapability) Keep(context.Context, Execution) ([]Produced, error) {
+func (p *projectingCapability) Keep(context.Context, Execution) (KeptCopy, error) {
 	p.lock.Lock()
 	defer p.lock.Unlock()
 	p.keeps++
-	return nil, nil
+	return KeptCopy{State: KeptAbsent}, nil
 }
 
 func imageObservation(image string, effect reconciliation.EffectState) scriptedObservation {

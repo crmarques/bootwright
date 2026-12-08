@@ -17,6 +17,7 @@ type removalInputs struct {
 	recorded     func(context.Context, reconciliation.Block) (*reconciliation.Recorded, error)
 	keptHosts    map[string][]string
 	blanks       map[string][]string
+	context      string
 }
 
 func (s Service) selectedRemoval(ctx context.Context, capability Capability, block reconciliation.Block, removal Removal, inputs removalInputs) (Removal, blockRelaxation, error) {

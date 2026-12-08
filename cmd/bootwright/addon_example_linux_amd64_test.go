@@ -116,8 +116,12 @@ func TestExportConsumerRetirementFactsReachTheRemovalEngine(t *testing.T) {
 		return block, capability
 	}
 	exportBlock, export := capabilityOf("ceph-consumer-compact-storage")
-	outputs, err := export.(lifecycle.ProducedOutputProvider).ProducedOutputs(exportBlock)
-	if facts, factsErr := export.Facts(exportBlock); err != nil || factsErr != nil || !facts.Bound || len(outputs) != 1 {
+	facts, err := export.Facts(exportBlock)
+	var outputs []string
+	for _, output := range facts.Outputs {
+		outputs = append(outputs, output.Name)
+	}
+	if err != nil || !facts.Bound || len(outputs) != 1 {
 		t.Fatalf("export outputs = %v (%v)", outputs, err)
 	}
 	consumerBlock, consumer := capabilityOf("addon-fdf-compact")
@@ -130,7 +134,7 @@ func TestExportConsumerRetirementFactsReachTheRemovalEngine(t *testing.T) {
 		t.Fatalf("fdf consumer home = %+v (%v)", home, err)
 	}
 	installBlock, install := capabilityOf(agentinstall.InstallBlockID("compact"))
-	facts, err := install.Facts(installBlock)
+	facts, err = install.Facts(installBlock)
 	nodes := facts.Machines(lifecycle.NodeOf)
 	if err != nil || !slices.Equal(nodes, []string{"compact-01", "compact-02", "compact-03"}) || installBlock.Kind != home.Kind || installBlock.Object != home.Object {
 		t.Fatalf("consumer nodes = %v (%v)", nodes, err)

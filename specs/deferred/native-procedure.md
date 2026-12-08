@@ -68,7 +68,7 @@ frozen `Block`; the capability decodes its own request and nothing else does.
 The engine passes facts it already holds through existing ports, so the port
 need not rediscover them: the hosts of a block (its `runs-on` `Facts`), its
 secret references (`SecretReferencer`), the inputs it consumes and the outputs
-it provides (`ProducedInputConsumer`, `ProducedOutputProvider`), the stage
+it provides (`ProducedInputConsumer`, `Facts.Outputs`), the stage
 tails it consumes (`StageTailConsumer`) and `Removal.ReplaySafe`. The plan adds
 the groups, dependencies, exclusive resources, waves, the removal phases and
 the authorizations. The procedure follows the plan's order: waves for an

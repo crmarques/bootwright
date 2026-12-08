@@ -556,6 +556,7 @@ block ceph-client-rbd-canary
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
+  effect credential service/ceph/ceph-lab "custody ceph-client-rbd-canary/client" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   effect data service/ceph/ceph-lab "Ceph client rbd-canary" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   influence rhel-01 rhel-02 rhel-03
   inverted 0
@@ -615,6 +616,7 @@ block ceph-consumer-compact-storage
   cluster-owner ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
+  effect credential service/ceph/ceph-lab "custody ceph-consumer-compact-storage/external-details" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   effect credential service/ceph/ceph-lab "the Ceph consumer compact-storage and its keys" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   power-off compact-01 compact-02 compact-03
   influence rhel-01 rhel-02 rhel-03
@@ -629,6 +631,10 @@ block cluster-install-compact
   impact eject-media compact-03
   group release-media machines compact-01 compact-02 compact-03
   group verify-absence machines compact-01 compact-02 compact-03
+  effect credential cluster/compact "custody cluster-install-compact/admin-password" leaves-with machine-compact-01 machine-compact-02 machine-compact-03
+  effect credential cluster/compact "custody cluster-install-compact/admin-password-update" leaves-with machine-compact-01 machine-compact-02 machine-compact-03
+  effect credential cluster/compact "custody cluster-install-compact/console-password" leaves-with machine-compact-01 machine-compact-02 machine-compact-03
+  effect credential cluster/compact "custody cluster-install-compact/kubeconfig" leaves-with machine-compact-01 machine-compact-02 machine-compact-03
   effect data cluster/compact "the installed cluster compact on its nodes' disks" leaves-with machine-compact-01 machine-compact-02 machine-compact-03
   effect configuration machine/compact-01/bmc "the agent installer media attached to compact-01" removed
   effect host-setting machine/compact-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-compact-01
@@ -945,6 +951,9 @@ block ceph-cluster-ceph-lab
   throttle ceph/ceph-lab
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
+  effect credential service/ceph/ceph-lab "custody ceph-cluster-ceph-lab/admin-password" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  effect credential service/ceph/ceph-lab "custody ceph-cluster-ceph-lab/admin-password-update" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  effect credential service/ceph/ceph-lab "custody ceph-cluster-ceph-lab/dashboard" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   effect data service/ceph/ceph-lab "Ceph cluster ceph-lab" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   influence rhel-01 rhel-02 rhel-03
   on-kept online
@@ -1231,7 +1240,7 @@ block os-package-tree-rhel-9-8
 block cluster-install-compact
   names compact-01 compact-02 compact-03 compact-01 compact-02 compact-03
   runs-on compact-01 compact-02 compact-03
-  produces kubeconfig console-password
+  produces kubeconfig console-password admin-password admin-password-update
   is keeps-hosts
 block os-install-rhel-01
   names rhel-01
@@ -1263,6 +1272,7 @@ block ceph-host-ceph-lab-rhel-03
 block ceph-cluster-ceph-lab
   names rhel-01 rhel-02 rhel-03 rhel-01 rhel-02 rhel-03 rhel-01 rhel-02 rhel-03
   runs-on rhel-01 rhel-02 rhel-03
+  produces dashboard admin-password admin-password-update
   is online-removal keeps-hosts
   online-kept-hosts rhel-01 rhel-02 rhel-03
 block ceph-gateway-objects-pool-buckets-data
@@ -1353,6 +1363,7 @@ block ceph-service-ceph-lab-monitoring
 block ceph-client-rbd-canary
   names rhel-01 rhel-02 rhel-03
   runs-on rhel-01 rhel-02 rhel-03
+  produces client
   is online-removal keeps-hosts
   online-kept-hosts rhel-01 rhel-02 rhel-03
 block ceph-consumer-compact-storage

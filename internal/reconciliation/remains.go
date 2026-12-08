@@ -36,6 +36,7 @@ var remainsWhy = map[string]string{
 	RetainedAbandonment:     "left by <relaxed>",
 	RetainedUnprovedOwner:   "its apply records do not prove this context owns it",
 	RetainedNotRead:         "its removal never reads it, so nothing proves it gone",
+	RetainedOutlivedService: "still uses a service this destroy removes",
 }
 
 func RemainsWhy(reason string, relaxed ...string) (string, bool) {

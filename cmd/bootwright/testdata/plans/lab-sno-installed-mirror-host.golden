@@ -194,6 +194,10 @@ block cluster-install-sno
   impact eject-media sno-01
   group release-media machines sno-01
   group verify-absence machines sno-01
+  effect credential cluster/sno "custody cluster-install-sno/admin-password" leaves-with machine-sno-01
+  effect credential cluster/sno "custody cluster-install-sno/admin-password-update" leaves-with machine-sno-01
+  effect credential cluster/sno "custody cluster-install-sno/console-password" leaves-with machine-sno-01
+  effect credential cluster/sno "custody cluster-install-sno/kubeconfig" leaves-with machine-sno-01
   effect data cluster/sno "the installed cluster sno on its nodes' disks" leaves-with machine-sno-01
   effect configuration machine/sno-01/bmc "the agent installer media attached to sno-01" removed
   effect host-setting machine/sno-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-sno-01
@@ -440,7 +444,7 @@ block proxy-lab-proxy
 block cluster-install-sno
   names sno-01 sno-01
   runs-on sno-01
-  produces kubeconfig console-password
+  produces kubeconfig console-password admin-password admin-password-update
   is keeps-hosts
 # staged kept hosts
 floor substrates refuses destroy.stage-below-floor

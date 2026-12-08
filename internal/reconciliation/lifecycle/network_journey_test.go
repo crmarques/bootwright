@@ -133,7 +133,7 @@ func TestClusterNetworkContinuesLostOutcomeAndSettledApplyIsOffline(t *testing.T
 		t.Fatal(adapter.calls)
 	}
 	adapter.unreachable = true
-	if _, err := journey.Service.Destroy(context.Background(), lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true}); err != nil {
+	if _, err := journey.Service.Destroy(context.Background(), lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true, Authorizations: []string{reconciliation.AuthorizationDataLoss}}); err != nil {
 		t.Fatal(diagnostics.Of(err))
 	}
 	if len(adapter.calls) != 2 {
@@ -148,7 +148,7 @@ func TestClusterNetworkUnknownRetiresAfterAFailedApplyObservation(t *testing.T) 
 		t.Fatal("lost response succeeded")
 	}
 	adapter.unreachable = true
-	if _, err := journey.Service.Destroy(context.Background(), lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true}); err != nil {
+	if _, err := journey.Service.Destroy(context.Background(), lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true, Authorizations: []string{reconciliation.AuthorizationDataLoss}}); err != nil {
 		t.Fatal(diagnostics.Of(err))
 	}
 	if !slices.Equal(adapter.calls, []string{"apply", "observe"}) {

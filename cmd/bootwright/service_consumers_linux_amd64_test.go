@@ -33,6 +33,22 @@ func TestAProvidedHostConsumerOfAManagedNTPServerIsWarnedAndNamed(t *testing.T) 
 	}) {
 		t.Fatalf("the apply preview warns %+v (%+v)", previewed.Warnings, diagnostics.Of(err))
 	}
+	corpus := plannedCorpus(t)
+	index := slices.IndexFunc(corpus, func(p plannedExample) bool { return p.name == input })
+	if index < 0 {
+		t.Fatal(input + " does not plan")
+	}
+	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+	removal, err := lifecycle.RemovalPreview(context.Background(), resolver, corpus[index].plan.Plan, nil)
+	if err != nil || removal.SurvivorRefusal != nil {
+		t.Fatalf("the removal preview = %v (%+v)", removal.SurvivorRefusal, diagnostics.Of(err))
+	}
+	consumer, _ := removal.Plan.Block("os-time-mirror")
+	want := reconciliation.LocatedEffect{Class: reconciliation.EffectConfiguration, Location: "machine/mirror/root", Object: "os-provided-time-v1 on Machine/mirror keeps using NTPServer/lab-ntp",
+		Disposition: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedOutlivedService}}
+	if consumer.Inverse == nil || !slices.ContainsFunc(consumer.Inverse.Effects, want.Equal) {
+		t.Fatalf("the frozen os-time-mirror step = %+v, want the line %s", consumer.Inverse, want.Line())
+	}
 }
 
 // TD-W7: every package that resolves a service endpoint at plan time binds a

@@ -151,13 +151,14 @@ func TestAFreshDestroyOverAnInterruptedApplyOfADeclaredStepRecordsUnknownFailed(
 			t.Parallel()
 			h := newHarness(t, "install")
 			h.capability.noAction = map[string]bool{"install": true}
+			h.capability.declare("install", "kubeconfig")
 			h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeUnknown}}
 			if _, err := apply(h); err == nil {
 				t.Fatal("an unknown outcome completed")
 			}
 			applied, _ := currentRecord(t, h)
 			h.capability.observations = []Observation{tc.observed}
-			result, err := destroy(h)
+			result, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true, Authorizations: []string{reconciliation.AuthorizationDataLoss}})
 			if err != nil || result == nil || result.Receipt.State != string(reconciliation.OperationDone) {
 				t.Fatalf("destroy = %+v, %+v", result, diagnostics.Of(err))
 			}

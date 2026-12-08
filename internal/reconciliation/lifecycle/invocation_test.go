@@ -162,9 +162,9 @@ func (c *keepingCapability) Keeps(block reconciliation.Block) (KeptEntry, bool, 
 	return KeptEntry{Block: block.ID, Name: "kubeconfig"}, true, nil
 }
 
-func (c *keepingCapability) Keep(_ context.Context, execution Execution) ([]Produced, error) {
+func (c *keepingCapability) Keep(_ context.Context, execution Execution) (KeptCopy, error) {
 	c.kept = append(c.kept, execution)
-	return nil, nil
+	return KeptCopy{State: KeptAbsent}, nil
 }
 
 // Over an apply and a destroy that each leave their block unknown and are

@@ -350,6 +350,49 @@ func TestOnlyARemovalFreezesAnInverseAndTheDigestCoversIt(t *testing.T) {
 	}
 }
 
+// A custody effect is the engine's: no capability claims the custody object,
+// a frozen one names its own step's entry as a silent credential or a removed
+// loss of data, and every withdraw-access impact names such a loss of its step.
+func TestACustodyEffectAndItsWithdrawalBindToTheirOwnStep(t *testing.T) {
+	t.Parallel()
+	stated := func(effects []LocatedEffect, impacts ...string) []BlockDefinition {
+		alpha, bravo := definition("alpha"), definition("bravo", "alpha")
+		alpha.Impacts = append([]string{}, impacts...)
+		alpha.Consumes = []string{AuthorizationDataLoss}
+		alpha.Inverse = &Inverse{LeavesWith: []string{"bravo"}, Effects: effects}
+		return []BlockDefinition{alpha, bravo}
+	}
+	silent := LocatedEffect{Class: EffectCredential, Location: "cluster/lab", Object: CustodyObject("alpha", "kubeconfig"), Disposition: Disposition{Kind: DispositionLeavesWith, Blocks: []string{"bravo"}}}
+	lost := RemovedEffect(EffectData, "cluster/lab", CustodyObject("alpha", "kubeconfig"))
+	withdraws := WithdrawsAccessImpact + " alpha/kubeconfig (export it first with bootwright cluster kubeconfig --context lab --name lab)"
+	for name, definitions := range map[string][]BlockDefinition{
+		"silent":    stated([]LocatedEffect{silent}),
+		"withdrawn": stated([]LocatedEffect{lost}, withdraws),
+	} {
+		if _, err := NewPlan(Destroy, definitions); err != nil {
+			t.Errorf("a removal refused the %s custody effect: %v", name, diagnostics.Of(err))
+		}
+	}
+	for name, definitions := range map[string][]BlockDefinition{
+		"another step's entry":           stated([]LocatedEffect{RemovedEffect(EffectData, "cluster/lab", CustodyObject("bravo", "kubeconfig"))}, WithdrawsAccessImpact+" bravo/kubeconfig"),
+		"an unknown class":               stated([]LocatedEffect{RemovedEffect(EffectConfiguration, "cluster/lab", CustodyObject("alpha", "kubeconfig"))}),
+		"a retained entry":               stated([]LocatedEffect{RetainedEffect(EffectData, "cluster/lab", CustodyObject("alpha", "kubeconfig"), RetainedOperatorWaiver)}),
+		"a loss with no withdrawal":      stated([]LocatedEffect{lost}),
+		"a withdrawal of no effect":      stated(nil, withdraws),
+		"a withdrawal of a silent entry": stated([]LocatedEffect{silent}, withdraws),
+		"a withdrawal of another entry":  stated([]LocatedEffect{lost}, withdraws, WithdrawsAccessImpact+" alpha/console-password"),
+	} {
+		if _, err := NewPlan(Destroy, definitions); err == nil {
+			t.Errorf("a removal froze %s", name)
+		}
+	}
+	for _, object := range []string{CustodyObject("alpha", "kubeconfig"), "custody of the console"} {
+		if (LocatedEffect{Class: EffectCredential, Location: "cluster/lab", Object: object}).ValidClaim() {
+			t.Errorf("a capability claimed the custody object %q", object)
+		}
+	}
+}
+
 // Each row isolates one check of a leaves-with list: otherwise valid, inside
 // the step's leavesWith where it states one, and accepted once that check is
 // met.
@@ -918,5 +961,41 @@ func TestARecordedAnswerFreezesOnlyAClosedShapeOverDeclaredEffects(t *testing.T)
 	plan, _ := NewPlan(Destroy, stated(&Recorded{Answer: RecordedProbe, WaitSeconds: 600}, media))
 	if encoded, _ := json.Marshal(plan); !strings.Contains(string(encoded), `"recorded":{"answer":"probe","waitSeconds":600}`) {
 		t.Fatalf("a recorded answer encodes %s", encoded)
+	}
+}
+
+// Only a removal freezes the custodied entries it withdraws without their
+// producer, sorted, unique and of the entry grammar, and the digest covers
+// them.
+func TestOnlyARemovalFreezesWithdrawsAndTheDigestCoversThem(t *testing.T) {
+	applied, err := NewPlan(Apply, []BlockDefinition{definition("alpha")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := applied.WithWithdraws([]string{"earlier/kubeconfig"}); err == nil {
+		t.Fatal("an apply froze a withdrawal")
+	}
+	removal, err := NewPlan(Destroy, []BlockDefinition{definition("alpha")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, entries := range map[string][]string{
+		"unordered": {"zulu/kubeconfig", "alpha/kubeconfig"},
+		"repeated":  {"alpha/kubeconfig", "alpha/kubeconfig"},
+		"no output": {"alpha"},
+		"unsafe":    {"alpha/../kubeconfig"},
+	} {
+		if _, err := removal.WithWithdraws(entries); err == nil {
+			t.Errorf("a removal froze %s withdrawals", name)
+		}
+	}
+	withdrawing, err := removal.WithWithdraws([]string{"earlier/kubeconfig"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, _ := removal.Digest()
+	after, err := withdrawing.Digest()
+	if err != nil || before == after {
+		t.Fatalf("the digest %s does not cover the withdrawal (%v)", after, err)
 	}
 }

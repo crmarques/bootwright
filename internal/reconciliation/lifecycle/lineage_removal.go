@@ -21,6 +21,7 @@ type removalScope struct {
 	records    func(context.Context, string) (RemovalRecords, error)
 	keptHosts  map[string][]string
 	blanks     map[string][]string
+	narrowed   bool
 }
 
 func removalOver(ctx context.Context, store recordReader, applied operationstore.Operation, frozen, started reconciliation.Plan) (removalScope, error) {

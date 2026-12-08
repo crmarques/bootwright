@@ -29,7 +29,8 @@ const unopenedRemedy = "destroy this context's effects with a Bootwright build t
 // custody service.
 type producedCustody interface {
 	Produce(context.Context, secretstore.Context, secretstore.Area, custody.ProduceRequest) ([]secretstore.Produced, error)
-	Withdraw(context.Context, secretstore.Context, secretstore.Area) (bool, error)
+	WithdrawBlocks(context.Context, secretstore.Context, secretstore.Area, []string) (bool, error)
+	HeldProducedInArea(context.Context, secretstore.Context, secretstore.Area) ([]secretstore.Produced, error)
 	ReadProduced(context.Context, custody.ReadProducedRequest) (secretstore.ProducedMaterial, bool, error)
 }
 
@@ -51,7 +52,7 @@ func produceThroughLentArea(t *testing.T, services cli.Services, repository *con
 	defer material.Clear()
 	err := repository.MutateLifecycle(ctx, contextName, func(tx lifecycle.Transaction) error {
 		return tx.Secrets(ctx, func(selected secretstore.Context, area secretstore.Area) error {
-			_, err := composedCustody(t, services).Produce(ctx, selected, area, custody.ProduceRequest{Block: block, Outputs: []secretstore.ProducedInput{{Name: name, Material: material}}})
+			_, err := composedCustody(t, services).Produce(ctx, selected, area, custody.ProduceRequest{Block: block, Outputs: []secretstore.ProducedInput{{Name: name, Identity: "the cluster " + block + " opens", Material: material}}})
 			return err
 		})
 	})
@@ -66,8 +67,15 @@ func withdrawThroughLentArea(t *testing.T, services cli.Services, repository *co
 	withdrawn := false
 	err := repository.MutateLifecycle(ctx, contextName, func(tx lifecycle.Transaction) error {
 		return tx.Secrets(ctx, func(selected secretstore.Context, area secretstore.Area) error {
-			var err error
-			withdrawn, err = composedCustody(t, services).Withdraw(ctx, selected, area)
+			held, err := composedCustody(t, services).HeldProducedInArea(ctx, selected, area)
+			if err != nil {
+				return err
+			}
+			var blocks []string
+			for _, entry := range held {
+				blocks = append(blocks, entry.Block)
+			}
+			withdrawn, err = composedCustody(t, services).WithdrawBlocks(ctx, selected, area, blocks)
 			return err
 		})
 	})

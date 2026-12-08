@@ -26,11 +26,11 @@ import (
 
 const pristineEvidence = `{"version":1,"generation":1,"operation":"none","ownership":"none"}` + "\n"
 
-const orphanAction = "delete, abandoning the objects bootwright status --context example and bootwright diff --context example list, freeing the exclusive keys the plan names, and removing any custodied cluster kubeconfig (export it first with bootwright cluster kubeconfig --context example --name <cluster>)" + retainedAction + orphanNameWarning
+const orphanAction = "delete, abandoning the objects bootwright status --context example and bootwright diff --context example list, freeing the exclusive keys the plan names, and removing any custodied access (export it first with bootwright cluster kubeconfig, cluster info --secrets, cluster keyring or cluster info --object-user, each with --context example --name <object>)" + retainedAction + orphanNameWarning
 
 const lostAction = "delete with orphaned objects that cannot be listed (its directory is gone)" + retainedAction + orphanNameWarning
 
-const unreadableAction = "delete with orphaned objects that cannot be listed (its mutation evidence cannot be read), removing any custodied cluster kubeconfig (export it first with bootwright cluster kubeconfig --context example --name <cluster>)" + retainedAction + orphanNameWarning
+const unreadableAction = "delete with orphaned objects that cannot be listed (its mutation evidence cannot be read), removing any custodied access (export it first with bootwright cluster kubeconfig, cluster info --secrets, cluster keyring or cluster info --object-user, each with --context example --name <object>)" + retainedAction + orphanNameWarning
 
 const orphanNameWarning = " (remove the abandoned objects by hand and never use the same context name for a context again, on this controller or on another that shares a provider host)"
 
@@ -1433,7 +1433,7 @@ func TestTheOrphanAcknowledgementAbandonsAContextWhoseEvidenceCannotBeRead(t *te
 			if err != nil || got == nil || got.Outcome != "deleted" || !got.OrphansAbandoned || len(r.registry.Contexts) != 0 {
 				t.Fatalf("the acknowledged deletion = %#v (%v), registry %#v", got, err, r.registry.Contexts)
 			}
-			if r.confirmed != unreadableAction || !strings.Contains(r.confirmed, "cannot be listed") || !strings.Contains(r.confirmed, "bootwright cluster kubeconfig --context example") {
+			if r.confirmed != unreadableAction || !strings.Contains(r.confirmed, "cannot be listed") || !strings.Contains(r.confirmed, "cluster info --secrets") || !strings.Contains(r.confirmed, "--context example") {
 				t.Fatalf("the confirmation named %q", r.confirmed)
 			}
 			if plan := r.deletionPlan; plan == nil || plan.Abandons != contexts.AbandonsUnlisted || plan.Reason != "its mutation evidence cannot be read" || plan.Lost {

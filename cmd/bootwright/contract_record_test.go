@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"crypto/sha256"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -58,6 +59,15 @@ func contractFieldValues(t *testing.T, name string, value reflect.Value) []strin
 			}
 			lines = append(lines, line)
 		}
+		return lines
+	case value.Type() == reflect.TypeFor[[]capability.Output]():
+		outputs := value.Interface().([]capability.Output)
+		lines := make([]string, 0, len(outputs))
+		for _, output := range outputs {
+			lines = append(lines, fmt.Sprintf("%s identity=%s borrowable=%t reveal=%q reveal-flag=%q",
+				output.Name, output.Identity, output.Borrowable, output.Reveal, output.RevealFlag))
+		}
+		slices.Sort(lines)
 		return lines
 	case value.Kind() == reflect.Bool:
 		if value.Bool() {

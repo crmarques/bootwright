@@ -6,7 +6,7 @@ import (
 )
 
 func TestEveryRemainsReasonHasOnePhrase(t *testing.T) {
-	reasons := []string{RetainedSharedSoftware, RetainedOperatorHost, RetainedSetOnly, RetainedOutlivesContext, RetainedOperatorWaiver, RetainedAbandonment, RetainedReleasedMachine, RetainedUnprovedOwner, RetainedNotRead}
+	reasons := []string{RetainedSharedSoftware, RetainedOperatorHost, RetainedSetOnly, RetainedOutlivesContext, RetainedOperatorWaiver, RetainedAbandonment, RetainedReleasedMachine, RetainedUnprovedOwner, RetainedNotRead, RetainedOutlivedService}
 	seen := map[string]string{}
 	for _, reason := range reasons {
 		if !KnownRetainedReason(reason) {
@@ -113,5 +113,19 @@ func TestRemainsNameEveryClearedDiskOnceAtItsPlannedLocation(t *testing.T) {
 	}
 	if got := RemainsOf(Plan{Verb: Destroy, Blocks: []Block{rooted}}); len(got) != 1 || !reflect.DeepEqual(got[0].Lines, want) {
 		t.Fatalf("a cleared root is named %+v, not once", got)
+	}
+}
+
+// Only the engine writes a consumer's outlived-provider line: no capability
+// may claim it, while a frozen removal holds it.
+func TestTheOutlivedProviderReasonIsEngineOnly(t *testing.T) {
+	line := LocatedEffect{Class: EffectConfiguration, Location: "machine/mirror/root", Object: "os-provided-time on Machine/mirror keeps using NTPServer/lab-ntp",
+		Disposition: Disposition{Kind: DispositionRetained, Reason: RetainedOutlivedService}}
+	if line.ValidClaim() {
+		t.Fatal("a capability may claim the engine's outlived-provider line")
+	}
+	definition := BlockDefinition{ID: "os-time-mirror", Inverse: &Inverse{Effects: []LocatedEffect{line}}}
+	if err := validEffects(definition); err != nil {
+		t.Fatalf("a frozen removal refuses the engine's line: %v", err)
 	}
 }

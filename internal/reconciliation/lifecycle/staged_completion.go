@@ -7,7 +7,6 @@ import (
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
-	"github.com/crmarques/bootwright/internal/secrets/secretstore"
 )
 
 func (s Service) publishRecordedEvidence(ctx context.Context, tx Transaction, operation operationstore.Operation) error {
@@ -23,11 +22,19 @@ func (s Service) completeStaged(ctx context.Context, tx Transaction, store recor
 	if err != nil {
 		return err
 	}
-	err = tx.Secrets(ctx, func(selected secretstore.Context, area secretstore.Area) error {
-		_, err := s.binder.WithdrawBlocks(ctx, selected, area, operation.Stage.TakenBack)
-		return err
-	})
+	plan, err := store.ReadPlan(ctx, operation.ID)
 	if err != nil {
+		return err
+	}
+	replaced, err := replacedChain(ctx, store, operation)
+	if err != nil {
+		return err
+	}
+	var carried []string
+	for _, frozen := range replaced.frozenPlans() {
+		carried = append(carried, frozenCustody(frozen, nil)...)
+	}
+	if err := s.withdrawFrozen(ctx, tx, plan, append([]string{}, operation.Stage.TakenBack...), carried); err != nil {
 		return err
 	}
 	if err := s.reserveKept(ctx, tx, owned, operation.Stage.TakenBack); err != nil {

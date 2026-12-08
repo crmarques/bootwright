@@ -400,8 +400,8 @@ func TestDestroyConfirmsBeforeItsLockHoldingProofsAndRefusesBeforeRegistration(t
 // probingCapability is a capability whose quiescence is observed on the host.
 type probingCapability struct{ *testCapability }
 
-func (probingCapability) Contract() capability.Contract {
-	return capability.Contract{ProbesQuiescence: true}
+func (c probingCapability) Contract() capability.Contract {
+	return capability.Contract{ProbesQuiescence: true, Outputs: c.testCapability.Contract().Outputs}
 }
 
 // A destroy's plan names the Machines its quiescence gate observes, so the

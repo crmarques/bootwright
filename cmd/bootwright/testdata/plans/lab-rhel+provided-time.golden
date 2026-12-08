@@ -164,6 +164,7 @@ block os-time-witness
   exclusive provided-os/witness
   depends gate-managed
   survives witness (removed by os-time-witness)
+  effect configuration machine/witness/root "os-provided-time-v1 on Machine/witness keeps using NTPServer/lab-ntp" retained outlived-provider
   effect configuration machine/witness/root "the receipt /etc/bootwright/provided-time.json" retained operator-owned-host
   effect host-setting machine/witness/root "the chrony package and /etc/chrony.conf" retained operator-owned-host
   basis declared

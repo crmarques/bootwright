@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
 )
 
@@ -45,11 +45,11 @@ func kubeconfigOf(server, authority, certificate string) secrets.Material {
 func TestAKubeconfigsIdentityIsItsServerAuthorityAndPrincipal(t *testing.T) {
 	identity := func(material secrets.Material) string {
 		t.Helper()
-		value, err := InstallCapability{}.ProducedIdentity(reconciliation.Block{}, KubeconfigOutput, material)
-		if err != nil {
-			t.Fatal(err)
+		kept, err := offered([]lifecycle.Produced{{Name: KubeconfigOutput, Material: material}, {Name: ConsolePasswordOutput, Material: secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte("console")})}}, true)
+		if err != nil || len(kept) != 2 || kept[0].Identity != kept[1].Identity {
+			t.Fatalf("offered %+v: %v", kept, err)
 		}
-		return value
+		return kept[0].Identity
 	}
 	admin := pkix.Name{CommonName: "system:admin", Organization: []string{"system:masters"}}
 	const server, authority = "https://api.lab.test:6443", "QUFBQQ=="
@@ -74,7 +74,8 @@ func TestAKubeconfigsIdentityIsItsServerAuthorityAndPrincipal(t *testing.T) {
 		"an undecodable CA":     kubeconfigOf(server, "!!", clientCertificate(t, admin)),
 		"no client certificate": kubeconfigOf(server, authority, ""),
 	} {
-		if _, err := (InstallCapability{}).ProducedIdentity(reconciliation.Block{}, KubeconfigOutput, material); err == nil {
+		value, _ := material.Part(secrets.ValuePart)
+		if _, err := kubeconfigIdentity(value); err == nil {
 			t.Fatalf("a kubeconfig with %s has an identity", name)
 		}
 	}

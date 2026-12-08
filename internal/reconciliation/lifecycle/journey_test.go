@@ -1091,19 +1091,70 @@ type testCapability struct {
 	// and expiries how many of its attempts find them so.
 	expiring map[string][]string
 	expiries map[string]int
-	// identity names the identity a produced output presents; nil names none.
+	// identity names the identity a produced output presents; nil presents
+	// one identity per block and output.
 	identity func(string, secrets.Material) string
+	// outputs names, per block, the outputs its proved effect places in
+	// custody, at outputAt or, by default, a location of its own that its
+	// removal removes, so its withdrawal is silent.
+	outputs  map[string][]string
+	outputAt map[string]string
+	// undeclared keeps an offered output out of the declaration; otherwise
+	// the double declares each output it offers.
+	undeclared bool
 }
 
-// ProducedIdentity answers from the fixture.
-func (c *testCapability) ProducedIdentity(_ reconciliation.Block, name string, material secrets.Material) (string, error) {
+// declaredOutputs answers from the fixture.
+func (c *testCapability) declaredOutputs(block reconciliation.Block) []ProducedOutput {
 	c.mutex.Lock()
-	identity := c.identity
-	c.mutex.Unlock()
-	if identity == nil {
-		return "", nil
+	defer c.mutex.Unlock()
+	location := c.outputAt[block.ID]
+	if location == "" {
+		location = ownAccess(block.ID)
 	}
-	return identity(name, material), nil
+	var outputs []ProducedOutput
+	for _, name := range c.outputs[block.ID] {
+		outputs = append(outputs, ProducedOutput{Name: name, Location: location})
+	}
+	return outputs
+}
+
+func ownAccess(block string) string { return "external/" + block }
+
+func (c *testCapability) declare(block string, names ...string) {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	if c.outputs == nil {
+		c.outputs = map[string][]string{}
+	}
+	for _, name := range names {
+		if !slices.Contains(c.outputs[block], name) {
+			c.outputs[block] = append(c.outputs[block], name)
+		}
+	}
+}
+
+// identified stamps each offered output with the identity the fixture names,
+// and declares it unless the fixture keeps it undeclared.
+func (c *testCapability) identified(block reconciliation.Block, produced []Produced) []Produced {
+	c.mutex.Lock()
+	identity, undeclared := c.identity, c.undeclared
+	c.mutex.Unlock()
+	for _, output := range produced {
+		if !undeclared && !slices.ContainsFunc(c.declaredOutputs(block), func(declared ProducedOutput) bool { return declared.Name == output.Name }) {
+			c.declare(block.ID, output.Name)
+		}
+	}
+	for index := range produced {
+		if produced[index].Identity != "" {
+			continue
+		}
+		produced[index].Identity = "test identity of " + block.ID + "/" + produced[index].Name
+		if identity != nil {
+			produced[index].Identity = identity(produced[index].Name, produced[index].Material)
+		}
+	}
+	return produced
 }
 
 // KeyRoles answers from the fixture.
@@ -1247,6 +1298,9 @@ func (c *testCapability) Removal(_ context.Context, block reconciliation.Block) 
 		Effects:     slices.Clone(c.effects[block.ID]),
 		Reads:       !c.unread[block.ID],
 	}
+	if outputs := c.declaredOutputs(block); len(outputs) != 0 && outputs[0].Location == ownAccess(block.ID) && !c.noAction[block.ID] {
+		removal.Effects = append(removal.Effects, reconciliation.RemovedEffect(reconciliation.EffectConfiguration, ownAccess(block.ID), "what "+block.Object+" opens"))
+	}
 	if c.noAction[block.ID] {
 		removal.Impacts, removal.TakesNoAction = nil, true
 		if len(removal.Effects) == 0 {
@@ -1258,7 +1312,23 @@ func (c *testCapability) Removal(_ context.Context, block reconciliation.Block) 
 
 // Quiescent answers from the fixture, and settles by default so a removal that
 // is not exercising the gate is not written as though it were.
-func (*testCapability) Contract() capability.Contract { return capability.Contract{} }
+func (c *testCapability) Contract() capability.Contract {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	var outputs []capability.Output
+	for _, block := range slices.Sorted(maps.Keys(c.outputs)) {
+		for _, name := range c.outputs[block] {
+			if !slices.ContainsFunc(outputs, func(output capability.Output) bool { return output.Name == name }) {
+				output := capability.Output{Name: name, Identity: capability.IdentityEvidence, Borrowable: true, Reveal: "cluster kubeconfig"}
+				if strings.HasSuffix(name, "-update") {
+					output.Reveal = ""
+				}
+				outputs = append(outputs, output)
+			}
+		}
+	}
+	return capability.Contract{Outputs: outputs}
+}
 
 func (*testCapability) Unresolved(reconciliation.Verb, reconciliation.Block, json.RawMessage, []OwnedBlock) (Unresolved, bool) {
 	return Unresolved{}, false
@@ -1360,6 +1430,7 @@ func (c *testCapability) Apply(ctx context.Context, execution Execution) (Result
 		if failure != nil {
 			return Result{Outcome: reconciliation.OutcomeFailed}, failure
 		}
+		scripted.Produced = c.identified(execution.Block, scripted.Produced)
 		return scripted, nil
 	}
 	if c.refused(execution) {
@@ -1380,6 +1451,7 @@ func (c *testCapability) Apply(ctx context.Context, execution Execution) (Result
 		return Result{Outcome: reconciliation.OutcomeFailed}, c.applyErr
 	}
 	result := c.next(&c.outcomes)
+	result.Produced = c.identified(execution.Block, result.Produced)
 	if result.Outcome == reconciliation.OutcomeFailed {
 		return result, errors.New("capability failed")
 	}
@@ -1432,6 +1504,9 @@ func (c *testCapability) observe(call string, execution Execution) (Observation,
 	}
 	value := c.observations[0]
 	c.observations = c.observations[1:]
+	c.mutex.Unlock()
+	value.Produced = c.identified(execution.Block, value.Produced)
+	c.mutex.Lock()
 	return value, nil
 }
 
@@ -1483,6 +1558,9 @@ type testBinder struct {
 	// bindingsErr fails every listing, as a custody store that cannot be read
 	// does.
 	bindingsErr error
+	// heldErr fails every metadata listing of custody, as a keyring that
+	// cannot read its metadata does.
+	heldErr error
 	// lost names bindings the store no longer lists although no Release took
 	// them, as an earlier defect or an operator's edit of the keyring leaves;
 	// unreadable fails the Reopen of a binding it still lists with the error the
@@ -1670,32 +1748,44 @@ func (b *testBinder) producedEntries() []string {
 	return entries
 }
 
-// Withdraw removes every entry in one publication, and publishes nothing when
-// there is none.
-func (b *testBinder) Withdraw(ctx context.Context, selected secretstore.Context, area secretstore.Area) (bool, error) {
+// HeldProduced names every entry custody holds, from metadata alone.
+func (b *testBinder) HeldProduced(ctx context.Context, request custody.ReadProducedRequest) ([]secretstore.Produced, error) {
 	if err := ctx.Err(); err != nil {
-		return false, err
+		return nil, err
+	}
+	if request.ContextName != testContextName {
+		return nil, nil
+	}
+	if b.heldErr != nil {
+		return nil, b.heldErr
+	}
+	return b.heldEntries(), nil
+}
+
+// HeldProducedInArea names, through the lent area, every entry custody holds.
+func (b *testBinder) HeldProducedInArea(ctx context.Context, selected secretstore.Context, area secretstore.Area) ([]secretstore.Produced, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := lendLent(area); err != nil {
+		return nil, err
 	}
 	if selected.Name != testContextName {
-		return false, errors.New("produced material was withdrawn from another context")
+		return nil, nil
 	}
-	if len(b.produced) == 0 {
-		return false, nil
+	if b.heldErr != nil {
+		return nil, b.heldErr
 	}
-	if b.kill != nil {
-		if err := b.kill("withdraw produced material"); err != nil {
-			return false, err
-		}
+	return b.heldEntries(), nil
+}
+
+func (b *testBinder) heldEntries() []secretstore.Produced {
+	var held []secretstore.Produced
+	for _, key := range slices.Sorted(maps.Keys(b.produced)) {
+		block, name, _ := strings.Cut(key, "/")
+		held = append(held, secretstore.Produced{Block: block, Name: name, Version: "ver-" + block + "-" + name, Unproved: b.unproved[key], Identity: b.identities[key]})
 	}
-	if b.withdrawErr != nil {
-		return false, b.withdrawErr
-	}
-	if err := publishLent(area); err != nil {
-		return false, err
-	}
-	b.produced, b.unproved, b.identities = nil, nil, nil
-	b.journal = append(b.journal, "withdraw")
-	return true, nil
+	return held
 }
 
 func (b *testBinder) WithdrawBlocks(ctx context.Context, selected secretstore.Context, area secretstore.Area, blocks []string) (bool, error) {
@@ -1730,6 +1820,7 @@ func (b *testBinder) WithdrawBlocks(ctx context.Context, selected secretstore.Co
 		delete(b.unproved, key)
 		delete(b.identities, key)
 	}
+	slices.Sort(named)
 	b.journal = append(b.journal, "withdraw "+strings.Join(named, " "))
 	return true, nil
 }

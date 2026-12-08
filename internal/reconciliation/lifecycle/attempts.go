@@ -283,11 +283,7 @@ func acceptedReceipt(capability Capability, block reconciliation.Block, verb rec
 }
 
 func producesMaterial(capability Capability, block reconciliation.Block) bool {
-	provider, ok := capability.(ProducedOutputProvider)
-	if !ok {
-		return false
-	}
-	outputs, err := provider.ProducedOutputs(block)
+	outputs, err := outputsOf(capability, block)
 	return err != nil || len(outputs) != 0
 }
 
@@ -993,7 +989,7 @@ func (s engine) finish(ctx context.Context, tx Transaction, store OperationStore
 			return result, err
 		}
 	} else if next == reconciliation.OperationDone && operation.Verb == reconciliation.Destroy {
-		if err := s.withdraw(ctx, tx); err != nil {
+		if err := s.withdrawFrozen(ctx, tx, plan, nil, nil); err != nil {
 			return result, err
 		}
 		if err := tx.ReleaseReservations(ctx); err != nil {

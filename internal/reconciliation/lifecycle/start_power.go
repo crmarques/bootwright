@@ -118,9 +118,6 @@ func (s engine) startTargets(ctx context.Context, view View, decided operationPl
 		if err := survivorRefusal(decided.plan.Blocks, decided.phases.survivors); err != nil {
 			return nil, err
 		}
-		if err := s.serviceEdgeGuardOwedToWP854(decided.plan); err != nil {
-			return nil, err
-		}
 	}
 	blocks := decided.entry
 	if len(blocks) == 0 {

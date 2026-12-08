@@ -25,11 +25,11 @@ type lendingCapability struct {
 func (c *lendingCapability) ProducedInputs(block reconciliation.Block) ([]ProducedInput, error) {
 	return slices.Clone(c.references[block.ID]), nil
 }
-func (c *lendingCapability) ProducedOutputs(block reconciliation.Block) ([]string, error) {
-	if strings.HasPrefix(block.ID, "producer") {
-		return []string{"access"}, nil
+func (c *lendingCapability) Facts(block reconciliation.Block) (Facts, error) {
+	if strings.HasPrefix(block.ID, "producer") && !slices.ContainsFunc(c.declaredOutputs(block), func(output ProducedOutput) bool { return output.Name == "access" }) {
+		c.declare(block.ID, "access")
 	}
-	return nil, nil
+	return c.testCapability.Facts(block)
 }
 func (c *lendingCapability) borrow(ctx context.Context, execution Execution) error {
 	for _, ref := range c.references[execution.Block.ID] {
