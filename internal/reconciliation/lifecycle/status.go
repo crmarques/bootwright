@@ -58,6 +58,9 @@ func (s engine) statusOf(ctx context.Context, request StatusRequest) (*StatusRes
 			return err
 		}
 		result.MutationActive, result.Holders = active, holders
+		if err := openIntents(ctx, s.store(view), view.Identity().Name, result); err != nil {
+			return err
+		}
 		if active && result.Registration != nil {
 			result.Registration.State = RegistrationRegistering
 		}
@@ -1121,4 +1124,18 @@ func unknownRealizations(plan reconciliation.Plan) map[string]RealizationStatus 
 		realized[block.Kind+"/"+block.Object] = RealizationUnknown
 	}
 	return realized
+}
+
+func openIntents(ctx context.Context, store OperationStore, name string, result *StatusResult) error {
+	recorded, err := store.ReadPowerIntents(ctx)
+	if err != nil {
+		return err
+	}
+	for _, intent := range recorded.Intents {
+		result.PowerIntents = append(result.PowerIntents, PowerIntentSummary{Machine: intent.Machine, Operation: intent.Operation, Step: intent.Step, Found: intent.Found})
+		if stop := contextCommand(name, "machine stop", "--name", intent.Machine); !slices.Contains(result.NextSteps, stop) {
+			result.NextSteps = append(result.NextSteps, stop)
+		}
+	}
+	return nil
 }

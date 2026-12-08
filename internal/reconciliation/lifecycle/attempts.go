@@ -384,11 +384,6 @@ func (s Service) applyAdmitted(ctx context.Context, plan reconciliation.Plan, ca
 	if err := s.attemptAdmissions(ctx, plan, execution.Block); err != nil {
 		return Result{Outcome: reconciliation.OutcomeFailed}, err
 	}
-	if operation.Predecessor != "" {
-		if err := s.startReach(ctx, execution, operation.ID); err != nil {
-			return Result{Outcome: reconciliation.OutcomeFailed}, err
-		}
-	}
 	return capability.Apply(ctx, execution)
 }
 
@@ -782,7 +777,6 @@ func (s engine) callBlock(ctx context.Context, run invocation, execution Executi
 		execution.MachineStopped = s.machineStopped(run, execution)
 	}
 	if !ReadOnlyRun(execution) {
-		execution.PowerMachine = s.machinePower(run, execution)
 		for _, group := range run.gates.reproofs {
 			if !group.ready(execution.Block.ID) {
 				continue
@@ -793,11 +787,31 @@ func (s engine) callBlock(ctx context.Context, run invocation, execution Executi
 			}
 		}
 	}
-	if run.operation.Verb != reconciliation.Destroy || ReadOnlyRun(execution) {
+	if ReadOnlyRun(execution) {
 		return call(ctx, execution)
 	}
-	if err := s.containedRemoval(ctx, run, execution); err != nil {
+	declared := onRows(execution.Block)
+	if run.operation.Verb == reconciliation.Apply {
+		var err error
+		if declared, err = s.applyOnNeeds(run, execution); err != nil {
+			return Result{Outcome: reconciliation.OutcomeFailed}, err
+		}
+	}
+	if run.operation.Verb == reconciliation.Destroy {
+		if err := s.beforeOff(ctx, run, execution.Block); err != nil {
+			return Result{Outcome: reconciliation.OutcomeFailed}, err
+		}
+	}
+	held, err := s.holdOn(ctx, run, execution, declared)
+	if err != nil {
 		return Result{Outcome: reconciliation.OutcomeFailed}, err
+	}
+	defer held()
+	execution.ReleaseHosts = s.releaseHosts(run, execution.Block)
+	if run.operation.Verb == reconciliation.Destroy {
+		if err := s.containedRemoval(ctx, run, execution); err != nil {
+			return Result{Outcome: reconciliation.OutcomeFailed}, err
+		}
 	}
 	return call(ctx, execution)
 }

@@ -18,7 +18,7 @@ func killResolverOf(host *killHost) CapabilityResolver {
 	if host.abandonable != nil {
 		return testResolver{capability: killAbandoner{host}}
 	}
-	if host.keptOnline == nil {
+	if host.keptOnline == nil && host.powered == nil {
 		return testResolver{capability: host}
 	}
 	return keptResolver{
@@ -57,6 +57,9 @@ func (killMachine) StartPowerSecrets(reconciliation.Block) ([]string, error) { r
 func (m killMachine) StartPower(_ context.Context, probe Probe) (Quiescence, error) {
 	m.mutex.Lock()
 	defer m.mutex.Unlock()
+	if m.powered != nil && !m.powered[probe.Block.ID] {
+		return Quiescence{State: Quiescent, Reason: "its domain is shut off"}, nil
+	}
 	if m.realized[probe.Block.ID] {
 		return Quiescence{State: Live, Reason: "powered on"}, nil
 	}

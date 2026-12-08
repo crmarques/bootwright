@@ -391,6 +391,20 @@ func (j *CapabilityJourney) Operation(t *testing.T) operationstore.Operation {
 	return operation
 }
 
+// PowerIntents names the Machine of each open power intent, in record order.
+func (j *CapabilityJourney) PowerIntents(t *testing.T) []string {
+	t.Helper()
+	recorded, err := j.harness.service.store(j.harness.workspace.view()).ReadPowerIntents(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var machines []string
+	for _, intent := range recorded.Intents {
+		machines = append(machines, intent.Machine)
+	}
+	return machines
+}
+
 // FrozenPlan is the plan the context's current operation froze.
 func (j *CapabilityJourney) FrozenPlan(t *testing.T) reconciliation.Plan {
 	t.Helper()

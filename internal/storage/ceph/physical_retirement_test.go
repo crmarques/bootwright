@@ -246,13 +246,18 @@ func TestARetainedRootClusterRetirementStopsEveryManagerBeforeAnyHostCleanup(t *
 			e := execution
 			hosts := installedMachines(cluster)
 			running := map[string]bool{}
+			for _, name := range hosts {
+				running[name] = true
+			}
 			var calls []string
-			e.PowerMachine = func(_ context.Context, name string, on bool) error {
-				if !slices.Contains(hosts, name) {
-					t.Fatalf("unexpected power target %q", name)
+			e.ReleaseHosts = func(_ context.Context, released []string) error {
+				for _, name := range released {
+					if !slices.Contains(hosts, name) {
+						t.Fatalf("unexpected release target %q", name)
+					}
+					running[name] = false
 				}
-				calls = append(calls, fmt.Sprintf("%s:%t", name, on))
-				running[name] = on
+				calls = append(calls, "release:"+strings.Join(released, ","))
 				return nil
 			}
 			e.MachineStopped = func(_ context.Context, name string) (bool, error) { return !running[name], nil }
@@ -263,7 +268,7 @@ func TestARetainedRootClusterRetirementStopsEveryManagerBeforeAnyHostCleanup(t *
 			}
 			runner := &tiebreakerRunner{managers: func(request lifecycle.RunRequest) (lifecycle.RunResult, error) {
 				if slices.ContainsFunc(hosts, func(name string) bool { return !running[name] }) {
-					t.Fatal("Ceph contacted the fleet before every installed Machine was powered on")
+					t.Fatal("Ceph contacted the fleet while an installed Machine was not running")
 				}
 				calls = append(calls, request.Operation)
 				return test.answer(request)
@@ -271,14 +276,19 @@ func TestARetainedRootClusterRetirementStopsEveryManagerBeforeAnyHostCleanup(t *
 			core := New(api.CephCluster, runner).WithProofs(capability.proofs)
 			ctx := context.Background()
 			if name == "stopped" {
+				for _, name := range hosts {
+					running[name] = false
+				}
 				for _, powered := range []bool{false, true} {
 					running[hosts[0]] = powered
 					observed, err := core.ObserveRemoval(ctx, e)
 					if err != nil || observed.Effect != reconciliation.EffectPartial || len(calls) != 0 {
-						t.Fatalf("a power-on interruption was not safely retriable: %+v (%v), calls %v", observed, err, calls)
+						t.Fatalf("a partly running fleet was not read-only and partial: %+v (%v), calls %v", observed, err, calls)
 					}
 				}
-				running[hosts[0]] = false
+				for _, name := range hosts {
+					running[name] = true
+				}
 			}
 			result, err := core.Destroy(ctx, e)
 			if len(runner.runs) != 1 || runner.runs[0].Operation != "destroy" || runner.runs[0].MaterialValues["retirement"] != managersRetirement || runner.runs[0].ReadOnly {
@@ -290,16 +300,9 @@ func TestARetainedRootClusterRetirementStopsEveryManagerBeforeAnyHostCleanup(t *
 			if !test.retired && (result.Outcome == reconciliation.OutcomeChanged || len(diagnostics.Of(err)) != 1 || diagnostics.Of(err)[0].Code != "ceph.boundary-unproved") {
 				t.Fatalf("a running manager retired the cluster: %+v %+v", result, diagnostics.Of(err))
 			}
-			var wantCalls []string
-			for _, name := range hosts {
-				wantCalls = append(wantCalls, name+":true")
-			}
-			wantCalls = append(wantCalls, "destroy")
+			wantCalls := []string{"destroy"}
 			if test.retired {
-				wantCalls = append(wantCalls, "receipt")
-				for _, name := range hosts {
-					wantCalls = append(wantCalls, name+":false")
-				}
+				wantCalls = append(wantCalls, "receipt", "release:"+strings.Join(hosts, ","))
 			}
 			if !slices.Equal(calls, wantCalls) {
 				t.Fatalf("retirement performed %v, want %v", calls, wantCalls)
@@ -335,17 +338,14 @@ func assertManagerShutdownReplay(t *testing.T, e lifecycle.Execution, hosts []st
 		t.Fatalf("a pending shutdown did not stay read-only and partial: %+v (%v), %v", observation, err, *calls)
 	}
 	result, err := core.Destroy(ctx, e)
-	var want []string
-	for _, host := range hosts {
-		want = append(want, host+":false")
-	}
+	want := []string{"release:" + strings.Join(hosts, ",")}
 	if err != nil || !result.Outcome.Settled() || !slices.Equal(*calls, want) {
 		t.Fatalf("replay did more than finish shutdown: %+v (%v), %v", result, err, *calls)
 	}
 	*calls = nil
 	e.RemovalPreparations = []json.RawMessage{json.RawMessage(`{}`)}
 	if result, err := core.Destroy(ctx, e); err == nil || result.Outcome.Settled() || len(*calls) != 0 {
-		t.Fatalf("an invalid receipt reached the guests or power control: %+v (%v), %v", result, err, *calls)
+		t.Fatalf("an invalid receipt reached the guests or released a host: %+v (%v), %v", result, err, *calls)
 	}
 }
 

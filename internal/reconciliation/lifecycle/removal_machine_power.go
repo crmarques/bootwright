@@ -26,6 +26,10 @@ func (g *removalMachineGroup) ready(block string) bool {
 }
 
 func (s Service) recordedMachinePower(ctx context.Context, run invocation, execution Execution, block reconciliation.Block) (BlockEvidence, Quiescence, error) {
+	return s.recordedMachinePowerWith(ctx, run, run.material, execution, block)
+}
+
+func (s Service) recordedMachinePowerWith(ctx context.Context, run invocation, material stepMaterial, execution Execution, block reconciliation.Block) (BlockEvidence, Quiescence, error) {
 	chain, err := appliedLineage(ctx, run.store, run.operation)
 	if err != nil {
 		return BlockEvidence{}, Quiescence{}, err
@@ -53,7 +57,7 @@ func (s Service) recordedMachinePower(ctx context.Context, run invocation, execu
 	if err != nil {
 		return BlockEvidence{}, Quiescence{}, err
 	}
-	lent, err := run.material.lendBound(original, ConsumeStartPower)
+	lent, err := material.lendBound(original, ConsumeStartPower)
 	if err != nil {
 		return BlockEvidence{}, Quiescence{}, err
 	}
@@ -79,7 +83,9 @@ func (s Service) stopRemovalGroup(ctx context.Context, run invocation, execution
 			return err
 		}
 		if state.Settled() {
-			run.stoppedAgain(block.Object)
+			if err := run.stoppedAgain(ctx, block.Object); err != nil {
+				return err
+			}
 			continue
 		}
 		if state.State != Live {
@@ -94,7 +100,6 @@ func (s Service) stopRemovalGroup(ctx context.Context, run invocation, execution
 		if err := s.driveMachine(ctx, run.material, execution, proof, false); err != nil {
 			return err
 		}
-		run.stoppedAgain(proof.Object)
 	}
 	if len(live) == 0 {
 		return nil
@@ -106,6 +111,9 @@ func (s Service) stopRemovalGroup(ctx context.Context, run invocation, execution
 		}
 		if !state.Settled() {
 			return run.unprovedStop("Machine/"+block.Object+" could not be proved stopped ("+state.Reason+")", block.Object)
+		}
+		if err := run.stoppedAgain(ctx, block.Object); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -349,8 +357,16 @@ func (run invocation) unprovedStop(message, machine string) error {
 	return destroyInUse.Fail(message, "restore native power access to Machine/"+machine+", then repeat "+run.destroyRepeat()+"; "+unprovedPowerExit(run.tx.Identity().Name))
 }
 
-func (run invocation) stoppedAgain(machine string) {
-	if run.clusterStarts != nil {
-		run.clusterStarts.Delete(startedHost + machine)
+func (run invocation) stoppedAgain(ctx context.Context, machine string) error {
+	if run.power == nil {
+		return nil
 	}
+	session := run.power.session(machine)
+	session.gate.Lock()
+	defer session.gate.Unlock()
+	if len(session.holders) != 0 {
+		return engineRequestDefect.Fail("a stop step stopped Machine/"+machine+" while a running step still needs it on", "")
+	}
+	session.active = false
+	return run.power.closeIntent(recordingContext(ctx), run, machine)
 }

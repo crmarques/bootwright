@@ -420,14 +420,6 @@ func TestAFirewallObservationAndRemovalReadTheGuest(t *testing.T) {
 	removed.Absent, removed.Postcondition = true, true
 	runner := &fakeRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: mustJSON(t, removed)}}
 	execution := firewallExecution(t, block)
-	var transitions []bool
-	execution.PowerMachine = func(_ context.Context, machine string, on bool) error {
-		if machine != firewallMachine {
-			t.Fatalf("power targeted %s", machine)
-		}
-		transitions = append(transitions, on)
-		return nil
-	}
 	var receipt json.RawMessage
 	execution.PrepareRemoval = func(_ context.Context, saved json.RawMessage) error {
 		receipt = slices.Clone(saved)
@@ -437,12 +429,12 @@ func TestAFirewallObservationAndRemovalReadTheGuest(t *testing.T) {
 	if err != nil || result.Outcome != reconciliation.OutcomeChanged || runner.requests[0].Operation != "destroy" {
 		t.Fatalf("destroy = %+v, %v", result, diagnostics.Of(err))
 	}
-	if !slices.Equal(transitions, []bool{true, false}) || len(receipt) == 0 {
-		t.Fatalf("power transitions %v, receipt %s", transitions, receipt)
+	if len(receipt) == 0 || string(result.Evidence) != string(receipt) {
+		t.Fatalf("receipt %s, evidence %s", receipt, result.Evidence)
 	}
 	execution.RemovalPreparations = []json.RawMessage{receipt}
-	if _, err := New(runner).Destroy(context.Background(), execution); err != nil || len(runner.requests) != 1 || !slices.Equal(transitions, []bool{true, false, false}) {
-		t.Fatalf("retry repeated guest cleanup or failed to stop the machine: %v, %v", transitions, err)
+	if _, err := New(runner).Destroy(context.Background(), execution); err != nil || len(runner.requests) != 1 {
+		t.Fatalf("retry repeated guest cleanup: runs %d, %v", len(runner.requests), err)
 	}
 	execution.RemovalPreparations = nil
 	left := firewallServiceEvidence(t, block, "written")

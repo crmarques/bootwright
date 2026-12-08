@@ -335,6 +335,19 @@ func (h *hostDomains) stop() {
 	h.host.mutex.Unlock()
 }
 
+func (h *hostDomains) on() []string {
+	h.mutex.Lock()
+	defer h.mutex.Unlock()
+	var names []string
+	for name, running := range h.running {
+		if running && slices.Contains(nestedHostMachines, name) {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
 func (h *hostDomains) left() []string {
 	h.mutex.Lock()
 	defer h.mutex.Unlock()
@@ -631,8 +644,8 @@ func TestANestedVirtualMachineRunningOnAnUndeclaredNodeIsStoppedBeforeAnyRemoval
 }
 
 // A hosted VirtualMachine that keeps running after its stop refuses
-// destroy.in-use before any inverse, naming the start of the host Machines,
-// its stop and the repeat, and the host Machines the run left running. The
+// destroy.in-use before any inverse, naming its stop and the repeat, and the
+// power session returns the host Machines it started off. The
 // repeat continues the registered removal with no entry proof, so a hosted
 // VirtualMachine started in between is read and stopped there too.
 func TestANestedVirtualMachineThatKeepsRunningRefusesBeforeAnyRemoval(t *testing.T) {
@@ -647,14 +660,13 @@ func TestANestedVirtualMachineThatKeepsRunningRefusesBeforeAnyRemoval(t *testing
 	if len(reported) == 0 || reported[0].Code != "destroy.in-use" || !strings.Contains(reported[0].Message, "Machine/"+kubevirtNodes[0]) {
 		t.Fatalf("a running hosted VirtualMachine was not refused: %+v (calls %v)", reported, host.calls)
 	}
-	for _, exit := range []string{"bootwright machine stop --context lab --name " + kubevirtNodes[0], "then repeat bootwright destroy --context lab",
-		"started Machine/host-01, Machine/host-02, Machine/host-03 and left them running", "unless you repeat the destroy"} {
+	for _, exit := range []string{"bootwright machine stop --context lab --name " + kubevirtNodes[0], "then repeat bootwright destroy --context lab"} {
 		if !strings.Contains(reported[0].Remediation, exit) {
 			t.Fatalf("the refusal does not name %q: %s", exit, reported[0].Remediation)
 		}
 	}
-	if strings.Contains(reported[0].Remediation, "machine start") {
-		t.Fatalf("the refusal asks to start host Machines the run left running: %s", reported[0].Remediation)
+	if strings.Contains(reported[0].Remediation, "machine start") || len(domains.on()) != 0 || len(journey.PowerIntents(t)) != 0 {
+		t.Fatalf("the refused run left host Machines %v on with intents %v: %s", domains.on(), journey.PowerIntents(t), reported[0].Remediation)
 	}
 	if removal := host.calls[entry:]; firstInverse(removal) < len(removal) || len(domains.left()) != len(nestedHostMachines) {
 		t.Fatalf("an inverse ran before the refusal: %v (domains %v)", removal, domains.left())
@@ -679,10 +691,10 @@ func TestANestedVirtualMachineThatKeepsRunningRefusesBeforeAnyRemoval(t *testing
 	}
 }
 
-// B1622: a run that fails after the engine started the host Machines names
-// those it started, and only those, as left running with their stop; once
-// they are stopped the repeat completes the removal.
-func TestAFailedNestedRemovalNamesTheHostMachinesItLeftRunning(t *testing.T) {
+// B1622, OD55: a run that fails after the power session started the host
+// Machines returns them off at its exit and closes their intents, so the
+// repeat completes the removal with no manual stop.
+func TestAFailedNestedRemovalReturnsTheHostMachinesOff(t *testing.T) {
 	t.Parallel()
 	journey, host, domains := nestedClusterJourney(t, false)
 	appliedNestedWithRunning(t, journey, host, domains, "")
@@ -693,10 +705,9 @@ func TestAFailedNestedRemovalNamesTheHostMachinesItLeftRunning(t *testing.T) {
 	if host.failAt != "" || len(reported) == 0 {
 		t.Fatalf("the planted failure did not fire: %v", reported)
 	}
-	if !strings.Contains(reported[0].Remediation, "started Machine/host-01, Machine/host-02, Machine/host-03 and left them running: stop them with bootwright machine stop --context lab --name host-01") {
-		t.Fatalf("the failure does not name the host Machines left running: %s", reported[0].Remediation)
+	if on, intents := domains.on(), journey.PowerIntents(t); len(on) != 0 || len(intents) != 0 || strings.Contains(reported[0].Remediation, "left them running") {
+		t.Fatalf("the failed run left host Machines %v on and intents %v open: %s", on, intents, reported[0].Remediation)
 	}
-	domains.stop()
 	holdNestedSecrets(journey)
 	if _, err := journey.Service.Destroy(context.Background(), nestedDestroy); err != nil {
 		t.Fatalf("the repeat with the host Machines stopped: %v (calls %v)", diagnostics.Of(err), host.calls)
@@ -706,8 +717,9 @@ func TestAFailedNestedRemovalNamesTheHostMachinesItLeftRunning(t *testing.T) {
 	}
 }
 
-// A host Machine whose start failed is not named as left running.
-func TestANestedHostStartThatFailedIsNotNamedAsLeftRunning(t *testing.T) {
+// A host Machine whose start failed refuses lifecycle.start-power, and the
+// session returns every host it did start off and leaves no intent open.
+func TestANestedHostStartThatFailedLeavesNoOpenIntent(t *testing.T) {
 	t.Parallel()
 	journey, host, domains := nestedClusterJourney(t, false)
 	appliedNestedWithRunning(t, journey, host, domains, "")
@@ -718,8 +730,13 @@ func TestANestedHostStartThatFailedIsNotNamedAsLeftRunning(t *testing.T) {
 	if domains.refuse != "" || len(reported) == 0 {
 		t.Fatalf("the planted refusal did not fire: %v", reported)
 	}
-	if text := reported[0].Remediation; !strings.Contains(text, "started Machine/host-01 and left them running") || strings.Contains(text, "--name host-02") {
-		t.Fatalf("the failure names a host Machine it never started: %s", text)
+	if !slices.ContainsFunc(reported, func(d diagnostics.Diagnostic) bool {
+		return d.Code == "lifecycle.start-power" && strings.Contains(d.Message, "host-02")
+	}) {
+		t.Fatalf("the failed start was not refused naming its Machine: %+v", reported)
+	}
+	if on, intents := domains.on(), journey.PowerIntents(t); len(on) != 0 || len(intents) != 0 {
+		t.Fatalf("the refused run left host Machines %v on and intents %v open", on, intents)
 	}
 }
 
@@ -902,9 +919,9 @@ func TestAnUnreachableHostLeavesTheNestedProviderUnknown(t *testing.T) {
 }
 
 // A bare-metal host's Machines are proved off at entry like any managed
-// Machine; the engine starts them for the hosted removals, and the removal of
-// the stopped child, the proof and the host's claims completes in one
-// invocation, warning that the released host Machines it started still run.
+// Machine; the power session starts them for the hosted removals and returns
+// them off, and the removal of the stopped child, the proof and the host's
+// claims completes in one invocation.
 func TestANestedClusterOnABareMetalHostIsDestroyedInOneRemoval(t *testing.T) {
 	t.Parallel()
 	journey, host, domains := nestedClusterJourney(t, true)
@@ -923,10 +940,10 @@ func TestANestedClusterOnABareMetalHostIsDestroyedInOneRemoval(t *testing.T) {
 	if err != nil {
 		t.Fatalf("destroy: %v (calls %v)", diagnostics.Of(err), host.calls)
 	}
-	if !slices.ContainsFunc(result.Warnings, func(warning diagnostics.Diagnostic) bool {
-		return warning.Code == "destroy.machines-left-running" && strings.Contains(warning.Message, "started Machine/host-01, Machine/host-02, Machine/host-03")
+	if on, intents := domains.on(), journey.PowerIntents(t); len(on) != 0 || len(intents) != 0 || slices.ContainsFunc(result.Warnings, func(warning diagnostics.Diagnostic) bool {
+		return strings.Contains(warning.Message, "left running")
 	}) {
-		t.Fatalf("the released host Machines the removal started and left running were not named: %+v", result.Warnings)
+		t.Fatalf("the released host Machines the session started were left on %v with intents %v: %+v", on, intents, result.Warnings)
 	}
 	if len(host.machines) != 0 || len(host.lendRefused) != 0 || len(host.bound) != 0 {
 		t.Fatalf("the removal left %v, a lent Secret %v, or was refused access %v", host.machines, host.bound, host.lendRefused)

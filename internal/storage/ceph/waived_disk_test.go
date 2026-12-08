@@ -129,7 +129,6 @@ func TestTheCephDiskWaiverNeedsAReachableHost(t *testing.T) {
 	capability.runner = runner
 	host, _ := r.target()
 	e.Relaxations = map[string][]string{host.Machine: {lifecycle.EraseRetain}}
-	e.PowerMachine = func(context.Context, string, bool) error { return nil }
 	e.PrepareRemoval = func(_ context.Context, data json.RawMessage) error {
 		e.RemovalPreparations = append(e.RemovalPreparations, data)
 		return nil

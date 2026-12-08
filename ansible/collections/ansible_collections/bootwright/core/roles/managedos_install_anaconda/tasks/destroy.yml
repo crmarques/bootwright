@@ -41,13 +41,12 @@
 
 # A registering installation whose apply never recorded its marker proof, on a
 # guest disk Bootwright created, may hold the consumer its installer registered
-# from its subscription source. The guest is read where it runs; one that is
-# off boots its installed disk only, never the installer media, and is waited
-# for at most the probe's frozen wait. Only this installation's marker lets the
-# unregistration below run; no answer or another marker leaves the consumer as
-# the removal plan froze it, kept, and the removal continues as one that skips
-# the guest. The capability stops the Machine afterwards, after a failed run
-# too when it proved the Machine off before the run.
+# from its subscription source. The engine's power session holds the Machine on
+# for this step and returns it as found; the probe boots nothing. The guest is
+# read where it runs and waited for at most the probe's frozen wait. Only this
+# installation's marker lets the unregistration below run; no answer or another
+# marker leaves the consumer as the removal plan froze it, kept, and the removal
+# continues as one that skips the guest.
 - name: Probe the installed disk of a registering installation for its marker
   when:
     - bootwright_os_install_request.registration is defined
@@ -76,21 +75,6 @@
 
     - name: Read the machine through its identity channel where it runs
       ansible.builtin.include_tasks: identity.yml
-
-    - name: Read the power of a machine that did not answer
-      ansible.builtin.include_role:
-        name: bootwright.core.substrate_machine
-        tasks_from: state_read
-      vars:
-        bootwright_machine_arm: '{{ bootwright_os_install_request.target.substrate }}'
-        bootwright_machine_port: "{{ managedos_install_anaconda_port_access | combine({'media': false}) }}"
-      when: not (managedos_install_anaconda_answered | bool)
-
-    - name: Boot the installed disk of a machine that is off
-      ansible.builtin.include_tasks: probe_boot.yml
-      when:
-        - not (managedos_install_anaconda_answered | bool)
-        - (substrate_machine_port_result.power | default('')) == 'Off'
 
     - name: Wait at most the probe's frozen wait for the machine to answer
       ansible.builtin.include_tasks: identity.yml

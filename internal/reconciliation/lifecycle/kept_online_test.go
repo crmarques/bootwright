@@ -217,7 +217,7 @@ func TestAStagedDestroyTakesBackAStorageClusterOnKeptHostsThatStayRunning(t *tes
 	if result.Scope == nil || !slices.Equal(result.Scope.KeptPowerTargets, []string{"Machine/node-1 powered on", "Machine/provided-1 reachable over its own connection"}) {
 		t.Fatalf("the staged destroy's scope reads %+v", result.Scope)
 	}
-	if got := cluster.machine.powered; !slices.Equal(got, []string{"node-1"}) {
+	if got := slices.Compact(slices.Clone(cluster.machine.powered)); !slices.Equal(got, []string{"node-1"}) {
 		t.Fatalf("the staged destroy read the power of %v, want only the managed kept host", got)
 	}
 	if !slices.Equal(cluster.storage.destroys, []string{"storage"}) || len(cluster.machine.destroys) != 0 {

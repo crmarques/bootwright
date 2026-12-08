@@ -95,13 +95,14 @@ func TestACutShortRegisteringInstallationFreezesItsRegistrationShape(t *testing.
 						t.Errorf("%s: a cut-short guest %s froze %+v, %q and %s", planned.name, block.ID, recorded, block.Description, line)
 					}
 				case request.Registration.InstallSource:
+					// B2347: the skip shape keeps its on row, so the session boots and returns it.
 					if planned.name == "env-ha-shape" {
 						seen["skip"] = true
 					}
 					satellite := request.Registration.Satellite.Hostname
 					if recorded.Answer != reconciliation.RecordedSkip || len(recorded.Absent) != 0 || disposition.Kind != reconciliation.DispositionRetained ||
 						disposition.Reason != reconciliation.RetainedUnprovedOwner || !strings.Contains(line, "Satellite "+satellite) || !strings.Contains(line, "remove host "+block.Object+" from Satellite "+satellite) ||
-						slices.Contains(block.Impacts, "power-on "+block.Object) {
+						!slices.Contains(block.Impacts, "power-on "+block.Object) || !slices.Contains(block.Impacts, "power-off "+block.Object) {
 						t.Errorf("%s: a cut-short bare-metal %s froze %+v, impacts %v and %s", planned.name, block.ID, recorded, block.Impacts, line)
 					}
 				default:

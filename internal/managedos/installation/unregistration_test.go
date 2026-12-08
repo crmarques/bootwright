@@ -35,7 +35,6 @@ func proving(t *testing.T, execution lifecycle.Execution, request Request) lifec
 	}
 	quoted, _ := json.Marshal(string(marker))
 	execution.Block.Object = request.Identity.Object
-	execution.PowerMachine = func(context.Context, string, bool) error { return nil }
 	execution.Attempt = 1
 	execution.PrepareRemoval = func(context.Context, json.RawMessage) error { return nil }
 	execution.ApplyPreparations = []json.RawMessage{json.RawMessage(`{"marker":` + string(quoted) + `}`)}
@@ -245,8 +244,8 @@ func TestRegisteringRemovalNamesItsUnregistrationFirst(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(groupIDs(removal.Groups), []string{"power-on", "unregister-subscription", "remove-published", "verify-absence", "power-off"}) ||
-		removal.Groups[1].Description != "remove the subscription consumer this installation registered the machine with" ||
+	if !slices.Equal(groupIDs(removal.Groups), []string{"unregister-subscription", "remove-published", "verify-absence"}) ||
+		removal.Groups[0].Description != "remove the subscription consumer this installation registered the machine with" ||
 		!slices.Equal(removal.Groups[0].Machines, []string{"rhel-01"}) {
 		t.Fatalf("registering removal groups = %+v", removal.Groups)
 	}
@@ -319,7 +318,6 @@ func TestRegistrationShutdownRequiresTheExactReleasedReceipt(t *testing.T) {
 	e := proving(t, encryptionExecution(t, r, nil), r)
 	runner := removalRunner(t, RegistrationEvidence{Consumer: ownedConsumer, State: registrationUnregistered})
 	e.RemovalPreparations = []json.RawMessage{encode(t, Evidence{Absent: true, Postcondition: true, Request: "another", Registration: RegistrationEvidence{State: registrationAbsent}})}
-	e.PowerMachine = func(context.Context, string, bool) error { t.Fatal("a foreign receipt reached power"); return nil }
 	if _, err := New(runner).Destroy(context.Background(), e); err == nil || len(runner.requests) != 0 {
 		t.Fatalf("foreign receipt reached cleanup: %#v (%v)", runner.requests, err)
 	}

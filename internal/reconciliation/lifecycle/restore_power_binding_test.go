@@ -403,7 +403,6 @@ func TestAnAdditiveApplyStartsAPredecessorNodeWithTheLineagesRebind(t *testing.T
 	h, _, driven := keptMachineHarness(t, `{"name":"base"}`, `{"credentialsRef":"bmc","name":"cluster"}`)
 	h.capability.access = map[string][]string{"cluster": {"bmc"}}
 	completeApply(t, h)
-	applied, _ := durableOperation(t, h)
 	h.binder.versions["bmc"] = "ver-2"
 	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageClusters)}, SkipConfirmation: true, Authorizations: []string{RebindAuthorization + "bmc"}}); err != nil {
 		t.Fatalf("the rebound staged destroy: %+v", diagnostics.Of(err))
@@ -412,11 +411,13 @@ func TestAnAdditiveApplyStartsAPredecessorNodeWithTheLineagesRebind(t *testing.T
 	restoreWith(t, h)
 	restoring, _ := currentRecord(t, h)
 	driven()
-	proof := provedMachine(applied.ID, "node-a", reconciliation.BlockDone)
-	proof.Block.Implementation, proof.Implementation = "machine-v1", "machine-v1"
-	execution := Execution{Context: testContextName, ApplyProved: []BlockEvidence{proof}}
-	run := invocation{operation: restoring, store: h.service.store(h.workspace.view()), clusterStarts: &sync.Map{}}
-	if err := h.service.machinePower(run, execution)(context.Background(), "node-a", true); err != nil {
+	run := invocation{tx: namedTransaction{name: testContextName}, operation: restoring, store: h.service.store(h.workspace.view())}
+	block, managed, err := h.service.machineBlock(context.Background(), run, "node-a")
+	if err != nil || !managed {
+		t.Fatalf("the lineage holds no Machine block of node-a (%v)", err)
+	}
+	on := true
+	if _, err := h.service.sessionPower(context.Background(), run, block, &on); err != nil {
 		t.Fatalf("the predecessor node's start: %+v", diagnostics.Of(err))
 	}
 	if got := driven(); !slices.Equal(got, []string{"on:second"}) {

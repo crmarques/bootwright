@@ -542,6 +542,8 @@ block ceph-host-ceph-lab-rhel-01
   exclusive ceph-host/rhel-01
   depends ceph-cluster-ceph-lab
   impact release-host rhel-01.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
+  impact power-on rhel-01
+  impact power-off rhel-01
   effect configuration machine/rhel-01/root "the Ceph packages, image, host runtime and package records" leaves-with machine-rhel-01
   power-on rhel-01
   influence rhel-01
@@ -553,6 +555,8 @@ block ceph-host-ceph-lab-rhel-02
   exclusive ceph-host/rhel-02
   depends ceph-cluster-ceph-lab
   impact release-host rhel-02.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
+  impact power-on rhel-02
+  impact power-off rhel-02
   effect configuration machine/rhel-02/root "the Ceph packages, image, host runtime and package records" leaves-with machine-rhel-02
   power-on rhel-02
   influence rhel-02
@@ -564,6 +568,8 @@ block ceph-host-ceph-lab-rhel-03
   exclusive ceph-host/rhel-03
   depends ceph-cluster-ceph-lab
   impact release-host rhel-03.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
+  impact power-on rhel-03
+  impact power-off rhel-03
   effect configuration machine/rhel-03/root "the Ceph packages, image, host runtime and package records" leaves-with machine-rhel-03
   power-on rhel-03
   influence rhel-03
@@ -575,6 +581,8 @@ block ceph-host-ceph-lab-rhel-04
   exclusive ceph-host/rhel-04
   depends ceph-cluster-ceph-lab
   impact release-host rhel-04.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
+  impact power-on rhel-04
+  impact power-off rhel-04
   effect configuration machine/rhel-04/root "the Ceph packages, image, host runtime and package records" leaves-with machine-rhel-04
   power-on rhel-04
   influence rhel-04

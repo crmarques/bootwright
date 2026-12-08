@@ -513,6 +513,9 @@ func (s engine) entryTargets(ctx context.Context, view View, decided operationPl
 	if err != nil {
 		return nil, err
 	}
+	if blocks, err = s.intentTargets(ctx, view, decided, blocks); err != nil {
+		return nil, err
+	}
 	prep := decided.removed().Preparation
 	if decided.verb == reconciliation.Apply && prep != nil && prep.Command != string(reconciliation.Apply) {
 		return slices.DeleteFunc(blocks, func(block reconciliation.Block) bool { return !slices.Contains(prep.Targets, block.Object) }), nil
@@ -690,4 +693,32 @@ func (s engine) finishBeforeStart(ctx context.Context, identity ContextIdentity,
 	result.Receipt.Next = string(next)
 	result.NextCommand = s.preparationRetry(identity.Name, contextCommand(identity.Name, "apply --dry-run", invocationFlags(stagedFloor{}, selection, nil)...), "--dry-run")
 	return result, nil
+}
+
+func (s engine) intentTargets(ctx context.Context, view View, decided operationPlan, blocks []reconciliation.Block) ([]reconciliation.Block, error) {
+	if view == nil {
+		return blocks, nil
+	}
+	recorded, err := s.store(view).ReadPowerIntents(ctx)
+	if err != nil {
+		return nil, err
+	}
+	abandoned := frozenLoci(decided.plan)
+	for _, intent := range recorded.Intents {
+		if slices.Contains(abandoned[intent.Machine], Abandon) || slices.ContainsFunc(blocks, func(block reconciliation.Block) bool { return block.Object == intent.Machine }) {
+			continue
+		}
+		index := slices.IndexFunc(decided.plan.Blocks, func(block reconciliation.Block) bool { return block.ID == intent.Block })
+		known := decided.plan.Blocks
+		if index < 0 {
+			index, known = slices.IndexFunc(decided.lineagePlan.Blocks, func(block reconciliation.Block) bool { return block.ID == intent.Block }), decided.lineagePlan.Blocks
+		}
+		if index < 0 || known[index].Object != intent.Machine {
+			return nil, startPowerRefused.Fail("operation "+intent.Operation+" started Machine/"+intent.Machine+" for the step "+intent.Step+
+				" and left its power intent open, and this context's records no longer identify that Machine",
+				"stop Machine/"+intent.Machine+" outside Bootwright, then delete the context with "+lostBindingExit(view.Identity().Name))
+		}
+		blocks = append(blocks, known[index])
+	}
+	return blocks, nil
 }

@@ -163,6 +163,7 @@ var killPointRegistry = map[string]string{
 	"operationstore/logs.go:Log.appendLine":                     `^append <op>/operation\.jsonl#`,
 	"operationstore/logs.go:Log.markDropped":                    `^append <op>/operation\.jsonl#`,
 	"operationstore/logs.go:Store.OpenLog":                      `^ensure <op>/blocks/[^/]+#`,
+	"operationstore/power_intents.go:Store.PublishPowerIntents": `^replace power-intents\.json#`,
 	"operationstore/store.go:Store.Claim":                       `^ensure <op>#`,
 	"operationstore/store.go:Store.ClaimAdding":                 `^ensure <op>#`,
 	// An outcome, an unknown one after a lost link included (audit 009 P1.8,

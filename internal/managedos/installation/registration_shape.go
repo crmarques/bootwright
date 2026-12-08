@@ -104,7 +104,7 @@ func shapeDescription(request Request, answer string, wait int) string {
 	machine := request.Identity.Object
 	switch answer {
 	case reconciliation.RecordedProbe:
-		return "start " + machine + " from its installed disk to read its marker within " + strconv.Itoa(wait) + " seconds, unregister the installer's consumer when the marker proves it, and remove its installer media"
+		return "read the marker of " + machine + " within " + strconv.Itoa(wait) + " seconds, unregister the installer's consumer when the marker proves it, and remove its installer media"
 	case reconciliation.RecordedSkip:
 		return "remove the installer media of " + machine + " without reading its guest, whose apply never proved its install marker"
 	}
@@ -118,7 +118,7 @@ func shapeImpacts(request Request, answer string) []string {
 	}
 	machine := request.Identity.Object
 	return slices.DeleteFunc(impacts, func(impact string) bool {
-		return slices.Contains([]string{"power-on " + machine, "power-off " + machine, "unregister-subscription " + machine}, impact)
+		return impact == "unregister-subscription "+machine
 	})
 }
 
@@ -132,10 +132,9 @@ func shapeGroups(request Request, answer string, wait int) []reconciliation.Grou
 	case reconciliation.RecordedSkip:
 	case reconciliation.RecordedProbe:
 		steps = append([][2]string{
-			{"probe-guest", "start the installed disk if the machine is off and wait at most " + strconv.Itoa(wait) + " seconds for this installation's marker"},
+			{"probe-guest", "wait at most " + strconv.Itoa(wait) + " seconds for this installation's marker"},
 			{"unregister-subscription", "remove the subscription consumer of the installer once the marker proves it"},
 		}, steps...)
-		steps = append(steps, [2]string{"power-off", "shut down the machine after its probe"})
 	default:
 		return groups(reconciliation.Destroy, request)
 	}

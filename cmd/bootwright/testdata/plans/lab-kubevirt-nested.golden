@@ -261,12 +261,19 @@ block cluster-install-child
   impact eject-media child-01
   impact eject-media child-02
   impact eject-media child-03
+  impact power-on host-01
+  impact power-off host-01
+  impact power-on host-02
+  impact power-off host-02
+  impact power-on host-03
+  impact power-off host-03
   group release-media machines child-01 child-02 child-03
   group verify-absence machines child-01 child-02 child-03
   effect data cluster/child "the installed cluster child on its nodes' disks" leaves-with machine-child-01 machine-child-02 machine-child-03
   effect configuration machine/child-01/bmc "the agent installer media attached to child-01" removed
   effect configuration machine/child-02/bmc "the agent installer media attached to child-02" removed
   effect configuration machine/child-03/bmc "the agent installer media attached to child-03" removed
+  power-on host-01 host-02 host-03
   influence child-01 child-02 child-03
   on-kept records
   on-released leaves
@@ -300,6 +307,12 @@ block machine-child-01
   impact remove-data-volume bootwright-nested/child-01-1ce02c67-media
   impact remove-data-volume bootwright-nested/child-01-1ce02c67-root
   impact remove-virtual-machine bootwright-nested/child-01-1ce02c67
+  impact power-on host-01
+  impact power-off host-01
+  impact power-on host-02
+  impact power-off host-02
+  impact power-on host-03
+  impact power-off host-03
   group remove-machine machines child-01
   group verify-absence machines child-01
   cluster-owner child
@@ -319,6 +332,12 @@ block machine-child-02
   impact remove-data-volume bootwright-nested/child-02-dd14378c-media
   impact remove-data-volume bootwright-nested/child-02-dd14378c-root
   impact remove-virtual-machine bootwright-nested/child-02-dd14378c
+  impact power-on host-01
+  impact power-off host-01
+  impact power-on host-02
+  impact power-off host-02
+  impact power-on host-03
+  impact power-off host-03
   group remove-machine machines child-02
   group verify-absence machines child-02
   cluster-owner child
@@ -338,6 +357,12 @@ block machine-child-03
   impact remove-data-volume bootwright-nested/child-03-a6d6025a-media
   impact remove-data-volume bootwright-nested/child-03-a6d6025a-root
   impact remove-virtual-machine bootwright-nested/child-03-a6d6025a
+  impact power-on host-01
+  impact power-off host-01
+  impact power-on host-02
+  impact power-off host-02
+  impact power-on host-03
+  impact power-off host-03
   group remove-machine machines child-03
   group verify-absence machines child-03
   cluster-owner child

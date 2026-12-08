@@ -1,15 +1,13 @@
 package lifecycle
 
 import (
-	"context"
-	"errors"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/capability"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
 type powerClusterNodes struct{ Capability }
@@ -120,15 +118,9 @@ func TestPlacementStopsAtAStepOfAnotherCluster(t *testing.T) {
 	}
 }
 
-func reachExecution(service Service, plan reconciliation.Plan, id, current string, started *[]string) Execution {
+func reachExecution(plan reconciliation.Plan, id, current string) Execution {
 	block, _ := plan.Block(id)
-	execution := Execution{Context: "lab", Block: block, PowerMachine: func(_ context.Context, name string, on bool) error {
-		if !on {
-			panic("an added step stopped a Machine")
-		}
-		*started = append(*started, name)
-		return nil
-	}}
+	execution := Execution{Context: "lab", Block: block}
 	for _, proved := range plan.Blocks {
 		if proved.ID == id {
 			continue
@@ -142,13 +134,12 @@ func reachExecution(service Service, plan reconciliation.Plan, id, current strin
 	return execution
 }
 
-// An added step that needs its Machines running starts, before it runs, each
-// kept managed Machine it reaches: an fdf binding its cluster's nodes and the
-// Ceph hosts behind its consumer, a sign-on its Ceph hosts. A Machine this
-// operation itself proved is left to its own steps, a step that powers its
-// Machines itself or declares nothing starts none, and a Machine that does not
-// start refuses lifecycle.start-power naming it and the step.
-func TestAnAddedStepStartsTheKeptMachinesItReaches(t *testing.T) {
+// An added step that needs its Machines running holds on, through the power
+// session, each kept managed Machine it reaches: an fdf binding its cluster's
+// nodes and the Ceph hosts behind its consumer, a sign-on its Ceph hosts. A
+// Machine this operation itself proved is left to its own steps, and a step
+// that powers its Machines itself or declares nothing needs none on.
+func TestAnAddedStepNeedsTheKeptMachinesItReachesOn(t *testing.T) {
 	t.Parallel()
 	for name, test := range map[string]struct {
 		block string
@@ -165,26 +156,12 @@ func TestAnAddedStepStartsTheKeptMachinesItReaches(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			service, plan := reachFixture(test.entry, test.entry, false)
-			var started []string
-			if err := service.startReach(context.Background(), reachExecution(service, plan, test.block, "apply-2", &started), "apply-2"); err != nil || !slices.Equal(started, test.want) {
-				t.Fatalf("started %v, error %v; want %v", started, err, test.want)
+			run := invocation{operation: operationstore.Operation{ID: "apply-2", Verb: reconciliation.Apply, Predecessor: "apply-1"}}
+			needs, err := service.applyOnNeeds(run, reachExecution(plan, test.block, "apply-2"))
+			if err != nil || !slices.Equal(needs, test.want) {
+				t.Fatalf("needs %v on, error %v; want %v", needs, err, test.want)
 			}
 		})
-	}
-
-	service, plan := reachFixture(capability.EntryRunning, capability.EntryRunning, false)
-	var started []string
-	execution := reachExecution(service, plan, "addon", "apply-2", &started)
-	execution.PowerMachine = func(_ context.Context, name string, _ bool) error {
-		if name == "ceph-1" {
-			return errors.New("management controller unreachable")
-		}
-		return nil
-	}
-	err := service.startReach(context.Background(), execution, "apply-2")
-	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != startPowerRefused.Code ||
-		!strings.Contains(reported[0].Message, "Machine/ceph-1, which addon needs running") || !strings.Contains(reported[0].Message, "management controller unreachable") {
-		t.Fatalf("a Machine that does not start returned %v", reported)
 	}
 }
 
@@ -243,10 +220,9 @@ func TestAnAddedStepNeverStartsAProvidedMachine(t *testing.T) {
 	if reach, err := reachedBy(plan.Blocks[6]); err != nil || !slices.Contains(reach, "provided-1") {
 		t.Fatalf("the add-on reaches %v (%v), want the provided Machine among them", reach, err)
 	}
-	var started []string
-	if err := service.startReach(context.Background(), reachExecution(service, plan, "addon", "apply-2", &started), "apply-2"); err != nil ||
-		!slices.Equal(started, []string{"ceph-1", "node-a"}) {
-		t.Fatalf("started %v (%v), want only the managed Machines", started, err)
+	run := invocation{operation: operationstore.Operation{ID: "apply-2", Verb: reconciliation.Apply, Predecessor: "apply-1"}}
+	if needs, err := service.applyOnNeeds(run, reachExecution(plan, "addon", "apply-2")); err != nil || !slices.Equal(needs, []string{"ceph-1", "node-a"}) {
+		t.Fatalf("needs %v on (%v), want only the managed Machines", needs, err)
 	}
 }
 

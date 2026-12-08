@@ -512,7 +512,6 @@ func TestASubscriptionSourceRemovalReadsTheGuestOnlyAfterItsMarkerProof(t *testi
 	}
 	unproved.Block.Object, unproved.Attempt = request.Identity.Object, 1
 	unproved.PrepareRemoval = func(context.Context, json.RawMessage) error { return nil }
-	unproved.PowerMachine = func(context.Context, string, bool) error { return nil }
 	if _, err := New(probed).Destroy(context.Background(), unproved); err != nil ||
 		len(probed.requests) != 1 || probed.requests[0].MaterialValues["unregister"] != "probe" {
 		t.Fatalf("an unproved subscription-sourced destroy = %v, adapter %+v", diagnostics.Of(err), probed.requests)

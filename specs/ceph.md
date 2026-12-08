@@ -1442,13 +1442,14 @@ A token's stop depends on the block that raises it:
 ## Devices and destructive ownership
 
 When the original policy retains the root, the registered Ceph host inverse
-runs after the cluster block's [manager retirement](#manager-retirement) and
-starts the original Machine. It uses the original cluster block's delegated
+runs after the cluster block's [manager retirement](#manager-retirement)
+while the [power session](state-reconciliation.md#power-session) holds the
+original Machine on. It uses the original cluster block's delegated
 service placement to prove its daemon layout and removes its FSID, cluster-key
 entry, sshd drop-in and bound registry credential without disk zap, each as
 [a provided tiebreaker's removal](#a-provided-tiebreakers-removal) proves and
-removes it. It records native absence before proving the Machine off. A retry with the durable receipt
-finishes the shutdown without another guest cleanup. The terminal retirement
+removes it. It records native absence; the session returns the Machine off after the step. A retry with the durable receipt
+needs no guest cleanup. The terminal retirement
 checks that receipt for each retained root, including an installed host with
 no selected Ceph disks or erase targets, and checks the
 physical retirement proof below for every physical host. An installed host whose Ceph host
@@ -3269,8 +3270,9 @@ opened past the removal of its cluster-key line and, refreshing a host, writes
 the FSID's layout back onto one just cleaned
 ([cleanup facts](../.agents/knowledge/ibm-ceph-cleanup.md#a-live-manager-writes-a-cleaned-host-again)).
 
-- **Effect.** The registered retirement starts each original installed
-  physical Machine through its proved management-controller identity. One
+- **Effect.** The engine's [power session](state-reconciliation.md#power-session)
+  holds each original installed physical Machine on, as the cluster step's
+  `on` rows, before the retirement runs; the capability starts none. One
   bounded round waits for SSH and reaches each with its frozen fleet key
   and host key. A virtual host is shut off before its cluster retires, and
   the provided tiebreaker runs a MON alone: neither is reached. On each
@@ -3287,10 +3289,9 @@ the FSID's layout back onto one just cleaned
   `podman stop`, and the wait repeats. Past it the host refuses
   `managers-running`, naming its Machine and each unit or container left, by
   name and Podman state only. A disabled manager stays
-  stopped when a retained-root host's cleanup powers that host on. Nothing else of the FSID changes.
-  That cleanup, failing or unsettled after starting a host it proved off
-  first, stops it again under a bounded context the first interrupt does not
-  cancel; a host found running or unread stays as it was.
+  stopped when the session powers a retained-root host on for its cleanup. Nothing else of the FSID changes.
+  The session returns each host it found off once no step needs it on, on
+  failure and interruption too; a host found running stays as it was.
 - **Absence.** A second round, after every host's stop, reads on each
   physical host that no such unit runs or is enabled and that Podman runs no
   `ceph-<fsid>-mgr-` container. A manager still running on a host whose stop
@@ -3300,14 +3301,17 @@ the FSID's layout back onto one just cleaned
   manager runs to start another. The controller publishes the closed manager
   proof for the frozen request. A destroy publishes success only when the
   proof affirms the stop. An observation may publish either state. The
-  cluster block durably records the positive proof
-  before shutting the installed physical Machines down. Only after shutdown
-  does it reach the tiebreaker and record its retirement. A manager still
+  cluster block durably records the positive proof, then releases its hold
+  through `ReleaseHosts`, which returns the hosts the session started off, and
+  reads each host off again; one that reads on, such as a host found running,
+  refuses `ceph.boundary-unproved` naming it. Only then does it reach the
+  tiebreaker and record its retirement. A manager still
   running or enabled refuses `managers-running`, and a host that does not
   answer refuses `transport`. Both stop `ceph.boundary-unproved` with an
   unknown outcome and no retirement record.
 - **Recovery.** A recorded manager proof leaves shutdown to complete without
-  booting or changing any manager again. Read-only resolution checks the
+  changing any manager again; the session still starts the hosts for the
+  step's `on` rows and the release returns them, a named cost of the column. Read-only resolution checks the
   original Machines' native power. Without the manager proof, an original
   Machine proved off lets the retirement retry startup, never count its
   managers absent. If all answer on power, read-only resolution checks the
@@ -3316,8 +3320,8 @@ the FSID's layout back onto one just cleaned
   completes retirement. The resumed removal's [automatic stop](state-reconciliation.md#quiescence-before-removal)
   waits for this retirement.
 - **Plan.** The cluster step's removal names, for each installed physical
-  host `<m>`, `power on <m>, stop the Ceph managers on <m> and power it off`,
-  from the same `retiresManagers` its run reads
+  host `<m>`, `stop the Ceph managers on <m>` (the engine adds its power
+  impacts) from the same `retiresManagers` its run reads
   (`TestACephCoreRemovalNamesItsManagerRoundAndTiebreakerTeardown`).
 - A cluster with no physical host, or with no retained root and no provided
   tiebreaker, makes no native call when it retires.

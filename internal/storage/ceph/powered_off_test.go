@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -63,13 +62,18 @@ type poweredOffFleet struct {
 	calls   []string
 }
 
-func (f *poweredOffFleet) bind(t *testing.T, e *lifecycle.Execution, hosts []string) {
-	e.PowerMachine = func(_ context.Context, name string, on bool) error {
-		if !slices.Contains(hosts, name) {
-			t.Fatalf("unexpected power target %q", name)
+func (f *poweredOffFleet) bind(t *testing.T, e *lifecycle.Execution, hosts []string, foundOff ...string) {
+	for _, name := range hosts {
+		f.running[name] = !slices.Contains(foundOff, name)
+	}
+	e.ReleaseHosts = func(_ context.Context, released []string) error {
+		for _, name := range released {
+			if !slices.Contains(hosts, name) {
+				t.Fatalf("unexpected release target %q", name)
+			}
+			f.running[name] = false
 		}
-		f.calls = append(f.calls, fmt.Sprintf("%s:%t", name, on))
-		f.running[name] = on
+		f.calls = append(f.calls, "release:"+strings.Join(released, ","))
 		return nil
 	}
 	e.MachineStopped = func(_ context.Context, name string) (bool, error) { return !f.running[name], nil }
@@ -88,7 +92,7 @@ func TestABMCProvedOffCephHostPassesManagerRetirementUnderAFrozenRelaxationAndKe
 	hosts := installedMachines(cluster)
 	off := cluster.Hosts[1].Machine
 	fleet := &poweredOffFleet{running: map[string]bool{}}
-	fleet.bind(t, &e, hosts)
+	fleet.bind(t, &e, hosts, off)
 	e.Relaxations = map[string][]string{off: {lifecycle.PoweredOff}}
 	freezeRelaxed(&e, off, lifecycle.PoweredOff)
 	names, _ := json.Marshal([]string{off})
@@ -104,18 +108,13 @@ func TestABMCProvedOffCephHostPassesManagerRetirementUnderAFrozenRelaxationAndKe
 	if err != nil || result.Outcome != reconciliation.OutcomeChanged || result.Evidence == nil {
 		t.Fatalf("destroy %+v %+v", result, diagnostics.Of(err))
 	}
-	var want []string
+	var started []string
 	for _, name := range hosts {
 		if name != off {
-			want = append(want, name+":true")
+			started = append(started, name)
 		}
 	}
-	want = append(want, "destroy", "receipt")
-	for _, name := range hosts {
-		if name != off {
-			want = append(want, name+":false")
-		}
-	}
+	want := []string{"destroy", "receipt", "release:" + strings.Join(started, ",")}
 	if !slices.Equal(fleet.calls, want) {
 		t.Fatalf("retirement performed %v, want %v", fleet.calls, want)
 	}
@@ -169,10 +168,8 @@ func TestPoweredOffNeverAppliesWithoutTheToken(t *testing.T) {
 	if len(diagnostics.Of(err)) != 1 || diagnostics.Of(err)[0].Code != "ceph.boundary-unproved" || len(e.RemovalPreparations) != 0 {
 		t.Fatalf("an unanswered host without the token = %+v", diagnostics.Of(err))
 	}
-	for _, name := range hosts {
-		if !slices.Contains(fleet.calls, name+":true") {
-			t.Fatalf("Machine/%s was not powered on: %v", name, fleet.calls)
-		}
+	if len(fleet.calls) != 0 {
+		t.Fatalf("an unanswered round released its hosts: %v", fleet.calls)
 	}
 	if len(poweredOffMachines(cluster, map[string][]string{cluster.Hosts[0].Machine: {lifecycle.PoweredOff}}, nil)) != 0 {
 		t.Fatal("a retained-root host was counted powered off")
@@ -187,7 +184,7 @@ func TestAPoweredOffRelaxationRefusesAHostFoundOn(t *testing.T) {
 			hosts := installedMachines(cluster)
 			off := cluster.Hosts[1].Machine
 			fleet := &poweredOffFleet{running: map[string]bool{}}
-			fleet.bind(t, &e, hosts)
+			fleet.bind(t, &e, hosts, off)
 			e.Relaxations = map[string][]string{off: {lifecycle.PoweredOff}}
 			freezeRelaxed(&e, off, lifecycle.PoweredOff)
 			runner := &tiebreakerRunner{managers: func(request lifecycle.RunRequest) (lifecycle.RunResult, error) {
@@ -265,12 +262,6 @@ func TestAPoweredOffHostIsReprovedOffBeforeARetainedRootsFSIDRemoval(t *testing.
 	coreBlock := retirementBlock(t, ClusterBlockID(core.Cluster), string(api.CephCluster), core.Cluster, Implementation, coreRaw)
 	e.OriginalRemovalDependents = []lifecycle.BlockEvidence{retirementRecord(coreBlock, reconciliation.Apply, []byte(`{}`))}
 	e.Relaxations = map[string][]string{off: {lifecycle.PoweredOff}}
-	e.PowerMachine = func(_ context.Context, machine string, _ bool) error {
-		if machine != host.Machine {
-			t.Fatalf("the cleanup powered Machine/%s", machine)
-		}
-		return nil
-	}
 	e.PrepareRemoval = func(_ context.Context, data json.RawMessage) error {
 		e.RemovalPreparations = append(e.RemovalPreparations, data)
 		return nil
@@ -278,7 +269,7 @@ func TestAPoweredOffHostIsReprovedOffBeforeARetainedRootsFSIDRemoval(t *testing.
 	for _, found := range []bool{true, false} {
 		runner := &recordingRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: evidence}}
 		e.MachineStopped = func(_ context.Context, machine string) (bool, error) { return machine != off || !found, nil }
-		_, err := NewHost(runner).WithProofs(retainedHostProofs{proofs}).removeFromRetainedHost(context.Background(), e, host.Machine)
+		_, err := NewHost(runner).WithProofs(retainedHostProofs{proofs}).removeFromRetainedHost(context.Background(), e)
 		if found && (len(diagnostics.Of(err)) != 1 || diagnostics.Of(err)[0].Code != "ceph.boundary-unproved" || !strings.Contains(diagnostics.Of(err)[0].Message, "Machine/"+off) || runner.calls != 0) {
 			t.Fatalf("a powered-off host found on = %+v, calls %d", diagnostics.Of(err), runner.calls)
 		}
@@ -301,7 +292,7 @@ func TestAPoweredOffHostLeavesTheManagerRoundLinesOfItsStep(t *testing.T) {
 		}
 	}
 	powerOn := func(machine string) string {
-		return "power on " + machine + ", stop the Ceph managers on " + machine + " and power it off"
+		return "stop the Ceph managers on " + machine
 	}
 	for count := 1; count <= len(erased); count++ {
 		block := e.Block
@@ -426,7 +417,7 @@ func TestAnAbandonedTiebreakerBesideAWaivedRootStatesTheManagerRound(t *testing.
 	}
 	waived, dead := data[0], data[1]
 	powerOn := func(machine string) string {
-		return "power on " + machine + ", stop the Ceph managers on " + machine + " and power it off"
+		return "stop the Ceph managers on " + machine
 	}
 	block := e.Block
 	block.Inverse = &reconciliation.Inverse{Relaxed: []reconciliation.RelaxedLocus{{Machine: "tie", Method: lifecycle.Abandon}}}

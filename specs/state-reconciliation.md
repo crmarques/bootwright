@@ -3750,11 +3750,11 @@ terminal.
 | `clusterobjects.identity-unavailable` | the apply that owns the cluster objects named no ownership identity, so no adapter ran |
 | `clusterobjects.operation-unsupported` | a cluster object run was asked for an operation other than apply or observe, so no adapter ran |
 | `destroy.inverse-unstated` | a removal step declares an effect outside the closed sets or with no disposition, takes no action of its own while it leaves with the steps that remove its hosts, or takes no action beside an effect it performs or removes, so nothing was registered |
-| `destroy.machines-left-running` | a warning that a destroy started Machines for a hosted removal and completed without stopping them again |
 | `discovery.records-conflict` | more than one owned disk inventory competes for one Machine |
 | `discovery.records-mismatch` | a recorded disk inventory or attempt names another Machine, request or execution than the block froze |
 | `discovery.request-invalid` | the frozen disk discovery request names something its adapter cannot run, so no adapter ran |
 | `discovery.unconfigured` | disk discovery runs without compiled state or one of the readers and sources it depends on |
+| `engine.power-undeclared` | an engine path asked to start a machine its step's column does not need on |
 | `engine.produced-name-invalid` | a block offered produced material under an invalid or repeated name, so custody kept none of it |
 | `engine.request-defect` | a capability declared or requested something the engine refuses to compose |
 | `erase.unconfigured` | the physical erase capability runs without compiled state or a collaborator it needs |
@@ -5220,26 +5220,70 @@ The same entry proof admits OpenShift and Ceph Machines alike (D293). A
 fresh destroy proves every managed target off at entry, and a destroy over a
 destroy stops every managed target before its first effect
 ([quiescence before removal](#quiescence-before-removal)); nothing else
-re-reads a released bare-metal node's power, and a continuation resumes at
-the power state the failed run left.
+re-reads a released bare-metal node's power except the fresh off reading of
+the [power session](#power-session).
 
-#### Power after admission
+#### Power session
 
-After admission a registered attempt may start an identified Machine to reach
-a guest or cluster that its work needs. Each capability declares its steps'
-entry power (its `Contract()` record): `off` when the step powers or
-boots its own Machines, `running` otherwise. Before a `running` step a
-restoring or additive apply adds runs, the attempt starts each kept managed
-Machine the step reaches, such as an fdf binding's nodes and Ceph hosts; one
-that does not start refuses `lifecycle.start-power` before the step's effect
-(`TestAnAddedStepStartsTheKeptMachinesItReaches`), the `on` rows of its
-[apply host column](#apply-host-column). The restore's proof-off
-set and this start set read one table (`TestRestoreAndAdditionShareOneReachTable`),
-which the preview lists as `powersOn`. Cleanup revalidates identity, records
-its release before shutting down the Machine, and proves the required power
-state before destructive work continues. An interruption after release can
-therefore repeat shutdown without registering or unregistering the consumer
-again. A power reading supplies neither ownership nor authority to erase.
+Only the engine powers a Machine on: no capability holds a power port
+(`TestNoCapabilityPackageCallsPowerMachine`), and the one narrow port a
+capability holds, `ReleaseHosts`, only ends its own step's hold early. Each
+invocation keeps one power session per Machine, shared by every step that
+needs it on; a Machine is left as found on every exit (OD55, D306).
+
+- A step that needs a Machine `on` (an `on` row of its frozen
+  [removal power column](#removal-power-column), or a kept managed Machine an
+  `on` row of a restoring or additive apply step's
+  [apply host column](#apply-host-column) names) holds it before its
+  capability runs (`TestAnAddedStepNeedsTheKeptMachinesItReachesOn`). The
+  restore's proof-off set and that set read one table
+  (`TestRestoreAndAdditionShareOneReachTable`), which the preview lists as
+  `powersOn`. Any other power-on refuses
+  `engine.power-undeclared` before anything is read, recorded or driven
+  (`TestAnUndeclaredPowerOnRefusesPowerUndeclared`).
+- The first holder reads the Machine fresh, identity re-proved. One read on
+  stays on and is never powered off by the session. One read off gets a power
+  intent, the Machine, its realizing block, the operation and the step, in the
+  operation area's root record (`operationstore.PowerIntentsVersion`) under
+  the recording boundary, and only once that intent is durable is it started
+  through its registered power path with its own block's binding. A Machine a
+  staged destroy keeps running is started with no intent and left on. An
+  unproved reading refuses `destroy.in-use`; a start that fails refuses
+  `lifecycle.start-power` and leaves the intent for the put-back.
+- When no running step holds a Machine and no selected unfinished step of the
+  invocation still needs it on, and only after the step's attempt recorded its
+  outcome, the session puts it back: it reads the Machine, stops it if it
+  reads on, reads it again and removes the intent only when that reading
+  proves it off. The invocation's exit puts back every session still open,
+  after every worker and adapter run has ended, under the recording boundary
+  with a ten minute bound per Machine, on success, failure, cancellation and
+  deadline alike. Each intent left open adds `lifecycle.power-left-on`, naming
+  the Machine, the operation, the step, `machine stop` and, for a destroy, the
+  attended abandon exit; `status` lists it under `powerIntents`.
+- A stop step that proves a Machine off closes its intent. A step whose column
+  needs a Machine `off` on behalf of another step (a retired consumer's nodes,
+  a staged destroy's kept host) reads it fresh just before it runs, after any
+  open session on it is put back; one read on refuses `destroy.in-use` before
+  the step's capability runs (principle 5 of TC-W5).
+- An invocation that starts no flow (a continuation, a destroy over a destroy)
+  adopts every open intent with its recorded found power and puts it back at
+  exit, and a step that needs the Machine reuses it with no second start. A
+  fresh flow's entry set adds every Machine an open intent names, so a Machine
+  that reads on refuses `lifecycle.start-power` before registration and one
+  that reads off has its intent closed once the operation registers; an intent
+  whose Machine the records no longer identify refuses the same stop, naming
+  the orphan-acknowledged context deletion. A destroy whose frozen relaxations
+  abandon a Machine closes its intent without reading or driving it. Day-2
+  `machine start` and `machine stop` never write intents.
+
+The intent record is one root file of the operation area, never an operation
+directory, and the removal reserve holds a full record
+(`TestTheRemovalRoomHoldsThePowerIntents`); it is read and written only
+through exact-bytes expectations and fails closed on any other shape
+(`TestPowerIntentsRecordFailsClosed`). Cleanup revalidates identity, records
+its release before the session shuts the Machine down, and proves the
+required power state before destructive work continues. A power reading
+supplies neither ownership nor authority to erase.
 
 #### Apply host column
 
@@ -5300,7 +5344,10 @@ retirement
 (`TestStartPowerAndQuiescenceSkipOnlyTheAbandonedMachine`,
 `TestAPoweredOffDataHostFreezesInItsClusterStepAndKeepsItsEraseStep`).
 
-A step may hold an `off` and an `on` row on one Machine; across steps, an
+An `on` row is a [power session](#power-session) start: the engine starts
+the Machine for the step and returns it as found, and renders one `power-on`
+and one `power-off` impact for it in the step's frozen impacts; no capability
+writes a power impact of a removal. A step may hold an `off` and an `on` row on one Machine; across steps, an
 `on` and an `off` need on one Machine that the frozen graph orders neither way
 refuses the destroy before registration with `plan.power-conflict`, naming
 both steps and the Machine, as does an `on` need ordered after a rule a or b
@@ -5418,10 +5465,10 @@ and stops again`. Entry proves those host Machines off and settles the hosted
 Machine off by [containment](#power-before-a-new-apply-or-destroy); no
 removal reads it before registration and no stop step holds it. Once
 registered, before the inverse of a hosted Machine or of any block that
-follows one, the engine starts the host's node Machines once per invocation
-through the registered power path, never the KubeVirt capability
-(`TestTheKubeVirtCapabilityDrivesNoMachinePower`), and only when a hosted
-Machine that inverse acts on or follows remains for this removal to take back.
+follows one, the [power session](#power-session) holds the host's node
+Machines on, as the step's `on` rows, and returns them as found after the
+last step that needs them, on failure too; no capability starts them
+(`TestNoCapabilityPackageCallsPowerMachine`).
 In a fresh or resumed destroy, each inverse begins with a new read of every
 hosted Machine it acts on or follows, on access lent to the Machine's attempt
 (`TestANestedVirtualMachineIsReadAgainBeforeEachInverseThatFollowsIt`).
@@ -5446,13 +5493,11 @@ After the online effects, the stop step stops the host Machines and proves
 them off before their own inverses, so a whole destroy with the host Machines
 off at entry completes with no manual power step
 (`TestANestedClusterIsAppliedOnAHostThisContextBuildsAndDestroyedFirst`).
-A run that fails or is interrupted names, with their stop commands, the host
-Machines it started and neither a stop step nor the starting step stopped
-again (`TestAKeptRootHostCleanupLeavesNoMachineRunning`), and no Machine whose
-start failed, asking to stop them unless the destroy is repeated
-(`TestAFailedNestedRemovalNamesTheHostMachinesItLeftRunning`,
-`TestANestedHostStartThatFailedIsNotNamedAsLeftRunning`); a run that
-completes so warns `destroy.machines-left-running`, as for released
+A run that fails or is interrupted returns the host Machines the session
+started off at its exit; one it cannot return keeps its power intent and
+refuses `lifecycle.power-left-on` with its stop command
+(`TestAFailedNestedRemovalReturnsTheHostMachinesOff`,
+`TestANestedHostStartThatFailedLeavesNoOpenIntent`), as for released
 bare-metal host Machines
 (`TestANestedClusterOnABareMetalHostIsDestroyedInOneRemoval`). Its
 inverse revalidates the instance immediately before deleting the
@@ -5510,7 +5555,7 @@ reopening the workspace lock. Context renames and a new removal identity do not 
 Ceph monitor-map incarnation or substitute a currently observed host key. Missing original
 evidence refuses before dependent effects.
 
-The operator supplies the initial stop under the [power entry rule](#power-before-a-new-apply-or-destroy). A registered cleanup may subsequently start its Machine and stop it gracefully before removal continues. `data-loss` acknowledges destruction; quiescence independently proves
+The operator supplies the initial stop under the [power entry rule](#power-before-a-new-apply-or-destroy). The [power session](#power-session) may subsequently start a Machine a cleanup needs on and return it as found before removal continues. `data-loss` acknowledges destruction; quiescence independently proves
 nothing is using the data. A native daemon list alone proves neither consumer
 quiescence nor the removal of OSD data, credentials and SSH authorization.
 The [storage contract](ceph.md) owns those additional proofs.
@@ -5543,8 +5588,10 @@ block and request bounds. A stop step's content digest is a fixed version label,
 run code, so a change to the stop step's run code moves no contract fingerprint. A continuation proves a done stop step again before its
 next dependent
 (`TestADestroyOverADestroyStopsEveryManagedTargetAtItsGate`), and resolves an
-unknown one by reading its Machines' power, retrying it while one runs
-(`TestAnUnknownRetirementGateWhoseHostsStillRunIsRetriedAndStopsThemBeforeTheirRemoval`). Stop steps own nothing, and their
+unknown one by reading its Machines' power, retrying it while one runs. A
+stop step that finds running a Machine whose power session put-back failed
+stops it before its removal and closes its intent
+(`TestALostPutBackLeavesTheRetirementGateToStopTheHostsAndCloseTheirIntents`). Stop steps own nothing, and their
 Machines and edges are proved like the phases (`destroy.inverse-moved`).
 
 ## Controller-host protection

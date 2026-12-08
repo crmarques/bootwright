@@ -311,7 +311,8 @@ func TestNeverRegisteredInstallationIsDestroyedWithoutTheGuest(t *testing.T) {
 	if err != nil || result.Receipt.State != string(reconciliation.OperationDone) {
 		t.Fatalf("the destroy = %+v, %+v (%v)", result, diagnostics.Of(err), err)
 	}
-	if runs := runner.took(); !slices.Contains(runs, "destroy:stopped:skip") || slices.Contains(runs, "destroy:stopped:guest") || !slices.Equal(machines.removed, []string{"rhel-01"}) {
+	// B2347: the skip shape keeps its on row, so the session still starts the guest it never reads.
+	if runs := runner.took(); !slices.Contains(runs, "destroy:running:skip") || slices.ContainsFunc(runs, func(run string) bool { return strings.HasSuffix(run, ":guest") }) || !slices.Equal(machines.removed, []string{"rhel-01"}) {
 		t.Fatalf("the destroy ran %v and removed %v", runs, machines.removed)
 	}
 }

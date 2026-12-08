@@ -397,7 +397,7 @@ func coreRetiringOf(r Request, object string, own map[string][]string) cephRetir
 			if slices.Contains(skipped, machine) {
 				continue
 			}
-			retiring.actions = append(retiring.actions, "power on "+machine+", stop the Ceph managers on "+machine+" and power it off")
+			retiring.actions = append(retiring.actions, "stop the Ceph managers on "+machine)
 		}
 	}
 	if tiebreaker, removes := removesTiebreaker(r); removes && abandoned {

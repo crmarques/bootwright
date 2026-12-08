@@ -49,10 +49,9 @@ func contractFirewallPresence(t *testing.T, execution lifecycle.Execution) map[s
 	return map[string]any{"postcondition": true, "ready": true, "absent": false, "services": services, "version": hostfirewall.FirewallEvidenceVersion}
 }
 
-// contractFirewallSetup gives a firewall removal the registered power
-// transition and the removal receipt port a destroy hands it.
+// contractFirewallSetup gives a firewall removal the removal receipt port a
+// destroy hands it.
 func contractFirewallSetup(_ *testing.T, _ contractExample, execution *lifecycle.Execution) {
-	execution.PowerMachine = func(context.Context, string, bool) error { return nil }
 	execution.PrepareRemoval = func(context.Context, json.RawMessage) error { return nil }
 }
 

@@ -1356,6 +1356,8 @@ block ceph-host-secondary-secondary-01
   exclusive ceph-host/secondary-01
   depends ceph-cluster-secondary
   impact release-host secondary-01.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
+  impact power-on secondary-01
+  impact power-off secondary-01
   effect configuration machine/secondary-01/root "the Ceph packages, image, host runtime and package records" leaves-with machine-secondary-01
   power-on secondary-01
   influence secondary-01
@@ -1367,6 +1369,8 @@ block ceph-host-secondary-secondary-02
   exclusive ceph-host/secondary-02
   depends ceph-cluster-secondary
   impact release-host secondary-02.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
+  impact power-on secondary-02
+  impact power-off secondary-02
   effect configuration machine/secondary-02/root "the Ceph packages, image, host runtime and package records" leaves-with machine-secondary-02
   power-on secondary-02
   influence secondary-02
@@ -1378,6 +1382,8 @@ block ceph-host-secondary-secondary-03
   exclusive ceph-host/secondary-03
   depends ceph-cluster-secondary
   impact release-host secondary-03.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
+  impact power-on secondary-03
+  impact power-off secondary-03
   effect configuration machine/secondary-03/root "the Ceph packages, image, host runtime and package records" leaves-with machine-secondary-03
   power-on secondary-03
   influence secondary-03
@@ -1389,6 +1395,8 @@ block ceph-host-secondary-secondary-04
   exclusive ceph-host/secondary-04
   depends ceph-cluster-secondary
   impact release-host secondary-04.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
+  impact power-on secondary-04
+  impact power-off secondary-04
   effect configuration machine/secondary-04/root "the Ceph packages, image, host runtime and package records" leaves-with machine-secondary-04
   power-on secondary-04
   influence secondary-04
@@ -1400,6 +1408,8 @@ block ceph-host-primary-primary-01
   exclusive ceph-host/primary-01
   depends ceph-cluster-primary
   impact release-host primary-01.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
+  impact power-on primary-01
+  impact power-off primary-01
   effect configuration machine/primary-01/root "the Ceph packages, image, host runtime and package records" leaves-with machine-primary-01
   power-on primary-01
   influence primary-01
@@ -1411,6 +1421,8 @@ block ceph-host-primary-primary-02
   exclusive ceph-host/primary-02
   depends ceph-cluster-primary
   impact release-host primary-02.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
+  impact power-on primary-02
+  impact power-off primary-02
   effect configuration machine/primary-02/root "the Ceph packages, image, host runtime and package records" leaves-with machine-primary-02
   power-on primary-02
   influence primary-02
@@ -1422,6 +1434,8 @@ block ceph-host-primary-primary-03
   exclusive ceph-host/primary-03
   depends ceph-cluster-primary
   impact release-host primary-03.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
+  impact power-on primary-03
+  impact power-off primary-03
   effect configuration machine/primary-03/root "the Ceph packages, image, host runtime and package records" leaves-with machine-primary-03
   power-on primary-03
   influence primary-03
@@ -1433,6 +1447,8 @@ block ceph-host-primary-primary-04
   exclusive ceph-host/primary-04
   depends ceph-cluster-primary
   impact release-host primary-04.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
+  impact power-on primary-04
+  impact power-off primary-04
   effect configuration machine/primary-04/root "the Ceph packages, image, host runtime and package records" leaves-with machine-primary-04
   power-on primary-04
   influence primary-04

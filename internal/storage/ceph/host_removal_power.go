@@ -3,24 +3,12 @@ package ceph
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"slices"
-	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
-
-const correctiveStopDeadline = 10 * time.Minute
-
-func foundStopped(ctx context.Context, e lifecycle.Execution, machine string) bool {
-	if e.MachineStopped == nil {
-		return false
-	}
-	stopped, err := e.MachineStopped(ctx, machine)
-	return err == nil && stopped
-}
 
 func nativeHostReceipt(e lifecycle.Execution, r HostRequest, data json.RawMessage) error {
 	evidence, err := decodeHostEvidence(data, e.Block.RequestDigest)
@@ -41,11 +29,11 @@ func savedNativeHostReceipt(e lifecycle.Execution, r HostRequest) (json.RawMessa
 	return receipt, nil
 }
 
-func (c HostCapability) removeFromRetainedHost(ctx context.Context, e lifecycle.Execution, machine string) (lifecycle.Result, error) {
+func (c HostCapability) removeFromRetainedHost(ctx context.Context, e lifecycle.Execution) (lifecycle.Result, error) {
 	failed := lifecycle.Result{Outcome: reconciliation.OutcomeFailed}
 	unknown := lifecycle.Result{Outcome: reconciliation.OutcomeUnknown}
-	if e.PowerMachine == nil || e.PrepareRemoval == nil || lifecycle.ReadOnlyRun(e) {
-		return failed, cephUnconfigured.Fail("retained-root cleanup requires registered power control and receipt custody", "")
+	if e.PrepareRemoval == nil || lifecycle.ReadOnlyRun(e) {
+		return failed, cephUnconfigured.Fail("retained-root cleanup requires its receipt custody", "")
 	}
 	r, err := c.prepare(ctx, e)
 	if err != nil {
@@ -60,38 +48,23 @@ func (c HostCapability) removeFromRetainedHost(ctx context.Context, e lifecycle.
 		if err != nil {
 			return failed, err
 		}
-		started := foundStopped(ctx, e, machine)
-		stopStarted := func(err error) (lifecycle.Result, error) {
-			if !started {
-				return unknown, err
-			}
-			stopping, cancel := context.WithTimeout(context.WithoutCancel(ctx), correctiveStopDeadline)
-			defer cancel()
-			return unknown, errors.Join(err, e.PowerMachine(stopping, machine, false))
-		}
-		if err := e.PowerMachine(ctx, machine, true); err != nil {
-			return stopStarted(err)
-		}
 		if err := provePoweredOff(ctx, e, clusterPoweredOff(r, e.Relaxations)); err != nil {
-			return stopStarted(err)
+			return unknown, err
 		}
 		result, err := c.run(ctx, e, "destroy", r)
 		if err != nil {
-			return stopStarted(err)
+			return unknown, err
 		}
 		if !result.Outcome.Settled() {
-			return stopStarted(physicalPolicyFailure())
+			return unknown, physicalPolicyFailure()
 		}
 		if err := nativeHostReceipt(e, r, result.Evidence); err != nil {
-			return stopStarted(err)
+			return unknown, err
 		}
 		receipt = result.Evidence
 		if err := e.PrepareRemoval(ctx, receipt); err != nil {
-			return stopStarted(err)
+			return unknown, err
 		}
-	}
-	if err := e.PowerMachine(ctx, machine, false); err != nil {
-		return unknown, err
 	}
 	return lifecycle.Result{Outcome: reconciliation.OutcomeChanged, Evidence: receipt}, nil
 }

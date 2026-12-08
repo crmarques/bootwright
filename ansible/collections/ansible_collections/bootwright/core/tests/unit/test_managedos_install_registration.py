@@ -571,32 +571,22 @@ def machine_task(task):
     return (task.get("ansible.builtin.include_role") or {}).get("tasks_from")
 
 
-# A probe boots nothing but the installed disk: it reads the guest where it
-# runs, reads the power of one that does not answer, boots the disk of one that
-# is off through the apply retry's own path, never the installer media, and
-# waits for its marker at most the frozen wait, all before the unregistration.
-def test_destroy_probe_boots_only_the_installed_disk():
+# A probe boots nothing: the engine's power session holds the Machine on for
+# the step. It reads the guest where it runs and waits for its marker at most
+# the frozen wait, all before the unregistration, and no task of the removal
+# reads or changes the Machine's power.
+def test_destroy_probe_boots_nothing():
     tasks = flattened("destroy.yml")
     probe = probe_tasks()
-    booting = flattened("probe_boot.yml")
-    assert [machine_task(task) for task in booting] == ["boot_disk"]
-    assert {machine_task(task) for task in probe if machine_task(task)} == {"state_read"}
-    assert not [task for task in tasks if machine_task(task) in ("boot_media", "media_insert", "pre_boot", "boot_disk")]
-    assert {task.get(INCLUDE) for task in probe if INCLUDE in task} == {"identity.yml", "probe_boot.yml"}
+    assert not [task for task in tasks if machine_task(task) in ("boot_media", "media_insert", "pre_boot", "boot_disk", "state_read")]
+    assert {task.get(INCLUDE) for task in probe if INCLUDE in task} == {"identity.yml"}
     order = [machine_task(task) or task.get(INCLUDE) or next(iter(task.get(FACT) or {}), None) for task in probe]
-    read, power, boot = order.index("identity.yml"), order.index("state_read"), order.index("probe_boot.yml")
+    read = order.index("identity.yml")
     wait = len(order) - 1 - order[::-1].index("identity.yml")
     probed = order.index("managedos_install_anaconda_probed")
-    assert read < power < boot < wait < probed
+    assert read < wait < probed
     unregistered = only(tasks, included("unregister.yml"), "unregister the machine")
     assert tasks.index(probe[-1]) < unregistered
-    booted = probe[boot]
-    off = {"managedos_install_anaconda_answered": False, "substrate_machine_port_result": {"power": "Off"}}
-    assert holds(booted["when"], **guest(**off, bootwright_os_install_material={}, bootwright_os_install_values={"marker": MARKER, "unregister": "probe"}))
-    for other in ({"managedos_install_anaconda_answered": True, "substrate_machine_port_result": {"power": "Off"}},
-                  {"managedos_install_anaconda_answered": False, "substrate_machine_port_result": {"power": "On"}}):
-        inputs = guest(**other, bootwright_os_install_material={}, bootwright_os_install_values={"marker": MARKER, "unregister": "probe"})
-        assert not holds(booted["when"], **inputs)
     retries = probe[wait]["vars"]["managedos_install_anaconda_identity_retries"]
     budgets = {"identity": {"attempts": 120, "delaySeconds": 30}, "sessions": {}}
     request = dict(scope()["bootwright_os_install_request"], budgets=budgets)

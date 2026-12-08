@@ -721,7 +721,7 @@ func (c HostCapability) Destroy(ctx context.Context, e lifecycle.Execution) (lif
 		if !keptRoot(host, e.Relaxations) {
 			return lifecycle.Result{Outcome: reconciliation.OutcomeUnchanged, Evidence: evidence}, nil
 		}
-		return c.removeFromRetainedHost(ctx, e, host.Machine)
+		return c.removeFromRetainedHost(ctx, e)
 	}
 	r, err := c.prepare(ctx, e)
 	if err != nil {

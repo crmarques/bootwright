@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -68,24 +67,13 @@ func TestRetainedHostDestroyAndReadonlyRemovalUseNativeProof(t *testing.T) {
 	}
 	runner.calls = 0
 	e.Attempt = 1
-	power := []bool{}
-	e.PowerMachine = func(_ context.Context, machine string, on bool) error {
-		if machine != host.Machine {
-			t.Fatal("attempt powered another Machine")
-		}
-		power = append(power, on)
-		if !on && len(power) == 2 {
-			return errors.New("interrupted shutdown")
-		}
-		return nil
-	}
 	e.PrepareRemoval = func(_ context.Context, data json.RawMessage) error {
 		e.RemovalPreparations = append(e.RemovalPreparations, data)
 		return nil
 	}
 	result, err := capability.Destroy(context.Background(), e)
-	if err == nil || result.Outcome != reconciliation.OutcomeUnknown || runner.calls != 1 || len(e.RemovalPreparations) != 1 {
-		t.Fatalf("destroy did not keep its receipt before interrupted shutdown %+v %v", result, err)
+	if err != nil || result.Outcome != reconciliation.OutcomeChanged || runner.calls != 1 || len(e.RemovalPreparations) != 1 || string(result.Evidence) != string(e.RemovalPreparations[0]) {
+		t.Fatalf("destroy did not keep its receipt and return it %+v %v", result, err)
 	}
 	if runner.request.Deadline < 660*time.Second {
 		t.Fatal("cleanup deadline cannot contain the native call")
@@ -99,8 +87,8 @@ func TestRetainedHostDestroyAndReadonlyRemovalUseNativeProof(t *testing.T) {
 		t.Fatalf("cleanup receipt alone should not settle power %+v %v", got, err)
 	}
 	result, err = capability.Destroy(context.Background(), e)
-	if err != nil || result.Outcome != reconciliation.OutcomeChanged || runner.calls != 1 || !slices.Equal(power, []bool{true, false, false}) {
-		t.Fatalf("retry repeated guest cleanup or skipped shutdown: %+v %v %v", result, err, power)
+	if err != nil || result.Outcome != reconciliation.OutcomeChanged || runner.calls != 1 || len(e.RemovalPreparations) != 1 {
+		t.Fatalf("retry repeated guest cleanup or recorded a second receipt: %+v %v", result, err)
 	}
 	e.MachineStopped = func(context.Context, string) (bool, error) { return true, nil }
 	if got, err := capability.ObserveRemoval(context.Background(), e); err != nil || got.Effect != reconciliation.EffectCompleted || runner.calls != 1 {

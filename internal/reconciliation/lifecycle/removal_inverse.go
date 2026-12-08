@@ -139,8 +139,13 @@ func (s Service) freezeInverse(plan reconciliation.Plan, claims map[string]remov
 			keptHosts, blanks, replaySafe = definition.Inverse.KeptHosts, definition.Inverse.Blanks, definition.Inverse.ReplaySafe
 		}
 		claim := claims[block.ID]
-		definition.Inverse = withRelaxed(withModes(withColumn(withEffects(withOrder(inverseOf(claim.recorded, phases.leavesWith[block.ID], keptHosts, blanks, phases.covers[block.ID], phases.needs[block.ID], phases.survives[block.ID]), phases.order[block.ID], replaySafe), effects[block.ID], bases[block.ID]), phases.power[block.ID], phases.influence[block.ID]), phases.modes[block.ID]), relaxedLoci(block))
+		hosts := phases.power[block.ID]
+		if claim.takesNoAction() {
+			hosts = slices.DeleteFunc(slices.Clone(hosts), func(row reconciliation.HostNeed) bool { return row.Power == reconciliation.PowerOn })
+		}
+		definition.Inverse = withRelaxed(withModes(withColumn(withEffects(withOrder(inverseOf(claim.recorded, phases.leavesWith[block.ID], keptHosts, blanks, phases.covers[block.ID], phases.needs[block.ID], phases.survives[block.ID]), phases.order[block.ID], replaySafe), effects[block.ID], bases[block.ID]), hosts, phases.influence[block.ID]), phases.modes[block.ID]), relaxedLoci(block))
 		definition.Dependencies = phases.order[block.ID].dependencies
+		definition.Impacts = withPowerImpacts(definition.Impacts, hosts)
 		if unread(claim, bases[block.ID]) {
 			definition.Inverse = withUnread(definition.Inverse)
 		}
@@ -170,6 +175,18 @@ func withEffects(inverse *reconciliation.Inverse, effects []reconciliation.Locat
 	}
 	inverse.Effects, inverse.Basis = slices.Clone(effects), basis
 	return inverse
+}
+
+func withPowerImpacts(impacts []string, hosts []reconciliation.HostNeed) []string {
+	impacts = slices.Clone(impacts)
+	for _, row := range hosts {
+		for _, impact := range []string{"power-on " + row.Machine, "power-off " + row.Machine} {
+			if row.Power == reconciliation.PowerOn && !slices.Contains(impacts, impact) {
+				impacts = append(impacts, impact)
+			}
+		}
+	}
+	return impacts
 }
 
 func withColumn(inverse *reconciliation.Inverse, hosts []reconciliation.HostNeed, influence []string) *reconciliation.Inverse {

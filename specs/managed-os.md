@@ -740,15 +740,17 @@ only when its disks are deleted or erased, so this block consumes no
 authorization of its own on removal. [Installer media removal](#installer-media-removal)
 states which arms eject media and settle post-boot trust.
 A registering installation uses the [pre-stop phase](state-reconciliation.md#quiescence-before-removal)
-and its frozen [removal shape](#registration-removal). Under `guest`, destroy
-starts the identified Machine, reads its marker through the identity channel,
+and its frozen [removal shape](#registration-removal). Its step's `on` row
+makes the engine's [power session](state-reconciliation.md#power-session) hold
+the identified Machine on and return it as found; the capability powers
+nothing. Under `guest`, destroy reads its marker through the identity channel,
 and unregisters its consumer over the pinned fleet connection. It retains a
 foreign registration. A different or missing marker leaves no consumer of this
 installation to remove. An unreachable guest refuses `registration-unreachable`
-before withdrawal. `probe` boots only the installed disk; `skip` never powers
-or reads the guest. Once guest cleanup and withdrawal are proved, a removal
-that powered the guest records the release, stops the Machine and verifies
-shutdown. A retry with that receipt finishes shutdown without a guest visit.
+before withdrawal. `skip` never reads the guest, though its row still starts
+and returns it ([B2347](milestones/m1.md#b2347)). Once guest cleanup and
+withdrawal are proved, the removal records its release receipt. A retry with
+that receipt makes no guest visit.
 
 ### Unknown resolution
 
@@ -1283,15 +1285,14 @@ Satellite <hostname>` (or `on Red Hat Subscription Management`).
   registration the apply made; the consumer is `removed`.
 - `probe`, with `waitSeconds` 600: no marker proof, `registration.installSource`
   set and a guest disk Bootwright created (not physical, no cloud-init). The
-  automation reads the guest where it runs; one that is off boots its installed
-  disk through the substrate's `boot_disk` path only, never installer media.
-  The frozen wait is a deadline from the probe's start, its boot included: no
+  automation reads the guest where it runs, which the power session holds on;
+  the probe boots nothing.
+  The frozen wait is a deadline from the probe's start: no
   read starts once the next could not begin before it, and the read in flight
   ends within its own timeout. Only this installation's marker
   lets the unregistration run; no answer or another marker records an empty
   `registration` and continues as `skip`. The consumer is `retained`
-  `unproved-owner` with the exit that the probe removes it. The capability stops
-  the Machine afterwards.
+  `unproved-owner` with the exit that the probe removes it.
 - `skip`: no marker proof otherwise. Without `registration.installSource` the
   installer never registered, so the consumer is `absent`; on a physical
   target the installer's consumer stays, `retained` `unproved-owner` with the
@@ -1301,11 +1302,9 @@ Satellite <hostname>` (or `on Red Hat Subscription Management`).
   reads, connects to or names the guest, records an empty `registration` and
   withdraws the published content.
 
-A `guest` or `probe` removal that fails or does not settle stops the Machine
-again only when it proved it off before it ran; one it found running, or whose
-power it could not read, is left as it is. An interrupt that cancels the run
-does not cancel that power-off, which runs under its own ten-minute bound
-(`TestAnInterruptedRemovalStillStopsTheMachineItFoundOff`).
+A `guest` or `probe` removal that fails or does not settle records no
+receipt; the power session returns the Machine as found
+(`TestAFailedRemovalRecordsNoReceiptAndLeavesPowerToTheEngine`).
 
 Run and resolution read only the frozen answer; one missing refuses
 `install.records-missing` before the adapter runs, and a continuation whose

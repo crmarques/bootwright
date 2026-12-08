@@ -798,6 +798,8 @@ type OperationStore interface {
 	LogPaths(context.Context, string, reconciliation.Plan) ([]string, error)
 	LogDirectory(string) string
 	AttemptActivity(ctx context.Context, id, block string, attempt int) (operationstore.AttemptActivity, error)
+	ReadPowerIntents(context.Context) (operationstore.PowerIntents, error)
+	PublishPowerIntents(context.Context, operationstore.PowerIntents) error
 }
 
 type recordReader interface {
@@ -936,9 +938,10 @@ type SSHReservation struct {
 
 // Execution lends bounded material for one frozen attempt and clears it afterward.
 type Execution struct {
-	Admission        bool
-	MachineStopped   func(context.Context, string) (bool, error)
-	PowerMachine     func(context.Context, string, bool) error
+	Admission      bool
+	MachineStopped func(context.Context, string) (bool, error)
+	// ReleaseHosts ends the step's own hold of its on Machines, returning them as found now.
+	ReleaseHosts     func(context.Context, []string) error
 	LendProduced     func(context.Context, ProducedInput) (secrets.Material, error)
 	PreviousEvidence json.RawMessage
 	ApplyRegistered  string

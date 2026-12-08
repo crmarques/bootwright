@@ -55,23 +55,22 @@ func TestAFirewallRemovalCarriesItsPreparationAndNamesItsEffect(t *testing.T) {
 	}
 }
 
-func TestAFirewallRemovalNeedsARegisteredPowerTransitionAndStopsOnEachFailure(t *testing.T) {
+func TestAFirewallRemovalNeedsItsReceiptCustodyAndStopsOnEachFailure(t *testing.T) {
 	block := firewallBlock(t)
 	runner := &fakeRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: removedEvidence(t, block, "absent")}}
 	prepared := func(context.Context, json.RawMessage) error { return nil }
-	powered := func(context.Context, string, bool) error { return nil }
 
 	bare := firewallExecution(t, block)
 	if result, err := New(runner).Destroy(context.Background(), bare); err == nil || result.Outcome != reconciliation.OutcomeFailed {
-		t.Fatalf("a removal without power transitions = %+v, %v", result, err)
+		t.Fatalf("a removal without receipt custody = %+v, %v", result, err)
 	}
 	readOnly := firewallExecution(t, block)
-	readOnly.PowerMachine, readOnly.PrepareRemoval, readOnly.ReadOnly = powered, prepared, true
+	readOnly.PrepareRemoval, readOnly.ReadOnly = prepared, true
 	if result, err := New(runner).Destroy(context.Background(), readOnly); err == nil || result.Outcome != reconciliation.OutcomeFailed {
 		t.Fatalf("a read-only removal = %+v, %v", result, err)
 	}
 	badReceipt := firewallExecution(t, block)
-	badReceipt.PowerMachine, badReceipt.PrepareRemoval = powered, prepared
+	badReceipt.PrepareRemoval = prepared
 	badReceipt.RemovalPreparations = []json.RawMessage{removedEvidence(t, block, "written")}
 	if result, err := New(runner).Destroy(context.Background(), badReceipt); err == nil || result.Outcome != reconciliation.OutcomeFailed {
 		t.Fatalf("a receipt that leaves a service owned = %+v, %v", result, err)
@@ -80,34 +79,29 @@ func TestAFirewallRemovalNeedsARegisteredPowerTransitionAndStopsOnEachFailure(t 
 		t.Fatalf("a refused removal reached the guest: %d runs", len(runner.requests))
 	}
 
-	boom := errors.New("power refused")
-	failAt := func(call int) lifecycle.Execution {
-		execution := firewallExecution(t, block)
-		seen := 0
-		execution.PowerMachine = func(context.Context, string, bool) error {
-			seen++
-			if seen == call {
-				return boom
-			}
-			return nil
-		}
-		execution.PrepareRemoval = prepared
-		return execution
-	}
-	if result, err := New(runner).Destroy(context.Background(), failAt(1)); !errors.Is(err, boom) || result.Outcome != reconciliation.OutcomeUnknown || len(runner.requests) != 0 {
-		t.Fatalf("a failed start = %+v, %v, runs %d", result, err, len(runner.requests))
-	}
-	if result, err := New(runner).Destroy(context.Background(), failAt(2)); !errors.Is(err, boom) || result.Outcome != reconciliation.OutcomeUnknown || len(runner.requests) != 1 {
-		t.Fatalf("a failed stop = %+v, %v, runs %d", result, err, len(runner.requests))
-	}
-	unrecorded := failAt(0)
+	boom := errors.New("receipt refused")
+	unrecorded := firewallExecution(t, block)
 	unrecorded.PrepareRemoval = func(context.Context, json.RawMessage) error { return boom }
 	if result, err := New(runner).Destroy(context.Background(), unrecorded); !errors.Is(err, boom) || result.Outcome != reconciliation.OutcomeUnknown {
 		t.Fatalf("a receipt that was not recorded = %+v, %v", result, err)
 	}
 	notSettled := &fakeRunner{result: lifecycle.RunResult{Outcome: "failed"}}
-	if result, err := New(notSettled).Destroy(context.Background(), failAt(0)); err == nil || result.Outcome.Settled() {
+	ready := firewallExecution(t, block)
+	ready.PrepareRemoval = prepared
+	if result, err := New(notSettled).Destroy(context.Background(), ready); err == nil || result.Outcome.Settled() {
 		t.Fatalf("an unproved guest removal settled: %+v, %v", result, err)
+	}
+}
+
+func TestAFirewallRemovalThatFailsRecordsNoReceipt(t *testing.T) {
+	block := firewallBlock(t)
+	recorded := 0
+	execution := firewallExecution(t, block)
+	execution.PrepareRemoval = func(context.Context, json.RawMessage) error { recorded++; return nil }
+	boom := errors.New("guest unreachable")
+	runner := &fakeRunner{err: boom}
+	if result, err := New(runner).Destroy(context.Background(), execution); err == nil || result.Outcome.Settled() || recorded != 0 {
+		t.Fatalf("a failed guest removal = %+v, %v, receipts %d", result, err, recorded)
 	}
 }
 

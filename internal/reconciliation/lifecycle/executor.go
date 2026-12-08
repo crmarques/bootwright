@@ -4,7 +4,9 @@ import (
 	"context"
 	"maps"
 	"slices"
+	"sync"
 
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/secrets"
@@ -233,7 +235,7 @@ func (s engine) run(ctx context.Context, tx Transaction, decided operationPlan, 
 	result.LogLocation = store.LogDirectory(operation.ID)
 	run := invocation{
 		gates: gates, phases: decided.phases, deferredSource: deferred, tx: tx, store: store, approved: located, boundary: logging,
-		operation: operation, plan: plan, edges: decided.executionProof.edges, material: material, unregistered: frozenUnregistered(decided.plan), floor: decided.floor(), clusterStarts: removalStarts(operation.Verb),
+		operation: operation, plan: plan, edges: decided.executionProof.edges, material: material, unregistered: frozenUnregistered(decided.plan), floor: decided.floor(), clusterStarts: &sync.Map{},
 		readiness: applyReadiness(operation.Verb),
 	}
 	var refusal error
@@ -244,11 +246,13 @@ func (s engine) run(ctx context.Context, tx Transaction, decided operationPlan, 
 	boundary := true
 	var cause error
 	if refusal == nil {
+		run.power, refusal = s.openPowerSessions(work, run, decided, states, log)
+	}
+	if refusal == nil {
 		if s.options.Progress != nil && result.LogLocation != "" {
 			s.options.Progress.ReportLogLocation(ctx, LogLocation{Path: result.LogLocation, Context: result.Context.Name, Operation: operation.ID})
 		}
-		boundary, result.Warnings, cause = s.converge(work, run, decided.phases, states, decided.selection)
-		result.Warnings = append(result.Warnings, s.startedRemovalWarnings(decided)...)
+		boundary, result.Warnings, cause = s.convergeHeld(ctx, work, run, decided, states)
 	} else {
 		for _, state := range states {
 			if state == reconciliation.BlockRunning {
@@ -270,5 +274,13 @@ func (s engine) run(ctx context.Context, tx Transaction, decided operationPlan, 
 	if refusal != nil {
 		err = beside(refusal, err)
 	}
-	return run.leftOn(final, err)
+	return final, err
+}
+
+func (s engine) convergeHeld(ctx, work context.Context, run invocation, decided operationPlan, states reconciliation.BlockStates) (bool, []diagnostics.Diagnostic, error) {
+	boundary, warnings, cause := s.converge(work, run, decided.phases, states, decided.selection)
+	if left := s.closeSessions(ctx, run); left != nil {
+		cause = withCause(cause, left)
+	}
+	return boundary, append(warnings, s.startedRemovalWarnings(decided)...), cause
 }

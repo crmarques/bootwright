@@ -99,9 +99,9 @@ func TestEachRegistrationShapeRendersItsOwnRemoval(t *testing.T) {
 		consumer    reconciliation.Disposition
 	}{
 		{reconciliation.RecordedGuest, "unregister rhel-01 from its subscription service and remove its installer media",
-			[]string{"power-on", "unregister-subscription", "remove-published", "verify-absence", "power-off"}, true, reconciliation.Disposition{Kind: reconciliation.DispositionRemoved}},
-		{reconciliation.RecordedProbe, "start rhel-01 from its installed disk to read its marker within 600 seconds, unregister the installer's consumer when the marker proves it, and remove its installer media",
-			[]string{"probe-guest", "unregister-subscription", "remove-published", "verify-absence", "power-off"}, true,
+			[]string{"unregister-subscription", "remove-published", "verify-absence"}, true, reconciliation.Disposition{Kind: reconciliation.DispositionRemoved}},
+		{reconciliation.RecordedProbe, "read the marker of rhel-01 within 600 seconds, unregister the installer's consumer when the marker proves it, and remove its installer media",
+			[]string{"probe-guest", "unregister-subscription", "remove-published", "verify-absence"}, true,
 			reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedUnprovedOwner, Exit: "this step's probe removes it when rhel-01 answers with this installation's marker within 600 seconds"}},
 		{reconciliation.RecordedSkip, "remove the installer media of rhel-01 without reading its guest, whose apply never proved its install marker",
 			[]string{"remove-published", "verify-absence"}, false,
@@ -115,8 +115,9 @@ func TestEachRegistrationShapeRendersItsOwnRemoval(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		powers := slices.Contains(removal.Impacts, "power-on rhel-01") && slices.Contains(removal.Impacts, "power-off rhel-01") && slices.Contains(removal.Impacts, "unregister-subscription rhel-01")
-		if removal.Description != test.description || !slices.Equal(groupIDs(removal.Groups), test.groups) || powers != test.power || !slices.IsSorted(removal.Impacts) {
+		unregisters := slices.Contains(removal.Impacts, "unregister-subscription rhel-01")
+		handWritten := slices.ContainsFunc(removal.Impacts, func(impact string) bool { return strings.HasPrefix(impact, "power-") })
+		if removal.Description != test.description || !slices.Equal(groupIDs(removal.Groups), test.groups) || unregisters != test.power || handWritten || !slices.IsSorted(removal.Impacts) {
 			t.Errorf("%s renders %q, groups %v and impacts %v", test.answer, removal.Description, groupIDs(removal.Groups), removal.Impacts)
 		}
 		consumer := consumerOf(removal)
@@ -146,49 +147,52 @@ func TestEachRegistrationShapeRendersItsOwnRemoval(t *testing.T) {
 	}
 }
 
-// A probe's run reads only its frozen block: it sends the frozen wait, never
-// starts the Machine itself (the role boots only its installed disk) and
-// still stops it; skip runs no power at all.
-func TestAProbeRunsOnItsFrozenWaitAndNeverStartsTheMachineItself(t *testing.T) {
+// A probe's run reads only its frozen block: it sends the frozen wait and
+// records its receipt; the capability has no power transition of its own, so
+// the engine's session owns every start and stop.
+func TestAProbeRunsOnItsFrozenWaitAndRecordsItsReceiptWithoutPower(t *testing.T) {
 	request := pinnedRequest(t, subscriptionSourceCatalog())
 	for _, test := range []struct {
-		answer  string
-		wait    int
-		powered []bool
+		answer   string
+		wait     int
+		receipts int
 	}{
-		{reconciliation.RecordedProbe, 900, []bool{false}},
-		{reconciliation.RecordedSkip, 0, nil},
-		{reconciliation.RecordedGuest, 0, []bool{true, false}},
+		{reconciliation.RecordedProbe, 900, 1},
+		{reconciliation.RecordedSkip, 0, 0},
+		{reconciliation.RecordedGuest, 0, 1},
 	} {
 		execution := encryptionExecution(t, request, nil)
 		execution.Block.Object, execution.Attempt = request.Identity.Object, 1
 		execution.Block.Inverse = &reconciliation.Inverse{Recorded: &reconciliation.Recorded{Answer: test.answer, WaitSeconds: test.wait}}
-		var powered []bool
-		execution.PowerMachine = func(_ context.Context, _ string, on bool) error { powered = append(powered, on); return nil }
-		execution.PrepareRemoval = func(context.Context, json.RawMessage) error { return nil }
+		var receipts []json.RawMessage
+		execution.PrepareRemoval = func(_ context.Context, receipt json.RawMessage) error {
+			receipts = append(receipts, receipt)
+			return nil
+		}
 		registration := RegistrationEvidence{}
 		if test.answer == reconciliation.RecordedGuest {
 			registration = RegistrationEvidence{Consumer: ownedConsumer, State: registrationUnregistered}
 		}
 		runner := removalRunner(t, registration)
-		if _, err := New(runner).Destroy(context.Background(), execution); err != nil || len(runner.requests) != 1 {
-			t.Fatalf("%s: the destroy = %v, adapter %+v", test.answer, diagnostics.Of(err), runner.requests)
+		result, err := New(runner).Destroy(context.Background(), execution)
+		if err != nil || len(runner.requests) != 1 || result.Outcome != reconciliation.OutcomeChanged {
+			t.Fatalf("%s: the destroy = %+v, %v, adapter %+v", test.answer, result, diagnostics.Of(err), runner.requests)
 		}
 		values := runner.requests[0].MaterialValues
 		wait, waits := values["probeSeconds"]
 		if values["unregister"] != test.answer || waits != (test.answer == reconciliation.RecordedProbe) || waits && wait != "900" {
 			t.Errorf("%s: the run is told %q with probeSeconds %q", test.answer, values["unregister"], wait)
 		}
-		if !slices.Equal(powered, test.powered) {
-			t.Errorf("%s: the removal powered the Machine %v, want %v", test.answer, powered, test.powered)
+		if len(receipts) != test.receipts || test.receipts == 1 && string(receipts[0]) != string(result.Evidence) {
+			t.Errorf("%s: the removal recorded %d receipts, want %d", test.answer, len(receipts), test.receipts)
 		}
 	}
 }
 
-// A removal that fails or cannot settle after it may have started the Machine
-// stops it again, but only a Machine it proved off first: one it found running
-// stays running, and one whose power it could not read is left as it is.
-func TestAFailedRemovalStopsOnlyTheMachineItFoundOff(t *testing.T) {
+// A removal that fails or cannot settle after it ran stops where it is: it
+// returns the failure with no receipt and no settled outcome, and leaves the
+// Machine's power to the engine session.
+func TestAFailedRemovalRecordsNoReceiptAndLeavesPowerToTheEngine(t *testing.T) {
 	request := pinnedRequest(t, subscriptionSourceCatalog())
 	failures := map[string]func(*fakeRunner, *lifecycle.Execution){
 		"refused": func(runner *fakeRunner, _ *lifecycle.Execution) {
@@ -200,34 +204,26 @@ func TestAFailedRemovalStopsOnlyTheMachineItFoundOff(t *testing.T) {
 	}
 	for _, shape := range []string{reconciliation.RecordedProbe, reconciliation.RecordedGuest} {
 		for name, fail := range failures {
-			for found, want := range map[string][]bool{"off": {false}, "running": nil, "unread": nil} {
-				execution := encryptionExecution(t, request, nil)
-				execution.Block.Object, execution.Attempt = request.Identity.Object, 1
-				execution.Block.Inverse = &reconciliation.Inverse{Recorded: &reconciliation.Recorded{Answer: shape, WaitSeconds: 600}}
-				execution.MachineStopped = func(context.Context, string) (bool, error) {
-					if found == "unread" {
-						return false, errors.New("power unreadable")
-					}
-					return found == "off", nil
-				}
-				var powered []bool
-				execution.PowerMachine = func(_ context.Context, _ string, on bool) error { powered = append(powered, on); return nil }
-				execution.PrepareRemoval = func(context.Context, json.RawMessage) error { return nil }
-				registration := RegistrationEvidence{}
-				if shape == reconciliation.RecordedGuest {
-					registration = RegistrationEvidence{Consumer: ownedConsumer, State: registrationUnregistered}
-				}
-				runner := removalRunner(t, registration)
-				fail(runner, &execution)
-				if shape == reconciliation.RecordedGuest {
-					want = append([]bool{true}, want...)
-				}
-				if _, err := New(runner).Destroy(context.Background(), execution); err == nil {
-					t.Errorf("%s %s found %s: the failed removal completed", shape, name, found)
-				}
-				if !slices.Equal(powered, want) {
-					t.Errorf("%s %s found %s: the removal powered the Machine %v, want %v", shape, name, found, powered, want)
-				}
+			execution := encryptionExecution(t, request, nil)
+			execution.Block.Object, execution.Attempt = request.Identity.Object, 1
+			execution.Block.Inverse = &reconciliation.Inverse{Recorded: &reconciliation.Recorded{Answer: shape, WaitSeconds: 600}}
+			var receipts []json.RawMessage
+			execution.PrepareRemoval = func(_ context.Context, receipt json.RawMessage) error {
+				receipts = append(receipts, receipt)
+				return nil
+			}
+			registration := RegistrationEvidence{}
+			if shape == reconciliation.RecordedGuest {
+				registration = RegistrationEvidence{Consumer: ownedConsumer, State: registrationUnregistered}
+			}
+			runner := removalRunner(t, registration)
+			fail(runner, &execution)
+			result, err := New(runner).Destroy(context.Background(), execution)
+			if err == nil || result.Outcome == reconciliation.OutcomeChanged || len(result.Evidence) != 0 {
+				t.Errorf("%s %s: the failed removal = %+v, %v", shape, name, result, err)
+			}
+			if len(receipts) != 0 {
+				t.Errorf("%s %s: the failed removal recorded %d receipts", shape, name, len(receipts))
 			}
 		}
 	}
@@ -244,34 +240,22 @@ func (r interruptingRunner) Run(ctx context.Context, request lifecycle.RunReques
 	return lifecycle.RunResult{}, ctx.Err()
 }
 
-// An interrupt cancels the run's context while the removal runs; the Machine
-// it found off and may have started is still powered off again, under a
-// context the interrupt does not cancel and a bounded deadline.
-func TestAnInterruptedRemovalStillStopsTheMachineItFoundOff(t *testing.T) {
+// An interrupt cancels the run's context while the removal runs; the removal
+// returns the interruption with no receipt and no settled outcome, so the
+// engine session returns the Machine to its found power.
+func TestAnInterruptedRemovalRecordsNoReceipt(t *testing.T) {
 	request := pinnedRequest(t, subscriptionSourceCatalog())
 	for _, shape := range []string{reconciliation.RecordedProbe, reconciliation.RecordedGuest} {
 		execution := encryptionExecution(t, request, nil)
 		execution.Block.Object, execution.Attempt = request.Identity.Object, 1
 		execution.Block.Inverse = &reconciliation.Inverse{Recorded: &reconciliation.Recorded{Answer: shape, WaitSeconds: 600}}
-		execution.MachineStopped = func(context.Context, string) (bool, error) { return true, nil }
-		execution.PrepareRemoval = func(context.Context, json.RawMessage) error { return nil }
-		var stops []error
-		bounded := false
-		execution.PowerMachine = func(ctx context.Context, _ string, on bool) error {
-			if !on {
-				_, bounded = ctx.Deadline()
-				stops = append(stops, ctx.Err())
-			}
-			return ctx.Err()
-		}
+		receipts := 0
+		execution.PrepareRemoval = func(context.Context, json.RawMessage) error { receipts++; return nil }
 		ctx, interrupt := context.WithCancel(context.Background())
-		_, err := New(interruptingRunner{removalRunner(t, RegistrationEvidence{}), interrupt}).Destroy(ctx, execution)
+		result, err := New(interruptingRunner{removalRunner(t, RegistrationEvidence{}), interrupt}).Destroy(ctx, execution)
 		interrupt()
-		if err == nil {
-			t.Errorf("%s: the interrupted removal completed", shape)
-		}
-		if len(stops) != 1 || stops[0] != nil || !bounded {
-			t.Errorf("%s: the interrupted removal powered the Machine off under %v (bounded %t), want once under a live, bounded context", shape, stops, bounded)
+		if err == nil || result.Outcome.Settled() || receipts != 0 {
+			t.Errorf("%s: the interrupted removal = %+v, %v, receipts %d", shape, result, err, receipts)
 		}
 	}
 }

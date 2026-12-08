@@ -279,7 +279,7 @@ func (c Capability) Destroy(ctx context.Context, execution lifecycle.Execution) 
 	if request.Direct {
 		return c.mutate(ctx, execution, "destroy")
 	}
-	return c.removeFromInstalled(ctx, execution, request)
+	return c.removeFromInstalled(ctx, execution)
 }
 
 func (c Capability) Observe(ctx context.Context, execution lifecycle.Execution) (lifecycle.Observation, error) {

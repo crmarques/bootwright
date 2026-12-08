@@ -37,11 +37,15 @@ func TestACephCoreRemovalNamesItsManagerRoundAndTiebreakerTeardown(t *testing.T)
 		}
 		description := "retire Ceph cluster ceph-shape with the hosts of ceph-shape"
 		want := []string{description}
-		for _, machine := range []string{"ceph-dc1-01", "ceph-dc1-02", "ceph-dc2-01", "ceph-dc2-02"} {
-			want = append(want, "power on "+machine+", stop the Ceph managers on "+machine+" and power it off")
+		hosts := []string{"ceph-dc1-01", "ceph-dc1-02", "ceph-dc2-01", "ceph-dc2-02"}
+		for _, machine := range hosts {
+			want = append(want, "stop the Ceph managers on "+machine)
 		}
 		teardown := "remove every part of the footprint of ceph-shape from provided ceph-dc3-arbiter but Bootwright's records (sshd reload)"
 		want = append(want, teardown)
+		for _, machine := range hosts {
+			want = append(want, "power-on "+machine, "power-off "+machine)
+		}
 		if cluster.Description != description || !slices.Equal(cluster.Impacts, want) {
 			t.Fatalf("the cluster step reads %q with impacts %q, want %q", cluster.Description, cluster.Impacts, want)
 		}

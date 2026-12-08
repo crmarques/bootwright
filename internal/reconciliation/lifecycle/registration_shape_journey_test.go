@@ -98,18 +98,18 @@ func TestAFrozenProbeBudgetSurvivesAChangedConstant(t *testing.T) {
 	setRunning(machines, false)
 	holdInstallationSecrets(journey, runner.request)
 	runner.took()
-	runner.failStop = true
+	runner.lose = true
 	destroy := lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true}
 	if _, err := journey.Service.Destroy(context.Background(), destroy); err == nil {
-		t.Fatal("a removal whose shutdown failed completed")
+		t.Fatal("a removal whose outcome was lost completed")
 	}
 	if shape := frozenShapeOf(t, journey); shape.Answer != reconciliation.RecordedProbe || shape.WaitSeconds != 600 {
 		t.Fatalf("the removal froze %+v, want probe within 600 seconds", shape)
 	}
-	if runs := runner.took(); !slices.Equal(runs, []string{"destroy:stopped:probe:600"}) {
+	if runs := runner.took(); !slices.Equal(runs, []string{"destroy:running:probe"}) {
 		t.Fatalf("the probe ran %v", runs)
 	}
-	wait, runner.failStop, runner.lose = 900, false, false
+	wait, runner.lose = 900, false
 	holdInstallationSecrets(journey, runner.request)
 	result, err := journey.Service.Destroy(context.Background(), destroy)
 	if err != nil || result.Receipt.State != string(reconciliation.OperationDone) {
@@ -167,11 +167,11 @@ func TestAProbeUnregistersOnlyAnAnsweringGuestAndStopsTheMachineItBooted(t *test
 	}
 }
 
-// A probe that booted an Off Machine and whose unregistration the subscription
-// service refused stops that Machine again before the destroy reports the
-// refusal, so a failed removal leaves no guest it started running; the repeat
-// probes it again and completes.
-func TestAFailedProbeStopsTheMachineItBootedAndReportsTheFailure(t *testing.T) {
+// The power session started an Off Machine for a probe whose unregistration
+// the subscription service refused, and returns it off before the destroy
+// reports the refusal, so a failed removal leaves no guest it started running;
+// the repeat probes it again and completes.
+func TestAFailedProbeReturnsTheMachineTheSessionStartedAndReportsTheFailure(t *testing.T) {
 	t.Parallel()
 	journey, runner, machines := boundInstallation(t, "request-lab-rhel-subscription-source.golden", true, "rhel-01")
 	if _, err := journey.Service.Apply(context.Background(), lifecycle.ApplyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true}); err == nil {
@@ -188,7 +188,7 @@ func TestAFailedProbeStopsTheMachineItBootedAndReportsTheFailure(t *testing.T) {
 	}) {
 		t.Fatalf("the refused probe = %+v (%v), want the unregistration refusal", reported, err)
 	}
-	if runs := runner.took(); !slices.Equal(runs, []string{"destroy:stopped:probe:600"}) {
+	if runs := runner.took(); !slices.Equal(runs, []string{"destroy:running:probe:600"}) {
 		t.Fatalf("the probe ran %v", runs)
 	}
 	machines.mutex.Lock()
@@ -203,7 +203,7 @@ func TestAFailedProbeStopsTheMachineItBootedAndReportsTheFailure(t *testing.T) {
 	if err != nil || result.Receipt.State != string(reconciliation.OperationDone) || !slices.Equal(machines.removed, []string{"rhel-01"}) {
 		t.Fatalf("the repeated probe = %+v, %+v (%v), removed %v", result, diagnostics.Of(err), err, machines.removed)
 	}
-	if runs := runner.took(); !slices.Contains(runs, "destroy:stopped:probe:600") {
+	if runs := runner.took(); !slices.Contains(runs, "destroy:running:probe:600") {
 		t.Fatalf("the repeated probe ran %v, want the probe again", runs)
 	}
 }

@@ -539,6 +539,14 @@ type MachineSummary struct {
 	Blocking              []string
 }
 
+// PowerIntentSummary is one open power intent: a Machine an operation started from off and did not return off.
+type PowerIntentSummary struct {
+	Machine   string
+	Operation string
+	Step      string
+	Found     string
+}
+
 type StatusResult struct {
 	ReadAt          time.Time
 	Context         ContextIdentity
@@ -556,6 +564,7 @@ type StatusResult struct {
 	Secrets         SecretSummary
 	Readiness       []ReadinessGap
 	NextSteps       []string
+	PowerIntents    []PowerIntentSummary
 	Lifecycle       *LifecycleSummary
 	Registration    *RegistrationSummary
 	Handoff         HandoffSummary

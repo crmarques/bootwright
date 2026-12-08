@@ -45,7 +45,6 @@ func TestTheFirewallValidatesItsOwnEvidence(t *testing.T) {
 	keep("observe complete", block, reconciliation.Apply, observed.Evidence)
 
 	removing := firewallExecution(t, block)
-	removing.PowerMachine = func(context.Context, string, bool) error { return nil }
 	removing.PrepareRemoval = func(context.Context, json.RawMessage) error { return nil }
 	removed, err := New(&fakeRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: removedEvidence(t, block, "absent")}}).Destroy(ctx, removing)
 	if err != nil || removed.Outcome != reconciliation.OutcomeChanged {

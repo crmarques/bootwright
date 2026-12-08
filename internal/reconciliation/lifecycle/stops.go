@@ -62,7 +62,7 @@ var (
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitRepeat}}}
 	startPowerRefused = diagnostics.Stop{Code: "lifecycle.start-power", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyPossible,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
-		Meaning: "a new apply or destroy could not prove every managed machine powered off or absent, or a step an apply adds could not start a kept machine it needs running", Remedy: "stop or start the named machines as the message says, or restore access to their power state, and repeat the command; for a machine that can never answer again, the orphan-acknowledged context deletion",
+		Meaning: "a new apply or destroy could not prove every managed machine, or one an open power intent names, off or absent, or a step's power session could not start a machine", Remedy: "stop or start the named machines as the message says, or restore access to their power state, and repeat the command; for a machine that can never answer again, the orphan-acknowledged context deletion",
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}, {Kind: diagnostics.ExitRun, Verb: "apply"}}}
 	proofWindowExhausted = diagnostics.Stop{Code: "lifecycle.proof-window-exhausted", Level: diagnostics.LevelAttempt, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseDeadline, Recovery: diagnostics.RecoveryRepeat,
@@ -486,10 +486,15 @@ var (
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "an abandonment names a Machine with a guarding part or a declared erase, or whose root disk this destroy keeps while steps that cannot be abandoned still take back what they placed on it, so nothing was registered", Remedy: "repeat the destroy without that abandonment once the Machine can boot",
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}, {Kind: diagnostics.ExitDeleteContext}}}
-	destroyMachinesLeftRunning = diagnostics.Stop{Code: "destroy.machines-left-running", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
-		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryNone,
-		Meaning: "a warning that a destroy started Machines for a hosted removal and completed without stopping them again", Remedy: "stop the Machines the message names before a new apply or destroy",
+	enginePowerUndeclared = diagnostics.Stop{Code: "engine.power-undeclared", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
+		Cause: diagnostics.CauseDefect, Recovery: diagnostics.RecoveryNone,
+		Meaning: "an engine path asked to start a machine its step's column does not need on", Remedy: "report the message as a defect",
 		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitDefect}}}
+	powerLeftOn = diagnostics.Stop{Code: "lifecycle.power-left-on", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyPossible,
+		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Meaning:  "Bootwright started a machine it found off and could not return it off",
+		Remedy:   "stop it with bootwright machine stop --context <context> --name <machine>, or restore its power access and repeat; a destroy may abandon it attended",
+		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
 	cephUnhealthy = diagnostics.Stop{Code: "ceph.unhealthy", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryNone,
 		Meaning: "a warning: a read-only Ceph observation reported a health check naming a pool or filesystem", Remedy: "resolve the health check through the Ceph cluster",
@@ -548,7 +553,7 @@ var stops = []diagnostics.Stop{engineRecordsFull, engineRecordsReadOnly, engineR
 	engineCredentialPreparationInvalid, engineCredentialUpdateUnproved, engineControllerUnprepared, engineControllerUnbound, engineControllerOtherHost,
 	engineRuntimeUnprepared, engineClientNotInstalled, engineWiringMissing, engineLogUnmaintained, engineProducedNameInvalid,
 	planControllerOrder, planRemovalUnavailable, planReservationKeyTooLong, planHostKeyUnreadable, planSocketConflict, planTemplateValue, planObjectUnsupported,
-	planConsumerOutlivesDestroy, destroyAbandonUnsafe, destroyMachinesLeftRunning, cephUnhealthy, cephUnready, libvirtNetworkShadowed, controllerOutdatedClient,
+	planConsumerOutlivesDestroy, destroyAbandonUnsafe, destroyMachinesLeftRunning, enginePowerUndeclared, powerLeftOn, cephUnhealthy, cephUnready, libvirtNetworkShadowed, controllerOutdatedClient,
 	engineSignOnUnapplied, engineSignOnClusterUnknown, engineSignOnExternal, engineSignOnAbsent, engineSignOnSuspensionDamaged, engineSignOnMoved}
 
 var relayedWarnings = []string{cephUnhealthy.Code, cephUnready.Code, libvirtNetworkShadowed.Code, "kubevirt.access-unrevoked", OutputRedactedWarning}

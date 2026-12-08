@@ -69,7 +69,6 @@ COMPOSED = {
     "managedos_install_anaconda/tasks/boot.yml": [
         ("baremetal", "pre_boot"), ("libvirt", "pre_boot"), ("baremetal", "boot_media"), ("libvirt", "boot_media")],
     "managedos_install_anaconda/tasks/identity.yml": [("baremetal", "identity_read"), ("libvirt", "identity_read")],
-    "managedos_install_anaconda/tasks/probe_boot.yml": [("baremetal", "boot_disk"), ("libvirt", "boot_disk")],
     "managedos_install_anaconda/tasks/proved_boot.yml": [("baremetal", "boot_disk"), ("libvirt", "boot_disk")],
     "managedos_install_anaconda/tasks/reboot.yml": [("baremetal", "boot_disk"), ("libvirt", "boot_disk")],
 }
@@ -153,8 +152,6 @@ ASKED = {
     ("managedos_install_anaconda/tasks/await.yml", "baremetal", "boot_disk"): {BAREMETAL + "_disk_power_on": True},
     ("managedos_install_anaconda/tasks/boot.yml", "libvirt", "boot_media"): {
         LIBVIRT + "_boot_installer_powers_off": True},
-    ("managedos_install_anaconda/tasks/probe_boot.yml", "libvirt", "boot_disk"): {LIBVIRT + "_disk_power_on": True},
-    ("managedos_install_anaconda/tasks/probe_boot.yml", "baremetal", "boot_disk"): {BAREMETAL + "_disk_power_on": True},
     ("managedos_install_anaconda/tasks/proved_boot.yml", "libvirt", "boot_disk"): {LIBVIRT + "_disk_power_on": True},
     ("managedos_install_anaconda/tasks/proved_boot.yml", "baremetal", "boot_disk"): {BAREMETAL + "_disk_power_on": True},
     ("managedos_install_anaconda/tasks/reboot.yml", "libvirt", "boot_disk"): {LIBVIRT + "_disk_power_on": True},

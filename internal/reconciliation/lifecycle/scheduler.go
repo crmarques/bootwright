@@ -94,6 +94,7 @@ type invocation struct {
 	gates          gateEntry
 	phases         removalPhases
 	clusterStarts  *sync.Map
+	power          *powerSessions
 	readiness      *sync.Map
 	tx             Transaction
 	store          OperationStore
@@ -131,7 +132,7 @@ type positionedWarning struct {
 // reports whether it stopped at a stage or operator-stop boundary and what any
 // block that did not complete reported.
 func (s engine) converge(ctx context.Context, work invocation, phases removalPhases, states reconciliation.BlockStates, selection reconciliation.Selection) (bool, []diagnostics.Diagnostic, error) {
-	if work.clusterStarts == nil && (work.operation.Verb == reconciliation.Apply && work.operation.Predecessor != "" || work.operation.Verb == reconciliation.Destroy) {
+	if work.clusterStarts == nil {
 		work.clusterStarts = &sync.Map{}
 	}
 	work.selection = selection
@@ -452,6 +453,7 @@ func (c *scheduler) start(ctx context.Context, block reconciliation.Block, posit
 				state = c.reread(ctx, block.ID, prior, state, recorded)
 			}
 		}
+		c.service.settleStep(ctx, c.invocation, block.ID)
 		renewed := errors.As(err, new(proofsRenewed))
 		if renewed {
 			err = nil

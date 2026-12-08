@@ -110,7 +110,7 @@ func TestResumedOnlineRetirementProvesCleanupBeforeStoppingItsHost(t *testing.T)
 	}{
 		{name: "retirement retry", wantCalls: []string{"retire", "observe", "retire", "stop:example-node-a", "stop:example-node-b"}},
 		{name: "early pre-stop inverse", preStop: true, wantCalls: []string{"pre-stop", "pre-stop", "retire", "stop:example-node-a", "stop:example-node-b"}},
-		{name: "whole stop preflight", refuse: "example-node-b", wantCalls: []string{"retire", "observe", "retire"}},
+		{name: "whole stop preflight", refuse: "example-node-b", wantCalls: []string{"retire", "observe"}},
 	} {
 		t.Run(test.name, func(t *testing.T) { testResumedOnlineRetirement(t, test.preStop, test.refuse, test.wantCalls) })
 	}
@@ -144,9 +144,13 @@ func testResumedOnlineRetirement(t *testing.T, withPreStop bool, refuse string, 
 	definitions = append(definitions, reconciliation.BlockDefinition{ID: "cluster-example", Description: "create the cluster", Stage: reconciliation.StageClusters, Kind: string(api.CephCluster), Object: "example",
 		Implementation: "fixture-cluster", ContentDigest: strings.Repeat("e", 64), Dependencies: upstream, Request: json.RawMessage(`{"name":"example"}`)})
 	journey := lifecycle.NewBoundJourney(t, bindings, lifecycle.CapabilityPlan{Definitions: definitions})
+	resumed := false
 	journey.WithMachineDriver(func(_ context.Context, _ lifecycle.Execution, proof lifecycle.BlockEvidence, start bool) error {
 		if start {
-			t.Error("the resumed destroy unexpectedly started a machine")
+			if resumed {
+				t.Error("the resumed destroy started a machine it found running")
+			}
+			return nil
 		}
 		cluster.calls = append(cluster.calls, "stop:"+proof.Object)
 		setRunning(fleet, start)
@@ -162,8 +166,11 @@ func testResumedOnlineRetirement(t *testing.T, withPreStop bool, refuse string, 
 	if err == nil || first.Receipt.State != string(reconciliation.OperationUnknown) {
 		t.Fatalf("first destroy = %+v (%v), want an unproved retirement", first, err)
 	}
+	if intents := journey.PowerIntents(t); len(intents) != 0 {
+		t.Fatalf("the first destroy left power intents %v open over Machines it read off again", intents)
+	}
 	setRunning(fleet, true)
-	preStop.fail, machine.refuse = false, refuse
+	preStop.fail, machine.refuse, resumed = false, refuse, true
 	next, err := journey.Service.Destroy(ctx, destroy)
 	if refuse != "" {
 		if err == nil || !slices.Equal(cluster.calls, wantCalls) || len(fleet.removed) != 0 {
@@ -190,11 +197,8 @@ type startingRetirementCluster struct{ *liveRetirementCluster }
 
 func (c startingRetirementCluster) Destroy(ctx context.Context, e lifecycle.Execution) (lifecycle.Result, error) {
 	c.calls = append(c.calls, "retire")
-	hosts, _ := c.hostMachines(e.Block)
-	for _, host := range hosts {
-		if err := e.PowerMachine(ctx, host, true); err != nil {
-			return lifecycle.Result{Outcome: reconciliation.OutcomeUnknown}, err
-		}
+	if state, err := c.fleetMachines.Quiescent(ctx, lifecycle.Probe{}); err != nil || state.State != lifecycle.Live {
+		return lifecycle.Result{Outcome: reconciliation.OutcomeUnknown}, errors.New("the power session did not start the retirement hosts")
 	}
 	return lifecycle.Result{Outcome: reconciliation.OutcomeChanged, Evidence: json.RawMessage(`{"retired":true}`)}, nil
 }
@@ -268,7 +272,10 @@ func TestAFreshRetirementGateReadsPowerAfterItsRetirementStartedItsHosts(t *test
 var unprovedStop = diagnostics.Stop{Code: "test.unproved", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyUnproved, Cause: diagnostics.CauseUnclassified,
 	Recovery: diagnostics.RecoveryRepeat, Meaning: "a test power driver lost its outcome", Remedy: "repeat the operation"}
 
-func TestAnUnknownRetirementGateWhoseHostsStillRunIsRetriedAndStopsThemBeforeTheirRemoval(t *testing.T) {
+// OD55: the session's put-back after the retirement loses its stop's outcome,
+// so its intents stay open; the retirement gate then reads the hosts still
+// running, stops them before their removal and closes those intents.
+func TestALostPutBackLeavesTheRetirementGateToStopTheHostsAndCloseTheirIntents(t *testing.T) {
 	t.Parallel()
 	lost := true
 	journey, cluster, fleet := startingRetirementJourney(t, func(start bool) error {
@@ -278,19 +285,15 @@ func TestAnUnknownRetirementGateWhoseHostsStillRunIsRetriedAndStopsThemBeforeThe
 		}
 		return nil
 	})
-	destroy := lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true}
-	result, err := journey.Service.Destroy(context.Background(), destroy)
-	if err == nil || result.Receipt.State != string(reconciliation.OperationUnknown) || lost || len(fleet.removed) != 0 {
-		t.Fatalf("the destroy whose stop step lost its outcome = %s (%+v), removed %v", result.Receipt.State, diagnostics.Of(err), fleet.removed)
+	result, err := journey.Service.Destroy(context.Background(), lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true})
+	if lost {
+		t.Fatal("the planted lost stop did not fire")
 	}
-	interrupted := result.Receipt.Operation
-	cluster.calls = []string{"retire"}
-	result, err = journey.Service.Destroy(context.Background(), destroy)
-	if err != nil || result.Receipt.State != string(reconciliation.OperationDone) || result.Receipt.Operation != interrupted {
-		t.Fatalf("the continuation over a stop step whose hosts still run = %s %s (%+v); actions %v", result.Receipt.Operation, result.Receipt.State, diagnostics.Of(err), cluster.calls)
+	if err != nil || result.Receipt.State != string(reconciliation.OperationDone) || len(fleet.removed) != 2 {
+		t.Fatalf("the destroy whose put-back lost its stop = %s (%+v), removed %v; actions %v", result.Receipt.State, diagnostics.Of(err), fleet.removed, cluster.calls)
 	}
-	if !stoppedBeforeRemoval(cluster.calls) {
-		t.Fatalf("the continuation did not retry the stop step before the Machine removal: %v", cluster.calls)
+	if !stoppedBeforeRemoval(cluster.calls) || len(journey.PowerIntents(t)) != 0 {
+		t.Fatalf("the retirement gate did not stop the hosts before their removal (%v), or left intents %v", cluster.calls, journey.PowerIntents(t))
 	}
 }
 

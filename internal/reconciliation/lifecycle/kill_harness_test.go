@@ -122,6 +122,11 @@ const (
 	// settles, taking back nothing more, and only the second is whole. One
 	// killed after its index landed needs only one.
 	killBoundStagedThenWhole = 2
+	// killBoundPowerTargets is two destroys. A destroy killed after it raised
+	// its evidence and before its index landed leaves the apply due its
+	// finalization, and over Machines whose power entry reads, the first retry
+	// only finalizes it and settles before it reads them; the second removes.
+	killBoundPowerTargets = 2
 )
 
 // killLedger names every kill point whose store fails the harness today, by
@@ -200,6 +205,9 @@ type killHost struct {
 	// expiries is how many more applies of a block find the proofs of its
 	// proof-window group expired and unused, before any effect.
 	expiries map[string]int
+	// powered holds the power of each Machine of the power-session journey,
+	// whose engine session starts and returns it.
+	powered map[string]bool
 }
 
 func newKillHost(definitions []reconciliation.BlockDefinition) *killHost {
@@ -215,7 +223,7 @@ func (h *killHost) clone() *killHost {
 	return &killHost{
 		definitions: h.definitions, realized: maps.Clone(h.realized), rejected: maps.Clone(h.rejected), effects: maps.Clone(h.effects), failures: maps.Clone(h.failures),
 		lost: maps.Clone(h.lost), partial: maps.Clone(h.partial), foreign: maps.Clone(h.foreign), silent: maps.Clone(h.silent), online: maps.Clone(h.online), runsOn: h.runsOn, preStop: maps.Clone(h.preStop),
-		claims: h.claims, marks: maps.Clone(h.marks), keptOnline: h.keptOnline, local: h.local, abandonable: h.abandonable, declared: h.declared,
+		claims: h.claims, marks: maps.Clone(h.marks), keptOnline: h.keptOnline, local: h.local, abandonable: h.abandonable, declared: h.declared, powered: maps.Clone(h.powered),
 		expiries: maps.Clone(h.expiries),
 	}
 }
@@ -616,7 +624,20 @@ func (r *killRig) over(snapshot *killSnapshot) Service {
 		c.Workspace = snapshot.workspace
 		c.Binder = snapshot.binder
 		c.Capabilities = r.resolver(snapshot.host)
+		if snapshot.host.powered != nil {
+			c.Options.DriveMachine = killDriver(snapshot.host)
+		}
 	})
+}
+
+// killDriver is the power plant of the power-session journey's Machines.
+func killDriver(host *killHost) func(context.Context, Execution, BlockEvidence, bool) error {
+	return func(_ context.Context, _ Execution, proof BlockEvidence, on bool) error {
+		host.mutex.Lock()
+		defer host.mutex.Unlock()
+		host.powered[proof.Block.ID] = on
+		return nil
+	}
 }
 
 func killCloneArea(area, live *memoryArea, files map[string][]byte) *memoryArea {
@@ -1427,6 +1448,17 @@ func killJourneys() []killJourney {
 		rig.host.definitions = []reconciliation.BlockDefinition{a, b, c}
 		rig.host.expiries["b"] = 1
 	}
+	sessioned := func(ctx context.Context, t *testing.T, rig *killRig) {
+		t.Helper()
+		node := stagedDefinition("node", reconciliation.StageMachines)
+		node.Kind, node.Implementation = "Machine", killMachineImplementation
+		rig.host.definitions = []reconciliation.BlockDefinition{node, stagedDefinition("b", reconciliation.StageClusters, "node")}
+		rig.host.online, rig.host.runsOn, rig.host.powered = map[string]bool{"b": true}, map[string][]string{"b": {"node"}}, map[string]bool{}
+		rig.harness.reconfigure(func(c *TestConfig) {
+			c.Capabilities, c.Options.DriveMachine = killResolverOf(rig.host), killDriver(rig.host)
+		})
+		applied(ctx, t, rig)
+	}
 	restored := func(ctx context.Context, t *testing.T, rig *killRig) {
 		t.Helper()
 		trimmedAt(reconciliation.StageClusters)(ctx, t, rig)
@@ -1447,6 +1479,7 @@ func killJourneys() []killJourney {
 		{name: "staged-killed-lower-floor", bound: killBoundPartial, start: stagedKilled, run: reconciliation.Destroy, retry: reconciliation.Destroy, floor: reconciliation.StageSubstrates, reaches: killRemovalResolution()},
 		{name: "staged-then-whole", bound: killBoundStagedThenWhole, start: trimmedAt(reconciliation.StageClusters), run: reconciliation.Destroy, retry: reconciliation.Destroy},
 		{name: "staged-kept-online", bound: killBoundDestroy, start: keptOnline, run: reconciliation.Destroy, retry: reconciliation.Destroy, floor: reconciliation.StageClusters},
+		{name: "power-session-destroy", bound: killBoundPowerTargets, start: sessioned, run: reconciliation.Destroy, retry: reconciliation.Destroy, reaches: killPowerIntents()},
 		{name: "a", bound: killBoundFreshApply, run: reconciliation.Apply, retry: reconciliation.Apply},
 		{name: "proof-renewal", bound: killBoundFreshApply, start: expiring, run: reconciliation.Apply, retry: reconciliation.Apply, reaches: killProofRenewal()},
 		{name: "b", bound: killBoundDestroy, start: applied, run: reconciliation.Destroy, retry: reconciliation.Destroy},
@@ -1478,6 +1511,12 @@ func killProofRenewal() []string {
 		"replace <op>/blocks/a/state.json#4",
 		"replace <op>/blocks/b/state.json#3",
 	}
+}
+
+// killPowerIntents is the power session's intent written before it starts a
+// Machine and removed once it proves that Machine off again.
+func killPowerIntents() []string {
+	return []string{"replace power-intents.json#1", "unlink power-intents.json#1"}
 }
 
 // killRemovalResolution is every write of a removal's resolution of one

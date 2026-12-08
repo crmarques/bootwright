@@ -26,6 +26,7 @@ type statusResult struct {
 	Secrets         statusSecrets          `json:"secrets"`
 	Readiness       []statusReadiness      `json:"readiness"`
 	NextSteps       []string               `json:"nextSteps"`
+	PowerIntents    []statusPowerIntent    `json:"powerIntents,omitempty"`
 	Lifecycle       *statusLifecycle       `json:"lifecycle"`
 	Registration    *statusRegistration    `json:"registration,omitempty"`
 	Handoff         statusHandoff          `json:"handoff"`
@@ -34,6 +35,13 @@ type statusResult struct {
 	Capacity        *statusCapacity        `json:"capacity,omitempty"`
 	OutdatedClients []outdatedClient       `json:"outdatedClients,omitempty"`
 	Paths           []statusPath           `json:"paths,omitempty"`
+}
+
+type statusPowerIntent struct {
+	Machine   string `json:"machine"`
+	Operation string `json:"operation"`
+	Step      string `json:"step"`
+	Found     string `json:"found"`
 }
 
 type statusOwned struct {
@@ -309,6 +317,7 @@ func displayStatus(result *lifecycle.StatusResult) statusResult {
 		Secrets:         statusSecrets{Declared: result.Secrets.Declared, Bindings: result.Secrets.Bindings},
 		Readiness:       displayStatusReadiness(result.Readiness),
 		NextSteps:       displayLines(result.NextSteps),
+		PowerIntents:    displayPowerIntents(result.PowerIntents),
 		Handoff:         statusHandoff{Ready: result.Handoff.Ready, Reasons: displayLines(result.Handoff.Reasons)},
 		Contradictions:  displayLines(result.Contradictions),
 		Damaged:         displayStatusDamage(result.Damaged),
@@ -448,6 +457,9 @@ func writeLifecycleStatus(out io.Writer, result *lifecycle.StatusResult, jsonMod
 			value += ", process stopped"
 		}
 		text.mutedFields(field{Label: "Held by", Value: value + ")"})
+	}
+	for _, intent := range result.PowerIntents {
+		text.mutedFields(field{Label: "Left on", Value: "Machine/" + intent.Machine + " by " + intent.Operation + " for " + intent.Step})
 	}
 	writeStatusCause(&text, result)
 	if len(result.NextSteps) != 0 {
@@ -756,4 +768,13 @@ func serviceStatusToken(status lifecycle.RealizationStatus) string {
 		return "[SKIPPED]"
 	}
 	return "[UNKNOWN]"
+}
+
+func displayPowerIntents(intents []lifecycle.PowerIntentSummary) []statusPowerIntent {
+	var out []statusPowerIntent
+	for _, intent := range intents {
+		out = append(out, statusPowerIntent{Machine: escapeDisplayLine(intent.Machine), Operation: escapeDisplayLine(intent.Operation),
+			Step: escapeDisplayLine(intent.Step), Found: escapeDisplayLine(intent.Found)})
+	}
+	return out
 }

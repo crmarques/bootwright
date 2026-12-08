@@ -13,66 +13,18 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
-func (s Service) startReach(ctx context.Context, execution Execution, current string) error {
+func (s Service) applyOnNeeds(run invocation, execution Execution) ([]string, error) {
 	kept := map[string]bool{}
 	for _, proof := range execution.ApplyProved {
-		if s.realizes(proof.Block) && proof.Operation != current {
+		if s.realizes(proof.Block) && proof.Operation != run.operation.ID {
 			kept[proof.Block.Object] = true
 		}
 	}
 	machines, err := startedFor(execution.Block)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	for _, machine := range machines {
-		if !kept[machine] {
-			continue
-		}
-		if err := execution.PowerMachine(ctx, machine, true); err != nil {
-			if ctx.Err() != nil {
-				return err
-			}
-			reason := err.Error()
-			if reported := diagnostics.Of(err); len(reported) != 0 {
-				reason = reported[0].Message
-			}
-			return startPowerRefused.Fail("cannot start Machine/"+machine+", which "+execution.Block.ID+" needs running, before it runs: "+reason,
-				"start Machine/"+machine+" or restore access to its power, then repeat "+contextCommand(execution.Context, string(reconciliation.Apply)))
-		}
-	}
-	return nil
-}
-
-func (s Service) machinePower(run invocation, execution Execution) func(context.Context, string, bool) error {
-	return func(ctx context.Context, name string, on bool) error {
-		for _, proof := range execution.ApplyProved {
-			if proof.Object != name || !s.realizes(proof.Block) {
-				continue
-			}
-			if proof.State != reconciliation.BlockDone || s.options.DriveMachine == nil {
-				break
-			}
-			if run.operation.Verb == reconciliation.Apply && proof.Operation != run.operation.ID {
-				if !on || run.clusterStarts == nil {
-					return engineRequestDefect.Fail("an additive apply can only start its installed cluster nodes", "")
-				}
-				start, _ := run.clusterStarts.LoadOrStore(proof.Block.ID, sync.OnceValue(func() error {
-					return s.drivePredecessor(ctx, run, execution, proof)
-				}))
-				return start.(func() error)()
-			}
-			err := s.driveMachine(ctx, run.material, execution, proof, on)
-			switch {
-			case err != nil || run.operation.Verb != reconciliation.Destroy || run.clusterStarts == nil:
-			case on:
-				run.clusterStarts.Store(startedHost+name, true)
-			default:
-				run.stoppedAgain(name)
-			}
-			return err
-		}
-		return engineRecordsDamaged.Fail("no proved managed Machine/"+name+" is available for this power transition", "")
-	}
+	return slices.DeleteFunc(machines, func(machine string) bool { return !kept[machine] }), nil
 }
 
 func (s Service) drivePredecessor(ctx context.Context, run invocation, execution Execution, proof BlockEvidence) error {
@@ -111,7 +63,6 @@ func (s Service) machineStopped(run invocation, execution Execution) func(contex
 	}
 }
 
-// containedRemoval starts, once, the node Machines of every hosted Machine this removal acts on or follows, then proves those off.
 func (s Service) containedRemoval(ctx context.Context, run invocation, execution Execution) error {
 	proved := make([]reconciliation.Block, 0, len(execution.ApplyProved))
 	for _, proof := range execution.ApplyProved {
@@ -140,7 +91,7 @@ func (s Service) containedRemoval(ctx context.Context, run invocation, execution
 	}
 	slices.Sort(hosts)
 	hosts = slices.Compact(hosts)
-	if len(hosts) == 0 || run.clusterStarts == nil {
+	if len(hosts) == 0 {
 		return engineRecordsDamaged.Fail("the original apply of block "+execution.Block.ID+" does not record the node Machines of the host cluster its hosted Machines run on", "")
 	}
 	hosts = slices.DeleteFunc(hosts, func(host string) bool {
@@ -148,17 +99,9 @@ func (s Service) containedRemoval(ctx context.Context, run invocation, execution
 			return proof.Object == host && s.realizes(proof.Block)
 		})
 	})
-	power := s.machinePower(run, execution)
 	for _, host := range hosts {
-		start, _ := run.clusterStarts.LoadOrStore("contained\x00"+host, sync.OnceValue(func() error {
-			err := power(ctx, host, true)
-			if err == nil {
-				run.clusterStarts.Store(startedHost+host, true)
-			}
-			return err
-		}))
-		if err := start.(func() error)(); err != nil {
-			return err
+		if !slices.Contains(onRows(execution.Block), host) {
+			return enginePowerUndeclared.Fail("the step "+execution.Block.ID+" reaches its hosted Machines through Machine/"+host+", which its frozen power column does not need on", "")
 		}
 	}
 	for _, block := range hosted {
@@ -176,8 +119,6 @@ func (run invocation) removing(ctx context.Context, id string) (bool, error) {
 	record, err := run.store.Block(ctx, run.operation.ID, id)
 	return err == nil && record.State != reconciliation.BlockDone, err
 }
-
-const startedHost = "started\x00"
 
 func (s Service) stopContained(ctx context.Context, run invocation, base Execution, id string, hosts []string) error {
 	block, _ := run.plan.Block(id)
@@ -212,7 +153,7 @@ func (s Service) stopContained(ctx context.Context, run invocation, base Executi
 	if err != nil || state.Settled() {
 		return err
 	}
-	if state.Unanswered && run.started(hosts) {
+	if state.Unanswered && run.power.startedAny(hosts) {
 		if state, err = s.awaitHost(ctx, read, state); err != nil || state.Settled() {
 			return err
 		}
@@ -249,7 +190,7 @@ func (s Service) stopContained(ctx context.Context, run invocation, base Executi
 	if state.Unanswered {
 		remedy = "wait until its host cluster answers, then repeat " + run.destroyRepeat()
 	}
-	if len(starts) != 0 && len(run.leftRunning()) == 0 {
+	if len(starts) != 0 && !run.power.startedAny(hosts) {
 		remedy = "start its host cluster's node Machines with " + strings.Join(starts, ", then ") + ", " + remedy
 	}
 	if state.State != Live {
@@ -309,61 +250,4 @@ func (s Service) pause(ctx context.Context, wait time.Duration) error {
 	case <-timer.C:
 		return nil
 	}
-}
-
-func (run invocation) started(hosts []string) bool {
-	if run.clusterStarts == nil {
-		return false
-	}
-	return slices.ContainsFunc(hosts, func(host string) bool {
-		_, found := run.clusterStarts.Load(startedHost + host)
-		return found
-	})
-}
-
-func (run invocation) leftRunning() []string {
-	var hosts []string
-	if run.clusterStarts != nil {
-		run.clusterStarts.Range(func(key, _ any) bool {
-			if host, found := strings.CutPrefix(key.(string), startedHost); found {
-				hosts = append(hosts, host)
-			}
-			return true
-		})
-	}
-	slices.Sort(hosts)
-	return hosts
-}
-
-func leftOn(err error, name string, hosts []string) error {
-	var failure *diagnostics.Failure
-	if len(hosts) == 0 || !errors.As(err, &failure) {
-		return err
-	}
-	stops := make([]string, 0, len(hosts))
-	for _, host := range hosts {
-		stops = append(stops, contextCommand(name, "machine stop", "--name", host))
-	}
-	wrapped := &diagnostics.Failure{Usage: failure.Usage, Diagnostics: diagnostics.Of(err)}
-	for i := range wrapped.Diagnostics {
-		wrapped.Diagnostics[i].Remediation += "; this removal started Machine/" + strings.Join(hosts, ", Machine/") +
-			" and left them running: stop them with " + strings.Join(stops, ", ") + " unless you repeat the destroy, which stops them again"
-	}
-	return errors.Join(wrapped, err)
-}
-
-func removalStarts(verb reconciliation.Verb) *sync.Map {
-	if verb != reconciliation.Destroy {
-		return nil
-	}
-	return &sync.Map{}
-}
-
-func (run invocation) leftOn(final *OperationResult, err error) (*OperationResult, error) {
-	name, left := run.tx.Identity().Name, run.leftRunning()
-	if final != nil && err == nil && len(left) != 0 {
-		final.Warnings = append(final.Warnings, warned(destroyMachinesLeftRunning, "this removal started Machine/"+strings.Join(left, ", Machine/")+" and no stop group stopped them again",
-			"stop them with "+contextCommand(name, "machine stop", "--name", left[0])+" and the same for each other Machine named, before a new apply or destroy"))
-	}
-	return final, leftOn(err, name, left)
 }

@@ -24,7 +24,7 @@ func TestAPlanWideRootWaiverStatesTheManagerRoundAndTheKeptRootCleanup(t *testin
 	clusterID, waived := ceph.ClusterBlockID("ceph-lab"), "metal-01"
 	rounds := []string{}
 	for _, machine := range []string{"metal-01", "metal-02", "metal-03"} {
-		rounds = append(rounds, "power on "+machine+", stop the Ceph managers on "+machine+" and power it off")
+		rounds = append(rounds, "stop the Ceph managers on "+machine)
 	}
 	for _, relaxations := range []map[string]string{nil, {waived: lifecycle.EraseRetain}} {
 		preview, err := lifecycle.RemovalPreview(context.Background(), resolver, applied, relaxations)

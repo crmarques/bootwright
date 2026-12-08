@@ -1022,15 +1022,13 @@ block os-install-ceph-dc1-01
   Machine/ceph-dc1-01 os-install-anaconda-v1 stage machines request 5b6d9c44e14f557d
   exclusive bmc-media:bmc-ceph-dc1-01.example.test:443
   depends gate-managed
-  impact power-off ceph-dc1-01
-  impact power-on ceph-dc1-01
   impact remove-content /var/lib/bootwright-hosted/env-ha-shape/services/artifact-server/artifact-server/public/private/os/machines/ceph-dc1-01/ctx-cccccccccccccccccccccccccccccccc
   impact unregister-subscription ceph-dc1-01
-  group power-on machines ceph-dc1-01
+  impact power-on ceph-dc1-01
+  impact power-off ceph-dc1-01
   group unregister-subscription machines ceph-dc1-01
   group remove-published machines ceph-dc1-01
   group verify-absence machines ceph-dc1-01
-  group power-off machines ceph-dc1-01
   cluster-owner ceph-shape
   effect regenerable-content controller "the published installer image of ceph-dc1-01" removed
   effect credential external/rhel-satellite "the subscription consumer of ceph-dc1-01 on Satellite satellite.example.test" removed
@@ -1049,15 +1047,13 @@ block os-install-ceph-dc1-02
   Machine/ceph-dc1-02 os-install-anaconda-v1 stage machines request 89632b3b516d8236
   exclusive bmc-media:bmc-ceph-dc1-02.example.test:443
   depends gate-managed
-  impact power-off ceph-dc1-02
-  impact power-on ceph-dc1-02
   impact remove-content /var/lib/bootwright-hosted/env-ha-shape/services/artifact-server/artifact-server/public/private/os/machines/ceph-dc1-02/ctx-cccccccccccccccccccccccccccccccc
   impact unregister-subscription ceph-dc1-02
-  group power-on machines ceph-dc1-02
+  impact power-on ceph-dc1-02
+  impact power-off ceph-dc1-02
   group unregister-subscription machines ceph-dc1-02
   group remove-published machines ceph-dc1-02
   group verify-absence machines ceph-dc1-02
-  group power-off machines ceph-dc1-02
   cluster-owner ceph-shape
   effect regenerable-content controller "the published installer image of ceph-dc1-02" removed
   effect credential external/rhel-satellite "the subscription consumer of ceph-dc1-02 on Satellite satellite.example.test" removed
@@ -1076,15 +1072,13 @@ block os-install-ceph-dc1-03
   Machine/ceph-dc1-03 os-install-anaconda-v1 stage machines request 9258ba784c554688
   exclusive bmc-media:bmc-ceph-dc1-03.example.test:443
   depends gate-managed
-  impact power-off ceph-dc1-03
-  impact power-on ceph-dc1-03
   impact remove-content /var/lib/bootwright-hosted/env-ha-shape/services/artifact-server/artifact-server/public/private/os/machines/ceph-dc1-03/ctx-cccccccccccccccccccccccccccccccc
   impact unregister-subscription ceph-dc1-03
-  group power-on machines ceph-dc1-03
+  impact power-on ceph-dc1-03
+  impact power-off ceph-dc1-03
   group unregister-subscription machines ceph-dc1-03
   group remove-published machines ceph-dc1-03
   group verify-absence machines ceph-dc1-03
-  group power-off machines ceph-dc1-03
   cluster-owner ceph-shape
   effect regenerable-content controller "the published installer image of ceph-dc1-03" removed
   effect credential external/rhel-satellite "the subscription consumer of ceph-dc1-03 on Satellite satellite.example.test" removed
@@ -1103,15 +1097,13 @@ block os-install-ceph-dc2-01
   Machine/ceph-dc2-01 os-install-anaconda-v1 stage machines request 6fd8c6b48dd4bcc5
   exclusive bmc-media:bmc-ceph-dc2-01.example.test:443
   depends gate-managed
-  impact power-off ceph-dc2-01
-  impact power-on ceph-dc2-01
   impact remove-content /var/lib/bootwright-hosted/env-ha-shape/services/artifact-server/artifact-server/public/private/os/machines/ceph-dc2-01/ctx-cccccccccccccccccccccccccccccccc
   impact unregister-subscription ceph-dc2-01
-  group power-on machines ceph-dc2-01
+  impact power-on ceph-dc2-01
+  impact power-off ceph-dc2-01
   group unregister-subscription machines ceph-dc2-01
   group remove-published machines ceph-dc2-01
   group verify-absence machines ceph-dc2-01
-  group power-off machines ceph-dc2-01
   cluster-owner ceph-shape
   effect regenerable-content controller "the published installer image of ceph-dc2-01" removed
   effect credential external/rhel-satellite "the subscription consumer of ceph-dc2-01 on Satellite satellite.example.test" removed
@@ -1130,15 +1122,13 @@ block os-install-ceph-dc2-02
   Machine/ceph-dc2-02 os-install-anaconda-v1 stage machines request e7f2c2cb3cc099af
   exclusive bmc-media:bmc-ceph-dc2-02.example.test:443
   depends gate-managed
-  impact power-off ceph-dc2-02
-  impact power-on ceph-dc2-02
   impact remove-content /var/lib/bootwright-hosted/env-ha-shape/services/artifact-server/artifact-server/public/private/os/machines/ceph-dc2-02/ctx-cccccccccccccccccccccccccccccccc
   impact unregister-subscription ceph-dc2-02
-  group power-on machines ceph-dc2-02
+  impact power-on ceph-dc2-02
+  impact power-off ceph-dc2-02
   group unregister-subscription machines ceph-dc2-02
   group remove-published machines ceph-dc2-02
   group verify-absence machines ceph-dc2-02
-  group power-off machines ceph-dc2-02
   cluster-owner ceph-shape
   effect regenerable-content controller "the published installer image of ceph-dc2-02" removed
   effect credential external/rhel-satellite "the subscription consumer of ceph-dc2-02 on Satellite satellite.example.test" removed
@@ -1157,15 +1147,13 @@ block os-install-ceph-dc2-03
   Machine/ceph-dc2-03 os-install-anaconda-v1 stage machines request b26a0a3658aa769e
   exclusive bmc-media:bmc-ceph-dc2-03.example.test:443
   depends gate-managed
-  impact power-off ceph-dc2-03
-  impact power-on ceph-dc2-03
   impact remove-content /var/lib/bootwright-hosted/env-ha-shape/services/artifact-server/artifact-server/public/private/os/machines/ceph-dc2-03/ctx-cccccccccccccccccccccccccccccccc
   impact unregister-subscription ceph-dc2-03
-  group power-on machines ceph-dc2-03
+  impact power-on ceph-dc2-03
+  impact power-off ceph-dc2-03
   group unregister-subscription machines ceph-dc2-03
   group remove-published machines ceph-dc2-03
   group verify-absence machines ceph-dc2-03
-  group power-off machines ceph-dc2-03
   cluster-owner ceph-shape
   effect regenerable-content controller "the published installer image of ceph-dc2-03" removed
   effect credential external/rhel-satellite "the subscription consumer of ceph-dc2-03 on Satellite satellite.example.test" removed
@@ -1659,13 +1647,25 @@ block ceph-cluster-ceph-shape
   consumes data-loss
   depends ceph-consumer-fdf-ocp-east ceph-consumer-fdf-ocp-west ceph-filesystem-cephfs ceph-gateway-rgw-default ceph-gateway-rgw-default-pool-buckets-index ceph-gateway-rgw-default-pool-buckets-non-ec ceph-gateway-rgw-default-pool-control ceph-gateway-rgw-default-pool-dedup ceph-gateway-rgw-default-pool-log ceph-gateway-rgw-default-pool-meta ceph-gateway-rgw-default-pool-otp ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-pool-fdf-ocp-east-rbd ceph-pool-fdf-ocp-west-rbd ceph-pool-rbd ceph-pool-rgw-default ceph-service-ceph-shape-crash ceph-service-ceph-shape-mgmt-gateway ceph-service-ceph-shape-monitoring ceph-settings-ceph-shape ceph-signon-ceph-shape
   impact retire Ceph cluster ceph-shape with the hosts of ceph-shape
-  impact power on ceph-dc1-01, stop the Ceph managers on ceph-dc1-01 and power it off
-  impact power on ceph-dc1-02, stop the Ceph managers on ceph-dc1-02 and power it off
-  impact power on ceph-dc1-03, stop the Ceph managers on ceph-dc1-03 and power it off
-  impact power on ceph-dc2-01, stop the Ceph managers on ceph-dc2-01 and power it off
-  impact power on ceph-dc2-02, stop the Ceph managers on ceph-dc2-02 and power it off
-  impact power on ceph-dc2-03, stop the Ceph managers on ceph-dc2-03 and power it off
+  impact stop the Ceph managers on ceph-dc1-01
+  impact stop the Ceph managers on ceph-dc1-02
+  impact stop the Ceph managers on ceph-dc1-03
+  impact stop the Ceph managers on ceph-dc2-01
+  impact stop the Ceph managers on ceph-dc2-02
+  impact stop the Ceph managers on ceph-dc2-03
   impact remove every part of the footprint of ceph-shape from provided ceph-dc3-arbiter but Bootwright's records (sshd reload)
+  impact power-on ceph-dc1-01
+  impact power-off ceph-dc1-01
+  impact power-on ceph-dc1-02
+  impact power-off ceph-dc1-02
+  impact power-on ceph-dc1-03
+  impact power-off ceph-dc1-03
+  impact power-on ceph-dc2-01
+  impact power-off ceph-dc2-01
+  impact power-on ceph-dc2-02
+  impact power-off ceph-dc2-02
+  impact power-on ceph-dc2-03
+  impact power-off ceph-dc2-03
   throttle ceph/ceph-shape
   leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
   needs host-released
@@ -1775,6 +1775,8 @@ block ceph-host-ceph-shape-ceph-dc3-arbiter
   exclusive ceph-host/ceph-dc3-arbiter
   depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east ceph-consumer-fdf-ocp-west gate-retirement-1
   impact release-host ceph-dc3-arbiter.machines.example.test (packages, image and the Bootwright host runtime and package records retained)
+  impact power-on ceph-dc3-arbiter
+  impact power-off ceph-dc3-arbiter
   survives ceph-dc3-arbiter (removed by ceph-host-ceph-shape-ceph-dc3-arbiter)
   effect configuration machine/ceph-dc3-arbiter/root "Bootwright's own Ceph host records of ceph-shape under /var/lib/bootwright/ceph-host" retained operator-owned-host
   effect configuration machine/ceph-dc3-arbiter/root "the Ceph packages, image, host runtime and package records" retained operator-owned-host
@@ -1795,6 +1797,8 @@ block os-firewall-ceph-dc1-01
   Machine/ceph-dc1-01 os-host-firewall-v1 stage machines request db4124541177b942
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc1-03 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc2-03 ceph-host-ceph-shape-ceph-dc3-arbiter
   impact remove-host-firewall ceph-dc1-01
+  impact power-on ceph-dc1-01
+  impact power-off ceph-dc1-01
   cluster-owner ceph-shape
   needs root-gone
   effect host-setting machine/ceph-dc1-01/root "the firewall rules this context opened" removed
@@ -1808,6 +1812,8 @@ block os-firewall-ceph-dc1-02
   Machine/ceph-dc1-02 os-host-firewall-v1 stage machines request 4c7f84118136abc5
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc1-03 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc2-03 ceph-host-ceph-shape-ceph-dc3-arbiter
   impact remove-host-firewall ceph-dc1-02
+  impact power-on ceph-dc1-02
+  impact power-off ceph-dc1-02
   cluster-owner ceph-shape
   needs root-gone
   effect host-setting machine/ceph-dc1-02/root "the firewall rules this context opened" removed
@@ -1821,6 +1827,8 @@ block os-firewall-ceph-dc1-03
   Machine/ceph-dc1-03 os-host-firewall-v1 stage machines request 284495153c0b3ff4
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc1-03 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc2-03 ceph-host-ceph-shape-ceph-dc3-arbiter
   impact remove-host-firewall ceph-dc1-03
+  impact power-on ceph-dc1-03
+  impact power-off ceph-dc1-03
   cluster-owner ceph-shape
   needs root-gone
   effect host-setting machine/ceph-dc1-03/root "the firewall rules this context opened" removed
@@ -1834,6 +1842,8 @@ block os-firewall-ceph-dc2-01
   Machine/ceph-dc2-01 os-host-firewall-v1 stage machines request 0ce737da6f1804a5
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc1-03 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc2-03 ceph-host-ceph-shape-ceph-dc3-arbiter
   impact remove-host-firewall ceph-dc2-01
+  impact power-on ceph-dc2-01
+  impact power-off ceph-dc2-01
   cluster-owner ceph-shape
   needs root-gone
   effect host-setting machine/ceph-dc2-01/root "the firewall rules this context opened" removed
@@ -1847,6 +1857,8 @@ block os-firewall-ceph-dc2-02
   Machine/ceph-dc2-02 os-host-firewall-v1 stage machines request e85b2578f9195792
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc1-03 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc2-03 ceph-host-ceph-shape-ceph-dc3-arbiter
   impact remove-host-firewall ceph-dc2-02
+  impact power-on ceph-dc2-02
+  impact power-off ceph-dc2-02
   cluster-owner ceph-shape
   needs root-gone
   effect host-setting machine/ceph-dc2-02/root "the firewall rules this context opened" removed
@@ -1860,6 +1872,8 @@ block os-firewall-ceph-dc2-03
   Machine/ceph-dc2-03 os-host-firewall-v1 stage machines request daa3ad09e4fe1bbb
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc1-03 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc2-03 ceph-host-ceph-shape-ceph-dc3-arbiter
   impact remove-host-firewall ceph-dc2-03
+  impact power-on ceph-dc2-03
+  impact power-off ceph-dc2-03
   cluster-owner ceph-shape
   needs root-gone
   effect host-setting machine/ceph-dc2-03/root "the firewall rules this context opened" removed
@@ -1874,6 +1888,8 @@ block os-firewall-ceph-dc3-arbiter
   exclusive provided-os/ceph-dc3-arbiter
   depends ceph-host-ceph-shape-ceph-dc3-arbiter
   impact remove-host-firewall ceph-dc3-arbiter
+  impact power-on ceph-dc3-arbiter
+  impact power-off ceph-dc3-arbiter
   cluster-owner ceph-shape
   needs root-gone
   survives ceph-dc3-arbiter (removed by os-firewall-ceph-dc3-arbiter)
@@ -2218,6 +2234,8 @@ block os-firewall-controller
   Machine/controller os-host-firewall-v1 stage infrastructure-services request 464a2daa1ae956ca
   depends artifact-server-artifact-server controller-mirrored-clients
   impact remove-host-firewall controller
+  impact power-on controller
+  impact power-off controller
   needs root-gone
   effect host-setting machine/controller/root "the firewall rules this context opened" removed
   power-on controller

@@ -3,7 +3,6 @@ package ceph
 import (
 	"context"
 	"encoding/json"
-	"slices"
 	"strings"
 	"testing"
 
@@ -50,26 +49,18 @@ func waivedHostExecution(t *testing.T) (lifecycle.Execution, HostRequest, *recor
 
 // B2066: a host whose root the request erases releases without contacting it, but with its root erase waived the destroy keeps
 // that root, so its own step removes the owned FSID from it as from a root the API keeps: Go selects the retained-root cleanup beside
-// the canonical request, powers the host on for it, keeps the native-absence receipt, powers it off, and observes it settled.
+// the canonical request, keeps the native-absence receipt without powering the host itself, and observes it settled.
 func TestAWaiverOnARootErasedCephHostCleansTheKeptRoot(t *testing.T) {
 	e, r, runner, capability := waivedHostExecution(t)
 	host, _ := r.target()
-	power := []bool{}
-	e.PowerMachine = func(_ context.Context, machine string, on bool) error {
-		if machine != host.Machine {
-			t.Fatalf("the cleanup powered Machine/%s", machine)
-		}
-		power = append(power, on)
-		return nil
-	}
 	e.PrepareRemoval = func(_ context.Context, data json.RawMessage) error {
 		e.RemovalPreparations = append(e.RemovalPreparations, data)
 		return nil
 	}
 	stopped := false
 	e.MachineStopped = func(context.Context, string) (bool, error) { return stopped, nil }
-	if result, err := capability.Destroy(context.Background(), e); err != nil || result.Outcome != reconciliation.OutcomeUnchanged || runner.calls != 0 || len(power) != 0 {
-		t.Fatalf("an unwaived root-erased host released as %+v (%v), %d native calls, power %v", result, err, runner.calls, power)
+	if result, err := capability.Destroy(context.Background(), e); err != nil || result.Outcome != reconciliation.OutcomeUnchanged || runner.calls != 0 || len(e.RemovalPreparations) != 0 {
+		t.Fatalf("an unwaived root-erased host released as %+v (%v), %d native calls, %d receipts", result, err, runner.calls, len(e.RemovalPreparations))
 	}
 	e.Relaxations = map[string][]string{host.Machine: {lifecycle.EraseRetain}}
 	if q, err := capability.Quiescent(context.Background(), lifecycle.Probe{Block: e.Block, Relaxations: e.Relaxations}); err != nil || !q.Refused || q.Refusal.Code != cephHostsSurvive.Code {
@@ -85,8 +76,8 @@ func TestAWaiverOnARootErasedCephHostCleansTheKeptRoot(t *testing.T) {
 	}
 	result, err := capability.Destroy(context.Background(), e)
 	if err != nil || result.Outcome != reconciliation.OutcomeChanged || runner.calls != 2 || runner.request.Operation != "destroy" ||
-		runner.request.MaterialValues["waivedRoot"] != "true" || !slices.Equal(power, []bool{true, false}) || len(e.RemovalPreparations) != 1 {
-		t.Fatalf("the waived root's cleanup = %+v %+v, values %v, power %v", result, diagnostics.Of(err), runner.request.MaterialValues, power)
+		runner.request.MaterialValues["waivedRoot"] != "true" || len(e.RemovalPreparations) != 1 {
+		t.Fatalf("the waived root's cleanup = %+v %+v, values %v, receipts %d", result, diagnostics.Of(err), runner.request.MaterialValues, len(e.RemovalPreparations))
 	}
 	var sent HostRequest
 	if err := json.Unmarshal(runner.request.Canonical, &sent); err != nil {

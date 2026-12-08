@@ -137,7 +137,7 @@ func entryEvidence(run invocation, gate reconciliation.Block, stops []reconcilia
 	evidence := gateEvidence{Machines: []string{}, Proof: "entry"}
 	for _, member := range stops {
 		evidence.Machines = append(evidence.Machines, member.Object)
-		if !run.gates.provedOff[member.ID] || run.started([]string{member.Object}) {
+		if !run.gates.provedOff[member.ID] || run.power.startedAny([]string{member.Object}) {
 			evidence.Proof = "power"
 		}
 	}

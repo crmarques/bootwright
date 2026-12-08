@@ -11,7 +11,7 @@ import (
 
 func (s Service) removalColumn(plan reconciliation.Plan, retired map[string]bool, consumerHosts map[string][]string) (map[string][]reconciliation.HostNeed, map[string][]string, map[string]string) {
 	power, influence, gone := map[string][]reconciliation.HostNeed{}, map[string][]string{}, map[string]string{}
-	waived := waivedRoots(plan)
+	waived, followed := waivedRoots(plan), s.followedContainers(plan)
 	for _, block := range plan.Blocks {
 		facts, _ := s.factsOf(withWaivedRoots(block, waived))
 		var rows []reconciliation.HostNeed
@@ -34,6 +34,7 @@ func (s Service) removalColumn(plan reconciliation.Plan, retired map[string]bool
 			}
 		}
 		need(reconciliation.PowerOn, s.onlineNeed(plan, block, retired[block.ID])...)
+		need(reconciliation.PowerOn, followed(block)...)
 		if !retired[block.ID] && facts.KeptOnline && (facts.OnlineRemoval || s.touchesKeptHost(block)) {
 			need(reconciliation.PowerOn, facts.OnlineKept...)
 		}
@@ -221,4 +222,28 @@ func machineList(machines []string) string {
 		return "no Machine"
 	}
 	return "Machine/" + strings.Join(machines, ", Machine/")
+}
+
+func (s Service) followedContainers(plan reconciliation.Plan) func(reconciliation.Block) []string {
+	dependents, held := map[string][]string{}, map[string][]string{}
+	for _, candidate := range plan.Blocks {
+		for _, dependency := range candidate.Dependencies {
+			dependents[dependency] = append(dependents[dependency], candidate.ID)
+		}
+		if containers, contained, _ := s.containers(plan.Blocks, candidate); contained {
+			held[candidate.ID] = containers
+		}
+	}
+	return func(block reconciliation.Block) []string {
+		var hosts []string
+		seen, pending := map[string]bool{}, []string{block.ID}
+		for len(pending) != 0 {
+			next := pending[len(pending)-1]
+			pending = pending[:len(pending)-1]
+			if !seen[next] {
+				seen[next], hosts, pending = true, append(hosts, held[next]...), append(pending, dependents[next]...)
+			}
+		}
+		return hosts
+	}
 }

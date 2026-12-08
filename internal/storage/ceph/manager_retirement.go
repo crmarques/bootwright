@@ -101,24 +101,12 @@ func managerRetirementPowerError() error {
 		"continue the destroy on its controller with the original Machine and apply records")
 }
 
-func setManagerRetirementPower(ctx context.Context, e lifecycle.Execution, r Request, on bool, skipped []string) error {
-	for _, machine := range managerRetirementMachines(r) {
-		if slices.Contains(skipped, machine) {
-			continue
-		}
-		if err := e.PowerMachine(ctx, machine, on); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 func (c Capability) retireManagers(ctx context.Context, e lifecycle.Execution) error {
 	r, err := c.prepare(ctx, e)
 	if err != nil {
 		return err
 	}
-	if c.runner == nil || e.PowerMachine == nil || e.PrepareRemoval == nil || lifecycle.ReadOnlyRun(e) {
+	if c.runner == nil || e.ReleaseHosts == nil || e.PrepareRemoval == nil || lifecycle.ReadOnlyRun(e) {
 		return managerRetirementPowerError()
 	}
 	saved, err := savedManagerRetirement(e, r)
@@ -128,9 +116,6 @@ func (c Capability) retireManagers(ctx context.Context, e lifecycle.Execution) e
 	skipped := poweredOffMachines(r, ownRelaxations(e.Block), e.Relaxations)
 	if !saved {
 		if err := provePoweredOff(ctx, e, skipped); err != nil {
-			return err
-		}
-		if err := setManagerRetirementPower(ctx, e, r, true, skipped); err != nil {
 			return err
 		}
 		stopped, err := c.managerRound(ctx, e, r, "destroy", skipped)
@@ -148,7 +133,23 @@ func (c Capability) retireManagers(ctx context.Context, e lifecycle.Execution) e
 			return err
 		}
 	}
-	return setManagerRetirementPower(ctx, e, r, false, skipped)
+	started := slices.DeleteFunc(managerRetirementMachines(r), func(machine string) bool { return slices.Contains(skipped, machine) })
+	if err := e.ReleaseHosts(ctx, started); err != nil {
+		return err
+	}
+	if len(started) != 0 && e.MachineStopped == nil {
+		return managerRetirementPowerError()
+	}
+	for _, machine := range started {
+		stopped, err := e.MachineStopped(ctx, machine)
+		if err != nil {
+			return err
+		}
+		if !stopped {
+			return managerHostOn(machine)
+		}
+	}
+	return nil
 }
 
 type managerPower struct {
@@ -239,6 +240,11 @@ func managersUnreachable() error {
 		"check that every physical Ceph host Machine is powered on and answers SSH with its fleet key and pinned host key, then destroy again; a host that does not answer is never taken as stopped. "+
 			"If a host whose root this destroy erases cannot answer again, power it off through its management controller, review bootwright destroy --dry-run --authorize powered-off=<machine>, and destroy with that token: "+
 			"its managers count stopped while its power control proves it off, and its erase still runs. A host whose root this destroy keeps must answer, or be restored, for its own cleanup")
+}
+
+func managerHostOn(machine string) error {
+	return cephBoundaryUnproved.Fail("Machine/"+machine+" does not read powered off after the manager retirement returned it to the power it was found at, so the tiebreaker is not reached",
+		"stop Machine/"+machine+" with bootwright machine stop, then destroy again")
 }
 
 func poweredOffHostOn(machine string) error {

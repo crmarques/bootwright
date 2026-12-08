@@ -30,21 +30,17 @@ func removalReceipt(e lifecycle.Execution) (json.RawMessage, error) {
 	return saved, nil
 }
 
-func (c Capability) removeFromInstalled(ctx context.Context, e lifecycle.Execution, request FirewallRequest) (lifecycle.Result, error) {
+func (c Capability) removeFromInstalled(ctx context.Context, e lifecycle.Execution) (lifecycle.Result, error) {
 	failed := lifecycle.Result{Outcome: reconciliation.OutcomeFailed}
 	unknown := lifecycle.Result{Outcome: reconciliation.OutcomeUnknown}
-	if e.PowerMachine == nil || e.PrepareRemoval == nil || lifecycle.ReadOnlyRun(e) {
-		return failed, firewallUnconfigured.Fail("a managed firewall removal requires a registered power transition", "")
+	if e.PrepareRemoval == nil || lifecycle.ReadOnlyRun(e) {
+		return failed, firewallUnconfigured.Fail("a managed firewall removal requires its removal receipt custody", "")
 	}
 	receipt, err := removalReceipt(e)
 	if err != nil {
 		return failed, err
 	}
-	name := request.Identity.Object
 	if receipt == nil {
-		if err := e.PowerMachine(ctx, name, true); err != nil {
-			return unknown, err
-		}
 		result, err := c.mutate(ctx, e, "destroy")
 		if err != nil || !result.Outcome.Settled() {
 			return result, err
@@ -53,9 +49,6 @@ func (c Capability) removeFromInstalled(ctx context.Context, e lifecycle.Executi
 		if err := e.PrepareRemoval(ctx, receipt); err != nil {
 			return unknown, err
 		}
-	}
-	if err := e.PowerMachine(ctx, name, false); err != nil {
-		return unknown, err
 	}
 	return lifecycle.Result{Outcome: reconciliation.OutcomeChanged, Evidence: receipt}, nil
 }

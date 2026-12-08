@@ -284,7 +284,6 @@ func impacts(verb reconciliation.Verb, request Request) []string {
 		action := "register-subscription "
 		if verb == reconciliation.Destroy {
 			action = "unregister-subscription "
-			impacts = append(impacts, "power-on "+request.Identity.Object, "power-off "+request.Identity.Object)
 		}
 		impacts = append(impacts, action+request.Identity.Object)
 	}
@@ -325,10 +324,8 @@ func groups(verb reconciliation.Verb, request Request) []reconciliation.Group {
 		}
 		if request.Registration != nil {
 			steps = append([][2]string{
-				{"power-on", "start the installed guest if its subscription needs removal"},
 				{"unregister-subscription", "remove the subscription consumer this installation registered the machine with"},
 			}, steps...)
-			steps = append(steps, [2]string{"power-off", "shut down the guest after its subscription cleanup"})
 		}
 	}
 	return lifecycle.StepGroups(steps, machines)
