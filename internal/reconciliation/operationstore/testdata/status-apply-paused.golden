@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "registrationDigest": "5d226566b3116d5a4f1afa0f581b17b43040fe795c6e167da7cad811ee37dee6",
+  "bindings": [
+    "bind-cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+  ],
+  "state": "paused",
+  "pauseCause": "boundary",
+  "logFault": false,
+  "updated": "2026-09-11T12:00:00Z"
+}

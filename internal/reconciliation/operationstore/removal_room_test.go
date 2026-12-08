@@ -47,7 +47,7 @@ func runPass(t *testing.T, store *Store, area *memoryArea, operation Operation, 
 // gatedEntries is what the room keeps for the removal plan freezes from a
 // gateless inverse: its first pass, one entry more, and its possible gates.
 func gatedEntries(plan reconciliation.Plan) int {
-	return 4 + 3*RemovalBlocks(plan) + 1
+	return 5 + 3*RemovalBlocks(plan) + 1
 }
 
 func removalOver(t *testing.T, plan reconciliation.Plan, id, source string) (Operation, reconciliation.Plan) {

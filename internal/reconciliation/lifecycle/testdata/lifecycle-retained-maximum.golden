@@ -1,7 +1,7 @@
 {
   "a removal the operation area cannot hold": {
     "code": "operations.retention-full",
-    "message": "the context has retained the maximum number of lifecycle operations: its operation area holds 12281 of its 12288 entries, and this removal needs 8 more for its first attempts and the writes that complete them",
+    "message": "the context has retained the maximum number of lifecycle operations: its operation area holds 12280 of its 12288 entries, and this removal needs 9 more for its first attempts and the writes that complete them",
     "remediation": "delete the context with bootwright context delete --name lab --purge --allow-orphans, which abandons what it may still own, then create the context again under another name, with bootwright context init --name \u003cnew-name\u003e from its original configuration and input; remove the abandoned objects by hand and never use lab for a context again, on this controller or on another that shares a provider host, because that name reads them as its own"
   },
   "an apply beside pristine evidence": {
@@ -16,7 +16,7 @@
   },
   "an apply whose operation area holds more than 136 MiB": {
     "code": "operations.retention-full",
-    "message": "the context has retained the maximum number of lifecycle operations: its operation area holds 142606337 of its 167772160 bytes, and this apply needs 25232675 more: 66606 for the plans and first attempts of the removal that takes back what the context would own and of one removal that replaces it, and the 25166069 it keeps for later records",
+    "message": "the context has retained the maximum number of lifecycle operations: its operation area holds 142606337 of its 167772160 bytes, and this apply needs 26281846 more: 1049171 for its plan, registration and status, and 25232675 for the removal room and other records",
     "remediation": "delete the context with bootwright context delete --name lab --purge, then create it again with bootwright context init --name lab from its original configuration and input"
   }
 }

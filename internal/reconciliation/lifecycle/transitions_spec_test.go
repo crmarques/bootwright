@@ -391,7 +391,7 @@ func stateMachineRows() map[string]stateMachineRow {
 				"a staged destroy paused before its next block": {
 					arrange: func(t *testing.T, h *harness) {
 						stagedRemovalStoppedBeforeItsFirstStep(t, h)
-						rewriteState(t, h, path.Join(currentOperation(t, h), "operation.json"), string(reconciliation.OperationPaused))
+						rewriteState(t, h, path.Join(currentOperation(t, h), "status.json"), string(reconciliation.OperationPaused))
 					},
 					apply: refuses(engineOtherVerbIncomplete), destroy: "continue", staged: "continue", lower: "fresh destroy", higher: refuses(destroyStageChanged), dryRun: reconciliation.Destroy, next: "continue-destroy", reopens: true, shown: continuing("continue-destroy"),
 				},

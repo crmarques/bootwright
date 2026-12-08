@@ -21,7 +21,7 @@ func removalRecordingBlocks(t *testing.T, stored reconciliation.OperationState, 
 		t.Fatal(err)
 	}
 	removal := currentOperation(t, h)
-	rewriteState(t, h, path.Join(removal, "operation.json"), string(stored))
+	rewriteState(t, h, path.Join(removal, "status.json"), string(stored))
 	for _, block := range []string{"alpha", "bravo", "charlie"} {
 		rewriteState(t, h, path.Join(removal, "blocks", block, "state.json"), string(blocks))
 	}

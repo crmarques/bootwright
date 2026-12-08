@@ -53,7 +53,7 @@ func TestTheRemovalOfTheLargestAdmittedPlanFitsTheReserve(t *testing.T) {
 		t.Fatalf("the removal of %d Machine blocks keeps room for %d", reconciliation.MaxBlocks, RemovalBlocks(plan))
 	}
 	registration := MaxPlanBytes + MaxOperationBytes + MaxIndexBytes
-	if entries := AdmissionEntries(plan); entries > MaxEntries || entries != 4+3*len(plan.Blocks)+RoomOf(RemovalBlocks(plan), 0).Entries {
+	if entries := AdmissionEntries(plan); entries > MaxEntries || entries != 5+3*len(plan.Blocks)+RoomOf(RemovalBlocks(plan), 0).Entries {
 		t.Fatalf("the largest apply and its removal room take %d entries of %d", entries, MaxEntries)
 	}
 	if bytes := int64(registration) + int64(len(plan.Blocks))*FirstPassBlockBytes + AdmissionBytes(plan, registration); bytes > MaxBytes {

@@ -82,6 +82,10 @@ func (s engine) register(ctx context.Context, tx Transaction, store OperationSto
 		Rebound: decided.replacements,
 		Created: stamp, Updated: stamp,
 	}
+	operation.PreviousPublished = decided.basis.operation
+	if decided.verb == reconciliation.Apply && s.invocation != nil {
+		operation.ApplyInvocation = s.invocation.receipt.Sequence
+	}
 	if decided.verb == reconciliation.Destroy && decided.basis.record.Verb == reconciliation.Destroy &&
 		decided.basis.operation != "" && decided.basis.operation != decided.source {
 		operation.Replaces = decided.basis.operation

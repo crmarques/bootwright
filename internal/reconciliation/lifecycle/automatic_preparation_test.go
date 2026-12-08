@@ -389,7 +389,7 @@ func TestExplicitDiscoveryRecoveryNamesItsOwnCommand(t *testing.T) {
 				wantCommand, wantCode = repeat, "engine.plan-moved"
 				h.workspace.beforeMutation = func() {
 					h.workspace.beforeMutation = nil
-					rewriteState(t, h, path.Join(record.ID, "operation.json"), string(reconciliation.OperationFailed))
+					rewriteState(t, h, path.Join(record.ID, "status.json"), string(reconciliation.OperationFailed))
 				}
 			} else {
 				if len(record.Bindings) == 0 {

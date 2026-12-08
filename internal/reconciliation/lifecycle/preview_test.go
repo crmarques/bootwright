@@ -682,13 +682,13 @@ func previewRows(ctx context.Context) []previewRow {
 			prepare: func(t *testing.T) previewCase { return paused(t, "substrates") },
 		},
 		{name: "a running apply whose blocks are all done", settles: true, prepare: func(t *testing.T) previewCase {
-			return killedCase(killedAt(ctx, t, nil, reconciliation.Apply, "replace <op>/operation.json#1"), reconciliation.Apply)
+			return killedCase(killedAt(ctx, t, nil, reconciliation.Apply, "replace <op>/status.json#1"), reconciliation.Apply)
 		}},
 		{
 			name: "a running apply whose blocks are all done over a changed input", refusal: "apply.input-changed",
 			message: "the desired state changed after this apply completed",
 			prepare: func(t *testing.T) previewCase {
-				c := killedCase(killedAt(ctx, t, nil, reconciliation.Apply, "replace <op>/operation.json#1"), reconciliation.Apply)
+				c := killedCase(killedAt(ctx, t, nil, reconciliation.Apply, "replace <op>/status.json#1"), reconciliation.Apply)
 				c.workspace.inputs = desiredstate.Sources{Roots: []string{"/synthetic"}, Files: []desiredstate.SourceFile{
 					desiredstate.NewSourceFile("/synthetic/environment.yaml", []byte("kind: Environment\n# edited\n")),
 				}}
@@ -696,7 +696,7 @@ func previewRows(ctx context.Context) []previewRow {
 			},
 		},
 		{name: "a running destroy whose blocks are all done", settles: true, prepare: func(t *testing.T) previewCase {
-			return killedCase(killedAt(ctx, t, applied, reconciliation.Destroy, "replace <op>/operation.json#1"), reconciliation.Destroy)
+			return killedCase(killedAt(ctx, t, applied, reconciliation.Destroy, "replace <op>/status.json#1"), reconciliation.Destroy)
 		}},
 		{name: "an unknown apply whose blocks are all done", settles: true, prepare: func(t *testing.T) previewCase {
 			return harnessCase(unknownApplyWithEveryBlockDone(t), reconciliation.Apply)

@@ -224,7 +224,7 @@ func TestKeepGoingRetainsUnobservedEnrollmentAndRemovesIndependentEffects(t *tes
 	if _, err := destroy(h); err == nil || !slices.Equal(h.capability.destroys, []string{"artifact"}) {
 		t.Fatalf("plain destroy passed the unresolved proof: %v, effects = %v", err, h.capability.destroys)
 	}
-	rewriteState(t, h, path.Join(partial.Receipt.Operation, "operation.json"), string(reconciliation.OperationRunning))
+	rewriteState(t, h, path.Join(partial.Receipt.Operation, "status.json"), string(reconciliation.OperationRunning))
 	h.workspace.evidence, err = impliedEvidence(reconciliation.Destroy, reconciliation.OperationRunning, false)
 	if err != nil {
 		t.Fatal(err)

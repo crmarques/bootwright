@@ -264,9 +264,9 @@ func TestAnIncompleteApplyWithoutAContradictionIsStillRemovable(t *testing.T) {
 			arrange: func(t *testing.T, h *harness) {
 				failRetryStart(t, h)
 				killResolution(t, h, reconciliation.BlockUnknown)
-				rewriteState(t, h, path.Join(currentOperation(t, h), "operation.json"), string(reconciliation.OperationFailed))
+				rewriteState(t, h, path.Join(currentOperation(t, h), "status.json"), string(reconciliation.OperationFailed))
 				h.capability.observations = []Observation{{Effect: reconciliation.EffectCompleted}}
-				recorded := "replace " + path.Join(currentOperation(t, h), "operation.json")
+				recorded := "replace " + path.Join(currentOperation(t, h), "status.json")
 				fault := errors.New("no space left on device")
 				h.workspace.area.fail[recorded] = fault
 				h.capability.observes = nil
@@ -302,7 +302,7 @@ func TestAnIncompleteApplyWithoutAContradictionIsStillRemovable(t *testing.T) {
 			arrange: func(t *testing.T, h *harness) {
 				failRetryStart(t, h)
 				killResolution(t, h, reconciliation.BlockUnknown)
-				rewriteState(t, h, path.Join(currentOperation(t, h), "operation.json"), string(reconciliation.OperationFailed))
+				rewriteState(t, h, path.Join(currentOperation(t, h), "status.json"), string(reconciliation.OperationFailed))
 				h.capability.observations = []Observation{{Effect: reconciliation.EffectCompleted}}
 			},
 			operation: reconciliation.OperationFailed,
@@ -350,7 +350,7 @@ func TestAnIncompleteApplyWithoutAContradictionIsStillRemovable(t *testing.T) {
 			arrange: func(t *testing.T, h *harness) {
 				applyChained(t, h, unknown)
 				h.capability.observations = []Observation{{Effect: reconciliation.EffectCompleted}}
-				recorded := "replace " + path.Join(currentOperation(t, h), "operation.json")
+				recorded := "replace " + path.Join(currentOperation(t, h), "status.json")
 				h.workspace.area.fail[recorded] = errors.New("interrupted")
 				if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: "lab", SkipConfirmation: true}); err == nil {
 					t.Fatal("a removal interrupted before it recorded its resolution reported success")

@@ -314,7 +314,7 @@ func TestADestroyInterruptedOnceItsRemovalReadsDoneStillFinishesIt(t *testing.T)
 		}
 	})
 	t.Run("a finalization", func(t *testing.T) {
-		run := killedAt(context.Background(), t, []reconciliation.Verb{reconciliation.Apply}, reconciliation.Destroy, "replace <op>/operation.json#1")
+		run := killedAt(context.Background(), t, []reconciliation.Verb{reconciliation.Apply}, reconciliation.Destroy, "replace <op>/status.json#1")
 		requireRunningWithEveryBlockDone(t, run, reconciliation.Destroy)
 		service, _ := run.repairing()
 		ctx := interruptOnceDone(t, &service)
@@ -453,7 +453,7 @@ func TestARunningOperationWhoseBlocksAreAllDoneIsFinalized(t *testing.T) {
 	ctx := context.Background()
 	applied := []reconciliation.Verb{reconciliation.Apply}
 	t.Run("an apply over its running apply settles", func(t *testing.T) {
-		run := killedAt(ctx, t, nil, reconciliation.Apply, "replace <op>/operation.json#1")
+		run := killedAt(ctx, t, nil, reconciliation.Apply, "replace <op>/status.json#1")
 		requireRunningWithEveryBlockDone(t, run, reconciliation.Apply)
 		service, host := run.repairing()
 		current, directories := operations(t, run.snapshot.workspace)
@@ -465,7 +465,7 @@ func TestARunningOperationWhoseBlocksAreAllDoneIsFinalized(t *testing.T) {
 		requireRepaired(t, run, host, presented, effects, current, directories)
 	})
 	t.Run("an apply of a changed input over its running apply refuses as over a completed one", func(t *testing.T) {
-		run := killedAt(ctx, t, nil, reconciliation.Apply, "replace <op>/operation.json#1")
+		run := killedAt(ctx, t, nil, reconciliation.Apply, "replace <op>/status.json#1")
 		service, _ := run.repairing()
 		run.snapshot.workspace.inputs = desiredstate.Sources{Roots: []string{"/synthetic"}, Files: []desiredstate.SourceFile{
 			desiredstate.NewSourceFile("/synthetic/environment.yaml", []byte("kind: Environment\n# edited\n")),
@@ -481,7 +481,7 @@ func TestARunningOperationWhoseBlocksAreAllDoneIsFinalized(t *testing.T) {
 		}
 	})
 	t.Run("a destroy over its running destroy completes, releases and publishes pristine", func(t *testing.T) {
-		run := killedAt(ctx, t, applied, reconciliation.Destroy, "replace <op>/operation.json#1")
+		run := killedAt(ctx, t, applied, reconciliation.Destroy, "replace <op>/status.json#1")
 		requireRunningWithEveryBlockDone(t, run, reconciliation.Destroy)
 		service, host := run.repairing()
 		current, directories := operations(t, run.snapshot.workspace)
@@ -493,7 +493,7 @@ func TestARunningOperationWhoseBlocksAreAllDoneIsFinalized(t *testing.T) {
 		requireRepaired(t, run, host, presented, effects, current, directories)
 	})
 	t.Run("an apply over a running destroy whose blocks are all done still refuses", func(t *testing.T) {
-		run := killedAt(ctx, t, applied, reconciliation.Destroy, "replace <op>/operation.json#1")
+		run := killedAt(ctx, t, applied, reconciliation.Destroy, "replace <op>/status.json#1")
 		service, _ := run.repairing()
 		w := run.snapshot.workspace
 		records, evidence, mutations := w.area.clone(), slices.Clone(w.evidence), w.mutations
@@ -509,7 +509,7 @@ func TestARunningOperationWhoseBlocksAreAllDoneIsFinalized(t *testing.T) {
 		}
 	})
 	t.Run("a destroy over a running apply whose blocks are all done presents a fresh removal", func(t *testing.T) {
-		run := killedAt(ctx, t, nil, reconciliation.Apply, "replace <op>/operation.json#1")
+		run := killedAt(ctx, t, nil, reconciliation.Apply, "replace <op>/status.json#1")
 		service, _ := run.repairing()
 		w := run.snapshot.workspace
 		superseded, _ := operations(t, w)
@@ -650,7 +650,7 @@ func unknownApplyWithEveryBlockDone(t *testing.T) *harness {
 	if err := authorized(context.Background(), h.service, reconciliation.Apply); err != nil {
 		t.Fatal(err)
 	}
-	rewriteState(t, h, path.Join(currentOperation(t, h), "operation.json"), string(reconciliation.OperationUnknown))
+	rewriteState(t, h, path.Join(currentOperation(t, h), "status.json"), string(reconciliation.OperationUnknown))
 	h.workspace.evidence = evidenceBytes(t, reconciliation.Apply, reconciliation.OperationUnknown)
 	requireRecordedWithEveryBlockDone(t, h, reconciliation.Apply, reconciliation.OperationUnknown)
 	return h
@@ -673,7 +673,7 @@ func unknownDestroyWithEveryBlockDone(t *testing.T) *harness {
 	applied := currentOperation(t, h)
 	area, completed := h.workspace.area, false
 	area.landing = func(operation, target string, files map[string][]byte) error {
-		if operation != "replace" || path.Base(target) != "operation.json" || strings.HasPrefix(target, applied+"/") {
+		if operation != "replace" || path.Base(target) != "status.json" || strings.HasPrefix(target, applied+"/") {
 			return nil
 		}
 		if strings.Contains(string(files[path.Join(path.Dir(target), "blocks", "alpha", "state.json")]), `"state":"done"`) {
@@ -686,7 +686,7 @@ func unknownDestroyWithEveryBlockDone(t *testing.T) *harness {
 		t.Fatal("a removal killed before it recorded its state reported success")
 	}
 	area.landing = nil
-	rewriteState(t, h, path.Join(currentOperation(t, h), "operation.json"), string(reconciliation.OperationUnknown))
+	rewriteState(t, h, path.Join(currentOperation(t, h), "status.json"), string(reconciliation.OperationUnknown))
 	h.workspace.evidence = evidenceBytes(t, reconciliation.Destroy, reconciliation.OperationUnknown)
 	if !completed || !slices.Equal(h.capability.destroys, []string{"alpha"}) {
 		t.Fatalf("the removal never completed alpha: it took back %v", h.capability.destroys)
@@ -936,7 +936,7 @@ func TestADecisionOverAFinalizationDueDispatchesTheFinalizationWithoutEffect(t *
 	if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
 		t.Fatal(err)
 	}
-	rewriteState(t, h, path.Join(currentOperation(t, h), "operation.json"), string(reconciliation.OperationFailed))
+	rewriteState(t, h, path.Join(currentOperation(t, h), "status.json"), string(reconciliation.OperationFailed))
 	before := untouchedOf(h)
 	err := h.workspace.ReadLifecycle(ctx, testContextName, func(view View) error {
 		store := h.service.store(view)

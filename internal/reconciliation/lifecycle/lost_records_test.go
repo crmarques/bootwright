@@ -276,7 +276,7 @@ func failedRemovalResolvedAs(t *testing.T, effect reconciliation.EffectState, al
 	}
 	// The removal's record lags its blocks, as one written before alpha's
 	// resolution landed reads.
-	rewriteState(t, h, path.Join(removal, "operation.json"), string(reconciliation.OperationFailed))
+	rewriteState(t, h, path.Join(removal, "status.json"), string(reconciliation.OperationFailed))
 	requireRemovalRecords(t, h, removal, reconciliation.OperationFailed, alpha)
 	return h, removal
 }

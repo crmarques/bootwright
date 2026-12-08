@@ -637,7 +637,7 @@ transaction.
 | 5 | `publish binding`, the controller host | controller state | also the context's controller binding | `apply` revalidates it; `destroy` keeps it | `a/publish reservations#1` |
 | 6 | `publish reservations` | controller state | also reservations no operation owns | `apply` reserves again; `destroy` releases them before its pristine evidence | `a/write <op>/plan.json#1` |
 | 7 | `write <op>/plan.json` | operation area | also a directory holding a plan no index names | as row 6; the directory stays | `a/write <op>/operation.json#1` |
-| 8 | `write <op>/operation.json` | operation area | the same with its record | as row 7 | `a/replace index.json#1` |
+| 8 | `write <op>/operation.json`, `write <op>/status.json` | operation area | the same with its record | as row 7 | `a/write <op>/status.json#1`, `a/replace index.json#1` |
 | 9 | `replace index.json` | operation area | a running apply that started no block | `apply` continues it; `destroy` starts a fresh destroy of what it started | `a/ensure <op>#2` |
 
 #### Additive and restoring apply writes
@@ -656,7 +656,7 @@ leave what these rows say, not the fresh apply's:
 | 4 | `publish secret binding` | also a Secret binding no operation names | the next fresh registration other than a staged destroy's releases it | `additive/write <op>/plan.json#1`, `restore/publish reservations#1` |
 | 6 | `publish reservations` | also reservations no operation owns | as row 3: either verb finalizes first; `apply` then reserves again and `destroy` registers a removal | `restore/write <op>/plan.json#1` |
 | 7 | `write <op>/plan.json` | also a directory holding a plan no index names | as row 3; the directory stays | `additive/write <op>/operation.json#1`, `restore/write <op>/operation.json#1` |
-| 8 | `write <op>/operation.json` | the same with its record | as row 7 | `additive/replace index.json#1`, `restore/replace index.json#1` |
+| 8 | `write <op>/operation.json`, `write <op>/status.json` | the same with its record | as row 7 | `additive/write <op>/status.json#1`, `restore/write <op>/status.json#1`, `additive/replace index.json#1`, `restore/replace index.json#1` |
 | 9 | `replace index.json` | the transition running, no block started | `apply` continues it; `destroy` starts a fresh destroy of what the context owns | `additive/ensure <op>#2`, `restore/ensure <op>#2` |
 
 #### Fresh removal writes
@@ -673,7 +673,7 @@ reservation, so its row 1 is absent.
 | 1 | `reprove reservations` | controller state | the state the removal started from | starts it again | `b/publish evidence#1` |
 | 2 | `publish evidence`, `pending` and `retained` | context store | running evidence over the completed apply | finalizes that apply first, then starts the removal | `b/ensure <op>#1` |
 | 3 | `ensure <op>`, `ensure <op>/blocks` | operation area | also a claim that holds nothing | as row 2; its registration reclaims the claim | `b/ensure <op>/blocks#1`, `b/write <op>/plan.json#1` |
-| 4 | `write <op>/plan.json`, `write <op>/operation.json` | operation area | also a directory holding a plan no index names | as row 3; the directory stays | `b/write <op>/operation.json#1`, `b/replace index.json#1` |
+| 4 | `write <op>/plan.json`, `write <op>/operation.json`, `write <op>/status.json` | operation area | also a directory holding a plan no index names | as row 3; the directory stays | `b/write <op>/operation.json#1`, `b/write <op>/status.json#1`, `b/replace index.json#1` |
 | 5 | `replace index.json` | operation area | a running destroy that removed nothing | continues it | `b/ensure <op>#2` |
 
 #### Continuation writes
@@ -686,9 +686,9 @@ lock, both before it:
 | --- | --- | --- | --- | --- | --- |
 | 1 | `replace apply-invocations.json`, an apply's only | operation area | an open receipt naming the operation | continues it under a receipt of its own | `paused-continuation/append <op>/operation.jsonl#1` |
 | 2 | `publish secret binding`, a rebind's only | custody | a binding no operation names, which a continuation does not release ([B2046](milestones/m1.md#b2046)) | issues another; the next fresh transition releases the first | `rebind-continuation/append <op>/operation.jsonl#1` |
-| 3 | `append <op>/operation.jsonl`, its log boundary restored | operation area | the operation unchanged | continues it | `paused-continuation/replace <op>/operation.json#1`, `rebind-continuation/publish evidence#1` |
-| 4 | `publish evidence`, unless it reads so | context store | running evidence over the operation | continues it, its raise skipped | `rebind-continuation/replace <op>/operation.json#1` |
-| 5 | `replace <op>/operation.json`, `running` | operation area | the operation running, no block of this attempt started | continues it | `paused-continuation/ensure <op>/blocks/c#1`, `rebind-continuation/append <op>/operation.jsonl#2` |
+| 3 | `append <op>/operation.jsonl`, its log boundary restored | operation area | the operation unchanged | continues it | `paused-continuation/replace <op>/status.json#1`, `rebind-continuation/publish evidence#1` |
+| 4 | `publish evidence`, unless it reads so | context store | running evidence over the operation | continues it, its raise skipped | `rebind-continuation/replace <op>/status.json#1` |
+| 5 | `replace <op>/status.json`, `running` | operation area | the operation running, no block of this attempt started | continues it | `paused-continuation/ensure <op>/blocks/c#1`, `rebind-continuation/append <op>/operation.jsonl#2` |
 
 ## Durable identities and private paths
 
@@ -819,9 +819,10 @@ holds nothing to audit, so the next pristine publication, registration or
 destroy that settles beside it [reclaims](#context-mutation-evidence) it.
 `operation.json` binds the operation to its verb, context
 identity, input revision and digest, plan digest, selected implementation and
-automation identities, executable identity, the Python and Ansible
-[execution closure and contract fingerprints](#dependency-safety-during-recovery) it registered with,
-secret bindings, durable state and log-fault flag. The `operation.json` of a
+automation identities, executable identity, and the Python and Ansible
+[execution closure and contract fingerprints](#dependency-safety-during-recovery) it registered with.
+It is immutable after publication. `status.json` holds its secret bindings,
+durable state, log-fault flag and most recent update time. The `operation.json` of a
 removal that replaces or widens another removal also names that removal
 (`replaces`),
 and an apply that adds to a completed one names it (`predecessor`), each an
@@ -1107,6 +1108,7 @@ contexts/<name>/state/operations/
   apply-invocations.json
   <operation-id>/
     operation.json
+    status.json
     plan.json
     blocks/<block-id>/state.json
     blocks/<block-id>/attempt-NNNNNN.json
@@ -1135,7 +1137,8 @@ Machine access and power read the engine's decision state through
 
 ### Operation
 
-`operation.json`, version `operationstore.OperationVersion`.
+`operation.json`, version `operationstore.OperationVersion`. The store
+publishes it exclusively before the index can name it, and never replaces it.
 
 | Member | Presence | Meaning |
 | --- | --- | --- |
@@ -1173,11 +1176,25 @@ Machine access and power read the engine's decision state through
 | `.deferredSourceProofs` | optional: absent means no proof is deferred | the source steps whose proof a keep-going destroy deferred, see [keep-going removal](#keep-going-removal) |
 | `.predecessor` | optional: absent means no completed apply is extended | the completed apply an [additive apply](#additive-apply) adds to |
 | `.restores` | optional: absent means no staged destroy is restored | the staged destroy a [restoring apply](#restoring-apply) restores |
+| `.created` | required | the canonical UTC registration time |
+
+### Operation status
+
+`status.json`, version `operationstore.operationStatusVersion`. The store
+creates status before it publishes the index. A subsequent state or binding
+change replaces exactly the last status bytes the command proved, and does
+not write the registration. Readers require the status to name the digest
+of the exact registration in the same directory.
+
+| Member | Presence | Meaning |
+| --- | --- | --- |
+| `.version` | required | the status record version |
+| `.registrationDigest` | required | the SHA-256 of the complete canonical registration, including its line feed |
 | `.bindings` | required | the ordered secret bindings it holds |
 | `.rebound` | optional: absent means no rebind | replaced binding to issued binding, see [bindings of a removal](#bindings-of-a-removal) |
 | `.state` | required | the [operation state](#operation-state-precedence) its writer derived; a reader takes from it only that the operation finished (`done`) or paused at a boundary (`paused`) |
+| `.pauseCause` | required for a paused operation, absent otherwise | `boundary`, a clean stop at an invocation boundary |
 | `.logFault` | required | the latched [required-log fault](#required-log-faults) |
-| `.created` | required | the canonical UTC registration time |
 | `.updated` | required | the canonical UTC time of its last state write |
 
 ### Plan

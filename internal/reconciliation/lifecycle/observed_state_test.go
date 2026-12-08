@@ -101,7 +101,7 @@ func TestACrashedRemovalReadsTheStateItsBlocksGive(t *testing.T) {
 		t.Parallel()
 		h := newPlannedHarness(t, chainedDefinitions())
 		failedChainedRemoval(t, h)
-		rewriteState(t, h, path.Join(currentOperation(t, h), "operation.json"), string(reconciliation.OperationRunning))
+		rewriteState(t, h, path.Join(currentOperation(t, h), "status.json"), string(reconciliation.OperationRunning))
 		if got := decisionOver(t, h, reconciliation.Destroy); got != "fresh destroy" {
 			t.Fatalf("the destroy over a crashed failed removal decides %q, want a fresh destroy", got)
 		}
@@ -128,7 +128,7 @@ func TestACrashedRemovalReadsTheStateItsBlocksGive(t *testing.T) {
 			other = "bravo"
 		}
 		startRetry(t, h, currentOperation(t, h), other)
-		rewriteState(t, h, path.Join(currentOperation(t, h), "operation.json"), string(reconciliation.OperationRunning))
+		rewriteState(t, h, path.Join(currentOperation(t, h), "status.json"), string(reconciliation.OperationRunning))
 		// A running step no live invocation holds is unproved as an unknown
 		// one is, so the removal is continued, resolving that step first,
 		// exactly as one holding a failed and an unknown step is.

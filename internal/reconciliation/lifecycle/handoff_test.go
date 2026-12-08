@@ -81,7 +81,7 @@ func TestSettledLogRestorationRequiresADurableClear(t *testing.T) {
 	h := newHarness(t, "artifact-server-lab")
 	id := completeApply(t, h)
 	changeOperation(t, h, id, func(record *operationstore.Operation) { record.LogFault = true })
-	h.workspace.area.fail["replace "+path.Join(id, "operation.json")] = errors.New("no space")
+	h.workspace.area.fail["replace "+path.Join(id, "status.json")] = errors.New("no space")
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName}); err == nil {
 		t.Fatal("an uncleared log fault reported a successful settle")
 	}

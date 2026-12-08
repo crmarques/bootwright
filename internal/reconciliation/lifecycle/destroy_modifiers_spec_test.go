@@ -142,7 +142,7 @@ func clusteredRemoval(outcome reconciliation.Outcome, state reconciliation.Opera
 		}
 		h.capability.outcomes = nil
 		if state != "" {
-			rewriteState(t, h, path.Join(currentOperation(t, h), "operation.json"), string(state))
+			rewriteState(t, h, path.Join(currentOperation(t, h), "status.json"), string(state))
 		}
 	}
 }

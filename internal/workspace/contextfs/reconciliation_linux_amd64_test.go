@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -27,6 +28,58 @@ func lifecycleFixture(t *testing.T) (*Store, contexts.Record) {
 	t.Helper()
 	store, sources := fixture(t)
 	return store, publish(t, store, "example", sources)
+}
+
+func TestWorkspaceCurrentOperationReadsTheBoundStatus(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store, record := lifecycleFixture(t)
+	clock := func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
+	plan, err := reconciliation.NewPlan(reconciliation.Apply, []reconciliation.BlockDefinition{{
+		ID: "alpha", Description: "serve alpha", Stage: reconciliation.StageInfrastructureServices, Kind: "ArtifactServer", Object: "alpha",
+		Implementation: "artifact-server-nginx-v1", ContentDigest: strings.Repeat("a", 64), Request: []byte(`{"name":"alpha"}`),
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest, err := plan.Digest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := "op-" + strings.Repeat("a", 32)
+	if err := store.MutateLifecycle(ctx, record.Name, func(tx lifecycle.Transaction) error {
+		operations := operationstore.New(tx.Operations(), tx.Logs(), clock)
+		operation := operationstore.Operation{
+			Version: operationstore.OperationVersion, ID: id, Verb: reconciliation.Apply, Context: record.Name, OwnershipID: record.OwnershipID,
+			Revision: record.Revision, InputDigest: strings.Repeat("b", 64), PlanDigest: digest, AutomationDigest: strings.Repeat("c", 64),
+			Contracts: fixtureOperationContracts(plan), Executable: operationstore.Executable{SHA256: strings.Repeat("d", 64)},
+			Closure:  &operationstore.Closure{Digest: strings.Repeat("e", 64), Python: "3.14", Ansible: "2.21.4"},
+			Bindings: []string{}, State: reconciliation.OperationRunning, Created: "2026-01-01T00:00:00Z", Updated: "2026-01-01T00:00:00Z",
+		}
+		if err := operations.Register(operationstore.WithApplyInvocation(ctx, 1), operation, plan); err != nil {
+			return err
+		}
+		operation, err := operations.ReadOperation(ctx, id)
+		if err != nil {
+			return err
+		}
+		operation.State = reconciliation.OperationPaused
+		return operations.UpdateOperation(ctx, operation)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Transact(ctx, false, nil, func(tx contexts.Transaction) error {
+		if _, err := tx.MutationState(ctx, record.Name); err != nil {
+			return err
+		}
+		current, err := tx.CurrentOperation(ctx, record.Name)
+		if err != nil || current == nil || current.Operation != id || current.State != string(reconciliation.OperationPaused) {
+			t.Fatalf("current operation = %+v (%v)", current, err)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestLifecycleViewExposesTheContextSnapshot(t *testing.T) {

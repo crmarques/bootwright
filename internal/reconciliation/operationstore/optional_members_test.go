@@ -43,7 +43,8 @@ var optionalRecordMembers = map[string]string{
 	"Operation.deferredSourceProofs": "No source step needs deferred proof.",
 	"Operation.predecessor":          "No completed apply is extended.",
 	"Operation.restores":             "No staged destroy is restored.",
-	"Operation.rebound":              "No replacement binding was issued.",
+	"Operation status.rebound":       "No replacement binding was issued.",
+	"Operation status.pauseCause":    "The operation did not stop at an invocation boundary.",
 
 	"Plan.preparation":                                   "No explicit preparation scope.",
 	"Plan.blocks[].prerequisites":                        "No prerequisite block.",

@@ -362,7 +362,7 @@ func TestGrafanaUpdateRecoversAfterRebindBeforeRecord(t *testing.T) {
 	t.Parallel()
 	h, capability := cephAdminHarness(t)
 	replaced := rootBinding(t, h)
-	record := operationOf(t, h) + "/operation.json"
+	record := operationOf(t, h) + "/status.json"
 	h.workspace.area.landing = func(_, target string, _ map[string][]byte) error {
 		if target == record {
 			return errors.New("killed before the record")

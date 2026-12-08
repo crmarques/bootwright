@@ -93,7 +93,7 @@ func runningDestroyWithEveryBlockDone(t *testing.T) *harness {
 	}
 	applied, killed := currentOperation(t, h), false
 	h.workspace.area.landing = func(operation, target string, files map[string][]byte) error {
-		if operation != "replace" || path.Base(target) != "operation.json" || strings.HasPrefix(target, applied+"/") {
+		if operation != "replace" || path.Base(target) != "status.json" || strings.HasPrefix(target, applied+"/") {
 			return nil
 		}
 		if strings.Contains(string(files[path.Join(path.Dir(target), "blocks", "alpha", "state.json")]), `"state":"done"`) {

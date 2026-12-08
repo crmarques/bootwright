@@ -116,7 +116,10 @@ func TestTheOperationAreaAdmitsEveryRetainedOperation(t *testing.T) {
 		if err != nil {
 			return operation, err
 		}
-		return operation, log.Close(ctx)
+		if err := log.Close(ctx); err != nil {
+			return operation, err
+		}
+		return operations.ReadOperation(ctx, id)
 	}
 	run := func(tx lifecycle.Transaction, id string, done bool) (*operationstore.Store, error) {
 		operations := operationstore.New(tx.Operations(), tx.Logs(), clock)
@@ -159,8 +162,8 @@ func TestTheOperationAreaAdmitsEveryRetainedOperation(t *testing.T) {
 		t.Fatal(err)
 	}
 	cost := operationstore.FirstPassEntries(plan)
-	if held := len(directories) + len(files); held != cost || cost != 7 {
-		t.Fatalf("a one-block operation that ran its block holds %d entries, and FirstPassEntries counts %d, want 7: %v %v", held, cost, directories, slices.Sorted(maps.Keys(files)))
+	if held := len(directories) + len(files); held != cost || cost != 8 {
+		t.Fatalf("a one-block operation that ran its block holds %d entries, and FirstPassEntries counts %d, want 8: %v %v", held, cost, directories, slices.Sorted(maps.Keys(files)))
 	}
 	atTheLine := (operationstore.MaxEntries - operationstore.AdmissionEntries(plan) - 1) / cost
 	retained := operationstore.MaxOperations - operationstore.AdmissionOperations(plan) - 1
@@ -316,7 +319,10 @@ func TestTheOperationAreaKeepsTheReservedBytesForTheLastRemoval(t *testing.T) {
 		if err != nil {
 			return operation, err
 		}
-		return operation, log.Close(ctx)
+		if err := log.Close(ctx); err != nil {
+			return operation, err
+		}
+		return operations.ReadOperation(ctx, id)
 	}
 	kept := []string{}
 	attempt := func(operations *operationstore.Store, id string, state reconciliation.BlockState) error {
@@ -362,7 +368,11 @@ func TestTheOperationAreaKeepsTheReservedBytesForTheLastRemoval(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	line := operationstore.MaxBytes - operationstore.AdmissionBytes(plan, len(encodedRemoval))
+	registration, err := operationstore.ClaimRegistrationBytes(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := operationstore.MaxBytes - operationstore.AdmissionBytes(plan, len(encodedRemoval)) - int64(registration)
 	err = store.MutateLifecycle(ctx, "example", func(tx lifecycle.Transaction) error {
 		if err := tx.Operations().EnsureDirectory(ctx, "padding"); err != nil {
 			return err

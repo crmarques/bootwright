@@ -771,6 +771,7 @@ type OperationStore interface {
 	ReadOperation(context.Context, string) (operationstore.Operation, error)
 	ReadPlan(context.Context, string) (reconciliation.Plan, error)
 	UpdateOperation(context.Context, operationstore.Operation) error
+	AdmitStatusUpdate(context.Context, string) error
 	BlockStates(context.Context, string, reconciliation.Plan) (reconciliation.BlockStates, error)
 	Block(context.Context, string, string) (operationstore.BlockRecord, error)
 	LostBlockRecords(context.Context, string, reconciliation.Plan) ([]string, error)

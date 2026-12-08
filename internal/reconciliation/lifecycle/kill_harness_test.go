@@ -3,6 +3,8 @@ package lifecycle
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -137,13 +139,13 @@ func killLedger() map[string]string {
 		// stays until the next fresh transition collects it.
 		"rebind-continuation/append <op>/operation.jsonl#1":        "B2046",
 		"rebind-continuation/publish evidence#1":                   "B2046",
-		"rebind-continuation/replace <op>/operation.json#1":        "B2046",
+		"rebind-continuation/replace <op>/status.json#1":           "B2046",
 		"cancel rebind-continuation/append <op>/operation.jsonl#1": "B2046",
 		"cancel rebind-continuation/publish evidence#1":            "B2046",
-		"cancel rebind-continuation/replace <op>/operation.json#1": "B2046",
+		"cancel rebind-continuation/replace <op>/status.json#1":    "B2046",
 		"fault rebind-continuation/append <op>/operation.jsonl#1":  "B2046",
 		"fault rebind-continuation/publish evidence#1":             "B2046",
-		"fault rebind-continuation/replace <op>/operation.json#1":  "B2046",
+		"fault rebind-continuation/replace <op>/status.json#1":     "B2046",
 	}
 }
 
@@ -1034,11 +1036,19 @@ func killPristineViolations(files map[string][]byte, evidence, pristine []byte) 
 		return nil
 	}
 	var operation operationstore.Operation
-	if json.Unmarshal(files[index.Current+"/operation.json"], &operation) != nil {
+	registration := files[index.Current+"/operation.json"]
+	if json.Unmarshal(registration, &operation) != nil {
 		return nil
 	}
-	if operation.Verb == reconciliation.Destroy && operation.State == reconciliation.OperationDone {
-		return nil
+	var status struct {
+		RegistrationDigest string
+		State              reconciliation.OperationState
+	}
+	if err := json.Unmarshal(files[index.Current+"/status.json"], &status); err == nil && operation.Verb == reconciliation.Destroy {
+		digest := sha256.Sum256(registration)
+		if status.RegistrationDigest == hex.EncodeToString(digest[:]) && status.State == reconciliation.OperationDone {
+			return nil
+		}
 	}
 	var found []string
 	for name, data := range files {
@@ -1438,7 +1448,7 @@ func killRemovalResolution() []string {
 		"append <op>/blocks/b/attempt-000001-resolution-000001.jsonl#1",
 		"replace <op>/blocks/b/attempt-000001-resolution-000001.json#1",
 		"replace <op>/blocks/b/state.json#1",
-		"replace <op>/operation.json#1",
+		"replace <op>/status.json#1",
 	}
 }
 
@@ -1453,7 +1463,7 @@ func killRootReset() []string {
 // operation's completed record, then its implied evidence (specs/state-reconciliation.md,
 // Lifecycle unit).
 func killFinalization() []string {
-	return []string{"replace <op>/operation.json#1", "publish evidence#1"}
+	return []string{"replace <op>/status.json#1", "publish evidence#1"}
 }
 
 // begin builds a fresh rig at the journey's starting state.

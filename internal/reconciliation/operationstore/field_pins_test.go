@@ -18,7 +18,8 @@ var pinnedRecords = []struct {
 	shape   reflect.Type
 	goldens []string
 }{
-	{"operation", reflect.TypeFor[Operation](), []string{"operation-*.golden"}},
+	{"operation", reflect.TypeFor[operationRegistration](), []string{"operation-*.golden"}},
+	{"operation-status", reflect.TypeFor[operationStatus](), []string{"status-*.golden"}},
 	{"attempt", reflect.TypeFor[Attempt](), []string{"attempt-*.golden", "resolution-*.golden"}},
 	{"block", reflect.TypeFor[BlockRecord](), []string{"block-*.golden"}},
 	{"index", reflect.TypeFor[Index](), []string{"index.golden"}},

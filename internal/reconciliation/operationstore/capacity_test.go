@@ -88,7 +88,18 @@ func TestCapacityUsageAgreesWithAdmission(t *testing.T) {
 // three bounds admission checks, at the last count that fits and one past it.
 func TestRoomForAgreesWithAdmission(t *testing.T) {
 	ctx := context.Background()
-	apply, removal := reconciliation.Plan{Verb: reconciliation.Apply}, reconciliation.Plan{Verb: reconciliation.Destroy}
+	apply, err := reconciliation.NewPlan(reconciliation.Apply, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	removal, err := reconciliation.NewPlan(reconciliation.Destroy, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	registration, err := ClaimRegistrationBytes(apply)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, row := range []struct {
 		name string
 		plan reconciliation.Plan
@@ -105,7 +116,7 @@ func TestRoomForAgreesWithAdmission(t *testing.T) {
 			}
 		}},
 		{"an apply and the area's bytes", apply, func(area *memoryArea, extra int) {
-			area.files["filled/output"] = make([]byte, MaxBytes-AdmissionBytes(apply, 0)+int64(extra))
+			area.files["filled/output"] = make([]byte, MaxBytes-AdmissionBytes(apply, 0)-int64(registration)+int64(extra))
 		}},
 		{"an apply and the area's entries", apply, func(area *memoryArea, extra int) {
 			for index := range MaxEntries - AdmissionEntries(apply) - 1 + extra {

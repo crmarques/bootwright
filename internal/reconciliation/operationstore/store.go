@@ -139,6 +139,9 @@ func (s *Store) Register(ctx context.Context, operation Operation, plan reconcil
 	if err != nil {
 		return err
 	}
+	if operation.PreviousPublished != "" && operation.PreviousPublished != retainedIndex.Current {
+		return defectError("an operation registration contradicts its previously published operation")
+	}
 	operation.PreviousPublished = retainedIndex.Current
 	operation.ApplyInvocation = applyInvocationFrom(ctx)
 
@@ -178,7 +181,7 @@ func (s *Store) Register(ctx context.Context, operation Operation, plan reconcil
 	if err != nil {
 		return boundError("lifecycle plan exceeds its encoded plan limit")
 	}
-	encoded, err := encode(operation, MaxOperationBytes)
+	encoded, err := encodeOperation(operation)
 	if err != nil {
 		return err
 	}
@@ -187,7 +190,7 @@ func (s *Store) Register(ctx context.Context, operation Operation, plan reconcil
 	if err != nil {
 		return err
 	}
-	if err := s.admit(ctx, operation, plan, len(encodedPlan)+len(encoded)+len(index)); err != nil {
+	if err := s.admit(ctx, operation, plan, len(encodedPlan)+len(encoded.registration)+encoded.statusLimit()+len(index)); err != nil {
 		return err
 	}
 	if err := s.ensureOperation(ctx, operation.ID); err != nil {
@@ -196,10 +199,14 @@ func (s *Store) Register(ctx context.Context, operation Operation, plan reconcil
 	if err := s.area.WriteExclusive(ctx, path.Join(operation.ID, "plan.json"), encodedPlan); err != nil {
 		return err
 	}
-	if err := s.area.WriteExclusive(ctx, s.operationPath(operation.ID), encoded); err != nil {
+	if err := s.area.WriteExclusive(ctx, s.operationPath(operation.ID), encoded.registration); err != nil {
 		return err
 	}
-	s.remember(s.operationPath(operation.ID), slices.Clone(encoded))
+	if err := s.area.WriteExclusive(ctx, s.operationStatusPath(operation.ID), encoded.status); err != nil {
+		return err
+	}
+	s.remember(s.operationPath(operation.ID), slices.Clone(encoded.registration))
+	s.remember(s.operationStatusPath(operation.ID), slices.Clone(encoded.status))
 	current, _ := s.expectation(indexPath)
 	if err := s.area.Replace(ctx, indexPath, index, current); err != nil {
 		return err
@@ -216,8 +223,8 @@ func (s *Store) Register(ctx context.Context, operation Operation, plan reconcil
 // fills it, so the identity is one invocation's own from then on: only a
 // reclaim removes it, while it still holds nothing, and every later claim or
 // registration allocates around it. It refuses an identity that already has a
-// directory, and refuses at the retained-operation bound for the plan the
-// operation will register exactly as that registration does.
+// directory. Before bindings are available it keeps a complete registration
+// envelope as well as the plan's removal reserve.
 func (s *Store) Claim(ctx context.Context, id string, plan reconciliation.Plan) error {
 	return s.ClaimAdding(ctx, id, plan, "", "")
 }
@@ -236,7 +243,11 @@ func (s *Store) ClaimAdding(ctx context.Context, id string, plan reconciliation.
 	if slices.Contains(claimed, id) {
 		return defectError("the lifecycle operation identity already has a directory")
 	}
-	if err := s.admit(ctx, Operation{ID: id, Verb: plan.Verb, Predecessor: predecessor, Restores: restores}, plan, 0); err != nil {
+	registration, err := ClaimRegistrationBytes(plan)
+	if err != nil {
+		return err
+	}
+	if err := s.admit(ctx, Operation{ID: id, Verb: plan.Verb, Predecessor: predecessor, Restores: restores}, plan, registration); err != nil {
 		return err
 	}
 	return s.ensureOperation(ctx, id)
@@ -307,7 +318,11 @@ func (s *Store) admitWith(ctx context.Context, operation Operation, plan reconci
 		return refuseAtTheBound(fmt.Sprintf("%s: its operation area holds %d of its %d entries, and this apply needs %d more: %d for its first attempts, %d for those of the removal that takes back what the context would own and of one removal that replaces it, and the %d it keeps for later attempts",
 			retainedMaximum, held, MaxEntries, entries, own+extraEntries, room.Entries-ReservedEntries, ReservedEntries))
 	}
-	if needed := room.Bytes + int64(extraBytes); size+needed > MaxBytes {
+	if needed := room.Bytes + int64(extraBytes) + int64(registration); size+needed > MaxBytes {
+		if registration != 0 {
+			return refuseAtTheBound(fmt.Sprintf("%s: its operation area holds %d of its %d bytes, and this apply needs %d more: %d for its plan, registration and status, and %d for the removal room and other records",
+				retainedMaximum, size, MaxBytes, needed, registration, needed-int64(registration)))
+		}
 		return refuseAtTheBound(fmt.Sprintf("%s: its operation area holds %d of its %d bytes, and this apply needs %d more: %d for the plans and first attempts of the removal that takes back what the context would own and of one removal that replaces it, and the %d it keeps for later records",
 			retainedMaximum, size, MaxBytes, needed, room.Bytes-ReservedBytes, needed-room.Bytes+ReservedBytes))
 	}
@@ -342,7 +357,10 @@ func (s *Store) AdmitAttempt(ctx context.Context, operation Operation, plan reco
 	for _, count := range s.inflight {
 		running += count
 	}
-	entries, bytes := running*AttemptEntries+1, int64(running)*AttemptBytes
+	// Keep one status envelope while attempts are in flight. The enclosing
+	// context lease serializes status publications, including a terminal
+	// pause or the settlement of an earlier operation after a resolution.
+	entries, bytes := running*AttemptEntries+1, int64(running)*AttemptBytes+s.statusHeadroom(operation.ID)
 	keptEntries, keptBytes := 0, int64(0)
 	apply := operation.Verb == reconciliation.Apply && !removal
 	if operation.Verb == reconciliation.Apply {
@@ -467,11 +485,11 @@ func (s *Store) firstRemoval(ctx context.Context, operation Operation, plan reco
 	if err != nil {
 		return reservation{}, err
 	}
-	record, err := encode(head, MaxOperationBytes)
+	record, err := encodeOperation(head)
 	if err != nil {
 		return reservation{}, err
 	}
-	kept := removalPass(blocks, registration+len(record)+MaxIndexBytes)
+	kept := removalPass(blocks, registration+len(record.registration)+record.statusLimit()+MaxIndexBytes)
 	if s.reserves == nil {
 		s.reserves = map[string]reservation{}
 	}
@@ -744,46 +762,116 @@ func (s *Store) ensureOperation(ctx context.Context, id string) error {
 
 func (s *Store) operationPath(id string) string { return path.Join(id, "operation.json") }
 
+func (s *Store) operationStatusPath(id string) string { return path.Join(id, "status.json") }
+
+func (s *Store) statusHeadroom(id string) int64 {
+	registration, _ := s.expectation(s.operationPath(id))
+	status, _ := s.expectation(s.operationStatusPath(id))
+	record := operationBytes{registration: registration}
+	return int64(max(0, record.statusLimit()-len(status)))
+}
+
+// AdmitStatusUpdate proves room for a status publication under the same
+// context lease as the action that will later need that publication.
+func (s *Store) AdmitStatusUpdate(ctx context.Context, id string) error {
+	if _, err := s.ReadOperation(ctx, id); err != nil {
+		return err
+	}
+	_, used, err := s.area.Usage(ctx)
+	if err != nil {
+		return err
+	}
+	if used+s.statusHeadroom(id) > MaxBytes {
+		return refuseAtTheBound("the operation area cannot hold the status update this action requires")
+	}
+	return nil
+}
+
+// ReadIndexedOperation uses the exact index the workspace already held when
+// it read mutation evidence, rather than mixing in a later native record.
+func (s *Store) ReadIndexedOperation(ctx context.Context, expected []byte) (Operation, error) {
+	index, err := s.Index(ctx)
+	if err != nil {
+		return Operation{}, err
+	}
+	read, _ := s.expectation(indexPath)
+	if !bytes.Equal(read, expected) {
+		return Operation{}, HistoryMoved()
+	}
+	if index.Current == "" {
+		return Operation{}, nil
+	}
+	return s.ReadOperation(ctx, index.Current)
+}
+
 func (s *Store) ReadOperation(ctx context.Context, id string) (Operation, error) {
 	operation, data, err := s.readOperation(ctx, id)
 	if err != nil {
 		return Operation{}, err
 	}
-	s.remember(s.operationPath(id), slices.Clone(data))
+	s.remember(s.operationPath(id), slices.Clone(data.registration))
+	s.remember(s.operationStatusPath(id), slices.Clone(data.status))
 	return operation, nil
 }
 
-// readOperation decodes and validates one operation record without taking its
-// bytes as the expectation a later replacement must find.
-func (s *Store) readOperation(ctx context.Context, id string) (Operation, []byte, error) {
+// readOperation joins the write-once registration to only its own status,
+// without establishing the expectation a later status update must find.
+func (s *Store) readOperation(ctx context.Context, id string) (Operation, operationBytes, error) {
+	var records operationBytes
 	if !reconciliation.ValidOperationID(id) {
-		return Operation{}, nil, defectError("lifecycle operation identity is invalid")
+		return Operation{}, records, defectError("lifecycle operation identity is invalid")
 	}
 	data, found, err := s.area.Read(ctx, s.operationPath(id), MaxOperationBytes)
 	if err != nil {
-		return Operation{}, nil, err
+		return Operation{}, records, err
 	}
 	if !found {
-		return Operation{}, nil, operationsRecordMissing.Fail("the named lifecycle operation has no durable record", "")
+		return Operation{}, records, operationsRecordMissing.Fail("the named lifecycle operation has no durable record", "")
 	}
-	var operation Operation
-	if err := decodeUnder(data, MaxOperationBytes, &operation, s.running); err != nil {
-		return Operation{}, nil, err
+	var registration operationRegistration
+	if err := decodeUnder(data, MaxOperationBytes, &registration, s.running); err != nil {
+		return Operation{}, records, err
 	}
-	if operation.OwnershipID != s.area.ContextOwnershipID() {
-		return Operation{}, nil, errors.Join(ErrForeignOwner, recordError("lifecycle operation belongs to another context owner"))
+	if registration.OwnershipID != s.area.ContextOwnershipID() {
+		if reconciliation.ValidContextOwnershipID(registration.OwnershipID) {
+			return Operation{}, records, errors.Join(ErrForeignOwner, recordError("lifecycle operation belongs to another context owner"))
+		}
+		return Operation{}, records, recordError("lifecycle operation has no valid context owner")
 	}
-	if operation.ID != id {
-		return Operation{}, nil, recordError("lifecycle operation record contradicts its location")
+	if registration.ID != id {
+		return Operation{}, records, recordError("lifecycle operation record contradicts its location")
 	}
-	if operation.PreviousPublished == id || operation.Predecessor == id || operation.Restores == id ||
-		operation.Source == id || operation.Replaces == id {
-		return Operation{}, nil, RecordsDamaged.Fail("a recorded operation links to itself", "")
+	if registration.PreviousPublished == id || registration.Predecessor == id || registration.Restores == id ||
+		registration.Source == id || registration.Replaces == id {
+		return Operation{}, records, RecordsDamaged.Fail("a recorded operation links to itself", "")
 	}
+	contents, found, err := s.area.Read(ctx, s.operationStatusPath(id), MaxOperationStatusBytes)
+	if err != nil {
+		return Operation{}, records, err
+	}
+	if !found {
+		return Operation{}, records, operationsRecordMissing.Fail("the named lifecycle operation has no durable status", "")
+	}
+	if len(data)+len(contents) > MaxOperationBytes {
+		return Operation{}, records, recordError("lifecycle registration and status exceed their combined bound")
+	}
+	var status operationStatus
+	if err := decodeOwned(contents, MaxOperationStatusBytes, &status, s.running, func() (Build, bool) {
+		return Build{Executable: registration.Executable, AutomationDigest: registration.AutomationDigest}, validExecutable(registration.Executable)
+	}); err != nil {
+		return Operation{}, records, err
+	}
+	if status.RegistrationDigest != registrationDigest(data) {
+		return Operation{}, records, RecordsDamaged.Fail("a lifecycle status names a different operation registration", "")
+	}
+	if status.PauseCause != pauseCause(status.State) {
+		return Operation{}, records, recordError("lifecycle operation status has an invalid pause cause")
+	}
+	operation := registration.join(status)
 	if err := validateOperation(operation); err != nil {
-		return Operation{}, nil, err
+		return Operation{}, records, err
 	}
-	return operation, data, nil
+	return operation, operationBytes{registration: data, status: contents}, nil
 }
 
 // ReadPlan reads an operation's frozen plan and holds it to the record of the
@@ -872,17 +960,20 @@ func definitions(plan reconciliation.Plan) []reconciliation.BlockDefinition {
 }
 
 func (s *Store) UpdateOperation(ctx context.Context, operation Operation) error {
-	target := s.operationPath(operation.ID)
-	expected, read := s.expectation(target)
-	if !read || expected == nil {
+	registered := s.operationPath(operation.ID)
+	registration, registeredRead := s.expectation(registered)
+	target := s.operationStatusPath(operation.ID)
+	expected, statusRead := s.expectation(target)
+	if !registeredRead || registration == nil || !statusRead || expected == nil {
 		return defectError("lifecycle operation replacement lacks its exact read expectation")
 	}
-	var previous Operation
-	if err := decodeUnder(expected, MaxOperationBytes, &previous, s.running); err != nil {
+	var previous operationRegistration
+	if err := decodeUnder(registration, MaxOperationBytes, &previous, s.running); err != nil {
 		return err
 	}
 	if operation.Source != previous.Source || operation.Predecessor != previous.Predecessor ||
-		operation.Restores != previous.Restores || operation.Replaces != previous.Replaces {
+		operation.Restores != previous.Restores || operation.Replaces != previous.Replaces ||
+		operation.PreviousPublished != previous.PreviousPublished || operation.ApplyInvocation != previous.ApplyInvocation {
 		return defectError("an operation update cannot change its registration links")
 	}
 	if operation.Executable != previous.Executable {
@@ -892,7 +983,13 @@ func (s *Store) UpdateOperation(ctx context.Context, operation Operation) error 
 		return defectError("an operation update cannot change its context ownership identity")
 	}
 	operation.OwnershipID = previous.OwnershipID
-	operation.PreviousPublished, operation.ApplyInvocation = previous.PreviousPublished, previous.ApplyInvocation
+	frozen, err := encode(registrationOf(operation), MaxOperationBytes)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(frozen, registration) {
+		return defectError("an operation status update cannot change its immutable registration")
+	}
 	if err := validateOperation(operation); err != nil {
 		return err
 	}
@@ -901,9 +998,16 @@ func (s *Store) UpdateOperation(ctx context.Context, operation Operation) error 
 		return err
 	}
 	operation.Updated = updated
-	encoded, err := encode(operation, MaxOperationBytes)
+	encoded, err := encodeOperationStatus(operation, registration)
 	if err != nil {
 		return err
+	}
+	current, found, err := s.area.Read(ctx, registered, MaxOperationBytes)
+	if err != nil {
+		return err
+	}
+	if !found || !bytes.Equal(current, registration) {
+		return RecordsDamaged.Fail("the operation registration changed before its status could be updated", "")
 	}
 	if err := s.area.Replace(ctx, target, encoded, expected); err != nil {
 		return err

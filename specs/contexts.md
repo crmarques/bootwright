@@ -831,9 +831,12 @@ that room, and its replacement then refuses at its registration.
 The area's bytes are admitted the same way, as its byte bound counts them. A
 fresh apply needs the frozen plan and the first pass of its removal and of
 one removal that replaces it free, and beside them a fresh apply needs 24 MiB of them free, which hold
-both removals' operation records and the index and the later records of the
-apply and its removals, and a removal needs the bytes its
-registration writes: its plan, its operation record and the index. An
+both removals' records and the index and the later records of the apply and
+its removals. Apart from that removal room it keeps its own plan,
+registration, status envelope and index; its claim, before its bindings are
+known, keeps the whole combined registration and status bound. A removal
+needs the bytes its registration writes: its plan, its registration, its
+status envelope and the index. An
 attempt's log and retained adapter output lie under the
 [log root](#log-root), so however much an adapter prints, only records use
 those bytes, and the removal of the last apply admitted registers and
@@ -857,8 +860,8 @@ block, the worst case since each may add a
 empty area with its own first pass, the first passes of its removal and of
 one removal that replaces it, each registration at its largest plan,
 operation record and index, 32 KiB a block, and the 1024 entries and 24 MiB
-kept beside them: 15 entries and 160 KiB a block over 1036 entries and
-57.75 MiB, so 12288 entries admit 750 blocks and 160 MiB admit 654, the
+kept beside them: 15 entries and 160 KiB a block over 1039 entries and
+57.75 MiB, so 12288 entries admit 749 blocks and 160 MiB admit 654, the
 limit. A block's impacts are bounded by the same count, since a stop step
 states one impact for each Machine it stops. The area's bounds and the
 plan's byte bounds were sized so that this limit plans 64 managed physical
@@ -866,9 +869,9 @@ Ceph hosts in one context, beside the other objects of the environment-ha
 template, and one 11-host cluster more
 ([Plan and prerequisites](ceph.md#plan-and-prerequisites);
 `TestTheBlockLimitIsTheLargestPlanTheAreaAdmits`,
-`TestTheRemovalOfTheLargestAdmittedPlanFitsTheReserve`). The apply's own
-admission still counts only its removal room; the derivation counts its own
-first pass too, so the largest apply admitted also fits. A removal's stop
+`TestTheRemovalOfTheLargestAdmittedPlanFitsTheReserve`). The derivation
+also counts the apply's own first pass, so the largest apply admitted fits.
+A removal's stop
 steps count apart from the block limit, each bounded by the Machine blocks
 it stops, so the removal of every admitted apply plans: that template grown
 to 110 hosts, the largest that plans, applies 652 blocks, and its removal

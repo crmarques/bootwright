@@ -3,7 +3,6 @@ package operationstore
 import (
 	"context"
 	"fmt"
-	"path"
 	"strings"
 	"testing"
 
@@ -165,11 +164,7 @@ func TestRemovalRoomAndApplyAdmissionUseTheSharedLineageRefusal(t *testing.T) {
 		t.Fatal(err)
 	}
 	root.Predecessor = latest.ID
-	broken, err := encode(root, MaxOperationBytes)
-	if err != nil {
-		t.Fatal(err)
-	}
-	area.files[path.Join(root.ID, "operation.json")] = broken
+	plantOperationRecords(t, area, root)
 	store = New(area, area.logs, fixedClock())
 
 	_, err = store.firstRemoval(ctx, latest, plan)
@@ -201,12 +196,8 @@ func TestPersistedSelfLinksAreDamagedLineage(t *testing.T) {
 				t.Fatal(err)
 			}
 			mutate(&operation)
-			data, err := encode(operation, MaxOperationBytes)
-			if err != nil {
-				t.Fatal(err)
-			}
-			area.files[path.Join(operation.ID, "operation.json")] = data
-			_, err = store.ReadOperation(ctx, operation.ID)
+			plantOperationRecords(t, area, operation)
+			_, err := store.ReadOperation(ctx, operation.ID)
 			requireLinkStop(t, err, RecordsDamaged.Code)
 		})
 	}
@@ -233,16 +224,11 @@ func TestRemovalRoomRefusesAnIndexedDestroyOfAnotherDestroy(t *testing.T) {
 
 	current := removal
 	current.ID, current.Source = "op-"+strings.Repeat("fa", 16), removal.ID
-	data, err := encode(current, MaxOperationBytes)
-	if err != nil {
-		t.Fatal(err)
-	}
 	index, err := encode(Index{Version: IndexVersion, Current: current.ID}, MaxIndexBytes)
 	if err != nil {
 		t.Fatal(err)
 	}
-	area.directories[current.ID] = true
-	area.files[path.Join(current.ID, "operation.json")] = data
+	plantOperationRecords(t, area, current)
 	area.files[indexPath] = index
 
 	store = New(area, area.logs, fixedClock())

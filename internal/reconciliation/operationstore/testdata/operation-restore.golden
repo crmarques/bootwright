@@ -28,14 +28,5 @@
   "source": "",
   "predecessor": "op-abababababababababababababababab",
   "restores": "op-cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
-  "bindings": [
-    "bind-33333333333333333333333333333333"
-  ],
-  "rebound": {
-    "bind-11111111111111111111111111111111": "bind-33333333333333333333333333333333"
-  },
-  "state": "running",
-  "logFault": false,
-  "created": "2026-09-11T12:00:00Z",
-  "updated": "2026-09-11T12:00:00Z"
+  "created": "2026-09-11T12:00:00Z"
 }

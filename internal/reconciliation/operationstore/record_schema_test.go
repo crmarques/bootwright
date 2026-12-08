@@ -21,7 +21,8 @@ var schemaLeaves = []struct {
 	constant string
 }{
 	{"Index", reflect.TypeFor[Index](), "IndexVersion"},
-	{"Operation", reflect.TypeFor[Operation](), "OperationVersion"},
+	{"Operation", reflect.TypeFor[operationRegistration](), "OperationVersion"},
+	{"Operation status", reflect.TypeFor[operationStatus](), "operationStatusVersion"},
 	{"Plan", reflect.TypeFor[reconciliation.Plan](), ""},
 	{"Block record", reflect.TypeFor[BlockRecord](), "BlockRecordVersion"},
 	{"Attempt and resolution", reflect.TypeFor[Attempt](), "AttemptVersion"},

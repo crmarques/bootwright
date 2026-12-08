@@ -26,9 +26,5 @@
   "applyInvocation": 1,
   "source": "",
   "predecessor": "op-abababababababababababababababab",
-  "bindings": [],
-  "state": "running",
-  "logFault": false,
-  "created": "2026-09-11T12:00:00Z",
-  "updated": "2026-09-11T12:00:00Z"
+  "created": "2026-09-11T12:00:00Z"
 }

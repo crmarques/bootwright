@@ -5,10 +5,8 @@ package contextfs
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -429,12 +427,8 @@ func (t *transaction) CurrentOperation(ctx context.Context, name string) (*conte
 	if !read || dir == nil {
 		return nil, state("the current operation is read only with the context's mutation evidence")
 	}
-	var index operationstore.Index
 	if len(data) == 0 {
 		return nil, nil
-	}
-	if err := json.Unmarshal(data, &index); err != nil || index.Current == "" {
-		return nil, err
 	}
 	record, err := t.record(name)
 	if err != nil {
@@ -442,21 +436,14 @@ func (t *transaction) CurrentOperation(ctx context.Context, name string) (*conte
 	}
 	active := true
 	defer func() { active = false }()
-	area := &operationArea{store: t.store, subtree: "operations", context: dir, name: name, active: func() bool { return active }, readOnly: true}
-	operationBytes, found, err := area.Read(ctx, path.Join(index.Current, "operation.json"), operationstore.MaxOperationBytes)
-	if err != nil || !found {
-		return nil, errors.Join(err, state("the current operation record is absent"))
-	}
-	var operation operationstore.Operation
-	if err := json.Unmarshal(operationBytes, &operation); err != nil {
-		return nil, err
-	}
-	if reconciliation.ValidContextOwnershipID(operation.OwnershipID) && operation.OwnershipID != record.OwnershipID {
+	area := &operationArea{store: t.store, subtree: "operations", context: dir, name: name, owner: record.OwnershipID, active: func() bool { return active }, readOnly: true}
+	operation, err := operationstore.New(area, nil, nil).ReadIndexedOperation(ctx, data)
+	if errors.Is(err, operationstore.ErrForeignOwner) {
 		return nil, errors.Join(contexts.ErrForeignOperationEvidence, contexts.StateErrorWithRemediation("the current operation belongs to another context owner",
 			"report the mismatch with the context's registry entry and operation record"))
 	}
-	if operation.OwnershipID != record.OwnershipID || operation.ID != index.Current || operation.Verb != reconciliation.Apply && operation.Verb != reconciliation.Destroy || !reconciliation.ValidOperationState(operation.State) {
-		return nil, state("the current operation record does not name the operation its index names")
+	if err != nil || operation.ID == "" {
+		return nil, err
 	}
 	current := &contexts.CurrentOperation{Operation: operation.ID, Verb: string(operation.Verb), State: string(operation.State),
 		Staged: operation.Verb == reconciliation.Destroy && operation.Stage != nil}

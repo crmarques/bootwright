@@ -1224,7 +1224,8 @@ func TestApplyRetriesNeverTakeTheRemovalByteReserve(t *testing.T) {
 	if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err == nil {
 		t.Fatal("an apply whose block failed reported no failure")
 	}
-	kept := operationstore.RemovalOperations*(operationstore.MaxIndexBytes+operationstore.FirstPassBlockBytes) + 2*operationstore.AttemptBytes
+	kept := operationstore.RemovalOperations*(operationstore.MaxIndexBytes+operationstore.MaxOperationStatusBytes+operationstore.FirstPassBlockBytes) +
+		operationstore.MaxOperationStatusBytes + 2*operationstore.AttemptBytes
 	area.files["filled/output"] = make([]byte, operationstore.MaxBytes-area.held()-kept-64<<10)
 	for retries := 0; ; retries++ {
 		if retries > 200 {
@@ -1456,7 +1457,7 @@ func TestARemovalTheAreaCannotHoldRefusesAtItsRegistration(t *testing.T) {
 		h.workspace.area.files[fmt.Sprintf("filled/record-%d", index)] = []byte("{}\n")
 	}
 	_, err = h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true})
-	refusedAs(t, err, storeStop(t, "operations.retention-full"), "this removal needs 8 more")
+	refusedAs(t, err, storeStop(t, "operations.retention-full"), "this removal needs 9 more")
 	if now, after := operations(t, h.workspace); now != current || !slices.Equal(slices.DeleteFunc(after, func(name string) bool { return name == "filled" }), directories) {
 		t.Fatalf("the refused removal left operation %q and directories %v, want %q and %v", now, after, current, directories)
 	}
@@ -1552,9 +1553,14 @@ func TestTheRemovalOfTheLastAdmittedApplyRegistersAtTheByteBound(t *testing.T) {
 		t.Fatal(err)
 	}
 	room := operationstore.AdmissionBytes(frozen, len(encodedRemoval))
-	area.files["filled/output"] = make([]byte, operationstore.MaxBytes-room-int64(receiptSize)+1)
+	registration, err := operationstore.ClaimRegistrationBytes(frozen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	need := room + int64(receiptSize+registration)
+	area.files["filled/output"] = make([]byte, operationstore.MaxBytes-need+1)
 	_, err = h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
-	refusedAs(t, err, storeStop(t, "operations.retention-full"), fmt.Sprintf("this apply needs %d more", room+int64(receiptSize)))
+	refusedAs(t, err, storeStop(t, "operations.retention-full"), fmt.Sprintf("this apply needs %d more", need))
 	if current, directories := operations(t, h.workspace); current != "" || !slices.Equal(directories, []string{"filled"}) {
 		t.Fatalf("the refused apply left operation %q and directories %v", current, directories)
 	}

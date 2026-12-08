@@ -207,7 +207,11 @@ func (s *Store) AdmitApplyInvocation(ctx context.Context, receipt ApplyInvocatio
 		if err := admitOperations(len(claimed), plan); err != nil {
 			return 0, err
 		}
-		if err := s.admitWith(ctx, operation, plan, 0, entries, added); err != nil {
+		registration, err := ClaimRegistrationBytes(plan)
+		if err != nil {
+			return 0, err
+		}
+		if err := s.admitWith(ctx, operation, plan, registration, entries, added); err != nil {
 			return 0, err
 		}
 	} else {

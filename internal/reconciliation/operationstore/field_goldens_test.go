@@ -42,25 +42,21 @@ func TestOperationRecordsOfTheOptionalMembersMatchTheirGoldens(t *testing.T) {
 	}
 	// The encoding fixture predates link validation. Read its bytes through
 	// the production decoder, and exercise valid registration separately.
-	match := func(golden string, operation Operation) {
+	match := func(golden, status string, operation Operation) {
 		t.Helper()
-		data, err := encode(operation, MaxOperationBytes)
-		if err != nil {
-			t.Fatal(err)
-		}
-		matchesGolden(t, golden, data, true)
-		area.directories[operation.ID] = true
-		area.files[path.Join(operation.ID, "operation.json")] = data
+		data := plantOperationRecords(t, area, operation)
+		matchesGolden(t, golden, data.registration, true)
+		matchesGolden(t, status, data.status, true)
 		if stored, err := store.ReadOperation(ctx, operation.ID); err != nil || !reflect.DeepEqual(stored, operation) {
 			t.Fatalf("%s read back as %+v (%v)", golden, stored, err)
 		}
 	}
-	match("operation-destroy-staged", staged)
+	match("operation-destroy-staged", "status-destroy-staged", staged)
 	restoring := additiveOperation(t, root, applied.ID)
 	restoring.ID, restoring.PreviousPublished, restoring.Restores = "op-"+strings.Repeat("ee", 16), staged.ID, staged.ID
 	restoring.Bindings = []string{"bind-" + strings.Repeat("33", 16)}
 	restoring.Rebound = map[string]string{"bind-" + strings.Repeat("11", 16): restoring.Bindings[0]}
-	match("operation-restore", restoring)
+	match("operation-restore", "status-restore", restoring)
 }
 
 // An attempt that kept warnings, a removal's resolution, and an unknown

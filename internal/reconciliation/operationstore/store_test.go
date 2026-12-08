@@ -239,11 +239,7 @@ func TestAnOperationFromAnotherOwnerCannotSupplyItsPlan(t *testing.T) {
 	if err := registerFixture(store, ctx, operation, plan); !refusedAs(err, operationsDefect.Code) {
 		t.Fatalf("foreign registration = %+v", diagnostics.Of(err))
 	}
-	foreign, err := encode(operation, MaxOperationBytes)
-	if err != nil {
-		t.Fatal(err)
-	}
-	area.files[store.operationPath(operation.ID)] = foreign
+	plantOperationRecords(t, area, operation)
 	if _, err := store.ReadPlan(ctx, operation.ID); !refusedAsRecord(err) {
 		t.Fatalf("the foreign operation supplied its plan: %+v", diagnostics.Of(err))
 	}
@@ -396,9 +392,9 @@ func TestAReplacingRemovalNamesWhatItReplaces(t *testing.T) {
 			t.Fatal(err)
 		}
 		encoded := string(area.files[operation.ID+"/operation.json"])
-		want := `"source":"` + operation.Source + `","bindings":`
+		want := `"source":"` + operation.Source + `","created":`
 		if replaces != "" {
-			want = `"source":"` + operation.Source + `","replaces":"` + replaces + `","bindings":`
+			want = `"source":"` + operation.Source + `","replaces":"` + replaces + `","created":`
 		}
 		if !strings.Contains(encoded, want) {
 			t.Fatalf("operation.json = %s, want it to carry %s", encoded, want)
@@ -488,12 +484,8 @@ func TestOnlyTheCurrentOperationRecordVersionReads(t *testing.T) {
 		"a later version": func(o Operation) Operation { o.Version = OperationVersion + 1; return o },
 	} {
 		t.Run(name, func(t *testing.T) {
-			data, err := json.Marshal(mutate(current))
-			if err != nil {
-				t.Fatal(err)
-			}
-			area.files[target] = append(data, '\n')
-			_, err = New(area, area.logs, fixedClock()).ReadOperation(ctx, current.ID)
+			plantOperationRecords(t, area, mutate(current))
+			_, err := New(area, area.logs, fixedClock()).ReadOperation(ctx, current.ID)
 			want := "operations.record-invalid"
 			if name == "a later version" || name == "an unsupported version" {
 				want = "operations.record-unsupported"
@@ -596,7 +588,7 @@ func TestAFrozenPlanThatIsNotItsOperationsRefuses(t *testing.T) {
 			t.Fatal(err)
 		}
 		write(t, area, operation.ID+"/plan.json", inverse, MaxPlanBytes)
-		write(t, area, operation.ID+"/operation.json", operation, MaxOperationBytes)
+		plantOperationRecords(t, area, operation)
 		refused(t, area, operation.ID, "operations.plan-mismatch", disagreement)
 	})
 	t.Run("a plan beside no operation record", func(t *testing.T) {
@@ -620,7 +612,12 @@ func TestAFrozenPlanThatIsNotItsOperationsRefuses(t *testing.T) {
 		}
 		replaced := read
 		replaced.LogFault = true
-		want := write(t, area, operation.ID+"/operation.json", replaced, MaxOperationBytes)
+		want, err := encodeOperationStatus(replaced, area.files[store.operationPath(operation.ID)])
+		if err != nil {
+			t.Fatal(err)
+		}
+		target := store.operationStatusPath(operation.ID)
+		area.files[target] = bytes.Clone(want)
 		if _, err := store.ReadPlan(ctx, operation.ID); err != nil {
 			t.Fatalf("the plan beside a record carrying its digest refused: %v", err)
 		}
@@ -628,8 +625,8 @@ func TestAFrozenPlanThatIsNotItsOperationsRefuses(t *testing.T) {
 		if err := store.UpdateOperation(ctx, read); err == nil {
 			t.Fatal("reading the plan adopted a record the store never read")
 		}
-		if !bytes.Equal(area.files[operation.ID+"/operation.json"], want) {
-			t.Fatalf("the replacement overwrote the record: %s", area.files[operation.ID+"/operation.json"])
+		if !bytes.Equal(area.files[target], want) {
+			t.Fatalf("the replacement overwrote the status: %s", area.files[target])
 		}
 	})
 }
@@ -1629,11 +1626,11 @@ func TestAdmissionKeepsTheFirstPassWithinTheAreaEntries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if FirstPassEntries(plan) != 7 || FirstPassEntries(testPlan(t, "alpha", "bravo")) != 10 {
-		t.Fatalf("first passes of one and two blocks count %d and %d entries, want 7 and 10", FirstPassEntries(plan), FirstPassEntries(testPlan(t, "alpha", "bravo")))
+	if FirstPassEntries(plan) != 8 || FirstPassEntries(testPlan(t, "alpha", "bravo")) != 11 {
+		t.Fatalf("first passes of one and two blocks count %d and %d entries, want 8 and 11", FirstPassEntries(plan), FirstPassEntries(testPlan(t, "alpha", "bravo")))
 	}
-	if AdmissionEntries(plan) != 3*7+ReservedEntries || AdmissionEntries(removalPlan) != 7+1 {
-		t.Fatalf("a one-block apply and its removal are admitted with %d and %d entries free, want %d and 8", AdmissionEntries(plan), AdmissionEntries(removalPlan), 3*7+ReservedEntries)
+	if AdmissionEntries(plan) != 3*8+ReservedEntries || AdmissionEntries(removalPlan) != 8+1 {
+		t.Fatalf("a one-block apply and its removal are admitted with %d and %d entries free, want %d and 9", AdmissionEntries(plan), AdmissionEntries(removalPlan), 3*8+ReservedEntries)
 	}
 	for index := range MaxEntries - AdmissionEntries(plan) - 1 {
 		area.files["retained/record-"+FormatIndex(index)] = []byte("{}\n")
@@ -1662,20 +1659,20 @@ func TestAdmissionKeepsTheFirstPassWithinTheAreaEntries(t *testing.T) {
 	other.ID = "op-" + strings.Repeat("cd", 16)
 	err = registerFixture(store, ctx, other, plan)
 	refusedAtTheBound(err, other.ID)
-	if message := diagnostics.Of(err)[0].Message; !strings.Contains(message, fmt.Sprintf("holds %d of its %d entries", MaxEntries-1040, MaxEntries)) ||
-		!strings.Contains(message, "this apply needs 1045 more: 7 for its first attempts, 14 for those of the removal that takes back what the context would own and of one removal that replaces it, and the 1024") {
+	if message := diagnostics.Of(err)[0].Message; !strings.Contains(message, fmt.Sprintf("holds %d of its %d entries", MaxEntries-1042, MaxEntries)) ||
+		!strings.Contains(message, "this apply needs 1048 more: 8 for its first attempts, 16 for those of the removal that takes back what the context would own and of one removal that replaces it, and the 1024") {
 		t.Fatalf("the refusal reads %q, want what the area holds and what the apply needs", message)
 	}
 	removal := testOperation(t, removalPlan)
 	removal.ID, removal.Source = other.ID, operation.ID
-	held := MaxEntries - 1040
+	held := MaxEntries - 1042
 	for index := range MaxEntries - AdmissionEntries(removalPlan) - held {
 		area.files["filled/record-"+FormatIndex(index)] = []byte("{}\n")
 	}
 	err = registerFixture(store, ctx, removal, removalPlan)
 	refusedAtTheBound(err, removal.ID)
-	if message := diagnostics.Of(err)[0].Message; !strings.Contains(message, fmt.Sprintf("holds %d of its %d entries", MaxEntries-7, MaxEntries)) ||
-		!strings.Contains(message, "this removal needs 8 more for its first attempts and the writes that complete them") {
+	if message := diagnostics.Of(err)[0].Message; !strings.Contains(message, fmt.Sprintf("holds %d of its %d entries", MaxEntries-8, MaxEntries)) ||
+		!strings.Contains(message, "this removal needs 9 more for its first attempts and the writes that complete them") {
 		t.Fatalf("the refusal reads %q, want what the area holds and what the removal needs", message)
 	}
 	delete(area.files, "filled/record-0")
@@ -1769,23 +1766,46 @@ func TestAdmissionKeepsTheReservedBytesFree(t *testing.T) {
 		t.Fatalf("a one-block apply keeps %d bytes, want %d", room.Bytes, want)
 	}
 	line := MaxBytes - room.Bytes
-	area.files["filled/output"] = make([]byte, line+1)
+	envelope, err := ClaimRegistrationBytes(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	claimLine := line - int64(envelope)
+	area.files["filled/output"] = make([]byte, claimLine+1)
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
 	err = store.Claim(ctx, operation.ID, plan)
 	if refused := diagnostics.Of(err); len(refused) != 1 || refused[0].Code != "operations.retention-full" ||
-		!strings.Contains(refused[0].Message, fmt.Sprintf("retained the maximum number of lifecycle operations: its operation area holds %d of its %d bytes, and this apply needs %d more: %d for the plans and first attempts of the removal that takes back what the context would own and of one removal that replaces it, and the %d it keeps for later records",
-			line+1, MaxBytes, room.Bytes, room.Bytes-ReservedBytes, ReservedBytes)) {
+		!strings.Contains(refused[0].Message, fmt.Sprintf("retained the maximum number of lifecycle operations: its operation area holds %d of its %d bytes, and this apply needs %d more: %d for its plan, registration and status, and %d for the removal room and other records",
+			claimLine+1, MaxBytes, room.Bytes+int64(envelope), envelope, room.Bytes)) {
 		t.Fatalf("an apply one byte past the line reported %+v (%v)", refused, err)
 	}
 	if areadouble.IsDirectory(area.files, area.directories, operation.ID) {
 		t.Fatal("the refused claim created its directory")
 	}
-	area.files["filled/output"] = area.files["filled/output"][:line]
+	area.files["filled/output"] = area.files["filled/output"][:claimLine]
 	if err := store.Claim(ctx, operation.ID, plan); err != nil {
 		t.Fatalf("the claim at the line refused: %v", err)
 	}
+	area.files["filled/output"] = make([]byte, line)
+	if err := registerFixture(store, ctx, operation, plan); !refusedAs(err, "operations.retention-full") {
+		t.Fatalf("an apply registration consumed room set aside for removal: %+v", diagnostics.Of(err))
+	}
+	applyPlanBytes, err := encode(plan, MaxPlanBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	applyRecords, err := encodeOperation(operation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	applyIndex, err := encode(Index{Version: 1, Current: operation.ID}, MaxIndexBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	needed := len(applyPlanBytes) + len(applyRecords.registration) + applyRecords.statusLimit() + len(applyIndex)
+	area.files["filled/output"] = area.files["filled/output"][:line-int64(needed)]
 	if err := registerFixture(store, ctx, operation, plan); err != nil {
 		t.Fatalf("the apply at the line did not register: %v", err)
 	}
@@ -1797,7 +1817,12 @@ func TestAdmissionKeepsTheReservedBytesFree(t *testing.T) {
 	removal.ID, removal.Source = "op-"+strings.Repeat("cd", 16), operation.ID
 	removal.PreviousPublished = operation.ID
 	registration := 0
-	for _, value := range []any{removalPlan, removal, Index{Version: 1, Current: removal.ID}} {
+	records, err := encodeOperation(removal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	registration += len(records.registration) + records.statusLimit()
+	for _, value := range []any{removalPlan, Index{Version: 1, Current: removal.ID}} {
 		encoded, err := json.Marshal(value)
 		if err != nil {
 			t.Fatal(err)
@@ -1823,6 +1848,20 @@ func TestAdmissionKeepsTheReservedBytesFree(t *testing.T) {
 	area.files["filled/records"] = area.files["filled/records"][1:]
 	if err := registerFixture(store, ctx, removal, removalPlan); err != nil {
 		t.Fatalf("the removal with its registration free did not register: %v", err)
+	}
+	paused, err := store.ReadOperation(ctx, removal.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AdmitStatusUpdate(ctx, removal.ID); err != nil {
+		t.Fatalf("the exact registration budget did not keep a status write: %v", err)
+	}
+	paused.State = reconciliation.OperationPaused
+	if err := store.UpdateOperation(ctx, paused); err != nil {
+		t.Fatalf("the exact registration budget did not let the removal pause: %v", err)
+	}
+	if _, used, err := area.Usage(ctx); err != nil || used > MaxBytes {
+		t.Fatalf("a status write overran admission: %d bytes (%v)", used, err)
 	}
 }
 
@@ -2135,15 +2174,15 @@ func TestAnApplyKeepsTheResolutionsARemovalMakesBeforeItRegisters(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	record, err := encode(operation, MaxOperationBytes)
+	record, err := encodeOperation(operation)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if registration := int64(len(encodedRemoval) + len(record) + MaxIndexBytes); reserved != registration+int64(len(removal.Blocks))*FirstPassBlockBytes {
+	if registration := int64(len(encodedRemoval) + len(record.registration) + record.statusLimit() + MaxIndexBytes); reserved != registration+int64(len(removal.Blocks))*FirstPassBlockBytes {
 		t.Fatalf("the removal keeps %d bytes, want its registration's %d and its first pass's %d per block", reserved, registration, FirstPassBlockBytes)
 	}
 	reserved *= RemovalOperations
-	padding := MaxBytes - size - reserved - 3*AttemptBytes
+	padding := MaxBytes - size - reserved - 3*AttemptBytes - store.statusHeadroom(operation.ID)
 	area.files["filled/output"] = make([]byte, padding)
 	admitted, err = store.AdmitAttempt(ctx, operation, plan, "beta", false)
 	if err != nil {
@@ -2236,7 +2275,7 @@ func TestAdmitAttemptKeepsTheRemovalReserve(t *testing.T) {
 	}
 	_, err = store.AdmitAttempt(ctx, operation, plan, "alpha", false)
 	if refused := diagnostics.Of(err); !IntoTheReserve(err) || len(refused) != 1 || refused[0].Code != "operations.area-reserved" ||
-		!strings.Contains(refused[0].Message, "this attempt needs 9 more beside the 19 that removal keeps") {
+		!strings.Contains(refused[0].Message, "this attempt needs 9 more beside the 21 that removal keeps") {
 		t.Fatalf("a third attempt running beside two reported %+v (%v)", refused, err)
 	}
 	first()

@@ -213,7 +213,15 @@ func TestOperationRecordsMatchTheirGoldens(t *testing.T) {
 		t.Fatalf("index read back as %+v (%v)", index, err)
 	}
 	applied.ApplyInvocation = sequence
-	published("operation-apply", path.Join(applied.ID, "operation.json"))
+	registeredApply := bytes.Clone(published("operation-apply", path.Join(applied.ID, "operation.json")))
+	published("status-apply", path.Join(applied.ID, "status.json"))
+	paused := applied
+	paused.State = reconciliation.OperationPaused
+	status, err := encodeOperationStatus(paused, registeredApply)
+	if err != nil {
+		t.Fatal(err)
+	}
+	matchesGolden(t, "status-apply-paused", status, true)
 	if stored, err := fresh().ReadOperation(ctx, applied.ID); err != nil || !reflect.DeepEqual(stored, applied) {
 		t.Fatalf("operation read back as %+v (%v)", stored, err)
 	}
@@ -299,7 +307,10 @@ func TestOperationRecordsMatchTheirGoldens(t *testing.T) {
 	if err := store.UpdateOperation(ctx, applied); err != nil {
 		t.Fatalf("updating: %v", diagnostics.Of(err))
 	}
-	published("operation-apply-done", path.Join(applied.ID, "operation.json"))
+	if !bytes.Equal(registeredApply, area.files[path.Join(applied.ID, "operation.json")]) {
+		t.Fatal("a status change rewrote the registration")
+	}
+	published("status-apply-done", path.Join(applied.ID, "status.json"))
 	stored, err := fresh().ReadOperation(ctx, applied.ID)
 	if err != nil || stored.State != reconciliation.OperationDone || !stored.LogFault {
 		t.Fatalf("the finished operation read back as %+v (%v)", stored, err)
@@ -338,6 +349,7 @@ func TestOperationRecordsMatchTheirGoldens(t *testing.T) {
 		t.Fatalf("registering the removal: %v", diagnostics.Of(err))
 	}
 	published("operation-destroy", path.Join(removal.ID, "operation.json"))
+	published("status-destroy", path.Join(removal.ID, "status.json"))
 	if stored, err := fresh().ReadOperation(ctx, removal.ID); err != nil || !reflect.DeepEqual(stored, removal) {
 		t.Fatalf("the removal read back as %+v (%v)", stored, err)
 	}

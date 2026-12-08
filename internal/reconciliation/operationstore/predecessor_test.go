@@ -74,6 +74,7 @@ func TestAnAdditiveApplyRecordMatchesItsGolden(t *testing.T) {
 		t.Fatalf("registering the addition: %v", diagnostics.Of(err))
 	}
 	matchesGolden(t, "operation-additive", area.files[path.Join(operation.ID, "operation.json")], true)
+	matchesGolden(t, "status-additive", area.files[path.Join(operation.ID, "status.json")], true)
 	matchesGolden(t, "plan-additive", area.files[path.Join(operation.ID, "plan.json")], true)
 	fresh := New(area, area.logs, fixedClock())
 	if stored, err := fresh.ReadOperation(ctx, operation.ID); err != nil || !reflect.DeepEqual(stored, operation) {
@@ -188,8 +189,12 @@ func TestPrerequisitesRefuseBesideARecordThatNamesNoPredecessor(t *testing.T) {
 	if err := registerFixture(registered, ctx, operation, added); err != nil {
 		t.Fatal(err)
 	}
-	record := string(area.files[path.Join(operation.ID, "operation.json")])
-	area.files[path.Join(operation.ID, "operation.json")] = []byte(strings.Replace(record, `"predecessor":"`+applied.ID+`",`, "", 1))
+	record, err := registered.ReadOperation(ctx, operation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record.Predecessor = ""
+	plantOperationRecords(t, area, record)
 	if _, err := New(area, area.logs, fixedClock()).ReadPlan(ctx, operation.ID); !reflect.DeepEqual(diagnostics.Of(err), diagnostics.Of(want)) {
 		t.Fatalf("reading prerequisites beside a record without a predecessor: %v", diagnostics.Of(err))
 	}
@@ -348,6 +353,10 @@ func TestARestoringApplyIsAdmittedOverTheStagedDestroyItRestores(t *testing.T) {
 	removal.Stage = &Stage{Floor: reconciliation.StageMachines, TakenBack: []string{"install-node-01"}}
 	if err := registerFixture(store, ctx, removal, inverse); err != nil {
 		t.Fatalf("registering the staged destroy: %v", diagnostics.Of(err))
+	}
+	removal, err = store.ReadOperation(ctx, removal.ID)
+	if err != nil {
+		t.Fatal(err)
 	}
 	removal.State = reconciliation.OperationDone
 	if err := store.UpdateOperation(ctx, removal); err != nil {
@@ -510,6 +519,10 @@ func TestTheStoreAcceptsAZeroBlockApplyWithPredecessorAndRestores(t *testing.T) 
 	removal.Stage = &Stage{Floor: reconciliation.StageMachines, TakenBack: []string{"install-node-01"}}
 	if err := registerFixture(store, ctx, removal, inverse); err != nil {
 		t.Fatalf("registering the staged destroy: %v", diagnostics.Of(err))
+	}
+	removal, err = store.ReadOperation(ctx, removal.ID)
+	if err != nil {
+		t.Fatal(err)
 	}
 	removal.State = reconciliation.OperationDone
 	if err := store.UpdateOperation(ctx, removal); err != nil {

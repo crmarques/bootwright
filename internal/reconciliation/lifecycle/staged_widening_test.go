@@ -23,7 +23,7 @@ func unfinishedStagedDestroys() map[string]func(*testing.T, *harness) {
 	rewritten := func(state reconciliation.OperationState) func(*testing.T, *harness) {
 		return func(t *testing.T, h *harness) {
 			failedStagedRemoval(t, h)
-			rewriteState(t, h, path.Join(currentOperation(t, h), "operation.json"), string(state))
+			rewriteState(t, h, path.Join(currentOperation(t, h), "status.json"), string(state))
 		}
 	}
 	return map[string]func(*testing.T, *harness){
@@ -473,7 +473,7 @@ func TestADestroyWithoutAFloorFinalizesAStagedDestroyAtItsFrozenFloor(t *testing
 	t.Parallel()
 	arrangements := map[string]func(*testing.T, *harness, []byte){
 		"running": func(t *testing.T, h *harness, _ []byte) {
-			rewriteState(t, h, path.Join(currentOperation(t, h), "operation.json"), string(reconciliation.OperationRunning))
+			rewriteState(t, h, path.Join(currentOperation(t, h), "status.json"), string(reconciliation.OperationRunning))
 		},
 		"done with its evidence unpublished": func(_ *testing.T, h *harness, applied []byte) {
 			h.workspace.evidence = applied

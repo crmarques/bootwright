@@ -162,7 +162,15 @@ func TestStatusOffersNoApplyTheRetainedOperationBoundRefuses(t *testing.T) {
 				h.requireOffer(t, row.room)
 				area.directories[fmt.Sprintf("bound-%d", fits)] = true
 			case "bytes":
-				fits := operationstore.MaxBytes - operationstore.AdmissionBytes(fresh, 0) - used.Bytes
+				planned, err := reconciliation.NewPlan(reconciliation.Apply, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				envelope, err := operationstore.ClaimRegistrationBytes(planned)
+				if err != nil {
+					t.Fatal(err)
+				}
+				fits := operationstore.MaxBytes - operationstore.AdmissionBytes(fresh, 0) - int64(envelope) - used.Bytes
 				area.files["filled/output"] = make([]byte, fits)
 				h.requireOffer(t, row.room)
 				area.files["filled/more"] = []byte{0}

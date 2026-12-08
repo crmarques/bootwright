@@ -93,6 +93,10 @@ func newLineageFixture(t *testing.T, h *harness, added ...reconciliation.BlockDe
 	if err := store.Register(operationstore.WithApplyInvocation(ctx, sequence), head, headPlan); err != nil {
 		t.Fatalf("registering the addition: %v", diagnostics.Of(err))
 	}
+	head, err = store.ReadOperation(ctx, head.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	return &lineageFixture{h: h, store: store, root: root, head: head, rootPlan: rootPlan, headPlan: headPlan}
 }
 

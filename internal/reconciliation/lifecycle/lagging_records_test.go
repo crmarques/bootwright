@@ -26,7 +26,7 @@ import (
 func leaveFailedWithEveryBlockDone(t *testing.T, h *harness) string {
 	t.Helper()
 	applied := currentOperation(t, h)
-	rewriteState(t, h, path.Join(applied, "operation.json"), string(reconciliation.OperationFailed))
+	rewriteState(t, h, path.Join(applied, "status.json"), string(reconciliation.OperationFailed))
 	h.workspace.evidence = evidenceBytes(t, reconciliation.Apply, reconciliation.OperationFailed)
 	operation, states := durableOperation(t, h)
 	if operation.ID != applied || operation.Verb != reconciliation.Apply || operation.State != reconciliation.OperationFailed || len(states) == 0 {

@@ -917,5 +917,8 @@ func operationRecordLimit(target string) int {
 	if path.Base(target) == "plan.json" && strings.Count(target, "/") == 1 {
 		return operationstore.MaxPlanBytes
 	}
+	if path.Base(target) == "status.json" && strings.Count(target, "/") == 1 {
+		return operationstore.MaxOperationStatusBytes
+	}
 	return maxOperationRecord
 }

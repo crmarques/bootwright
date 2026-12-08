@@ -74,6 +74,10 @@ func TestARegistrationRefusesALinkThatContradictsThePreviousPublished(t *testing
 				if err := registerFixture(store, ctx, removal, inverse); err != nil {
 					t.Fatalf("registering the current destroy: %s", firstMessage(err))
 				}
+				removal, err = store.ReadOperation(ctx, removal.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
 				removal.State = reconciliation.OperationDone
 				if err := store.UpdateOperation(ctx, removal); err != nil {
 					t.Fatal(err)
@@ -109,6 +113,8 @@ func TestUpdateOperationKeepsItsRegistration(t *testing.T) {
 		},
 		"replaces":               func(op *Operation) { op.Replaces = other },
 		"registering executable": func(op *Operation) { op.Executable.SHA256 = strings.Repeat("a", 64) },
+		"previous publication":   func(op *Operation) { op.PreviousPublished = other },
+		"registering invocation": func(op *Operation) { op.ApplyInvocation++ },
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
@@ -129,12 +135,7 @@ func TestUpdateOperationKeepsItsRegistration(t *testing.T) {
 			}
 			// Install a prior record directly so each mutation is independently
 			// well formed and refusal requires comparison with the stored links.
-			target := store.operationPath(stored.ID)
-			data, err := encode(stored, MaxOperationBytes)
-			if err != nil {
-				t.Fatal(err)
-			}
-			area.directories[stored.ID], area.files[target] = true, data
+			plantOperationRecords(t, area, stored)
 			current, err := store.ReadOperation(ctx, stored.ID)
 			if err != nil {
 				t.Fatal(err)

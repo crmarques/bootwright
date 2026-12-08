@@ -145,7 +145,7 @@ func TestAGrafanaUpdateOverAStagedRebindRecoversAfterRebindBeforeRecord(t *testi
 	t.Parallel()
 	h := reboundAdminHarness(t)
 	root, staged := reboundAndRestored(t, h)
-	record := staged + "/operation.json"
+	record := staged + "/status.json"
 	h.workspace.area.landing = func(_, target string, _ map[string][]byte) error {
 		if target == record {
 			return errors.New("killed before the record")

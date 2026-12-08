@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "registrationDigest": "9583aa7ff542beec82c49baebf8847e7378253f2c3ad1f656d0db4b60d0bfb14",
+  "bindings": [
+    "bind-33333333333333333333333333333333"
+  ],
+  "rebound": {
+    "bind-11111111111111111111111111111111": "bind-33333333333333333333333333333333"
+  },
+  "state": "running",
+  "logFault": false,
+  "updated": "2026-09-11T12:00:00Z"
+}

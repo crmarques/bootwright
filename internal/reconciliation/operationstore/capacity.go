@@ -45,7 +45,7 @@ func worstCaseFits(blocks int) bool {
 }
 
 func removalPass(blocks, registration int) reservation {
-	return reservation{entries: 4 + 3*blocks + 1, bytes: int64(registration) + int64(blocks)*FirstPassBlockBytes}
+	return reservation{entries: 5 + 3*blocks + 1, bytes: int64(registration) + int64(blocks)*FirstPassBlockBytes}
 }
 
 type Capacity struct {
@@ -74,17 +74,42 @@ func (s *Store) CapacityUsage(ctx context.Context) (Capacity, error) {
 }
 
 func (s *Store) RoomFor(ctx context.Context, verb reconciliation.Verb) (bool, error) {
-	plan := reconciliation.Plan{Verb: verb}
+	plan, err := reconciliation.NewPlan(verb, nil)
+	if err != nil {
+		return false, err
+	}
 	claimed, err := s.Claimed(ctx)
 	if err != nil {
 		return false, err
 	}
 	err = admitOperations(len(claimed), plan)
 	if err == nil {
-		err = s.admit(ctx, Operation{}, plan, 0)
+		var registration int
+		registration, err = ClaimRegistrationBytes(plan)
+		if err == nil {
+			err = s.admit(ctx, Operation{}, plan, registration)
+		}
 	}
 	if AtTheBound(err) {
 		return false, nil
 	}
 	return err == nil, err
+}
+
+// ClaimRegistrationBytes is the first apply's own registration envelope,
+// before secret bindings and the exact immutable registration are available.
+// It is charged independently of the reserved removal bytes.
+func ClaimRegistrationBytes(plan reconciliation.Plan) (int, error) {
+	if plan.Verb != reconciliation.Apply {
+		return 0, nil
+	}
+	frozen, err := encode(plan, MaxPlanBytes)
+	if err != nil {
+		return 0, boundError("lifecycle plan exceeds its encoded plan limit")
+	}
+	index, err := encode(Index{Version: IndexVersion, Current: "op-00000000000000000000000000000000"}, MaxIndexBytes)
+	if err != nil {
+		return 0, err
+	}
+	return len(frozen) + MaxOperationBytes + len(index), nil
 }

@@ -3245,7 +3245,7 @@ func TestALogFaultTheLatchCouldNotRecordIsRecordedAsTheOperationSettles(t *testi
 	t.Parallel()
 	h := newHarness(t, "artifact-server-lab")
 	operation := "op-" + strings.Repeat("01", 16)
-	record := "replace " + path.Join(operation, "operation.json")
+	record := "replace " + path.Join(operation, "status.json")
 	h.capability.hold = func(block string) {
 		failDuring(h, path.Join(operation, "blocks", block, "attempt-000001.jsonl"))(block)
 		h.workspace.area.mutex.Lock()
@@ -3499,7 +3499,7 @@ func TestARestorationWhoseClearFailsStartsNothing(t *testing.T) {
 	}
 	h.capability.hold = nil
 	delete(h.workspace.logArea.fail, "append "+attemptLog)
-	h.workspace.area.fail["replace "+path.Join(operation, "operation.json")] = errors.New("no space")
+	h.workspace.area.fail["replace "+path.Join(operation, "status.json")] = errors.New("no space")
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err == nil {
 		t.Fatal("a restoration that could not clear the fault reported success")
 	}
@@ -3760,7 +3760,7 @@ func TestARemovalOverRecordsThatContradictThemselvesRefuses(t *testing.T) {
 				t.Fatal("an apply that could not start its block reported success")
 			}
 			allowStart(h)
-			rewriteState(t, h, path.Join(currentOperation(t, h), "operation.json"), string(reconciliation.OperationFailed))
+			rewriteState(t, h, path.Join(currentOperation(t, h), "status.json"), string(reconciliation.OperationFailed))
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -4816,7 +4816,7 @@ func leaveBlockRunning(t *testing.T, h *harness, operation, block string) {
 func leaveExecutorDead(t *testing.T, h *harness, block string) {
 	t.Helper()
 	leaveRunning(t, h, block)
-	rewriteState(t, h, path.Join(currentOperation(t, h), "operation.json"), string(reconciliation.OperationRunning))
+	rewriteState(t, h, path.Join(currentOperation(t, h), "status.json"), string(reconciliation.OperationRunning))
 }
 
 func rewriteState(t *testing.T, h *harness, target, state string) {
@@ -4837,7 +4837,19 @@ func rewriteState(t *testing.T, h *harness, target, state string) {
 	if end < 0 {
 		t.Fatalf("record has no state: %q", current)
 	}
-	h.workspace.area.files[target] = []byte(string(current[:start]) + state + string(current[start+end:]))
+	tail := string(current[start+end:])
+	if path.Base(target) == "status.json" {
+		// Preserve the canonical status shape when a scenario changes the
+		// observed state without going through a real invocation.
+		const pause = `","pauseCause":"boundary"`
+		if strings.HasPrefix(tail, pause) {
+			tail = `"` + strings.TrimPrefix(tail, pause)
+		}
+		if state == string(reconciliation.OperationPaused) {
+			tail = pause + strings.TrimPrefix(tail, `"`)
+		}
+	}
+	h.workspace.area.files[target] = []byte(string(current[:start]) + state + tail)
 }
 
 func TestStageSelectionWithNothingStartableRefuses(t *testing.T) {

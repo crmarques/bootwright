@@ -467,6 +467,16 @@ func (a active) clear() {
 }
 
 func (s AdminCredentialService) updateLogin(ctx context.Context, tx Transaction, basis credentialBasis, login loginBasis, material map[string]secrets.Material, bound boundLogin, launch prerequisites.PythonLaunch) (string, error) {
+	if login.login.Custody == AdminBoundSecret {
+		store := s.store(tx)
+		owner, err := bindingIssuer(ctx, store, basis.operation, login.binding)
+		if err != nil {
+			return "", err
+		}
+		if err := store.AdmitStatusUpdate(ctx, owner.ID); err != nil {
+			return "", err
+		}
+	}
 	execution, err := s.adminCredentialExecution(ctx, tx, basis, login, material, launch)
 	if err != nil {
 		return "", err

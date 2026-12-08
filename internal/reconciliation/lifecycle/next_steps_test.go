@@ -605,7 +605,7 @@ func TestStatusAndPlanNameTheSameNextAction(t *testing.T) {
 	unknownApply := func(t *testing.T, state reconciliation.OperationState) *harness {
 		h := newHarness(t, "alpha")
 		applyChained(t, h, map[string]Result{"alpha": {Outcome: reconciliation.OutcomeUnknown}})
-		rewriteState(t, h, path.Join(currentOperation(t, h), "operation.json"), string(state))
+		rewriteState(t, h, path.Join(currentOperation(t, h), "status.json"), string(state))
 		return h
 	}
 	for name, test := range map[string]struct {

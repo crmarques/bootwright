@@ -139,7 +139,7 @@ func TestStatusStepsAreExactlyWhatTheVerbsDecisionsDerive(t *testing.T) {
 		"a running destroy with a lost block record": chained(func(t *testing.T, h *harness) {
 			failedChainedRemoval(t, h)
 			removal := currentOperation(t, h)
-			rewriteState(t, h, path.Join(removal, "operation.json"), string(reconciliation.OperationRunning))
+			rewriteState(t, h, path.Join(removal, "status.json"), string(reconciliation.OperationRunning))
 			lose(h, path.Join(removal, "blocks", "charlie", "state.json"))
 		}),
 		"a failed destroy": chained(func(t *testing.T, h *harness) { failedChainedRemoval(t, h) }),

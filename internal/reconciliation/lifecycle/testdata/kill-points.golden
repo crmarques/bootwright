@@ -7,6 +7,7 @@ restore
   publish reservations#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   ensure <op>#2
   append <op>/operation.jsonl#1
@@ -21,7 +22,7 @@ restore
   append <op>/blocks/b/attempt-000001.jsonl#4
   replace <op>/blocks/b/attempt-000001.json#1
   replace <op>/blocks/b/state.json#3
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   publish evidence#2
   replace apply-invocations.json#2
 zero-block-settle
@@ -32,10 +33,11 @@ zero-block-settle
   publish reservations#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   ensure <op>#2
   append <op>/operation.jsonl#1
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   publish evidence#2
   replace apply-invocations.json#2
 restore-then-whole
@@ -45,6 +47,7 @@ restore-then-whole
   ensure <op>/blocks#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   ensure <op>#2
   append <op>/operation.jsonl#1
@@ -84,7 +87,7 @@ restore-then-whole
   append <op>/blocks/c/attempt-000001.jsonl#4
   replace <op>/blocks/c/attempt-000001.json#1
   replace <op>/blocks/c/state.json#3
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   withdraw produced material#1
   release reservations#1
   release secret binding#1
@@ -100,6 +103,7 @@ killed-restore-lower-floor
   ensure <op>/blocks#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   ensure <op>#2
   append <op>/operation.jsonl#1
@@ -115,7 +119,7 @@ killed-restore-lower-floor
   append <op>/blocks/c/attempt-000001.jsonl#4
   replace <op>/blocks/c/attempt-000001.json#1
   replace <op>/blocks/c/state.json#3
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   publish evidence#3
 staged
   publish evidence#1
@@ -123,6 +127,7 @@ staged
   ensure <op>/blocks#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   ensure <op>#2
   append <op>/operation.jsonl#1
@@ -138,7 +143,7 @@ staged
   append <op>/blocks/b/attempt-000001.jsonl#4
   replace <op>/blocks/b/attempt-000001.json#1
   replace <op>/blocks/b/state.json#3
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   publish evidence#2
 staged-root-reset
   publish evidence#1
@@ -146,6 +151,7 @@ staged-root-reset
   ensure <op>/blocks#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   ensure <op>#2
   append <op>/operation.jsonl#1
@@ -162,7 +168,7 @@ staged-root-reset
   append <op>/blocks/install/attempt-000001.jsonl#5
   replace <op>/blocks/install/attempt-000001.json#1
   replace <op>/blocks/install/state.json#3
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   publish evidence#2
 staged-replacement
   publish evidence#1
@@ -170,6 +176,7 @@ staged-replacement
   ensure <op>/blocks#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   ensure <op>#2
   append <op>/operation.jsonl#1
@@ -185,7 +192,7 @@ staged-replacement
   append <op>/blocks/b/attempt-000001.jsonl#4
   replace <op>/blocks/b/attempt-000001.json#1
   replace <op>/blocks/b/state.json#3
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   publish evidence#2
 staged-lower-floor
   publish evidence#1
@@ -193,6 +200,7 @@ staged-lower-floor
   ensure <op>/blocks#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   ensure <op>#2
   append <op>/operation.jsonl#1
@@ -208,7 +216,7 @@ staged-lower-floor
   append <op>/blocks/c/attempt-000001.jsonl#4
   replace <op>/blocks/c/attempt-000001.json#1
   replace <op>/blocks/c/state.json#3
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   publish evidence#2
 staged-failed-continued
   publish evidence#1
@@ -216,6 +224,7 @@ staged-failed-continued
   ensure <op>/blocks#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   ensure <op>#2
   append <op>/operation.jsonl#1
@@ -231,7 +240,7 @@ staged-failed-continued
   append <op>/blocks/b/attempt-000001.jsonl#4
   replace <op>/blocks/b/attempt-000001.json#1
   replace <op>/blocks/b/state.json#3
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   publish evidence#2
 staged-failed-lower-floor
   publish evidence#1
@@ -239,6 +248,7 @@ staged-failed-lower-floor
   ensure <op>/blocks#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   ensure <op>#2
   append <op>/operation.jsonl#1
@@ -266,7 +276,7 @@ staged-failed-lower-floor
   append <op>/blocks/c/attempt-000001.jsonl#4
   replace <op>/blocks/c/attempt-000001.json#1
   replace <op>/blocks/c/state.json#3
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   publish evidence#2
 staged-killed-continued
   append <op>/operation.jsonl#1
@@ -275,7 +285,7 @@ staged-killed-continued
   append <op>/blocks/b/attempt-000001-resolution-000001.jsonl#2
   replace <op>/blocks/b/attempt-000001-resolution-000001.json#1
   replace <op>/blocks/b/state.json#1
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   publish evidence#1
 staged-killed-lower-floor
   append <op>/operation.jsonl#1
@@ -284,13 +294,14 @@ staged-killed-lower-floor
   append <op>/blocks/b/attempt-000001-resolution-000001.jsonl#2
   replace <op>/blocks/b/attempt-000001-resolution-000001.json#1
   replace <op>/blocks/b/state.json#1
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   publish evidence#1
   publish evidence#2
   ensure <op>#1
   ensure <op>/blocks#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   ensure <op>#2
   append <op>/operation.jsonl#2
@@ -318,7 +329,7 @@ staged-killed-lower-floor
   append <op>/blocks/c/attempt-000001.jsonl#4
   replace <op>/blocks/c/attempt-000001.json#1
   replace <op>/blocks/c/state.json#3
-  replace <op>/operation.json#2
+  replace <op>/status.json#2
   publish evidence#3
 staged-then-whole
   reprove reservations#1
@@ -327,6 +338,7 @@ staged-then-whole
   ensure <op>/blocks#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   ensure <op>#2
   append <op>/operation.jsonl#1
@@ -354,7 +366,7 @@ staged-then-whole
   append <op>/blocks/c/attempt-000001.jsonl#4
   replace <op>/blocks/c/attempt-000001.json#1
   replace <op>/blocks/c/state.json#3
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   withdraw produced material#1
   release reservations#1
   release secret binding#1
@@ -365,6 +377,7 @@ staged-kept-online
   ensure <op>/blocks#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   ensure <op>#2
   append <op>/operation.jsonl#1
@@ -380,7 +393,7 @@ staged-kept-online
   append <op>/blocks/b/attempt-000001.jsonl#4
   replace <op>/blocks/b/attempt-000001.json#1
   replace <op>/blocks/b/state.json#3
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   publish evidence#2
 a
   replace apply-invocations.json#1
@@ -392,6 +405,7 @@ a
   publish reservations#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   ensure <op>#2
   append <op>/operation.jsonl#1
@@ -429,7 +443,7 @@ a
   append <op>/blocks/b/attempt-000001.jsonl#4
   replace <op>/blocks/b/attempt-000001.json#1
   replace <op>/blocks/b/state.json#3
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   publish evidence#2
   replace apply-invocations.json#2
 b
@@ -439,6 +453,7 @@ b
   ensure <op>/blocks#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   ensure <op>#2
   append <op>/operation.jsonl#1
@@ -478,7 +493,7 @@ b
   append <op>/blocks/a/attempt-000001.jsonl#4
   replace <op>/blocks/a/attempt-000001.json#1
   replace <op>/blocks/a/state.json#3
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   withdraw produced material#1
   release reservations#1
   release secret binding#1
@@ -487,7 +502,7 @@ c
   replace apply-invocations.json#1
   append <op>/operation.jsonl#1
   publish evidence#1
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   write <op>/blocks/b/attempt-000002.json#1
   replace <op>/blocks/b/state.json#1
   append <op>/blocks/b/attempt-000002.jsonl#1
@@ -496,14 +511,14 @@ c
   append <op>/blocks/b/attempt-000002.jsonl#4
   replace <op>/blocks/b/attempt-000002.json#1
   replace <op>/blocks/b/state.json#2
-  replace <op>/operation.json#2
+  replace <op>/status.json#2
   publish evidence#2
   replace apply-invocations.json#2
 c-rejected-receipt
   replace apply-invocations.json#1
   append <op>/operation.jsonl#1
   publish evidence#1
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   write <op>/blocks/b/attempt-000002.json#1
   replace <op>/blocks/b/state.json#1
   append <op>/blocks/b/attempt-000002.jsonl#1
@@ -512,7 +527,7 @@ c-rejected-receipt
   append <op>/blocks/b/attempt-000002.jsonl#4
   replace <op>/blocks/b/attempt-000002.json#1
   replace <op>/blocks/b/state.json#2
-  replace <op>/operation.json#2
+  replace <op>/status.json#2
   publish evidence#2
   replace apply-invocations.json#2
 d
@@ -525,6 +540,7 @@ d
   publish reservations#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   ensure <op>#2
   append <op>/operation.jsonl#1
@@ -562,7 +578,7 @@ d
   append <op>/blocks/b/attempt-000001.jsonl#4
   replace <op>/blocks/b/attempt-000001.json#1
   replace <op>/blocks/b/state.json#3
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   publish evidence#2
   replace apply-invocations.json#2
 e
@@ -575,6 +591,7 @@ e
   publish reservations#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   ensure <op>#2
   append <op>/operation.jsonl#1
@@ -612,7 +629,7 @@ e
   append <op>/blocks/b/attempt-000001.jsonl#4
   replace <op>/blocks/b/attempt-000001.json#1
   replace <op>/blocks/b/state.json#3
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   publish evidence#2
   replace apply-invocations.json#2
 f
@@ -624,6 +641,7 @@ f
   publish reservations#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   remove <op>/blocks#1
   remove <op>#1
@@ -663,11 +681,11 @@ f
   append <op>/blocks/b/attempt-000001.jsonl#4
   replace <op>/blocks/b/attempt-000001.json#1
   replace <op>/blocks/b/state.json#3
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   publish evidence#1
   replace apply-invocations.json#2
 g
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   publish evidence#1
 h
   reprove reservations#1
@@ -676,6 +694,7 @@ h
   ensure <op>/blocks#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   ensure <op>#2
   append <op>/operation.jsonl#1
@@ -715,7 +734,7 @@ h
   append <op>/blocks/a/attempt-000001.jsonl#4
   replace <op>/blocks/a/attempt-000001.json#1
   replace <op>/blocks/a/state.json#3
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   withdraw produced material#1
   release reservations#1
   release secret binding#1
@@ -728,7 +747,7 @@ i
   append <op>/blocks/b/attempt-000001-resolution-000001.jsonl#3
   replace <op>/blocks/b/attempt-000001-resolution-000001.json#1
   replace <op>/blocks/b/state.json#1
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   publish evidence#1
   reprove reservations#1
   publish evidence#2
@@ -736,6 +755,7 @@ i
   ensure <op>/blocks#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   ensure <op>#2
   append <op>/operation.jsonl#2
@@ -775,7 +795,7 @@ i
   append <op>/blocks/a/attempt-000001.jsonl#4
   replace <op>/blocks/a/attempt-000001.json#1
   replace <op>/blocks/a/state.json#3
-  replace <op>/operation.json#2
+  replace <op>/status.json#2
   withdraw produced material#1
   release reservations#1
   release secret binding#1
@@ -790,6 +810,7 @@ k
   ensure <op>/blocks#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   ensure <op>#2
   append <op>/operation.jsonl#1
@@ -826,7 +847,7 @@ k
   append <op>/blocks/machine/attempt-000001.jsonl#4
   replace <op>/blocks/machine/attempt-000001.json#1
   replace <op>/blocks/machine/state.json#3
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   release reservations#1
   release secret binding#1
   publish evidence#2
@@ -837,6 +858,7 @@ stop-gates
   ensure <op>/blocks#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   ensure <op>#2
   append <op>/operation.jsonl#1
@@ -906,7 +928,7 @@ stop-gates
   append <op>/blocks/machine-b/attempt-000001.jsonl#4
   replace <op>/blocks/machine-b/attempt-000001.json#1
   replace <op>/blocks/machine-b/state.json#3
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   release reservations#1
   release secret binding#1
   publish evidence#2
@@ -920,6 +942,7 @@ automatic-preparation-installation
   publish reservations#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   ensure <op>#2
   append <op>/operation.jsonl#1
@@ -957,7 +980,7 @@ automatic-preparation-installation
   append <op>/blocks/b/attempt-000001.jsonl#4
   replace <op>/blocks/b/attempt-000001.json#1
   replace <op>/blocks/b/state.json#3
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   publish evidence#2
   ensure <op>#3
   ensure <op>/blocks#2
@@ -966,6 +989,7 @@ automatic-preparation-installation
   publish reservations#2
   write <op>/plan.json#2
   write <op>/operation.json#2
+  write <op>/status.json#2
   replace index.json#2
   ensure <op>#4
   append <op>/operation.jsonl#2
@@ -980,7 +1004,7 @@ automatic-preparation-installation
   append <op>/blocks/installation/attempt-000001.jsonl#4
   replace <op>/blocks/installation/attempt-000001.json#1
   replace <op>/blocks/installation/state.json#3
-  replace <op>/operation.json#2
+  replace <op>/status.json#2
   publish evidence#4
   replace apply-invocations.json#2
 automatic-preparation-removal
@@ -993,6 +1017,7 @@ automatic-preparation-removal
   publish reservations#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   ensure <op>#2
   append <op>/operation.jsonl#1
@@ -1030,7 +1055,7 @@ automatic-preparation-removal
   append <op>/blocks/b/attempt-000001.jsonl#4
   replace <op>/blocks/b/attempt-000001.json#1
   replace <op>/blocks/b/state.json#3
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   publish evidence#2
   ensure <op>#3
   ensure <op>/blocks#2
@@ -1039,6 +1064,7 @@ automatic-preparation-removal
   publish reservations#2
   write <op>/plan.json#2
   write <op>/operation.json#2
+  write <op>/status.json#2
   replace index.json#2
   ensure <op>#4
   append <op>/operation.jsonl#2
@@ -1053,7 +1079,7 @@ automatic-preparation-removal
   append <op>/blocks/installation/attempt-000001.jsonl#4
   replace <op>/blocks/installation/attempt-000001.json#1
   replace <op>/blocks/installation/state.json#3
-  replace <op>/operation.json#2
+  replace <op>/status.json#2
   publish evidence#4
   replace apply-invocations.json#2
 preparation-installation
@@ -1065,6 +1091,7 @@ preparation-installation
   publish reservations#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   ensure <op>#2
   append <op>/operation.jsonl#1
@@ -1079,7 +1106,7 @@ preparation-installation
   append <op>/blocks/installation/attempt-000001.jsonl#4
   replace <op>/blocks/installation/attempt-000001.json#1
   replace <op>/blocks/installation/state.json#3
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   publish evidence#2
   replace apply-invocations.json#2
 keep-going
@@ -1089,6 +1116,7 @@ keep-going
   ensure <op>/blocks#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   ensure <op>#2
   append <op>/operation.jsonl#1
@@ -1116,7 +1144,7 @@ keep-going
   append <op>/blocks/c/attempt-000001.jsonl#4
   replace <op>/blocks/c/attempt-000001.json#1
   replace <op>/blocks/c/state.json#3
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   publish evidence#2
 abandon
   reprove reservations#1
@@ -1125,6 +1153,7 @@ abandon
   ensure <op>/blocks#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   ensure <op>#2
   append <op>/operation.jsonl#1
@@ -1149,7 +1178,7 @@ abandon
   append <op>/blocks/c/attempt-000001.jsonl#2
   replace <op>/blocks/c/attempt-000001.json#1
   replace <op>/blocks/c/state.json#3
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   withdraw produced material#1
   release reservations#1
   release secret binding#1
@@ -1164,6 +1193,7 @@ lost-link
   publish reservations#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   ensure <op>#2
   append <op>/operation.jsonl#1
@@ -1200,13 +1230,13 @@ lost-link
   append <op>/blocks/b/attempt-000001.jsonl#3
   replace <op>/blocks/b/attempt-000001.json#1
   replace <op>/blocks/b/state.json#3
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   publish evidence#2
   replace apply-invocations.json#2
 paused-continuation
   replace apply-invocations.json#1
   append <op>/operation.jsonl#1
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   ensure <op>/blocks/c#1
   replace <op>/blocks/c/state.json#1
   write <op>/blocks/c/attempt-000001.json#1
@@ -1218,7 +1248,7 @@ paused-continuation
   append <op>/blocks/c/attempt-000001.jsonl#4
   replace <op>/blocks/c/attempt-000001.json#1
   replace <op>/blocks/c/state.json#3
-  replace <op>/operation.json#2
+  replace <op>/status.json#2
   publish evidence#1
   replace apply-invocations.json#2
 declared-removal
@@ -1228,6 +1258,7 @@ declared-removal
   ensure <op>/blocks#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   ensure <op>#2
   append <op>/operation.jsonl#1
@@ -1265,7 +1296,7 @@ declared-removal
   append <op>/blocks/a/attempt-000001.jsonl#4
   replace <op>/blocks/a/attempt-000001.json#1
   replace <op>/blocks/a/state.json#3
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   withdraw produced material#1
   release reservations#1
   release secret binding#1
@@ -1278,7 +1309,7 @@ declared-over-interrupted-apply
   append <op>/blocks/b/attempt-000001-resolution-000001.jsonl#3
   replace <op>/blocks/b/attempt-000001-resolution-000001.json#1
   replace <op>/blocks/b/state.json#1
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   publish evidence#1
   reprove reservations#1
   publish evidence#2
@@ -1286,6 +1317,7 @@ declared-over-interrupted-apply
   ensure <op>/blocks#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   ensure <op>#2
   append <op>/operation.jsonl#2
@@ -1323,7 +1355,7 @@ declared-over-interrupted-apply
   append <op>/blocks/a/attempt-000001.jsonl#4
   replace <op>/blocks/a/attempt-000001.json#1
   replace <op>/blocks/a/state.json#3
-  replace <op>/operation.json#2
+  replace <op>/status.json#2
   withdraw produced material#1
   release reservations#1
   release secret binding#1
@@ -1332,7 +1364,7 @@ declared-retry
   replace apply-invocations.json#1
   append <op>/operation.jsonl#1
   publish evidence#1
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   write <op>/blocks/b/attempt-000001-resolution-000002.json#1
   append <op>/blocks/b/attempt-000001-resolution-000002.jsonl#1
   append <op>/blocks/b/attempt-000001-resolution-000002.jsonl#2
@@ -1346,7 +1378,7 @@ declared-retry
   append <op>/blocks/b/attempt-000002.jsonl#4
   replace <op>/blocks/b/attempt-000002.json#1
   replace <op>/blocks/b/state.json#3
-  replace <op>/operation.json#2
+  replace <op>/status.json#2
   publish evidence#2
   replace apply-invocations.json#2
 additive
@@ -1357,6 +1389,7 @@ additive
   publish secret binding#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   ensure <op>#2
   append <op>/operation.jsonl#1
@@ -1371,7 +1404,7 @@ additive
   append <op>/blocks/d/attempt-000001.jsonl#4
   replace <op>/blocks/d/attempt-000001.json#1
   replace <op>/blocks/d/state.json#3
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   publish evidence#2
   replace apply-invocations.json#2
 inert-settle
@@ -1381,10 +1414,11 @@ inert-settle
   publish evidence#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   ensure <op>#2
   append <op>/operation.jsonl#1
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   publish evidence#2
   replace apply-invocations.json#2
 additive-edges-kept-frozen
@@ -1395,6 +1429,7 @@ additive-edges-kept-frozen
   publish secret binding#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   ensure <op>#2
   append <op>/operation.jsonl#1
@@ -1409,7 +1444,7 @@ additive-edges-kept-frozen
   append <op>/blocks/d/attempt-000001.jsonl#4
   replace <op>/blocks/d/attempt-000001.json#1
   replace <op>/blocks/d/state.json#3
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   publish evidence#2
   replace apply-invocations.json#2
 erase-relaxation
@@ -1419,6 +1454,7 @@ erase-relaxation
   ensure <op>/blocks#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   ensure <op>#2
   append <op>/operation.jsonl#1
@@ -1458,7 +1494,7 @@ erase-relaxation
   append <op>/blocks/a/attempt-000001.jsonl#4
   replace <op>/blocks/a/attempt-000001.json#1
   replace <op>/blocks/a/state.json#3
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   withdraw produced material#1
   release reservations#1
   release secret binding#1
@@ -1468,7 +1504,7 @@ rebind-continuation
   publish secret binding#1
   append <op>/operation.jsonl#1
   publish evidence#1
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   append <op>/operation.jsonl#2
   write <op>/blocks/b/attempt-000002.json#1
   replace <op>/blocks/b/state.json#1
@@ -1478,6 +1514,6 @@ rebind-continuation
   append <op>/blocks/b/attempt-000002.jsonl#4
   replace <op>/blocks/b/attempt-000002.json#1
   replace <op>/blocks/b/state.json#2
-  replace <op>/operation.json#2
+  replace <op>/status.json#2
   publish evidence#2
   replace apply-invocations.json#2

@@ -474,6 +474,7 @@ func registerReplacement(t *testing.T, h *harness, id string) {
 	}
 	replacement := failed
 	replacement.ID, replacement.Replaces, replacement.State = id, failed.ID, reconciliation.OperationRunning
+	replacement.PreviousPublished = failed.ID
 	if err := store.Register(ctx, replacement, plan); err != nil {
 		t.Fatal(err)
 	}

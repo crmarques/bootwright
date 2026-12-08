@@ -40,11 +40,11 @@ const MaxEntries = 12288
 const ReservedEntries = 1024
 
 // FirstPassEntries is what an operation of plan holds once each of its blocks
-// ran one attempt: its directory, blocks/, plan.json and operation.json, and
+// ran one attempt: its directory, blocks/, plan.json, operation.json, status.json and
 // for each block its record directory, block record and attempt record. Its
 // logs lie in the log area, which this bound never counts.
 func FirstPassEntries(plan reconciliation.Plan) int {
-	return 4 + 3*len(plan.Blocks)
+	return 5 + 3*len(plan.Blocks)
 }
 
 // AdmissionEntries is what the area must hold free to admit an operation of
@@ -323,8 +323,10 @@ func movedVersion(data []byte, target any) (string, bool) {
 	switch target.(type) {
 	case *Index:
 		kind, current = "index", IndexVersion
-	case *Operation:
+	case *Operation, *operationRegistration:
 		kind, current = "operation", OperationVersion
+	case *operationStatus:
+		kind, current = "operation status", operationStatusVersion
 	case *BlockRecord:
 		kind, current = "block record", BlockRecordVersion
 	case *Attempt:
@@ -397,7 +399,8 @@ func unsupportedRecord(data []byte, message string, target any, running *Executa
 	}
 	named := buildName(writer)
 	this := running != nil && SameBinary(writer.Executable, *running)
-	if _, operation := target.(*Operation); operation {
+	switch target.(type) {
+	case *Operation, *operationRegistration:
 		defer func() { refusal = unreadableRegistration{error: refusal, executable: writer.Executable} }()
 	}
 	switch {
@@ -416,7 +419,8 @@ func unsupportedRecord(data []byte, message string, target any, running *Executa
 }
 
 func recordWriter(data []byte, target any) (Build, bool) {
-	if _, operation := target.(*Operation); operation {
+	switch target.(type) {
+	case *Operation, *operationRegistration:
 		return operationWriter(data)
 	}
 	return recordBuild(data)

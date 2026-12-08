@@ -21,7 +21,7 @@ func (s *Store) Lineage(ctx context.Context, head Operation, plan reconciliation
 
 type retainedLineageReads struct {
 	LineageReader
-	read func(context.Context, string) (Operation, []byte, error)
+	read func(context.Context, string) (Operation, operationBytes, error)
 }
 
 func (s retainedLineageReads) ReadOperation(ctx context.Context, id string) (Operation, error) {

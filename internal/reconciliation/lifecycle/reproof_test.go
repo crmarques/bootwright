@@ -82,8 +82,20 @@ func replacePlan(t *testing.T, h *harness, id string) string {
 
 func changeOperation(t *testing.T, h *harness, id string, change func(*operationstore.Operation)) {
 	t.Helper()
-	target := path.Join(id, "operation.json")
-	republish(t, h, target, target, change)
+	area := h.workspace.area
+	operation, err := operationstore.New(area, h.workspace.logArea, nil).ReadOperation(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change(&operation)
+	registration, status, err := operationstore.EncodeOperationRecords(operation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	area.mutex.Lock()
+	defer area.mutex.Unlock()
+	area.files[path.Join(id, "operation.json")] = registration
+	area.files[path.Join(id, "status.json")] = status
 }
 
 // failApply leaves the context holding an apply whose one block failed.
@@ -193,7 +205,7 @@ func TestATransitionRefusesWhenTheOperationRecordChangedBeforeMutation(t *testin
 		"the finalization of a running apply whose blocks are all done": {
 			prepare: func(t *testing.T, h *harness) (string, reconciliation.OperationState) {
 				applied := completeApply(t, h)
-				rewriteState(t, h, path.Join(applied, "operation.json"), string(reconciliation.OperationRunning))
+				rewriteState(t, h, path.Join(applied, "status.json"), string(reconciliation.OperationRunning))
 				return applied, reconciliation.OperationRunning
 			},
 			change: func(operation *operationstore.Operation) { operation.LogFault = !operation.LogFault },
@@ -218,7 +230,7 @@ func TestATransitionRefusesWhenTheOperationRecordChangedBeforeMutation(t *testin
 			t.Fatal("an unproved effect completed")
 		}
 		unresolved := currentOperation(t, h)
-		record, state := path.Join(unresolved, "operation.json"), path.Join(unresolved, "blocks", block, "state.json")
+		record, state := path.Join(unresolved, "status.json"), path.Join(unresolved, "blocks", block, "state.json")
 		var planned, blockRecord []byte
 		before := beforeItsTransaction(h, func() {
 			planned, blockRecord = slices.Clone(h.workspace.area.files[record]), slices.Clone(h.workspace.area.files[state])
@@ -306,7 +318,7 @@ func TestAContinuationRefusesWhenABlockWasRetriedBeforeMutation(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t, block)
 			continued := failApply(t, h, block)
-			record := path.Join(continued, "operation.json")
+			record := path.Join(continued, "status.json")
 			var planned []byte
 			before := beforeItsTransaction(h, func() {
 				planned = slices.Clone(h.workspace.area.files[record])
