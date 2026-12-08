@@ -381,13 +381,16 @@ supervisor's termination bound, `adapterprotocol.TerminationCeiling`; the
 runner keeps no copy once the adapter starts, so every process holding it is
 one of that execute's tree. Cancellation, a deadline and a protocol refusal end
 the tree in one order, in both runners: the runner sends the supervisor that
-signal; the supervisor gives up its own copy of the tree lock, then kills its
+signal; the supervisor gives up its own copy of the tree lock; when the run's
+request declares a stop grace, it sends every descendant `SIGTERM` and reaps
+for at most that grace, never on its parent's death; then it kills its
 descendants pass after pass, a thread-group leader that reads as a zombie while
 its other threads run included, until none runs and the tree lock is free, or
 the bound passes; it then kills its process group and itself. The runner kills
 the process group once the adapter exits, without waiting for a descendant
 that holds its output, or at a backstop past the supervisor's bound, whichever
-comes first; the drain only bounds what it reads after the exit. A group kill
+comes first, the backstop counting the declared grace; the drain only bounds
+what it reads after the exit. A group kill
 alone never reaches a worker in a session of its own, and sent first it would
 end the supervisor before its handler ran. This ends every process of a
 lifecycle run on the controller. A worker a run started on a

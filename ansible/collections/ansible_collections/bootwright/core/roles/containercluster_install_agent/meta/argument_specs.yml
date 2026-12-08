@@ -52,6 +52,9 @@ argument_specs:
           publicationRoot:
             type: dict
             required: true
+          termination:
+            type: dict
+            required: false
           tlsCertificateRef:
             type: str
             required: true

@@ -85,6 +85,15 @@ func TestComposeNamesTheSupervisorLaunchOfALifecycleRun(t *testing.T) {
 			t.Errorf("the environment %q omits %q", command.Env, want)
 		}
 	}
+	if slices.Contains(arguments, "--grace") {
+		t.Errorf("a run that declares no grace passes %q", arguments)
+	}
+	invocation.Grace = 180 * time.Second
+	compose(invocation)
+	if runner := strings.Join(arguments, " "); !strings.Contains(runner, "--termination 5 --grace 180 ") {
+		t.Errorf("the arguments %q pass the supervisor no declared grace", arguments)
+	}
+	invocation.Grace = 0
 	invocation.Lifecycle, invocation.Forks = false, 1
 	command = compose(invocation)
 	if slices.Contains(arguments, "--lifecycle") || slices.Contains(arguments, "--forks") || slices.Contains(command.Env, "BOOTWRIGHT_STOP_RECORD=1") {

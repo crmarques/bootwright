@@ -69,6 +69,9 @@ func New(playbooks map[string]string, stager prerequisites.AutomationStager) Run
 }
 
 func checkRequest(request lifecycle.RunRequest) (string, error) {
+	if request.Grace < 0 || request.Grace > 0 && request.Deadline <= 0 || request.Grace >= runDeadline(request.Deadline) {
+		return "", runnerRequestInvalid.Fail("the adapter run's stop grace is not within its deadline", "")
+	}
 	if err := checkOutputs(request); err != nil {
 		return "", err
 	}
@@ -372,7 +375,7 @@ func writeEncoded(job, name string, encoded []byte, err error) error {
 }
 
 func (r Runner) execute(ctx context.Context, job, scratch string, lock *os.File, automation stagedAutomation, playbook string, request lifecycle.RunRequest) (lifecycle.RunResult, error) {
-	ctx, cancel := context.WithTimeout(ctx, runDeadline(request.Deadline))
+	ctx, cancel := context.WithTimeout(ctx, signalDeadline(request))
 	defer cancel()
 	grace := r.drain
 	if grace <= 0 {
@@ -396,7 +399,7 @@ func (r Runner) execute(ctx context.Context, job, scratch string, lock *os.File,
 		Inventory: filepath.Join(job, inventoryName), Variables: filepath.Join(job, requestName),
 		LocalTemp: filepath.Join(job, localTemp), RemoteTemp: adapterprotocol.RemoteTempFor(remoteAccount(request.Placement)), Scratch: scratch,
 		Forks: request.Parallelism, Check: request.Operation == lifecycle.ObserveOperation,
-		Lifecycle: true, Lock: lock, Output: output, StopOnBreach: true,
+		Lifecycle: true, Grace: request.Grace, Lock: lock, Output: output, StopOnBreach: true,
 		Admission: adapterprotocol.Lifecycle, Command: r.command,
 	}, judge)
 	if redacted != nil {
@@ -416,10 +419,15 @@ func reportRedaction(ctx context.Context, request lifecycle.RunRequest, message 
 	}
 }
 
+func signalDeadline(request lifecycle.RunRequest) time.Duration {
+	if request.Deadline <= 0 {
+		return invocationTimeout
+	}
+	return request.Deadline - request.Grace
+}
+
 // runDeadline is how long one run may take: the deadline its request states,
 // which the capability derived from the waits that request froze; or the
-// default for a request that states none. A fixed deadline or a shared ceiling
-// cut short a block whose budgets alone outlast it.
 func runDeadline(requested time.Duration) time.Duration {
 	if requested <= 0 {
 		return invocationTimeout

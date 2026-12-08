@@ -616,8 +616,8 @@ Secrets limits additionally bound their trees.
 
 `TestDocumentedBoundsMatchCode` compares each value with its code, and each
 deadline with the one its runner passes to `context.WithTimeout`: the lifecycle
-runner passes a request's own deadline unclamped, or the default for a request
-that states none. The controller runner passes the base alone for a run
+runner passes a request's own deadline less its declared stop grace,
+unclamped, or the default for a request that states none and declares no grace. The controller runner passes the base alone for a run
 without target clients, and otherwise the base plus each client source's
 [acquisition deadline](controller.md#the-controller-stage)
 clamped to the client-installation ceiling; a closure past that ceiling is

@@ -13,7 +13,7 @@
   },
   "cluster-install-agent-v1": {
     "contentDigest": "6952f6fc28c33ebc47fc77884f4823b5b6602a7976d024067ffa20a42f6250dd",
-    "fingerprint": "0a1d5e577c43b749a74f58b8263a0361ee3446b45b2731ac8843725ee4a0660d"
+    "fingerprint": "aeec1a5751226719b3681f61470f1b2955d2d0c2452bf9527707d0c565510438"
   },
   "cluster-media-agent-v1": {
     "contentDigest": "eaca7e25914f986932273c5b678200f2349cd8692ecedbe3081e74dd02775244",
@@ -89,7 +89,7 @@
   },
   "os-install-anaconda-v1": {
     "contentDigest": "93595880fa5d6790837b807aa5e3af212a6643b6789650666045dc7a87c5f09c",
-    "fingerprint": "ebe25a51fed2ad3ea48f5ec422e4dbfdd352ef1d4bb07737b6a6d53a55590202"
+    "fingerprint": "b8bf7cff53bede7ca6b7d321b81508d671d1e9467aa9e6e724ce88ff95a7afb6"
   },
   "os-package-tree-v1": {
     "contentDigest": "2bdbc2346d0d746df757d5a85498ff85d1c9784542bd23e3853a96b79521aefb",
@@ -113,7 +113,7 @@
   },
   "physical-erase-v1": {
     "contentDigest": "6c1c49685138b533ada39706c004909f33a27c52b3694793cb4e121e09f6643e",
-    "fingerprint": "442baf84bca278573a05f67b94904d129905592c3898e4c2f99b949a118597cd"
+    "fingerprint": "79c14ac0a1cfa53498b68ab7df1b65c6d922c4eb487f4e5102a3383e34fd7ead"
   },
   "proxy-squid-v1": {
     "contentDigest": "29cbb70943bba6258ea03791c83528c24c496202c5a58079739ae45d74c0aac1",

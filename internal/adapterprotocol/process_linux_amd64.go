@@ -103,6 +103,9 @@ func compose(invocation Invocation) *exec.Cmd {
 	}
 	arguments = append(arguments, "--tree-lock", strconv.Itoa(treeLockDescriptor),
 		"--termination", seconds(TerminationCeiling))
+	if invocation.Grace > 0 {
+		arguments = append(arguments, "--grace", seconds(invocation.Grace))
+	}
 	if invocation.Forks > 1 {
 		arguments = append(arguments, "--forks", strconv.Itoa(invocation.Forks))
 	}
@@ -331,7 +334,7 @@ func (s *session) stop() {
 	}
 	s.stopping = true
 	_ = s.command.Process.Signal(parentDeath)
-	s.ceiling = time.NewTimer(TerminationCeiling + terminationMargin)
+	s.ceiling = time.NewTimer(s.invocation.Grace + TerminationCeiling + terminationMargin)
 	s.backstop = s.ceiling.C
 	if s.exitSeen || s.waited == nil {
 		s.killGroup()

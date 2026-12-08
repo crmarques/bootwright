@@ -26,13 +26,17 @@ LIFECYCLE = "--lifecycle"
 TREE_LOCK = "--tree-lock"
 TERMINATION = "--termination"
 
+# A step with a last safe effect declares a stop grace: on the runner's stop
+# every descendant is sent SIGTERM and given that long before the kill.
+GRACE = "--grace"
+
 # The signal a lifecycle supervisor receives when its invocation dies, and the
 # one either runner sends to stop a supervisor's tree. The Go lifecycle runner
 # arms the same signal before exec, which covers this process's startup.
 PARENT_DEATH = signal.SIGTERM
 PLAYBOOK_PARENT_DEATH = signal.SIGUSR2
 
-Supervision = collections.namedtuple("Supervision", "lifecycle tree_lock bound")
+Supervision = collections.namedtuple("Supervision", "lifecycle tree_lock bound grace")
 
 
 def supervision(argv):
@@ -42,24 +46,26 @@ def supervision(argv):
     cannot prove its tree ended, or that would sweep for a bound of its own,
     refuses to start.
     """
-    lifecycle, tree_lock, bound = False, None, None
+    lifecycle, tree_lock, bound, grace = False, None, None, 0.0
     while argv[1:2]:
         option = argv[1]
         if option == LIFECYCLE:
             lifecycle = True
             del argv[1]
-        elif option in (TREE_LOCK, TERMINATION) and len(argv) > 2:
+        elif option in (TREE_LOCK, TERMINATION, GRACE) and len(argv) > 2:
             value = argv[2]
             del argv[1:3]
             if option == TREE_LOCK:
                 tree_lock = int(value)
-            else:
+            elif option == TERMINATION:
                 bound = float(value)
+            else:
+                grace = float(value)
         else:
             break
-    if tree_lock is None or tree_lock < 3 or bound is None or bound <= 0:
+    if tree_lock is None or tree_lock < 3 or bound is None or bound <= 0 or grace < 0:
         raise ValueError("the runner passed no tree lock or termination bound")
-    return Supervision(lifecycle, tree_lock, bound)
+    return Supervision(lifecycle, tree_lock, bound, grace)
 
 
 def parent_guarded(prctl, getppid, parent, signum):
@@ -192,9 +198,13 @@ def terminate(system, settings):
     process's tree until it is found and killed. Each pass kills what the last
     one left, including a child forked meanwhile. The tree has ended only once
     no descendant runs and no process holds the tree lock, or the bound passes.
+    A declared grace first sends every descendant SIGTERM and waits for it, so
+    a step's last safe effect, such as a firmware cycle's ForceOff, is sent.
     """
     own = system.getpid()
     probe = system.release_tree(settings.tree_lock)
+    if settings.grace > 0:
+        graced(system, own, probe, settings.grace)
     deadline = system.monotonic() + settings.bound
     while system.monotonic() < deadline:
         remaining = descendants(own, system.parents())
@@ -208,6 +218,21 @@ def terminate(system, settings):
     system.end(128 + signal.SIGKILL)
 
 
+def graced(system, own, probe, grace):
+    """Signal every descendant once, then reap until the tree ends or grace passes."""
+    signaled = set()
+    deadline = system.monotonic() + grace
+    while system.monotonic() < deadline:
+        remaining = descendants(own, system.parents())
+        if not remaining and system.tree_free(probe):
+            return
+        for pid in sorted(remaining - signaled):
+            system.kill(pid, signal.SIGTERM)
+        signaled |= remaining
+        system.reap()
+        system.sleep(0.05)
+
+
 def guard_termination(system, install, settings):
     """End the supervisor's whole tree when it receives PARENT_DEATH."""
     install(PARENT_DEATH, lambda *_: terminate(system, settings))
@@ -216,9 +241,16 @@ def guard_termination(system, install, settings):
 def guard_parent(prctl, system, install, settings):
     """Tie a lifecycle supervisor to the invocation that started it."""
     parent = system.getppid()
-    guard_termination(system, install, settings)
+    ungraced = settings._replace(grace=0.0)
+
+    def stop(*_):
+        # The runner's stop and its death send the same signal; a dead
+        # parent leaves this supervisor another, and nothing waits for a grace.
+        terminate(system, settings if system.getppid() == parent else ungraced)
+
+    install(PARENT_DEATH, stop)
     if not parent_guarded(prctl, system.getppid, parent, PARENT_DEATH):
-        terminate(system, settings)
+        terminate(system, ungraced)
 
 
 def bind_child(prctl, getppid, supervisor, install, settings):
@@ -226,7 +258,7 @@ def bind_child(prctl, getppid, supervisor, install, settings):
     install(PARENT_DEATH, signal.SIG_DFL)
     if prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) != 0:
         return False
-    install(PLAYBOOK_PARENT_DEATH, lambda *_: terminate(System(), settings))
+    install(PLAYBOOK_PARENT_DEATH, lambda *_: terminate(System(), settings._replace(grace=0.0)))
     return parent_guarded(prctl, getppid, supervisor, PLAYBOOK_PARENT_DEATH)
 
 

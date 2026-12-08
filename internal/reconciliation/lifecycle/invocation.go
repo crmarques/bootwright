@@ -111,6 +111,7 @@ type RunRequest struct {
 	// frozen request budgets, and the runner honors it as stated. Zero keeps
 	// the runner's default.
 	Deadline        time.Duration
+	Grace           time.Duration
 	Admission       bool
 	ReadOnly        bool
 	Projecting      bool
@@ -149,6 +150,17 @@ func ReadOnlyRun(e Execution) bool { return e.ReadOnly || e.Attempt == 0 || e.Re
 // alone. A budget held here that needs more is one to shorten, not a reason to
 // raise this.
 const MaxDeadline = 6 * time.Hour
+
+type Termination struct {
+	GraceSeconds int `json:"graceSeconds"`
+}
+
+func (t *Termination) Grace() time.Duration {
+	if t == nil {
+		return 0
+	}
+	return time.Duration(t.GraceSeconds) * time.Second
+}
 
 type RunResult struct {
 	Outcome  reconciliation.Outcome
@@ -189,6 +201,7 @@ type Invocation struct {
 	// Deadline is the run's own deadline, derived from the budgets the frozen
 	// request carries; zero keeps the runner's default.
 	Deadline           time.Duration
+	Grace              time.Duration
 	Preparation        func(json.RawMessage) error
 	RemovalPreparation func(json.RawMessage) error
 }
@@ -250,6 +263,7 @@ func RunFor(execution Execution, invocation Invocation) RunRequest {
 		GroupLog:          invocation.GroupLog,
 		GroupToolProgress: invocation.GroupToolProgress,
 		Deadline:          invocation.Deadline,
+		Grace:             invocation.Grace,
 		Admission:         execution.Admission,
 		ReadOnly:          readOnly,
 		Projecting:        execution.Projecting,

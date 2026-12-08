@@ -356,7 +356,7 @@ func requestFor(catalog api.Catalog, cluster api.Object, controllerMachine strin
 		DeliveryKind: delivery, Rendezvous: agent["rendezvousIP"].(string), PublicationRoot: image, TLSCertificateRef: certificate, VIPs: projectedVIPs(catalog, cluster),
 		Budgets: installBudgets(len(nodes), enforcedArms(catalog, cluster), clusterArms(catalog, cluster)...), Endpoints: endpointNames(catalog, cluster),
 		Identity: identity(InstallBlockID(name)), Image: image, Nodes: frozenNodes(nodes),
-		Placement: placement, Release: release, Tool: tool,
+		Placement: placement, Release: release, Termination: firmwareTermination(frozenNodes(nodes)), Tool: tool,
 		Version: InstallRequestVersion, WorkRoot: WorkRoot(contextName, name),
 	}
 	if err := bindPushedMedia(mediaRequest, needs, &installRequest); err != nil {

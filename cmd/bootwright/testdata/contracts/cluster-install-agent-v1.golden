@@ -129,6 +129,8 @@ request-schema:
   release.distribution string
   release.version string
   rendezvous string
+  termination *struct lifecycle.Termination omitempty
+  termination.graceSeconds int
   tlsCertificateRef string
   tool struct agentinstall.Tool
   tool.compatibility string

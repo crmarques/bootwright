@@ -188,6 +188,9 @@ argument_specs:
           eraseOnRemoval:
             type: bool
             required: false
+          termination:
+            type: dict
+            required: false
           tlsCertificateRef:
             type: str
             required: false

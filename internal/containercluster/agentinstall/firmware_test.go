@@ -87,7 +87,7 @@ func TestAPhysicalNodesFirmwareIsFrozenWithEveryFieldInItsGolden(t *testing.T) {
 	without := request
 	without.Nodes = slices.Clone(request.Nodes)
 	without.Nodes[0].Firmware = nil
-	without.Budgets = absent.Budgets
+	without.Budgets, without.Termination = absent.Budgets, nil
 	stripped, err := without.Canonical()
 	if err != nil {
 		t.Fatal(err)
@@ -97,7 +97,7 @@ func TestAPhysicalNodesFirmwareIsFrozenWithEveryFieldInItsGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(stripped, plain) {
-		t.Fatal("a firmware block changed the request beyond the node's firmware and the boot budget")
+		t.Fatal("a firmware block changed the request beyond the node's firmware, the boot budget and the stop grace")
 	}
 }
 
@@ -134,7 +134,7 @@ func TestOnlyEnforcedNodesAddTheirImpactAndBootShare(t *testing.T) {
 			if grown := seconds(request.Budgets.BootSeconds - absent.Budgets.BootSeconds); grown != test.grown {
 				t.Errorf("the boot budget grew by %s, want %s", grown, test.grown)
 			}
-			if request.Budgets.RoundMarginSeconds != absent.Budgets.RoundMarginSeconds || request.Deadline()-absent.Deadline() != test.grown {
+			if request.Budgets.RoundMarginSeconds != absent.Budgets.RoundMarginSeconds || request.Deadline()-absent.Deadline() != test.grown+request.Termination.Grace() {
 				t.Errorf("the deadline grew by %s with round margin %d, want %s with %d",
 					request.Deadline()-absent.Deadline(), request.Budgets.RoundMarginSeconds, test.grown, absent.Budgets.RoundMarginSeconds)
 			}

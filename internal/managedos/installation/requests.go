@@ -10,6 +10,7 @@ import (
 	machineref "github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/machine/diskselection"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/substrate"
 )
 
@@ -231,11 +232,12 @@ type Request struct {
 	// subscription source's registration material, and the installer image. The
 	// attempt mints the unguessable final segment, so this names the parent
 	// it owns and never the path itself.
-	Private      *Publication  `json:"private,omitempty"`
-	Registration *Registration `json:"registration,omitempty"`
-	Requires     Requires      `json:"requires"`
-	ServedRoot   string        `json:"servedRoot"`
-	Target       Target        `json:"target"`
+	Private      *Publication           `json:"private,omitempty"`
+	Registration *Registration          `json:"registration,omitempty"`
+	Requires     Requires               `json:"requires"`
+	ServedRoot   string                 `json:"servedRoot"`
+	Target       Target                 `json:"target"`
+	Termination  *lifecycle.Termination `json:"termination,omitempty"`
 	// TLSCertificateRef names the serving certificate the installing machine
 	// verifies the private fetch against. Only its public half is used, and it
 	// reaches the adapter at execution rather than in the plan.
@@ -318,12 +320,14 @@ func seconds(d time.Duration) int { return int(d / time.Second) }
 
 func (r *Request) freezeDerived() {
 	r.Requires, r.Budgets.Sessions = r.requirements(), r.sessions()
+	r.Termination = nil
+	if r.Target.Firmware.enforced() {
+		r.Termination = &lifecycle.Termination{GraceSeconds: seconds(substrate.FirmwareStopGrace)}
+	}
 }
 
-// Deadline bounds every run of this request: its budgets back to back, and
-// the margin for everything else an apply does.
 func (r Request) Deadline() time.Duration {
-	deadline := r.Budgets.total() + time.Duration(r.Network.CheckpointSeconds)*time.Second + networkRollbackGrace + machineMediaMargin(r.Target.Substrate, r.Target.Firmware)
+	deadline := r.Termination.Grace() + r.Budgets.total() + time.Duration(r.Network.CheckpointSeconds)*time.Second + networkRollbackGrace + machineMediaMargin(r.Target.Substrate, r.Target.Firmware)
 	if r.Registration != nil {
 		deadline += registrationBound
 	}

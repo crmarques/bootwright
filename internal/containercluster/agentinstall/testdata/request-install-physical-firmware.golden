@@ -184,6 +184,9 @@
     "version": "4.21.15"
   },
   "rendezvous": "198.51.100.41",
+  "termination": {
+    "graceSeconds": 180
+  },
   "tlsCertificateRef": "artifact-server-tls",
   "tool": {
     "compatibility": "openshift",

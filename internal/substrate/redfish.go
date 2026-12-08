@@ -73,6 +73,8 @@ const (
 // task polls, is spent. Each poll read's socket timeout is cut to the share
 // left, so the ForceOff is sent within the shares counted before it unless the
 // controller trickles an answer, which the run deadline then ends.
+const FirmwareStopGrace = controllerRequestTimeout + controllerPowerOnBudget
+
 const (
 	controllerBootBudget            = controllerBootPauses + controllerRequestTimeout
 	controllerTaskBudget            = controllerTaskPolls*controllerTaskPollDelay + controllerRequestTimeout

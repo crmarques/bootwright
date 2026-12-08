@@ -30,6 +30,7 @@ type Invocation struct {
 	// Lifecycle passes the supervisor its lifecycle marker and arms the
 	// parent-death signal, so the adapter dies with this invocation.
 	Lifecycle bool
+	Grace     time.Duration
 	Lock      *os.File
 	Output    io.Writer
 	// StopOnBreach stops the adapter's whole tree on a breach and on

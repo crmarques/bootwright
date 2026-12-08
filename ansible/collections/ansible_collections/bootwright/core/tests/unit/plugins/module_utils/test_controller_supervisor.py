@@ -140,7 +140,7 @@ class Tree:
 # session of its own and runs module 103. Process 200 belongs to someone else.
 TREE = {101: 100, 102: 101, 103: 102, 200: 1}
 
-SETTINGS = supervisor.Supervision(lifecycle=True, tree_lock=5, bound=5.0)
+SETTINGS = supervisor.Supervision(lifecycle=True, tree_lock=5, bound=5.0, grace=0.0)
 
 
 class Flags:
@@ -169,10 +169,10 @@ def test_the_supervisor_pins_no_import_path():
 
 def test_only_the_lifecycle_runner_ties_the_supervisor_to_its_invocation():
     argv = ["-c", "--lifecycle", "--tree-lock", "5", "--termination", "5", "-i", "inventory.json", "apply.yml"]
-    assert supervisor.supervision(argv) == supervisor.Supervision(True, 5, 5.0)
+    assert supervisor.supervision(argv) == supervisor.Supervision(True, 5, 5.0, 0.0)
     assert argv == ["-c", "-i", "inventory.json", "apply.yml"]
-    argv = ["-c", "--tree-lock", "5", "--termination", "2.5", "-i", "--lifecycle", "setup.yml"]
-    assert supervisor.supervision(argv) == supervisor.Supervision(False, 5, 2.5)
+    argv = ["-c", "--tree-lock", "5", "--termination", "2.5", "--grace", "180", "-i", "--lifecycle", "setup.yml"]
+    assert supervisor.supervision(argv) == supervisor.Supervision(False, 5, 2.5, 180.0)
     assert argv == ["-c", "-i", "--lifecycle", "setup.yml"]
 
 
@@ -182,6 +182,7 @@ def test_only_the_lifecycle_runner_ties_the_supervisor_to_its_invocation():
     ["-c", "--termination", "5", "-i", "inventory.json", "apply.yml"],
     ["-c", "--tree-lock", "1", "--termination", "5", "apply.yml"],
     ["-c", "--tree-lock", "5", "--termination", "0", "apply.yml"],
+    ["-c", "--tree-lock", "5", "--termination", "5", "--grace", "-1", "apply.yml"],
 ])
 def test_a_supervisor_without_its_tree_lock_or_bound_refuses_to_start(argv):
     with pytest.raises(ValueError):
@@ -531,3 +532,44 @@ def test_a_zombie_leader_with_live_threads_and_their_children_are_swept(tmp_path
         process.wait()
         if child is not None and running(child):
             os.kill(child, signal.SIGKILL)
+
+
+def test_a_declared_grace_sends_sigterm_before_the_kill():
+    # The module 103 ends 2 seconds after its SIGTERM, as a firmware step does
+    # once its ForceOff is polled; the kill waits for it within the grace.
+    tree = Tree(TREE, terminable={101: 0, 102: 0, 103: 2.0})
+    supervisor.terminate(tree, SETTINGS._replace(grace=180.0))
+    assert sorted(pid for pid, _at in tree.terminated) == [101, 102, 103]
+    assert all(at == 0.0 for _pid, at in tree.terminated)
+    assert 2.0 <= tree.now < 2.1 and tree.killed == []
+    assert tree.groups == [(100, signal.SIGKILL, [])]
+
+
+def test_a_grace_ends_in_the_kill_when_it_passes():
+    tree = Tree(TREE)
+    supervisor.terminate(tree, SETTINGS._replace(grace=3.0))
+    assert tree.now >= 3.0 and sorted(tree.killed)[:3] == [101, 102, 103]
+
+
+def test_no_grace_kills_at_once():
+    tree = Tree(TREE)
+    supervisor.terminate(tree, SETTINGS)
+    assert tree.terminated == [] and tree.now < 0.1
+
+
+def test_parent_death_never_waits_for_a_grace():
+    graced = SETTINGS._replace(grace=180.0)
+    # The runner's stop: the parent is still the original one.
+    tree, installer = Tree(TREE), Installer()
+    supervisor.guard_parent(Prctl(), tree, installer, graced)
+    installer.handlers[signal.SIGTERM](signal.SIGTERM, None)
+    assert tree.terminated
+    # The parent died: the supervisor was reparented, and nothing waits.
+    tree, installer = Tree(TREE, ancestry=(42, 42, 1)), Installer()
+    supervisor.guard_parent(Prctl(), tree, installer, graced)
+    installer.handlers[signal.SIGTERM](signal.SIGTERM, None)
+    assert tree.terminated == [] and tree.now < 0.1
+    # A parent dead before arming, and the playbook child's binding, neither.
+    tree = Tree(TREE, ancestry=(42, 1))
+    supervisor.guard_parent(Prctl(), tree, Installer(), graced)
+    assert tree.terminated == []

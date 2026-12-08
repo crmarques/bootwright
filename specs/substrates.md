@@ -1679,14 +1679,12 @@ way ends at its next read or pause as a spent share would, no further write
 or power-on is sent, a machine the step powered on is still forced off and
 polled to `Off`, and the step reports `firmware-setting-not-applied` because
 it was asked to stop, with any power-off failure. A run deadline or a
-cancellation likewise still forces a machine the step powered on off.
-
-Not yet met: a run deadline or a cancellation ends the step through its
-supervisor's kill, which the step cannot intercept, and leaves the machine
-unproved, possibly on in firmware setup, so that, as for a
-`firmware-setting-not-applied` machine not proved off,
-`bootwright machine stop --context <context> --name <machine> --force` stops
-it before the continuation; tracked as [B881](milestones/backlog.md#b881).
+cancellation likewise still forces a machine the step powered on off: a request
+that enforces firmware declares the stop grace
+`substrate.FirmwareStopGrace`, one request and the power poll's share, and
+counts it in its deadline, so the supervisor sends the step that SIGTERM and
+waits that grace before its kill, and the runner starts a deadline's stop that
+long before the deadline.
 
 `boot_media`'s later override names no mode, so the declared one stands. A
 refusal names the declared field paths and the BMC's

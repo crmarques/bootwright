@@ -185,6 +185,8 @@ request-schema:
   install.target.substrate string
   install.target.tpm2 bool omitempty
   install.target.uri string omitempty
+  install.termination *struct lifecycle.Termination omitempty
+  install.termination.graceSeconds int
   install.tlsCertificateRef string omitempty
   install.tree *struct installation.Publication omitempty
   install.tree.certificateRef string omitempty

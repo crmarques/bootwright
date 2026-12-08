@@ -82,7 +82,7 @@ func TestAPhysicalFirmwareRequestFreezesEveryFieldInItsGolden(t *testing.T) {
 		t.Fatalf("a Machine with no firmware block froze %+v", absent.Target.Firmware)
 	}
 	without := request
-	without.Target.Firmware = nil
+	without.Target.Firmware, without.Termination = nil, nil
 	stripped, err := without.Canonical()
 	if err != nil {
 		t.Fatal(err)
@@ -118,7 +118,7 @@ func TestOnlyEnforcedFirmwareAddsItsImpactAndBound(t *testing.T) {
 			}
 			want := time.Duration(0)
 			if test.margin {
-				want = substrate.BaremetalFirmwareBound
+				want = substrate.BaremetalFirmwareBound + substrate.FirmwareStopGrace
 			}
 			if grown := request.Deadline() - absent.Deadline(); grown != want {
 				t.Errorf("the deadline grew by %s, want %s", grown, want)

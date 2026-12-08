@@ -165,6 +165,9 @@
     "physical": true,
     "substrate": "baremetal"
   },
+  "termination": {
+    "graceSeconds": 180
+  },
   "tlsCertificateRef": "lab-artifacts-tls",
   "tree": {
     "path": "/var/lib/bootwright-hosted/lab/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree",

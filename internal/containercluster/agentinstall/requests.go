@@ -10,6 +10,7 @@ import (
 	machineref "github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/machine/diskselection"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/substrate"
 )
 
@@ -221,15 +222,16 @@ type InstallRequest struct {
 	Nodes         []Node               `json:"nodes"`
 	Placement     machineref.Placement `json:"placement"`
 	// PortTools are the controller clients the nodes' ports run.
-	PortTools         []Tool      `json:"portTools,omitempty"`
-	PublicationRoot   Publication `json:"publicationRoot"`
-	Release           Release     `json:"release"`
-	Rendezvous        string      `json:"rendezvous"`
-	TLSCertificateRef string      `json:"tlsCertificateRef"`
-	Tool              Tool        `json:"tool"`
-	Version           string      `json:"version"`
-	VIPs              []VIP       `json:"vips"`
-	WorkRoot          string      `json:"workRoot"`
+	PortTools         []Tool                 `json:"portTools,omitempty"`
+	PublicationRoot   Publication            `json:"publicationRoot"`
+	Release           Release                `json:"release"`
+	Rendezvous        string                 `json:"rendezvous"`
+	Termination       *lifecycle.Termination `json:"termination,omitempty"`
+	TLSCertificateRef string                 `json:"tlsCertificateRef"`
+	Tool              Tool                   `json:"tool"`
+	Version           string                 `json:"version"`
+	VIPs              []VIP                  `json:"vips"`
+	WorkRoot          string                 `json:"workRoot"`
 }
 
 // MediaBudgets bound the media block's one long phase in wall-clock time: the
@@ -294,7 +296,16 @@ func (r MediaRequest) Deadline() time.Duration {
 // back, and the margin for everything else the block does, which grows with
 // the nodes it reads and releases.
 func (r InstallRequest) Deadline() time.Duration {
-	return installDeadline(r.Budgets, len(r.Nodes))
+	return installDeadline(r.Budgets, len(r.Nodes)) + r.Termination.Grace()
+}
+
+func firmwareTermination(nodes []Node) *lifecycle.Termination {
+	for _, node := range nodes {
+		if node.Firmware.enforced() {
+			return &lifecycle.Termination{GraceSeconds: int(substrate.FirmwareStopGrace / time.Second)}
+		}
+	}
+	return nil
 }
 
 func installDeadline(budgets InstallBudgets, nodes int) time.Duration {

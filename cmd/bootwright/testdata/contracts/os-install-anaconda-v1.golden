@@ -215,6 +215,8 @@ request-schema:
   target.substrate string
   target.tpm2 bool omitempty
   target.uri string omitempty
+  termination *struct lifecycle.Termination omitempty
+  termination.graceSeconds int
   tlsCertificateRef string omitempty
   tree *struct installation.Publication omitempty
   tree.certificateRef string omitempty

@@ -3244,7 +3244,10 @@ admits nothing further, but unlike a failure it does not let running blocks
 finish: it stops every running adapter, and each attempt it interrupts records
 `canceled`, which leaves its effect `unknown` for the next verb's observation
 ([attempt outcomes](#attempt-outcomes)). The first interrupt cancels; there is
-no draining stage. Cancellation is never a pause. See [keep-going removal](#keep-going-removal) for the opt-in
+no draining stage, and a step whose frozen request declares a stop grace
+(`termination.graceSeconds`) gets that grace before its kill, inside its run
+deadline ([process boundary](security.md#process-boundary)); its attempt still
+records `canceled`. Cancellation is never a pause. See [keep-going removal](#keep-going-removal) for the opt-in
 destroy policy.
 
 ### Removal ownership
