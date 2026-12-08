@@ -619,11 +619,11 @@ class WithdrawalTests(unittest.TestCase):
         finally:
             instance.close()
 
-    def custody(self, attempt, **records):
+    def custody(self, attempt, request="a" * 64, operation=OPERATION, **records):
         with self.opened(create=True) as instance:
             root = instance.root
         token = secrets.token_hex(32)
-        (root / "custody.json").write_text(json.dumps({"request": "b" * 64, "applyOperation": self.OPERATION, "originalAttempt": attempt, "token": token}))
+        (root / "custody.json").write_text(json.dumps({"request": request, "applyOperation": operation, "originalAttempt": attempt, "token": token}))
         for name in controller.BOOT_PRIVATE:
             (root / name).write_text("private")
         (self.publication / token).mkdir()
@@ -685,6 +685,25 @@ class WithdrawalTests(unittest.TestCase):
             self.assertTrue(instance.withdrawn())
             (root / "ks.cfg").write_text("private")
             self.assertFalse(instance.withdrawn(), "a boot-private file is left")
+
+    def test_custody_of_another_request_or_apply_operation_refuses_foreign_custody_and_withdraws_nothing(self):
+        for attempt in (self.MINE, "op-remove-1/erase-metal-01/3"):
+            for request, operation in (("b" * 64, self.OPERATION), ("a" * 64, "op-" + "1" * 32)):
+                root, token = self.custody(attempt, request=request, operation=operation, receipt={"state": "complete"})
+                stored = json.loads((root / "custody.json").read_text())
+                self.assertTrue(stored["request"] != "a" * 64 or stored["applyOperation"] != self.OPERATION, "the injected custody is not foreign")
+                with self.subTest(attempt=attempt, request=request[:1], operation=operation), self.opened() as instance, \
+                        patch.object(controller.shutil, "rmtree", side_effect=AssertionError("rmtree under foreign custody")) as rmtree, \
+                        patch.object(Path, "unlink", side_effect=AssertionError("unlink under foreign custody")) as unlink, \
+                        patch.object(controller.os, "replace", side_effect=AssertionError("set aside under foreign custody")) as replace:
+                    self.assertFalse(instance.withdrawn(), "foreign custody read as this removal's withdrawal")
+                    with self.assertRaisesRegex(controller.worker.Refusal, "foreign-custody"):
+                        instance.withdraw()
+                    self.assertEqual((rmtree.call_count, unlink.call_count, replace.call_count), (0, 0, 0))
+                self.assertTrue((self.publication / token / "erase.iso").exists())
+                self.assertTrue(all((root / name).exists() for name in controller.BOOT_PRIVATE))
+                self.assertEqual(json.loads((root / "custody.json").read_text()), stored)
+                self.assertTrue((root / "receipt.json").exists())
 
     def test_custody_naming_no_token_or_attempt_refuses_without_withdrawing(self):
         root, token = self.custody(self.MINE)

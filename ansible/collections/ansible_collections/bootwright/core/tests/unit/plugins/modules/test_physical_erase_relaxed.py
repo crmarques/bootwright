@@ -152,3 +152,21 @@ def test_a_retained_removal_names_custody_it_cannot_decode_and_never_reads_it_as
         refused = run(run_module, host, phase, retaining("op-remove-2/erase-metal-01/1"))
         assert "failed" not in refused and refused["refused"] == "custody-drift" and "evidence" not in refused, refused
     assert path.read_bytes() == record and (host["root"] / "host-key").exists(), "a refused withdrawal changed custody"
+
+
+def test_a_retained_removal_refuses_custody_of_another_request_and_withdraws_nothing(host, run_module):
+    run(run_module, host, "prepare", booting("op-remove-1/erase-metal-01/1"))
+    path = host["root"] / "custody.json"
+    path.chmod(0o600)
+    state = json.loads(path.read_text())
+    path.unlink()
+    path.write_text(json.dumps(dict(state, request="e" * 64)))
+    private = host["publication"] / state["token"]
+    private.mkdir()
+    (private / "erase.iso").write_bytes(b"another request's private image")
+    assert json.loads(path.read_text())["request"] != DIGEST and (host["root"] / "host-key").exists(), "the injected foreign custody is missing"
+    observed = run(run_module, host, "observe", retaining("op-remove-2/erase-metal-01/1"))
+    assert observed["evidence"]["removed"] is False, "foreign custody read as retained"
+    refused = run(run_module, host, "withdraw", retaining("op-remove-2/erase-metal-01/1"))
+    assert "failed" not in refused and refused["refused"] == "foreign-custody", refused
+    assert (private / "erase.iso").exists() and (host["root"] / "host-key").exists() and path.exists(), "a refused withdrawal changed custody"

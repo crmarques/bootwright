@@ -6162,11 +6162,11 @@ session's class and minutes, never a value derived from the private material.
 `internal/managedos/physicalerase` maps each code to one [physical erase
 stop](cli/stops.md#physical-erase-stops), whose remedy names the destroy to run
 (`TestPhysicalEraseNamesEachRefusalWithItsCauseAndTheDestroyRemedy`). The remedies of `erase.target-mismatch`
-for an identity mismatch, `erase.foreign-worker`, `erase.worker-unreachable`
-and `erase.custody-mismatch` for a foreign custody also name releasing the
+for an identity mismatch, `erase.foreign-worker` and `erase.worker-unreachable`
+also name releasing the
 Machine without erasing through `--authorize erase=<machine>:retain`, and
-`erase.install-network` names only that release. A custody drift (also `erase.custody-mismatch`) never does,
-because a retained erase reads the same custody: its remedy names the custody
+`erase.install-network` names only that release. A foreign custody or a custody drift (both `erase.custody-mismatch`) never does,
+because a retained erase reads the same custody and refuses it too: its remedy names the custody
 directory
 `/var/lib/bootwright-hosted/<context>/machines/<machine>/erase/<apply operation>`
 and the private erase publication directory, for the operator to remove the
@@ -6230,6 +6230,9 @@ On the execution host it acts only on the custody of its apply operation: it
 withdraws the private erase publication and boot-private files that custody
 left, and custody naming another removal's attempt serves no live removal, so
 it is withdrawn too and its records set aside as superseded, never adopted;
+custody whose request digest or apply operation differs from this removal's
+refuses `foreign-custody` before it withdraws anything, as a booting removal's
+does, and its observation reads it as partial;
 custody it cannot read or decode, or naming no token or attempt, refuses as
 drifted, and so does a publication entry that is not a directory; it never
 moves or removes what it cannot attribute. It records retention,

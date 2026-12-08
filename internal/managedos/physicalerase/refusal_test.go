@@ -80,7 +80,7 @@ func TestPhysicalEraseNamesEachRefusalWithItsCauseAndTheDestroyRemedy(t *testing
 		eraseWorkerUnreachable:  {"did not reach the RAM erase worker", "of the wait's start", request.Install.Address + " on port 22", stop, destroy, retain},
 		eraseForeignWorker:      {"another host key", "BMC console and boot order", stop, destroy, retain},
 		eraseReceiptTimeout:     {"within the erase deadline", stop, destroy},
-		eraseForeignCustody:     {"belongs to another request", destroy, retain},
+		eraseForeignCustody:     {"belongs to another request", "inspect " + custody + " on the execution host", "under " + request.Install.Private.Path + ",", "remove " + custody + " whole", destroy},
 		eraseCustodyDrift:       {"differs from what its removal recorded", "inspect " + custody + " on the execution host", "under " + request.Install.Private.Path + " ", "remove " + custody + " whole", destroy},
 		eraseBootMediaMismatch:  {"no longer matches its size and SHA-256", "bootwright catalog media add", destroy},
 		eraseImageBuildFailed:   {"could not be built", destroy},
@@ -95,6 +95,9 @@ func TestPhysicalEraseNamesEachRefusalWithItsCauseAndTheDestroyRemedy(t *testing
 				t.Fatalf("refusal %s = %+v (%v), want one failed %s of Machine/%s", reason, result, found, codes[reason], machine)
 			}
 			text := found[0].Message + " " + found[0].Remediation
+			if (reason == eraseForeignCustody || reason == eraseCustodyDrift) && strings.Contains(text, ":retain") {
+				t.Fatalf("refusal %s = %q names the retain release, which refuses the same custody", reason, text)
+			}
 			for _, part := range want {
 				if !strings.Contains(text, part) {
 					t.Fatalf("refusal %s = %q, want %q", reason, text, part)

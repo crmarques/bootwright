@@ -90,7 +90,8 @@ func eraseRefusals(contextName, continuation, machine, endpoint, address, custod
 		eraseReceiptTimeout: refused(stopReceiptTimeout, "the RAM erase worker of "+identity+" did not report a complete receipt within the erase deadline",
 			stop+again+repeats),
 		eraseForeignCustody: refused(stopCustodyMismatch, "the private erase custody of "+identity+" on the execution host belongs to another request, so it was not used",
-			"inspect "+custody+" on the execution host, which names the request that holds it; once that request no longer runs, "+again+retain),
+			"inspect "+custody+" on the execution host as root, whose custody.json names the request and apply operation that hold it; once that request no longer runs, first remove the private erase image directory it names under "+publication+
+				", then remove "+custody+" whole, "+again),
 		eraseCustodyDrift: refused(stopCustodyMismatch, "the private erase custody of "+identity+" on the execution host differs from what its removal recorded or cannot be read, so it was not used",
 			"inspect "+custody+" on the execution host as root: first remove the private erase image directory its custody.json names under "+publication+
 				" (when it names none you can read, remove there only the erase images of "+identity+"), then remove "+custody+" whole, "+again),

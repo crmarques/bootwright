@@ -294,12 +294,14 @@ class Controller:
         return found
 
     def custody(self):
-        """The custody record's token and removal, and whether that removal is another than this one's, or None without one.
+        """The custody record's token and removal, whether that removal is another than this one's, and whether it is foreign, or None without one.
 
         A record that cannot be read or decoded, or names no valid token or
         original attempt, refuses as drifted: its private publication could
         not be found to withdraw, so its remedy is the operator's inspection,
-        never another waiver that reads the same record.
+        never another waiver that reads the same record. Custody whose
+        request digest or apply operation differs from this removal's is
+        foreign: it is never withdrawn, and its remedy is the same inspection.
         """
         mine = removal(self.material.get("originalAttempt"))
         if not mine:
@@ -315,7 +317,8 @@ class Controller:
         holder = removal(state.get("originalAttempt")) if isinstance(state, dict) else ""
         if not isinstance(token, str) or not re.fullmatch(TOKEN, token) or not holder:
             raise worker.Refusal("custody-token")
-        return {"token": token, "removal": holder, "earlier": holder != mine}
+        foreign = state.get("request") != self.digest or state.get("applyOperation") != self.material.get("applyOperation")
+        return {"token": token, "removal": holder, "earlier": holder != mine, "foreign": foreign}
 
     def withdraw(self):
         """Withdraw a retained erase's leftover private publication and boot-private custody; whether anything was withdrawn.
@@ -325,11 +328,13 @@ class Controller:
         operation: the private publication its token names and the
         boot-private files. Custody naming another removal's attempt serves
         no live removal, so it is withdrawn the same way and its records set
-        aside as that removal's superseded records, never adopted. The
-        request and apply-operation checks of a booting removal are waived
-        with the erase, as the custody refusals' retain remedy promises.
+        aside as that removal's superseded records, never adopted. Custody of
+        another request or apply operation refuses foreign-custody before
+        anything is withdrawn, as it does for a booting removal.
         """
         state = self.custody()
+        if state and state["foreign"]:
+            raise worker.Refusal("foreign-custody")
         changed = self.unpublish(state["token"]) if state else False
         for name in BOOT_PRIVATE:
             try:
@@ -346,12 +351,12 @@ class Controller:
     def withdrawn(self):
         """Whether a retained erase's withdrawal is proved, without changing anything.
 
-        It is proved when no custody names another removal, no private
-        publication of this custody's token remains and no boot-private file
-        is left.
+        It is proved when no custody names another removal or is foreign, no
+        private publication of this custody's token remains and no
+        boot-private file is left.
         """
         state = self.custody()
-        if state and (state["earlier"] or os.path.lexists(Path(self.request["install"]["private"]["path"]) / state["token"])):
+        if state and (state["earlier"] or state["foreign"] or os.path.lexists(Path(self.request["install"]["private"]["path"]) / state["token"])):
             return False
         return not any(os.path.lexists(self.root / name) for name in BOOT_PRIVATE)
 
