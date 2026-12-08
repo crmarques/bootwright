@@ -399,7 +399,7 @@ func TestABaselineContextPlansOneControllerBlock(t *testing.T) {
 		t.Fatalf("contribution = %+v (%v)", contribution, err)
 	}
 	request, err := DecodeRequest(contribution.Definitions[0].Request)
-	if err != nil || len(request.Tools) != 0 || len(request.Packages) != 0 || request.LibvirtClient || request.Hypervisor || request.Libvirt != "" || request.Machine != "controller" {
+	if err != nil || len(request.Tools) != 0 || len(request.Packages) != 0 || request.LibvirtClient || request.Hypervisor || request.Machine != "controller" {
 		t.Fatalf("request = %+v (%v)", request, err)
 	}
 }
@@ -418,7 +418,7 @@ func TestPlanFreezesTheSelectedClientClosure(t *testing.T) {
 	if err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if !request.LibvirtClient || request.Libvirt != "latest" || request.Machine != "controller" || !slices.Equal(request.Packages, []string{"libvirt-client"}) {
+	if !request.LibvirtClient || request.Machine != "controller" || !slices.Equal(request.Packages, []string{"libvirt-client"}) {
 		t.Fatalf("request = %+v", request)
 	}
 	kinds := make([]string, 0, len(request.Tools))
@@ -718,18 +718,17 @@ func reflectEqual(x, y prerequisites.SetupEgress) bool {
 	return x.HTTPProxy == y.HTTPProxy && x.HTTPSProxy == y.HTTPSProxy && slices.Equal(x.NoProxy, y.NoProxy)
 }
 
-// The host's repositories decide the libvirt release and no Environment names
-// one, but a frozen request still carries the member, so the stage refuses one
-// that holds another release rather than install it silently.
-func TestAFrozenLibvirtReleaseOtherThanLatestRefuses(t *testing.T) {
+func TestARequestThatStillCarriesALibvirtVersionRefusesBeforePackageEffects(t *testing.T) {
 	dnf := newDnf()
 	capability := stage(&fakeTools{complete: true}, dnf, &fakeSetup{}, &fakeInstaller{})
 	block := planBlock(t, capability, stateOf(libvirtGraph()...), reconciliation.Apply)
-	block.Request = json.RawMessage(bytes.Replace(block.Request, []byte(`"libvirt":"latest"`), []byte(`"libvirt":"10.0.0"`), 1))
+	block.Request = json.RawMessage(bytes.Replace(block.Request, []byte(`{"`), []byte(`{"libvirt":"latest","`), 1))
 	result, err := capability.Apply(context.Background(), newRecorder(&fakeArea{}).execution(t, block, hostState()))
-	reported := diagnostics.Of(err)
-	if result.Outcome != reconciliation.OutcomeFailed || len(reported) != 1 || reported[0].Code != "controller.unsupported" || reported[0].Remediation != "remove spec.dependencyVersions.libvirt from lab" || len(dnf.calls) != 0 {
-		t.Fatalf("apply = %q %+v after %q", result.Outcome, reported, dnf.calls)
+	if result.Outcome != reconciliation.OutcomeFailed || err == nil || len(dnf.calls) != 0 {
+		t.Fatalf("apply = %q %+v after %q", result.Outcome, diagnostics.Of(err), dnf.calls)
+	}
+	if _, err := DecodeRequest(block.Request); err == nil || diagnostics.Of(err)[0].Code != "records.request-unreadable" {
+		t.Fatalf("decode of the retired member = %+v", diagnostics.Of(err))
 	}
 }
 

@@ -34,7 +34,7 @@ func TestEnvironmentDependencyVersionsPreserveExplicitIntent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := selection.Versions(); got != (tooltable.DependencyVersions{Libvirt: "latest", Helm: "4.3.0", Govc: "0.54.0", Virtctl: "1.9.0"}) {
+	if got := selection.Versions(); got != (tooltable.DependencyVersions{Helm: "4.3.0", Govc: "0.54.0", Virtctl: "1.9.0"}) {
 		t.Fatalf("selection did not receive the complete normalized version intent: %#v", got)
 	}
 	tools, err := controller.SelectTools(state.Effective())

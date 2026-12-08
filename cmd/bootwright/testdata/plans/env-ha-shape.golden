@@ -4,7 +4,7 @@ content artifact-server-nginx-v1 e6fb838554c68848747380f8e4728df0e306431bebf336b
 content ceph-export-v1 779a3fd693839b85bcc6923373b06badd2d0a3562e91968f5a8a61d48caa95a6
 content cluster-install-agent-v1 6952f6fc28c33ebc47fc77884f4823b5b6602a7976d024067ffa20a42f6250dd
 content cluster-media-agent-v1 eaca7e25914f986932273c5b678200f2349cd8692ecedbe3081e74dd02775244
-content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
+content controller-prerequisites 6a2400ed1beb9aa11925de43f43fe72fa0fde44cfaa7ea5233f79db435da2718
 content machine-baremetal-v1 6e57381a45700b2ebe2c119278761057eea0347af980ff6f84c5b759b3e43ed8
 content machine-enrollment-v1 d2d05546a2cd3beed5bcef4f258d7d2663300763af60ad8fee7dddf5a7f3d362
 content machine-hardware-v1 c4e732ece12ed8edb121aa943d55d7d72b1fae18b451fe8fc34eddef652454f1
@@ -23,7 +23,7 @@ content storage-ceph-physical-retirement-v1 ae17123d1a8ca9d6479c714b8bc88b4393f7
 content storage-ceph-signon-v1 c0fca87d147262ff047a6762a604dab3ce3bd9ebb65550bc935bda5705f6f64b
 # apply
 block controller-prerequisites
-  controller-prerequisites Environment/env-ha-shape controller-prerequisites stage controller request 2039353eea1fa9ad
+  controller-prerequisites Environment/env-ha-shape controller-prerequisites stage controller request 367b05bc8b59d57f
   impact install-host-package binutils
   impact install-host-package e2fsprogs
   impact install-host-package lorax
@@ -70,7 +70,7 @@ block mirror-files-env-ha-shape
   depends artifact-server-artifact-server controller-prerequisites
   impact publish-content /var/lib/bootwright-hosted/env-ha-shape/services/artifact-server/artifact-server/public/mirror/env-ha-shape/ctx-cccccccccccccccccccccccccccccccc
 block controller-mirrored-clients
-  controller-prerequisites Environment/env-ha-shape controller-prerequisites stage controller request f775c6b40cf76888
+  controller-prerequisites Environment/env-ha-shape controller-prerequisites stage controller request 66b3fd1f286eed8c
   depends artifact-server-artifact-server controller-prerequisites mirror-files-env-ha-shape os-firewall-controller os-firewall-prepare-controller
   impact publish-target-client helm v4.3.2
   impact publish-target-client openshift-clients 4.22.22
@@ -1874,7 +1874,7 @@ block os-hostname-ceph-dc3-arbiter
   on-kept untouched
   on-released leaves
 block controller-mirrored-clients
-  Environment/env-ha-shape controller-prerequisites stage controller request f775c6b40cf76888
+  Environment/env-ha-shape controller-prerequisites stage controller request 66b3fd1f286eed8c
   depends addon-fdf-ocp-east addon-fdf-ocp-west ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east ceph-consumer-fdf-ocp-west ceph-erase-ceph-shape ceph-filesystem-cephfs ceph-gateway-rgw-default ceph-gateway-rgw-default-pool-buckets-index ceph-gateway-rgw-default-pool-buckets-non-ec ceph-gateway-rgw-default-pool-control ceph-gateway-rgw-default-pool-dedup ceph-gateway-rgw-default-pool-log ceph-gateway-rgw-default-pool-meta ceph-gateway-rgw-default-pool-otp ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc1-03 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc2-03 ceph-host-ceph-shape-ceph-dc3-arbiter ceph-image-ceph-shape ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-pool-fdf-ocp-east-rbd ceph-pool-fdf-ocp-west-rbd ceph-pool-rbd ceph-pool-rgw-default ceph-service-ceph-shape-crash ceph-service-ceph-shape-mgmt-gateway ceph-service-ceph-shape-monitoring ceph-settings-ceph-shape ceph-signon-ceph-shape cluster-install-ocp-east cluster-install-ocp-west cluster-media-ocp-east cluster-media-ocp-west machine-ceph-dc1-01 machine-ceph-dc1-02 machine-ceph-dc1-03 machine-ceph-dc2-01 machine-ceph-dc2-02 machine-ceph-dc2-03 machine-ocp-east-01 machine-ocp-east-02 machine-ocp-east-03 machine-ocp-west-01 machine-ocp-west-02 machine-ocp-west-03 os-firewall-ceph-dc1-01 os-firewall-ceph-dc1-02 os-firewall-ceph-dc1-03 os-firewall-ceph-dc2-01 os-firewall-ceph-dc2-02 os-firewall-ceph-dc2-03 os-firewall-ceph-dc3-arbiter os-firewall-prepare-ceph-dc3-arbiter os-hostname-ceph-dc3-arbiter os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc1-03 os-install-ceph-dc2-01 os-install-ceph-dc2-02 os-install-ceph-dc2-03 os-registration-ceph-dc3-arbiter os-time-ceph-dc3-arbiter os-update-ceph-dc3-arbiter physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
   group retain-clients machines controller
   effect configuration controller "the shared host packages and target clients of env-ha-shape" retained shared-host-software
@@ -1954,7 +1954,7 @@ block os-firewall-prepare-controller
   on-released refuses
   kept-reason it states no removal of its own on a Machine that stays
 block controller-prerequisites
-  Environment/env-ha-shape controller-prerequisites stage controller request 2039353eea1fa9ad
+  Environment/env-ha-shape controller-prerequisites stage controller request 367b05bc8b59d57f
   depends addon-fdf-ocp-east addon-fdf-ocp-west artifact-server-artifact-server ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east ceph-consumer-fdf-ocp-west ceph-erase-ceph-shape ceph-filesystem-cephfs ceph-gateway-rgw-default ceph-gateway-rgw-default-pool-buckets-index ceph-gateway-rgw-default-pool-buckets-non-ec ceph-gateway-rgw-default-pool-control ceph-gateway-rgw-default-pool-dedup ceph-gateway-rgw-default-pool-log ceph-gateway-rgw-default-pool-meta ceph-gateway-rgw-default-pool-otp ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc1-03 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc2-03 ceph-host-ceph-shape-ceph-dc3-arbiter ceph-image-ceph-shape ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-pool-fdf-ocp-east-rbd ceph-pool-fdf-ocp-west-rbd ceph-pool-rbd ceph-pool-rgw-default ceph-service-ceph-shape-crash ceph-service-ceph-shape-mgmt-gateway ceph-service-ceph-shape-monitoring ceph-settings-ceph-shape ceph-signon-ceph-shape cluster-install-ocp-east cluster-install-ocp-west cluster-media-ocp-east cluster-media-ocp-west controller-mirrored-clients machine-ceph-dc1-01 machine-ceph-dc1-02 machine-ceph-dc1-03 machine-ceph-dc2-01 machine-ceph-dc2-02 machine-ceph-dc2-03 machine-ocp-east-01 machine-ocp-east-02 machine-ocp-east-03 machine-ocp-west-01 machine-ocp-west-02 machine-ocp-west-03 mirror-files-env-ha-shape os-firewall-ceph-dc1-01 os-firewall-ceph-dc1-02 os-firewall-ceph-dc1-03 os-firewall-ceph-dc2-01 os-firewall-ceph-dc2-02 os-firewall-ceph-dc2-03 os-firewall-ceph-dc3-arbiter os-firewall-controller os-firewall-prepare-ceph-dc3-arbiter os-firewall-prepare-controller os-hostname-ceph-dc3-arbiter os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc1-03 os-install-ceph-dc2-01 os-install-ceph-dc2-02 os-install-ceph-dc2-03 os-registration-ceph-dc3-arbiter os-time-ceph-dc3-arbiter os-update-ceph-dc3-arbiter physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
   group retain-clients machines controller
   effect configuration controller "the shared host packages and target clients of env-ha-shape" retained shared-host-software

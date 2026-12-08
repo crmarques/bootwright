@@ -7,17 +7,15 @@ import (
 )
 
 // DependencyVersions is version intent: for a client one exact release or
-// empty for the build's default. Libvirt is not declarable: it is the constant
-// latest the frozen controller request still carries.
+// empty for the build's default.
 type DependencyVersions struct {
-	Libvirt string `json:"libvirt"`
 	Helm    string `json:"helm"`
 	Govc    string `json:"govc"`
 	Virtctl string `json:"virtctl"`
 }
 
 func DefaultDependencyVersions() DependencyVersions {
-	return DependencyVersions{Libvirt: "latest"}
+	return DependencyVersions{}
 }
 
 func SelectDependencyVersions(environment api.Object) (DependencyVersions, error) {

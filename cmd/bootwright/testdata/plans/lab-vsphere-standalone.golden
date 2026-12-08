@@ -1,12 +1,12 @@
 # content digests
 content artifact-server-nginx-v1 e6fb838554c68848747380f8e4728df0e306431bebf336bfa615fbfaab04ead2
-content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
+content controller-prerequisites 6a2400ed1beb9aa11925de43f43fe72fa0fde44cfaa7ea5233f79db435da2718
 content machine-vsphere-v1 b37034713406b77af922c3f6b11bf76a298e1b0225db6dccf5ecc0a9d6afec4d
 content os-install-anaconda-v1 93595880fa5d6790837b807aa5e3af212a6643b6789650666045dc7a87c5f09c
 content os-package-tree-v1 2bdbc2346d0d746df757d5a85498ff85d1c9784542bd23e3853a96b79521aefb
 # apply
 block controller-prerequisites
-  controller-prerequisites Environment/lab-vsphere-standalone controller-prerequisites stage controller request eccd0252ed234ddd
+  controller-prerequisites Environment/lab-vsphere-standalone controller-prerequisites stage controller request daada892ecadec14
   impact install-host-package binutils
   impact install-host-package e2fsprogs
   impact install-host-package lorax
@@ -168,7 +168,7 @@ block artifact-server-lab-artifacts
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block controller-prerequisites
-  Environment/lab-vsphere-standalone controller-prerequisites stage controller request eccd0252ed234ddd
+  Environment/lab-vsphere-standalone controller-prerequisites stage controller request daada892ecadec14
   depends artifact-server-lab-artifacts machine-rhel-clone machine-rhel-iso os-install-rhel-clone os-install-rhel-iso os-package-tree-rhel-iso-profile
   group retain-clients machines controller
   effect configuration controller "the shared host packages and target clients of lab-vsphere-standalone" retained shared-host-software

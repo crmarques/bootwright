@@ -40,9 +40,8 @@ type ToolRequest struct {
 }
 
 // Request is what this block freezes: the clients the selected graph needs,
-// the host package requirements its closures name, the libvirt intent it
-// declares, and the controller Machine's route. A host package is whatever the
-// host's repositories provide.
+// the host package requirements its closures name, and the controller Machine's
+// route. A host package is whatever the host's repositories provide.
 type Request struct {
 	ContainerRuntime bool                      `json:"containerRuntime"`
 	Egress           prerequisites.SetupEgress `json:"egress"`
@@ -53,7 +52,6 @@ type Request struct {
 	ImageMirror    bool          `json:"imageMirror,omitempty"`
 	InstallerMedia bool          `json:"installerMedia"`
 	IPUtils        bool          `json:"iputils,omitempty"`
-	Libvirt        string        `json:"libvirt"`
 	LibvirtClient  bool          `json:"libvirtClient"`
 	Machine        string        `json:"machine"`
 	MirrorTrust    *MirrorTrust  `json:"mirrorTrust,omitempty"`
@@ -116,11 +114,6 @@ func NewRequest(selection controller.Selection, requests []evidence.ToolRequest)
 		Tools:            []ToolRequest{},
 		Version:          Version,
 	}
-	// The client and the hypervisor share one libvirt intent, so either
-	// selecting it freezes the same release for both.
-	if request.LibvirtClient || request.Hypervisor {
-		request.Libvirt = tooltable.DefaultDependencyVersions().Libvirt
-	}
 	request.Packages = prerequisites.StageRequirements(request.native())
 	for _, tool := range requests {
 		request.Tools = append(request.Tools, ToolRequest{Bytes: tool.Bytes, Compatibility: tool.Compatibility, Kind: tool.Kind, Mirror: tool.Mirror, SHA256: tool.SHA256, Version: tool.Version})
@@ -143,17 +136,6 @@ func (r Request) ToolRequests() []evidence.ToolRequest {
 	}
 	slices.SortFunc(requests, evidence.CompareToolRequests)
 	return requests
-}
-
-// Versions is the dependency intent this stage resolves against. Only the
-// versions a context may declare come from the request; the host foundation is
-// setup's and stays at the compiled default.
-func (r Request) Versions() tooltable.DependencyVersions {
-	versions := tooltable.DefaultDependencyVersions()
-	if r.Libvirt != "" {
-		versions.Libvirt = r.Libvirt
-	}
-	return versions
 }
 
 func (r Request) Canonical() ([]byte, error) {
@@ -184,7 +166,7 @@ func wholePart(request Request) bool {
 	case PartPrerequisites:
 		return len(request.Tools) == 0 && request.MirrorTrust == nil
 	case PartMirroredClients:
-		return len(request.Tools) != 0 && len(request.Packages) == 0 && request.native() == prerequisites.StageNative{} && request.Libvirt == "" && !request.LibvirtClient
+		return len(request.Tools) != 0 && len(request.Packages) == 0 && request.native() == prerequisites.StageNative{}
 	}
 	return false
 }
@@ -193,7 +175,7 @@ func wholePart(request Request) bool {
 // expansion is an effect outside the frozen request's boolean selection.
 func ContentDigest() string {
 	return reconciliation.ContentDigestOf(
-		"bootwright.controller.client-stage-v1", Implementation, Version, "installer-media-qualified-ssh-source-tools-v1", "managed-mirror-https-authority",
+		"bootwright.controller.client-stage-v1", Implementation, Version, "installer-media-qualified-ssh-source-tools-v1", "managed-mirror-https-authority", "host-repository-libvirt",
 	)
 }
 

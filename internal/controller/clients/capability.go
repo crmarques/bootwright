@@ -8,7 +8,6 @@ import (
 	"github.com/crmarques/bootwright/internal/controller"
 	"github.com/crmarques/bootwright/internal/controller/evidence"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
-	"github.com/crmarques/bootwright/internal/controller/tooltable"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -275,7 +274,7 @@ func (c Capability) observe(ctx context.Context, execution lifecycle.Execution) 
 	if execution.Stage == nil {
 		return unknown, clientsPublicationMissing.Fail("the controller prerequisites block has no publication capability", "use a compatible executable")
 	}
-	request, err := admitted(execution)
+	request, err := DecodeRequest(execution.Block.Request)
 	if err != nil {
 		return unknown, err
 	}
@@ -357,7 +356,7 @@ func (c Capability) apply(ctx context.Context, execution lifecycle.Execution) (l
 	if execution.Stage == nil || execution.Stage.ClientArea == nil || execution.Stage.SealClientArea == nil || execution.Stage.RetireToolAreas == nil || execution.Stage.RetainDependencies == nil || execution.Stage.Prepare == nil {
 		return failed, clientsPublicationMissing.Fail("the controller prerequisites block has no publication capability", "use a compatible executable")
 	}
-	request, err := admitted(execution)
+	request, err := DecodeRequest(execution.Block.Request)
 	if err != nil {
 		return failed, err
 	}
@@ -431,20 +430,6 @@ func (c Capability) apply(ctx context.Context, execution lifecycle.Execution) (l
 	}
 	report(ctx, execution, "publish-clients", "ok")
 	return c.verify(ctx, execution, request, host, tools, area, target)
-}
-
-// admitted decodes the frozen request and refuses a libvirt release intent
-// the host's own repositories decide.
-func admitted(execution lifecycle.Execution) (Request, error) {
-	request, err := DecodeRequest(execution.Block.Request)
-	if err != nil {
-		return Request{}, err
-	}
-	if request.Libvirt != "" && request.Libvirt != tooltable.DefaultDependencyVersions().Libvirt {
-		return Request{}, refuse("controller.unsupported", "the controller stage installs the libvirt release this host's repositories provide, and "+execution.Block.Object+" pins spec.dependencyVersions.libvirt to "+request.Libvirt,
-			"remove spec.dependencyVersions.libvirt from "+execution.Block.Object)
-	}
-	return request, nil
 }
 
 // host is the host's package manager for this request, or nil when it selects

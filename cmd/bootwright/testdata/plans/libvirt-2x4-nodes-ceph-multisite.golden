@@ -1,6 +1,6 @@
 # content digests
 content artifact-server-nginx-v1 e6fb838554c68848747380f8e4728df0e306431bebf336bfa615fbfaab04ead2
-content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
+content controller-prerequisites 6a2400ed1beb9aa11925de43f43fe72fa0fde44cfaa7ea5233f79db435da2718
 content dns-server-dnsmasq-v1 f10399d92e825db87cb664ef08b2ac4a347169f6a45181a71b69a9befed5b07c
 content machine-libvirt-v1 b4005db552aee2c5e30a8fab2d74eeeefe5a6d3fa0f34e4bda9b90f90f1d4ddf
 content ntp-server-chrony-v1 1a1926fe9e43cc54ba69203ca314791033722a3a6742df4548955e63664e94f6
@@ -14,7 +14,7 @@ content storage-ceph-replication-v1 267c7c7490133ee83ea90b72b0d07f9fbbe305888b53
 content substrate-host-libvirt-v1 787948e15656716418a279e670fb292eb4d91b1e20e17ddad9b64f564b9391ed
 # apply
 block controller-prerequisites
-  controller-prerequisites Environment/libvirt-2x4-nodes-ceph-multisite controller-prerequisites stage controller request 8dacc259c0580298
+  controller-prerequisites Environment/libvirt-2x4-nodes-ceph-multisite controller-prerequisites stage controller request a06e1637b0a5ee0b
   impact install-host-package binutils
   impact install-host-package e2fsprogs
   impact install-host-package libvirt-client
@@ -1656,7 +1656,7 @@ block substrate-host-lab-libvirt
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block controller-prerequisites
-  Environment/libvirt-2x4-nodes-ceph-multisite controller-prerequisites stage controller request 8dacc259c0580298
+  Environment/libvirt-2x4-nodes-ceph-multisite controller-prerequisites stage controller request a06e1637b0a5ee0b
   depends artifact-server-lab-artifacts ceph-cluster-primary ceph-cluster-secondary ceph-filesystem-primary-files ceph-filesystem-secondary-files ceph-gateway-primary-objects ceph-gateway-primary-objects-pool-buckets-data ceph-gateway-primary-objects-pool-buckets-index ceph-gateway-primary-objects-pool-buckets-non-ec ceph-gateway-primary-objects-pool-control ceph-gateway-primary-objects-pool-dedup ceph-gateway-primary-objects-pool-log ceph-gateway-primary-objects-pool-meta ceph-gateway-primary-objects-pool-otp ceph-gateway-secondary-objects ceph-gateway-secondary-objects-pool-buckets-data ceph-gateway-secondary-objects-pool-buckets-index ceph-gateway-secondary-objects-pool-buckets-non-ec ceph-gateway-secondary-objects-pool-control ceph-gateway-secondary-objects-pool-dedup ceph-gateway-secondary-objects-pool-log ceph-gateway-secondary-objects-pool-meta ceph-gateway-secondary-objects-pool-otp ceph-host-primary-primary-01 ceph-host-primary-primary-02 ceph-host-primary-primary-03 ceph-host-primary-primary-04 ceph-host-secondary-secondary-01 ceph-host-secondary-secondary-02 ceph-host-secondary-secondary-03 ceph-host-secondary-secondary-04 ceph-image-primary ceph-image-secondary ceph-pool-primary-data ceph-pool-primary-metadata ceph-pool-primary-volumes ceph-pool-secondary-data ceph-pool-secondary-metadata ceph-pool-secondary-volumes ceph-rbd-replicated-disk ceph-replication-volumes-to-secondary ceph-service-primary-crash ceph-service-primary-rbd-mirror ceph-service-secondary-crash ceph-service-secondary-rbd-mirror dns-lab-dns machine-client machine-primary-01 machine-primary-02 machine-primary-03 machine-primary-04 machine-secondary-01 machine-secondary-02 machine-secondary-03 machine-secondary-04 ntp-lab-ntp os-install-client os-install-primary-01 os-install-primary-02 os-install-primary-03 os-install-primary-04 os-install-secondary-01 os-install-secondary-02 os-install-secondary-03 os-install-secondary-04 os-package-tree-rhel-9-8 proxy-lab-proxy substrate-host-lab-libvirt
   group retain-clients machines controller
   effect configuration controller "the shared host packages and target clients of libvirt-2x4-nodes-ceph-multisite" retained shared-host-software

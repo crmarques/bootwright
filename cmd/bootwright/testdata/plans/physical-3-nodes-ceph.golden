@@ -1,6 +1,6 @@
 # content digests
 content artifact-server-nginx-v1 e6fb838554c68848747380f8e4728df0e306431bebf336bfa615fbfaab04ead2
-content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
+content controller-prerequisites 6a2400ed1beb9aa11925de43f43fe72fa0fde44cfaa7ea5233f79db435da2718
 content dns-server-dnsmasq-v1 f10399d92e825db87cb664ef08b2ac4a347169f6a45181a71b69a9befed5b07c
 content machine-baremetal-v1 6e57381a45700b2ebe2c119278761057eea0347af980ff6f84c5b759b3e43ed8
 content ntp-server-chrony-v1 1a1926fe9e43cc54ba69203ca314791033722a3a6742df4548955e63664e94f6
@@ -13,7 +13,7 @@ content storage-ceph-image-v1 f0822b3d0eb59977829abbed7248c391a51d33a21602d3cbba
 content storage-ceph-physical-retirement-v1 ae17123d1a8ca9d6479c714b8bc88b4393f7392033ef0ed24a1cc0655a54d93c
 # apply
 block controller-prerequisites
-  controller-prerequisites Environment/physical-3-nodes-ceph controller-prerequisites stage controller request 8c6529a369bc8f8e
+  controller-prerequisites Environment/physical-3-nodes-ceph controller-prerequisites stage controller request 744c673fdb2e2330
   impact install-host-package binutils
   impact install-host-package e2fsprogs
   impact install-host-package lorax
@@ -644,7 +644,7 @@ block machine-metal-03
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block controller-prerequisites
-  Environment/physical-3-nodes-ceph controller-prerequisites stage controller request 8c6529a369bc8f8e
+  Environment/physical-3-nodes-ceph controller-prerequisites stage controller request 744c673fdb2e2330
   depends artifact-server-lab-artifacts ceph-client-rbd-canary ceph-cluster-ceph-lab ceph-erase-ceph-lab ceph-filesystem-files ceph-host-ceph-lab-metal-01 ceph-host-ceph-lab-metal-02 ceph-host-ceph-lab-metal-03 ceph-image-ceph-lab ceph-policy-ssd-hosts ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-pool-rbd-data ceph-rbd-rbd-disk ceph-service-ceph-lab-crash ceph-subvolume-docs dns-lab-dns machine-metal-01 machine-metal-02 machine-metal-03 ntp-lab-ntp os-install-metal-01 os-install-metal-02 os-install-metal-03 os-package-tree-rhel-9-8 physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   group retain-clients machines controller
   effect configuration controller "the shared host packages and target clients of physical-3-nodes-ceph" retained shared-host-software

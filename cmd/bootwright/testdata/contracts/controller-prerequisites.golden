@@ -1,5 +1,5 @@
 implementation: controller-prerequisites
-content-digest: 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
+content-digest: 6a2400ed1beb9aa11925de43f43fe72fa0fde44cfaa7ea5233f79db435da2718
 request-version: controller-clients-v1
 automation-formats: none
 mark-formats: none
@@ -8,6 +8,7 @@ fixed-places: none
 effect-pins:
   installer-media-qualified-ssh-source-tools-v1
   managed-mirror-https-authority
+  host-repository-libvirt
 request-identity:
   packages
   tools[].kind
@@ -21,7 +22,6 @@ request-schema:
   imageMirror bool omitempty
   installerMedia bool
   iputils bool omitempty
-  libvirt string
   libvirtClient bool
   machine string
   mirrorTrust *struct clients.MirrorTrust omitempty

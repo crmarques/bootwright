@@ -1,6 +1,6 @@
 # content digests
 content artifact-server-nginx-v1 e6fb838554c68848747380f8e4728df0e306431bebf336bfa615fbfaab04ead2
-content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
+content controller-prerequisites 6a2400ed1beb9aa11925de43f43fe72fa0fde44cfaa7ea5233f79db435da2718
 content dns-server-dnsmasq-v1 f10399d92e825db87cb664ef08b2ac4a347169f6a45181a71b69a9befed5b07c
 content machine-libvirt-v1 b4005db552aee2c5e30a8fab2d74eeeefe5a6d3fa0f34e4bda9b90f90f1d4ddf
 content ntp-server-chrony-v1 1a1926fe9e43cc54ba69203ca314791033722a3a6742df4548955e63664e94f6
@@ -15,7 +15,7 @@ content storage-ceph-signon-v1 c0fca87d147262ff047a6762a604dab3ce3bd9ebb65550bc9
 content substrate-host-libvirt-v1 787948e15656716418a279e670fb292eb4d91b1e20e17ddad9b64f564b9391ed
 # apply
 block controller-prerequisites
-  controller-prerequisites Environment/libvirt-4-nodes-ceph-observability controller-prerequisites stage controller request 321efad3214eb827
+  controller-prerequisites Environment/libvirt-4-nodes-ceph-observability controller-prerequisites stage controller request 0a76eaae8e8f5ba8
   impact install-host-package binutils
   impact install-host-package e2fsprogs
   impact install-host-package libvirt-client
@@ -781,7 +781,7 @@ block substrate-host-lab-libvirt
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block controller-prerequisites
-  Environment/libvirt-4-nodes-ceph-observability controller-prerequisites stage controller request 321efad3214eb827
+  Environment/libvirt-4-nodes-ceph-observability controller-prerequisites stage controller request 0a76eaae8e8f5ba8
   depends artifact-server-lab-artifacts ceph-client-rbd-canary ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03 ceph-host-ceph-lab-rhel-04 ceph-image-ceph-lab ceph-policy-ssd-hosts ceph-pool-rbd-data ceph-service-ceph-lab-crash ceph-service-ceph-lab-mgmt-gateway ceph-service-ceph-lab-monitoring ceph-settings-ceph-lab ceph-signon-ceph-lab dns-lab-dns machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 ntp-lab-ntp os-firewall-rhel-01 os-firewall-rhel-02 os-install-rhel-01 os-install-rhel-02 os-install-rhel-03 os-install-rhel-04 os-package-tree-rhel-9-8 proxy-lab-proxy substrate-host-lab-libvirt
   group retain-clients machines controller
   effect configuration controller "the shared host packages and target clients of libvirt-4-nodes-ceph-observability" retained shared-host-software

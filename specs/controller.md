@@ -770,11 +770,9 @@ Before any effect the attempt records its intent, the
 [preparation](state-reconciliation.md#state-machine) of its running attempt:
 the requirements it is about to ask dnf for and the exact tool source
 identities it is about to add, which are first retained in the shared
-controller record. The host's repositories decide the libvirt release: the
-Environment names none, and the frozen request's `libvirt` member is the
-constant `latest` when the libvirt client or the hypervisor is selected and
-empty otherwise. A frozen request with any other value refuses before
-anything is read.
+controller record. The host's repositories decide the libvirt release. The
+frozen request says whether the libvirt client or the host's hypervisor
+packages are needed, with no version field for either.
 
 Missing host packages are installed as root under `controller/install/lock`, so setup and
 another context's stage never run dnf beside it; a busy lock refuses rather

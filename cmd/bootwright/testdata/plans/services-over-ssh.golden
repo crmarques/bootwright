@@ -2,7 +2,7 @@
 content artifact-server-nginx-v1 e6fb838554c68848747380f8e4728df0e306431bebf336bfa615fbfaab04ead2
 content cluster-install-agent-v1 6952f6fc28c33ebc47fc77884f4823b5b6602a7976d024067ffa20a42f6250dd
 content cluster-media-agent-v1 eaca7e25914f986932273c5b678200f2349cd8692ecedbe3081e74dd02775244
-content controller-prerequisites 6ba02e6d64155c174112c1d32a49dcc7d5e3f1930d6670ac1f44c38a257cf973
+content controller-prerequisites 6a2400ed1beb9aa11925de43f43fe72fa0fde44cfaa7ea5233f79db435da2718
 content dns-server-dnsmasq-v1 f10399d92e825db87cb664ef08b2ac4a347169f6a45181a71b69a9befed5b07c
 content machine-hardware-v1 c4e732ece12ed8edb121aa943d55d7d72b1fae18b451fe8fc34eddef652454f1
 content machine-libvirt-v1 b4005db552aee2c5e30a8fab2d74eeeefe5a6d3fa0f34e4bda9b90f90f1d4ddf
@@ -13,7 +13,7 @@ content proxy-squid-v1 29cbb70943bba6258ea03791c83528c24c496202c5a58079739ae45d7
 content substrate-host-libvirt-v1 787948e15656716418a279e670fb292eb4d91b1e20e17ddad9b64f564b9391ed
 # apply
 block controller-prerequisites
-  controller-prerequisites Environment/lab-sno-mirror-host controller-prerequisites stage controller request 9d8e4fabe0936dc4
+  controller-prerequisites Environment/lab-sno-mirror-host controller-prerequisites stage controller request c37e1ab63433a0d2
   impact install-host-package libvirt-client
   impact install-host-package libvirt-daemon
   impact install-host-package libvirt-daemon-driver-network
@@ -49,7 +49,7 @@ block mirror-files-lab-sno-mirror-host
   depends artifact-server-mirror-artifacts controller-prerequisites
   impact publish-content /var/lib/bootwright-hosted/services-over-ssh/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-mirror-host/ctx-cccccccccccccccccccccccccccccccc
 block controller-mirrored-clients
-  controller-prerequisites Environment/lab-sno-mirror-host controller-prerequisites stage controller request e36c7d66c817ff5d
+  controller-prerequisites Environment/lab-sno-mirror-host controller-prerequisites stage controller request a17e8f3683238bc0
   depends artifact-server-mirror-artifacts controller-prerequisites mirror-files-lab-sno-mirror-host
   impact publish-target-client helm v4.3.2
   impact publish-target-client openshift-clients 4.21.15
@@ -362,7 +362,7 @@ block substrate-host-lab-libvirt
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block controller-mirrored-clients
-  Environment/lab-sno-mirror-host controller-prerequisites stage controller request e36c7d66c817ff5d
+  Environment/lab-sno-mirror-host controller-prerequisites stage controller request a17e8f3683238bc0
   depends artifact-server-lab-artifacts cluster-install-sno cluster-media-sno dns-lab-dns dns-mirror-dns machine-sno-01 ntp-lab-ntp ntp-mirror-ntp os-hostname-mirror proxy-lab-proxy proxy-mirror-proxy substrate-host-lab-libvirt
   group retain-clients machines controller
   effect configuration controller "the shared host packages and target clients of lab-sno-mirror-host" retained shared-host-software
@@ -406,7 +406,7 @@ block machine-hardware-mirror
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block controller-prerequisites
-  Environment/lab-sno-mirror-host controller-prerequisites stage controller request 9d8e4fabe0936dc4
+  Environment/lab-sno-mirror-host controller-prerequisites stage controller request c37e1ab63433a0d2
   depends artifact-server-lab-artifacts artifact-server-mirror-artifacts cluster-install-sno cluster-media-sno controller-mirrored-clients dns-lab-dns dns-mirror-dns machine-hardware-mirror machine-sno-01 mirror-files-lab-sno-mirror-host ntp-lab-ntp ntp-mirror-ntp os-hostname-mirror proxy-lab-proxy proxy-mirror-proxy substrate-host-lab-libvirt
   group retain-clients machines controller
   effect configuration controller "the shared host packages and target clients of lab-sno-mirror-host" retained shared-host-software

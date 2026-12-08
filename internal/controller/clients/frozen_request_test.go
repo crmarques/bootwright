@@ -12,11 +12,8 @@ import (
 
 var updateFrozenRequests = flag.Bool("update", false, "rewrite testdata/frozen_requests.golden")
 
-// The Environment no longer declares a libvirt release, but the frozen
-// controller request keeps its libvirt member byte for byte: latest when the
-// libvirt client or the hypervisor is selected and empty otherwise, so no
-// request digest moves (B676; the member leaves with WP8.56).
-func TestTheFrozenControllerRequestKeepsItsLibvirtMember(t *testing.T) {
+// Freeze both controller closures without a package release the host alone selects.
+func TestTheFrozenControllerRequestDoesNotPinLibvirt(t *testing.T) {
 	capability := stage(&fakeTools{}, newDnf(), &fakeSetup{}, &fakeInstaller{})
 	var out bytes.Buffer
 	for _, block := range []reconciliation.Block{
