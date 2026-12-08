@@ -41,6 +41,7 @@ type HostEvidence struct {
 	// a pool that is not this provider's.
 	PoolOwned           bool                `json:"poolOwned"`
 	Postcondition       bool                `json:"postcondition"`
+	PriorForwarding     string              `json:"priorForwarding,omitempty"`
 	Request             string              `json:"request"`
 	Routing             RoutingEvidence     `json:"routing"`
 	Services            []ServiceEvidence   `json:"services"`
@@ -436,6 +437,9 @@ func ValidateHostAbsence(data []byte, digest string) error {
 	}
 	if !evidence.Postcondition || !evidence.Absent {
 		return libvirtPostconditionUnproved.Fail("the provider host adapter did not prove removal", "")
+	}
+	if !slices.Contains([]string{"", "0", "1"}, evidence.PriorForwarding) {
+		return libvirtEvidenceMismatch.Fail("the provider host removal evidence reports a forwarding value that is not one", "")
 	}
 	if !evidence.URI {
 		return libvirtHostSilent.Fail("the provider host's hypervisor did not answer, so its removal is not proved", "")

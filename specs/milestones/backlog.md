@@ -308,6 +308,8 @@ Alias cell.
 | [B1838](#b1838) | new, 2026-11-25 (D287) | product | Storage | A `CephSignOn` names the claim path its users' dashboard roles come from | cephadm loses a `roles_path` set on a fresh single sign-on database when a manager restarts |
 | [B1839](#b1839) | new, 2026-11-25 (X739) | product | Storage | A completed object gateway rotates its LDAP bind password, its directory's CA bundle or its STS key in place | The leaves are effect material the gateway block placed; revive when an owner asks for in-place rotation |
 | [B1927](#b1927) | X797 fix-pack audit | enabling | Release engineering and Reconciliation | Establish the first production state baseline and qualify forward patch continuation | Requires the owner's production-readiness decision |
+| [B2453](#b2453) | new, 2026-12-08 (WP8.43) | safety | Infrastructure services | Every hosted kind and managed service removes its content entry by entry from a recorded manifest, never recursively | Only the artifact mirror records its file list; the other kinds publish content no manifest names yet |
+| [B2454](#b2454) | new, 2026-12-08 (WP8.43 review) | safety | State reconciliation | Every host effect an apply leaves pairs with a footprint row and a removal effect, including settings a later desired state drops | The pairing test reads only the stated impact verbs; the other effects need verbs and the drop case needs a recorded earlier footprint |
 
 ### B2292
 
@@ -2672,6 +2674,20 @@ without its table, and a failed table load leaves the host's other connections
 up. **Exit evidence:** a boot of a provider host whose ruleset fails to load,
 showing every leg down and the other connections up.
 
+**Recommended option (WP8.43, from the audit 010 disposition).** Each leg's profile carries
+`connection.autoconnect=false`, so NetworkManager never activates it on its
+own. A fourth owned unit, published and removed through the same
+`owned_unit` helper, runs after `NetworkManager.service` and requires the
+routing unit (`Requires=` and `After=`), so it starts only once the table is
+proved loaded. It brings every leg of the provider up in one idempotent step
+(`nmcli connection up` of each owned leg, which is a no-op for an active
+one), and the same step runs on a table reload and on a trunk's
+reactivation, through the routing unit's `ExecReload=` and a
+NetworkManager dispatcher hook that only calls the unit. A failed table load
+fails the routing unit, the legs unit never starts, and no other connection
+depends on either. It stays deferred: the exit evidence needs a live boot of
+a provider host.
+
 ### B1315
 
 **Owner:** Substrate. **Kind:** defect. **Requires:** none. **Definition:**
@@ -3568,6 +3584,37 @@ contracts, compatibility checks and operator gates.
 **Owner:** Managed OS. **Kind:** enabling. **Definition:** Candidate. **Outcome:** Reuse host locks across the provided ledger and package effects.
 **Requires:** WP8.22 owns the provided ledger. WP8.39 and WP8.43 own package lock call sites.
 **Exit evidence:** a focused test through the owning port and a recovery or refusal case where applicable.
+
+### B2453
+
+**Owner:** Infrastructure services. **Kind:** safety. **Requires:** none.
+**Definition:** Candidate, from WP8.43. The artifact mirror records the file
+list its last apply labeled and removes only what that list and the request
+name, entry by entry and without following links
+([artifact mirror](../infrastructure-services.md)). Every other hosted kind and
+each managed service still removes its content directory through
+`owned_service_directory.remove_entries`, a recursive walk of whatever the
+directory holds under the proved owner mark. **Outcome:** each kind records
+what it publishes and its removal takes back only recorded entries, refusing
+a foreign one before any change. **Exit evidence:** module tests per kind that
+plant a foreign file, link and directory and show the removal refusing with
+every entry left in place.
+
+### B2454
+
+**Owner:** State reconciliation. **Kind:** safety. **Requires:** none.
+**Definition:** Candidate, from the WP8.43 review. The
+[shared host footprint](../state-reconciliation.md#shared-host-footprint)
+pairing test reads only impacts whose verb is one of `HostImpactVerbs`. Host
+effects under other words have no row: the `/etc/bootwright/routing` ruleset,
+the artifact mirror's and Ceph's rows that carry no verb, and the
+`/var/lib/bootwright/host-*` record directories a release leaves behind. A
+setting or package an earlier apply set and today's desired state no longer
+asks for also has no removal effect, because the plan reads only the current
+request. **Outcome:** every host effect names a row, and a dropped setting
+plans its disposition from the recorded earlier footprint. **Exit evidence:**
+the pairing test fails for a planted effect without a row and for a request
+that drops a recorded setting.
 
 ### B2417
 

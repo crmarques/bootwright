@@ -143,6 +143,7 @@ evidence-schema:
   poolAutostart bool
   poolOwned bool
   postcondition bool
+  priorForwarding string omitempty
   request string
   routing struct libvirt.RoutingEvidence
   routing.answered bool

@@ -7,6 +7,7 @@ import os
 import pytest
 
 from ansible_collections.bootwright.core.plugins.module_utils import libvirt_vlan_refusal as refusal
+from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import systemd_links
 
 NAME = "bootwright-lab-host-vlan-refusal.service"
 V4 = "203.0.113.0/26"
@@ -93,6 +94,9 @@ class Host:
         action, name = argv[1], argv[-1]
         if action == self.fail:
             return 1, "", "injected failure"
+        linked = systemd_links.emulate(argv, self.root)
+        if linked is not None:
+            return linked
         state = self.states.get(name, "inactive")
         if action == "daemon-reload":
             self.loaded = {entry.name: self.snapshot(entry.name) for entry in self.root.iterdir() if entry.name.endswith(".service")}
@@ -184,7 +188,8 @@ def test_apply_replay_and_owned_removal_of_both_families(tmp_path):
     assert unrelated.read_text() == "unrelated"
     assert not (tmp_path / NAME).exists()
     assert not (tmp_path / "multi-user.target.wants" / NAME).is_symlink()
-    assert not any(call[1] in ("enable", "disable") for call in host.calls if call[0] == refusal.SYSTEMCTL)
+    assert [call[1:] for call in host.calls if call[0] == refusal.SYSTEMCTL and call[1] in ("enable", "disable")] == [
+        ["disable", "--no-reload", NAME]]
 
 
 def test_unit_adds_and_deletes_only_a_route_of_its_own_type_protocol_and_metric():

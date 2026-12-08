@@ -1078,17 +1078,30 @@ the copy of a catalog file into scratch names no refusal and ends the attempt
 `runner.task-failed`. The evidence
 names, in request order, each file the mirror holds and whether its size and
 SHA-256 match the pin; a held file the request does not name in that place is
-unknown (`TestTheFillReadsItsEffectFromTheFilesTheMirrorHolds`). The fill's
-removal deletes only `mirror/<environment>/<ownershipId>` after proving its
+unknown (`TestTheFillReadsItsEffectFromTheFilesTheMirrorHolds`). The label step
+records the request's file list in the mirror root as a private
+`.bootwright-manifest`; when an earlier apply recorded another list, it first
+records the union, then removes, entry by entry as below, each file and
+emptied directory the earlier list named and this one does not, and only
+then records this list, refusing the same way when a dropped directory holds
+an entry no list names, so a file a later apply drops never blocks a removal
+(`test_an_apply_that_drops_a_file_prunes_it_and_a_later_removal_still_completes`).
+It labels no file with a second hard link, which could name a file outside
+the mirror. The fill's removal deletes only `mirror/<environment>/<ownershipId>` after proving its
 inode, context incarnation and original apply, before the server's own removal.
 It first scans that directory without following links and, when it holds any
 entry the request does not name as that kind, a link included, fails naming
-`mirror-files-foreign` before any removal and leaves every entry in place;
+`mirror-files-foreign`, a closed refusal the engine reports as the stop
+`mirror.files-foreign`, before any removal and leaves every entry in place
+(the request's list and the recorded one together name what it removes);
 otherwise it unlinks each request file and then removes each emptied
 directory bottom-up, never recursively, and a removal cut off part-way
 completes on the next run
 (`test_an_unexpected_entry_refuses_before_any_removal_and_no_link_is_followed`,
 `test_a_removal_cut_off_after_its_first_unlink_completes_on_the_next_run`).
+No vendor tool owns removing Bootwright's own hosted files, and `rm` resolves
+each parent by path, so the removal unlinks each entry relative to a
+directory it holds open without following links.
 The publisher downloader uses urllib3 on the mirror host and evaluates the
 bypass list again for every permitted HTTPS redirect. The controller runtime
 ships urllib3. On a remote mirror host its Ansible Python must provide it.

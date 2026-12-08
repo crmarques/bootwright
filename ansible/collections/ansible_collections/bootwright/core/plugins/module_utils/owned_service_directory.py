@@ -5,6 +5,7 @@ from __future__ import annotations
 from contextlib import ExitStack
 import ctypes
 import errno
+import json
 import os
 import re
 import secrets
@@ -16,6 +17,9 @@ from ansible_collections.bootwright.core.plugins.module_utils import atomic_publ
 RENAME_NOREPLACE = 1
 MANIFEST_FILES = 128
 MANIFEST_DIRECTORIES = 512
+MANIFEST_RECORD = ".bootwright-manifest"
+MANIFEST_STAGE = ".bootwright-manifest-stage-"
+MANIFEST_RECORD_LIMIT = 65536
 
 
 class ForeignEntry(service_claims.Refused):
@@ -142,13 +146,69 @@ def manifest_tree(paths):
     return frozenset(paths), frozenset(directories)
 
 
+def own_top_entry(name):
+    return name in (service_claims.ROOT_MARK, MANIFEST_RECORD) or name.startswith(MANIFEST_STAGE)
+
+
+def recorded_manifest(held, owner=0):
+    """The manifest an earlier apply recorded in the root, or None when none was recorded."""
+    try:
+        data = private_files.read(MANIFEST_RECORD, MANIFEST_RECORD_LIMIT, owner, dir_fd=held)
+    except FileNotFoundError:
+        return None
+    except private_files.Refused:
+        raise service_claims.Refused("the directory's manifest record %s is not private; remove it and repeat" % MANIFEST_RECORD) from None
+    try:
+        return manifest_tree(json.loads(data.decode("utf-8")))
+    except (ValueError, service_claims.Refused):
+        raise service_claims.Refused("the directory's manifest record %s cannot be read; remove it and repeat" % MANIFEST_RECORD) from None
+
+
+def record_manifest(held, manifest, owner=0):
+    """Replace the root's manifest record atomically with the files of manifest."""
+    data = json.dumps(sorted(manifest[0]), separators=(",", ":")).encode("utf-8")
+    atomic_publish.publish_at(held, MANIFEST_RECORD, data, 0o600, MANIFEST_STAGE, owner=(owner, owner) if owner != os.geteuid() else None)
+    os.fsync(held)
+
+
+def union(manifest, other):
+    """Every entry either manifest names; a path one names as a file and the other as a directory refuses."""
+    if other is None:
+        return manifest
+    files, directories = manifest[0] | other[0], manifest[1] | other[1]
+    if files & directories:
+        raise ForeignEntry("two recorded manifests name one path as a file and as a directory")
+    return files, directories
+
+
+def prune(held, mount, earlier, manifest):
+    """Remove, entry by entry, what the earlier manifest named and this one does not; a foreign entry refuses."""
+    named = manifest[0] | manifest[1]
+    for path in sorted(earlier[0] - named):
+        remove_at(held, mount, path, False)
+    for path in sorted(earlier[1] - named, key=lambda path: (-path.count("/"), path)):
+        remove_at(held, mount, path, True)
+
+
+def converge_manifest(held, mount, manifest, owner=0):
+    """Record the union first, prune what an earlier apply named and this one drops, then record this manifest."""
+    earlier = recorded_manifest(held, owner)
+    if earlier == manifest:
+        return False
+    if earlier is not None:
+        record_manifest(held, union(manifest, earlier), owner)
+        prune(held, mount, earlier, manifest)
+    record_manifest(held, manifest, owner)
+    return True
+
+
 def scan_manifest(directory, mount, manifest, prefix=""):
     """Refuse an entry the manifest does not name as exactly that kind, links and other mounts included."""
     files, directories = manifest
     with os.scandir(directory) as entries:
         for entry in entries:
             path = prefix + entry.name
-            if (not prefix and entry.name == service_claims.ROOT_MARK) or (path in files and entry.is_file(follow_symlinks=False)):
+            if (not prefix and own_top_entry(entry.name)) or (path in files and entry.is_file(follow_symlinks=False)):
                 continue
             if path not in directories or not entry.is_dir(follow_symlinks=False):
                 raise ForeignEntry("the directory holds an entry its manifest does not name")
@@ -234,6 +294,7 @@ def retire(parent, name, claim, owner=0, manifest=None):
                     or intent is not None and intent != mark or mount_id(held) != mount_id(parent)):
                 raise service_claims.Refused("the hosted-service directory cannot be proved for removal")
             if manifest is not None:
+                manifest = union(manifest, recorded_manifest(held, owner))
                 scan_manifest(held, mount_id(parent), manifest)
             if intent is None:
                 atomic_publish.publish_at(parent, record, mark, 0o600, ".service-removal-stage-")
@@ -254,7 +315,11 @@ def retire(parent, name, claim, owner=0, manifest=None):
             if manifest is None:
                 remove_entries(held, mount, keep=service_claims.ROOT_MARK)
             else:
+                manifest = union(manifest, recorded_manifest(held, owner))
                 remove_manifest(held, mount, manifest)
+                for name in os.listdir(held):
+                    if name != service_claims.ROOT_MARK and own_top_entry(name):
+                        os.unlink(name, dir_fd=held)
             os.fsync(held)
             os.unlink(service_claims.ROOT_MARK, dir_fd=held)
             os.fsync(held)

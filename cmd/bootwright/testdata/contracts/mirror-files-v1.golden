@@ -4,7 +4,7 @@ request-version: mirror-files-v1
 automation-formats: none
 mark-formats: none
 proof-ids: none
-fixed-places: none
+fixed-places: .bootwright-manifest
 effect-pins:
   explicit-https-route-for-each-publisher-hop
   pinned-catalog-sources

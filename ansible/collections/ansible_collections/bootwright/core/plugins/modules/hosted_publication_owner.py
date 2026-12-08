@@ -257,8 +257,9 @@ def label_entry(stack, above, leaf, directory_entry, owner):
         raise owned_service_directory.ForeignEntry("an artifact mirror entry is not the kind its manifest names")
     held = os.open(leaf, os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=above)
     stack.callback(os.close, held)
-    if not stat.S_ISREG(os.fstat(held).st_mode):
-        raise owned_service_directory.ForeignEntry("an artifact mirror entry is not the kind its manifest names")
+    info = os.fstat(held)
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise owned_service_directory.ForeignEntry("an artifact mirror file is not the kind its manifest names or has another link")
     return held
 
 
@@ -271,6 +272,7 @@ def label_mirror(parent, claim, manifest, owner=0):
         root = open_child(stack, parent, os.path.basename(claim.root), owner=owner)
         if root is None or not service_claims.owns_root(root, claim):
             raise service_claims.Refused("the artifact mirror does not carry this owner and creator")
+        changed = owned_service_directory.converge_manifest(root, owned_service_directory.mount_id(parent), manifest, owner)
         for ancestor in (mirror, parent, root):
             label(ancestor, served)
         held = {"": root}
@@ -281,6 +283,7 @@ def label_mirror(parent, claim, manifest, owner=0):
             held[path] = label_entry(stack, held[above], leaf, path in directories, owner)
             if held[path] is not None:
                 label(held[path], served)
+        return changed
 
 
 def retiring(parent, claim):
@@ -299,8 +302,8 @@ def converge_label(claim, manifest):
     with parent_for(claim, False) as parent:
         if parent is None:
             raise service_claims.Refused("the artifact mirror's served directory is not available")
-        label_mirror(parent, claim, manifest)
-    return {"changed": False, "exists": True}
+        changed = label_mirror(parent, claim, manifest)
+    return {"changed": changed, "exists": True}
 
 
 def converge(claim, state, manifest=None):

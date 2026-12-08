@@ -198,6 +198,7 @@ func automationFormats() map[string]automationFormat {
 	formats := map[string]automationFormat{
 		managedservice.OwnershipContract:     persistedBy(services...),
 		".bootwright-service-owner":          fixedBy(kindMark, "the inode-bound service content directory mark", services...),
+		".bootwright-manifest":               fixedBy(kindPlace, "the file list an artifact mirror's last label step recorded in its root", mirrorfill.FilesImplementation),
 		"bootwright-service-owner":           validated("the artifact-server deny expression matches the inode-bound owner mark without its escaped dot"),
 		"io.bootwright.service-owner":        fixedBy(kindMark, "the exact owner label on a Quadlet and its container", services...),
 		"io.bootwright.service-owner=":       validated("the Quadlet template spells the owner label with its value separator"),
@@ -529,6 +530,7 @@ func automationIdentities() map[string]automationFormat {
 		"bootwright_node_%03d":                              transient("the inventory alias the runner gives each node within one run"),
 		".bootwright-":                                      scratch,
 		".bootwright-unit-%s-":                              scratch,
+		".bootwright-manifest-stage-":                       scratch,
 		"bootwright-ceph-":                                  scratch,
 		"bootwright-ceph-packages-":                         scratch,
 		"bootwright-host-probe-":                            scratch,

@@ -8,6 +8,7 @@ import time
 import pytest
 
 from ansible_collections.bootwright.core.plugins.module_utils import libvirt_firewall_ready as ready
+from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import systemd_links
 
 NAME = "bootwright-lab-host-firewalld-ready.service"
 OWNER = "ctx-cccccccccccccccccccccccccccccccc"
@@ -43,6 +44,9 @@ class Host:
         action = argv[1]
         if action == self.fail:
             return 1, "", "injected failure"
+        linked = systemd_links.emulate(argv, self.root)
+        if linked is not None:
+            return linked
         if action == "show":
             present = (self.root / NAME).exists()
             if "--value" in argv:
@@ -87,7 +91,7 @@ def test_apply_replay_and_owned_cleanup(tmp_path):
     assert foreign.read_text() == "unrelated"
     assert not (tmp_path / NAME).exists()
     assert not (tmp_path / "virtnetworkd.service.wants" / NAME).is_symlink()
-    assert not any(call[1] in ("enable", "disable") for call in host.calls)
+    assert [call[1:] for call in host.calls if call[1] in ("enable", "disable")] == [["enable", "--no-reload", NAME], ["disable", "--no-reload", NAME]]
     assert not any(call[1] == "reset-failed" for call in host.calls)
 
 

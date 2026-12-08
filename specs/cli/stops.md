@@ -454,6 +454,7 @@ The mirror fill capability's stops (`internal/infrastructureservices/mirrorfill`
 | `mirror.release-incomplete` | adapter-run | possible | target | - | fix-then-repeat | the image mirror lacks the release or one of its components after the copy | verify the free space of the mirror's storage, then repeat the apply |
 | `mirror.origin-unreachable` | adapter-run | unproved | environment | `unreachable` | fix-then-repeat | the mirror host could not read content from its origin | give the mirror host a route to the origins, then repeat the apply |
 | `mirror.unreadable` | adapter-run | unproved | target | - | fix-then-repeat | the mirror host could not read the image mirror with its credential and trust anchor | verify the Registry is ready and answers its credential, then repeat the apply |
+| `mirror.files-foreign` | adapter-run | none | target | - | fix-then-repeat | the artifact mirror holds an entry no recorded manifest names, so nothing in it was pruned or removed | move the entry the message names out of the mirror, then repeat the operation |
 
 ## vSphere substrate stops
 

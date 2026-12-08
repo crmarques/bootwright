@@ -40,12 +40,16 @@ var (
 	mirrorOriginUnreachable = diagnostics.Stop{Code: "mirror.origin-unreachable", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseEnvironment, Fault: diagnostics.FaultUnreachable, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "the mirror host could not read content from its origin", Remedy: "give the mirror host a route to the origins, then repeat the apply"}
+	mirrorFilesForeign = diagnostics.Stop{Code: "mirror.files-foreign", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyNone,
+		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Meaning: "the artifact mirror holds an entry no recorded manifest names, so nothing in it was pruned or removed",
+		Remedy:  "move the entry the message names out of the mirror, then repeat the operation"}
 	mirrorUnreadable = diagnostics.Stop{Code: "mirror.unreadable", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
 		Meaning: "the mirror host could not read the image mirror with its credential and trust anchor", Remedy: "verify the Registry is ready and answers its credential, then repeat the apply"}
 )
 
 var stops = []diagnostics.Stop{mirrorPlanningInputMissing, mirrorRequestInvalid, mirrorUnconfigured, mirrorAdapterUnproved, mirrorEvidenceMismatch,
-	mirrorDrift, mirrorClientUnselected, mirrorSkopeoMissing, mirrorDigestMismatch, mirrorReleaseIncomplete, mirrorOriginUnreachable, mirrorUnreadable}
+	mirrorDrift, mirrorClientUnselected, mirrorSkopeoMissing, mirrorDigestMismatch, mirrorReleaseIncomplete, mirrorOriginUnreachable, mirrorUnreadable, mirrorFilesForeign}
 
 func Stops() []diagnostics.Stop { return slices.Clone(stops) }

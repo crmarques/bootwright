@@ -479,6 +479,11 @@ def completion(arguments):
         if arguments.get("observed"):
             raise ValueError("an observation proves no removal")
         evidence = absence(observation, request_digest)
+        prior = arguments.get("prior_forwarding") or ""
+        if prior not in ("", "0", "1"):
+            raise ValueError("prior forwarding")
+        if prior:
+            evidence["priorForwarding"] = prior
         if not evidence["uri"]:
             return evidence, ["networks", "pool"], "the hypervisor did not answer for"
         if unanswered(evidence):

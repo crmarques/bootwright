@@ -157,8 +157,10 @@ def test_the_refusal_named_is_the_closed_code_a_download_returned_and_one_the_pr
         assert expected in protocol.REFUSALS
     assert block["block"][-1].get("ansible.builtin.fail"), "a refused file must still fail the run"
     assert "rescue" not in block, "only a download's own closed code may be named as a refusal"
-    label = block["always"][-1]["bootwright.core.hosted_publication_owner"]
+    pruned = block["always"][-1]
+    label = pruned["block"][0]["bootwright.core.hosted_publication_owner"]
     assert label["kind"] == "mirror-files" and label["state"] == "labeled", "a partial fill's published files must be labeled to be served"
+    assert_names_the_foreign_entry(pruned)
     assert not [task for task in tasks("apply") + block["always"] if "ansible.builtin.command" in task], "no relabel follows the subtree"
 
 
@@ -207,9 +209,19 @@ def test_a_download_that_returned_a_closed_code_is_named_and_fails_the_run():
     assert "bootwright.core.infrastructureservices_mirror_files_protocol:refused" not in ran and failure is None
 
 
+def assert_names_the_foreign_entry(guarded):
+    """The step that prunes or removes the mirror names mirror-files-foreign as a closed refusal, then still fails."""
+    named, refused = guarded["rescue"]
+    assert named["bootwright.core.infrastructureservices_mirror_files_protocol"] == {"phase": "refused", "reason": "mirror-files-foreign"}
+    assert "mirror-files-foreign" in protocol.REFUSALS and "mirror-files-foreign" in named["when"]
+    assert refused.get("ansible.builtin.fail")
+
+
 def test_a_removal_deletes_only_the_environments_manifest_entries_and_nothing_beside_it():
     guard = "bootwright.core.hosted_publication_owner"
-    removals = [task[guard] for task in tasks("destroy") if task.get(guard, {}).get("state") == "absent"]
+    guarded = next(task for task in tasks("destroy") if "block" in task and guard in task["block"][0])
+    assert_names_the_foreign_entry(guarded)
+    removals = [task[guard] for task in tasks("destroy") + guarded["block"] if task.get(guard, {}).get("state") == "absent"]
     assert removals == [{"kind": "mirror-files", "state": "absent",
                          "request": "{{ bootwright_mirror_files_request }}",
                          "creator": "{{ bootwright_mirror_files_values.creator }}"}]

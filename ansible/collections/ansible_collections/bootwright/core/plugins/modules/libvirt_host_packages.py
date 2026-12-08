@@ -77,7 +77,10 @@ def main():
                          holder=busy.holder if HOLDER.fullmatch(busy.holder) else "")
         return
     except host_packages.Unknown as unknown:
-        module.fail_json(msg="the hypervisor package transaction failed or could not be recorded (%s)" % unknown.cause)
+        if unknown.path:
+            module.fail_json(msg="the record %s cannot be read by this version; remove it and repeat" % unknown.path)
+        else:
+            module.fail_json(msg="the hypervisor package transaction failed or could not be recorded (%s)" % unknown.cause)
         return
     except (OSError, ValueError, KeyError, TypeError):
         module.fail_json(msg="the hypervisor package transaction could not be prepared safely")

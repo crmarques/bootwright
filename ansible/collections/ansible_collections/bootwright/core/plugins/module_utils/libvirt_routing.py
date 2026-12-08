@@ -495,8 +495,11 @@ def prior_record(table, settings=SETTINGS, owner=0):
 def record_prior_forwarding(table, settings=SETTINGS, owner=0):
     """Record the host's forwarding value once, before the unit first sets it; a later apply keeps the first record."""
     record = prior_record(table, settings, owner)
-    if record.read() is not None:
-        return
+    try:
+        if record.read() is not None:
+            return
+    except host_packages.Unknown as unknown:
+        raise ValueError(journal_refusal(unknown, "the forwarding record")) from None
     try:
         with open(FORWARDING, encoding="ascii") as source:
             value = source.read(8).strip()
@@ -504,12 +507,24 @@ def record_prior_forwarding(table, settings=SETTINGS, owner=0):
         value = ""
     if value not in ("0", "1"):
         raise ValueError("the host's net.ipv4.ip_forward could not be read before the routing table first sets it")
-    record.write({"version": SETTING_VERSION, "key": "net.ipv4.ip_forward", "prior": value})
+    try:
+        record.write({"version": SETTING_VERSION, "key": "net.ipv4.ip_forward", "prior": value})
+    except host_packages.Unknown as unknown:
+        raise ValueError(journal_refusal(unknown, "the forwarding record")) from None
+
+
+def journal_refusal(unknown, what):
+    if unknown.path:
+        return "%s %s cannot be read by this version; remove it and repeat" % (what, unknown.path)
+    return "%s could not be read or written safely; check its directory and repeat" % what
 
 
 def release_prior_forwarding(request, settings=SETTINGS, owner=0):
     """Release the forwarding record and answer the value it held, or empty when none was recorded; the setting stays."""
-    row = prior_record(idle(request), settings, owner).remove()
+    try:
+        row = prior_record(idle(request), settings, owner).remove()
+    except host_packages.Unknown as unknown:
+        raise ValueError(journal_refusal(unknown, "the forwarding record")) from None
     return row["prior"] if row else ""
 
 

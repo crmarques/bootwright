@@ -977,3 +977,18 @@ def test_the_quiescence_form_says_when_more_foreign_guests_than_it_lists():
     listed = form["networkGuests"][0]
     assert listed["more"] is True
     assert len(listed["foreign"]) == substrate_host_protocol.MAX_CONNECTIONS
+
+
+@pytest.mark.parametrize("prior", ["0", "1", ""])
+def test_a_provider_host_removal_reports_the_forwarding_value_its_record_held(monkeypatch, prior):
+    published = []
+    monkeypatch.setattr(substrate_host_protocol, "emit", lambda message, **kwargs: published.append(message))
+    arguments = {"phase": "completed", "outcome": "changed", "digest": DIGEST, "removed": True, "observation": HOST_GONE, "prior_forwarding": prior}
+    assert host_action(arguments).run(task_vars={}) == {"changed": False}
+    assert published[0]["evidence"].get("priorForwarding", "") == prior
+
+
+def test_a_provider_host_removal_refuses_a_forwarding_value_that_is_not_one(monkeypatch):
+    monkeypatch.setattr(substrate_host_protocol, "emit", lambda message, **kwargs: None)
+    arguments = {"phase": "completed", "outcome": "changed", "digest": DIGEST, "removed": True, "observation": HOST_GONE, "prior_forwarding": "2"}
+    assert host_action(arguments).run(task_vars={})["failed"] is True

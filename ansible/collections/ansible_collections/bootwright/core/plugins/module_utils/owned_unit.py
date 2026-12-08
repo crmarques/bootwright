@@ -7,11 +7,12 @@ carries a drop-in directory; anything else at either path is foreign and is
 never replaced or removed.
 
 converge publishes the file only when its bytes differ, through a stage of the
-unit's own name in the unit directory, links it only when the link is missing,
+unit's own name in the unit directory, enables it through `systemctl enable
+--no-reload` only when the link is missing and proves the link it left,
 syncs each directory it changed, and reloads systemd only when a file or link
 changed or systemd still holds an older definition (NeedDaemonReload), so an
 apply cut off between publication and reload completes on the next one and an
-unchanged apply reloads nothing. remove unlinks the link and then the file and
+unchanged apply reloads nothing. remove disables it through `systemctl disable --no-reload`, then unlinks the file, and
 reloads on the same rule. Both first remove any stage a killed publication of
 this unit left. Starting, stopping and restarting stay with the caller, whose
 unit decides them.
@@ -60,6 +61,8 @@ def unit(name, mark, content, wants, root=SYSTEMD, owner=0):
         raise ValueError("an owned unit starts with the mark line that names it")
     if len(content) > MAX_UNIT or "/" in wants or not wants.endswith(".wants"):
         raise ValueError("an owned unit is bounded and enabled through one wants directory")
+    if any(line.startswith((b"Alias=", b"Also=")) for line in content.splitlines()):
+        raise ValueError("an owned unit names no Alias= or Also=, so systemctl enable leaves exactly its one link")
     return Unit(name, mark, content, wants, root, owner)
 
 
@@ -112,6 +115,7 @@ def inspect(owned):
     link = os.path.join(owned.root, owned.wants, owned.name)
     enabled = os.path.lexists(link)
     if enabled:
+        present = True
         info = os.lstat(link)
         mine = mine and stat.S_ISLNK(info.st_mode) and info.st_uid == owned.owner and os.readlink(link) == path
     if os.path.lexists(path + ".d"):
@@ -119,12 +123,21 @@ def inspect(owned):
     return Files(present, mine, current, enabled)
 
 
-def stale(runner, name):
-    """Whether systemd holds an older definition of the unit than its files; an unanswered read refuses."""
+def stale(runner, name, filed=False):
+    """Whether systemd holds an older definition of the unit than its files, or none of a unit whose file exists.
+
+    A unit first published by an attempt cut off before its reload is loaded
+    as not found, which NeedDaemonReload does not report. An unanswered read
+    refuses."""
     code, output, _error = command(runner, [SYSTEMCTL, "show", "--property=NeedDaemonReload", "--value", name])
     if code not in (0, 4):
         raise ValueError("systemd did not answer for unit %s; check systemctl status and repeat" % name)
-    return output.strip() == "yes"
+    if output.strip() == "yes" or not filed:
+        return output.strip() == "yes"
+    code, output, _error = command(runner, [SYSTEMCTL, "show", "--property=LoadState", "--value", name])
+    if code not in (0, 4):
+        raise ValueError("systemd did not answer for unit %s; check systemctl status and repeat" % name)
+    return output.strip() == "not-found"
 
 
 def sweep(held, prefix):
@@ -151,17 +164,28 @@ def publish(owned):
         os.close(held)
 
 
-def link(owned):
-    """Create the enablement link, and the wants directory root:root 0755 when it is missing, syncing each directory."""
-    wants = os.path.join(owned.root, owned.wants)
-    if not safe_directory(wants, owned.owner):
-        os.mkdir(wants, 0o755)
-        os.chmod(wants, 0o755)
-        if not safe_directory(wants, owned.owner):
-            raise ValueError("the wants directory %s is not a directory" % wants)
-        fsync_directory(owned.root)
-    os.symlink(os.path.join(owned.root, owned.name), os.path.join(wants, owned.name))
-    fsync_directory(wants)
+def link(runner, owned):
+    """Enable the unit through systemctl, without a reload, then prove the one link it left is the owned one."""
+    require(runner, [SYSTEMCTL, "enable", "--no-reload", owned.name], "systemctl enable %s failed; check its [Install] section and repeat" % owned.name)
+    files = inspect(owned)
+    if not files.enabled or not files.owned:
+        raise ValueError("systemctl enable %s did not leave exactly the owned link under %s; remove it and repeat" % (owned.name, owned.wants))
+    fsync_directory(os.path.join(owned.root, owned.wants))
+
+
+def unlink(runner, owned):
+    """Disable the unit through systemctl, without a reload, then prove its link gone.
+
+    systemctl reads the unit file to disable it, so an owned link whose file a
+    cut-off removal already took is unlinked directly."""
+    link_path = os.path.join(owned.root, owned.wants, owned.name)
+    if os.path.lexists(os.path.join(owned.root, owned.name)):
+        require(runner, [SYSTEMCTL, "disable", "--no-reload", owned.name], "systemctl disable %s failed; repeat" % owned.name)
+    else:
+        os.unlink(link_path)
+    if os.path.lexists(link_path):
+        raise ValueError("systemctl disable %s left its link under %s; remove it and repeat" % (owned.name, owned.wants))
+    fsync_directory(os.path.dirname(link_path))
 
 
 def fsync_directory(path):
@@ -174,7 +198,7 @@ def fsync_directory(path):
 
 def reload(runner, owned, changed):
     """Reload systemd once when a file or link changed or systemd still holds an older definition."""
-    if changed or stale(runner, owned.name):
+    if changed or stale(runner, owned.name, os.path.lexists(os.path.join(owned.root, owned.name))):
         require(runner, [SYSTEMCTL, "daemon-reload"], "systemctl daemon-reload failed; check systemd and repeat")
         return True
     return False
@@ -192,7 +216,7 @@ def converge(runner, owned, files=None):
         publish(owned)
         changed = True
     if not files.enabled:
-        link(owned)
+        link(runner, owned)
         changed = True
     if not changed:
         held = os.open(owned.root, DIRECTORY)
@@ -205,17 +229,15 @@ def converge(runner, owned, files=None):
 
 
 def remove(runner, owned, files=None):
-    """Unlink the owned link and then the file, reload on the same rule and clear a failed state; answers whether anything changed.
+    """Disable the owned unit and then unlink its file, reload on the same rule and clear a failed state; answers whether anything changed.
 
     A unit present and not owned refuses before any change; an absent one with no older definition loaded changes nothing."""
     files = files or inspect(owned)
     if files.present and not files.owned:
         raise ValueError("unit %s or its enablement is not this context's, so it is never removed" % owned.name)
     changed = False
-    link_path = os.path.join(owned.root, owned.wants, owned.name)
     if files.enabled:
-        os.unlink(link_path)
-        fsync_directory(os.path.dirname(link_path))
+        unlink(runner, owned)
         changed = True
     if os.path.lexists(os.path.join(owned.root, owned.name)):
         os.unlink(os.path.join(owned.root, owned.name))

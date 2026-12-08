@@ -35,6 +35,14 @@ func FootprintOf(rows []FootprintRow, implementation, impact string) (FootprintR
 }
 
 func (row FootprintRow) Disposes(effect LocatedEffect) bool {
-	return effect.Class == row.Class && effect.Disposition.Kind == row.Disposition && effect.Disposition.Reason == row.Reason &&
-		strings.HasPrefix(effect.Object, row.Object)
+	if effect.Class != row.Class || effect.Disposition.Kind != row.Disposition || effect.Disposition.Reason != row.Reason {
+		return false
+	}
+	before, after, templated := strings.Cut(row.Object, "%s")
+	if !templated || !strings.HasPrefix(effect.Object, before) || !strings.HasSuffix(effect.Object, after) ||
+		len(effect.Object) <= len(before)+len(after) {
+		return false
+	}
+	subject := effect.Object[len(before) : len(effect.Object)-len(after)]
+	return !strings.ContainsAny(subject, " ,")
 }

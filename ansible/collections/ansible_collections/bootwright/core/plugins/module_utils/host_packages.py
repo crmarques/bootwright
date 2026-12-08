@@ -42,7 +42,9 @@ ENVIRONMENT = {"PATH": "/usr/bin:/usr/sbin", "LC_ALL": "C"}
 QUERY_TIMEOUT = 300
 MAX_PACKAGES = 1 << 14
 MAX_ROW = 1 << 21
-PACKAGE = re.compile(r"[A-Za-z0-9_.+-]{1,256} [0-9]{1,10}:[A-Za-z0-9_.+~^-]{1,256}")
+# rpm prints the arch of an imported signing key (gpg-pubkey) as "(none)". A
+# key a transaction imported is something it added, so it is kept in the sets.
+PACKAGE = re.compile(r"[A-Za-z0-9_.+-]{1,256}\.(?:[A-Za-z0-9_]{1,32}|\(none\)) [0-9]{1,10}:[A-Za-z0-9_.+~^-]{1,256}")
 STATES = ("pending", "complete")
 ROW_KEYS = frozenset(("version", "state", "before", "added"))
 READ = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
@@ -58,11 +60,13 @@ class Busy(Exception):
 
 
 class Unknown(Exception):
-    """The installed set, the lock or the journal could not be read or written; cause is a closed word."""
+    """The installed set, the lock or the journal could not be read or written; cause is a closed word.
 
-    def __init__(self, cause):
+    path names a journal file whose row this version cannot read, which the operator removes; never its content."""
+
+    def __init__(self, cause, path=""):
         super().__init__(cause)
-        self.cause = cause
+        self.cause, self.path = cause, path
 
 
 def checked_set(values):
@@ -100,9 +104,15 @@ def parsed(output):
     return entries
 
 
+def identity(entry):
+    """What makes a package the same one across an upgrade: name.arch; each signing key is its own entry."""
+    name = entry.split(" ", 1)[0]
+    return entry if name.endswith(".(none)") else name
+
+
 def added_since(before, after, earlier):
-    keys = {entry.split(" ", 1)[0] for entry in before}
-    return sorted(set(earlier) | {entry for entry in after if entry.split(" ", 1)[0] not in keys})
+    keys = {identity(entry) for entry in before}
+    return sorted(set(earlier) | {entry for entry in after if identity(entry) not in keys})
 
 
 def record_added(journal, holder, transaction, inventory=installed, wait=WAIT, lock_root=host_lock.ROOT):
@@ -181,7 +191,7 @@ class FileJournal:
         except (ValueError, UnicodeError):
             row = None
         if row is None:
-            raise Unknown("journal")
+            raise Unknown("journal", os.path.join(self.directory, self.name))
         return row
 
     def write(self, row):

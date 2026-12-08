@@ -563,9 +563,14 @@ routing units, wanted or not, so an apply that drops the last managed network
 or VLAN leg removes the unit an earlier apply installed, by name, only when
 its mark carries this ownership identity
 (`TestEveryProviderNamesItsUnitsSoALaterApplyRemovesThem`). Each goes through
-the collection's `owned_unit` helper, which reloads systemd only when the unit
-or its link changed or systemd reports `NeedDaemonReload`, so an unchanged
-apply reloads nothing and one cut off before its reload reloads on the next.
+the collection's `owned_unit` helper. No systemd option writes a unit file,
+so the helper publishes the file atomically; it enables and disables the unit
+with `systemctl enable --no-reload` and `systemctl disable --no-reload`, then
+proves with reads that follow no link that exactly the owned link exists or
+is gone, and refuses a foreign unit or link. It reloads systemd only when the
+unit or its link changed or systemd reports `NeedDaemonReload`, so an
+unchanged apply reloads nothing and one cut off before its reload reloads on
+the next.
 
 **Packages.** On an SSH host the one dnf transaction, without weak
 dependencies, runs under the host-wide `host-packages.lock` through the
@@ -577,8 +582,12 @@ transaction a pending record under `/var/lib/bootwright/host-packages`, one per
 ownership identity and provider, carries the installed set; after it the
 record holds exactly the packages the transaction added, so a package present
 before is never recorded, and an attempt cut off after dnf is settled from that
-pending record by the next apply (`test_host_packages.py`). A removal releases
-the record and leaves the packages, which the plan reports as retained.
+pending record by the next apply (`test_host_packages.py`). dnf runs the
+transaction; the record comes from the installed set read with `rpm` before
+and after it, not from `dnf history`, because a history entry cannot separate
+two contexts' transactions on one host or name what a transaction cut off
+before its history entry added. A removal releases the record and leaves the
+packages, which the plan reports as retained.
 
 ## Provider host trunks and routing
 
@@ -847,8 +856,11 @@ Bootwright sets, and it is never reset: before the unit first sets it, the
 apply records the value the host held under `/var/lib/bootwright/host-settings`,
 refusing when it cannot read it, and keeps that first record across later
 applies; the removal releases the record, leaves the setting and reports the
-prior value, which the plan shows as a retained `set-only-setting`
-(`test_prior_ip_forward_recorded_before_first_forwarding_load`).
+prior value as the removal evidence's `priorForwarding` (`0` or `1`, absent
+when no record was held), which the plan shows as a retained
+`set-only-setting`; a record this version cannot read refuses naming its
+path (`test_prior_ip_forward_recorded_before_first_forwarding_load`,
+`TestHostAbsenceReportsTheForwardingValueItsRecordHeld`).
 
 #### Routing ruleset file
 

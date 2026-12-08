@@ -46,7 +46,7 @@ def completion(arguments):
 # one the runner reports as the fill's own diagnostic for its artifact server
 # (internal/infrastructureservices/mirrorfill, capability.go): a publisher file
 # whose SHA-256 is not the pinned one, and a publisher the host could not read.
-REFUSALS = ("file-digest-mismatch", "file-unreachable")
+REFUSALS = ("file-digest-mismatch", "file-unreachable", "mirror-files-foreign")
 
 CAPABILITY = adapter_protocol.Capability(
     "mirror-files",

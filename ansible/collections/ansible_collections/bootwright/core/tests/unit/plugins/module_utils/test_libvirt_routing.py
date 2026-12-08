@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from ansible_collections.bootwright.core.plugins.module_utils import libvirt_routing as routing
+from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import systemd_links
 from ansible_collections.bootwright.core.plugins.module_utils.libvirt_nm_connections import connection_uuid
 
 UNIT = "bootwright-lab-host-routing.service"
@@ -287,12 +288,16 @@ class Host:
         action = argv[1]
         if action == self.fail:
             return 1, "", "injected failure"
+        linked = systemd_links.emulate(argv, self.root)
+        if linked is not None:
+            return linked
         if action == "show":
             present = (self.root / UNIT).exists()
             if "--value" in argv:
                 # systemctl show --value prints the bare value of the one property asked (systemctl(1)).
                 asked = argv[2][len("--property="):]
-                return 0, {"NeedDaemonReload": "yes" if self.stale else "no", "ActiveState": self.state or "inactive"}[asked] + "\n", ""
+                return 0, {"NeedDaemonReload": "yes" if self.stale else "no", "ActiveState": self.state or "inactive",
+                           "LoadState": "loaded" if present else "not-found"}[asked] + "\n", ""
             return 0, "LoadState=%s\nActiveState=%s\nFragmentPath=%s\nDropInPaths=%s\nNeedDaemonReload=%s\n" % (
                 "loaded" if present else "not-found", self.state or "inactive", str(self.root / UNIT) if present else "", self.dropins,
                 "yes" if self.stale else "no"), ""
@@ -372,6 +377,17 @@ def test_prior_ip_forward_recorded_before_first_forwarding_load(host):
     host.manage("present")
     assert routing.release_prior_forwarding(REQUEST, str(host.settings), os.geteuid()) == "0"
     assert routing.release_prior_forwarding(REQUEST, str(host.settings), os.geteuid()) == ""
+
+
+def test_a_corrupt_forwarding_record_refuses_naming_the_file_to_remove(host):
+    """Review: a damaged record is a closed refusal naming its path, never a traceback or its content."""
+    host.settings.mkdir(parents=True, mode=0o700)
+    record = host.settings / ("%s-%s.json" % (routing.model(REQUEST)["owner"], TABLE))
+    record.write_text("secret garbage")
+    record.chmod(0o600)
+    with pytest.raises(ValueError) as refused:
+        host.manage("present")
+    assert str(record) in str(refused.value) and "garbage" not in str(refused.value)
 
 
 def test_an_unreadable_ip_forward_refuses_before_the_table_sets_it(host):

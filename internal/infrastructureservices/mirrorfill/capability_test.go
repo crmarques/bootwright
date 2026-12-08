@@ -248,7 +248,7 @@ func TestAFillRefusesAFileItCouldNotVerify(t *testing.T) {
 	if result, err := capability.Apply(context.Background(), execution); err != nil || result.Outcome != reconciliation.OutcomeUnchanged {
 		t.Fatalf("a replay that copied nothing = %+v, %v", result, err)
 	}
-	if runner.request.Placement.Machine != "mirror" || len(runner.request.Refusals) != 2 {
+	if runner.request.Placement.Machine != "mirror" || len(runner.request.Refusals) != 3 {
 		t.Fatalf("the run = %+v", runner.request)
 	}
 }
@@ -315,5 +315,17 @@ func TestEveryCapabilityDeadlineCoversItsFrozenBudgets(t *testing.T) {
 	_, _ = NewFiles(runner, clientArtifacts).Apply(context.Background(), lifecycle.Execution{Context: "lab", Block: block})
 	if runner.request.Deadline != filesBound(request).Deadline() {
 		t.Fatalf("the run's deadline is %s, not the request's %s", runner.request.Deadline, filesBound(request).Deadline())
+	}
+}
+
+func TestAMirrorHoldingAnEntryNoManifestNamesIsAClosedRefusal(t *testing.T) {
+	request, _ := filesRequest(t)
+	refused, closed := filesRefusals("lab", request)["mirror-files-foreign"]
+	if !closed {
+		t.Fatal("mirror-files-foreign is not a closed refusal")
+	}
+	reported := diagnostics.Of(refused)
+	if len(reported) != 1 || reported[0].Code != "mirror.files-foreign" || !strings.Contains(reported[0].Remediation, "bootwright apply --context lab") {
+		t.Fatalf("refusal = %+v", reported)
 	}
 }

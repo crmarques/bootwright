@@ -30,12 +30,24 @@
   ansible.builtin.import_tasks: prove_server.yml
 
 - name: Remove only this Environment's owned mirror directory
-  bootwright.core.hosted_publication_owner:
-    request: '{{ bootwright_mirror_files_request }}'
-    creator: '{{ bootwright_mirror_files_values.creator }}'
-    kind: mirror-files
-    state: absent
-  register: infrastructureservices_mirror_fill_removed
+  block:
+    - name: Remove the mirror entry by entry from its recorded manifests
+      bootwright.core.hosted_publication_owner:
+        request: '{{ bootwright_mirror_files_request }}'
+        creator: '{{ bootwright_mirror_files_values.creator }}'
+        kind: mirror-files
+        state: absent
+      register: infrastructureservices_mirror_fill_removed
+  rescue:
+    - name: Name the refusal of a mirror entry no recorded manifest names
+      bootwright.core.infrastructureservices_mirror_files_protocol:
+        phase: refused
+        reason: mirror-files-foreign
+      when: ansible_failed_result.refused | default('') == 'mirror-files-foreign'
+      no_log: true
+    - name: Refuse the removal after naming why
+      ansible.builtin.fail:
+        msg: the artifact mirror was not removed
 
 - name: Read the mirror root
   ansible.builtin.stat:

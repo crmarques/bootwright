@@ -169,7 +169,8 @@ def test_apply_labels_each_published_entry_once_like_the_served_root(mirror, mon
     (root / FILES[2]).unlink()
     (root / "stray").write_bytes(b"not in the manifest")
     seen = labeled(monkeypatch)
-    assert hosted_publication_owner.converge(claim, "labeled", manifest()) == {"changed": False, "exists": True}
+    assert hosted_publication_owner.converge(claim, "labeled", manifest()) == {"changed": True, "exists": True}
+    assert owned_service_directory.recorded_manifest(os.open(root, os.O_DIRECTORY), os.geteuid()) == manifest()
     assert {reference for reference, _entry in seen} == {str(served)}
     expected = [served / "mirror", served / "mirror" / "lab", root] + [root / path for path in (
         "helm", "kubectl", "helm/v4.3.1", "kubectl/v1.37.2", FILES[0], FILES[1])]
@@ -224,3 +225,49 @@ def test_a_mirror_change_without_its_manifest_refuses():
     for state in ("labeled", "absent", "present"):
         with pytest.raises(service_claims.Refused):
             hosted_publication_owner.converge(claim, state)
+
+
+def narrowed(paths):
+    request = dict(REQUEST, files=[{"path": path} for path in paths])
+    return hosted_publication_owner.manifest_for(request, "mirror-files")
+
+
+def test_an_apply_that_drops_a_file_prunes_it_and_a_later_removal_still_completes(mirror, monkeypatch):
+    """Review: an entry an earlier apply recorded and today's manifest drops is pruned, never left to block removal."""
+    claim, _served, root = mirror
+    labeled(monkeypatch)
+    assert hosted_publication_owner.converge(claim, "labeled", manifest())["exists"]
+    kept = [FILES[0]]
+    assert hosted_publication_owner.converge(claim, "labeled", narrowed(kept))["exists"]
+    assert (root / FILES[0]).exists() and not (root / "kubectl").exists()
+    assert hosted_publication_owner.converge(claim, "absent", narrowed(kept)) == {"changed": True, "exists": False}
+    assert not root.exists()
+
+
+def test_a_removal_takes_back_every_file_a_recorded_manifest_named(mirror, monkeypatch):
+    """A fill cut off before its label step left a file the request no longer names; the record keeps it owned."""
+    claim, _served, root = mirror
+    labeled(monkeypatch)
+    assert hosted_publication_owner.converge(claim, "labeled", manifest())["exists"]
+    assert hosted_publication_owner.converge(claim, "absent", narrowed([FILES[0]])) == {"changed": True, "exists": False}
+    assert not root.exists()
+
+
+def test_a_dropped_entry_holding_a_foreign_file_refuses_the_prune_and_keeps_it(mirror, monkeypatch):
+    claim, _served, root = mirror
+    labeled(monkeypatch)
+    assert hosted_publication_owner.converge(claim, "labeled", manifest())["exists"]
+    (root / "kubectl" / "v1.37.2" / "stray").write_bytes(b"foreign")
+    with pytest.raises(owned_service_directory.ForeignEntry):
+        hosted_publication_owner.converge(claim, "labeled", narrowed([FILES[0]]))
+    assert (root / "kubectl" / "v1.37.2" / "stray").read_bytes() == b"foreign"
+
+
+def test_a_hard_linked_manifest_file_is_never_labeled(mirror, tmp_path, monkeypatch):
+    """Review: a second link could name a file outside the mirror; chcon would relabel it too."""
+    claim, _served, root = mirror
+    os.link(root / FILES[0], tmp_path / "elsewhere")
+    seen = labeled(monkeypatch)
+    with pytest.raises(owned_service_directory.ForeignEntry):
+        hosted_publication_owner.converge(claim, "labeled", manifest())
+    assert str(root / FILES[0]) not in [entry for _reference, entry in seen]

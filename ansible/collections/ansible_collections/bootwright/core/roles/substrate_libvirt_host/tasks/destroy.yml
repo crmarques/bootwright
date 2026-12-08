@@ -398,5 +398,6 @@
          else 'unchanged' }}
     digest: '{{ bootwright_substrate_host_digest }}'
     observation: '{{ substrate_libvirt_host_after.observation }}'
+    prior_forwarding: "{{ substrate_libvirt_host_package_record.priorForwarding | default('') }}"
     removed: true
   no_log: true

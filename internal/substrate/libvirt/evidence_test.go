@@ -249,7 +249,8 @@ func TestHostAbsenceRequiresPositiveRemoval(t *testing.T) {
 		"network still owned": answered(func(e *HostEvidence) {
 			e.Networks = []NetworkEvidence{{Answered: true, Managed: true, Name: "n", Owned: true}}
 		}),
-		"network unanswered": answered(func(e *HostEvidence) { e.Networks = []NetworkEvidence{{Managed: true, Name: "n"}} }),
+		"network unanswered":                  answered(func(e *HostEvidence) { e.Networks = []NetworkEvidence{{Managed: true, Name: "n"}} }),
+		"prior forwarding not a sysctl value": answered(func(e *HostEvidence) { e.PriorForwarding = "2" }),
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := ValidateHostAbsence(encode(t, evidence), "digest"); err == nil {
@@ -622,5 +623,14 @@ func TestMachineEvidenceClaimingAPostconditionWithoutAnAnswerIsRefused(t *testin
 	stored, err := decodeMachineEvidence(contradictory, "digest")
 	if err != nil || stored.Postcondition {
 		t.Fatalf("evidence an earlier build stored reads %+v (%v), want it kept without its postcondition", stored, diagnostics.Of(err))
+	}
+}
+
+func TestHostAbsenceReportsTheForwardingValueItsRecordHeld(t *testing.T) {
+	for _, prior := range []string{"", "0", "1"} {
+		evidence := HostEvidence{CarrierPolicy: CarrierPolicyEvidence{Answered: true}, Absent: true, ConnectionsAnswered: true, FirewallReady: FirewallReadyEvidence{Answered: true}, Directory: observed(false), PoolAnswered: true, Postcondition: true, Request: "digest", URI: true, PriorForwarding: prior}
+		if err := ValidateHostAbsence(encode(t, evidence), "digest"); err != nil {
+			t.Fatalf("prior %q: %v", prior, err)
+		}
 	}
 }

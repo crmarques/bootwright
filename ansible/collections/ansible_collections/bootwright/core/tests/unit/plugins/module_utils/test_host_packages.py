@@ -176,3 +176,30 @@ def test_a_provider_names_only_frozen_package_names():
         libvirt_host_packages.frozen(dict(REQUEST, packages=["--repofrompath=x"]))
     assert libvirt_host_packages.frozen(dict(REQUEST, provisioned=False)) == []
     assert libvirt_host_packages.holder(REQUEST) == "lab." + OWNER
+
+
+# A realistic `rpm --query --all` answer in the queryformat the helper asks:
+# imported signing keys are gpg-pubkey entries whose arch rpm prints "(none)".
+RPM_SAMPLE = """bash.x86_64 0:5.2.26-6.el10
+gpg-pubkey.(none) 0:fd431d51-4ae0493b
+gpg-pubkey.(none) 0:5a6340b3-6229229e
+glibc.x86_64 0:2.39-37.el10
+tzdata.noarch 0:2025b-1.el10
+kernel-core.x86_64 0:6.12.0-55.9.1.el10_0
+"""
+
+
+def test_an_inventory_with_imported_signing_keys_is_read():
+    """Review: gpg-pubkey entries carry the arch "(none)" on nearly every real host."""
+    entries = host_packages.parsed(RPM_SAMPLE)
+    assert "gpg-pubkey.(none) 0:fd431d51-4ae0493b" in entries and len(entries) == 6
+
+
+def test_a_signing_key_a_transaction_imported_is_recorded_as_added(places):
+    host = Host(host_packages.parsed(RPM_SAMPLE))
+
+    def transaction():
+        host.installed.update({"qemu-kvm.x86_64 0:9.1.0-15.el10", "gpg-pubkey.(none) 0:aaaa0000-11112222"})
+
+    row = host_packages.record_added(journal(places), "lab.holder", transaction, host.inventory, 1, places["lock_root"])
+    assert row["added"] == ["gpg-pubkey.(none) 0:aaaa0000-11112222", "qemu-kvm.x86_64 0:9.1.0-15.el10"]

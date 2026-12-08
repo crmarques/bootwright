@@ -5,6 +5,7 @@ import os
 import pytest
 
 from ansible_collections.bootwright.core.plugins.module_utils import owned_unit
+from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import systemd_links
 
 NAME = "bootwright-lab-host-example.service"
 MARK = ("# Bootwright owned example: ctx-" + "c" * 32 + " " + NAME + "\n").encode()
@@ -19,6 +20,7 @@ class Systemd:
         self.calls = []
         self.fail = ""
         self.state = "inactive"
+        self.misdirect = None
         self.loaded = self.snapshot()
 
     def snapshot(self):
@@ -30,8 +32,13 @@ class Systemd:
         self.calls.append(argv[1:])
         if argv[1] == self.fail:
             return 1, "", "injected"
+        linked = systemd_links.emulate(argv, self.root, self.misdirect)
+        if linked is not None:
+            return linked
         if argv[1] == "daemon-reload":
             self.loaded = self.snapshot()
+        if argv[1] == "show" and argv[2] == "--property=LoadState":
+            return 0, ("loaded" if self.loaded[0] is not None else "not-found") + "\n", ""
         if argv[1] == "show" and argv[2] == "--property=NeedDaemonReload":
             return 0, "yes\n" if self.loaded[0] is not None and self.snapshot() != self.loaded else "no\n", ""
         if argv[1] == "show":
@@ -44,7 +51,7 @@ class Systemd:
         return self.calls.count(["daemon-reload"])
 
 
-def unit(root, body="[Service]\nType=oneshot\n"):
+def unit(root, body="[Service]\nType=oneshot\n\n[Install]\nWantedBy=multi-user.target\n"):
     return owned_unit.unit(NAME, MARK, MARK + body.encode(), WANTS, str(root), os.geteuid())
 
 
@@ -181,3 +188,69 @@ def test_remove_clears_a_failed_state(tmp_path):
 def test_an_unvalidated_unit_is_refused(arguments):
     with pytest.raises(ValueError):
         owned_unit.unit(*arguments)
+
+
+def test_the_owned_unit_is_enabled_and_disabled_by_systemctl_without_a_reload(tmp_path):
+    """Native tool first: systemctl enables and disables; the helper only proves the link it left."""
+    systemd = Systemd(tmp_path)
+    owned_unit.converge(systemd.run, unit(tmp_path))
+    assert ["enable", "--no-reload", NAME] in systemd.calls
+    assert os.readlink(tmp_path / WANTS / NAME) == str(tmp_path / NAME)
+    owned_unit.remove(systemd.run, unit(tmp_path))
+    assert ["disable", "--no-reload", NAME] in systemd.calls
+    assert not os.path.lexists(tmp_path / WANTS / NAME) and not (tmp_path / NAME).exists()
+
+
+def test_an_enable_that_leaves_another_link_refuses(tmp_path):
+    systemd = Systemd(tmp_path)
+    systemd.misdirect = "/usr/lib/systemd/system/" + NAME
+    with pytest.raises(ValueError, match="systemctl enable"):
+        owned_unit.converge(systemd.run, unit(tmp_path))
+    assert systemd.reloads() == 0
+
+
+def test_a_disable_that_leaves_the_link_refuses_before_the_file_goes(tmp_path):
+    systemd = Systemd(tmp_path)
+    owned_unit.converge(systemd.run, unit(tmp_path))
+    systemd.fail = "disable"
+    with pytest.raises(ValueError, match="systemctl disable"):
+        owned_unit.remove(systemd.run, unit(tmp_path))
+    assert (tmp_path / NAME).exists()
+
+
+def test_a_foreign_link_without_the_unit_file_refuses_and_stays(tmp_path):
+    """Review: a link to another target where the unit file is absent is foreign, never removed."""
+    systemd = Systemd(tmp_path)
+    (tmp_path / WANTS).mkdir()
+    os.symlink("/usr/lib/systemd/system/" + NAME, tmp_path / WANTS / NAME)
+    with pytest.raises(ValueError, match="not this context's"):
+        owned_unit.remove(systemd.run, unit(tmp_path))
+    with pytest.raises(ValueError, match="not this context's"):
+        owned_unit.converge(systemd.run, unit(tmp_path))
+    assert os.readlink(tmp_path / WANTS / NAME) == "/usr/lib/systemd/system/" + NAME
+
+
+def test_a_dangling_owned_link_is_removed_without_systemctl(tmp_path):
+    systemd = Systemd(tmp_path)
+    owned_unit.converge(systemd.run, unit(tmp_path))
+    (tmp_path / NAME).unlink()
+    assert owned_unit.remove(systemd.run, unit(tmp_path))
+    assert not os.path.lexists(tmp_path / WANTS / NAME)
+    assert ["disable", "--no-reload", NAME] not in systemd.calls
+
+
+@pytest.mark.parametrize("line", ["Alias=other.service", "Also=other.service"])
+def test_a_unit_whose_install_section_names_another_unit_is_refused(tmp_path, line):
+    body = "[Service]\nType=oneshot\n\n[Install]\nWantedBy=multi-user.target\n%s\n" % line
+    with pytest.raises(ValueError, match="Alias"):
+        unit(tmp_path, body)
+
+
+def test_a_brand_new_unit_cut_off_before_its_reload_reloads_next(tmp_path, monkeypatch):
+    systemd = Systemd(tmp_path)
+    monkeypatch.setattr(owned_unit, "reload", lambda *arguments: (error for error in ()).throw(KeyboardInterrupt()))
+    with pytest.raises(KeyboardInterrupt):
+        owned_unit.converge(systemd.run, unit(tmp_path))
+    monkeypatch.undo()
+    owned_unit.converge(systemd.run, unit(tmp_path))
+    assert systemd.reloads() == 1
