@@ -95,3 +95,48 @@ func TestPublishingEvidenceRequiresTheRecordExactlyOneGenerationAfterTheHeldOne(
 		t.Fatalf("the stale republication changed the durable record to %q (%v)", stored, err)
 	}
 }
+
+func TestPublishingEvidenceOverUnreadableBytesStartsAfterTheInitialGeneration(t *testing.T) {
+	store, record := lifecycleFixture(t)
+	path := filepath.Join(store.options.Root, "contexts", record.Name, "state", "mutation.json")
+	initial := reconciliation.InitialMutationRecord()
+	second, err := initial.Advance("op-00000000000000000000000000000001", reconciliation.Evidence{Operation: reconciliation.MutationPending, Ownership: reconciliation.OwnershipRetained})
+	if err != nil {
+		t.Fatal(err)
+	}
+	third, err := second.Advance(second.OperationID, reconciliation.Evidence{Operation: reconciliation.MutationApplied, Ownership: reconciliation.OwnershipRetained})
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded := map[string][]byte{}
+	for name, record := range map[string]reconciliation.MutationRecord{"initial": initial, "second": second, "third": third} {
+		data, err := record.Bytes()
+		if err != nil {
+			t.Fatal(err)
+		}
+		encoded[name] = data
+	}
+	unreadable := []byte("not a mutation record\n")
+	replaceFile(t, path, unreadable)
+	for _, refused := range []string{"initial", "third"} {
+		if err := store.MutateLifecycle(t.Context(), record.Name, func(scope lifecycle.Transaction) error {
+			if err := scope.PublishEvidence(t.Context(), encoded[refused]); err == nil {
+				t.Errorf("the %s generation replaced unreadable evidence", refused)
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if stored, err := os.ReadFile(path); err != nil || !bytes.Equal(stored, unreadable) {
+			t.Fatalf("the %s generation changed unreadable evidence to %q (%v)", refused, stored, err)
+		}
+	}
+	if err := store.MutateLifecycle(t.Context(), record.Name, func(scope lifecycle.Transaction) error {
+		return scope.PublishEvidence(t.Context(), encoded["second"])
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if stored, err := os.ReadFile(path); err != nil || !bytes.Equal(stored, encoded["second"]) {
+		t.Fatalf("the generation after the initial one was not published: %q (%v)", stored, err)
+	}
+}

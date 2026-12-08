@@ -451,7 +451,9 @@ record states, even before an index names that operation; only pristine
 evidence (`none` and `none`) may name none, which a restoration or release
 over no operation writes. Every publication, under the context lease,
 advances the generation by exactly one from the record the transaction read,
-restoring an earlier state included, and the store refuses any other record,
+restoring an earlier state included, and the store refuses any other record;
+over bytes it cannot read as a record it admits only generation 2, the one
+after the initial generation the engine restarts from,
 so two publications of the same state never leave the same bytes. Neither
 member permits lifecycle work. The record has three roles. It is the input the context guard grants
 `context update` and deletion from ([evidence states](#evidence-states)); the
@@ -561,9 +563,13 @@ next settling destroy, so none is left to count toward the
 [retained-operation bound](contexts.md#storage-locking-and-publication) or the
 operation area's entry bound when a removal registers, and a destroy frees a
 context whose claims that hold nothing fill that bound, where every fresh
-apply refuses before it raises anything. A directory holding
-anything else, such as the plan or record of a registration stopped before
-its index write, is kept and counts toward the retained-operation bound, and a reclaim that fails is housekeeping: it refuses
+apply refuses before it raises anything. A registration stopped before
+its index write leaves a directory holding its plan, its operation record and
+its status record and an empty `blocks/`, which no operation the index
+reaches through its links names; a reclaim removes it the same way, its
+records first, and keeps it while any operation the index reaches cannot be
+read. A directory holding anything else, such as a block record or a record of
+no registration, is kept and counts toward the retained-operation bound, and a reclaim that fails is housekeeping: it refuses
 nothing and leaves the rest for the next pristine publication, settling
 destroy or registration. A trimmed context's evidence, `{none, retained}`,
 reads as pristine reads here: a restoration of it, a
@@ -815,8 +821,7 @@ lifecycle command refuses `operations.record-unsupported`, with the exit its
 `--purge --allow-orphans` as the abandoning fallback.
 Every other
 operation directory is kept for audit and never named by the index: a
-completed operation, one a removal superseded, and the unreferenced directory
-an interrupted registration leaves once its plan landed. A later command reads
+completed operation and one a removal superseded. A later command reads
 one again only as the current operation's `source`, or as a member of the
 lineage of the current operation or of its `source`, or, for `status` and for
 a removal block's proof of what its dependencies' removal proved, as the

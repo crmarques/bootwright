@@ -205,7 +205,7 @@ func TestOperationRecordsMatchTheirGoldens(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx = WithApplyInvocation(ctx, sequence)
-	if err := store.Register(ctx, applied, apply); err != nil {
+	if _, err := store.Register(ctx, applied, apply); err != nil {
 		t.Fatalf("registering the apply: %v", diagnostics.Of(err))
 	}
 	published("index", indexPath)
@@ -345,7 +345,7 @@ func TestOperationRecordsMatchTheirGoldens(t *testing.T) {
 	}
 	removal.PreviousPublished = applied.ID
 	removal.DeferredSourceProofs = []string{"install-node-01"}
-	if err := store.Register(ctx, removal, inverse); err != nil {
+	if _, err := store.Register(ctx, removal, inverse); err != nil {
 		t.Fatalf("registering the removal: %v", diagnostics.Of(err))
 	}
 	published("operation-destroy", path.Join(removal.ID, "operation.json"))

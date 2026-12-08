@@ -13,8 +13,7 @@ const (
 	boundaryPause           = "boundary"
 )
 
-// operationRegistration is the only shape written to operation.json. A
-// status replacement cannot write this type or revise any frozen link.
+// operationRegistration is the only shape written to operation.json.
 type operationRegistration struct {
 	Version              int                 `json:"version"`
 	ID                   string              `json:"id"`
@@ -39,9 +38,7 @@ type operationRegistration struct {
 	Created              string              `json:"created"`
 }
 
-// operationStatus is tied to the complete exclusive registration, including
-// the context owner and exact operation. Its bindings are never applied to
-// another registration, even if a file with the same name is substituted.
+// operationStatus names the exact registration bytes it belongs to.
 type operationStatus struct {
 	Version            int                           `json:"version"`
 	RegistrationDigest string                        `json:"registrationDigest"`
@@ -99,8 +96,7 @@ func (r operationBytes) statusLimit() int {
 	return min(MaxOperationStatusBytes, MaxOperationBytes-len(r.registration))
 }
 
-// EncodeOperationRecords returns the two canonical record encodings without
-// publishing any files. Status is qualified to the exact registration bytes.
+// EncodeOperationRecords returns the two canonical record encodings.
 func EncodeOperationRecords(op Operation) (registration, status []byte, err error) {
 	records, err := encodeOperation(op)
 	return records.registration, records.status, err

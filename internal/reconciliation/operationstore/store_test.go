@@ -83,7 +83,8 @@ func registerFixture(store *Store, ctx context.Context, operation Operation, pla
 	if operation.Verb == reconciliation.Apply {
 		ctx = WithApplyInvocation(ctx, operation.ApplyInvocation)
 	}
-	return store.Register(ctx, operation, plan)
+	_, err := store.Register(ctx, operation, plan)
+	return err
 }
 
 // testBuild is the build that registered testOperation, running its blocks.

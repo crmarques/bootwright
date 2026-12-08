@@ -72,7 +72,7 @@ func registerDoneWithAutomation(ctx context.Context, t *testing.T, store *operat
 	if plan.Verb == reconciliation.Apply {
 		ctx = admitFixtureApply(ctx, t, store, operation, plan)
 	}
-	if err := store.Register(ctx, operation, plan); err != nil {
+	if _, err := store.Register(ctx, operation, plan); err != nil {
 		t.Fatal(err)
 	}
 	for _, block := range runs {

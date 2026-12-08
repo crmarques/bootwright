@@ -40,9 +40,7 @@ type registering struct {
 	// its publication reported success, or it claimed a directory under
 	// running evidence it found, which makes every older claim refuse.
 	raised bool
-	// before and intent are the mutation records this invocation read and
-	// then published, or may have published, for the operation; it restores
-	// the evidence only while one of them still stands.
+	// before and intent are the records it read and published; it restores only while one stands.
 	before, intent reconciliation.MutationRecord
 	// known are the operation directories read before anything was raised,
 	// with the one this invocation claimed or registered. A reclaim only
@@ -90,11 +88,7 @@ func readsAs(view View, evidence reconciliation.Evidence) bool {
 	return readable && read == evidence
 }
 
-// advance is the mutation record one generation after the held one, naming
-// operation in evidence, unless the held record already states it for that
-// operation, or for any when operation is empty. Over a record it cannot read
-// it starts again after the initial generation, as the store admits only
-// there.
+// advance is the mutation record after the held one, unless it already states evidence for operation.
 func advance(view View, operation string, evidence reconciliation.Evidence) (reconciliation.MutationRecord, bool, error) {
 	held, readable := reconciliation.ReadMutationRecord(view.Evidence())
 	if !readable {
@@ -211,17 +205,17 @@ func (s engine) verifyFreshApply(ctx context.Context, tx Transaction, store Oper
 // from this one. The claims running evidence kept beside a reservation no
 // operation owned go here, rather than toward the bound this operation's
 // removal registers under.
-func (s Service) publish(ctx context.Context, store OperationStore, operation operationstore.Operation, plan reconciliation.Plan, record *registering) error {
-	err := store.Register(ctx, operation, plan)
+func (s Service) publish(ctx context.Context, store OperationStore, operation operationstore.Operation, plan reconciliation.Plan, record *registering) (operationstore.Operation, error) {
+	stored, err := store.Register(ctx, operation, plan)
 	if err == nil {
-		record.outcome, record.operation = registered, operation.ID
+		record.outcome, record.operation = registered, stored.ID
 		_, _ = store.Reclaim(ctx)
-		return nil
+		return stored, nil
 	}
 	if index, read := store.Index(recordingContext(ctx)); read != nil || index.Current == operation.ID {
 		record.outcome = possiblyRegistered
 	}
-	return err
+	return operationstore.Operation{}, err
 }
 
 // atTheBound gives a refusal at the retained-operation bound the exits that

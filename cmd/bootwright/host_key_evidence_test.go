@@ -60,7 +60,7 @@ func TestClusterInfoAfterDestroyReadsRemovalEvidenceAsUnavailable(t *testing.T) 
 			Contracts: fixtureContracts(t, removal),
 			Context:   "alpha", Revision: "rev-1", InputDigest: strings.Repeat("a", 64), PlanDigest: digest, AutomationDigest: strings.Repeat("b", 64),
 			Executable: exitBuild().Executable, Closure: exitClosure(), Source: applied, Bindings: []string{}, State: reconciliation.OperationRunning, Created: stamp, Updated: stamp}
-		if err := store.Register(ctx, operation, removal); err != nil {
+		if _, err := store.Register(ctx, operation, removal); err != nil {
 			t.Fatal(err)
 		}
 		number, err := store.StartAttempt(ctx, operation.ID, "install-rhel-01", exitBuild())

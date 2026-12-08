@@ -68,3 +68,38 @@ func TestMutationIntentRefusesFabricatedAndExhaustedGenerations(t *testing.T) {
 		t.Fatal("mutation generation wrapped")
 	}
 }
+
+func TestMutationRecordAdmissionOverUnreadableBytesStartsAfterTheInitialGeneration(t *testing.T) {
+	initial := InitialMutationRecord()
+	second, err := initial.Advance(mutationIntent, Evidence{Operation: MutationPending, Ownership: OwnershipRetained})
+	if err != nil {
+		t.Fatal(err)
+	}
+	third, err := second.Advance(mutationIntent, Evidence{Operation: MutationApplied, Ownership: OwnershipRetained})
+	if err != nil {
+		t.Fatal(err)
+	}
+	encode := func(record MutationRecord) []byte {
+		data, err := record.Bytes()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	for name, held := range map[string][]byte{"absent": nil, "garbled": []byte("not a record\n"), "old format": []byte(`{"version":1,"operation":"pending","ownership":"retained"}` + "\n")} {
+		if !AdmitsMutationRecord(held, encode(second)) {
+			t.Errorf("%s evidence refused the record after the initial generation", name)
+		}
+		for refused, record := range map[string]MutationRecord{"the initial generation": initial, "a skipped generation": third} {
+			if AdmitsMutationRecord(held, encode(record)) {
+				t.Errorf("%s evidence admitted %s", name, refused)
+			}
+		}
+		if AdmitsMutationRecord(held, []byte("not a record\n")) {
+			t.Errorf("%s evidence admitted an unreadable record", name)
+		}
+	}
+	if !AdmitsMutationRecord(encode(second), encode(third)) || AdmitsMutationRecord(encode(second), encode(second)) || AdmitsMutationRecord(encode(second), encode(initial)) {
+		t.Error("a held record admits exactly the next generation")
+	}
+}

@@ -572,6 +572,7 @@ func TestInterruptedDetachmentKeepsTheUnprovedDirectory(t *testing.T) {
 func TestADetachmentPreservesForeignOperationEvidenceWithoutAReservation(t *testing.T) {
 	t.Parallel()
 	store, record := lifecycleFixture(t)
+	useOperationStore(store)
 	const operation = "op-0000000000000000000000000000002a"
 	registerOperation(t, store, operation)
 	entry := "contexts/example/state/operations/" + operation + "/operation.json"

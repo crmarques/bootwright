@@ -62,7 +62,7 @@ func (r corpusRecorder) register(id, source string, plan reconciliation.Plan, ed
 		ctx = admitFixtureApply(ctx, r.t, r.store, operation, plan)
 	}
 	r.admitted[id] = ctx
-	if err := r.store.Register(ctx, operation, plan); err != nil {
+	if _, err := r.store.Register(ctx, operation, plan); err != nil {
 		r.t.Fatalf("register %s: %v %+v", id, err, diagnostics.Of(err))
 	}
 	return operation

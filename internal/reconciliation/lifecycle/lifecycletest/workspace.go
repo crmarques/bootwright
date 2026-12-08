@@ -126,9 +126,7 @@ func (v *view) OpenRun(context.Context, *lifecycle.RunHold) (string, error) {
 }
 
 func (v *view) PublishEvidence(_ context.Context, data []byte) error {
-	previous, held := reconciliation.ReadMutationRecord(v.workspace.evidence)
-	next, qualified := reconciliation.ReadMutationRecord(data)
-	if !qualified || held && !previous.ImmediatelyPrecedes(next) {
+	if !reconciliation.AdmitsMutationRecord(v.workspace.evidence, data) {
 		return errors.New("context mutation record must advance exactly one generation")
 	}
 	v.workspace.evidence = slices.Clone(data)

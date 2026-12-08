@@ -49,10 +49,7 @@ func (e Evidence) Valid() bool {
 
 const MutationRecordVersion = 1
 
-// MutationRecord is the context's mutation record. It names the operation
-// whose intent or outcome it states, even before an index names that
-// operation, and its generation tells two publications of the same state
-// apart. Neither member grants lifecycle work.
+// MutationRecord is the context's mutation record; its generation tells publications of one state apart.
 type MutationRecord struct {
 	Version     int               `json:"version"`
 	Generation  uint64            `json:"generation"`
@@ -79,8 +76,6 @@ func (m MutationRecord) valid() bool {
 	return ValidOperationID(m.OperationID)
 }
 
-// Advance is the record one publication after m, naming operation in
-// evidence. Restoring an earlier state advances the generation too.
 func (m MutationRecord) Advance(operation string, evidence Evidence) (MutationRecord, error) {
 	if !m.valid() || m.Generation == math.MaxUint64 {
 		return MutationRecord{}, stateError("context mutation generation cannot advance")
@@ -93,9 +88,18 @@ func (m MutationRecord) Advance(operation string, evidence Evidence) (MutationRe
 	return next, nil
 }
 
-// ImmediatelyPrecedes reports whether next is exactly one publication after m.
 func (m MutationRecord) ImmediatelyPrecedes(next MutationRecord) bool {
 	return m.valid() && next.valid() && m.Generation < math.MaxUint64 && next.Generation == m.Generation+1
+}
+
+// AdmitsMutationRecord reports whether data is the record after held, or after the initial one over unreadable bytes.
+func AdmitsMutationRecord(held, data []byte) bool {
+	next, qualified := ReadMutationRecord(data)
+	previous, readable := ReadMutationRecord(held)
+	if !readable {
+		previous = InitialMutationRecord()
+	}
+	return qualified && previous.ImmediatelyPrecedes(next)
 }
 
 func (m MutationRecord) Bytes() ([]byte, error) {
@@ -105,8 +109,6 @@ func (m MutationRecord) Bytes() ([]byte, error) {
 	return canonicaljson.Encode(m, canonicaljson.Line)
 }
 
-// ReadMutationRecord accepts only the complete canonical record, so neither
-// an operation nor a generation is ever inferred.
 func ReadMutationRecord(data []byte) (MutationRecord, bool) {
 	if len(data) == 0 || len(data) > maxEvidenceBytes {
 		return MutationRecord{}, false

@@ -130,7 +130,7 @@ func failedApplyNaming(t *testing.T, repository *contextfs.Store, binding string
 			return err
 		}
 		ctx := admitFixtureApply(ctx, t, store, operation, plan)
-		if err := store.Register(ctx, operation, plan); err != nil {
+		if _, err := store.Register(ctx, operation, plan); err != nil {
 			return err
 		}
 		number, err := store.StartAttempt(ctx, id, "alpha", exitBuild())

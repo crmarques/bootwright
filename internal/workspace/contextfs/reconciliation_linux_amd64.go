@@ -437,7 +437,11 @@ func (t *transaction) CurrentOperation(ctx context.Context, name string) (*conte
 	active := true
 	defer func() { active = false }()
 	area := &operationArea{store: t.store, subtree: "operations", context: dir, name: name, owner: record.OwnershipID, active: func() bool { return active }, readOnly: true}
-	operation, err := operationstore.New(area, nil, nil).ReadIndexedOperation(ctx, data)
+	makeStore := t.store.options.Operations
+	if makeStore == nil {
+		return nil, state("the context store has no operation reader for its current operation")
+	}
+	operation, err := makeStore(area, nil).ReadIndexedOperation(ctx, data)
 	if errors.Is(err, operationstore.ErrForeignOwner) {
 		return nil, errors.Join(contexts.ErrForeignOperationEvidence, contexts.StateErrorWithRemediation("the current operation belongs to another context owner",
 			"report the mismatch with the context's registry entry and operation record"))
@@ -614,12 +618,10 @@ func (l *leasedLifecycle) admit(ctx context.Context, check func(lifecycle.View) 
 
 // PublishEvidence replaces the context's mutation record atomically after
 // proving it still holds exactly what this transaction last observed and that
-// the new record is exactly one generation after it, or replaces a record it
-// cannot read.
+// the new record is exactly one generation after it, or after the initial
+// generation when it cannot read the held record.
 func (t *lifecycleTransaction) PublishEvidence(ctx context.Context, data []byte) error {
-	previous, held := reconciliation.ReadMutationRecord(t.evidence)
-	next, qualified := reconciliation.ReadMutationRecord(data)
-	if !qualified || held && !previous.ImmediatelyPrecedes(next) {
+	if !reconciliation.AdmitsMutationRecord(t.evidence, data) {
 		return state("context mutation record must advance exactly one generation")
 	}
 	return t.publishEvidence(ctx, data)

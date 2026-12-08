@@ -767,8 +767,9 @@ type OperationStore interface {
 	Idle(context.Context) ([]string, error)
 	// Started reports whether an operation directory lists a block record.
 	Started(context.Context, string) (bool, error)
-	Register(context.Context, operationstore.Operation, reconciliation.Plan) error
+	Register(context.Context, operationstore.Operation, reconciliation.Plan) (operationstore.Operation, error)
 	ReadOperation(context.Context, string) (operationstore.Operation, error)
+	ReadIndexedOperation(context.Context, []byte) (operationstore.Operation, error)
 	ReadPlan(context.Context, string) (reconciliation.Plan, error)
 	UpdateOperation(context.Context, operationstore.Operation) error
 	AdmitStatusUpdate(context.Context, string) error

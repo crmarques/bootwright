@@ -95,10 +95,11 @@ func (s engine) register(ctx context.Context, tx Transaction, store OperationSto
 			return fail(err)
 		}
 	}
-	if err := s.publish(ctx, store, operation, decided.plan, record); err != nil {
+	stored, err := s.publish(ctx, store, operation, decided.plan, record)
+	if err != nil {
 		return fail(atTheBound(ctx, tx, store, decided.verb, err))
 	}
-	return operation, decided.plan, nil, nil
+	return stored, decided.plan, nil, nil
 }
 
 // resume re-opens the operation a continuation continues once everything it

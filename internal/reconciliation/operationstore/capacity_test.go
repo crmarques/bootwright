@@ -22,7 +22,7 @@ func TestCapacityUsageAgreesWithAdmission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(WithApplyInvocation(ctx, first), operation, plan); err != nil {
+	if _, err := store.Register(WithApplyInvocation(ctx, first), operation, plan); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.FinishApplyInvocation(ctx, first, InvocationFailed); err != nil {

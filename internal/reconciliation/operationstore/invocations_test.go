@@ -22,7 +22,7 @@ func TestContinuationReceiptsHaveIndependentOutcomes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(WithApplyInvocation(ctx, first), operation, plan); err != nil {
+	if _, err := store.Register(WithApplyInvocation(ctx, first), operation, plan); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.FinishApplyInvocation(ctx, first, InvocationUnknown); err != nil {
@@ -80,7 +80,7 @@ func TestInvocationAdmissionPreservesRemovalCapacityAndRejectsLostHistory(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(WithApplyInvocation(ctx, sequence), operation, plan); err != nil {
+	if _, err := store.Register(WithApplyInvocation(ctx, sequence), operation, plan); err != nil {
 		t.Fatal(err)
 	}
 	data := slices.Clone(area.files[ApplyInvocationRecordPath])
@@ -157,7 +157,7 @@ func TestTheLedgerLimitRefusesNewWorkButNotAContinuation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(WithApplyInvocation(ctx, first), operation, plan); err != nil {
+	if _, err := store.Register(WithApplyInvocation(ctx, first), operation, plan); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.FinishApplyInvocation(ctx, first, InvocationFailed); err != nil {
@@ -192,7 +192,7 @@ func TestApplyInvocationRoomTellsTheLedgerLimitBeforeAdmissionDoes(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Register(WithApplyInvocation(ctx, first), operation, plan); err != nil {
+	if _, err := store.Register(WithApplyInvocation(ctx, first), operation, plan); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.FinishApplyInvocation(ctx, first, InvocationFailed); err != nil {
@@ -373,7 +373,7 @@ func TestAContinuingInvocationKeepsTheRoomOfBothRemovals(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := store.Register(WithApplyInvocation(ctx, first), operation, plan); err != nil {
+		if _, err := store.Register(WithApplyInvocation(ctx, first), operation, plan); err != nil {
 			t.Fatal(err)
 		}
 		if err := store.FinishApplyInvocation(ctx, first, InvocationFailed); err != nil {

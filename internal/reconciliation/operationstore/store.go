@@ -129,94 +129,94 @@ func (s *Store) Index(ctx context.Context) (Index, error) {
 
 // Register publishes a plan and operation before the index names them.
 // A claimed directory counts once toward the area limits.
-func (s *Store) Register(ctx context.Context, operation Operation, plan reconciliation.Plan) error {
+func (s *Store) Register(ctx context.Context, operation Operation, plan reconciliation.Plan) (Operation, error) {
 	owner := s.area.ContextOwnershipID()
 	if !reconciliation.ValidContextOwnershipID(owner) || operation.OwnershipID != "" && operation.OwnershipID != owner {
-		return defectError("lifecycle registration has no matching context ownership identity")
+		return Operation{}, defectError("lifecycle registration has no matching context ownership identity")
 	}
 	operation.OwnershipID = owner
 	retainedIndex, err := s.Index(ctx)
 	if err != nil {
-		return err
+		return Operation{}, err
 	}
 	if operation.PreviousPublished != "" && operation.PreviousPublished != retainedIndex.Current {
-		return defectError("an operation registration contradicts its previously published operation")
+		return Operation{}, defectError("an operation registration contradicts its previously published operation")
 	}
 	operation.PreviousPublished = retainedIndex.Current
 	operation.ApplyInvocation = applyInvocationFrom(ctx)
 
 	if err := validateRegistration(operation); err != nil {
-		return err
+		return Operation{}, err
 	}
 	if err := s.checkLinks(ctx, operation); err != nil {
-		return err
+		return Operation{}, err
 	}
 	digest, err := plan.Digest()
 	if err != nil {
-		return err
+		return Operation{}, err
 	}
 	if digest != operation.PlanDigest {
-		return defectError("lifecycle operation does not carry its own plan digest")
+		return Operation{}, defectError("lifecycle operation does not carry its own plan digest")
 	}
 	if plan.Verb != operation.Verb {
-		return defectError("lifecycle plan and operation disagree about the verb")
+		return Operation{}, defectError("lifecycle plan and operation disagree about the verb")
 	}
 	if err := checkContracts(operation, plan, s.kept); err != nil {
-		return err
+		return Operation{}, err
 	}
 	if err := checkPredecessor(operation, plan); err != nil {
-		return err
+		return Operation{}, err
 	}
 	if err := checkStage(operation, plan); err != nil {
-		return err
+		return Operation{}, err
 	}
 	claimed, err := s.Claimed(ctx)
 	if err != nil {
-		return err
+		return Operation{}, err
 	}
 	if err := admitOperations(len(slices.DeleteFunc(claimed, func(directory string) bool { return directory == operation.ID })), plan); err != nil {
-		return err
+		return Operation{}, err
 	}
 	encodedPlan, err := encode(plan, MaxPlanBytes)
 	if err != nil {
-		return boundError("lifecycle plan exceeds its encoded plan limit")
+		return Operation{}, boundError("lifecycle plan exceeds its encoded plan limit")
 	}
 	encoded, err := encodeOperation(operation)
 	if err != nil {
-		return err
+		return Operation{}, err
 	}
 	retainedIndex.Current = operation.ID
 	index, err := encode(retainedIndex, MaxIndexBytes)
 	if err != nil {
-		return err
+		return Operation{}, err
 	}
 	if err := s.admit(ctx, operation, plan, len(encodedPlan)+len(encoded.registration)+encoded.statusLimit()+len(index)); err != nil {
-		return err
+		return Operation{}, err
 	}
 	if err := s.ensureOperation(ctx, operation.ID); err != nil {
-		return err
+		return Operation{}, err
 	}
 	if err := s.area.WriteExclusive(ctx, path.Join(operation.ID, "plan.json"), encodedPlan); err != nil {
-		return err
+		return Operation{}, err
 	}
 	if err := s.area.WriteExclusive(ctx, s.operationPath(operation.ID), encoded.registration); err != nil {
-		return err
+		return Operation{}, err
 	}
 	if err := s.area.WriteExclusive(ctx, s.operationStatusPath(operation.ID), encoded.status); err != nil {
-		return err
+		return Operation{}, err
 	}
 	s.remember(s.operationPath(operation.ID), slices.Clone(encoded.registration))
 	s.remember(s.operationStatusPath(operation.ID), slices.Clone(encoded.status))
 	current, _ := s.expectation(indexPath)
 	if err := s.area.Replace(ctx, indexPath, index, current); err != nil {
-		return err
+		return Operation{}, err
 	}
 	s.remember(indexPath, slices.Clone(index))
 	if retention, retains := s.logs.(LogRetention); retains {
 		retention.Retain(ctx, slices.DeleteFunc([]string{operation.PreviousPublished, operation.ID}, func(id string) bool { return id == "" }))
 		retention.MarkCurrent(ctx, operation.ID)
 	}
-	return nil
+	return operation, nil
 }
 
 // Claim creates an operation's directory, empty, before anything names or
@@ -357,9 +357,6 @@ func (s *Store) AdmitAttempt(ctx context.Context, operation Operation, plan reco
 	for _, count := range s.inflight {
 		running += count
 	}
-	// Keep one status envelope while attempts are in flight. The enclosing
-	// context lease serializes status publications, including a terminal
-	// pause or the settlement of an earlier operation after a resolution.
 	entries, bytes := running*AttemptEntries+1, int64(running)*AttemptBytes+s.statusHeadroom(operation.ID)
 	keptEntries, keptBytes := 0, int64(0)
 	apply := operation.Verb == reconciliation.Apply && !removal
@@ -650,37 +647,36 @@ func (s *Store) Claimed(ctx context.Context) ([]string, error) {
 	return claimed, nil
 }
 
-// Reclaim removes every operation directory that holds nothing but the empty
-// blocks/ a claim creates, which a fresh apply that never registered
-// leaves, as does a registration stopped before its plan landed. Children go
-// before their directory, so one reclaimed part way still holds nothing and
-// goes with the next reclaim. The index's current operation and every
-// directory holding anything else are kept, and no record is read. It returns
-// the directories it removed.
+// Reclaim removes every operation directory that holds nothing, or only the
+// records of a registration no operation the index reaches names; it keeps
+// every directory with block records or other content.
 func (s *Store) Reclaim(ctx context.Context) ([]string, error) {
 	reclaimed := []string{}
-	err := s.eachIdle(ctx, func(id string, children []string) error {
-		for _, child := range children {
-			if err := s.area.RemoveDirectory(ctx, path.Join(id, child)); err != nil {
+	err := s.eachIdle(ctx, func(idle idleDirectory) error {
+		for _, record := range idle.records {
+			if err := s.area.RemoveRecord(ctx, record.path, record.data); err != nil {
 				return err
 			}
 		}
-		if err := s.area.RemoveDirectory(ctx, id); err != nil {
+		for _, child := range idle.children {
+			if err := s.area.RemoveDirectory(ctx, path.Join(idle.id, child)); err != nil {
+				return err
+			}
+		}
+		if err := s.area.RemoveDirectory(ctx, idle.id); err != nil {
 			return err
 		}
-		reclaimed = append(reclaimed, id)
+		reclaimed = append(reclaimed, idle.id)
 		return nil
 	})
 	return reclaimed, err
 }
 
-// Idle names, in name order, every operation directory a reclaim would remove
-// now, and removes nothing, so a verb that otherwise writes nothing takes the
-// exclusive lock only when a claim that holds nothing is left.
+// Idle names the directories a reclaim would remove now, and removes none.
 func (s *Store) Idle(ctx context.Context) ([]string, error) {
 	idle := []string{}
-	err := s.eachIdle(ctx, func(id string, _ []string) error {
-		idle = append(idle, id)
+	err := s.eachIdle(ctx, func(directory idleDirectory) error {
+		idle = append(idle, directory.id)
 		return nil
 	})
 	if err != nil {
@@ -689,10 +685,21 @@ func (s *Store) Idle(ctx context.Context) ([]string, error) {
 	return idle, nil
 }
 
-// eachIdle calls visit, in name order, with every operation directory other
-// than the index's current operation that holds nothing, and the empty
-// children it holds.
-func (s *Store) eachIdle(ctx context.Context, visit func(string, []string) error) error {
+type idleRecord struct {
+	path string
+	data []byte
+}
+
+type idleDirectory struct {
+	id       string
+	records  []idleRecord
+	children []string
+}
+
+var registrationRecords = map[string]int{"plan.json": MaxPlanBytes, "operation.json": MaxOperationBytes, "status.json": MaxOperationStatusBytes}
+
+// eachIdle visits, in name order, each directory a reclaim removes.
+func (s *Store) eachIdle(ctx context.Context, visit func(idleDirectory) error) error {
 	index, err := s.Index(ctx)
 	if err != nil {
 		return err
@@ -701,6 +708,8 @@ func (s *Store) eachIdle(ctx context.Context, visit func(string, []string) error
 	if err != nil {
 		return err
 	}
+	var linked map[string]bool
+	proved := false
 	for _, id := range claimed {
 		if id == index.Current || !reconciliation.ValidOperationID(id) {
 			continue
@@ -709,14 +718,94 @@ func (s *Store) eachIdle(ctx context.Context, visit func(string, []string) error
 		if err != nil {
 			return err
 		}
+		idle := idleDirectory{id: id, children: children}
 		if !empty {
-			continue
+			if !proved {
+				if linked, err = s.linkedFrom(ctx, index.Current); err != nil {
+					return err
+				}
+				proved = true
+			}
+			var interrupted bool
+			if idle, interrupted, err = s.interrupted(ctx, id, linked); err != nil {
+				return err
+			}
+			if !interrupted {
+				continue
+			}
 		}
-		if err := visit(id, children); err != nil {
+		if err := visit(idle); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// linkedFrom names the operations reached from current, or nothing when one cannot be read.
+func (s *Store) linkedFrom(ctx context.Context, current string) (map[string]bool, error) {
+	linked := map[string]bool{}
+	pending := []string{}
+	if current != "" {
+		pending = append(pending, current)
+	}
+	for len(pending) != 0 {
+		id := pending[0]
+		pending = pending[1:]
+		if linked[id] {
+			continue
+		}
+		linked[id] = true
+		data, found, err := s.area.Read(ctx, s.operationPath(id), MaxOperationBytes)
+		if err != nil {
+			return nil, err
+		}
+		var registration operationRegistration
+		if !found || decodeUnder(data, MaxOperationBytes, &registration, s.running) != nil {
+			return nil, nil
+		}
+		for _, link := range []string{registration.PreviousPublished, registration.Predecessor, registration.Restores, registration.Source, registration.Replaces} {
+			if link == "" {
+				continue
+			}
+			if !reconciliation.ValidOperationID(link) {
+				return nil, nil
+			}
+			pending = append(pending, link)
+		}
+	}
+	return linked, nil
+}
+
+// interrupted reports whether a directory holds only an unlinked registration's records.
+func (s *Store) interrupted(ctx context.Context, id string, linked map[string]bool) (idleDirectory, bool, error) {
+	if linked == nil || linked[id] {
+		return idleDirectory{}, false, nil
+	}
+	entries, err := s.area.Entries(ctx, id)
+	if err != nil {
+		return idleDirectory{}, false, err
+	}
+	idle := idleDirectory{id: id}
+	for _, entry := range entries {
+		limit, record := registrationRecords[entry.Name]
+		switch {
+		case entry.Directory && entry.Name == "blocks":
+			nested, err := s.area.Entries(ctx, path.Join(id, entry.Name))
+			if err != nil || len(nested) != 0 {
+				return idleDirectory{}, false, err
+			}
+			idle.children = append(idle.children, entry.Name)
+		case !entry.Directory && record:
+			data, found, err := s.area.Read(ctx, path.Join(id, entry.Name), limit)
+			if err != nil || !found {
+				return idleDirectory{}, false, err
+			}
+			idle.records = append(idle.records, idleRecord{path: path.Join(id, entry.Name), data: data})
+		default:
+			return idleDirectory{}, false, nil
+		}
+	}
+	return idle, true, nil
 }
 
 // holdsNothing reports whether an operation directory holds at most an empty
@@ -771,8 +860,6 @@ func (s *Store) statusHeadroom(id string) int64 {
 	return int64(max(0, record.statusLimit()-len(status)))
 }
 
-// AdmitStatusUpdate proves room for a status publication under the same
-// context lease as the action that will later need that publication.
 func (s *Store) AdmitStatusUpdate(ctx context.Context, id string) error {
 	if _, err := s.ReadOperation(ctx, id); err != nil {
 		return err
@@ -787,8 +874,7 @@ func (s *Store) AdmitStatusUpdate(ctx context.Context, id string) error {
 	return nil
 }
 
-// ReadIndexedOperation uses the exact index the workspace already held when
-// it read mutation evidence, rather than mixing in a later native record.
+// ReadIndexedOperation reads the operation the held index bytes name.
 func (s *Store) ReadIndexedOperation(ctx context.Context, expected []byte) (Operation, error) {
 	index, err := s.Index(ctx)
 	if err != nil {

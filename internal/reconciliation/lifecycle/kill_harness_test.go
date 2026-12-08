@@ -1573,7 +1573,7 @@ func TestARefusedRegistrationReachesNoKillPoint(t *testing.T) {
 	points := &killPoints{at: 1, counts: map[string]int{}}
 	rig.arm(points)
 	defer rig.disarm()
-	err = store.Register(ctx, removal, inverse)
+	_, err = store.Register(ctx, removal, inverse)
 	if firstCode(err) != "operations.defect" {
 		t.Fatalf("refused registration: %+v", diagnostics.Of(err))
 	}

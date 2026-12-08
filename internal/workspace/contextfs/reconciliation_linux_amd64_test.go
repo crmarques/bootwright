@@ -30,10 +30,17 @@ func lifecycleFixture(t *testing.T) (*Store, contexts.Record) {
 	return store, publish(t, store, "example", sources)
 }
 
+func useOperationStore(store *Store) {
+	store.options.Operations = func(records, logs operationstore.Area) lifecycle.OperationStore {
+		return operationstore.New(records, logs, nil)
+	}
+}
+
 func TestWorkspaceCurrentOperationReadsTheBoundStatus(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store, record := lifecycleFixture(t)
+	useOperationStore(store)
 	clock := func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
 	plan, err := reconciliation.NewPlan(reconciliation.Apply, []reconciliation.BlockDefinition{{
 		ID: "alpha", Description: "serve alpha", Stage: reconciliation.StageInfrastructureServices, Kind: "ArtifactServer", Object: "alpha",
@@ -56,7 +63,7 @@ func TestWorkspaceCurrentOperationReadsTheBoundStatus(t *testing.T) {
 			Closure:  &operationstore.Closure{Digest: strings.Repeat("e", 64), Python: "3.14", Ansible: "2.21.4"},
 			Bindings: []string{}, State: reconciliation.OperationRunning, Created: "2026-01-01T00:00:00Z", Updated: "2026-01-01T00:00:00Z",
 		}
-		if err := operations.Register(operationstore.WithApplyInvocation(ctx, 1), operation, plan); err != nil {
+		if _, err := operations.Register(operationstore.WithApplyInvocation(ctx, 1), operation, plan); err != nil {
 			return err
 		}
 		operation, err := operations.ReadOperation(ctx, id)

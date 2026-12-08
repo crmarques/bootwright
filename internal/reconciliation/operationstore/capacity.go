@@ -96,9 +96,7 @@ func (s *Store) RoomFor(ctx context.Context, verb reconciliation.Verb) (bool, er
 	return err == nil, err
 }
 
-// ClaimRegistrationBytes is the first apply's own registration envelope,
-// before secret bindings and the exact immutable registration are available.
-// It is charged independently of the reserved removal bytes.
+// ClaimRegistrationBytes is a first apply's registration envelope before bindings exist.
 func ClaimRegistrationBytes(plan reconciliation.Plan) (int, error) {
 	if plan.Verb != reconciliation.Apply {
 		return 0, nil
