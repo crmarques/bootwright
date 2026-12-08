@@ -3008,9 +3008,9 @@ are never refused this way; a continuation's preview shows each unmet
 prerequisite of its blocks as a `plan.removal-unavailable` warning, never
 stored. The prerequisites are physical Ceph retirement's
 [erase coverage](ceph.md#devices-and-destructive-ownership) of every selected
-data, DB and WAL disk; the [erase image](managed-os.md#physical-removal)
-raises every network line the installer writes, so a physical erase's install
-network is none. A consumer that would outlive a destroy stays the
+data, DB and WAL disk, and a physical erase's frozen
+[boot network](#erase-image) that the erase image cannot raise, which names
+the Machine's `spec.network`. A consumer that would outlive a destroy stays the
 `plan.consumer-outlives-destroy` warning, because it names a working exit.
 
 ### Needs and provisions
@@ -5977,7 +5977,13 @@ consumes `data-loss`, and its plan names a `boot-offline-erase <machine>`
 impact and one `logical-overwrite <deviceName>` or `metadata-clear <deviceName>`
 impact per target, `serial:<serialNumber>` standing for the `deviceName` of a
 target without one, unless a [removal-time relaxation](#removal-time-relaxation)
-changes them. It never chooses disks from authorization or discovery.
+changes them. It never chooses disks from authorization or discovery. The
+request freezes the root's disposition, `erased`, `cleared` or `retained`, and
+its target, and [host coverage](#retirement-need-and-host-coverage) reads that
+disposition, never a re-derivation; a request whose disposition disagrees with
+its targets never decodes. The erase publishes its image under its own
+consumer segment, `private/os-erase/machines/<machine>/<ownershipId>`, never
+inside the installation's, and reserves that path.
 Immediately before media insertion the controller proves the original system
 UUID, the exact complete physical MAC set and that the Machine is off, reading
 no disk. In the RAM worker, before the first write, every target's declared
@@ -6102,22 +6108,31 @@ build. The boot media's frozen size and SHA-256 remain mandatory. Source review 
 not qualify an image build or physical machine.
 
 Anaconda applies Kickstart network only after `%pre` returns, which the erase
-`%pre` never does, so the `%pre` raises the frozen install network line itself.
-The erase controller automation renders that line, unchanged in the frozen
-request, into NetworkManager keyfiles: one per bond port, the bond with every
-option the line names, a VLAN under the line's interface name, and the static
-address and gateway on the interface that carries them, IPv6 off. The `%pre`
+`%pre` never does, so the `%pre` raises the install network itself. The erase
+request freezes it as a typed boot-network fact (`installation.BootNetwork`)
+that Go derives from the same installer inputs the installation's Kickstart
+line comes from: the static IPv4 address and prefix, the gateway, the
+interface and its type, a VLAN's base and id and a bond's ports and options,
+with no resolver or host name, because the worker resolves nothing and answers
+by address. `installation.ValidateBootNetwork` is the one predicate of what
+the erase image raises; a fact it refuses is an unmet
+[removal prerequisite](#removal-prerequisites) at apply plan. The erase
+controller automation renders the fact, never a Kickstart line, into
+NetworkManager keyfiles: one per bond port, the bond with every option the
+fact names, a VLAN under the fact's interface name, and the static address and
+gateway on the interface that carries them, IPv6 off; the erase Kickstart's
+own `network` line is rendered from the same fact. The `%pre`
 writes them private under `/etc/NetworkManager/system-connections`, starts
 NetworkManager, reloads its profiles and activates the bond or base interface,
 then the VLAN, each with `nmcli --wait 120`; a network that does not come up
 fails the `%pre` closed before any erase starts. The image carries no network
 boot argument and strips the media's own `ip`, `bond`, `vlan` and
-`rd.neednet`. Every line the installer writes is carried, a bond option such as
+`rd.neednet`. Every network the installer writes is carried, a bond option such as
 `xmit_hash_policy=layer3+4` or a comma-valued `arp_ip_target` included
-(`TestEraseNetworkVectorsAreTheInstallersOwnLines` and
+(`TestEraseBootNetworkVectorsAreTheInstallersOwnFacts` and
 `test_every_line_the_installer_writes_renders_its_profiles` share the
-vectors); a frozen line the installer never writes refuses
-`install-network-unsupported` before the build. The
+vectors, refused facts included); a frozen fact the renderer refuses still
+refuses `install-network-unsupported` before the build. The
 `%pre` and the RAM service run only shell builtins and commands the installer
 runtime keeps: it decodes the payload with the runtime's `python3`, and
 unlocks the root entry with `chpasswd -e`, because the

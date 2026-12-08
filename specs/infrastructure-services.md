@@ -596,7 +596,7 @@ bracketed as every URL writes one, so a fetcher reads the port as the port
 DNS names are written as they are.
 
 The consumer-level directories above those subtrees, such as `os/`,
-`private/` and `private/os/`, are created by the first consumer that needs
+`private/`, `private/os/` and `private/os-erase/`, are created by the first consumer that needs
 them and owned by no block: no consumer's inverse removes them, and they stay
 until the server's own inverse removes the root. Object names beneath one
 consumer prefix are unique per server, because two objects of one name would

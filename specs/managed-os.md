@@ -531,7 +531,9 @@ every boot entry's kernel command line, and the media check removed from every
 boot entry, at `os/machines/<machine>/<ownershipId>/install.iso` for a
 Machine proved through its guest agent, and at
 `private/os/machines/<machine>/<ownershipId>/<token>/install.iso` for a private
-installation, under the [private publication](#physical-private-publication) below:
+installation, under the [private publication](#physical-private-publication) below
+(a physical erase's image is published apart, at
+`private/os-erase/machines/<machine>/<ownershipId>/<token>/erase.iso`):
 beside `identity` and `identity.pub` for a delivered-key Machine, or, for a
 Machine whose profile selects `diskEncryption`, beside `recovery` while its
 installer runs ([Root-disk encryption](#root-disk-encryption)).

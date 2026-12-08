@@ -153,7 +153,7 @@ func (c Capability) withdraw(ctx context.Context, execution lifecycle.Execution,
 	}
 	install := request.Install
 	return c.runner.Run(ctx, lifecycle.RunFor(execution, lifecycle.Invocation{Implementation: EraseImplementation, Operation: operation, Variable: eraseVariable, Canonical: canonical,
-		Placement: install.Placement, Values: values, Deadline: withdrawDeadline,
+		Placement: install.Placement, Values: values, Deadline: withdrawDeadline, NativeErrors: true,
 		Refusals: eraseRefusals(execution.Context, execution.Continuation, install.Identity.Object, install.Target.Controller.Endpoint, install.Address,
 			eraseCustody(execution.Context, install.Identity.Object, execution.ApplyOperation), erasePublication(request))}))
 }
@@ -202,7 +202,7 @@ func eraseEffects(request EraseRequest, relaxation string) []reconciliation.Loca
 
 func eraseLocation(request EraseRequest, target EraseTarget) string {
 	machine := request.Install.Identity.Object
-	if hardware := request.Install.Target.Hardware; hardware != nil && eraseRootTarget(target, hardware.RootDevice, hardware, "") {
+	if root := request.Root.Target; root >= 0 && root < len(request.Targets) && sameDisk(request.Targets[root], target) {
 		return reconciliation.RootOf(machine)
 	}
 	disk := reconciliation.LocationMachine + "/" + machine + "/" + reconciliation.MachineDisk + "/"
@@ -220,3 +220,7 @@ func eraseLocation(request EraseRequest, target EraseTarget) string {
 }
 
 const maxDiskReference = 200
+
+func sameDisk(a, b EraseTarget) bool {
+	return a.DeviceName == b.DeviceName && a.SerialNumber == b.SerialNumber && a.WWN == b.WWN && a.SizeBytes == b.SizeBytes
+}

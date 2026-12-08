@@ -88,7 +88,7 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 		if waits {
 			_, err = declaredEraseTargets(machine)
 		} else {
-			request, err = eraseRequest(machine, install)
+			request, err = c.frozenRequest(catalog, input, machine, install)
 		}
 		if err != nil {
 			return plan, err
@@ -120,7 +120,7 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 		plan.Secrets = append(plan.Secrets, install.SecretReferences()...)
 		plan.Reservations = append(plan.Reservations, infrastructureservices.HostReservation{
 			Context: input.Context.Name, Kind: installation.EraseFamily, Service: machine.Name(), ObjectKind: installation.Kind,
-			Keys: []string{infrastructureservices.ControllerMediaReservationKey(install.Target.Controller.Endpoint).String()},
+			Keys: []string{infrastructureservices.ControllerMediaReservationKey(install.Target.Controller.Endpoint).String(), infrastructureservices.PathReservationKey(request.Publication.Path).String()},
 		})
 	}
 	if len(selected) > 0 {
@@ -129,6 +129,38 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 	slices.Sort(plan.Secrets)
 	plan.Secrets = slices.Compact(plan.Secrets)
 	return plan, nil
+}
+
+func (Capability) frozenRequest(catalog api.Catalog, input lifecycle.PlanInput, machine api.Object, install installation.Request) (EraseRequest, error) {
+	identity := substrate.LibvirtIdentity{Context: input.Context.Name, OwnershipID: input.Context.OwnershipID}
+	target, err := substrate.TargetForContext(catalog, machine, identity, input.Controller)
+	if err != nil {
+		return EraseRequest{}, err
+	}
+	needs := installation.Requirements{Machine: machine.Name()}
+	network, err := installation.InventoryNetworkFor(catalog, machine, target, &needs)
+	if err != nil {
+		return EraseRequest{}, err
+	}
+	publication, err := installation.ErasePublication(catalog, machine, input.Context.Name, input.Context.OwnershipID)
+	if err != nil {
+		return EraseRequest{}, err
+	}
+	return eraseRequestOf(machine, install, installation.BootNetworkOf(network), publication)
+}
+
+func (Capability) RemovalPrerequisites(block reconciliation.Block) ([]lifecycle.Unremovable, error) {
+	request, err := DecodeEraseRequest(block.Request)
+	if err != nil || len(request.Targets) == 0 {
+		return nil, err
+	}
+	reason := installation.ValidateBootNetwork(request.Network)
+	if reason == "" {
+		return nil, nil
+	}
+	return []lifecycle.Unremovable{{Kind: string(api.Machine), Object: block.Object, Field: "spec.network",
+		Reason: reason + ", so the physical erase image could not raise its network and a destroy could not erase its disks",
+		Remedy: "change the install network of Machine/" + block.Object + " to a static IPv4 ethernet, bond or VLAN interface, or set onRemoval to retain, then apply again"}}, nil
 }
 
 func (c Capability) Removal(ctx context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
@@ -456,17 +488,12 @@ func (Capability) Coverage(block reconciliation.Block) string {
 	if err != nil || request.Install.Identity.Object != block.Object || !request.Install.Target.Physical || len(request.Targets) == 0 {
 		return ""
 	}
-	if block.Relaxation == lifecycle.EraseRetain {
-		return reconciliation.CoverageWaived
-	}
-	hardware := request.Install.Target.Hardware
-	root := slices.IndexFunc(request.Targets, func(target EraseTarget) bool {
-		return hardware != nil && eraseRootTarget(target, hardware.RootDevice, hardware, "")
-	})
 	switch {
-	case root < 0:
+	case block.Relaxation == lifecycle.EraseRetain:
+		return reconciliation.CoverageWaived
+	case request.Root.Disposition == RootRetained:
 		return reconciliation.CoverageDataDisks
-	case block.Relaxation == lifecycle.EraseMetadataClear || request.Targets[root].Method == EraseMetadataClear:
+	case block.Relaxation == lifecycle.EraseMetadataClear || request.Root.Disposition == RootCleared:
 		return reconciliation.CoverageRootCleared
 	}
 	return reconciliation.CoverageRootErased
@@ -573,7 +600,7 @@ func (c Capability) invoke(ctx context.Context, execution lifecycle.Execution, r
 		return eraseLineage(data, effective, execution, values["pinnedUUIDBase64"])
 	}
 	result, err := c.runner.Run(ctx, lifecycle.RunFor(execution, lifecycle.Invocation{Implementation: EraseImplementation, Operation: operation, Variable: eraseVariable, Canonical: canonical,
-		Placement: install.Placement, Materials: materials, Values: values, Deadline: deadline, RemovalPreparation: validate,
+		Placement: install.Placement, Materials: materials, Values: values, Deadline: deadline, RemovalPreparation: validate, NativeErrors: true,
 		Groups: eraseGroupIDs(execution.Block), GroupNote: eraseGroupNote(install.Address),
 		Refusals: eraseRefusals(execution.Context, execution.Continuation, install.Identity.Object, install.Target.Controller.Endpoint, install.Address,
 			eraseCustody(execution.Context, install.Identity.Object, execution.ApplyOperation), erasePublication(request))}))

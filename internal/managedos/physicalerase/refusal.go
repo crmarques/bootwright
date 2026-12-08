@@ -40,10 +40,10 @@ func eraseCustody(contextName, machine, applyOperation string) string {
 }
 
 func erasePublication(request EraseRequest) string {
-	if request.Install.Private == nil {
+	if request.Publication.Path == "" {
 		return "its private erase publication directory"
 	}
-	return request.Install.Private.Path
+	return request.Publication.Path
 }
 
 func eraseRefusals(contextName, continuation, machine, endpoint, address, custody, publication string) map[string]error {
@@ -99,7 +99,7 @@ func eraseRefusals(contextName, continuation, machine, endpoint, address, custod
 			"restore that image with bootwright catalog media add and check it with bootwright catalog media list --checksums, "+again),
 		eraseImageBuildFailed: refused(stopImageBuildFailed, "the erase image of "+identity+" could not be built from its pinned installer image within its time bound, so the machine was not booted",
 			"check the execution host's free space and its mkksiso and xorriso installation, "+again),
-		eraseInstallNetwork: refused(stopInstallNetwork, "the frozen install network of "+identity+" is not a line the installer writes, so no erase image was built and the machine was not booted",
+		eraseInstallNetwork: refused(stopInstallNetwork, "the frozen boot network of "+identity+" is not one the erase image can raise, so no erase image was built and the machine was not booted",
 			"release it without erasing its disks with bootwright destroy --context "+contextName+" --authorize erase="+machine+":retain"),
 	}
 }

@@ -39,7 +39,7 @@ class ProcessTests(unittest.TestCase):
         from ansible_collections.bootwright.core.plugins.module_utils import physical_erase_boot as boot
         from ansible_collections.bootwright.core.plugins.module_utils import physical_erase_runtime as runtime
 
-        network = "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --onboot=on --activate"
+        network = {"address": "192.0.2.10", "interface": "eno1", "prefix": 24, "type": "ethernet"}
         lines = boot.kickstart(network, {}, "PRIVATE", "ssh-key PUBLIC").splitlines()
         prefix = boot.DECODE + " > " + boot.RAM + "/"
         shipped = {line[len(prefix):].split(" ", 1)[0]: base64.b64decode(lines[index + 1]) for index, line in enumerate(lines) if line.startswith(prefix)}

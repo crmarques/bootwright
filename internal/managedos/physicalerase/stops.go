@@ -64,7 +64,7 @@ var (
 		Meaning: "the erase image could not be built from its pinned installer image within its time bound, so the machine was not booted", Remedy: "check the execution host's free space and tools, then repeat the destroy"}
 	stopInstallNetwork = diagnostics.Stop{Code: "erase.install-network", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryAuthorize,
-		Meaning: "the frozen install network is not a line the installer writes, so the erase image could not raise it and the machine was not booted", Remedy: "release the machine without erasing its disks"}
+		Meaning: "the frozen boot network is not one the erase image can raise, so no erase image was built and the machine was not booted", Remedy: "release the machine without erasing its disks"}
 	stopInstallUnbooted = diagnostics.Stop{Code: "erase.install-unbooted", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseBuild, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the removal plan froze an erase of a machine whose installation never booted its installer, so nothing was erased", Remedy: "repeat the destroy, which replaces the removal with one that erases nothing"}

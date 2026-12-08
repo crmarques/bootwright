@@ -1,8 +1,9 @@
-"""The erase image boots on the installer runtime as Lorax ships it and raises the frozen install network itself.
+"""The erase image boots on the installer runtime as Lorax ships it and raises the frozen boot network itself.
 
-The network vectors hold the installer's own Kickstart lines (internal/managedos/physicalerase
-TestEraseNetworkVectorsAreTheInstallersOwnLines proves each one is), so the erase image is held to every
-line the installer writes, a bond option with + or a comma-valued one included."""
+The network vectors hold the typed boot-network facts of the installer's own inputs (internal/managedos/physicalerase
+TestEraseBootNetworkVectorsAreTheInstallersOwnFacts proves each one is), so the erase image is held to every
+network the installer writes, a bond option with + or a comma-valued one included, and the Go predicate and this
+renderer refuse the same facts."""
 
 import base64
 import inspect
@@ -27,10 +28,9 @@ INSTALLER_RUNTIME = {
     "/usr/sbin/chpasswd", "/usr/bin/anaconda", "/usr/sbin/anaconda",
 }
 PRE_COMMANDS = {"umask", "fail_closed()", "trap", "set", "test", "mkdir", "cat", "systemctl", "nmcli", "fail_closed", "/usr/bin/python3"}
-NETWORK_LINES = Path(__file__).parent / "goldens" / "physical_erase_network_lines.json"
-BOND_VLAN = ("network --bootproto=static --device=bond0 --bondslaves=enp1s0,enp2s0 --bondopts=mode=active-backup,miimon=100 "
-             "--vlanid=120 --interfacename=bond0.120 --ip=198.51.100.20 --netmask=255.255.255.0 --hostname=metal-1.example.test "
-             "--onboot=on --activate --gateway=198.51.100.1 --nameserver=192.0.2.1,192.0.2.2")
+NETWORKS = Path(__file__).parent / "goldens" / "physical_erase_boot_networks.json"
+BOND_VLAN = {"address": "198.51.100.20", "prefix": 24, "gateway": "198.51.100.1", "interface": "bond0.120", "type": "vlan", "vlanBase": "bond0",
+             "vlanID": 120, "bondPorts": ["enp1s0", "enp2s0"], "bondOptions": ["mode=active-backup", "miimon=100"]}
 
 
 def pre_script(rendered):
@@ -83,18 +83,18 @@ class InstallerRuntimeTests(unittest.TestCase):
 
 class NetworkProfileTests(unittest.TestCase):
     def test_every_line_the_installer_writes_renders_its_profiles(self):
-        vectors = json.loads(NETWORK_LINES.read_text(encoding="utf-8"))["carried"]
+        vectors = json.loads(NETWORKS.read_text(encoding="utf-8"))["carried"]
         self.assertEqual({vector["name"] for vector in vectors},
                          {"ethernet", "bond-layer3+4", "bond-arp-targets", "vlan", "vlan-over-bond", "vlan-over-bond-plus-names", "vlan-long-name"})
         for vector in vectors:
-            with self.subTest(line=vector["line"]):
-                profiles, activation = boot.network_profiles(vector["line"])
+            with self.subTest(name=vector["name"]):
+                profiles, activation = boot.network_profiles(vector["fact"])
                 self.assertEqual(profiles, vector["profiles"])
                 self.assertEqual(activation, vector["activation"])
 
     def test_the_pre_raises_each_profile_before_any_erase_starts(self):
-        vector = next(vector for vector in json.loads(NETWORK_LINES.read_text(encoding="utf-8"))["carried"] if vector["name"] == "vlan-over-bond")
-        script = pre_script(boot.kickstart(vector["line"], {}, "PRIVATE", "ssh-ed25519 AAAA fleet"))
+        vector = next(vector for vector in json.loads(NETWORKS.read_text(encoding="utf-8"))["carried"] if vector["name"] == "vlan-over-bond")
+        script = pre_script(boot.kickstart(vector["fact"], {}, "PRIVATE", "ssh-ed25519 AAAA fleet"))
         lines = script.splitlines()
         written = {}
         for index, line in enumerate(lines):
@@ -108,25 +108,24 @@ class NetworkProfileTests(unittest.TestCase):
         self.assertIn("set -euo pipefail", lines[:lines.index("nmcli connection reload")])
 
     def test_a_rebuild_renders_the_same_profiles(self):
-        for vector in json.loads(NETWORK_LINES.read_text(encoding="utf-8"))["carried"]:
-            with self.subTest(line=vector["line"]):
-                self.assertEqual(boot.network_profiles(vector["line"]), boot.network_profiles(vector["line"]))
+        for vector in json.loads(NETWORKS.read_text(encoding="utf-8"))["carried"]:
+            with self.subTest(name=vector["name"]):
+                self.assertEqual(boot.network_profiles(vector["fact"]), boot.network_profiles(vector["fact"]))
 
-    def test_a_line_the_installer_never_writes_refuses_before_the_build(self):
-        static = "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01"
-        bond = static.replace("eno1", "bond0") + " --bondslaves=eno1,eno2 --bondopts="
-        for line in (
-            "", "network --bootproto=dhcp --device=eno1", static + "\n" + static, static.replace("eno1", "eno:1"),
-            static.replace("eno1", "."), static.replace("eno1", ".."), static.replace("eno1", "a" * 16),
-            static.replace("--ip=192.0.2.10", "--ip=2001:db8::1"), static.replace("255.255.255.0", "255.0.255.0"),
-            static + " --mtu=9000", static + " --gateway", static + " --gateway=", static + " --activate=yes",
-            static + " --hostname=again", static.replace("metal-01", "metal_01"), static.replace("--hostname=metal-01", ""),
-            bond.replace("eno1,eno2", "eno1,eno1") + "mode=active-backup", bond + "miimon=100,mode=active-backup",
-            bond + "mode=active-backup,mode=802.3ad", bond + "mode=active-backup,primary", bond + "mode=active-backup,Primary=eno1",
-            bond + "mode=active-backup;primary=a#b", bond + "mode=active-backup;primary='eno1'", bond + "mode=active-backup,arp_ip_target=a=b",
-            bond.replace("eno1,eno2", "bond0,eno2") + "mode=active-backup",
-            static + " --vlanid=0 --interfacename=eno1.0", static + " --vlanid=4095 --interfacename=eno1.4095",
-            static + " --vlanid=20", static + " --interfacename=eno1.20", static + " --vlanid=20 --interfacename=eno1",
-        ):
-            with self.subTest(line=line), self.assertRaisesRegex(worker.Refusal, "^install-network$"):
-                boot.network_profiles(line)
+    def test_a_fact_the_installer_never_writes_refuses_before_the_build(self):
+        refused = json.loads(NETWORKS.read_text(encoding="utf-8"))["refused"]
+        ethernet = {"address": "192.0.2.10", "prefix": 24, "interface": "eno1", "type": "ethernet"}
+        malformed = [None, "network --bootproto=static", dict(ethernet, hostname="metal-01"), dict(ethernet, nameservers=["192.0.2.53"]),
+                     {key: value for key, value in ethernet.items() if key != "type"}, dict(ethernet, prefix="24"), dict(ethernet, prefix=True),
+                     dict(ethernet, bondPorts="eno2"), dict(ethernet, gateway=None)]
+        for fact in [vector["fact"] for vector in refused] + malformed:
+            with self.subTest(fact=fact), self.assertRaisesRegex(worker.Refusal, "^install-network$"):
+                boot.network_profiles(fact)
+            with self.subTest(fact=fact), self.assertRaisesRegex(worker.Refusal, "^install-network$"):
+                boot.kickstart(fact, {}, "PRIVATE", "ssh-ed25519 AAAA fleet")
+
+    def test_the_kickstart_network_line_is_the_installers_grammar_of_the_fact(self):
+        rendered = boot.kickstart(BOND_VLAN, {}, "PRIVATE", "ssh-ed25519 AAAA fleet").splitlines()[0]
+        self.assertEqual(rendered, "network --bootproto=static --device=bond0 --bondslaves=enp1s0,enp2s0 --bondopts=mode=active-backup,miimon=100 "
+                                   "--vlanid=120 --interfacename=bond0.120 --ip=198.51.100.20 --netmask=255.255.255.0 --onboot=on --activate "
+                                   "--gateway=198.51.100.1")

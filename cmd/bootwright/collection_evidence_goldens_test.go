@@ -78,7 +78,7 @@ func collectionEvidenceExclusions() map[string]string {
 		"libvirt_routing_ruleset.txt":               "a rendered ruleset",
 		"libvirt_routing_unit.txt":                  "a rendered unit",
 		"managedos_request_goldens.json":            requests,
-		"physical_erase_network_lines.json":         "kickstart network lines and verdicts",
+		"physical_erase_boot_networks.json":         "typed boot-network facts and verdicts",
 		"physical_erase_relaxation.json":            "declared and discovered disks and the relaxation verdicts",
 		"ssh_crypto_policy_lines.json":              "policy lines and verdicts",
 		"managed_unit_walks/artifact-plain.json":    "the commands a managed unit walk runs, which carry no evidence record",

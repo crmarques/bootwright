@@ -7,7 +7,7 @@
     group: root
     mode: '0711'
   loop:
-    - '{{ bootwright_physical_erase_request.install.private.path }}'
+    - '{{ bootwright_physical_erase_request.publication.path }}'
     - '{{ physical_erase_prepared.private }}'
   no_log: true
 
@@ -48,7 +48,7 @@
       - --reference
       - '{{ bootwright_physical_erase_request.install.servedRoot }}'
       - --recursive
-      - '{{ bootwright_physical_erase_request.install.private.path }}'
+      - '{{ bootwright_physical_erase_request.publication.path }}'
     expand_argument_vars: false
   changed_when: true
   no_log: true

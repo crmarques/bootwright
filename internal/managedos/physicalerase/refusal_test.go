@@ -80,11 +80,11 @@ func TestPhysicalEraseNamesEachRefusalWithItsCauseAndTheDestroyRemedy(t *testing
 		eraseWorkerUnreachable:  {"did not reach the RAM erase worker", "of the wait's start", request.Install.Address + " on port 22", stop, destroy, retain},
 		eraseForeignWorker:      {"another host key", "BMC console and boot order", stop, destroy, retain},
 		eraseReceiptTimeout:     {"within the erase deadline", stop, destroy},
-		eraseForeignCustody:     {"belongs to another request", "inspect " + custody + " on the execution host", "under " + request.Install.Private.Path + ",", "remove " + custody + " whole", destroy},
-		eraseCustodyDrift:       {"differs from what its removal recorded", "inspect " + custody + " on the execution host", "under " + request.Install.Private.Path + " ", "remove " + custody + " whole", destroy},
+		eraseForeignCustody:     {"belongs to another request", "inspect " + custody + " on the execution host", "under " + request.Publication.Path + ",", "remove " + custody + " whole", destroy},
+		eraseCustodyDrift:       {"differs from what its removal recorded", "inspect " + custody + " on the execution host", "under " + request.Publication.Path + " ", "remove " + custody + " whole", destroy},
 		eraseBootMediaMismatch:  {"no longer matches its size and SHA-256", "bootwright catalog media add", destroy},
 		eraseImageBuildFailed:   {"could not be built", destroy},
-		eraseInstallNetwork:     {"is not a line the installer writes", retain},
+		eraseInstallNetwork:     {"is not one the erase image can raise", retain},
 	} {
 		t.Run(reason, func(t *testing.T) {
 			runner := &eraseRefusingRunner{reason: reason}

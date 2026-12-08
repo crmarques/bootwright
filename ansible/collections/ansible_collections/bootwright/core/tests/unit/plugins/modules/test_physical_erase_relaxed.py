@@ -63,10 +63,11 @@ def stubbed_host(tmp_path, monkeypatch):
     ):
         monkeypatch.setattr(target, name, value)
     request = {
-        "version": "physical-erase-v1", "network": "network --bootproto=dhcp", "deadlineSeconds": 14400, "targets": VECTORS["declared"],
+        "version": "physical-erase-v1", "network": {"address": "192.0.2.10", "prefix": 24, "interface": "eno1", "type": "ethernet"},
+        "deadlineSeconds": 14400, "targets": VECTORS["declared"],
+        "publication": {"path": str(publication), "url": "https://artifact.example.test/private"},
         "install": {"identity": {"context": "lab", "object": "metal-01"}, "address": "192.0.2.10",
-                    "target": {"hardware": {"interfaces": [{"macAddress": "52:54:00:9A:1B:01"}], "serialNumber": "ROOT"}},
-                    "private": {"path": str(publication), "url": "https://artifact.example.test/private"}},
+                    "target": {"hardware": {"interfaces": [{"macAddress": "52:54:00:9A:1B:01"}], "serialNumber": "ROOT"}}},
     }
     return {"request": request, "publication": publication, "root": tmp_path / "hosted/lab/machines/metal-01/erase" / OPERATION, "seen": seen}
 
@@ -170,3 +171,20 @@ def test_a_retained_removal_refuses_custody_of_another_request_and_withdraws_not
     refused = run(run_module, host, "withdraw", retaining("op-remove-2/erase-metal-01/1"))
     assert "failed" not in refused and refused["refused"] == "foreign-custody", refused
     assert (private / "erase.iso").exists() and (host["root"] / "host-key").exists() and path.exists(), "a refused withdrawal changed custody"
+
+
+@pytest.mark.parametrize("code", ["custody-directory", "custody-mode"])
+def test_a_retained_removal_names_an_unreadable_custody_directory(host, run_module, monkeypatch, code):
+    run(run_module, host, "prepare", booting("op-remove-1/erase-metal-01/1"))
+    calls = []
+
+    def unreadable(path, create, mode=0o700):
+        calls.append(path)
+        raise worker.Refusal(code)
+
+    monkeypatch.setattr(custody, "directory", unreadable)
+    for phase in ("withdraw", "observe"):
+        refused = run(run_module, host, phase, retaining("op-remove-2/erase-metal-01/1"))
+        assert "failed" not in refused and refused["refused"] == "custody-drift" and "evidence" not in refused, refused
+    assert calls, "the injected unreadable custody directory was never reached"
+    assert (host["root"] / "host-key").exists() and (host["root"] / "custody.json").exists(), "a refused withdrawal changed custody"

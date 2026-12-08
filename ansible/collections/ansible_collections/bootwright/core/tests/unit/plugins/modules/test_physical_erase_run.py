@@ -278,3 +278,19 @@ def test_a_withdrawal_refusal_is_named_and_only_a_retained_erase_withdraws(contr
         controller["calls"] = []
         failed = run_module(module, dict(arguments(phase), material=material))
         assert failed["failed"] is True and failed["msg"] == REFUSED and controller["calls"] == [], (phase, material)
+
+
+def test_a_controller_line_reaches_the_runner_as_the_redacted_native_error(controller, run_module, monkeypatch):
+    material = {"controllerUser": "/run/bootwright/job/bmc-user", "originalAttempt": "op-remove/erase/1"}
+    publication = {"path": "/srv/private/os-erase/machines/metal-01/ctx-a", "url": "https://artifact.example.test/private/os-erase/machines/metal-01/ctx-a"}
+    line = "attaching " + publication["url"] + "/erase.iso as /run/bootwright/job/bmc-user: HTTP 409"
+
+    def control(self, phase):
+        raise custody.redfish.Refused("controller-refused", "insert:http:409", line)
+    monkeypatch.setattr(custody.Controller, "control", control)
+    request = {"version": "physical-erase-v1", "publication": publication}
+    result = run_module(module, dict(arguments("start"), request=request, material=material))
+    native = result["nativeError"]
+    assert "failed" not in result and result["refused"] == "controller-refused" and native["coordinate"] == "redfish start"
+    assert result["controller"] == native["cause"] and native["cause"].startswith("attaching ") and native["cause"].endswith("HTTP 409")
+    assert publication["url"] not in json.dumps(result) and material["controllerUser"] not in json.dumps(result)

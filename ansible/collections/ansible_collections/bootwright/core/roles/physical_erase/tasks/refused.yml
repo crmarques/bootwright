@@ -10,6 +10,7 @@
     phase: refused
     reason: '{{ physical_erase_refused.refused }}'
     detail: '{{ physical_erase_refused.detail | default("") }}'
+    native_error: '{{ physical_erase_refused.nativeError | default(omit) }}'
   no_log: true
 
 - name: Stop at the refused physical erase phase

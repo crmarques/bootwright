@@ -487,6 +487,23 @@ func InventoryPublication(catalog api.Catalog, selection api.Value, controller, 
 	return *private, placement, server.Name(), nil
 }
 
+func ErasePublication(catalog api.Catalog, machine api.Object, contextName, ownershipID string) (Publication, error) {
+	profile, ok := catalog.Find(api.MachineInstallProfile, api.MachineInstallProfileRef(machine))
+	if !ok {
+		return Publication{}, installRequestInvalid.Fail(machine.Identity()+" names no install profile for its erase publication", "")
+	}
+	consumer, object, err := publicationSubtree(erasePublications, machine.Name(), ownershipID)
+	if err != nil {
+		return Publication{}, err
+	}
+	_, private, certificate, err := privatePublication(catalog, profile.Spec().Get("installer", "anaconda", "redfishVirtualMedia", "artifactServerEndpoint"), contextName, consumer, object, profile.Identity())
+	if err != nil {
+		return Publication{}, err
+	}
+	private.CertificateRef = certificate
+	return *private, nil
+}
+
 func pinBootMedia(catalog api.Catalog, profile api.Object, media Media, records map[string]MediaRecord) (Media, error) {
 	image := imageIdentity(catalog, profile)
 	return pinned(media, records, image, "spec.bootMedia", image)
@@ -689,6 +706,7 @@ func privatePublication(catalog api.Catalog, selection api.Value, contextName, c
 
 const (
 	machinePublications = consumerPrefix + "/machines"
+	erasePublications   = consumerPrefix + "-erase/machines"
 )
 
 func publicationSubtree(consumer, name, ownershipID string) (string, string, error) {

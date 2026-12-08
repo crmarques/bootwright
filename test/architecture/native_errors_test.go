@@ -15,7 +15,10 @@ import (
 
 // nativeErrorSentence is the clause of the adapter protocol that names the
 // calls opting into the nativeError member of a refusal.
-var nativeErrorSentence = regexp.MustCompile(`Ceph ([a-z, ]+ and [A-Za-z]+) calls explicitly opt into`)
+var nativeErrorSentence = regexp.MustCompile(`Ceph ([a-z, ]+ and [A-Za-z]+) calls( and both physical erase calls \([a-z ]+\))? explicitly opt into`)
+
+// nativeErrorOwners are the packages whose invocations may opt into nativeError.
+var nativeErrorOwners = []string{"internal/storage/ceph", "internal/managedos/physicalerase"}
 
 // nativeErrorOptIns names, by the implementation each invocation literal
 // states, the literals that set NativeErrors to true. An implementation is the
@@ -64,12 +67,16 @@ func specNativeErrorOptIns(text string) []string {
 	for _, name := range strings.FieldsFunc(strings.ReplaceAll(matched[1], " and ", ","), func(r rune) bool { return r == ',' || r == ' ' }) {
 		names = append(names, strings.ToLower(name))
 	}
+	if matched[2] != "" {
+		names = append(names, "erase", "erase")
+	}
 	return names
 }
 
 // TestDocsNativeErrorOptInsMatchTheCephInvocations holds the calls the adapter
 // protocol names as opting into nativeError to the invocations that set
-// NativeErrors, and refuses an opt-in outside the Ceph capabilities.
+// NativeErrors, and refuses an opt-in outside the Ceph and physical erase
+// capabilities.
 func TestDocsNativeErrorOptInsMatchTheCephInvocations(t *testing.T) {
 	var found []string
 	root := filepath.Join("..", "..")
@@ -89,8 +96,8 @@ func TestDocsNativeErrorOptInsMatchTheCephInvocations(t *testing.T) {
 			t.Fatal(err)
 		}
 		opted := nativeErrorOptIns(syntax)
-		if len(opted) != 0 && path.Dir(name) != "internal/storage/ceph" {
-			t.Errorf("%s sets NativeErrors, which only the Ceph capabilities may", name)
+		if len(opted) != 0 && !slices.Contains(nativeErrorOwners, path.Dir(name)) {
+			t.Errorf("%s sets NativeErrors, which only the Ceph and physical erase capabilities may", name)
 		}
 		found = append(found, opted...)
 	}

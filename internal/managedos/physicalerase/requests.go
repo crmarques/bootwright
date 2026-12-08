@@ -42,12 +42,38 @@ func eraseTargetOrder(a, b EraseTarget) int {
 }
 
 type EraseRequest struct {
-	DeadlineSeconds int                  `json:"deadlineSeconds"`
-	Install         installation.Request `json:"install"`
-	InstallDigest   string               `json:"installDigest"`
-	Network         string               `json:"network"`
-	Targets         []EraseTarget        `json:"targets"`
-	Version         string               `json:"version"`
+	DeadlineSeconds int                      `json:"deadlineSeconds"`
+	Install         installation.Request     `json:"install"`
+	InstallDigest   string                   `json:"installDigest"`
+	Network         installation.BootNetwork `json:"network"`
+	Publication     installation.Publication `json:"publication"`
+	Root            EraseRoot                `json:"root"`
+	Targets         []EraseTarget            `json:"targets"`
+	Version         string                   `json:"version"`
+}
+
+const (
+	RootErased   = "erased"
+	RootCleared  = "cleared"
+	RootRetained = "retained"
+)
+
+type EraseRoot struct {
+	Disposition string `json:"disposition"`
+	Target      int    `json:"target"`
+}
+
+func eraseRootOf(targets []EraseTarget, hardware *installation.Hardware) EraseRoot {
+	index := slices.IndexFunc(targets, func(target EraseTarget) bool {
+		return hardware != nil && eraseRootTarget(target, hardware.RootDevice, hardware, "")
+	})
+	switch {
+	case index < 0:
+		return EraseRoot{Disposition: RootRetained, Target: -1}
+	case targets[index].Method == EraseMetadataClear:
+		return EraseRoot{Disposition: RootCleared, Target: index}
+	}
+	return EraseRoot{Disposition: RootErased, Target: index}
 }
 
 func EraseBlockID(machine string) string {
@@ -64,14 +90,21 @@ func (r EraseRequest) Canonical() ([]byte, error) { return reconciliation.Freeze
 func (r EraseRequest) SecretReferences() []string { return r.Install.SecretReferences() }
 
 func DecodeEraseRequest(data []byte) (EraseRequest, error) {
-	return reconciliation.ThawVersion[EraseRequest](data, "physical erase", EraseRequestVersion)
+	request, err := reconciliation.ThawVersion[EraseRequest](data, "physical erase", EraseRequestVersion)
+	if err != nil || len(request.Targets) == 0 && request.Root == (EraseRoot{}) {
+		return request, err
+	}
+	if request.Root != eraseRootOf(request.Targets, request.Install.Target.Hardware) {
+		return EraseRequest{}, stopRecordsMissing.Fail("the frozen physical erase request names another root disposition than its targets and declared root disk", "destroy it with the build that applied it")
+	}
+	return request, nil
 }
 
 func IsErase(implementation string) bool { return implementation == EraseImplementation }
 
 const eraseDeadlineSeconds = 14400
 
-func eraseRequest(machine api.Object, install installation.Request) (EraseRequest, error) {
+func eraseRequestOf(machine api.Object, install installation.Request, network installation.BootNetwork, publication installation.Publication) (EraseRequest, error) {
 	declared := substrate.EraseTargets(machine)
 	request := EraseRequest{Version: EraseRequestVersion, Install: install, DeadlineSeconds: eraseDeadlineSeconds}
 	var err error
@@ -82,14 +115,10 @@ func eraseRequest(machine api.Object, install installation.Request) (EraseReques
 	if !install.Target.Physical || install.Private == nil || !api.MachineInstalled(machine) || len(declared) == 0 {
 		return request, refusal("api.invariant", "physical erase requires a managed physical Anaconda Machine and the logicalOverwrite or metadataClear onRemoval", "set onRemoval to retain, or omit it, on spec.hardware.rootDisk and every spec.hardware.dataDisks entry to retain its disks")
 	}
-	for _, line := range strings.Split(install.Kickstart, "\n") {
-		if strings.HasPrefix(line, "network ") {
-			request.Network += line + "\n"
-		}
+	if network.Address != install.Address || publication.Path == "" || publication.Path == install.Private.Path {
+		return request, refusal("api.invariant", "physical erase requires its own private publication and the boot network of its installation's address", "plan the destroy again with this release")
 	}
-	if request.Network == "" {
-		return request, refusal("api.invariant", "physical erase requires its install network declaration", "declare the Machine install network")
-	}
+	request.Network, request.Publication = network, publication
 	root := substrate.DeclaredRootDevicePath(machine)
 	hardware := install.Target.Hardware
 	targets, err := declaredEraseTargets(machine)
@@ -109,7 +138,7 @@ func eraseRequest(machine api.Object, install installation.Request) (EraseReques
 		return request, refusal("api.invariant", "physical erase requires 1 to 16 explicit whole-disk targets", "set onRemoval on each disk to erase; a disk without it is retained")
 	}
 	slices.SortFunc(request.Targets, eraseTargetOrder)
-	request.Install.Private = &installation.Publication{Path: install.Private.Path + "-erase", URL: install.Private.URL + "-erase", CertificateRef: install.Private.CertificateRef}
+	request.Root = eraseRootOf(request.Targets, hardware)
 	return request, nil
 }
 

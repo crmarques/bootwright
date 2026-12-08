@@ -35,6 +35,18 @@ TOKEN = "[0-9a-f]{64}"
 STAGE = re.compile(r"\.stage-[0-9a-f]{32}")
 # The superseded records of at most this many earlier removals are kept.
 SUPERSEDED_KEPT = 4
+# The one custody table: what each phase does with custody of each class.
+# Custody is absent, this removal's own, an earlier removal's of the same
+# request and apply operation, foreign to them, or unreadable; foreign and
+# unreadable custody are never withdrawn, by any phase or relaxation.
+FOREIGN, DRIFT = "refuse:foreign-custody", "refuse:custody-drift"
+ACTIONS = {
+    ("prepare", False): {"absent": "create", "own": "proceed", "earlier": "set-aside", "foreign": FOREIGN, "unreadable": DRIFT},
+    ("effect", False): {"absent": "incomplete", "own": "proceed", "earlier": FOREIGN, "foreign": FOREIGN, "unreadable": DRIFT},
+    ("observe", False): {"absent": "unprepared", "own": "proceed", "earlier": "unprepared", "foreign": FOREIGN, "unreadable": DRIFT},
+    ("withdraw", True): {"absent": "nothing", "own": "withdraw", "earlier": "set-aside", "foreign": FOREIGN, "unreadable": DRIFT},
+    ("observe", True): {"absent": "withdrawn", "own": "withdrawn", "earlier": "partial", "foreign": "partial", "unreadable": DRIFT},
+}
 SUPERSEDED = re.compile(r"superseded-([A-Za-z0-9-]{1,128})-(?:receipt|finalizing|completed)\.json")
 
 
@@ -201,10 +213,39 @@ class Controller:
             "root": {"wwn": wwn, "serialNumber": hardware.get("serialNumber", "")},
         }
 
+    def classify(self):
+        """This custody's class and record: absent, own, earlier, foreign or unreadable.
+
+        A record that cannot be read or decoded, or names no valid token or
+        original attempt, is unreadable: its private publication could not be
+        found to withdraw, so its remedy is the operator's inspection.
+        """
+        try:
+            state = json.loads(read(self.root / "custody.json"))
+        except FileNotFoundError:
+            return "absent", None
+        except (worker.Refusal, ValueError, OSError):
+            return "unreadable", None
+        token = state.get("token") if isinstance(state, dict) else None
+        holder = removal(state.get("originalAttempt")) if isinstance(state, dict) else ""
+        if not isinstance(token, str) or not re.fullmatch(TOKEN, token) or not holder:
+            return "unreadable", None
+        if state.get("request") != self.digest or state.get("applyOperation") != self.material.get("applyOperation"):
+            return "foreign", state
+        return ("earlier" if holder != removal(self.material.get("originalAttempt")) else "own"), state
+
+    def act(self, phase, waived):
+        """The table's action for this custody in this phase, and its record; a refusal raises."""
+        cls, state = self.classify()
+        action = ACTIONS[(phase, waived)][cls]
+        if action.startswith("refuse:"):
+            raise worker.Refusal(action.split(":", 1)[1])
+        return action, state
+
     def load(self):
-        state = json.loads(read(self.root / "custody.json"))
-        if state["request"] != self.digest or state["applyOperation"] != self.material["applyOperation"]:
-            raise worker.Refusal("foreign-custody")
+        action, state = self.act("effect", False)
+        if action == "incomplete":
+            raise FileNotFoundError(str(self.root / "custody.json"))
         self.worker_request = self.worker_for(state["originalAttempt"])
         worker.validate_request(self.worker_request)
         if state["worker"] != self.worker_request:
@@ -212,9 +253,8 @@ class Controller:
         return state
 
     def earlier(self):
-        """Whether custody names another removal's attempt than this removal's material."""
-        state = json.loads(read(self.root / "custody.json"))
-        return removal(state.get("originalAttempt")) != removal(self.material["originalAttempt"])
+        """Whether an unrelaxed observation reads this custody as unprepared for this removal."""
+        return self.act("observe", False)[0] == "unprepared"
 
     def supersede(self):
         """Set an earlier removal's custody aside before this removal writes its own.
@@ -226,25 +266,17 @@ class Controller:
         adopted, and its private image and boot-private key and files are
         withdrawn. A retry of the same removal keeps its custody unchanged.
         """
-        path = self.root / "custody.json"
-        if not path.exists():
+        action, state = self.act("prepare", False)
+        if action != "set-aside":
             return
-        state = json.loads(read(path))
-        earlier = removal(state.get("originalAttempt"))
-        if earlier == removal(self.material["originalAttempt"]):
-            return
-        if state.get("request") != self.digest or state.get("applyOperation") != self.material["applyOperation"]:
-            raise worker.Refusal("foreign-custody")
-        if not re.fullmatch(TOKEN, str(state.get("token"))) or not earlier:
-            raise worker.Refusal("custody-token")
         self.unpublish(state["token"])
         for name in BOOT_PRIVATE:
             (self.root / name).unlink(missing_ok=True)
-        self.set_aside(earlier)
+        self.set_aside(removal(state["originalAttempt"]))
 
     def unpublish(self, token):
         """Withdraw the private publication <private.path>/<token>; whether one was there."""
-        publication = Path(self.request["install"]["private"]["path"])
+        publication = Path(self.request["publication"]["path"])
         private = publication / token
         try:
             info = private.lstat()
@@ -293,33 +325,6 @@ class Controller:
                 found[match.group(1)] = max(found.get(match.group(1), moment), moment)
         return found
 
-    def custody(self):
-        """The custody record's token and removal, whether that removal is another than this one's, and whether it is foreign, or None without one.
-
-        A record that cannot be read or decoded, or names no valid token or
-        original attempt, refuses as drifted: its private publication could
-        not be found to withdraw, so its remedy is the operator's inspection,
-        never another waiver that reads the same record. Custody whose
-        request digest or apply operation differs from this removal's is
-        foreign: it is never withdrawn, and its remedy is the same inspection.
-        """
-        mine = removal(self.material.get("originalAttempt"))
-        if not mine:
-            raise worker.Refusal("original-attempt")
-        path = self.root / "custody.json"
-        if not os.path.lexists(path):
-            return None
-        try:
-            state = json.loads(read(path))
-        except (worker.Refusal, ValueError):
-            raise worker.Refusal("custody-token") from None
-        token = state.get("token") if isinstance(state, dict) else None
-        holder = removal(state.get("originalAttempt")) if isinstance(state, dict) else ""
-        if not isinstance(token, str) or not re.fullmatch(TOKEN, token) or not holder:
-            raise worker.Refusal("custody-token")
-        foreign = state.get("request") != self.digest or state.get("applyOperation") != self.material.get("applyOperation")
-        return {"token": token, "removal": holder, "earlier": holder != mine, "foreign": foreign}
-
     def withdraw(self):
         """Withdraw a retained erase's leftover private publication and boot-private custody; whether anything was withdrawn.
 
@@ -332,9 +337,9 @@ class Controller:
         another request or apply operation refuses foreign-custody before
         anything is withdrawn, as it does for a booting removal.
         """
-        state = self.custody()
-        if state and state["foreign"]:
-            raise worker.Refusal("foreign-custody")
+        if not removal(self.material.get("originalAttempt")):
+            raise worker.Refusal("original-attempt")
+        action, state = self.act("withdraw", True)
         changed = self.unpublish(state["token"]) if state else False
         for name in BOOT_PRIVATE:
             try:
@@ -343,8 +348,8 @@ class Controller:
                 continue
             changed = True
         os.fsync(self.lock)
-        if state and state["earlier"]:
-            self.set_aside(state["removal"])
+        if action == "set-aside":
+            self.set_aside(removal(state["originalAttempt"]))
             changed = True
         return changed
 
@@ -355,8 +360,10 @@ class Controller:
         private publication of this custody's token remains and no
         boot-private file is left.
         """
-        state = self.custody()
-        if state and (state["earlier"] or state["foreign"] or os.path.lexists(Path(self.request["install"]["private"]["path"]) / state["token"])):
+        if not removal(self.material.get("originalAttempt")):
+            raise worker.Refusal("original-attempt")
+        action, state = self.act("observe", True)
+        if action == "partial" or state and os.path.lexists(Path(self.request["publication"]["path"]) / state["token"]):
             return False
         return not any(os.path.lexists(self.root / name) for name in BOOT_PRIVATE)
 
@@ -409,7 +416,7 @@ class Controller:
         if os.path.lexists(path):
             path.unlink()
         write(path, ks.encode())
-        publication = self.request["install"]["private"]
+        publication = self.request["publication"]
         if not re.fullmatch("[0-9a-f]{64}", state["token"]):
             raise worker.Refusal("custody-token")
         receipt = self.receipt()
@@ -492,7 +499,7 @@ class Controller:
             )
         finally:
             os.close(descriptor)
-        publication = Path(self.request["install"]["private"]["path"])
+        publication = Path(self.request["publication"]["path"])
         directory(publication, False, 0o711)
         private = publication / state["token"]
         directory(private, False, 0o711)
@@ -620,7 +627,7 @@ class Controller:
             return redfish.Client(config["endpoint"], user, password, ca, time.monotonic() + seconds, verification=config.get("tlsVerification", ""))
 
         if phase == "start":
-            image = self.request["install"]["private"]["url"] + "/" + state["token"] + "/erase.iso"
+            image = self.request["publication"]["url"] + "/" + state["token"] + "/erase.iso"
             redfish.start(factory, self.worker_request, image, config["virtualMedia"]["trust"], certificate,
                           enable_verification=config["virtualMedia"]["enableVerification"])
         elif phase == "stop-proof":
@@ -634,7 +641,7 @@ class Controller:
         state = self.load()
         if not re.fullmatch("[0-9a-f]{64}", state["token"]):
             raise worker.Refusal("custody-token")
-        publication = Path(self.request["install"]["private"]["path"])
+        publication = Path(self.request["publication"]["path"])
         directory(publication, False, None)
         try:
             (publication / state["token"]).lstat()

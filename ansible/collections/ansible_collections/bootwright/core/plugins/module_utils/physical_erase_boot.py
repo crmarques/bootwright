@@ -19,7 +19,6 @@ RAM = "/run/bootwright-erase"
 DECODE = "/usr/bin/python3 -I -c 'import base64,sys;sys.stdout.buffer.write(base64.b64decode(sys.stdin.buffer.read().strip(),validate=True))'"
 # The API's interface name (LexicalIfname): IFNAMSIZ characters of [A-Za-z0-9_.+-], never "." or "..".
 INTERFACE = re.compile(r"(?!\.\.?$)[A-Za-z0-9_.+-]{1,15}")
-HOSTNAME = re.compile(r"[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?")
 # The installer's own bond option grammar: a name of [a-z0-9_] and a value with
 # no whitespace, quote, backslash, semicolon, equals sign or hash, the options
 # separated by semicolons once a value holds a comma.
@@ -27,9 +26,8 @@ BOND_NAME = re.compile(r"[a-z0-9_]{1,64}")
 BOND_VALUE = re.compile(r"[^\s;=\"'\\#]{1,1024}")
 PROFILES = "/etc/NetworkManager/system-connections"
 PROFILE_NAMESPACE = uuid.UUID("5a2f6f0e-3b1d-4c55-9f0e-8b7c3c1d2e40")
-NETWORK_FLAGS = {"activate"}
-NETWORK_FIELDS = {"bootproto", "device", "bondslaves", "bondopts", "vlanid", "interfacename", "ip", "netmask",
-                  "hostname", "onboot", "gateway", "nameserver"}
+# The closed key set of the frozen installation.BootNetwork fact.
+FACT_KEYS = {"address", "bondOptions", "bondPorts", "gateway", "interface", "prefix", "type", "vlanBase", "vlanID"}
 
 
 def kickstart(network, request, private_key, authorized_key):
@@ -44,7 +42,7 @@ def kickstart(network, request, private_key, authorized_key):
         "authorized_keys": "restrict " + authorized_key.strip() + "\n",
     }
     lines = [
-        network.rstrip(),
+        network_line(network),
         "%pre --erroronfail --interpreter=/bin/bash",
         "umask 077",
         "fail_closed() { trap '' HUP INT TERM; while :; do sleep 60; done; }",
@@ -102,23 +100,74 @@ def kickstart(network, request, private_key, authorized_key):
     return "\n".join(lines)
 
 
+def fact_shape(network):
+    """Refuse a fact outside the closed key set or with a value of another type than Go freezes."""
+    required = {"address", "interface", "prefix", "type"}
+    if not isinstance(network, dict) or not set(network) <= FACT_KEYS or not required <= set(network):
+        raise physical_erase_worker.Refusal("install-network")
+    texts = [network.get(key, "") for key in ("address", "gateway", "interface", "vlanBase", "type")]
+    lists = [network.get(key, []) for key in ("bondPorts", "bondOptions")]
+    numbers = [network.get(key, 0) for key in ("prefix", "vlanID")]
+    texts_typed = all(isinstance(value, str) for value in texts)
+    lists_typed = all(isinstance(value, list) and all(isinstance(item, str) for item in value) for value in lists)
+    if not texts_typed or not lists_typed or not all(isinstance(value, int) and not isinstance(value, bool) for value in numbers):
+        raise physical_erase_worker.Refusal("install-network")
+
+
+def bond_options(device, ports, options):
+    """A bond's distinct ports other than its device and its options, mode first, as (name, value) pairs, or refuse."""
+    parsed = [option.partition("=") for option in options]
+    if (not ports or len(set(ports)) != len(ports) or not all(INTERFACE.fullmatch(port) for port in ports) or device in ports
+            or not parsed or parsed[0][0] != "mode" or len({name for name, unused, unused_value in parsed}) != len(parsed)
+            or not all(separator and BOND_NAME.fullmatch(name) and BOND_VALUE.fullmatch(value) for name, separator, value in parsed)):
+        raise physical_erase_worker.Refusal("install-network")
+    return [(name, value) for name, unused, value in parsed]
+
+
 def network_fields(network):
-    """The options of the frozen install's one static Kickstart network line, or refuse."""
-    lines = network.splitlines() if isinstance(network, str) else []
-    words = lines[0].split() if len(lines) == 1 else []
-    if not words or words[0] != "network":
+    """The frozen boot-network fact's fields, checked against the one grammar Go validates, or refuse.
+
+    The fact is the typed installation.BootNetwork Go froze in the erase
+    request from the installer's own inputs; a key outside its closed set or a
+    value the installer never writes refuses before anything is rendered.
+    """
+    fact_shape(network)
+    kind, vlan = network["type"], network["type"] == "vlan"
+    try:
+        address = ipaddress.IPv4Address(network["address"])
+        gateway = str(ipaddress.IPv4Address(network["gateway"])) if network.get("gateway", "") else ""
+    except ValueError:
+        raise physical_erase_worker.Refusal("install-network") from None
+    prefix, identifier, base = network["prefix"], network.get("vlanID", 0), network.get("vlanBase", "")
+    if (kind not in ("ethernet", "bond", "vlan") or str(address) != network["address"] or gateway != network.get("gateway", "")
+            or not 1 <= prefix <= 32 or not INTERFACE.fullmatch(network["interface"])):
         raise physical_erase_worker.Refusal("install-network")
-    fields = {}
-    for word in words[1:]:
-        key, separator, value = word.partition("=")
-        name = key[2:]
-        known = NETWORK_FIELDS if separator else NETWORK_FLAGS
-        if not key.startswith("--") or name not in known or name in fields or (separator and not value):
-            raise physical_erase_worker.Refusal("install-network")
-        fields[name] = value
-    if fields.get("bootproto") != "static" or not {"device", "ip", "netmask", "hostname"} <= set(fields):
+    if vlan and (not INTERFACE.fullmatch(base) or base == network["interface"] or not 1 <= identifier <= 4094) or not vlan and (base or identifier):
         raise physical_erase_worker.Refusal("install-network")
-    return fields
+    device = base if vlan else network["interface"]
+    ports, options = network.get("bondPorts", []), network.get("bondOptions", [])
+    if kind == "bond" or vlan and ports:
+        options = bond_options(device, ports, options)
+    elif ports or options:
+        raise physical_erase_worker.Refusal("install-network")
+    return {"address": str(address), "prefix": prefix, "gateway": gateway, "device": device, "ports": ports,
+            "options": options, "vlan": network["interface"] if vlan else "", "vlanID": identifier}
+
+
+def network_line(network):
+    """The Kickstart network line of the frozen fact, in the installer's own grammar, without resolvers or host name."""
+    fields = network_fields(network)
+    words = ["network", "--bootproto=static", "--device=" + fields["device"]]
+    if fields["ports"]:
+        options = [name + "=" + value for name, value in fields["options"]]
+        words.extend(("--bondslaves=" + ",".join(fields["ports"]), "--bondopts=" + (";" if any("," in option for option in options) else ",").join(options)))
+    if fields["vlan"]:
+        words.extend(("--vlanid=" + str(fields["vlanID"]), "--interfacename=" + fields["vlan"]))
+    netmask = str(ipaddress.IPv4Network("0.0.0.0/" + str(fields["prefix"])).netmask)
+    words.extend(("--ip=" + fields["address"], "--netmask=" + netmask, "--onboot=on", "--activate"))
+    if fields["gateway"]:
+        words.append("--gateway=" + fields["gateway"])
+    return " ".join(words)
 
 
 def profile(name, kind, interface, sections, connection=()):
@@ -133,53 +182,29 @@ def profile(name, kind, interface, sections, connection=()):
 
 
 def network_profiles(network):
-    """The NetworkManager profiles that raise the frozen install network, and the order to activate them.
+    """The NetworkManager profiles that raise the frozen boot network, and the order to activate them.
 
-    The worker resolves no name, so the line's resolvers are not carried; the
-    host name is not needed to answer the controller either.
+    The worker resolves no name and answers by address, so the fact carries
+    no resolver and no host name.
     """
     fields = network_fields(network)
-    try:
-        address = ipaddress.IPv4Address(fields["ip"])
-        prefix = ipaddress.IPv4Network("0.0.0.0/" + fields["netmask"]).prefixlen
-        gateway = str(ipaddress.IPv4Address(fields["gateway"])) if "gateway" in fields else ""
-    except ValueError:
-        raise physical_erase_worker.Refusal("install-network") from None
-    device = fields["device"]
-    if not INTERFACE.fullmatch(device) or not HOSTNAME.fullmatch(fields["hostname"]):
-        raise physical_erase_worker.Refusal("install-network")
-    addressed = [("ipv4", [("method", "manual"), ("address1", str(address) + "/" + str(prefix) + ("," + gateway if gateway else ""))]),
-                 ("ipv6", [("method", "disabled")])]
+    device, vlan = fields["device"], fields["vlan"]
+    address = fields["address"] + "/" + str(fields["prefix"]) + ("," + fields["gateway"] if fields["gateway"] else "")
+    addressed = [("ipv4", [("method", "manual"), ("address1", address)]), ("ipv6", [("method", "disabled")])]
     unaddressed = [("ipv4", [("method", "disabled")]), ("ipv6", [("method", "disabled")])]
-    vlan = "vlanid" in fields or "interfacename" in fields
-    if vlan:
-        identifier = fields.get("vlanid", "")
-        if not INTERFACE.fullmatch(fields.get("interfacename", "")) or not re.fullmatch("[1-9][0-9]{0,3}", identifier) or int(identifier) > 4094:
-            raise physical_erase_worker.Refusal("install-network")
     profiles, activation = {}, []
     base = "bootwright-erase-" + device
-    if "bondslaves" in fields or "bondopts" in fields:
-        ports = fields.get("bondslaves", "").split(",")
-        text = fields.get("bondopts", "")
-        options = [option.partition("=") for option in text.split(";" if ";" in text else ",")]
-        if (len(set(ports)) != len(ports) or not all(INTERFACE.fullmatch(port) for port in ports) or device in ports
-                or not options or options[0][0] != "mode" or len({name for name, unused, unused_value in options}) != len(options)
-                or not all(separator and BOND_NAME.fullmatch(name) and BOND_VALUE.fullmatch(value) for name, separator, value in options)):
-            raise physical_erase_worker.Refusal("install-network")
-        for port in ports:
+    if fields["ports"]:
+        for port in fields["ports"]:
             profiles["bootwright-erase-port-" + port + ".nmconnection"] = profile(
                 "bootwright-erase-port-" + port, "ethernet", port, [], [("master", device), ("slave-type", "bond")])
         profiles[base + ".nmconnection"] = profile(
-            base, "bond", device, [("bond", [(name, value) for name, unused, value in options])] + (unaddressed if vlan else addressed),
-            [("autoconnect-slaves", "1")])
+            base, "bond", device, [("bond", fields["options"])] + (unaddressed if vlan else addressed), [("autoconnect-slaves", "1")])
     else:
         profiles[base + ".nmconnection"] = profile(base, "ethernet", device, unaddressed if vlan else addressed)
     activation.append(base)
     if vlan:
-        name = "bootwright-erase-" + fields["interfacename"]
-        if fields["interfacename"] == device:
-            raise physical_erase_worker.Refusal("install-network")
-        profiles[name + ".nmconnection"] = profile(
-            name, "vlan", fields["interfacename"], [("vlan", [("id", fields["vlanid"]), ("parent", device)])] + addressed)
+        name = "bootwright-erase-" + vlan
+        profiles[name + ".nmconnection"] = profile(name, "vlan", vlan, [("vlan", [("id", str(fields["vlanID"])), ("parent", device)])] + addressed)
         activation.append(name)
     return profiles, activation

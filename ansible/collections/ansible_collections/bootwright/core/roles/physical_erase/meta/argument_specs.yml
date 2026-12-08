@@ -23,8 +23,17 @@ argument_specs:
           installDigest:
             type: str
             required: true
+          # The boot-network fact, the publication and the root disposition
+          # are typed in Go; physical_erase_boot.py checks the fact's closed
+          # key set and grammar before rendering anything.
           network:
-            type: str
+            type: dict
+            required: true
+          publication:
+            type: dict
+            required: true
+          root:
+            type: dict
             required: true
           # Go resolves each target's method, its own or the policy's, so
           # every frozen target names one. Go also bounds the targets: one to

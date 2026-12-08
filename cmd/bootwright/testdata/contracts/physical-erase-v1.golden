@@ -209,7 +209,23 @@ request-schema:
   install.user string
   install.version string
   installDigest string
-  network string
+  network struct installation.BootNetwork
+  network.address string
+  network.bondOptions []string omitempty
+  network.bondPorts []string omitempty
+  network.gateway string omitempty
+  network.interface string
+  network.prefix int
+  network.type string
+  network.vlanBase string omitempty
+  network.vlanID int omitempty
+  publication struct installation.Publication
+  publication.certificateRef string omitempty
+  publication.path string
+  publication.url string
+  root struct physicalerase.EraseRoot
+  root.disposition string
+  root.target int
   targets []struct physicalerase.EraseTarget
   targets[].deviceName string omitempty
   targets[].method string

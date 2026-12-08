@@ -32,6 +32,7 @@ CAPABILITY = adapter_protocol.Capability(
     phases=adapter_protocol.PREPARING_PHASES,
     refusals=REFUSALS,
     detail=True,
+    native_error=True,
     preparation=lambda args: args["receipt"],
 )
 

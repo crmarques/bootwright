@@ -106,6 +106,7 @@ binding Machine physical-erase-v1 physical-erase
   NothingLive
   RecordedRemoval
   RemovalLoci
+  RemovalPrerequisites
   SecretClassifier
   SecretReferencer
   bindingProver

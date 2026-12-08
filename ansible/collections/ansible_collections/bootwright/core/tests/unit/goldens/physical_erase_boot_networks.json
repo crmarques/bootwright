@@ -1,0 +1,524 @@
+{
+  "carried": [
+    {
+      "name": "ethernet",
+      "fact": {
+        "address": "192.0.2.10",
+        "prefix": 24,
+        "interface": "eno1",
+        "type": "ethernet"
+      },
+      "profiles": {
+        "bootwright-erase-eno1.nmconnection": "[connection]\nid=bootwright-erase-eno1\nuuid=41f77b28-e552-5b78-9e6a-a9ae12a00759\ntype=ethernet\ninterface-name=eno1\nautoconnect=true\nautoconnect-priority=100\n\n[ipv4]\nmethod=manual\naddress1=192.0.2.10/24\n\n[ipv6]\nmethod=disabled\n"
+      },
+      "activation": [
+        "bootwright-erase-eno1"
+      ]
+    },
+    {
+      "name": "bond-layer3+4",
+      "fact": {
+        "address": "192.0.2.10",
+        "prefix": 24,
+        "gateway": "192.0.2.1",
+        "interface": "bond0",
+        "type": "bond",
+        "bondPorts": [
+          "eno1",
+          "eno2"
+        ],
+        "bondOptions": [
+          "mode=802.3ad",
+          "lacp_rate=fast",
+          "miimon=100",
+          "xmit_hash_policy=layer3+4"
+        ]
+      },
+      "profiles": {
+        "bootwright-erase-port-eno1.nmconnection": "[connection]\nid=bootwright-erase-port-eno1\nuuid=75020bc9-67d9-5718-802f-fc2174d011e9\ntype=ethernet\ninterface-name=eno1\nautoconnect=true\nautoconnect-priority=100\nmaster=bond0\nslave-type=bond\n",
+        "bootwright-erase-port-eno2.nmconnection": "[connection]\nid=bootwright-erase-port-eno2\nuuid=594ca3a0-e891-5e9f-8c5a-f70871058b99\ntype=ethernet\ninterface-name=eno2\nautoconnect=true\nautoconnect-priority=100\nmaster=bond0\nslave-type=bond\n",
+        "bootwright-erase-bond0.nmconnection": "[connection]\nid=bootwright-erase-bond0\nuuid=10eb2ebb-2041-587c-9aba-3ec1bb819ddb\ntype=bond\ninterface-name=bond0\nautoconnect=true\nautoconnect-priority=100\nautoconnect-slaves=1\n\n[bond]\nmode=802.3ad\nlacp_rate=fast\nmiimon=100\nxmit_hash_policy=layer3+4\n\n[ipv4]\nmethod=manual\naddress1=192.0.2.10/24,192.0.2.1\n\n[ipv6]\nmethod=disabled\n"
+      },
+      "activation": [
+        "bootwright-erase-bond0"
+      ]
+    },
+    {
+      "name": "bond-arp-targets",
+      "fact": {
+        "address": "192.0.2.10",
+        "prefix": 24,
+        "gateway": "192.0.2.1",
+        "interface": "bond0",
+        "type": "bond",
+        "bondPorts": [
+          "eno1",
+          "eno2"
+        ],
+        "bondOptions": [
+          "mode=active-backup",
+          "arp_interval=1000",
+          "arp_ip_target=192.0.2.1,192.0.2.2"
+        ]
+      },
+      "profiles": {
+        "bootwright-erase-port-eno1.nmconnection": "[connection]\nid=bootwright-erase-port-eno1\nuuid=75020bc9-67d9-5718-802f-fc2174d011e9\ntype=ethernet\ninterface-name=eno1\nautoconnect=true\nautoconnect-priority=100\nmaster=bond0\nslave-type=bond\n",
+        "bootwright-erase-port-eno2.nmconnection": "[connection]\nid=bootwright-erase-port-eno2\nuuid=594ca3a0-e891-5e9f-8c5a-f70871058b99\ntype=ethernet\ninterface-name=eno2\nautoconnect=true\nautoconnect-priority=100\nmaster=bond0\nslave-type=bond\n",
+        "bootwright-erase-bond0.nmconnection": "[connection]\nid=bootwright-erase-bond0\nuuid=10eb2ebb-2041-587c-9aba-3ec1bb819ddb\ntype=bond\ninterface-name=bond0\nautoconnect=true\nautoconnect-priority=100\nautoconnect-slaves=1\n\n[bond]\nmode=active-backup\narp_interval=1000\narp_ip_target=192.0.2.1,192.0.2.2\n\n[ipv4]\nmethod=manual\naddress1=192.0.2.10/24,192.0.2.1\n\n[ipv6]\nmethod=disabled\n"
+      },
+      "activation": [
+        "bootwright-erase-bond0"
+      ]
+    },
+    {
+      "name": "vlan",
+      "fact": {
+        "address": "192.0.2.10",
+        "prefix": 24,
+        "interface": "eno1.20",
+        "type": "vlan",
+        "vlanBase": "eno1",
+        "vlanID": 20
+      },
+      "profiles": {
+        "bootwright-erase-eno1.nmconnection": "[connection]\nid=bootwright-erase-eno1\nuuid=41f77b28-e552-5b78-9e6a-a9ae12a00759\ntype=ethernet\ninterface-name=eno1\nautoconnect=true\nautoconnect-priority=100\n\n[ipv4]\nmethod=disabled\n\n[ipv6]\nmethod=disabled\n",
+        "bootwright-erase-eno1.20.nmconnection": "[connection]\nid=bootwright-erase-eno1.20\nuuid=6df7fab7-b15e-558b-9192-86002cc2f4f4\ntype=vlan\ninterface-name=eno1.20\nautoconnect=true\nautoconnect-priority=100\n\n[vlan]\nid=20\nparent=eno1\n\n[ipv4]\nmethod=manual\naddress1=192.0.2.10/24\n\n[ipv6]\nmethod=disabled\n"
+      },
+      "activation": [
+        "bootwright-erase-eno1",
+        "bootwright-erase-eno1.20"
+      ]
+    },
+    {
+      "name": "vlan-over-bond",
+      "fact": {
+        "address": "198.51.100.20",
+        "prefix": 24,
+        "gateway": "198.51.100.1",
+        "interface": "bond0.120",
+        "type": "vlan",
+        "vlanBase": "bond0",
+        "vlanID": 120,
+        "bondPorts": [
+          "enp1s0",
+          "enp2s0"
+        ],
+        "bondOptions": [
+          "mode=active-backup",
+          "miimon=100"
+        ]
+      },
+      "profiles": {
+        "bootwright-erase-port-enp1s0.nmconnection": "[connection]\nid=bootwright-erase-port-enp1s0\nuuid=0a91df5a-1f4d-5fa2-b463-57950e8c58e2\ntype=ethernet\ninterface-name=enp1s0\nautoconnect=true\nautoconnect-priority=100\nmaster=bond0\nslave-type=bond\n",
+        "bootwright-erase-port-enp2s0.nmconnection": "[connection]\nid=bootwright-erase-port-enp2s0\nuuid=afc41495-7a9d-5940-9388-03cbb4dd206d\ntype=ethernet\ninterface-name=enp2s0\nautoconnect=true\nautoconnect-priority=100\nmaster=bond0\nslave-type=bond\n",
+        "bootwright-erase-bond0.nmconnection": "[connection]\nid=bootwright-erase-bond0\nuuid=10eb2ebb-2041-587c-9aba-3ec1bb819ddb\ntype=bond\ninterface-name=bond0\nautoconnect=true\nautoconnect-priority=100\nautoconnect-slaves=1\n\n[bond]\nmode=active-backup\nmiimon=100\n\n[ipv4]\nmethod=disabled\n\n[ipv6]\nmethod=disabled\n",
+        "bootwright-erase-bond0.120.nmconnection": "[connection]\nid=bootwright-erase-bond0.120\nuuid=9727917c-3dda-5c09-83a7-a89baa7b8e78\ntype=vlan\ninterface-name=bond0.120\nautoconnect=true\nautoconnect-priority=100\n\n[vlan]\nid=120\nparent=bond0\n\n[ipv4]\nmethod=manual\naddress1=198.51.100.20/24,198.51.100.1\n\n[ipv6]\nmethod=disabled\n"
+      },
+      "activation": [
+        "bootwright-erase-bond0",
+        "bootwright-erase-bond0.120"
+      ]
+    },
+    {
+      "name": "vlan-over-bond-plus-names",
+      "fact": {
+        "address": "192.0.2.10",
+        "prefix": 24,
+        "interface": "+v120",
+        "type": "vlan",
+        "vlanBase": "bond+0",
+        "vlanID": 120,
+        "bondPorts": [
+          "-p1",
+          "p.2"
+        ],
+        "bondOptions": [
+          "mode=active-backup"
+        ]
+      },
+      "profiles": {
+        "bootwright-erase-port--p1.nmconnection": "[connection]\nid=bootwright-erase-port--p1\nuuid=41538a7f-bab5-57c9-8144-def4eb405922\ntype=ethernet\ninterface-name=-p1\nautoconnect=true\nautoconnect-priority=100\nmaster=bond+0\nslave-type=bond\n",
+        "bootwright-erase-port-p.2.nmconnection": "[connection]\nid=bootwright-erase-port-p.2\nuuid=4938e403-056d-5049-bf40-08aca5f59d78\ntype=ethernet\ninterface-name=p.2\nautoconnect=true\nautoconnect-priority=100\nmaster=bond+0\nslave-type=bond\n",
+        "bootwright-erase-bond+0.nmconnection": "[connection]\nid=bootwright-erase-bond+0\nuuid=0ae31a53-f8fa-5ba1-a0b9-c7406f83dc7a\ntype=bond\ninterface-name=bond+0\nautoconnect=true\nautoconnect-priority=100\nautoconnect-slaves=1\n\n[bond]\nmode=active-backup\n\n[ipv4]\nmethod=disabled\n\n[ipv6]\nmethod=disabled\n",
+        "bootwright-erase-+v120.nmconnection": "[connection]\nid=bootwright-erase-+v120\nuuid=8490b1c4-ab6a-5296-8412-91d3319fae84\ntype=vlan\ninterface-name=+v120\nautoconnect=true\nautoconnect-priority=100\n\n[vlan]\nid=120\nparent=bond+0\n\n[ipv4]\nmethod=manual\naddress1=192.0.2.10/24\n\n[ipv6]\nmethod=disabled\n"
+      },
+      "activation": [
+        "bootwright-erase-bond+0",
+        "bootwright-erase-+v120"
+      ]
+    },
+    {
+      "name": "vlan-long-name",
+      "fact": {
+        "address": "192.0.2.10",
+        "prefix": 26,
+        "interface": "mgmt",
+        "type": "vlan",
+        "vlanBase": "enp200s0f0np0",
+        "vlanID": 4094
+      },
+      "profiles": {
+        "bootwright-erase-enp200s0f0np0.nmconnection": "[connection]\nid=bootwright-erase-enp200s0f0np0\nuuid=018440d5-4d96-5c45-a20a-953d50af5d18\ntype=ethernet\ninterface-name=enp200s0f0np0\nautoconnect=true\nautoconnect-priority=100\n\n[ipv4]\nmethod=disabled\n\n[ipv6]\nmethod=disabled\n",
+        "bootwright-erase-mgmt.nmconnection": "[connection]\nid=bootwright-erase-mgmt\nuuid=a3d4c7be-303f-5a52-9ea2-1586f4eb1ec5\ntype=vlan\ninterface-name=mgmt\nautoconnect=true\nautoconnect-priority=100\n\n[vlan]\nid=4094\nparent=enp200s0f0np0\n\n[ipv4]\nmethod=manual\naddress1=192.0.2.10/26\n\n[ipv6]\nmethod=disabled\n"
+      },
+      "activation": [
+        "bootwright-erase-enp200s0f0np0",
+        "bootwright-erase-mgmt"
+      ]
+    }
+  ],
+  "refused": [
+    {
+      "name": "ipv6",
+      "fact": {
+        "address": "2001:db8::1",
+        "prefix": 24,
+        "interface": "eno1",
+        "type": "ethernet"
+      }
+    },
+    {
+      "name": "not-canonical",
+      "fact": {
+        "address": "192.0.2.010",
+        "prefix": 24,
+        "interface": "eno1",
+        "type": "ethernet"
+      }
+    },
+    {
+      "name": "prefix-0",
+      "fact": {
+        "address": "192.0.2.10",
+        "prefix": 0,
+        "interface": "eno1",
+        "type": "ethernet"
+      }
+    },
+    {
+      "name": "prefix-33",
+      "fact": {
+        "address": "192.0.2.10",
+        "prefix": 33,
+        "interface": "eno1",
+        "type": "ethernet"
+      }
+    },
+    {
+      "name": "gateway-ipv6",
+      "fact": {
+        "address": "192.0.2.10",
+        "prefix": 24,
+        "interface": "eno1",
+        "type": "ethernet",
+        "gateway": "2001:db8::1"
+      }
+    },
+    {
+      "name": "interface-colon",
+      "fact": {
+        "address": "192.0.2.10",
+        "prefix": 24,
+        "interface": "eno:1",
+        "type": "ethernet"
+      }
+    },
+    {
+      "name": "interface-dot",
+      "fact": {
+        "address": "192.0.2.10",
+        "prefix": 24,
+        "interface": ".",
+        "type": "ethernet"
+      }
+    },
+    {
+      "name": "interface-dotdot",
+      "fact": {
+        "address": "192.0.2.10",
+        "prefix": 24,
+        "interface": "..",
+        "type": "ethernet"
+      }
+    },
+    {
+      "name": "interface-long",
+      "fact": {
+        "address": "192.0.2.10",
+        "prefix": 24,
+        "interface": "aaaaaaaaaaaaaaaa",
+        "type": "ethernet"
+      }
+    },
+    {
+      "name": "type-unknown",
+      "fact": {
+        "address": "192.0.2.10",
+        "prefix": 24,
+        "interface": "eno1",
+        "type": "infiniband"
+      }
+    },
+    {
+      "name": "ethernet-ports",
+      "fact": {
+        "address": "192.0.2.10",
+        "prefix": 24,
+        "interface": "eno1",
+        "type": "ethernet",
+        "bondPorts": [
+          "eno2"
+        ]
+      }
+    },
+    {
+      "name": "ethernet-vlan",
+      "fact": {
+        "address": "192.0.2.10",
+        "prefix": 24,
+        "interface": "eno1",
+        "type": "ethernet",
+        "vlanID": 20
+      }
+    },
+    {
+      "name": "bond-no-ports",
+      "fact": {
+        "address": "192.0.2.10",
+        "prefix": 24,
+        "gateway": "192.0.2.1",
+        "interface": "bond0",
+        "type": "bond",
+        "bondOptions": [
+          "mode=802.3ad",
+          "lacp_rate=fast",
+          "miimon=100",
+          "xmit_hash_policy=layer3+4"
+        ]
+      }
+    },
+    {
+      "name": "bond-duplicate-port",
+      "fact": {
+        "address": "192.0.2.10",
+        "prefix": 24,
+        "gateway": "192.0.2.1",
+        "interface": "bond0",
+        "type": "bond",
+        "bondPorts": [
+          "eno1",
+          "eno1"
+        ],
+        "bondOptions": [
+          "mode=802.3ad",
+          "lacp_rate=fast",
+          "miimon=100",
+          "xmit_hash_policy=layer3+4"
+        ]
+      }
+    },
+    {
+      "name": "bond-port-is-bond",
+      "fact": {
+        "address": "192.0.2.10",
+        "prefix": 24,
+        "gateway": "192.0.2.1",
+        "interface": "bond0",
+        "type": "bond",
+        "bondPorts": [
+          "bond0",
+          "eno2"
+        ],
+        "bondOptions": [
+          "mode=802.3ad",
+          "lacp_rate=fast",
+          "miimon=100",
+          "xmit_hash_policy=layer3+4"
+        ]
+      }
+    },
+    {
+      "name": "bond-no-options",
+      "fact": {
+        "address": "192.0.2.10",
+        "prefix": 24,
+        "gateway": "192.0.2.1",
+        "interface": "bond0",
+        "type": "bond",
+        "bondPorts": [
+          "eno1",
+          "eno2"
+        ]
+      }
+    },
+    {
+      "name": "bond-mode-not-first",
+      "fact": {
+        "address": "192.0.2.10",
+        "prefix": 24,
+        "gateway": "192.0.2.1",
+        "interface": "bond0",
+        "type": "bond",
+        "bondPorts": [
+          "eno1",
+          "eno2"
+        ],
+        "bondOptions": [
+          "miimon=100",
+          "mode=active-backup"
+        ]
+      }
+    },
+    {
+      "name": "bond-mode-twice",
+      "fact": {
+        "address": "192.0.2.10",
+        "prefix": 24,
+        "gateway": "192.0.2.1",
+        "interface": "bond0",
+        "type": "bond",
+        "bondPorts": [
+          "eno1",
+          "eno2"
+        ],
+        "bondOptions": [
+          "mode=active-backup",
+          "mode=802.3ad"
+        ]
+      }
+    },
+    {
+      "name": "bond-option-no-value",
+      "fact": {
+        "address": "192.0.2.10",
+        "prefix": 24,
+        "gateway": "192.0.2.1",
+        "interface": "bond0",
+        "type": "bond",
+        "bondPorts": [
+          "eno1",
+          "eno2"
+        ],
+        "bondOptions": [
+          "mode=active-backup",
+          "primary"
+        ]
+      }
+    },
+    {
+      "name": "bond-option-upper",
+      "fact": {
+        "address": "192.0.2.10",
+        "prefix": 24,
+        "gateway": "192.0.2.1",
+        "interface": "bond0",
+        "type": "bond",
+        "bondPorts": [
+          "eno1",
+          "eno2"
+        ],
+        "bondOptions": [
+          "mode=active-backup",
+          "Primary=eno1"
+        ]
+      }
+    },
+    {
+      "name": "bond-option-hash",
+      "fact": {
+        "address": "192.0.2.10",
+        "prefix": 24,
+        "gateway": "192.0.2.1",
+        "interface": "bond0",
+        "type": "bond",
+        "bondPorts": [
+          "eno1",
+          "eno2"
+        ],
+        "bondOptions": [
+          "mode=active-backup",
+          "primary=a#b"
+        ]
+      }
+    },
+    {
+      "name": "bond-option-quote",
+      "fact": {
+        "address": "192.0.2.10",
+        "prefix": 24,
+        "gateway": "192.0.2.1",
+        "interface": "bond0",
+        "type": "bond",
+        "bondPorts": [
+          "eno1",
+          "eno2"
+        ],
+        "bondOptions": [
+          "mode=active-backup",
+          "primary='eno1'"
+        ]
+      }
+    },
+    {
+      "name": "bond-option-equals",
+      "fact": {
+        "address": "192.0.2.10",
+        "prefix": 24,
+        "gateway": "192.0.2.1",
+        "interface": "bond0",
+        "type": "bond",
+        "bondPorts": [
+          "eno1",
+          "eno2"
+        ],
+        "bondOptions": [
+          "mode=active-backup",
+          "arp_ip_target=a=b"
+        ]
+      }
+    },
+    {
+      "name": "vlan-0",
+      "fact": {
+        "address": "192.0.2.10",
+        "prefix": 24,
+        "interface": "eno1.20",
+        "type": "vlan",
+        "vlanBase": "eno1",
+        "vlanID": 0
+      }
+    },
+    {
+      "name": "vlan-4095",
+      "fact": {
+        "address": "192.0.2.10",
+        "prefix": 24,
+        "interface": "eno1.20",
+        "type": "vlan",
+        "vlanBase": "eno1",
+        "vlanID": 4095
+      }
+    },
+    {
+      "name": "vlan-no-base",
+      "fact": {
+        "address": "192.0.2.10",
+        "prefix": 24,
+        "interface": "eno1.20",
+        "type": "vlan",
+        "vlanID": 20
+      }
+    },
+    {
+      "name": "vlan-base-is-interface",
+      "fact": {
+        "address": "192.0.2.10",
+        "prefix": 24,
+        "interface": "eno1.20",
+        "type": "vlan",
+        "vlanBase": "eno1.20",
+        "vlanID": 20
+      }
+    }
+  ]
+}

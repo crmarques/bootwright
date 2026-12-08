@@ -203,10 +203,10 @@ class EraseBoundaryTests(unittest.TestCase):
     def test_boot_image_contains_only_network_and_nonreturning_pre(self):
         from ansible_collections.bootwright.core.plugins.module_utils import physical_erase_boot as boot
 
-        line = "network --bootproto=static --device=eno1 --ip=192.0.2.10 --netmask=255.255.255.0 --hostname=metal-01 --onboot=on --activate"
-        rendered = boot.kickstart(line, self.request(), "PRIVATE", "ssh-key PUBLIC")
+        network = {"address": "192.0.2.10", "interface": "eno1", "prefix": 24, "type": "ethernet"}
+        rendered = boot.kickstart(network, self.request(), "PRIVATE", "ssh-key PUBLIC")
         before, pre = rendered.split("%pre", 1)
-        self.assertEqual(before.strip(), line)
+        self.assertEqual(before.strip(), boot.network_line(network))
         self.assertIn("--erroronfail", pre)
         self.assertIn("trap fail_closed EXIT HUP INT TERM", pre)
         self.assertTrue(pre.endswith("fail_closed\n%end\n"))

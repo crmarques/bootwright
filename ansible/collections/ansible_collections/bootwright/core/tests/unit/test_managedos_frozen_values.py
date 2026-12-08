@@ -113,7 +113,7 @@ def test_the_frozen_install_publication_is_relative_to_the_served_root(name):
     relative = pathlib.PurePosixPath("os/machines") / identity["object"]
     owner = identity["ownershipId"]
     if owner:
-        relative /= owner + ("-erase" if name == "erase-request-physical.install" else "")
+        relative /= owner
     if "image" in request:
         relative /= "install.iso"
     else:

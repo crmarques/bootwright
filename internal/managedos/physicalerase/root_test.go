@@ -63,6 +63,7 @@ func withTargets(t *testing.T, erase rootErase, targets ...EraseTarget) rootEras
 	t.Helper()
 	erase.request.Targets = slices.Clone(targets)
 	slices.SortFunc(erase.request.Targets, eraseTargetOrder)
+	erase.request.Root = eraseRootOf(erase.request.Targets, erase.request.Install.Target.Hardware)
 	canonical, err := erase.request.Canonical()
 	if err != nil {
 		t.Fatal(err)

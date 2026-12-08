@@ -56,8 +56,8 @@ func TestAPhysicalCephDiskWithNoErasePolicyIsAnUnmetRemovalPrerequisite(t *testi
 	state, _ := compileAcceptance(t, editedExample(t, "physical-3-nodes-ceph", exampleEdit{"infra/machines/metal-01.yaml",
 		"        onInstall: metadataClear\n        onRemoval: metadataClear\n", "        onInstall: metadataClear\n"}))
 	unmet, blocks := unmetRemovalPrerequisites(t, state, "physical-3-nodes-ceph")
-	if blocks != 1 {
-		t.Fatalf("checked %d blocks, want the cluster's retirement alone", blocks)
+	if blocks != 4 {
+		t.Fatalf("checked %d blocks, want the cluster's retirement and the three Machines' erases", blocks)
 	}
 	if len(unmet) != 1 || unmet[0].Kind != "Machine" || unmet[0].Object != "metal-01" || unmet[0].Field != "spec.hardware.dataDisks" ||
 		!strings.Contains(unmet[0].Reason, "/dev/disk/by-id/wwn-0x5000000000000001") || !strings.Contains(unmet[0].Remedy, "onRemoval") {

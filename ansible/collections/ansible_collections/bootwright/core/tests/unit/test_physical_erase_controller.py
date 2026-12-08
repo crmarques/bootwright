@@ -87,12 +87,11 @@ class ControllerTests(unittest.TestCase):
             instance = controller.Controller.__new__(controller.Controller)
             instance.root = work
             instance.request = {
-                "network": "network --bootproto=static --device=eno1 --vlanid=20 --interfacename=eno1.20 --ip=192.0.2.10 "
-                           "--netmask=255.255.255.0 --hostname=metal-01 --onboot=on --activate",
+                "network": {"address": "192.0.2.10", "prefix": 24, "interface": "eno1.20", "type": "vlan", "vlanBase": "eno1", "vlanID": 20},
+                "publication": {"path": str(published)},
                 "install": {
                     "bootMedia": {"name": "boot", "size": len(original), "sha256": hashlib.sha256(original).hexdigest()},
                     "installerArguments": ["ifname=eno1:52:54:00:00:00:01"],
-                    "private": {"path": str(published)},
                 },
             }
             token = "a" * 64
@@ -160,10 +159,10 @@ class ControllerTests(unittest.TestCase):
         instance = controller.Controller.__new__(controller.Controller)
         instance.root = work
         instance.request = {
-            "network": "network --bootproto=static --device=eno1 --vlanid=20 --interfacename=eno1.20 --ip=192.0.2.10 "
-                       "--netmask=255.255.255.0 --hostname=metal-01 --onboot=on --activate",
+            "network": {"address": "192.0.2.10", "prefix": 24, "interface": "eno1.20", "type": "vlan", "vlanBase": "eno1", "vlanID": 20},
+            "publication": {"path": str(published)},
             "install": {"bootMedia": {"name": "boot", "size": len(original), "sha256": hashlib.sha256(original).hexdigest()},
-                        "installerArguments": [], "private": {"path": str(published)}},
+                        "installerArguments": []},
         }
         token = published / ("a" * 64)
         token.mkdir()
@@ -273,7 +272,7 @@ class ControllerTests(unittest.TestCase):
             instance.lock = os.open(temporary, os.O_RDONLY | os.O_DIRECTORY)
             publication = instance.root / "publication"
             publication.mkdir()
-            instance.request = {"install": {"private": {"path": str(publication)}}}
+            instance.request = {"publication": {"path": str(publication)}}
             instance.load = lambda: {"token": "a" * 64}
             try:
                 for name in ("host-key", "host-key.pub", "ks.cfg", "ssh_config", "known_hosts"):
@@ -405,9 +404,9 @@ class RemovalCustodyTests(unittest.TestCase):
 
         hosted, publication = Path(temporary) / "hosted", Path(temporary) / "published"
         publication.mkdir(exist_ok=True)
-        request = {"version": "physical-erase-v1", "network": "network --bootproto=dhcp",
-                   "install": {"identity": {"context": "lab", "object": "metal-01"}, "address": "192.0.2.10",
-                               "private": {"path": str(publication), "url": "https://artifact.example.test/private"}}}
+        request = {"version": "physical-erase-v1", "network": {"address": "192.0.2.10", "prefix": 24, "interface": "eno1", "type": "ethernet"},
+                   "publication": {"path": str(publication), "url": "https://artifact.example.test/private"},
+                   "install": {"identity": {"context": "lab", "object": "metal-01"}, "address": "192.0.2.10"}}
         material = {"applyOperation": self.OPERATION, "originalAttempt": attempt, "authorizedKey": "ssh-ed25519 AAAA fleet"}
 
         def keygen(argv, timeout=60):
@@ -507,7 +506,8 @@ class RemovalCustodyTests(unittest.TestCase):
                 for name in ("host-key", "host-key.pub", "ks.cfg", "ssh_config", "known_hosts"):
                     (root / name).unlink()
                 instance = controller.Controller.__new__(controller.Controller)
-                instance.root, instance.material = root, {"originalAttempt": "op-remove-2/erase-metal-01/1"}
+                instance.root, instance.digest = root, earlier["request"]
+                instance.material = {"originalAttempt": "op-remove-2/erase-metal-01/1", "applyOperation": earlier["applyOperation"]}
                 with patch.object(controller, "read", lambda path, limit=32768: Path(path).read_bytes()):
                     self.assertTrue(instance.earlier(), "an earlier removal's completed custody read as this removal's")
 
@@ -523,7 +523,7 @@ class RemovalCustodyTests(unittest.TestCase):
                 self.assertEqual(json.loads((root / "superseded-op-remove-1-receipt.json").read_text()), receipt)
                 self.assertEqual(json.loads((root / "superseded-op-remove-1-finalizing.json").read_text()), evidence)
                 self.assertEqual((root / "superseded-op-remove-1-completed.json").exists(), marker == "completed")
-                instance.material = {"originalAttempt": "op-remove-2/erase-metal-01/2"}
+                instance.material = {"originalAttempt": "op-remove-2/erase-metal-01/2", "applyOperation": earlier["applyOperation"]}
                 with patch.object(controller, "read", lambda path, limit=32768: Path(path).read_bytes()):
                     self.assertFalse(instance.earlier(), "a retry of the fresh removal is its own")
 
@@ -574,9 +574,10 @@ class RelaxationTests(unittest.TestCase):
 
     def test_custody_of_an_unrelaxed_attempt_is_foreign_to_a_relaxed_one(self):
         unrelaxed = self.instance(applyOperation="op-" + "0" * 32)
-        state = {"request": "a" * 64, "applyOperation": "op-" + "0" * 32, "originalAttempt": "op-remove-1/erase-metal-01/1",
+        state = {"request": "a" * 64, "applyOperation": "op-" + "0" * 32, "originalAttempt": "op-remove-1/erase-metal-01/1", "token": "b" * 64,
                  "worker": unrelaxed.worker_for("op-remove-1/erase-metal-01/1")}
-        relaxed = self.instance(applyOperation="op-" + "0" * 32, relaxationBase64=VECTORS["vectors"][1]["relaxationBase64"])
+        relaxed = self.instance(applyOperation="op-" + "0" * 32, originalAttempt=state["originalAttempt"],
+                                relaxationBase64=VECTORS["vectors"][1]["relaxationBase64"])
         relaxed.root = Path("/nonexistent")
         with patch.object(controller, "read", return_value=json.dumps(state).encode()):
             with self.assertRaisesRegex(controller.worker.Refusal, "foreign-target"):
@@ -607,8 +608,8 @@ class WithdrawalTests(unittest.TestCase):
         for name in ("session", "control", "prepare", "build", "worker_for"):
             stack.enter_context(patch.object(controller.Controller, name, side_effect=AssertionError(name + " reached by a retained erase")))
         stack.enter_context(patch.object(controller.redfish, "Client", side_effect=AssertionError("management controller contacted")))
-        self.request = {"version": "physical-erase-v1",
-                        "install": {"identity": {"context": "lab", "object": "metal-01"}, "private": {"path": str(self.publication)}}}
+        self.request = {"version": "physical-erase-v1", "publication": {"path": str(self.publication)},
+                        "install": {"identity": {"context": "lab", "object": "metal-01"}}}
 
     @contextlib.contextmanager
     def opened(self, create=False):
@@ -709,10 +710,78 @@ class WithdrawalTests(unittest.TestCase):
         root, token = self.custody(self.MINE)
         for state in ({"token": "../escape", "originalAttempt": self.MINE}, {"token": token, "originalAttempt": "unnamed"}, ["not", "a", "record"]):
             (root / "custody.json").write_text(json.dumps(state))
-            with self.subTest(state=state), self.opened() as instance, self.assertRaisesRegex(controller.worker.Refusal, "custody-token"):
+            with self.subTest(state=state), self.opened() as instance, self.assertRaisesRegex(controller.worker.Refusal, "custody-drift"):
                 instance.withdraw()
         self.assertTrue((self.publication / token / "erase.iso").exists())
         self.assertTrue((root / "host-key").exists())
+
+
+class ClassifyTableTests(unittest.TestCase):
+    """One table names what each phase does with custody of each class."""
+
+    OPERATION, MINE = WithdrawalTests.OPERATION, WithdrawalTests.MINE
+    setUp, opened, custody = WithdrawalTests.setUp, WithdrawalTests.opened, WithdrawalTests.custody
+
+    def absent(self):
+        with self.opened(create=True):
+            pass
+
+    def classes(self):
+        """Custody of each class for this removal, each written before it is classified."""
+        yield "absent", self.absent
+        yield "own", lambda: self.custody(self.MINE)
+        yield "earlier", lambda: self.custody("op-remove-1/erase-metal-01/3")
+        yield "foreign", lambda: self.custody(self.MINE, request="b" * 64)
+        yield "unreadable", lambda: self.custody("unnamed")
+
+    def test_every_phase_reads_each_custody_class_through_the_one_table(self):
+        self.assertEqual(set(controller.ACTIONS), {("prepare", False), ("effect", False), ("observe", False), ("withdraw", True), ("observe", True)})
+        for row in controller.ACTIONS.values():
+            self.assertEqual(set(row), {"absent", "own", "earlier", "foreign", "unreadable"})
+            self.assertEqual(row["unreadable"], controller.DRIFT)
+            self.assertIn(row["foreign"], (controller.FOREIGN, "partial"))
+        for cls, write in self.classes():
+            (self.hosted / "lab/machines/metal-01/erase" / self.OPERATION / "custody.json").unlink(missing_ok=True)
+            write()
+            with self.opened() as instance:
+                self.assertEqual(instance.classify()[0], cls)
+                for (phase, waived), row in controller.ACTIONS.items():
+                    with self.subTest(cls=cls, phase=phase, waived=waived):
+                        if row[cls].startswith("refuse:"):
+                            with self.assertRaisesRegex(controller.worker.Refusal, "^" + row[cls].split(":", 1)[1] + "$"):
+                                instance.act(phase, waived)
+                        else:
+                            self.assertEqual(instance.act(phase, waived)[0], row[cls])
+
+    def test_foreign_or_unreadable_custody_is_never_withdrawn_or_set_aside(self):
+        for cls, write in self.classes():
+            if cls not in ("foreign", "unreadable"):
+                continue
+            root, token = write()
+            before = sorted(path.name for path in root.iterdir())
+            with self.subTest(cls=cls), self.opened() as instance, \
+                    patch.object(controller.shutil, "rmtree", side_effect=AssertionError("rmtree")) as rmtree, \
+                    patch.object(Path, "unlink", side_effect=AssertionError("unlink")) as unlink:
+                with self.assertRaises(controller.worker.Refusal):
+                    instance.withdraw()
+                with self.assertRaises(controller.worker.Refusal):
+                    instance.supersede()
+                self.assertEqual((rmtree.call_count, unlink.call_count), (0, 0))
+            self.assertEqual(sorted(path.name for path in root.iterdir()), before)
+            self.assertTrue((self.publication / token / "erase.iso").exists())
+
+    def test_a_withdrawal_killed_after_its_unpublish_completes_as_earlier_on_repeat(self):
+        root, token = self.custody("op-remove-1/erase-metal-01/3", receipt={"state": "complete"})
+        with self.opened() as instance, patch.object(controller.Controller, "set_aside", side_effect=KeyboardInterrupt("killed")) as killed:
+            with self.assertRaises(KeyboardInterrupt):
+                instance.withdraw()
+            self.assertEqual(killed.call_count, 1, "the injected kill did not fire")
+        self.assertFalse((self.publication / token).exists())
+        with self.opened() as instance:
+            self.assertEqual(instance.classify()[0], "earlier")
+            self.assertTrue(instance.withdraw())
+            self.assertTrue(instance.withdrawn())
+        self.assertEqual({path.name for path in root.iterdir()}, {"superseded-op-remove-1-receipt.json"})
 
 
 class MachinePortMaterial(unittest.TestCase):
@@ -723,8 +792,8 @@ class MachinePortMaterial(unittest.TestCase):
         instance = object.__new__(controller.Controller)
         config = {"endpoint": "https://bmc.example.test/redfish/v1/Systems/1", "tlsVerification": "full",
                   "virtualMedia": {"trust": "lent", "enableVerification": True}}
-        instance.request = {"install": {"target": {"controller": config, "machinePort": port},
-                                        "private": {"url": "https://artifacts.example.test/private"}}}
+        instance.request = {"publication": {"url": "https://artifacts.example.test/private"},
+                            "install": {"target": {"controller": config, "machinePort": port}}}
         instance.material = {"portUser": "/lent/user", "portPassword": "/lent/password", "portCA": "/lent/ca", "artifactCertificate": "/lent/artifact"}
         instance.worker_request = {}
         contents = {"/lent/user": b"synthetic user", "/lent/password": b"synthetic password", "/lent/ca": b"synthetic ca",

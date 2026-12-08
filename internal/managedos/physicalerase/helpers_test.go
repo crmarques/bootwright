@@ -2,9 +2,11 @@ package physicalerase
 
 import (
 	"context"
+	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	machineref "github.com/crmarques/bootwright/internal/machine"
+	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/managedos/installationtest"
 	"github.com/crmarques/bootwright/internal/managedos/installfixtures"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -31,6 +33,19 @@ var (
 	labMedia          = installationtest.LabMedia
 	requestOf         = installationtest.RequestOf
 )
+
+// eraseRequest freezes the erase of an installation with the boot network of
+// its install address on one ethernet interface and the erase publication
+// beside the installation's, as the planner derives them for the lab fixture.
+func eraseRequest(machine api.Object, install installation.Request) (EraseRequest, error) {
+	network := installation.BootNetwork{Address: install.Address, Prefix: 24, Interface: "eno1", Type: "ethernet"}
+	publication := installation.Publication{}
+	if install.Private != nil {
+		publication = installation.Publication{Path: strings.Replace(install.Private.Path, "/private/os/", "/private/os-erase/", 1),
+			URL: strings.Replace(install.Private.URL, "/private/os/", "/private/os-erase/", 1), CertificateRef: install.Private.CertificateRef}
+	}
+	return eraseRequestOf(machine, install, network, publication)
+}
 
 const updateNone = "none"
 

@@ -94,6 +94,7 @@ controller:
 import json
 
 from ansible.module_utils.basic import AnsibleModule
+from ansible_collections.bootwright.core.plugins.module_utils import native_diagnostics
 from ansible_collections.bootwright.core.plugins.module_utils import physical_erase_controller as custody
 from ansible_collections.bootwright.core.plugins.module_utils import physical_erase_worker as worker
 
@@ -114,9 +115,14 @@ NAMED = {
 }
 NAMED.update({
     "foreign-target": "foreign-custody",
+    "custody-drift": "custody-drift",
     "custody-policy-drift": "custody-drift",
     "custody-token": "custody-drift",
     "completion-drift": "custody-drift",
+    "custody-directory": "custody-drift",
+    "custody-mode": "custody-drift",
+    "custody-file": "custody-drift",
+    "custody-size": "custody-drift",
 })
 # What the image build alone refuses: a boot media that no longer matches its
 # pin, an install network line its boot arguments cannot carry, and an image
@@ -209,9 +215,9 @@ def main():
         module.fail_json(msg="physical erase custody is incomplete")
     except worker.Refusal as refusal:
         code = BUILT.get(str(refusal)) if module.params["phase"] == "build" else None
-        refuse(module, code or NAMED.get(str(refusal)), getattr(refusal, "detail", ""), getattr(refusal, "line", ""))
+        refuse(module, code or NAMED.get(str(refusal)), getattr(refusal, "detail", ""), getattr(refusal, "line", ""), material)
     except custody.redfish.redfish_control.ControllerError as failure:
-        refuse(module, "target-unanswered" if module.params["phase"] in CONTROLLED else None, "", str(failure))
+        refuse(module, "target-unanswered" if module.params["phase"] in CONTROLLED else None, "", str(failure), material)
     except (OSError, ValueError, KeyError):
         module.fail_json(msg=UNPROVED)
     finally:
@@ -237,17 +243,26 @@ def retention(controller, phase, digest):
     return {"changed": False, "evidence": {"version": worker.VERSION, "request": digest, "prepared": True, "removed": False}, "finalizing": False}
 
 
-def refuse(module, code, detail, line):
+def refuse(module, code, detail, line, material):
     """Return a named refusal for its role to report, or fail with the generic message.
 
     An effect phase returns its refusal instead of failing, because a failure
     under no_log keeps nothing of its cause: the role names the closed code to
-    the runner and stops outside no_log with the code and the controller's own
-    printable line. A refusal outside this vocabulary fails as before.
+    the runner with the controller's own printable line as its native error,
+    redacted of the run's material and private URLs, and stops outside no_log
+    with the code and that redacted line. A refusal outside this vocabulary
+    fails as before.
     """
     if code is None or module.params["phase"] not in NAMING_PHASES:
         module.fail_json(msg=UNPROVED)
-    module.exit_json(changed=module.params["phase"] != "observe", refused=code, detail=detail, controller=line)
+    answer = {"changed": module.params["phase"] != "observe", "refused": code, "detail": detail, "controller": ""}
+    if line:
+        publication = module.params["request"].get("publication") or {}
+        hidden = [value for value in material.values() if isinstance(value, str) and len(value) >= 8] + [
+            value for value in (publication.get("url"), publication.get("path")) if isinstance(value, str) and value]
+        answer["nativeError"] = native_diagnostics.error_detail("redfish " + module.params["phase"], line, secrets=tuple(hidden))
+        answer["controller"] = answer["nativeError"]["cause"]
+    module.exit_json(**answer)
 
 
 if __name__ == "__main__":
