@@ -346,25 +346,29 @@ fix-pack: wheels
 	BOOTWRIGHT_FIX_PACK_BASE="$(FIX_PACK_BASE)" $(GO) test ./cmd/bootwright -run '^TestFixPackContinuation$$' -count=1
 
 # Statement coverage, which the gate does not measure, so make check runs each
-# suite once. Go counts a package's own tests and what the CLI integration
-# tests execute in it. The collection's plugins are measured by the plain
+# suite once. Go counts a package's own tests and what the CLI and lifecycle
+# integration tests execute in it. The collection's plugins are measured by the plain
 # unit loop under a standard-library recorder. The
 # figures land in $(COVERAGE_DIR), and the check holds them to
 # scripts/tools/coverage-floors.json, whose floors only rise; cover-floors
 # raises them to the last measurement. CI runs it beside the gate.
 COVERAGE_DIR := out/coverage
 COVERAGE_CLI := ./cmd/bootwright
+COVERAGE_LIFECYCLE := ./internal/reconciliation/lifecycle
 COVERAGE_FLOORS = python3 -I scripts/tools/coverage_floors.py --root "$(CURDIR)" \
 	--go-profile $(COVERAGE_DIR)/go.profile --go-profile $(COVERAGE_DIR)/cli.profile \
-	--collection-lines $(COVERAGE_DIR)/collection --floors scripts/tools/coverage-floors.json
+	--go-profile $(COVERAGE_DIR)/lifecycle.profile --collection-lines $(COVERAGE_DIR)/collection --floors scripts/tools/coverage-floors.json
 cover: wheels
 	rm -rf $(COVERAGE_DIR)
 	mkdir -p $(COVERAGE_DIR)/collection
 	@set -eu; \
 		all_packages=$$($(GO) list ./...); \
-		cli_package=$$($(GO) list $(COVERAGE_CLI)); \
-		set -- $$(printf '%s\n' "$$all_packages" | awk -v cli="$$cli_package" '$$0 != cli'); \
-		$(GO) test -timeout $(TEST_TIMEOUT) -skip '$(LIFECYCLE_SCALE_TEST)' -coverprofile=$(COVERAGE_DIR)/go.profile "$$@"
+		integration_packages=$$($(GO) list $(COVERAGE_CLI) $(COVERAGE_LIFECYCLE)); \
+		set -- $$(printf '%s\n' "$$all_packages" | awk -v skip="$$integration_packages" '!index("\n" skip "\n", "\n" $$0 "\n")'); \
+		$(GO) test -timeout $(TEST_TIMEOUT) -coverprofile=$(COVERAGE_DIR)/go.profile "$$@"
+	$(GO) test -timeout $(TEST_TIMEOUT) -skip '$(LIFECYCLE_SCALE_TEST)' \
+		-coverpkg=./internal/reconciliation/...,./internal/secrets/... \
+		-coverprofile=$(COVERAGE_DIR)/lifecycle.profile $(COVERAGE_LIFECYCLE)
 	$(GO) test -timeout $(TEST_TIMEOUT) -coverpkg=$(COVERAGE_CLI),./internal/...,./api/... \
 		-coverprofile=$(COVERAGE_DIR)/cli.profile $(COVERAGE_CLI)
 	./scripts/ansible-check --coverage $(COVERAGE_DIR)/collection

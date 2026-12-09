@@ -10312,5 +10312,5 @@ owns those checks.
 if so, fix it and push it again, until it build successfully there”.
 This authorizes X1164 to repair [B2466](m1.md#b2466) and push the fixes to
 main until GitHub's full check passes. The owner delegated the choice of
-coverage method. Count package and CLI integration tests in the same ratchet,
+coverage method. Count package and integration tests in the same ratchet,
 without lowering its floors.

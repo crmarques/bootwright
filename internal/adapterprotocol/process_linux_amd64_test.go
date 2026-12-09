@@ -377,3 +377,20 @@ func TestAStopAfterAnUnstoppedExitKillsTheGroup(t *testing.T) {
 		})
 	}
 }
+
+func TestAdapterExitPreservesOnlyTheStatusOrSignal(t *testing.T) {
+	for _, tc := range []struct{ script, want string }{
+		{"exit 19", "exit status 19"},
+		{"kill -TERM $$", "signal SIGTERM"},
+	} {
+		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+		err := exec.CommandContext(ctx, "/bin/sh", "-c", tc.script).Run()
+		cancel()
+		if got := exitOf(err); got != tc.want {
+			t.Errorf("exit classification = %q (%v), want %q", got, err, tc.want)
+		}
+	}
+	if got := exitOf(errors.New("unpublished transport detail")); got != "" {
+		t.Fatalf("unclassified error was presented as a process exit: %q", got)
+	}
+}

@@ -1,7 +1,7 @@
 """Measure statement coverage and hold it to floors that only rise.
 
-`make cover` measures Go packages through their tests and the CLI integration
-suite. It also runs the collection's plain unit loop under
+`make cover` measures Go packages through their tests and the CLI and lifecycle
+integration suites. It also runs the collection's plain unit loop under
 coverage_recorder.py, then runs `check`, which writes the measured figures
 and fails when a Go package or a kind of collection plugin is below its floor
 in coverage-floors.json, when a floor could rise by more than TOLERANCE, or

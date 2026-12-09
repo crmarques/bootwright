@@ -179,3 +179,16 @@ type boundedHostText interface {
 	Withheld() bool
 	Equal(string) bool
 }
+
+func TestHostTextDoesNotNormalizeAnInvalidSurrogatePair(t *testing.T) {
+	if got := NewText("ordinary"); got.Withheld() || !got.Equal("ordinary") {
+		t.Fatal("ordinary host text was withheld")
+	}
+	var native HostText[NativeCauseBound]
+	if err := native.UnmarshalJSON([]byte(`"\ud800\u0000"`)); err != nil || !native.Withheld() {
+		t.Fatalf("malformed surrogate pair = %q (%v), want withheld text", native.Render(), err)
+	}
+	if err := native.UnmarshalJSON([]byte(`"missing end`)); err == nil {
+		t.Fatal("truncated JSON decoded as a host string")
+	}
+}

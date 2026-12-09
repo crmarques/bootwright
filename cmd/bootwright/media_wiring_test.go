@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -134,5 +135,36 @@ func TestTheShippedMediaServiceReportsAndPresentsOnStdout(t *testing.T) {
 	}
 	if errOut.Len() != 0 {
 		t.Fatalf("the shipped media service wrote %q to standard error", errOut.String())
+	}
+}
+
+func TestMediaAcquisitionUsesOnlyTheSelectedProxyAndBypass(t *testing.T) {
+	values := map[string]string{"HTTPS_PROXY": "http://proxy.example.test:3128", "NO_PROXY": "local.example.test"}
+	route, err := controller.RouteFromEnvironment(func(name string) (string, bool) {
+		value, exists := values[name]
+		return value, exists
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	selectProxy := mediaRoute(route)
+	if selectProxy == nil {
+		t.Fatal("explicit media proxy was discarded")
+	}
+	for _, tc := range []struct{ target, endpoint string }{
+		{"https://release.example.test/source.iso", "http://proxy.example.test:3128"},
+		{"https://local.example.test/source.iso", ""},
+	} {
+		request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, tc.target, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		chosen, err := selectProxy(request)
+		if err != nil || chosen == nil && tc.endpoint != "" || chosen != nil && chosen.String() != tc.endpoint {
+			t.Fatalf("route for %s = %v (%v), want %q", tc.target, chosen, err, tc.endpoint)
+		}
+	}
+	if mediaRoute(controller.Baseline().Route()) != nil {
+		t.Fatal("direct acquisition was given a proxy selector")
 	}
 }

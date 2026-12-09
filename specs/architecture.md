@@ -1634,7 +1634,7 @@ owning spec, which names the check.
   (`test/architecture/complexity_budget_test.go`).
 - Statement coverage only rises. `make cover`, which CI runs beside the full integration route
   so neither suite runs twice there, unions Go coverage from package tests and the
-  CLI integration suite. It measures each collection plugin kind by the plain
+  CLI and lifecycle integration suites. It measures each collection plugin kind by the plain
   unit loop under a recorder
   on the standard library, and `scripts/tools/coverage_floors.py` holds each
   to its floor in `scripts/tools/coverage-floors.json`, in tenths of a point:
