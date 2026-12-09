@@ -126,7 +126,7 @@ func TestTheDeletionPlanPrintsWhatTheLastDestroyLeft(t *testing.T) {
 	plan.RemainsUnread = true
 	out.Reset()
 	if err := NewContextPlanPresenter(&out, &errOut).PresentDeletion(context.Background(), plan); err != nil || !strings.Contains(out.String(), lastRemainsTitle) ||
-		!strings.Contains(out.String(), "What the last destroy left could not be read; bootwright status --context lab --history") {
+		!strings.Contains(out.String(), "What the last destroy left could not be read; bootwright history --context lab") {
 		t.Fatalf("a plan whose Remains could not be read prints %q (%v)", out.String(), err)
 	}
 }

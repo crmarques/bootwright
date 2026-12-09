@@ -65,7 +65,7 @@ func TestContextFileImportsOnlyTheNamedYAMLStream(t *testing.T) {
 	}
 	write(stream)
 	// The sibling files contain duplicate objects and would defeat directory discovery.
-	contextRun(t, services, 0, "context", "init", "--name", "alpha", "-f", path, "--check")
+	contextRun(t, services, 0, "context", "init", "--name", "alpha", "-f", path, "--dry-run")
 	if _, err := os.Stat(root); !os.IsNotExist(err) {
 		t.Fatalf("init check created the store: %v", err)
 	}
@@ -74,7 +74,7 @@ func TestContextFileImportsOnlyTheNamedYAMLStream(t *testing.T) {
 	update := append([]byte("# replacement\n"), stream...)
 	write(update)
 	before := stateFingerprint(t, root)
-	contextRun(t, services, 0, "context", "update", "--name", "alpha", "--file", path, "--check")
+	contextRun(t, services, 0, "context", "update", "--name", "alpha", "--file", path, "--dry-run")
 	if after := stateFingerprint(t, root); !reflect.DeepEqual(before, after) {
 		t.Fatal("update check changed the selected state")
 	}
@@ -138,7 +138,7 @@ func TestContextFileRefusesUnrecordablePathsBeforePublication(t *testing.T) {
 		t.Fatal(err)
 	}
 	args := []string{"context", "init", "--name", "alpha", "--file", path}
-	for _, invocation := range [][]string{append(slices.Clone(args), "--check"), args} {
+	for _, invocation := range [][]string{append(slices.Clone(args), "--dry-run"), args} {
 		_, diagnostic := contextRun(t, services, 1, invocation...)
 		if !strings.Contains(diagnostic, "input file path cannot be recorded") {
 			t.Fatalf("refusal does not name the unrecordable path: %s", diagnostic)
@@ -206,8 +206,8 @@ func stateFingerprint(t *testing.T, root string) map[string]string {
 func TestContextChecksDoNotPublish(t *testing.T) {
 	t.Parallel()
 	services, _, input, root := contextFixture(t)
-	checkInit := []string{"context", "init", "--name", "alpha", "--input-dir", input, "--check"}
-	checkUpdate := []string{"context", "update", "--name", "alpha", "--input-dir", input, "--check"}
+	checkInit := []string{"context", "init", "--name", "alpha", "--input-dir", input, "--dry-run"}
+	checkUpdate := []string{"context", "update", "--name", "alpha", "--input-dir", input, "--dry-run"}
 	contextRun(t, services, 0, checkInit...)
 	contextRun(t, services, 1, checkUpdate...)
 	if _, err := os.Stat(root); !os.IsNotExist(err) {
@@ -799,7 +799,7 @@ func TestDesiredSelectionHistoryShowsUnappliedEditsAndSurvivesCollection(t *test
 	history := func(name string) string {
 		t.Helper()
 		before := stateFingerprint(t, root)
-		out, stderr := contextRun(t, services, 0, "status", "--context", name, "--history", "--output", "json")
+		out, stderr := contextRun(t, services, 0, "history", "--context", name, "--output", "json")
 		for _, forbidden := range []string{input, root, original, changed, "sample-network"} {
 			if strings.Contains(out+stderr, forbidden) {
 				t.Fatalf("history disclosed input content or provenance: %q", forbidden)
@@ -823,7 +823,7 @@ func TestDesiredSelectionHistoryShowsUnappliedEditsAndSurvivesCollection(t *test
 	}
 	previous := registry.Contexts[0].Revision
 	writeNetwork(changed)
-	contextRun(t, services, 0, "context", "update", "--name", "alpha", "--input-dir", input, "--check")
+	contextRun(t, services, 0, "context", "update", "--name", "alpha", "--input-dir", input, "--dry-run")
 	contextRun(t, services, 1, "context", "update", "--name", "alpha", "--input-dir", input)
 	contextRun(t, services, 0, "context", "update", "--name", "alpha", "--input-dir", input, "--yes")
 	contextRun(t, services, 0, "context", "update", "--name", "alpha", "--input-dir", input, "--yes")
@@ -857,7 +857,7 @@ func TestDesiredSelectionHistoryShowsUnappliedEditsAndSurvivesCollection(t *test
 	if _, err := os.Stat(oldRevision); !os.IsNotExist(err) {
 		t.Fatalf("previous revision was retained: %v", err)
 	}
-	human, _ := contextRun(t, services, 0, "status", "--context", "alpha", "--history")
+	human, _ := contextRun(t, services, 0, "history", "--context", "alpha")
 	if !strings.Contains(human, "No linked operation for this revision.") || strings.Contains(human, changed) {
 		t.Fatalf("human history: %s", human)
 	}

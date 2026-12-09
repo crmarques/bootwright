@@ -34,6 +34,7 @@ type commandSpec struct {
 	helpCommand      bool
 	invoke           commandInvoker
 	validate         commandValidator
+	relations        []flagRelation
 	missingInput     func(*pflag.FlagSet) bool
 	operandCheck     func([]string) (incomplete bool, problem string)
 	operandRemedy    func(*pflag.FlagSet) string
@@ -58,7 +59,7 @@ var rootHelpGroups = []struct {
 	names []string
 }{
 	{"Run the lifecycle", []string{"apply", "destroy"}},
-	{"Inspect and troubleshoot", []string{"status", "logs", "diff", "explain"}},
+	{"Inspect and troubleshoot", []string{"status", "history", "logs", "diff", "explain"}},
 	{"Prepare Bootwright and its inputs", []string{"install", "uninstall", "validate", "context", "catalog", "secret", "render"}},
 	{"Recovery", []string{"rebind-host"}},
 	{"Work with machines and clusters", []string{"machine", "cluster", "policy"}},

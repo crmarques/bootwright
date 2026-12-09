@@ -80,7 +80,6 @@ func TestReconciliationInspectionRefusesIncompatibleFlags(t *testing.T) {
 		{"diff", "--update-policy", "--exit-code"},
 		{"diff", "--update-policy", "--output-dir", "example"},
 		{"diff", "--update-policy", "--tool", "example"},
-		{"status", "--history", "--paths"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			record := &dispatchRecord{}
@@ -408,16 +407,16 @@ func TestHistoryPagesProjectReceiptCoverage(t *testing.T) {
 	}
 	record.result.lifecycleStatus = &lifecycle.StatusResult{Context: lifecycle.ContextIdentity{Name: "example"}, History: result}
 	runner := New(Config{Out: &out, ErrOut: &errOut, Services: dispatchSpies(record)})
-	if code := runner.Run(t.Context(), []string{"status", "--history-cursor", "next-page"}); code != 2 ||
-		!strings.Contains(errOut.String(), "--history-cursor requires --history") || record.calls != 0 {
+	if code := runner.Run(t.Context(), []string{"status", "--cursor", "next-page"}); code != 2 ||
+		!strings.Contains(errOut.String(), "flag is not accepted by this command") || record.calls != 0 {
 		t.Fatalf("cursor without history: exit %d, diagnostic %s, calls %d", code, errOut.String(), record.calls)
 	}
 	errOut.Reset()
-	if code := runner.Run(t.Context(), []string{"status", "--history", "--history-cursor", "next-page"}); code != 0 {
+	if code := runner.Run(t.Context(), []string{"history", "--cursor", "next-page"}); code != 0 {
 		t.Fatalf("history page: exit %d, diagnostic %s", code, errOut.String())
 	}
 	for _, phrase := range []string{"No linked operation for this revision.", "Network.spec.description replacements: 0",
-		"replacement count unavailable", "--history-cursor next-page"} {
+		"replacement count unavailable", "--cursor next-page"} {
 		if !strings.Contains(strings.Join(strings.Fields(out.String()), " "), phrase) {
 			t.Errorf("history omitted %q: %s", phrase, out.String())
 		}

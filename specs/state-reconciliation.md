@@ -1086,7 +1086,7 @@ compatibility still requires the frozen contract and request proofs.
 
 ## Reading operation history
 
-`status --history` reports the selected desired revision and the frozen
+`history` reports the selected desired revision and the frozen
 revision of each operation reachable from the current index, alongside the
 [desired selection receipts](contexts.md#desired-revision-selection-history).
 A ready context without desired input has an empty selection history. The read takes
@@ -1119,7 +1119,7 @@ History reports recorded evidence and carries no native field observations. Late
 selections carry their own revision IDs while operations continue to identify
 their frozen revision. Selection history
 lists the latest 64 receipts on the first page. The returned
-`--history-cursor` resumes at the next older sequence for the same context's
+`--cursor` resumes at the next older sequence for the same context's
 recorded directory identity and committed selection head. If either changes, the reader
 refuses and directs the operator to restart at the first page. The operation
 rows retain their existing scope on every page. The read opens no frozen input
@@ -5094,7 +5094,7 @@ needs no impacts, no relaxation and no removed effect, or the freeze refuses
 `destroy.inverse-unstated` as a defect of the capability. The engine settles
 such a step itself: its attempt starts no runtime, lends nothing, opens no
 adapter output and calls no capability, and records `unchanged`, `completed`
-and `done` with no evidence; preview, confirmation and `status --history`
+and `done` with no evidence; preview, confirmation and `history`
 name it `settled by declaration: runs no adapter, lends nothing`
 (`TestADeclaredRemovalRunsNoAdapterAndLendsNothing`;
 [resolution](#resolution-outcomes)). The plan freezes

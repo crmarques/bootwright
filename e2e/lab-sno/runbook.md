@@ -531,7 +531,7 @@ Press Ctrl-C after the media block is removed. Read the interrupted
 install and its removal from the controller before resuming destroy.
 
 ```sh
-./bin/bootwright status --context "$CONTEXT" --history
+./bin/bootwright history --context "$CONTEXT"
 ./bin/bootwright logs --context "$CONTEXT" --step cluster-media-sno
 ./bin/bootwright cluster kubeconfig --context "$CONTEXT" --name sno > /dev/null
 sudo test ! -e /var/lib/bootwright-hosted/lab-sno/clusters/sno

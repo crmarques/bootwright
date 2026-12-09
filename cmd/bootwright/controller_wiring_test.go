@@ -139,7 +139,7 @@ func TestComposedControllerSuppliesEveryPort(t *testing.T) {
 func TestUnsuppliedControllerPortsRemainUnavailable(t *testing.T) {
 	t.Parallel()
 	services := assembleServices(serviceDependencies{})
-	for _, args := range [][]string{{"install"}, {"install", "--dry-run"}, {"install", "--check"}} {
+	for _, args := range [][]string{{"install"}, {"install", "--dry-run"}, {"install", "--verify"}} {
 		var out, errOut bytes.Buffer
 		code := runServices(context.Background(), args, &out, &errOut, services)
 		if code != 1 || out.Len() != 0 || !strings.HasPrefix(errOut.String(), "  error  cli.not-implemented\n    bootwright ") {

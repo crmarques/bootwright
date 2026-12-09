@@ -213,8 +213,8 @@ not merge a Context document with desired state in one stream. `--input-dir`
 imports one desired-state directory. When both flags are supplied, `--file`
 must contain a standalone Context. Both flags are optional at init. Update
 requires at least one. Omission never discovers the working directory.
-`context init --check` requires an unused name,
-including when the store does not exist. `context update --check` requires a ready
+`context init --dry-run` requires an unused name,
+including when the store does not exist. `context update --dry-run` requires a ready
 name and applies the same read-only admission decision and lifecycle guards
 as update. Both forms inspect the supplied files without selecting a
 context, copying input, creating keys or publishing a revision. They validate
@@ -506,7 +506,7 @@ never verifies the invoking host.
 `install` and its dry run follow the
 [Controller journeys](controller.md#the-setup-flow), including
 preparation before context creation or Environment import. The setup flow also
-owns the explicit context selection of `install --check`.
+owns the explicit context selection of `install --verify`.
 `apply --dry-run --stage controller` previews the controller stage’s work.
 Which invocations read the invoking environment's proxy route is
 owned by the [context-free acquisition route](controller.md#the-context-free-acquisition-route).

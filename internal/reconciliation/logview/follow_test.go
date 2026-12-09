@@ -98,8 +98,7 @@ func TestFollowReadsASettledBlockNoMore(t *testing.T) {
 }
 
 func TestFollowToolsDiscoversALateFileAndStreamsItUntilTheOperationEnds(t *testing.T) {
-	for _, variant := range []string{"tools", "ordinary", "superseded", "superseded on capture"} {
-		tools := variant != "ordinary"
+	for _, variant := range []string{"ordinary", "superseded", "superseded on capture"} {
 		f := newFixture(t, "image", "other")
 		f.log("operation.jsonl", record("09:00:00", "opened", "", ""))
 		f.start("image")
@@ -167,7 +166,7 @@ func TestFollowToolsDiscoversALateFileAndStreamsItUntilTheOperationEnds(t *testi
 			}, true
 		}})
 		sink := &recorder{}
-		if _, err := svc.Follow(f.ctx, Selection{Context: "lab", Block: "image", Tools: tools}, sink); err != nil {
+		if _, err := svc.Follow(f.ctx, Selection{Context: "lab", Block: "image"}, sink); err != nil {
 			t.Fatalf("follow = %v", err)
 		}
 		if *pauses != 3 {
@@ -180,7 +179,7 @@ func TestFollowToolsDiscoversALateFileAndStreamsItUntilTheOperationEnds(t *testi
 			}
 		}
 		want := []string{"[image/tool] public one", "[image/tool] public partial"}
-		if variant == "tools" || variant == "ordinary" {
+		if variant == "ordinary" {
 			want = append(want, "[image/tool] public after replace")
 		}
 		if integrations != 1 || !slices.Equal(got, want) {
@@ -246,70 +245,63 @@ func (f toolFixture) ReadRange(offset int64, maximum int) ([]byte, error) {
 }
 
 func TestFollowShowsBothInstallerLocationsAndProgressWithAdapterOutput(t *testing.T) {
-	for _, flag := range []struct {
-		name  string
-		tools bool
-	}{{"follow", false}, {"tools", true}} {
-		t.Run(flag.name, func(t *testing.T) {
-			f := newFixture(t, "ceph", "image")
-			f.log("operation.jsonl", record("09:00:00", "opened", "", ""))
-			ceph, image := f.start("ceph"), f.start("image")
-			const (
-				cephLog  = "cephadm default log on Machine/seed: /var/log/ceph/cephadm.log (host-wide; inspect on that host)"
-				imageLog = "OpenShift installer log on the controller: /private/.openshift_install.log"
-				cephFile = "blocks/ceph/attempt-000001.jsonl"
-			)
-			log := func(clock, event, group, detail string) string {
-				t.Helper()
-				line, err := json.Marshal(operationstore.LogRecord{
-					Time: "2026-11-08T" + clock + "Z", Event: event, Group: group, Detail: detail,
-				})
-				if err != nil {
-					t.Fatal(err)
-				}
-				return string(line)
-			}
-			f.log(cephFile, log("09:00:01", "tool-log", "", cephLog))
-			f.log("blocks/image/attempt-000001.jsonl", log("09:00:02", "tool-log", "build-image", imageLog))
-			f.write("blocks/image/attempt-000001.output", "image adapter output\n")
-
-			native := filepath.Join(t.TempDir(), ".openshift_install.log")
-			pause, pauses := scripted(func() {
-				f.log(cephFile, log("09:00:03", "tool-progress", "cephadm", "Creating the Ceph monitor"))
-				if err := os.WriteFile(native, []byte("Creating the agent installer ISO\n"), 0600); err != nil {
-					t.Fatal(err)
-				}
-			}, func() {
-				f.complete("ceph", ceph, reconciliation.BlockDone)
-				f.complete("image", image, reconciliation.BlockDone)
-				f.settle(reconciliation.OperationDone)
-			})
-			service := New(f.ws, Options{Operations: stores, Pause: pause, ToolLog: func(_ string, block reconciliation.Block) (ToolLog, bool) {
-				return ToolLog{
-					Name:    "openshift-install",
-					Active:  func(group, detail string) bool { return group == "build-image" && detail == imageLog },
-					Open:    func() (LogFile, string, error) { return openToolFixture(native, "image") },
-					Project: func(line []byte, _ time.Time) string { return string(line) },
-				}, block.ID == "image"
-			}})
-			sink := &recorder{}
-			selection := Selection{Context: "lab", Tools: flag.tools}
-			if _, err := service.Follow(f.ctx, selection, sink); err != nil {
-				t.Fatal(err)
-			}
-			want := []string{
-				"event 2026-11-08",
-				"event 09:00:00  -      opened  apply " + operationID,
-				"event 09:00:01  ceph   tool-log  " + cephLog,
-				"event 09:00:02  image  tool-log  build-image " + imageLog,
-				"[image] image adapter output",
-				"[ceph/cephadm] Creating the Ceph monitor",
-				"[image/openshift-install] Creating the agent installer ISO",
-			}
-			if !slices.Equal(sink.lines, want) || *pauses != 2 {
-				t.Fatalf("follow after %d pauses = %q", *pauses, sink.lines)
-			}
+	f := newFixture(t, "ceph", "image")
+	f.log("operation.jsonl", record("09:00:00", "opened", "", ""))
+	ceph, image := f.start("ceph"), f.start("image")
+	const (
+		cephLog  = "cephadm default log on Machine/seed: /var/log/ceph/cephadm.log (host-wide; inspect on that host)"
+		imageLog = "OpenShift installer log on the controller: /private/.openshift_install.log"
+		cephFile = "blocks/ceph/attempt-000001.jsonl"
+	)
+	log := func(clock, event, group, detail string) string {
+		t.Helper()
+		line, err := json.Marshal(operationstore.LogRecord{
+			Time: "2026-11-08T" + clock + "Z", Event: event, Group: group, Detail: detail,
 		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(line)
+	}
+	f.log(cephFile, log("09:00:01", "tool-log", "", cephLog))
+	f.log("blocks/image/attempt-000001.jsonl", log("09:00:02", "tool-log", "build-image", imageLog))
+	f.write("blocks/image/attempt-000001.output", "image adapter output\n")
+
+	native := filepath.Join(t.TempDir(), ".openshift_install.log")
+	pause, pauses := scripted(func() {
+		f.log(cephFile, log("09:00:03", "tool-progress", "cephadm", "Creating the Ceph monitor"))
+		if err := os.WriteFile(native, []byte("Creating the agent installer ISO\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}, func() {
+		f.complete("ceph", ceph, reconciliation.BlockDone)
+		f.complete("image", image, reconciliation.BlockDone)
+		f.settle(reconciliation.OperationDone)
+	})
+	service := New(f.ws, Options{Operations: stores, Pause: pause, ToolLog: func(_ string, block reconciliation.Block) (ToolLog, bool) {
+		return ToolLog{
+			Name:    "openshift-install",
+			Active:  func(group, detail string) bool { return group == "build-image" && detail == imageLog },
+			Open:    func() (LogFile, string, error) { return openToolFixture(native, "image") },
+			Project: func(line []byte, _ time.Time) string { return string(line) },
+		}, block.ID == "image"
+	}})
+	sink := &recorder{}
+	selection := Selection{Context: "lab"}
+	if _, err := service.Follow(f.ctx, selection, sink); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"event 2026-11-08",
+		"event 09:00:00  -      opened  apply " + operationID,
+		"event 09:00:01  ceph   tool-log  " + cephLog,
+		"event 09:00:02  image  tool-log  build-image " + imageLog,
+		"[image] image adapter output",
+		"[ceph/cephadm] Creating the Ceph monitor",
+		"[image/openshift-install] Creating the agent installer ISO",
+	}
+	if !slices.Equal(sink.lines, want) || *pauses != 2 {
+		t.Fatalf("follow after %d pauses = %q", *pauses, sink.lines)
 	}
 }
 

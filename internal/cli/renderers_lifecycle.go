@@ -15,7 +15,7 @@ func renderController() commandRenderer {
 	return commandRenderer{
 		structured: func(r *Runner, c renderCall) (bool, error) {
 			report := c.result.controller
-			check := boolValue(c.command.Flags(), "check")
+			check := boolValue(c.command.Flags(), "verify")
 			if !validControllerReport(report) || !successfulControllerReport(report, check) {
 				return false, nil
 			}
@@ -23,7 +23,7 @@ func renderController() commandRenderer {
 		},
 		human: func(r *Runner, c renderCall) (bool, error) {
 			report := c.result.controller
-			check := boolValue(c.command.Flags(), "check")
+			check := boolValue(c.command.Flags(), "verify")
 			if !validControllerReport(report) || !successfulControllerReport(report, check) {
 				return false, nil
 			}
@@ -93,15 +93,22 @@ func renderStatus() commandRenderer {
 		if status == nil {
 			return false, nil
 		}
-		if status.History != nil {
-			return true, writeHistory(r.config.Out, c.path, status.Context, status.History, selectedJSON(c.command))
-		}
 		if !selectedJSON(c.command) {
 			if err := writeHumanDiagnostics(r.config.ErrOut, displayDiagnostics(status.Warnings)); err != nil {
 				return true, err
 			}
 		}
 		return true, writeLifecycleStatus(r.config.Out, status, selectedJSON(c.command))
+	}}
+}
+
+func renderHistory() commandRenderer {
+	return commandRenderer{human: func(r *Runner, c renderCall) (bool, error) {
+		status := c.result.lifecycleStatus
+		if status == nil || status.History == nil {
+			return false, nil
+		}
+		return true, writeHistory(r.config.Out, c.path, status.Context, status.History, selectedJSON(c.command))
 	}}
 }
 

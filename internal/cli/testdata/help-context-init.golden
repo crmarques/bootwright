@@ -7,7 +7,7 @@
     bootwright context init [flags]
 
   Command flags
-      --check      Check admission without publishing anything
+      --dry-run    Check admission without publishing anything
       -f, --file   Read one YAML file containing desired state or a standalone Context
       --input-dir  Import an Environment input directory
       --name       Select the exact object name (required)

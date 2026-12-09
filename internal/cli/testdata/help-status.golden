@@ -2,21 +2,15 @@
       Report lifecycle progress, the local mutation lease, recorded prerequisites and next
       steps. It lists each block recorded as running with its newest output file and bytes
       written so far. With --paths it also lists the store, log, hosted and guest-image paths
-      of the context on this host and whether each is present, examining no content. Use
-      --history for recorded desired selections and the operation records reachable from the
-      current operation. Use --operation to show one linked operation or --failed for failed,
-      unknown or interrupted attempts. It contacts no remote host.
+      of the context on this host and whether each is present, examining no content. It
+      contacts no remote host.
 
   Usage
     bootwright status [flags]
 
   Command flags
-      --failed          Show failed, unknown or interrupted attempts with --history
-      --history         Show desired selections and linked operation records
-      --history-cursor  Continue the desired selections page returned by --history
-      --operation       Show one linked operation with --history
-      --paths           Also list where this host keeps the context's data and whether each
-                        path is present
+      --paths  Also list where this host keeps the context's data and whether each path is
+               present
 
   Common flags
       --ascii       Use ASCII status markers

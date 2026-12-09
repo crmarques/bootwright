@@ -36,7 +36,7 @@ make build
 ./bin/bootwright version
 ./bin/bootwright install --dry-run
 ./bin/bootwright install
-./bin/bootwright install --check
+./bin/bootwright install --verify
 ```
 
 `make build` stamps `bin/bootwright` with the commit and source state of the
@@ -109,13 +109,13 @@ differently between the preview and the install when its metadata refreshes;
 the install's output and the versions setup records are the truth.
 
 Use `bootwright install --dry-run` to see the steps before installing.
-Use `bootwright install --check` to verify the installation. It lists the
+Use `bootwright install --verify` to verify the installation. It lists the
 host checks and exits 1 when any required prerequisite is missing or could
 not be verified. On a ready host, `bootwright install` prints the receipt
 table and `Nothing to do.` without a network request, confirmation or write.
 See [controller setup results](../specs/controller.md#results-and-qualification).
 
-After importing a context, run `bootwright install --check --context lab` to
+After importing a context, run `bootwright install --verify --context lab` to
 verify the baseline and the tools and host packages that context selects. The
 report includes exact managed client releases and the objects that require
 them. If the context's tools are missing, prepare them with
@@ -170,7 +170,7 @@ reaches dnf, and a proxy that needs credentials stays unsupported
 `sudo` clears the environment, so an unprivileged invocation forwards the
 variables to its elevated child on the sudo command line; a sudoers rule that
 grants neither `ALL` nor `SETENV` refuses that, and running as root avoids it.
-Both `bootwright install --dry-run` and `bootwright install --check` can
+Both `bootwright install --dry-run` and `bootwright install --verify` can
 elevate to inspect private setup and runtime records. They use local reads
 and ignore proxy variables.
 
@@ -492,7 +492,7 @@ the host's crypto policy, and the runtime carries no OpenSSL of its own;
 Bootwright's own executable stays outside the host's FIPS-validated modules,
 so running it on a FIPS-mode controller claims no FIPS compliance
 ([security](../specs/security.md#the-controller-hosts-attacker-model)).
-`install --check`, like `install`, reports the kernel's FIPS mode as its
+`install --verify`, like `install`, reports the kernel's FIPS mode as its
 `FIPS mode` check with that statement; the check never changes readiness. A
 FIPS flag that cannot be read as 0 or 1 reads `not verified` there, unless the
 graph selects a FIPS cluster, which refuses it with `controller.unsupported`.
@@ -602,8 +602,8 @@ pinned to that operation, run or setup:
   streams new events, adapter output, and safe updates from the OpenShift
   installer and cephadm bootstrap. Both installers' native log locations are
   shown when announced. Ceph's full log stays on the bootstrap Machine.
-  The follow ends when the operation does. `--tools` also follows the
-  operation, and `--step <block>` narrows either form to one block.
+  The follow ends when the operation does. Use `--step <block>` to narrow it
+  to one block.
 - `bootwright status --context <name>` shows, in its Live section, each running
   block's newest output file and the bytes written so far; `--paths` lists the
   roots that hold the context's data on this host.

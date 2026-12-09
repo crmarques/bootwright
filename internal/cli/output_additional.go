@@ -187,12 +187,20 @@ type helpFlagPresentation struct {
 	Description string `json:"description"`
 }
 
+type helpRelationPresentation struct {
+	Flag     string `json:"flag"`
+	Relation string `json:"relation"`
+	Other    string `json:"other"`
+}
+
 type helpPresentation struct {
-	Command     string                    `json:"command"`
-	Usage       string                    `json:"usage"`
-	Description string                    `json:"description"`
-	Commands    []helpCommandPresentation `json:"commands"`
-	Flags       []helpFlagPresentation    `json:"flags"`
+	Command     string                     `json:"command"`
+	Usage       string                     `json:"usage"`
+	Description string                     `json:"description"`
+	Commands    []helpCommandPresentation  `json:"commands"`
+	Flags       []helpFlagPresentation     `json:"flags"`
+	Constraints []helpRelationPresentation `json:"constraints,omitempty"`
+	Examples    []string                   `json:"examples,omitempty"`
 }
 
 func (helpPresentation) resultKind() string { return "Help" }
@@ -210,6 +218,18 @@ func (r *Runner) writeSelectedHelp(command *cobra.Command) error {
 	for _, child := range command.Commands() {
 		if !child.Hidden {
 			shown.Commands = append(shown.Commands, helpCommandPresentation{Name: escapeDisplayLine(child.Name()), Description: escapeDisplayLine(child.Short)})
+		}
+	}
+	for _, rule := range specFor(command.Annotations["bootwright.command"]).relations {
+		relation := "conflicts"
+		if rule.requires {
+			relation = "requires"
+		}
+		shown.Constraints = append(shown.Constraints, helpRelationPresentation{Flag: rule.flag, Relation: relation, Other: rule.other})
+	}
+	if command.Example != "" {
+		for _, line := range strings.Split(command.Example, "\n") {
+			shown.Examples = append(shown.Examples, escapeDisplayLine(strings.TrimSpace(line)))
 		}
 	}
 	command.Flags().AddFlagSet(command.InheritedFlags())

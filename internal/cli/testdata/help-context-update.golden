@@ -6,7 +6,7 @@
     bootwright context update [flags]
 
   Command flags
-      --check      Check admission without publishing anything
+      --dry-run    Check admission without publishing anything
       -f, --file   Read one YAML file containing desired state or a standalone Context
       --input-dir  Replace the Environment input directory
       --name       Select the exact object name (required)

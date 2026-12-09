@@ -314,7 +314,7 @@ format window boundary. The gate does not run it. The gate does run
 `TestEveryStoreShapeInTheCorpusReads`, which reads each stored state under
 `cmd/bootwright/testdata/stores` (apply done, failed and interrupted, destroy
 running and staged, additive lineage; a state root and its log root each)
-through `status`, `status --history`, `diff`, `logs` and the dry-run previews,
+through `status`, `history`, `diff`, `logs` and the dry-run previews,
 and holds the status and history JSON of each to a golden, so a change to a
 record member's tag or shape, or to what a reader makes of a record, fails
 there before any fix pack is built. Two shapes end in records the record

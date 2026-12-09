@@ -91,7 +91,7 @@ func (p *ContextPlanPresenter) PresentDeletion(ctx context.Context, plan context
 	writeRemains(&text, plan.Remains, lastRemainsTitle)
 	if plan.RemainsUnread {
 		text.section(lastRemainsTitle)
-		text.lines([]string{escapeDisplayLine(lastRemainsUnread + plan.Context + " --history names its operations.")})
+		text.lines([]string{escapeDisplayLine(lastRemainsUnread + plan.Context + " names its operations.")})
 	}
 	if err := p.write(ctx, text); err != nil {
 		return err

@@ -295,7 +295,7 @@ func (r *Runner) execute(ctx context.Context, command *cobra.Command, path strin
 		return result.session.ExitCode
 	}
 	if err != nil && spec.controllerReport && !selectedStructured(command) && validControllerReport(result.controller) {
-		if presentErr := writeInstallText(r.config.Out, r.config.ErrOut, path, result.controller, boolValue(command.Flags(), "check")); presentErr != nil {
+		if presentErr := writeInstallText(r.config.Out, r.config.ErrOut, path, result.controller, boolValue(command.Flags(), "verify")); presentErr != nil {
 			return 1
 		}
 	}
@@ -351,7 +351,7 @@ func (r *Runner) writeServiceDiagnostics(command *cobra.Command, path string, re
 	}
 	exitCode := exitFor(ending{path: path, usage: usage, executed: presented || slices.ContainsFunc(reported, func(d diagnostic) bool { return d.Code == "runtime.internal" })})
 	if spec.controllerReport && selectedStructured(command) && validControllerReport(result.controller) {
-		if writeStructuredController(r.config.Out, path, result.controller, boolValue(command.Flags(), "check"), reported, exitCode) != nil {
+		if writeStructuredController(r.config.Out, path, result.controller, boolValue(command.Flags(), "verify"), reported, exitCode) != nil {
 			return 1
 		}
 		return exitCode

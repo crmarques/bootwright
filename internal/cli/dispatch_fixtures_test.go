@@ -187,7 +187,7 @@ func (s desiredStateSpy) RenderEffective(ctx context.Context, request compilatio
 type controllerSpy struct{ record *dispatchRecord }
 
 func (s controllerSpy) CheckInstallation(ctx context.Context, name string) (*prerequisites.Report, error) {
-	return s.record.result.controller, s.record.called(ctx, "install --check", name)
+	return s.record.result.controller, s.record.called(ctx, "install --verify", name)
 }
 
 func (s controllerSpy) Setup(ctx context.Context, request prerequisites.SetupRequest) (*prerequisites.Report, error) {
@@ -231,7 +231,11 @@ func (s lifecycleSpy) Plan(ctx context.Context, request lifecycle.PlanRequest) (
 }
 
 func (s lifecycleSpy) Status(ctx context.Context, request lifecycle.StatusRequest) (*lifecycle.StatusResult, error) {
-	return s.record.result.lifecycleStatus, s.record.called(ctx, "status", request)
+	verb := "status"
+	if request.History {
+		verb = "history"
+	}
+	return s.record.result.lifecycleStatus, s.record.called(ctx, verb, request)
 }
 
 func (s lifecycleSpy) Diff(ctx context.Context, request lifecycle.DiffRequest) (*lifecycle.DiffResult, error) {
@@ -405,13 +409,13 @@ func dispatchFlags() *pflag.FlagSet {
 		"username": "", "input-dir": "inputs", "output-dir": "artifacts",
 		"stage": "infrastructure-services,substrates", "from-stage": "machines", "object": "", "until": "compact.gitops",
 		"operation": "", "block": "", "attempt": "", "run": "", "install": "",
-		"history-cursor": "cursor", "parallelism": "16", "login": "prometheus,grafana",
+		"cursor": "next-page", "parallelism": "16", "login": "prometheus,grafana",
 	} {
 		flags.String(name, value, "")
 	}
 	for _, name := range []string{
-		"yes", "purge", "allow-orphans", "short", "renew", "checksums", "dry-run", "check", "keep-going",
-		"sensitive", "secrets", "power-status", "history", "update-policy",
+		"yes", "purge", "allow-orphans", "short", "renew", "checksums", "dry-run", "verify", "keep-going",
+		"sensitive", "secrets", "power-status", "update-policy",
 		"ssh-ask-sudo-password", "ssh-user-for-provisioned", "observe", "origins", "overwrite",
 	} {
 		flags.Bool(name, true, "")

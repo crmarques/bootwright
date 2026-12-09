@@ -27,7 +27,7 @@ var (
 // Each declared release of a real destroy, composed as production composes it
 // over a recording runner, makes no removal run, so its attempt is lent no
 // Secret part, freezes basis declared, records unchanged, completed and done
-// with no evidence, and status --history names it settled by declaration. The
+// with no evidence, and history names it settled by declaration. The
 // gates around it still read: a released Machine's power gate observes it,
 // lent its BMC material, as state-reconciliation.md "Removal dispositions"
 // says.
@@ -90,9 +90,9 @@ func TestDeclaredReleasesStartNoRunnerLendNothingAndSettleByDeclaration(t *testi
 					t.Errorf("the declared step %s ran %s with %d lent parts", entry.sent.Block, entry.sent.Operation, len(entry.sent.Material))
 				}
 			}
-			history, _ := contextRun(t, engine.services, 0, "status", "--context", engine.name, "--history")
+			history, _ := contextRun(t, engine.services, 0, "history", "--context", engine.name)
 			if len(declared) != 0 && !strings.Contains(history, lifecycle.DeclaredSettlement) {
-				t.Errorf("status --history names no declared step:\n%s", history)
+				t.Errorf("history names no declared step:\n%s", history)
 			}
 			mutex.Lock()
 			defer mutex.Unlock()

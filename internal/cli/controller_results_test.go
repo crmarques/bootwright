@@ -28,17 +28,17 @@ func controllerReport(outcome string, dryRun bool) *prerequisites.Report {
 // Setup and its preview refuse a context. The check passes an explicit
 // selection through to the readiness service.
 func TestControllerReportsAndExplicitContextDispatch(t *testing.T) {
-	for _, command := range [][]string{{"install"}, {"install", "--dry-run"}, {"install", "--check"}} {
+	for _, command := range [][]string{{"install"}, {"install", "--dry-run"}, {"install", "--verify"}} {
 		dryRun := len(command) == 2 && command[1] == "--dry-run"
-		check := len(command) == 2 && command[1] == "--check"
+		check := len(command) == 2 && command[1] == "--verify"
 		for _, flag := range []string{"--context=", "--context=example"} {
 			args := append(append([]string{}, command...), flag)
 			_, out, errOut, record := runRecorded(args)
 			if check {
-				if record.calls != 1 || record.path != "install --check" || record.request != strings.TrimPrefix(flag, "--context=") {
+				if record.calls != 1 || record.path != "install --verify" || record.request != strings.TrimPrefix(flag, "--context=") {
 					t.Fatal(args, out, errOut, record)
 				}
-			} else if record.calls != 0 || out != "" || !strings.Contains(errOut, "--context requires --check") {
+			} else if record.calls != 0 || out != "" || !strings.Contains(errOut, "--context requires --verify") {
 				t.Fatal(args, out, errOut)
 			}
 		}
@@ -62,7 +62,7 @@ func TestControllerReportsAndExplicitContextDispatch(t *testing.T) {
 				t.Fatal(request)
 			}
 		case string:
-			if !check || record.path != "install --check" || request != "" {
+			if !check || record.path != "install --verify" || request != "" {
 				t.Fatal("unexpected dispatch", record)
 			}
 		default:
@@ -74,7 +74,7 @@ func TestControllerReportsAndExplicitContextDispatch(t *testing.T) {
 func TestControllerNegativeReportPreservesStreamsAndSafeDiagnostics(t *testing.T) {
 	record := &dispatchRecord{result: commandResult{controller: controllerReport("not-ready", false)}, err: diagnostics.NewFailure("controller.prerequisites", "required prerequisites are missing", "")}
 	var out, errOut bytes.Buffer
-	code := New(Config{Out: &out, ErrOut: &errOut, Services: dispatchSpies(record)}).Run(context.Background(), []string{"install", "--check"})
+	code := New(Config{Out: &out, ErrOut: &errOut, Services: dispatchSpies(record)}).Run(context.Background(), []string{"install", "--verify"})
 	if code != 1 || !strings.Contains(out.String(), "Outcome  not-ready") || !strings.Contains(errOut.String(), "controller.prerequisites") {
 		t.Fatal(code, out.String(), errOut.String())
 	}
@@ -131,13 +131,13 @@ func TestControllerConfirmationUsesSetupScope(t *testing.T) {
 }
 
 func TestControllerInvocationPrivilegeAndHelp(t *testing.T) {
-	for _, args := range [][]string{{"install"}, {"install", "--dry-run"}, {"install", "--check", "--context", "demo"}, {"apply", "--dry-run"}, {"apply", "--dry-run", "--stage", "controller"}} {
+	for _, args := range [][]string{{"install"}, {"install", "--dry-run"}, {"install", "--verify", "--context", "demo"}, {"apply", "--dry-run"}, {"apply", "--dry-run", "--stage", "controller"}} {
 		if !ClassifyInvocation(args).RequiresRoot {
 			t.Fatal("effectful invocation omitted privilege", args)
 		}
 	}
 	var out bytes.Buffer
-	if code := New(Config{Out: &out}).Run(context.Background(), []string{"install", "--dry-run", "--help"}); code != 0 || !strings.Contains(out.String(), "requires --check, default: host baseline") {
+	if code := New(Config{Out: &out}).Run(context.Background(), []string{"install", "--dry-run", "--help"}); code != 0 || !strings.Contains(out.String(), "requires --verify, default: host baseline") {
 		t.Fatal(code, out.String())
 	}
 }
@@ -588,8 +588,8 @@ func TestControllerSuppressedProgressStillPresentsChecks(t *testing.T) {
 }
 
 func TestInstallRejectsBothReadOnlyModesBeforeDispatch(t *testing.T) {
-	code, out, errOut, record := runRecorded([]string{"install", "--dry-run", "--check"})
-	if code != 2 || out != "" || !strings.Contains(errOut, "--dry-run conflicts with --check") || record.calls != 0 {
+	code, out, errOut, record := runRecorded([]string{"install", "--dry-run", "--verify"})
+	if code != 2 || out != "" || !strings.Contains(errOut, "--dry-run conflicts with --verify") || record.calls != 0 {
 		t.Fatal(code, out, errOut, record.calls)
 	}
 }

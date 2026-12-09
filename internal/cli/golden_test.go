@@ -654,7 +654,7 @@ func cliGoldens() []cliGolden {
 			r.result.controller = setupDryRun(platform)
 			r.result.controller.Warnings = []diagnostics.Diagnostic{{Severity: "warning", Code: "controller.untested-release", Message: "Fedora 45 is newer than the releases this build was tested on (43, 44); setup checks its floors and continues"}}
 		}},
-		{golden: "cli-install-check-ready", args: "install --check", record: func(r *dispatchRecord) {
+		{golden: "cli-install-check-ready", args: "install --verify", record: func(r *dispatchRecord) {
 			r.result.controller = &prerequisites.Report{
 				Platform: platform, Outcome: "ready", Checks: []prerequisites.Check{
 					ready("host", "fedora 43/amd64"),
@@ -666,7 +666,7 @@ func cliGoldens() []cliGolden {
 				},
 			}
 		}},
-		{golden: "cli-install-check-not-ready-json", args: "install --check --output json", code: 1, record: func(r *dispatchRecord) {
+		{golden: "cli-install-check-not-ready-json", args: "install --verify --output json", code: 1, record: func(r *dispatchRecord) {
 			r.result.controller = &prerequisites.Report{
 				Platform: platform, Outcome: "not-ready", Next: "bootwright install", Checks: []prerequisites.Check{
 					ready("host", "fedora 43/amd64"),
@@ -676,10 +676,10 @@ func cliGoldens() []cliGolden {
 			}
 			r.err = diagnostics.NewFailureWithRemediation("preflight.failed", "required host prerequisites are not ready", "", "run bootwright install")
 		}},
-		{golden: "cli-context-install-check", args: "install --check --context lab", code: 1, record: contextInstallCheckGolden,
+		{golden: "cli-context-install-check", args: "install --verify --context lab", code: 1, record: contextInstallCheckGolden,
 			stderr: "  error  preflight.failed\n    required controller prerequisites are not ready\n    Next: run bootwright apply --stage controller --context lab\n"},
-		{golden: "cli-context-install-check-json", args: "install --check --context lab --output json", code: 1, record: contextInstallCheckGolden},
-		{golden: "cli-context-install-check-yaml", args: "install --check --context lab --output yaml", code: 1, record: contextInstallCheckGolden},
+		{golden: "cli-context-install-check-json", args: "install --verify --context lab --output json", code: 1, record: contextInstallCheckGolden},
+		{golden: "cli-context-install-check-yaml", args: "install --verify --context lab --output yaml", code: 1, record: contextInstallCheckGolden},
 		{golden: "cli-setup-changed", args: "install --yes", record: func(r *dispatchRecord) {
 			r.result.controller = &prerequisites.Report{
 				Platform: platform, Route: "direct", Outcome: "changed", PlanPresented: true,
@@ -1181,8 +1181,8 @@ func cliGoldens() []cliGolden {
 		{golden: "cli-machine-list-short", args: "machine list --short", record: func(r *dispatchRecord) { r.result.machines = machines(false) }},
 		{golden: "cli-policy-set", args: "policy set --context lab --file sessions.yaml"},
 		{golden: "cli-policy-set-json", args: "policy set --context lab --file sessions.yaml --output json"},
-		{golden: "cli-policy-set-check", args: "policy set --context lab --file sessions.yaml --check"},
-		{golden: "cli-policy-set-check-json", args: "policy set --context lab --file sessions.yaml --check --output json"},
+		{golden: "cli-policy-set-check", args: "policy set --context lab --file sessions.yaml --dry-run"},
+		{golden: "cli-policy-set-check-json", args: "policy set --context lab --file sessions.yaml --dry-run --output json"},
 		{golden: "cli-policy-show", args: "policy show --context lab", record: func(r *dispatchRecord) { r.result.policyDocument = []byte(installedPolicyYAML) }},
 		{golden: "cli-policy-show-json", args: "policy show --context lab --output json", record: func(r *dispatchRecord) { r.result.policyDocument = []byte(installedPolicyYAML) }},
 		{golden: "cli-policy-show-none", args: "policy show --context lab"},

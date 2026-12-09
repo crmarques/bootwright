@@ -546,7 +546,7 @@ func TestLabRHELExampleContextAndControllerPreparationJourney(t *testing.T) {
 	if !strings.Contains(diagnostics, "engine.controller-unprepared") {
 		t.Fatalf("preflight before setup must fail:\nstdout=%s\nstderr=%s", report, diagnostics)
 	}
-	baseline, baselineDiagnostics := contextRun(t, services, 1, "install", "--check")
+	baseline, baselineDiagnostics := contextRun(t, services, 1, "install", "--verify")
 	if !strings.Contains(baseline, "Scope     baseline") || !strings.Contains(baseline, "[FAIL]   Controller runtime") ||
 		!strings.Contains(baseline, "Next     bootwright install") || strings.Contains(baseline, "Planned changes") ||
 		!strings.Contains(baselineDiagnostics, "preflight.failed") {
@@ -556,7 +556,7 @@ func TestLabRHELExampleContextAndControllerPreparationJourney(t *testing.T) {
 	if !strings.Contains(diagnostics, "context") {
 		t.Fatal("unknown explicit context was not refused", diagnostics)
 	}
-	check, diagnostics := contextRun(t, services, 1, "install", "--check", "--context", "lab-rhel", "--output", "json")
+	check, diagnostics := contextRun(t, services, 1, "install", "--verify", "--context", "lab-rhel", "--output", "json")
 	var readiness struct {
 		Result struct {
 			Context string
@@ -570,7 +570,7 @@ func TestLabRHELExampleContextAndControllerPreparationJourney(t *testing.T) {
 		t.Fatalf("context installation check = %s (%s), decode error: %v", check, diagnostics, err)
 	}
 	contextRun(t, services, 0, "context", "init", "--name", "empty")
-	_, diagnostics = contextRun(t, services, 1, "install", "--check", "--context", "empty")
+	_, diagnostics = contextRun(t, services, 1, "install", "--verify", "--context", "empty")
 	if !strings.Contains(diagnostics, "context.input") || !strings.Contains(diagnostics, "bootwright context update --name empty") {
 		t.Fatalf("empty context installation check = %s", diagnostics)
 	}

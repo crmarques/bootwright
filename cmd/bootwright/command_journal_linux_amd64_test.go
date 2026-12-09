@@ -66,7 +66,7 @@ func TestEffectfulCommandsJournalTheirVerbAndOutcome(t *testing.T) {
 	contextRun(t, services, 0, "secret", "set", "--context", "alpha", "--name", "opaque",
 		"--value-file", addSecretInput(t, t.TempDir(), "value", "synthetic-canary"), "--yes")
 	addSecretInput(t, input, "second.yaml", secretDocument("second", "opaque", ""))
-	contextRun(t, services, 0, "context", "update", "--name", "alpha", "--input-dir", input, "--check")
+	contextRun(t, services, 0, "context", "update", "--name", "alpha", "--input-dir", input, "--dry-run")
 	contextRun(t, services, 0, "context", "update", "--name", "alpha", "--input-dir", input, "--yes")
 	contextRun(t, services, 0, "secret", "encryption", "rotate", "--context", "alpha", "--yes")
 	var verbs []string

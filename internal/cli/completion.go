@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -82,6 +83,7 @@ func completionResolve(root *cobra.Command, words []string, descriptions bool, c
 	cmd := root
 	helpMode := false
 	flagUsed := false
+	active := map[string]bool{}
 	var awaiting *pflag.Flag
 	for _, token := range completeWords {
 		if awaiting != nil {
@@ -96,11 +98,15 @@ func completionResolve(root *cobra.Command, words []string, descriptions bool, c
 			if helpMode {
 				flagCommand = root
 			}
-			flag, _, attached := completionFlag(flagCommand, token)
+			flag, value, attached := completionFlag(flagCommand, token)
 			if flag == nil {
 				return nil, nil
 			}
 			flagUsed = true
+			active[flag.Name] = true
+			if attached && flag.NoOptDefVal == "true" {
+				active[flag.Name], _ = strconv.ParseBool(value)
+			}
 			if flag.NoOptDefVal == "" && !attached {
 				awaiting = flag
 			}
@@ -135,10 +141,16 @@ func completionResolve(root *cobra.Command, words []string, descriptions bool, c
 			flagCommand = root
 		}
 		if flag, value, attached := completionFlag(flagCommand, incompleteWord); flag != nil && attached {
+			if completionConflict(flagCommand, active, flag.Name) {
+				return nil, nil
+			}
 			return completionValues(flag, value, strings.TrimSuffix(incompleteWord, value), catalog), flag
 		}
 		var candidates []string
 		for _, flag := range completionFlags(flagCommand) {
+			if completionConflict(flagCommand, active, flag.Name) {
+				continue
+			}
 			if !helpMode && !flagCommand.Runnable() && flagCommand.HasSubCommands() && flag.Shorthand != "h" {
 				continue
 			}
@@ -162,6 +174,15 @@ func completionResolve(root *cobra.Command, words []string, descriptions bool, c
 	}
 	slices.Sort(candidates)
 	return candidates, nil
+}
+
+func completionConflict(command *cobra.Command, active map[string]bool, name string) bool {
+	for _, relation := range specFor(command.Annotations["bootwright.command"]).relations {
+		if !relation.requires && (name == relation.flag && active[relation.other] || name == relation.other && active[relation.flag]) {
+			return true
+		}
+	}
+	return false
 }
 
 func completionFlags(cmd *cobra.Command) []*pflag.Flag {

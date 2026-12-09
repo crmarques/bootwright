@@ -36,6 +36,9 @@
                      it requires
       --yes          Confirm the command's ordinary confirmation
 
+  Constraints
+    --clusters and --machines are mutually exclusive
+
   Common flags
       --ascii       Use ASCII status markers
       --color       Select terminal colors (values: auto, always, never) · default auto

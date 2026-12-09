@@ -97,7 +97,7 @@ func writeRemainingCleanup(text *display, result *lifecycle.OperationResult) {
 const (
 	remainsTitle      = "Remains after this destroy"
 	lastRemainsTitle  = "Remains left by the last destroy"
-	lastRemainsUnread = "What the last destroy left could not be read; bootwright status --context "
+	lastRemainsUnread = "What the last destroy left could not be read; bootwright history --context "
 )
 
 func writeRemains(text *display, remains lifecycle.Remains, title string) {

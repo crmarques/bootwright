@@ -1112,14 +1112,14 @@ func TestStatusHistoryFiltersRequireHistoryAndDispatchTheirSelection(t *testing.
 	for _, args := range [][]string{
 		{"status", "--failed"},
 		{"status", "--operation", id},
-		{"status", "--history", "--operation", "bad"},
+		{"history", "--operation", "bad"},
 	} {
 		code, _, _, record := runRecorded(args)
 		if code != 2 || record.calls != 0 {
 			t.Fatalf("%v: status %d, service calls %d", args, code, record.calls)
 		}
 	}
-	_, _, _, record := runRecorded([]string{"status", "--context", "lab", "--history", "--operation", id, "--failed"})
+	_, _, _, record := runRecorded([]string{"history", "--context", "lab", "--operation", id, "--failed"})
 	request, ok := record.request.(lifecycle.StatusRequest)
 	if !ok || !request.History || request.HistoryOperation != id || !request.HistoryFailed {
 		t.Fatalf("history dispatch = %+v", record.request)

@@ -168,6 +168,7 @@
         ]
       }
     ],
+    "inputDigest": "d9922de4eea26cc165ad22fe95d0408593b83115a71a6fa2038811961d8c3c34",
     "plan": "5d21f0c9b1512a7c28efcd512f1c4ac1f7df2270d384a4f927a4093b42b72b9c",
     "receipt": {
       "operation": "none",

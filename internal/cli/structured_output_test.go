@@ -93,6 +93,25 @@ func TestEveryCommandHasUniversalStructuredHelp(t *testing.T) {
 	}
 }
 
+func TestStructuredHelpIncludesFlagConstraintsAndExamples(t *testing.T) {
+	for _, format := range []string{"json", "yaml"} {
+		t.Run(format, func(t *testing.T) {
+			code, out, errOut, record := runRecorded([]string{"install", "--help", "-o", format})
+			if code != 0 || errOut != "" || record.calls != 0 {
+				t.Fatalf("code %d stderr %q calls %d", code, errOut, record.calls)
+			}
+			result := structuredWireDocument(t, out, format)["result"].(map[string]any)
+			want := []any{
+				map[string]any{"flag": "dry-run", "relation": "conflicts", "other": "verify"},
+				map[string]any{"flag": "context", "relation": "requires", "other": "verify"},
+			}
+			if !reflect.DeepEqual(result["constraints"], want) || !reflect.DeepEqual(result["examples"], []any{"bootwright install --verify --context lab"}) {
+				t.Fatalf("help constraints or examples are missing: %s", out)
+			}
+		})
+	}
+}
+
 func TestStructuredPresentationAndUsageAreSingleDocuments(t *testing.T) {
 	for _, invocation := range []struct {
 		args   []string
@@ -399,7 +418,7 @@ func TestStructuredInstallModesHaveDistinctResults(t *testing.T) {
 		}
 
 		check := controllerReport("ready", false)
-		code, out, errOut = runSecretResult([]string{"install", "--check", "--output", format}, &dispatchRecord{result: commandResult{controller: check}})
+		code, out, errOut = runSecretResult([]string{"install", "--verify", "--output", format}, &dispatchRecord{result: commandResult{controller: check}})
 		if code != 0 || errOut != "" {
 			t.Fatalf("%s check: %d %s %q", format, code, out, errOut)
 		}

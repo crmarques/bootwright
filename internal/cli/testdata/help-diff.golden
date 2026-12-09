@@ -24,6 +24,13 @@
       --tool           Show each listed file pair with a comparison program
       --update-policy  Classify this desired-state proposal against the read-only update policy
 
+  Constraints
+    --update-policy conflicts with --observe
+    --update-policy conflicts with --exit-code
+    --update-policy conflicts with --output-dir
+    --update-policy conflicts with --tool
+    --tool conflicts with --output-dir
+
   Common flags
       --ascii       Use ASCII status markers
       --color       Select terminal colors (values: auto, always, never) · default auto

@@ -11,9 +11,6 @@ import (
 )
 
 func (s Service) Show(ctx context.Context, selection Selection) (*Result, error) {
-	if selection.Tools {
-		return nil, usage("--tools follows an operation")
-	}
 	if err := s.available(ctx); err != nil {
 		return nil, err
 	}
@@ -170,7 +167,7 @@ func (s Service) openStream(ctx context.Context, selection Selection) (Stream, s
 		}
 		stream, found, err := s.workspace.OpenSetup(ctx, setup)
 		if err == nil && !found {
-			err = notFound("this host retains no install output"+named(setup), "the log root keeps the newest 8 controller installs' output; run bootwright install --check to verify the host's installation")
+			err = notFound("this host retains no install output"+named(setup), "the log root keeps the newest 8 controller installs' output; run bootwright install --verify to verify the host's installation")
 		}
 		return stream, "", err
 	}

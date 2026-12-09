@@ -95,7 +95,7 @@ func hasInputDir(flags *pflag.FlagSet) bool { return stringValue(flags, "input-d
 func dryRunSelected(flags *pflag.FlagSet) bool { return boolValue(flags, "dry-run") }
 
 func installAmbient(flags *pflag.FlagSet) bool {
-	return !dryRunSelected(flags) && !boolValue(flags, "check")
+	return !dryRunSelected(flags) && !boolValue(flags, "verify")
 }
 
 func uninstallAmbient(flags *pflag.FlagSet) bool {

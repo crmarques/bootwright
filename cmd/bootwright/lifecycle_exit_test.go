@@ -343,7 +343,7 @@ func TestAnUpdateOverACompletedApplyWarnsAndTheNextApplyRefuses(t *testing.T) {
 		t.Fatal(err)
 	}
 	contextRun(t, services, 0, "context", "update", "--name", "alpha", "--input-dir", input, "--yes")
-	history, _ := contextRun(t, services, 0, "status", "--context", "alpha", "--history", "--output", "json")
+	history, _ := contextRun(t, services, 0, "history", "--context", "alpha", "--output", "json")
 	var envelope struct {
 		Result struct {
 			SelectedRevision string

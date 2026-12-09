@@ -81,7 +81,7 @@ func (t *transaction) SelectedInputs(ctx context.Context, name string) (desireds
 func (t *transaction) checkSelectionCapacity(ctx context.Context, dir *directory, prior contexts.Record) error {
 	if prior.SelectionSequence >= maxSelectionSequence {
 		return contexts.StateErrorWithRemediation("context "+prior.Name+" has reached its desired selection history limit",
-			"inspect bootwright status --context "+prior.Name+" --history; no apply or destroy frees a selection. "+t.selectionExit(ctx, dir, prior.Name))
+			"inspect bootwright history --context "+prior.Name+"; no apply or destroy frees a selection. "+t.selectionExit(ctx, dir, prior.Name))
 	}
 	if prior.SelectionSequence == 0 {
 		return selectedBeforeHistory(prior)
@@ -363,7 +363,7 @@ func selectionPageStart(record contexts.Record, born, cursor string) (int, error
 		}
 	}
 	return 0, contexts.StateErrorWithRemediation("desired selection history cursor is invalid or its selection has changed",
-		"restart bootwright status --context "+record.Name+" --history without a cursor")
+		"restart bootwright history --context "+record.Name+" without a cursor")
 }
 
 func readSelectionPage(ctx context.Context, dir *directory, record contexts.Record, born, cursor string) (contexts.SelectionHistory, error) {

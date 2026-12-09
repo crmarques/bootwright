@@ -78,6 +78,10 @@
                       subscription service's own tools
       --yes           Confirm the command's ordinary confirmation
 
+  Constraints
+    --object seeds a staged destroy by its objects, which --from-stage and --clusters seed by a
+    floor; repeat with one of them
+
   Common flags
       --ascii       Use ASCII status markers
       --color       Select terminal colors (values: auto, always, never) · default auto

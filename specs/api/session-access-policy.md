@@ -10,7 +10,7 @@ active policy. An empty `spec.grants: []` revokes delegated access for new
 requests.
 
 An administrator manages the policy through its lifecycle with four commands.
-`policy set --check` runs the same validation and writes nothing; either form
+`policy set --dry-run` runs the same validation and writes nothing; either form
 prints every grant of the document with all its subjects and expanded
 Machines. `policy show` prints the installed document verbatim, or says that
 none is installed, and does not expand targets, so a stale target cannot break

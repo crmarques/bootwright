@@ -56,9 +56,6 @@ func validateUninstall(command *cobra.Command) string {
 
 func validateLifecycleFlags(command *cobra.Command) string {
 	flags := command.Flags()
-	if flags.Changed("clusters") && flags.Changed("machines") {
-		return "--clusters and --machines are mutually exclusive"
-	}
 	for _, flag := range []string{"clusters", "machines"} {
 		if !flags.Changed(flag) {
 			continue
@@ -96,9 +93,6 @@ func validateDestroyFlags(command *cobra.Command) string {
 		}
 	}
 	if command.Flags().Changed("object") {
-		if command.Flags().Changed("from-stage") || command.Flags().Changed("clusters") {
-			return "--object seeds a staged destroy by its objects, which --from-stage and --clusters seed by a floor; repeat with one of them"
-		}
 		objects := strings.Split(stringValue(command.Flags(), "object"), ",")
 		for _, object := range objects {
 			if !reconciliation.ValidObjectSeed(strings.TrimSpace(object)) {

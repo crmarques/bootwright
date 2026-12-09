@@ -38,7 +38,7 @@ lock, without waiting.
 | --- | --- |
 | `context list` and `current`, `status`, `diff`; `apply --dry-run`; the reads that precede `apply` and `destroy`; SSH-trust and input reads | read |
 | `logs`, at each operation poll and as it opens a run's output; `secret check`, `list` and `show`; `secret encryption status` | read |
-| the state-root admission of an elevated `install --dry-run` and `install --check`; `catalog media list`, with each image `--checksums` opens | read |
+| the state-root admission of an elevated `install --dry-run` and `install --verify`; `catalog media list`, with each image `--checksums` opens | read |
 | the admission a `catalog media add` or `catalog media delete` without `--yes` reviews, and the plan a `context update` or `context delete` without `--yes` presents, before its confirmation; the store check a `secret set` from standard input makes before it reads | read |
 | `context use`; a `context update` that imports no input | short publication |
 | `catalog media delete`; the admission and publication of `catalog media add` | short publication |
@@ -198,7 +198,7 @@ names the first command as its [holder](#holder-records).
 | `apply` + `apply` | context lease, exclusive | refuses `context.busy` at once |
 | `apply` + `destroy` | context lease, exclusive | refuses `context.busy` at once |
 | `apply` + `status` | shared root hold, no lease | runs; waits out a short root publication up to the read wait |
-| `apply` + `status --history` | shared root hold, no lease | as `status`; a history moved meanwhile is the engine's retry |
+| `apply` + `history` | shared root hold, no lease | as `status`; a history moved meanwhile is the engine's retry |
 | `apply` + `diff` | shared root hold; `--observe` takes the bounded-run lease | `diff` runs as `status`; `--observe` refuses at once, and once observing waits out a short root publication for each bundle access |
 | `apply` + `logs --follow` | the lease probe; the shared root hold per poll | sees a writer while the lease is held; a poll refuses at once beside a root publication |
 | `apply` + `context update` | root lock, then the lease | refuses `context.busy` at once on the lease |

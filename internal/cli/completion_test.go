@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -174,6 +175,29 @@ func completionResponse(t *testing.T, candidates []string, args ...string) strin
 	}
 	lines := strings.Split(strings.TrimSpace(stdout.String()), "\n")
 	return lines[len(lines)-1]
+}
+
+func TestFlagRelationsAlsoConstrainCompletion(t *testing.T) {
+	root, err := newCommandTree(New(Config{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		words []string
+		flag  string
+		want  bool
+	}{
+		{[]string{"apply", "--clusters", "storage", "--m"}, "--machines", false},
+		{[]string{"apply", "--m"}, "--machines", true},
+		{[]string{"install", "--dry-run", "--ver"}, "--verify", false},
+		{[]string{"install", "--dry-run=false", "--ver"}, "--verify", true},
+		{[]string{"install", "--context", "example", "--ver"}, "--verify", true},
+	} {
+		candidates := completionCandidates(root, test.words, false)
+		if slices.Contains(candidates, test.flag) != test.want {
+			t.Errorf("completion for %v = %v, want %s offered: %t", test.words, candidates, test.flag, test.want)
+		}
+	}
 }
 
 // TestPathCompletionAppendsNoSpaceOnlyAfterADirectory pins the directive that

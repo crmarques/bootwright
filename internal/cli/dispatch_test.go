@@ -68,7 +68,8 @@ func TestDispatchEveryApplicationCommand(t *testing.T) {
 		{"cluster exec", environmentaccess.ClusterExecRequest{ContextName: "example", Names: []string{"demo"}, Nodes: []string{"node-a"}, SSH: account, Command: []string{"get", "--help", ""}}},
 		{"apply --dry-run", lifecycle.PlanRequest{Readiness: true, Command: lifecycle.Command{KeepGoing: true, Parallelism: 16}, Verb: "apply", ContextName: "example", Stages: []string{"infrastructure-services", "substrates"}, Clusters: []string{"first", "second"}, Until: "compact.gitops"}},
 		{"destroy --dry-run", lifecycle.PlanRequest{Readiness: true, Command: lifecycle.Command{KeepGoing: true, Parallelism: 16, Relaxations: map[string]string{"srv-01": "retain", "srv-02": "metadataClear"}, Unregistered: []string{"rhel-01", "rhel-02", "rhel-03"}, Floor: "machines", FloorClusters: []string{"first", "second"}}, Verb: "destroy", ContextName: "example"}},
-		{"status", lifecycle.StatusRequest{ContextName: "example", History: true, HistoryCursor: "cursor"}},
+		{"status", lifecycle.StatusRequest{ContextName: "example"}},
+		{"history", lifecycle.StatusRequest{ContextName: "example", History: true, HistoryCursor: "next-page"}},
 		{"diff", lifecycle.DiffRequest{ContextName: "example", Observe: true, UpdatePolicy: true}},
 		{"apply", lifecycle.ApplyRequest{ContextName: "example", Command: lifecycle.Command{KeepGoing: true, Parallelism: 16}, Stages: []string{"infrastructure-services", "substrates"}, Clusters: []string{"first", "second"}, Until: "compact.gitops", Authorizations: []string{"data-loss"}, SkipConfirmation: true, Unattended: true, SSH: ssh}},
 		{"destroy", lifecycle.DestroyRequest{Command: lifecycle.Command{KeepGoing: true, Parallelism: 16, Relaxations: map[string]string{"srv-01": "retain", "srv-02": "metadataClear"}, Unregistered: []string{"rhel-01", "rhel-02", "rhel-03"}, Floor: "machines", FloorClusters: []string{"first", "second"}}, ContextName: "example", Authorizations: []string{"data-loss"}, SkipConfirmation: true, Unattended: true, SSH: ssh}},
@@ -93,7 +94,7 @@ func TestDispatchEveryApplicationCommand(t *testing.T) {
 			ctx := context.WithValue(context.Background(), dispatchContextKey{}, tt.path)
 			flags := dispatchFlags()
 			if tt.path == "install" {
-				if err := flags.Set("check", "false"); err != nil {
+				if err := flags.Set("verify", "false"); err != nil {
 					t.Fatal(err)
 				}
 			}

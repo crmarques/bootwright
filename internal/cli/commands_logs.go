@@ -20,7 +20,6 @@ func logsCommandSpec() commandSpec {
 			boolFlag("raw", "Print the step's newest retained adapter output instead of events"),
 			stringFlag("attempt", "Print attempt N's output with --raw (default: the newest)"),
 			stringFlag("resolution", "Print resolution M of --attempt N's output with --raw"),
-			boolFlag("tools", "Follow operation logs, including supported installer progress"),
 			boolFlag("follow", "Stream new events and running blocks' output until the operation, run or install ends"),
 			stringFlag("run", "Print a bounded run's output, named run-NNNNNN"),
 			optionalValueFlag("install", logview.NewestInstall, "Print the newest install's output, or one named as --install=install-NNNNNN"),
@@ -28,7 +27,6 @@ func logsCommandSpec() commandSpec {
 		long: "Render the events of a context's current operation, or of --operation, as lines oldest first: the operation log merged with every attempt log." +
 			" --step selects a step by plan number or ID; --raw prints that step's newest retained adapter output instead, or attempt N's with --attempt. --resolution M selects that attempt's resolution output." +
 			" --follow streams operation events, running blocks' output and safe OpenShift installer and cephadm bootstrap progress until the operation ends." +
-			" --tools is another way to follow an operation." +
 			" --run prints a bounded run's output and --install the host's newest install output, or one named as --install=install-NNNNNN; either follows with --follow." +
 			" Text output escapes every line for the terminal; JSON and YAML carry the exact output bytes. --detail full prints each event's full UTC timestamp. It reads under short shared locks and never holds a lease an apply waits on."})
 }
@@ -44,12 +42,12 @@ func (s Services) invokeLogs(ctx context.Context, values *requestValues, _ []str
 	}
 	selection := logview.Selection{
 		Context: values.text("context"), Operation: values.text("operation"), Block: values.text("step"),
-		Raw: values.boolean("raw"), Tools: values.boolean("tools"), Run: values.text("run"), Install: values.text("install"),
+		Raw: values.boolean("raw"), Run: values.text("run"), Install: values.text("install"),
 		FullTimes: stringValue(values.flags, "detail") == "full",
 	}
 	selection.Attempt = logNumber(values.flags, "attempt")
 	selection.Resolution = logNumber(values.flags, "resolution")
-	if values.boolean("follow") || selection.Tools {
+	if values.boolean("follow") {
 		summary, err := invokeResult(ctx, values, selection, func(ctx context.Context, selection logview.Selection) (*logview.Summary, error) {
 			return s.Logs.Follow(ctx, selection, newLogsPresenter(s.logOutput))
 		})
@@ -62,7 +60,7 @@ func (s Services) invokeLogs(ctx context.Context, values *requestValues, _ []str
 func validateLogsFlags(command *cobra.Command) string {
 	flags := command.Flags()
 	selection := logview.Selection{Context: stringValue(flags, "context"), Operation: stringValue(flags, "operation"), Block: stringValue(flags, "step"),
-		Raw: boolValue(flags, "raw"), Tools: boolValue(flags, "tools"), Run: stringValue(flags, "run"), Install: stringValue(flags, "install")}
+		Raw: boolValue(flags, "raw"), Run: stringValue(flags, "run"), Install: stringValue(flags, "install")}
 	selection.Attempt = logNumber(flags, "attempt")
 	selection.Resolution = logNumber(flags, "resolution")
 	if err := logview.Validate(selection); err != nil {
@@ -71,11 +69,9 @@ func validateLogsFlags(command *cobra.Command) string {
 		}
 		return err.Error()
 	}
-	switch follow := boolValue(flags, "follow") || selection.Tools; {
+	switch follow := boolValue(flags, "follow"); {
 	case follow && selection.Raw:
 		return "--follow streams events and output as they are written; --raw reads one whole output"
-	case selection.Tools && selectedStructured(command):
-		return "--tools streams lines and has no " + structuredLabel(command) + " form; drop the streaming flags or --output"
 	case follow && selectedStructured(command):
 		return "--follow streams lines and has no " + structuredLabel(command) + " form; drop --follow or --output"
 	}

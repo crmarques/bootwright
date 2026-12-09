@@ -92,8 +92,6 @@ func Validate(selection Selection) error { return validate(selection) }
 func validate(selection Selection) error {
 	stream := selection.Run != "" || selection.Install != ""
 	switch {
-	case selection.Tools && (stream || selection.Raw):
-		return usage("--tools follows an operation and takes no --raw, --run or --install")
 	case selection.Run != "" && selection.Install != "":
 		return usage("--run and --install select different outputs; name one")
 	case stream && (selection.Operation != "" || selection.Block != "" || selection.Raw || selection.Attempt != 0 || selection.Resolution != 0):

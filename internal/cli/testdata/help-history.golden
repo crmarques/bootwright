@@ -1,0 +1,26 @@
+  bootwright / history
+      Read recorded desired selections, admissions and linked operation records. Use
+      --operation to show one linked operation, --failed for failed, unknown or interrupted
+      attempts, or --cursor to continue the desired selections page. It contacts no remote
+      host.
+
+  Usage
+    bootwright history [flags]
+
+  Command flags
+      --cursor     Continue from the next cursor returned by history
+      --failed     Show failed, unknown or interrupted attempts
+      --operation  Show one linked operation by its ID
+
+  Common flags
+      --ascii       Use ASCII status markers
+      --color       Select terminal colors (values: auto, always, never) · default auto
+      --context     Select a context (default: current context)
+      --detail      Select human detail (values: compact, full) · default compact
+      -h, --help    Show help for this command
+      -o, --output  Select output mode (values: text, json, yaml) · default text
+      --progress    Select progress animation (values: auto, always, never) · default auto
+      --width       Set presentation width (0: automatic) · default 0
+
+  Examples
+    bootwright history --context lab

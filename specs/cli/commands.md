@@ -23,7 +23,7 @@ list each command's accepted flags.
 | `machine disk-check`, `uninstall`, `rebind-host`, `catalog` and `context` (all subcommands), `help`, `completion`, `version`, `sbom`, `explain` | no | no | no | no | no | no |
 | every other command | yes | no | no | no | no | no |
 
-`install` accepts `--context` only with `--check`.
+`install` accepts `--context` only with `--verify`.
 A command resolves a taken global value only when its use case consumes it. An
 unused value grants no authority, performs no discovery or prompt, and changes
 no result; its syntax and context-independent safety checks still apply.
@@ -104,10 +104,10 @@ by a related noun, and `--short` is the one flag that prints names only.
 
 | Invocation | Command flags and defaults | Successful result | Effects |
 | --- | --- | --- | --- |
-| `bootwright context init` | `--check` false; required `--name <name>`; optional `-f, --file <yaml>` and `--input-dir <dir>` | initialized context and user selection; optional imported-input summary | local context and keyring creation; with `--check`, bounded admission reads |
-| `bootwright context update` | `--check` false; required `--name <name>`; at least one of `-f, --file <yaml>` or `--input-dir <dir>`; `--yes` false | unchanged configuration or imported-input summary | local atomic input replacement; with `--check`, bounded admission reads |
+| `bootwright context init` | `--dry-run` false; required `--name <name>`; optional `-f, --file <yaml>` and `--input-dir <dir>` | initialized context and user selection; optional imported-input summary | local context and keyring creation; with `--dry-run`, bounded admission reads |
+| `bootwright context update` | `--dry-run` false; required `--name <name>`; at least one of `-f, --file <yaml>` or `--input-dir <dir>`; `--yes` false | unchanged configuration or imported-input summary | local atomic input replacement; with `--dry-run`, bounded admission reads |
 | `bootwright context use` | required `--name <name>` | selected-current-context summary | local current-context update |
-| `bootwright policy set` | required `-f, --file <file>`; `--check` false | every grant with its subjects and expanded Machines | atomically replace the context authorization policy; with `--check`, validation only |
+| `bootwright policy set` | required `-f, --file <file>`; `--dry-run` false | every grant with its subjects and expanded Machines | atomically replace the context authorization policy; with `--dry-run`, validation only |
 | `bootwright policy show` | none | the installed document | read local state |
 | `bootwright policy delete` | `--yes` false | whether one was deleted | local policy deletion |
 | `bootwright policy permissions` | none | the caller's granted commands and targets | read the selected context and resolve subjects through NSS |
@@ -146,8 +146,9 @@ The `catalog media` commands follow the host-wide
 | Invocation | Command flags and defaults | Successful result | Effects |
 | --- | --- | --- | --- |
 | `bootwright validate` | repeatable `--input-dir <file-or-dir>` | validation summary with admission counts, exclusions and advisories | read the supplied input, or the selected context's input when `--input-dir` is omitted; no write |
-| `bootwright status` | `--paths` or `--history`; `--history-cursor`, `--operation <op-id>` and `--failed` require `--history` | [state and recovery steps](../cli.md#status-next-steps), context paths, or [linked records](../state-reconciliation.md#reading-operation-history) | read local state and sample the lease; read keyring metadata and media records; with `--paths`, check root presence |
-| `bootwright logs` | `--operation <op-id>` (default current); `--step <number\|id>`; `--raw` false; `--attempt <N>`; `--resolution <M>`; `--follow` false; `--tools` false, alias for operation follow; `--run <run-NNNNNN>`; `--install` the newest install, or `--install=<install-NNNNNN>` | an operation's events as lines, one block's newest retained adapter output with `--raw`, a bounded run's or setup's output, or, with `--follow`, those lines streamed until the operation, run or setup ends, as [reading and following logs](output.md#reading-and-following-logs) states | read local state under short shared root locks and the log root through no-follow handles, `--install` under no root lock; never a lease, never a write |
+| `bootwright status` | `--paths` | [state and recovery steps](../cli.md#status-next-steps) and optional context paths | read local state and sample the lease; read keyring metadata and media records; with `--paths`, check root presence |
+| `bootwright history` | `--cursor <cursor>`, `--operation <op-id>`, `--failed` | [linked records](../state-reconciliation.md#reading-operation-history) | read local journal and operation records |
+| `bootwright logs` | `--operation <op-id>` (default current); `--step <number\|id>`; `--raw` false; `--attempt <N>`; `--resolution <M>`; `--follow` false; `--run <run-NNNNNN>`; `--install` the newest install, or `--install=<install-NNNNNN>` | an operation's events as lines, one block's newest retained adapter output with `--raw`, a bounded run's or setup's output, or, with `--follow`, those lines streamed until the operation, run or setup ends, as [reading and following logs](output.md#reading-and-following-logs) states | read local state under short shared root locks and the log root through no-follow handles, `--install` under no root lock; never a lease, never a write |
 | `bootwright diff` | `--observe`, `--exit-code`, `--update-policy` false; `--output-dir <dir>` or `--tool <program>` | desired files beside what the apply lineage realized, from records or, with `--observe`, read live, as a [comparison](../cli.md#desired-and-realized-state-comparison); `--update-policy` shows the offline field classification and conflicts with the other local flags | read local state; `--output-dir`, `--tool` write files outside the store; `--observe` reads each block the lineage realized, read-only, on the host it froze, after the [cache-only rebuild](../controller.md#the-controller-runtime) of a missing runtime |
 | `bootwright render effective` | `--origins` false; `--input-dir <file-or-dir>`; `--output-dir <dir>`; `--sensitive` false | normalized effective desired state and object counts; with `--origins`, the [origin of each effective field](../cli.md#effective-field-origins) instead of the YAML; with `--output-dir`, the [effective-state file](../cli.md#validation-preflight-and-rendering) written there and its path | none without `--output-dir`; with it, local artifact writes only |
 | `bootwright render acquisitions` | `--input-dir <file or directory>` | every artifact the selected desired state acquires, its origin, class, digest and Machines ([acquisition list](../cli.md#acquisition-list)) | none |
@@ -191,7 +192,7 @@ Every other command here is available.
 
 | Invocation | Command flags and defaults | Successful result | Effects |
 | --- | --- | --- | --- |
-| `bootwright install` | `--dry-run` and `--check` false and mutually exclusive; `--yes` false | [controller setup result](../controller.md#the-setup-flow); `--dry-run` gives the plan and every locked wheel in structured output; `--check` gives readiness findings and their overall outcome | execution installs host packages through the host's dnf after its preview and builds the runtime from carried wheels; `--dry-run` and `--check` use read-only host and private setup inspection |
+| `bootwright install` | `--dry-run` and `--verify` false and mutually exclusive; `--yes` false | [controller setup result](../controller.md#the-setup-flow); `--dry-run` gives the plan and every locked wheel in structured output; `--verify` gives readiness findings and their overall outcome | execution installs host packages through the host's dnf after its preview and builds the runtime from carried wheels; `--dry-run` and `--verify` use read-only host and private setup inspection |
 | `bootwright rebind-host` | `--yes` false; `--recorded-host-retired` false, required with `--yes`; `--machine-id <id>`, `--product-uuid <uuid>` and `--root-uuid <uuid>` default none, all three this host's and required with `--yes`, and a remedy repeating the command names them by placeholder | the outcome and the counts of the bindings and reservations it kept | [host identity rewrite](../contexts.md#controller-relationship-and-host-binding) of the controller record, once, under the exclusive root lock, after a confirmation naming the recorded and the new identity and affirming that the recorded host no longer runs this store; refuses a store whose directories are not the ones its registry attributed and an unchanged identity, and cannot tell a byte-for-byte clone from the store |
 | `bootwright uninstall` | `--dry-run` false; `--keep-packages` false; `--discard-unreadable` false; `--yes` false | what it removed and kept or `Nothing to do.`; with `--dry-run`, the planned removals and retained items | host packages, then the store, staging, log and hosted roots and an empty libvirt image prefix, whole, by the [uninstall flow](../controller.md#the-uninstall-flow); a discard removes no package; with `--dry-run`, bounded read-only ownership and package checks |
 | `bootwright cluster list` | none | container and storage cluster names and kinds in canonical order | read local state |
@@ -515,8 +516,7 @@ require are owned by
 `--attempt` or `--resolution` with `--run` or `--install`; `--run` with `--install`; `--operation`
 with either; `--install` with `--context`; `--raw` without `--step`;
 `--attempt` without `--raw`, `--resolution` without `--attempt`, either number outside 1 to 999999; `--follow` with `--raw`
-or with JSON or YAML output; `--tools` with `--raw`, `--run`, `--install`,
-JSON or YAML; and a malformed operation, block, run or setup name. `--install` takes a value only after `=`, so `--install install-000003` is
+or with JSON or YAML output; and a malformed operation, block, run or setup name. `--install` takes a value only after `=`, so `--install install-000003` is
 refused with the remedy `write --install=install-000003`.
 
 `--unregistered` names a Machine whose subscription consumer the operator

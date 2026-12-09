@@ -1,14 +1,14 @@
   bootwright / policy set
       Validate and atomically replace the delegated SSH session policy of the selected context.
-      Requires exactly one --file. --check runs the same validation and writes nothing. Either
-      way the result lists every grant of the document with all its subjects and its expanded
-      Machines.
+      Requires exactly one --file. --dry-run runs the same validation and writes nothing.
+      Either way the result lists every grant of the document with all its subjects and its
+      expanded Machines.
 
   Usage
     bootwright policy set [flags]
 
   Command flags
-      --check     Validate and expand the policy without writing it
+      --dry-run   Validate and expand the policy without writing it
       -f, --file  Read one standalone SessionAccessPolicy YAML document (required)
 
   Common flags

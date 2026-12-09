@@ -675,7 +675,7 @@ func TestEveryStoreShapeInTheCorpusReads(t *testing.T) {
 			}
 			status := []byte(read("status", "--context", "alpha", "--output", "json"))
 			matchesTextGolden(t, "store-corpus-"+name+"-status", pinAnotherBuild(t, "store-corpus-"+name+"-status", base, status))
-			matchesTextGolden(t, "store-corpus-"+name+"-history", []byte(read("status", "--context", "alpha", "--history", "--output", "json")))
+			matchesTextGolden(t, "store-corpus-"+name+"-history", []byte(read("history", "--context", "alpha", "--output", "json")))
 			inspections := [][]string{{"status", "--context", "alpha"}, {"diff", "--context", "alpha"}}
 			if !corpusShapes[name].written {
 				inspections = append(inspections, []string{"logs", "--context", "alpha", "--output", "json"})

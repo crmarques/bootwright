@@ -14,9 +14,9 @@ import (
 
 func policyCommands() []commandSpec {
 	return []commandSpec{
-		available(commandSpec{path: "policy set", flags: []flagSpec{requiredPolicyFile(), boolFlag("check", "Validate and expand the policy without writing it")}, validate: validatePolicySet,
+		available(commandSpec{path: "policy set", flags: []flagSpec{requiredPolicyFile(), boolFlag("dry-run", "Validate and expand the policy without writing it")}, validate: validatePolicySet,
 			results: []jsonResult{policySet{}}, render: renderPolicySet(),
-			example: "--file sessions.yaml", invoke: Services.invokePolicySet, short: "Set a context's session access policy", long: "Validate and atomically replace the delegated SSH session policy of the selected context. Requires exactly one --file. --check runs the same validation and writes nothing. Either way the result lists every grant of the document with all its subjects and its expanded Machines."}),
+			example: "--file sessions.yaml", invoke: Services.invokePolicySet, short: "Set a context's session access policy", long: "Validate and atomically replace the delegated SSH session policy of the selected context. Requires exactly one --file. --dry-run runs the same validation and writes nothing. Either way the result lists every grant of the document with all its subjects and its expanded Machines."}),
 		available(commandSpec{path: "policy show", results: []jsonResult{policyShown{}}, render: renderPolicyShow(),
 			example: "--context lab", invoke: Services.invokePolicyShow, short: "Show a context's installed session access policy", long: "Print the installed SessionAccessPolicy document of the selected context exactly as stored, so the output can be saved and set again. A context with no installed policy says so and succeeds. Targets are not expanded."}),
 		available(commandSpec{path: "policy delete", flags: []flagSpec{confirmationFlag()}, results: []jsonResult{policyDeletion{}}, render: renderPolicyDelete(),
@@ -130,7 +130,7 @@ func (s Services) invokePolicySet(ctx context.Context, values *requestValues, _ 
 	if s.Policy == nil {
 		return commandResult{}, errMissingService
 	}
-	check := values.boolean("check")
+	check := values.boolean("dry-run")
 	name, grants, err := s.Policy.Set(ctx, values.text("context"), values.singleFile(), check)
 	if err != nil {
 		return commandResult{}, err

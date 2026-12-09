@@ -81,7 +81,7 @@ Bootwright's own executable uses Go's cryptography, which stays outside the
 host's FIPS-validated modules, while the runtime's Python TLS follows the
 host's OpenSSL and crypto-policy and the runtime carries no OpenSSL of its own
 ([W4](security.md#the-controller-hosts-attacker-model)). Setup,
-`install --check` and the controller checks of `apply --dry-run` report the
+`install --verify` and the controller checks of `apply --dry-run` report the
 kernel's FIPS mode as the informational `fips-mode` check, with that statement
 when it is enabled. With no selected FIPS cluster, values of 0 and 1 and an
 absent flag leave readiness, the plan and the next command unchanged, and so
@@ -397,14 +397,14 @@ no dnf call. The Ceph node's own package path is unchanged.
 
 ## The setup flow
 
-`install`, `install --dry-run` and `install --check` without an explicit context
+`install`, `install --dry-run` and `install --verify` without an explicit context
 select no context. They ignore the invoking user's current selection and
 resolve no desired state. This allows preparation before context creation or
 Environment import and makes one prepared host serve every context on it.
 Setup uses the [invoking environment's acquisition route](#the-context-free-acquisition-route).
 
 A contextual installation check requires an explicit `--context <name>` with
-`--check`. An empty `--context=` selects the baseline. The check reads the
+`--verify`. An empty `--context=` selects the baseline. The check reads the
 named context's admitted effective input. An empty context returns
 `context.input` with the import command. It uses the controller stage's
 tool selection and checks local presence in the exact managed tool area.
@@ -428,8 +428,8 @@ SSH flags remain unconsumed by these checks.
 | Invocation | Required behavior |
 | --- | --- |
 | `bootwright install --dry-run` | Inspect the host and its private setup state to plan missing work. Report the ordered actions, RPM requirements by name, and the locked wheel inventory in structured output. A feasible plan exits 0 even when prerequisites are missing or setup was interrupted. Admission refusals exit 1 and retain any plan already computed. |
-| `bootwright install --check` | Verify supported host and tool admission, installed-host identity, the locked interpreter and published runtime, baseline RPM presence, a [complete receipt](contexts/controller-record.md#the-setup-subtree) for the current runtime, and state-root admission. Report each observed finding and any remedy. Exit 0 when ready and 1 when a prerequisite is missing, unverified or refused. |
-| `bootwright install --check --context <name>` | Report the baseline and context-scoped checks, including one finding per managed executable. Verify the state root and context host binding. Exit 0 when ready and 1 when any requirement is missing, unverified or refused. |
+| `bootwright install --verify` | Verify supported host and tool admission, installed-host identity, the locked interpreter and published runtime, baseline RPM presence, a [complete receipt](contexts/controller-record.md#the-setup-subtree) for the current runtime, and state-root admission. Report each observed finding and any remedy. Exit 0 when ready and 1 when a prerequisite is missing, unverified or refused. |
+| `bootwright install --verify --context <name>` | Report the baseline and context-scoped checks, including one finding per managed executable. Verify the state root and context host binding. Exit 0 when ready and 1 when any requirement is missing, unverified or refused. |
 | `bootwright install` | Elevate, then inspect read-only: admission, the installed host, FIPS mode, the untested release and loader preload (informational), the setup state, the interpreter and its runtime and the baseline package presence. A ready host prints the receipt table and `Nothing to do.`, with no network request, confirmation or write. Otherwise run the preview and present the plan, confirm, take `controller/install/lock`, inspect again and refuse a host that moved, record the pending intent, install with dnf, copy the carried wheels, build, verify and publish the runtime, and write the receipt, which clears the pending intent. Publish no binding and touch no controller record. |
 | `bootwright apply --dry-run --stage controller --context <name>` | Additionally report that context's own target tools and the stage closures of the [host package](#host-packages) table it selects by `rpm` presence, and its host binding, as context-scoped checks. Contact no publisher and read no repository metadata for them. |
 

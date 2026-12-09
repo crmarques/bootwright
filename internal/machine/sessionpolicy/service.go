@@ -231,7 +231,7 @@ func (s Service) machines(targets api.SessionTargets, catalog api.Catalog) ([]st
 }
 
 func invalid(err error) error {
-	return diagnostics.NewFailureWithRemediation("access.policy", err.Error(), "", "correct the policy and run bootwright policy set again, or check it with --check")
+	return diagnostics.NewFailureWithRemediation("access.policy", err.Error(), "", "correct the policy and run bootwright policy set again, or check it with --dry-run")
 }
 
 func denied(contextName, reason string) error {

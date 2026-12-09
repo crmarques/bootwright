@@ -46,7 +46,7 @@ func TestANotReadyControllerCheckShowsFindingsWithoutAPlan(t *testing.T) {
 	report.Table.Packages = "missing podman"
 	report.Table.Runtime = "Python 3.14.8 (/usr/bin/python3.14), ansible-core 2.21.5 — not prepared"
 	report.Next = "bootwright install"
-	got := runControllerResult(t, report, diagnostics.NewFailureWithRemediation("preflight.failed", "required controller prerequisites are not ready", "", "run bootwright install"), "install", "--check")
+	got := runControllerResult(t, report, diagnostics.NewFailureWithRemediation("preflight.failed", "required controller prerequisites are not ready", "", "run bootwright install"), "install", "--verify")
 	for _, want := range []string{"Controller readiness", "    Outcome  not-ready\n", "[FAIL]   Controller runtime", "Next     bootwright install"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("result %q lacks %q", got, want)

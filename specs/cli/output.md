@@ -352,6 +352,11 @@ members besides `kind`. Explicit `--help` yields `Help`. The
 [CLI result types](../../internal/cli/json_results_test.go) and output goldens
 pin nested shapes.
 
+When a command declares flag constraints, `Help.constraints` includes each
+pair as `flag`, `relation` (`conflicts` or `requires`), and `other`. Flag names
+omit the leading dashes. `Help.examples` lists the same command invocations
+as text help when the command has examples.
+
 | Command | Result kind | Required members | Optional members |
 | --- | --- | --- | --- |
 | `apply`, `destroy`, `machine discover`, `machine enroll` | `LifecyclePlan` | `context`, `verb`, `steps`, `stages`, `waves`, `widest`, `bound`, `startable`, `deferred`, `continuation`, `finalizes`, `powerOff`, `powerOffAfterOnline`, `receipt` | `keepGoing`, `checks`, `clusters`, `machines`, `until`, `later`, `blocked`, `excluded`, `settled`, `addsTo`, `restores`, `releases`, `takesBack`, `powersOn`, `updates`, `scope`, `widens`, `anotherBuild`, `startsKeptOn`, `authorizationSteps`, `authorizations`, `remains`, `inputDigest`, `plan` |
@@ -377,7 +382,8 @@ pin nested shapes.
 | `diff` | `DesiredDiff` | `context`, `selectedRevision`, `operation`, `input`, `plan`, `observed`, `blocks`, `objects`, `files`, `summary` | `adds`, `outdatedClients` |
 | `diff` | `UpdatePolicy` | `context`, `selectedRevision`, `baselineRevision`, `verdict`, `rules`, `changes`, `reasons` |  |
 | `explain` | `StopExplanation` | `stops` |  |
-| `help` | `Help` | `command`, `usage`, `description`, `commands`, `flags` |  |
+| `help` | `Help` | `command`, `usage`, `description`, `commands`, `flags` | `constraints`, `examples` |
+| `history` | `LifecycleHistory` | `context`, `selectedRevision`, `coverage`, `operations`, `desiredSelections`, `invocations`, `invocationHorizon` | `currentOperation`, `contradictions`, `compacted` |
 | `install` | `ControllerSetup` | `dryRun`, `outcome`, `platform`, `checks`, `actions`, `requirements`, `files`, `progress`, `next` | `context`, `machine`, `route`, `preview`, `receipt` |
 | `install` | `ControllerSetupPlan` | `dryRun`, `outcome`, `platform`, `actions`, `requirements`, `files` |  |
 | `install` | `InstallCheck` | `outcome`, `platform`, `checks`, `next` | `context`, `machine`, `tools` |
@@ -409,7 +415,6 @@ pin nested shapes.
 | `secret info` | `SecretInfo` | `context`, `secrets` |  |
 | `secret list` | `SecretList` | `context`, `secrets` |  |
 | `status` | `ContextStatus` | `context`, `mutationActive`, `setupChecks`, `desired`, `clusters`, `storageClusters`, `shared`, `secrets`, `readiness`, `nextSteps`, `lifecycle`, `handoff`, `contradictions` | `verdict`, `holders`, `machines`, `owned`, `addonObjects`, `powerIntents`, `registration`, `damaged`, `capacity`, `outdatedClients`, `paths` |
-| `status` | `LifecycleHistory` | `context`, `selectedRevision`, `coverage`, `operations`, `desiredSelections`, `invocations`, `invocationHorizon` | `currentOperation`, `contradictions`, `compacted` |
 | `uninstall` | `Uninstall` | `outcome`, `packages`, `paths`, `kept` | `actions` |
 | `validate` | `Validation` | `counts`, `excludedContainerClusters`, `excludedStorageClusters`, `advisories` |  |
 | `version` | `Version` | `version`, `commit`, `source`, `go`, `target`, `dependencyBundle`, `vulnerabilityCheck` |  |
@@ -468,7 +473,7 @@ the step's impacts as `keeps <retained>`, `leaves with <step>, <step>`,
 (`TestADestroyPlanStatesEachStepsInverse`), and a step
 [settled by declaration](../state-reconciliation.md#removal-dispositions)
 as `settled by declaration: runs no adapter, lends nothing`, which the human
-`status --history` also prints under that step
+`history` also prints under that step
 (`TestTheHistoryNamesAStepSettledByDeclaration`).
 A `destroy` preview, and a `destroy` result whose receipt is `done`, also
 carry `remains`, omitted when empty: the
@@ -1400,9 +1405,9 @@ in `notCompared`. Applied-only comparisons use an empty array.
 
 ## History results
 
-`status --history` reports recorded evidence only: it opens no frozen input
+`history` reports recorded evidence only: it opens no frozen input
 blob, reads no adapter log, opens no secret and runs no host probe. Its
-result replaces the ordinary `status` fields in the
+result uses the history fields in the
 [result registry](#json-output). The order of the rows, the links the walk
 follows and the refusals belong to
 [reading operation history](../state-reconciliation.md#reading-operation-history);
@@ -1461,11 +1466,11 @@ journal entries separately.
 | `used` | number of receipts the context holds | always |
 | `limit` | number, `contexts.MaxSelectionReceipts` | always |
 | `selections` | array of [desired selection](#desired-selection) rows, newest first | always |
-| `nextCursor` | string, the value of `--history-cursor` | when older receipts remain |
+| `nextCursor` | string, the value of `--cursor` | when older receipts remain |
 
 The page size, the cursor and its refusal belong to
 [reading operation history](../state-reconciliation.md#reading-operation-history);
-`--history-cursor` is a [`status` flag](commands.md#command-and-flag-catalog).
+`--cursor` is a [`history` flag](commands.md#command-and-flag-catalog).
 The text result prints the cursor as the command to repeat.
 
 ### Desired selection
@@ -1962,8 +1967,8 @@ Bootwright shows both locations as tool log notices in human progress and
 records them as `tool-log` events.
 
 Operation `--follow` includes both installers' supported live progress with
-Bootwright events and adapter output. `--tools` is another spelling of
-operation follow. Both respect `--operation` and `--step`. A run or install
+Bootwright events and adapter output. Use `--operation` and `--step` to
+select the operation and step. A run or install
 follow still reads only its own stream.
 
 When the current attempt reports the OpenShift log, the reader opens the
@@ -2015,8 +2020,7 @@ attempt `0` for operation-log rows. Raw, run and install: `source` (`kind` of
 or install it names), `path` relative to the log root, `bytes`, `truncated` for
 an attempt's output alone, and `output`, the export `{mediaType, encoding,
 content}` of the exact bytes, encoded as the [export rule](#json-output) says. `--follow`
-with either format is a `cli.usage` refusal, as is `--follow --raw`. `--tools`
-accepts only operation follow in text mode.
+with either format is a `cli.usage` refusal, as is `--follow --raw`.
 
 **Exit and diagnostics.** `0` when rendered or a follow ended; `1` for
 `logs.not-found`, `context.busy`, an unsafe log file (`context.state`) or a

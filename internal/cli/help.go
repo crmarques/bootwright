@@ -62,6 +62,17 @@ func writeHelp(w io.Writer, command *cobra.Command) error {
 		}
 	}
 	appendFlags("Command flags", command.LocalNonPersistentFlags(), false)
+	if spec := specFor(command.Annotations["bootwright.command"]); len(spec.relations) != 0 {
+		text.section("Constraints")
+		written := map[string]bool{}
+		for _, relation := range spec.relations {
+			line := relation.description()
+			if !written[line] {
+				text.lines([]string{line})
+				written[line] = true
+			}
+		}
+	}
 	common := command.InheritedFlags()
 	if command == command.Root() {
 		common = command.PersistentFlags()

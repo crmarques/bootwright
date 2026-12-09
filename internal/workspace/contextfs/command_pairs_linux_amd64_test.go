@@ -139,7 +139,7 @@ func TestTheThirteenCommandPairs(t *testing.T) {
 			runsBeside(t, func() error { return read(second, record.Name) })
 			waitsOut(t, rootPublication(t, first), func() error { return read(second, record.Name) })
 		}},
-		{"apply + status --history", "apply", "status --history", func(t *testing.T, first, second *Store, record contexts.Record) {
+		{"apply + history", "apply", "history", func(t *testing.T, first, second *Store, record contexts.Record) {
 			defer holdLease(t, first)()
 			runsBeside(t, func() error { return history(second, record.Name) })
 			waitsOut(t, rootPublication(t, first), func() error { return history(second, record.Name) })

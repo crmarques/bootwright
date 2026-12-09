@@ -31,7 +31,7 @@ func TestRunnerDispatchesEveryApplicationCommand(t *testing.T) {
 		"context init --name demo -f input", "context update --name demo -f input", "context use --name demo", "context list", "context current", "context delete --name demo --purge",
 		"catalog add-ons list", "catalog add-ons info --name demo",
 		"secret set --name demo --value-file secret.bin", "secret generate", "secret check", "secret list", "secret show --name demo --part value", "secret delete --name demo", "secret encryption init", "secret encryption status", "secret encryption rotate",
-		"catalog media add --name demo.iso --from-file image.iso", "catalog media list", "catalog media delete --name demo.iso", "validate", "install --dry-run", "install --check", "apply --dry-run", "apply --dry-run --stage clusters", "destroy --dry-run", "status", "render effective --output-dir artifacts --sensitive", "render effective", "render installer", "render storage", "apply", "destroy",
+		"catalog media add --name demo.iso --from-file image.iso", "catalog media list", "catalog media delete --name demo.iso", "validate", "install --dry-run", "install --verify", "apply --dry-run", "apply --dry-run --stage clusters", "destroy --dry-run", "status", "render effective --output-dir artifacts --sensitive", "render effective", "render installer", "render storage", "apply", "destroy",
 		"machine list", "machine rsh --name demo", "machine exec --name demo echo", "machine trust", "install", "cluster list", "cluster info", "cluster rsh --name demo", "cluster exec --name demo echo", "cluster oc --name demo get", "cluster kubectl --name demo get", "cluster kubeconfig --name demo", "cluster keyring --name demo --client vm-disks",
 	}
 	for _, invocation := range cases {
@@ -44,7 +44,7 @@ func TestRunnerDispatchesEveryApplicationCommand(t *testing.T) {
 				want = 255
 			}
 			remedy := "run bootwright help <command> to see which forms this build runs"
-			path := strings.TrimSuffix(strings.TrimSuffix(record.path, " --dry-run"), " --check")
+			path := strings.TrimSuffix(strings.TrimSuffix(record.path, " --dry-run"), " --verify")
 			if cut := strings.LastIndex(path, " "); cut > 0 {
 				remedy = "run bootwright help " + path[:cut] + " to see which commands this build runs"
 			}
@@ -64,7 +64,7 @@ func TestHelpPrecedenceAndClosedSyntax(t *testing.T) {
 		{"context init --name= --help", 0}, {"context init -f a -f b --help", 0}, {"secret show --part invalid --help", 0}, {"status --output invalid --help", 0}, {"machine list --short --output json --help", 0}, {"machine list --help --output invalid", 0},
 		{"render --output json", 0}, {"render --sensitive --output json", 2}, {"render --output invalid", 2}, {"render effective --input-dir= --help", 0},
 		{"version --help=false", 0}, {"version --help=invalid", 2}, {"render effective --input-dir input", 2},
-		{"init --name lab --check", 2}, {"update --name lab --input-dir input --check", 2},
+		{"init --name lab --dry-run", 2}, {"update --name lab --input-dir input --dry-run", 2},
 		{"example --help", 2}, {"help example", 2}, {"container-cluster --help", 2}, {"help container-cluster", 2}, {"clu list", 2}, {"VERSION", 2}, {"--version", 2}, {"version --format json", 2}, {"__complete", 2}, {"__completeNoDesc", 2}, {"help __bootwright_complete", 2},
 		{"version --", 2}, {"version --help --bad", 2}, {"machine list --short invalid --help", 0}, {"machine list --short=invalid --help", 2}, {"version -vh", 2},
 	}

@@ -30,6 +30,11 @@ func validateInvocation(command *cobra.Command, path string) (incomplete bool, p
 	if message := validateSharedFlags(command, spec); message != "" {
 		return false, message
 	}
+	for _, relation := range spec.relations {
+		if flagActive(flags, relation.flag) && flagActive(flags, relation.other) != relation.requires {
+			return false, relation.description()
+		}
+	}
 	if spec.validate != nil {
 		if message := spec.validate(command); message != "" {
 			return false, message
@@ -40,6 +45,27 @@ func validateInvocation(command *cobra.Command, path string) (incomplete bool, p
 		return false, "live SSH sessions require --output text"
 	}
 	return incomplete, ""
+}
+
+type flagRelation struct {
+	flag, other string
+	requires    bool
+	message     string
+}
+
+func (r flagRelation) description() string {
+	if r.message != "" {
+		return r.message
+	}
+	if r.requires {
+		return "--" + r.flag + " requires --" + r.other
+	}
+	return "--" + r.flag + " conflicts with --" + r.other
+}
+
+func flagActive(flags *pflag.FlagSet, name string) bool {
+	flag := flags.Lookup(name)
+	return flag != nil && flag.Changed && (flag.NoOptDefVal != "true" || boolValue(flags, name))
 }
 
 func validateOperands(command *cobra.Command, spec commandSpec) (incomplete bool, problem string) {

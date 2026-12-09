@@ -12,6 +12,7 @@
   Inspect and troubleshoot
   COMMAND   PURPOSE
   status    Show recorded lifecycle progress and next steps
+  history   Read desired selections and lifecycle operation history
   logs      Show a context's operation events and retained adapter output
   diff      Compare desired state with what this context realized
   explain   Explain the stop codes apply and destroy report

@@ -16,7 +16,6 @@ type Selection struct {
 	Operation  string
 	Block      string
 	Raw        bool
-	Tools      bool
 	Attempt    int
 	Resolution int
 	Run        string

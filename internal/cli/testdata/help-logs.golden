@@ -4,12 +4,11 @@
       number or ID; --raw prints that step's newest retained adapter output instead, or attempt
       N's with --attempt. --resolution M selects that attempt's resolution output. --follow
       streams operation events, running blocks' output and safe OpenShift installer and cephadm
-      bootstrap progress until the operation ends. --tools is another way to follow an
-      operation. --run prints a bounded run's output and --install the host's newest install
-      output, or one named as --install=install-NNNNNN; either follows with --follow. Text
-      output escapes every line for the terminal; JSON and YAML carry the exact output bytes.
-      --detail full prints each event's full UTC timestamp. It reads under short shared locks
-      and never holds a lease an apply waits on.
+      bootstrap progress until the operation ends. --run prints a bounded run's output and
+      --install the host's newest install output, or one named as --install=install-NNNNNN;
+      either follows with --follow. Text output escapes every line for the terminal; JSON and
+      YAML carry the exact output bytes. --detail full prints each event's full UTC timestamp.
+      It reads under short shared locks and never holds a lease an apply waits on.
 
   Usage
     bootwright logs [flags]
@@ -24,7 +23,6 @@
       --resolution  Print resolution M of --attempt N's output with --raw
       --run         Print a bounded run's output, named run-NNNNNN
       --step        Keep one step by plan number or ID, or select its output with --raw
-      --tools       Follow operation logs, including supported installer progress
 
   Common flags
       --ascii       Use ASCII status markers

@@ -305,7 +305,7 @@ func TestContextCheckReportsProposedInputWithoutClaimingPublication(t *testing.T
 			Context: contexts.Summary{Name: "lab", Mode: tc.mode}, Checked: true, InputChanged: tc.changed,
 		}}}
 		code := New(Config{Out: &out, ErrOut: &stderr, Services: dispatchSpies(record)}).Run(t.Context(),
-			[]string{"context", tc.command, "--name", "lab", "--input-dir", "fixture", "--check"})
+			[]string{"context", tc.command, "--name", "lab", "--input-dir", "fixture", "--dry-run"})
 		if code != 0 || stderr.Len() != 0 || !strings.Contains(out.String(), tc.want) ||
 			strings.Contains(out.String(), "Files copied") {
 			t.Fatalf("%s check: code=%d stdout=%s stderr=%s", tc.command, code, &out, &stderr)

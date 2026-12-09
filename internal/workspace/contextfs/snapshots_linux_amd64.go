@@ -154,7 +154,7 @@ func (t *transaction) Publish(ctx context.Context, name, environment string, sou
 		}
 		if len(names) == maxRevisions {
 			return "", contexts.StateErrorWithRemediation("retained revision count exceeds its limit",
-				"every retained revision is selected or named by a retained operation record, or those records cannot be read; inspect bootwright status --context "+name+" --history, take back what the context owns with bootwright destroy --context "+name+", then delete it with bootwright context delete --name "+name+" --purge")
+				"every retained revision is selected or named by a retained operation record, or those records cannot be read; inspect bootwright history --context "+name+", take back what the context owns with bootwright destroy --context "+name+", then delete it with bootwright context delete --name "+name+" --purge")
 		}
 	}
 	if err := t.store.freezeRevision(ctx, revisions, m, files); err != nil {

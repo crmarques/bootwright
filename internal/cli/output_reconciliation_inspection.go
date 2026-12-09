@@ -244,7 +244,7 @@ func displaySelections(text *display, selections desiredSelectionHistory) {
 		}
 	}
 	if selections.NextCursor != "" {
-		text.lines([]string{"To see older selections, repeat with --history-cursor " + selections.NextCursor})
+		text.lines([]string{"To see older selections, repeat with --cursor " + selections.NextCursor})
 	}
 }
 
