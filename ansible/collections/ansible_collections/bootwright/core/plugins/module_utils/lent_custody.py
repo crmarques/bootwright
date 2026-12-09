@@ -16,8 +16,9 @@ LEND_LOCK = "lend.lock"
 DIRECTORY = re.compile(r"lend-(?:stage-)?[0-9a-f]{32}")
 
 
-def sweep(root):
+def _sweep(root):
     """Remove an attributable directory only while holding its lease and the pool lock."""
+    changed = False
     with os.scandir(root) as entries:
         for entry in entries:
             if not DIRECTORY.fullmatch(entry.name) or not entry.is_dir(follow_symlinks=False):
@@ -28,8 +29,17 @@ def sweep(root):
                 continue
             try:
                 shutil.rmtree(entry.path)
+                changed = True
             finally:
                 os.close(descriptor)
+    return changed
+
+
+def collect(root=None):
+    """Collect unheld lent files during an inverse or after releasing a lend."""
+    root = ROOT if root is None else root
+    with host_lock.exclusive(POOL_LOCK, "collecting lent files", host_lock.GRACE, root):
+        return _sweep(root)
 
 
 @contextlib.contextmanager
@@ -42,7 +52,7 @@ def lend(stage, root=None):
     descriptor = None
     try:
         with host_lock.exclusive(POOL_LOCK, "lending files", host_lock.GRACE, root):
-            sweep(root)
+            _sweep(root)
             if os.path.lexists(final):
                 raise FileExistsError("the lent file directory already exists")
             os.mkdir(pending, 0o700)
@@ -60,5 +70,4 @@ def lend(stage, root=None):
             # stops. Reacquire before removal instead of unlocking that child.
             os.close(descriptor)
             with contextlib.suppress(host_lock.Busy):
-                with host_lock.exclusive(POOL_LOCK, "releasing lent files", host_lock.GRACE, root):
-                    sweep(root)
+                collect(root)

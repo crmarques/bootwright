@@ -1151,7 +1151,8 @@ Pruning an image no longer listed is
 The auth file is `0600` and its certificate directory is `0700`. The
 reader lends its trust anchor in a separate directory under the same custody.
 A copy that outlives its module keeps its files until its inherited lock
-closes. The next lend removes any abandoned directory it can lock
+closes. The next lend or the registry's removal sweeps abandoned directories
+whose locks it can take
 (`test_a_child_keeps_the_lend_after_its_owner_closes_it`,
 `test_the_credential_and_anchor_are_lent_to_the_mirror_alone_and_removed_after`).
 

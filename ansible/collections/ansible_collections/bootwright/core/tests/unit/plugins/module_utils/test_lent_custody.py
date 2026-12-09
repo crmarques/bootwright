@@ -25,12 +25,14 @@ def test_a_child_keeps_the_lend_after_its_owner_closes_it(tmp_path):
                 stdin=subprocess.PIPE, pass_fds=(descriptor,),
             )
         assert auth.is_file()
+        assert lent_custody.collect(str(tmp_path)) is False
         with lent_custody.lend(stage, str(tmp_path)):
             assert auth.is_file()
         child.kill()
         child.wait(timeout=5)
-        with lent_custody.lend(stage, str(tmp_path)):
-            assert not auth.exists()
+        assert lent_custody.collect(str(tmp_path)) is True
+        assert not auth.exists()
+        assert lent_custody.collect(str(tmp_path)) is False
     finally:
         if child is not None:
             if child.poll() is None:

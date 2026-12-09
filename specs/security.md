@@ -260,6 +260,17 @@ answers alike with its declared lend and with the whole binding
 adapter, so its attempt is lent nothing
 (`TestADeclaredRemovalRunsNoAdapterAndLendsNothing`).
 
+On a managed mirror host, `lent_custody` stages private directories under
+`/run/bootwright`. Each copy worker inherits its directory's lease. Lends and
+the registry inverse collect only abandoned directories whose leases they can
+take.
+
+| Route | Material in host custody | Lifetime |
+| --- | --- | --- |
+| Image mirror fill | Registry login and trust anchor | One copy, including a worker that outlives the module |
+| Image and release mirror reads | Registry trust anchor | One bounded read session |
+| Release mirror copy | Publisher token, registry login and trust anchor | One signature-qualified copy and its bounded retries |
+
 ## Filesystem and artifact safety
 
 The [Secrets runtime contract](secrets.md) qualifies local key custody,

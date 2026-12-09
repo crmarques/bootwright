@@ -3,7 +3,7 @@
 from contextlib import nullcontext
 import os
 
-from ansible_collections.bootwright.core.plugins.module_utils import infra_service, service_claims
+from ansible_collections.bootwright.core.plugins.module_utils import host_lock, infra_service, lent_custody, service_claims
 from ansible_collections.bootwright.core.plugins.modules import infra_service_ownership
 
 
@@ -41,3 +41,36 @@ def test_module_reads_the_frozen_owner_and_refuses_foreign_presence(monkeypatch,
         assert list(tmp_path.iterdir()) == []
     finally:
         os.close(directory)
+
+
+def test_removing_a_registry_collects_abandoned_lends(monkeypatch, run_module, tmp_path):
+    request = dict(REQUEST, kind="Registry", unit="bootwright-lab-registry-mirror",
+                   contentRoot="/var/lib/bootwright-hosted/lab/services/registry/mirror")
+    root = tmp_path / "locks"
+    root.mkdir(mode=0o700)
+    abandoned = root / ("lend-" + "a" * 32)
+    abandoned.mkdir(mode=0o700)
+    monkeypatch.setattr(lent_custody, "ROOT", str(root))
+    exclusive = host_lock.exclusive
+    monkeypatch.setattr(host_lock, "exclusive", lambda name, holder, wait, root=str(root): exclusive(name, holder, wait, root))
+    arguments = {"request": request, "creator": CREATOR, "state": "released"}
+
+    monkeypatch.setattr(infra_service, "footprint_absent", lambda *_arguments: False)
+    directory = os.open(tmp_path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        monkeypatch.setattr(service_claims, "hosted_root", lambda **_options: nullcontext(directory))
+        service_claims.publish(directory, [service_claims.for_request(request, CREATOR)])
+        refused = run_module(infra_service_ownership, arguments)
+        assert refused["failed"] is True
+        assert "target remains present" in refused["msg"]
+        assert abandoned.is_dir()
+
+        monkeypatch.setattr(infra_service, "footprint_absent", lambda *_arguments: True)
+        first = run_module(infra_service_ownership, arguments)
+    finally:
+        os.close(directory)
+    assert first["changed"] is True
+    assert not abandoned.exists()
+    monkeypatch.setattr(service_claims, "hosted_root", lambda **_options: nullcontext(None))
+    second = run_module(infra_service_ownership, arguments)
+    assert second["changed"] is False

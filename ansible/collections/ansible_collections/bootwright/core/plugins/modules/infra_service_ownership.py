@@ -67,13 +67,20 @@ import os
 from ansible.module_utils.basic import AnsibleModule
 
 from ansible_collections.bootwright.core.plugins.module_utils import (
-    host_lock, hosted_area, infra_service, owned_service_directory, service_claims,
+    host_lock, hosted_area, infra_service, lent_custody, owned_service_directory, service_claims,
 )
 
 
-def apply_claim(runner, directory, claim, transports, state):
+def apply_claim(runner, directory, claim, transports, state, *, collect_lends=False):
+    swept = False
+
     def absent():
-        return infra_service.footprint_absent(runner, claim, transports)
+        nonlocal swept
+        if not infra_service.footprint_absent(runner, claim, transports):
+            return False
+        if collect_lends:
+            swept = lent_custody.collect()
+        return True
 
     if state == "claimed":
         changed = service_claims.acquire_locked(directory, claim, absent)
@@ -83,7 +90,10 @@ def apply_claim(runner, directory, claim, transports, state):
                 raise service_claims.Refused("the hosted-service directory has an unfinished removal")
         return {"changed": changed, "mark": service_claims.ownership_label(claim)}
     if state == "released":
-        return {"changed": service_claims.release_locked(directory, claim, absent)}
+        released = service_claims.release_locked(directory, claim, absent)
+        if collect_lends and not released and not absent():
+            raise service_claims.Refused("a hosted-service target remains present")
+        return {"changed": released or swept}
     held, _owned = infra_service.prove_ownership(runner, directory, claim, transports)
     if not held:
         if state == "directory":
@@ -131,7 +141,8 @@ def main():
         else:
             with host_lock.exclusive(service_claims.LOCK, claim.creator, wait=host_lock.GRACE):
                 with service_claims.hosted_root(sync_parent=True) as directory:
-                    result = apply_claim(runner, directory, claim, transports, state)
+                    result = apply_claim(runner, directory, claim, transports, state,
+                                         collect_lends=state == "released" and request.get("kind") == "Registry")
     except (host_lock.Busy, hosted_area.Refusal, service_claims.Refused) as refused:
         module.fail_json(msg=str(refused))
     except (host_lock.Unsafe, KeyError, OSError, TypeError, ValueError):
