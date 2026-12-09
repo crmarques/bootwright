@@ -800,3 +800,21 @@ func TestAFirewallWithoutSSHSourcesReservesNoSSHIngress(t *testing.T) {
 		}
 	}
 }
+
+func TestAnInstalledFirewallReservesItsGuestSSHIngress(t *testing.T) {
+	plan := lifecycle.CapabilityPlan{}
+	reserveSSHIngress(&plan, testContext, FirewallRequest{
+		Address: "192.0.2.12", Identity: FirewallIdentity{Object: firewallMachine},
+		Placement:  machineref.Placement{Connection: machineref.ConnectionLocal, Machine: "controller"},
+		SSHSources: []string{"192.0.2.0/24"},
+	})
+	want := infrastructureservices.SSHIngressReservationKey().String()
+	if len(plan.Reservations) != 0 || len(plan.SSHReservations) != 1 {
+		t.Fatalf("reservations = %+v and %+v", plan.Reservations, plan.SSHReservations)
+	}
+	claim := plan.SSHReservations[0]
+	if !claim.Installed || claim.Machine != firewallMachine || claim.Address != "192.0.2.12" || claim.Port != 22 ||
+		!slices.Equal(claim.Reservation.Keys, []string{want}) {
+		t.Fatalf("installed firewall reservation = %+v", claim)
+	}
+}

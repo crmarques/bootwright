@@ -147,6 +147,13 @@ func reserveSSHIngress(plan *lifecycle.CapabilityPlan, contextName string, reque
 	}
 	claim := infrastructureservices.HostReservation{Context: contextName, Kind: FirewallFamily, Service: request.Identity.Object,
 		ObjectKind: string(api.Machine), Keys: []string{infrastructureservices.SSHIngressReservationKey().String()}}
+	if !request.Direct {
+		// An installed firewall runs from the installer placement and changes the guest's SSH ingress.
+		plan.SSHReservations = append(plan.SSHReservations, lifecycle.SSHReservation{
+			Machine: request.Identity.Object, Address: request.Address, Port: 22, Installed: true, Reservation: claim,
+		})
+		return
+	}
 	if request.Placement.Local() {
 		plan.Reservations = append(plan.Reservations, claim)
 		return
