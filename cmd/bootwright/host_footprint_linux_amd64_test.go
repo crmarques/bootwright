@@ -26,11 +26,10 @@ func hostFootprint() []reconciliation.FootprintRow {
 // block's removal declares that row's disposition, and every declared row
 // with a verb is exercised by some corpus plan. A row owed to another item
 // is never matched here, so its block's impacts fail until it is declared.
-// footprintBeyondTheCorpus names the test holding each row no corpus input
-// plans: no corpus provider sits on an SSH host or routes VLAN legs.
+// footprintBeyondTheCorpus names the test holding the routed VLAN leg
+// footprint that the corpus does not plan.
 var footprintBeyondTheCorpus = map[string]string{
-	"substrate-host-libvirt-v1 virtualization packages": "libvirt.TestEveryHostFootprintRowIsPlannedAndDisposed",
-	"substrate-host-libvirt-v1 net.ipv4.ip_forward":     "libvirt.TestEveryHostFootprintRowIsPlannedAndDisposed",
+	"substrate-host-libvirt-v1 net.ipv4.ip_forward": "libvirt.TestEveryHostFootprintRowIsPlannedAndDisposed",
 }
 
 func TestEveryApplyHostImpactHasADispositionInEveryCorpusPlan(t *testing.T) {

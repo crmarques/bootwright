@@ -247,17 +247,25 @@ func planCorpus(resolver lifecycle.CapabilityResolver, inputs []planningInput) (
 	return planned, failures
 }
 
-// plannedCorpus plans every planning corpus input through this build's
-// composition and the engine's one planning entry; an input refused other than
-// as the corpus lists it fails the calling test.
+var baselineCorpus struct {
+	once     sync.Once
+	planned  []plannedExample
+	failures []string
+}
+
+// plannedCorpus shares the read-only baseline plans across assertions. Tests
+// that plant a change must copy the data they change or plan with their own
+// resolver. An unexpected refusal fails every caller.
 func plannedCorpus(t *testing.T) []plannedExample {
 	t.Helper()
-	resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
-	planned, failures := planCorpus(resolver, corpusInputs(t))
-	for _, failure := range failures {
+	baselineCorpus.once.Do(func() {
+		resolver := buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{})
+		baselineCorpus.planned, baselineCorpus.failures = planCorpus(resolver, corpusInputs(t))
+	})
+	for _, failure := range baselineCorpus.failures {
 		t.Error(failure)
 	}
-	return planned
+	return slices.Clone(baselineCorpus.planned)
 }
 
 // corpusSources reads a focused input, over its base example, or else the
