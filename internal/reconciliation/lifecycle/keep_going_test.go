@@ -48,17 +48,22 @@ func TestApplyKeepGoingStartsOnlyIndependentWorkAfterAConfinedFailure(t *testing
 		first, peer, other := definition("worker-a"), definition("worker-b"), definition("worker-c")
 		first.Throttle = reconciliation.CephOrchestratorKey("alpha")
 		peer.Throttle = first.Throttle
-		h := scheduled(t, 1, first, peer, other, dependent("dependent", first.ID))
+		h := scheduled(t, 1, first, peer, other,
+			windowed("preflight", "dependent"),
+			keyed(dependent("dependent", first.ID, "preflight"), "bmc-media:independent"))
 		h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: refusingApply{h.capability}} })
 		asked := ApplyRequest{ContextName: testContextName, Command: Command{KeepGoing: keep}, SkipConfirmation: true}
 		result, err := h.service.Apply(t.Context(), asked)
 		expected := []string{"worker-a"}
+		unstarted := []string{"worker-c"}
 		if keep {
 			expected = append(expected, "worker-c")
+			unstarted = nil
 		}
 		if err == nil || result == nil || result.Receipt.State != "failed" || result.KeepGoing != keep ||
-			!slices.Equal(h.capability.applies, expected) || strings.HasSuffix(result.NextCommand, " --keep-going") != keep {
-			t.Fatalf("keep-going %t: result %+v (%v), attempts %v", keep, result, err, h.capability.applies)
+			!slices.Equal(h.capability.applies, expected) || !slices.Equal(result.UnstartedBranches, unstarted) ||
+			strings.HasSuffix(result.NextCommand, " --keep-going") != keep {
+			t.Fatalf("keep-going %t: result %+v (%+v), attempts %v", keep, result, diagnostics.Of(err), h.capability.applies)
 		}
 	}
 }

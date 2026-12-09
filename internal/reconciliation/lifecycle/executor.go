@@ -6,7 +6,6 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/secrets"
@@ -261,7 +260,7 @@ func (s engine) run(ctx context.Context, tx Transaction, decided operationPlan, 
 		if s.options.Progress != nil && result.LogLocation != "" {
 			s.options.Progress.ReportLogLocation(ctx, LogLocation{Path: result.LogLocation, Context: result.Context.Name, Operation: operation.ID})
 		}
-		boundary, result.Warnings, cause = s.convergeHeld(ctx, work, run, decided, states)
+		boundary, cause = s.convergeHeld(ctx, work, run, decided, states, result)
 	} else {
 		for _, state := range states {
 			if state == reconciliation.BlockRunning {
@@ -286,10 +285,11 @@ func (s engine) run(ctx context.Context, tx Transaction, decided operationPlan, 
 	return final, err
 }
 
-func (s engine) convergeHeld(ctx, work context.Context, run invocation, decided operationPlan, states reconciliation.BlockStates) (bool, []diagnostics.Diagnostic, error) {
-	boundary, warnings, cause := s.converge(work, run, decided.phases, states, decided.selection)
+func (s engine) convergeHeld(ctx, work context.Context, run invocation, decided operationPlan, states reconciliation.BlockStates, result *OperationResult) (bool, error) {
+	boundary, cause := s.converge(work, run, decided.phases, states, decided.selection, result)
 	if left := s.closeSessions(ctx, run); left != nil {
 		cause = withCause(cause, left)
 	}
-	return boundary, slices.Concat(warnings, run.power.takenWarnings(), s.startedRemovalWarnings(decided)), cause
+	result.Warnings = slices.Concat(result.Warnings, run.power.takenWarnings(), s.startedRemovalWarnings(decided))
+	return boundary, cause
 }

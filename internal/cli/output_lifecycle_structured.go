@@ -169,6 +169,7 @@ func displayPlan(result *lifecycle.PlanResult) planPresentation {
 type operationPresentation struct {
 	KeepGoing         bool                         `json:"keepGoing,omitempty"`
 	Remaining         []string                     `json:"remaining,omitempty"`
+	UnstartedBranches []string                     `json:"unstartedBranches,omitempty"`
 	RetiringWithHosts []string                     `json:"retiringWithHosts,omitempty"`
 	Context           resultContext                `json:"context"`
 	Verb              string                       `json:"verb"`
@@ -258,6 +259,7 @@ type operationBlockPresentation struct {
 
 func displayOperation(result *lifecycle.OperationResult) operationPresentation {
 	shown := operationPresentation{KeepGoing: result.KeepGoing, RetiringWithHosts: displayLines(result.RetiringWithHosts), Context: resultContext{Name: escapeDisplayLine(result.Context.Name), Mode: escapeDisplayLine(result.Context.Mode)}, Verb: escapeDisplayLine(result.Verb), Steps: displayPlanSteps(result.Steps), Blocks: []operationBlockPresentation{}, Settled: result.Settled, Recovered: escapeDisplayLine(result.Recovered), NextCommand: escapeDisplayLine(result.NextCommand), RemainingSteps: displayRemaining(result.Remaining), Scope: displayScope(result.Scope), Remains: displayRemains(result.Remains), Receipt: displayReceipt(result.Receipt)}
+	shown.UnstartedBranches = displayLines(result.UnstartedBranches)
 	for _, b := range result.Blocks {
 		block := operationBlockPresentation{ID: escapeDisplayLine(b.ID), Description: escapeDisplayLine(b.Description), Stage: escapeDisplayLine(b.Stage), State: escapeDisplayLine(b.State), Outcome: escapeDisplayLine(b.Outcome), Attempts: b.Attempts}
 		if b.Unresolved != nil {

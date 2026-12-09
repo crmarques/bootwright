@@ -39,6 +39,39 @@ func TestKeepGoingDispatchesForApplyAndDestroy(t *testing.T) {
 	}
 }
 
+func TestApplyFailureShowsUnstartedIndependentBranches(t *testing.T) {
+	for _, format := range []string{"text", "json", "yaml"} {
+		t.Run(format, func(t *testing.T) {
+			record := &dispatchRecord{
+				result: commandResult{lifecycleOperation: &lifecycle.OperationResult{
+					Verb: "apply", UnstartedBranches: []string{"worker-a", "worker-b"},
+					Receipt: lifecycle.Receipt{Verb: "apply", State: "failed", Operation: "installation", Next: "apply"},
+				}},
+				err: diagnostics.NewFailure("apply.incomplete", "apply is incomplete", ""),
+			}
+			var out, stderr bytes.Buffer
+			code := New(Config{Out: &out, ErrOut: &stderr, Services: dispatchSpies(record)}).Run(t.Context(),
+				[]string{"apply", "--output", format})
+			if code != 1 {
+				t.Fatalf("exit = %d, stdout = %s, stderr = %s", code, &out, &stderr)
+			}
+			if format == "text" {
+				if got := out.String(); !strings.Contains(got, "Unstarted independent branches") ||
+					!strings.Contains(got, "worker-a") || !strings.Contains(got, "worker-b") {
+					t.Fatalf("stdout lacks the independent branches: %s", got)
+				}
+				return
+			}
+			doc := structuredDocument(t, out.String())
+			result := doc["result"].(map[string]any)
+			roots, ok := result["unstartedBranches"].([]any)
+			if !ok || len(roots) != 2 || roots[0] != "worker-a" || roots[1] != "worker-b" {
+				t.Fatalf("unexpected structured result %v", result)
+			}
+		})
+	}
+}
+
 func TestDestroyKeepGoingShowsRemainingInTextAndStructuredFailure(t *testing.T) {
 	failure := &lifecycle.BlockFailure{Code: "erase.machine-running", Message: "The Machine is running", Remedy: "Stop it and retry"}
 	for _, format := range []string{"text", "json", "yaml"} {

@@ -137,8 +137,7 @@ func (s engine) runUpdateIn(ctx context.Context, tx Transaction, id string, mate
 	result.Steps = steps(plan, states)
 	result.LogLocation = store.LogDirectory(operation.ID)
 	run := invocation{tx: tx, store: store, approved: located, boundary: logging, operation: operation, plan: plan, material: material}
-	boundary, warnings, cause := s.converge(work, run, removalPhases{}, states, reconciliation.Selection{})
-	result.Warnings = warnings
+	boundary, cause := s.converge(work, run, removalPhases{}, states, reconciliation.Selection{}, result)
 	logging.close(ctx, log)
 	final, terminal := s.finish(recordingContext(ctx), tx, store, operation, plan, reconciliation.Selection{}, reconciliation.Pause(boundary), logging.faulted(), result)
 	return final, withCause(logging.err(), withCause(cause, terminal))

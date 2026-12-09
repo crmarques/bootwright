@@ -355,7 +355,7 @@ pin nested shapes.
 | Command | Result kind | Required members | Optional members |
 | --- | --- | --- | --- |
 | `apply`, `destroy`, `machine discover`, `machine enroll` | `LifecyclePlan` | `context`, `verb`, `steps`, `stages`, `waves`, `widest`, `bound`, `startable`, `deferred`, `continuation`, `finalizes`, `powerOff`, `powerOffAfterOnline`, `receipt` | `keepGoing`, `checks`, `clusters`, `machines`, `until`, `later`, `blocked`, `excluded`, `settled`, `addsTo`, `restores`, `releases`, `takesBack`, `powersOn`, `updates`, `scope`, `widens`, `anotherBuild`, `startsKeptOn`, `authorizationSteps`, `authorizations`, `remains`, `plan` |
-| `apply`, `destroy`, `machine enroll` | `LifecycleOperation` | `context`, `verb`, `steps`, `blocks`, `settled`, `recovered`, `nextCommand`, `receipt` | `keepGoing`, `remaining`, `retiringWithHosts`, `remainingSteps`, `scope`, `remains` |
+| `apply`, `destroy`, `machine enroll` | `LifecycleOperation` | `context`, `verb`, `steps`, `blocks`, `settled`, `recovered`, `nextCommand`, `receipt` | `keepGoing`, `remaining`, `unstartedBranches`, `retiringWithHosts`, `remainingSteps`, `scope`, `remains` |
 | `catalog add-ons info` | `AddOnInfo` | `package` |  |
 | `catalog add-ons list` | `AddOns` | `addOns` |  |
 | `catalog artifact add`, `catalog artifact delete` | `ArtifactMutation` | `name`, `outcome`, `size`, `sha256` |  |
@@ -512,6 +512,10 @@ unproved block establishes unfinished cleanup and carries no inventory claim
 about physical presence. The human result shows `Remaining cleanup` before
 the retry command and receipt. Incomplete cleanup exits `1`, including a
 pause awaiting an operator action, and interruption exits `130`.
+
+A default apply stopped by a proved target-confined failure lists the
+independent pending roots under `unstartedBranches`, in frozen plan order.
+Text output shows them under **Unstarted independent branches**.
 
 For these results and `status`, `outcome` is the latest attempt or resolution
 outcome: `unknown` while unfinished, or the block state when never attempted.

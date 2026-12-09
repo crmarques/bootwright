@@ -3945,6 +3945,8 @@ failure domain as [keep-going removal](#keep-going-removal). Initial
 admission and the proof of every unproved effect still precede new work.
 An incomplete invocation reports its recorded steps and retains the
 operation for continuation.
+A default apply that stops on a proved target-confined failure also reports
+the unstarted roots that satisfy its selected graph and failure fences.
 
 ### Removal ownership
 

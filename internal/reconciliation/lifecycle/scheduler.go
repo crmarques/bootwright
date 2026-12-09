@@ -129,7 +129,7 @@ type positionedWarning struct {
 // converge runs the operation's blocks until nothing more may start, and
 // reports whether it stopped at a stage or operator-stop boundary and what any
 // block that did not complete reported.
-func (s engine) converge(ctx context.Context, work invocation, phases removalPhases, states reconciliation.BlockStates, selection reconciliation.Selection) (bool, []diagnostics.Diagnostic, error) {
+func (s engine) converge(ctx context.Context, work invocation, phases removalPhases, states reconciliation.BlockStates, selection reconciliation.Selection, result *OperationResult) (bool, error) {
 	if work.clusterStarts == nil {
 		work.clusterStarts = &sync.Map{}
 	}
@@ -137,11 +137,42 @@ func (s engine) converge(ctx context.Context, work invocation, phases removalPha
 	run := s.newScheduler(work, states, selection, phases, removalPhases{})
 	boundary, err := run.converge(ctx)
 	slices.SortStableFunc(run.warned, func(first, second positionedWarning) int { return first.position - second.position })
-	var warned []diagnostics.Diagnostic
 	for _, warning := range run.warned {
-		warned = append(warned, warning.diagnostic)
+		result.Warnings = append(result.Warnings, warning.diagnostic)
 	}
-	return boundary, warned, err
+	if ctx.Err() == nil {
+		result.UnstartedBranches = run.unstartedBranches()
+	}
+	return boundary, err
+}
+
+// unstartedBranches names pending roots left by the default apply stop.
+// The report uses the same graph and resource fences as keep-going.
+func (c *scheduler) unstartedBranches() []string {
+	if c.operation.Verb != reconciliation.Apply || c.keepGoing || c.boundary.faulted() ||
+		len(c.unstarted) != 0 || c.anyState(unproved) {
+		return nil
+	}
+	failed := false
+	for _, block := range c.plan.Blocks {
+		if c.states.Of(block.ID) != reconciliation.BlockFailed {
+			continue
+		}
+		if !c.worked[block.ID] || !confinedTargetFailure(c.causes[block.ID]) || !c.fence(block.ID) {
+			return nil
+		}
+		failed = true
+	}
+	if !failed {
+		return nil
+	}
+	var roots []string
+	for index, block := range c.plan.Blocks {
+		if !c.worked[block.ID] && c.startable(index, block) && c.free(block) {
+			roots = append(roots, block.ID)
+		}
+	}
+	return roots
 }
 
 // observe resolves every unproved effect of an operation and starts nothing

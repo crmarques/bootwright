@@ -303,7 +303,10 @@ type BlockFailure struct {
 }
 
 type OperationResult struct {
-	KeepGoing         bool
+	KeepGoing bool
+	// UnstartedBranches names independent pending roots after a confined
+	// failure stops default apply admission.
+	UnstartedBranches []string
 	RetiringWithHosts []string
 	Context           ContextIdentity
 	Verb              string

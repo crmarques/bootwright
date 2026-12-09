@@ -443,6 +443,10 @@ func writeLifecycleOperationAs(out io.Writer, result *lifecycle.OperationResult,
 		text.section("Result")
 		text.lifecycleOutcomes(result.Blocks)
 	}
+	if len(result.UnstartedBranches) != 0 {
+		text.section("Unstarted independent branches")
+		text.lines(displayLines(result.UnstartedBranches))
+	}
 	if result.Receipt.State == "done" {
 		writeRemains(&text, result.Remains, remainsTitle)
 	}
