@@ -1,8 +1,6 @@
 package ceph
 
 import (
-	"time"
-
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
@@ -132,7 +130,4 @@ func nfsExportRequest(c api.Catalog, export api.Object, d derivation) (Request, 
 	return r, nil
 }
 
-func nfsExportDeadline(operation string) time.Duration {
-	budget := map[string]unitBudget{"apply": {calls: 2, waits: 1}, "observe": {calls: 1}, "destroy": {calls: 2}}[operation]
-	return time.Duration(budget.calls*nativeCall+budget.waits*readinessWait+60) * time.Second
-}
+var nfsExportBudget = map[string]unitBudget{"apply": {calls: 2, waits: 1}, "observe": {calls: 1}, "destroy": {calls: 2}}

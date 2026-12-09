@@ -149,7 +149,10 @@ def name(value):
 
 
 def validate_request(value):
-    require(isinstance(value, dict) and set(REQUEST) <= set(value) <= set(REQUEST) | {"auxiliary", "registryTrustBundleRef"})
+    require(isinstance(value, dict) and set(REQUEST) <= set(value) <= set(REQUEST) | {"auxiliary", "budgets", "registryTrustBundleRef"})
+    if "budgets" in value:
+        require(isinstance(value["budgets"], dict) and set(value["budgets"]) == {"runSeconds"})
+        require(type(value["budgets"]["runSeconds"]) is int and 0 < value["budgets"]["runSeconds"] <= 86400)
     require(value["version"] == VERSION and isinstance(value["release"], str) and bool(value["release"]))
     validate_selection(value)
     require(name(value["cluster"]) and name(value["controller"]) and name(value["registryRef"]))

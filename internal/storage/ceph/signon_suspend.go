@@ -111,7 +111,7 @@ func (c SignOnCapability) PrepareSignOnSuspension(ctx context.Context, e lifecyc
 	if err != nil {
 		return nil, err
 	}
-	result, err := c.runLending(ctx, access, "suspend_prepare", "suspend_prepare", unit, nil)
+	result, err := c.runLending(ctx, access, "suspend_prepare", "suspend_prepare", r, unit, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -134,7 +134,7 @@ func (c SignOnCapability) SuspendSignOn(ctx context.Context, e lifecycle.Executi
 	if err != nil {
 		return lifecycle.SignOnProof{}, err
 	}
-	result, err := c.runLending(ctx, access, "suspend", "suspend", unit, map[string]string{"signOnBaseline": string(preparation)})
+	result, err := c.runLending(ctx, access, "suspend", "suspend", r, unit, map[string]string{"signOnBaseline": string(preparation)})
 	if err != nil {
 		return lifecycle.SignOnProof{}, err
 	}
@@ -150,7 +150,7 @@ func (c SignOnCapability) ResumeSignOn(ctx context.Context, e lifecycle.Executio
 	if err != nil {
 		return lifecycle.SignOnProof{}, err
 	}
-	result, err := c.runLending(ctx, e, "resume", "apply", unit, nil)
+	result, err := c.runLending(ctx, e, "resume", "apply", r, unit, nil)
 	if err != nil {
 		if refusedBeforeEffect(err) {
 			return lifecycle.SignOnProof{}, errors.Join(err, lifecycle.ErrSignOnUnchanged)
@@ -178,7 +178,7 @@ func (c SignOnCapability) observeSuspended(ctx context.Context, e lifecycle.Exec
 	if err != nil {
 		return unknown, err
 	}
-	result, err := c.runLending(ctx, access, "observe", "observe", unit, map[string]string{"signOn": signOnSuspended})
+	result, err := c.runLending(ctx, access, "observe", "observe", r, unit, map[string]string{"signOn": signOnSuspended})
 	if err != nil {
 		return unknown, err
 	}

@@ -251,7 +251,7 @@ class Concurrent:
         return self.answer
 
 
-# The cluster execution budget's largest cluster, cluster.go's maxClusterHosts.
+# The cluster execution budget's largest cluster, materials.go's maxClusterHosts.
 CLUSTER_BOUND = 11
 
 

@@ -37,7 +37,7 @@ TYPES = {"ceph.smb.cluster": "cluster_id", "ceph.smb.share": "share_id", "ceph.s
 SERVED = ("ceph.smb.cluster", "ceph.smb.share")
 REQUIRED = frozenset(("bindings", "cluster", "controller", "hostSecretRefs", "id", "machines", "native", "object", "registryRef", "resourceType", "scope",
                       "version"))
-OPTIONAL = frozenset(("clusterIDs", "images", "service"))
+OPTIONAL = frozenset(("budgets", "clusterIDs", "images", "service"))
 USER_PASSWORD = re.compile(r"/values/users/(?:0|[1-9][0-9]{0,3})/password\Z")
 IMAGE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9./:_-]+@sha256:[0-9a-f]{64}\Z")
 PHASES = frozenset(("smb_apply", "smb_observe", "smb_registry_refresh"))
@@ -111,6 +111,8 @@ def validate_service(value, scope):
 def validate(value):
     """A completed SMB block request: the frozen resource with its cluster scope; every failure is the request's."""
     require(isinstance(value, dict) and REQUIRED <= set(value) and not set(value) - REQUIRED - OPTIONAL)
+    if "budgets" in value:
+        ceph_native.budgets(value["budgets"], ceph_native.CALL_BUDGETS)
     require(value["version"] == VERSION and value["resourceType"] in TYPES)
     require(all(named(value[key]) for key in ("cluster", "controller", "object")))
     native, identity = value["native"], value["id"]

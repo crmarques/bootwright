@@ -68,7 +68,13 @@ SCOPE_MEMBERS = frozenset(("controller", "version", "cluster", "owner", "fsid", 
                            "clusterSSHTransport", "monIP", "publicNetworks", "clusterNetworks", "callHome", "release", "ansiblePackageVersion",
                            "packageRepository", "clusterKeyRef", "registryRef", "registry"))
 SCOPE_OPTIONAL = frozenset(("security", "auxiliary", "config", "packages", "nfsGaneshaPackageVersion", "registryTrustBundleRef",
-                            "registryProxy", "callHomeProxy", "stretch", "singleHostDefaults"))
+                            "registryProxy", "callHomeProxy", "stretch", "singleHostDefaults", "budgets"))
+# The run budgets Go froze to derive a block's run deadline. The adapter keeps its own per-call bounds and reads none of them.
+CORE_BUDGETS = frozenset(("bootstrapCallSeconds", "dashboardLoginSeconds", "grafanaLoginSeconds", "guestBootSeconds", "hostPackagesSeconds",
+                          "hostPhaseSeconds", "hostRoleStepSeconds", "marginSeconds", "monitoringLoginSeconds", "nativeCallSeconds",
+                          "readinessWaitSeconds"))
+CALL_BUDGETS = frozenset(("bootstrapCallSeconds", "marginSeconds", "nativeCallSeconds", "readinessWaitSeconds"))
+MAX_BUDGET_SECONDS = 86400
 # The members that name one block's own resource beside its action; everything else a request carries is its cluster's.
 RESOURCE_MEMBERS = frozenset(("pool", "client", "policy", "rbd", "filesystem", "subvolume", "settings", "service", "gateway", "nfsExport", "objectUser",
                               "objectBucket", "nvmeof"))
@@ -805,6 +811,13 @@ def signed_on_hosts(record, scope):
     hosts = placement.get("hosts")
     require(isinstance(hosts, list) and bool(hosts) and all(isinstance(host, str) and named(host) for host in hosts), "ownership")
     return frozenset(hosts)
+
+
+def budgets(value, members):
+    """Admit frozen run budgets: exactly the named members, each a positive whole number of seconds within a day."""
+    require(isinstance(value, dict) and set(value) == members)
+    require(all(type(seconds) is int and 0 < seconds <= MAX_BUDGET_SECONDS for seconds in value.values()))
+    return value
 
 
 def validate_scope(scope, *, delegated=False):

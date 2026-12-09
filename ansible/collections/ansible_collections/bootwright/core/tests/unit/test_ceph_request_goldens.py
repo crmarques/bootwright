@@ -202,3 +202,13 @@ def test_the_validator_refuses_a_member_no_golden_names():
     request["notARequestMember"] = True
     with pytest.raises(ceph_native.Refusal):
         ceph_native.validate(request)
+
+
+def test_the_validator_refuses_frozen_budgets_it_cannot_read():
+    request = prepared(REQUESTS["cluster"])
+    assert set(request["budgets"]) == ceph_native.CORE_BUDGETS
+    frozen = request["budgets"]
+    for broken in ({}, dict(frozen, nativeCallSeconds=0), dict(frozen, nativeCallSeconds=True), dict(frozen, extraSeconds=1)):
+        request["budgets"] = broken
+        with pytest.raises(ceph_native.Refusal):
+            ceph_native.validate(request)

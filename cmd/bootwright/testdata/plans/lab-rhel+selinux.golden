@@ -5,7 +5,7 @@ content dns-server-dnsmasq-v1 f10399d92e825db87cb664ef08b2ac4a347169f6a45181a71b
 content machine-hardware-v1 c4e732ece12ed8edb121aa943d55d7d72b1fae18b451fe8fc34eddef652454f1
 content machine-libvirt-v1 b4005db552aee2c5e30a8fab2d74eeeefe5a6d3fa0f34e4bda9b90f90f1d4ddf
 content ntp-server-chrony-v1 1a1926fe9e43cc54ba69203ca314791033722a3a6742df4548955e63664e94f6
-content os-host-selinux-v1 a13cdbadc3cf6bcf3212abd9851f4ab6576a38243fd06e1522dfd486a54a71c6
+content os-host-selinux-v1 634a221b9ec2af04482e25468d1362b7c1e1b3fd5feed7d9c7b79657d50e496b
 content os-install-anaconda-v1 ab3242bfb04f9656d6a799f705723211364a48eece078ee7ef1f5b05ccf7a156
 content os-package-tree-v1 2bdbc2346d0d746df757d5a85498ff85d1c9784542bd23e3853a96b79521aefb
 content os-provided-hostname-v1 030299f00c5d2d4bc7b7f83c4c04ff2d8987c2122061c1c84c6f8bb4d5c28175
@@ -136,7 +136,7 @@ block os-install-rhel-01
   group verify-completion machines rhel-01
   host rhel-01 off placed
 block os-selinux-witness
-  os-selinux Machine/witness os-host-selinux-v1 stage machines request 0c1cb3c680ca445b
+  os-selinux Machine/witness os-host-selinux-v1 stage machines request 487c79e0049f28f7
   exclusive provided-os/witness
   depends controller-prerequisites machine-hardware-witness os-hostname-witness
   impact set SELinux on witness to enforcing with the targeted policy, relabeling and rebooting it when SELinux was disabled or used another policy
@@ -160,7 +160,7 @@ block os-install-rhel-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-selinux-witness
-  Machine/witness os-host-selinux-v1 stage machines request 0c1cb3c680ca445b
+  Machine/witness os-host-selinux-v1 stage machines request 487c79e0049f28f7
   exclusive provided-os/witness
   depends gate-managed
   survives witness (removed by os-selinux-witness)

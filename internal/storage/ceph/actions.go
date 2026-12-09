@@ -2,9 +2,9 @@ package ceph
 
 import (
 	"regexp"
-	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
 type actionRow struct {
@@ -13,7 +13,7 @@ type actionRow struct {
 	resource  func(Evidence, Request) bool
 	scope     func(Evidence, Request) bool
 	ready     func(Evidence, Request) bool
-	deadline  func(Request, string) (time.Duration, error)
+	deadline  func(Request, string) (lifecycle.Bound, error)
 	scopeKind api.Kind
 	scopeText func(Request) string
 }
@@ -22,7 +22,7 @@ var actions = map[string]actionRow{
 	"cluster": {scope: bareScope, ready: stretchReady},
 	"settings": {arm: func(r Request) bool { return r.Settings != nil }, scope: bareScope,
 		ready: func(_ Evidence, r Request) bool { return r.Settings != nil }},
-	"service": {arm: func(r Request) bool { return r.Service != nil }, scope: bareScope, ready: serviceReady, deadline: unitDeadline},
+	"service": {arm: func(r Request) bool { return r.Service != nil }, scope: bareScope, ready: serviceReady, deadline: unitBound},
 	"policy": numbered(func(r Request) bool { return r.Policy != nil }, func(r Request) string { return r.Policy.Name }, resourceID,
 		api.CephPlacementPolicy, policyScopeText),
 	"pool":       numbered(func(r Request) bool { return r.Pool != nil }, poolObject, resourceID, api.CephPool, poolScopeText),
@@ -32,17 +32,17 @@ var actions = map[string]actionRow{
 		scope: clientScope, ready: armed(func(r Request) bool { return r.Client != nil }, clientResource), scopeKind: api.CephClient, scopeText: clientScopeText},
 	"subvolume": located(func(r Request) bool { return r.Subvolume != nil }, func(r Request) string { return r.Subvolume.Name }, subvolumeResource, nil,
 		api.CephSubvolume, subvolumeScopeText),
-	"nvmeof": located(func(r Request) bool { return r.NVMeOF != nil }, func(r Request) string { return r.NVMeOF.Name }, nvmeofResource, nvmeofDeadline,
+	"nvmeof": located(func(r Request) bool { return r.NVMeOF != nil }, func(r Request) string { return r.NVMeOF.Name }, nvmeofResource, nvmeofBound,
 		api.CephNVMeoFSubsystem, nvmeofScopeText),
 	"nfs-export": located(func(r Request) bool { return r.NFSExport != nil }, func(r Request) string { return r.NFSExport.Name }, nfsExportResource,
-		fixedDeadline(nfsExportDeadline), api.CephNFSExport, nfsExportScopeText),
+		fixedBound(nfsExportBudget), api.CephNFSExport, nfsExportScopeText),
 	"object-user": located(func(r Request) bool { return r.ObjectUser != nil }, func(r Request) string { return r.ObjectUser.Name }, objectUserResource,
-		fixedDeadline(objectUserDeadline), api.CephObjectUser, objectUserScopeText),
+		fixedBound(objectUserBudget), api.CephObjectUser, objectUserScopeText),
 	"object-bucket": located(func(r Request) bool { return r.ObjectBucket != nil }, func(r Request) string { return r.ObjectBucket.Name }, objectBucketResource,
-		fixedDeadline(objectBucketDeadline), api.CephObjectBucket, objectBucketScopeText),
+		fixedBound(objectBucketBudget), api.CephObjectBucket, objectBucketScopeText),
 	"gateway": {arm: func(r Request) bool { return r.Gateway != nil }, resource: gatewayResource,
 		scope: ownScope(func(r Request) bool { return r.Gateway != nil }, gatewayResource), ready: gatewayReady,
-		deadline: gatewayDeadline, scopeKind: api.CephObjectGateway, scopeText: gatewayScopeText},
+		deadline: gatewayBound, scopeKind: api.CephObjectGateway, scopeText: gatewayScopeText},
 }
 
 func numbered(arm func(Request) bool, object func(Request) string, id *regexp.Regexp, kind api.Kind, text func(Request) string) actionRow {
@@ -53,7 +53,7 @@ func numbered(arm func(Request) bool, object func(Request) string, id *regexp.Re
 	return actionRow{arm: arm, object: object, resource: resource, scope: scope, ready: armed(arm, resource), scopeKind: kind, scopeText: text}
 }
 
-func located(arm func(Request) bool, object func(Request) string, resource func(Evidence, Request) bool, deadline func(Request, string) (time.Duration, error),
+func located(arm func(Request) bool, object func(Request) string, resource func(Evidence, Request) bool, deadline func(Request, string) (lifecycle.Bound, error),
 	kind api.Kind, text func(Request) string) actionRow {
 	return actionRow{arm: arm, object: object, resource: resource, scope: ownScope(arm, resource), ready: armed(arm, resource), deadline: deadline, scopeKind: kind, scopeText: text}
 }
@@ -68,8 +68,10 @@ func ownScope(arm func(Request) bool, resource func(Evidence, Request) bool) fun
 	}
 }
 
-func fixedDeadline(deadline func(string) time.Duration) func(Request, string) (time.Duration, error) {
-	return func(_ Request, operation string) (time.Duration, error) { return deadline(operation), nil }
+func fixedBound(budgets map[string]unitBudget) func(Request, string) (lifecycle.Bound, error) {
+	return func(r Request, operation string) (lifecycle.Bound, error) {
+		return r.Budgets.calls().units(budgets[operation]), nil
+	}
 }
 
 func bareScope(e Evidence, _ Request) bool {

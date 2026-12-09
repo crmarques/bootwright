@@ -279,6 +279,7 @@ type Request struct {
 	AnsiblePackageVersion    string                       `json:"ansiblePackageVersion"`
 	Auxiliary                []AuxiliaryReference         `json:"auxiliary,omitempty"`
 	Bootstrap                string                       `json:"bootstrap"`
+	Budgets                  Budgets                      `json:"budgets"`
 	CallHome                 string                       `json:"callHome"`
 	CallHomeProxy            string                       `json:"callHomeProxy,omitempty"`
 	Cephadm                  Tool                         `json:"cephadm"`
@@ -349,7 +350,7 @@ func DecodeRequest(data []byte) (Request, error) {
 }
 
 func scopeOf(r Request) ClusterScope {
-	return ClusterScope{AnsiblePackageVersion: r.AnsiblePackageVersion, Auxiliary: r.Auxiliary, Bootstrap: r.Bootstrap, CallHome: r.CallHome, CallHomeProxy: r.CallHomeProxy, Cephadm: r.Cephadm, Cluster: r.Cluster,
+	return ClusterScope{AnsiblePackageVersion: r.AnsiblePackageVersion, Auxiliary: r.Auxiliary, Bootstrap: r.Bootstrap, Budgets: r.Budgets, CallHome: r.CallHome, CallHomeProxy: r.CallHomeProxy, Cephadm: r.Cephadm, Cluster: r.Cluster,
 		ClusterKeyRef: r.ClusterKeyRef, ClusterNetworks: r.ClusterNetworks, ClusterSSHTransport: r.ClusterSSHTransport, ClusterSSHUser: r.ClusterSSHUser,
 		Security: r.Security, SingleHostDefaults: r.SingleHostDefaults, Config: r.Config, Controller: r.Controller, FSID: r.FSID, Hosts: r.Hosts, Image: r.Image, MonIP: r.MonIP,
 		NFSGaneshaPackageVersion: r.NFSGaneshaPackageVersion, Owner: r.Owner, PackageRepository: r.PackageRepository, Packages: r.Packages,
@@ -411,7 +412,7 @@ func baseRequestForContext(c api.Catalog, cluster api.Object, identity substrate
 	if !strings.HasPrefix(base, registry+"/") {
 		return Request{}, cephImageInvalid.Fail("the Ceph image base names only the Entitlement registry host, not a repository under it", "set ceph.image.base to a repository under the Entitlement registry, such as "+registry+"/<repository>")
 	}
-	r := Request{Version: Version, Action: "cluster", Cluster: cluster.Name(), Image: reference,
+	r := Request{Version: Version, Action: "cluster", Budgets: coreBudgets, Cluster: cluster.Name(), Image: reference,
 		Cephadm: Tool{Path: "/usr/sbin/cephadm", PackageVersion: spec.Get("packageVersion").Text()}, Release: spec.Get("release").Text(), AnsiblePackageVersion: spec.Get("cephadm", "ansible", "packageVersion").Text(), NFSGaneshaPackageVersion: spec.Get("nfsGanesha", "packageVersion").Text(),
 		ClusterSSHUser: spec.Get("cephadm", "clusterSSH", "user").Text(), ClusterKeyRef: spec.Get("cephadm", "clusterSSH", "keyRef").Text(),
 		RegistryRef: ent.Spec().Get("registry", "credentialsRef").Text(), RegistryTrustBundleRef: ent.Spec().Get("registry", "trustBundleRef").Text(), Registry: registry, CallHome: spec.Get("distribution", "ibm", "callHome").Text(),
@@ -573,9 +574,6 @@ func bindHostsForContext(r *Request, c api.Catalog, cluster api.Object, identity
 		if err := bindEnrollmentAddress(r, spec, node, cluster, m, name, ssh.Address); err != nil {
 			return err
 		}
-	}
-	if len(r.Hosts) > hostBound(r.Stretch != nil) {
-		return clusterBudgetFailure(r.Cluster, len(r.Hosts), r.Stretch != nil)
 	}
 	slices.SortFunc(r.Hosts, func(a, b Host) int { return strings.Compare(a.Name, b.Name) })
 	if (!r.SingleHostDefaults && len(r.Hosts) < 3) || r.Bootstrap == "" {

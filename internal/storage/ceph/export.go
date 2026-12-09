@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/netip"
 	"slices"
-	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
@@ -39,6 +38,7 @@ type ConsumerGateway struct {
 	ZoneGroup      string   `json:"zoneGroup"`
 }
 type ConsumerRequest struct {
+	Budgets         ConsumerBudgets              `json:"budgets"`
 	Cluster         string                       `json:"cluster"`
 	Controller      string                       `json:"controller"`
 	DefaultDataPool string                       `json:"defaultDataPool"`
@@ -156,7 +156,7 @@ func (c ConsumerCapability) Plan(ctx context.Context, input lifecycle.PlanInput)
 		if len(data) == 0 {
 			return plan, cephRequestInvalid.Fail("Ceph consumer has no filesystem default data pool", "")
 		}
-		r := ConsumerRequest{Cluster: cluster.Name(), Controller: input.Controller, DefaultDataPool: nativePoolRef(catalog, data[0]), Filesystem: fs.Name(), KeyType: refs.Get("cephxKeyType").Text(), Machines: requestMachines(base), Name: obj.Name(), HostSecretRefs: hostSecretRefs(base.Hosts), PhysicalHosts: physicalHosts(base.Hosts), Provided: providedMachines(base), Pool: nativePoolRef(catalog, refs.Get("rbdPoolRef").Text()), Version: ConsumerVersion}
+		r := ConsumerRequest{Budgets: consumerBudgets, Cluster: cluster.Name(), Controller: input.Controller, DefaultDataPool: nativePoolRef(catalog, data[0]), Filesystem: fs.Name(), KeyType: refs.Get("cephxKeyType").Text(), Machines: requestMachines(base), Name: obj.Name(), HostSecretRefs: hostSecretRefs(base.Hosts), PhysicalHosts: physicalHosts(base.Hosts), Provided: providedMachines(base), Pool: nativePoolRef(catalog, refs.Get("rbdPoolRef").Text()), Version: ConsumerVersion}
 		if err := exportMonitoring(catalog, cluster, &r); err != nil {
 			return plan, err
 		}
@@ -252,15 +252,15 @@ func (c ConsumerCapability) runExport(ctx context.Context, e lifecycle.Execution
 	if c.runner == nil {
 		return lifecycle.RunResult{}, r, cephUnconfigured.Fail("the Ceph consumer adapter is not configured", "")
 	}
-	deadline := 600 * time.Second
-	if operation == "apply" {
-		deadline = 1200 * time.Second
+	bound, err := consumerBound(r, operation)
+	if err != nil {
+		return lifecycle.RunResult{}, r, err
 	}
 	refusals := consumerRefusals()
 	if r.Gateway != nil {
 		refusals["gateway-dns"] = cephPrerequisite.Fail("object gateway FQDN "+r.Gateway.FQDN+" does not resolve to its declared terminating addresses", "correct DNS resolution on the bootstrap host before continuing")
 	}
-	result, err := c.runner.Run(ctx, lifecycle.RunFor(execution, lifecycle.Invocation{Implementation: ConsumerImplementation, Operation: operation, Variable: "bootwright_ceph_export", Canonical: canonical, Placement: machine.Placement{Connection: machine.ConnectionLocal, Machine: r.Controller}, Materials: files, Outputs: []lifecycle.OutputFile{{Name: ConsumerOutput, Variable: "externalDetails"}}, Refusals: refusals, NativeErrors: true, Deadline: deadline}))
+	result, err := c.runner.Run(ctx, lifecycle.RunFor(execution, lifecycle.Invocation{Implementation: ConsumerImplementation, Operation: operation, Variable: "bootwright_ceph_export", Canonical: canonical, Placement: machine.Placement{Connection: machine.ConnectionLocal, Machine: r.Controller}, Materials: files, Outputs: []lifecycle.OutputFile{{Name: ConsumerOutput, Variable: "externalDetails"}}, Refusals: refusals, NativeErrors: true, Deadline: bound.Deadline()}))
 	return result, r, err
 }
 
@@ -374,4 +374,23 @@ func exportGateway(catalog api.Catalog, cluster, gateway api.Object, base Reques
 
 func (ConsumerCapability) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
 	return lifecycle.AdditionAnswer{Never: true}
+}
+
+func consumerBound(r ConsumerRequest, operation string) (lifecycle.Bound, error) {
+	if r.Budgets.ApplySeconds <= 0 || r.Budgets.RunSeconds <= 0 {
+		return lifecycle.Bound{}, budgetsInvalid("CephConsumer " + r.Name)
+	}
+	work := r.Budgets.RunSeconds
+	if operation == "apply" {
+		work = r.Budgets.ApplySeconds
+	}
+	return lifecycle.Bound{Work: seconds(work), Ceiling: lifecycle.MaxDeadline, Count: 1, Unit: "export runs", Each: seconds(work)}, nil
+}
+
+func (ConsumerCapability) RunBound(definition reconciliation.BlockDefinition) (lifecycle.Bound, error) {
+	r, err := DecodeConsumerRequest(definition.Request)
+	if err != nil {
+		return lifecycle.Bound{}, err
+	}
+	return largestBound(func(operation string) (lifecycle.Bound, error) { return consumerBound(r, operation) }, "apply", "observe")
 }

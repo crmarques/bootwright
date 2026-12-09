@@ -17,6 +17,25 @@ argument_specs:
           placement:
             type: dict
             required: true
+          budgets:
+            type: dict
+            required: true
+            options:
+              prepareSeconds:
+                type: int
+                required: true
+              rebootSeconds:
+                type: int
+                required: true
+              proveSeconds:
+                type: int
+                required: true
+              observeSeconds:
+                type: int
+                required: true
+              marginSeconds:
+                type: int
+                required: true
       bootwright_host_selinux_digest:
         type: str
         required: true

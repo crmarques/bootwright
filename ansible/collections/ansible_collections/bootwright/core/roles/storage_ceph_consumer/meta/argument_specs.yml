@@ -6,6 +6,16 @@ argument_specs:
         type: dict
         required: true
         options:
+          budgets:
+            type: dict
+            required: true
+            options:
+              applySeconds:
+                type: int
+                required: true
+              runSeconds:
+                type: int
+                required: true
           cluster:
             type: str
             required: true

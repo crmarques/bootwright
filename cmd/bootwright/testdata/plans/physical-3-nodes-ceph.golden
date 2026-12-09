@@ -35,7 +35,7 @@ block artifact-server-lab-artifacts
   group start-service machines controller
   group verify-readiness machines controller
 block ceph-image-ceph-lab
-  storage-image CephCluster/ceph-lab storage-ceph-image-v1 stage clusters request 3784aa3e43515da5
+  storage-image CephCluster/ceph-lab storage-ceph-image-v1 stage clusters request 227db62805f57615
   depends controller-prerequisites
   impact resolve-image cp.icr.io/cp/ibm-ceph/ceph-9-rhel10:v9.9.2-26947
 block dns-lab-dns
@@ -178,7 +178,7 @@ block os-install-metal-03
   cluster-owner ceph-lab
   host metal-03 off placed
 block ceph-host-ceph-lab-metal-01
-  storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request db1c73a3c963b18b
+  storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 40b43ed8af34acf6
   exclusive ceph-host/metal-01
   depends ceph-erase-ceph-lab ceph-image-ceph-lab controller-prerequisites machine-metal-01 machine-metal-02 machine-metal-03 os-install-metal-01 os-install-metal-02 os-install-metal-03 os-package-tree-rhel-9-8 physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   impact prepare-host metal-01.metal.example.test packages, image, runtime, route and devices
@@ -191,7 +191,7 @@ block ceph-host-ceph-lab-metal-01
   host metal-02 on placed
   host metal-03 on placed
 block ceph-host-ceph-lab-metal-02
-  storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request bb35d18462fc2298
+  storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request a206851855ddcee0
   exclusive ceph-host/metal-02
   depends ceph-erase-ceph-lab ceph-image-ceph-lab controller-prerequisites machine-metal-01 machine-metal-02 machine-metal-03 os-install-metal-01 os-install-metal-02 os-install-metal-03 os-package-tree-rhel-9-8 physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   impact prepare-host metal-02.metal.example.test packages, image, runtime, route and devices
@@ -204,7 +204,7 @@ block ceph-host-ceph-lab-metal-02
   host metal-02 on placed
   host metal-03 on placed
 block ceph-host-ceph-lab-metal-03
-  storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 289269054f2e3b9b
+  storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request a14e955e9b1e6480
   exclusive ceph-host/metal-03
   depends ceph-erase-ceph-lab ceph-image-ceph-lab controller-prerequisites machine-metal-01 machine-metal-02 machine-metal-03 os-install-metal-01 os-install-metal-02 os-install-metal-03 os-package-tree-rhel-9-8 physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   impact prepare-host metal-03.metal.example.test packages, image, runtime, route and devices
@@ -217,7 +217,7 @@ block ceph-host-ceph-lab-metal-03
   host metal-02 on placed
   host metal-03 on placed
 block ceph-cluster-ceph-lab
-  storage-core CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request f2df32d9acf7dde5
+  storage-core CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 8c346b413f0c7270
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
   depends ceph-host-ceph-lab-metal-01 ceph-host-ceph-lab-metal-02 ceph-host-ceph-lab-metal-03 ceph-image-ceph-lab controller-prerequisites machine-metal-01 machine-metal-02 machine-metal-03 os-install-metal-01 os-install-metal-02 os-install-metal-03 physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   impact realize Ceph cluster ceph-lab
@@ -226,7 +226,7 @@ block ceph-cluster-ceph-lab
   host metal-02 on placed
   host metal-03 on placed
 block ceph-policy-ssd-hosts
-  storage-core CephPlacementPolicy/ssd-hosts storage-ceph-core-v1 stage clusters request c70fb43b522e8cf5
+  storage-core CephPlacementPolicy/ssd-hosts storage-ceph-core-v1 stage clusters request 6dbfef9826e63a72
   depends ceph-cluster-ceph-lab controller-prerequisites
   impact realize Ceph policy ssd-hosts
   throttle ceph/ceph-lab
@@ -235,7 +235,7 @@ block ceph-policy-ssd-hosts
   host metal-02 on placed
   host metal-03 on placed
 block ceph-pool-cephfs-data
-  storage-core CephPool/cephfs-data storage-ceph-core-v1 stage clusters request 85612912ff9d5b0f
+  storage-core CephPool/cephfs-data storage-ceph-core-v1 stage clusters request 272f9d5393747aa7
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph pool cephfs-data
   throttle ceph/ceph-lab
@@ -244,7 +244,7 @@ block ceph-pool-cephfs-data
   host metal-02 on placed
   host metal-03 on placed
 block ceph-pool-cephfs-metadata
-  storage-core CephPool/cephfs-metadata storage-ceph-core-v1 stage clusters request 730d8549ecbf4b37
+  storage-core CephPool/cephfs-metadata storage-ceph-core-v1 stage clusters request 9bd670490db8b817
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph pool cephfs-metadata
   throttle ceph/ceph-lab
@@ -253,7 +253,7 @@ block ceph-pool-cephfs-metadata
   host metal-02 on placed
   host metal-03 on placed
 block ceph-pool-rbd-data
-  storage-core CephPool/rbd-data storage-ceph-core-v1 stage clusters request 56c08c78d165a343
+  storage-core CephPool/rbd-data storage-ceph-core-v1 stage clusters request 8352ec48b9544013
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph pool rbd-data
   throttle ceph/ceph-lab
@@ -262,7 +262,7 @@ block ceph-pool-rbd-data
   host metal-02 on placed
   host metal-03 on placed
 block ceph-service-ceph-lab-crash
-  storage-core CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 4a2c98e58d7e8c87
+  storage-core CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 8b59a4f279750028
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph service crash of ceph-lab
   throttle ceph/ceph-lab
@@ -270,7 +270,7 @@ block ceph-service-ceph-lab-crash
   host metal-02 on placed
   host metal-03 on placed
 block ceph-client-rbd-canary
-  storage-core CephClient/rbd-canary storage-ceph-core-v1 stage clusters request 6b98eb774fa1ccd9
+  storage-core CephClient/rbd-canary storage-ceph-core-v1 stage clusters request e48a2403d5c7d0a8
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab ceph-pool-rbd-data controller-prerequisites
   impact realize Ceph client rbd-canary
   throttle ceph/ceph-lab
@@ -279,7 +279,7 @@ block ceph-client-rbd-canary
   host metal-02 on placed
   host metal-03 on placed
 block ceph-filesystem-files
-  storage-core CephFilesystem/files storage-ceph-core-v1 stage clusters request f1e908ddbe0c633e
+  storage-core CephFilesystem/files storage-ceph-core-v1 stage clusters request 4f14896dd0f2b3b4
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab ceph-pool-cephfs-data ceph-pool-cephfs-metadata controller-prerequisites
   impact realize Ceph filesystem files
   throttle ceph/ceph-lab
@@ -288,7 +288,7 @@ block ceph-filesystem-files
   host metal-02 on placed
   host metal-03 on placed
 block ceph-rbd-rbd-disk
-  storage-core CephRBDImage/rbd-disk storage-ceph-core-v1 stage clusters request 7e49d1d31a29cc11
+  storage-core CephRBDImage/rbd-disk storage-ceph-core-v1 stage clusters request daee5483d96fc851
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab ceph-pool-rbd-data controller-prerequisites
   impact realize Ceph rbd rbd-disk
   throttle ceph/ceph-lab
@@ -297,7 +297,7 @@ block ceph-rbd-rbd-disk
   host metal-02 on placed
   host metal-03 on placed
 block ceph-subvolume-docs
-  storage-core CephSubvolume/docs storage-ceph-core-v1 stage clusters request 93fd14691e50fcf5
+  storage-core CephSubvolume/docs storage-ceph-core-v1 stage clusters request fbb9f97824885914
   depends ceph-cluster-ceph-lab ceph-filesystem-files ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph subvolume docs
   throttle ceph/ceph-lab
@@ -312,7 +312,7 @@ block gate-managed
   impact stop Machine/metal-02 and prove it powered off
   impact stop Machine/metal-03 and prove it powered off
 block ceph-client-rbd-canary
-  CephClient/rbd-canary storage-ceph-core-v1 stage clusters request 6b98eb774fa1ccd9
+  CephClient/rbd-canary storage-ceph-core-v1 stage clusters request e48a2403d5c7d0a8
   consumes data-loss
   depends gate-managed
   impact retire Ceph client rbd-canary with the hosts of ceph-lab
@@ -327,7 +327,7 @@ block ceph-client-rbd-canary
   on-kept online
   on-released erase
 block ceph-policy-ssd-hosts
-  CephPlacementPolicy/ssd-hosts storage-ceph-core-v1 stage clusters request c70fb43b522e8cf5
+  CephPlacementPolicy/ssd-hosts storage-ceph-core-v1 stage clusters request 6dbfef9826e63a72
   depends gate-managed
   impact retire Ceph policy ssd-hosts with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -340,7 +340,7 @@ block ceph-policy-ssd-hosts
   on-kept online
   on-released erase
 block ceph-rbd-rbd-disk
-  CephRBDImage/rbd-disk storage-ceph-core-v1 stage clusters request 7e49d1d31a29cc11
+  CephRBDImage/rbd-disk storage-ceph-core-v1 stage clusters request daee5483d96fc851
   depends gate-managed
   impact retire Ceph rbd rbd-disk with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -353,7 +353,7 @@ block ceph-rbd-rbd-disk
   on-kept online
   on-released erase
 block ceph-service-ceph-lab-crash
-  CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 4a2c98e58d7e8c87
+  CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 8b59a4f279750028
   depends gate-managed
   impact retire Ceph service crash of ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -365,7 +365,7 @@ block ceph-service-ceph-lab-crash
   on-kept online
   on-released erase
 block ceph-subvolume-docs
-  CephSubvolume/docs storage-ceph-core-v1 stage clusters request 93fd14691e50fcf5
+  CephSubvolume/docs storage-ceph-core-v1 stage clusters request fbb9f97824885914
   depends gate-managed
   impact retire Ceph subvolume docs with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -378,7 +378,7 @@ block ceph-subvolume-docs
   on-kept online
   on-released erase
 block ceph-filesystem-files
-  CephFilesystem/files storage-ceph-core-v1 stage clusters request f1e908ddbe0c633e
+  CephFilesystem/files storage-ceph-core-v1 stage clusters request 4f14896dd0f2b3b4
   depends ceph-subvolume-docs
   impact retire Ceph filesystem files with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -390,7 +390,7 @@ block ceph-filesystem-files
   on-kept online
   on-released erase
 block ceph-pool-rbd-data
-  CephPool/rbd-data storage-ceph-core-v1 stage clusters request 56c08c78d165a343
+  CephPool/rbd-data storage-ceph-core-v1 stage clusters request 8352ec48b9544013
   depends ceph-client-rbd-canary ceph-rbd-rbd-disk
   impact retire Ceph pool rbd-data with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -402,7 +402,7 @@ block ceph-pool-rbd-data
   on-kept online
   on-released erase
 block ceph-pool-cephfs-data
-  CephPool/cephfs-data storage-ceph-core-v1 stage clusters request 85612912ff9d5b0f
+  CephPool/cephfs-data storage-ceph-core-v1 stage clusters request 272f9d5393747aa7
   depends ceph-filesystem-files
   impact retire Ceph pool cephfs-data with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -414,7 +414,7 @@ block ceph-pool-cephfs-data
   on-kept online
   on-released erase
 block ceph-pool-cephfs-metadata
-  CephPool/cephfs-metadata storage-ceph-core-v1 stage clusters request 730d8549ecbf4b37
+  CephPool/cephfs-metadata storage-ceph-core-v1 stage clusters request 9bd670490db8b817
   depends ceph-filesystem-files
   impact retire Ceph pool cephfs-metadata with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -426,7 +426,7 @@ block ceph-pool-cephfs-metadata
   on-kept online
   on-released erase
 block ceph-cluster-ceph-lab
-  CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request f2df32d9acf7dde5
+  CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 8c346b413f0c7270
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
   depends ceph-client-rbd-canary ceph-filesystem-files ceph-policy-ssd-hosts ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-pool-rbd-data ceph-rbd-rbd-disk ceph-service-ceph-lab-crash ceph-subvolume-docs
   impact retire Ceph cluster ceph-lab with the hosts of ceph-lab
@@ -441,7 +441,7 @@ block ceph-cluster-ceph-lab
   on-kept online
   on-released erase
 block ceph-host-ceph-lab-metal-01
-  CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request db1c73a3c963b18b
+  CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 40b43ed8af34acf6
   exclusive ceph-host/metal-01
   depends ceph-cluster-ceph-lab
   impact release-host metal-01.metal.example.test (packages, image and the Bootwright host runtime and package records retained)
@@ -451,7 +451,7 @@ block ceph-host-ceph-lab-metal-01
   on-kept online
   on-released leaves
 block ceph-host-ceph-lab-metal-02
-  CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request bb35d18462fc2298
+  CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request a206851855ddcee0
   exclusive ceph-host/metal-02
   depends ceph-cluster-ceph-lab
   impact release-host metal-02.metal.example.test (packages, image and the Bootwright host runtime and package records retained)
@@ -461,7 +461,7 @@ block ceph-host-ceph-lab-metal-02
   on-kept online
   on-released leaves
 block ceph-host-ceph-lab-metal-03
-  CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 289269054f2e3b9b
+  CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request a14e955e9b1e6480
   exclusive ceph-host/metal-03
   depends ceph-cluster-ceph-lab
   impact release-host metal-03.metal.example.test (packages, image and the Bootwright host runtime and package records retained)
@@ -471,7 +471,7 @@ block ceph-host-ceph-lab-metal-03
   on-kept online
   on-released leaves
 block ceph-image-ceph-lab
-  CephCluster/ceph-lab storage-ceph-image-v1 stage clusters request 3784aa3e43515da5
+  CephCluster/ceph-lab storage-ceph-image-v1 stage clusters request 227db62805f57615
   depends ceph-client-rbd-canary ceph-cluster-ceph-lab ceph-filesystem-files ceph-host-ceph-lab-metal-01 ceph-host-ceph-lab-metal-02 ceph-host-ceph-lab-metal-03 ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-pool-rbd-data ceph-rbd-rbd-disk ceph-service-ceph-lab-crash ceph-subvolume-docs
   basis declared
   on-kept refuses

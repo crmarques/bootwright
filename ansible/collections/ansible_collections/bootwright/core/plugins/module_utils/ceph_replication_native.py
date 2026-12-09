@@ -23,7 +23,9 @@ def valid_uuid(value):
 
 
 def validate(value):
-    require(isinstance(value, dict) and set(value) == {"version", "controller", "object", "mode", "images", "primary", "secondary"})
+    require(isinstance(value, dict) and set(value) - {"budgets"} == {"version", "controller", "object", "mode", "images", "primary", "secondary"})
+    if "budgets" in value:
+        ceph_native.budgets(value["budgets"], ceph_native.CALL_BUDGETS)
     require(value["version"] == VERSION and value["mode"] in ("image", "pool") and named(value["object"]) and named(value["controller"]))
     require(isinstance(value["images"], list) and 1 <= len(value["images"]) <= 3)
     for side in ("primary", "secondary"):

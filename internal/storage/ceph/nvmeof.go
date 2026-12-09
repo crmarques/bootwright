@@ -5,11 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"net/netip"
 	"slices"
 	"strings"
-	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -283,22 +281,23 @@ func nvmeofPhaseBudget(n *NVMeOFSubsystem, apply bool) int {
 
 func nvmeofBudgets(n *NVMeOFSubsystem) NVMeOFBudgets {
 	b := NVMeOFBudgets{NVMeOF: nvmeofPhaseBudget(n, true), NVMeOFObserve: nvmeofPhaseBudget(n, false)}
-	b.Observation = 660 + b.NVMeOFObserve + 20
-	b.Apply = 660 + b.NVMeOF + 20 + b.Observation + 900 + 60
+	b.Observation = 660 + b.NVMeOFObserve + nvmeofObservationSlack
+	b.Apply = 660 + b.NVMeOF + nvmeofObservationSlack + b.Observation + 900 + 60
 	return b
 }
 
-func nvmeofDeadline(r Request, operation string) (time.Duration, error) {
+const nvmeofObservationSlack = 20
+
+func nvmeofBound(r Request, operation string) (lifecycle.Bound, error) {
 	budgets := r.NVMeOF.Budgets
 	if budgets != nvmeofBudgets(r.NVMeOF) {
-		return 0, cephOtherBuild.Fail("CephNVMeoFSubsystem "+r.NVMeOF.Name+" froze budgets this build does not derive", "destroy it with the build that applied it, then apply with this build")
+		return lifecycle.Bound{}, cephOtherBuild.Fail("CephNVMeoFSubsystem "+r.NVMeOF.Name+" froze budgets this build does not derive", "destroy it with the build that applied it, then apply with this build")
 	}
-	apply := time.Duration(budgets.Apply) * time.Second
-	if apply > lifecycle.MaxDeadline {
-		return 0, cephBudgetExceeded.Fail(fmt.Sprintf("CephNVMeoFSubsystem %s needs a bounded apply deadline of %s, past the 6h0m0s adapter limit", r.NVMeOF.Name, apply), "declare fewer namespaces or initiator hosts in this subsystem")
+	if operation != "apply" {
+		return lifecycle.Bound{Work: seconds(budgets.Observation + r.Budgets.MarginSeconds), Ceiling: lifecycle.MaxDeadline}, nil
 	}
-	if operation == "apply" {
-		return apply, nil
-	}
-	return time.Duration(budgets.Observation+60) * time.Second, nil
+	grown := *r.NVMeOF
+	grown.Namespaces = append(slices.Clone(grown.Namespaces), NVMeOFNamespace{})
+	return lifecycle.Bound{Work: seconds(budgets.Apply), Ceiling: lifecycle.MaxDeadline, Count: len(r.NVMeOF.Namespaces), Unit: "namespaces",
+		Each: seconds(nvmeofBudgets(&grown).Apply - budgets.Apply)}, nil
 }

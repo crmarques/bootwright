@@ -4,6 +4,8 @@
     that:
       - bootwright_host_selinux_request.version == 'host-selinux-request-v1'
       - bootwright_host_selinux_request.placement.connection == 'ssh'
+      - (bootwright_host_selinux_request.budgets | dict2items | map(attribute='value') | min) > 0
+      - (bootwright_host_selinux_request.budgets | dict2items | map(attribute='value') | max) <= 21600
       - bootwright_host_selinux_digest is match('^[0-9a-f]{64}$(?!\n)')
     quiet: true
   no_log: true
@@ -18,7 +20,7 @@
     request: '{{ bootwright_host_selinux_digest }}'
   register: managedos_host_selinux_observed
   failed_when: false
-  timeout: 90
+  timeout: '{{ bootwright_host_selinux_request.budgets.observeSeconds }}'
   no_log: true
 
 - name: Resolve a bounded observation refusal

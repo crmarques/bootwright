@@ -20,6 +20,18 @@ request-schema:
   cluster.auxiliary[].image string
   cluster.auxiliary[].name string
   cluster.bootstrap string
+  cluster.budgets struct ceph.Budgets
+  cluster.budgets.bootstrapCallSeconds int
+  cluster.budgets.dashboardLoginSeconds int
+  cluster.budgets.grafanaLoginSeconds int
+  cluster.budgets.guestBootSeconds int
+  cluster.budgets.hostPackagesSeconds int
+  cluster.budgets.hostPhaseSeconds int
+  cluster.budgets.hostRoleStepSeconds int
+  cluster.budgets.marginSeconds int
+  cluster.budgets.monitoringLoginSeconds int
+  cluster.budgets.nativeCallSeconds int
+  cluster.budgets.readinessWaitSeconds int
   cluster.callHome string
   cluster.callHomeProxy string omitempty
   cluster.cephadm struct ceph.Tool

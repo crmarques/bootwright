@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
-	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/machine"
@@ -36,6 +35,7 @@ type ReplicationEndpoint struct {
 	Scope          json.RawMessage `json:"scope,omitempty"`
 }
 type ReplicationRequest struct {
+	Budgets    CallBudgets         `json:"budgets"`
 	Controller string              `json:"controller"`
 	Images     []RBDImage          `json:"images"`
 	Mode       string              `json:"mode"`
@@ -102,7 +102,7 @@ func (c ReplicationCapability) Plan(ctx context.Context, input lifecycle.PlanInp
 		if issues := cephcluster.Validate(object, catalog); len(issues) != 0 {
 			return plan, failure("api.invariant", issues[0].Message, issues[0].Remediation)
 		}
-		r := ReplicationRequest{Version: ReplicationVersion, Controller: input.Controller, Object: object.Name(), Images: []RBDImage{}}
+		r := ReplicationRequest{Version: ReplicationVersion, Budgets: coreBudgets.calls(), Controller: input.Controller, Object: object.Name(), Images: []RBDImage{}}
 		requirements := []reconciliation.ObjectRef{}
 		dependencies := []string{}
 		exclusive := []string{}
@@ -231,14 +231,22 @@ func replicationMaterial(e lifecycle.Execution, scopes []ClusterScope, readers D
 	bound, knownFile, cleanup := known.bind(e)
 	return bound, append(files, knownFile), cleanup, nil
 }
-func replicationDeadline(r ReplicationRequest, operation string) time.Duration {
-	calls := 2 + 2*len(r.Images)
-	wait := 0
-	if operation == "apply" {
-		calls = 8 + 3*len(r.Images)
-		wait = 1860
+func replicationBound(r ReplicationRequest, operation string) (lifecycle.Bound, error) {
+	if !r.Budgets.valid() {
+		return lifecycle.Bound{}, budgetsInvalid("CephReplication " + r.Object)
 	}
-	return time.Duration(calls*nativeCall+wait+60) * time.Second
+	if operation == "apply" {
+		return r.Budgets.boundWith(8+3*len(r.Images), 0, r.Budgets.BootstrapCallSeconds), nil
+	}
+	return r.Budgets.bound(2+2*len(r.Images), 0), nil
+}
+
+func (ReplicationCapability) RunBound(definition reconciliation.BlockDefinition) (lifecycle.Bound, error) {
+	r, err := DecodeReplicationRequest(definition.Request)
+	if err != nil {
+		return lifecycle.Bound{}, err
+	}
+	return largestBound(func(operation string) (lifecycle.Bound, error) { return replicationBound(r, operation) }, "apply", "observe")
 }
 func (c ReplicationCapability) run(ctx context.Context, e lifecycle.Execution, operation string) (lifecycle.RunResult, ReplicationRequest, error) {
 	r, scopes, err := c.prepare(ctx, e)
@@ -247,6 +255,10 @@ func (c ReplicationCapability) run(ctx context.Context, e lifecycle.Execution, o
 	}
 	if c.runner == nil {
 		return lifecycle.RunResult{}, r, cephUnconfigured.Fail("replication runner is not configured", "")
+	}
+	bound, err := replicationBound(r, operation)
+	if err != nil {
+		return lifecycle.RunResult{}, r, err
 	}
 	canonical, err := r.Canonical()
 	if err != nil {
@@ -257,7 +269,7 @@ func (c ReplicationCapability) run(ctx context.Context, e lifecycle.Execution, o
 		return lifecycle.RunResult{}, r, err
 	}
 	defer cleanup()
-	result, err := c.runner.Run(ctx, lifecycle.RunFor(execution, lifecycle.Invocation{Implementation: ReplicationImplementation, Operation: operation, Variable: "bootwright_ceph_replication", Canonical: canonical, Placement: machine.Placement{Connection: machine.ConnectionLocal, Machine: r.Controller}, Materials: files, Refusals: replicationRefusals(), NativeErrors: true, Deadline: replicationDeadline(r, operation)}))
+	result, err := c.runner.Run(ctx, lifecycle.RunFor(execution, lifecycle.Invocation{Implementation: ReplicationImplementation, Operation: operation, Variable: "bootwright_ceph_replication", Canonical: canonical, Placement: machine.Placement{Connection: machine.ConnectionLocal, Machine: r.Controller}, Materials: files, Refusals: replicationRefusals(), NativeErrors: true, Deadline: bound.Deadline()}))
 	return result, r, err
 }
 func (c ReplicationCapability) Apply(ctx context.Context, e lifecycle.Execution) (lifecycle.Result, error) {

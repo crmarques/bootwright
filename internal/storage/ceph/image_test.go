@@ -23,7 +23,7 @@ var resolvedDigest = "sha256:" + strings.Repeat("c", 64)
 
 func imageBlock(t *testing.T, cluster, authored string) reconciliation.Block {
 	t.Helper()
-	request := ImageRequest{Version: ImageVersion, Cluster: cluster, Controller: "controller", Release: PinnedRelease, Base: PinnedRepository, Tag: PinnedTag, Image: authored, Registry: PinnedRegistry, RegistryRef: "registry"}
+	request := ImageRequest{Version: ImageVersion, Budgets: imageBudgets, Cluster: cluster, Controller: "controller", Release: PinnedRelease, Base: PinnedRepository, Tag: PinnedTag, Image: authored, Registry: PinnedRegistry, RegistryRef: "registry"}
 	if strings.Contains(authored, "@") {
 		request.Tag = ""
 	}

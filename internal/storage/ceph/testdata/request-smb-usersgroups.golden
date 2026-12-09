@@ -9,6 +9,12 @@
       "secretRef": "bob-password"
     }
   ],
+  "budgets": {
+    "bootstrapCallSeconds": 1860,
+    "marginSeconds": 60,
+    "nativeCallSeconds": 660,
+    "readinessWaitSeconds": 900
+  },
   "cluster": "example",
   "controller": "controller",
   "hostSecretRefs": [

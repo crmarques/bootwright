@@ -1,8 +1,6 @@
 package ceph
 
 import (
-	"time"
-
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/canonicaljson"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -83,7 +81,4 @@ func bucketPolicy(bucket api.Object) (string, error) {
 	return string(encoded), nil
 }
 
-func objectBucketDeadline(operation string) time.Duration {
-	budget := map[string]unitBudget{"apply": {calls: 2, waits: 1}, "observe": {calls: 2}, "destroy": {calls: 2}}[operation]
-	return time.Duration(budget.calls*nativeCall+budget.waits*readinessWait+60) * time.Second
-}
+var objectBucketBudget = map[string]unitBudget{"apply": {calls: 2, waits: 1}, "observe": {calls: 2}, "destroy": {calls: 2}}

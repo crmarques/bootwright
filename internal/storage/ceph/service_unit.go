@@ -7,10 +7,10 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/storage/cephcluster"
 )
@@ -113,36 +113,36 @@ func unitDependencies(r Request, cluster api.Object) ([]string, error) {
 	return slices.Compact(dependencies), nil
 }
 
-func unitDeadline(r Request, operation string) (time.Duration, error) {
+func unitBound(r Request, operation string) (lifecycle.Bound, error) {
 	if r.Service == nil {
-		return 0, cephRequestInvalid.Fail("the Ceph service unit type is not known to this build", "")
+		return lifecycle.Bound{}, cephRequestInvalid.Fail("the Ceph service unit type is not known to this build", "")
 	}
 	t, known := unitTypes[r.Service.Type]
 	if !known {
-		return 0, cephRequestInvalid.Fail("the Ceph service unit type is not known to this build", "")
+		return lifecycle.Bound{}, cephRequestInvalid.Fail("the Ceph service unit type is not known to this build", "")
 	}
+	calls := r.Budgets.calls()
 	if r.Service.Type == "nvmeof" {
 		observation, err := nvmeofUnitObservation(*r.Service)
 		if err != nil {
-			return 0, err
+			return lifecycle.Bound{}, err
 		}
 		if r.Service.ObserveBudget != observation {
-			return 0, cephOtherBuild.Fail("the NVMe-oF service "+r.Service.ID+" froze an observation bound this build does not derive", "destroy it with the build that applied it, then apply with this build")
+			return lifecycle.Bound{}, cephOtherBuild.Fail("the NVMe-oF service "+r.Service.ID+" froze an observation bound this build does not derive", "destroy it with the build that applied it, then apply with this build")
 		}
-		seconds := observation + 20 + 60
 		if operation == "apply" {
-			seconds += 3*nativeCall + readinessWait
+			return calls.boundWith(3, 1, observation+nvmeofObservationSlack), nil
 		}
-		return time.Duration(seconds) * time.Second, nil
+		return calls.boundWith(0, 0, observation+nvmeofObservationSlack), nil
 	}
 	if r.Service.Type == "mgmt-gateway" && slices.ContainsFunc(unitDocuments(r), func(d unitDocument) bool { return d.ServiceType == SignOnUnitType }) {
-		return 0, cephOtherBuild.Fail("the management gateway of CephCluster "+r.Cluster+" froze an oauth2-proxy, which this build realizes as a CephSignOn", "destroy it with the build that applied it, then apply with this build")
+		return lifecycle.Bound{}, cephOtherBuild.Fail("the management gateway of CephCluster "+r.Cluster+" froze an oauth2-proxy, which this build realizes as a CephSignOn", "destroy it with the build that applied it, then apply with this build")
 	}
 	budget := map[string]unitBudget{"apply": t.apply, "observe": t.observe, "destroy": t.destroy}[operation]
 	if operation == "apply" {
 		budget.calls += registryRefreshCalls
 	}
-	return time.Duration(budget.calls*nativeCall+budget.waits*readinessWait+60) * time.Second, nil
+	return calls.units(budget), nil
 }
 
 type customConfig struct {

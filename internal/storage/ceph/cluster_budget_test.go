@@ -80,41 +80,84 @@ func TestClusterBudgetPlansThreeHostsThroughTheBoundWithOneServiceSubmission(t *
 	}
 }
 
-func TestHostPastTheBoundRefusesClusterAndDependentResources(t *testing.T) {
-	const reason = "CephCluster example declares 12 Ceph hosts, whose cluster run deadline of 6h10m0s is past the 6h0m0s bound Ceph holds its derived deadlines to"
-	const remedy = "declare at most 11 entries in spec.topology.nodes of CephCluster example; B1183 tracks larger clusters"
-	for hosts, refused := range map[int]bool{11: false, 12: true} {
+// A cluster past the run ceiling plans and derives its bound unclamped; the
+// engine, not Ceph, refuses it at planning, naming its hosts. Its dependent
+// blocks keep their own bounds under the ceiling.
+func TestAClusterPastTheCeilingBoundsItsHostsUnclamped(t *testing.T) {
+	for hosts, past := range map[int]bool{11: false, 12: true} {
 		catalog := pinnedCatalogOf(t, hosts, nil)
 		catalog = api.NewCatalog(append(catalog.Objects(), childOf(api.CephPlacementPolicy, "policy", "replicated", requestMap("size", 2))))
 		state := compilation.NewState(catalog, catalog, nil)
 		for kind, name := range map[api.Kind]string{api.CephCluster: "example", api.CephPlacementPolicy: "policy", api.CephPool: "volumes", api.CephClient: "consumer"} {
-			refusals := New(kind, nil).Unsupported(state)
-			if !refused {
-				if len(refusals) != 0 {
-					t.Fatalf("%d hosts: %s refused %+v", hosts, kind, refusals)
-				}
-				if _, err := planned(t, catalog, kind, name); err != nil {
-					t.Fatalf("%d hosts: %s did not plan: %v", hosts, kind, diagnostics.Of(err))
-				}
-				continue
+			if refusals := New(kind, nil).Unsupported(state); len(refusals) != 0 {
+				t.Fatalf("%d hosts: %s refused before planning: %+v", hosts, kind, refusals)
 			}
-			if len(refusals) != 1 || refusals[0].Name != name || refusals[0].Reason != reason || refusals[0].Remediation != remedy {
-				t.Fatalf("%s: %+v", kind, refusals)
+			request, err := planned(t, catalog, kind, name)
+			if err != nil {
+				t.Fatalf("%d hosts: %s did not plan: %v", hosts, kind, diagnostics.Of(err))
 			}
-			_, err := planned(t, catalog, kind, name)
-			refusedStop(t, err, cephBudgetExceeded, reason, remedy)
-		}
-	}
-	request := packageRequest(t)
-	request.Hosts = slices.Repeat(request.Hosts[:1], 12)
-	for _, action := range []string{"cluster", "pool", "client", "policy", "filesystem"} {
-		request.Action = action
-		for _, operation := range []string{"apply", "observe", "destroy"} {
-			_, err := cephDeadline(request, operation)
-			refusedStop(t, err, cephBudgetExceeded, reason, remedy)
+			data, err := request.Canonical()
+			if err != nil {
+				t.Fatal(err)
+			}
+			bound, err := New(kind, nil).RunBound(reconciliation.BlockDefinition{ID: "block", Request: data})
+			if err != nil || bound.Ceiling != lifecycle.MaxDeadline {
+				t.Fatalf("%d hosts: %s bound %+v (%v)", hosts, kind, bound, err)
+			}
+			if over := bound.Deadline() > bound.Ceiling; over != (past && kind == api.CephCluster) {
+				t.Fatalf("%d hosts: %s bounds its run with %s against the %s ceiling", hosts, kind, bound.Deadline(), bound.Ceiling)
+			}
+			if kind == api.CephCluster && (bound.Count != hosts || bound.Unit != "Ceph hosts" || bound.Each != 660*time.Second || bound.Deadline() != clusterApplyDeadline(hosts)) {
+				t.Fatalf("%d hosts: the cluster bound %+v does not name its hosts", hosts, bound)
+			}
 		}
 	}
 }
+
+// A CephFilesystem whose derived deadline is past the ceiling refuses at
+// planning with the engine's stop, which names the native calls that drove
+// it and the ceiling, and registers nothing.
+func TestAFilesystemPastTheCeilingRefusesThePlanNamingItsCountAndCeiling(t *testing.T) {
+	pools := []api.Object{cephfsPool("fs-meta", "cephfsMetadata")}
+	refs := []api.Value{}
+	for _, name := range []string{"fs-data", "fs-data-2", "fs-data-3"} {
+		pools = append(pools, cephfsPool(name, "cephfsData"))
+		refs = append(refs, api.StringValue(name))
+	}
+	refs[0] = requestMap("name", "fs-data", "default", true)
+	groups := api.ListValue(requestMap("name", "a"), requestMap("name", "b"))
+	catalog := planCatalog(maxClusterHosts, maxClusterHosts, withMDS, append(pools, filesystemOf("dataPoolRefs", api.ListValue(refs...), "subvolumeGroups", groups))...)
+	objects := catalog.Objects()
+	for i := range objects {
+		if objects[i].Kind() == api.CephCluster {
+			objects[i] = objects[i].WithSpec(objects[i].Spec().WithPath(api.StringValue(PinnedTransport), "cephadm", "clusterSSH", "transport"))
+		}
+	}
+	catalog = api.NewCatalog(append(objects, api.NewObject(api.Environment, "environment", api.Value{}, requestMap("controller", requestMap("machineRef", "controller")))))
+	resolver := filesystemResolver{capability: New(api.CephFilesystem, &recordingRunner{})}
+	_, err := lifecycle.PlanOffline(context.Background(), resolver, lifecycle.Options{}, lifecycle.ContextIdentity{Name: "synthetic"}, compilation.NewState(catalog, catalog, nil), nil)
+	reported := diagnostics.Of(err)
+	if len(reported) != 1 || reported[0].Code != "plan.deadline-exceeded" {
+		t.Fatalf("the plan refused with %+v", reported)
+	}
+	for _, named := range []string{"ceph-filesystem-files", "6h1m0s", "30 native calls at 11m0s each", "6h0m0s ceiling"} {
+		if !strings.Contains(reported[0].Message, named) {
+			t.Errorf("the refusal %q does not name %q", reported[0].Message, named)
+		}
+	}
+}
+
+type filesystemResolver struct{ capability Capability }
+
+func (r filesystemResolver) Bindings() []lifecycle.CapabilityBinding {
+	return []lifecycle.CapabilityBinding{{Kind: string(api.CephFilesystem), Implementation: Implementation}}
+}
+
+func (r filesystemResolver) Resolve(kind, implementation string) (lifecycle.Capability, bool) {
+	return r.capability, kind == string(api.CephFilesystem) && implementation == Implementation
+}
+
+func (filesystemResolver) Agree() error { return nil }
 
 func TestClusterBudgetExamples(t *testing.T) {
 	for _, row := range []struct{ hosts, services, seconds int }{{3, 3, 16260}, {6, 4, 18240}, {6, 14, 18240}, {3, 9, 16260}, {7, 3, 18900}, {7, 23, 18900}, {11, 3, 21540}, {11, 35, 21540}} {
@@ -132,7 +175,7 @@ func TestClusterBudgetExamples(t *testing.T) {
 	}
 }
 
-func TestFilesystemDeadlineAtTheBoundRefusesByItsOwnName(t *testing.T) {
+func TestAFilesystemDeadlineCountsItsHostsPoolsAndGroupsUnclamped(t *testing.T) {
 	request := packageRequest(t)
 	request.Hosts = slices.Repeat(request.Hosts[:1], maxClusterHosts)
 	request.Action = "filesystem"
@@ -143,10 +186,10 @@ func TestFilesystemDeadlineAtTheBoundRefusesByItsOwnName(t *testing.T) {
 		}
 	}
 	request.Filesystem = &Filesystem{Name: "files", DataPools: slices.Repeat([]string{"fs-data"}, 3), Groups: slices.Repeat([]FilesystemGroup{{Name: "csi"}}, 2)}
-	_, err := cephDeadline(request, "apply")
-	refusedStop(t, err, cephBudgetExceeded,
-		"CephFilesystem files needs a run deadline of 6h1m0s, past the 6h0m0s bound Ceph holds its derived deadlines to: two native calls for each of the 11 Ceph hosts of CephCluster example and one for each of its 3 data pools and 2 subvolume groups",
-		"declare fewer spec.dataPoolRefs or spec.subvolumeGroups on CephFilesystem files, or fewer entries in spec.topology.nodes of CephCluster example")
+	bound, err := coreBound(request, "apply")
+	if err != nil || bound.Deadline() != 21660*time.Second || bound.Count != 30 || bound.Unit != "native calls" || bound.Ceiling != lifecycle.MaxDeadline {
+		t.Fatalf("a filesystem past the ceiling bounds its run with %+v (%v)", bound, err)
+	}
 }
 
 func TestPlanGoldenAtSevenHostsAndTheBound(t *testing.T) {

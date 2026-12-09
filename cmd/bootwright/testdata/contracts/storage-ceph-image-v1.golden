@@ -19,6 +19,8 @@ request-schema:
   auxiliary[].name string
   auxiliary[].tag string
   base string
+  budgets struct ceph.ImageBudgets
+  budgets.runSeconds int
   cluster string
   controller string
   image string

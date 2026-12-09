@@ -1,18 +1,24 @@
 implementation: os-host-selinux-v1
-content-digest: a13cdbadc3cf6bcf3212abd9851f4ab6576a38243fd06e1522dfd486a54a71c6
+content-digest: 634a221b9ec2af04482e25468d1362b7c1e1b3fd5feed7d9c7b79657d50e496b
 request-version: host-selinux-request-v1
 automation-formats: none
 mark-formats: none
 proof-ids: none
 fixed-places: none
 effect-pins:
-  selinux-record-owed-relabel-permissive-boot-kept-kernel-arguments-enforcing-targeted-proof-v1
+  selinux-record-owed-relabel-permissive-boot-kept-kernel-arguments-enforcing-targeted-proof-bounded-phases-v1
 request-identity:
   identity.context
   identity.object
   identity.block
   placement.machine
 request-schema:
+  budgets struct hostselinux.Budgets
+  budgets.marginSeconds int
+  budgets.observeSeconds int
+  budgets.prepareSeconds int
+  budgets.proveSeconds int
+  budgets.rebootSeconds int
   identity struct hostselinux.Identity
   identity.block string
   identity.context string

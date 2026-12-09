@@ -147,7 +147,9 @@ func TestNVMeOFExplicitSingleDaemonPerHost(t *testing.T) {
 	}
 }
 
-func TestNVMeOFExecutionBoundRefusesOversizedRequest(t *testing.T) {
+// An oversized subsystem derives its bound unclamped and names its
+// namespaces, so the engine refuses it at planning past the ceiling.
+func TestAnOversizedNVMeOFSubsystemBoundsPastTheCeilingNamingItsNamespaces(t *testing.T) {
 	r, err := planned(t, nvmeCatalog(), api.CephNVMeoFSubsystem, "subsystem")
 	if err != nil {
 		t.Fatal(err)
@@ -156,8 +158,10 @@ func TestNVMeOFExecutionBoundRefusesOversizedRequest(t *testing.T) {
 		r.NVMeOF.Namespaces = append(r.NVMeOF.Namespaces, r.NVMeOF.Namespaces[0])
 	}
 	r.NVMeOF.Budgets = nvmeofBudgets(r.NVMeOF)
-	if _, err := cephDeadline(r, "apply"); len(diagnostics.Of(err)) != 1 || diagnostics.Of(err)[0].Code != cephBudgetExceeded.Code {
-		t.Fatalf("a request exceeding the six-hour execution ceiling refused with %v", err)
+	bound, err := coreBound(r, "apply")
+	if err != nil || bound.Deadline() != time.Duration(r.NVMeOF.Budgets.Apply)*time.Second || bound.Deadline() <= bound.Ceiling || bound.Ceiling != lifecycle.MaxDeadline ||
+		bound.Count != 128 || bound.Unit != "namespaces" || bound.Each <= 0 {
+		t.Fatalf("an oversized subsystem bounds its run with %+v (%v)", bound, err)
 	}
 }
 

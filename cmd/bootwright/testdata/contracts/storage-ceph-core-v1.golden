@@ -51,6 +51,18 @@ request-schema:
   auxiliary[].image string
   auxiliary[].name string
   bootstrap string
+  budgets struct ceph.Budgets
+  budgets.bootstrapCallSeconds int
+  budgets.dashboardLoginSeconds int
+  budgets.grafanaLoginSeconds int
+  budgets.guestBootSeconds int
+  budgets.hostPackagesSeconds int
+  budgets.hostPhaseSeconds int
+  budgets.hostRoleStepSeconds int
+  budgets.marginSeconds int
+  budgets.monitoringLoginSeconds int
+  budgets.nativeCallSeconds int
+  budgets.readinessWaitSeconds int
   callHome string
   callHomeProxy string omitempty
   cephadm struct ceph.Tool

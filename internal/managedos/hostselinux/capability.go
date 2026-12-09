@@ -3,7 +3,6 @@ package hostselinux
 import (
 	"context"
 	"encoding/json"
-	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/machine"
@@ -13,11 +12,7 @@ import (
 	"github.com/crmarques/bootwright/internal/secrets"
 )
 
-const (
-	applyDeadline   = 50 * time.Minute
-	observeDeadline = 2 * time.Minute
-	evidenceLimit   = 4096
-)
+const evidenceLimit = 4096
 
 type Capability struct{ runner Runner }
 
@@ -82,7 +77,7 @@ func (Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecycl
 			return plan, err
 		}
 		id := Identity{Block: BlockID(object.Name()), Context: input.Context.Name, Object: object.Name()}
-		data, err := reconciliation.Freeze(Request{Identity: id, Placement: placement, Version: Version}, "managed SELinux")
+		data, err := reconciliation.Freeze(Request{Identity: id, Placement: placement, Budgets: hostBudgets, Version: Version}, "managed SELinux")
 		if err != nil {
 			return plan, err
 		}
@@ -136,7 +131,7 @@ func (Capability) SecretClasses(block reconciliation.Block) (secrets.Classes, er
 }
 
 func (c Capability) Apply(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
-	result, state, err := c.run(ctx, execution, "apply", applyDeadline)
+	result, state, err := c.run(ctx, execution, "apply")
 	if err != nil {
 		return lifecycle.Result{Outcome: lifecycle.AttemptOutcome(err)}, err
 	}
@@ -147,11 +142,20 @@ func (c Capability) Apply(ctx context.Context, execution lifecycle.Execution) (l
 }
 
 func (c Capability) Observe(ctx context.Context, execution lifecycle.Execution) (lifecycle.Observation, error) {
-	result, state, err := c.run(ctx, execution, "observe", observeDeadline)
+	result, state, err := c.run(ctx, execution, "observe")
 	return lifecycle.Observation{Effect: state, Outcome: reconciliation.OutcomeUnchanged, Evidence: carriedPrior(result.Evidence, execution.PreviousEvidence)}, err
 }
 
-func (c Capability) run(ctx context.Context, execution lifecycle.Execution, operation string, deadline time.Duration) (lifecycle.RunResult, reconciliation.EffectState, error) {
+func (Capability) RunBound(definition reconciliation.BlockDefinition) (lifecycle.Bound, error) {
+	request, err := decodeRequest(definition.Request)
+	apply, observe := request.bound("apply"), request.bound("observe")
+	if observe.Deadline() > apply.Deadline() {
+		return observe, err
+	}
+	return apply, err
+}
+
+func (c Capability) run(ctx context.Context, execution lifecycle.Execution, operation string) (lifecycle.RunResult, reconciliation.EffectState, error) {
 	unknown := reconciliation.EffectUnknown
 	request, err := decodeBlock(execution.Block)
 	if err != nil {
@@ -162,7 +166,7 @@ func (c Capability) run(ctx context.Context, execution lifecycle.Execution, oper
 	}
 	result, err := c.runner.Run(ctx, lifecycle.RunFor(execution, lifecycle.Invocation{
 		Implementation: Implementation, Operation: operation, Variable: "bootwright_host_selinux",
-		Canonical: execution.Block.Request, Placement: request.Placement, Deadline: deadline,
+		Canonical: execution.Block.Request, Placement: request.Placement, Deadline: request.bound(operation).Deadline(),
 		Refusals: refusals(request),
 	}))
 	if err != nil {

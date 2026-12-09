@@ -107,17 +107,18 @@ func TestAStretchPoolAndZonePoolTakeTheStretchRuleAtFourAndTwo(t *testing.T) {
 }
 
 func TestAStretchClusterDeadlineAddsItsTwoActivationCallsAndOneReadinessWait(t *testing.T) {
-	if applyDeadline(7, true) != 21120*time.Second || applyDeadline(8, true) != 21780*time.Second || maxStretchHosts != 7 || hostBound(false) != maxClusterHosts {
-		t.Fatalf("7 hosts take %s, 8 take %s, bound %d", applyDeadline(7, true), applyDeadline(8, true), maxStretchHosts)
+	if applyDeadline(7, true) != 21120*time.Second || applyDeadline(8, true) != 21780*time.Second || largestCluster(coreBudgets, true) != 7 {
+		t.Fatalf("7 hosts take %s, 8 take %s, bound %d", applyDeadline(7, true), applyDeadline(8, true), largestCluster(coreBudgets, true))
 	}
 	r := stretchRequest(t)
 	if deadline, err := cephDeadline(r, "apply"); err != nil || deadline != applyDeadline(len(r.Hosts), true) {
 		t.Fatalf("deadline %s %v", deadline, err)
 	}
 	r.Hosts = slices.Repeat(r.Hosts[:1], 8)
-	_, err := cephDeadline(r, "apply")
-	refusedStop(t, err, cephBudgetExceeded, "CephCluster example declares 8 Ceph hosts, whose cluster run deadline of 6h3m0s is past the 6h0m0s bound Ceph holds its derived deadlines to",
-		"declare at most 7 entries in spec.topology.nodes of CephCluster example; B1183 tracks larger clusters")
+	bound, err := coreBound(r, "apply")
+	if err != nil || bound.Deadline() != 21780*time.Second || bound.Ceiling != lifecycle.MaxDeadline || bound.Count != 8 || bound.Unit != "Ceph hosts" {
+		t.Fatalf("eight stretch hosts bound the cluster with %+v (%v)", bound, err)
+	}
 }
 
 func stretchEvidence(r Request, stage string, enabled bool) Evidence {

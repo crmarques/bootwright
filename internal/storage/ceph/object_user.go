@@ -2,7 +2,6 @@ package ceph
 
 import (
 	"slices"
-	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -91,7 +90,4 @@ func objectUserRequest(c api.Catalog, user api.Object, d derivation) (Request, e
 	return r, nil
 }
 
-func objectUserDeadline(operation string) time.Duration {
-	budget := map[string]unitBudget{"apply": {calls: 2, waits: 1}, "observe": {calls: 2}, "destroy": {calls: 2}}[operation]
-	return time.Duration(budget.calls*nativeCall+budget.waits*readinessWait+60) * time.Second
-}
+var objectUserBudget = map[string]unitBudget{"apply": {calls: 2, waits: 1}, "observe": {calls: 2}, "destroy": {calls: 2}}

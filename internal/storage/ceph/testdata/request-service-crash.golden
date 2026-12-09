@@ -2,6 +2,19 @@
   "action": "service",
   "ansiblePackageVersion": "5.0.3-1",
   "bootstrap": "node-1",
+  "budgets": {
+    "bootstrapCallSeconds": 1860,
+    "dashboardLoginSeconds": 180,
+    "grafanaLoginSeconds": 300,
+    "guestBootSeconds": 125,
+    "hostPackagesSeconds": 1980,
+    "hostPhaseSeconds": 120,
+    "hostRoleStepSeconds": 10,
+    "marginSeconds": 60,
+    "monitoringLoginSeconds": 360,
+    "nativeCallSeconds": 660,
+    "readinessWaitSeconds": 900
+  },
   "callHome": "enabled",
   "cephadm": {
     "packageVersion": "20.2.1-405.el9cp",

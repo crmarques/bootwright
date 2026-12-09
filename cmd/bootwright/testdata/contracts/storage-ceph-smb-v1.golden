@@ -21,6 +21,11 @@ request-schema:
   bindings []struct ceph.SMBBinding
   bindings[].path string
   bindings[].secretRef string
+  budgets struct ceph.CallBudgets
+  budgets.bootstrapCallSeconds int
+  budgets.marginSeconds int
+  budgets.nativeCallSeconds int
+  budgets.readinessWaitSeconds int
   cluster string
   clusterIDs []string omitempty
   controller string

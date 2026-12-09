@@ -13,6 +13,9 @@ request-identity:
   scope
   principals
 request-schema:
+  budgets struct ceph.ConsumerBudgets
+  budgets.applySeconds int
+  budgets.runSeconds int
   cluster string
   controller string
   defaultDataPool string

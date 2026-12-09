@@ -8,7 +8,6 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
@@ -22,7 +21,6 @@ import (
 
 const ImageImplementation = "storage-ceph-image-v1"
 const ImageVersion = "ceph-image-v1"
-const imageDeadline = 4 * time.Minute
 const maxImageEvidence = 16384
 
 type AuxiliaryImage struct {
@@ -43,6 +41,7 @@ type AuxiliaryEvidence struct {
 type ImageRequest struct {
 	Auxiliary              []AuxiliaryImage `json:"auxiliary,omitempty"`
 	Base                   string           `json:"base"`
+	Budgets                ImageBudgets     `json:"budgets"`
 	Cluster                string           `json:"cluster"`
 	Controller             string           `json:"controller"`
 	Image                  string           `json:"image"`
@@ -228,7 +227,7 @@ func (c ImageCapability) Plan(ctx context.Context, input lifecycle.PlanInput) (l
 		if ValidImageDigest(tag) {
 			tag = ""
 		}
-		request := ImageRequest{Version: ImageVersion, Cluster: r.Cluster, Controller: input.Controller, Release: r.Release, Base: base, Tag: tag, Image: r.Image, Registry: r.Registry, RegistryRef: r.RegistryRef, RegistryTrustBundleRef: r.RegistryTrustBundleRef}
+		request := ImageRequest{Version: ImageVersion, Budgets: imageBudgets, Cluster: r.Cluster, Controller: input.Controller, Release: r.Release, Base: base, Tag: tag, Image: r.Image, Registry: r.Registry, RegistryRef: r.RegistryRef, RegistryTrustBundleRef: r.RegistryTrustBundleRef}
 		if request.Auxiliary, err = authoredAuxiliary(catalog, object); err != nil {
 			return plan, err
 		}
@@ -307,6 +306,10 @@ func (c ImageCapability) run(ctx context.Context, e lifecycle.Execution, operati
 	if c.runner == nil {
 		return lifecycle.RunResult{}, r, cephUnconfigured.Fail("the Ceph image adapter is not configured", "")
 	}
+	bound, err := imageBound(r)
+	if err != nil {
+		return lifecycle.RunResult{}, r, err
+	}
 	canonical, err := r.Canonical()
 	if err != nil {
 		return lifecycle.RunResult{}, r, err
@@ -340,7 +343,7 @@ func (c ImageCapability) run(ctx context.Context, e lifecycle.Execution, operati
 		files = append([]lifecycle.MaterialFile{{Name: "registry", Secret: registryMaterial, Part: secrets.ValuePart, Variable: "registryJSON"}}, trust...)
 	}
 	result, err := c.runner.Run(ctx, lifecycle.RunFor(e, lifecycle.Invocation{Implementation: ImageImplementation, Operation: operation, Variable: "bootwright_ceph_image", Canonical: canonical,
-		Placement: machine.Placement{Connection: machine.ConnectionLocal, Machine: r.Controller}, Materials: files, Values: values, Refusals: imageRefusals(), TransportRefusals: []string{"discovery", "timeout"}, NativeErrors: true, Deadline: imageDeadline}))
+		Placement: machine.Placement{Connection: machine.ConnectionLocal, Machine: r.Controller}, Materials: files, Values: values, Refusals: imageRefusals(), TransportRefusals: []string{"discovery", "timeout"}, NativeErrors: true, Deadline: bound.Deadline()}))
 	return result, r, err
 }
 
@@ -534,4 +537,19 @@ func (ImageCapability) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
 
 func (ImageCapability) FieldCoverage() []lifecycle.FieldCoverage {
 	return lifecycle.AuthoredFieldCoverage(api.CephCluster)
+}
+
+func imageBound(r ImageRequest) (lifecycle.Bound, error) {
+	if r.Budgets.RunSeconds <= 0 {
+		return lifecycle.Bound{}, budgetsInvalid("the Ceph image request of CephCluster " + r.Cluster)
+	}
+	return lifecycle.Bound{Work: seconds(r.Budgets.RunSeconds), Ceiling: lifecycle.MaxDeadline, Count: 1, Unit: "image resolutions", Each: seconds(r.Budgets.RunSeconds)}, nil
+}
+
+func (ImageCapability) RunBound(definition reconciliation.BlockDefinition) (lifecycle.Bound, error) {
+	r, err := DecodeImageRequest(definition.Request)
+	if err != nil {
+		return lifecycle.Bound{}, err
+	}
+	return imageBound(r)
 }

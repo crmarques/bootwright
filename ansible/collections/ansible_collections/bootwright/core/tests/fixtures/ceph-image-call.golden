@@ -1,7 +1,10 @@
 {
-  "digest": "dfe17800fc1859f7aa73da359b98891def05ba959a37daf1363f101469da4a50",
+  "digest": "298efd9057677d949419968f0dba73eb7a2161bb0742a3826b3ac0f8671f5c8d",
   "request": {
     "base": "cp.icr.io/cp/ibm-ceph/ceph-9-rhel9",
+    "budgets": {
+      "runSeconds": 240
+    },
     "cluster": "example",
     "controller": "controller",
     "image": "cp.icr.io/cp/ibm-ceph/ceph-9-rhel9:v9.9.1-25074",

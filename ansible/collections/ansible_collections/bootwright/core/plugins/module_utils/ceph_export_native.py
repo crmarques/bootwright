@@ -43,7 +43,9 @@ DETAILS_NAMESPACE = "openshift-storage"
 def validate(request):
     required = {"cluster", "controller", "defaultDataPool", "filesystem", "hostSecretRefs", "keyType", "machines", "monitors",
                 "monitoringHosts", "monitoringPort", "name", "physicalHosts", "pool", "principals", "providedMachines", "scope", "version"}
-    require(isinstance(request, dict) and set(request) in (required, required | {"gateway"}))
+    require(isinstance(request, dict) and set(request) - {"budgets"} in (required, required | {"gateway"}))
+    if "budgets" in request:
+        ceph_native.budgets(request["budgets"], frozenset(("applySeconds", "runSeconds")))
     require(request["version"] == VERSION and request["keyType"] in ("aes", "aes256k"))
     require(all(ceph_native.named(request[key]) for key in ("cluster", "controller", "filesystem", "name", "pool", "defaultDataPool")))
     require(len(request["name"]) <= 63 and isinstance(request["machines"], list) and request["machines"] == sorted(set(request["machines"])))

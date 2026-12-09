@@ -8,6 +8,13 @@ argument_specs:
         type: dict
         required: true
         options:
+          budgets:
+            type: dict
+            required: true
+            options:
+              runSeconds:
+                type: int
+                required: true
           auxiliary:
             type: list
             elements: dict

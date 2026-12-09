@@ -18,6 +18,11 @@ request-identity:
   secondary.scope
   images[].name
 request-schema:
+  budgets struct ceph.CallBudgets
+  budgets.bootstrapCallSeconds int
+  budgets.marginSeconds int
+  budgets.nativeCallSeconds int
+  budgets.readinessWaitSeconds int
   controller string
   images []struct ceph.RBDImage
   images[].dataPool string

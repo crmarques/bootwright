@@ -157,9 +157,6 @@ func (c Capability) objectRequests(catalog api.Catalog, object api.Object, d der
 }
 
 func (c Capability) definition(verb reconciliation.Verb, object api.Object, request Request) (reconciliation.BlockDefinition, error) {
-	if _, err := cephDeadline(request, "apply"); err != nil {
-		return reconciliation.BlockDefinition{}, err
-	}
 	canonical, err := request.Canonical()
 	if err != nil {
 		return reconciliation.BlockDefinition{}, err
@@ -316,10 +313,6 @@ func (c Capability) Unsupported(state *compilation.State) []lifecycle.Refusal {
 			cluster, _ = state.Effective().Find(api.CephCluster, object.Spec().Get("clusterRef").Text())
 		}
 		ceph := cluster.Spec()
-		if hosts, stretch := len(ceph.Get("topology", "nodes").Items()), ceph.Has("topology", "stretch"); hosts > hostBound(stretch) {
-			reason, remedy := clusterHostBudget(cluster.Name(), hosts, stretch)
-			out = append(out, lifecycle.RefusalOf(object, reason, remedy))
-		}
 		if distribution := api.CephDistribution(ceph); distribution != "" && distribution != "ibm" {
 			out = append(out, lifecycle.RefusalOf(object, distributionReason, distributionRemedy))
 		}

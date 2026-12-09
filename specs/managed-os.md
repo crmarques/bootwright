@@ -3341,8 +3341,10 @@ Bootwright code labels files or loads policy:
    `/.autorelabel` present, and records the relabel scheduled in this boot.
 6. An owed relabel, a boot that still carries a disabling kernel argument or a
    disabled runtime reboots the host through the same `ansible.builtin.reboot`
-   path a [provided update](#provided-os-updates) uses, whose bound covers the
-   relabel boot; the worker then proves a new boot ID and repeats steps 4 and 5,
+   path a [provided update](#provided-os-updates) uses. The frozen prepare,
+   relabel reboot, completion proof and observation budgets bound the run.
+   The apply allows the reboot window once to see the new boot ID and again
+   for Ansible's connection test. The worker then proves a new boot ID and repeats steps 4 and 5,
    which, once the relabel is done, configure enforcing. A permissive host runs
    `setenforce 1`.
 7. It proves the relabel done or never owed, enforcing mode, the loaded

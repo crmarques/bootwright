@@ -6,7 +6,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/canonicaljson"
@@ -47,6 +46,7 @@ type SMBService struct {
 
 type SMBRequest struct {
 	Bindings       []SMBBinding    `json:"bindings"`
+	Budgets        CallBudgets     `json:"budgets"`
 	Cluster        string          `json:"cluster"`
 	ClusterIDs     []string        `json:"clusterIDs,omitempty"`
 	Controller     string          `json:"controller"`
@@ -283,7 +283,7 @@ func smbRequest(c api.Catalog, object api.Object, base Request, controller strin
 	spec := object.Spec()
 	rt := spec.Get("native", "resource_type").Text()
 	cluster, _ := c.Find(api.CephCluster, base.Cluster)
-	r := SMBRequest{Version: SMBVersion, Object: object.Name(), Cluster: base.Cluster, Controller: controller, ResourceType: rt, ID: spec.Get("native", smbIdentityLeaves[rt]).Text(),
+	r := SMBRequest{Version: SMBVersion, Budgets: coreBudgets.calls(), Object: object.Name(), Cluster: base.Cluster, Controller: controller, ResourceType: rt, ID: spec.Get("native", smbIdentityLeaves[rt]).Text(),
 		HostSecretRefs: hostSecretRefs(base.Hosts), Machines: requestMachines(base), RegistryRef: base.RegistryRef, Bindings: []SMBBinding{}}
 	native, err := smbNative(c, cluster, object)
 	if err != nil {
@@ -452,7 +452,10 @@ func (c SMBCapability) prepare(ctx context.Context, e lifecycle.Execution) (SMBR
 	return r, scope, nil
 }
 
-func smbDeadline(r SMBRequest, operation string) (time.Duration, error) {
+func smbBound(r SMBRequest, operation string) (lifecycle.Bound, error) {
+	if !r.Budgets.valid() {
+		return lifecycle.Bound{}, budgetsInvalid("CephSMBResource " + r.Object)
+	}
 	calls, waits := 0, 0
 	switch operation {
 	case "apply":
@@ -466,9 +469,17 @@ func smbDeadline(r SMBRequest, operation string) (time.Duration, error) {
 			calls = 2
 		}
 	default:
-		return 0, cephRequestInvalid.Fail("the Ceph SMB adapter runs no "+operation+" operation", "")
+		return lifecycle.Bound{}, cephRequestInvalid.Fail("the Ceph SMB adapter runs no "+operation+" operation", "")
 	}
-	return time.Duration(calls*nativeCall+waits*readinessWait+60) * time.Second, nil
+	return r.Budgets.bound(calls, waits), nil
+}
+
+func (SMBCapability) RunBound(definition reconciliation.BlockDefinition) (lifecycle.Bound, error) {
+	r, err := DecodeSMBRequest(definition.Request)
+	if err != nil {
+		return lifecycle.Bound{}, err
+	}
+	return largestBound(func(operation string) (lifecycle.Bound, error) { return smbBound(r, operation) }, "apply", "observe")
 }
 
 func (c SMBCapability) run(ctx context.Context, e lifecycle.Execution, operation string, r SMBRequest, scope ProvedClusterScope) (lifecycle.RunResult, error) {
@@ -479,7 +490,7 @@ func (c SMBCapability) run(ctx context.Context, e lifecycle.Execution, operation
 	if err != nil {
 		return lifecycle.RunResult{}, err
 	}
-	deadline, err := smbDeadline(r, operation)
+	bound, err := smbBound(r, operation)
 	if err != nil {
 		return lifecycle.RunResult{}, err
 	}
@@ -489,15 +500,15 @@ func (c SMBCapability) run(ctx context.Context, e lifecycle.Execution, operation
 	}
 	defer cleanup()
 	if operation == "apply" {
-		login, err := lendRegistry(e, execution, r.RegistryRef, scope.Scope.Registry)
+		login, clearLogin, err := lendRegistry(e, execution, r.RegistryRef, scope.Scope.Registry)
 		if err != nil {
 			return lifecycle.RunResult{}, err
 		}
-		defer execution.Material[registryMaterial].Clear()
+		defer clearLogin()
 		files = append(files, login)
 	}
 	return c.runner.Run(ctx, lifecycle.RunFor(execution, lifecycle.Invocation{Implementation: SMBImplementation, Operation: operation, Variable: "bootwright_ceph_smb", Canonical: canonical,
-		Placement: machine.Placement{Connection: machine.ConnectionLocal, Machine: r.Controller}, Materials: files, Refusals: smbRefusals(), NativeErrors: true, Deadline: deadline}))
+		Placement: machine.Placement{Connection: machine.ConnectionLocal, Machine: r.Controller}, Materials: files, Refusals: smbRefusals(), NativeErrors: true, Deadline: bound.Deadline()}))
 }
 
 func (c SMBCapability) Apply(ctx context.Context, e lifecycle.Execution) (lifecycle.Result, error) {

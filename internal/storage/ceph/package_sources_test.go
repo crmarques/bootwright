@@ -2,12 +2,17 @@ package ceph
 
 import (
 	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
 )
@@ -236,7 +241,48 @@ func TestEveryCapabilityDeadlineCoversItsFrozenBudgets(t *testing.T) {
 	}
 	r.Action = "cluster"
 	r.Hosts = slices.Repeat(r.Hosts[:1], 12)
+	if bound, err := coreBound(r, "apply"); err != nil || bound.Deadline() <= lifecycle.MaxDeadline || bound.Count != 12 {
+		t.Fatalf("clamped or refused a bound beyond the run ceiling: %+v (%v)", bound, err)
+	}
+	r.Hosts = r.Hosts[:3]
+	frozen, _ := cephDeadline(r, "apply")
+	r.Budgets.NativeCallSeconds++
+	if moved, err := cephDeadline(r, "apply"); err != nil || moved != frozen+19*time.Second {
+		t.Fatalf("the deadline %s does not derive from the frozen native call budget (%s before, %v)", moved, frozen, err)
+	}
+	r.Budgets = Budgets{}
 	if _, err := cephDeadline(r, "apply"); err == nil {
-		t.Fatal("silently clamped a budget beyond the run ceiling")
+		t.Fatal("a request with no frozen budgets derived a deadline")
+	}
+}
+
+// Every Ceph capability that runs an adapter offers the engine the bound its
+// run passes, derived from the budgets its frozen request carries.
+func TestEveryCephCapabilityBoundsItsFrozenRequest(t *testing.T) {
+	var _ = []lifecycle.Bounded{New(api.CephCluster, nil), NewHost(nil), NewConsumer(nil), NewImage(nil), NewSMB(nil), NewSignOn(nil), NewReplication(nil)}
+	for golden, capability := range map[string]lifecycle.Bounded{
+		"request-cluster.golden":            New(api.CephCluster, nil),
+		"request-filesystem.golden":         New(api.CephFilesystem, nil),
+		"request-gateway.golden":            New(api.CephObjectGateway, nil),
+		"request-host-stretch.golden":       NewHost(nil),
+		"request-export.golden":             NewConsumer(nil),
+		"request-smb-share.golden":          NewSMB(nil),
+		"request-replication.golden":        NewReplication(nil),
+		"request-nfs-export.golden":         New(api.CephNFSExport, nil),
+		"request-object-bucket.golden":      New(api.CephObjectBucket, nil),
+		"request-image-trust-bundle.golden": NewImage(nil),
+	} {
+		data, err := os.ReadFile(filepath.Join("testdata", golden))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var canonical bytes.Buffer
+		if err := json.Compact(&canonical, data); err != nil {
+			t.Fatal(err)
+		}
+		bound, err := capability.RunBound(reconciliation.BlockDefinition{ID: "block", Request: canonical.Bytes()})
+		if err != nil || bound.Ceiling != lifecycle.MaxDeadline || bound.Deadline() <= 0 || bound.Deadline() > bound.Ceiling || bound.Count < 1 || bound.Unit == "" {
+			t.Errorf("%s bounds its run with %+v (%v)", golden, bound, diagnostics.Of(err))
+		}
 	}
 }

@@ -1,4 +1,8 @@
 {
+  "budgets": {
+    "applySeconds": 1200,
+    "runSeconds": 600
+  },
   "cluster": "example",
   "controller": "controller",
   "defaultDataPool": "fs-data",

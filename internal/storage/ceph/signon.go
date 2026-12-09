@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
-	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/machine"
@@ -63,6 +62,7 @@ type SignOnTarget struct {
 
 type SignOnRequest struct {
 	Bindings       []ServiceBinding `json:"bindings"`
+	Budgets        CallBudgets      `json:"budgets"`
 	Cluster        string           `json:"cluster"`
 	Controller     string           `json:"controller"`
 	Document       json.RawMessage  `json:"document"`
@@ -263,7 +263,7 @@ func signOnRequest(c api.Catalog, object api.Object, base Request, controller st
 		return SignOnRequest{}, cephRecordsMissing.Fail("CephSignOn "+object.Name()+" needs spec.images.oauth2_proxy of CephCluster "+base.Cluster, "set spec.images.oauth2_proxy")
 	}
 	bundle := provider.Spec().Get("trustBundleRef").Text()
-	r := SignOnRequest{Version: SignOnVersion, Object: object.Name(), Cluster: base.Cluster, Controller: controller, Image: base.Auxiliary[at].Image,
+	r := SignOnRequest{Version: SignOnVersion, Budgets: coreBudgets.calls(), Object: object.Name(), Cluster: base.Cluster, Controller: controller, Image: base.Auxiliary[at].Image,
 		HostSecretRefs: hostSecretRefs(base.Hosts), Machines: requestMachines(base), RegistryRef: base.RegistryRef, Bindings: []ServiceBinding{},
 		Provider: SignOnProvider{IssuerURL: provider.Spec().Get("issuerURL").Text(), Name: provider.Name(), TrustBundle: bundle != ""}}
 	document, _, err := signOnDocument(cluster, object, r.Provider.IssuerURL, r.Provider.TrustBundle)
@@ -485,7 +485,10 @@ func (c SignOnCapability) prepare(ctx context.Context, e lifecycle.Execution) (S
 	return r, unit, nil
 }
 
-func signOnDeadline(operation string) (time.Duration, error) {
+func signOnBound(r SignOnRequest, operation string) (lifecycle.Bound, error) {
+	if !r.Budgets.valid() {
+		return lifecycle.Bound{}, budgetsInvalid("CephSignOn " + r.Object)
+	}
 	calls, waits := 0, 0
 	switch operation {
 	case "apply", "resume":
@@ -497,9 +500,23 @@ func signOnDeadline(operation string) (time.Duration, error) {
 	case "suspend":
 		calls, waits = 4, 1
 	default:
-		return 0, cephRequestInvalid.Fail("the Ceph sign-on adapter runs no "+operation+" operation", "")
+		return lifecycle.Bound{}, cephRequestInvalid.Fail("the Ceph sign-on adapter runs no "+operation+" operation", "")
 	}
-	return time.Duration(calls*nativeCall+waits*readinessWait+60) * time.Second, nil
+	if operation == "apply" || operation == "resume" {
+		documents := unitDocuments(Request{Service: &ServiceUnit{Documents: []json.RawMessage{r.Document}}})
+		if len(documents) == 1 && len(documents[0].Arguments) != 0 {
+			calls, waits = calls+1, waits+1
+		}
+	}
+	return r.Budgets.bound(calls, waits), nil
+}
+
+func (SignOnCapability) RunBound(definition reconciliation.BlockDefinition) (lifecycle.Bound, error) {
+	r, err := DecodeSignOnRequest(definition.Request)
+	if err != nil {
+		return lifecycle.Bound{}, err
+	}
+	return largestBound(func(operation string) (lifecycle.Bound, error) { return signOnBound(r, operation) }, "apply", "resume", "observe", "suspend_prepare", "suspend")
 }
 
 func signOnMaterial(e lifecycle.Execution, unit Request, operation string, readers DependencyProofs) (lifecycle.Execution, []lifecycle.MaterialFile, func(), error) {
@@ -519,19 +536,19 @@ func signOnMaterial(e lifecycle.Execution, unit Request, operation string, reade
 	if operation != "apply" {
 		return bound, files, clearKnown, nil
 	}
-	login, err := lendRegistry(e, bound, unit.RegistryRef, unit.Registry)
+	login, clearLogin, err := lendRegistry(e, bound, unit.RegistryRef, unit.Registry)
 	if err != nil {
 		clearKnown()
 		return e, nil, cleanup, err
 	}
-	return bound, append(files, login), func() { clearKnown(); bound.Material[registryMaterial].Clear() }, nil
+	return bound, append(files, login), func() { clearKnown(); clearLogin() }, nil
 }
 
-func (c SignOnCapability) run(ctx context.Context, e lifecycle.Execution, operation string, unit Request) (lifecycle.RunResult, error) {
-	return c.runLending(ctx, e, operation, operation, unit, nil)
+func (c SignOnCapability) run(ctx context.Context, e lifecycle.Execution, operation string, r SignOnRequest, unit Request) (lifecycle.RunResult, error) {
+	return c.runLending(ctx, e, operation, operation, r, unit, nil)
 }
 
-func (c SignOnCapability) runLending(ctx context.Context, e lifecycle.Execution, operation, lending string, unit Request, values map[string]string) (lifecycle.RunResult, error) {
+func (c SignOnCapability) runLending(ctx context.Context, e lifecycle.Execution, operation, lending string, r SignOnRequest, unit Request, values map[string]string) (lifecycle.RunResult, error) {
 	if c.runner == nil {
 		return lifecycle.RunResult{}, cephUnconfigured.Fail("the Ceph sign-on adapter is not configured", "")
 	}
@@ -539,15 +556,9 @@ func (c SignOnCapability) runLending(ctx context.Context, e lifecycle.Execution,
 	if err != nil {
 		return lifecycle.RunResult{}, err
 	}
-	deadline, err := signOnDeadline(operation)
+	bound, err := signOnBound(r, operation)
 	if err != nil {
 		return lifecycle.RunResult{}, err
-	}
-	if operation == "apply" || operation == "resume" {
-		documents := unitDocuments(unit)
-		if len(documents) == 1 && len(documents[0].Arguments) != 0 {
-			deadline += time.Duration(nativeCall+readinessWait) * time.Second
-		}
 	}
 	execution, files, cleanup, err := signOnMaterial(e, unit, lending, c.proofs)
 	if err != nil {
@@ -555,15 +566,15 @@ func (c SignOnCapability) runLending(ctx context.Context, e lifecycle.Execution,
 	}
 	defer cleanup()
 	return c.runner.Run(ctx, lifecycle.RunFor(execution, lifecycle.Invocation{Implementation: SignOnImplementation, Operation: operation, Variable: "bootwright_ceph", Canonical: canonical,
-		Placement: machine.Placement{Connection: machine.ConnectionLocal, Machine: unit.Controller}, Materials: files, Values: values, Refusals: adapterRefusals(), NativeErrors: true, Deadline: deadline}))
+		Placement: machine.Placement{Connection: machine.ConnectionLocal, Machine: unit.Controller}, Materials: files, Values: values, Refusals: adapterRefusals(), NativeErrors: true, Deadline: bound.Deadline()}))
 }
 
 func (c SignOnCapability) Apply(ctx context.Context, e lifecycle.Execution) (lifecycle.Result, error) {
-	_, unit, err := c.prepare(ctx, e)
+	r, unit, err := c.prepare(ctx, e)
 	if err != nil {
 		return lifecycle.Result{Outcome: reconciliation.OutcomeFailed}, err
 	}
-	result, err := c.run(ctx, e, "apply", unit)
+	result, err := c.run(ctx, e, "apply", r, unit)
 	if err != nil {
 		return lifecycle.Result{Outcome: lifecycle.AttemptOutcome(err)}, err
 	}
@@ -587,7 +598,7 @@ func (c SignOnCapability) Observe(ctx context.Context, e lifecycle.Execution) (l
 	if e.SignOn != "" {
 		return c.observeSuspended(ctx, e, unit)
 	}
-	result, err := c.run(ctx, e, "observe", unit)
+	result, err := c.run(ctx, e, "observe", request, unit)
 	if err != nil {
 		return unknown, err
 	}

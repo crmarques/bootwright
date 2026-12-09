@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"maps"
 	"strconv"
 	"time"
@@ -95,7 +94,7 @@ func boundMaterialWith(e lifecycle.Execution, r Request, operation string, reade
 		files = append(files, lifecycle.MaterialFile{Name: "cluster-private", Secret: r.ClusterKeyRef, Part: secrets.PrivateKeyPart, Variable: "clusterPrivateKey"}, lifecycle.MaterialFile{Name: "cluster-public", Secret: r.ClusterKeyRef, Part: secrets.PublicKeyPart, Variable: "clusterPublicKey"}, lifecycle.MaterialFile{Name: "registry", Secret: registryMaterial, Part: secrets.ValuePart, Variable: "registryJSON"})
 	}
 	if operation == updateOperation {
-		login, err := lendRegistry(e, boundExecution, r.RegistryRef, r.Registry)
+		login, _, err := lendRegistry(e, boundExecution, r.RegistryRef, r.Registry)
 		if err != nil {
 			cleanup()
 			return e, nil, func() {}, err
@@ -126,13 +125,13 @@ func boundMaterialWith(e lifecycle.Execution, r Request, operation string, reade
 	return e, append(append(files, gateway...), unit...), cleanup, nil
 }
 
-func lendRegistry(e, bound lifecycle.Execution, ref, registry string) (lifecycle.MaterialFile, error) {
+func lendRegistry(e, bound lifecycle.Execution, ref, registry string) (lifecycle.MaterialFile, func(), error) {
 	login, err := imageRegistryMaterial(e, ref, registry)
 	if err != nil {
-		return lifecycle.MaterialFile{}, err
+		return lifecycle.MaterialFile{}, func() {}, err
 	}
 	bound.Material[registryMaterial] = login
-	return lifecycle.MaterialFile{Name: "registry", Secret: registryMaterial, Part: secrets.ValuePart, Variable: "registryJSON"}, nil
+	return lifecycle.MaterialFile{Name: "registry", Secret: registryMaterial, Part: secrets.ValuePart, Variable: "registryJSON"}, login.Clear, nil
 }
 
 func unitMaterial(e lifecycle.Execution, r Request, operation string) ([]lifecycle.MaterialFile, error) {
@@ -246,7 +245,7 @@ func (c Capability) invokeFor(ctx context.Context, e lifecycle.Execution, operat
 	if err != nil {
 		return lifecycle.RunResult{}, err
 	}
-	deadline, err := cephDeadline(r, operation)
+	bound, err := coreBound(r, operation)
 	if err != nil {
 		return lifecycle.RunResult{}, err
 	}
@@ -274,7 +273,7 @@ func (c Capability) invokeFor(ctx context.Context, e lifecycle.Execution, operat
 		if values == nil {
 			values = map[string]string{}
 		}
-		values[runDeadlineValue] = strconv.Itoa(int(deadline / time.Second))
+		values[runDeadlineValue] = strconv.Itoa(int(bound.Deadline() / time.Second))
 	}
 	refusals := adapterRefusals()
 	if r.Client != nil {
@@ -283,7 +282,7 @@ func (c Capability) invokeFor(ctx context.Context, e lifecycle.Execution, operat
 	maps.Copy(refusals, named)
 	invocation := lifecycle.Invocation{Implementation: Implementation, Operation: operation, Variable: "bootwright_ceph", Canonical: canonical,
 		Placement: machine.Placement{Connection: machine.ConnectionLocal, Machine: r.Controller}, Materials: files, Values: values,
-		Outputs: outputs, Refusals: refusals, NativeErrors: true, Deadline: deadline}
+		Outputs: outputs, Refusals: refusals, NativeErrors: true, Deadline: bound.Deadline()}
 	if r.Action == "cluster" && (operation == "apply" || operation == "destroy") {
 		reportCephadmLog(ctx, execution, r)
 	}
@@ -305,103 +304,80 @@ func reportCephadmLog(ctx context.Context, execution lifecycle.Execution, reques
 	}
 }
 
-const (
-	nativeCall    = 660
-	bootstrapCall = 1860
-	readinessWait = 900
-)
-
-func cephDeadline(r Request, operation string) (time.Duration, error) {
+func coreBound(r Request, operation string) (lifecycle.Bound, error) {
+	if !r.Budgets.valid() {
+		return lifecycle.Bound{}, budgetsInvalid("the Ceph request of CephCluster " + r.Cluster)
+	}
 	if row := actions[r.Action]; row.deadline != nil {
 		return row.deadline(r, operation)
 	}
-	if len(r.Hosts) > hostBound(r.Stretch != nil) {
-		return 0, clusterBudgetFailure(r.Cluster, len(r.Hosts), r.Stretch != nil)
-	}
-	nativeCalls, waits := len(r.Hosts)+2, 0
+	calls, hosts := r.Budgets.calls(), len(r.Hosts)
+	nativeCalls, waits := hosts+2, 0
 	if operation == "observe" && r.Action == "cluster" {
 		nativeCalls++
 	}
 	if operation == "apply" {
-		nativeCalls = 2*len(r.Hosts) + 3
 		if r.Action == "cluster" {
-			return applyDeadline(len(r.Hosts), r.Stretch != nil), nil
+			return clusterBound(r.Budgets, hosts, r.Stretch != nil), nil
 		}
+		nativeCalls = 2*hosts + 3
 		if r.Action == "filesystem" && r.Filesystem != nil {
-			nativeCalls, waits = 2*len(r.Hosts)+3+len(r.Filesystem.DataPools)+len(r.Filesystem.Groups), readinessWait
+			nativeCalls, waits = nativeCalls+len(r.Filesystem.DataPools)+len(r.Filesystem.Groups), 1
 			if len(r.Filesystem.Groups) > 0 {
-				waits += readinessWait
+				waits++
 			}
 		}
 	}
-	deadline := time.Duration(nativeCalls*nativeCall+waits+60) * time.Second
-	if deadline > lifecycle.MaxDeadline && r.Action == "filesystem" && r.Filesystem != nil {
-		return 0, cephBudgetExceeded.Fail(fmt.Sprintf("CephFilesystem %s needs a run deadline of %s, past the %s bound Ceph holds its derived deadlines to: two native calls for each of the %d Ceph hosts of CephCluster %s and one for each of its %d data pools and %d subvolume groups", r.Filesystem.Name, deadline, lifecycle.MaxDeadline, len(r.Hosts), r.Cluster, len(r.Filesystem.DataPools), len(r.Filesystem.Groups)),
-			fmt.Sprintf("declare fewer spec.dataPoolRefs or spec.subvolumeGroups on CephFilesystem %s, or fewer entries in spec.topology.nodes of CephCluster %s", r.Filesystem.Name, r.Cluster))
-	}
-	if deadline > lifecycle.MaxDeadline {
-		return 0, clusterBudgetFailure(r.Cluster, len(r.Hosts), r.Stretch != nil)
-	}
-	return deadline, nil
+	return calls.bound(nativeCalls, waits), nil
 }
 
-func clusterApplyDeadline(hosts int) time.Duration {
-	return time.Duration((16+hosts)*nativeCall+bootstrapCall+2*readinessWait+60) * time.Second
-}
-
-func applyDeadline(hosts int, stretch bool) time.Duration {
+func clusterBound(b Budgets, hosts int, stretch bool) lifecycle.Bound {
+	nativeCalls, waits := 16+hosts, 2
 	if stretch {
-		return clusterApplyDeadline(hosts) + time.Duration(2*nativeCall+readinessWait)*time.Second
+		nativeCalls, waits = nativeCalls+2, waits+1
 	}
-	return clusterApplyDeadline(hosts)
+	bound := b.calls().boundWith(nativeCalls, waits, b.BootstrapCallSeconds)
+	bound.Count, bound.Unit = hosts, "Ceph hosts"
+	return bound
 }
 
-func largestCluster(stretch bool) int {
+func largestCluster(b Budgets, stretch bool) int {
 	hosts := 0
-	for applyDeadline(hosts+1, stretch) <= lifecycle.MaxDeadline {
+	for clusterBound(b, hosts+1, stretch).Deadline() <= lifecycle.MaxDeadline {
 		hosts++
 	}
 	return hosts
 }
 
-var maxClusterHosts, maxStretchHosts = largestCluster(false), largestCluster(true)
-
-func hostBound(stretch bool) int {
-	if stretch {
-		return maxStretchHosts
-	}
-	return maxClusterHosts
-}
-
-func clusterBudgetFailure(cluster string, hosts int, stretch bool) error {
-	reason, remedy := clusterHostBudget(cluster, hosts, stretch)
-	return cephBudgetExceeded.Fail(reason, remedy)
-}
+var maxClusterHosts = largestCluster(coreBudgets, false)
 
 const (
-	hostPackagesCall     = 1980
-	hostImagesBudget     = 4285
-	hostCallSlack        = 60
-	hostLaterCalls       = 4
-	hostRoleStepOverhead = 10
+	hostImagesBudget = 4285
+	hostLaterCalls   = 4
 )
 
 func maxHostRoleSteps() int {
 	return 2 + (len(AuxiliaryNames)+PullConcurrency-1)/PullConcurrency + hostLaterCalls
 }
 
-func hostRoleMargin() int {
-	return maxHostRoleSteps() * hostRoleStepOverhead
-}
-
-func hostDeadline(operation string) time.Duration {
+func hostBound(r HostRequest, operation string, booting bool) (lifecycle.Bound, error) {
+	b := r.Cluster.Budgets
+	if !b.valid() || r.ImagesSeconds <= 0 {
+		return lifecycle.Bound{}, budgetsInvalid("the Ceph host request of " + r.Host)
+	}
+	var bound lifecycle.Bound
 	switch operation {
 	case "apply":
-		return time.Duration(hostPackagesCall+hostImagesBudget+hostCallSlack+hostLaterCalls*nativeCall+hostRoleMargin()) * time.Second
+		bound = b.calls().boundWith(hostLaterCalls, 0, b.HostPackagesSeconds+r.ImagesSeconds+maxHostRoleSteps()*b.HostRoleStepSeconds)
 	case "observe", "destroy":
-		return time.Duration(660+60) * time.Second
+		bound = b.calls().bound(1, 0)
+	default:
+		bound = lifecycle.Bound{Work: seconds(b.HostPhaseSeconds), Ceiling: lifecycle.MaxDeadline}
 	}
-	return 2 * time.Minute
+	if operation == "destroy" && booting {
+		bound.Work += seconds(b.GuestBootSeconds)
+	}
+	return bound, nil
 }
 
 func sshPolicyRefusals() map[string]error {
@@ -511,7 +487,7 @@ func adapterRefusals() map[string]error {
 	out["object-bucket-identity"] = cephDrifted.Fail("the bucket this operation created no longer matches its CephObjectBucket: another owner, bucket ID or zone group, or a bucket policy other than the declared one", "inspect the bucket with radosgw-admin bucket stats --bucket <bucket> --rgw-realm <realm> on the bootstrap host and its policy with an S3 GetBucketPolicy as its owner; restore its owner and the declared spec.policy, or remove a policy the CephObjectBucket does not declare, outside Bootwright, then apply again; or take back what this context owns with bootwright destroy --context <context>, then apply")
 	out["object-bucket-s3"] = cephNotReady.Fail("an RGW daemon of the CephObjectGateway answered the CephObjectBucket's S3 request, signed with its owner's key, with an error or a status of 500 or more, or took the request and sent no complete answer, after which the request goes to no other daemon", "read the native error, which holds the S3 request, the HTTP status and RGW's error code and message: correct spec.policy for MalformedPolicy, choose another bucket name for BucketAlreadyExists, or restore the owner CephObjectUser's key and unsuspended state for AccessDenied, InvalidAccessKeyId or UserSuspended, outside Bootwright, then apply again; for a status of 500 or more or no complete answer, check the gateway's rgw daemons with ceph orch ps, then apply again, which finds a bucket the lost request created with bucket stats and does not create it again")
 	out["nfs-export-foreign"] = cephForeign.Fail("an NFS export exists at the CephNFSExport's pseudo path on its NFS service that this operation did not create, or the export this operation created is gone or now has another export ID, CephFS principal or S3 key", "find the export the native error names with ceph nfs export info <service> <pseudo>; for an export this operation did not create, set another spec.native.pseudo on the CephNFSExport or remove the foreign export outside Bootwright, then apply again; when the native error says the export this operation created is gone or changed, take back what this context owns with bootwright destroy --context <context>, then apply; Bootwright never adopts or overwrites an NFS export it did not create")
-	out["nvmeof-budget"] = cephBudgetExceeded.Fail("the NVMe-oF subsystem exceeds the six-hour bounded execution limit", "declare fewer namespaces or initiator hosts in this subsystem")
+	out["nvmeof-budget"] = cephRequestInvalid.Fail("the frozen budgets of the NVMe-oF subsystem exceed the bound the adapter admits", "")
 	out["nvmeof-native"] = cephNotReady.Fail("the qualified NVMe-oF native command is unavailable or refused the operation", "verify gateway mTLS and the selected image's registered ceph nvmeof commands, then retry the original operation")
 	out["nvmeof-identity"] = cephDrifted.Fail("NVMe-oF native identity, backing image, authorization or gateway state differs from the frozen request", "")
 	out["nvmeof-foreign"] = cephForeign.Fail("an NVMe-oF subsystem exists without this operation's creation intent", "choose an unused subsystem NQN or retire the foreign resource outside Bootwright")
@@ -537,9 +513,4 @@ func adapterRefusals() map[string]error {
 	out["readiness-timeout"] = cephReadinessTimeout.Fail("the Ceph cluster did not reach readiness within the bound of its wait", "")
 	out["not-ready"] = cephNotReady.Fail("a Ceph daemon or native resource the operation reads did not reach readiness, or a native Ceph command refused the operation as not ready", "")
 	return out
-}
-
-func clusterHostBudget(cluster string, hosts int, stretch bool) (string, string) {
-	return fmt.Sprintf("CephCluster %s declares %d Ceph hosts, whose cluster run deadline of %s is past the %s bound Ceph holds its derived deadlines to", cluster, hosts, applyDeadline(hosts, stretch), lifecycle.MaxDeadline),
-		fmt.Sprintf("declare at most %d entries in spec.topology.nodes of CephCluster %s; B1183 tracks larger clusters", hostBound(stretch), cluster)
 }

@@ -450,8 +450,8 @@ have no qualified implementation.
 One managed Ceph cluster plans in one context, because its cluster block
 requires every node Machine in the same plan. One cluster is bounded by its
 [run deadline](#cluster-execution-budget), not by the plan: 11 hosts, 7
-stretched, beyond which planning refuses `ceph.budget-exceeded`
-(`TestHostPastTheBoundRefusesClusterAndDependentResources`). One context
+stretched, beyond which planning refuses `plan.deadline-exceeded`
+(`TestAClusterPastTheCeilingBoundsItsHostsUnclamped`). One context
 plans at most the blocks the
 [bounds table](contexts.md#storage-locking-and-publication) allows, a limit
 derived from the operation area's bytes and sized for 64 managed physical
@@ -721,7 +721,6 @@ links each matrix combination that this table refuses.
 | CephSMBResource objects whose samba images are not selected | a CephCluster that a CephSMBResource of any resource type names in its `clusterRef` while `images` does not set both `samba` and `samba_metrics`, and that the native-service row does not refuse; `<smb>` is the first such CephSMBResource in name order, `<name>` is `samba` unless `images` sets it, else `samba_metrics`, and `<cluster>` the CephCluster | `CephSMBResource <smb> needs cephadm's container_image_<name>, and spec.images.<name> is not set; Bootwright keeps no default` | `set spec.images.<name> of CephCluster <cluster> to an image beneath its Entitlement registry, or remove every CephSMBResource whose spec.clusterRef is <cluster> from the selected Environment` |
 | A CephSignOn whose oauth2-proxy image is not selected | a CephCluster that a CephSignOn names in its `clusterRef` while `images` does not set `oauth2_proxy`, and that neither the native-service nor the CephSMBResource row refuses; `<signon>` is the first such CephSignOn in name order and `<cluster>` the CephCluster | `CephSignOn <signon> needs cephadm's container_image_oauth2_proxy, and spec.images.oauth2_proxy of CephCluster <cluster> is not set; Bootwright keeps no default` | `set spec.images.oauth2_proxy of CephCluster <cluster> to an image beneath its Entitlement registry; on an installed cluster that is an input change: take back what this context owns with bootwright destroy --context <context>, then apply` |
 | An auxiliary image that no declared service needs | a CephCluster setting `images.<name>` for an image that no service in `services` and no CephSMBResource naming it needs (per the auxiliary image table, with `samba` and `samba_metrics` for a CephSMBResource and `oauth2_proxy` for a declared `mgmt-gateway`) and that neither the native-service nor the CephSMBResource row refuses; `<name>` is the first such name in name order and `<cluster>` the CephCluster | `spec.images.<name> is set, but no declared service or CephSMBResource of CephCluster <cluster> needs cephadm's container_image_<name>` | `remove spec.images.<name> from CephCluster <cluster>` |
-| More Ceph hosts than the cluster run deadline admits | a CephCluster whose topology declares more nodes than the [cluster execution budget](#cluster-execution-budget) fits under the run ceiling, with its stretch activation when it declares `topology.stretch`; `<deadline>` is that budget's apply deadline for `<hosts>` hosts and `<most>` the largest host count it admits | `CephCluster <cluster> declares <hosts> Ceph hosts, whose cluster run deadline of <deadline> is past the 6h0m0s bound Ceph holds its derived deadlines to` | `declare at most <most> entries in spec.topology.nodes of CephCluster <cluster>; B1183 tracks larger clusters` |
 | A distribution that core Ceph does not realize | a CephCluster whose `distribution` selects the `oss` or `redhat` arm, an omitted `distribution` included, because omission selects `oss` ([distribution](api/ceph.md#cephcluster)) | `core Ceph realizes only the IBM Storage Ceph distribution` | `select spec.distribution.ibm` |
 
 The [`clusterSSH.transport` field rule](api/ceph.md) states what omission
@@ -1126,11 +1125,15 @@ enrolls and deploys the cluster, covers every host count in
 `spec.topology.nodes` that the selected native tools accept (D130), within
 the deadline bound below. The [host floor](api/ceph.md#host-floor) bounds the
 count from below. The deadline below is the only host bound: no fixed host count is added to it.
-A host count whose cluster deadline passes the run ceiling refuses before
-operation registration and secret custody, as a row of the
-[refusal table](#refusal-table) for the CephCluster and every
-CephPlacementPolicy, CephPool and CephClient naming it, and request planning
-and every block's deadline refuse it with the same reason and remedy.
+Every Ceph block that runs an adapter is held to the engine's
+[run deadline](state-reconciliation.md#run-deadlines) rule: its capability
+offers each planned block's bound, derived from its frozen request, and the
+engine refuses a plan whose bound is past `lifecycle.MaxDeadline` with
+`plan.deadline-exceeded`, before operation registration and secret custody.
+A host count whose cluster deadline passes the run ceiling is such a plan: the
+refusal names the cluster block, its deadline, its hosts at one 660 s native
+call each, and the ceiling. Nothing is clamped, and Ceph adds no host bound of
+its own.
 
 The cluster block's deadline is at least the sum of the ceilings of the longest
 call sequence its run can make: every 660 s native call, the 1860 s bootstrap
@@ -1138,8 +1141,15 @@ call and both 900 s readiness waits, plus 60 s. The run ceiling therefore never
 ends a run that every per-call bound admits, and in particular never after the
 first services call, the point from which an interrupted apply refuses
 `partial-cluster`. The worst case is computed from the frozen request alone:
-its hosts, its manager placement, its OSD services and their hosts, and its
-mon, mgr, osd and mds services. No request member is added for it.
+its `budgets` and its hosts. Every Ceph request freezes the seconds its
+deadline derives from as `budgets`: the 660 s native call, the 1860 s
+bootstrap call, the 900 s readiness wait and the 60 s margin, and, for the
+cluster scope that host blocks carry, the host package, role-step, phase and
+guest-boot seconds and the administrator login seconds. An export freezes its
+apply and run seconds and an image resolution its run seconds. The run passes
+the deadline of the same bound the plan admitted, so plan and run cannot
+disagree. The adapter reads none of these members; its per-call bounds stay
+its own.
 
 The per-host calls of one step run as one round: prerequisites, devices, tunnel
 preflight, claim, authorization, cache on the hosts other than the bootstrap
@@ -1188,6 +1198,8 @@ be reserved as a fixed tail of a host enrollment batch. The services phase
 never stops between its first daemon-deploying
 apply and readiness except on a native failure.
 
+#### Deadline calculations
+
 The cluster block's apply deadline is
 (10 rounds + 5 single calls + n enrollment calls + 1 services call) × 660 s +
 1860 s + 2 × 900 s + 60 s, where n is the host count. The ten rounds are the
@@ -1202,8 +1214,8 @@ OSD specifications without multiplying bounded remote calls.
 A stretch cluster's deadline adds its two activation calls and one more
 readiness wait, the one before activation: 2 × 660 s + 900 s. Seven stretch
 hosts, the reference profile, need 21120 s, the most the ceiling fits, and
-eight would need 21780 s; past seven, a stretch cluster refuses with the
-[refusal table](#refusal-table)'s row for a stretch cluster's run deadline.
+eight would need 21780 s; past seven, planning refuses a stretch cluster with
+`plan.deadline-exceeded`.
 Three hosts need 19 calls and 16260 s; six hosts need 22 calls and 18240 s,
 including P1's physical shape with twelve host-specific OSD specifications;
 seven need 23 calls and 18900 s; eleven need 27 calls and 21540 s, the most
@@ -1213,9 +1225,7 @@ selected disk keeps it. Neither does a host's device count: each per-host call
 proves, binds or prepares all of its host's selected disks, so more disks lengthen
 calls, not the call sequence. Ceph's six-hour bound (`lifecycle.MaxDeadline`), per-call budgets, input
 bounds and readiness proofs remain unchanged. A request whose deadline exceeds
-the ceiling refuses at planning, coded `ceph.budget-exceeded`, with the
-[refusal table](#refusal-table)'s row for more Ceph hosts than the cluster run
-deadline admits.
+the ceiling refuses at planning with `plan.deadline-exceeded`.
 
 The budget changes no `partial-cluster` refusal. Observation, destruction,
 child blocks, host blocks and service units keep their deadlines; the ones that
@@ -1225,11 +1235,9 @@ calls at six hosts, and 14, 13 and 25 (9300 s, 8640 s and 16560 s) at eleven,
 all under the ceiling. A CephFilesystem's apply adds one call per data pool and
 per subvolume group to its 2n + 3 and one more readiness wait when it declares
 a group, so at eleven hosts it fits six data pools without groups, or four
-pools and groups together. One past that refuses at planning, coded
-`ceph.budget-exceeded`, with reason
-`CephFilesystem <filesystem> needs a run deadline of <deadline>, past the 6h0m0s bound Ceph holds its derived deadlines to: two native calls for each of the <hosts> Ceph hosts of CephCluster <cluster> and one for each of its <pools> data pools and <groups> subvolume groups`
-and remedy
-`declare fewer spec.dataPoolRefs or spec.subvolumeGroups on CephFilesystem <filesystem>, or fewer entries in spec.topology.nodes of CephCluster <cluster>`.
+pools and groups together. One past that refuses at planning with
+`plan.deadline-exceeded`, naming its native calls at 660 s each and the
+ceiling. A CephNVMeoFSubsystem past the ceiling names its namespaces.
 Every enrollment call admits at least one host within its worker budget, so n
 calls enroll n hosts at any count. The services call submits at most the 128
 specifications the worker admits, and at eleven hosts P1's physical shape with

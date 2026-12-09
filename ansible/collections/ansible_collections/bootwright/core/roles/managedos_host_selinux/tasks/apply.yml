@@ -4,6 +4,8 @@
     that:
       - bootwright_host_selinux_request.version == 'host-selinux-request-v1'
       - bootwright_host_selinux_request.placement.connection == 'ssh'
+      - (bootwright_host_selinux_request.budgets | dict2items | map(attribute='value') | min) > 0
+      - (bootwright_host_selinux_request.budgets | dict2items | map(attribute='value') | max) <= 21600
       - bootwright_host_selinux_digest is match('^[0-9a-f]{64}$(?!\n)')
     quiet: true
   no_log: true
@@ -18,7 +20,7 @@
     request: '{{ bootwright_host_selinux_digest }}'
   register: managedos_host_selinux_initial
   failed_when: false
-  timeout: 600
+  timeout: '{{ bootwright_host_selinux_request.budgets.prepareSeconds }}'
   no_log: true
 
 - name: Resolve a bounded SELinux refusal
@@ -31,7 +33,7 @@
   block:
     - name: Reboot, relabel and reconnect to the pinned host
       ansible.builtin.reboot:
-        reboot_timeout: 2400
+        reboot_timeout: '{{ bootwright_host_selinux_request.budgets.rebootSeconds }}'
         post_reboot_delay: 5
         connect_timeout: 10
         search_paths:
@@ -45,7 +47,7 @@
         request: '{{ bootwright_host_selinux_digest }}'
       register: managedos_host_selinux_rebooted
       failed_when: false
-      timeout: 120
+      timeout: '{{ bootwright_host_selinux_request.budgets.proveSeconds }}'
       no_log: true
 
     - name: Resolve a bounded reboot proof refusal

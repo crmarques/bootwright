@@ -210,6 +210,7 @@ binding OpenShiftCluster cluster-install-agent-v1 cluster-install
 binding CephCluster storage-ceph-core-v1 storage-core
   AdditionAnswerer
   AdminCredentialUpdater
+  Bounded
   Discoverer
   Hosts
   KeptHostAnswerer
@@ -231,6 +232,7 @@ binding CephCluster storage-ceph-core-v1 storage-core
 binding CephPlacementPolicy storage-ceph-core-v1 storage-core
   AdditionAnswerer
   AdminCredentialUpdater
+  Bounded
   Discoverer
   Hosts
   KeptHostAnswerer
@@ -252,6 +254,7 @@ binding CephPlacementPolicy storage-ceph-core-v1 storage-core
 binding CephPool storage-ceph-core-v1 storage-core
   AdditionAnswerer
   AdminCredentialUpdater
+  Bounded
   Discoverer
   Hosts
   KeptHostAnswerer
@@ -273,6 +276,7 @@ binding CephPool storage-ceph-core-v1 storage-core
 binding CephRBDImage storage-ceph-core-v1 storage-core
   AdditionAnswerer
   AdminCredentialUpdater
+  Bounded
   Discoverer
   Hosts
   KeptHostAnswerer
@@ -294,6 +298,7 @@ binding CephRBDImage storage-ceph-core-v1 storage-core
 binding CephFilesystem storage-ceph-core-v1 storage-core
   AdditionAnswerer
   AdminCredentialUpdater
+  Bounded
   Discoverer
   Hosts
   KeptHostAnswerer
@@ -315,6 +320,7 @@ binding CephFilesystem storage-ceph-core-v1 storage-core
 binding CephSubvolume storage-ceph-core-v1 storage-core
   AdditionAnswerer
   AdminCredentialUpdater
+  Bounded
   Discoverer
   Hosts
   KeptHostAnswerer
@@ -336,6 +342,7 @@ binding CephSubvolume storage-ceph-core-v1 storage-core
 binding CephClient storage-ceph-core-v1 storage-core
   AdditionAnswerer
   AdminCredentialUpdater
+  Bounded
   Discoverer
   Hosts
   KeptHostAnswerer
@@ -357,6 +364,7 @@ binding CephClient storage-ceph-core-v1 storage-core
 binding CephObjectGateway storage-ceph-core-v1 storage-core
   AdditionAnswerer
   AdminCredentialUpdater
+  Bounded
   Discoverer
   Hosts
   KeptHostAnswerer
@@ -378,6 +386,7 @@ binding CephObjectGateway storage-ceph-core-v1 storage-core
 binding CephObjectUser storage-ceph-core-v1 storage-core
   AdditionAnswerer
   AdminCredentialUpdater
+  Bounded
   Discoverer
   Hosts
   KeptHostAnswerer
@@ -399,6 +408,7 @@ binding CephObjectUser storage-ceph-core-v1 storage-core
 binding CephObjectBucket storage-ceph-core-v1 storage-core
   AdditionAnswerer
   AdminCredentialUpdater
+  Bounded
   Discoverer
   Hosts
   KeptHostAnswerer
@@ -420,6 +430,7 @@ binding CephObjectBucket storage-ceph-core-v1 storage-core
 binding CephNFSExport storage-ceph-core-v1 storage-core
   AdditionAnswerer
   AdminCredentialUpdater
+  Bounded
   Discoverer
   Hosts
   KeptHostAnswerer
@@ -441,6 +452,7 @@ binding CephNFSExport storage-ceph-core-v1 storage-core
 binding CephNVMeoFSubsystem storage-ceph-core-v1 storage-core
   AdditionAnswerer
   AdminCredentialUpdater
+  Bounded
   Discoverer
   Hosts
   KeptHostAnswerer
@@ -461,12 +473,14 @@ binding CephNVMeoFSubsystem storage-ceph-core-v1 storage-core
   kept-hosts-contract=storage-ceph-kept-teardown-v1
 binding CephCluster storage-ceph-image-v1 storage-image
   AdditionAnswerer
+  Bounded
   Hosts
   NothingLive
   SecretClassifier
   SecretReferencer
 binding CephConsumer ceph-export-v1 storage-consumer
   AdditionAnswerer
+  Bounded
   Hosts
   KeptHostAnswerer
   KeptHostRemoval
@@ -477,6 +491,7 @@ binding CephConsumer ceph-export-v1 storage-consumer
   kept-hosts-contract=storage-ceph-kept-teardown-v1
 binding CephCluster storage-ceph-host-v1 storage-host
   AdditionAnswerer
+  Bounded
   Hosts
   KeptHostAnswerer
   KeptHostRemoval
@@ -499,6 +514,7 @@ binding CephCluster storage-ceph-physical-retirement-v1 storage-physical-retirem
   SecretReferencer
 binding CephSMBResource storage-ceph-smb-v1 storage-smb
   AdditionAnswerer
+  Bounded
   Hosts
   KeptHostAnswerer
   KeptHostRemoval
@@ -509,6 +525,7 @@ binding CephSMBResource storage-ceph-smb-v1 storage-smb
 binding CephSignOn storage-ceph-signon-v1 storage-signon
   AdditionAnswerer
   ApplyOnlyMaterial
+  Bounded
   DeltaAdmitter
   Hosts
   KeptHostAnswerer
@@ -521,6 +538,7 @@ binding CephSignOn storage-ceph-signon-v1 storage-signon
   kept-hosts-contract=storage-ceph-kept-teardown-v1
 binding CephReplication storage-ceph-replication-v1 storage-replication
   AdditionAnswerer
+  Bounded
   Hosts
   KeptHostAnswerer
   KeptHostRemoval

@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
@@ -33,7 +34,9 @@ func answering(t *testing.T, evidence Evidence) Capability {
 	}))
 }
 
-func field(name string, value api.Value) api.FieldValue { return api.FieldValue{Name: name, Value: value} }
+func field(name string, value api.Value) api.FieldValue {
+	return api.FieldValue{Name: name, Value: value}
+}
 
 func text(name, value string) api.FieldValue { return field(name, api.StringValue(value)) }
 
@@ -227,20 +230,30 @@ func TestHostsNamesTheBlockMachine(t *testing.T) {
 
 func TestEveryCapabilityDeadlineCoversItsFrozenBudgets(t *testing.T) {
 	execution := selinuxExecution(t)
+	want := map[string]time.Duration{"apply": 5550 * time.Second, "observe": 120 * time.Second}
+	called := map[string]bool{}
 	capability := New(runnerFunc(func(_ context.Context, r lifecycle.RunRequest) (lifecycle.RunResult, error) {
-		if r.Operation == "apply" && r.Deadline < 45*60*1e9 || r.Deadline > lifecycle.MaxDeadline {
-			t.Fatalf("%s deadline = %s", r.Operation, r.Deadline)
+		called[r.Operation] = true
+		if r.Deadline != want[r.Operation] {
+			t.Fatalf("%s deadline = %s, want %s", r.Operation, r.Deadline, want[r.Operation])
 		}
 		return lifecycle.RunResult{}, nil
 	}))
 	_, _ = capability.Apply(t.Context(), execution)
 	_, _ = capability.Observe(t.Context(), execution)
+	if !called["apply"] || !called["observe"] {
+		t.Fatalf("adapter reached for %v", called)
+	}
+	bound, err := capability.RunBound(execution.Block.BlockDefinition)
+	if err != nil || bound.Deadline() != want["apply"] || bound.Ceiling != lifecycle.MaxDeadline {
+		t.Fatalf("plan bound = %+v (%v), want the longer apply deadline", bound, err)
+	}
 }
 
 func selinuxExecution(t *testing.T) lifecycle.Execution {
 	t.Helper()
 	id := Identity{Block: BlockID("witness"), Context: "example", Object: "witness"}
-	request := Request{Identity: id, Version: Version,
+	request := Request{Identity: id, Budgets: hostBudgets, Version: Version,
 		Placement: machine.Placement{Connection: machine.ConnectionSSH, Port: 22, Address: "192.0.2.234", User: "root",
 			KnownHostsRef: "witness-host-key", PrivateKeyRef: "witness-admin", Machine: id.Object}}
 	data, err := reconciliation.Freeze(request, "managed SELinux test")

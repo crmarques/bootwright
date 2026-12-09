@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/machine"
@@ -28,6 +27,7 @@ type ClusterScope struct {
 	AnsiblePackageVersion    string                       `json:"ansiblePackageVersion"`
 	Auxiliary                []AuxiliaryReference         `json:"auxiliary,omitempty"`
 	Bootstrap                string                       `json:"bootstrap"`
+	Budgets                  Budgets                      `json:"budgets"`
 	CallHome                 string                       `json:"callHome"`
 	CallHomeProxy            string                       `json:"callHomeProxy,omitempty"`
 	Cephadm                  Tool                         `json:"cephadm"`
@@ -654,12 +654,12 @@ func (c HostCapability) run(ctx context.Context, e lifecycle.Execution, operatio
 	if waived && !keptBlock(e.Block) && (operation == "destroy" || values["removal"] == "true") {
 		values["waivedRoot"] = "true"
 	}
-	deadline := hostDeadline(operation)
-	if operation == "destroy" && (host.RetainRoot || waived) {
-		deadline += 125 * time.Second // Allow the guest to boot and its SSH listener to come up.
+	bound, err := hostBound(r, operation, host.RetainRoot || waived)
+	if err != nil {
+		return lifecycle.RunResult{}, err
 	}
 	return c.runner.Run(ctx, lifecycle.RunFor(execution, lifecycle.Invocation{Implementation: HostImplementation, Operation: operation, Variable: "bootwright_ceph_host", Canonical: canonical,
-		Placement: machine.Placement{Connection: machine.ConnectionLocal, Machine: r.Cluster.Controller}, Materials: files, Values: values, Refusals: refusals, NativeErrors: true, Deadline: deadline}))
+		Placement: machine.Placement{Connection: machine.ConnectionLocal, Machine: r.Cluster.Controller}, Materials: files, Values: values, Refusals: refusals, NativeErrors: true, Deadline: bound.Deadline()}))
 }
 
 func (c HostCapability) Apply(ctx context.Context, e lifecycle.Execution) (lifecycle.Result, error) {
@@ -901,4 +901,12 @@ func (HostCapability) Hosts(block reconciliation.Block) ([]capability.HostUse, e
 
 func (HostCapability) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
 	return lifecycle.AdditionAnswer{Never: true}
+}
+
+func (HostCapability) RunBound(definition reconciliation.BlockDefinition) (lifecycle.Bound, error) {
+	r, err := DecodeHostRequest(definition.Request)
+	if err != nil {
+		return lifecycle.Bound{}, err
+	}
+	return largestBound(func(operation string) (lifecycle.Bound, error) { return hostBound(r, operation, true) }, "apply", "observe", "destroy")
 }

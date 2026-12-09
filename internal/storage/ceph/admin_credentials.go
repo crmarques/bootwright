@@ -3,7 +3,6 @@ package ceph
 import (
 	"context"
 	"encoding/json"
-	"time"
 
 	"github.com/crmarques/bootwright/internal/canonicaljson"
 	"github.com/crmarques/bootwright/internal/machine"
@@ -15,12 +14,9 @@ import (
 const AdminPasswordOutput = "admin-password"
 
 const (
-	adminCredentialDeadline = 3 * time.Minute
-	monitoringLoginDeadline = 6 * time.Minute
-	grafanaLoginDeadline    = 5 * time.Minute
-	loginPhase              = "login_update"
-	GrafanaLogin            = "grafana"
-	GrafanaUser             = "admin"
+	loginPhase   = "login_update"
+	GrafanaLogin = "grafana"
+	GrafanaUser  = "admin"
 )
 
 func MonitoringBlock(cluster string) string {
@@ -88,15 +84,13 @@ func (b loginBinder) bind(_ context.Context, e lifecycle.Execution) (lifecycle.E
 	if err != nil || !validIncarnation(proof.Incarnation) {
 		return e, lifecycle.Invocation{}, nil, evidenceFailure()
 	}
-	phase, deadline := "observe", adminCredentialDeadline
+	phase := "observe"
 	if b.login.Custody != lifecycle.AdminProducedPassword {
 		phase = loginPhase
 	}
-	switch b.login.Custody {
-	case lifecycle.AdminProducedLogin:
-		deadline = monitoringLoginDeadline
-	case lifecycle.AdminBoundSecret:
-		deadline = grafanaLoginDeadline
+	bound, err := loginBound(request, b.login.Custody)
+	if err != nil {
+		return e, lifecycle.Invocation{}, nil, err
 	}
 	execution, files, cleanup, err := boundMaterial(e, request, phase, b.capability.proofs)
 	if err != nil {
@@ -104,7 +98,7 @@ func (b loginBinder) bind(_ context.Context, e lifecycle.Execution) (lifecycle.E
 	}
 	return execution, lifecycle.Invocation{Implementation: Implementation, Variable: "bootwright_ceph", Canonical: e.Block.Request,
 		Placement: machine.Placement{Connection: machine.ConnectionLocal, Machine: request.Controller}, Materials: files, Values: map[string]string{"incarnation": proof.Incarnation, "login": b.login.Name},
-		Refusals: loginRefusals(), Deadline: deadline}, cleanup, nil
+		Refusals: loginRefusals(), Deadline: bound.Deadline()}, cleanup, nil
 }
 
 func dashboardGuard(guard secrets.Material) (secrets.Material, error) {
@@ -167,4 +161,18 @@ func (c Capability) GenerateAdminCredential(_ context.Context, login lifecycle.A
 	}
 	defer clear(password)
 	return secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: password}), nil
+}
+
+func loginBound(r Request, custody lifecycle.AdminCustody) (lifecycle.Bound, error) {
+	if !r.Budgets.valid() {
+		return lifecycle.Bound{}, budgetsInvalid("the Ceph request of CephCluster " + r.Cluster)
+	}
+	work := r.Budgets.DashboardLoginSeconds
+	switch custody {
+	case lifecycle.AdminProducedLogin:
+		work = r.Budgets.MonitoringLoginSeconds
+	case lifecycle.AdminBoundSecret:
+		work = r.Budgets.GrafanaLoginSeconds
+	}
+	return lifecycle.Bound{Work: seconds(work), Ceiling: lifecycle.MaxDeadline}, nil
 }

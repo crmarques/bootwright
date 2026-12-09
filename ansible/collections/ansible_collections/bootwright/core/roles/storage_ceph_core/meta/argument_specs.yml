@@ -8,6 +8,43 @@ argument_specs:
         type: dict
         required: true
         options:
+          budgets:
+            type: dict
+            required: true
+            options:
+              bootstrapCallSeconds:
+                type: int
+                required: true
+              dashboardLoginSeconds:
+                type: int
+                required: true
+              grafanaLoginSeconds:
+                type: int
+                required: true
+              guestBootSeconds:
+                type: int
+                required: true
+              hostPackagesSeconds:
+                type: int
+                required: true
+              hostPhaseSeconds:
+                type: int
+                required: true
+              hostRoleStepSeconds:
+                type: int
+                required: true
+              marginSeconds:
+                type: int
+                required: true
+              monitoringLoginSeconds:
+                type: int
+                required: true
+              nativeCallSeconds:
+                type: int
+                required: true
+              readinessWaitSeconds:
+                type: int
+                required: true
           action:
             type: str
             required: true

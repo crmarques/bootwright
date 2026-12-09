@@ -1402,7 +1402,7 @@ class Concurrent(SSOTransport):
 
 
 def largest(bound=11):
-    # The cluster execution budget's largest cluster, cluster.go's maxClusterHosts.
+    # The cluster execution budget's largest cluster, materials.go's maxClusterHosts.
     request = sso_request()
     names = ["node-" + str(number) for number in range(1, bound + 1)]
     request["hosts"] = [dict(request["hosts"][0], name=name) for name in names]

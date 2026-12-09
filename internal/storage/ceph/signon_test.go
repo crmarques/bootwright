@@ -197,11 +197,11 @@ func signOnRefused(t *testing.T, state *compilation.State, reason, remedy string
 
 func TestSignOnDeadline(t *testing.T) {
 	for operation, want := range map[string]time.Duration{"apply": 6240 * time.Second, "observe": 1380 * time.Second} {
-		if got, err := signOnDeadline(operation); err != nil || got != want {
+		if got, err := deadlineOf(signOnBound(SignOnRequest{Budgets: coreBudgets.calls(), Object: "sign-on"}, operation)); err != nil || got != want {
 			t.Fatalf("the sign-on %s deadline is %v (%v), want %v", operation, got, err, want)
 		}
 	}
-	if _, err := signOnDeadline("destroy"); err == nil {
+	if _, err := signOnBound(SignOnRequest{Budgets: coreBudgets.calls(), Object: "sign-on"}, "destroy"); err == nil {
 		t.Fatal("the sign-on runs a destroy operation")
 	}
 }

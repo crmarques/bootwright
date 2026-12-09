@@ -10,13 +10,16 @@ import re
 import uuid
 
 from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import (
-    CRYPTO_SUBPOLICY, DEVICE, DEVICE_CLASS, HOST_LABEL, Refusal, SERIAL_DEVICE, SUBVOLUME_UUID, class_groups, digest, named, package_proxy, package_url,
+    CORE_BUDGETS, CRYPTO_SUBPOLICY, DEVICE, DEVICE_CLASS, HOST_LABEL, Refusal, SERIAL_DEVICE, SUBVOLUME_UUID, budgets, class_groups, digest, named,
+    package_proxy, package_url,
     registry_authority, registry_proxy, call_home_proxy, require, selected_device, tunnel_helpers, validate_auxiliary,
 )
 
 
 def scope_checks(request):
     require(request["version"] == "ceph-core-v1")
+    if "budgets" in request:
+        budgets(request["budgets"], CORE_BUDGETS)
     if "security" in request:
         security = request["security"]
         require(isinstance(security, dict) and {"fips"} <= set(security) <= {"fips", "cephxKeyType"})

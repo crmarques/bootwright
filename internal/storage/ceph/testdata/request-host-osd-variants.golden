@@ -2,6 +2,19 @@
   "cluster": {
     "ansiblePackageVersion": "",
     "bootstrap": "node-1",
+    "budgets": {
+      "bootstrapCallSeconds": 1860,
+      "dashboardLoginSeconds": 180,
+      "grafanaLoginSeconds": 300,
+      "guestBootSeconds": 125,
+      "hostPackagesSeconds": 1980,
+      "hostPhaseSeconds": 120,
+      "hostRoleStepSeconds": 10,
+      "marginSeconds": 60,
+      "monitoringLoginSeconds": 360,
+      "nativeCallSeconds": 660,
+      "readinessWaitSeconds": 900
+    },
     "callHome": "",
     "cephadm": {
       "packageVersion": "",

@@ -1896,7 +1896,9 @@ ceiling with `plan.deadline-exceeded`, naming the block, its deadline, the
 count and unit that drove it, and the ceiling, so nothing is registered.
 Nothing is clamped to fit. A held family's ceiling is `MaxDeadline`: the
 add-on instance, cluster networking, the mirror fills, whose per-item
-budgets their requests freeze, and the Agent media build. An installation's
+budgets their requests freeze, the Agent media build, and every Ceph block that runs an adapter,
+whose requests freeze their call budgets
+([Ceph](ceph.md#cluster-execution-budget)). An installation's
 ceiling is derived from the largest shape the build admits
 ([managed OS budgets](managed-os.md#budgets)). An Agent cluster
 installation is uncapped: its deadline grows with its rounds of nodes and
