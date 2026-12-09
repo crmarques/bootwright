@@ -25,7 +25,7 @@ func cephMarkerSources() map[string][]string {
 		// Explicit credential updates are bounded commands; no lifecycle block consumes their journal.
 		"ceph_admin_credentials_native.py": nil,
 		"ceph_monitoring_logins_native.py": nil,
-		"ceph_native.py":                   {core, host, export, smb, replication, signon, ceph.KeptImplementation},
+		"ceph_native.py":                   {core, host, export, smb, replication, signon, ceph.KeptImplementation, ceph.KeptHostImplementation},
 		"ceph_native_bootstrap.py":         {core, export, smb, replication, signon},
 		"ceph_native_dashboard.py":         {core, export, smb, replication, signon},
 		"ceph_native_osd.py":               {core, export, smb, replication, signon},
@@ -55,8 +55,9 @@ func cephMarkerSources() map[string][]string {
 func cephMarkerNames() []string {
 	return []string{
 		"-attempt", "-attempt-%d.json", "-complete", "-id", "-pulled.json", ".json", "auth.json", "auxiliary-",
-		"bootstrap~attempt", "bootstrap~enrollment", "bootstrap~output-source", "bootstrap~prepared", "bootstrap~protocol",
-		"bootstrap~scope", "cache~directory", "cache~directory-intent", "cache~pending", "cache~ready", "call-home~accepted",
+		"bootstrap~attempt", "bootstrap~completed", "bootstrap~enrollment", "bootstrap~output-source", "bootstrap~prepared", "bootstrap~protocol",
+		"bootstrap~scope", "cache~directory", "cache~directory-intent", "cache~pending", "cache~ready", "call-home~accepted", "ceph-%s-%s.lock", "ceph-context-%s.lock",
+		"ceph-retired-%s.json",
 		"client~applied", "client~attempt", "client~generator", "client~owner", "cluster~artifact", "cluster~owner",
 		"cluster~teardown", "complete.json", "dashboard~credential-update", "dashboard~port", "dashboard~port-repair",
 		"dashboard~redeploy", "dashboard~redeployed", "decision.json", "device-identities.json", "device~identities",
@@ -66,7 +67,8 @@ func cephMarkerNames() []string {
 		"monitoring-log-config~attempt", "monitoring-log-config~complete", "monitoring-template~attempt",
 		"monitoring-template~complete", "native-removal~config", "native-removal~sshd", "native-removal~sshd-reloaded",
 		"nfs-export~attempt", "nfs-pool~id", "nfs-pool~owner", "nvmeof~attempt", "nvmeof~complete",
-		"object-bucket~attempt", "object-user~attempt", "osd-device~", "osd-device~identity", "osd-device~intent", "osd-device~purge",
+		"object-bucket~attempt", "object-user~attempt", "osd-device~", "osd-device~identity", "osd-device~intent",
+		"osd-device~lv-clear", "osd-device~lv-cleared", "osd-device~purge", "osd-device~window", "osd-window~attempt",
 		"owner.json", "physical-device-binding.json", "podman-auth.json", "policy.json", "policy~attempt", "policy~id",
 		"policy~owner", "pool~", "pull-attempt-%d.json", "pulled.json", "rbd~", "registry~file", "registry~inode",
 		"registry~intent", "registry~pending", "registry~removal", "registry~removed", "registry~rotated",
@@ -76,7 +78,7 @@ func cephMarkerNames() []string {
 		"subvolume-group~", "subvolume~", "subvolume~owner", "synthetic.json",
 		"tiebreaker-removal~attempt", "tiebreaker-removal~complete", "transport-file~ready", "transport-file~relabeled",
 		"transport-file~reserved", "transport~directory", "transport~intent", "transport~ready", "transport~relabel",
-		"transport~reserved", "tunnel-config~attempt", "tunnel-config~complete", "tunnel~config-intent", "tunnel~configured",
+		"transport~reserved", "tunnel-config~attempt", "tunnel-config~complete", "tunnel-config~reissue", "tunnel~config-intent", "tunnel~configured",
 		"tunnel~manager-files", "tunnel~mgr-source", "tunnel~mounted", "tunnel~redeploy", "tunnel~stage", "unit~inputs",
 		"verified.json",
 	}
@@ -85,6 +87,7 @@ func cephMarkerNames() []string {
 const cephMarkerProof = "marker:"
 
 var (
+	cephLeaseName  = regexp.MustCompile(`(?m)^(?:LEASE_NAME|LEASE_GATE) = "([^"\n]+\.lock)"`)
 	cephMarkerCall = regexp.MustCompile(`markers\.(?:read|write(?:_anonymous)?)\(`)
 	cephJournalKey = regexp.MustCompile(`journal_key\("([a-zA-Z0-9_.-]+)"(?:,\s*"([a-zA-Z0-9_.-]+)")?(?:,|\))`)
 	// cephMarkerJSON is a quoted record name; cephMarkerOperand is a quoted
@@ -104,7 +107,8 @@ func cephMarkerLiterals() (map[string][]string, []string) {
 			continue
 		}
 		text := string(assets[name])
-		if !cephMarkerCall.MatchString(text) && !strings.Contains(text, "class Markers") && !strings.Contains(text, "journal_key(") {
+		leases := cephLeaseName.FindAllStringSubmatch(text, -1)
+		if len(leases) == 0 && !cephMarkerCall.MatchString(text) && !strings.Contains(text, "class Markers") && !strings.Contains(text, "journal_key(") {
 			continue
 		}
 		source := path.Base(name)
@@ -113,6 +117,9 @@ func cephMarkerLiterals() (map[string][]string, []string) {
 			if strings.ContainsFunc(literal, func(r rune) bool { return 'a' <= r && r <= 'z' }) && !slices.Contains(found[literal], source) {
 				found[literal] = append(found[literal], source)
 			}
+		}
+		for _, lease := range leases {
+			add(lease[1])
 		}
 		for line := range strings.SplitSeq(text, "\n") {
 			if strings.HasPrefix(strings.TrimSpace(line), "#") {

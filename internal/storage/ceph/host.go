@@ -145,7 +145,7 @@ func (r HostRequest) source() (int, bool) {
 
 func HostContentDigest() string {
 	return reconciliation.ContentDigestOf(HostImplementation, HostVersion, HostEvidenceVersion, "selected-packages-repository-proxy-runtime-placement-pulls-profile-route-devices-v1",
-		"pull-registration-and-joined-cancellation-v1", "exclusive-podman-proxy-default", "registered-retained-root-removal", "disjoint-ceph-journal-keys-v1", "owned-tree-publication", "vendor-preflight-remaining-budget")
+		"pull-registration-and-joined-cancellation-v1", "exclusive-podman-proxy-default", "registered-retained-root-removal", "disjoint-ceph-journal-keys-v1", "owned-tree-publication", "vendor-preflight-remaining-budget", "remote-run-lease-v1")
 }
 
 func HostBlockID(cluster, machineName string) string {
@@ -434,7 +434,8 @@ func (HostCapability) Removal(ctx context.Context, block reconciliation.Block) (
 	if kept {
 		description = "remove the owned Ceph FSID from " + host.Machine
 		impacts = append(impacts, "remove-owned-ceph-native-state "+host.Machine)
-		effects = append(effects, reconciliation.RemovedEffect(reconciliation.EffectData, location, "the owned Ceph FSID state of "+r.Cluster.Cluster))
+		effects = append(effects, reconciliation.RemovedEffect(reconciliation.EffectData, location, "the owned Ceph FSID state of "+r.Cluster.Cluster),
+			leaseFootprint(r.Cluster.Cluster, location))
 	}
 	if host.Provided {
 		effects = append(effects, reconciliation.RetainedEffect(reconciliation.EffectConfiguration, location, "Bootwright's own Ceph host records of "+r.Cluster.Cluster+" under /var/lib/bootwright/ceph-host", reconciliation.RetainedOperatorHost))
@@ -505,6 +506,7 @@ func hostRefusals() map[string]error {
 	}
 	maps.Copy(out, sshPolicyRefusals())
 	maps.Copy(out, boundaryRefusals("the Ceph host preparation", "inspect the retained operation evidence before continuing"))
+	maps.Copy(out, leaseRefusals())
 	return out
 }
 
@@ -701,6 +703,10 @@ func (c HostCapability) Apply(ctx context.Context, e lifecycle.Execution) (lifec
 }
 
 func (c HostCapability) Observe(ctx context.Context, e lifecycle.Execution) (lifecycle.Observation, error) {
+	return inFlight(e.Block, frozenHost(e.Block))(c.observeApplied(ctx, e))
+}
+
+func (c HostCapability) observeApplied(ctx context.Context, e lifecycle.Execution) (lifecycle.Observation, error) {
 	unknown := lifecycle.Observation{Effect: reconciliation.EffectUnknown}
 	r, err := c.prepare(ctx, e)
 	if err != nil {
@@ -765,6 +771,10 @@ func retained(e HostEvidence, r HostRequest) bool {
 }
 
 func (c HostCapability) ObserveRemoval(ctx context.Context, e lifecycle.Execution) (lifecycle.Observation, error) {
+	return inFlight(e.Block, frozenHost(e.Block))(c.observeRemoved(ctx, e))
+}
+
+func (c HostCapability) observeRemoved(ctx context.Context, e lifecycle.Execution) (lifecycle.Observation, error) {
 	if err := ctx.Err(); err != nil {
 		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, err
 	}

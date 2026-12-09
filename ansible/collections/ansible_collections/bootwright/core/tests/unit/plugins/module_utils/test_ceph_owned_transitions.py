@@ -6,7 +6,7 @@ import json
 import pytest
 import yaml
 
-from ansible_collections.bootwright.core.plugins.module_utils import ceph_native
+from ansible_collections.bootwright.core.plugins.module_utils import ceph_native, ceph_native_osd
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import test_ceph_tunnel_native as tunnel_native
 
 pytestmark = pytest.mark.usefixtures("ceph_creation_locks")
@@ -35,6 +35,8 @@ def world(core_request):
     def ceph(*args, **kwargs):
         if args == ("fsid",):
             return {"fsid": core_request["fsid"]}
+        if args == ("osd", "dump"):
+            return {"fsid": core_request["fsid"], "epoch": 1, "osds": []}
         if args == ("orch", "host", "ls"):
             return list(copy.deepcopy(hosts).values())
         if args == ("orch", "ls", "--export"):
@@ -77,9 +79,15 @@ def test_lost_native_success_is_observed_without_repeating_effect(world, phase):
         getattr(native, phase)()
     first = list(effects)
     native.tunnel_effect = original
+    if phase == "services":
+        with pytest.raises(ceph_native.Refusal, match="^osd-window-open$"):
+            native.services()
+        ceph_native_osd.Devices(native).close_windows()
     getattr(native, phase)()
     assert len(effects) == 1
     assert effects[:1] == first
+    if phase == "services":
+        ceph_native_osd.Devices(native).close_windows()
     assert getattr(native, phase)() == {"changed": False}
     assert len(effects) == 1
 
@@ -112,6 +120,7 @@ def test_completed_host_or_service_drift_never_overwrites_native_state(world):
     native, hosts, services, effects = world
     native.enroll()
     native.services()
+    ceph_native_osd.Devices(native).close_windows()
     count = len(effects)
     hosts["node-1"]["addr"] = "192.0.2.99"
     with pytest.raises(ceph_native.Refusal, match="foreign-host"):
@@ -134,8 +143,10 @@ def test_osd_effects_use_only_frozen_host_specific_volume_aliases(world):
 
 
 @pytest.fixture
-def device_world(world, monkeypatch):
+def device_world(world, monkeypatch, tmp_path):
     native, unused_hosts, unused_services, unused_effects = world
+    (tmp_path / "proc").mkdir()
+    monkeypatch.setattr(ceph_native, "PROC_ROOT", str(tmp_path / "proc"))
     del native.markers.published[ceph_native.DEVICE_IDENTITIES]
     disk = {"path": "/dev/vdb", "type": "disk", "serial": "disk1", "size": 1024 ** 3, "fstype": None, "mountpoints": []}
     signatures, rows, calls = [], [], []
@@ -150,10 +161,15 @@ def device_world(world, monkeypatch):
             return {"signatures": list(signatures)}
         if argv[0] == "/usr/sbin/lvs":
             return {"report": [{"lv": copy.deepcopy(rows)}]}
+        if argv[0] == "/usr/sbin/pvs":
+            return {"report": [{"pv": []}]}
         raise AssertionError(argv)
 
     native.command = command
     return native, disk, signatures, rows, calls
+
+
+PARTIAL_OSD = "6da65e47-8789-4a1c-88e8-3bbd195719a1"
 
 
 def partial_osd(native, disk, signatures, rows):
@@ -167,17 +183,17 @@ def partial_osd(native, disk, signatures, rows):
 
 def test_empty_device_intent_precedes_service_and_owned_partial_identity_is_retained(device_world):
     native, disk, signatures, rows, calls = device_world
-    assert native.osd_prepare() == {"changed": True}
+    assert native.osd_prepare() == {"changed": True, "idle": True, "fsids": []}
     partial_osd(native, disk, signatures, rows)
     original = copy.deepcopy(native.markers.records)
     assert native.devices() == {"devices": 1}
     assert native.markers.records == original
-    assert native.osd_prepare() == {"changed": True}
-    assert native.osd_prepare() == {"changed": False}
+    assert native.osd_prepare() == {"changed": True, "idle": True, "fsids": [PARTIAL_OSD]}
+    assert native.osd_prepare() == {"changed": False, "idle": True, "fsids": [PARTIAL_OSD]}
     rows[0]["lv_tags"] = rows[0]["lv_tags"].replace("6da65e47", "7da65e47")
     with pytest.raises(ceph_native.Refusal, match="foreign-osd"):
         native.devices()
-    assert all(argv[0] in ("/usr/bin/lsblk", "/usr/sbin/wipefs", "/usr/sbin/lvs") for argv in calls)
+    assert all(argv[0] in ("/usr/bin/lsblk", "/usr/sbin/wipefs", "/usr/sbin/lvs", "/usr/sbin/pvs") for argv in calls)
 
 
 @pytest.mark.parametrize("change", ["no-intent", "foreign-fsid", "foreign-signature", "mounted", "extra-leg", "serial", "size"])
@@ -348,7 +364,7 @@ def test_qualified_scsi_ssd_proof_and_osd_submission_use_same_stable_alias(devic
     udev = {"value": ("ID_VENDOR=QEMU\nID_MODEL=QEMU_HARDDISK\nID_SCSI_SERIAL=" + device["serial"]
                       + "\nID_SERIAL=0QEMU_QEMU_HARDDISK_" + device["serial"] + "\n").encode()}
     native.command = lambda argv, **kwargs: udev["value"] if argv[0] == "/usr/bin/udevadm" else original_command(argv, **kwargs)
-    assert native.osd_prepare() == {"changed": True}
+    assert native.osd_prepare() == {"changed": True, "idle": True, "fsids": []}
     service = next(copy.deepcopy(value) for value in native.request["services"] if value["service_type"] == "osd")
     service["placement"] = {"hosts": [native.host["name"]]}
     service["spec"]["data_devices"]["paths"] = ["/dev/sda"]
@@ -399,8 +415,8 @@ def test_encrypted_owned_data_recovery_proves_observed_mapping_and_flags(device_
     elif damage == "udev":
         volume["fstype"] = None
     if damage in (None, "udev"):
-        assert native.osd_prepare() == {"changed": True}
-        assert native.osd_prepare() == {"changed": False}
+        assert native.osd_prepare() == {"changed": True, "idle": True, "fsids": [PARTIAL_OSD]}
+        assert native.osd_prepare() == {"changed": False, "idle": True, "fsids": [PARTIAL_OSD]}
     else:
         with pytest.raises(ceph_native.Refusal, match="native-command" if damage == "header" else "foreign-osd"):
             native.osd_prepare()

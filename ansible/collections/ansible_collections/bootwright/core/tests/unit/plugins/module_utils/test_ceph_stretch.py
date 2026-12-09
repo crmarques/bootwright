@@ -22,6 +22,8 @@ from ansible_collections.bootwright.core.plugins.module_utils import (
 )
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import test_ceph_core as core
 
+pytestmark = pytest.mark.usefixtures("ceph_creation_locks")
+
 core_request = core.core_request
 
 FSID = "4c0a4300-aa43-458c-86d7-ac2256d1fc00"

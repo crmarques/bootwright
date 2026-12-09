@@ -184,7 +184,8 @@ def test_the_device_tree_requests_the_column_util_linux_draws_its_tree_in():
 @pytest.mark.parametrize("prepare", [False, True])
 @pytest.mark.parametrize("damage", [None, "udev", "luks1", "encryption", "tpm", "mapping", "fstype", "header", "token",
                                     "db-link", "foreign", "extra", "retained"])
-def test_completed_variant_proof_observes_native_crypto_and_auxiliary_identity(core_request, monkeypatch, damage, prepare):
+def test_completed_variant_proof_observes_native_crypto_and_auxiliary_identity(core_request, monkeypatch, tmp_path, damage, prepare):
+    monkeypatch.setattr(ceph_native, "PROC_ROOT", str(tmp_path))
     variants(core_request)
     native, unused = fixtures.worker(core_request, {})
     native.markers.records["osd-device~intent.json"] = native.osd_device_scope()
@@ -248,10 +249,12 @@ def test_completed_variant_proof_observes_native_crypto_and_auxiliary_identity(c
     if damage in (None, "udev", "luks1"):
         result = action()
         if prepare:
-            assert result == {"changed": False}
+            assert result == {"changed": False, "idle": True, "fsids": ["6da65e47-8789-4a1c-88e8-3bbd195719a1"]}
         assert sum(argv[:2] == ["/usr/sbin/cryptsetup", "luksDump"] for argv in calls) >= 3
     else:
-        with pytest.raises(ceph_native.Refusal, match="foreign-osd"):
+        # A DB volume no block volume names is the leftover of an interrupted creation to the preparation, which refuses it
+        # osd-partial without a host creation window; the completed-variant proof alone still reads it foreign-osd.
+        with pytest.raises(ceph_native.Refusal, match="osd-partial" if damage == "db-link" and prepare else "foreign-osd"):
             action()
     assert native.markers.writes == []
     assert all("--dump-master-key" not in argv and "--dump-volume-key" not in argv for argv in calls)

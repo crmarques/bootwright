@@ -1,10 +1,10 @@
 implementation: storage-ceph-core-v1
-content-digest: 5e17a310bb05647490a584fbc8ac526bf63cbd232dbb1caffc421dd3c883cb2e
+content-digest: 5248400c671b059f8c705e9cde57abcd9e1d4492c9b72305a38dcffab1050259
 request-version: ceph-core-v1
-automation-formats: -custody-v1, ceph-bootstrap-recovery-v1, ceph-bootstrap-state-v1, ceph-client-auth-v1, ceph-cluster-device-identities-v1, ceph-dashboard-port-attempt-v1, ceph-dashboard-port-repair-v1, ceph-dashboard-redeploy-v1, ceph-dashboard-tls-v1, ceph-dashboard-user-v1, ceph-device-identities-v1, ceph-filesystem-attempt-v1, ceph-host-cache-v1, ceph-manager-ports-attempt-v1, ceph-monitoring-template-v1, ceph-native-route-v1, ceph-native-teardown-v1, ceph-nfs-export-witness-v1, ceph-object-bucket-witness-v1, ceph-object-user-witness-v1, ceph-osd-device-clear-v1, ceph-osd-device-intent-v1, ceph-physical-device-binding-v1, ceph-policy-attempt-v1, ceph-pool-attempt-v1, ceph-rbd-image-attempt-v1, ceph-registry-v1, ceph-runtime-profile-v1, ceph-service-inputs-v1, ceph-subvolume-attempt-v1, ceph-subvolume-group-attempt-v1, ceph-tiebreaker-removal-v1, ceph-tunnel-custody-v1, ceph-tunnel-redeploy-v1, ceph-tunnel-relabel-v1, ceph-tunnel-stage-v1, ceph-tunnel-v1
+automation-formats: -custody-v1, ceph-bootstrap-recovery-v1, ceph-bootstrap-state-v1, ceph-client-auth-v1, ceph-cluster-device-identities-v1, ceph-dashboard-port-attempt-v1, ceph-dashboard-port-repair-v1, ceph-dashboard-redeploy-v1, ceph-dashboard-tls-v1, ceph-dashboard-user-v1, ceph-device-identities-v1, ceph-filesystem-attempt-v1, ceph-host-cache-v1, ceph-manager-ports-attempt-v1, ceph-monitoring-template-v1, ceph-native-route-v1, ceph-native-teardown-v1, ceph-nfs-export-witness-v1, ceph-object-bucket-witness-v1, ceph-object-user-witness-v1, ceph-osd-device-clear-v1, ceph-osd-device-intent-v1, ceph-osd-device-window-v1, ceph-osd-lv-clear-v1, ceph-osd-window-v1, ceph-physical-device-binding-v1, ceph-policy-attempt-v1, ceph-pool-attempt-v1, ceph-rbd-image-attempt-v1, ceph-registry-v1, ceph-runtime-profile-v1, ceph-service-inputs-v1, ceph-subvolume-attempt-v1, ceph-subvolume-group-attempt-v1, ceph-tiebreaker-removal-v1, ceph-tunnel-custody-v1, ceph-tunnel-redeploy-v1, ceph-tunnel-relabel-v1, ceph-tunnel-stage-v1, ceph-tunnel-v1
 mark-formats: .bootwright-registry-, Bootwright: this host, bootwright-owner, bootwright:
-proof-ids: bootwright-bound:, bootwright-bound:/spec/ssl_cert, bootwright-bound:/spec/ssl_key, marker:-attempt, marker:-attempt-%d.json, marker:-complete, marker:-id, marker:-pulled.json, marker:.json, marker:auth.json, marker:auxiliary-, marker:bootstrap~attempt, marker:bootstrap~enrollment, marker:bootstrap~output-source, marker:bootstrap~prepared, marker:bootstrap~protocol, marker:bootstrap~scope, marker:cache~directory, marker:cache~directory-intent, marker:cache~pending, marker:cache~ready, marker:call-home~accepted, marker:client~applied, marker:client~attempt, marker:client~generator, marker:client~owner, marker:cluster~artifact, marker:cluster~owner, marker:cluster~teardown, marker:complete.json, marker:dashboard~port, marker:dashboard~port-repair, marker:dashboard~redeploy, marker:dashboard~redeployed, marker:decision.json, marker:device-identities.json, marker:device~identities, marker:enrollment~attempt, marker:enrollment~complete, marker:filesystem~, marker:filesystem~id, marker:filesystem~owner, marker:gateway~, marker:manager~ports, marker:manifest.json, marker:monitoring-log-config~attempt, marker:monitoring-log-config~complete, marker:monitoring-template~attempt, marker:monitoring-template~complete, marker:native-removal~config, marker:native-removal~sshd, marker:native-removal~sshd-reloaded, marker:nfs-export~attempt, marker:nfs-pool~id, marker:nfs-pool~owner, marker:nvmeof~attempt, marker:nvmeof~complete, marker:object-bucket~attempt, marker:object-user~attempt, marker:osd-device~, marker:osd-device~identity, marker:osd-device~intent, marker:osd-device~purge, marker:owner.json, marker:physical-device-binding.json, marker:podman-auth.json, marker:policy.json, marker:policy~attempt, marker:policy~id, marker:policy~owner, marker:pool~, marker:pull-attempt-%d.json, marker:pulled.json, marker:rbd~, marker:registry~file, marker:registry~inode, marker:registry~intent, marker:registry~pending, marker:registry~removal, marker:registry~removed, marker:registry~rotated, marker:registry~rotating, marker:registry~route, marker:rgw-root~owner, marker:route.json, marker:runtime-profile.json, marker:scope.json, marker:service~attempt, marker:service~complete, marker:service~inputs, marker:setting-, marker:ssh~authorization, marker:ssh~policy, marker:stretch~attempt, marker:stretch~complete, marker:subvolume-group~, marker:subvolume~, marker:subvolume~owner, marker:synthetic.json, marker:tiebreaker-removal~attempt, marker:tiebreaker-removal~complete, marker:transport-file~ready, marker:transport-file~relabeled, marker:transport-file~reserved, marker:transport~directory, marker:transport~intent, marker:transport~ready, marker:transport~relabel, marker:transport~reserved, marker:tunnel-config~attempt, marker:tunnel-config~complete, marker:tunnel~config-intent, marker:tunnel~configured, marker:tunnel~manager-files, marker:tunnel~mgr-source, marker:tunnel~mounted, marker:tunnel~redeploy, marker:tunnel~stage, marker:unit~inputs
-fixed-places: .bootwright-cephadm-, /run/bootwright-ceph-ssh, /var/lib/bootwright/ceph, /var/lib/bootwright/ceph-host, 05-bootwright-ceph-, 90-bootwright-ceph-
+proof-ids: bootwright-bound:, bootwright-bound:/spec/ssl_cert, bootwright-bound:/spec/ssl_key, marker:-attempt, marker:-attempt-%d.json, marker:-complete, marker:-id, marker:-pulled.json, marker:.json, marker:auth.json, marker:auxiliary-, marker:bootstrap~attempt, marker:bootstrap~completed, marker:bootstrap~enrollment, marker:bootstrap~output-source, marker:bootstrap~prepared, marker:bootstrap~protocol, marker:bootstrap~scope, marker:cache~directory, marker:cache~directory-intent, marker:cache~pending, marker:cache~ready, marker:call-home~accepted, marker:ceph-%s-%s.lock, marker:ceph-context-%s.lock, marker:ceph-retired-%s.json, marker:client~applied, marker:client~attempt, marker:client~generator, marker:client~owner, marker:cluster~artifact, marker:cluster~owner, marker:cluster~teardown, marker:complete.json, marker:dashboard~port, marker:dashboard~port-repair, marker:dashboard~redeploy, marker:dashboard~redeployed, marker:decision.json, marker:device-identities.json, marker:device~identities, marker:enrollment~attempt, marker:enrollment~complete, marker:filesystem~, marker:filesystem~id, marker:filesystem~owner, marker:gateway~, marker:manager~ports, marker:manifest.json, marker:monitoring-log-config~attempt, marker:monitoring-log-config~complete, marker:monitoring-template~attempt, marker:monitoring-template~complete, marker:native-removal~config, marker:native-removal~sshd, marker:native-removal~sshd-reloaded, marker:nfs-export~attempt, marker:nfs-pool~id, marker:nfs-pool~owner, marker:nvmeof~attempt, marker:nvmeof~complete, marker:object-bucket~attempt, marker:object-user~attempt, marker:osd-device~, marker:osd-device~identity, marker:osd-device~intent, marker:osd-device~lv-clear, marker:osd-device~lv-cleared, marker:osd-device~purge, marker:osd-device~window, marker:osd-window~attempt, marker:owner.json, marker:physical-device-binding.json, marker:podman-auth.json, marker:policy.json, marker:policy~attempt, marker:policy~id, marker:policy~owner, marker:pool~, marker:pull-attempt-%d.json, marker:pulled.json, marker:rbd~, marker:registry~file, marker:registry~inode, marker:registry~intent, marker:registry~pending, marker:registry~removal, marker:registry~removed, marker:registry~rotated, marker:registry~rotating, marker:registry~route, marker:rgw-root~owner, marker:route.json, marker:runtime-profile.json, marker:scope.json, marker:service~attempt, marker:service~complete, marker:service~inputs, marker:setting-, marker:ssh~authorization, marker:ssh~policy, marker:stretch~attempt, marker:stretch~complete, marker:subvolume-group~, marker:subvolume~, marker:subvolume~owner, marker:synthetic.json, marker:tiebreaker-removal~attempt, marker:tiebreaker-removal~complete, marker:transport-file~ready, marker:transport-file~relabeled, marker:transport-file~reserved, marker:transport~directory, marker:transport~intent, marker:transport~ready, marker:transport~relabel, marker:transport~reserved, marker:tunnel-config~attempt, marker:tunnel-config~complete, marker:tunnel-config~reissue, marker:tunnel~config-intent, marker:tunnel~configured, marker:tunnel~manager-files, marker:tunnel~mgr-source, marker:tunnel~mounted, marker:tunnel~redeploy, marker:tunnel~stage, marker:unit~inputs
+fixed-places: .bootwright-cephadm-, /run/bootwright-ceph-ssh, /run/bootwright/lease, /var/lib/bootwright/ceph, /var/lib/bootwright/ceph-host, 05-bootwright-ceph-, 90-bootwright-ceph-
 effect-pins:
   managers-stopped-before-fsid-removal
   registered-manager-power-and-stop-receipt
@@ -21,6 +21,11 @@ effect-pins:
   gateway-sts-authentication-v1
   disjoint-ceph-journal-keys-v1
   registry-login-refreshed-before-native-pull-v1
+  remote-run-lease-v1
+  reissue-idempotent-tunnel-setters-v1
+  enrollment-continues-from-receipts-v1
+  osd-creation-window-set-difference-v1
+  osd-auxiliary-one-lv-clear-v1
 request-identity:
   cluster
   fsid
@@ -454,7 +459,7 @@ capability-contract:
   CephClient faces=relax,secret-update
   CephClient retirement-need=host-released
   CephClient carries-removal-preparation=true
-  CephClient kept-hosts=storage-ceph-kept-teardown-v1@7ab128ed4efad8b35b94b508bfcf8af64eab65aaa6f20cb57112c1b69c31d672
+  CephClient kept-hosts=storage-ceph-kept-teardown-v1@40776c6cd45fac17300f927dc7e969ad096990cec3a9d39d3f0f5fff5e285981
   CephClient entry-power=running
   CephClient preparation=stated
   CephClient outputs=client identity=evidence borrowable=false reveal="cluster keyring" reveal-flag="client"
@@ -462,7 +467,7 @@ capability-contract:
   CephCluster faces=relax,secret-update
   CephCluster retirement-need=host-released
   CephCluster carries-removal-preparation=true
-  CephCluster kept-hosts=storage-ceph-kept-teardown-v1@7ab128ed4efad8b35b94b508bfcf8af64eab65aaa6f20cb57112c1b69c31d672
+  CephCluster kept-hosts=storage-ceph-kept-teardown-v1@40776c6cd45fac17300f927dc7e969ad096990cec3a9d39d3f0f5fff5e285981
   CephCluster entry-power=running
   CephCluster preparation=stated
   CephCluster outputs=admin-password identity=evidence borrowable=false reveal="cluster info --secrets" reveal-flag=""
@@ -476,7 +481,7 @@ capability-contract:
   CephFilesystem faces=relax,secret-update
   CephFilesystem retirement-need=host-released
   CephFilesystem carries-removal-preparation=true
-  CephFilesystem kept-hosts=storage-ceph-kept-teardown-v1@7ab128ed4efad8b35b94b508bfcf8af64eab65aaa6f20cb57112c1b69c31d672
+  CephFilesystem kept-hosts=storage-ceph-kept-teardown-v1@40776c6cd45fac17300f927dc7e969ad096990cec3a9d39d3f0f5fff5e285981
   CephFilesystem entry-power=running
   CephFilesystem preparation=stated
   CephFilesystem convergible=filesystem.activeCount,filesystem.standbyCountWanted,filesystem.standbyReplay reason=stated
@@ -485,35 +490,35 @@ capability-contract:
   CephNFSExport faces=relax,secret-update
   CephNFSExport retirement-need=host-released
   CephNFSExport carries-removal-preparation=true
-  CephNFSExport kept-hosts=storage-ceph-kept-teardown-v1@7ab128ed4efad8b35b94b508bfcf8af64eab65aaa6f20cb57112c1b69c31d672
+  CephNFSExport kept-hosts=storage-ceph-kept-teardown-v1@40776c6cd45fac17300f927dc7e969ad096990cec3a9d39d3f0f5fff5e285981
   CephNFSExport entry-power=running
   CephNFSExport preparation=stated
   CephNVMeoFSubsystem role=cluster
   CephNVMeoFSubsystem faces=relax,secret-update
   CephNVMeoFSubsystem retirement-need=host-released
   CephNVMeoFSubsystem carries-removal-preparation=true
-  CephNVMeoFSubsystem kept-hosts=storage-ceph-kept-teardown-v1@7ab128ed4efad8b35b94b508bfcf8af64eab65aaa6f20cb57112c1b69c31d672
+  CephNVMeoFSubsystem kept-hosts=storage-ceph-kept-teardown-v1@40776c6cd45fac17300f927dc7e969ad096990cec3a9d39d3f0f5fff5e285981
   CephNVMeoFSubsystem entry-power=running
   CephNVMeoFSubsystem preparation=stated
   CephObjectBucket role=cluster
   CephObjectBucket faces=relax,secret-update
   CephObjectBucket retirement-need=host-released
   CephObjectBucket carries-removal-preparation=true
-  CephObjectBucket kept-hosts=storage-ceph-kept-teardown-v1@7ab128ed4efad8b35b94b508bfcf8af64eab65aaa6f20cb57112c1b69c31d672
+  CephObjectBucket kept-hosts=storage-ceph-kept-teardown-v1@40776c6cd45fac17300f927dc7e969ad096990cec3a9d39d3f0f5fff5e285981
   CephObjectBucket entry-power=running
   CephObjectBucket preparation=stated
   CephObjectGateway role=cluster
   CephObjectGateway faces=relax,secret-update
   CephObjectGateway retirement-need=host-released
   CephObjectGateway carries-removal-preparation=true
-  CephObjectGateway kept-hosts=storage-ceph-kept-teardown-v1@7ab128ed4efad8b35b94b508bfcf8af64eab65aaa6f20cb57112c1b69c31d672
+  CephObjectGateway kept-hosts=storage-ceph-kept-teardown-v1@40776c6cd45fac17300f927dc7e969ad096990cec3a9d39d3f0f5fff5e285981
   CephObjectGateway entry-power=running
   CephObjectGateway preparation=stated
   CephObjectUser role=cluster
   CephObjectUser faces=relax,secret-update
   CephObjectUser retirement-need=host-released
   CephObjectUser carries-removal-preparation=true
-  CephObjectUser kept-hosts=storage-ceph-kept-teardown-v1@7ab128ed4efad8b35b94b508bfcf8af64eab65aaa6f20cb57112c1b69c31d672
+  CephObjectUser kept-hosts=storage-ceph-kept-teardown-v1@40776c6cd45fac17300f927dc7e969ad096990cec3a9d39d3f0f5fff5e285981
   CephObjectUser entry-power=running
   CephObjectUser preparation=stated
   CephObjectUser outputs=object-user identity=evidence borrowable=false reveal="cluster info" reveal-flag="object-user"
@@ -521,28 +526,28 @@ capability-contract:
   CephPlacementPolicy faces=relax,secret-update
   CephPlacementPolicy retirement-need=host-released
   CephPlacementPolicy carries-removal-preparation=true
-  CephPlacementPolicy kept-hosts=storage-ceph-kept-teardown-v1@7ab128ed4efad8b35b94b508bfcf8af64eab65aaa6f20cb57112c1b69c31d672
+  CephPlacementPolicy kept-hosts=storage-ceph-kept-teardown-v1@40776c6cd45fac17300f927dc7e969ad096990cec3a9d39d3f0f5fff5e285981
   CephPlacementPolicy entry-power=running
   CephPlacementPolicy preparation=stated
   CephPool role=cluster
   CephPool faces=relax,secret-update
   CephPool retirement-need=host-released
   CephPool carries-removal-preparation=true
-  CephPool kept-hosts=storage-ceph-kept-teardown-v1@7ab128ed4efad8b35b94b508bfcf8af64eab65aaa6f20cb57112c1b69c31d672
+  CephPool kept-hosts=storage-ceph-kept-teardown-v1@40776c6cd45fac17300f927dc7e969ad096990cec3a9d39d3f0f5fff5e285981
   CephPool entry-power=running
   CephPool preparation=stated
   CephRBDImage role=cluster
   CephRBDImage faces=relax,secret-update
   CephRBDImage retirement-need=host-released
   CephRBDImage carries-removal-preparation=true
-  CephRBDImage kept-hosts=storage-ceph-kept-teardown-v1@7ab128ed4efad8b35b94b508bfcf8af64eab65aaa6f20cb57112c1b69c31d672
+  CephRBDImage kept-hosts=storage-ceph-kept-teardown-v1@40776c6cd45fac17300f927dc7e969ad096990cec3a9d39d3f0f5fff5e285981
   CephRBDImage entry-power=running
   CephRBDImage preparation=stated
   CephSubvolume role=cluster
   CephSubvolume faces=relax,secret-update
   CephSubvolume retirement-need=host-released
   CephSubvolume carries-removal-preparation=true
-  CephSubvolume kept-hosts=storage-ceph-kept-teardown-v1@7ab128ed4efad8b35b94b508bfcf8af64eab65aaa6f20cb57112c1b69c31d672
+  CephSubvolume kept-hosts=storage-ceph-kept-teardown-v1@40776c6cd45fac17300f927dc7e969ad096990cec3a9d39d3f0f5fff5e285981
   CephSubvolume entry-power=running
   CephSubvolume preparation=stated
   CephSubvolume convergible=subvolume.mode reason=stated

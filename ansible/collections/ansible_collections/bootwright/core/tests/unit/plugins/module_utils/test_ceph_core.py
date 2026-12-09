@@ -319,7 +319,7 @@ def test_dispatch_reaches_osd_prepare_only_over_a_supported_transport(core_reque
     sentinel = {"changed": False, "sentinel": "osd_prepare"}
     reached = []
 
-    def osd_prepare(worker):
+    def osd_prepare(worker, private=None):
         reached.append(worker.host["name"])
         return sentinel
 
@@ -337,6 +337,7 @@ def test_dispatch_records_the_ids_its_worker_applied(core_request, monkeypatch):
         return observation(core_request)
 
     monkeypatch.setattr(ceph_native.Worker, "observe", observe)
+    monkeypatch.setattr(ceph_native.Markers, "read", lambda *args: None)
     result = ceph_native.dispatch({"request": core_request, "host": "node-1", "phase": "observe", "private": {}})
     assert result["blocking"] == [] and ceph_native.APPLIED == ["ceph-call-home-opt-in", "ceph-mgr-without-license-contract"]
     from ansible_collections.bootwright.core.plugins.module_utils import ceph_host_runtime
@@ -1335,6 +1336,7 @@ def test_config_drift_prevents_any_osd_service_effect(core_request, mutation):
 def test_config_database_is_reproved_immediately_before_services(core_request):
     core_request["config"] = memory_config()
     native, calls = worker(core_request, {("fsid",): {"fsid": core_request["fsid"]}, ("config", "dump"): memory_database(),
+                                          ("osd", "dump"): {"fsid": core_request["fsid"], "epoch": 1, "osds": []},
                                           ("orch", "apply", "-i", "-"): (0, b"")})
     records = {}
     native.recovery_scope = lambda: {"cluster": copy.deepcopy(core_request)}
@@ -1366,6 +1368,8 @@ def test_services_preserve_native_mappings_as_separate_yaml_documents(core_reque
         if command == ["orch", "ls", "--export"]:
             assert not data
             return 0, json.dumps(list(observed.values())).encode()
+        if command == ["osd", "dump"]:
+            return 0, json.dumps({"fsid": core_request["fsid"], "epoch": 1, "osds": []}).encode()
         assert command == ["orch", "apply", "-i", "-"]
         documents = list(yaml.safe_load_all(data))
         assert documents and all(isinstance(value, dict) for value in documents)
@@ -1491,7 +1495,7 @@ def memory_observation_answers(core_request):
         ("mgr", "dump"): {"active_name": managers[0], "standbys": [{"name": managers[1]}]},
         ("orch", "host", "ls"): [{"hostname": n} for n in names], ("orch", "ps"): running,
         ("osd", "metadata"): [{"hostname": n, "device_ids": "vdb=disk" + str(i + 1), "id": i} for i, n in enumerate(names)],
-        ("osd", "dump"): {"osds": [{"osd": i, "up": 1, "in": 1, "uuid": "uuid-" + str(i)} for i in range(3)]},
+        ("osd", "dump"): {"osds": [{"osd": i, "up": 1, "in": 1, "uuid": "0000000%d-0000-4000-8000-000000000000" % i} for i in range(3)]},
     }
     for identifier in range(3):
         for name, value in core_request["config"]["osd"].items():
@@ -2021,8 +2025,11 @@ class ReadinessTransport:
             return {"name": host["name"], "owned": True, "exists": True}
         if phase == "dashboard":
             return {"changed": True, "private": PASSWORD}
-        assert phase in ("devices", "tunnel_preflight", "claim", "authorize", "registry_refresh", "bootstrap", "cache", "enroll", "license", "services",
-                         "osd_prepare")
+        if phase == "osd_prepare":
+            return {"changed": True, "idle": True, "fsids": []}
+        if phase == "cluster_complete":
+            return {"changed": False}
+        assert phase in ("devices", "tunnel_preflight", "claim", "authorize", "registry_refresh", "bootstrap", "cache", "enroll", "license", "services")
         return {"changed": phase not in ("devices", "tunnel_preflight")}
 
 
@@ -2042,9 +2049,11 @@ def test_async_apply_waits_read_only_with_shrinking_aggregate_budget(core_reques
     assert transport.polls == 4 and clock.value == 610 and clock.pauses == [5, 5]
     phases = [phase for unused, phase, unused in transport.calls]
     assert phases.count("bootstrap") == phases.count("enroll") == phases.count("services") == phases.count("dashboard") == 1
-    last_effect, dashboard = phases.index("services"), phases.index("dashboard")
-    assert set(phases[last_effect + 1:dashboard]) == set(phases[dashboard + 1:]) == {"observe", "host_state"}
-    for wait in (transport.calls[last_effect + 1:dashboard], transport.calls[dashboard + 1:]):
+    last_effect, closed, dashboard = phases.index("services"), phases.index("cluster_complete"), phases.index("dashboard")
+    # The ready apply records the cluster complete and ends its OSD creation attempt, right after its postcondition read ready.
+    assert phases.count("cluster_complete") == 1 and "osd_window_close" not in phases and closed + 1 == dashboard
+    assert set(phases[last_effect + 1:closed]) == set(phases[dashboard + 1:]) == {"observe", "host_state"}
+    for wait in (transport.calls[last_effect + 1:closed], transport.calls[dashboard + 1:]):
         budgets = [timeout for unused, unused, timeout in wait]
         assert budgets[0] == 660 and budgets == sorted(budgets, reverse=True) and min(budgets) > 0
     assert "packages" not in phases and phases[:3] == ["prerequisites"] * 3
@@ -2119,7 +2128,7 @@ def test_a_resumed_cluster_writes_its_bound_registry_login_on_every_authorized_h
 # host already holds, and a monitoring login update re-applies an unchanged Grafana placement, which cephadm redeploys nowhere.
 NATIVE_DEPLOYS = {
     ("ceph_native", "Worker.enroll"): ("cluster", "enroll"),
-    ("ceph_native", "Worker.services"): ("cluster", "services"),
+    ("ceph_native", "Worker.services_claimed"): ("cluster", "services"),
     ("ceph_native_object", "ObjectWorker.gateway_service"): ("gateway", "gateway_service"),
     ("ceph_native_object", "ObjectWorker.gateway_update"): ("gateway", "gateway_update"),
     ("ceph_native_object", "ObjectWorker.gateway_redeploy"): ("gateway", "gateway_redeploy"),

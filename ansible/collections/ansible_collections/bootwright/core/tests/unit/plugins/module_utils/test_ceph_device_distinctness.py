@@ -8,6 +8,8 @@ import pytest
 from ansible_collections.bootwright.core.plugins.module_utils import ceph_core, ceph_native
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import test_ceph_core as fixtures
 
+pytestmark = pytest.mark.usefixtures("ceph_creation_locks")
+
 core_request = fixtures.core_request
 
 

@@ -1225,6 +1225,12 @@ resolves. The comment and the spec clause were delivered by
 
 Owning text: [process boundary](../security.md#process-boundary).
 
+**Window B delivery (X1125, WP8.59):** every Ceph worker holds its block's
+[remote run lease](../security.md#process-boundary) for its whole life, a held
+lease refuses `runner.remote-run-active` and reads as an effect in flight, and
+the residue rule keeps an unknown Ceph block from re-running while its lease
+may be held. The physical erase worker takes no lease; that stays open.
+
 ### B576
 
 **Phase 7 delivery:** [X1056](delivered.md#x1056--definition-observation-certainty). WP7.39 distinguishes the available definition evidence. Typed evidence for those states remains WP8.5.
@@ -1431,6 +1437,13 @@ specified. **Requires:** a named safety slice and an owner decision, as the
 refusal. **Definition:** `Needs definition`. **Exit evidence:** a test that a
 proved-absent rejection continues and one that every other attempted state
 still refuses.
+
+**Window B delivery (X1126, WP8.60, owner approval [D306](#d306)):** the four
+cephadm SSH settings are reissue-idempotent: an attempted setting whose key is
+absent is reissued once under a receipt and an empty-inventory guard
+([bootstrap and enrollment fences](../ceph-native-api.md#bootstrap-and-enrollment-fences),
+[setter source](../../.agents/knowledge/version-specializations.md#ceph-tunnel-setters-store-only));
+a bootstrap rejection stays covered by X101's parser check.
 
 ### B631
 
@@ -2147,8 +2160,10 @@ the same fsid by the monitor map's creation time
 chosen without a live run. **Outcome:** a live run shows that the time `ceph
 mon dump` reports stays the same across a monitor added and removed and a Ceph
 upgrade, and changes when the cluster is bootstrapped again under the same
-fsid; otherwise the rule moves to a value that does. **Exit evidence:** a
-ledger row from that live run.
+fsid; otherwise the rule moves to a witness Bootwright records at bootstrap
+(old monitor maps are trimmed, so no earlier map is read instead). **Exit
+evidence:** a ledger row from that live run, SKIPPED in Window B by owner
+direction (X1124).
 
 ### B881
 

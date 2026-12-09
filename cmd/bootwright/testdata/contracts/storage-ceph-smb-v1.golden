@@ -1,14 +1,15 @@
 implementation: storage-ceph-smb-v1
-content-digest: 424324b2aee4ae0665e49da87f94f0e4f5552205ea7df34df5b3d8f4a44ef8be
+content-digest: 1da75ed2a7d7591f57c1e99b5dda386a5d0a684cf51ce38ffe567cb0ef798e06
 request-version: ceph-smb-v1
 automation-formats: none
 mark-formats: bootwright-owner
-proof-ids: marker:-complete, marker:.json, marker:bootstrap~attempt, marker:bootstrap~enrollment, marker:bootstrap~output-source, marker:bootstrap~prepared, marker:bootstrap~protocol, marker:bootstrap~scope, marker:cache~ready, marker:call-home~accepted, marker:client~applied, marker:client~attempt, marker:client~generator, marker:client~owner, marker:cluster~artifact, marker:cluster~owner, marker:cluster~teardown, marker:complete.json, marker:dashboard~port, marker:dashboard~port-repair, marker:dashboard~redeploy, marker:dashboard~redeployed, marker:decision.json, marker:device~identities, marker:enrollment~attempt, marker:enrollment~complete, marker:filesystem~, marker:filesystem~id, marker:filesystem~owner, marker:manifest.json, marker:nfs-export~attempt, marker:nfs-pool~id, marker:nfs-pool~owner, marker:osd-device~, marker:osd-device~identity, marker:osd-device~intent, marker:osd-device~purge, marker:owner.json, marker:podman-auth.json, marker:policy~attempt, marker:policy~id, marker:policy~owner, marker:pool~, marker:rbd~, marker:registry~file, marker:registry~inode, marker:registry~intent, marker:registry~pending, marker:registry~removal, marker:registry~removed, marker:registry~rotated, marker:registry~rotating, marker:registry~route, marker:service~attempt, marker:service~complete, marker:service~inputs, marker:setting-, marker:smb~applied, marker:smb~attempt, marker:ssh~authorization, marker:ssh~policy, marker:subvolume-group~, marker:subvolume~, marker:subvolume~owner, marker:transport~intent, marker:transport~ready, marker:transport~reserved, marker:tunnel-config~attempt, marker:tunnel-config~complete, marker:tunnel~config-intent, marker:tunnel~configured, marker:tunnel~manager-files, marker:tunnel~mgr-source, marker:tunnel~mounted, marker:tunnel~redeploy, marker:tunnel~stage
-fixed-places: /var/lib/bootwright/ceph
+proof-ids: marker:-complete, marker:.json, marker:bootstrap~attempt, marker:bootstrap~completed, marker:bootstrap~enrollment, marker:bootstrap~output-source, marker:bootstrap~prepared, marker:bootstrap~protocol, marker:bootstrap~scope, marker:cache~ready, marker:call-home~accepted, marker:ceph-%s-%s.lock, marker:ceph-context-%s.lock, marker:ceph-retired-%s.json, marker:client~applied, marker:client~attempt, marker:client~generator, marker:client~owner, marker:cluster~artifact, marker:cluster~owner, marker:cluster~teardown, marker:complete.json, marker:dashboard~port, marker:dashboard~port-repair, marker:dashboard~redeploy, marker:dashboard~redeployed, marker:decision.json, marker:device~identities, marker:enrollment~attempt, marker:enrollment~complete, marker:filesystem~, marker:filesystem~id, marker:filesystem~owner, marker:manifest.json, marker:nfs-export~attempt, marker:nfs-pool~id, marker:nfs-pool~owner, marker:osd-device~, marker:osd-device~identity, marker:osd-device~intent, marker:osd-device~lv-clear, marker:osd-device~lv-cleared, marker:osd-device~purge, marker:osd-device~window, marker:osd-window~attempt, marker:owner.json, marker:podman-auth.json, marker:policy~attempt, marker:policy~id, marker:policy~owner, marker:pool~, marker:rbd~, marker:registry~file, marker:registry~inode, marker:registry~intent, marker:registry~pending, marker:registry~removal, marker:registry~removed, marker:registry~rotated, marker:registry~rotating, marker:registry~route, marker:service~attempt, marker:service~complete, marker:service~inputs, marker:setting-, marker:smb~applied, marker:smb~attempt, marker:ssh~authorization, marker:ssh~policy, marker:subvolume-group~, marker:subvolume~, marker:subvolume~owner, marker:transport~intent, marker:transport~ready, marker:transport~reserved, marker:tunnel-config~attempt, marker:tunnel-config~complete, marker:tunnel-config~reissue, marker:tunnel~config-intent, marker:tunnel~configured, marker:tunnel~manager-files, marker:tunnel~mgr-source, marker:tunnel~mounted, marker:tunnel~redeploy, marker:tunnel~stage
+fixed-places: /run/bootwright/lease, /var/lib/bootwright/ceph
 effect-pins:
   storage-ceph-physical-retirement-v1
   disjoint-ceph-journal-keys-v1
   registry-login-refreshed-before-native-pull-v1
+  remote-run-lease-v1
 request-identity:
   cluster
   object
@@ -63,6 +64,6 @@ evidence-schema:
 capability-contract:
   CephSMBResource role=cluster
   CephSMBResource retirement-need=host-released
-  CephSMBResource kept-hosts=storage-ceph-kept-teardown-v1@7ab128ed4efad8b35b94b508bfcf8af64eab65aaa6f20cb57112c1b69c31d672
+  CephSMBResource kept-hosts=storage-ceph-kept-teardown-v1@40776c6cd45fac17300f927dc7e969ad096990cec3a9d39d3f0f5fff5e285981
   CephSMBResource no-material-rule=stated
   CephSMBResource entry-power=running

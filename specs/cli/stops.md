@@ -142,7 +142,9 @@ Each section below holds the stops one Go package declares.
 
 The lifecycle runner's stops of one adapter run
 (`internal/reconciliation/ansiblerunner`): the refusals that let no adapter
-start, and the endings of one that ran.
+start, and the endings of one that ran. `runner.remote-run-active` is declared
+in `internal/reconciliation/lifecycle`, so the remote workers' adapters raise it
+too, and the runner lists it ([remote leases](../security.md#process-boundary)).
 
 | Code | Level | Certainty | Cause | Fault | Recovery | Meaning | Remedy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -177,6 +179,7 @@ start, and the endings of one that ran.
 | `runner.scratch-unusable` | adapter-run | none | environment | `storage` | fix-then-repeat | the run scratch directory is not one an adapter may use, so no adapter ran | give the run scratch parent a filesystem that allows execution and is owned by the invoking user alone, then repeat the operation |
 | `runner.stale-run` | adapter-run | none | environment | `storage` | fix-then-repeat | an earlier adapter run left a directory the runner could not remove safely | remove each bootwright-run-<n> directory under /run whose lock file no process holds an advisory lock on, such as one where flock -n <dir>/lock true succeeds, with its bootwright-scratch-<n>-* directories under /var/lib/bootwright-staging/runs, then repeat the operation |
 | `runner.adapter-running` | adapter-run | none | concurrency | - | wait | another lifecycle adapter, or processes it left, still holds the job lock this run needs | wait for the adapter the message names to end and repeat the command |
+| `runner.remote-run-active` | adapter-run | unproved | concurrency | - | wait | a remote worker of this block, or a process it left, still holds the block's lease on a host, so that remote phase could not start | wait for the remote worker on the host the message names to end, then repeat the command; restarting that host also ends it |
 | `runner.material-unprepared` | adapter-run | none | records | - | fix-then-repeat | the bound Secret material the run lends could not be prepared, so no adapter ran | repair access to the context's keyring, then repeat the operation; a keyring that is lost or damaged leaves only bootwright context delete --name <context> --purge --allow-orphans |
 | `runner.invocation-ended` | adapter-run | none | defect | - | repeat | a run was asked of an invocation that had already ended, so no adapter ran | repeat the operation |
 | `runner.output-invalid` | adapter-run | possible | defect | - | repeat | a file the adapter was to produce is not the private regular file the run expects | read the block's retained output with bootwright logs --raw, then repeat the operation |

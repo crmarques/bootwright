@@ -28,12 +28,15 @@ import sys
 import time
 import uuid
 
-from ansible_collections.bootwright.core.plugins.module_utils import bounded_process, file_identity, held_directory, private_files, registry_auth
+from ansible_collections.bootwright.core.plugins.module_utils import (
+    bounded_process, file_identity, held_directory, host_lock, private_files, registry_auth,
+)
 from ansible_collections.bootwright.core.plugins.module_utils.canonical_json import canonical
 
 MAX_INPUT = 2 * 1024 * 1024
 MAX_OUTPUT = 1024 * 1024
 COMMAND_SESSION = True
+WORKER_LEASE = None
 BOOTSTRAP_PROGRESS = None
 ROOT = "/var/lib/bootwright/ceph"
 PACKAGE_QUERY = "%{EPOCHNUM} %{VERSION} %{RELEASE} %{ARCH}"
@@ -90,8 +93,8 @@ RBD_IMAGE_ID = re.compile(r"[0-9a-f]{1,14}\Z")
 SUBVOLUME_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\Z")
 SUBVOLUME_PATH = re.compile(r"/volumes/(?:_nogroup|[A-Za-z0-9][A-Za-z0-9_.-]{0,127})/[a-z0-9](?:[-a-z0-9]{0,46}[a-z0-9])?/"
                             r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\Z")
-CORE_PHASES = frozenset(("prerequisites", "claim", "devices", "osd_prepare", "tunnel_preflight", "authorize", "registry_refresh", "bootstrap",
-                         "tunnel_configure", "tunnel_mount",
+CORE_PHASES = frozenset(("prerequisites", "claim", "devices", "osd_prepare", "cluster_complete", "tunnel_preflight", "authorize",
+                         "registry_refresh", "bootstrap", "tunnel_configure", "tunnel_mount",
                          "cache", "enroll", "license", "services", "stretch_locate", "stretch_enable", "dashboard", "dashboard_read", "dashboard_present",
                          "observe", "unrecorded_observe", "project_observe", "bootstrap_state", "host_state", "destroy",
                          "tiebreaker_observe", "tiebreaker_remove",
@@ -596,8 +599,9 @@ def bounded_command(argv, data=b"", timeout=60, limit=MAX_OUTPUT, environment=No
     require(all(isinstance(v, str) and "\x00" not in v for v in argv), "executable")
     native_environment = command_environment(environment)
     try:
+        descriptors = () if WORKER_LEASE is None else (WORKER_LEASE,)
         code, output, stderr = bounded_process.run(argv, data, timeout, limit, environment=native_environment, session=COMMAND_SESSION,
-                                                   cancel=cancel, observe=observe)
+                                                   cancel=cancel, observe=observe, pass_fds=descriptors)
     except bounded_process.Failure as failure:
         refused = Refusal("native-" + failure.kind)
         from ansible_collections.bootwright.core.plugins.module_utils import native_diagnostics
@@ -974,6 +978,20 @@ def device_class(spec, value):
     if isinstance(value, dict) and value.get("crush_device_class"):
         return value["crush_device_class"]
     return spec.get("crush_device_class", "")
+
+
+def osd_projection_id(service, host_name, crush_class, groups):
+    """The service ID of one OSD service's document for one host and class, which no device path moves."""
+    seed = [service["service_id"], host_name] + ([crush_class] if len(groups) > 1 else [])
+    return service["service_id"][:46] + "-" + hashlib.sha256(canonical(seed)).hexdigest()[:16]
+
+
+def osd_service_keys(request):
+    """Every OSD service document's key, as the services phase submits and journals it."""
+    return ["osd." + osd_projection_id(service, host["name"], crush_class, groups)
+            for service in request["services"] if service["service_type"] == "osd"
+            for groups in (class_groups(service["spec"]),)
+            for host in request["hosts"] if host["name"] in service["placement"]["hosts"] for crush_class in groups]
 
 
 def class_groups(spec):
@@ -1611,7 +1629,7 @@ NATIVE_COMMANDS = {
 }
 # The core cluster block's service `orch apply` declares under its own attempt and completion records, so it is made directly; every
 # other `orch apply` reaches the manager through manager_declare.
-FENCED_DECLARATIONS = ("Worker.services",)
+FENCED_DECLARATIONS = ("Worker.services_claimed",)
 
 
 # The fence-settlement table: each fence's attempt and completion key parts (a third part of None takes the host or service key) and how a repeat
@@ -1621,12 +1639,12 @@ FENCED_DECLARATIONS = ("Worker.services",)
 SETTLES = ("observe-complete", "reissue-idempotent", "retry-after-proved-absent")
 FENCES = {
     "bootstrap": (("bootstrap", "attempt", ""), (), "observe-complete", "partial-cluster"),
-    "ssh_identity_key": (("tunnel-config", "attempt", "ssh_identity_key"), ("tunnel-config", "complete", "ssh_identity_key"), "observe-complete",
+    "ssh_identity_key": (("tunnel-config", "attempt", "ssh_identity_key"), ("tunnel-config", "complete", "ssh_identity_key"), "reissue-idempotent",
                          "partial-cluster"),
-    "ssh_identity_pub": (("tunnel-config", "attempt", "ssh_identity_pub"), ("tunnel-config", "complete", "ssh_identity_pub"), "observe-complete",
+    "ssh_identity_pub": (("tunnel-config", "attempt", "ssh_identity_pub"), ("tunnel-config", "complete", "ssh_identity_pub"), "reissue-idempotent",
                          "partial-cluster"),
-    "ssh_config": (("tunnel-config", "attempt", "ssh_config"), ("tunnel-config", "complete", "ssh_config"), "observe-complete", "partial-cluster"),
-    "ssh_user": (("tunnel-config", "attempt", "ssh_user"), ("tunnel-config", "complete", "ssh_user"), "observe-complete", "partial-cluster"),
+    "ssh_config": (("tunnel-config", "attempt", "ssh_config"), ("tunnel-config", "complete", "ssh_config"), "reissue-idempotent", "partial-cluster"),
+    "ssh_user": (("tunnel-config", "attempt", "ssh_user"), ("tunnel-config", "complete", "ssh_user"), "reissue-idempotent", "partial-cluster"),
     "call_home_initialize": (("tunnel-config", "attempt", "call_home_initialize"), ("tunnel-config", "complete", "call_home_initialize"),
                              "reissue-idempotent", "partial-cluster"),
     "call_home": (("tunnel-config", "attempt", "call_home"), ("tunnel-config", "complete", "call_home"), "observe-complete", "partial-cluster"),
@@ -1689,6 +1707,13 @@ class Worker:
         self.command_deadline = None
         self.blocking = []
         self.base_ready = False
+        # The window-owned never-booted OSDs the last observation named, which the cluster's first observation hands on.
+        self.unbooted = []
+        # The orchestrator host and daemon lists the last observation read, None until it read each.
+        self.observed_hosts = None
+        self.observed_daemons = None
+        # The OSD fsids the last observation's map shows booted once, or OSD preparation was lent; None while none was read.
+        self.booted = None
         # Only an unrecorded observation reports what no declared service explains instead of refusing it.
         self.reading = False
         self.projection = None
@@ -2384,9 +2409,27 @@ class Worker:
         from ansible_collections.bootwright.core.plugins.module_utils import ceph_native_osd
         return ceph_native_osd.Devices(self).devices()
 
-    def osd_prepare(self):
+    def osd_prepare(self, private=None):
         from ansible_collections.bootwright.core.plugins.module_utils import ceph_native_osd
-        return ceph_native_osd.Devices(self).osd_prepare()
+        return ceph_native_osd.Devices(self).osd_prepare(private)
+
+    def cluster_complete(self):
+        from ansible_collections.bootwright.core.plugins.module_utils import ceph_native_bootstrap
+        return ceph_native_bootstrap.Bootstrap(self).cluster_complete()
+
+    @contextlib.contextmanager
+    def creation_claim(self, kind, name=None):
+        """Fence a remote worker that survives the controller or loses its SSH stream: one host lock per FSID, kind and name."""
+        name = self.request[kind]["name"] if name is None else name
+        scope = canonical([self.request["fsid"], kind, name])
+        lock_name = "ceph-create-" + hashlib.sha256(scope).hexdigest()[:48] + ".lock"
+        try:
+            with host_lock.exclusive(lock_name, kind + " " + name):
+                yield
+        except host_lock.Busy:
+            raise Refusal("creation-busy") from None
+        except host_lock.Unsafe:
+            raise Refusal("ownership") from None
 
     def authorize(self, private):
         from ansible_collections.bootwright.core.plugins.module_utils import ceph_native_bootstrap
@@ -2610,10 +2653,8 @@ class Worker:
         pending, completed = [], []
         for host in self.request["hosts"]:
             name = host["name"]
-            spec = {"service_type": "host", "hostname": name, "addr": host["address"], "labels": host["labels"] or []}
-            if host["location"]:
-                spec["location"] = host["location"]
-            intent = {"scope": scope, "host": spec}
+            intent = self.enrollment_intent(scope, host)
+            spec = intent["host"]
             attempt, complete = self.markers.read(journal_key("enrollment", "attempt", name)), self.markers.read(journal_key("enrollment", "complete", name))
             require(attempt is None or attempt == intent, "ownership")
             require(complete is None or complete == intent and attempt == intent, "ownership")
@@ -2623,6 +2664,50 @@ class Worker:
             require(complete is None or exact, "host-label-drift")
             (completed if exact else pending).append((name, intent))
         return scope, enrolled, inventory, pending, completed
+
+    def enrollment_intent(self, scope, host):
+        spec = {"service_type": "host", "hostname": host["name"], "addr": host["address"], "labels": host["labels"] or []}
+        if host["location"]:
+            spec["location"] = host["location"]
+        return {"scope": scope, "host": spec}
+
+    def enrolled_hosts(self, hosts):
+        """The non-bootstrap hosts whose enrollment attempt and completion equal the frozen intent and which the orchestrator inventory
+        this observation read holds with their exact address and labels; a receipt of another intent refuses, so a changed request
+        never continues."""
+        scope = self.recovery_scope()
+        listed = {host.get("hostname"): host for host in hosts or [] if isinstance(host, dict)}
+        enrolled = []
+        for host in self.request["hosts"]:
+            if host["name"] == self.request["bootstrap"]:
+                continue
+            intent = self.enrollment_intent(scope, host)
+            attempt = self.markers.read(journal_key("enrollment", "attempt", host["name"]))
+            complete = self.markers.read(journal_key("enrollment", "complete", host["name"]))
+            require(attempt is None or attempt == intent, "ownership")
+            require(complete is None or complete == intent and attempt == intent, "ownership")
+            live = listed.get(host["name"])
+            exact = (live is not None and live.get("addr") == host["address"] and isinstance(live.get("labels", []), list)
+                     and set(live.get("labels", [])) == set(intent["host"]["labels"]))
+            if complete is not None and exact and self.documented_daemons(host["name"]):
+                enrolled.append(host["name"])
+        return enrolled
+
+    def documented_daemons(self, name):
+        """Whether every MON, MGR and MDS daemon this observation read on the host belongs to a service whose attempt record exists, so
+        a frozen service document this request submitted placed it. An observation that read no daemon list, such as one a manager
+        failover cut short after its host list, proves no host's daemons."""
+        if self.observed_daemons is None:
+            return False
+        for daemon in self.observed_daemons:
+            if not isinstance(daemon, dict) or daemon.get("hostname") != name or daemon.get("daemon_type") not in ("mon", "mgr", "mds"):
+                continue
+            key = daemon["daemon_type"]
+            if key == "mds":
+                key += "." + service_daemon("mds", daemon, self.request["services"])
+            if self.markers.read(journal_key("service", "attempt", key)) is None:
+                return False
+        return True
 
     def enroll(self):
         scope, enrolled, inventory, pending, completed = self.enrollment_state()
@@ -2761,8 +2846,7 @@ class Worker:
             for crush_class, paths in groups.items():
                 projected = json.loads(canonical(value))
                 projected["placement"] = {"hosts": [host["name"]]}
-                seed = [value["service_id"], host["name"]] + ([crush_class] if len(groups) > 1 else [])
-                projected["service_id"] = value["service_id"][:46] + "-" + hashlib.sha256(canonical(seed)).hexdigest()[:16]
+                projected["service_id"] = osd_projection_id(value, host["name"], crush_class, groups)
                 projected["spec"].pop("crush_device_class", None)
                 if crush_class:
                     projected["spec"]["crush_device_class"] = crush_class
@@ -2892,13 +2976,23 @@ class Worker:
             self.prove_service_projections(projections, observed, scope)
         return {key: value for key, value in observed.items() if key not in projections}
 
-    def services(self, devices=None, service=None, orphans=None):
+    def services(self, devices=None, service=None, orphans=None, candidates=None):
         require(self.markers.owned(), "ownership")
         require(self.ceph("fsid") == {"fsid": self.request["fsid"]}, "ownership")
         self.prove_registry()
         self.provider_registry_absent()
         require(self.device_identities(devices) is not None, "device-identity")
-        purged = self.purge_orphan_osds(orphans or [])
+        # A cluster once proved complete never re-enters its creation steps.
+        require(self.markers.read(journal_key("bootstrap", "completed")) is None, "ownership")
+        # One exclusive claim spans admission, purges, and service submission.
+        with self.creation_claim("osd-window", ""):
+            return self.services_claimed(service, orphans or [], candidates or [])
+
+    def services_claimed(self, service, orphans, candidates):
+        from ansible_collections.bootwright.core.plugins.module_utils import ceph_native_osd
+        ceph_native_osd.Devices(self).admit_service_attempt()
+        purged = self.purge_orphan_osds(orphans)
+        purged = ceph_native_osd.Devices(self).purge_window_orphans(candidates) or purged
         self.manager_retry(self.verify_tunnel_configuration)
         self.config_database()
         groups = self.normalized_services([self.service_spec(value) for value in self.request["services"]])
@@ -2923,6 +3017,7 @@ class Worker:
                 pending.append((key, intent))
             if complete is None:
                 completions.append((key, intent))
+        ceph_native_osd.Devices(self).open_attempt(scope)
         for marker_name, intent in pending:
             if self.markers.read(journal_key("service", "attempt", marker_name)) is None:
                 self.markers.write(journal_key("service", "attempt", marker_name), intent)
@@ -3167,6 +3262,7 @@ class Worker:
         mgr = self.ceph("mgr", "dump")
         with self.manager_served():
             hosts = self.ceph("orch", "host", "ls")
+        self.observed_hosts = hosts
         require(isinstance(quorum, dict) and isinstance(quorum.get("quorum_names"), list), "native-output")
         require(isinstance(mgr, dict) and isinstance(mgr.get("standbys"), list) and isinstance(mgr.get("active_name"), str), "native-output")
         require(all(isinstance(item, dict) and named(item.get("name")) for item in mgr["standbys"]), "native-output")
@@ -3198,6 +3294,7 @@ class Worker:
         with self.manager_served():
             running = self.ceph("orch", "ps")
         require(isinstance(running, list), "native-output")
+        self.observed_daemons = running
         served = {}
         for daemon in running:
             require(isinstance(daemon, dict) and daemon.get("daemon_type") in DAEMON_TYPES, "foreign-service")
@@ -3348,6 +3445,9 @@ class Worker:
                                                    for item in metadata), "native-output")
         ready = ready and all("device_ids" in item for item in metadata)
         require(isinstance(osdmap, dict) and isinstance(osdmap.get("osds"), list) and all(isinstance(item, dict) for item in osdmap["osds"]), "native-output")
+        # Booted once: up_from past 0 or no longer `new`; an entry of any other shape counts as booted too.
+        self.booted = sorted({entry["uuid"] for entry in osdmap["osds"] if isinstance(entry.get("uuid"), str) and OSD_UUID.fullmatch(entry["uuid"])
+                              and not never_booted(entry)})
         require(self.reading or len(running_osds) <= len(devices), "foreign-osd")
         if self.markers.read(DEVICE_IDENTITIES) is None:
             # Before services publish the identities no OSD may exist to prove.
@@ -3394,9 +3494,13 @@ class Worker:
                 # The manager serves each daemon's running configuration.
                 with self.manager_served():
                     self.config_effective(item["id"])
-        # A never-booted OSD naming no device, such as the one an interrupted creation leaves once an owned clear zapped
-        # its volume, counts against no declared disk and keeps the cluster unready, so the next apply reaches its purge.
-        unstarted = [entry for entry in (unstarted_osd(item, osdmap["osds"]) for item in metadata) if entry is not None]
+        # A never-booted OSD naming no device that an open OSD creation window owns, such as the one an interrupted creation
+        # leaves, counts against no declared disk and keeps the cluster unready, so the next apply reaches its purge; any other
+        # refuses foreign-osd, and an unrecorded read reports it unplaced.
+        from ansible_collections.bootwright.core.plugins.module_utils import ceph_native_osd
+        unstarted, foreign = ceph_native_osd.Devices(self).attributed_unbooted(metadata, osdmap)
+        require(self.reading or not foreign, "foreign-osd")
+        self.unbooted = [{"id": entry["osd"], "uuid": entry["uuid"]} for entry in unstarted]
         if self.reading:
             excluded = matched | {entry.get("osd") for entry in unstarted}
             self.unplaced = self.unplaced_osds(metadata, osdmap, excluded, [osd["uuid"] for osd in evidence["osds"]], devices)
@@ -3447,7 +3551,7 @@ class PhysicalHostRemovalWorker(Worker):
 
 
 PRIVATE_PHASES = ("tunnel_preflight", "bootstrap", "authorize", "registry_refresh", "tunnel_configure")
-SERVICES_OPTIONS = ("devices", "service", "orphans")
+SERVICES_OPTIONS = ("devices", "service", "orphans", "candidates")
 PHYSICAL_PHASES = ("physical_host_observe", "physical_host_remove")
 
 
@@ -3469,7 +3573,18 @@ def services_arguments(phase, envelope):
         orphans = options["orphans"]
         require(isinstance(orphans, list) and 0 < len(orphans) <= 4096 and len(set(orphans)) == len(orphans)
                 and all(isinstance(value, str) and OSD_UUID.fullmatch(value) is not None for value in orphans), "request")
+    if "candidates" in options:
+        osd_candidates(options["candidates"], "request")
     return envelope, options
+
+
+def osd_candidates(candidates, reason):
+    """The never-booted OSDs, by ID and OSD fsid, that a cluster's first observation attributed to an open OSD creation window."""
+    require(isinstance(candidates, list) and 0 < len(candidates) <= 4096
+            and all(isinstance(value, dict) and set(value) == {"id", "uuid"} and type(value["id"]) is int and 0 <= value["id"] <= 65535
+                    and isinstance(value["uuid"], str) and OSD_UUID.fullmatch(value["uuid"]) is not None for value in candidates)
+            and len({value["id"] for value in candidates}) == len({value["uuid"] for value in candidates}) == len(candidates), reason)
+    return candidates
 
 
 def bind_gateway(worker, phase, private):
@@ -3531,9 +3646,8 @@ def run_private(worker, phase, envelope, options):
 
 
 def run_services(worker, phase, envelope, options):
-    if "orphans" not in options:
-        return worker.services(options.get("devices"), options.get("service"))
-    return worker.services(options.get("devices"), options.get("service"), options["orphans"])
+    extra = {name: options[name] for name in ("orphans", "candidates") if name in options}
+    return worker.services(options.get("devices"), options.get("service"), **extra)
 
 
 def cluster_projection(hosts, daemons):
@@ -3571,11 +3685,150 @@ def run_plain(worker, phase, envelope, options):
     return getattr(worker, phase)()
 
 
-PHASE_RUNNERS = {"services": run_services, "observe": run_observe, UNRECORDED_OBSERVE: run_observe, PROJECT_OBSERVE: run_observe,
+PHASE_RUNNERS = {"services": run_services, "observe": run_observe, UNRECORDED_OBSERVE: run_observe, PROJECT_OBSERVE: run_observe, "osd_prepare": run_private,
                  **{phase: run_private for phase in PRIVATE_PHASES}}
 
 
+# A remote run's lease: a host lock per (context, block) that the worker child holds for its whole life, so the run is over only once
+# the kernel frees it. Native commands inherit it for work that may outlive the worker.
+LEASE_ROOT = "/run/bootwright/lease"
+LEASE_NAME = "ceph-%s-%s.lock"
+LEASE_GATE = "ceph-context-%s.lock"
+LEASE_RETIRED = "ceph-retired-%s.json"
+HOST_READ_ONLY_PHASES = frozenset(("host_devices", "host_observe", "fips_observe", "cryptsetup_observe", "host_release_observe"))
+DELEGATED_READ_ONLY_PHASES = frozenset(("export_observe", "smb_observe", "replication_pool_observe", "replication_image_observe"))
+# The removals that take back a context's whole footprint on one host: each retires the context's free leases there first and its own
+# lease and the empty lease area last.
+LEASE_FOOTPRINT_PHASES = frozenset(("kept_host_remove", "host_release", "physical_host_remove"))
+# A kept teardown repeats its usage and manager proofs before each retry.
+LEASE_RETIREMENT_CONTINUATION = frozenset(("kept_unused", "kept_managers_stop"))
+CREDENTIAL_READ_ONLY_PHASES = frozenset(("admin_prepare", "login_prepare"))
+
+
+def lease_block(envelope):
+    """The context owner and the block identity a remote run's lease is named by; an apply and the removal of one block name the same."""
+    phase, request, host = envelope.get("phase"), envelope.get("request"), envelope.get("host")
+    try:
+        if phase in HOST_PHASES or phase in PHYSICAL_PHASES or phase == "packages":
+            return request, ["host", host]
+        from ansible_collections.bootwright.core.plugins.module_utils import ceph_export_native, ceph_replication_native, ceph_smb_native
+        if phase in ceph_replication_native.PHASES:
+            side = envelope["side"]
+            require(side in ("primary", "secondary"), "request")
+            return request[side]["scope"], ["replication", request["object"]]
+        if phase in ceph_export_native.PHASES:
+            return request["scope"], ["export", request["name"]]
+        if phase in ceph_smb_native.PHASES:
+            return request["scope"], ["smb", request["object"]]
+        if "action" not in request:
+            return request, ["host", host]
+        members = sorted(RESOURCE_MEMBERS & set(request))
+        resource = request[members[0]] if members else {}
+        named_by = resource.get("name", resource.get("id", "")) if isinstance(resource, dict) else ""
+        return request, [request["action"], named_by]
+    except (KeyError, TypeError):
+        raise Refusal("request") from None
+
+
+def lease_name(envelope):
+    """Name a block lease within one cluster's original apply ownership."""
+    scope, block = lease_block(envelope)
+    require(isinstance(scope, dict) and all(isinstance(scope.get(field), str) and scope[field] for field in ("owner", "cluster"))
+            and all(type(part) in (str, int) for part in block), "request")
+    context_key = hashlib.sha256(canonical([scope["owner"], scope["cluster"]])).hexdigest()[:16]
+    return LEASE_NAME % (context_key, hashlib.sha256(canonical(block)).hexdigest()[:24])
+
+
+def lease_read_only(phase):
+    return phase != "packages" and (phase in read_only_phases() or phase in HOST_READ_ONLY_PHASES or phase in DELEGATED_READ_ONLY_PHASES
+                                    or phase in CREDENTIAL_READ_ONLY_PHASES)
+
+
+def retire_context_leases(name, root):
+    """Prove all named leases free before retiring any of them."""
+    prefix = name[:len("ceph-") + 16 + 1]
+    held = {}
+    try:
+        for listed in host_lock.listed(root):
+            if listed.startswith(prefix) and listed != name:
+                held[listed] = host_lock.take(listed, "Ceph footprint removal", 0, False, root)
+        for listed in list(held):
+            host_lock.retire_held(held.pop(listed), listed, root=root)
+    finally:
+        for descriptor in held.values():
+            host_lock.release(descriptor)
+
+
+def lease_gate(name):
+    return LEASE_GATE % name.split("-", 2)[1]
+
+
+def retired_memo(name):
+    """An atomically published retirement entry outlives the old workers for this boot."""
+    return os.path.join(host_lock.ROOT, LEASE_RETIRED % name.split("-", 2)[1])
+
+
+def retired(memo):
+    try:
+        private_files.read(memo, 0)
+    except FileNotFoundError:
+        return False
+    except (OSError, private_files.Refused):
+        raise Refusal("lease-unsafe") from None
+    return True
+
+
+@contextlib.contextmanager
+def remote_lease(envelope):
+    """Observe or mutate under the block lease and fence footprint removal against every block."""
+    phase = envelope.get("phase") if isinstance(envelope, dict) else None
+    require(isinstance(envelope, dict) and isinstance(envelope.get("request"), dict) and isinstance(envelope.get("host"), str), "request")
+    name, root = lease_name(envelope), LEASE_ROOT
+    gate = lease_gate(name)
+    memo = retired_memo(name)
+    try:
+        if lease_read_only(phase):
+            with host_lock.shared(gate, host_lock.ROOT), host_lock.shared(name, root) as descriptor:
+                yield descriptor
+        elif phase in LEASE_FOOTPRINT_PHASES:
+            with host_lock.exclusive(gate, "Ceph footprint removal", wait=host_lock.GRACE, root=host_lock.ROOT):
+                with footprint_lease(name, phase, root, memo) as descriptor:
+                    yield descriptor
+        else:
+            with host_lock.shared(gate, host_lock.ROOT, create=True):
+                require(not retired(memo) or phase in LEASE_RETIREMENT_CONTINUATION, "ownership")
+                with host_lock.exclusive(name, "ceph:" + phase, wait=host_lock.GRACE, root=root) as descriptor:
+                    yield descriptor
+    except host_lock.Busy:
+        raise Refusal("remote-run-active") from None
+    except host_lock.Unsafe:
+        raise Refusal("lease-unsafe") from None
+
+
+@contextlib.contextmanager
+def footprint_lease(name, phase, root, memo):
+    with host_lock.exclusive(name, "ceph:" + phase, wait=host_lock.GRACE, root=root) as descriptor:
+        retire_context_leases(name, root)
+        if not retired(memo):
+            private_files.write(memo, b"")
+        yield descriptor
+    # A separate lock acquisition proves that no native child retains the worker's lease.
+    host_lock.retire(name, root=root)
+    host_lock.remove_area(root)
+
+
 def dispatch(envelope):
+    global WORKER_LEASE
+    previous = WORKER_LEASE
+    with remote_lease(envelope) as descriptor:
+        WORKER_LEASE = descriptor
+        try:
+            return dispatch_leased(envelope)
+        finally:
+            WORKER_LEASE = previous
+
+
+def dispatch_leased(envelope):
     APPLIED.clear()
     from ansible_collections.bootwright.core.plugins.module_utils import ceph_replication_native
     if isinstance(envelope, dict) and envelope.get("phase") in ceph_replication_native.PHASES:
@@ -3604,6 +3857,11 @@ def dispatch(envelope):
     if bind is not None and phase != "registry_refresh":
         bind(worker, phase, envelope["private"])
     result = PHASE_RUNNERS.get(phase, run_plain)(worker, phase, envelope, options)
+    if request["action"] == "cluster" and phase in ("observe", UNRECORDED_OBSERVE, PROJECT_OBSERVE) and result.get("owned"):
+        from ansible_collections.bootwright.core.plugins.module_utils import ceph_native_osd
+        window = ceph_native_osd.Devices(worker).window_record()
+        if window is not None and window["open"] is not None:
+            result["blocking"] = (["osd-window-open"] + result.get("blocking", []))[:16]
     APPLIED[:] = sorted(worker.selection.applied)
     return result
 

@@ -27,6 +27,7 @@ func smbRefusals() map[string]error {
 	}
 	maps.Copy(out, boundaryRefusals("the Ceph SMB adapter", "inspect the retained operation evidence before continuing"))
 	maps.Copy(out, sshPolicyRefusals())
+	maps.Copy(out, leaseRefusals())
 	return out
 }
 

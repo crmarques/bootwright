@@ -236,6 +236,10 @@ func (c ConsumerCapability) Apply(ctx context.Context, e lifecycle.Execution) (l
 	return lifecycle.Result{Outcome: outcome, Evidence: result.Evidence, Produced: result.Produced}, nil
 }
 func (c ConsumerCapability) Observe(ctx context.Context, e lifecycle.Execution) (lifecycle.Observation, error) {
+	return inFlight(e.Block, "")(c.observeApplied(ctx, e))
+}
+
+func (c ConsumerCapability) observeApplied(ctx context.Context, e lifecycle.Execution) (lifecycle.Observation, error) {
 	result, r, err := c.runExport(ctx, e, "observe")
 	if observed := (observedEffect{}); errors.As(err, &observed) {
 		lifecycle.ClearProduced(result.Produced)

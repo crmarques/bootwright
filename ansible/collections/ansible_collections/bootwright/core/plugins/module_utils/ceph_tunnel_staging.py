@@ -112,10 +112,16 @@ def recovery_record(request, host, stage):
 
 
 def prove_recovery_record(request, host, value, evidence=False):
-    fields = {"version", "scope", "host", "stage"} | ({"evidence"} if evidence else set())
+    """The stage of an exact recovery record; only an enrolling bootstrap record also names its enrolled hosts, the ones whose
+    enrollment receipts equal the frozen intent and which the live inventory holds with their exact address and labels."""
+    enrolling = evidence and isinstance(value, dict) and value.get("stage") == "enrolling"
+    fields = {"version", "scope", "host", "stage"} | ({"evidence"} if evidence else set()) | ({"enrolled"} if enrolling else set())
     require(isinstance(value, dict) and set(value) == fields and value.get("stage") in RECOVERY_STAGES)
-    require(canonical({name: value[name] for name in fields - {"evidence"}}) ==
+    require(canonical({name: value[name] for name in fields - {"evidence", "enrolled"}}) ==
             canonical(recovery_record(request, host, value["stage"])))
+    if enrolling:
+        names = [item["name"] for item in bindings(request) if item["name"] != host]
+        require(isinstance(value["enrolled"], list) and value["enrolled"] == [name for name in names if name in value["enrolled"]])
     return value["stage"]
 
 

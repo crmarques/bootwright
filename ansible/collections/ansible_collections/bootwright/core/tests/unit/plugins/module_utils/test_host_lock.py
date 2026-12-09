@@ -465,3 +465,98 @@ def test_host_lock_runs_alone(tmp_path):
     ran = subprocess.run([sys.executable, "-I", str(alone / "host_lock.py")], cwd=str(alone), capture_output=True, check=False)
     assert ran.returncode == 0, ran.stderr.decode()
     assert ran.stdout == b""
+
+
+@pytest.fixture
+def area(tmp_path, monkeypatch):
+    """An area directly under a test-owned ROOT, as the remote run leases use."""
+    top = str(tmp_path / "run-bootwright")
+    monkeypatch.setattr(host_lock, "ROOT", top)
+    return top + "/lease"
+
+
+def test_a_lease_area_under_the_root_is_created_root_only(area):
+    descriptor = host_lock.hold(NAME, "run", root=area)
+    try:
+        for path in (host_lock.ROOT, area):
+            info = os.lstat(path)
+            assert not os.path.islink(path) and os.path.isdir(path) and info.st_mode & 0o777 == 0o700 and info.st_uid == os.geteuid()
+        assert host_lock.listed(area) == [NAME]
+        assert host_lock.probe(NAME, root=area) == "held"
+    finally:
+        host_lock.release(descriptor)
+
+
+def test_a_symlinked_root_or_area_refuses_root_unsafe(area, tmp_path):
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir(mode=0o700)
+    os.symlink(elsewhere, host_lock.ROOT)
+    for taker in (lambda: host_lock.hold(NAME, "a", root=area), lambda: host_lock.probe(NAME, root=area), lambda: host_lock.listed(area)):
+        with pytest.raises(host_lock.Unsafe) as refused:
+            taker()
+        assert refused.value.reason == "root-unsafe"
+    assert list(elsewhere.iterdir()) == []
+    os.unlink(host_lock.ROOT)
+    os.mkdir(host_lock.ROOT, 0o700)
+    os.symlink(elsewhere, area)
+    for taker in (lambda: host_lock.hold(NAME, "a", root=area), lambda: host_lock.probe(NAME, root=area), lambda: host_lock.remove_area(area)):
+        with pytest.raises(host_lock.Unsafe) as refused:
+            taker()
+        assert refused.value.reason == "root-unsafe"
+    assert os.path.islink(area) and list(elsewhere.iterdir()) == []
+    os.unlink(area)
+    os.mkdir(area, 0o755)
+    with pytest.raises(host_lock.Unsafe) as refused:
+        host_lock.hold(NAME, "a", root=area)
+    assert refused.value.reason == "root-unsafe"
+
+
+def test_retire_held_unlinks_the_callers_own_lock_then_releases_it(area):
+    descriptor = host_lock.hold(NAME, "run", root=area)
+    with pytest.raises(host_lock.Busy):
+        host_lock.retire(NAME, root=area)
+    assert host_lock.retire_held(descriptor, NAME, root=area) is True
+    assert host_lock.listed(area) == [] and host_lock.probe(NAME, root=area) == "absent"
+    with pytest.raises(OSError):
+        os.fstat(descriptor)
+
+
+def test_retire_held_of_a_replaced_entry_removes_nothing(area):
+    descriptor = host_lock.hold(NAME, "run", root=area)
+    os.unlink(os.path.join(area, NAME))
+    os.close(host_lock.hold(NAME, "next", root=area))
+    assert host_lock.retire_held(descriptor, NAME, root=area) is False
+    assert host_lock.listed(area) == [NAME] and host_lock.probe(NAME, root=area) == "free"
+
+
+def test_remove_root_keeps_an_area_that_still_names_a_lease(area):
+    os.close(host_lock.hold(NAME, "other", root=area))
+    assert host_lock.remove_area(area) is False and host_lock.listed(area) == [NAME]
+    assert host_lock.retire(NAME, root=area) is True
+    assert host_lock.remove_area(area) is True and not os.path.lexists(area)
+    assert os.path.isdir(host_lock.ROOT)
+    assert host_lock.remove_area(area) is False
+    with pytest.raises(ValueError):
+        host_lock.remove_area(host_lock.ROOT)
+
+
+def test_take_reopens_an_area_removed_between_open_and_create(area, monkeypatch):
+    os.close(host_lock.hold("seed.lock", "seed", root=area))
+    assert host_lock.retire("seed.lock", root=area)
+    opened = []
+    real = host_lock.open_root
+
+    def remove_after_open(root, create):
+        descriptor = real(root, create)
+        if not opened:
+            assert host_lock.remove_area(area)
+        opened.append(root)
+        return descriptor
+
+    monkeypatch.setattr(host_lock, "open_root", remove_after_open)
+    descriptor = host_lock.hold(NAME, "after", root=area)
+    try:
+        assert len(opened) == 2, "the area was never removed under the taker"
+        assert host_lock.probe(NAME, root=area) == "held"
+    finally:
+        host_lock.release(descriptor)

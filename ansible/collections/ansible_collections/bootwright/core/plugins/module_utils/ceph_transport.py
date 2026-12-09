@@ -46,6 +46,9 @@ BOOTSTRAP_CALL = BOOTSTRAP_BUDGET + 60
 
 NATIVE_FAILURES = ("native-unknown", "native-refusal", "native-timeout")
 
+
+LEASE_REFUSALS = ("remote-run-active", "lease-unsafe")
+
 CLEANUP_SSH_HINTS = (
     (managedos_guest_ssh.HOST_KEY_MARKERS, "host-key verification failed"),
     ((b"no matching key exchange method", b"no matching cipher", b"no matching MAC"), "SSH algorithm negotiation failed"),
@@ -190,6 +193,10 @@ class Transport:
             shipped = dict(sources, ceph_native_worker=inspect.getsource(ceph_native_worker))
             ceph_native.require("cause" not in result or ceph_native_worker.attested(result["cause"], shipped), "transport")
             error = ceph_native.RemoteRefusal(result["reason"] + (":" + result["cause"] if "cause" in result else ""))
+            leased = result["reason"] if result["reason"] in LEASE_REFUSALS else result.get("cause", "").partition("@")[0]
+            if result["reason"] in ("native-refusal",) + LEASE_REFUSALS and leased in LEASE_REFUSALS:
+                # A run still in flight is named by the host whose lease it holds, never by the worker's code site.
+                error = ceph_native.RemoteRefusal("native-refusal:" + leased + "@" + host["name"])
             if "nativeError" in result:
                 ceph_native.require(native_diagnostics.valid(result["nativeError"]), "transport")
                 value = result["nativeError"]
@@ -218,7 +225,7 @@ class Transport:
                 time.sleep(2)
         raise ceph_native.Refusal("transport")
 
-    def call(self, host, phase, private=None, *, timeout=660, devices=None, service=None, names=None, orphans=None, authorization=None):
+    def call(self, host, phase, private=None, *, timeout=660, devices=None, service=None, names=None, orphans=None, candidates=None, authorization=None):
         nvme_long = (self.request.get("action") == "nvmeof" and phase in ("nvmeof", "nvmeof_observe")
                      or nvmeof_unit(self.request) and phase == "nvmeof_unit_observe")
         ceiling = ceph_native_nvmeof.phase_budget(self.request, phase) if nvme_long else 640
@@ -226,6 +233,7 @@ class Transport:
         ceph_native.require(phase != "images" and (devices is None or phase == "services"), "transport")
         ceph_native.require(service is None or phase == "services" and type(service) is int and 0 <= service < len(self.request["services"]), "transport")
         ceph_native.require(orphans is None or phase == "services" and isinstance(orphans, list) and orphans, "transport")
+        ceph_native.require(candidates is None or phase == "services" and isinstance(candidates, list) and candidates, "transport")
         ceph_native.require((names is not None) == (phase == "profile") and (names is None or isinstance(names, list)), "transport")
         ceph_native.require(authorization is None or phase == "observe" and ceph_evidence.signon(self.request)
                             and ceph_signon_native.authorization(authorization) is not None, "transport")
@@ -241,6 +249,8 @@ class Transport:
             payload["service"] = service
         if orphans is not None:
             payload["orphans"] = orphans
+        if candidates is not None:
+            payload["candidates"] = candidates
         if authorization is not None:
             payload["authorization"] = authorization
         if phase == "bootstrap":
@@ -382,11 +392,11 @@ class Transport:
                 raise ceph_native.Refusal("material") from None
             private["packageRepositoryCA"] = self.trust_bundle(bundle)
         modules = (native_diagnostics, canonical_json, bounded_process, tls_trust, ceph_native_worker,
-                   private_files, registry_auth, held_directory, file_identity, atomic_publish, managedos_host_selinux,
+                   private_files, registry_auth, held_directory, host_lock, file_identity, atomic_publish, managedos_host_selinux,
                    ceph_tunnel, ceph_tunnel_staging, ceph_native_observe, ceph_native, ceph_tunnel_custody,
                    ceph_native_stretch, ceph_native_validate, native_resolution, native_signatures, native_apply, transport_faults,
                    package_tree, ceph_package_sources,
-                   ceph_crypto_policy, ceph_prerequisites, host_lock, ceph_local_repository, ceph_preflight, ceph_packages)
+                   ceph_crypto_policy, ceph_prerequisites, ceph_local_repository, ceph_preflight, ceph_packages)
         sources = {module.__name__.rsplit(".", 1)[-1]: inspect.getsource(module) for module in modules}
         result = self._call(host, inspect.getsource(ceph_package_worker),
                             {"sources": sources, "payload": {"request": self.request, "host": host["name"], "private": private}}, 1980,

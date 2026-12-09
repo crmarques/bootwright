@@ -53,11 +53,13 @@ type Options struct {
 	JournalActor JournalActor
 	// Setup and Lock locate the controller runtime every launch runs, and
 	// Rebuild republishes it when only its directory is missing.
-	Setup        SetupReader
-	Lock         RuntimeLock
-	Rebuild      RuntimeRebuilder
-	Paths        ContextPaths
-	HistoryHolds []HistoryHold
+	Setup          SetupReader
+	Lock           RuntimeLock
+	Rebuild        RuntimeRebuilder
+	Paths          ContextPaths
+	HistoryHolds   []HistoryHold
+	RunStopped     func(context.Context, operationstore.Operation, reconciliation.Block, int) (bool, string)
+	AdapterStopped func(contextName, block string) (bool, string)
 }
 
 // Service holds only the dependencies New fixes; what one invocation asks is its Command.

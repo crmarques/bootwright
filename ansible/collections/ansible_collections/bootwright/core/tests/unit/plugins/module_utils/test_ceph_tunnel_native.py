@@ -25,6 +25,8 @@ from ansible_collections.bootwright.core.plugins.module_utils import ceph_native
 from ansible_collections.bootwright.core.plugins.module_utils import native_specializations
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import test_native_specializations as specs
 
+pytestmark = pytest.mark.usefixtures("ceph_creation_locks")
+
 # The frozen replicated rbd pool the Go side sends with every optional member unset.
 POOL = {"application": "rbd", "autoscale": {"bulk": False, "maxPGs": 0, "minPGs": 0, "mode": "on", "targetBytes": 0, "targetRatio": ""},
         "compression": {"algorithm": "", "maxBlob": 0, "minBlob": 0, "mode": "", "requiredRatio": ""}, "crushRule": "replicated_rule", "filesystem": "",
@@ -73,6 +75,14 @@ class Markers:
         ceph_native.require(name not in self.records or self.records[name] == value, "ownership")
         self.records[name] = copy.deepcopy(value)
         self.writes.append(name)
+
+    def refresh(self, name, previous, value):
+        ceph_native.require(self.read(name) == previous, "ownership")
+        if previous is None:
+            self.write(name, value)
+        elif previous != value:
+            self.records[name] = copy.deepcopy(value)
+            self.writes.append(name)
 
 
 @pytest.fixture
@@ -874,6 +884,8 @@ def test_service_documents_add_owned_manager_mount_without_mutating_frozen_input
             return {"fsid": native.request["fsid"]}
         if args == ("orch", "ls", "--export"):
             return copy.deepcopy(inventory)
+        if args == ("osd", "dump"):
+            return {"fsid": native.request["fsid"], "epoch": 1, "osds": []}
         calls.append((args, kwargs))
         inventory.extend(yaml.safe_load_all(kwargs["data"]))
 

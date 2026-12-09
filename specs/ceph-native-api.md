@@ -137,7 +137,14 @@ acceptance or configured-tunnel record exists and the needs-acceptance flag is
 absent, or set with `call_home_agent` disabled, a mutating apply reissues it
 once and then requires the flag and module as the first issue does;
 observation never issues it, and a cleared flag or any acceptance record still
-refuses. One version specialization adopts a native bootstrap
+refuses. The four cephadm SSH settings only store their config-key
+([source](../.agents/knowledge/version-specializations.md#ceph-tunnel-setters-store-only)):
+a mutating apply reissues one whose attempt matches the current intent and
+whose key is absent once, writing `tunnel-config~reissue~<setting>` first and
+requiring the exact readback, only while no reissue receipt, configured-tunnel,
+redeploy, mount or enrollment record exists and the orchestrator lists no host,
+service or OSD. Drift, another intent, a second absence or an observation
+still refuses. One version specialization adopts a native bootstrap
 failure: when the verified host cephadm's bootstrap makes the IBM license call,
 an exit whose private native output is exactly that call's zero-host refusal
 continues the attempted seed in the same apply, after the exact owned-seed proof
@@ -154,6 +161,8 @@ image at the end of the enroll step when the image carries the IBM license
 contract and the provider's MON acceptance entry is absent, then requires that
 entry. Enrollment interruption and the `partial-cluster` refusal follow the
 [interruption table](ceph.md#interruptions-and-their-exits).
+
+Enrollment continuation follows [enrollment continuation](#enrollment-continuation).
 Candidate daemon inventory follows the [host directory ownership](#host-directory-ownership)
 proofs.
 
@@ -711,6 +720,33 @@ Some native types refuse by type at `service_type`. `crash` is a derived child o
 that Bootwright applies on every host through its crash unit (above), so an
 authored one would be its second owner (D160, OD25). Tracing (`jaeger-*`, `elasticsearch`),
 `node-proxy`, `agent` and `container` are not realized.
+
+## Enrollment continuation
+
+Enrollment commits at these points, each a record on the bootstrap host
+written before the effect it fences: E1 `bootstrap~enrollment`, the recovery
+scope, before the first host document; E2 `enrollment~attempt~<host>`, the
+scope and the host's document, before that document is submitted; E3
+`enrollment~complete~<host>`, the same intent, after the readback shows the
+host with its exact address and labels; S1 `service~attempt~<key>` before the
+services `orch apply`; S2 `service~complete~<key>` after its readback. A host
+is `enrolled` when E2 and E3 equal the current intent, `attempted` with E2
+alone and `none` without E2; any receipt of another intent refuses
+`ownership`, so a changed request never continues. A cluster interrupted while
+enrolling (E1 equal to the current scope, the cluster not ready) continues
+from these receipts and live proofs: the bootstrap host's state read observes
+the cluster, which proves its FSID, that the orchestrator inventory holds only
+frozen hosts and that every daemon is one the frozen request places, and names
+each non-bootstrap host enrolled whose inventory row has its exact address and
+labels and whose MON, MGR and MDS daemons each belong to a service with an S1
+record; a read that did not reach the daemon list, such as one a manager
+failover cut short, names no host enrolled. A non-bootstrap host whose own stage is `prepared` continues, the next
+enrollment submitting or re-proving it; one carrying daemons continues, re-proved
+and never re-enrolled, only when that state read names it enrolled; any other
+host state (`unclaimed`, `claimed`, or daemons on a host that is not enrolled)
+stays unknown and refuses `partial-cluster`. The apply then runs enrollment,
+license, devices, OSD preparation and the services calls again, and its
+readiness wait; a cluster still not ready after them refuses `not-ready`.
 
 ## Host directory ownership
 

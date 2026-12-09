@@ -3237,6 +3237,7 @@ link its role gives, and the guard keeps realizes-machine to the
 | Removal settlement | `RecordedRemoval`, `RemovalLoci`, `HostedAbandonment`, `RemovalUnregisterer`, `NothingLive`, `Keeper`, `Adopter` | A removal states what it decides from records, what it carries, relaxes or abandons, and what custody it hands over first; a step that keeps a [provided-host record](managed-os.md#provided-host-records) names the Machines an `apply --authorize rollback=<machine>` may adopt it on. | removal attempts and resolution; apply authorization |
 | Produced output | `ProducedInputConsumer`, `ServiceConsumer`, `SignOnSuspender`, `ToolLocator`, `ProvedClientReader` | A contract declares each output once with its identity mode, whether other blocks may borrow it and its reveal command; a block's facts name the outputs it produces, each at the location of the effect it opens ([custody follows its effect](#custody-follows-its-effect)); a block names the [produced material](#produced-material-custody) it reads and the [service kinds](#consumer-edges) it keeps using. | custody and attempts |
 | Material | `SecretReferencer`, `SecretClassifier`, `KeyRoleReferencer`, `ApplyOnlyMaterial`, `AdminCredentialUpdater`, `SecretLeafUpdater`, `SecretUpdateReader`, the binding proof | A block names every Secret it reads; one that reads material only in its apply is reopened leniently afterwards. A capability that updates a held leaf in place declares the leaves and what its re-proof reads ([update member](#update-member)). A capability whose block names a Secret proves its bound material on bind and rebind, or declares why it checks none ([bound material proof](secrets.md#bound-material-proof)). | binding, reopening, rebind, update |
+| Remote run lease | `RemoteLeaseHolder` | A block whose remote worker may outlive its channel declares it, so its owned residue stays [in flight](#residue-of-a-run-in-flight) while its observation reads the lease held. | unknown resolution |
 | Admission and explanation | `UnsupportedReporter`, `DeltaAdmitter`, `AdditionAnswerer`, the start checks and prompts | A capability refuses what it cannot realize before registration and explains each unknown it records through the port's `Unresolved` with a closed cause, or declares with its spec section that it records none. | admission, resolution, status |
 | Inspection | `Projector`, `Discoverer`, `Carrier`, `AddonObjectInventory` | Each binding classifies its fields through the required `FieldCoverage` method. It projects observed fields and carries objects it realizes without a block. An add-on binding also reads [owned object identities](add-ons.md#gitops-handoff-evidence) from its apply completion evidence. | diff and status |
 
@@ -3835,6 +3836,25 @@ target, repeating the verb observes the block again and goes on from what that
 observation proves. Deleting the context with `--allow-orphans` instead
 abandons whatever the block may own, and releases the context's host
 reservations with it ([permanent deletion](contexts.md#permanent-deletion)).
+
+### Residue of a run in flight
+
+A partial, inconclusive or no-effect reading settles the block only when the
+run that left it is proved stopped: its local execute tree ended, no remote
+worker of the block still holds its lease
+([process boundary](security.md#process-boundary)), and its attempt holds no
+open native task intent. The runner's adapter job lock proves the local
+adapter of that context and block stopped once no job of theirs holds it,
+since the adapter and every process that inherits the lock hold it; a held
+job its record cannot attribute proves nothing. A run no proof covers is not
+stopped. A capability whose workers hold remote leases
+declares it, and its observation reports a held lease as in flight. Lacking a
+proof, the effect stays `unknown` with the in-flight cause naming the proof
+that failed, the resolution log records `residue-in-flight`, and the remedy is
+to wait until that run ends, then repeat the operation; a cause the capability
+reported itself, such as a foreign or unanswered target, is kept. The
+same-invocation retry (D146) starts only from a block this rule let settle
+`failed`.
 
 ### Required-log faults
 

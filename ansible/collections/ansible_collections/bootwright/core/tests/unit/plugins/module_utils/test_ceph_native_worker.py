@@ -518,7 +518,7 @@ def test_zip_inspected_native_bundle_preserves_source_and_reaches_pure_dispatch_
     assert result.returncode == 0 and result.stderr == b""
     value = json.loads(result.stdout)
     assert value["ok"] is False and value["reason"] == "native-refusal", value
-    assert value["cause"].startswith("request@ceph_native.dispatch:")
+    assert value["cause"].startswith("request@ceph_native.remote_lease:")
     assert ceph_native_worker.attested(value["cause"], dict(inspected, ceph_native_worker=supervisor))
     assert inspected == sources
     for name, source in inspected.items():

@@ -5,9 +5,11 @@ import copy
 
 import pytest
 
-from ansible_collections.bootwright.core.plugins.module_utils import ceph_core, ceph_native
+from ansible_collections.bootwright.core.plugins.module_utils import ceph_core, ceph_native, ceph_native_osd
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import test_ceph_tunnel_native as tunnel_native
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import test_ceph_core as fixtures
+
+pytestmark = pytest.mark.usefixtures("ceph_creation_locks")
 
 core_request = fixtures.core_request
 
@@ -19,6 +21,26 @@ MAPPER = "/dev/mapper/" + GROUP.replace("-", "--") + "-" + BLOCK.replace("-", "-
 OSD = "6da65e47-8789-4a1c-88e8-3bbd195719a1"
 ALIAS = "/dev/disk/by-id/virtio-disk1"
 READ_ONLY = ("/usr/bin/lsblk", "/usr/sbin/wipefs", "/usr/sbin/lvs", "/usr/sbin/pvs")
+
+
+def prepared(changed, orphans=(), fsids=()):
+    """An OSD preparation's result on a host where ceph-volume never ran."""
+    result = {"changed": changed, "idle": True, "fsids": sorted(fsids)}
+    if orphans:
+        result["orphans"] = sorted(orphans)
+    return result
+
+
+def open_window(native, ids=(), uuids=(), epoch=1, key=None, allocated=(), opened=True):
+    """The cluster's OSD creation window with an attempt in flight whose opening read held these IDs and fsids, after the first OSD
+    service's attempt; `allocated` lists the (ID, fsid) pairs earlier attempts ended with, and without `opened` none is in flight."""
+    key = key or ceph_native.osd_service_keys(native.request)[0]
+    native.markers.records["service~attempt~" + key + ".json"] = {"scope": {"fixture": True}, "service": {"service_type": "osd"}}
+    native.markers.records["osd-window~attempt.json"] = {
+        "version": "ceph-osd-window-v1", "owner": native.request["owner"], "fsid": native.request["fsid"], "scope": {"fixture": True},
+        "open": {"epoch": epoch, "ids": sorted(ids), "uuids": sorted(uuids)} if opened else None,
+        "allocated": [{"id": osd, "uuid": uuid} for osd, uuid in sorted(allocated)]}
+    return key
 
 
 def clear_record(native, osd=OSD):
@@ -102,7 +124,7 @@ def test_the_owned_partial_shape_is_zapped_once_between_its_intent_and_completio
     before = set(native.markers.records)
     assert native.devices() == {"devices": 1}
     assert set(native.markers.records) == before and native_calls(calls) == []
-    assert native.osd_prepare() == {"changed": True, "orphans": [OSD]}
+    assert native.osd_prepare() == prepared(True, [OSD])
     intent, done = native.osd_clear_marker(ALIAS), native.osd_cleared_marker(ALIAS)
     assert native.markers.writes == [intent, done] and native.markers.records[intent] == native.markers.records[done] == clear_record(native)
     assert native_calls(calls) == [zap_argv(native)] and tools == [True]
@@ -110,14 +132,14 @@ def test_the_owned_partial_shape_is_zapped_once_between_its_intent_and_completio
     zapped = next(index for index, (argv, unused) in enumerate(calls) if argv[0] == native.tool)
     assert [argv[0] for argv, unused in calls[zapped + 1:]][:2] == ["/usr/bin/lsblk", "/usr/sbin/wipefs"]
     assert native.markers.read(native.osd_identity_marker("/dev/vdb")) is None
-    assert native.osd_prepare() == {"changed": False, "orphans": [OSD]}
+    assert native.osd_prepare() == prepared(False, [OSD])
     assert state["zap"] == 1
 
 
 def test_an_untagged_volume_is_cleared_and_names_its_osd_for_the_purge(host):
     native, state, unused_calls, unused_tools, unused_proc, unused_file = host
     partial(native, state, tags="")
-    assert native.osd_prepare() == {"changed": True, "orphans": [OSD]}
+    assert native.osd_prepare() == prepared(True, [OSD])
     assert state["zap"] == 1
 
 
@@ -131,7 +153,7 @@ def refuses(native, state, calls, token="osd-partial"):
 @pytest.mark.parametrize("damage", ["osd-id", "second-volume", "second-pv", "foreign-volume-group", "foreign-volume-name", "mounted",
                                     "held-volume", "inactive-volume", "undeclared", "retained-identity", "foreign-tag", "foreign-type",
                                     "volume-tool-running", "already-cleared", "orphan-pv", "other-signature-count", "volume-group-only",
-                                    "db-devices", "wal-devices", "recorded-osd", "moved-disk"])
+                                    "recorded-osd", "moved-disk"])
 def test_every_other_partial_shape_refuses_after_read_only_probes(host, damage):
     native, state, calls, unused_tools, proc, unused_file = host
     partial(native, state)
@@ -169,9 +191,6 @@ def test_every_other_partial_shape_refuses_after_read_only_probes(host, damage):
     elif damage == "volume-group-only":
         state["lvs"][:] = []
         state["disk"]["children"] = []
-    elif damage in ("db-devices", "wal-devices"):
-        spec = dict(native.request["services"][-1]["spec"], **{damage.replace("-", "_"): {"paths": ["/dev/vdc"]}})
-        native.osd_data_specs = lambda actual: [spec]
     elif damage == "recorded-osd":
         original = native.devices
 
@@ -213,7 +232,7 @@ def test_a_failed_zap_refuses_by_name_and_keeps_its_intent_for_the_replay(host):
     assert native.markers.writes == [intent] and native.osd_cleared_marker(ALIAS) not in native.markers.records
     assert ceph_core.refusal(refused.value, ceph_core.CLUSTER_REASONS)[0] == "osd-clear-failed"
     state["zapResult"] = (0, b"")
-    assert native.osd_prepare() == {"changed": True, "orphans": [OSD]}
+    assert native.osd_prepare() == prepared(True, [OSD])
     assert state["zap"] == 2 and native_calls(calls) == [zap_argv(native)] * 2
 
 
@@ -231,10 +250,10 @@ def test_an_interrupted_clear_replays_from_its_intent_and_an_empty_disk_settles_
         state["disk"]["fstype"] = None
         state["signatures"][:] = []
         state["pvs"][:] = []
-    assert native.osd_prepare() == {"changed": True, "orphans": [OSD]}
+    assert native.osd_prepare() == prepared(True, [OSD])
     assert state["zap"] == (0 if left == "empty" else 1)
     assert native.markers.read(native.osd_cleared_marker(ALIAS)) == record
-    assert native.osd_prepare() == {"changed": False, "orphans": [OSD]} and len(native_calls(calls)) == state["zap"]
+    assert native.osd_prepare() == prepared(False, [OSD]) and len(native_calls(calls)) == state["zap"]
 
 
 def test_a_replay_refuses_another_pv_under_a_retained_intent(host):
@@ -253,7 +272,7 @@ def test_only_the_zapped_pvs_own_devices_file_entry_is_removed(host, listed):
     devices_file.write_bytes(b"VERSION=1.1.1\n" + other + (entry if listed else b""))
     devices_file.chmod(0o644)
     partial(native, state)
-    assert native.osd_prepare() == {"changed": True, "orphans": [OSD]}
+    assert native.osd_prepare() == prepared(True, [OSD])
     removal = [argv for argv in native_calls(calls) if argv[0] == "/usr/sbin/lvmdevices"]
     assert removal == ([["/usr/sbin/lvmdevices", "--yes", "--delpvid", identifier]] if listed else [])
 
@@ -347,7 +366,7 @@ def bootstrap_worker(core_request, osds):
 
     def ceph(*args, json_result=True, **kwargs):
         if args == ("osd", "dump"):
-            return {"osds": copy.deepcopy(osds)}
+            return {"fsid": core_request["fsid"], "epoch": 2, "osds": copy.deepcopy(osds)}
         if args[:2] == ("osd", "purge-new"):
             effects.append(args)
             osds[:] = [item for item in osds if "osd." + str(item["osd"]) != args[2]]
@@ -355,6 +374,8 @@ def bootstrap_worker(core_request, osds):
         raise AssertionError(args)
 
     native.ceph = ceph
+    # Ended attempts allocated the never-booted OSDs these purges take.
+    open_window(native, [0], ["11111111-1111-4111-8111-111111111111"], allocated=[(4, OSD), (5, RECREATED)], opened=False)
     return native, effects
 
 
@@ -403,9 +424,10 @@ def test_the_services_envelope_admits_only_distinct_osd_fsids(core_request, orph
 
 def test_the_cluster_block_gathers_each_hosts_orphans_for_the_services_call():
     other = "7da65e47-8789-4a1c-88e8-3bbd195719a1"
-    assert ceph_core.prepared_orphans([{"changed": True, "orphans": [OSD]}, {"changed": False}, {"changed": False, "orphans": [other, OSD]}]) == [OSD, other]
-    assert ceph_core.prepared_orphans([{"changed": False}]) == []
-    for damaged in ({"changed": True, "orphans": ["bad"]}, {"changed": True, "extra": 1}, {"orphans": [OSD]}):
+    assert ceph_core.prepared_orphans([prepared(True, [OSD]), prepared(False), prepared(False, [other, OSD])]) == [OSD, other]
+    assert ceph_core.prepared_orphans([prepared(False)]) == []
+    for damaged in (prepared(True, ["bad"]), dict(prepared(True), extra=1), {"orphans": [OSD]}, {"changed": True}, dict(prepared(True), idle=1),
+                    prepared(True, fsids=["bad"])):
         with pytest.raises(ceph_native.Refusal, match="^evidence$"):
             ceph_core.prepared_orphans([damaged])
 
@@ -434,30 +456,30 @@ def recreated(native, state, osd=RECREATED, *, completed=True, pv=RECREATED_PV):
 def test_a_completed_clear_still_names_its_orphan_once_the_disk_holds_an_osd_again(host):
     native, state, calls, unused_tools, unused_proc, unused_file = host
     recreated(native, state)
-    assert native.osd_prepare() == {"changed": True, "orphans": [OSD]}
+    assert native.osd_prepare() == prepared(True, [OSD], [RECREATED])
     assert native.markers.read(native.osd_identity_marker("/dev/vdb"))["uuid"] == RECREATED
-    assert native.osd_prepare() == {"changed": False, "orphans": [OSD]}
+    assert native.osd_prepare() == prepared(False, [OSD], [RECREATED])
     assert state["zap"] == 0 and native_calls(calls) == []
 
 
 def test_an_osd_the_disk_holds_is_never_named_as_the_orphan(host):
     native, state, unused_calls, unused_tools, unused_proc, unused_file = host
     recreated(native, state, osd=OSD)
-    assert native.osd_prepare() == {"changed": True}
+    assert native.osd_prepare() == prepared(True, fsids=[OSD])
 
 
 def test_a_clear_interrupted_after_its_zap_completes_once_the_disk_holds_another_osd_and_its_orphan_is_purged(host, core_request):
     native, state, calls, unused_tools, unused_proc, unused_file = host
     recreated(native, state, completed=False)
     before = len(native.markers.writes)
-    prepared = native.osd_prepare()
-    assert prepared == {"changed": True, "orphans": [OSD]}
+    result = native.osd_prepare()
+    assert result == prepared(True, [OSD], [RECREATED])
     assert native.markers.read(native.osd_cleared_marker(ALIAS)) == clear_record(native)
     assert native.markers.writes[before:] == [native.osd_cleared_marker(ALIAS), native.osd_identity_marker("/dev/vdb")]
-    assert native.osd_prepare() == {"changed": False, "orphans": [OSD]} and len(native.markers.writes) == before + 2
+    assert native.osd_prepare() == prepared(False, [OSD], [RECREATED]) and len(native.markers.writes) == before + 2
     assert state["zap"] == 0 and native_calls(calls) == []
     bootstrap, effects = bootstrap_worker(core_request, [osd_entry(4, OSD), osd_entry(5, RECREATED, booted=True)])
-    assert bootstrap.purge_orphan_osds(ceph_core.prepared_orphans([prepared])) is True
+    assert bootstrap.purge_orphan_osds(ceph_core.prepared_orphans([result])) is True
     assert effects == [("osd", "purge-new", "osd.4", "--yes-i-really-mean-it")]
 
 
@@ -465,7 +487,7 @@ def test_a_clear_interrupted_after_its_zap_completes_once_the_disk_holds_another
 def test_a_clear_without_its_completion_never_completes_on_the_disks_own_osd_or_pv(host, same):
     native, state, calls, unused_tools, unused_proc, unused_file = host
     recreated(native, state, OSD if same == "osd-fsid" else RECREATED, completed=False, pv=PV_UUID if same == "pv" else RECREATED_PV)
-    assert native.osd_prepare() == {"changed": True}
+    assert native.osd_prepare() == prepared(True, fsids=[OSD if same == "osd-fsid" else RECREATED])
     assert native.markers.read(native.osd_cleared_marker(ALIAS)) is None and state["zap"] == 0 and native_calls(calls) == []
 
 
@@ -474,9 +496,12 @@ def orphan_observation(core_request, metadata=None, entry=None):
     core_request["config"] = fixtures.memory_config()
     answers = fixtures.memory_observation_answers(core_request)
     answers[("osd", "metadata")].append({"id": 3} if metadata is None else metadata)
+    answers[("osd", "dump")].update(fsid=core_request["fsid"], epoch=7)
     if entry is not False:
         answers[("osd", "dump")]["osds"].append(osd_entry(3, OSD) if entry is None else entry)
     native, unused = fixtures.worker(core_request, answers)
+    # The window an OSD submission recorded before the interrupted creation allocated ID 3.
+    open_window(native, [0, 1, 2], epoch=5)
     return native, answers
 
 
@@ -498,7 +523,9 @@ def test_the_orphan_of_a_cleared_disk_keeps_the_cluster_unready_and_the_next_ser
         return b""
 
     native.ceph = ceph
-    assert native.purge_orphan_osds(ceph_core.prepared_orphans([{"changed": False, "orphans": [OSD]}, {"changed": False}])) is True
+    # The services call first ends the attempt that allocated ID 3.
+    assert ceph_native_osd.Devices(native).close_windows() == {"changed": False}
+    assert native.purge_orphan_osds(ceph_core.prepared_orphans([prepared(False, [OSD]), prepared(False)])) is True
     assert native.observe()["ready"] is True and not any(value.startswith("unbooted@") for value in native.blocking)
 
 

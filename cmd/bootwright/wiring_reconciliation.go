@@ -550,11 +550,12 @@ func lifecycleOptions(deps lifecycleDependencies, clock systemClock, runner ansi
 		Confirmer:       deps.Confirmer, Presenter: deps.Presenter, Progress: deps.Progress,
 		Clock: clock, Entropy: rand.Read, Selection: currentSelection(deps.Selection),
 		BeginInvocation: withEnrollmentInvocation(runner.BeginInvocation), BeginPrompts: account.BeginInvocation, EffectBearing: effectBearing,
-		Executable:   deps.Executable,
-		JournalActor: deps.JournalActor,
-		Operations:   operationStores(clock, deps.Executable, capabilities),
-		Setup:        deps.Setup,
-		Paths:        deps.Paths,
+		Executable:     deps.Executable,
+		JournalActor:   deps.JournalActor,
+		Operations:     operationStores(clock, deps.Executable, capabilities),
+		Setup:          deps.Setup,
+		Paths:          deps.Paths,
+		AdapterStopped: runner.AdapterStopped,
 	}
 }
 

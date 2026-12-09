@@ -1054,22 +1054,22 @@ Each bootstrap, enrollment, service and resource attempt observes first; the
 [interruption table](#interruptions-and-their-exits) states the cluster's
 partial-completion evidence and safe retry, and
 [Resources, readiness and access](#resources-readiness-and-access) states each
-resource's, except two states that
-refuse until their recovery is defined: a cluster that is not ready after a
-non-bootstrap host carries a daemon refuses `partial-cluster`
-([B659](milestones/m2.md#b659)), and a nonempty or partial DB/WAL device
-refuses before submission ([B1084](milestones/m2.md#b1084)). The
-[interruption table](#interruptions-and-their-exits) states their exits. Complete
+resource's. Complete
 owned state is unchanged; other owned differences converge only through
 qualified transitions.
 Command success alone proves neither ownership nor readiness.
 
 A repeat that finds a fence attempted but not completed settles by its class in
-`ceph_native.FENCES`: observe-complete (bootstrap, cephadm SSH settings, Call
-Home acceptance) goes on only from the observed effect, else refuses
-`partial-cluster`; reissue-idempotent (Call Home initialization) repeats the
-enable; retry-after-proved-absent (Call Home route, enrollment, license,
-service documents) repeats once a read proves the effect absent.
+`ceph_native.FENCES`: observe-complete (bootstrap, Call Home acceptance) goes
+on only from the observed effect, else refuses `partial-cluster`;
+reissue-idempotent (Call Home initialization and the four cephadm SSH settings)
+repeats the effect once under the guard
+[bootstrap and enrollment fences](ceph-native-api.md#bootstrap-and-enrollment-fences)
+states; retry-after-proved-absent (Call Home route, enrollment, license,
+service documents) repeats once a read proves the effect absent. Each repeat
+runs inside the block's [remote run lease](security.md#process-boundary), so a worker of
+an earlier attempt that still runs refuses it with `runner.remote-run-active`
+instead of racing it.
 
 Bootstrap runs as the cluster's one longer native call, under its own launcher
 and worker budget, because cephadm restarts the manager several times before it
@@ -1301,23 +1301,33 @@ frozen request and the ready cluster evidence stay well inside the 256 KiB
 request and 60 KiB evidence bounds, and the physical retirement policy admits
 the same host count as the cluster.
 
-#### Interruptions and their exits
+## Interruptions and their exits
 
 Each readiness wait counts 900 s ([OSD creation wait](#osd-creation-wait)).
-A readiness timeout after the services call
-is recoverable: it refuses `readiness-timeout`, which records the block
-`unknown` ([named refusal outcomes](#named-refusal-outcomes)), and once cephadm
-has converged, the next apply observes a ready cluster, every host's stage is
-complete, and the apply passes.
+A readiness timeout after service submission preserves the open OSD intent
+and records the block `unknown` ([named refusal outcomes](#named-refusal-outcomes)).
+The next apply may prove a ready cluster and record completion.
 
 | An apply that stops | The next apply |
 | --- | --- |
 | before the bootstrap call | continues each host from its `unclaimed`, `claimed` or `prepared` stage |
 | inside bootstrap, tunnel configuration or tunnel mount, leaving the exact one-monitor, one-manager seed | continues from the seed stages of the [verified transport](ceph-native-api.md#verified-native-orchestration-transport) |
 | inside bootstrap after its attempt record, leaving no seed or only part of it | refuses `partial-cluster` |
-| inside enrollment, devices, host device identities, OSD preparation or the services calls, before any non-bootstrap host carries a daemon | continues from `enrolling`, every other host `prepared` |
+| inside enrollment, devices, host device identities or OSD preparation, before any non-bootstrap host carries a daemon | continues from `enrolling`, every other host `prepared` |
 | after a non-bootstrap host is past `prepared`, with the cluster observed ready | passes, every host's stage complete |
-| after a non-bootstrap host is past `prepared`, with the cluster observed not ready | refuses `partial-cluster` |
+| after a non-bootstrap host is past `prepared`, with the cluster observed not ready and no open OSD intent | continues from `enrolling` when every such host is enrolled by its receipts ([enrollment continuation](ceph-native-api.md#enrollment-continuation)), else refuses `partial-cluster` |
+| after the cluster was recorded complete, with the cluster observed not ready | stays `complete` and only waits for readiness: no creation step runs again |
+| inside OSD creation, leaving a native intent open and a cluster still unready | refuses `osd-window-open` before another preparation or submission |
+| while a worker of the interrupted run still runs on a host | refuses `runner.remote-run-active`, and its observation reads the block in flight, never partial ([remote run leases](security.md#process-boundary)) |
+
+The first apply whose postcondition reads the cluster ready records its
+completion receipt, `bootstrap~completed`, holding the recovery scope, after
+enrollment and every OSD service's completion record. From then on the
+bootstrap state reads `complete` however readiness reads, a receipt of
+another scope refuses `ownership`, and the services call refuses `ownership`:
+OSD preparation's data-disk and DB or WAL clears and the orphan purges never
+run again against a cluster that held data. An apply of such a cluster that
+reads it unready reads it partial and waits for it.
 
 The next apply raises `partial-cluster`, the stop `ceph.partial-cluster`, from
 the host stages and bootstrap records it reads again and the cluster it
@@ -1344,15 +1354,10 @@ A staged destroy that keeps the hosts ([a never-used cluster on kept
 hosts](#a-never-used-cluster-on-kept-hosts)) admits only a `failed` or
 `pending` cluster step, so it refuses this `unknown` one.
 
-Not yet met: a cluster that refuses `partial-cluster` has no forward exit and
-no exit that keeps its hosts, and an interrupted physical deployment whose
-Machines lack the original erase policy has no retirement exit short of
-orphan-acknowledged context deletion; tracked as
-[B659](milestones/m2.md#b659).
-
-Not yet met: a nonempty or partial DB/WAL device of [devices](#devices-and-destructive-ownership)
-refuses before submission and has no recovery; tracked as
-[B1084](milestones/m2.md#b1084).
+Not yet met: a cluster that refuses `partial-cluster` has no exit that keeps
+its hosts, and an interrupted physical deployment whose Machines lack the
+original erase policy has no retirement exit short of orphan-acknowledged
+context deletion; tracked as [B659](milestones/m2.md#b659).
 
 ## OSD creation wait
 
@@ -1361,7 +1366,9 @@ the time grows with the OSD count and can pass 900 s. The cluster apply's first
 readiness wait, the one before stretch activation or else its postcondition's,
 therefore goes on past its own 900 s while cephadm visibly creates OSDs: while
 the never-booted OSDs its observations name (`unbooted@osd.<id>.<osd fsid>`)
-changed within the last 300 s. Its latest end is the run's end less every call
+changed within the last 300 s; they are the never-booted OSDs the
+[creation window](#osd-creation-windows) attributes, since every other
+one refuses. Its latest end is the run's end less every call
 and wait that may still follow it at its ceiling: for a stretch cluster the
 two activation calls, the final wait, the dashboard call and the wait after
 it, 3 × 660 s + 2 × 900 s; otherwise the dashboard call and its wait,
@@ -1656,9 +1663,9 @@ host; dynamic selectors, slots and sizes remain
 unsupported. TPM2 requires encryption and a declared TPM profile. Omitted
 options retain native BlueStore defaults. A nonempty DB/WAL device is reused
 only when the retained intent and complete native OSD/LV relationships prove
-its entire allocation belongs to this operation. Partial or foreign DB/WAL
-allocations refuse before submission; [B1084](milestones/m2.md#b1084) owns
-partial recovery. Read-only host readiness also proves completed data/DB/WAL
+its entire allocation belongs to this operation. Foreign DB/WAL allocations
+refuse before submission; the one leftover volume of an interrupted creation
+has the bounded clear below. Read-only host readiness also proves completed data/DB/WAL
 allocations by OSD identity and LV UUID relationships. Encryption requires
 matching native `ceph.encrypted` and `ceph.with_tpm` tags, one active mapper
 for the exact LV, and a LUKS header that the LV's non-key `cryptsetup luksDump`
@@ -1865,8 +1872,7 @@ foreign write cannot be told apart, except in one bounded owned clear. OSD
 preparation clears the disk only when every read-only proof holds: the host's
 OSD device intent record is this operation's; no OSD identity record is
 retained for the disk; it is a data device of exactly one declared OSD service
-on the host, and that service declares no DB or WAL devices, since
-`ceph-volume` creates their volumes before it tags the block volume; `wipefs`
+on the host; `wipefs`
 reports exactly one LVM signature and nothing on the disk is mounted; `pvs`
 shows exactly one PV on it, in a volume group named `ceph-<uuid>` holding no
 other PV; `lvs` shows exactly one volume in that group, named
@@ -1895,16 +1901,91 @@ with its volume group and no volume, or without a volume group, zaps it again,
 and settles a disk already empty without a zap. A record whose serial or size
 differs from the disk now behind its alias refuses `osd-partial`. Each disk is
 cleared at most once per operation; a later partial shape on it refuses
-`osd-partial`. DB and WAL disks have no clear.
+`osd-partial`.
+
+The leftover volume of an interrupted creation and the never-booted OSD it may
+leave follow [OSD creation windows](#osd-creation-windows).
+
+Provisioning records the relation between cluster FSID, OSD identity, Machine,
+physical device identity and DB/WAL allocation. Existing owned OSDs are reused
+only on exact proof. Erase, signature clearing, destructive replacement and any
+zap other than the bounded owned clear of an interrupted OSD creation are
+separate effects with explicit impacts, authorization and proof; an OSD
+selector or permission to bootstrap does not authorize them.
+
+Physical erase remains governed by
+[physical disk safety](state-reconciliation.md#physical-disk-safety) and
+[B70](milestones/m1.md#b70). Storage planning cannot authorize erase implicitly.
+Any path requiring physical erase remains subject to that contract.
+Virtual-disk ownership never establishes physical-disk safety.
+
+## OSD creation windows
+
+`ceph-volume` prepares an OSD in a fixed order (its `objectstore/lvm.py` in
+the frozen image): `ceph osd new` allocates the ID; it creates the data volume
+group and block volume, tagged only `ceph.type` and the block device; for the
+DB and then the WAL device it creates a volume `osd-<db|wal>-<fresh UUID>` in
+the device's existing `ceph-<uuid>` volume group, or a new one, untagged, and
+then tags it with the whole set at once, OSD fsid included; only then does it
+tag the block volume. The volume name never carries the OSD fsid. So before
+the host's first OSD device intent, OSD preparation records the host's
+creation window once, `osd-device~window`: for each declared OSD device its
+alias, serial, size and the UUIDs of the PVs, volume groups and volumes on it,
+from one `pvs` and `lvs` read. A DB or WAL device's volume is this cluster's
+own when the window recorded it or an OSD's block volume names it in
+`ceph.db_uuid` or `ceph.wal_uuid`; at most one other volume, a new one, is the
+leftover of an interrupted creation, and OSD preparation clears it when every
+read-only proof holds: the window exists and its serial and size match the
+disk; no process runs `ceph-volume`; the new volume is in a `ceph-<uuid>`
+group on that disk alone, named `osd-db-<uuid>` or `osd-wal-<uuid>` for the
+role the service declares the disk in, closed and held by nothing; and its
+tags are either empty or the complete set of this cluster, whose OSD fsid no
+block volume carries and the map shows never booted: the bootstrap state
+lends OSD preparation the OSD fsids its map shows booted once (`up_from` past
+0 or a state other than `new`), and a tagged volume clears only when those
+were lent and leave its fsid out, so a booted OSD's DB or WAL volume is never
+a leftover even while its block volume is unlisted. Two or more new volumes, a new volume group without a
+volume, or any other shape refuse `osd-partial` or `device-not-empty` with no
+effect. The clear records its intent, `osd-device~lv-clear`, naming the
+disk's alias, serial, size, PV, volume group and volume UUIDs and names, the
+OSD fsid of a tagged volume and the kept volumes' UUIDs; reads `pvs` and
+`lvs` again and requires the same; and runs
+`lvremove --yes --select lv_uuid=<volume UUID> <volume group>`, bounded at
+120 s, selecting the volume by its UUID so a renamed volume is never removed.
+It then proves the volume gone, every kept volume still present and the disk
+still holding only that volume group, and records completion,
+`osd-device~lv-cleared`. The volume group stays for the next creation. A
+failed `lvremove` refuses `osd-clear-failed`, and a proof that fails after it
+refuses `osd-clear-unproved`, both keeping the intent; a replay whose volume
+is already gone and whose kept set holds completes without a command, and a
+second new volume after completion refuses `osd-partial`. The fsid of a
+tagged volume joins the orphans the host's preparation reports, so its
+never-booted OSD is purged as below.
 
 `ceph-volume` allocates the OSD ID, with `ceph osd new`, before it creates the
-volume, and a killed creation skips its rollback, so the cleared volume's OSD
-fsid may still name an OSD in the map that no disk will ever start, while the
-OSD service already submitted can create the disk's OSD again. Cluster
-observation, including the bootstrap state an apply reads before any host's
-OSD preparation, therefore counts an OSD whose metadata names no device, whose
-map entry never booted and whose fsid a recorded clear intent of this cluster
-names against no declared disk instead of refusing
+volume, and a killed creation skips its rollback, so an interrupted creation
+may leave an OSD in the map that no disk will ever start, while the OSD
+service already submitted can create the disk's OSD again. The cluster keeps
+one creation window, `osd-window~attempt`, under one host lock held by the
+bootstrap host's services call from its start through its submission: the
+call requires any earlier attempt to be closed, makes its proved purges,
+and opens its own attempt, before any service attempt, on one
+`ceph osd dump`, recording its epoch and the OSD IDs and fsids it holds. Every
+apply that reaches the services call opens an attempt, since cephadm goes on
+creating the OSDs of a service already submitted. The apply ends its
+attempt after proving readiness. A transport failure leaves the native
+intent open and an observation of that intent leaves the operation
+unresolved. To end a proved attempt, the worker reads the map under the
+same lock and records each OSD whose ID and fsid the opening read both
+lacked. An OSD service attempt without the window refuses `ownership`; an
+observation writes nothing. A never-booted OSD whose metadata names no device
+is this cluster's own when an ended attempt allocated its ID with its fsid,
+and tolerated while the attempt in flight may have (its opening read held
+neither, and the map is not older), in both cases only when no purge of its
+fsid was recorded under another ID; one made after its attempt ended, whoever
+made it, is never attributed, and only an ended attempt's own OSD is purged.
+Cluster observation, including the bootstrap state an apply reads before any
+host's OSD preparation, counts such an owned OSD instead of refusing
 `foreign-osd`, and such an OSD keeps the cluster unready, named in the
 not-ready detail as `unbooted@osd.<id>.<osd fsid>`, so the apply goes on
 to OSD preparation and the services call; every other OSD beyond the declared
@@ -1927,25 +2008,16 @@ longer hold it, or the call refuses `osd-orphan-unproved`; an OSD of that fsid
 that booted refuses `osd-orphan-booted` with no purge. Both are coded
 `ceph.osd-unproved`. Since every OSD preparation reports every completed
 clear, a purge that an interrupted, lost or refused services call left
-undone is finished by the next apply.
+undone is finished by the next apply. A purge of an orphan no ended attempt
+allocated refuses `foreign-osd`.
 
-Not yet met: an unbooted OSD whose metadata names no device and whose fsid no
-recorded clear intent of this cluster names refuses `foreign-osd`; every such OSD
-is tolerated and kept unready as `unbooted@osd.<id>.<osd fsid>`; tracked as
-[B1790](milestones/m2.md#b1790).
-
-Provisioning records the relation between cluster FSID, OSD identity, Machine,
-physical device identity and DB/WAL allocation. Existing owned OSDs are reused
-only on exact proof. Erase, signature clearing, destructive replacement and any
-zap other than the bounded owned clear of an interrupted OSD creation are
-separate effects with explicit impacts, authorization and proof; an OSD
-selector or permission to bootstrap does not authorize them.
-
-Physical erase remains governed by
-[physical disk safety](state-reconciliation.md#physical-disk-safety) and
-[B70](milestones/m1.md#b70). Storage planning cannot authorize erase implicitly.
-Any path requiring physical erase remains subject to that contract.
-Virtual-disk ownership never establishes physical-disk safety.
+The owned never-booted OSDs the bootstrap state's first observation names are
+also purged by that services call when no host's volume names them: each
+host's OSD preparation reports whether no process ran `ceph-volume` before and
+after it, and the OSD fsids its volumes carry, and the call receives these
+candidates only when every OSD host read idle and none names the fsid. It
+re-reads the map and metadata for each, skips one that booted, took a device
+or changed ID since, and purges the rest as above.
 
 ## Retirement after discovery
 

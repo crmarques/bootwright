@@ -527,7 +527,7 @@ def stage(scratch, values, runtime, executable, root="/"):
     stage_runtime(scratch, runtime, executable, root)
 
 
-def launch(host, scratch, values, lock, runtime, executable, run=bounded_process.run, root="/", *, deadline=None):
+def launch(host, scratch, values, lock, runtime, executable, run=bounded_process.run, root="/", *, deadline=None, worker_lease=None):
     """One bounded run of the frozen playbook in its private namespace; only its exit status crosses back. The held host lock
     descriptor reaches the run, so the lock lasts as long as any process of it."""
     stage(scratch, values, runtime, executable, root)
@@ -536,9 +536,10 @@ def launch(host, scratch, values, lock, runtime, executable, run=bounded_process
         seconds = min(seconds, int(deadline - time.monotonic()) - READBACK_RESERVE - 2 * KILL_GRACE)
     if seconds < 1:
         raise failure("preflight-failed", "the package worker has no time left for the playbook and its readback")
+    descriptors = (lock,) if worker_lease is None else (lock, worker_lease)
     try:
         code = run(command(host, scratch, seconds), b"", seconds + 2 * KILL_GRACE, OUTPUT_LIMIT, environment=environment(scratch), cwd=scratch, session=True,
-                   umask=0o022, pass_fds=(lock,))[0]
+                   umask=0o022, pass_fds=descriptors)[0]
     except bounded_process.Failure as error:
         raise failure("preflight-failed", "the run ended without an exit: " + error.kind) from None
     if code != 0:

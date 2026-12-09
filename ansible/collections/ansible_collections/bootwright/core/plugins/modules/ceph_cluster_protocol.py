@@ -66,6 +66,8 @@ options:
       - unknown
       - transport
       - remote-refusal
+      - remote-run-active
+      - lease-unsafe
       - adapter-exception
       - cache-unproved
       - enrollment-budget

@@ -24,6 +24,11 @@ lock, so a Busy may name a holder that has gone, or none. An empty label is
 unknown. Any OSError other than the refusals named here (permission denied, a
 read-only file system, no space) propagates for the caller to map.
 
+A root is ROOT itself or one area directly under it, such as the remote run
+leases' area; an area opens through ROOT, so a symlinked or foreign ROOT refuses
+for the area too. retire_held unlinks a lock its caller holds, listed names the
+locks an area holds, and remove_area removes an area only while it is empty.
+
 This file imports only the standard library and no sibling, so a worker shipped
 as one source can carry it unchanged. It stays within the managed-host Python
 floor.
@@ -41,6 +46,7 @@ import time
 
 ROOT = "/run/bootwright"
 NAME = re.compile(r"[a-z0-9][a-z0-9.-]{0,62}\.lock")
+AREA = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
 HOLDER_BOUND = 256
 RETRY = 0.05
 LOST_RACES = 16
@@ -83,14 +89,14 @@ def owned_private(info, kind):
     return kind(info.st_mode) and info.st_uid == os.geteuid() and info.st_mode & 0o077 == 0
 
 
-def open_root(root, create):
+def open_directory(path, create, parent=None):
     if create:
         try:
-            os.mkdir(root, 0o700)
+            os.mkdir(path, 0o700, dir_fd=parent)
         except FileExistsError:
             pass
     try:
-        descriptor = os.open(root, DIRECTORY)
+        descriptor = os.open(path, DIRECTORY, dir_fd=parent)
     except OSError as error:
         if error.errno in LINK_REFUSALS:
             raise Unsafe("root-unsafe") from None
@@ -102,6 +108,23 @@ def open_root(root, create):
         os.close(descriptor)
         raise
     return descriptor
+
+
+def area_of(root):
+    """The area name when root is one directory directly under ROOT, else None."""
+    parent, area = os.path.split(root)
+    return area if parent == ROOT and AREA.fullmatch(area) is not None else None
+
+
+def open_root(root, create):
+    area = area_of(root)
+    if area is None:
+        return open_directory(root, create)
+    parent = open_directory(ROOT, create)
+    try:
+        return open_directory(area, create, parent)
+    finally:
+        os.close(parent)
 
 
 def open_lock(root_fd, name, flags):
@@ -168,6 +191,14 @@ def take(name, holder, wait, inherit, root):
         while True:
             try:
                 descriptor = try_once(root_fd, name)
+            except FileNotFoundError:
+                lost += 1
+                if lost >= LOST_RACES:
+                    raise
+                os.close(root_fd)
+                root_fd = None
+                root_fd = open_root(root, True)
+                continue
             except Busy:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
@@ -183,7 +214,8 @@ def take(name, holder, wait, inherit, root):
                     raise Busy(name)
                 time.sleep(min(RETRY, remaining))
     finally:
-        os.close(root_fd)
+        if root_fd is not None:
+            os.close(root_fd)
     try:
         os.ftruncate(descriptor, 0)
         os.pwrite(descriptor, label, 0)
@@ -199,9 +231,53 @@ def exclusive(name, holder, wait=0.0, root=ROOT):
     """Hold the named lock for the block, waiting up to wait seconds, then raise Busy naming its holder."""
     descriptor = take(name, holder, wait, False, root)
     try:
-        yield
+        yield descriptor
     finally:
         release(descriptor)
+
+
+def take_shared(name, root, create):
+    check_name(name)
+    try:
+        root_fd = open_root(root, create)
+    except FileNotFoundError:
+        if create:
+            raise
+        return None
+    try:
+        for unused in range(LOST_RACES):
+            try:
+                descriptor = open_lock(root_fd, name, CREATE if create else EXISTING)
+            except FileNotFoundError:
+                if create:
+                    raise
+                return None
+            try:
+                fcntl.flock(descriptor, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                if names_inode(root_fd, name, descriptor):
+                    return descriptor
+            except BlockingIOError:
+                holder = holder_of(descriptor)
+                os.close(descriptor)
+                raise Busy(name, holder) from None
+            except BaseException:
+                os.close(descriptor)
+                raise
+            os.close(descriptor)
+        raise Busy(name)
+    finally:
+        os.close(root_fd)
+
+
+@contextlib.contextmanager
+def shared(name, root=ROOT, *, create=False):
+    """Hold the current named inode for a read, yielding None for confirmed absence."""
+    descriptor = take_shared(name, root, create)
+    try:
+        yield descriptor
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
 
 
 def hold(name, holder, inherit=False, root=ROOT):
@@ -267,3 +343,58 @@ def retire(name, root=ROOT):
             os.close(descriptor)
     finally:
         os.close(root_fd)
+
+
+def retire_held(descriptor, name, root=ROOT):
+    """Unlink the named lock that descriptor, the caller's own hold, holds, then release it. Answers whether a file was removed."""
+    check_name(name)
+    try:
+        try:
+            root_fd = open_root(root, False)
+        except FileNotFoundError:
+            return False
+        try:
+            if not names_inode(root_fd, name, descriptor):
+                return False
+            os.unlink(name, dir_fd=root_fd)
+            return True
+        finally:
+            os.close(root_fd)
+    finally:
+        release(descriptor)
+
+
+def listed(root=ROOT):
+    """The lock names the root holds, sorted; any other entry is left unnamed."""
+    try:
+        root_fd = open_root(root, False)
+    except FileNotFoundError:
+        return []
+    try:
+        return sorted(name for name in os.listdir(root_fd) if NAME.fullmatch(name) is not None)
+    finally:
+        os.close(root_fd)
+
+
+def remove_area(root):
+    """Remove an area under ROOT that names nothing; answers False, removing nothing, while it holds any entry or is gone."""
+    area = area_of(root)
+    if area is None:
+        raise ValueError("only an area under the host lock root is removed")
+    try:
+        parent = open_directory(ROOT, False)
+    except FileNotFoundError:
+        return False
+    try:
+        try:
+            os.close(open_directory(area, False, parent))
+            os.rmdir(area, dir_fd=parent)
+        except FileNotFoundError:
+            return False
+        except OSError as error:
+            if error.errno in (errno.ENOTEMPTY, errno.EEXIST):
+                return False
+            raise
+        return True
+    finally:
+        os.close(parent)

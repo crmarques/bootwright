@@ -708,7 +708,7 @@ func (c Capability) mutate(ctx context.Context, e lifecycle.Execution, operation
 	return lifecycle.Result{Outcome: outcome, Evidence: result.Evidence, Produced: result.Produced}, nil
 }
 func (c Capability) Observe(ctx context.Context, e lifecycle.Execution) (lifecycle.Observation, error) {
-	return c.observe(ctx, e, false)
+	return inFlight(e.Block, "")(c.observe(ctx, e, false))
 }
 func (c Capability) ObserveRemoval(ctx context.Context, e lifecycle.Execution) (lifecycle.Observation, error) {
 	return c.removal().ObserveRemoval(ctx, e)

@@ -25,7 +25,7 @@ ROWS = (
     Row("chrony", "the time service cephadm requires", ALWAYS, (), VENDOR, PREFLIGHT),
     Row("podman", "the container runtime cephadm only recommends", ALWAYS, ("/usr/bin/podman",), VENDOR, PREFLIGHT),
     Row("lvm2", "OSD logical volumes", ALWAYS,
-        ("/usr/sbin/lvs", "/usr/sbin/pvs", "/usr/sbin/lvmdevices", "/usr/sbin/lvcreate", "/usr/sbin/lvm"), VENDOR, PREFLIGHT),
+        ("/usr/sbin/lvs", "/usr/sbin/pvs", "/usr/sbin/lvmdevices", "/usr/sbin/lvcreate", "/usr/sbin/lvremove", "/usr/sbin/lvm"), VENDOR, PREFLIGHT),
     Row("sos", "the vendor support report tool", ALWAYS, (), VENDOR, PREFLIGHT),
     Row("rpcbind", "the vendor list's NFS port mapper, only for an NFS service", "nfsGanesha", (), VENDOR, PREFLIGHT),
     Row("firewalld", "the host firewall cephadm opens daemon ports in", ALWAYS, ("/usr/bin/firewall-cmd",), VENDOR, PREFLIGHT),

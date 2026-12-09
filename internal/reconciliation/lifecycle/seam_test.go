@@ -24,8 +24,15 @@ type TestConfig struct {
 
 func NewForTest(c TestConfig) Service {
 	c.Options.Executable = fixtureExecutable(c.Options.Executable)
+	if c.Options.AdapterStopped == nil {
+		// A test adapter runs in process and is over when its call returns, as
+		// the runner's free job lock proves of a real one.
+		c.Options.AdapterStopped = adapterReturned
+	}
 	return New(c.Workspace, c.Compiler, c.Binder, c.Host, c.Automation, c.Guard, c.Capabilities, c.Options)
 }
+
+func adapterReturned(string, string) (bool, string) { return true, "" }
 
 func fixtureExecutable(executable Executable) Executable {
 	if executable.SHA256 == "" {

@@ -9,9 +9,13 @@ from collections import Counter
 import pytest
 import yaml
 
-from ansible_collections.bootwright.core.plugins.module_utils import ceph_core, ceph_transport, ceph_native, ceph_tunnel_staging as staging
+from ansible_collections.bootwright.core.plugins.module_utils import (
+    ceph_core, ceph_native, ceph_native_osd, ceph_transport, ceph_tunnel_staging as staging,
+)
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import test_ceph_core as core, test_ceph_bootstrap_recovery as recovery
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import test_ceph_tunnel_native as tunnel
+
+pytestmark = pytest.mark.usefixtures("ceph_creation_locks")
 
 core_request = core.core_request
 cluster_request = tunnel.cluster_request
@@ -82,7 +86,7 @@ def test_fresh_call_plan_has_concurrent_rounds(core_request, monkeypatch, tmp_pa
     assert counts == Counter(bootstrap_state=1, dashboard=1, observe=2, host_state=2 * count, prerequisites=count, devices=2 * count,
                              tunnel_preflight=count, claim=count, authorize=count, bootstrap=1,
                              tunnel_configure=1, tunnel_mount=1, cache=count, enroll=count, license=1, host_devices=count,
-                             osd_prepare=count, services=1)
+                             osd_prepare=count, services=1, cluster_complete=1)
     # Nine host rounds plus the seed cache, five single calls (state/configure/mount/license/dashboard), n enrollment and one service submission.
     assert 10 + 5 + counts["enroll"] + counts["services"] == 16 + count
     assert (16 + count) * 660 + 1860 + 2 * 900 + 60 <= 21600
@@ -236,10 +240,12 @@ def test_osd_children_have_one_apply_between_two_inventories(native):
             inventory[key] = value
         calls.append("apply")
 
-    native.ceph = lambda *args, **kwargs: {"fsid": native.request["fsid"]}
+    native.ceph = lambda *args, **kwargs: ({"fsid": native.request["fsid"], "epoch": 1, "osds": []} if args == ("osd", "dump")
+                                           else {"fsid": native.request["fsid"]})
     native.service_specs, native.tunnel_effect = specs, apply
     assert native.services(tunnel.device_rows(native.request), service=2) == {"changed": True}
     assert calls == ["read", "apply", "read"]
+    ceph_native_osd.Devices(native).close_windows()
     assert native.services(tunnel.device_rows(native.request), service=2) == {"changed": False}
     assert calls == ["read", "apply", "read", "read"]
 
@@ -285,6 +291,9 @@ def test_all_core_services_share_one_apply_and_recover_its_lost_reply(native, ho
 
     def ceph(*args, **kwargs):
         assert not kwargs
+        if args == ("osd", "dump"):
+            # The OSD creation window's one map read, before the attempts.
+            return {"fsid": native.request["fsid"], "epoch": 1, "osds": []}
         calls.append(args)
         if args == ("fsid",):
             return {"fsid": native.request["fsid"]}
@@ -320,6 +329,11 @@ def test_all_core_services_share_one_apply_and_recover_its_lost_reply(native, ho
     assert calls[:4] == [("fsid",), "normalize", ("orch", "ls", "--export"), ("orch", "apply", "-i", "-")]
     assert calls[4:] == ([] if interrupted else [("orch", "ls", "--export")])
     calls.clear()
+    with pytest.raises(ceph_native.Refusal, match="^osd-window-open$"):
+        native.services(devices)
+    assert calls == [("fsid",)]
+    calls.clear()
+    ceph_native_osd.Devices(native).close_windows()
     assert native.services(devices) == {"changed": False}
     assert calls == [("fsid",), "normalize", ("orch", "ls", "--export")]
     assert len([name for name in native.markers.records if name.startswith("service~complete~")]) == documents_wanted

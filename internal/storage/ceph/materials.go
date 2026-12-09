@@ -395,18 +395,20 @@ func osdDeviceRefusals() map[string]error {
 	return map[string]error{
 		"device-not-empty": cephDeviceRefused.Fail("an OSD disk on a Ceph host holds a partition table, filesystem, LVM or other signature whose owned allocation this operation cannot prove", osdDiskRemedy),
 		"foreign-osd": cephDeviceRefused.Fail("an OSD disk on a Ceph host, or the Ceph cluster itself, holds a Ceph OSD of another cluster or one this operation did not create", osdDiskRemedy+"; for an OSD the cluster runs, find it with ceph osd metadata and remove it outside Bootwright; "+
-			"a never-booted OSD that an interrupted OSD creation left is purged by the next apply when this operation cleared its disk, "+
-			"otherwise purge it with ceph osd purge-new osd.<id> --yes-i-really-mean-it after ceph osd dump shows it never booted (down, up_from 0, state exists and new)"),
-		"osd-partial": cephOSDUnproved.Fail("an OSD disk on a Ceph host that this operation prepared holds LVM metadata without a complete OSD, and an interrupted OSD creation cannot be told apart from a foreign write: it is not exactly this operation's own unfinished ceph-volume volume, its OSD service declares DB or WAL devices, ceph-volume is still running on that host, or this operation already cleared that disk once",
-			"apply again once no ceph-volume runs on the host, which clears the disk only when it holds exactly one ceph-volume volume group with one untagged block volume of this cluster and nothing else, for an OSD service without DB or WAL devices; otherwise run wipefs --no-act <disk>, pvs and lvs -o +lv_tags on the host to see what it holds, and clear it yourself after confirming it is that disk, then apply again; Bootwright never clears a disk it cannot prove its own"),
-		"osd-clear-failed": cephOSDUnproved.Fail("ceph-volume lvm zap --destroy failed on an OSD disk that held only this operation's own unfinished OSD volume, so the disk may be partly cleared",
+			"a never-booted OSD that an interrupted OSD creation left is purged by the next apply when this operation cleared its disk or recorded an open OSD creation window that neither its ID nor its OSD fsid was in, "+
+			"so one that refuses was in the map before this operation's window or reused an ID after the window closed; otherwise purge it with ceph osd purge-new osd.<id> --yes-i-really-mean-it after ceph osd dump shows it never booted (down, up_from 0, state exists and new)"),
+		"osd-partial": cephOSDUnproved.Fail("an OSD disk on a Ceph host that this operation prepared holds LVM metadata without a complete OSD, and an interrupted OSD creation cannot be told apart from a foreign write: it is not exactly this operation's own unfinished ceph-volume volume, a DB or WAL disk holds more than one ceph-volume volume its host window did not record and no OSD's block volume references, ceph-volume is still running on that host, or this operation already cleared that disk or volume once",
+			"apply again once no ceph-volume runs on the host, which clears a data disk only when it holds exactly one ceph-volume volume group with one untagged block volume of this cluster and nothing else, and removes from a DB or WAL disk only its one new, closed DB or WAL volume of this cluster by UUID; otherwise run wipefs --no-act <disk>, pvs and lvs -o +lv_tags on the host to see what it holds, and clear it yourself after confirming it is that disk, then apply again; Bootwright never clears a disk it cannot prove its own"),
+		"osd-clear-failed": cephOSDUnproved.Fail("ceph-volume lvm zap --destroy failed on an OSD disk, or lvremove failed on a DB or WAL volume, that held only this operation's own unfinished OSD volume, so the disk may be partly cleared",
 			"read the native error, correct what it names on the host, then apply again: the clear's intent record admits the partly cleared disk, and the clear runs again; Bootwright never clears any other disk"),
 		"osd-orphan-booted": cephOSDUnproved.Fail("the Ceph OSD map holds an OSD of the OSD fsid that a cleared, unfinished ceph-volume volume named, and that OSD has booted, so Bootwright did not purge it",
 			"find it with ceph osd dump on the bootstrap host; an OSD that booted is not the orphan of an interrupted creation, so inspect it and remove it outside Bootwright, then apply again; Bootwright purges only an OSD that never booted"),
 		"osd-orphan-unproved": cephOSDUnproved.Fail("the never-booted OSD that a cleared, unfinished ceph-volume volume named is still in the Ceph OSD map after ceph osd purge-new, or the map holds more than one OSD of its fsid",
 			"read the native error and check the OSD map with ceph osd dump on the bootstrap host, then apply again; the purge settles from the map, so an OSD already gone is not purged again"),
-		"osd-clear-unproved": cephOSDUnproved.Fail("after ceph-volume cleared an OSD disk that held only this operation's own unfinished OSD volume, the disk did not read as empty, or the host's LVM devices file kept that volume's entry",
-			"run wipefs --no-act <disk> and lvmdevices on the host to see what remains, then apply again; the clear's intent record admits a partly cleared disk and its replay finishes the clear"),
+		"osd-window-open": nativeOSDIntent{cephOSDUnproved.Fail("Ceph still records an open OSD creation intent, so the stopped worker alone cannot prove what the native task did",
+			"inspect the retained creation intent and the native OSD service before resolving the operation")},
+		"osd-clear-unproved": cephOSDUnproved.Fail("after ceph-volume cleared an OSD disk, or lvremove removed a DB or WAL volume, that held only this operation's own unfinished OSD volume, the disk did not read as empty or the removed volume or a kept one read otherwise, or the host's LVM devices file kept that volume's entry",
+			"run wipefs --no-act <disk>, lvs -o +lv_tags and lvmdevices on the host to see what remains, then apply again; the clear's intent record admits a partly cleared disk and its replay finishes the clear"),
 	}
 }
 
@@ -510,6 +512,7 @@ func adapterRefusals() map[string]error {
 	maps.Copy(out, signOnReasons())
 	maps.Copy(out, boundaryRefusals("the Ceph adapter", "inspect the retained operation evidence before continuing", "packages", "package-artifact", "package-drift", "package-journal", "package-license", "package-limit", "package-timeout", "package-platform", "package-host", "call-home-drift", "config-drift", "not-removed", "cluster-unavailable", "device"))
 	out["creation-busy"] = cephCreationBusy.Fail("another Bootwright worker holds the creation lock of this Ceph resource on the bootstrap host", "")
+	maps.Copy(out, leaseRefusals())
 	out["readiness-timeout"] = cephReadinessTimeout.Fail("the Ceph cluster did not reach readiness within the bound of its wait", "")
 	out["not-ready"] = cephNotReady.Fail("a Ceph daemon or native resource the operation reads did not reach readiness, or a native Ceph command refused the operation as not ready", "")
 	return out

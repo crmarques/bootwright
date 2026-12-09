@@ -33,7 +33,11 @@ def ceph_creation_locks(monkeypatch, tmp_path):
     from ansible_collections.bootwright.core.plugins.module_utils import host_lock
 
     exclusive = host_lock.exclusive
-    monkeypatch.setattr(host_lock, "exclusive", lambda name, holder, **options: exclusive(name, holder, **dict(options, root=str(tmp_path / "locks"))))
+    def isolated(name, holder, **options):
+        options.setdefault("root", str(tmp_path / "locks"))
+        return exclusive(name, holder, **options)
+
+    monkeypatch.setattr(host_lock, "exclusive", isolated)
 
 
 @pytest.fixture(autouse=True)
@@ -42,6 +46,19 @@ def ceph_registry_locks(monkeypatch, tmp_path):
     from ansible_collections.bootwright.core.plugins.module_utils import ceph_native_registry
 
     monkeypatch.setattr(ceph_native_registry, "LOCK_ROOT", str(tmp_path / "registry-locks"))
+
+
+@pytest.fixture(autouse=True)
+def ceph_remote_leases(tmp_path_factory):
+    """Every Ceph worker a test dispatches holds its block's real lease, in a test-owned lock root instead of /run/bootwright; a test's own
+    monkeypatch.undo() keeps it."""
+    from ansible_collections.bootwright.core.plugins.module_utils import ceph_native, host_lock
+
+    root = str(tmp_path_factory.mktemp("host-locks") / "run-bootwright")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(host_lock, "ROOT", root)
+        patch.setattr(ceph_native, "LEASE_ROOT", root + "/lease")
+        yield root + "/lease"
 
 
 def pytest_configure(config):

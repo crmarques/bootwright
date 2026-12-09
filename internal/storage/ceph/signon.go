@@ -28,7 +28,7 @@ const (
 )
 
 func SignOnContentDigest() string {
-	return reconciliation.ContentDigestOf(SignOnImplementation, SignOnVersion, EvidenceVersion, SignOnSuspensionVersion, PhysicalRetirementImplementation, SignOnAccessRule, "disjoint-ceph-journal-keys-v1", RegistryRefreshRule, "frozen-listener-source-restrictions")
+	return reconciliation.ContentDigestOf(SignOnImplementation, SignOnVersion, EvidenceVersion, SignOnSuspensionVersion, PhysicalRetirementImplementation, SignOnAccessRule, "disjoint-ceph-journal-keys-v1", RegistryRefreshRule, "frozen-listener-source-restrictions", "remote-run-lease-v1")
 }
 
 func SignOnBlockID(cluster string) string {
@@ -600,6 +600,10 @@ func (c SignOnCapability) Apply(ctx context.Context, e lifecycle.Execution) (lif
 }
 
 func (c SignOnCapability) Observe(ctx context.Context, e lifecycle.Execution) (lifecycle.Observation, error) {
+	return inFlight(e.Block, "")(c.observeApplied(ctx, e))
+}
+
+func (c SignOnCapability) observeApplied(ctx context.Context, e lifecycle.Execution) (lifecycle.Observation, error) {
 	unknown := lifecycle.Observation{Effect: reconciliation.EffectUnknown}
 	request, unit, err := c.prepare(ctx, e)
 	if err != nil {

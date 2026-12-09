@@ -17,6 +17,8 @@ from ansible_collections.bootwright.core.plugins.module_utils import private_fil
 from ansible_collections.bootwright.core.plugins.module_utils import ceph_core, ceph_native, ceph_tunnel_custody as custody, ceph_tunnel_staging as staging
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import test_ceph_tunnel_native as fixtures, test_ceph_core as core_fixtures
 
+pytestmark = pytest.mark.usefixtures("ceph_creation_locks")
+
 cluster_request = fixtures.cluster_request
 native = fixtures.native
 private = fixtures.private
@@ -316,14 +318,103 @@ def test_lost_setting_response_recovers_exact_original_without_repeating_effect(
     assert sum(command in args for args, unused in calls) == 1
 
 
-def test_attempted_missing_setting_is_ambiguous_and_never_retried(native, private):
-    unused, calls = fixtures.configuration_fixture(native, private)
+SETTERS = {"ssh_identity_key": "set-priv-key", "ssh_identity_pub": "set-pub-key", "ssh_config": "set-ssh-config", "ssh_user": "set-user"}
+
+
+def setter_commands(calls, name):
+    return [args for args, unused in calls if args[:2] == ("cephadm", SETTERS[name])]
+
+
+def attempted(native, name):
     intent = native.configuration_intent()
     native.markers.records["tunnel~config-intent.json"] = intent
-    native.markers.records["tunnel-config~attempt~ssh_identity_key.json"] = dict(intent, step="ssh_identity_key")
-    with pytest.raises(ceph_native.Refusal, match="partial-cluster"):
-        native.tunnel_configure(fixtures.ssh_material(private))
-    assert not any(args[0] == "cephadm" for args, unused in calls)
+    native.markers.records["tunnel-config~attempt~" + name + ".json"] = dict(intent, step=name)
+    return dict(intent, step=name)
+
+
+@pytest.mark.parametrize("name", sorted(SETTERS))
+def test_a_tunnel_setter_attempt_with_no_key_is_reissued_once(native, private, name):
+    state, calls = fixtures.configuration_fixture(native, private)
+    intent = attempted(native, name)
+    receipt = "tunnel-config~reissue~" + name + ".json"
+    issue = native.ceph
+    ordered = []
+
+    def ceph(*args, **kwargs):
+        if args[:2] == ("cephadm", SETTERS[name]):
+            ordered.append(receipt in native.markers.records)
+        return issue(*args, **kwargs)
+
+    native.ceph = ceph
+    native.tunnel_configure(fixtures.ssh_material(private))
+    assert len(setter_commands(calls, name)) == 1 and ordered == [True]
+    assert native.markers.records[receipt] == intent and native.markers.records["tunnel-config~complete~" + name + ".json"] == intent
+    assert "tunnel~configured.json" in native.markers.records
+
+
+@pytest.mark.parametrize("case", ["reissued", "drift", "other-intent", "host-enrolled", "configured", "enrollment", "observation"])
+def test_every_other_attempted_setter_state_still_refuses(native, private, case):
+    state, calls = fixtures.configuration_fixture(native, private)
+    name, wanted = "ssh_user", native.request["clusterSSHUser"].encode()
+    intent = attempted(native, name)
+    if case == "reissued":
+        native.markers.records["tunnel-config~reissue~ssh_user.json"] = intent
+    elif case == "drift":
+        state["values"][name] = b"other"
+    elif case == "other-intent":
+        native.markers.records["tunnel-config~attempt~ssh_user.json"] = dict(intent, config="0" * 64)
+    elif case == "configured":
+        native.markers.records["tunnel~configured.json"] = native.configuration_intent()
+    elif case == "enrollment":
+        native.markers.records["enrollment~attempt~" + native.request["hosts"][1]["name"] + ".json"] = {"fixture": True}
+    issue = native.ceph
+
+    def ceph(*args, **kwargs):
+        if case == "host-enrolled" and args == ("orch", "host", "ls"):
+            calls.append((args, kwargs))
+            return [{"hostname": native.request["hosts"][1]["name"]}]
+        return issue(*args, **kwargs)
+
+    native.ceph = ceph
+    reason = {"drift": "native-tunnel-unproved", "other-intent": "ownership"}.get(case, "partial-cluster")
+    with pytest.raises(ceph_native.Refusal, match="^" + reason + "$"):
+        native.configure_setting(name, wanted, ("cephadm", "set-user", native.request["clusterSSHUser"]), case != "observation")
+    assert setter_commands(calls, name) == []
+    assert ("tunnel-config~reissue~ssh_user.json" in native.markers.records) == (case == "reissued")
+
+
+class KillPoint(BaseException):
+    """A kill of the worker at one point of a reissue; the test asserts it fired."""
+
+
+@pytest.mark.parametrize("point", ["after-receipt", "after-command"])
+def test_a_reissue_killed_at_each_point_settles_on_the_next_apply(native, private, point):
+    state, calls = fixtures.configuration_fixture(native, private)
+    name, wanted = "ssh_user", native.request["clusterSSHUser"].encode()
+    command = ("cephadm", "set-user", native.request["clusterSSHUser"])
+    intent = attempted(native, name)
+    issue, fired = native.ceph, []
+
+    def ceph(*args, **kwargs):
+        if args[:2] == command[:2] and not fired:
+            if point == "after-command":
+                issue(*args, **kwargs)
+            fired.append(point)
+            raise KillPoint()
+        return issue(*args, **kwargs)
+
+    native.ceph = ceph
+    with pytest.raises(KillPoint):
+        native.configure_setting(name, wanted, command, True)
+    assert fired == [point] and native.markers.records["tunnel-config~reissue~ssh_user.json"] == intent
+    if point == "after-receipt":
+        with pytest.raises(ceph_native.Refusal, match="^partial-cluster$"):
+            native.configure_setting(name, wanted, command, True)
+        assert name not in state["values"]
+    else:
+        assert native.configure_setting(name, wanted, command, True) == (True, False)
+        assert native.markers.records["tunnel-config~complete~ssh_user.json"] == intent
+    assert len(setter_commands(calls, name)) == (1 if point == "after-command" else 0)
 
 
 @pytest.mark.parametrize("bound", [False, True])
@@ -393,6 +484,37 @@ def test_partial_enrollment_fence_resumes_without_erasing_ownership(native):
     native.observe = lambda: dict(native.empty_evidence(), exists=True, partial=True)
     assert native.bootstrap_state()["stage"] == "enrolling"
     assert native.markers.writes == []
+
+
+def test_a_cluster_once_proved_complete_never_reads_enrolling_again(native):
+    """Regression: a ready cluster that lost readiness (an OSD down, a blocking warning) read `enrolling`, so the next apply re-ran OSD
+    preparation's clears and purges against a cluster holding data. The completion receipt keeps it complete."""
+    scope = protocol(native)
+    native.markers.records["bootstrap~enrollment.json"] = scope
+    native.daemons = lambda: fixtures.initial_daemons(native)
+    native.observe = lambda: dict(native.empty_evidence(), exists=True, partial=True)
+    native.markers.records["bootstrap~completed.json"] = scope
+    state = native.bootstrap_state()
+    assert state["stage"] == "complete" and "enrolled" not in state and "booted" not in state
+    assert native.markers.writes == []
+    # A receipt of another scope is never this cluster's.
+    native.markers.records["bootstrap~completed.json"] = dict(scope, foreign=True)
+    with pytest.raises(ceph_native.Refusal, match="^ownership$"):
+        native.bootstrap_state()
+
+
+def test_an_enrolling_state_lends_the_osd_fsids_its_map_showed_booted(native):
+    scope = protocol(native)
+    native.markers.records["bootstrap~enrollment.json"] = scope
+    native.daemons = lambda: fixtures.initial_daemons(native)
+
+    def observe():
+        native.booted = ["6da65e47-8789-4a1c-88e8-3bbd195719a1"]
+        return dict(native.empty_evidence(), exists=True, partial=True)
+
+    native.observe = observe
+    state = native.bootstrap_state()
+    assert state["stage"] == "enrolling" and state["booted"] == ["6da65e47-8789-4a1c-88e8-3bbd195719a1"]
 
 
 def test_owner_without_recovery_scope_refuses_instead_of_becoming_prepared(native):
@@ -553,7 +675,9 @@ def test_lost_mount_reply_is_finalized_by_coordinator_before_enrollment_without_
             if phase == "enroll":
                 assert native.markers.read("tunnel~mounted.json") is not None
                 return native.enroll()
-            assert phase in ("devices", "registry_refresh", "license", "services", "osd_prepare")
+            if phase == "osd_prepare":
+                return {"changed": False, "idle": True, "fsids": []}
+            assert phase in ("devices", "registry_refresh", "license", "services")
             return {"changed": False}
 
     ceph_core.apply_tunnel_cluster(native.request, native.host, Transport(), state, preparations)
@@ -830,3 +954,105 @@ def test_a_manager_that_never_returns_after_the_redeploy_times_out_within_the_wa
         native.tunnel_mount()
     assert ceph_native.MANAGER_WAIT - ceph_native.MANAGER_INTERVAL <= clock["value"] <= ceph_native.MANAGER_WAIT
     assert native.markers.read("tunnel~redeploy.json") is not None and native.markers.read("tunnel~mounted.json") is None
+
+
+@pytest.mark.parametrize("row, continues", [("prepared", True), ("enrolled-with-daemons", True), ("attempted-with-daemons", False),
+                                            ("claimed", False), ("unclaimed", False)])
+def test_an_interrupted_enrollment_continues_only_from_each_recorded_host_state(core_request, tmp_path, row, continues):
+    core_request["clusterSSHTransport"] = "verifiedTunnel"
+    core_fixtures.package_intent(core_request)
+    clock = core_fixtures.ReadinessClock()
+    lagging = next(host["name"] for host in core_request["hosts"] if host["name"] != core_request["bootstrap"])
+    own = {"prepared": "prepared", "claimed": "claimed", "unclaimed": "unclaimed"}.get(row, "complete")
+
+    class Transport(core_fixtures.ReadinessTransport):
+        def call(self, host, phase, private=None, *, timeout=None, devices=None, service=None):
+            if phase == "prerequisites":
+                self.calls.append((host["name"], phase, timeout))
+                local = "complete" if host["name"] == core_request["bootstrap"] else own if host["name"] == lagging else "prepared"
+                return {"name": host["name"], "owned": local != "unclaimed", "exists": local == "complete",
+                        "recovery": staging.recovery_record(core_request, host["name"], local)}
+            if phase == "bootstrap_state":
+                self.calls.append((host["name"], phase, timeout))
+                value = staging.recovery_record(core_request, host["name"], "enrolling")
+                value["evidence"] = dict(core_fixtures.observation(core_request), owned=True, exists=True, partial=True, removed=False)
+                value["enrolled"] = [lagging] if row == "enrolled-with-daemons" else []
+                return value
+            return super().call(host, phase, private, timeout=timeout, devices=devices)
+
+    transport = Transport(core_request, clock, ready_after=1)
+    outputs = {"dashboard": str(tmp_path / "dashboard")}
+    if not continues:
+        with pytest.raises(ceph_native.Refusal, match="^partial-cluster$"):
+            ceph_core.execute(core_request, "apply", "d" * 64, transport, outputs, now=clock.now, pause=clock.pause)
+        assert not {"claim", "authorize", "enroll", "osd_prepare", "services"} & {phase for unused, phase, unused in transport.calls}
+        return
+    assert ceph_core.execute(core_request, "apply", "d" * 64, transport, outputs, now=clock.now, pause=clock.pause)["evidence"]["ready"]
+    phases = [phase for unused, phase, unused in transport.calls]
+    assert "bootstrap" not in phases and "tunnel_configure" not in phases and "tunnel_mount" not in phases and "claim" not in phases
+    assert phases.count("enroll") == 1 and phases.count("services") == 1 and "osd_prepare" in phases
+
+
+def test_an_enrolling_record_names_only_hosts_whose_receipts_and_live_row_are_exact(native):
+    scope = protocol(native)
+    native.markers.records["bootstrap~enrollment.json"] = scope
+    hosts = [host for host in native.request["hosts"] if host["name"] != native.request["bootstrap"]]
+    listed = []
+    for index, host in enumerate(hosts):
+        intent = native.enrollment_intent(native.recovery_scope(), host)
+        native.markers.records["enrollment~attempt~" + host["name"] + ".json"] = intent
+        if index == 0:
+            native.markers.records["enrollment~complete~" + host["name"] + ".json"] = intent
+        listed.append({"hostname": host["name"], "addr": host["address"], "labels": list(host["labels"] or [])})
+    assert native.enrolled_hosts(listed) == []
+    native.observed_daemons = []
+    assert native.enrolled_hosts(listed) == [hosts[0]["name"]]
+    drifted = [dict(listed[0], labels=listed[0]["labels"] + ["extra"])] + listed[1:]
+    assert native.enrolled_hosts(drifted) == [] and native.enrolled_hosts(None) == []
+    native.observed_daemons = [{"daemon_type": "mgr", "daemon_id": hosts[0]["name"] + ".abcdef", "hostname": hosts[0]["name"]}]
+    assert native.enrolled_hosts(listed) == []
+    native.markers.records["service~attempt~mgr.json"] = {"fixture": True}
+    assert native.enrolled_hosts(listed) == [hosts[0]["name"]]
+    native.markers.records["enrollment~attempt~" + hosts[0]["name"] + ".json"] = {"scope": scope, "host": {"hostname": "changed"}}
+    with pytest.raises(ceph_native.Refusal, match="^ownership$"):
+        native.enrolled_hosts(listed)
+    assert native.markers.writes == []
+
+
+def test_a_manager_failover_after_the_host_list_names_no_host_enrolled(native, monkeypatch):
+    """The observation read `orch host ls`, then the manager failed over before `orch ps`: observe() reads the cluster unfinished, and
+    the hosts it listed carry no daemon proof, so the enrolling record names none of them enrolled."""
+    scope = protocol(native)
+    native.markers.records["bootstrap~enrollment.json"] = scope
+    host = next(host for host in native.request["hosts"] if host["name"] != native.request["bootstrap"])
+    intent = native.enrollment_intent(native.recovery_scope(), host)
+    native.markers.records["enrollment~attempt~" + host["name"] + ".json"] = intent
+    native.markers.records["enrollment~complete~" + host["name"] + ".json"] = intent
+    listed = [{"hostname": host["name"], "addr": host["address"], "labels": list(host["labels"] or [])}]
+
+    def failing_over(evidence, daemons):
+        native.observed_hosts = listed
+        with native.manager_served():
+            raise ceph_native.Refusal("native-command")
+
+    monkeypatch.setattr(native, "daemons", lambda: [{"name": "mon." + native.request["bootstrap"]}])
+    monkeypatch.setattr(native.markers, "owned", lambda: True)
+    monkeypatch.setattr(native, "observe_cluster", failing_over)
+    evidence = native.observe()
+    assert evidence["partial"] and not evidence["ready"] and native.observed_daemons is None
+    assert native.enrolled_hosts(native.observed_hosts) == []
+
+
+def test_an_enrolled_member_is_admitted_only_on_an_enrolling_bootstrap_record(core_request):
+    bootstrap = core_request["bootstrap"]
+    others = [host["name"] for host in core_request["hosts"] if host["name"] != bootstrap]
+    value = dict(staging.recovery_record(core_request, bootstrap, "enrolling"), evidence={}, enrolled=others)
+    assert staging.prove_recovery_record(core_request, bootstrap, value, evidence=True) == "enrolling"
+    for wrong in (others[::-1] if len(others) > 1 else [bootstrap], [bootstrap], "node"):
+        with pytest.raises(staging.StageRefusal):
+            staging.prove_recovery_record(core_request, bootstrap, dict(value, enrolled=wrong), evidence=True)
+    with pytest.raises(staging.StageRefusal):
+        mounted = dict(staging.recovery_record(core_request, bootstrap, "mounted"), evidence={}, enrolled=[])
+        staging.prove_recovery_record(core_request, bootstrap, mounted, evidence=True)
+    with pytest.raises(staging.StageRefusal):
+        staging.prove_recovery_record(core_request, bootstrap, staging.recovery_record(core_request, bootstrap, "enrolling"), evidence=True)

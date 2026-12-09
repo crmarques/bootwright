@@ -678,3 +678,36 @@ func TestAMaterialNamedAsTheRemoteEntryOfAnEarlierBuildsJobIsRefused(t *testing.
 		t.Fatal("a material took the name of the job's remote entry")
 	}
 }
+
+// The job lock proves a block's adapter stopped only while no job of that
+// context and block holds it: a held job of the block proves it running, a
+// held job of another block or context proves nothing about it, an
+// unattributed held job refuses every proof, and the probe removes no job.
+func TestTheJobLockProvesABlocksAdapterStoppedOnlyOnceItsLockIsFree(t *testing.T) {
+	runner := sweepingRunner(t, completing)
+	if stopped, _ := runner.AdapterStopped("alpha", "artifact-server-lab"); !stopped {
+		t.Fatal("an empty run area did not prove the adapter stopped")
+	}
+	job := plantContextJob(t, runner.jobParent, jobPrefix+"5151", "alpha")
+	if stopped, _ := runner.AdapterStopped("alpha", "artifact-server-lab"); !stopped {
+		t.Fatal("a job whose lock is free did not prove the adapter stopped")
+	}
+	release := holdLock(t, filepath.Join(job, lockName))
+	if stopped, subject := runner.AdapterStopped("alpha", "artifact-server-lab"); stopped || !strings.Contains(subject, "artifact-server-lab") {
+		t.Fatalf("a held job of the block proved its adapter stopped (%q)", subject)
+	}
+	for _, other := range [][2]string{{"alpha", "registry-lab"}, {"beta", "artifact-server-lab"}} {
+		if stopped, _ := runner.AdapterStopped(other[0], other[1]); !stopped {
+			t.Fatalf("a held job of alpha/artifact-server-lab kept %s/%s from proving its adapter stopped", other[0], other[1])
+		}
+	}
+	unattributed := plant(t, filepath.Join(runner.jobParent, jobPrefix+"5252"), map[string]string{lockName: "", holderName: "", recordName: "{"})
+	holdLock(t, filepath.Join(unattributed, lockName))
+	if stopped, _ := runner.AdapterStopped("beta", "registry-lab"); stopped {
+		t.Fatal("an unattributed held job proved an adapter stopped")
+	}
+	release()
+	if names := runNames(t, runner.jobParent); len(names) != 2 {
+		t.Fatalf("the probe left %v, want both planted jobs kept", names)
+	}
+}

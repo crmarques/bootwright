@@ -93,6 +93,29 @@ so omitting the option causes no host sudoers effect, provided the parser is
 anchored. An unanchored or unreadable parser makes the fact unknown, and
 unknown keeps `--skip-pre-steps`.
 
+#### ceph-tunnel-setters-store-only
+
+Not a specialization: the four cephadm SSH settings the tunnel configures
+behave alike on every tested build, so their reissue-idempotent fence
+([bootstrap and enrollment fences](../../specs/ceph-native-api.md#bootstrap-and-enrollment-fences))
+is general. In the MGR module source of `20.1.0-221` (`module.py` sha256
+`1f9b4f4b3d1dbfb27fda5e627f979125f56080b6641fa2c746da1c3f95156eed`),
+`20.2.1-405` (`fe45b0e9d91cb57cdf3a109322ba11a355119d812dabe941ef112dbfbdadceec`)
+and `20.2.2-349` (`b676526e41cefef386f3c6ca86a8e06ac9eda654bbae129da64edc5d4e4730ca`),
+`set-priv-key`, `set-pub-key` and `set-ssh-config` (`20.2.2` `:1497-1507`,
+`:1510-1519`, `:1412-1423`; `20.1.0` `:1277-1288`, `:1290-1299`,
+`:1207-1218`) answer "value unchanged" for an equal value and otherwise call
+`_validate_and_set_ssh_val` (`20.2.2` `:1397-1408`, `20.1.0` `:1192-1204`),
+which stores the config-key, reloads the MGR's SSH configuration and checks a
+connection only when the host inventory is nonempty. `set-user`
+(`20.2.2` `:1574-1601`, `20.1.0` `:1353-1370`) stores `ssh_user` the same way
+and rewrites the stored `ssh_config` `User` line to the same user, which is
+idempotent too; on `20.2.x` without `--skip-pre-steps` its pre-steps
+(`_setup_user_on_all_hosts`, `20.2.2` `:1345-1359`) loop over the host
+inventory and skip an empty one. So with no orchestrator host a repeat stores
+the same values and reaches no host; the reissue guard requires that empty
+inventory.
+
 #### ceph-bootstrap-license-call-continues
 
 A bootstrap that exits 1 at the provider's license call on the zero-host seed

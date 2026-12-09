@@ -22,7 +22,7 @@ const ConsumerOutput = "external-details"
 
 func ConsumerBlockID(name string) string { return reconciliation.BlockIdentity("ceph-consumer-", name) }
 func ConsumerContentDigest() string {
-	return reconciliation.ContentDigestOf(ConsumerImplementation, ConsumerVersion, ConsumerEvidenceVersion, "disjoint-ceph-journal-keys-v1")
+	return reconciliation.ContentDigestOf(ConsumerImplementation, ConsumerVersion, ConsumerEvidenceVersion, "disjoint-ceph-journal-keys-v1", "remote-run-lease-v1")
 }
 
 type ConsumerGateway struct {

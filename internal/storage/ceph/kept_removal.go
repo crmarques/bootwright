@@ -19,14 +19,14 @@ const (
 
 func KeptHostContentDigest() string {
 	return reconciliation.ContentDigestOf(KeptHostImplementation, HostVersion, HostEvidenceVersion, "host-records-removed-packages-and-image-kept",
-		"physical-host-records-removed")
+		"physical-host-records-removed", "remote-run-lease-v1")
 }
 
 func KeptContentDigest() string {
 	return reconciliation.ContentDigestOf(KeptImplementation, Version, KeptTeardownVersion, "managers-stopped-before-fsid-removal",
 		"fsid-tagged-named-volume-zap", "positive-absence-per-host", "fsid-records-removed-last",
 		"auth-and-pools-unused-before-manager-stop", "one-device-zap-per-call", "physical-disks-by-bound-alias-never-kernel-name",
-		"claimed-physical-disks-each-reproved", "dependents-go-with-the-teardown", "disjoint-ceph-journal-keys-v1")
+		"claimed-physical-disks-each-reproved", "dependents-go-with-the-teardown", "disjoint-ceph-journal-keys-v1", "remote-run-lease-v1")
 }
 
 const (
@@ -106,6 +106,7 @@ func keptClusterTeardown(r Request) ([]string, []reconciliation.LocatedEffect) {
 	}
 	var effects []reconciliation.LocatedEffect
 	for _, host := range r.Hosts {
+		effects = append(effects, leaseFootprint(r.Cluster, hostLocation(host)))
 		if host.Physical {
 			effects = append(effects, reconciliation.RetainedEffect(reconciliation.EffectData, reconciliation.RootOf(host.Machine), "the disks of "+host.Machine+", zapped of every volume, signature and label of "+r.Cluster+" but not erased", reconciliation.RetainedOutlivesContext))
 		}
@@ -238,6 +239,10 @@ func (c HostCapability) KeptHostsRemoval(ctx context.Context, block reconciliati
 	host, _ := r.target()
 	removal.Description = "release Ceph host preparation " + r.Host + " of " + r.Cluster.Cluster + " on its kept Machine"
 	removal.Impacts = []string{"remove Bootwright's host preparation records of the cluster from Machine/" + host.Machine}
+	if !host.RetainRoot && !waivedRoot(host, ownRelaxations(block)) {
+		removal.Effects = append(removal.Effects, leaseFootprint(r.Cluster.Cluster, hostLocation(host)))
+		slices.SortFunc(removal.Effects, reconciliation.CompareEffects)
+	}
 	removal.Reads = true
 	return removal, nil
 }

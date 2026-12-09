@@ -1244,7 +1244,7 @@ def test_host_phases_refuse_the_native_transport_before_any_effect(request_value
 def test_the_native_dispatch_routes_every_host_phase_to_the_host_runtime(monkeypatch, phase):
     reached = []
     monkeypatch.setattr(runtime, "dispatch", lambda envelope: reached.append(envelope["phase"]) or {"changed": False})
-    envelope = {"request": {}, "host": "node-1", "phase": phase, "private": {}}
+    envelope = {"request": {"owner": "owner-a", "cluster": "ceph-a"}, "host": "node-1", "phase": phase, "private": {}}
     assert ceph_native.dispatch(envelope) == {"changed": False} and reached == [phase]
 
 

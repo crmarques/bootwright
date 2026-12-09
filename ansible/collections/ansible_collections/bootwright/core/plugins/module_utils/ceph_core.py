@@ -76,8 +76,8 @@ HOST_REASONS = (
     "package-journal", "package-license", "ceph-host-packages-busy", "preflight-failed", "preflight-firewall", "preflight-host",
     "preflight-keys", "preflight-repository", "preflight-state", "preflight-unsupported",
     "package-limit", "package-timeout", "package-platform", "package-host", "foreign-cluster", "native-command", "native-timeout", "native-output",
-    "unknown", "transport", "remote-refusal", "adapter-exception", "ssh-policy-host-excluded", "ssh-policy-unavailable",
-    "tiebreaker-foreign", "not-removed", "native-option-undeclared", "cryptsetup-absent",
+    "unknown", "transport", "remote-refusal", "remote-run-active", "lease-unsafe", "adapter-exception", "ssh-policy-host-excluded",
+    "ssh-policy-unavailable", "tiebreaker-foreign", "not-removed", "native-option-undeclared", "cryptsetup-absent",
 )
 # The retirement selector of the round that stops every data host's managers before any FSID removal.
 MANAGERS_RETIREMENT = "managers"
@@ -103,7 +103,8 @@ CLUSTER_REASONS = (
     "package-limit", "package-timeout", "package-platform", "package-host", "call-home-drift", "config-drift", "creation-busy", "partial-cluster", "not-ready",
     "readiness-timeout", "not-removed", "cluster-unavailable", "device", "foreign-cluster", "native-command", "native-timeout", "native-output", "unknown",
     "transport",
-    "remote-refusal", "adapter-exception", "foreign-client", "foreign-pool", "foreign-profile", "foreign-rule", "crush-capacity", "pg-budget",
+    "remote-refusal", "remote-run-active", "lease-unsafe", "adapter-exception", "foreign-client", "foreign-pool", "foreign-profile", "foreign-rule",
+    "crush-capacity", "pg-budget",
     "foreign-rbd-image", "rbd-image-identity", "foreign-filesystem", "filesystem-identity", "filesystem-multiple-disabled", "foreign-subvolume-group",
     "mds-coverage", "foreign-subvolume", "subvolume-identity", "foreign-image", "nfs-module-disabled", "nfs-pool-foreign", "object-realm-foreign",
     "object-zone-pools", "object-endpoint-certificate", "object-auth-credential", "object-auth-config", "object-user-foreign", "object-user-identity",
@@ -117,17 +118,17 @@ CLUSTER_REASONS = (
     "sign-on-foreign", "sign-on-suspend-unproved", "sign-on-suspension-drift",
     "stretch-intent", "stretch-interrupted", "stretch-location", "stretch-weight", "stretch-rule", "stretch-foreign", "stretch-pools",
     "stretch-drift", "tiebreaker-foreign", "tiebreaker-unreachable", "managers-running", "device-not-empty", "foreign-osd",
-    "osd-partial", "osd-clear-failed", "osd-clear-unproved", "osd-orphan-booted", "osd-orphan-unproved", "osd-class-drift",
+    "osd-partial", "osd-clear-failed", "osd-clear-unproved", "osd-orphan-booted", "osd-orphan-unproved", "osd-class-drift", "osd-window-open",
     "kept-foreign-client", "kept-user-data", "kept-unread", "kept-no-store", "registry-busy",
 )
 # The refusals an administrator login's module may publish, each one its Go caller names (loginRefusals in internal/storage/ceph).
 ADMIN_REASONS = (
     "dashboard-identity", "dashboard-drift", "dashboard-policy", "dashboard-verify",
     "monitoring-login-drift", "grafana-login-drift", "grafana-login-drift-unapplied", "grafana-login-refused", "monitoring-login-unproved",
-    "monitoring-login-unsupported",
+    "monitoring-login-unsupported", "remote-run-active", "lease-unsafe",
 )
 SMB_REASONS = (
-    "request", "artifact", "ownership", "evidence", "material", "transport", "remote-refusal", "adapter-exception", "native-command",
+    "request", "artifact", "ownership", "evidence", "material", "transport", "remote-refusal", "remote-run-active", "lease-unsafe", "adapter-exception", "native-command",
     "native-timeout", "native-output", "unknown", "foreign-cluster", "foreign-image", "foreign-service", "smb-identity", "smb-result",
     "smb-unavailable", "smb-directory", "smb-module-disabled", "ssh-policy-host-excluded", "ssh-policy-unavailable", "registry-busy",
 )
@@ -200,7 +201,7 @@ def blocking_entry(value):
     service places, a service unit's or gateway's unmet daemon count or endpoint, or a scoped health check's note."""
     return isinstance(value, str) and (ceph_native.HEALTH_CHECK.fullmatch(value) is not None or ceph_native.PENDING_DAEMON.fullmatch(value) is not None
                                        or ceph_native.HEALTH_NOTE.fullmatch(value) is not None
-                                       or ceph_native.PENDING_OSD.fullmatch(value) is not None or ceph_native.UNPLACED_OSD.fullmatch(value) is not None
+                                       or value == "osd-window-open" or ceph_native.PENDING_OSD.fullmatch(value) is not None or ceph_native.UNPLACED_OSD.fullmatch(value) is not None
                                        or ceph_native_units.PENDING.fullmatch(value) is not None or ceph_native_object.PENDING.fullmatch(value) is not None)
 
 
@@ -642,8 +643,9 @@ def authorize_hosts(request, transport, stages, private):
     return any(value["changed"] for value in authorized + refreshed)
 
 
-def apply_tunnel_cluster(request, bootstrap, transport, state, preparations):
-    """Resume only exact owned native transitions with their retained intents."""
+def apply_tunnel_cluster(request, bootstrap, transport, state, preparations, candidates=(), booted=None, attempted=None):
+    """Resume only exact owned native transitions with their retained intents. The OSD fsids the first observation's map showed booted
+    reach each host's OSD preparation; `attempted` records that the services call, which opens an OSD creation attempt, was reached."""
     stage = ceph_tunnel_staging.prove_recovery_record(request, bootstrap["name"], state, evidence=True)
     ceph_native.require(stage != "complete", "partial-cluster")
     stages = recovery_preparations(request, preparations)
@@ -651,8 +653,8 @@ def apply_tunnel_cluster(request, bootstrap, transport, state, preparations):
     if fresh:
         ceph_native.require(all(value in ("unclaimed", "claimed", "prepared") for value in stages.values()), "partial-cluster")
     else:
-        ceph_native.require(stages[bootstrap["name"]] == "complete"
-                            and all(stages[host["name"]] == "prepared" for host in request["hosts"] if host != bootstrap), "partial-cluster")
+        ceph_native.require(stages[bootstrap["name"]] == "complete" and all(continues(stages[host["name"]], host["name"], stage, state)
+                                                                            for host in request["hosts"] if host != bootstrap), "partial-cluster")
     if any(host.get("physical") for host in request["hosts"]):
         device_identities(request, transport)
     host_round(transport, request["hosts"], "devices")
@@ -679,23 +681,63 @@ def apply_tunnel_cluster(request, bootstrap, transport, state, preparations):
     host_round(transport, request["hosts"], "devices")
     devices = device_identities(request, transport)
     names = {name for service in request["services"] if service["service_type"] == "osd" for name in service["placement"]["hosts"]}
-    prepared = host_round(transport, [host for host in request["hosts"] if host["name"] in names], "osd_prepare")
+    prepared = host_round(transport, [host for host in request["hosts"] if host["name"] in names], "osd_prepare",
+                          None if booted is None else {"booted": booted})
     changed = any(value["changed"] for value in prepared) or changed
     # Every pending service document shares one owned apply and readback. The
     # native worker journals each child independently before sending stdin.
-    orphans = prepared_orphans(prepared)
-    extra = {"orphans": orphans} if orphans else {}
-    changed = transport.call(bootstrap, "services", devices=devices, **extra)["changed"] or changed
+    if attempted is not None:
+        attempted.append(True)
+    changed = transport.call(bootstrap, "services", devices=devices, **purges(prepared, candidates))["changed"] or changed
     return changed
 
 
+def continues(host_stage, name, stage, state):
+    """Whether an interrupted enrollment continues past this non-bootstrap host: prepared, it is enrolled or re-proved by the next
+    enrollment; carrying daemons, only while the bootstrap host's enrolling record names it enrolled, its receipts equal to the frozen
+    intent and its live inventory row exact, and the observation that bootstrap_state ran found no daemon the frozen request does not
+    place (specs/ceph-native-api.md#enrollment-continuation). Any other state stays unknown and refuses partial-cluster."""
+    if host_stage == "prepared":
+        return True
+    return host_stage == "complete" and stage == "enrolling" and name in state.get("enrolled", [])
+
+
+def purges(prepared, candidates):
+    """The services call's purges: the OSD fsids owned clears named, and the never-booted OSDs the first observation attributed to an open
+    OSD creation window, only once every OSD host read ceph-volume idle and only those no host's volume or clear names."""
+    orphans = prepared_orphans(prepared)
+    extra = {"orphans": orphans} if orphans else {}
+    named = set(orphans).union(*(value["fsids"] for value in prepared))
+    if all(value["idle"] for value in prepared):
+        kept = [candidate for candidate in candidates if candidate["uuid"] not in named]
+        if kept:
+            extra["candidates"] = kept
+    return extra
+
+
 def prepared_orphans(prepared):
-    """The OSD fsids each host's owned partial clears zapped volumes named, which the bootstrap host's services call purges."""
+    """The OSD fsids each host's owned partial clears zapped volumes named, which the bootstrap host's services call purges; each host also
+    reports whether ceph-volume was idle there and every OSD fsid a volume there names."""
     for value in prepared:
-        ceph_native.require(isinstance(value, dict) and set(value) in ({"changed"}, {"changed", "orphans"}) and type(value["changed"]) is bool
-                            and isinstance(value.get("orphans", []), list)
-                            and all(isinstance(osd, str) and ceph_native.OSD_UUID.fullmatch(osd) for osd in value.get("orphans", [])), "evidence")
+        ceph_native.require(isinstance(value, dict) and set(value) in ({"changed", "idle", "fsids"}, {"changed", "idle", "fsids", "orphans"})
+                            and type(value["changed"]) is bool and type(value["idle"]) is bool
+                            and all(isinstance(value.get(name, []), list) and len(value.get(name, [])) <= 4096
+                                    and all(isinstance(osd, str) and ceph_native.OSD_UUID.fullmatch(osd) for osd in value.get(name, []))
+                                    for name in ("orphans", "fsids")), "evidence")
     return sorted({osd for value in prepared for osd in value.get("orphans", [])})
+
+
+def first_candidates(state):
+    """The bootstrap state without its never-booted and booted OSDs; those never booted, which the run's first observation attributed
+    to the OSD creation window, the only ones its services call may purge without a clear naming them; and the OSD fsids its map showed
+    booted once, or None when it read no map."""
+    if not isinstance(state, dict):
+        return state, [], None
+    candidates = ceph_native.osd_candidates(state["unbooted"], "evidence") if "unbooted" in state else []
+    booted = state.get("booted")
+    ceph_native.require(booted is None or isinstance(booted, list) and len(booted) <= 4096 and booted == sorted(set(booted))
+                        and all(isinstance(value, str) and ceph_native.OSD_UUID.fullmatch(value) for value in booted), "evidence")
+    return {key: value for key, value in state.items() if key not in ("unbooted", "booted")}, candidates, booted
 
 
 def device_identities(request, transport):
@@ -734,8 +776,9 @@ def tunnel_before(request, request_digest, bootstrap, state, preparations):
     before = dict(before, request=request_digest)
     ceph_evidence.evidence(before, request_digest, request)
     ceph_native.require(before["owned"] == (stage != "unclaimed") and before["exists"] == (stage != "unclaimed"), "evidence")
-    # A stretch cluster is complete before its activation is: complete and partial until activation verifies.
-    activating = "stretch" in request and stage == "complete" and not before["ready"]
+    # A stretch cluster is complete before its activation is, and a cluster once proved complete stays so while it reads unready:
+    # complete and partial until it reads ready again.
+    activating = stage == "complete" and not before["ready"]
     ceph_native.require((before["ready"] or activating) == (stage == "complete")
                         and before["partial"] == (stage not in ("unclaimed", "complete") or activating), "evidence")
     if stage == "complete":
@@ -988,25 +1031,28 @@ def monitoring_output(request, operation, bootstrap, transport, path):
 def execute_cluster(request, operation, request_digest, transport, bootstrap, outputs, *, now, pause, connect, reading, shared, run_end=None):
     """The cluster prepares every host in one round and bootstraps through the tunnel, stretches before readiness, then proves its
     dashboard. Its first readiness wait, before activation or else its postcondition's, may use the run's unspent time."""
-    changed = False
-    if operation == "apply":
-        preparations = host_round(transport, request["hosts"], "prerequisites")
-        state = transport.call(bootstrap, "bootstrap_state")
-        stage, before = tunnel_before(request, request_digest, bootstrap, state, preparations)
-        if not before["ready"]:
-            if stage != "complete":
-                changed = apply_tunnel_cluster(request, bootstrap, transport, state, preparations) or changed
-            else:
-                changed = refresh_round(transport, request["hosts"]) or changed
-            if "stretch" in request:
-                changed = activate_stretch(request, request_digest, bootstrap, transport, now, pause, run_end) or changed
-    elif operation == "destroy":
-        changed = transport.call(bootstrap, "destroy")["changed"]
-    pending = []
-    until = creation_wait_end(request, run_end, now) if operation == "apply" and "stretch" not in request else None
+    changed, pending, attempted = False, [], []
     projection = [] if reading == PROJECTION_READING else None
-    observation = postcondition(request, operation, request_digest, transport, bootstrap, pending, now=now, pause=pause, reading=reading,
-                                shared=shared, until=until, projection=projection)
+    if operation == "apply":
+        try:
+            changed = apply_cluster(request, request_digest, transport, bootstrap, now=now, pause=pause, run_end=run_end, attempted=attempted)
+            observation = postcondition(request, operation, request_digest, transport, bootstrap, pending, now=now, pause=pause, reading=reading,
+                                        shared=shared, until=creation_wait_end(request, run_end, now) if "stretch" not in request else None,
+                                        projection=projection)
+        except Exception:
+            # A stopped transport cannot close an asynchronous native creation intent.
+            if attempted:
+                raise ceph_native.Refusal("osd-window-open") from None
+            raise
+        if observation["ready"]:
+            transport.call(bootstrap, "cluster_complete")
+    else:
+        if operation == "destroy":
+            changed = transport.call(bootstrap, "destroy")["changed"]
+        observation = postcondition(request, operation, request_digest, transport, bootstrap, pending, now=now, pause=pause, reading=reading,
+                                    shared=shared, projection=projection)
+        if operation == "observe":
+            ceph_native.require("osd-window-open" not in pending, "osd-window-open")
     if operation in ("apply", "observe") and observation["ready"]:
         observation, effect = dashboard_phase(request, operation, request_digest, bootstrap, transport, observation, outputs.get("dashboard"),
                                               now=now, pause=pause, connect=connect)
@@ -1015,6 +1061,22 @@ def execute_cluster(request, operation, request_digest, transport, bootstrap, ou
     if projection and observation["owned"] and observation["exists"]:
         result["projection"] = projection[0]
     return result
+
+
+def apply_cluster(request, request_digest, transport, bootstrap, *, now, pause, run_end, attempted):
+    """The cluster apply's effects before its postcondition: the creation path only while the bootstrap state reads it unfinished."""
+    changed = False
+    preparations = host_round(transport, request["hosts"], "prerequisites")
+    state, candidates, booted = first_candidates(transport.call(bootstrap, "bootstrap_state"))
+    stage, before = tunnel_before(request, request_digest, bootstrap, state, preparations)
+    if not before["ready"]:
+        if stage != "complete":
+            changed = apply_tunnel_cluster(request, bootstrap, transport, state, preparations, candidates, booted, attempted) or changed
+        else:
+            changed = refresh_round(transport, request["hosts"]) or changed
+        if "stretch" in request:
+            changed = activate_stretch(request, request_digest, bootstrap, transport, now, pause, run_end) or changed
+    return changed
 
 
 def execute_resource(request, operation, request_digest, transport, bootstrap, outputs, *, now, pause, reading, shared, **_):

@@ -16,17 +16,18 @@ import types
 
 PREFIX = "ansible_collections.bootwright.core.plugins.module_utils"
 MODULES = ("native_diagnostics", "canonical_json", "bounded_process", "tls_trust", "ceph_native_worker",
-           "private_files", "registry_auth", "held_directory", "file_identity", "atomic_publish", "managedos_host_selinux",
+           "private_files", "registry_auth", "held_directory", "host_lock", "file_identity", "atomic_publish", "managedos_host_selinux",
            "ceph_tunnel", "ceph_tunnel_staging", "ceph_native_observe", "ceph_native", "ceph_tunnel_custody",
            "ceph_native_stretch", "ceph_native_validate", "native_resolution", "native_signatures", "native_apply", "transport_faults",
-           "package_tree", "ceph_package_sources", "ceph_crypto_policy", "ceph_prerequisites", "host_lock", "ceph_local_repository",
+           "package_tree", "ceph_package_sources", "ceph_crypto_policy", "ceph_prerequisites", "ceph_local_repository",
            "ceph_preflight", "ceph_packages")
 # The closed reasons a package failure names; any other refusal is packages.
 REASONS = ("fips-policy", "packages", "package-source-moved", "package-artifact", "package-drift", "package-host", "package-journal",
            "package-license", "package-limit", "package-platform",
            "package-timeout", "package-acquisition", "package-resolution", "package-signature", "package-transaction",
            "ceph-host-packages-busy", "preflight-failed", "preflight-keys", "preflight-unsupported", "preflight-host",
-           "preflight-firewall", "preflight-state", "preflight-repository", "selinux-not-enforcing")
+           "preflight-firewall", "preflight-state", "preflight-repository", "selinux-not-enforcing",
+           "remote-run-active", "lease-unsafe")
 LIMIT = 2 << 20
 REMOTE_LIMIT = 1920
 RESULT_LIMIT = 8192

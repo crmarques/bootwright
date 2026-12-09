@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from ansible_collections.bootwright.core.plugins.module_utils import ceph_core, ceph_native
+from ansible_collections.bootwright.core.plugins.module_utils import ceph_core, ceph_native, ceph_native_osd
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import test_ceph_bootstrap_finalization as finalization
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import test_ceph_core as core_fixtures
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import test_ceph_owned_transitions as transitions
@@ -17,6 +17,8 @@ core_request = core_fixtures.core_request
 call_home = finalization.call_home
 world = transitions.world
 
+pytestmark = pytest.mark.usefixtures("ceph_creation_locks")
+
 SETTINGS = ("ssh_identity_key", "ssh_identity_pub", "ssh_config", "ssh_user")
 
 
@@ -28,7 +30,7 @@ def test_every_row_names_one_settle_class_a_closed_reason_and_records_of_its_own
         assert all((name[-1] is None) == (row in ("enrollment", "service")) for name in (attempt, complete) if name)
         names += [name for name in (attempt, complete) if name]
     assert len(set(names)) == len(names)
-    assert {row for row, value in ceph_native.FENCES.items() if value[2] == "reissue-idempotent"} == {"call_home_initialize"}
+    assert {row for row, value in ceph_native.FENCES.items() if value[2] == "reissue-idempotent"} == {"call_home_initialize", *SETTINGS}
     assert ceph_native.fence("enrollment", "node-1") == ("enrollment~attempt~node-1.json", "enrollment~complete~node-1.json")
     assert ceph_native.fence("service", "rgw.objects") == ("service~attempt~rgw.objects.json", "service~complete~rgw.objects.json")
 
@@ -60,15 +62,20 @@ SETTING_COMMANDS = {"ssh_identity_key": "set-priv-key", "ssh_identity_pub": "set
 
 
 @pytest.mark.parametrize("name", SETTINGS)
-def test_an_observe_complete_setting_attempted_without_its_value_refuses_its_reason_and_is_never_repeated(native, private, name):
-    unused, calls = fixtures.configuration_fixture(native, private)
+def test_a_reissue_idempotent_setting_attempted_without_its_value_repeats_once_and_never_again(native, private, name):
+    state, calls = fixtures.configuration_fixture(native, private)
     intent = native.configuration_intent()
     native.markers.records["tunnel~config-intent.json"] = intent
     native.markers.records[ceph_native.fence(name)[0]] = dict(intent, step=name)
+    native.tunnel_configure(fixtures.ssh_material(private))
+    issued = [args for args, unused in calls if args[:2] == ("cephadm", SETTING_COMMANDS[name])]
+    assert len(issued) == 1 and native.markers.read(ceph_native.fence(name)[1]) == dict(intent, step=name)
+    for record in (ceph_native.fence(name)[1], "tunnel~configured.json"):
+        native.markers.records.pop(record)
+    state["values"].pop(name)
     with pytest.raises(ceph_native.Refusal, match="^" + ceph_native.FENCES[name][3] + "$"):
         native.tunnel_configure(fixtures.ssh_material(private))
-    assert not any(args[:2] == ("cephadm", SETTING_COMMANDS[name]) for args, unused in calls)
-    assert native.markers.read(ceph_native.fence(name)[1]) is None
+    assert len([args for args, unused in calls if args[:2] == ("cephadm", SETTING_COMMANDS[name])]) == 1
 
 
 def test_the_reissue_idempotent_row_repeats_its_enable_while_its_result_is_missing(native, call_home):  # pylint: disable=redefined-outer-name
@@ -91,6 +98,11 @@ def test_a_retry_after_proved_absent_row_repeats_its_document_once_a_read_proves
     for key in keys:
         native.markers.records.pop(ceph_native.fence(row, key)[1])
     (hosts if row == "enrollment" else services).clear()
+    if row == "service":
+        with pytest.raises(ceph_native.Refusal, match="^osd-window-open$"):
+            native.services()
+        assert len(effects) == 1
+        ceph_native_osd.Devices(native).close_windows()
     assert getattr(native, phase)() == {"changed": True}
     assert len(effects) == 2 and effects[1] == effects[0]
     assert {name: native.markers.read(name) for name in attempts} == attempts

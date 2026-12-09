@@ -426,10 +426,29 @@ managed host over SSH is not in that tree: a Ceph native worker ends its
 process group on `SIGHUP`, `SIGTERM` or `SIGINT`, and a concurrent bootstrap is
 fenced by its attempt marker.
 
-Not yet met: a worker on a managed host survives a lost SSH channel that
-delivers no signal until its aggregate limit (640 seconds for a Ceph native
-worker, longer for a package or bootstrap worker), while the attempt already
-reads canceled or unknown; tracked as [B573](milestones/backlog.md#b573).
+A worker on a managed host still survives a lost SSH channel that delivers no
+signal until its aggregate limit (640 seconds for a Ceph native worker, longer
+for a package or bootstrap worker), so that window stays; it is proved rather
+than assumed. A Ceph worker that may outlive its channel holds its block's
+lease, keyed by the cluster's original apply owner and the block, under the root-only
+`/run/bootwright/lease`, throughout the worker and the commands it launches
+with that descriptor. A read finds a held lease as an effect still in flight, which an
+observation reports as unknown, never as residue
+([resolving an unknown outcome](state-reconciliation.md#resolving-an-unknown-outcome)).
+A new effect refuses `runner.remote-run-active` while the lease is held, before
+any effect, and a symlinked or foreign-owned lease path refuses as well
+([stops](cli/stops.md#adapter-run-stops)). An apply and the removal of one
+block share the lease. A worker shares the cluster owner's admission lock.
+The removals that take back a cluster's footprint on a host
+(the kept teardown's host removal, the kept host release and a retained-root
+physical host removal) hold it exclusively while proving all block leases
+free, sealing admission for that owner and taking back the footprint.
+The removal lease stays named until a separate lock acquisition proves every
+inherited copy closed. The admission lock and sealed entry stay under
+`/run/bootwright` until reboot. A delayed mutating call from the old owner
+refuses during that boot. Reads, kept teardown's unused-cluster and manager
+proofs, and footprint removal may continue. Restoring a removed cluster uses
+its new apply owner.
 
 A controller run arms no parent-death signal, so its tree outlives its
 invocation; its supervisor carries the same termination handler, and its

@@ -445,9 +445,11 @@ class Bootstrap:
         evidence = self.worker.empty_evidence()
         if self.worker.markers.read(journal_key("bootstrap", "enrollment")) is not None:
             require(canonical(self.worker.markers.read(journal_key("bootstrap", "enrollment"))) == canonical(self.worker.recovery_scope()), "ownership")
+            completed = self.completion()
             evidence = self.worker.observe()
-            # A stretch cluster is complete once everything but its activation is ready; activation continues from there.
-            stage = "complete" if evidence["ready"] or self.worker.base_ready else "enrolling"
+            # A stretch cluster is complete once everything but its activation is ready; activation continues from there. A cluster
+            # once proved complete stays complete however its readiness reads now, so its creation steps never run again.
+            stage = "complete" if completed or evidence["ready"] or self.worker.base_ready else "enrolling"
         elif not daemons:
             require(self.worker.markers.read(journal_key("bootstrap", "attempt")) is None, "partial-cluster")
             if owned:
@@ -474,7 +476,39 @@ class Bootstrap:
                     stage = "mounted"
         result = staging.recovery_record(self.worker.request, self.worker.host["name"], stage)
         result["evidence"] = evidence
+        if stage == "enrolling":
+            from ansible_collections.bootwright.core.plugins.module_utils import ceph_native_osd
+            ceph_native_osd.Devices(self.worker).admit_service_attempt()
+            result["enrolled"] = self.worker.enrolled_hosts(self.worker.observed_hosts)
+            if self.worker.booted is not None:
+                # OSD preparation never clears a tagged DB or WAL volume of an OSD the map shows booted.
+                require(len(self.worker.booted) <= 4096, "native-output")
+                result["booted"] = self.worker.booted
+        if self.worker.unbooted:
+            # The window-owned never-booted OSDs of the run's first observation: the only ones its services call may purge.
+            result["unbooted"] = sorted(self.worker.unbooted, key=lambda value: value["id"])
         return result
+
+    def completion(self):
+        """Whether the completion receipt of this recovery scope exists; a receipt of another scope refuses."""
+        completed = self.worker.markers.read(journal_key("bootstrap", "completed"))
+        require(completed is None or canonical(completed) == canonical(self.worker.recovery_scope()), "ownership")
+        return completed is not None
+
+    def cluster_complete(self):
+        """After an apply whose postcondition read the cluster ready: end the OSD creation attempt, then record the completion receipt
+        once, after enrollment and every OSD service's completion record. Never a change of the cluster."""
+        from ansible_collections.bootwright.core.plugins.module_utils import ceph_native_osd
+        require(self.worker.request["action"] == "cluster" and self.worker.host["name"] == self.worker.request["bootstrap"], "request")
+        require(self.worker.markers.owned(), "ownership")
+        scope = self.worker.recovery_scope()
+        require(canonical(self.worker.markers.read(journal_key("bootstrap", "enrollment"))) == canonical(scope)
+                and all(self.worker.markers.read(journal_key("service", "complete", key)) is not None
+                        for key in ceph_native.osd_service_keys(self.worker.request)), "not-ready")
+        ceph_native_osd.Devices(self.worker).close_windows()
+        if not self.completion():
+            self.worker.markers.write(journal_key("bootstrap", "completed"), scope)
+        return {"changed": False}
 
     def tunnel_effect(self, *arguments, **options):
         proof = self.worker.transport_hold()
@@ -520,10 +554,15 @@ class Bootstrap:
         # A matching unbound secret is foreign; never read it to infer custody.
         require(not present or attempted is not None, "ownership")
         if not present:
-            require(attempted is None and completed is None, "partial-cluster")
-            if not mutate:
-                return False, False
-            self.worker.markers.write(journal_key("tunnel-config", "attempt", name), intent)
+            require(completed is None, "partial-cluster")
+            if attempted is None:
+                if not mutate:
+                    return False, False
+                self.worker.markers.write(journal_key("tunnel-config", "attempt", name), intent)
+            else:
+                # The reissue-idempotent fence (FENCES): an attempt that left no key repeats once, its receipt written first.
+                require(mutate and self.setting_reissuable(name), "partial-cluster")
+                self.worker.markers.write(journal_key("tunnel-config", "reissue", name), intent)
             self.worker.tunnel_effect(*command, data=wanted if name != "ssh_user" else b"", json_result=False)
             require(key in self.worker.configuration_keys(), "native-tunnel-unproved")
         # The CLI prints a stored value as it is; asking for JSON would prepend a blank line.
@@ -532,6 +571,18 @@ class Bootstrap:
         if mutate:
             self.worker.markers.write(journal_key("tunnel-config", "complete", name), intent)
         return True, not present
+
+    def setting_reissuable(self, name):
+        """A tunnel setter only stores its config-key (.agents/knowledge/version-specializations.md#ceph-tunnel-setters-store-only); it
+        repeats once only before any later fence, with no reissue receipt, and while the orchestrator holds no host, service or OSD, so a
+        set-user's pre-steps reach no host."""
+        later = [journal_key("tunnel-config", "reissue", name), journal_key("tunnel", "configured"), journal_key("tunnel", "redeploy"),
+                 journal_key("tunnel", "mounted"), journal_key("bootstrap", "enrollment")]
+        later += [journal_key("enrollment", "attempt", host["name"]) for host in self.worker.request["hosts"]]
+        if any(self.worker.markers.read(record) is not None for record in later):
+            return False
+        return (self.worker.manager_retry(self.worker.ceph, "orch", "host", "ls") == [] and self.worker.manager_retry(self.worker.services_inventory) == []
+                and self.worker.ceph("osd", "ls") == [])
 
     def call_home_acceptance(self, optional=False):
         values = self.worker.ceph("config", "dump")

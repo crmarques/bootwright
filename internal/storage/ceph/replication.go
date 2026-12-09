@@ -19,7 +19,7 @@ const ReplicationImplementation = "storage-ceph-replication-v1"
 const ReplicationEvidenceVersion = "ceph-replication-evidence-v1"
 
 func ReplicationContentDigest() string {
-	return reconciliation.ContentDigestOf(ReplicationImplementation, ReplicationVersion, ReplicationEvidenceVersion, PhysicalRetirementImplementation, "disjoint-ceph-journal-keys-v1")
+	return reconciliation.ContentDigestOf(ReplicationImplementation, ReplicationVersion, ReplicationEvidenceVersion, PhysicalRetirementImplementation, "disjoint-ceph-journal-keys-v1", "remote-run-lease-v1")
 }
 func ReplicationBlockID(name string) string {
 	return reconciliation.BlockIdentity("ceph-replication-", name)
@@ -289,6 +289,10 @@ func (c ReplicationCapability) Apply(ctx context.Context, e lifecycle.Execution)
 	return lifecycle.Result{Outcome: outcome, Evidence: result.Evidence}, nil
 }
 func (c ReplicationCapability) Observe(ctx context.Context, e lifecycle.Execution) (lifecycle.Observation, error) {
+	return inFlight(e.Block, "")(c.observeApplied(ctx, e))
+}
+
+func (c ReplicationCapability) observeApplied(ctx context.Context, e lifecycle.Execution) (lifecycle.Observation, error) {
 	result, r, err := c.run(ctx, e, "observe")
 	if err != nil {
 		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, err

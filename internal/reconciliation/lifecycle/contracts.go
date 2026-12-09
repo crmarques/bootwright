@@ -1220,6 +1220,10 @@ type ControllerPackageConsumer interface {
 	NeedsControllerPackages(reconciliation.Block) bool
 }
 
+type RemoteLeaseHolder interface {
+	RemoteLeases(reconciliation.Block) bool
+}
+
 type ControllerPrecursor interface {
 	PrecedesController(reconciliation.BlockDefinition) bool
 }

@@ -21,6 +21,8 @@ func New(playbooks map[string]string, _ prerequisites.AutomationStager) Runner {
 
 func (Runner) Sweep() error { return nil }
 
+func (Runner) AdapterStopped(string, string) (bool, string) { return true, "" }
+
 func (Runner) BeginInvocation(ctx context.Context) (context.Context, func()) {
 	return context.WithCancel(ctx)
 }

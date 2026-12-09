@@ -215,6 +215,7 @@ func New(definitions []reconciliation.BlockDefinition, options ...Option) *Fixtu
 				return operationstore.New(records, logs, clock.Now)
 			},
 			Setup: setup{}, Lock: lock,
+			AdapterStopped: func(string, string) (bool, string) { return true, "" },
 		})
 	return fixture
 }

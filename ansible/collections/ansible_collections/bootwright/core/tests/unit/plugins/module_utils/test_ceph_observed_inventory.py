@@ -113,6 +113,19 @@ def test_only_the_unrecorded_observation_lists_pools(core_request):
     assert not any(argv[-4:] == ["osd", "pool", "ls", "detail"] for argv in calls)
 
 
+def test_an_unrecorded_read_reports_an_unowned_unbooted_osd_as_unplaced(core_request):
+    """With no open OSD creation window, a never-booted OSD naming no device is no creation of ours: a recorded phase refuses it
+    foreign-osd, and a read no operation records reports it unplaced instead."""
+    unbooted = {"osd": 3, "uuid": ADDED, "up": 0, "in": 0, "up_from": 0, "state": ["exists", "new"]}
+    native, answers, unused_calls = reading_worker(core_request, extra=[({"id": 3}, unbooted)])
+    result = native.observe()
+    assert result["inventory"]["osds"] == [{"host": "", "id": 3, "path": "", "uuid": ADDED}]
+    assert result["ready"] is False and native.blocking[0] == "unplaced@osd.3" and native.markers.writes == []
+    recorded, unused = fixtures.worker(core_request, answers)
+    with pytest.raises(ceph_native.Refusal, match="^foreign-osd$"):
+        recorded.observe()
+
+
 def test_an_osd_added_on_one_host_is_reported_and_keeps_the_cluster_unready(core_request):
     native, unused, unused_calls = reading_worker(core_request, extra=[added_osd()])
     result = native.observe()

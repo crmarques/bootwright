@@ -140,6 +140,10 @@ func (c cephRemoval) Destroy(ctx context.Context, e lifecycle.Execution) (lifecy
 }
 
 func (c cephRemoval) ObserveRemoval(ctx context.Context, e lifecycle.Execution) (lifecycle.Observation, error) {
+	return inFlight(e.Block, "")(c.observeRemoved(ctx, e))
+}
+
+func (c cephRemoval) observeRemoved(ctx context.Context, e lifecycle.Execution) (lifecycle.Observation, error) {
 	switch {
 	case keptBlock(e.Block):
 		if c.keptObserve == nil {

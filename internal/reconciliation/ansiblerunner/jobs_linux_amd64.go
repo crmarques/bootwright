@@ -252,6 +252,53 @@ func (r Runner) sweepJobs(contextName string, refuse bool) error {
 	return refusal
 }
 
+func (r Runner) AdapterStopped(contextName, block string) (bool, string) {
+	subject := "the lifecycle adapter of " + block
+	dirs, err := r.openRunDirectories()
+	if err != nil {
+		return false, subject
+	}
+	defer dirs.close()
+	jobs, err := dirs.matching(dirs.jobs, jobSuffix)
+	if err != nil {
+		return false, subject
+	}
+	for _, suffix := range slices.Sorted(maps.Keys(jobs)) {
+		for _, name := range jobs[suffix] {
+			if dirs.heldBy(name, contextName, block) {
+				return false, subject
+			}
+		}
+	}
+	return true, subject
+}
+
+func (d runDirectories) heldBy(name, contextName, block string) bool {
+	job, _, ok := d.directory(d.jobs, name)
+	if !ok {
+		_, err := d.jobs.Lstat(name)
+		return !errors.Is(err, fs.ErrNotExist)
+	}
+	defer job.Close()
+	lock, _, ok := d.file(job, lockName)
+	if !ok {
+		_, err := d.jobs.Lstat(name)
+		return !errors.Is(err, fs.ErrNotExist)
+	}
+	defer unlockAndClose(lock)
+	free, err := lockShared(lock)
+	if free || err != nil {
+		return err != nil
+	}
+	record, _, ok := d.file(job, recordName)
+	if !ok {
+		return true
+	}
+	defer record.Close()
+	found, held, err := d.holding(job, record, lock)
+	return err != nil || held && (!found.attributed || found.record.Context == contextName && (found.record.Block == "" || found.record.Block == block))
+}
+
 // heldRefusal is what one held job says to a run of contextName. A job of
 // another context or a live sibling says nothing. Other jobs name their work,
 // and advises ending processes only once the invocation that started it no

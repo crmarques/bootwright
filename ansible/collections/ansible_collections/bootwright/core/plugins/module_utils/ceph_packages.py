@@ -302,7 +302,7 @@ def preflight_conditions(request, host):
     return conditions
 
 
-def vendor_preflight(request, host, grant, plan, binding, durable, acquire, scratch, deadline=None):
+def vendor_preflight(request, host, grant, plan, binding, durable, acquire, scratch, deadline=None, *, worker_lease=None):
     """The vendor preflight after the frozen closure is installed and before the decision completes (B1370): every input is
     derived from the frozen request and decision, the tool is proved before any effect, and the run's own state machine holds
     the host-packages lock. The local repository serves exactly the verified closure the decision installed."""
@@ -336,7 +336,7 @@ def vendor_preflight(request, host, grant, plan, binding, durable, acquire, scra
         ceph_local_repository.publish(repository, plan["digest"], plan["packages"], grant["repositories"], grant["payloads"], key_file)
 
     def launcher(lock):
-        ceph_preflight.launch(host, run_scratch, values, lock, runtime, executable, deadline=deadline)
+        ceph_preflight.launch(host, run_scratch, values, lock, runtime, executable, deadline=deadline, worker_lease=worker_lease)
 
     run = ceph_preflight.Run(lambda: [nevra(value) for value in native_resolution.inspect(grant, scratch)["inventory"]],
                              lambda after: native_resolution.inventory_digest([identity(value) for value in after]) == plan["afterSHA256"],
@@ -347,7 +347,7 @@ def vendor_preflight(request, host, grant, plan, binding, durable, acquire, scra
     return ceph_preflight.prepare(durable, row, run, preconditions=preconditions)
 
 
-def prepare(request, host, certificate, *, trust=None, acquisition=None, journal=None, deadline=None):
+def prepare(request, host, certificate, *, trust=None, acquisition=None, journal=None, deadline=None, worker_lease=None):
     source = ceph_package_sources.source_for(request, host)
     ceph_native.require(ceph_native.supported_transport(request), "unsupported-release")
     ceph_native.require(os.geteuid() == 0, "packages")
@@ -399,18 +399,24 @@ def prepare(request, host, certificate, *, trust=None, acquisition=None, journal
         if before["inventorySHA256"] == plan["afterSHA256"] and before["rootsReady"] is True:
             ceph_native.require(installed_headers(plan, authentication["headers"]) and integrity(grant, scratch, plan), "package-drift")
             prove_inherited_policy(authentication, plan, request, host, source, binding)
-            vendor_preflight(request, host, grant, plan, binding, durable, acquire, scratch, deadline)
+            vendor_preflight(request, host, grant, plan, binding, durable, acquire, scratch, deadline, worker_lease=worker_lease)
             durable.write("complete.json", completion)
             return {"changed": bool(plan["actions"]), "planDigest": plan["digest"], "ready": True}
         ceph_native.require(before["inventorySHA256"] == plan["beforeSHA256"] and bool(plan["actions"]), "package-drift")
         grant["operation"] = "apply"
         host_admission(request, host)
         with accepted_license(request["packages"]["licenseAccepted"]), phase("package-transaction"):
-            result = native_apply.apply(grant, scratch)
+            if worker_lease is not None:
+                os.set_inheritable(worker_lease, True)
+            try:
+                result = native_apply.apply(grant, scratch)
+            finally:
+                if worker_lease is not None:
+                    os.set_inheritable(worker_lease, False)
         ceph_native.require(result["planDigest"] == plan["digest"] and result["afterSHA256"] == plan["afterSHA256"], "packages")
         ceph_native.require(installed_headers(plan, authentication["headers"]), "package-artifact")
         prove_inherited_policy(authentication, plan, request, host, source, binding)
-        vendor_preflight(request, host, grant, plan, binding, durable, acquire, scratch, deadline)
+        vendor_preflight(request, host, grant, plan, binding, durable, acquire, scratch, deadline, worker_lease=worker_lease)
         durable.write("complete.json", completion)
         return {"changed": result["changed"], "planDigest": plan["digest"], "ready": True}
 
@@ -421,5 +427,6 @@ def entrypoint(payload, deadline=None):
     ceph_native.require(isinstance(request, dict) and isinstance(request.get("packages"), dict), "packages")
     private = {"certificate", "packageRepositoryCA"} if "packageRepositoryTrustBundleRef" in request["packages"] else {"certificate"}
     ceph_native.require(isinstance(payload["private"], dict) and set(payload["private"]) == private, "material")
-    return prepare(request, payload["host"], payload["private"]["certificate"],
-                   trust=payload["private"].get("packageRepositoryCA"), deadline=deadline)
+    # The host block's lease, held by the package worker's mutation child for its whole run, as every Ceph worker holds its block's.
+    with ceph_native.remote_lease(dict(payload, phase="packages")) as worker_lease:
+        return prepare(request, payload["host"], payload["private"]["certificate"], trust=payload["private"].get("packageRepositoryCA"), deadline=deadline, worker_lease=worker_lease)

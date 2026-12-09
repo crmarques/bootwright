@@ -335,7 +335,7 @@ def test_the_package_worker_names_only_its_closed_tokens_and_their_site():
     bundle = {name: '"""Fixed test helper."""\n' for name in ceph_package_worker.MODULES}
     bundle["native_diagnostics"] = inspect.getsource(native_diagnostics)
     bundle["ceph_native_worker"] = inspect.getsource(ceph_native_worker)
-    bundle["ceph_packages"] += "class Refusal(ValueError):\n pass\n\ndef entrypoint(payload):\n raise Refusal(payload)\n"
+    bundle["ceph_packages"] += "class Refusal(ValueError):\n pass\n\ndef entrypoint(payload, deadline):\n raise Refusal(payload)\n"
     source = inspect.getsource(ceph_package_worker)
     for payload, reason, cause in (("package-license", "package-license", "package-license@ceph_packages.entrypoint:"),
                                    (PASSWORD, "packages", "Refusal@ceph_packages.entrypoint:")):
@@ -344,6 +344,21 @@ def test_the_package_worker_names_only_its_closed_tokens_and_their_site():
         value = json.loads(result.stdout)
         assert result.stderr == b"" and value["reason"] == reason and value.pop("cause").startswith(cause) and value == {"ok": False, "reason": reason}
         assert PASSWORD.encode() not in result.stdout
+
+
+@pytest.mark.parametrize("output", [b'{"ok":false,"reason":"native-refusal","cause":"remote-run-active@ceph_native.take_lease:1"}',
+                                    b'{"ok":false,"reason":"remote-run-active","cause":"remote-run-active@ceph_native.take_lease:1"}',
+                                    b'{"ok":false,"reason":"native-refusal","cause":"lease-unsafe@ceph_native.take_lease:1"}'])
+def test_a_held_lease_reaches_the_block_by_its_token_naming_the_host(host_request, tmp_path, monkeypatch, output):
+    monkeypatch.setattr(ceph_native_worker, "attested", lambda cause, shipped: True)
+    transport = package_transport(host_request, tmp_path, output)
+    host = host_request["cluster"]["hosts"][1]
+    with pytest.raises(ceph_native.RemoteRefusal) as raised:
+        transport.packages(host) if b'"reason":"remote-run-active"' in output else transport.call(host, "host_observe")
+    token = "lease-unsafe" if b"lease-unsafe" in output else "remote-run-active"
+    assert raised.value.detail == "native-refusal:" + token + "@" + host["name"]
+    for reasons in (ceph_core.HOST_REASONS, ceph_core.CLUSTER_REASONS, ceph_core.SMB_REASONS):
+        assert ceph_core.refusal(raised.value, reasons) == (token, "native-refusal:" + token + "@" + host["name"])
 
 
 @pytest.mark.parametrize("undeclared_location", [False, True])

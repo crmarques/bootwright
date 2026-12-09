@@ -852,6 +852,7 @@ func newWalkEngine(t *testing.T, name string, sources desiredstate.Sources, root
 	entropy := runner.entropy
 	options.Entropy = entropy.draw
 	options.Admissions = append([]lifecycle.Admission{{ID: "walk-plan-capture", Point: lifecycle.AdmitInvocation, Check: runner}}, options.Admissions...)
+	options.AdapterStopped = func(string, string) (bool, string) { return true, "" }
 	if found := walkHostPorts(reflect.ValueOf(deps.Lifecycle.Capabilities), "capabilities", map[uintptr]bool{}); len(found) != 0 {
 		t.Fatalf("the walk composes a real host port: %v", found)
 	}

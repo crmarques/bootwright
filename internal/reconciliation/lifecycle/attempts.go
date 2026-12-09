@@ -488,6 +488,7 @@ func (s engine) resolveUnknown(ctx context.Context, run invocation, block reconc
 	}
 	observation, byRemoval, declared, runErr := unknownReading(ctx, boundary, log, operation.Verb, block, observed, verb, removal, read)
 	effect, unread := s.replayResolution(ctx, store, operation, block, capability, attemptNumber, observation, runErr, byRemoval || declared, declared, observed)
+	effect, explanation = s.residue(ctx, boundary, log, operation, block, capability, attemptNumber, observation, effect, unread, explanation)
 	resolvedEffect, state, err := reconciliation.ResolutionTransition(effect)
 	if err != nil {
 		ClearProduced(observation.Produced)
@@ -578,6 +579,12 @@ func resolutionReading(ctx context.Context, boundary *logBoundary, log *operatio
 	if err == nil && observation.Effect == reconciliation.EffectCompleted {
 		return observation, false, nil
 	}
+	if err == nil && observation.Unknown != nil && observation.Unknown.Kind == UnknownInFlight {
+		ClearProduced(observation.Produced)
+		observation.Produced = nil
+		observation.Effect = reconciliation.EffectUnknown
+		return observation, false, nil
+	}
 	ClearProduced(observation.Produced)
 	logObservationFailures(ctx, boundary, log, block, err)
 	_ = boundary.append(ctx, log, operationstore.LogRecord{Event: "apply-observation", Block: block.ID, Detail: string(observedEffect(observation, err))})
@@ -620,6 +627,40 @@ func (s engine) replayResolution(ctx context.Context, store OperationStore, oper
 		effect, unread = removalResolution(effect, declared, taken)
 	}
 	return s.replayEffect(ctx, store, operation, block, capability, attempt, effect), unread
+}
+
+func (s Service) residue(ctx context.Context, boundary *logBoundary, log *operationstore.Log, operation operationstore.Operation, block reconciliation.Block, capability Capability,
+	attempt int, observation Observation, effect reconciliation.EffectState, unread bool, explanation Unresolved,
+) (reconciliation.EffectState, Unresolved) {
+	if unread || effect != reconciliation.EffectPartial && effect != reconciliation.EffectInconclusive && effect != reconciliation.EffectNoEffect {
+		return effect, explanation
+	}
+	var running *UnknownCause
+	if stopped, subject := s.runStopped(ctx, operation, block, attempt); !stopped {
+		running = &UnknownCause{Kind: UnknownInFlight, Subject: subject}
+	} else if leases, ok := capability.(RemoteLeaseHolder); ok && leases.RemoteLeases(block) && observation.Unknown != nil && observation.Unknown.Kind == UnknownInFlight {
+		running = observation.Unknown
+	}
+	if running == nil {
+		return effect, explanation
+	}
+	_ = boundary.append(ctx, log, operationstore.LogRecord{Event: "residue-in-flight", Block: block.ID, Detail: running.Unresolved().Reason})
+	if observation.Unknown != nil && observation.Unknown.Kind != UnknownInFlight {
+		running = observation.Unknown
+	}
+	return reconciliation.EffectUnknown, running.Unresolved()
+}
+
+func (s Service) runStopped(ctx context.Context, operation operationstore.Operation, block reconciliation.Block, attempt int) (bool, string) {
+	if s.options.AdapterStopped != nil {
+		if stopped, subject := s.options.AdapterStopped(operation.Context, block.ID); !stopped {
+			return false, subject
+		}
+	}
+	if s.options.RunStopped != nil {
+		return s.options.RunStopped(ctx, operation, block, attempt)
+	}
+	return s.options.AdapterStopped != nil, "the run of " + block.ID + ", which no proof shows stopped,"
 }
 
 func removalResolution(answer reconciliation.EffectState, declared bool, taken reconciliation.Block) (reconciliation.EffectState, bool) {

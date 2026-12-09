@@ -564,6 +564,10 @@ var (
 		Cause: diagnostics.CauseConcurrency, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the context's operation, input or sign-on suspension changed while a suspend or resume was decided, so nothing ran", Remedy: "repeat the command against the current context",
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitRepeat}}}
+	RemoteRunActive = diagnostics.Stop{Code: "runner.remote-run-active", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyUnproved,
+		Cause: diagnostics.CauseConcurrency, Recovery: diagnostics.RecoveryWait,
+		Meaning: "a remote worker of this block, or a process it left, still holds the block's lease on a host, so that remote phase could not start",
+		Remedy:  "wait for the remote worker on the host the message names to end, then repeat the command; restarting that host also ends it"}
 )
 
 var stops = []diagnostics.Stop{engineRecordsFull, engineRecordsReadOnly, engineRecordsDenied, engineRecordsDevice, engineEscaped, engineStartUnrecorded, engineDependencyUnsettled, applyServingUnready, lendUndeclared,

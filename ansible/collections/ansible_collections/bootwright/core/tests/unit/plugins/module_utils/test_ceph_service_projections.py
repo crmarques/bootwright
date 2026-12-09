@@ -5,8 +5,10 @@ import copy
 import pytest
 import yaml
 
-from ansible_collections.bootwright.core.plugins.module_utils import ceph_native, ceph_tunnel_staging as staging
+from ansible_collections.bootwright.core.plugins.module_utils import ceph_native, ceph_native_osd, ceph_tunnel_staging as staging
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import test_ceph_tunnel_native as fixtures
+
+pytestmark = pytest.mark.usefixtures("ceph_creation_locks")
 
 cluster_request = fixtures.cluster_request
 native = fixtures.native
@@ -50,6 +52,8 @@ def projection_world(native, private):
         del kwargs
         if args == ("fsid",):
             return {"fsid": native.request["fsid"]}
+        if args == ("osd", "dump"):
+            return {"fsid": native.request["fsid"], "epoch": 1, "osds": []}
         if args == ("orch", "host", "ls"):
             return copy.deepcopy(list(hosts.values()))
         if args == ("orch", "ls", "--export"):
@@ -89,11 +93,13 @@ def test_seed_projections_resume_with_retained_inputs_and_partial_peer(projectio
     worker, unused, daemons, effects = projection_world
     devices = fixtures.device_rows(worker.request)
     worker.services(devices, service=first)
+    ceph_native_osd.Devices(worker).close_windows()
     if first in (0, 1):
         # Once managed, a peer need not retain its original bootstrap identity.
         daemons[first]["name"] += ".managed"
     worker.services(devices)
     assert len(effects) == 5
+    ceph_native_osd.Devices(worker).close_windows()
     assert worker.services(devices) == {"changed": False}
 
 
@@ -112,6 +118,9 @@ def test_projection_lost_reply_preserves_attempt_and_resumes(projection_world, a
         worker.services(fixtures.device_rows(worker.request))
     assert worker.markers.read("service~attempt~mon.json") is not None
     worker.tunnel_effect = original
+    with pytest.raises(ceph_native.Refusal, match="^osd-window-open$"):
+        worker.services(fixtures.device_rows(worker.request))
+    ceph_native_osd.Devices(worker).close_windows()
     worker.services(fixtures.device_rows(worker.request))
     assert len(effects) == 5
 
@@ -176,6 +185,7 @@ def test_completed_service_cannot_return_to_seed_projection(projection_world):
     worker, rows, unused_daemons, effects = projection_world
     original = copy.deepcopy(rows["mon"])
     worker.services(fixtures.device_rows(worker.request), service=0)
+    ceph_native_osd.Devices(worker).close_windows()
     rows["mon"] = original
     with pytest.raises(ceph_native.Refusal, match="foreign-service"):
         worker.services(fixtures.device_rows(worker.request), service=1)
@@ -216,7 +226,7 @@ def test_observed_owned_partial_resumes_services_without_rebootstrap(projection_
             }
             for kind in ("mon", "mgr")
         ],
-        ("osd", "metadata"): [], ("osd", "dump"): {"osds": []},
+        ("osd", "metadata"): [], ("osd", "dump"): {"fsid": worker.request["fsid"], "epoch": 1, "osds": []},
         ("mon", "dump"): {"fsid": worker.request["fsid"], "created": "2026-01-01T00:00:00.000000+0000", "mons": [{"name": intent["monID"], "public_addrs": {
             "addrvec": [{"type": "v2", "addr": worker.request["monIP"] + ":3300/0"}]}}]},
     }

@@ -8,7 +8,8 @@ from ansible_collections.bootwright.core.plugins.module_utils import ceph_native
 from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import require
 
 EVIDENCE_VERSION = "ceph-replication-evidence-v1"
-REASONS = ("request", "artifact", "ownership", "evidence", "material", "transport", "remote-refusal", "adapter-exception", "native-command",
+REASONS = ("request", "artifact", "ownership", "evidence", "material", "transport", "remote-refusal", "remote-run-active", "lease-unsafe",
+           "adapter-exception", "native-command",
            "native-timeout", "native-output", "unknown", "foreign-cluster", "foreign-pool", "pool-identity", "foreign-image", "image-identity",
            "replication-identity", "replication-unavailable", "replication-token", "ssh-policy-host-excluded", "ssh-policy-unavailable")
 

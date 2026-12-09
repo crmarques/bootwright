@@ -221,7 +221,7 @@ func TestARemovalThatActsNeverDeclaresNoAction(t *testing.T) {
 			t.Errorf("no corpus input plans %s, so its row holds nothing", implementation)
 		}
 	}
-	for _, implementation := range []string{"machine-baremetal-v1", "machine-hardware-v1", "storage-ceph-image-v1", "os-host-firewall-v1", "os-host-selinux-v1"} {
+	for _, implementation := range []string{"machine-baremetal-v1", "machine-hardware-v1", "storage-ceph-image-v1", "os-host-selinux-v1"} {
 		if !declared[implementation] {
 			t.Errorf("no corpus block of %s declares no action", implementation)
 		}
@@ -242,7 +242,10 @@ var locatesNothing = []string{ceph.PhysicalRetirementImplementation, ceph.ImageI
 // removes itself: the Ceph host's cleanup of a retained root and the Ceph
 // core's teardown of a provided tiebreaker. Every other effect of a retiring
 // step leaves with the steps that remove its hosts, or stays.
-var actsWhileRetiring = map[string]string{ceph.HostImplementation: "the owned Ceph FSID state of ", ceph.Implementation: "the tiebreaker monitor of "}
+var actsWhileRetiring = map[string][]string{
+	ceph.HostImplementation: {"the owned Ceph FSID state of ", "the remote run leases of "},
+	ceph.Implementation:     {"the tiebreaker monitor of "},
+}
 
 // TestEveryEffectHasADisposition walks every corpus removal under every arm:
 // each step has a located effect or states nothing, each effect exactly one
@@ -297,7 +300,7 @@ func TestEveryEffectHasADisposition(t *testing.T) {
 						t.Errorf("%s: the %s removal step %s gives %s no single disposition of the closed set", planned.name, arm, block.ID, effect.Line())
 					}
 					if disposition.Kind == reconciliation.DispositionRemoved && len(inverse.LeavesWith) != 0 && !reconciliation.IsCustody(effect) &&
-						(actsWhileRetiring[block.Implementation] == "" || !strings.HasPrefix(effect.Object, actsWhileRetiring[block.Implementation])) {
+						!slices.ContainsFunc(actsWhileRetiring[block.Implementation], func(prefix string) bool { return strings.HasPrefix(effect.Object, prefix) }) {
 						t.Errorf("%s: the %s removal step %s retires with its hosts and still freezes %s, which its own removal does not touch while retiring", planned.name, arm, block.ID, effect.Line())
 					}
 					if block.Implementation == installation.Implementation && strings.HasPrefix(effect.Object, "the fleet SSH key") && arm == "plain" {

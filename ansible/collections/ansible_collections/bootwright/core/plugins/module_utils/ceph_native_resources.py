@@ -12,13 +12,12 @@ from __future__ import annotations
 # pylint: disable=unidiomatic-typecheck
 
 import base64
-import contextlib
 import functools
 import hashlib
 import json
 import re
 
-from ansible_collections.bootwright.core.plugins.module_utils import ceph_native, host_lock
+from ansible_collections.bootwright.core.plugins.module_utils import ceph_native
 from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import (
     Custody, NativeFailure, Refusal, canonical, journal_key, named, read_regular, require, unique_object,
 )
@@ -343,20 +342,6 @@ class ResourceWorker(ceph_native.Worker):
     def pool(self):
         with self.creation_claim("pool"):
             return self.pool_locked()
-
-    @contextlib.contextmanager
-    def creation_claim(self, kind):
-        """Fence a remote worker that survives the controller or loses its SSH stream."""
-        name = self.request[kind]["name"]
-        scope = canonical([self.request["fsid"], kind, name])
-        lock_name = "ceph-create-" + hashlib.sha256(scope).hexdigest()[:48] + ".lock"
-        try:
-            with host_lock.exclusive(lock_name, kind + " " + name):
-                yield
-        except host_lock.Busy:
-            raise Refusal("creation-busy") from None
-        except host_lock.Unsafe:
-            raise Refusal("ownership") from None
 
     def creation_record(self, name, pending, native_id_shape, reason):
         """A single record names the frozen attempt and its eventual native ID."""

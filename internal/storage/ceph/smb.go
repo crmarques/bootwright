@@ -23,7 +23,7 @@ const (
 )
 
 func SMBContentDigest() string {
-	return reconciliation.ContentDigestOf(SMBImplementation, SMBVersion, SMBEvidenceVersion, PhysicalRetirementImplementation, "disjoint-ceph-journal-keys-v1", RegistryRefreshRule)
+	return reconciliation.ContentDigestOf(SMBImplementation, SMBVersion, SMBEvidenceVersion, PhysicalRetirementImplementation, "disjoint-ceph-journal-keys-v1", RegistryRefreshRule, "remote-run-lease-v1")
 }
 
 func SMBBlockID(object string) string { return reconciliation.BlockIdentity("ceph-smb-", object) }
@@ -533,6 +533,10 @@ func (c SMBCapability) Apply(ctx context.Context, e lifecycle.Execution) (lifecy
 }
 
 func (c SMBCapability) Observe(ctx context.Context, e lifecycle.Execution) (lifecycle.Observation, error) {
+	return inFlight(e.Block, "")(c.observeApplied(ctx, e))
+}
+
+func (c SMBCapability) observeApplied(ctx context.Context, e lifecycle.Execution) (lifecycle.Observation, error) {
 	unknown := lifecycle.Observation{Effect: reconciliation.EffectUnknown}
 	r, scope, err := c.prepare(ctx, e)
 	if err != nil {

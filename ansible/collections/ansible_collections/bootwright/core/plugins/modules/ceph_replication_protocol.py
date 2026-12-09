@@ -26,6 +26,8 @@ options:
       - material
       - transport
       - remote-refusal
+      - remote-run-active
+      - lease-unsafe
       - adapter-exception
       - native-command
       - native-timeout

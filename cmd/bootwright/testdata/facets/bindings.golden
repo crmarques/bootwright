@@ -261,6 +261,7 @@ binding CephCluster storage-ceph-core-v1 storage-core
   KeyRoleReferencer
   NeedDeclarer
   Projector
+  RemoteLeaseHolder
   RemovalLoci
   RetainedRootRelease
   SecretClassifier
@@ -284,6 +285,7 @@ binding CephPlacementPolicy storage-ceph-core-v1 storage-core
   KeyRoleReferencer
   NeedDeclarer
   Projector
+  RemoteLeaseHolder
   RemovalLoci
   RetainedRootRelease
   SecretClassifier
@@ -307,6 +309,7 @@ binding CephPool storage-ceph-core-v1 storage-core
   KeyRoleReferencer
   NeedDeclarer
   Projector
+  RemoteLeaseHolder
   RemovalLoci
   RetainedRootRelease
   SecretClassifier
@@ -330,6 +333,7 @@ binding CephRBDImage storage-ceph-core-v1 storage-core
   KeyRoleReferencer
   NeedDeclarer
   Projector
+  RemoteLeaseHolder
   RemovalLoci
   RetainedRootRelease
   SecretClassifier
@@ -353,6 +357,7 @@ binding CephFilesystem storage-ceph-core-v1 storage-core
   KeyRoleReferencer
   NeedDeclarer
   Projector
+  RemoteLeaseHolder
   RemovalLoci
   RetainedRootRelease
   SecretClassifier
@@ -376,6 +381,7 @@ binding CephSubvolume storage-ceph-core-v1 storage-core
   KeyRoleReferencer
   NeedDeclarer
   Projector
+  RemoteLeaseHolder
   RemovalLoci
   RetainedRootRelease
   SecretClassifier
@@ -399,6 +405,7 @@ binding CephClient storage-ceph-core-v1 storage-core
   KeyRoleReferencer
   NeedDeclarer
   Projector
+  RemoteLeaseHolder
   RemovalLoci
   RetainedRootRelease
   SecretClassifier
@@ -422,6 +429,7 @@ binding CephObjectGateway storage-ceph-core-v1 storage-core
   KeyRoleReferencer
   NeedDeclarer
   Projector
+  RemoteLeaseHolder
   RemovalLoci
   RetainedRootRelease
   SecretClassifier
@@ -445,6 +453,7 @@ binding CephObjectUser storage-ceph-core-v1 storage-core
   KeyRoleReferencer
   NeedDeclarer
   Projector
+  RemoteLeaseHolder
   RemovalLoci
   RetainedRootRelease
   SecretClassifier
@@ -468,6 +477,7 @@ binding CephObjectBucket storage-ceph-core-v1 storage-core
   KeyRoleReferencer
   NeedDeclarer
   Projector
+  RemoteLeaseHolder
   RemovalLoci
   RetainedRootRelease
   SecretClassifier
@@ -491,6 +501,7 @@ binding CephNFSExport storage-ceph-core-v1 storage-core
   KeyRoleReferencer
   NeedDeclarer
   Projector
+  RemoteLeaseHolder
   RemovalLoci
   RetainedRootRelease
   SecretClassifier
@@ -514,6 +525,7 @@ binding CephNVMeoFSubsystem storage-ceph-core-v1 storage-core
   KeyRoleReferencer
   NeedDeclarer
   Projector
+  RemoteLeaseHolder
   RemovalLoci
   RetainedRootRelease
   SecretClassifier
@@ -541,6 +553,7 @@ binding CephConsumer ceph-export-v1 storage-consumer
   KeptHostAnswerer
   KeptHostRemoval
   NeedDeclarer
+  RemoteLeaseHolder
   SecretClassifier
   SecretReferencer
   bindingProver
@@ -554,6 +567,7 @@ binding CephCluster storage-ceph-host-v1 storage-host
   KeptHostRemoval
   KeyRoleReferencer
   NeedDeclarer
+  RemoteLeaseHolder
   RetainedRootRelease
   SecretClassifier
   SecretReferencer
@@ -578,6 +592,7 @@ binding CephSMBResource storage-ceph-smb-v1 storage-smb
   KeptHostAnswerer
   KeptHostRemoval
   NeedDeclarer
+  RemoteLeaseHolder
   SecretClassifier
   SecretReferencer
   retirement-need=host-released
@@ -591,6 +606,7 @@ binding CephSignOn storage-ceph-signon-v1 storage-signon
   KeptHostAnswerer
   KeptHostRemoval
   NeedDeclarer
+  RemoteLeaseHolder
   SecretClassifier
   SecretReferencer
   SignOnSuspender
@@ -604,6 +620,7 @@ binding CephReplication storage-ceph-replication-v1 storage-replication
   KeptHostAnswerer
   KeptHostRemoval
   NeedDeclarer
+  RemoteLeaseHolder
   SecretClassifier
   SecretReferencer
   retirement-need=host-released

@@ -190,7 +190,7 @@ func TestAPartialOSDDiskRefusesUnknownAndNamesOnlyTheOwnedClear(t *testing.T) {
 	r := coreRequest()
 	e := withMaterial(executionFor(t, r), r)
 	for reason, step := range map[string]string{
-		"osd-partial":         "clears the disk only when it holds exactly one ceph-volume volume group with one untagged block volume of this cluster",
+		"osd-partial":         "clears a data disk only when it holds exactly one ceph-volume volume group with one untagged block volume of this cluster",
 		"osd-clear-failed":    "the clear's intent record admits the partly cleared disk",
 		"osd-clear-unproved":  "its replay finishes the clear",
 		"osd-orphan-booted":   "Bootwright purges only an OSD that never booted",

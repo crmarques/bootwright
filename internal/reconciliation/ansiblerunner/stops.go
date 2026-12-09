@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
 const (
@@ -119,4 +120,6 @@ var stops = []diagnostics.Stop{runnerResultChannel, runnerAuthorizationChannel, 
 	runnerInvocationEnded, runnerOutputInvalid, runnerPreparationUnrecorded, runnerBindingUnavailable, runnerHostKeyInvalid, runnerAutomationMismatch,
 	runnerPrivilegeUnproved}
 
-func Stops() []diagnostics.Stop { return append(slices.Clone(stops), transportStops...) }
+func Stops() []diagnostics.Stop {
+	return append(append(slices.Clone(stops), transportStops...), lifecycle.RemoteRunActive)
+}

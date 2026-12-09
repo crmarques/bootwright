@@ -1,13 +1,14 @@
 implementation: storage-ceph-host-kept-release-v1
-content-digest: 84513c593ac4137c1ac6fe782a824646090b8e4a9277e90ada84ff8c4e3d5043
+content-digest: 3bdd43c8ca7bb07ca1b85d5b7a180b27418a90f1641b1e8850390f487ee5b932
 request-version: ceph-host-v1
 automation-formats: none
 mark-formats: none
-proof-ids: none
-fixed-places: none
+proof-ids: marker:.json, marker:bootstrap~attempt, marker:bootstrap~completed, marker:bootstrap~enrollment, marker:bootstrap~output-source, marker:bootstrap~protocol, marker:bootstrap~scope, marker:cache~ready, marker:call-home~accepted, marker:ceph-%s-%s.lock, marker:ceph-context-%s.lock, marker:ceph-retired-%s.json, marker:cluster~artifact, marker:cluster~owner, marker:complete.json, marker:decision.json, marker:device~identities, marker:enrollment~attempt, marker:enrollment~complete, marker:owner.json, marker:podman-auth.json, marker:service~attempt, marker:service~complete, marker:service~inputs, marker:ssh~authorization, marker:tunnel~mounted, marker:tunnel~redeploy, marker:tunnel~stage
+fixed-places: /run/bootwright/lease
 effect-pins:
   host-records-removed-packages-and-image-kept
   physical-host-records-removed
+  remote-run-lease-v1
 request-identity:
   host
   cluster.cluster

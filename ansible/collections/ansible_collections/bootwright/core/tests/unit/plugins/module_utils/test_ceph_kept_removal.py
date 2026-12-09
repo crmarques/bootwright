@@ -766,7 +766,7 @@ def test_the_usage_check_is_a_core_phase_with_an_effect_and_names_closed_reasons
 
 
 LATER_FENCES = (ceph_native.fence("ssh_identity_key")[1], ceph_native.fence("call_home_initialize")[0], ceph_native.fence("enrollment", "node-1")[1],
-                ceph_native.fence("service", "mon")[1])
+                ceph_native.fence("service", "mon")[1], ceph_native.journal_key("tunnel-config", "reissue", "ssh_user"))
 
 
 @pytest.mark.parametrize("later", [False, True])
