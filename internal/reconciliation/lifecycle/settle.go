@@ -38,19 +38,10 @@ func (s engine) finishSettled(ctx context.Context, name string, decided operatio
 		recovered = RecoveredFinalization
 	}
 	result := settled(identity, decided, recovered)
-	if decided.operation.ID != "" && len(decided.plan.Blocks) != 0 {
-		err := s.workspace.ReadLifecycle(ctx, name, func(view View) error {
-			var err error
-			result.Blocks, err = s.recordedBlockResults(ctx, s.store(view), decided.operation, decided.plan, decided.states, "")
-			if err == nil && decided.operation.Verb == reconciliation.Destroy && decided.verb == reconciliation.Destroy {
-				result.Remains, err = remainsOf(ctx, s.store(view), decided)
-			}
-			return err
-		})
-		if err != nil {
-			return nil, err
-		}
+	if decided.settledBlocks != nil {
+		result.Blocks = decided.settledBlocks
 	}
+	result.Remains = decided.remains
 	return result, nil
 }
 

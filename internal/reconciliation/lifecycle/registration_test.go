@@ -1665,6 +1665,7 @@ func TestAnApplyOverACompletedDestroyRefusesWhenAFinalizationTookItsBinding(t *t
 	if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
 		t.Fatal(err)
 	}
+	keepHistory(h, keptHistory{})
 	_, recorded := operations(t, h.workspace)
 	removal, start := currentOperation(t, h), h.workspace.mutations
 	h.workspace.beforeMutation = func() {
@@ -1702,6 +1703,7 @@ func TestARemovalWhosePublicationFailedCollectsNothing(t *testing.T) {
 		if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
 			t.Fatal(err)
 		}
+		keepHistory(h, keptHistory{})
 		start := h.workspace.mutations
 		h.workspace.beforeMutation = func() {
 			if h.workspace.mutations != start+1 {

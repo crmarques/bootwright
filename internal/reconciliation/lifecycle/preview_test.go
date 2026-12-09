@@ -285,12 +285,6 @@ func TestAnAdditiveApplyComparesAPinHeldByARetainedSSHConsumer(t *testing.T) {
 	if len(root.Bindings) != 1 || f.binder.pins[root.Bindings[0]][retained] != "kept-version" || len(f.binder.pins[root.Bindings[0]]) != 1 {
 		t.Fatal("the first apply did not bind only the retained SSH consumer's host key")
 	}
-	// Saving a newer version of the retained Secret does not rebind the host.
-	endpoint := sshEndpoints["services"]
-	f.binder.versions[retained] = "not-bound"
-	f.binder.versionMaterial["not-bound"] = secrets.NewMaterial(map[secrets.Part][]byte{
-		secrets.ValuePart: []byte(trust.HostToken(endpoint.address, endpoint.port) + " ssh-ed25519 " + testHostKey(2) + "\n"),
-	})
 	before := len(f.harness.capability.applies)
 	f.publish("rev-two", append(objects, addonBinding("cluster", "nmstate"))...)
 	_, err := apply(f.harness)

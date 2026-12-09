@@ -58,12 +58,13 @@ type operationPlan struct {
 	releases               []string
 	// running are the kept Machines the restored staged destroy proved running,
 	// whose restored steps ran on them while they ran.
-	running []string
-	takes   []string
-	entry   []reconciliation.Block
-	intents []string
-	remains reconciliation.Remains
-	sites   map[string]string
+	running       []string
+	takes         []string
+	entry         []reconciliation.Block
+	intents       []string
+	settledBlocks []BlockResult
+	remains       reconciliation.Remains
+	sites         map[string]string
 	// basis is the durable state this transition was planned from. For a fresh
 	// removal it is the incomplete operation the removal takes the place of,
 	// which is the context's current operation. It is not always source: a

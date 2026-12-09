@@ -56,6 +56,14 @@ func (s engine) decideShared(ctx context.Context, name string, verb reconciliati
 		var err error
 		identity = view.Identity()
 		decided, err = s.decider(scope).decide(ctx, view, verb, selection)
+		if err != nil || !decided.noop || decided.operation.ID == "" || len(decided.plan.Blocks) == 0 {
+			return err
+		}
+		store := s.store(view)
+		decided.settledBlocks, err = s.recordedBlockResults(ctx, store, decided.operation, decided.plan, decided.states, "")
+		if err == nil && decided.operation.Verb == reconciliation.Destroy && verb == reconciliation.Destroy {
+			decided.remains, err = remainsOf(ctx, store, decided)
+		}
 		return err
 	})
 	return decided, identity, err

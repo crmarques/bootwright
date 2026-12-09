@@ -134,9 +134,6 @@ func TestAnotherBuildRefusesUnsupportedFrozenExecution(t *testing.T) {
 			h.capability.planErr = failure("lifecycle.state", "the planner refused", "")
 			h.capability.removalErr = failure("lifecycle.state", "the frozen request has an unsupported version", "")
 		}, unreadable, "remove it with bootwright devel (abcdef1)"},
-		{"removal consumes more", reconciliation.Destroy, unknownRemoval, func(h *harness) {
-			h.capability.consumes = map[string][]string{"artifact-server-lab": {reconciliation.AuthorizationDataLoss}}
-		}, "this executable would remove block artifact-server-lab differently from its frozen removal", install},
 		{"unreadable request", reconciliation.Destroy, unknownRemoval, func(h *harness) {
 			h.capability.removalErr = failure("engine.other-build", "the frozen request has an unsupported version", "")
 		}, unreadable, "remove it with bootwright devel (abcdef1)"},
@@ -148,6 +145,28 @@ func TestAnotherBuildRefusesUnsupportedFrozenExecution(t *testing.T) {
 			test.change(h)
 			refusedUnchanged(t, h, test.verb, test.message, test.remediation)
 		})
+	}
+}
+
+func TestAnotherBuildRefusesWhenTheFrozenInverseMoves(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, "artifact-server-lab")
+	unknownRemoval(t, h)
+	registered, _ := durableOperation(t, h)
+	h.reconfigure(func(c *TestConfig) { c.Automation = testAutomation{digest: strings.Repeat("9", 64)} })
+	h.capability.consumes = map[string][]string{"artifact-server-lab": {reconciliation.AuthorizationDataLoss}}
+	before := durableOf(h)
+	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true})
+	reported := diagnostics.Of(err)
+	if len(reported) != 1 || reported[0].Code != "destroy.inverse-moved" ||
+		!strings.Contains(reported[0].Message, "artifact-server-lab") ||
+		!strings.Contains(reported[0].Message, "no effects and no basis") ||
+		!strings.Contains(reported[0].Message, "data external/artifact-server-lab") ||
+		reported[0].Remediation != "continue or replace the removal "+registered.ID+" with bootwright devel (abcdef1)" {
+		t.Fatalf("the moved inverse reported %+v", reported)
+	}
+	if !before.equal(durableOf(h)) {
+		t.Fatal("the moved inverse changed durable state or reached the host")
 	}
 }
 
