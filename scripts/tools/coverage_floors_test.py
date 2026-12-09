@@ -84,6 +84,11 @@ class GoPackagesTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             coverage_floors.go_packages("other.test/x/x.go:1.1,2.2 1 1\n", MODULE)
 
+    def test_disagreeing_statement_counts_are_refused(self):
+        conflicting = PROFILE + f"{MODULE}/internal/a/a.go:3.10,5.2 4 1\n"
+        with self.assertRaisesRegex(SystemExit, "disagree on the statement count"):
+            coverage_floors.go_packages(conflicting, MODULE)
+
 
 class RecorderTest(unittest.TestCase):
     """The recorder sees the plugins' executed lines, and the spans count them."""
@@ -224,7 +229,20 @@ class MainTest(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(errors):
                 self.assertEqual(coverage_floors.main(["check", *arguments]), 1)
             self.assertIn("internal/a measures 37.5%, below its floor of 87.5%", errors.getvalue())
-            profile.write_text(PROFILE, encoding="utf-8")
+            cli_profile = root / "cli.profile"
+            cli_profile.write_text(
+                f"mode: set\n{MODULE}/internal/a/a_linux.go:3.10,5.2 4 1\n",
+                encoding="utf-8",
+            )
+            arguments.extend(["--go-profile", str(cli_profile)])
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(
+                    coverage_floors.main(["check", *arguments, "--summary", str(summary)]), 0
+                )
+            self.assertEqual(
+                json.loads(summary.read_text(encoding="utf-8"))["go"]["internal/a"],
+                {"statements": 8, "covered": 7, "percent": 87.5},
+            )
             (lines / "lines.1.json").write_text(
                 json.dumps({"filter/f.py": [1, 2]}), encoding="utf-8"
             )

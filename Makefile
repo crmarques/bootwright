@@ -314,16 +314,16 @@ RACE_GROUP_lifecycle = ./internal/reconciliation/...
 RACE_GROUP_other = $(filter-out $(RACE_GROUP_cli) $(RACE_GROUP_lifecycle),$(RACE_PACKAGES))
 RACE_SELECTION = $(strip $(RACE_GROUP_$(RACE_GROUP)))
 
-# The 50-cycle, 256-block scale case runs in test and cover. The race suite
-# exercises the same compaction loop with the 50-cycle small-plan case.
-RACE_SCALE_TEST = ^TestFiftyApplyAndDestroyCyclesStayWithinTheOperationBounds$$
+# The full test target runs the 50-cycle, 256-block scale case. Coverage and
+# race run the same compaction loop with the 50-cycle small-plan case.
+LIFECYCLE_SCALE_TEST = ^TestFiftyApplyAndDestroyCyclesStayWithinTheOperationBounds$$
 
 # The CLI corpus and adapter contracts can run on a second hosted worker.
 # The ordinary CLI group skips exactly the tests the proof group selects.
 RACE_CLI_PROOFS = ^(Test.*Corpus.*|TestEveryCapabilityHonoursTheCapabilityContract)$$
 RACE_FLAGS_cli = -skip '$(RACE_CLI_PROOFS)'
 RACE_FLAGS_cli-proofs = -run '$(RACE_CLI_PROOFS)'
-RACE_FLAGS_lifecycle = -skip '$(RACE_SCALE_TEST)'
+RACE_FLAGS_lifecycle = -skip '$(LIFECYCLE_SCALE_TEST)'
 RACE_FLAGS_all = $(RACE_FLAGS_lifecycle)
 
 # The removal walk over every input it walks, the heavy ones included; make
@@ -346,18 +346,27 @@ fix-pack: wheels
 	BOOTWRIGHT_FIX_PACK_BASE="$(FIX_PACK_BASE)" $(GO) test ./cmd/bootwright -run '^TestFixPackContinuation$$' -count=1
 
 # Statement coverage, which the gate does not measure, so make check runs each
-# suite once: every Go package by its own tests, and the collection's plugins,
-# per kind, by the plain unit loop under a standard-library recorder. The
+# suite once. Go counts a package's own tests and what the CLI integration
+# tests execute in it. The collection's plugins are measured by the plain
+# unit loop under a standard-library recorder. The
 # figures land in $(COVERAGE_DIR), and the check holds them to
 # scripts/tools/coverage-floors.json, whose floors only rise; cover-floors
 # raises them to the last measurement. CI runs it beside the gate.
 COVERAGE_DIR := out/coverage
-COVERAGE_FLOORS = python3 -I scripts/tools/coverage_floors.py --root "$(CURDIR)" --go-profile $(COVERAGE_DIR)/go.profile \
+COVERAGE_CLI := ./cmd/bootwright
+COVERAGE_FLOORS = python3 -I scripts/tools/coverage_floors.py --root "$(CURDIR)" \
+	--go-profile $(COVERAGE_DIR)/go.profile --go-profile $(COVERAGE_DIR)/cli.profile \
 	--collection-lines $(COVERAGE_DIR)/collection --floors scripts/tools/coverage-floors.json
 cover: wheels
 	rm -rf $(COVERAGE_DIR)
 	mkdir -p $(COVERAGE_DIR)/collection
-	$(GO) test -timeout $(TEST_TIMEOUT) -coverprofile=$(COVERAGE_DIR)/go.profile ./...
+	@set -eu; \
+		all_packages=$$($(GO) list ./...); \
+		cli_package=$$($(GO) list $(COVERAGE_CLI)); \
+		set -- $$(printf '%s\n' "$$all_packages" | awk -v cli="$$cli_package" '$$0 != cli'); \
+		$(GO) test -timeout $(TEST_TIMEOUT) -skip '$(LIFECYCLE_SCALE_TEST)' -coverprofile=$(COVERAGE_DIR)/go.profile "$$@"
+	$(GO) test -timeout $(TEST_TIMEOUT) -coverpkg=$(COVERAGE_CLI),./internal/...,./api/... \
+		-coverprofile=$(COVERAGE_DIR)/cli.profile $(COVERAGE_CLI)
 	./scripts/ansible-check --coverage $(COVERAGE_DIR)/collection
 	$(COVERAGE_FLOORS) check --summary $(COVERAGE_DIR)/coverage.json
 

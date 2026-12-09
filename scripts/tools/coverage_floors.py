@@ -1,7 +1,7 @@
 """Measure statement coverage and hold it to floors that only rise.
 
-`make cover` runs the Go tests with a cover profile, where each package is
-measured by its own tests, and the collection's plain unit loop under
+`make cover` measures Go packages through their tests and the CLI integration
+suite. It also runs the collection's plain unit loop under
 coverage_recorder.py, then runs `check`, which writes the measured figures
 and fails when a Go package or a kind of collection plugin is below its floor
 in coverage-floors.json, when a floor could rise by more than TOLERANCE, or
@@ -10,7 +10,7 @@ when the floors and the measured names differ. `refresh`, which
 raises each to the measured figure rounded down to a tenth less MARGIN, adds
 the new names and removes the gone ones, and never lowers a floor.
 
-Usage: coverage_floors.py check|refresh --root ROOT --go-profile PROFILE
+Usage: coverage_floors.py check|refresh --root ROOT --go-profile PROFILE [...]
        --collection-lines DIRECTORY --floors FLOORS [--summary SUMMARY]
 """
 
@@ -56,6 +56,8 @@ def go_packages(profile: str, module: str) -> dict[str, tuple[int, int]]:
         key = match.groups()[:5]
         statements, count = int(match.group(6)), int(match.group(7))
         previous = blocks.get(key)
+        if previous is not None and previous[0] != statements:
+            raise SystemExit(f"the Go cover profiles disagree on the statement count of {key[0]}")
         blocks[key] = (statements, count > 0 or (previous is not None and previous[1]))
     packages: dict[str, tuple[int, int]] = {}
     for (name, *_), (statements, covered) in blocks.items():
@@ -200,10 +202,12 @@ def refreshed(measured: dict[str, int], floors: dict[str, float]) -> dict[str, f
 def measure(arguments: argparse.Namespace) -> dict[str, dict[str, tuple[int, int]]]:
     """Read both measurements into statements and covered statements per name."""
     root = Path(arguments.root)
-    profile = Path(arguments.go_profile).read_text(encoding="utf-8")
+    profile = "\n".join(
+        Path(name).read_text(encoding="utf-8") for name in arguments.go_profile
+    )
     go = go_packages(profile, module_path(root))
     if not go:
-        raise SystemExit(f"{arguments.go_profile} reports no package")
+        raise SystemExit("the Go cover profiles report no package")
     collection = collection_kinds(
         root / COLLECTION / "plugins", recorded_lines(Path(arguments.collection_lines))
     )
@@ -214,7 +218,7 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="coverage_floors.py")
     parser.add_argument("action", choices=("check", "refresh"))
     parser.add_argument("--root", required=True)
-    parser.add_argument("--go-profile", required=True)
+    parser.add_argument("--go-profile", action="append", required=True)
     parser.add_argument("--collection-lines", required=True)
     parser.add_argument("--floors", required=True)
     parser.add_argument("--summary")
