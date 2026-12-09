@@ -117,7 +117,6 @@ EXECUTABLES = frozenset({
     "/usr/bin/virsh",
     "/usr/bin/xorriso",
     "{{ containercluster_media_agent_installer }}",
-    "{{ infrastructureservices_mirror_release_client }}",
 })
 
 # What GNU timeout may start, held exact the same way.
