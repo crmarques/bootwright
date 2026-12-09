@@ -429,4 +429,5 @@ def entrypoint(payload, deadline=None):
     ceph_native.require(isinstance(payload["private"], dict) and set(payload["private"]) == private, "material")
     # The host block's lease, held by the package worker's mutation child for its whole run, as every Ceph worker holds its block's.
     with ceph_native.remote_lease(dict(payload, phase="packages")) as worker_lease:
-        return prepare(request, payload["host"], payload["private"]["certificate"], trust=payload["private"].get("packageRepositoryCA"), deadline=deadline, worker_lease=worker_lease)
+        return prepare(request, payload["host"], payload["private"]["certificate"], trust=payload["private"].get("packageRepositoryCA"),
+                       deadline=deadline, worker_lease=worker_lease)

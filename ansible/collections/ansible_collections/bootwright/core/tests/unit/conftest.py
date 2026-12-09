@@ -33,6 +33,7 @@ def ceph_creation_locks(monkeypatch, tmp_path):
     from ansible_collections.bootwright.core.plugins.module_utils import host_lock
 
     exclusive = host_lock.exclusive
+
     def isolated(name, holder, **options):
         options.setdefault("root", str(tmp_path / "locks"))
         return exclusive(name, holder, **options)

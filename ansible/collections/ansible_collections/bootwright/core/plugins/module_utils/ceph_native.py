@@ -3792,8 +3792,14 @@ def remote_lease(envelope):
                 yield descriptor
         elif phase in LEASE_FOOTPRINT_PHASES:
             with host_lock.exclusive(gate, "Ceph footprint removal", wait=host_lock.GRACE, root=host_lock.ROOT):
-                with footprint_lease(name, phase, root, memo) as descriptor:
+                with host_lock.exclusive(name, "ceph:" + phase, wait=host_lock.GRACE, root=root) as descriptor:
+                    retire_context_leases(name, root)
+                    if not retired(memo):
+                        private_files.write(memo, b"")
                     yield descriptor
+                # Reacquire after closing our copy to prove no native child retains the lease.
+                host_lock.retire(name, root=root)
+                host_lock.remove_area(root)
         else:
             with host_lock.shared(gate, host_lock.ROOT, create=True):
                 require(not retired(memo) or phase in LEASE_RETIREMENT_CONTINUATION, "ownership")
@@ -3803,18 +3809,6 @@ def remote_lease(envelope):
         raise Refusal("remote-run-active") from None
     except host_lock.Unsafe:
         raise Refusal("lease-unsafe") from None
-
-
-@contextlib.contextmanager
-def footprint_lease(name, phase, root, memo):
-    with host_lock.exclusive(name, "ceph:" + phase, wait=host_lock.GRACE, root=root) as descriptor:
-        retire_context_leases(name, root)
-        if not retired(memo):
-            private_files.write(memo, b"")
-        yield descriptor
-    # A separate lock acquisition proves that no native child retains the worker's lease.
-    host_lock.retire(name, root=root)
-    host_lock.remove_area(root)
 
 
 def dispatch(envelope):

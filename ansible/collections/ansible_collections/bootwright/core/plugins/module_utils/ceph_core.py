@@ -128,7 +128,8 @@ ADMIN_REASONS = (
     "monitoring-login-unsupported", "remote-run-active", "lease-unsafe",
 )
 SMB_REASONS = (
-    "request", "artifact", "ownership", "evidence", "material", "transport", "remote-refusal", "remote-run-active", "lease-unsafe", "adapter-exception", "native-command",
+    "request", "artifact", "ownership", "evidence", "material", "transport", "remote-refusal", "remote-run-active", "lease-unsafe",
+    "adapter-exception", "native-command",
     "native-timeout", "native-output", "unknown", "foreign-cluster", "foreign-image", "foreign-service", "smb-identity", "smb-result",
     "smb-unavailable", "smb-directory", "smb-module-disabled", "ssh-policy-host-excluded", "ssh-policy-unavailable", "registry-busy",
 )
@@ -201,7 +202,8 @@ def blocking_entry(value):
     service places, a service unit's or gateway's unmet daemon count or endpoint, or a scoped health check's note."""
     return isinstance(value, str) and (ceph_native.HEALTH_CHECK.fullmatch(value) is not None or ceph_native.PENDING_DAEMON.fullmatch(value) is not None
                                        or ceph_native.HEALTH_NOTE.fullmatch(value) is not None
-                                       or value == "osd-window-open" or ceph_native.PENDING_OSD.fullmatch(value) is not None or ceph_native.UNPLACED_OSD.fullmatch(value) is not None
+                                       or value == "osd-window-open" or ceph_native.PENDING_OSD.fullmatch(value) is not None
+                                       or ceph_native.UNPLACED_OSD.fullmatch(value) is not None
                                        or ceph_native_units.PENDING.fullmatch(value) is not None or ceph_native_object.PENDING.fullmatch(value) is not None)
 
 

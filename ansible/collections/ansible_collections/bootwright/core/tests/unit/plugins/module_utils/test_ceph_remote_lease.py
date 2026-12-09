@@ -209,7 +209,7 @@ def fork_child(action):
 def killed(child):
     """Kill the child and prove the kill fired, not a normal exit."""
     os.kill(child, signal.SIGKILL)
-    _, status = os.waitpid(child, 0)
+    unused_child, status = os.waitpid(child, 0)
     assert os.WIFSIGNALED(status) and os.WTERMSIG(status) == signal.SIGKILL, "the kill never fired"
 
 

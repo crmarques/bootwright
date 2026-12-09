@@ -347,7 +347,8 @@ def test_an_ordinary_observation_cannot_settle_an_open_native_intent(core_reques
     transport = Transport(core_request, clock, ready_after=10 ** 6)
     with pytest.raises(ceph_native.Refusal, match="^osd-window-open$"):
         ceph_core.execute(core_request, "observe", "d" * 64, transport, now=clock.now, pause=clock.pause)
-    assert not {"services", "cluster_complete", "osd_window_close"} & {phase for _, phase, _ in transport.calls}
+    phases = {phase for unused_host, phase, unused_private in transport.calls}
+    assert not {"services", "cluster_complete", "osd_window_close"} & phases
 
 
 def test_a_degraded_cluster_once_proved_complete_converges_without_its_creation_steps(core_request, tmp_path):
