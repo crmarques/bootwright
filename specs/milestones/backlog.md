@@ -17,6 +17,7 @@ Alias cell.
 
 | ID | Alias | Kind | Owner | Outcome | Why parked |
 | --- | --- | --- | --- | --- | --- |
+| [B2465](#b2465) | new, 2026-12-09 (WP9.27) | enabling | Infrastructure services and State reconciliation | Decide how a consumer in one context holds a managed service of another | Needs a cross-context ownership and removal contract. |
 | [B2382](#b2382) | new, 2026-12-07 (WP7.3) | enabling | State reconciliation | Admit the typed update claim for changed held work | WP8.62 offers the field-update path. |
 | [B2383](#b2383) | new, 2026-12-07 (WP7.6) | enabling | Ceph and Add-ons | Revoke a dropped Data Foundation consumer's issued credentials | WP8.61 follows B491 and WP8.12. Reprove the revocation before admitting the settle. |
 | [B2384](#b2384) | new, 2026-12-07 (WP7.8) | enabling | CLI and State reconciliation | Project pending installation steps and unsettled inventory in diff and handoff | Cover both projections without presenting pending work as realized. |
@@ -3744,6 +3745,13 @@ journeys.
 **Owner:** Managed OS and Substrate. **Kind:** enabling. **Definition:** Candidate. **Outcome:** The libvirt provider-host, provided-OS and managed firewall blocks of every context take one host-wide lock on the host they configure, so two contexts never change one host's packages, daemons, firewall, time or reboots at once. The [claim catalog](../state-reconciliation.md#claim-catalog) still orders the blocks of one plan by `host-config/<machine>`.
 **Requires:** B2416's host lock call sites through `host_lock.py`; a lock on the controller would miss a second controller reaching the same SSH host.
 **Exit evidence:** a test that two contexts' provider-host blocks on one host never overlap, through the host lock, and a refusal or wait naming the holder.
+
+### B2465
+
+**Owner:** Infrastructure services and State reconciliation. **Kind:** enabling. **Definition:** Needs definition. **Outcome:** Decide how a consumer in one context can durably hold a service that another context owns, under the [managed network services](../infrastructure-services.md#managed-network-services) contract.
+**Design question:** Should a declared shared-service identity block the provider's destroy until all consumer contexts release it, or should an explicitly external reference leave provider availability under operator coordination?
+**Why parked:** A durable hold needs an authority and a recovery rule when either context disappears. It gates no current milestone.
+**Exit evidence:** The decision states the shared identity, admission and inverse ordering, and ownership when either context is detached.
 
 ## Retired
 
