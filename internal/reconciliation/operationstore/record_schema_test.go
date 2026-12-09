@@ -33,6 +33,7 @@ var schemaLeaves = []struct {
 	{"Journal horizon", reflect.TypeFor[journalHorizon](), "JournalVersion"},
 	{"History summary", reflect.TypeFor[HistorySummary](), "HistorySummaryVersion"},
 	{"Sign-on suspension", reflect.TypeFor[Suspension](), "SuspensionVersion"},
+	{"Root reset", reflect.TypeFor[RootReset](), "RootResetVersion"},
 }
 
 // schemaTables returns the text of each record schema leaf by title.

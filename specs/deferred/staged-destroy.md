@@ -38,7 +38,6 @@ that unlocks it.
 | Case | What is open | Unlocked by |
 | --- | --- | --- |
 | KubeVirt node Machines on a host cluster of the context after a boot | Refuse `destroy.stage-keeps-host`: the root-disk reset lends no host access | [B1890](../milestones/m1.md#b1890) |
-| A kept vSphere Machine whose root disk a step needs blanked | Refuses `destroy.stage-keeps-host`, since vSphere resets no root disk | [B733](../milestones/m9.md#b733) |
 | A never-used Ceph cluster whose scope deletes or releases only some of its hosts | Refuses | [B1895](../milestones/m2.md#b1895) |
 | A Ceph cluster that handed out access | Refuses `destroy.stage-keeps-host` until the serving-cluster contract | [B491](../milestones/m2.md#b491) |
 | One add-on instance taken back online from a cluster that stays | Instances retire offline with their cluster's install; the online removal is implemented and parked | [B2429](../milestones/backlog.md#b2429) |

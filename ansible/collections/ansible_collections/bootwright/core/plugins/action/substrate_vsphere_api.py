@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
+import json
+
 from ansible.plugins.action import ActionBase
 from ansible_collections.bootwright.core.plugins.module_utils import adapter_fault
 from ansible_collections.bootwright.core.plugins.module_utils import vsphere_machine as machine
+from ansible_collections.bootwright.core.plugins.module_utils import vsphere_root_reset as root_reset
 from ansible_collections.bootwright.core.plugins.module_utils import vsphere_session as api
 from ansible_collections.bootwright.core.plugins.module_utils.vsphere_session import connect
 
-BLOCKS = ("apply", "observe", "destroy")
-READS = ("observe", "pre_boot", "state_read", "seed_read")
+BLOCKS = ("apply", "observe", "destroy", "intent", "root_reset")
+READS = ("observe", "intent", "pre_boot", "state_read", "seed_read")
+# The refusals a block names to its protocol, so the engine reports their own exit.
+NAMED = ("in-flight", "creation-unrecorded", "history-unread")
 
 
 def execute(operation, args, check_mode):
@@ -17,9 +22,20 @@ def execute(operation, args, check_mode):
     if operation in BLOCKS:
         req = args["request"]
         materials = args.get("values", {}) | args["material"]
-        machine.validate_request(req, materials)
+        owner = machine.validate_request(req, materials)
         with connect(req["server"], materials["controllerUser"], materials["controllerPassword"],
                      materials.get("controllerCA"), req["tlsVerify"]) as session:
+            if operation == "intent":
+                return {"changed": False, "intent": machine.intent(session, req, owner, json.loads(materials.get("pinned", "{}")))}
+            if operation == "root_reset" or materials.get("rootReset"):
+                # A staged destroy's reading of a kept Machine's root VMDK is
+                # its observation under the mark; only root_reset writes.
+                api.require(operation in ("observe", "root_reset") and materials.get("rootReset"), "invalid root reset operation")
+                session.bind(req["budgets"])
+                if operation == "observe":
+                    return {"changed": False, "observation": root_reset.read(session, req, materials)}
+                changed, observed = root_reset.reset(session, req, materials)
+                return {"changed": changed, "observation": observed}
             changed, observed = machine.block(session, operation, req, materials)
             return {"changed": changed, "observation": observed}
     port = args["port"]
@@ -42,10 +58,14 @@ class ActionModule(ActionBase):
         except Exception as error:
             # SOAP faults can carry guestinfo, paths and private URLs. Only
             # locally constructed diagnoses cross the action boundary.
-            if operation == "observe":
-                result = {"changed": False, "observation": dict(machine.evidence(), foreign=getattr(error, "code", "") == "identity-mismatch")}
+            code = getattr(error, "code", "")
+            proved = getattr(error, "observation", None)
+            if operation == "observe" and code not in NAMED:
+                result = {"changed": False, "observation": proved or dict(machine.evidence(), foreign=code == "identity-mismatch")}
             elif isinstance(error, api.Refused):
                 result = {"failed": True, "msg": str(error), "refusal": error.code}
+                if proved is not None:
+                    result.update(observation=proved, changed=getattr(error, "changed", False))
             else:
                 reason = {
                     "NoPermission": "the vCenter principal lacks a privilege on the selected inventory objects",
@@ -57,7 +77,7 @@ class ActionModule(ActionBase):
                     "ConcurrentAccess": "the VM configuration changed concurrently; observe before retry",
                 }.get(type(error).__name__, "vCenter did not prove this operation; check verified access, inventory, privileges and task state")
                 result = {"failed": True, "msg": reason}
-            if operation in ("apply", "destroy"):
+            if operation in ("apply", "destroy", "intent", "root_reset"):
                 fault = error.fault if isinstance(error, api.Refused) else adapter_fault.classify(error)
                 if fault:
                     result["transport_detail"] = adapter_fault.detail(fault)

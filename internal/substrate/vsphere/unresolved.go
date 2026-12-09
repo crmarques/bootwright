@@ -31,6 +31,8 @@ func (MachineCapability) Unresolved(verb reconciliation.Verb, block reconciliati
 		cause.Kind, cause.Detail = lifecycle.UnknownForeign, "a VM of that name exists and does not carry this context's ownership"
 	case !observed.Answered:
 		cause.Kind, cause.Detail = lifecycle.UnknownUnanswered, "vCenter did not answer for it"
+	case observed.InFlight:
+		cause.Kind, cause.Detail = lifecycle.UnknownInFlight, "a vCenter creation of it begun since its apply's intent has not ended"
 	case !instanceUUID.MatchString(observed.VCenterUUID):
 		cause.Kind, cause.Detail = lifecycle.UnknownContradictory, "the server did not identify itself with a vCenter instance UUID"
 	default:

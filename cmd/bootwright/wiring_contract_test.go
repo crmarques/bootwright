@@ -15,9 +15,9 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/substrate/baremetal"
 	"github.com/crmarques/bootwright/internal/substrate/libvirt"
 	"github.com/crmarques/bootwright/internal/substrate/registeredpower"
-	"github.com/crmarques/bootwright/internal/substrate/vsphere"
 )
 
 type plantedMissingRegisteredPower struct {
@@ -31,7 +31,7 @@ func (plantedClaimRegisteredPower) RegisteredMachine(lifecycle.BlockEvidence) (r
 	return registeredpower.RegisteredMachine{}, machine.HardwareIdentity{}, false, nil
 }
 
-type plantedRootReset struct{ vsphere.MachineCapability }
+type plantedRootReset struct{ baremetal.MachineCapability }
 
 func (plantedRootReset) RootResetSecrets(reconciliation.Block) ([]string, error) { return nil, nil }
 func (plantedRootReset) RootResetRefusal(reconciliation.Block) string            { return "" }
@@ -138,8 +138,8 @@ func TestEveryBindingAgreesWithItsContract(t *testing.T) {
 		"a claim with registered power": {hardware.Implementation, func(bound lifecycle.Capability) lifecycle.Capability {
 			return plantedClaimRegisteredPower{bound.(hardware.Capability)}
 		}, "offers registered Machine power exactly when its role realizes a Machine"},
-		"an unnamed root reset": {vsphere.Implementation, func(bound lifecycle.Capability) lifecycle.Capability {
-			return plantedRootReset{bound.(vsphere.MachineCapability)}
+		"an unnamed root reset": {baremetal.Implementation, func(bound lifecycle.Capability) lifecycle.Capability {
+			return plantedRootReset{bound.(baremetal.MachineCapability)}
 		}, "has the RootDiskReset methods exactly when its contract names the root-reset face"},
 		"a claims-machine binding with a power face": {hardware.Implementation, func(bound lifecycle.Capability) lifecycle.Capability {
 			return plantedClaimPower{bound.(hardware.Capability)}

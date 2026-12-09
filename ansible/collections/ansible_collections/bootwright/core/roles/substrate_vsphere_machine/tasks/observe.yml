@@ -24,6 +24,13 @@
   no_log: true
   diff: false
 
+- name: Name the refusal the engine reports with its own exit
+  bootwright.core.substrate_vsphere_protocol:
+    phase: refused
+    reason: '{{ substrate_vsphere_machine_result.refusal }}'
+  when: substrate_vsphere_machine_result.refusal | default('') in ['in-flight', 'creation-unrecorded', 'history-unread']
+  no_log: true
+
 - name: Report the sanitized vCenter refusal
   ansible.builtin.assert:
     that:

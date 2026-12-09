@@ -473,8 +473,11 @@ func blockEvidence(ctx context.Context, store recordReader, operation string, bl
 	}
 	if settled.Phase == "observed" {
 		evidence.Evidence = settled.Evidence
+		if verb == reconciliation.Apply && record.State == reconciliation.BlockDone {
+			evidence.Evidence, err = resetEvidence(ctx, store, operation, block.ID, settled.Evidence)
+		}
 	}
-	return evidence, nil
+	return evidence, err
 }
 
 // handsOn is false for a resolution left unknown: its evidence only explains its block.
@@ -491,7 +494,18 @@ func settledPreviousEvidence(ctx context.Context, store recordReader, operation,
 	if err != nil || !handsOn(settled) {
 		return nil, err
 	}
-	return settled.Evidence, nil
+	return resetEvidence(ctx, store, operation, block, settled.Evidence)
+}
+
+func resetEvidence(ctx context.Context, store recordReader, operation, block string, evidence json.RawMessage) (json.RawMessage, error) {
+	if len(evidence) == 0 || string(evidence) == "null" {
+		return evidence, nil
+	}
+	resets, err := store.RootResets(ctx, operation, block)
+	if err != nil || len(resets) == 0 {
+		return evidence, err
+	}
+	return slices.Clone(resets[len(resets)-1].Evidence), nil
 }
 
 func settledAttempt(ctx context.Context, store recordReader, operation, block string, number int) (operationstore.Attempt, error) {

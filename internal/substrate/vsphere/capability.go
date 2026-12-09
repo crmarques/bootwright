@@ -3,10 +3,10 @@ package vsphere
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/capability"
@@ -15,8 +15,6 @@ import (
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/substrate"
 )
-
-const machineDeadline = 2 * time.Hour
 
 type MachineCapability struct{ runner Runner }
 
@@ -130,6 +128,17 @@ func (c MachineCapability) prepare(ctx context.Context, e lifecycle.Execution) (
 	return r, nil
 }
 
+func materialsOf(r Request) []lifecycle.MaterialFile {
+	materials := []lifecycle.MaterialFile{
+		{Name: "vcenter-user", Secret: r.CredentialsRef, Part: secrets.UsernamePart, Variable: "controllerUser"},
+		{Name: "vcenter-password", Secret: r.CredentialsRef, Part: secrets.PasswordPart, Variable: "controllerPassword"},
+	}
+	if r.TrustBundleRef != "" {
+		materials = append(materials, lifecycle.MaterialFile{Name: "vcenter-ca", Secret: r.TrustBundleRef, Part: secrets.CertificatePart, Variable: "controllerCA"})
+	}
+	return materials
+}
+
 func (c MachineCapability) run(ctx context.Context, e lifecycle.Execution, operation string, r Request) (lifecycle.RunResult, error) {
 	if e.ApplyOperation == "" || operation != "observe" && e.ApplyRegistered == "" {
 		return lifecycle.RunResult{}, refused.Fail("the original VM creation operation is unavailable", "")
@@ -138,14 +147,12 @@ func (c MachineCapability) run(ctx context.Context, e lifecycle.Execution, opera
 	if err != nil {
 		return lifecycle.RunResult{}, err
 	}
-	materials := []lifecycle.MaterialFile{
-		{Name: "vcenter-user", Secret: r.CredentialsRef, Part: secrets.UsernamePart, Variable: "controllerUser"},
-		{Name: "vcenter-password", Secret: r.CredentialsRef, Part: secrets.PasswordPart, Variable: "controllerPassword"},
+	materials := materialsOf(r)
+	intents, err := recordedIntents(e.ApplyPreparations, r, e.ApplyOperation)
+	if err != nil {
+		return lifecycle.RunResult{}, beforeRun(err)
 	}
-	if r.TrustBundleRef != "" {
-		materials = append(materials, lifecycle.MaterialFile{Name: "vcenter-ca", Secret: r.TrustBundleRef, Part: secrets.CertificatePart, Variable: "controllerCA"})
-	}
-	values := map[string]string{"pinned": "{}", "operation": e.ApplyOperation, "registered": e.ApplyRegistered, "block": e.Block.ID}
+	values := map[string]string{"pinned": "{}", "operation": e.ApplyOperation, "registered": e.ApplyRegistered, "block": e.Block.ID, "intents": string(mustMarshal(intents))}
 	var held Evidence
 	if len(e.PreviousEvidence) > 0 && string(e.PreviousEvidence) != "null" {
 		held, err = decode(e.PreviousEvidence, e.Block.RequestDigest)
@@ -170,7 +177,15 @@ func (c MachineCapability) run(ctx context.Context, e lifecycle.Execution, opera
 	if operation == "destroy" && !held.Owned {
 		return lifecycle.RunResult{}, refused.Fail("removal has no recorded owned VM and VMDK set", "repeat the destroy, which first reads the VM vCenter holds for this Machine")
 	}
-	result, err := c.runner.Run(ctx, lifecycle.RunFor(e, lifecycle.Invocation{Implementation: Implementation, Operation: operation, Variable: "bootwright_substrate_vsphere", Canonical: data, Placement: r.Placement, Materials: materials, Values: values, TransportRefusals: []string{lifecycle.RefusalAdapterTransport}, Deadline: machineDeadline}))
+	invocation := lifecycle.Invocation{Implementation: Implementation, Operation: operation, Variable: "bootwright_substrate_vsphere", Canonical: data, Placement: r.Placement, Materials: materials, Values: values,
+		TransportRefusals: []string{lifecycle.RefusalAdapterTransport}, Deadline: r.Bound().Deadline(), Grace: r.Termination.Grace(),
+		Refusals: map[string]error{"in-flight": inFlight.Fail("a creation of VM "+r.Name+" begun since its apply recorded its intent has not ended in vCenter", ""),
+			"creation-unrecorded": unrecorded.Fail("vCenter no longer holds the creation event of VM "+r.Name, "review VM "+r.Name+" in vCenter, remove or rename it there, then repeat the operation"),
+			"history-unread":      historyUnread.Fail("vCenter did not list the creation history of VM "+r.Name+" within one bounded read", historyUnread.Remedy)}}
+	if operation == "apply" {
+		invocation.Preparation = intentPreparation(r, e.ApplyOperation)
+	}
+	result, err := c.runner.Run(ctx, lifecycle.RunFor(e, invocation))
 	if err != nil {
 		return result, err
 	}
@@ -181,10 +196,73 @@ func (c MachineCapability) run(ctx context.Context, e lifecycle.Execution, opera
 		}
 		return result, err
 	}
+	if observed.Refusal != "" {
+		return refusedAfterIdentity(result, observed, r, held, e, operation)
+	}
 	if err := sameReceipt(r, held, observed, r.Owner+":"+e.ApplyOperation); err != nil {
 		return lifecycle.RunResult{}, err
 	}
 	return result, nil
+}
+
+type provedBeforeRefusal struct {
+	evidence json.RawMessage
+	err      error
+}
+
+func (p provedBeforeRefusal) Error() string { return p.err.Error() }
+func (p provedBeforeRefusal) Unwrap() error { return p.err }
+
+func refusedAfterIdentity(result lifecycle.RunResult, observed Evidence, r Request, held Evidence, e lifecycle.Execution, operation string) (lifecycle.RunResult, error) {
+	refusal := observed.Refusal
+	observed.Refusal = ""
+	if held.Postcondition {
+		return lifecycle.RunResult{}, unproved.Fail("vCenter refused the operation over a ready VM receipt: "+refusal, "")
+	}
+	data := mustMarshal(observed)
+	if err := validateOwned(data, r, e.Block.RequestDigest, creating); err != nil {
+		return lifecycle.RunResult{}, unproved.Fail("vCenter refused the operation: "+refusal, "")
+	}
+	if err := sameReceipt(r, held, observed, r.Owner+":"+e.ApplyOperation); err != nil {
+		return lifecycle.RunResult{}, err
+	}
+	result.Evidence = data
+	if operation == "observe" {
+		return result, nil
+	}
+	return result, provedBeforeRefusal{evidence: data, err: unproved.Fail("vCenter refused the operation after it proved the VM: "+refusal, "")}
+}
+
+func mustMarshal(value any) []byte {
+	data, err := json.Marshal(value)
+	if err != nil {
+		panic(err)
+	}
+	return data
+}
+
+func (c MachineCapability) mutate(ctx context.Context, e lifecycle.Execution, operation string) (lifecycle.Result, error) {
+	m := c.mutation()
+	var proved json.RawMessage
+	run := m.Run
+	m.Run = func(ctx context.Context, e lifecycle.Execution, operation string, r Request) (lifecycle.RunResult, error) {
+		result, err := run(ctx, e, operation, r)
+		var refusal provedBeforeRefusal
+		if errors.As(err, &refusal) {
+			proved, err = refusal.evidence, refusal.err
+		}
+		return result, err
+	}
+	result, err := lifecycle.MutateBlock(ctx, m, e, operation)
+	if proved != nil && err != nil {
+		result.Outcome, result.Evidence = reconciliation.OutcomeUnknown, proved
+	}
+	return result, err
+}
+
+func (MachineCapability) RunBound(definition reconciliation.BlockDefinition) (lifecycle.Bound, error) {
+	r, err := DecodeRequest(definition.Request)
+	return r.Bound(), err
 }
 
 func sameReceipt(r Request, held, observed Evidence, owner string) error {
@@ -226,11 +304,11 @@ func (c MachineCapability) mutation() lifecycle.Mutation[Request] {
 }
 
 func (c MachineCapability) Apply(ctx context.Context, e lifecycle.Execution) (lifecycle.Result, error) {
-	return lifecycle.MutateBlock(ctx, c.mutation(), e, "apply")
+	return c.mutate(ctx, e, "apply")
 }
 
 func (c MachineCapability) Destroy(ctx context.Context, e lifecycle.Execution) (lifecycle.Result, error) {
-	result, err := lifecycle.MutateBlock(ctx, c.mutation(), e, "destroy")
+	result, err := c.mutate(ctx, e, "destroy")
 	if err != nil {
 		return result, err
 	}
@@ -267,14 +345,22 @@ func (c MachineCapability) Observe(ctx context.Context, e lifecycle.Execution) (
 	if o.Effect == reconciliation.EffectCompleted {
 		o.Outcome = reconciliation.OutcomeUnchanged
 	}
-	return o, err
+	return inFlightCause(o, e), err
+}
+
+func inFlightCause(o lifecycle.Observation, e lifecycle.Execution) lifecycle.Observation {
+	if observed, err := decode(o.Evidence, e.Block.RequestDigest); err == nil && observed.InFlight && o.Effect == reconciliation.EffectUnknown {
+		o.Unknown = &lifecycle.UnknownCause{Kind: lifecycle.UnknownInFlight, Subject: e.Block.Description, Detail: "a vCenter creation of its VM begun since its apply's intent has not ended"}
+	}
+	return o
 }
 
 func (c MachineCapability) ObserveRemoval(ctx context.Context, e lifecycle.Execution) (lifecycle.Observation, error) {
-	if len(e.PreviousEvidence) == 0 {
-		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, unproved.Fail("removal observation requires the original VM and disk receipts", "")
+	if len(e.PreviousEvidence) == 0 && len(e.ApplyPreparations) == 0 {
+		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, unproved.Fail("removal observation requires the original VM and disk receipts or the apply's creation intent", "")
 	}
 	observed, err := lifecycle.ObserveBlock(ctx, c.mutation(), e, reconciliation.Destroy)
+	observed = inFlightCause(observed, e)
 	if err == nil && observed.Effect == reconciliation.EffectCompleted && e.Resolution > 0 && e.Operation != e.ApplyOperation {
 		err = reportRetainedHome(ctx, e, observed.Evidence)
 	}
@@ -306,10 +392,16 @@ func (c MachineCapability) Quiescent(ctx context.Context, p lifecycle.Probe) (li
 	if err != nil {
 		return lifecycle.Quiescence{}, err
 	}
+	if e.ApplyOperation == "" {
+		return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "no apply of this context created the VM"}, nil
+	}
 	result, err := c.run(ctx, e, "observe", r)
 	unknown := lifecycle.Quiescence{State: lifecycle.Unproved, Reason: "vCenter did not prove the VM's identity and power, or that no task still creates it"}
 	if err != nil {
 		return unknown, ctx.Err()
+	}
+	if obs, err := decode(result.Evidence, e.Block.RequestDigest); err == nil && obs.InFlight {
+		return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: "a vCenter creation of the VM begun since its apply's intent has not ended"}, nil
 	}
 	if validateAbsence(result.Evidence, e.Block.RequestDigest) == nil {
 		return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "vCenter reports the VM absent"}, nil

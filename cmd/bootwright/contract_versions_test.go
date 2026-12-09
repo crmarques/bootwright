@@ -118,6 +118,7 @@ func operationContractVersions() []contractVersion {
 	return []contractVersion{
 		{libvirt.RootResetImplementation, libvirt.RootResetContentDigest(), reflect.TypeFor[libvirt.MachineRequest](), reflect.TypeFor[libvirt.RootResetEvidence]()},
 		{kubevirt.RootResetImplementation, kubevirt.RootResetContentDigest(), reflect.TypeFor[kubevirt.MachineRequest](), reflect.TypeFor[kubevirt.RootResetEvidence]()},
+		{vsphere.RootResetImplementation, vsphere.RootResetContentDigest(), reflect.TypeFor[vsphere.Request](), reflect.TypeFor[vsphere.Evidence]()},
 		{ceph.KeptImplementation, ceph.KeptContentDigest(), reflect.TypeFor[ceph.Request](), reflect.TypeFor[ceph.KeptTeardown]()},
 		{ceph.KeptHostImplementation, ceph.KeptHostContentDigest(), reflect.TypeFor[ceph.HostRequest](), reflect.TypeFor[ceph.HostEvidence]()},
 		{instance.OnlineRemovalImplementation, instance.OnlineRemovalContentDigest(), reflect.TypeFor[instance.Request](), reflect.TypeFor[instance.Evidence]()},
@@ -287,6 +288,8 @@ func automationFormats() map[string]automationFormat {
 			implementations: []string{libvirt.HostImplementation, libvirt.MachineImplementation, libvirt.RootResetImplementation}},
 		libvirt.RootResetMark: {class: formatPersisted, kind: kindMark,
 			implementations: []string{libvirt.RootResetImplementation}},
+		vsphere.RootResetMark: {class: formatPersisted, kind: kindMark,
+			implementations: []string{vsphere.Implementation, vsphere.RootResetImplementation}},
 
 		"ceph-host-image-v1":                         transient("the image facts a contained probe prints and the same call reads back"),
 		"ceph-host-device-id-v1":                     transient("the device identity a contained probe prints and the same call reads back"),

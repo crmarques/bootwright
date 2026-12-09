@@ -1,13 +1,15 @@
 implementation: machine-vsphere-v1
-content-digest: b37034713406b77af922c3f6b11bf76a298e1b0225db6dccf5ecc0a9d6afec4d
+content-digest: 37767ea935747835a31560946d689b0894a2f5659ac800160240d52c59804cc1
 request-version: machine-vsphere-v1
-automation-formats: none
-mark-formats: bootwright.bootISO, bootwright.operation, bootwright.owner, bootwright.substrate.vsphere.incarnation-v1
+automation-formats: bootwright.rootReset
+mark-formats: bootwright.bootISO, bootwright.operation, bootwright.owner, bootwright.rootReset, bootwright.substrate.vsphere.incarnation-v1
 proof-ids: bootwright.cloneRoot, bootwright.disks, bootwright.media, bootwright.removed, bootwright.seed, bootwright.templateRoot
 fixed-places: none
 effect-pins:
   verified-session+atomic-operation-owner+full-clone+efi+stable-disk-uuid+vmxnet3+vtpm+owned-vmdk-set
   context-incarnation-mark
+  prepared-intent+entity-history-inflight+queued-task-inflight+bound-leaves-task+stop-cancels-task+refused-evidence
+  root-reset-recorded-evidence
 request-identity:
   identity.context
   identity.ownershipId
@@ -20,6 +22,12 @@ request-identity:
   datastore
   interfaces[].macAddress
 request-schema:
+  budgets struct vsphere.Budgets
+  budgets.cancelSeconds int64
+  budgets.createSeconds int64
+  budgets.overheadSeconds int64
+  budgets.taskSeconds int64
+  budgets.tasks int64
   computeCluster string
   cpu int64
   credentialsRef string
@@ -59,6 +67,8 @@ request-schema:
   stagingDatastore string
   stagingFolder string
   template string omitempty
+  termination *struct lifecycle.Termination
+  termination.graceSeconds int
   tlsVerify bool
   tpm bool
   trustBundleRef string omitempty
@@ -73,20 +83,23 @@ evidence-schema:
   disks[].name string
   disks[].uuid string
   foreign bool
+  inFlight bool omitempty
   instanceUUID string
   moRef string
   owned bool
   owner string
   postcondition bool
   retiring bool omitempty
+  rootReset string omitempty
   power string
+  refusal string omitempty
   request string
   vcenterUUID string
   vmHome string
   stagingDatastoreRef string
 capability-contract:
   Machine role=realizes-machine
-  Machine faces=start-power,deletion
-  Machine no-root-reset=stated
+  Machine faces=start-power,root-reset,deletion
   Machine probes-quiescence=true
+  Machine root-reset=machine-vsphere-root-reset-v1@42975deec1c502e66227a83cc7348b4f7846af5a0f9344fe61716500e3c5fb4d
   Machine entry-power=off

@@ -26,13 +26,16 @@ type Evidence struct {
 	Answered            bool   `json:"answered"`
 	Disks               []Disk `json:"disks"`
 	Foreign             bool   `json:"foreign"`
+	InFlight            bool   `json:"inFlight,omitempty"`
 	InstanceUUID        string `json:"instanceUUID"`
 	MoRef               string `json:"moRef"`
 	Owned               bool   `json:"owned"`
 	Owner               string `json:"owner"`
 	Postcondition       bool   `json:"postcondition"`
 	Retiring            bool   `json:"retiring,omitempty"`
+	RootReset           string `json:"rootReset,omitempty"`
 	Power               string `json:"power"`
+	Refusal             string `json:"refusal,omitempty"`
 	Request             string `json:"request"`
 	VCenterUUID         string `json:"vcenterUUID"`
 	VMHome              string `json:"vmHome"`
@@ -93,6 +96,8 @@ func validateOwned(data []byte, r Request, digest string, expected phase) error 
 		return unproved.Fail("vCenter did not identify the retained VM configuration file and staging datastore", "restore the registered VM inventory")
 	}
 	switch {
+	case e.InFlight || e.Refusal != "":
+		return unproved.Fail("vCenter reported no settled VM", "")
 	case e.Retiring && e.Postcondition:
 		return unproved.Fail("the VM reports both retiring its disks and a proved creation", "")
 	case e.Absent || !e.Owned:
@@ -145,7 +150,7 @@ func validateAbsence(data []byte, digest string) error {
 	if err != nil {
 		return err
 	}
-	if e.VMHome != "" && !validVMHome(e.VMHome) || e.StagingDatastoreRef != "" && !storeReference.MatchString(e.StagingDatastoreRef) || !e.Absent || !e.Postcondition || e.Retiring || e.Owned || e.MoRef != "" || e.InstanceUUID != "" || e.Owner != "" || e.Power != "" || e.Disks == nil || len(e.Disks) != 0 {
+	if e.InFlight || e.Refusal != "" || e.VMHome != "" && !validVMHome(e.VMHome) || e.StagingDatastoreRef != "" && !storeReference.MatchString(e.StagingDatastoreRef) || !e.Absent || !e.Postcondition || e.Retiring || e.Owned || e.MoRef != "" || e.InstanceUUID != "" || e.Owner != "" || e.Power != "" || e.Disks == nil || len(e.Disks) != 0 {
 		return unproved.Fail("vCenter did not prove the VM and all recorded VMDKs absent", "inspect the original vCenter and its datastore")
 	}
 	return nil

@@ -165,7 +165,7 @@ func (s engine) startTargets(ctx context.Context, view View, decided operationPl
 			if target.probe.PreviousEvidence, err = previousBlockEvidence(ctx, store, owner.operation.ID, block.ID); err != nil {
 				return nil, err
 			}
-			if target.probe.ApplyProved, err = s.applyDependencies(ctx, store, owner.operation.ID, block.ID); err != nil {
+			if target.probe.ApplyProved, target.probe.ApplyPreparations, err = s.applyRecords(ctx, store, owner.operation.ID, block.ID); err != nil {
 				return nil, err
 			}
 		}

@@ -2,6 +2,8 @@ package lifecycle
 
 import (
 	"context"
+	"encoding/json"
+	"slices"
 	"strconv"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -187,12 +189,33 @@ func (s Service) rootReset(ctx context.Context, run invocation, execution Execut
 		clear(lent)
 		return RootReset{}, err
 	}
-	previous, err := previousBlockEvidence(ctx, run.store, owner, original.ID)
+	previous, recorded, err := evidenceBeforeReset(ctx, run.store, owner, original.ID, run.operation.ID, execution.Block.ID)
 	if err != nil {
 		clear(lent)
 		return RootReset{}, err
 	}
 	machine := Execution{ApplyOperation: owner, Context: execution.Context, Block: original, ApplyProved: deps, PreviousEvidence: previous, Launch: execution.Launch, Material: lent,
 		Attempt: execution.Attempt, Resolution: execution.Resolution, Log: execution.Log}
-	return RootReset{Execution: machine, Removal: run.operation.ID, Step: execution.Block.ID}, nil
+	store, removal, step := run.store, run.operation.ID, execution.Block.ID
+	return RootReset{Execution: machine, Removal: removal, Step: step, Recorded: recorded, Record: func(ctx context.Context, evidence json.RawMessage) error {
+		return store.RecordRootReset(ctx, owner, original.ID, removal, step, evidence)
+	}}, nil
+}
+
+func evidenceBeforeReset(ctx context.Context, store recordReader, owner, block, removal, step string) (json.RawMessage, json.RawMessage, error) {
+	previous, err := recordedBlockEvidence(ctx, store, owner, block)
+	if err != nil || len(previous) == 0 {
+		return previous, nil, err
+	}
+	resets, err := store.RootResets(ctx, owner, block)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, reset := range resets {
+		if reset.Removal == removal && reset.Step == step {
+			return previous, slices.Clone(reset.Evidence), nil
+		}
+		previous = slices.Clone(reset.Evidence)
+	}
+	return previous, nil, nil
 }

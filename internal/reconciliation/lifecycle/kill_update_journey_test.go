@@ -16,8 +16,10 @@ import (
 // and ObserveUpdate reads it back from the host alone.
 type killUpdater struct{ *killHost }
 
-func (killUpdater) Contract() capability.Contract {
-	return capability.Contract{ProbesQuiescence: true, Faces: []capability.Face{capability.SecretUpdate}}
+func (u killUpdater) Contract() capability.Contract {
+	contract := u.killHost.Contract()
+	contract.Faces = append(contract.Faces, capability.SecretUpdate)
+	return contract
 }
 
 func (killUpdater) SecretLeaves(reconciliation.Block) ([]string, error) {
@@ -34,8 +36,14 @@ func (killUpdater) RemovalLeaves(reconciliation.Block) ([]string, error) { retur
 
 func (u killUpdater) Update(ctx context.Context, execution Execution) (Result, error) {
 	killLog(ctx, execution, "updating")
+	attempt := killEffectAttempt{operation: execution.Operation, block: execution.Block.ID, number: execution.Attempt}
+	recorded := u.provesAttempt(recordingContext(ctx), attempt, reconciliation.Update)
 	u.mutex.Lock()
-	u.effects[string(reconciliation.Update)+" "+execution.Block.ID]++
+	effect := string(reconciliation.Update) + " " + execution.Block.ID
+	u.effects[effect]++
+	if recorded {
+		u.attempts[attempt] = effect
+	}
 	u.mutex.Unlock()
 	killLog(ctx, execution, "updated")
 	return Result{Outcome: reconciliation.OutcomeChanged}, nil

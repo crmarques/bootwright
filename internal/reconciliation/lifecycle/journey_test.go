@@ -1732,7 +1732,10 @@ func (b *testBinder) versioned(name, version string) secretstore.BoundMaterial {
 
 // Rebind models the store: a new binding pins what the old one pins except
 // each named Secret, pinned to its current version.
-func (b *testBinder) Rebind(_ context.Context, request custody.RebindRequest) (secretstore.Binding, error) {
+func (b *testBinder) Rebind(ctx context.Context, request custody.RebindRequest) (secretstore.Binding, error) {
+	if err := ctx.Err(); err != nil {
+		return secretstore.Binding{}, err
+	}
 	if b.kill != nil {
 		if err := b.kill("publish secret binding"); err != nil {
 			return secretstore.Binding{}, err

@@ -4,7 +4,7 @@ Machine machine-libvirt-v1
   kept virtual root disk blanked by machine-libvirt-root-reset-v1
 Machine machine-vsphere-v1
   deleted by its own step
-  kept virtual root disk refuses destroy.stage-keeps-host: no root disk reset
+  kept virtual root disk blanked by machine-vsphere-root-reset-v1
 Machine machine-baremetal-v1
   released by its own step
   kept physical disks refuse destroy.stage-keeps-host: no step blanks them

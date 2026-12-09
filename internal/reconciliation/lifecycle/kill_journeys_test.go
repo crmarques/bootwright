@@ -112,7 +112,15 @@ func TestTheKillHarnessFailsEachPlantedDefect(t *testing.T) {
 	if clean := killUnrecordedEffects(rig.live()); len(clean) != 0 {
 		t.Fatalf("a completed apply reports %q", clean)
 	}
-	rig.host.effects["apply c"]++
+	store := recordsOf(rig.harness)
+	index, err := store.Index(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Send the host another call after its attempt has completed.
+	if _, err := rig.host.Apply(ctx, Execution{Operation: index.Current, Attempt: 1, Block: reconciliation.Block{BlockDefinition: definition("c")}}); err != nil {
+		t.Fatal(err)
+	}
 	if planted := killUnrecordedEffects(rig.live()); !slices.Equal(planted, []string{"apply of c reached the host 2 times under 1 recorded attempts"}) {
 		t.Fatalf("an effect with no attempt reported %q", planted)
 	}
@@ -129,7 +137,7 @@ func TestTheKillHarnessFailsEachPlantedDefect(t *testing.T) {
 	defer cancel()
 	points := &killPoints{counts: map[string]int{}, at: at + 1, mode: killModeCancel, cancel: cancel}
 	rig.arm(points)
-	err := journey.invoke(invocation, rig.harness.service, journey.run)
+	err = journey.invoke(invocation, rig.harness.service, journey.run)
 	if at < 0 || err == nil || invocation.Err() == nil || !points.fired || len(points.keys) <= at+1 {
 		t.Fatalf("a cancellation at %d returned %v, cancelled %v, and wrote %v after it", at, err, invocation.Err(), points.keys[min(at+1, len(points.keys)):])
 	}

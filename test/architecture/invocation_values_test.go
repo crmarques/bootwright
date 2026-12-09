@@ -63,7 +63,8 @@ var reviewedInvocationValues = map[string]valueReview{
 	"internal/substrate/libvirt/host_quiescence.go:Quiescent":                         {keys: "creator machines quiescence", reason: "the original apply owner and the Machines within the quiescence request"},
 	"internal/substrate/libvirt/root_reset.go:rootDisk":                               {keys: "creator rootReset rootResetStep", reason: "the original apply owner and the registered removal and reset step"},
 	"internal/substrate/libvirt/start_power.go:StartPower":                            {keys: "bootstrap creator startPower", reason: "the original apply owner and the power and bootstrap observation selectors"},
-	"internal/substrate/vsphere/capability.go:run":                                    {keys: "block operation pinned registered", reason: "the operation lineage and previously proved vCenter identities"},
+	"internal/substrate/vsphere/capability.go:run":                                    {keys: "block intents operation pinned registered", reason: "the operation lineage, the creation intents its apply recorded and previously proved vCenter identities"},
+	"internal/substrate/vsphere/root_reset.go:rootDisk":                               {keys: "block intents operation pinned registered rootReset rootResetStep", reason: "the original apply owner and VMDK receipt, and the registered removal and reset step"},
 }
 
 func TestEveryInvocationValueHasAPublicReason(t *testing.T) {

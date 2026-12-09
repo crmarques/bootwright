@@ -30,6 +30,7 @@ type blankingNodeMachine struct {
 	installed  func() int
 	mediaGone  func() int
 	beforeMark []int
+	replaces   bool
 }
 
 const testResetContract = "machine-test-root-reset-v1"
@@ -60,7 +61,7 @@ func (m *blankingNodeMachine) RootResetSecrets(reconciliation.Block) ([]string, 
 
 func (m *blankingNodeMachine) RootResetRefusal(reconciliation.Block) string { return m.refusal }
 
-func (m *blankingNodeMachine) ResetRootDisk(_ context.Context, reset RootReset) (reconciliation.Outcome, reconciliation.EffectState, error) {
+func (m *blankingNodeMachine) ResetRootDisk(ctx context.Context, reset RootReset) (reconciliation.Outcome, reconciliation.EffectState, error) {
 	installed, media := m.installed(), m.mediaGone()
 	m.mutex.Lock()
 	defer m.mutex.Unlock()
@@ -76,23 +77,39 @@ func (m *blankingNodeMachine) ResetRootDisk(_ context.Context, reset RootReset) 
 		return reconciliation.OutcomeUnknown, reconciliation.EffectUnknown, nil
 	}
 	if m.marks[reset.Block.Object] == reset.Removal+"/"+reset.Step {
-		return reconciliation.OutcomeUnchanged, reconciliation.EffectCompleted, nil
+		return reconciliation.OutcomeUnchanged, reconciliation.EffectCompleted, m.record(ctx, reset)
 	}
 	m.marks[reset.Block.Object] = reset.Removal + "/" + reset.Step
 	if lose == "after" {
 		return reconciliation.OutcomeUnknown, reconciliation.EffectUnknown, nil
 	}
-	return reconciliation.OutcomeChanged, reconciliation.EffectCompleted, nil
+	return reconciliation.OutcomeChanged, reconciliation.EffectCompleted, m.record(ctx, reset)
 }
 
-func (m *blankingNodeMachine) ObserveRootDisk(_ context.Context, reset RootReset) (reconciliation.EffectState, error) {
+func (m *blankingNodeMachine) ObserveRootDisk(ctx context.Context, reset RootReset) (reconciliation.EffectState, error) {
 	m.mutex.Lock()
 	defer m.mutex.Unlock()
 	m.observed = append(m.observed, reset.Block.Object)
 	if m.marks[reset.Block.Object] == reset.Removal+"/"+reset.Step {
-		return reconciliation.EffectCompleted, nil
+		return reconciliation.EffectCompleted, m.record(ctx, reset)
 	}
 	return reconciliation.EffectNoEffect, nil
+}
+
+// record publishes, for a substrate whose reset replaces the root disk's
+// identity, the Machine's evidence after the reset.
+func (m *blankingNodeMachine) record(ctx context.Context, reset RootReset) error {
+	if !m.replaces {
+		return nil
+	}
+	after := json.RawMessage(`{"root":"` + reset.Removal + "/" + reset.Step + `"}`)
+	if reset.Recorded != nil {
+		if string(reset.Recorded) != string(after) {
+			return errors.New("the recorded root differs")
+		}
+		return nil
+	}
+	return reset.Record(ctx, after)
 }
 
 func (m *blankingNodeMachine) resetsOf() []RootReset {
@@ -339,6 +356,62 @@ func TestALostRootDiskResetIsResolvedByItsMark(t *testing.T) {
 				t.Fatalf("the continuation left %+v after resets %v and media removals %v", removal, reset, cluster.media.destroys)
 			}
 		})
+	}
+}
+
+// A reset that replaces the root disk's identity publishes the Machine's
+// evidence after it in the apply's records, once per removal step: a lost
+// answer read again hands the reset the evidence from before it and what the
+// step recorded, never a second record, and from then on every reader of the
+// Machine's evidence, the restore's dependency proof included, reads the
+// recorded reset instead of the apply's own.
+func TestARecordedRootResetIsTheKeptMachinesEvidenceFromThenOn(t *testing.T) {
+	t.Parallel()
+	cluster, machine := blankingCluster(t)
+	machine.replaces = true
+	h := cluster.h
+	applied := completeApply(t, h)
+	machine.lose["node-1"] = "after"
+	if _, err := blankingDestroy(h); err == nil {
+		t.Fatal("a staged destroy whose reset lost its answer completed")
+	}
+	store := storeOf(h)
+	if held, err := store.RootResets(context.Background(), applied, "node-1"); err != nil || len(held) != 0 {
+		t.Fatalf("a reset whose answer was lost recorded %+v (%v)", held, err)
+	}
+	cluster.install.observations = []Observation{{Effect: reconciliation.EffectCompleted, Evidence: json.RawMessage(`{"ok":true}`)}}
+	if _, err := blankingDestroy(h); err != nil {
+		t.Fatalf("the continuation: %v", diagnostics.Of(err))
+	}
+	removal, _ := currentRecord(t, h)
+	want := `{"root":"` + removal.ID + `/install"}`
+	applyEvidence := string(machine.resetsOf()[0].PreviousEvidence)
+	for _, node := range []string{"node-1", "node-2"} {
+		held, err := store.RootResets(context.Background(), applied, node)
+		if err != nil || len(held) != 1 || string(held[0].Evidence) != want || held[0].Removal != removal.ID || held[0].Step != "install" {
+			t.Fatalf("the root resets of %s read %+v (%v)", node, held, err)
+		}
+		if previous, err := previousBlockEvidence(context.Background(), store, applied, node); err != nil || string(previous) != want {
+			t.Fatalf("the previous evidence of %s reads %s (%v)", node, previous, err)
+		}
+	}
+	for _, request := range machine.resetsOf() {
+		if string(request.PreviousEvidence) != applyEvidence || request.PreviousEvidence == nil {
+			t.Fatalf("a reset was handed %s, not the evidence from before it", request.PreviousEvidence)
+		}
+	}
+	cluster.install.executions = nil
+	restoreWith(t, h)
+	var proved []string
+	for _, execution := range cluster.install.executions {
+		for _, proof := range execution.ApplyProved {
+			if proof.Kind == "Machine" {
+				proved = append(proved, string(proof.Evidence))
+			}
+		}
+	}
+	if len(proved) == 0 || slices.ContainsFunc(proved, func(evidence string) bool { return evidence != want }) {
+		t.Fatalf("the restore proved its Machines by %v", proved)
 	}
 }
 

@@ -52,14 +52,17 @@ binding Machine machine-libvirt-v1 substrate-machine
   root-reset-contract=machine-libvirt-root-reset-v1
 binding Machine machine-vsphere-v1 substrate-machine
   AdditionAnswerer
+  Bounded
   HostCoverage
   Hosts
   MachineDeletion
   MachineStartPower
+  RootDiskReset
   SecretClassifier
   SecretReferencer
   bindingProver
   probes-quiescence=true
+  root-reset-contract=machine-vsphere-root-reset-v1
 binding Machine machine-baremetal-v1 substrate-machine
   AdditionAnswerer
   Hosts

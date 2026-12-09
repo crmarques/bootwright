@@ -20,6 +20,41 @@
     status: running
   no_log: true
 
+# The intent is read without any vCenter effect and recorded through the
+# acknowledged prepared record before the apply's first effect.
+- name: Read the creation intent through vCenter
+  bootwright.core.substrate_vsphere_api:
+    operation: intent
+    request: '{{ bootwright_substrate_vsphere_request }}'
+    material: '{{ bootwright_substrate_vsphere_material }}'
+    values: '{{ bootwright_substrate_vsphere_values | default({}) }}'
+  register: substrate_vsphere_machine_intent
+  failed_when: false
+  no_log: true
+  diff: false
+
+- name: Publish the classified vCenter transport refusal of the intent read
+  bootwright.core.substrate_vsphere_protocol:
+    phase: refused
+    reason: adapter-transport
+    detail: '{{ substrate_vsphere_machine_intent.transport_detail }}'
+  when: substrate_vsphere_machine_intent.transport_detail is defined
+  no_log: true
+
+- name: Report the sanitized vCenter refusal of the intent read
+  ansible.builtin.assert:
+    that:
+      - substrate_vsphere_machine_intent.msg is not defined
+    fail_msg: '{{ substrate_vsphere_machine_intent.msg | default("vCenter operation failed") }}'
+    quiet: true
+
+- name: Record the creation intent before any vCenter effect
+  bootwright.core.substrate_vsphere_protocol:
+    phase: prepared
+    intent: '{{ substrate_vsphere_machine_intent.intent }}'
+  when: substrate_vsphere_machine_intent.intent is not none
+  no_log: true
+
 - name: Run the apply operation through vCenter
   bootwright.core.substrate_vsphere_api:
     operation: apply
@@ -38,6 +73,36 @@
     detail: '{{ substrate_vsphere_machine_result.transport_detail }}'
   when: substrate_vsphere_machine_result.transport_detail is defined
   no_log: true
+
+- name: Name the refusal the engine reports with its own exit
+  bootwright.core.substrate_vsphere_protocol:
+    phase: refused
+    reason: '{{ substrate_vsphere_machine_result.refusal }}'
+  when: substrate_vsphere_machine_result.refusal | default('') in ['in-flight', 'creation-unrecorded', 'history-unread']
+  no_log: true
+
+- name: Report the sanitized vCenter refusal raised before the VM was proved
+  ansible.builtin.assert:
+    that:
+      - substrate_vsphere_machine_result.msg is not defined or substrate_vsphere_machine_result.observation is defined
+    fail_msg: '{{ substrate_vsphere_machine_result.msg | default("vCenter operation failed") }}'
+    quiet: true
+
+# A refusal raised after the VM's identity was proved publishes what was
+# proved, with the refusal, so its attempt records the VM it may remove.
+- name: Publish the VM proved before the refusal
+  bootwright.core.substrate_vsphere_protocol:
+    phase: completed
+    observed: true
+    outcome: '{{ "changed" if substrate_vsphere_machine_result.changed else "unchanged" }}'
+    digest: '{{ bootwright_substrate_vsphere_digest }}'
+    observation: '{{ substrate_vsphere_machine_result.observation }}'
+  when: substrate_vsphere_machine_result.msg is defined and substrate_vsphere_machine_result.observation is defined
+  no_log: true
+
+- name: End the refused apply after its proved evidence
+  ansible.builtin.meta: end_host
+  when: substrate_vsphere_machine_result.msg is defined and substrate_vsphere_machine_result.observation is defined
 
 - name: Report the sanitized vCenter refusal
   ansible.builtin.assert:

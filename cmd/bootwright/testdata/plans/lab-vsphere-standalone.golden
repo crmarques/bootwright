@@ -1,7 +1,7 @@
 # content digests
 content artifact-server-nginx-v1 e6fb838554c68848747380f8e4728df0e306431bebf336bfa615fbfaab04ead2
 content controller-prerequisites 6a2400ed1beb9aa11925de43f43fe72fa0fde44cfaa7ea5233f79db435da2718
-content machine-vsphere-v1 b37034713406b77af922c3f6b11bf76a298e1b0225db6dccf5ecc0a9d6afec4d
+content machine-vsphere-v1 37767ea935747835a31560946d689b0894a2f5659ac800160240d52c59804cc1
 content os-install-anaconda-v1 ab3242bfb04f9656d6a799f705723211364a48eece078ee7ef1f5b05ccf7a156
 content os-package-tree-v1 2bdbc2346d0d746df757d5a85498ff85d1c9784542bd23e3853a96b79521aefb
 # apply
@@ -28,14 +28,14 @@ block artifact-server-lab-artifacts
   group start-service machines controller
   group verify-readiness machines controller
 block machine-rhel-clone
-  substrate-machine Machine/rhel-clone machine-vsphere-v1 stage machines request c26f8759250c1c42
+  substrate-machine Machine/rhel-clone machine-vsphere-v1 stage machines request 914cf8458beeab3f
   depends controller-prerequisites
   impact create-virtual-machine /Lab/vm/Guests/bw-rhel-clone-409849e8090dc973
   group create-machine machines rhel-clone
   group verify-machine machines rhel-clone
   host rhel-clone off placed
 block machine-rhel-iso
-  substrate-machine Machine/rhel-iso machine-vsphere-v1 stage machines request 9f9982ad397f9b03
+  substrate-machine Machine/rhel-iso machine-vsphere-v1 stage machines request 5bb2987dc75b4503
   depends controller-prerequisites
   impact create-virtual-machine /Lab/vm/Guests/bw-rhel-iso-5a6129310a94e3d4
   group create-machine machines rhel-iso
@@ -105,7 +105,7 @@ block os-install-rhel-iso
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block machine-rhel-clone
-  Machine/rhel-clone machine-vsphere-v1 stage machines request c26f8759250c1c42
+  Machine/rhel-clone machine-vsphere-v1 stage machines request 914cf8458beeab3f
   consumes data-loss
   depends os-install-rhel-clone
   impact clear-guestinfo-seed bw-rhel-clone-409849e8090dc973
@@ -126,7 +126,7 @@ block machine-rhel-clone
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block machine-rhel-iso
-  Machine/rhel-iso machine-vsphere-v1 stage machines request 9f9982ad397f9b03
+  Machine/rhel-iso machine-vsphere-v1 stage machines request 5bb2987dc75b4503
   consumes data-loss
   depends os-install-rhel-iso
   impact clear-guestinfo-seed bw-rhel-iso-5a6129310a94e3d4

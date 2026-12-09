@@ -309,6 +309,9 @@ func (h evidenceHistory) LastResolution(_ context.Context, _ string, _ string, n
 	attempt, found := h.resolutions[number]
 	return attempt, found, nil
 }
+func (h evidenceHistory) RootResets(context.Context, string, string) ([]operationstore.RootReset, error) {
+	return nil, nil
+}
 func TestPreviousEvidenceSkipsNullAndRunningRecords(t *testing.T) {
 	t.Parallel()
 	for _, empty := range []string{"", "null"} {

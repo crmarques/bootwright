@@ -1,4 +1,11 @@
 {
+  "budgets": {
+    "cancelSeconds": 60,
+    "createSeconds": 1500,
+    "overheadSeconds": 900,
+    "taskSeconds": 300,
+    "tasks": 12
+  },
   "computeCluster": "/dc/host/group",
   "cpu": 2,
   "credentialsRef": "login",
@@ -47,6 +54,9 @@
   "server": "https://vc.example.test:8443",
   "stagingDatastore": "/dc/datastore/store",
   "stagingFolder": "bootwright-vmedia",
+  "termination": {
+    "graceSeconds": 90
+  },
   "tlsVerify": true,
   "tpm": true,
   "trustBundleRef": "ca",

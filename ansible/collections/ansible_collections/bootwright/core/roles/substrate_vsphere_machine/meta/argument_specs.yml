@@ -11,6 +11,12 @@ argument_specs:
               - machine-vsphere-v1
             type: str
             required: true
+          budgets:
+            type: dict
+            required: true
+          termination:
+            type: dict
+            required: true
           identity:
             type: dict
             required: true
@@ -112,6 +118,13 @@ argument_specs:
           pinned:
             type: str
             required: true
+          intents:
+            type: str
+            required: true
+          rootReset:
+            type: str
+          rootResetStep:
+            type: str
       bootwright_substrate_vsphere_digest:
         type: str
         required: true
@@ -122,6 +135,10 @@ argument_specs:
 
   destroy:
     short_description: Remove the owned stopped VM and prove its disks absent.
+    options: *request
+
+  root_reset:
+    short_description: Blank a kept VM's root VMDK under a staged destroy's mark.
     options: *request
 
   pre_boot:

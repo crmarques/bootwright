@@ -138,7 +138,7 @@ def test_the_role_passes_public_values_beside_its_material_files(role, task, mod
 @pytest.mark.parametrize("role,entries,prefix,files,values", [
     ("substrate_vsphere_machine", ("apply", "observe", "destroy"), "substrate_vsphere",
      {"controllerUser": "/private/user", "controllerPassword": "/private/password"},
-     {"operation": "op-example", "block": "machine-node", "registered": "", "pinned": "{}"}),
+     {"operation": "op-example", "block": "machine-node", "registered": "", "pinned": "{}", "intents": "[]"}),
     ("managedos_provided_update", ("apply", "observe"), "provided_update",
      {"identity": "/private/identity", "knownHosts": "/private/known-hosts"}, {"owner": "op-example"}),
     ("infra_managed_service", ("artifact_server_apply", "artifact_server_observe", "artifact_server_destroy"), "artifact_server",

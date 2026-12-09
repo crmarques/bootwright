@@ -90,8 +90,8 @@ func stagedArms(t *testing.T) string {
 
 // The staged destroy's Machine arms, derived from this build's capabilities,
 // match their golden, and every virtual arm whose kept root disk refuses has a
-// row in the staged-destroy page's table of what a staged scope still refuses:
-// vSphere states its refusal.
+// row in the staged-destroy page's table of what a staged scope still refuses,
+// and a kept vSphere Machine's root VMDK is blanked (B2117).
 func TestTheStagedDestroyMachineArmsMatchTheirGolden(t *testing.T) {
 	t.Parallel()
 	arms := stagedArms(t)
@@ -124,7 +124,7 @@ func TestTheStagedDestroyMachineArmsMatchTheirGolden(t *testing.T) {
 			t.Errorf("the table of what a staged scope still refuses gives the %s arm's refusal no row", arm)
 		}
 	}
-	if !strings.Contains(arms, "machine-vsphere") || !strings.Contains(arms, "no root disk reset") {
-		t.Errorf("the derived arms do not show vSphere's refusal:\n%s", arms)
+	if !strings.Contains(arms, "Machine machine-vsphere-v1\n  deleted by its own step\n  kept virtual root disk blanked by machine-vsphere-root-reset-v1\n") {
+		t.Errorf("the derived arms do not blank a kept vSphere root VMDK:\n%s", arms)
 	}
 }

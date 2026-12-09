@@ -128,7 +128,7 @@ func (s Service) stopContained(ctx context.Context, run invocation, base Executi
 		return err
 	}
 	defer clear(execution.Material)
-	if execution.ApplyProved, err = s.applyDependencies(ctx, run.store, owner, id); err != nil {
+	if execution.ApplyProved, execution.ApplyPreparations, err = s.applyRecords(ctx, run.store, owner, id); err != nil {
 		return err
 	}
 	release, err := s.prepareProducedExecution(ctx, run.tx, run.store, run.operation, run.plan, &execution)
@@ -137,7 +137,7 @@ func (s Service) stopContained(ctx context.Context, run invocation, base Executi
 	}
 	defer release()
 	read := func() (Quiescence, error) {
-		return s.capabilityOf(block).Quiescent(ctx, Probe{ApplyOperation: owner, ApplyProved: execution.ApplyProved, PreviousEvidence: execution.PreviousEvidence,
+		return s.capabilityOf(block).Quiescent(ctx, Probe{ApplyOperation: owner, ApplyProved: execution.ApplyProved, ApplyPreparations: execution.ApplyPreparations, PreviousEvidence: execution.PreviousEvidence,
 			Context: execution.Context, Block: block, Launch: execution.Launch, Material: execution.Material, LendProduced: execution.LendProduced})
 	}
 	state, err := read()

@@ -130,14 +130,25 @@ func (f *fakeRunner) Run(_ context.Context, r lifecycle.RunRequest) (lifecycle.R
 }
 
 func TestEveryCapabilityDeadlineCoversItsFrozenBudgets(t *testing.T) {
-	_, e, obs := fixture(t)
+	r, e, obs := fixture(t)
 	f := &fakeRunner{e: obs}
 	if _, err := NewMachine(f).Apply(t.Context(), e); err != nil {
 		t.Fatal(err)
 	}
-	// A full clone, device customization, disk receipt and boot order each wait for a native task.
-	if deadline := f.calls[0].Deadline; deadline < 4*25*time.Minute {
-		t.Fatalf("VM deadline %s", deadline)
+	b := r.Budgets
+	work := time.Duration(b.CreateSeconds+b.Tasks*b.TaskSeconds+b.OverheadSeconds) * time.Second
+	grace := time.Duration(b.CancelSeconds+vcenterRequestSeconds) * time.Second
+	if f.calls[0].Deadline != work+grace || f.calls[0].Grace != grace || r.Bound().Ceiling != lifecycle.MaxDeadline {
+		t.Fatalf("VM deadline %s grace %s, want %s and %s", f.calls[0].Deadline, f.calls[0].Grace, work+grace, grace)
+	}
+	data, _ := r.Canonical()
+	bound, err := NewMachine(f).RunBound(reconciliation.BlockDefinition{Request: data})
+	if err != nil || bound.Deadline() != work+grace {
+		t.Fatalf("run bound %+v (%v)", bound, err)
+	}
+	r.Budgets.Tasks = 0
+	if data, _ = r.Canonical(); func() error { _, err := DecodeRequest(data); return err }() == nil {
+		t.Fatal("a request without a task budget decoded")
 	}
 }
 

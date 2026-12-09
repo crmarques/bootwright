@@ -4,11 +4,23 @@ from __future__ import annotations
 
 import contextlib
 import re
+import signal
 import ssl
+import threading
 import time
 import urllib.parse
 
 from ansible_collections.bootwright.core.plugins.module_utils import private_files, tls_trust
+
+# A Machine port operation carries no frozen budgets; its waits are counted in
+# the deadline of the installation that runs it.
+PORT_TASK_SECONDS = 1500
+PORT_CANCEL_SECONDS = 60
+MAX_BUDGET_SECONDS = 21600
+MAX_TASKS = 64
+# Every vCenter request, a task poll included, ends within this socket bound;
+# a stop's grace is the cancel window plus one such request.
+REQUEST_SECONDS = 30
 
 
 class Refused(ValueError):
@@ -53,13 +65,47 @@ def connect(endpoint, user, password, ca, verify):
     tls = tls_trust.context(private_text(ca, 1 << 20)) if ca else ssl.create_default_context()
     try:
         service = Connect(host=url.hostname, port=url.port or 443, user=private_text(user), pwd=private_text(password),
-                          sslContext=tls, httpConnectionTimeout=30, version="vim.version.v8_0_3_0")
+                          sslContext=tls, httpConnectionTimeout=REQUEST_SECONDS, version="vim.version.v8_0_3_0")
     except vim.fault.InvalidLogin:
         raise Refused("vCenter refused the provisioning credential", fault="credential") from None
     try:
         yield Session(service, vim, vmodl, url, tls)
     finally:
         Disconnect(service)
+
+
+def budgets(value):
+    """The frozen per-task budgets of a Machine request, each a bounded positive integer."""
+    names = ("cancelSeconds", "createSeconds", "overheadSeconds", "taskSeconds", "tasks")
+    require(isinstance(value, dict) and set(value) == set(names)
+            and all(integer(value[name]) and 0 < value[name] <= MAX_BUDGET_SECONDS for name in names)
+            and value["tasks"] <= MAX_TASKS, "invalid frozen vCenter task budgets")
+    return value
+
+
+class Termination:
+    """While a task wait runs, a SIGTERM is only recorded, so the wait cancels its task.
+
+    The handler never raises. The one before it is restored when the wait ends;
+    outside the main thread no handler can be installed and none is.
+    """
+
+    def __init__(self):
+        self.previous, self.received, self.installed, self.at = None, False, False, None
+
+    def __enter__(self):
+        if threading.current_thread() is threading.main_thread():
+            self.previous, self.installed = signal.signal(signal.SIGTERM, self.handle), True
+        return self
+
+    def handle(self, _signum, _frame):
+        if not self.received:
+            self.received, self.at = True, time.monotonic()
+
+    def __exit__(self, _kind, _value, _trace):
+        if self.installed:
+            signal.signal(signal.SIGTERM, signal.SIG_DFL if self.previous is None else self.previous)
+        return False
 
 
 class Session:
@@ -70,19 +116,55 @@ class Session:
         self.url, self.tls = url, tls
         self.content = service.RetrieveContent()
         self.uuid = self.content.about.instanceUuid
+        self.create_seconds = self.task_seconds = PORT_TASK_SECONDS
+        self.cancel_seconds, self.tasks_left = PORT_CANCEL_SECONDS, None
         require(self.content.about.apiType == "VirtualCenter" and self.uuid,
                 "the endpoint did not identify a vCenter instance")
 
-    def wait(self, task, seconds=1500):
-        end = time.monotonic() + seconds
+    def bind(self, frozen):
+        """Hold every later task wait to the request's frozen budgets."""
+        frozen = budgets(frozen)
+        self.create_seconds, self.task_seconds = frozen["createSeconds"], frozen["taskSeconds"]
+        self.cancel_seconds, self.tasks_left = frozen["cancelSeconds"], frozen["tasks"] + 1
+
+    def wait(self, task, seconds=None, creation=False):
+        # A task still progressing at its bound is left to finish: cancelling
+        # it would restart, and cancel, a slow clone on every retry. Its end is
+        # read by the next run. Only an operator's stop cancels it.
+        if self.tasks_left is not None:
+            require(self.tasks_left > 0, "the operation needs more vCenter tasks than its frozen budget")
+            self.tasks_left -= 1
+        end = time.monotonic() + (seconds or (self.create_seconds if creation else self.task_seconds))
+        with Termination() as stop:
+            while time.monotonic() < end and not stop.received:
+                info = task.info
+                if info.state == "success":
+                    return info.result
+                if info.state == "error":
+                    raise info.error
+                time.sleep(1)
+            if stop.received:
+                self.cancel(task, stop.at)
+                raise Refused("the vCenter task was cancelled when it was stopped; observe before retry")
+        if creation:
+            raise Refused("the vCenter creation task is still running past its bound and was left to finish; wait for it to end, "
+                          "then repeat the operation", "in-flight")
+        raise Refused("the vCenter task is still running past its bound and was left to finish; wait for it to end, then observe "
+                      "before retry", "task-running")
+
+    def cancel(self, task, since):
+        # Each call below starts before the stop's cancel window ends and
+        # returns within one request bound, so the stop ends within its grace.
+        end = since + self.cancel_seconds
+        try:
+            task.CancelTask()
+        except (self.vim.fault.InvalidState, self.vmodl.fault.NotSupported):
+            pass
         while time.monotonic() < end:
-            info = task.info
-            if info.state == "success":
-                return info.result
-            if info.state == "error":
-                raise info.error
+            if task.info.state in ("success", "error"):
+                return
             time.sleep(1)
-        raise Refused("the vCenter task did not complete within its bound; observe before retry")
+        raise Refused("the vCenter task did not end after cancellation; wait for it to end, then observe before retry", "task-running")
 
     def lookup(self, path, kind):
         require(isinstance(path, str) and path.startswith("/") and all(
@@ -140,6 +222,9 @@ def config_change(session, vm, changes=(), settings=None, revision=None, boot=No
     config = session.guard(vm)
     require(config and config.changeVersion, "the VM configuration has no concurrency token")
     require(revision is None or config.changeVersion == revision, "the VM configuration changed after the hardware proof")
+    # A task an earlier run left past its bound settles before a new change.
+    require(not [t for t in vm.recentTask or () if t.info.state in ("queued", "running")],
+            "a vCenter task on the VM is still running; wait for it to end, then observe before retry", "task-running")
     spec = session.vim.vm.ConfigSpec(changeVersion=revision or config.changeVersion, deviceChange=list(changes))
     if boot is not None:
         spec.bootOptions = boot

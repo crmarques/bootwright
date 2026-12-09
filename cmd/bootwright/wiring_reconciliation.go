@@ -206,6 +206,7 @@ func operationPlaybook() map[string]string {
 		kubevirt.HostImplementation + "/lend":                              "substrate/kubevirt_host_lend.yml",
 		kubevirt.HostImplementation + "/revoke":                            "substrate/kubevirt_host_revoke.yml",
 		kubevirt.MachineImplementation + "/" + kubevirt.RootResetOperation: "substrate/kubevirt_machine_root_reset.yml",
+		vsphere.Implementation + "/" + vsphere.RootResetOperation:          "substrate/vsphere_machine_root_reset.yml",
 		power.Implementation + "/power":                                    "machine/power.yml",
 		power.ReadImplementation + "/read":                                 "machine/power_read.yml",
 		power.ReadImplementation + "/" + power.CheckOperation:              "machine/power_hardware_check.yml",

@@ -1022,7 +1022,7 @@ Silence leaves the state unknown.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `machine-libvirt-v1` | realizes-machine | emulated management controller | native observation | delete | data-loss | machine-libvirt-root-reset-v1 | bmc, libvirt-domain, path, socket, unit | none | libvirt capacity | none |
 | `machine-kubevirt-v1` | realizes-machine | VirtualMachine on its host cluster | native observation | delete | data-loss | machine-kubevirt-root-reset-v1 | kubevirt-vm | hostClusterRef only | none | none |
-| `machine-vsphere-v1` | realizes-machine | VM on its vCenter | native observation | delete | data-loss | none | none | none | none | none |
+| `machine-vsphere-v1` | realizes-machine | VM on its vCenter | native observation | delete | data-loss | machine-vsphere-root-reset-v1 | none | none | none | none |
 | `machine-baremetal-v1` | realizes-machine | BMC | start power | release | none | none | bmc, bmc-mac, bmc-system | none | none | none |
 
 `TestMachineArmTableMatchesPorts` checks this table against the bound
@@ -2227,9 +2227,13 @@ A failed observation is unknown. Refuse a conflicting live identity, an
 ambiguous recovery or an unproved backing before issuing a destructive call.
 The quiescence probe accepts proved absence, a stopped VM with its disks
 already retired, a VM proved off in its creating phase, or a proved owned VM
-that is off. A proved running VM names its stop command. A reading that
-cannot prove the VM's identity, power, or the end of a creation task is
-unproved.
+that is off. A Machine no apply of the context created owns no VM, so its
+entry power proof is quiescent without a vCenter read; a VM of its name is
+then foreign, and the apply refuses it. A proved running VM names its stop command. A reading that
+cannot prove the VM's identity or power is unproved. A creation in flight
+since its apply's intent (below) reads unknown with cause `in-flight`
+(`lifecycle.UnknownInFlight`), and its probe, which reads that intent too,
+is unproved.
 
 ### Media and removal
 
@@ -2253,25 +2257,112 @@ logs. Record and report its location for the operator. Datastore permissions
 continue to protect those files after VM removal. Raw devices and cluster-created
 volumes require separate storage contracts.
 
-An apply that stopped in the creating phase leaves an owned VM without a disk
-receipt. Its removal reads it as partial and takes it back: it proves the
-single creation event again, seals the observed disk keys as the receipt in
-the configuration revision it read them from, then removes the VM as above.
-While vCenter lists a queued or running clone from the frozen template, or a
-create into the frozen folder, a removal that finds no VM, or a creating one,
-refuses and is repeated once the task ends, because that task can still
-register the VM. It reads the task history of that template or folder itself,
-filtered only by state, so a task a killed session or another account started
-counts; the vCenter account needs System.View and System.Read (present in
-every role except No Access) on that template or folder to read it, and a
-vCenter that does not answer, or refuses the read, refuses the removal the
-same way. A template or folder vCenter positively does not find ends the
-wait, since vCenter deletes neither while a clone or create uses it. A refusal during a destroy names the
-destroy, never an apply.
+An apply that may create its VM first records an intent through its
+attempt's acknowledged prepared record, before any vCenter effect: the VM
+name, the datacenter and folder, the owner mark (owner and apply operation)
+and creation block, the template or `create` source, and the event history's
+position (`EventManager.latestEvent` key and `ServiceInstance.CurrentTime`,
+vCenter's own clock). The intent's form is `vsphere.Intent`; the runner
+refuses a changed apply that recorded none, and an operation hands the
+adapter the earliest intent its apply recorded, refusing intents that name
+different VMs, folders or vCenters. A creation is in flight while vCenter
+lists a task queued or running on the intent's folder or template since the
+intent, or while the events of that folder and template since the intent
+list a begun creation of the VM's name (a create, a clone from any template,
+a deploy) whose event chain holds no end and whose task vCenter still lists
+as queued or running. vCenter logs a begun event only once its task runs, so
+a task queued behind provisioning limits counts by its task alone; it purges
+only tasks that ended, so a chain it no longer lists has ended. Neither an
+apply's new creation, an adoption from the intent nor a removal's absence
+proof is accepted then: the operation stops with `vsphere.machine-in-flight`
+and is repeated once the task ends. A history or task list vCenter refuses,
+or does not list within one bounded read, proves nothing and stops with
+`vsphere.machine-history-unread`. Reading them needs System.View and
+System.Read (every role but No Access) on the folder and template.
 
-vSphere has no root reset port. Removing the VM and its recorded disks is the
-supported lifecycle operation. An in-place reset is tracked in
-[B2117](milestones/m1.md#b2117).
+An apply that stopped in the creating phase leaves an owned VM without a disk
+receipt, and one killed before it published evidence leaves only its intent.
+A removal with no apply evidence observes from the intent: it finds the VM by
+name, owner mark and creation block, and accepts it only when exactly one
+completed creation of that name since the intent is this VM; another number
+of completions, or one of another VM, reads the VM foreign. It reads that VM
+as partial and takes it back: it proves the single creation event again,
+seals the observed disk keys as the receipt in the configuration revision it
+read them from, then removes the VM as above. A VM whose creation event
+vCenter has already purged, so that no completion is listed, is never
+adopted and never read foreign: observation and removal stop with
+`vsphere.machine-creation-unrecorded`, whose exit is a review in vCenter,
+then removing or renaming that VM. A refusal raised after an apply proved
+the VM's identity, before any ready receipt was recorded, publishes the
+evidence proved so far with it, so the attempt records the VM a later removal
+reads; the disk receipt it publishes is the one it read live, never only the
+recorded one. A refusal during a destroy names the destroy, never an apply.
+
+Every vCenter task an operation waits for is bounded by the request's frozen
+`budgets` (`vsphere.Budgets`): the creation, at most `tasks` others, each at
+its own bound. A task still running at its bound is never cancelled: the
+attempt ends unknown and the task is left to finish, a creation with
+`vsphere.machine-in-flight`, so a later run waits for it and then adopts
+the VM through the intent; a guarded change on a VM with a task still
+queued or running refuses until it ends. Only a stop within the declared
+`termination.graceSeconds` cancels the task, then waits for it to end at
+most `cancelSeconds` from the stop; every vCenter request ends within its
+30-second socket bound, so the stop ends within the grace, and a task still
+running then leaves the attempt unknown. The run deadline is the budgets'
+sum plus that grace (`Request.Bound`).
+
+### Staged root VMDK reset
+
+A staged destroy that keeps a vSphere Machine whose installation it takes
+back blanks the Machine's root VMDK through the root disk reset
+(`vsphere.RootResetImplementation`), named by the [root disk reset
+contract](state-reconciliation.md). Only a Machine of this build's contract,
+whose apply recorded a ready VM and VMDK receipt, is reset, and never a
+Machine whose root was cloned from a template, which a blank VMDK cannot
+replace. The VM must be off and free of snapshots and not retiring. The reset
+runs in three guarded reconfigurations, each in the configuration revision
+its proof was read from:
+
+1. The `bootwright.rootReset` option is set to `<removal>/<step>:pending`
+   once the live disks equal the recorded receipt. Nothing is destroyed
+   before this mark is on the VM.
+2. The root VMDK, only when its key and identity are the root entry of the
+   receipt, is removed with its file destroyed, and a blank thin VMDK at
+   the frozen root size is created in the same SCSI slot, in the same task,
+   with the one file name the mark determines in the VM's own home folder:
+   `root-<first 32 hex digits of SHA-256(<removal>/<step>)>.vmdk`
+   (`vsphere.RootResetBacking`). Every data VMDK stays as recorded.
+3. Once the old root VMDK is proved gone from its recorded file, the
+   `bootwright.disks` receipt is resealed with the new root entry, the
+   option becomes `<removal>/<step>`, the boot order names the new root
+   first, and any `bootwright.bootISO` option is cleared.
+
+A run stopped between any two resumes from the pending mark. A slot still
+holding the recorded root is replaced. An empty slot gets a blank VMDK. A
+slot holding the VMDK this reset created (the mark's file in the VM home, a
+new identity, the frozen size, the selected datastore) is resealed, never
+created again; any other VMDK there refuses, however fresh it looks. A
+pending mark of another step, a retiring VM, a moved VM home or a root of
+any other identity refuses. An old root whose file survives its destroying
+reconfiguration refuses and names that file; the remedy is to delete it in
+vCenter once no VM uses it and repeat the destroy. The reset reads completed
+only under its own sealed mark, over the mark's file, with the VM off, the
+data VMDKs unchanged, the previous root absent from its backing, and the
+new boot order and cleared boot ISO marker read back.
+
+A reset root is the Machine's own only through what the engine recorded,
+never through the VM's own options, which anyone with the VM's advanced
+configuration right can write. Once the reset reads completed, the staged
+destroy records the Machine's evidence after it (the apply's evidence with
+the new root entry and the mark) as a [root reset
+record](state-reconciliation.md#root-reset) of the kept Machine block; a
+repeat of the step observes the VM against that record. From then on
+observation, an apply continuation, the Machine's ports, its dependents'
+proofs and its removal read that record in place of the apply's receipt, so
+the removal destroys, and after unregistering proves absent, exactly the
+recorded root file. A VM whose `bootwright.disks` and `bootwright.rootReset`
+claim a reset the engine did not record, sealed or pending, is a changed
+disk.
 
 ## Identity and power operations
 

@@ -159,6 +159,7 @@ func killLedger() map[string]string {
 // across a log write, because a kill snapshots it from inside that write.
 type killHost struct {
 	mutex       sync.Mutex
+	workspace   *testWorkspace
 	definitions []reconciliation.BlockDefinition
 	realized    map[string]bool
 	// rejected names each block whose evidence its validator refuses.
@@ -166,6 +167,8 @@ type killHost struct {
 	// effects counts every apply and destroy the host received, by verb and
 	// block, whatever it did.
 	effects map[string]int
+	// attempts names the exact durable starts proved when the host was called.
+	attempts map[killEffectAttempt]string
 	// failures is how many more applies of a block fail with a typed failure.
 	failures map[string]int
 	// lost is how many more applies of a block lose their result after
@@ -210,18 +213,26 @@ type killHost struct {
 	powered map[string]bool
 }
 
-func newKillHost(definitions []reconciliation.BlockDefinition) *killHost {
+type killEffectAttempt struct {
+	operation, block string
+	number           int
+}
+
+func newKillHost(definitions []reconciliation.BlockDefinition, workspace *testWorkspace) *killHost {
 	return &killHost{
-		definitions: definitions, realized: map[string]bool{}, effects: map[string]int{}, failures: map[string]int{},
+		workspace: workspace, definitions: definitions,
+		realized: map[string]bool{}, effects: map[string]int{}, attempts: map[killEffectAttempt]string{}, failures: map[string]int{},
 		lost: map[string]int{}, partial: map[string]bool{}, foreign: map[string]bool{}, silent: map[string]bool{}, marks: map[string]string{}, expiries: map[string]int{},
 	}
 }
 
-func (h *killHost) clone() *killHost {
+func (h *killHost) clone(workspace *testWorkspace) *killHost {
 	h.mutex.Lock()
 	defer h.mutex.Unlock()
 	return &killHost{
-		definitions: h.definitions, realized: maps.Clone(h.realized), rejected: maps.Clone(h.rejected), effects: maps.Clone(h.effects), failures: maps.Clone(h.failures),
+		workspace: workspace, definitions: h.definitions,
+		realized: maps.Clone(h.realized), rejected: maps.Clone(h.rejected),
+		effects: maps.Clone(h.effects), attempts: maps.Clone(h.attempts), failures: maps.Clone(h.failures),
 		lost: maps.Clone(h.lost), partial: maps.Clone(h.partial), foreign: maps.Clone(h.foreign), silent: maps.Clone(h.silent), online: maps.Clone(h.online), runsOn: h.runsOn, preStop: maps.Clone(h.preStop),
 		claims: h.claims, marks: maps.Clone(h.marks), keptOnline: h.keptOnline, local: h.local, abandonable: h.abandonable, declared: h.declared, powered: maps.Clone(h.powered),
 		expiries: maps.Clone(h.expiries),
@@ -306,9 +317,22 @@ func (h *killHost) effect(ctx context.Context, execution Execution, verb reconci
 	if expired := h.expired(verb, block); len(expired) != 0 {
 		return Result{Outcome: reconciliation.OutcomeFailed}, ProofExpired{Objects: expired, Refusal: failure("lifecycle.state", "the proofs of "+block+" expired", "")}
 	}
+	if verb == reconciliation.Apply && block == killPreparer && execution.Prepare != nil {
+		// The before-state lands before any effect, so a kill on either side
+		// of its write leaves the host untouched.
+		if err := execution.Prepare(ctx, json.RawMessage(`{"block":"`+block+`"}`)); err != nil {
+			return Result{Outcome: reconciliation.OutcomeFailed}, err
+		}
+	}
 	killLog(ctx, execution, "converging")
+	attempt := killEffectAttempt{operation: execution.Operation, block: block, number: execution.Attempt}
+	recorded := h.provesAttempt(recordingContext(ctx), attempt, verb)
 	h.mutex.Lock()
-	h.effects[string(verb)+" "+block]++
+	effect := string(verb) + " " + block
+	h.effects[effect]++
+	if recorded {
+		h.attempts[attempt] = effect
+	}
 	failing := block
 	if verb == reconciliation.Destroy {
 		failing = "destroy " + block
@@ -366,6 +390,11 @@ func (h *killHost) expired(verb reconciliation.Verb, block string) []string {
 // access. It offers that material on its removal too, which the engine must
 // discard.
 const killProducer = "a"
+
+// killPreparer is the block whose apply records its before-state through the
+// attempt's prepared record before it acts, as a vSphere creation records its
+// intent.
+const killPreparer = "b"
 
 func killProduced(block string, realized bool) []Produced {
 	if block != killProducer || !realized {
@@ -477,6 +506,20 @@ func (h *killHost) heldBlocks() []string {
 		block, _, _ := strings.Cut(held, " ")
 		return h.abandonable[block] || h.declared[block]
 	})
+}
+
+func (h *killHost) provesAttempt(ctx context.Context, attempt killEffectAttempt, verb reconciliation.Verb) bool {
+	store := testOperationStore(h.workspace.area, h.workspace.logArea, killClock)
+	operation, err := store.ReadOperation(ctx, attempt.operation)
+	if err != nil || operation.Verb != verb {
+		return false
+	}
+	block, err := store.Block(ctx, attempt.operation, attempt.block)
+	if err != nil || block.State != reconciliation.BlockRunning || block.Attempts != attempt.number {
+		return false
+	}
+	record, err := store.Attempt(ctx, attempt.operation, attempt.block, attempt.number)
+	return err == nil && record.Phase == "running" && record.Resolution == 0
 }
 
 func (h *killHost) effectCount(verb reconciliation.Verb, block string) int {
@@ -600,7 +643,7 @@ func (r *killRig) resolver(host *killHost) CapabilityResolver {
 func newKillRig(t *testing.T) *killRig {
 	t.Helper()
 	h := newPlannedHarness(t, killDefinitions())
-	host := newKillHost(killDefinitions())
+	host := newKillHost(killDefinitions(), h.workspace)
 	h.reconfigure(func(c *TestConfig) { c.Capabilities = killResolverOf(host) })
 	return &killRig{harness: h, host: host}
 }
@@ -624,10 +667,11 @@ type killSnapshot struct {
 // live hands over that area's files, which are copied rather than read again
 // because the write holds the area.
 func (r *killRig) capture(live *memoryArea, files map[string][]byte) *killSnapshot {
+	workspace := killCloneWorkspace(r.harness.workspace, live, files)
 	return &killSnapshot{
-		workspace: killCloneWorkspace(r.harness.workspace, live, files),
+		workspace: workspace,
 		binder:    killCloneBinder(r.harness.binder),
-		host:      r.host.clone(),
+		host:      r.host.clone(workspace),
 	}
 }
 
@@ -856,10 +900,14 @@ func (k *killPoints) keep(snapshot *killSnapshot) {
 // withdrawal it performs.
 func (r *killRig) arm(points *killPoints) {
 	w := r.harness.workspace
-	for _, area := range []*memoryArea{w.area, w.logArea, w.runArea} {
+	for _, area := range []*memoryArea{w.area, w.logArea, w.runArea, w.journal} {
+		prefix := ""
+		if area == w.journal {
+			prefix = "journal/"
+		}
 		area.ensures = true
 		area.landing = func(operation, target string, files map[string][]byte) error {
-			fire, dead := points.next(operation + " " + killElide(target))
+			fire, dead := points.next(operation + " " + prefix + killElide(target))
 			if fire {
 				return points.interrupt(func() *killSnapshot { return r.capture(area, files) })
 			}
@@ -886,7 +934,7 @@ func (r *killRig) arm(points *killPoints) {
 // be judged and retried.
 func (r *killRig) disarm() {
 	w := r.harness.workspace
-	for _, area := range []*memoryArea{w.area, w.logArea, w.runArea} {
+	for _, area := range []*memoryArea{w.area, w.logArea, w.runArea, w.journal} {
 		area.landing, area.ensures = nil, false
 	}
 	w.kill, r.harness.binder.kill = nil, nil
@@ -1172,41 +1220,20 @@ func killTrimmedCustody(snapshot *killSnapshot) []string {
 	return failures
 }
 
-// killUnrecordedEffects compares every effect the host received with the
-// attempts every operation of that verb recorded for the block.
+// A host visit needs its own recorded start, proved when the visit was made.
 func killUnrecordedEffects(snapshot *killSnapshot) []string {
-	ctx := context.Background()
-	store := testOperationStore(snapshot.workspace.area, snapshot.workspace.logArea, killClock)
-	entries, err := snapshot.workspace.area.Entries(ctx, "")
-	if err != nil {
-		return []string{"the operation area does not list: " + err.Error()}
-	}
+	host := snapshot.host
+	host.mutex.Lock()
+	defer host.mutex.Unlock()
 	attempts := map[string]int{}
-	for _, entry := range entries {
-		if !entry.Directory || !reconciliation.ValidOperationID(entry.Name) {
-			continue
-		}
-		operation, err := store.ReadOperation(ctx, entry.Name)
-		if err != nil {
-			continue
-		}
-		plan, err := store.ReadPlan(ctx, entry.Name)
-		if err != nil {
-			continue
-		}
-		for _, block := range plan.Blocks {
-			if record, err := store.Block(ctx, entry.Name, block.ID); err == nil {
-				attempts[string(operation.Verb)+" "+block.ID] += record.Attempts
-			}
-		}
+	for _, effect := range host.attempts {
+		attempts[effect]++
 	}
 	var failures []string
-	for _, verb := range []reconciliation.Verb{reconciliation.Apply, reconciliation.Destroy, reconciliation.Update} {
-		for _, definition := range snapshot.host.definitions {
-			effects, recorded := snapshot.host.effectCount(verb, definition.ID), attempts[string(verb)+" "+definition.ID]
-			if effects > recorded {
-				failures = append(failures, fmt.Sprintf("%s of %s reached the host %d times under %d recorded attempts", verb, definition.ID, effects, recorded))
-			}
+	for _, effect := range slices.Sorted(maps.Keys(host.effects)) {
+		if got, recorded := host.effects[effect], attempts[effect]; got > recorded {
+			verb, block, _ := strings.Cut(effect, " ")
+			failures = append(failures, fmt.Sprintf("%s of %s reached the host %d times under %d recorded attempts", verb, block, got, recorded))
 		}
 	}
 	return failures
@@ -1520,16 +1547,17 @@ func killJourneys() []killJourney {
 	}, slices.Concat(killFlowJourneys(), killEngineJourneys(), killUpdateJourneys())...)
 }
 
-// killProofRenewal is every write of a proof-window renewal, in order: the
-// invocation's renewal count, the dependent's attempt record naming the
-// renewed proof, which commits it, and the proof's and the dependent's block
-// records returned to pending (specs/state-reconciliation.md, Proof windows).
+// killProofRenewal covers the invocation journal and the writes the proof
+// renewal commits: the dependent attempt, then the two pending block records.
 func killProofRenewal() []string {
 	return []string{
-		"replace apply-invocations.json#2",
+		"write journal/event-1.json#1",
+		"replace journal/horizon.json#1",
 		"replace <op>/blocks/b/attempt-000001.json#1",
 		"replace <op>/blocks/a/state.json#4",
 		"replace <op>/blocks/b/state.json#3",
+		"write journal/event-2.json#1",
+		"replace journal/horizon.json#2",
 	}
 }
 
@@ -1702,6 +1730,28 @@ func TestTheKillHarnessReachesTheCustodyPublications(t *testing.T) {
 		if !slices.Contains(names.keys, point) {
 			t.Fatalf("journey %s never reaches %s: %v", journey, point, names.keys)
 		}
+	}
+}
+
+// The preparer's before-state is the first replace of its attempt record: it
+// lands after the attempt starts and before the host acts or the attempt
+// completes, so the sweep kills on both sides of it.
+func TestTheKillHarnessKillsAroundTheApplyPreparation(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	index := slices.IndexFunc(killJourneys(), func(candidate killJourney) bool { return candidate.name == "a" })
+	rig := killJourneys()[index].begin(ctx, t)
+	names := &killPoints{counts: map[string]int{}}
+	rig.arm(names)
+	if err := killInvoke(ctx, rig.harness.service, killJourneys()[index].run); err != nil {
+		t.Fatal(err)
+	}
+	prepared := slices.Index(names.keys, "replace <op>/blocks/"+killPreparer+"/attempt-000001.json#1")
+	begun := slices.Index(names.keys, "append <op>/blocks/"+killPreparer+"/attempt-000001.jsonl#1")
+	acting := slices.Index(names.keys, "append <op>/blocks/"+killPreparer+"/attempt-000001.jsonl#2")
+	completed := slices.Index(names.keys, "replace <op>/blocks/"+killPreparer+"/attempt-000001.json#2")
+	if begun < 0 || prepared <= begun || acting <= prepared || completed <= acting {
+		t.Fatalf("the preparation is not recorded between the attempt's start and the host's first effect: %v", names.keys)
 	}
 }
 

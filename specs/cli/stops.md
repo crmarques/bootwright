@@ -477,6 +477,9 @@ The mirror fill capability's stops (`internal/infrastructureservices/mirrorfill`
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `vsphere.machine-unproved` | block | unproved | target | - | repeat | vCenter could not prove the requested Machine identity, devices or state | restore access to the original vCenter and Machine and repeat the operation |
 | `vsphere.machine-refused` | block | none | records | - | fix-then-repeat | the recorded vCenter Machine receipt or its operation does not admit the operation, so no adapter ran | continue the operation that recorded the VM receipt; when none of this context can, delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
+| `vsphere.machine-in-flight` | block | unproved | target | - | wait | a creation of the Machine's VM queued or begun since its apply recorded its intent has not ended in vCenter, so neither its absence nor a new creation is proved | wait for the vCenter creation task to end, then repeat the operation |
+| `vsphere.machine-creation-unrecorded` | block | unproved | target | - | fix-then-repeat | vCenter no longer holds the creation event of the Machine's VM, so Bootwright cannot prove the VM and its disks are its own and removes nothing | review the VM in vCenter, remove or rename it there, then repeat the operation |
+| `vsphere.machine-history-unread` | block | unproved | target | - | fix-then-repeat | vCenter did not list, within one bounded read, the creation events and tasks of the Machine's folder and template since its apply recorded its intent, so neither the VM's absence nor its ownership is proved | grant the principal System.View and System.Read on the VM folder and template, or wait until fewer tasks run there, then repeat the operation |
 
 ## KubeVirt substrate stops
 

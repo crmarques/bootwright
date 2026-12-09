@@ -169,12 +169,14 @@ var killPointRegistry = map[string]string{
 	"operationstore/store.go:Store.Claim":                       `^ensure <op>#`,
 	"operationstore/store.go:Store.ClaimAdding":                 `^ensure <op>#`,
 	// An outcome, an unknown one after a lost link included (audit 009 P1.8,
-	// the lost-link journey).
+	// the lost-link journey). The kill host's b records its before-state as
+	// the first replace of each apply attempt, which
+	// TestTheKillHarnessKillsAroundTheApplyPreparation proves.
 	"operationstore/store.go:Store.CompleteAttempt":            `^replace <op>/blocks/[^/]+/attempt-\d{6}\.json#`,
 	"operationstore/store.go:Store.CompleteAttemptWithFailure": `^replace <op>/blocks/[^/]+/attempt-\d{6}\.json#`,
 	"operationstore/store.go:Store.CompleteResolution":         `^replace <op>/blocks/[^/]+/attempt-\d{6}-resolution-\d{6}\.json#`,
 	"operationstore/store.go:Store.Reclaim":                    `^remove <op>#`,
-	"operationstore/store.go:Store.RecordPreparation":          "owed: the kill host records no preparation, so no kill point reaches it",
+	"operationstore/store.go:Store.RecordPreparation":          `^replace <op>/blocks/[^/]+/attempt-\d{6}\.json#`,
 	"operationstore/store.go:Store.Register":                   `^write <op>/plan\.json#`,
 	"operationstore/update.go:Store.RegisterUpdate":            "TestARegistrationKilledBeforePublishingTheUpdateLeavesThePriorIndex",
 	"operationstore/store.go:Store.RollForward":                "TestARollForwardKilledBeforeItsBlockRecordLandsRollsAgain",
@@ -190,6 +192,7 @@ var killPointRegistry = map[string]string{
 	"operationstore/summary.go:Store.removeStraySummaries":     "TestACompactionKilledAtAnyWriteConvergesOnTheNextRun",
 	"operationstore/summary.go:Store.removeTree":               "TestACompactionKilledAtAnyWriteConvergesOnTheNextRun",
 	"operationstore/summary.go:Store.writeSummary":             "TestACompactionKilledAtAnyWriteConvergesOnTheNextRun",
+	"operationstore/root_reset.go:Store.RecordRootReset":       "TestARootResetRecordKilledBeforeItLandsIsRecordedByTheRepeat",
 	"operationstore/suspension.go:Store.ClearSuspension":       "owed: no journey suspends a sign-on, so no kill reaches its clearing",
 	"operationstore/suspension.go:Store.PublishSuspension":     "owed: no journey suspends a sign-on, so no kill reaches its publication",
 }
@@ -213,7 +216,6 @@ var reviewedOwedKillPoints = []string{
 	"contextfs/reconciliation_linux_amd64.go:lifecycleTransaction.Claim",
 	"localkeyring/mutations.go:session.Delete",
 	"localkeyring/produced.go:session.Discard",
-	"operationstore/store.go:Store.RecordPreparation",
 	"operationstore/suspension.go:Store.ClearSuspension",
 	"operationstore/suspension.go:Store.PublishSuspension",
 }

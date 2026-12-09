@@ -1,0 +1,103 @@
+implementation: machine-vsphere-root-reset-v1
+content-digest: 42975deec1c502e66227a83cc7348b4f7846af5a0f9344fe61716500e3c5fb4d
+request-version: machine-vsphere-v1
+automation-formats: bootwright.rootReset
+mark-formats: bootwright.rootReset
+proof-ids: none
+fixed-places: none
+effect-pins:
+  blank-root-vmdk-v1
+  bootwright.rootReset
+  exact-frozen-root-size
+  pending-mark+guarded-replace+guarded-reseal
+  mark-derived-root-file-in-vm-home
+  recorded-reset-evidence
+  37767ea935747835a31560946d689b0894a2f5659ac800160240d52c59804cc1
+request-identity:
+  identity.context
+  identity.ownershipId
+  identity.object
+  server
+  owner
+  folder
+  name
+  datastore
+  diskGiB
+request-schema:
+  budgets struct vsphere.Budgets
+  budgets.cancelSeconds int64
+  budgets.createSeconds int64
+  budgets.overheadSeconds int64
+  budgets.taskSeconds int64
+  budgets.tasks int64
+  computeCluster string
+  cpu int64
+  credentialsRef string
+  dataDisks []struct vsphere.DataDisk
+  dataDisks[].name string
+  dataDisks[].sizeGiB int64
+  datacenter string
+  datastore string
+  diskGiB int64
+  folder string
+  identity struct vsphere.Identity
+  identity.block string
+  identity.context string
+  identity.object string
+  identity.ownershipId string
+  interfaces []struct vsphere.Interface
+  interfaces[].macAddress string
+  interfaces[].mtu int64
+  interfaces[].name string
+  interfaces[].portgroup string
+  interfaces[].taggedVLANs []int omitempty
+  memoryMiB int64
+  name string
+  owner string
+  placement struct machine.Placement
+  placement.address string omitempty
+  placement.connection string
+  placement.knownHostsRef string omitempty
+  placement.machine string
+  placement.port int omitempty
+  placement.privateKeyRef string omitempty
+  placement.privilege string omitempty
+  placement.user string omitempty
+  provider string
+  resourcePool string
+  server string
+  stagingDatastore string
+  stagingFolder string
+  template string omitempty
+  termination *struct lifecycle.Termination
+  termination.graceSeconds int
+  tlsVerify bool
+  tpm bool
+  trustBundleRef string omitempty
+  version string
+evidence-schema:
+  absent bool
+  answered bool
+  disks []struct vsphere.Disk
+  disks[].backing string
+  disks[].datastore string
+  disks[].key int
+  disks[].name string
+  disks[].uuid string
+  foreign bool
+  inFlight bool omitempty
+  instanceUUID string
+  moRef string
+  owned bool
+  owner string
+  postcondition bool
+  retiring bool omitempty
+  rootReset string omitempty
+  power string
+  refusal string omitempty
+  request string
+  vcenterUUID string
+  vmHome string
+  stagingDatastoreRef string
+capability-contract:
+  operation contract of machine-vsphere-v1

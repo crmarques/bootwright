@@ -88,6 +88,10 @@ func (r completionRecords) LastResolution(_ context.Context, operation, block st
 	return operationstore.Attempt{Block: block, Number: number, Phase: "observed", Effect: effect}, found, nil
 }
 
+func (r completionRecords) RootResets(context.Context, string, string) ([]operationstore.RootReset, error) {
+	return nil, nil
+}
+
 // B1885, M1: a step's records read completed when any member of the lineage
 // recorded it done or any attempt or resolution of it observed its effect
 // completed, whatever its holder's state now; only then is it never used.

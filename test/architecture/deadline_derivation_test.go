@@ -47,7 +47,6 @@ var literalDeadlineLedger = []string{
 	"internal/substrate/kubevirt/lend.go",
 	"internal/substrate/kubevirt/root_reset.go",
 	"internal/substrate/kubevirt/start_power.go",
-	"internal/substrate/vsphere/capability.go",
 }
 
 // uncappedBoundAllowed names the only function that may return a bound no

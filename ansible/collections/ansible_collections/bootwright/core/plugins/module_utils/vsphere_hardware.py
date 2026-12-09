@@ -60,6 +60,11 @@ def disk_layout(req):
     return result
 
 
+ROOT_RESET = "bootwright.rootReset"
+PENDING = ":pending"
+RESET_MARK = re.compile(r"op-[0-9a-f]{32}/[a-z0-9](?:[a-z0-9-]{0,251}[a-z0-9])?\Z")
+
+
 def disks(vim, config):
     devices = config.hardware.device
     api.require(devices, "vCenter did not return a complete hardware device list")
@@ -204,13 +209,13 @@ def provision(session, req, mark):
         spec.extraConfig = [vim.option.OptionValue(key=k, value=v) for k, v in ext.items()]
         location = vim.vm.RelocateSpec(datastore=store, pool=pool, diskMoveType="moveAllDiskBackingsAndDisallowSharing")
         clone = vim.vm.CloneSpec(location=location, config=spec, powerOn=False, template=False, tpmProvisionPolicy="replace")
-        return session.wait(template.CloneVM_Task(folder=folder, name=req["name"], spec=clone))
+        return session.wait(template.CloneVM_Task(folder=folder, name=req["name"], spec=clone), creation=True)
     spec.deviceChange = device_spec(session, req, where, [])
     tpm(session, spec, cluster, [], req.get("tpm", False))
     spec.extraConfig = [vim.option.OptionValue(key=k, value=v) for k, v in ext.items()]
     spec.name, spec.guestId = req["name"], "rhel9_64Guest"
     spec.files = vim.vm.FileInfo(vmPathName="[%s]" % store.name)
-    return session.wait(folder.CreateVM_Task(config=spec, pool=pool))
+    return session.wait(folder.CreateVM_Task(config=spec, pool=pool), creation=True)
 
 
 def clone_devices(session, req, vm, where, operation, prove_initial=None):

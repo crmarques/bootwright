@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	hostuse "github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
@@ -175,5 +176,42 @@ func TestOnlyAnApplysOwnAttemptMayPrepare(t *testing.T) {
 	}
 	if applies != 2 || len(recorder.calls()) < 4 {
 		t.Fatalf("calls = %+v", recorder.calls())
+	}
+}
+
+type probingRecorder struct {
+	*preparingRecorder
+}
+
+func (*probingRecorder) Contract() hostuse.Contract { return hostuse.Contract{ProbesQuiescence: true} }
+
+func (r *probingRecorder) Quiescent(ctx context.Context, probe Probe) (Quiescence, error) {
+	r.note("probe:", probe.Execution())
+	return r.testCapability.Quiescent(ctx, probe)
+}
+
+func TestTheQuiescenceProbeReadsItsApplysPreparations(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, "alpha")
+	recorder := &probingRecorder{preparingRecorder: &preparingRecorder{testCapability: h.capability, prepareOn: map[int]bool{1: true}}}
+	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: recorder} })
+	if err := applyOnce(h); err != nil {
+		t.Fatalf("the apply: %v", err)
+	}
+	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
+		t.Fatalf("the removal: %v", err)
+	}
+	probes := 0
+	for _, call := range recorder.calls() {
+		if call.call != "probe:alpha" {
+			continue
+		}
+		probes++
+		if !slices.Equal(call.preparations, []string{`{"attempt":1}`}) {
+			t.Fatalf("the quiescence probe was handed %q", call.preparations)
+		}
+	}
+	if probes == 0 {
+		t.Fatalf("no quiescence probe ran: %+v", recorder.calls())
 	}
 }

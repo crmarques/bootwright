@@ -9,6 +9,7 @@ import (
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/network"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/substrate"
 )
 
@@ -61,7 +62,8 @@ func requestFor(c api.Catalog, provider, m api.Object, controller, contextName, 
 	media := substrate.VSphereMediaFor(provider, inv, contextName, m.Name(), ownershipID)
 	r := Request{Identity: Identity{Context: contextName, Object: m.Name(), OwnershipID: ownershipID, Block: reconciliation.BlockIdentity("machine-", m.Name())}, Version: RequestVersion, Name: media.Name, Owner: media.Owner, Server: target.Controller.Endpoint, CredentialsRef: target.Controller.CredentialsRef, TrustBundleRef: target.Controller.TrustBundleRef, TLSVerify: true,
 		Datacenter: inv.Datacenter, ComputeCluster: inv.ComputeCluster, ResourcePool: inv.ResourcePool, Datastore: inv.Datastore, Folder: inv.Folder, TPM: profile.Has("tpm"),
-		StagingDatastore: media.Datastore, StagingFolder: media.Folder, Placement: placement, Provider: provider.Name(), DataDisks: []DataDisk{}, Interfaces: []Interface{}}
+		StagingDatastore: media.Datastore, StagingFolder: media.Folder, Placement: placement, Provider: provider.Name(), DataDisks: []DataDisk{}, Interfaces: []Interface{},
+		Budgets: machineBudgets, Termination: &lifecycle.Termination{GraceSeconds: int(machineBudgets.CancelSeconds + vcenterRequestSeconds)}}
 	r.CPU, _ = profile.Get("cpu").Int64()
 	r.MemoryMiB, _ = profile.Get("memoryMiB").Int64()
 	r.DiskGiB, _ = profile.Get("diskGiB").Int64()

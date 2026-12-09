@@ -60,7 +60,7 @@ func consumingRig(t *testing.T) *killRig {
 		definitions[index] = applying(definitions[index])
 	}
 	h := newPlannedHarness(t, definitions)
-	host := newKillHost(definitions)
+	host := newKillHost(definitions, h.workspace)
 	h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: &consumingHost{killHost: host}} })
 	return &killRig{harness: h, host: host}
 }
@@ -223,8 +223,14 @@ func TestAnInterruptedRemovalFinalizationIsCompletedByTheNextDestroy(t *testing.
 	for _, point := range []string{"release reservations#1", "release secret binding#1", "publish evidence#2"} {
 		t.Run(point, func(t *testing.T) {
 			run := killedAt(ctx, t, []reconciliation.Verb{reconciliation.Apply}, reconciliation.Destroy, point)
-			if point == "publish evidence#2" && run.writes[len(run.writes)-1] != point {
-				t.Fatalf("pristine evidence is not a removal's last write: %v", run.writes)
+			if point == "publish evidence#2" {
+				later := run.writes[slices.Index(run.writes, point)+1:]
+				if slices.ContainsFunc(later, func(write string) bool {
+					_, target, _ := strings.Cut(write, " ")
+					return !strings.HasPrefix(target, "journal/")
+				}) {
+					t.Fatalf("the removal writes lifecycle records after publishing pristine evidence: %v", later)
+				}
 			}
 			w := run.snapshot.workspace
 			if killRest(w) != "removed" || sameEvidence(w.evidence, pristine) {

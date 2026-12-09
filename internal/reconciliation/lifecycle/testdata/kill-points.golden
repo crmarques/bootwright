@@ -1,5 +1,6 @@
 restore
-  replace apply-invocations.json#1
+  write journal/event-5.json#1
+  replace journal/horizon.json#1
   ensure <op>#1
   ensure <op>/blocks#1
   publish evidence#1
@@ -17,16 +18,19 @@ restore
   replace <op>/blocks/b/state.json#2
   ensure <op>/blocks/b#2
   append <op>/blocks/b/attempt-000001.jsonl#1
+  replace <op>/blocks/b/attempt-000001.json#1
   append <op>/blocks/b/attempt-000001.jsonl#2
   append <op>/blocks/b/attempt-000001.jsonl#3
   append <op>/blocks/b/attempt-000001.jsonl#4
-  replace <op>/blocks/b/attempt-000001.json#1
+  replace <op>/blocks/b/attempt-000001.json#2
   replace <op>/blocks/b/state.json#3
   replace <op>/status.json#1
   publish evidence#2
-  replace apply-invocations.json#2
+  write journal/event-6.json#1
+  replace journal/horizon.json#2
 zero-block-settle
-  replace apply-invocations.json#1
+  write journal/event-5.json#1
+  replace journal/horizon.json#1
   ensure <op>#1
   ensure <op>/blocks#1
   publish evidence#1
@@ -39,8 +43,11 @@ zero-block-settle
   append <op>/operation.jsonl#1
   replace <op>/status.json#1
   publish evidence#2
-  replace apply-invocations.json#2
+  write journal/event-6.json#1
+  replace journal/horizon.json#2
 restore-then-whole
+  write journal/event-7.json#1
+  replace journal/horizon.json#1
   reprove reservations#1
   publish evidence#1
   ensure <op>#1
@@ -93,11 +100,19 @@ restore-then-whole
   release secret binding#1
   release secret binding#2
   publish evidence#2
+  write journal/event-8.json#1
+  replace journal/horizon.json#2
 killed-restore-lower-floor
+  write journal/event-7.json#1
+  replace journal/horizon.json#1
   publish reservations#1
   publish evidence#1
   remove <op>/blocks#1
   remove <op>#1
+  write journal/event-8.json#1
+  replace journal/horizon.json#2
+  write journal/event-9.json#1
+  replace journal/horizon.json#3
   publish evidence#2
   ensure <op>#1
   ensure <op>/blocks#1
@@ -121,7 +136,11 @@ killed-restore-lower-floor
   replace <op>/blocks/c/state.json#3
   replace <op>/status.json#1
   publish evidence#3
+  write journal/event-10.json#1
+  replace journal/horizon.json#4
 staged
+  write journal/event-3.json#1
+  replace journal/horizon.json#1
   publish evidence#1
   ensure <op>#1
   ensure <op>/blocks#1
@@ -145,7 +164,11 @@ staged
   replace <op>/blocks/b/state.json#3
   replace <op>/status.json#1
   publish evidence#2
+  write journal/event-4.json#1
+  replace journal/horizon.json#2
 staged-root-reset
+  write journal/event-3.json#1
+  replace journal/horizon.json#1
   publish evidence#1
   ensure <op>#1
   ensure <op>/blocks#1
@@ -170,7 +193,11 @@ staged-root-reset
   replace <op>/blocks/install/state.json#3
   replace <op>/status.json#1
   publish evidence#2
+  write journal/event-4.json#1
+  replace journal/horizon.json#2
 staged-replacement
+  write journal/event-5.json#1
+  replace journal/horizon.json#1
   publish evidence#1
   ensure <op>#1
   ensure <op>/blocks#1
@@ -194,7 +221,11 @@ staged-replacement
   replace <op>/blocks/b/state.json#3
   replace <op>/status.json#1
   publish evidence#2
+  write journal/event-6.json#1
+  replace journal/horizon.json#2
 staged-lower-floor
+  write journal/event-5.json#1
+  replace journal/horizon.json#1
   publish evidence#1
   ensure <op>#1
   ensure <op>/blocks#1
@@ -218,7 +249,11 @@ staged-lower-floor
   replace <op>/blocks/c/state.json#3
   replace <op>/status.json#1
   publish evidence#2
+  write journal/event-6.json#1
+  replace journal/horizon.json#2
 staged-failed-continued
+  write journal/event-5.json#1
+  replace journal/horizon.json#1
   publish evidence#1
   ensure <op>#1
   ensure <op>/blocks#1
@@ -242,7 +277,11 @@ staged-failed-continued
   replace <op>/blocks/b/state.json#3
   replace <op>/status.json#1
   publish evidence#2
+  write journal/event-6.json#1
+  replace journal/horizon.json#2
 staged-failed-lower-floor
+  write journal/event-5.json#1
+  replace journal/horizon.json#1
   publish evidence#1
   ensure <op>#1
   ensure <op>/blocks#1
@@ -278,7 +317,11 @@ staged-failed-lower-floor
   replace <op>/blocks/c/state.json#3
   replace <op>/status.json#1
   publish evidence#2
+  write journal/event-6.json#1
+  replace journal/horizon.json#2
 staged-killed-continued
+  write journal/event-5.json#1
+  replace journal/horizon.json#1
   append <op>/operation.jsonl#1
   write <op>/blocks/b/attempt-000001-resolution-000001.json#1
   append <op>/blocks/b/attempt-000001-resolution-000001.jsonl#1
@@ -287,6 +330,8 @@ staged-killed-continued
   replace <op>/blocks/b/state.json#1
   replace <op>/status.json#1
   publish evidence#1
+  write journal/event-6.json#1
+  replace journal/horizon.json#2
 staged-killed-lower-floor
   append <op>/operation.jsonl#1
   write <op>/blocks/b/attempt-000001-resolution-000001.json#1
@@ -296,6 +341,8 @@ staged-killed-lower-floor
   replace <op>/blocks/b/state.json#1
   replace <op>/status.json#1
   publish evidence#1
+  write journal/event-5.json#1
+  replace journal/horizon.json#1
   publish evidence#2
   ensure <op>#1
   ensure <op>/blocks#1
@@ -331,7 +378,11 @@ staged-killed-lower-floor
   replace <op>/blocks/c/state.json#3
   replace <op>/status.json#2
   publish evidence#3
+  write journal/event-6.json#1
+  replace journal/horizon.json#2
 staged-then-whole
+  write journal/event-5.json#1
+  replace journal/horizon.json#1
   reprove reservations#1
   publish evidence#1
   ensure <op>#1
@@ -371,7 +422,11 @@ staged-then-whole
   release reservations#1
   release secret binding#1
   publish evidence#2
+  write journal/event-6.json#1
+  replace journal/horizon.json#2
 staged-kept-online
+  write journal/event-3.json#1
+  replace journal/horizon.json#1
   publish evidence#1
   ensure <op>#1
   ensure <op>/blocks#1
@@ -395,13 +450,18 @@ staged-kept-online
   replace <op>/blocks/b/state.json#3
   replace <op>/status.json#1
   publish evidence#2
+  write journal/event-4.json#1
+  replace journal/horizon.json#2
 power-session-destroy
+  write journal/event-3.json#1
+  replace journal/horizon.json#1
   reprove reservations#1
   publish evidence#1
   ensure <op>#1
   ensure <op>/blocks#1
   write <op>/plan.json#1
   write <op>/operation.json#1
+  write <op>/status.json#1
   replace index.json#1
   ensure <op>#2
   append <op>/operation.jsonl#1
@@ -440,12 +500,15 @@ power-session-destroy
   append <op>/blocks/node/attempt-000001.jsonl#4
   replace <op>/blocks/node/attempt-000001.json#1
   replace <op>/blocks/node/state.json#3
-  replace <op>/operation.json#1
+  replace <op>/status.json#1
   release reservations#1
   release secret binding#1
   publish evidence#2
+  write journal/event-4.json#1
+  replace journal/horizon.json#2
 a
-  replace apply-invocations.json#1
+  write journal/event-1.json#1
+  replace journal/horizon.json#1
   ensure <op>#1
   ensure <op>/blocks#1
   publish evidence#1
@@ -487,16 +550,19 @@ a
   replace <op>/blocks/b/state.json#2
   ensure <op>/blocks/b#2
   append <op>/blocks/b/attempt-000001.jsonl#1
+  replace <op>/blocks/b/attempt-000001.json#1
   append <op>/blocks/b/attempt-000001.jsonl#2
   append <op>/blocks/b/attempt-000001.jsonl#3
   append <op>/blocks/b/attempt-000001.jsonl#4
-  replace <op>/blocks/b/attempt-000001.json#1
+  replace <op>/blocks/b/attempt-000001.json#2
   replace <op>/blocks/b/state.json#3
   replace <op>/status.json#1
   publish evidence#2
-  replace apply-invocations.json#2
+  write journal/event-2.json#1
+  replace journal/horizon.json#2
 proof-renewal
-  replace apply-invocations.json#1
+  write journal/event-1.json#1
+  replace journal/horizon.json#1
   ensure <op>#1
   ensure <op>/blocks#1
   publish evidence#1
@@ -538,7 +604,6 @@ proof-renewal
   replace <op>/blocks/b/state.json#2
   ensure <op>/blocks/b#2
   append <op>/blocks/b/attempt-000001.jsonl#1
-  replace apply-invocations.json#2
   replace <op>/blocks/b/attempt-000001.json#1
   replace <op>/blocks/a/state.json#4
   replace <op>/blocks/b/state.json#3
@@ -554,15 +619,19 @@ proof-renewal
   write <op>/blocks/b/attempt-000002.json#1
   replace <op>/blocks/b/state.json#4
   append <op>/blocks/b/attempt-000002.jsonl#1
+  replace <op>/blocks/b/attempt-000002.json#1
   append <op>/blocks/b/attempt-000002.jsonl#2
   append <op>/blocks/b/attempt-000002.jsonl#3
   append <op>/blocks/b/attempt-000002.jsonl#4
-  replace <op>/blocks/b/attempt-000002.json#1
+  replace <op>/blocks/b/attempt-000002.json#2
   replace <op>/blocks/b/state.json#5
   replace <op>/status.json#1
   publish evidence#2
-  replace apply-invocations.json#3
+  write journal/event-2.json#1
+  replace journal/horizon.json#2
 b
+  write journal/event-3.json#1
+  replace journal/horizon.json#1
   reprove reservations#1
   publish evidence#1
   ensure <op>#1
@@ -614,40 +683,49 @@ b
   release reservations#1
   release secret binding#1
   publish evidence#2
+  write journal/event-4.json#1
+  replace journal/horizon.json#2
 c
-  replace apply-invocations.json#1
+  write journal/event-3.json#1
+  replace journal/horizon.json#1
   append <op>/operation.jsonl#1
   publish evidence#1
   replace <op>/status.json#1
   write <op>/blocks/b/attempt-000002.json#1
   replace <op>/blocks/b/state.json#1
   append <op>/blocks/b/attempt-000002.jsonl#1
+  replace <op>/blocks/b/attempt-000002.json#1
   append <op>/blocks/b/attempt-000002.jsonl#2
   append <op>/blocks/b/attempt-000002.jsonl#3
   append <op>/blocks/b/attempt-000002.jsonl#4
-  replace <op>/blocks/b/attempt-000002.json#1
+  replace <op>/blocks/b/attempt-000002.json#2
   replace <op>/blocks/b/state.json#2
   replace <op>/status.json#2
   publish evidence#2
-  replace apply-invocations.json#2
+  write journal/event-4.json#1
+  replace journal/horizon.json#2
 c-rejected-receipt
-  replace apply-invocations.json#1
+  write journal/event-3.json#1
+  replace journal/horizon.json#1
   append <op>/operation.jsonl#1
   publish evidence#1
   replace <op>/status.json#1
   write <op>/blocks/b/attempt-000002.json#1
   replace <op>/blocks/b/state.json#1
   append <op>/blocks/b/attempt-000002.jsonl#1
+  replace <op>/blocks/b/attempt-000002.json#1
   append <op>/blocks/b/attempt-000002.jsonl#2
   append <op>/blocks/b/attempt-000002.jsonl#3
   append <op>/blocks/b/attempt-000002.jsonl#4
-  replace <op>/blocks/b/attempt-000002.json#1
+  replace <op>/blocks/b/attempt-000002.json#2
   replace <op>/blocks/b/state.json#2
   replace <op>/status.json#2
   publish evidence#2
-  replace apply-invocations.json#2
+  write journal/event-4.json#1
+  replace journal/horizon.json#2
 d
-  replace apply-invocations.json#1
+  write journal/event-1.json#1
+  replace journal/horizon.json#1
   ensure <op>#1
   ensure <op>/blocks#1
   publish evidence#1
@@ -689,16 +767,19 @@ d
   replace <op>/blocks/b/state.json#2
   ensure <op>/blocks/b#2
   append <op>/blocks/b/attempt-000001.jsonl#1
+  replace <op>/blocks/b/attempt-000001.json#1
   append <op>/blocks/b/attempt-000001.jsonl#2
   append <op>/blocks/b/attempt-000001.jsonl#3
   append <op>/blocks/b/attempt-000001.jsonl#4
-  replace <op>/blocks/b/attempt-000001.json#1
+  replace <op>/blocks/b/attempt-000001.json#2
   replace <op>/blocks/b/state.json#3
   replace <op>/status.json#1
   publish evidence#2
-  replace apply-invocations.json#2
+  write journal/event-2.json#1
+  replace journal/horizon.json#2
 e
-  replace apply-invocations.json#1
+  write journal/event-1.json#1
+  replace journal/horizon.json#1
   ensure <op>#1
   ensure <op>/blocks#1
   publish evidence#1
@@ -740,16 +821,19 @@ e
   replace <op>/blocks/b/state.json#2
   ensure <op>/blocks/b#2
   append <op>/blocks/b/attempt-000001.jsonl#1
+  replace <op>/blocks/b/attempt-000001.json#1
   append <op>/blocks/b/attempt-000001.jsonl#2
   append <op>/blocks/b/attempt-000001.jsonl#3
   append <op>/blocks/b/attempt-000001.jsonl#4
-  replace <op>/blocks/b/attempt-000001.json#1
+  replace <op>/blocks/b/attempt-000001.json#2
   replace <op>/blocks/b/state.json#3
   replace <op>/status.json#1
   publish evidence#2
-  replace apply-invocations.json#2
+  write journal/event-2.json#1
+  replace journal/horizon.json#2
 f
-  replace apply-invocations.json#1
+  write journal/event-3.json#1
+  replace journal/horizon.json#1
   ensure <op>#1
   ensure <op>/blocks#1
   publish evidence#1
@@ -793,18 +877,30 @@ f
   replace <op>/blocks/b/state.json#2
   ensure <op>/blocks/b#2
   append <op>/blocks/b/attempt-000001.jsonl#1
+  replace <op>/blocks/b/attempt-000001.json#1
   append <op>/blocks/b/attempt-000001.jsonl#2
   append <op>/blocks/b/attempt-000001.jsonl#3
   append <op>/blocks/b/attempt-000001.jsonl#4
-  replace <op>/blocks/b/attempt-000001.json#1
+  replace <op>/blocks/b/attempt-000001.json#2
   replace <op>/blocks/b/state.json#3
   replace <op>/status.json#1
   publish evidence#2
-  replace apply-invocations.json#2
+  write journal/event-4.json#1
+  replace journal/horizon.json#2
 g
+  write journal/event-3.json#1
+  replace journal/horizon.json#1
   replace <op>/status.json#1
   publish evidence#1
+  write journal/event-4.json#1
+  replace journal/horizon.json#2
+  write journal/event-5.json#1
+  replace journal/horizon.json#3
+  write journal/event-6.json#1
+  replace journal/horizon.json#4
 h
+  write journal/event-3.json#1
+  replace journal/horizon.json#1
   reprove reservations#1
   publish evidence#1
   ensure <op>#1
@@ -856,6 +952,8 @@ h
   release reservations#1
   release secret binding#1
   publish evidence#2
+  write journal/event-4.json#1
+  replace journal/horizon.json#2
 i
   append <op>/operation.jsonl#1
   write <op>/blocks/b/attempt-000001-resolution-000001.json#1
@@ -866,6 +964,8 @@ i
   replace <op>/blocks/b/state.json#1
   replace <op>/status.json#1
   publish evidence#1
+  write journal/event-3.json#1
+  replace journal/horizon.json#1
   reprove reservations#1
   publish evidence#2
   ensure <op>#1
@@ -917,10 +1017,18 @@ i
   release reservations#1
   release secret binding#1
   publish evidence#3
+  write journal/event-4.json#1
+  replace journal/horizon.json#2
 j
+  write journal/event-7.json#1
+  replace journal/horizon.json#1
   remove <op>/blocks#1
   remove <op>#1
+  write journal/event-8.json#1
+  replace journal/horizon.json#2
 k
+  write journal/event-3.json#1
+  replace journal/horizon.json#1
   reprove reservations#1
   publish evidence#1
   ensure <op>#1
@@ -968,7 +1076,11 @@ k
   release reservations#1
   release secret binding#1
   publish evidence#2
+  write journal/event-4.json#1
+  replace journal/horizon.json#2
 stop-gates
+  write journal/event-3.json#1
+  replace journal/horizon.json#1
   reprove reservations#1
   publish evidence#1
   ensure <op>#1
@@ -1049,8 +1161,11 @@ stop-gates
   release reservations#1
   release secret binding#1
   publish evidence#2
+  write journal/event-4.json#1
+  replace journal/horizon.json#2
 automatic-preparation-installation
-  replace apply-invocations.json#1
+  write journal/event-1.json#1
+  replace journal/horizon.json#1
   ensure <op>#1
   ensure <op>/blocks#1
   publish evidence#1
@@ -1092,10 +1207,11 @@ automatic-preparation-installation
   replace <op>/blocks/b/state.json#2
   ensure <op>/blocks/b#2
   append <op>/blocks/b/attempt-000001.jsonl#1
+  replace <op>/blocks/b/attempt-000001.json#1
   append <op>/blocks/b/attempt-000001.jsonl#2
   append <op>/blocks/b/attempt-000001.jsonl#3
   append <op>/blocks/b/attempt-000001.jsonl#4
-  replace <op>/blocks/b/attempt-000001.json#1
+  replace <op>/blocks/b/attempt-000001.json#2
   replace <op>/blocks/b/state.json#3
   replace <op>/status.json#1
   publish evidence#2
@@ -1123,9 +1239,11 @@ automatic-preparation-installation
   replace <op>/blocks/installation/state.json#3
   replace <op>/status.json#2
   publish evidence#4
-  replace apply-invocations.json#2
+  write journal/event-2.json#1
+  replace journal/horizon.json#2
 automatic-preparation-removal
-  replace apply-invocations.json#1
+  write journal/event-1.json#1
+  replace journal/horizon.json#1
   ensure <op>#1
   ensure <op>/blocks#1
   publish evidence#1
@@ -1167,10 +1285,11 @@ automatic-preparation-removal
   replace <op>/blocks/b/state.json#2
   ensure <op>/blocks/b#2
   append <op>/blocks/b/attempt-000001.jsonl#1
+  replace <op>/blocks/b/attempt-000001.json#1
   append <op>/blocks/b/attempt-000001.jsonl#2
   append <op>/blocks/b/attempt-000001.jsonl#3
   append <op>/blocks/b/attempt-000001.jsonl#4
-  replace <op>/blocks/b/attempt-000001.json#1
+  replace <op>/blocks/b/attempt-000001.json#2
   replace <op>/blocks/b/state.json#3
   replace <op>/status.json#1
   publish evidence#2
@@ -1198,9 +1317,11 @@ automatic-preparation-removal
   replace <op>/blocks/installation/state.json#3
   replace <op>/status.json#2
   publish evidence#4
-  replace apply-invocations.json#2
+  write journal/event-2.json#1
+  replace journal/horizon.json#2
 preparation-installation
-  replace apply-invocations.json#1
+  write journal/event-3.json#1
+  replace journal/horizon.json#1
   ensure <op>#1
   ensure <op>/blocks#1
   publish evidence#1
@@ -1225,8 +1346,11 @@ preparation-installation
   replace <op>/blocks/installation/state.json#3
   replace <op>/status.json#1
   publish evidence#2
-  replace apply-invocations.json#2
+  write journal/event-4.json#1
+  replace journal/horizon.json#2
 keep-going
+  write journal/event-3.json#1
+  replace journal/horizon.json#1
   reprove reservations#1
   publish evidence#1
   ensure <op>#1
@@ -1263,7 +1387,11 @@ keep-going
   replace <op>/blocks/c/state.json#3
   replace <op>/status.json#1
   publish evidence#2
+  write journal/event-4.json#1
+  replace journal/horizon.json#2
 abandon
+  write journal/event-3.json#1
+  replace journal/horizon.json#1
   reprove reservations#1
   publish evidence#1
   ensure <op>#1
@@ -1300,8 +1428,11 @@ abandon
   release reservations#1
   release secret binding#1
   publish evidence#2
+  write journal/event-4.json#1
+  replace journal/horizon.json#2
 lost-link
-  replace apply-invocations.json#1
+  write journal/event-1.json#1
+  replace journal/horizon.json#1
   ensure <op>#1
   ensure <op>/blocks#1
   publish evidence#1
@@ -1343,15 +1474,18 @@ lost-link
   replace <op>/blocks/b/state.json#2
   ensure <op>/blocks/b#2
   append <op>/blocks/b/attempt-000001.jsonl#1
+  replace <op>/blocks/b/attempt-000001.json#1
   append <op>/blocks/b/attempt-000001.jsonl#2
   append <op>/blocks/b/attempt-000001.jsonl#3
-  replace <op>/blocks/b/attempt-000001.json#1
+  replace <op>/blocks/b/attempt-000001.json#2
   replace <op>/blocks/b/state.json#3
   replace <op>/status.json#1
   publish evidence#2
-  replace apply-invocations.json#2
+  write journal/event-2.json#1
+  replace journal/horizon.json#2
 paused-continuation
-  replace apply-invocations.json#1
+  write journal/event-3.json#1
+  replace journal/horizon.json#1
   append <op>/operation.jsonl#1
   replace <op>/status.json#1
   ensure <op>/blocks/c#1
@@ -1367,8 +1501,11 @@ paused-continuation
   replace <op>/blocks/c/state.json#3
   replace <op>/status.json#2
   publish evidence#1
-  replace apply-invocations.json#2
+  write journal/event-4.json#1
+  replace journal/horizon.json#2
 declared-removal
+  write journal/event-3.json#1
+  replace journal/horizon.json#1
   reprove reservations#1
   publish evidence#1
   ensure <op>#1
@@ -1418,6 +1555,8 @@ declared-removal
   release reservations#1
   release secret binding#1
   publish evidence#2
+  write journal/event-4.json#1
+  replace journal/horizon.json#2
 declared-over-interrupted-apply
   append <op>/operation.jsonl#1
   write <op>/blocks/b/attempt-000001-resolution-000001.json#1
@@ -1428,6 +1567,8 @@ declared-over-interrupted-apply
   replace <op>/blocks/b/state.json#1
   replace <op>/status.json#1
   publish evidence#1
+  write journal/event-3.json#1
+  replace journal/horizon.json#1
   reprove reservations#1
   publish evidence#2
   ensure <op>#1
@@ -1477,8 +1618,11 @@ declared-over-interrupted-apply
   release reservations#1
   release secret binding#1
   publish evidence#3
+  write journal/event-4.json#1
+  replace journal/horizon.json#2
 declared-retry
-  replace apply-invocations.json#1
+  write journal/event-3.json#1
+  replace journal/horizon.json#1
   append <op>/operation.jsonl#1
   publish evidence#1
   replace <op>/status.json#1
@@ -1490,16 +1634,19 @@ declared-retry
   write <op>/blocks/b/attempt-000002.json#1
   replace <op>/blocks/b/state.json#2
   append <op>/blocks/b/attempt-000002.jsonl#1
+  replace <op>/blocks/b/attempt-000002.json#1
   append <op>/blocks/b/attempt-000002.jsonl#2
   append <op>/blocks/b/attempt-000002.jsonl#3
   append <op>/blocks/b/attempt-000002.jsonl#4
-  replace <op>/blocks/b/attempt-000002.json#1
+  replace <op>/blocks/b/attempt-000002.json#2
   replace <op>/blocks/b/state.json#3
   replace <op>/status.json#2
   publish evidence#2
-  replace apply-invocations.json#2
+  write journal/event-4.json#1
+  replace journal/horizon.json#2
 additive
-  replace apply-invocations.json#1
+  write journal/event-3.json#1
+  replace journal/horizon.json#1
   ensure <op>#1
   ensure <op>/blocks#1
   publish evidence#1
@@ -1523,9 +1670,11 @@ additive
   replace <op>/blocks/d/state.json#3
   replace <op>/status.json#1
   publish evidence#2
-  replace apply-invocations.json#2
+  write journal/event-4.json#1
+  replace journal/horizon.json#2
 inert-settle
-  replace apply-invocations.json#1
+  write journal/event-3.json#1
+  replace journal/horizon.json#1
   ensure <op>#1
   ensure <op>/blocks#1
   publish evidence#1
@@ -1537,9 +1686,11 @@ inert-settle
   append <op>/operation.jsonl#1
   replace <op>/status.json#1
   publish evidence#2
-  replace apply-invocations.json#2
+  write journal/event-4.json#1
+  replace journal/horizon.json#2
 additive-edges-kept-frozen
-  replace apply-invocations.json#1
+  write journal/event-3.json#1
+  replace journal/horizon.json#1
   ensure <op>#1
   ensure <op>/blocks#1
   publish evidence#1
@@ -1563,8 +1714,11 @@ additive-edges-kept-frozen
   replace <op>/blocks/d/state.json#3
   replace <op>/status.json#1
   publish evidence#2
-  replace apply-invocations.json#2
+  write journal/event-4.json#1
+  replace journal/horizon.json#2
 erase-relaxation
+  write journal/event-3.json#1
+  replace journal/horizon.json#1
   reprove reservations#1
   publish evidence#1
   ensure <op>#1
@@ -1616,8 +1770,11 @@ erase-relaxation
   release reservations#1
   release secret binding#1
   publish evidence#2
+  write journal/event-4.json#1
+  replace journal/horizon.json#2
 rebind-continuation
-  replace apply-invocations.json#1
+  write journal/event-3.json#1
+  replace journal/horizon.json#1
   publish secret binding#1
   append <op>/operation.jsonl#1
   publish evidence#1
@@ -1626,11 +1783,65 @@ rebind-continuation
   write <op>/blocks/b/attempt-000002.json#1
   replace <op>/blocks/b/state.json#1
   append <op>/blocks/b/attempt-000002.jsonl#1
+  replace <op>/blocks/b/attempt-000002.json#1
   append <op>/blocks/b/attempt-000002.jsonl#2
   append <op>/blocks/b/attempt-000002.jsonl#3
   append <op>/blocks/b/attempt-000002.jsonl#4
-  replace <op>/blocks/b/attempt-000002.json#1
+  replace <op>/blocks/b/attempt-000002.json#2
   replace <op>/blocks/b/state.json#2
   replace <op>/status.json#2
   publish evidence#2
-  replace apply-invocations.json#2
+  write journal/event-4.json#1
+  replace journal/horizon.json#2
+secret-update
+  write journal/event-3.json#1
+  replace journal/horizon.json#1
+  publish secret binding#1
+  ensure <op>#1
+  ensure <op>/blocks#1
+  write <op>/plan.json#1
+  write <op>/operation.json#1
+  write <op>/status.json#1
+  replace index.json#1
+  ensure <op>#2
+  append <op>/operation.jsonl#1
+  ensure <op>/blocks/a#1
+  replace <op>/blocks/a/state.json#1
+  write <op>/blocks/a/attempt-000001.json#1
+  replace <op>/blocks/a/state.json#2
+  ensure <op>/blocks/a#2
+  append <op>/blocks/a/attempt-000001.jsonl#1
+  append <op>/blocks/a/attempt-000001.jsonl#2
+  append <op>/blocks/a/attempt-000001.jsonl#3
+  append <op>/blocks/a/attempt-000001.jsonl#4
+  replace <op>/blocks/a/attempt-000001.json#1
+  replace <op>/blocks/a/state.json#3
+  ensure <op>/blocks/c#1
+  replace <op>/blocks/c/state.json#1
+  write <op>/blocks/c/attempt-000001.json#1
+  replace <op>/blocks/c/state.json#2
+  ensure <op>/blocks/c#2
+  append <op>/blocks/c/attempt-000001.jsonl#1
+  append <op>/blocks/c/attempt-000001.jsonl#2
+  append <op>/blocks/c/attempt-000001.jsonl#3
+  append <op>/blocks/c/attempt-000001.jsonl#4
+  replace <op>/blocks/c/attempt-000001.json#1
+  replace <op>/blocks/c/state.json#3
+  ensure <op>/blocks/b#1
+  replace <op>/blocks/b/state.json#1
+  write <op>/blocks/b/attempt-000001.json#1
+  replace <op>/blocks/b/state.json#2
+  ensure <op>/blocks/b#2
+  append <op>/blocks/b/attempt-000001.jsonl#1
+  append <op>/blocks/b/attempt-000001.jsonl#2
+  append <op>/blocks/b/attempt-000001.jsonl#3
+  append <op>/blocks/b/attempt-000001.jsonl#4
+  replace <op>/blocks/b/attempt-000001.json#1
+  replace <op>/blocks/b/state.json#3
+  replace <op>/status.json#1
+  write journal/event-4.json#1
+  replace journal/horizon.json#2
+  write journal/event-5.json#1
+  replace journal/horizon.json#3
+  write journal/event-6.json#1
+  replace journal/horizon.json#4

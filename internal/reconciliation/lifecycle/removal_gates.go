@@ -462,7 +462,7 @@ func (s Service) probeQuiescent(ctx context.Context, store OperationStore, conte
 	if err != nil {
 		return Quiescence{}, err
 	}
-	applyProved, err := s.applyDependencies(ctx, store, applyOperation, block.ID)
+	applyProved, preparations, err := s.applyRecords(ctx, store, applyOperation, block.ID)
 	if err != nil {
 		return Quiescence{}, err
 	}
@@ -478,7 +478,7 @@ func (s Service) probeQuiescent(ctx context.Context, store OperationStore, conte
 	}
 	defer clear(lent)
 	return capability.Quiescent(ctx, Probe{
-		ApplyOperation: applyOperation, ApplyProved: applyProved, Context: contextName, Block: block, Launch: launch, Material: lent,
+		ApplyOperation: applyOperation, ApplyProved: applyProved, ApplyPreparations: preparations, Context: contextName, Block: block, Launch: launch, Material: lent,
 		RetiredWithHosts: phases.retired[block.ID], LendProduced: lend, Relaxations: frozenLoci(plan), Consumers: outlivingConsumers(phases, block.ID), Machines: s.removedMachines(plan),
 	})
 }

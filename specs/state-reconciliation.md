@@ -1360,6 +1360,7 @@ contexts/<name>/state/operations/
     blocks/<block-id>/state.json
     blocks/<block-id>/attempt-NNNNNN.json
     blocks/<block-id>/attempt-NNNNNN-resolution-NNNNNN.json
+    blocks/<block-id>/root-reset-NNNNNN.json
     suspensions/<block-id>.json
 ```
 
@@ -1637,6 +1638,27 @@ of the exact registration in the same directory.
 | `.state` | required | `suspending`, `suspended` or `resuming` |
 | `.version` | required | the string `sign-on-suspension-v1` |
 
+### Root reset
+
+`blocks/<block-id>/root-reset-NNNNNN.json` in the operation that owns a kept
+Machine block, version `operationstore.RootResetVersion`, written only by the
+[staged destroy](#staged-destroy) step that blanked that Machine's root disk,
+once that step proved the blank root. Numbers run from `000001` without a gap,
+one record per removal and step; a repeat must carry the same evidence. The
+last record's evidence is the block's evidence from then on, read in place of
+the apply's settled evidence wherever the block's previous or dependency
+evidence is read; the reset that writes a record reads the evidence before it.
+
+| Member | Presence | Meaning |
+| --- | --- | --- |
+| `.version` | required | the record version |
+| `.block` | required | the kept Machine block |
+| `.number` | required | its number in the block's root resets |
+| `.removal` | required | the staged destroy that blanked the root |
+| `.step` | required | the removal step whose plan froze the blanking |
+| `.evidence` | required | the block's evidence after the reset, an object the table does not descend into |
+| `.recorded` | required | the canonical UTC time it was written |
+
 ## Journal record schemas
 
 ### Journal event
@@ -1882,6 +1904,16 @@ no ceiling holds it ([D235](milestones/backlog.md#d235) (3)). A bound that
 names no ceiling and is not uncapped refuses. The runner signals the
 adapter at the deadline less the grace, so the whole stop ends within the
 deadline.
+
+A capability that starts a native asynchronous task, such as a vCenter clone,
+records its intent through the attempt's acknowledged prepared record before
+its first native effect. A task still running at its bound is left to
+finish and the attempt ends unknown; only a stop cancels it, within the
+declared grace. A creation since that intent that the native task list or
+event history shows has not ended reads unknown with cause `in-flight`, in
+observation and in a quiescence probe alike, and no absence is proved while
+it lasts
+([vSphere media and removal](substrates.md#media-and-removal)).
 
 ### Resolution outcomes
 

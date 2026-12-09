@@ -340,6 +340,8 @@ func movedVersion(data []byte, target any) (string, bool) {
 		kind, current = "journal event", JournalVersion
 	case *journalHorizon:
 		kind, current = "journal horizon", JournalVersion
+	case *RootReset:
+		kind, current = "root reset record", RootResetVersion
 	case *Suspension:
 		var version string
 		if canonicaljson.Decode(raw, &version, canonicaljson.Bare) != nil || version == SuspensionVersion ||

@@ -16,8 +16,16 @@ from ansible_collections.bootwright.core.plugins.module_utils.canonical_json imp
 
 DISKS = "bootwright.disks"
 OWNER_DOMAIN = "bootwright.substrate.vsphere.incarnation-v1"
-CREATION_TASKS = ("VirtualMachine.clone", "Folder.createVm")
-CREATION_PAGES = 10
+BEGUN = ("VmBeingCreatedEvent", "VmBeingClonedEvent", "VmBeingClonedNoFolderEvent", "VmBeingDeployedEvent")
+CREATED = ("VmCreatedEvent", "VmClonedEvent", "VmDeployedEvent")
+FAILED = ("VmCloneFailedEvent", "VmDeployFailedEvent")
+EVENT_PAGES = 50
+EVENT_PAGE = 100
+INTENT_FIELDS = ("block", "datacenter", "eventSince", "folder", "name", "owner", "source", "vcenterUUID")
+IN_FLIGHT = "a creation of this Machine's VM begun since its apply recorded its intent has not ended; wait for it to end, then repeat"
+UNRECORDED = "vCenter no longer holds the creation event of this Machine's VM, so its ownership cannot be proved"
+HISTORY_UNREAD = ("vCenter did not list, within one bounded read, the events and tasks of this Machine's folder and template since its "
+                  "creation intent; restore the principal's read of them, or wait until fewer tasks run there, then repeat")
 
 
 def evidence():
@@ -48,6 +56,7 @@ def validate_request(req, material):
                 "invalid context ownership identity")
     owner = hashlib.sha256("\0".join((OWNER_DOMAIN, *names, owner_id)).encode()).hexdigest()
     api.require(req["owner"] == owner, "the VM owner does not match the frozen context incarnation", "identity-mismatch")
+    api.budgets(req.get("budgets"))
     for name, limit in (("cpu", 1024), ("memoryMiB", 16777216), ("diskGiB", 65536)):
         api.require(api.integer(req[name]) and 0 < req[name] <= limit, "invalid vSphere resource capacity")
     api.require(re.fullmatch(r"[A-Za-z0-9_.-]+", req["name"])
@@ -72,6 +81,10 @@ def recovery(session, vm, registered, customized=False):
                                            "VmRelocatedEvent", "VmMigratedEvent", "VmRemovedEvent", "VmRegisteredEvent"],
                               disableFullMessage=True, maxCount=8)
     events = session.content.eventManager.QueryEvents(filter=spec)
+    # vCenter purges events past its retention: a VM whose creation it no
+    # longer lists is never adopted; its exit is a review in vCenter.
+    api.require(any(isinstance(e, (ev.VmCreatedEvent, ev.VmClonedEvent, ev.VmDeployedEvent)) for e in events or []),
+                UNRECORDED, "creation-unrecorded")
     if customized:
         edits = [e for e in events if isinstance(e, ev.VmReconfiguredEvent)]
         api.require(len(edits) == 1 and edits[0].configSpec and api.options(edits[0].configSpec).get("bootwright.cloneRoot")
@@ -83,54 +96,141 @@ def recovery(session, vm, registered, customized=False):
                 "the original creation and uninterrupted disk ownership cannot be recovered")
 
 
-def creation_tasks(session, source):
-    # The session's recent tasks hold only its own user's recent ones, so a
-    # task a killed earlier session or another account started is read from
-    # the task history of the template or folder itself, by its state alone.
-    vim = session.vim
-    spec = vim.TaskFilterSpec(entity=vim.TaskFilterSpec.ByEntity(entity=source, recursion="self"), state=["queued", "running"])
-    collector = session.content.taskManager.CreateCollectorForTasks(spec)
+def stamp(moment):
+    return moment.astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def intent(session, req, owner, pin):
+    """What an apply that may create its VM records before any vCenter effect.
+
+    Every read is one: the placement, the template and the event history's
+    position on vCenter's own clock. None when the receipt pins the VM.
+    """
+    if pin.get("moRef"):
+        return None
+    dc, _cluster, _pool, folder, _store = api.placement(session, req)
+    source = session.lookup(req["template"], session.vim.VirtualMachine)._moId if req.get("template") else "create"
+    latest = session.content.eventManager.latestEvent
+    since = dict(key=latest.key if latest else 0, time=stamp(session.service.CurrentTime()))
+    return dict(block=req["identity"]["block"], datacenter=dc._moId, eventSince=since, folder=folder._moId, name=req["name"],
+                owner=owner, source=source, vcenterUUID=session.uuid)
+
+
+def recorded_intents(session, req, material, owner):
+    # The engine hands only the earliest intent: every intent of one apply names
+    # the same VM, and the history is read from the earliest position.
+    intents = json.loads(material.get("intents") or "[]")
+    api.require(isinstance(intents, list) and len(intents) <= 1, "the engine handed more than the earliest creation intent")
+    api.require(all(
+        isinstance(item, dict) and set(item) == set(INTENT_FIELDS) and (item["name"], item["owner"], item["block"])
+        == (req["name"], owner, req["identity"]["block"]) and api.integer(item["eventSince"].get("key")) for item in intents),
+        "the recorded creation intent belongs to another VM or operation", "identity-mismatch")
+    api.require(all(item["vcenterUUID"] == session.uuid for item in intents), "the vCenter identity changed", "identity-mismatch")
+    return intents
+
+
+def event_name(ev, event):
+    if isinstance(event, (ev.VmBeingClonedEvent, ev.VmBeingClonedNoFolderEvent, ev.VmCloneFailedEvent)):
+        return event.destName
+    return event.vm.name if event.vm else None
+
+
+def intent_entities(session, intent):
+    """The intent's folder, whose VMs and creations it holds, and the template a clone runs on."""
+    entities = [(session.vim.Folder(intent["folder"], session.service._stub), "all")]
+    if intent["source"] != "create":
+        entities.append((session.vim.VirtualMachine(intent["source"], session.service._stub), "self"))
+    return entities
+
+
+def collected(session, create, read):
+    try:
+        collector = create()
+    except Exception:  # pylint: disable=broad-exception-caught
+        collector = None
+    api.require(collector is not None, HISTORY_UNREAD, "history-unread")
     try:
         collector.RewindCollector()
         listed = []
-        for _page in range(CREATION_PAGES):
-            page = collector.ReadNextTasks(maxCount=100)
+        for _page in range(EVENT_PAGES):
+            page = read(collector)
             if not page:
-                return [info for info in listed if info.descriptionId in CREATION_TASKS and info.state in ("queued", "running")]
+                return listed
             listed.extend(page)
-        return None
     finally:
         collector.DestroyCollector()
+    raise api.Refused(HISTORY_UNREAD, "history-unread")
 
 
-def no_creation_running(session, req):
-    # A killed apply leaves its clone or create task running in vCenter, which
-    # registers the VM only when it finishes. Until vCenter lists no such task
-    # on this Machine's template or folder, the VM may still appear; a list
-    # vCenter does not give proves nothing, so the removal waits on it too.
-    # vCenter deletes no template or folder a running clone or create uses, so
-    # one it positively does not find has no such task left.
-    path, kind = (req["template"], session.vim.VirtualMachine) if req.get("template") else (req["folder"], session.vim.Folder)
-    api.require(isinstance(path, str) and path.startswith("/") and all(part not in ("", ".", "..") for part in path[1:].split("/")),
-                "an absolute inventory path is required")
+def since_time(intent):
+    return datetime.datetime.fromisoformat(intent["eventSince"]["time"].replace("Z", "+00:00")) - datetime.timedelta(minutes=5)
+
+
+def history_since(session, earliest):
+    # A creation's events name the template it clones or the VM in the
+    # intent's folder; the key bounds the window exactly, the time only
+    # narrows what vCenter scans.
+    ev, found = session.vim.event, {}
+    for entity, recursion in intent_entities(session, earliest):
+        spec = ev.EventFilterSpec(entity=ev.EventFilterSpec.ByEntity(entity=entity, recursion=recursion),
+                                  time=ev.EventFilterSpec.ByTime(beginTime=since_time(earliest)), eventTypeId=list(BEGUN + CREATED + FAILED),
+                                  disableFullMessage=True)
+        for event in collected(session, lambda s=spec: session.content.eventManager.CreateCollectorForEvents(filter=s),
+                               lambda c: c.ReadNextEvents(maxCount=EVENT_PAGE)):
+            found[event.key] = event
+    return [found[key] for key in sorted(found) if key > earliest["eventSince"]["key"]]
+
+
+def pending_tasks(session, earliest):
+    """The tasks queued or running on the intent's folder or template since it was recorded.
+
+    vCenter logs a creation's begun event only once its task runs, so a task
+    still queued behind provisioning limits is found only here. Any such task
+    may yet register the VM, so any one keeps the creation in flight.
+    """
+    found = []
+    for entity, _recursion in intent_entities(session, earliest):
+        spec = session.vim.TaskFilterSpec(entity=session.vim.TaskFilterSpec.ByEntity(entity=entity, recursion="self"),
+                                          state=["queued", "running"],
+                                          time=session.vim.TaskFilterSpec.ByTime(timeType="queuedTime", beginTime=since_time(earliest)))
+        found.extend(collected(session, lambda s=spec: session.content.taskManager.CreateCollectorForTasks(s),
+                               lambda c: c.ReadNextTasks(maxCount=EVENT_PAGE)))
+    return [info for info in found if info.state in ("queued", "running")]
+
+
+def task_ended(session, chain):
+    collector = session.content.taskManager.CreateCollectorForTasks(session.vim.TaskFilterSpec(eventChainId=[chain]))
     try:
-        source = session.content.searchIndex.FindByInventoryPath(inventoryPath=path)
-        if source is None:
-            return
-        running = creation_tasks(session, source) if isinstance(source, kind) else None
-    except Exception:  # pylint: disable=broad-exception-caught
-        running = None
-    api.require(running is not None, "vCenter did not list the tasks on this Machine's template or folder; "
-                "restore the read of its task history, then repeat")
-    api.require(not running, "a vCenter task cloning this Machine's template or creating into its folder is still queued "
-                "or running; wait for it to finish, then repeat")
+        collector.RewindCollector()
+        listed = collector.ReadNextTasks(maxCount=10) or []
+    finally:
+        collector.DestroyCollector()
+    # vCenter purges only tasks that ended: a chain it no longer lists ended.
+    return all(info.state in ("success", "error") for info in listed)
+
+
+def creations(session, req, intents):
+    """The creations of this VM name begun since the earliest intent that have not ended, and those completed.
+
+    A task queued or running on the intent's folder or template counts as a
+    creation in flight, with or without a begun event. A failed create logs no
+    terminal event, so its chain ends only by its task.
+    """
+    if not intents:
+        return [], []
+    ev = session.vim.event
+    earliest = min(intents, key=lambda i: i["eventSince"]["key"])
+    events = [e for e in history_since(session, earliest) if event_name(ev, e) == req["name"]]
+    ended = {e.chainId for e in events if isinstance(e, tuple(getattr(ev, name) for name in CREATED + FAILED))}
+    begun = [e for e in events if isinstance(e, tuple(getattr(ev, name) for name in BEGUN))]
+    created = [e for e in events if isinstance(e, tuple(getattr(ev, name) for name in CREATED))]
+    return pending_tasks(session, earliest) + [e for e in begun if e.chainId not in ended and not task_ended(session, e.chainId)], created
 
 
 def seal_creating(session, req, pin, vm, registered):
     # A VM whose apply stopped in the creating phase has no disk receipt yet.
     # Its creation is proved again and its observed keys, in the revision they
     # are read from, are sealed as that receipt before anything is removed.
-    no_creation_running(session, req)
     config = vm.config
     revision = config.changeVersion
     recovery(session, vm, registered, bool(api.options(config).get("bootwright.cloneRoot")))
@@ -281,7 +381,9 @@ def destroy(session, req, pin, vm, registered=""):
 
 def block(session, operation, req, material):
     owner = validate_request(req, material)
+    session.bind(req["budgets"])
     pin = json.loads(material.get("pinned", "{}"))
+    intents = recorded_intents(session, req, material, owner)
     if pin.get("moRef"):
         api.require(owner == pin["owner"], "the receipt belongs to a different creation", "identity-mismatch")
         vm = session.pinned_vm(pin)
@@ -289,10 +391,16 @@ def block(session, operation, req, material):
         api.require(not pin.get("vcenterUUID") or pin["vcenterUUID"] == session.uuid, "the vCenter identity changed", "identity-mismatch")
         vm = creation_candidate(session, req)
     changed = False
+    # A creation begun or queued since the intent registers its VM only when
+    # it ends, so neither absence, a new creation nor an adoption is proved before then.
+    created = None
+    if not pin.get("moRef"):
+        pending, created = creations(session, req, intents)
+        if pending and operation == "observe":
+            return False, dict(evidence(), answered=True, inFlight=True, vcenterUUID=session.uuid)
+        api.require(not pending, IN_FLIGHT, "in-flight")
     if vm is None:
         if operation != "apply":
-            if not pin.get("moRef"):
-                no_creation_running(session, req)
             return False, prove_absent(session, req, pin)
         api.require(not pin.get("moRef"), "the originally recorded VM is absent; re-creation requires a fresh operation")
         vm = hw.provision(session, req, owner)
@@ -300,24 +408,49 @@ def block(session, operation, req, material):
     live = pin_for(session, vm, owner)
     api.require(session.pinned_vm(live) == vm, "VM identity changed during the operation", "identity-mismatch")
     api.require(api.options(vm.config).get(api.OPERATION) == req["identity"]["block"], "the VM belongs to a different creation block")
+    if intents and not changed and created is not None:
+        # vCenter purges events past its retention: an unlisted creation is
+        # named, never read as another VM's.
+        api.require(created, UNRECORDED, "creation-unrecorded")
+        api.require(len(created) == 1 and created[0].vm and created[0].vm.vm == vm,
+                    "the VM is not the one creation its apply's intent began", "identity-mismatch")
     if operation != "destroy" and api.options(vm.config).get("bootwright.removed"):
         api.require(operation == "observe", "the VM is retiring; complete its guarded removal before provisioning")
         return False, retiring(session, req, pin, vm)
     if operation == "destroy":
         api.require(pin.get("moRef"), "removal requires the original VM and VMDK receipts")
         return True, destroy(session, req, pin, vm, material.get("registered", ""))
+    proved = {}
+    try:
+        return owned(session, operation, req, material, pin, vm, live, changed, proved)
+    except api.Refused as refusal:
+        # A creating VM whose identity is proved keeps what was proved of it,
+        # so a later removal finds the VM and the disks it may destroy.
+        if proved.get("evidence") and not pin.get("postcondition"):
+            refusal.observation = dict(proved["evidence"], refusal=str(refusal)[:256])
+            refusal.changed = changed or proved.get("changed", False)
+        raise
+
+
+def owned(session, operation, req, material, pin, vm, live, changed, proved):
     where = api.placement(session, req)
     _dc, staging = media.resolve(session, volume_for(req))
     home = vm.config.files.vmPathName
     api.require(isinstance(home, str) and home.endswith(".vmx") and home.startswith("[%s] " % where[-1].name), "the VM home is unproved")
     api.require(not pin.get("moRef") or (pin["vmHome"], pin["stagingDatastoreRef"]) == (home, staging._moId),
                 "the VM home or staging datastore changed", "identity-mismatch")
+
+    def keep(disks):
+        proved["evidence"] = dict(evidence(), **live, answered=True, owned=True, disks=disks, power=vm.runtime.powerState,
+                                  vmHome=home, stagingDatastoreRef=staging._moId)
     config = vm.config
     stored = api.options(config).get(DISKS)
     if req.get("template"):
         def prove_initial():
             recovery(session, vm, material["registered"])
+        customized = bool(api.options(config).get("bootwright.cloneRoot"))
         clone = hw.clone_devices(session, req, vm, where, operation, prove_initial)
+        proved["changed"] = clone is True and not customized
         if isinstance(clone, dict):
             api.require(not pin.get("disks") or pin["disks"] == [clone], "the creating clone changed its root backing")
             return False, dict(evidence(), **live, answered=True, owned=True, disks=[clone], power=vm.runtime.powerState,
@@ -346,15 +479,18 @@ def block(session, operation, req, material):
         if req.get("template") and not pin.get("postcondition") and not pin.get("retiring"):
             same = pin["disks"] == receipts[:1] or same
         api.require(same, "a recorded disk identity changed", "identity-mismatch")
-    proved = hardware(session, vm, req, where, receipts)
+    keep(receipts)
+    proved_hardware = hardware(session, vm, req, where, receipts)
     if operation == "apply" and not stored:
         api.config_change(session, vm, settings={DISKS: canonical(receipts).decode()}, revision=revision)
         stored, changed = api.options(vm.config).get(DISKS), True
-    if operation == "apply" and not proved:
+        proved["changed"] = True
+    if operation == "apply" and not proved_hardware:
         hw.set_boot_order(session, vm, receipts[0]["key"])
-        proved, changed = hardware(session, vm, req, where, receipts), True
-    return changed, dict(evidence(), **live, answered=True, owned=True, postcondition=bool(proved and stored),
-                         power=vm.runtime.powerState, disks=receipts, vmHome=home, stagingDatastoreRef=staging._moId)
+        proved_hardware, changed = hardware(session, vm, req, where, receipts), True
+    return changed, dict(evidence(), **live, answered=True, owned=True, postcondition=bool(proved_hardware and stored),
+                         power=vm.runtime.powerState, disks=receipts, vmHome=home, stagingDatastoreRef=staging._moId,
+                         rootReset=api.options(vm.config).get(hw.ROOT_RESET) or "")
 
 
 def port_pin(args):

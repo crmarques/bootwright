@@ -215,6 +215,14 @@ func (s Service) prepareProducedExecution(ctx context.Context, tx Transaction, s
 }
 
 func previousBlockEvidence(ctx context.Context, store recordReader, operation, block string) (json.RawMessage, error) {
+	evidence, err := recordedBlockEvidence(ctx, store, operation, block)
+	if err != nil {
+		return nil, err
+	}
+	return resetEvidence(ctx, store, operation, block, evidence)
+}
+
+func recordedBlockEvidence(ctx context.Context, store recordReader, operation, block string) (json.RawMessage, error) {
 	record, err := store.Block(ctx, operation, block)
 	if err != nil {
 		return nil, err

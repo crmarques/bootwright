@@ -432,8 +432,10 @@ type RootDiskReset interface {
 
 type RootReset struct {
 	Execution
-	Removal string
-	Step    string
+	Removal  string
+	Step     string
+	Recorded json.RawMessage
+	Record   func(context.Context, json.RawMessage) error
 }
 
 type RemovalUnregisterer interface {
@@ -592,6 +594,9 @@ type Probe struct {
 	ApplyOperation string
 	// ApplyProved follows Execution.ApplyProved; probes never refresh that identity.
 	ApplyProved []BlockEvidence
+	// ApplyPreparations follows Execution.ApplyPreparations, so a probe reads
+	// an effect the original apply prepared and may still have in flight.
+	ApplyPreparations []json.RawMessage
 	// Context names the removal's current context for stop commands and adapter jobs.
 	Context          string
 	Block            reconciliation.Block
@@ -606,7 +611,7 @@ type Probe struct {
 
 // Execution presents a read-only adapter call without effect-attempt hooks.
 func (p Probe) Execution() Execution {
-	return Execution{Admission: p.Admission, PreviousEvidence: p.PreviousEvidence, ApplyOperation: p.ApplyOperation, ApplyProved: p.ApplyProved, Context: p.Context, Block: p.Block, Launch: p.Launch, Material: p.Material, RetiredWithHosts: p.RetiredWithHosts, LendProduced: p.LendProduced, Relaxations: p.Relaxations}
+	return Execution{Admission: p.Admission, PreviousEvidence: p.PreviousEvidence, ApplyOperation: p.ApplyOperation, ApplyProved: p.ApplyProved, ApplyPreparations: clonedPreparations(p.ApplyPreparations), Context: p.Context, Block: p.Block, Launch: p.Launch, Material: p.Material, RetiredWithHosts: p.RetiredWithHosts, LendProduced: p.LendProduced, Relaxations: p.Relaxations}
 }
 
 // QuiescenceState is what a probe proved about one block's targets.
@@ -820,6 +825,8 @@ type OperationStore interface {
 	LastAttempt(context.Context, string, string) (int, error)
 	StartResolution(context.Context, string, string, int, operationstore.Build, bool) (int, error)
 	LastResolution(context.Context, string, string, int) (operationstore.Attempt, bool, error)
+	RootResets(context.Context, string, string) ([]operationstore.RootReset, error)
+	RecordRootReset(context.Context, string, string, string, string, json.RawMessage) error
 	CompleteResolution(context.Context, string, string, int, int, reconciliation.Outcome, reconciliation.EffectState, reconciliation.BlockState, json.RawMessage, *operationstore.ObservationFailure) error
 	RollForward(context.Context, string, string) (reconciliation.BlockState, bool, error)
 	RenewProofWindow(context.Context, string, string, int, []string) (bool, error)
@@ -840,6 +847,7 @@ type recordReader interface {
 	Block(context.Context, string, string) (operationstore.BlockRecord, error)
 	Attempt(context.Context, string, string, int) (operationstore.Attempt, error)
 	LastResolution(context.Context, string, string, int) (operationstore.Attempt, bool, error)
+	RootResets(context.Context, string, string) ([]operationstore.RootReset, error)
 }
 
 type decisionRecords interface {

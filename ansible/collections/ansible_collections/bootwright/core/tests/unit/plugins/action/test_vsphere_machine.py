@@ -22,6 +22,7 @@ from ansible_collections.bootwright.core.plugins.module_utils.canonical_json imp
 DEVICE = vim.vm.device
 STORE = vim.Datastore("datastore-1")
 DISK_ID = "6000c290-0000-0000-0000-000000000001"
+BUDGETS = {"cancelSeconds": 60, "createSeconds": 1500, "overheadSeconds": 900, "taskSeconds": 300, "tasks": 12}
 
 
 def identity(block, owner_id="ctx-" + "c" * 32):
@@ -44,7 +45,7 @@ def guest():
     cd = hw.cdrom(vim, [])[0].device
     hardware = NS(device=[controller, disk(), cd])
     return NS(config=NS(instanceUuid="vm-uuid", changeVersion="1", files=NS(vmPathName="[ds] node/node.vmx"), hardware=hardware, extraConfig=[]),
-              runtime=NS(powerState="poweredOff"), snapshot=None, _moId="vm-1")
+              runtime=NS(powerState="poweredOff"), snapshot=None, recentTask=[], _moId="vm-1")
 
 
 def make_session(vm):
@@ -112,7 +113,7 @@ def test_another_incarnations_same_named_vm_is_not_adopted(monkeypatch):
     current = identity("machine-node")
     old = identity("machine-node", "ctx-" + "d" * 32)
     set_options(vm, {api.OWNER: owner_of(old) + ":op-42", api.OPERATION: current["block"]})
-    req = dict(version="machine-vsphere-v1", tlsVerify=True, identity=current, owner=owner_of(current), name=vm.name,
+    req = dict(version="machine-vsphere-v1", tlsVerify=True, budgets=BUDGETS, identity=current, owner=owner_of(current), name=vm.name,
                cpu=2, memoryMiB=2048, diskGiB=4, dataDisks=[], interfaces=[{"mtu": 1500}])
     provision = Mock()
     monkeypatch.setattr(hw, "provision", provision)
@@ -435,7 +436,8 @@ def test_block_observes_an_interrupted_full_clone_without_writing_or_requiring_f
     vm.config.template = False
     vm.config.hardware.device[1].backing.uuid = "new-disk"
     store = NS(name="ds", _moId="datastore-1")
-    req = dict(version="machine-vsphere-v1", tlsVerify=True, identity=identity("machine-node"), owner=owner_of(identity("machine-node")), name="node",
+    req = dict(version="machine-vsphere-v1", tlsVerify=True, budgets=BUDGETS,
+               identity=identity("machine-node"), owner=owner_of(identity("machine-node")), name="node",
                template="/dc/vm/source", cpu=2, memoryMiB=2048, diskGiB=4, dataDisks=[{"name": "data", "sizeGiB": 8}],
                interfaces=[{"name": "ens1", "mtu": 1500}], datacenter="/dc", stagingDatastore="/dc/datastore/ds", stagingFolder="stage")
     op = dict(operation="op-42", block="machine-node", registered="2026-01-01T00:00:00Z", pinned="{}")
@@ -508,7 +510,8 @@ def test_action_dispatch_preserves_check_mode_and_refuses_unverified_origin_befo
     monkeypatch.setattr(action, "connect", connect)
     block = Mock(return_value=(False, machine.evidence()))
     monkeypatch.setattr(machine, "block", block)
-    req = dict(version="machine-vsphere-v1", server=endpoint, tlsVerify=True, identity=identity("node"), owner=owner_of(identity("node")), name="node",
+    req = dict(version="machine-vsphere-v1", server=endpoint, tlsVerify=True, budgets=BUDGETS,
+               identity=identity("node"), owner=owner_of(identity("node")), name="node",
                cpu=2, memoryMiB=4096, diskGiB=2, dataDisks=[], interfaces=[{"mtu": 1500}])
     materials = dict(operation="op", block="node", controllerUser="u", controllerPassword="p", controllerCA="c")
     observe = dict(operation="observe", request=req, material=materials)
@@ -662,7 +665,7 @@ def test_empty_disk_creation_seals_original_receipt_and_replay_refuses_a_substit
     vm = guest()
     session = make_session(vm)
     session.uuid = "original-vcenter"
-    session.wait.side_effect = lambda task: task
+    session.wait.side_effect = lambda task, **_: task
     session.content.viewManager.CreateContainerView.return_value.view = []
     stub = Mock()
     stub.InvokeAccessor.return_value = "ds"
@@ -678,7 +681,8 @@ def test_empty_disk_creation_seals_original_receipt_and_replay_refuses_a_substit
     monkeypatch.setattr(media, "resolve", lambda *_: (dc, store))
     creation_proof = Mock()
     monkeypatch.setattr(machine, "recovery", creation_proof)
-    req = dict(version="machine-vsphere-v1", tlsVerify=True, identity=identity("node"), owner=owner_of(identity("node")), name="node", template="", tpm=False,
+    req = dict(version="machine-vsphere-v1", tlsVerify=True, budgets=BUDGETS,
+               identity=identity("node"), owner=owner_of(identity("node")), name="node", template="", tpm=False,
                cpu=2, memoryMiB=4096, diskGiB=2, dataDisks=[], interfaces=[{"mtu": 1500, "macAddress": "00:50:56:00:00:01", "portgroup": "/dc/network/guests"}],
                datacenter="/dc", stagingDatastore="/dc/datastore/ds", stagingFolder="stage")
     material = dict(operation="allocate", block="node", registered="2026-01-01T00:00:00Z", pinned="{}")
@@ -716,102 +720,11 @@ def test_empty_disk_creation_seals_original_receipt_and_replay_refuses_a_substit
     assert vm.ReconfigVM_Task.call_count == 2
 
 
-def clone_task(state, entity, description="VirtualMachine.clone"):
-    return NS(state=state, descriptionId=description, entity=entity)
-
-
-def history(session, *tasks, fails=False):
-    """vCenter's task history: what a filter on one entity and on queued or running state lists, a page at a time."""
-    filters = []
-
-    def collector(spec):
-        filters.append(spec)
-        if fails:
-            raise vim.fault.NoPermission()
-        listed = [task for task in tasks if task.entity == spec.entity.entity and task.state in spec.state]
-        pages = [listed[:1], listed[1:], []] if listed else [[]]
-        return Mock(ReadNextTasks=Mock(side_effect=pages))
-
-    session.content.taskManager.recentTask = []
-    session.content.taskManager.CreateCollectorForTasks.side_effect = collector
-    return filters
-
-
-def test_an_apply_killed_during_its_clone_waits_for_the_task_then_its_destroy_takes_the_vm_back(monkeypatch):
-    """C03-F01: the killed apply left no receipt and its clone task kept running in vCenter."""
-    template = vim.VirtualMachine("vm-10")
-    req = dict(version="machine-vsphere-v1", tlsVerify=True, identity=identity("machine-node"), owner=owner_of(identity("machine-node")), name="node",
-               template="/dc/vm/source", cpu=2, memoryMiB=2048, diskGiB=4, dataDisks=[{"name": "data", "sizeGiB": 8}],
-               interfaces=[{"name": "ens1", "mtu": 1500}], datacenter="/dc", stagingDatastore="/dc/datastore/ds", stagingFolder="stage")
-    op = dict(operation="op-42", block="machine-node", registered="2026-01-01T00:00:00Z", pinned="{}")
-    session = Mock(vim=vim)
-    session.vim, session.uuid = vim, "vc-uuid"
-    session.lookup.return_value = template
-    session.content.searchIndex.FindByInventoryPath.return_value = template
-    filters = history(session, clone_task("running", template), clone_task("running", vim.VirtualMachine("vm-11")))
-    monkeypatch.setattr(machine, "creation_candidate", lambda *_: None)
-    absent = Mock(return_value={"absent": True})
-    monkeypatch.setattr(machine, "prove_absent", absent)
-    for operation in ("observe", "destroy"):
-        with pytest.raises(api.Refused, match="cloning this Machine's template or creating into its folder"):
-            machine.block(session, operation, req, op)
-    absent.assert_not_called()
-    assert [(f.entity.entity, f.entity.recursion, list(f.state), f.userName) for f in filters[:1]] == [
-        (template, "self", ["queued", "running"], None)]
-    history(session, clone_task("running", template), fails=True)
-    with pytest.raises(api.Refused, match="did not list the tasks"):
-        machine.block(session, "destroy", req, op)
-    absent.assert_not_called()
-    history(session, clone_task("success", template), clone_task("running", vim.VirtualMachine("vm-11")))
-    assert machine.block(session, "observe", req, op) == (False, {"absent": True})
-
-    # The clone finished: its VM carries the creation marks and no disk receipt.
-    vm = guest()
-    vm.config.template = False
-    set_options(vm, {api.OWNER: req["owner"] + ":op-42", api.OPERATION: "machine-node"})
-    root = hw.disk_receipt(vim, "root", vm.config.hardware.device[1])
-    pin = dict(moRef="vm-1", owner=req["owner"] + ":op-42", disks=[root], vmHome=vm.config.files.vmPathName,
-               stagingDatastoreRef=STORE._moId, postcondition=False)
-    session.pinned_vm.return_value = vm
-    session.guard.side_effect = lambda v: v.config
-    monkeypatch.setattr(media, "resolve", lambda *_: (None, STORE))
-    monkeypatch.setattr(media, "prove_empty", lambda *_: None)
-    proved = []
-    monkeypatch.setattr(machine, "recovery", lambda _s, _vm, registered, customized=False: proved.append((registered, customized)))
-    sealed, changes = [], []
-
-    def reconfigure(_session, _vm, actions=(), settings=None, revision=None):
-        assert revision == vm.config.changeVersion
-        if settings and machine.DISKS in settings:
-            sealed.append(settings[machine.DISKS])
-        changes.extend(actions)
-        if actions:
-            vm.config.hardware.device = [dev for dev in vm.config.hardware.device if not isinstance(dev, DEVICE.VirtualDisk)]
-        set_options(vm, settings or {})
-    monkeypatch.setattr(api, "config_change", reconfigure)
-    vm.UnregisterVM = Mock(side_effect=lambda: setattr(session.pinned_vm, "return_value", None))
-
-    history(session, clone_task("queued", template))
-    with pytest.raises(api.Refused, match="still queued or running"):
-        machine.block(session, "destroy", req, dict(op, pinned=json.dumps(pin)))
-    assert not sealed and not changes
-    vm.UnregisterVM.assert_not_called()
-
-    history(session)
-    changed, obs = machine.block(session, "destroy", req, dict(op, pinned=json.dumps(pin)))
-    assert changed and obs == {"absent": True}
-    assert proved == [("2026-01-01T00:00:00Z", False)] and sealed == [canonical([root]).decode()]
-    assert [(c.device.key, c.operation, c.fileOperation) for c in changes] == [(2000, "remove", "destroy")]
-    vm.UnregisterVM.assert_called_once()
-
-
 def test_a_creating_vm_whose_disks_differ_from_its_recorded_keys_is_not_sealed(monkeypatch):
     vm = guest()
     set_options(vm, {api.OWNER: "owner:op"})
     session = make_session(vm)
     session.lookup.return_value = vim.VirtualMachine("vm-10")
-    session.content.searchIndex.FindByInventoryPath.return_value = session.lookup.return_value
-    history(session)
     monkeypatch.setattr(machine, "recovery", lambda *_args, **_kwargs: None)
     sealed = Mock()
     monkeypatch.setattr(api, "config_change", sealed)
@@ -823,27 +736,6 @@ def test_a_creating_vm_whose_disks_differ_from_its_recorded_keys_is_not_sealed(m
     sealed.assert_not_called()
 
 
-def test_a_deleted_template_proves_no_clone_from_it_runs_and_an_unread_one_waits(monkeypatch):
-    """vCenter deletes no template a running clone uses, so its positive absence ends the wait."""
-    req = dict(version="machine-vsphere-v1", tlsVerify=True, identity=identity("machine-node"), owner=owner_of(identity("machine-node")), name="node",
-               template="/dc/vm/source", cpu=2, memoryMiB=2048, diskGiB=4, dataDisks=[{"name": "data", "sizeGiB": 8}],
-               interfaces=[{"name": "ens1", "mtu": 1500}], datacenter="/dc", stagingDatastore="/dc/datastore/ds", stagingFolder="stage")
-    op = dict(operation="op-42", block="machine-node", registered="2026-01-01T00:00:00Z", pinned="{}")
-    session = Mock(vim=vim)
-    session.vim, session.uuid = vim, "vc-uuid"
-    session.lookup.side_effect = api.Refused("a required inventory path is missing or identifies the wrong type")
-    history(session, clone_task("running", vim.VirtualMachine("vm-10")))
-    monkeypatch.setattr(machine, "creation_candidate", lambda *_: None)
-    monkeypatch.setattr(machine, "prove_absent", Mock(return_value={"absent": True}))
-    session.content.searchIndex.FindByInventoryPath.return_value = None
-    assert machine.block(session, "destroy", req, op) == (False, {"absent": True})
-    session.content.taskManager.CreateCollectorForTasks.assert_not_called()
-    for unread in (Mock(side_effect=vim.fault.NoPermission()), Mock(return_value=vim.Folder("group-v3"))):
-        session.content.searchIndex.FindByInventoryPath = unread
-        with pytest.raises(api.Refused, match="did not list the tasks"):
-            machine.block(session, "destroy", req, op)
-
-
 class Killed(BaseException):
     """The destroying process dying at a vCenter write: nothing after it runs."""
 
@@ -853,15 +745,14 @@ class Killed(BaseException):
 def test_a_destroy_killed_at_each_write_of_a_creating_vm_is_converged_by_the_next(monkeypatch, point, when):
     """Audit 009 P1.4: a kill before or after vCenter applies the disk receipt seal, the guarded removal or the
     unregistration leaves a VM the next destroy takes back, its owned disk destroyed once and nothing else."""
-    req = dict(version="machine-vsphere-v1", tlsVerify=True, identity=identity("machine-node"), owner=owner_of(identity("machine-node")), name="node",
+    req = dict(version="machine-vsphere-v1", tlsVerify=True, budgets=BUDGETS,
+               identity=identity("machine-node"), owner=owner_of(identity("machine-node")), name="node",
                template="/dc/vm/source", cpu=2, memoryMiB=2048, diskGiB=4, dataDisks=[],
                interfaces=[{"name": "ens1", "mtu": 1500}], datacenter="/dc", stagingDatastore="/dc/datastore/ds", stagingFolder="stage")
     template = vim.VirtualMachine("vm-10")
     session = Mock(vim=vim)
     session.vim, session.uuid = vim, "vc-uuid"
     session.lookup.return_value = template
-    session.content.searchIndex.FindByInventoryPath.return_value = template
-    history(session)
     vm = guest()
     vm.config.template = False
     set_options(vm, {api.OWNER: req["owner"] + ":op-42", api.OPERATION: "machine-node"})
@@ -910,3 +801,389 @@ def test_a_destroy_killed_at_each_write_of_a_creating_vm_is_converged_by_the_nex
     assert session.pinned_vm.return_value is None and absent.call_count == 1
     assert destroyed == [(2000, "remove", "destroy")]
     assert vm.UnregisterVM.call_count == (1 if point != "unregister" or when == "after" else 2)
+
+
+def request(**changes):
+    frozen = identity("machine-node")
+    return dict(dict(version="machine-vsphere-v1", tlsVerify=True, budgets=BUDGETS, identity=frozen, owner=owner_of(frozen), name="node",
+                     template="/dc/vm/source", cpu=2, memoryMiB=2048, diskGiB=4, dataDisks=[], interfaces=[{"name": "ens1", "mtu": 1500}],
+                     datacenter="/dc", stagingDatastore="/dc/datastore/ds", stagingFolder="stage"), **changes)
+
+
+def intent_of(req, key=100):
+    return dict(block=req["identity"]["block"], datacenter="datacenter-3", eventSince=dict(key=key, time="2026-01-01T00:00:00Z"),
+                folder="group-v3", name=req["name"], owner=req["owner"] + ":op-42", source="vm-10", vcenterUUID="vc-uuid")
+
+
+def history(session, *listed, tasks=None, fails=False, pending=None, pages=None):
+    """vCenter's event history of an entity since a position, one page at a time, each task's state by its
+    event chain, and the tasks queued or running on an entity by its reference."""
+    filters = []
+
+    def collector(filter):  # pylint: disable=redefined-builtin
+        filters.append(filter)
+        if fails:
+            raise vim.fault.NoPermission()
+        if pages is not None:
+            return Mock(ReadNextEvents=Mock(return_value=pages))
+        # Each entity lists every event here; the adapter unites them by key.
+        return Mock(ReadNextEvents=Mock(side_effect=[list(listed[:1]), list(listed[1:]), []]))
+
+    def task_collector(spec):
+        filters.append(spec)
+        if spec.eventChainId:
+            state = (tasks or {}).get(spec.eventChainId[0])
+            return Mock(ReadNextTasks=Mock(return_value=[NS(state=state)] if state else []))
+        found = [NS(state=state) for state in (pending or {}).get(spec.entity.entity._moId, ()) if state in spec.state]
+        return Mock(ReadNextTasks=Mock(side_effect=[found, []]))
+    session.content.eventManager.CreateCollectorForEvents.side_effect = collector
+    session.content.taskManager.CreateCollectorForTasks.side_effect = task_collector
+    return filters
+
+
+def begun(chain, name="node", key=101, kind="clone"):
+    ev = vim.event
+    if kind == "clone":
+        return ev.VmBeingClonedEvent(key=key, chainId=chain, destName=name, vm=ev.VmEventArgument(name="other-template", vm=vim.VirtualMachine("vm-99")))
+    return ev.VmBeingCreatedEvent(key=key, chainId=chain, vm=ev.VmEventArgument(name=name))
+
+
+def created(chain, vm, name="node", key=102):
+    ev = vim.event
+    argument = ev.VmEventArgument(name=name)
+    object.__setattr__(argument, "vm", vm)  # a synthetic VM stands in for the native one
+    return ev.VmClonedEvent(key=key, chainId=chain, vm=argument)
+
+
+def intent_session():
+    session = Mock(vim=vim)
+    session.vim, session.uuid = vim, "vc-uuid"
+    return session
+
+
+@pytest.mark.parametrize("operation", ["observe", "destroy", "apply"])
+def test_prove_absent_refuses_while_a_creation_since_the_intent_has_not_ended(monkeypatch, operation):
+    req = request()
+    op = dict(operation="op-42", block="machine-node", registered="2026-01-01T00:00:00Z", pinned="{}", intents=json.dumps([intent_of(req)]))
+    session = intent_session()
+    monkeypatch.setattr(machine, "creation_candidate", lambda *_: None)
+    absent = Mock(return_value={"absent": True})
+    monkeypatch.setattr(machine, "prove_absent", absent)
+    provision = Mock()
+    monkeypatch.setattr(hw, "provision", provision)
+    filters = history(session, begun(7, key=99), begun(8), tasks={8: "running"})
+    if operation == "observe":
+        assert machine.block(session, operation, req, op) == (False, dict(machine.evidence(), answered=True, inFlight=True, vcenterUUID="vc-uuid"))
+    else:
+        with pytest.raises(api.Refused, match="has not ended") as refused:
+            machine.block(session, operation, req, op)
+        assert refused.value.code == "in-flight"
+    absent.assert_not_called()
+    provision.assert_not_called()
+    events = [f for f in filters if hasattr(f, "eventTypeId")]
+    # Only the intent's folder and the template it clones are scanned, never the datacenter.
+    assert [(f.entity.entity._moId, f.entity.recursion) for f in events] == [("group-v3", "all"), ("vm-10", "self")]
+    assert all(set(f.eventTypeId) == set(machine.BEGUN + machine.CREATED + machine.FAILED) for f in events)
+    queued = [f for f in filters if not hasattr(f, "eventTypeId") and not f.eventChainId]
+    assert [(f.entity.entity._moId, f.state) for f in queued] == [("group-v3", ["queued", "running"]), ("vm-10", ["queued", "running"])]
+    # The task ended without a terminal event, as a failed creation does: absence is proved.
+    # A chain vCenter no longer lists ended too: it purges only ended tasks.
+    for ended in ({8: "error"}, {}):
+        history(session, begun(8, kind="create"), tasks=ended)
+        if operation != "apply":
+            assert machine.block(session, operation, req, op) == (False, {"absent": True})
+    # A clone that ended has its terminal event in the same chain.
+    history(session, begun(8), vim.event.VmCloneFailedEvent(key=103, chainId=8, destName="node"))
+    if operation == "observe":
+        assert machine.block(session, operation, req, op) == (False, {"absent": True})
+    # An unreadable history, or one past a bounded read, proves nothing and is named.
+    for broken in (dict(fails=True), dict(pages=[begun(8)])):
+        history(session, **broken)
+        with pytest.raises(api.Refused, match="within one bounded read") as refused:
+            machine.block(session, operation, req, op)
+        assert refused.value.code == "history-unread"
+    assert absent.called == (operation != "apply")
+    provision.assert_not_called()
+
+
+@pytest.mark.parametrize("operation", ["observe", "destroy", "apply"])
+@pytest.mark.parametrize("entity", ["group-v3", "vm-10"])
+def test_a_queued_creation_with_no_event_yet_is_in_flight(monkeypatch, operation, entity):
+    """vCenter logs no begun event for a task queued behind provisioning limits; its task alone keeps it in flight."""
+    req = request()
+    op = dict(operation="op-42", block="machine-node", registered="2026-01-01T00:00:00Z", pinned="{}", intents=json.dumps([intent_of(req)]))
+    session = intent_session()
+    monkeypatch.setattr(machine, "creation_candidate", lambda *_: None)
+    absent = Mock(return_value={"absent": True})
+    monkeypatch.setattr(machine, "prove_absent", absent)
+    monkeypatch.setattr(hw, "provision", Mock(side_effect=AssertionError("no creation while one is queued")))
+    history(session, pending={entity: ["queued"]})
+    if operation == "observe":
+        assert machine.block(session, operation, req, op)[1]["inFlight"]
+    else:
+        with pytest.raises(api.Refused) as refused:
+            machine.block(session, operation, req, op)
+        assert refused.value.code == "in-flight"
+    absent.assert_not_called()
+    # A VM the queued clone registered later is not adopted while any task still runs there.
+    vm = guest()
+    monkeypatch.setattr(machine, "creation_candidate", lambda *_: vm)
+    history(session, created(8, vm), pending={entity: ["running"]})
+    with pytest.raises(api.Refused) as refused:
+        machine.block(session, "destroy" if operation == "observe" else operation, req, op)
+    assert refused.value.code == "in-flight"
+
+
+def test_a_clone_from_another_template_still_blocks_absence(monkeypatch):
+    """B2016: the begun clone names the VM, whatever template the earlier apply froze."""
+    req = request(template="/dc/vm/another")
+    op = dict(operation="op-42", block="machine-node", registered="2026-01-01T00:00:00Z", pinned="{}", intents=json.dumps([intent_of(req)]))
+    session = intent_session()
+    monkeypatch.setattr(machine, "creation_candidate", lambda *_: None)
+    monkeypatch.setattr(machine, "prove_absent", Mock(return_value={"absent": True}))
+    history(session, begun(8), begun(9, name="someone-else"), begun(10, kind="create"), tasks={8: "success", 9: "running", 10: "running"})
+    assert machine.block(session, "observe", req, op)[1]["inFlight"]
+    history(session, begun(8), begun(9, name="someone-else"), begun(10, kind="clone"), tasks={8: "success", 9: "running", 10: "running"})
+    assert machine.block(session, "observe", req, op)[1]["inFlight"]
+    history(session, begun(8), begun(9, name="someone-else"), tasks={8: "success", 9: "running"})
+    assert machine.block(session, "observe", req, op) == (False, {"absent": True})
+
+
+def test_a_purged_creation_event_refuses_with_its_named_exit():
+    vm = vim.VirtualMachine("vm-8")
+    session = Mock(vim=vim)
+    session.vim = vim
+    session.content.eventManager.QueryEvents.return_value = [vim.event.VmReconfiguredEvent()]
+    with pytest.raises(api.Refused) as refused:
+        machine.recovery(session, vm, "2026-01-01T00:00:00Z")
+    assert refused.value.code == "creation-unrecorded"
+    session.content.eventManager.QueryEvents.return_value = []
+    with pytest.raises(api.Refused, match="no longer holds"):
+        machine.recovery(session, vm, "2026-01-01T00:00:00Z")
+
+
+def test_a_vm_found_from_the_intent_needs_owner_block_and_one_creation_event(monkeypatch):
+    req = request()
+    vm = guest()
+    vm.config.template = False
+    set_options(vm, {api.OWNER: req["owner"] + ":op-42", api.OPERATION: "machine-node"})
+    session = make_session(vm)
+    session.uuid = "vc-uuid"
+    native = vim.VirtualMachine("vm-1")
+    monkeypatch.setattr(machine, "creation_candidate", lambda *_: vm)
+    owned = Mock(return_value=(False, {"owned": True}))
+    monkeypatch.setattr(machine, "owned", owned)
+    op = dict(operation="op-42", block="machine-node", registered="2026-01-01T00:00:00Z", pinned="{}", intents=json.dumps([intent_of(req)]))
+    for events in ((created(8, native), created(9, native, key=104)), (created(8, vim.VirtualMachine("vm-2")),)):
+        history(session, *events)
+        with pytest.raises(api.Refused, match="not the one creation") as refused:
+            machine.block(session, "observe", req, op)
+        assert refused.value.code == "identity-mismatch"
+    # A purged creation event is named, never read as another VM's: observe and destroy alike.
+    from ansible_collections.bootwright.core.plugins.action import substrate_vsphere_api as action
+    for operation in ("observe", "destroy"):
+        history(session)
+        with pytest.raises(api.Refused, match="no longer holds the creation event") as refused:
+            machine.block(session, operation, req, op)
+        assert refused.value.code == "creation-unrecorded" and refused.value.code in action.NAMED
+    owned.assert_not_called()
+    monkeypatch.setattr(vm, "_moId", "vm-1", raising=False)
+    history(session, created(8, vm))
+    assert machine.block(session, "observe", req, op) == (False, {"owned": True})
+    for marks in ({api.OWNER: req["owner"] + ":op-41"}, {api.OPERATION: "machine-other"}):
+        set_options(vm, marks)
+        with pytest.raises(api.Refused):
+            machine.block(session, "observe", req, op)
+        set_options(vm, {api.OWNER: req["owner"] + ":op-42", api.OPERATION: "machine-node"})
+    assert owned.call_count == 1
+    with pytest.raises(api.Refused, match="another VM or operation"):
+        machine.block(session, "observe", req, dict(op, intents=json.dumps([dict(intent_of(req), owner="other:op-42")])))
+
+
+def test_a_refusal_after_identity_returns_the_last_proved_evidence(monkeypatch):
+    from contextlib import nullcontext
+    from ansible_collections.bootwright.core.plugins.action import substrate_vsphere_api as action
+    from ansible_collections.bootwright.core.plugins.action import substrate_vsphere_protocol as protocol
+
+    req = request(server="https://vc.example.test:8443")
+    vm = guest()
+    vm.config.template = False
+    set_options(vm, {api.OWNER: req["owner"] + ":op-42", api.OPERATION: "machine-node"})
+    session = make_session(vm)
+    session.uuid = "vc-uuid"
+    monkeypatch.setattr(machine, "creation_candidate", lambda *_: vm)
+    proved = dict(machine.evidence(), answered=True, owned=True, moRef="vm-1", disks=[hw.disk_receipt(vim, "root", disk())])
+
+    def refusing(_session, _operation, _req, _material, _pin, _vm, _live, _changed, kept):
+        kept["evidence"], kept["changed"] = proved, True
+        raise api.Refused("VM interface binding drifted")
+    monkeypatch.setattr(machine, "owned", refusing)
+    op = dict(operation="op-42", block="machine-node", registered="2026-01-01T00:00:00Z", pinned="{}")
+    with pytest.raises(api.Refused) as refused:
+        machine.block(session, "apply", req, op)
+    assert refused.value.observation == dict(proved, refusal="VM interface binding drifted") and refused.value.changed
+    ready = dict(proved, postcondition=True, vcenterUUID="vc-uuid", instanceUUID="vm-uuid", owner=req["owner"] + ":op-42")
+    with pytest.raises(api.Refused) as refused:
+        machine.block(session, "apply", req, dict(op, pinned=json.dumps(ready)))
+    assert getattr(refused.value, "observation", None) is None
+    monkeypatch.setattr(action, "connect", Mock(return_value=nullcontext(session)))
+    materials = dict(operation="op-42", block="machine-node", registered=op["registered"], controllerUser="u", controllerPassword="p", controllerCA="c")
+    for operation in ("apply", "observe"):
+        result = run_action(action, dict(operation=operation, request=req, material=materials))
+        assert result["observation"] == dict(proved, refusal="VM interface binding drifted")
+        assert result.get("failed") is (True if operation == "apply" else None)
+    emitted = []
+    monkeypatch.setattr(protocol, "emit", emitted.append)
+    args = dict(phase="completed", digest="f" * 64, outcome="changed", observed=True, observation=result["observation"])
+    assert run_action(protocol, args) == {"changed": False}
+    assert emitted[0]["evidence"]["refusal"] == "VM interface binding drifted"
+
+
+def test_the_intent_is_published_before_any_mutating_call(monkeypatch):
+    import pathlib
+
+    import yaml
+    from ansible_collections.bootwright.core.plugins.action import substrate_vsphere_protocol as protocol
+
+    tasks = yaml.safe_load((pathlib.Path(hw.__file__).parents[2] / "roles/substrate_vsphere_machine/tasks/apply.yml").read_text())
+    steps = [(t.get("bootwright.core.substrate_vsphere_api") or {}).get("operation") or (t.get("bootwright.core.substrate_vsphere_protocol") or {}).get("phase")
+             for t in tasks]
+    assert steps.index("intent") < steps.index("prepared") < steps.index("apply")
+    req = request()
+    session = intent_session()
+    template, folder, dc = vim.VirtualMachine("vm-10"), vim.Folder("group-v3"), vim.Datacenter("datacenter-3")
+    monkeypatch.setattr(api, "placement", lambda *_: (dc, None, None, folder, None))
+    session.lookup.return_value = template
+    session.content.eventManager.latestEvent = NS(key=4200)
+    session.service.CurrentTime.return_value = datetime.datetime(2026, 1, 2, 12, 3, 4, tzinfo=datetime.timezone.utc)
+    recorded = machine.intent(session, req, req["owner"] + ":op-42", {})
+    assert recorded == dict(intent_of(req, 4200), eventSince=dict(key=4200, time="2026-01-02T12:03:04Z"), datacenter="datacenter-3")
+    assert machine.intent(session, req, req["owner"] + ":op-42", {"moRef": "vm-1"}) is None
+    session.wait.assert_not_called()
+    for name in ("CloneVM_Task", "CreateVM_Task", "ReconfigVM_Task"):
+        assert not [c for c in session.mock_calls if name in str(c)]
+    emitted = []
+    monkeypatch.setattr(protocol, "emit", lambda record, acknowledge=False: emitted.append((record, acknowledge)))
+    assert run_action(protocol, dict(phase="prepared", intent=recorded)) == {"changed": False}
+    assert emitted == [({"phase": "prepared", "preparation": recorded}, True)]
+    for bad in (dict(recorded, folder="../x"), dict(recorded, extra=1), dict(recorded, eventSince=dict(key=-1, time="x"))):
+        assert run_action(protocol, dict(phase="prepared", intent=bad))["failed"]
+
+
+class Clock:
+    def __init__(self):
+        self.now = 0.0
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+
+def bound_session(monkeypatch):
+    from pyVmomi import vmodl
+
+    clock = Clock()
+    monkeypatch.setattr(api.time, "monotonic", clock.monotonic)
+    monkeypatch.setattr(api.time, "sleep", clock.sleep)
+    session = api.Session.__new__(api.Session)
+    session.vim, session.vmodl, session.tasks_left = vim, vmodl, None
+    session.create_seconds, session.task_seconds, session.cancel_seconds = 50, 10, 5
+    return session, clock
+
+
+def test_wait_expiry_leaves_a_progressing_task_running(monkeypatch):
+    """A clone past its bound is never cancelled: the next run waits for it, then adopts it through the intent."""
+    session, clock = bound_session(monkeypatch)
+    task = Mock(info=NS(state="running"))
+    with pytest.raises(api.Refused, match="left to finish") as refused:
+        session.wait(task)
+    assert refused.value.code == "task-running"
+    task.CancelTask.assert_not_called()
+    assert 10 <= clock.now < 12
+    with pytest.raises(api.Refused, match="creation task is still running") as refused:
+        session.wait(task, creation=True)
+    assert refused.value.code == "in-flight"
+    task.CancelTask.assert_not_called()
+    assert 60 <= clock.now < 63
+    from ansible_collections.bootwright.core.plugins.action import substrate_vsphere_api as action
+    assert "in-flight" in action.NAMED
+    session.bind(dict(BUDGETS, tasks=1))
+    done = Mock(info=NS(state="success", result="vm"))
+    assert session.wait(done, creation=True) == "vm" and session.wait(done) == "vm"
+    with pytest.raises(api.Refused, match="more vCenter tasks than its frozen budget"):
+        session.wait(done)
+    with pytest.raises(api.Refused, match="budgets"):
+        session.bind(dict(BUDGETS, tasks=0))
+
+
+def test_a_task_that_ignores_cancel_ends_unproved_within_the_stop_window(monkeypatch):
+    session, clock = bound_session(monkeypatch)
+    task = Mock(info=NS(state="running"))
+    with pytest.raises(api.Refused, match="did not end after cancellation") as refused:
+        session.cancel(task, clock.now)
+    assert refused.value.code == "task-running"
+    task.CancelTask.side_effect = vim.fault.InvalidState()
+    with pytest.raises(api.Refused, match="did not end after cancellation"):
+        session.cancel(task, clock.now)
+    # The window runs from the stop, so time a poll took after it is not granted again.
+    started, polls = clock.now, []
+    task = Mock()
+    type(task).info = property(lambda _t: polls.append(clock.now) or NS(state="running"))
+    with pytest.raises(api.Refused):
+        session.cancel(task, started - 4)
+    assert clock.now <= started + session.cancel_seconds - 4 + 1 and all(p < started + session.cancel_seconds - 4 for p in polls)
+
+
+def test_a_change_waits_for_a_task_an_earlier_run_left_running(monkeypatch):
+    vm = guest()
+    session = make_session(vm)
+    vm.ReconfigVM_Task = Mock()
+    vm.recentTask = [NS(info=NS(state="success")), NS(info=NS(state="running"))]
+    with pytest.raises(api.Refused, match="still running") as refused:
+        api.config_change(session, vm, settings={"k": "v"}, revision="1")
+    assert refused.value.code == "task-running"
+    vm.ReconfigVM_Task.assert_not_called()
+    vm.recentTask = [NS(info=NS(state="success"))]
+    api.config_change(session, vm, settings={"k": "v"}, revision="1")
+    vm.ReconfigVM_Task.assert_called_once()
+
+
+def test_a_refusal_before_the_disk_proof_keeps_no_unproved_disks(monkeypatch):
+    req = request()
+    vm = guest()
+    session = make_session(vm)
+    monkeypatch.setattr(api, "placement", lambda *_: (None, None, None, None, NS(name="ds")))
+    monkeypatch.setattr(media, "resolve", lambda *_: (None, STORE))
+    monkeypatch.setattr(hw, "clone_devices", Mock(side_effect=api.Refused("the clone drifted")))
+    pin = dict(machine.evidence(), moRef="vm-1", disks=[hw.disk_receipt(vim, "root", disk())], vmHome="[ds] node/node.vmx",
+               stagingDatastoreRef=STORE._moId)
+    proved = {}
+    with pytest.raises(api.Refused, match="drifted"):
+        machine.owned(session, "apply", req, {"registered": "x"}, pin, vm, {"moRef": "vm-1"}, False, proved)
+    assert "evidence" not in proved
+
+
+@pytest.mark.serial
+def test_sigterm_during_a_wait_cancels_the_task(monkeypatch):
+    import os
+    import signal
+
+    session, clock = bound_session(monkeypatch)
+    task = Mock(info=NS(state="running"))
+    task.CancelTask.side_effect = lambda: setattr(task, "info", NS(state="error"))
+    stop = Mock()
+    previous = signal.signal(signal.SIGTERM, stop)
+    try:
+        def sleep(seconds):
+            clock.now += seconds
+            os.kill(os.getpid(), signal.SIGTERM)
+        monkeypatch.setattr(api.time, "sleep", sleep)
+        with pytest.raises(api.Refused, match="cancelled when it was stopped"):
+            session.wait(task, creation=True)
+        assert clock.now < 3 and task.CancelTask.call_count == 1
+        stop.assert_not_called()
+        assert signal.getsignal(signal.SIGTERM) is stop
+    finally:
+        signal.signal(signal.SIGTERM, previous)
