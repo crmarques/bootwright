@@ -65,38 +65,57 @@ func observedState(operation operationstore.Operation, frozen reconciliation.Pla
 	return state
 }
 
-// classify is the state machine's one transition rule, over the verb asked for
-// and the standing it meets; a completed operation's finalization also reads the context.
+type transitionRule struct {
+	id      string
+	kind    transitionKind
+	matches func(reconciliation.Verb, standing) bool
+}
+
+// The first matching rule decides the base transition. Its caller checks the
+// record, authorizations and scope before admitting that transition.
+var transitionRules = [...]transitionRule{
+	{"empty-destroy", transitionSettle, func(requested reconciliation.Verb, held standing) bool {
+		return !held.held && requested == reconciliation.Destroy
+	}},
+	{"empty-start", transitionFresh, func(_ reconciliation.Verb, held standing) bool {
+		return !held.held
+	}},
+	{"finish-settled-blocks", transitionFinalize, func(requested reconciliation.Verb, held standing) bool {
+		return !held.pending && (held.finalizing || held.verb == requested && slices.Contains([]reconciliation.OperationState{
+			reconciliation.OperationRunning, reconciliation.OperationUnknown, reconciliation.OperationFailed,
+		}, held.state))
+	}},
+	{"replace-with-removal", transitionReplaceRemoval, func(requested reconciliation.Verb, held standing) bool {
+		return requested == reconciliation.Destroy && replaces(held.verb, held.state)
+	}},
+	{"unfinished-other-verb", transitionRefuse, func(requested reconciliation.Verb, held standing) bool {
+		return held.state != reconciliation.OperationDone && held.verb != requested
+	}},
+	{"unfinished-unproved", transitionResolve, func(_ reconciliation.Verb, held standing) bool {
+		return held.state != reconciliation.OperationDone && held.unknown
+	}},
+	{"unfinished-continuation", transitionContinue, func(_ reconciliation.Verb, held standing) bool {
+		return held.state != reconciliation.OperationDone
+	}},
+	{"inconsistent-finished-removal", transitionRefuse, func(_ reconciliation.Verb, held standing) bool {
+		return held.verb == reconciliation.Destroy && held.pending
+	}},
+	{"add-to-apply", transitionAdd, func(requested reconciliation.Verb, held standing) bool {
+		return held.verb == reconciliation.Apply && requested == reconciliation.Apply && held.additive
+	}},
+	{"repeat-completed", transitionSettle, func(requested reconciliation.Verb, held standing) bool {
+		return held.verb == requested
+	}},
+	{"start-other-verb", transitionFresh, func(_ reconciliation.Verb, _ standing) bool { return true }},
+}
+
 func classify(requested reconciliation.Verb, held standing) transitionKind {
-	if !held.held {
-		if requested == reconciliation.Destroy {
-			return transitionSettle
+	for _, rule := range transitionRules {
+		if rule.matches(requested, held) {
+			return rule.kind
 		}
-		return transitionFresh
 	}
-	incomplete := held.state != reconciliation.OperationDone
-	if !held.pending && held.finalizing || !held.pending && held.verb == requested && slices.Contains([]reconciliation.OperationState{
-		reconciliation.OperationRunning, reconciliation.OperationUnknown, reconciliation.OperationFailed,
-	}, held.state) {
-		return transitionFinalize
-	}
-	switch {
-	case requested == reconciliation.Destroy && replaces(held.verb, held.state):
-		return transitionReplaceRemoval
-	case incomplete && held.verb != requested:
-		return transitionRefuse
-	case incomplete && held.unknown:
-		return transitionResolve
-	case incomplete:
-		return transitionContinue
-	case held.verb == reconciliation.Destroy && held.pending:
-		return transitionRefuse
-	case held.verb == requested && requested == reconciliation.Apply && held.additive:
-		return transitionAdd
-	case held.verb == requested:
-		return transitionSettle
-	}
-	return transitionFresh
+	return transitionRefuse
 }
 
 func replaces(verb reconciliation.Verb, state reconciliation.OperationState) bool {

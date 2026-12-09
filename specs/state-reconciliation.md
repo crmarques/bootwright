@@ -1800,9 +1800,27 @@ executable does not offer refuses before its attempt or resolution starts. A
 block's content digest travels with the block: a removal keeps the one its apply
 froze, and execution checks it against the current implementation contract.
 
-This table and the five below state the transition code exactly:
-`TestTransitionTablesMatchSpec` drives that code with every row of each, so a
-row changes only together with the code.
+The durable state and outcome tables describe transition behavior.
+`TestTransitionTablesMatchSpec` drives that code with their rows.
+
+### Base transition rules
+
+The classifier takes the first matching rule. Admission checks the selected
+scope, authorizations, record integrity and recovered effects.
+
+| Rule | Transition | When |
+| --- | --- | --- |
+| `empty-destroy` | `settle` | The context holds no operation and the requested verb is destroy. |
+| `empty-start` | `fresh` | The context holds no operation. |
+| `finish-settled-blocks` | `finalize` | Every block is done, and either finalization is due or the same verb resumes a running, unknown or failed record. |
+| `replace-with-removal` | `replace-removal` | Destroy supersedes an incomplete apply or a failed destroy. |
+| `unfinished-other-verb` | `refuse` | An incomplete operation holds the context and the verb differs. |
+| `unfinished-unproved` | `resolve` | An incomplete operation still has an unproved block. |
+| `unfinished-continuation` | `continue` | The current operation is incomplete. |
+| `inconsistent-finished-removal` | `refuse` | A completed destroy still holds unsettled blocks. |
+| `add-to-apply` | `add` | Apply requests an addition to a completed apply. |
+| `repeat-completed` | `settle` | The requested verb matches the completed operation. |
+| `start-other-verb` | `fresh` | The requested verb differs from the completed operation. |
 
 ## Recorded attempt and resolution outcomes
 

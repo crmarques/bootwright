@@ -42,6 +42,7 @@ func TestTransitionTablesMatchSpec(t *testing.T) {
 	lines := strings.Split(string(data), "\n")
 	for name, check := range map[string]func(*testing.T, []string){
 		"state machine":              checkStateMachine,
+		"base transition rules":      checkTransitionRules,
 		"attempt outcomes":           checkAttemptOutcomes,
 		"outcome join":               checkOutcomeJoin,
 		"resolution outcomes":        checkResolutionOutcomes,
@@ -51,6 +52,18 @@ func TestTransitionTablesMatchSpec(t *testing.T) {
 		"every table is read":        checkEveryTableRead,
 	} {
 		t.Run(name, func(t *testing.T) { check(t, lines) })
+	}
+}
+
+func checkTransitionRules(t *testing.T, lines []string) {
+	rows := specTable(t, lines, "### Base transition rules", "Rule", "Transition", "When")
+	if len(rows) != len(transitionRules) {
+		t.Fatalf("the spec has %d base transition rules, and the classifier has %d", len(rows), len(transitionRules))
+	}
+	for i, rule := range transitionRules {
+		if rows[i][0] != "`"+rule.id+"`" || rows[i][1] != "`"+string(rule.kind)+"`" {
+			t.Errorf("rule %d is %s → %s in Go and %s → %s in the spec", i+1, rule.id, rule.kind, rows[i][0], rows[i][1])
+		}
 	}
 }
 
@@ -1138,6 +1151,7 @@ func checkOperationPrecedence(t *testing.T, lines []string) {
 func checkEveryTableRead(t *testing.T, lines []string) {
 	read := map[string][]string{
 		"## State machine":               {"Durable state"},
+		"### Base transition rules":      {"Rule"},
 		"### Attempt outcomes":           {"Adapter outcome", "Returned outcome"},
 		"### Resolution outcomes":        {"Observation proves", "Removal's check proves, after an apply observation that did not prove completion"},
 		"### Block transitions":          {"Block state"},
