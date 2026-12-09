@@ -10310,7 +10310,15 @@ owns those checks.
 
 **owner** (2026-12-09): “push to origin and check if github present any error.
 if so, fix it and push it again, until it build successfully there”.
-This authorizes X1164 to repair [B2466](m1.md#b2466) and push the fixes to
-main until GitHub's full check passes. The owner delegated the choice of
-coverage method. Count package and integration tests in the same ratchet,
-without lowering its floors.
+This authorizes X1164 to repair [B2466](delivered.md#b2466) and push the fixes to
+main until GitHub's full check passes.
+
+The coverage method is recorded in [D315](#d315).
+
+### D315
+
+**delegated** (2026-12-09), on how to restore hosted coverage: “choose the best
+option”. X1164 counts package tests and existing integration suites together
+under the [verification ratchet](../architecture.md#architecture-verification).
+Those suites already exercise the cross-package contracts; requiring each
+package to repeat their cases would duplicate tests. No floor may be lowered.

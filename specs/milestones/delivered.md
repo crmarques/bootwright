@@ -22222,3 +22222,24 @@ The slice closes X4-04 and X6-06's test work (record omissions and power-loss re
 
 **Outcome:** [Verification tiers](../../.agents/skills/code-implementation/references/verification.md).
 **Exit evidence:** The delivering commit records the routing, coverage and release qualification tests and integration results.
+
+## X1164 — GitHub main verification repair
+
+**Carries:** B2466 completed. **Owner:** Verification. **Date:** 2026-12-09.
+**Authority:** [D314](backlog.md#d314), [D315](backlog.md#d315).
+
+**Commits:** `94e2cf36b`, `4609f8b4c`, `5bb95f282`, `78e47cc0a`, `82188d4f9`,
+`4e803a234`, `51f08b4eb`, `ea508da2b`, `8760328e7` and `86b8f05b7`.
+
+### B2466
+
+**Outcome:** The [verification gates](../architecture.md#architecture-verification)
+pass on clean hosted runners. Race shards retain the CLI test partition and
+the measured coverage meets every floor.
+
+**Exit evidence:** [the full GitHub check](https://github.com/crmarques/bootwright/actions/runs/48425593321)
+passed on main at `86b8f05b7`, including `make check`, `make cover`, all eleven
+`make race` jobs and the commit check. Coverage measured 136 Go packages and
+six collection plugin groups. No floor was lowered.
+
+**Limitations:** This is hosted verification, not operator acceptance.
