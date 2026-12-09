@@ -73,6 +73,9 @@ func TestStretchedGatewayPublishesEachSiteIngressOnItsOwnHosts(t *testing.T) {
 	got := requirementsOf(t, stretchGatewayCatalog(t, true))
 	want := append(onHosts(GatewayBlockID("objects"), []string{"192.0.2.50/32"}, []HostPort{{Number: 443, Transport: "tcp"}}, "node-1", "node-2"),
 		onHosts(GatewayBlockID("objects"), []string{"192.0.2.51/32"}, []HostPort{{Number: 443, Transport: "tcp"}}, "node-3", "node-4")...)
+	for i := range want {
+		want[i].Open = machineref.OpenAnyObjectClient
+	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("the stretched gateway publishes %+v", got)
 	}

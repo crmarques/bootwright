@@ -884,6 +884,8 @@ tracked as [B1773](milestones/m1.md#b1773).
 | Managed NTPServer | Selected graph's Machine addresses, network CIDRs and loopback | NTP over UDP; no client credential | Root container with host networking, without host clock adjustment | Chrony source ACL derived from the graph |
 | Managed ArtifactServer | BMCs fetching virtual media, installers fetching packages or private material, and controller probes | Authored HTTP or HTTPS; HTTPS verifies the declared serving certificate; private URL is a capability | Root container master with application-user workers and host networking | Bind address and operator firewall; HTTPS alone serves the private subtree with its token |
 | Managed Registry | Machines and clusters pulling images, the controller and whoever fills it | HTTPS alone with the declared serving certificate; basic authentication against a bcrypt password file derived from the declared `usernamePassword` Secret, for every push and pull | Root container with host networking | Bind address and operator firewall; every request needs the credential |
+| Ceph object gateway ingress | S3 clients | The declared frontend on the virtual address, with the object gateway's S3 access policy | Ceph-managed ingress on its declared hosts | Open `service` with `any-object-client` in the zones of the virtual address's interfaces |
+| Ceph NFS and management ingress | NFS clients and Ceph operators | The declared NFS or management frontend on the virtual address | Ceph-managed ingress on its declared hosts | Open `service` with `operator-access` in the zones of the virtual address's interfaces |
 | Ceph dashboard and monitoring with sign-on capability | Gateway and declared Ceph clients | HTTPS through the gateway for browsers | Dashboard administration and monitoring | Managed firewall [restricts source prefixes](ceph.md#dashboard-and-monitoring-listener-sources) before sign-on |
 | Emulated BMC | Controller | Verified HTTPS with basic authentication and the provider's bound serving certificate | Root container with host networking, SELinux label disabled and access to the libvirt socket | Loopback on the controller or a managed firewall admitting the controller's declared addresses to the exact socket |
 | Libvirt guest display | Root, the emulator's account (`qemu`) and members of the `qemu` group on the provider host, and any client allowed to manage `qemu:///system`, which is root-equivalent | VNC on a UNIX socket in libvirt's per-domain private directory; no TCP listener and no VNC password | The guest's emulator process; every guest's QEMU runs as `qemu`, so isolation between guests rests on their sVirt labels | No other local account and no network client can open the socket |
@@ -972,7 +974,7 @@ no operation, ownership or retained output.
 `TestTheEscalatedCapacityProbeKeepsSudoRefusalApartFromAnAbsentPath` holds the
 wrapper.
 
-### Explicit file copy safety
+## Explicit file copy safety
 
 [Machine copies](cli/machine-copy.md) extend direct SSH access with one
 fixed file worker. Its code is shipped by the binary, never selected by payload,

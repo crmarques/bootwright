@@ -150,6 +150,10 @@ func ingressRequirements(r Request, publisher string) []HostPortRequirement {
 	for _, host := range r.Hosts {
 		machines[host.Name] = host.Machine
 	}
+	open := machineref.OpenOperatorAccess
+	if r.Action == "gateway" {
+		open = machineref.OpenAnyObjectClient
+	}
 	out := []HostPortRequirement{}
 	for _, front := range ingressFronts(r) {
 		networks := []string{}
@@ -168,7 +172,7 @@ func ingressRequirements(r Request, publisher string) []HostPortRequirement {
 		for _, host := range front.ingress.Placement.Hosts {
 			if machine, found := machines[host]; found {
 				out = append(out, HostPortRequirement{Machine: machine, Publisher: publisher, Networks: slices.Clone(networks), Protocols: []string{"vrrp"}, Ports: slices.Clone(ports),
-					Exposure: machineref.ExposureService, Open: machineref.OpenOperatorAccess})
+					Exposure: machineref.ExposureService, Open: open})
 			}
 		}
 	}
