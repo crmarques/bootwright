@@ -217,7 +217,8 @@ def test_verification_reads_no_host_containers_config(scratch):
     for call in skopeo.calls:
         argv, environment = call[0], call[1]
         assert argv[0] == module.SKOPEO and not any("/etc/" in value for value in argv + list(environment.values())), argv
-        for name in ("HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR", "TMPDIR", "CONTAINERS_CONF", "CONTAINERS_REGISTRIES_CONF"):
+        for name in ("HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR",
+                     "TMPDIR", "CONTAINERS_CONF", "CONTAINERS_REGISTRIES_CONF"):
             assert environment[name].startswith(private), name
         assert environment["HTTPS_PROXY"] == "http://proxy.example.test:3128" and environment["NO_PROXY"] == ".example.test"
         assert not any(name in environment for name in ("REGISTRY_AUTH_FILE", "DOCKER_CONFIG", "GNUPGHOME"))

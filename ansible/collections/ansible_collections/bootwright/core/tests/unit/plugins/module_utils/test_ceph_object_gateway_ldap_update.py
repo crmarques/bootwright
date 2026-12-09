@@ -320,7 +320,6 @@ class UpdateTransport(gateway.Transport):
         return {key: value for key, value in held(self.request, "gateway_update_read").items() if key != "gatewayCertificate"}
 
 
-
 def mounted(current=(), pinned=()):
     return {host: {"changed": False, "daemons": int(host in ("node-1", "node-2")), "current": int(host in current), "pinned": int(host in pinned)}
             for host in gateway.HOSTS}
@@ -359,8 +358,13 @@ def test_ca_only_update_proves_the_new_mounted_bundle(tmp_path, host_root):
 
 def test_sts_update_continues_forward_when_only_the_service_and_config_changed(tmp_path):
     markers, monitor = deployed(tmp_path, sts.sts_request())
-    read = lambda: update_worker(monitor, markers, "gateway_update_read").gateway_update_read()
-    write = lambda: update_worker(monitor, markers, "gateway_update").gateway_update()
+
+    def read():
+        return update_worker(monitor, markers, "gateway_update_read").gateway_update_read()
+
+    def write():
+        return update_worker(monitor, markers, "gateway_update").gateway_update()
+
     assert read() == {"changed": False, "stored": "pinned", "runtime": "pinned"}
     assert write() == {"changed": True, "restart": True}
     assert read() == {"changed": False, "stored": "current", "runtime": "partial"}

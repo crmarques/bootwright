@@ -162,7 +162,7 @@ class ControllerTests(unittest.TestCase):
             "network": {"address": "192.0.2.10", "prefix": 24, "interface": "eno1.20", "type": "vlan", "vlanBase": "eno1", "vlanID": 20},
             "publication": {"path": str(published)},
             "source": {"bootMedia": {"name": "boot", "size": len(original), "sha256": hashlib.sha256(original).hexdigest()},
-                        "installerArguments": []},
+                       "installerArguments": []},
         }
         token = published / ("a" * 64)
         token.mkdir()

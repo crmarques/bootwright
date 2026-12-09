@@ -67,7 +67,7 @@ def stubbed_host(tmp_path, monkeypatch):
         "deadlineSeconds": 14400, "targets": VECTORS["declared"],
         "publication": {"path": str(publication), "url": "https://artifact.example.test/private"},
         "source": {"identity": {"context": "lab", "object": "metal-01"}, "address": "192.0.2.10",
-                    "target": {"hardware": {"interfaces": [{"macAddress": "52:54:00:9A:1B:01"}], "serialNumber": "ROOT"}}},
+                   "target": {"hardware": {"interfaces": [{"macAddress": "52:54:00:9A:1B:01"}], "serialNumber": "ROOT"}}},
     }
     return {"request": request, "publication": publication, "root": tmp_path / "hosted/lab/machines/metal-01/erase" / OPERATION, "seen": seen}
 

@@ -69,7 +69,7 @@ class FakeFirewalld:
             elif any("<description>" + mark + "</description>" not in definition for definition in held):
                 lines.append(name + " foreign")
             elif len(held) == 6 and all(self.runtime[m] == self.permanent[m] and
-                                          (proof == "owner" or self.permanent[m] == self.disk()[m]) for m in members):
+                                        (proof == "owner" or self.permanent[m] == self.disk()[m]) for m in members):
                 lines.append(name + " loaded")
             else:
                 lines.append(name + " owned")

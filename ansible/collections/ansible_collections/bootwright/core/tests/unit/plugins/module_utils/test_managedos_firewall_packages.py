@@ -35,6 +35,7 @@ def rpm(argv):
 
 def test_verifies_all_resolved_payloads_before_committing_the_same_transaction(transaction):
     base, dnf, commit = transaction
+
     def assert_verified(target):
         assert target.package_signature_check.call_count == 2
 

@@ -1292,6 +1292,7 @@ def update_gateway(request, operation, request_digest, transport, bootstrap, see
                 digests[variable + "Current"] = ceph_native_object.keyed(held[key], held[variable])
         mounts = GatewayUpdateMounts(request, transport, digests)
     count = ceph_native_observability.placed_count(request["gateway"]["documents"][0])
+
     def read_update():
         tls = transport.gateway_material(False) if request["gateway"]["bindings"] else {}
         read = transport.call(bootstrap, "gateway_update_read", dict(tls, **held))
