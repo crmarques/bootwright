@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -21,9 +22,12 @@ import (
 func preparingRun(t *testing.T, prepare func(context.Context, json.RawMessage) error) (string, error) {
 	t.Helper()
 	recorded := filepath.Join(t.TempDir(), "recorded")
+	// This fixture starts no descendants. It can prove a clean stop on either
+	// TERM or acknowledgement EOF, whichever reaches its builtin read first.
+	waitForPreparation := "read -r reply <&4 || exit " + strconv.Itoa(provenStatus) + "; "
 	runner := sweepingRunner(t, func() *exec.Cmd {
 		return exec.Command("/bin/sh", "-c", provenOnStop+`printf '{"ack":"0123456789abcdef","phase":"loaded"}\n' >&3; read -r reply <&4; `+
-			`printf '{"ack":"fedcba9876543210","phase":"prepared","preparation":{"marker":"m-1"}}\n' >&3; read -r reply <&4 || exit 3; `+
+			`printf '{"ack":"fedcba9876543210","phase":"prepared","preparation":{"marker":"m-1"}}\n' >&3; `+waitForPreparation+
 			`if [ -f "$0" ]; then echo recorded; else echo unrecorded; fi; `+
 			`printf '{"evidence":{"absent":false},"outcome":"changed","phase":"completed"}\n' >&3; exit 0`, recorded)
 	})

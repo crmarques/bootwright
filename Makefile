@@ -310,6 +310,9 @@ RACE_GROUP = all
 RACE_GROUP_all = $(RACE_PACKAGES)
 RACE_GROUP_cli = ./cmd/bootwright/...
 RACE_GROUP_cli-proofs = $(RACE_GROUP_cli)
+RACE_GROUP_cli-fixtures = $(RACE_GROUP_cli)
+RACE_GROUP_cli-modes = $(RACE_GROUP_cli)
+RACE_GROUP_cli-effects = $(RACE_GROUP_cli)
 RACE_GROUP_lifecycle = ./internal/reconciliation/...
 RACE_GROUP_other = $(filter-out $(RACE_GROUP_cli) $(RACE_GROUP_lifecycle),$(RACE_PACKAGES))
 RACE_SELECTION = $(strip $(RACE_GROUP_$(RACE_GROUP)))
@@ -318,11 +321,17 @@ RACE_SELECTION = $(strip $(RACE_GROUP_$(RACE_GROUP)))
 # race run the same compaction loop with the 50-cycle small-plan case.
 LIFECYCLE_SCALE_TEST = ^TestFiftyApplyAndDestroyCyclesStayWithinTheOperationBounds$$
 
-# The CLI corpus and adapter contracts can run on a second hosted worker.
-# The ordinary CLI group skips exactly the tests the proof group selects.
-RACE_CLI_PROOFS = ^(Test.*Corpus.*|TestEveryCapabilityHonoursTheCapabilityContract)$$
-RACE_FLAGS_cli = -skip '$(RACE_CLI_PROOFS)'
-RACE_FLAGS_cli-proofs = -run '$(RACE_CLI_PROOFS)'
+# Give the extensive CLI plan, fixture, effect and removal-mode proofs
+# dedicated hosted workers. The ordinary CLI group takes the complement.
+RACE_CLI_PROOFS = Test.*Corpus.*|TestEveryCapabilityHonoursTheCapabilityContract
+RACE_CLI_FIXTURES = Test.*E2ECase.*
+RACE_CLI_MODES = TestEveryRemovalBlockFreezesItsKeptAndReleasedModes|TestTheKeptAndReleasedModesTableMatchesTheDeclarations
+RACE_CLI_EFFECTS = TestEveryEffect.*
+RACE_FLAGS_cli = -skip '^($(RACE_CLI_PROOFS)|$(RACE_CLI_FIXTURES)|$(RACE_CLI_MODES)|$(RACE_CLI_EFFECTS))$$'
+RACE_FLAGS_cli-proofs = -run '^($(RACE_CLI_PROOFS))$$'
+RACE_FLAGS_cli-fixtures = -run '^($(RACE_CLI_FIXTURES))$$'
+RACE_FLAGS_cli-modes = -run '^($(RACE_CLI_MODES))$$'
+RACE_FLAGS_cli-effects = -run '^($(RACE_CLI_EFFECTS))$$'
 RACE_FLAGS_lifecycle = -skip '$(LIFECYCLE_SCALE_TEST)'
 RACE_FLAGS_all = $(RACE_FLAGS_lifecycle)
 

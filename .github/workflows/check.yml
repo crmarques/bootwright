@@ -89,6 +89,9 @@ jobs:
         group:
           - cli
           - cli-proofs
+          - cli-fixtures
+          - cli-modes
+          - cli-effects
           - lifecycle
           - other
     steps:
