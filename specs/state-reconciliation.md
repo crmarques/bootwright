@@ -1097,8 +1097,9 @@ registration, this link carries chronology. Ownership and removal read `source`,
 `replaces` and `restores` ([step life](#step-life)), never it. History walks published, source, predecessor, restore and replacement
 links and reports linked operations before the ones that refer to them. The
 result includes those links, the floor and cluster scope of each staged
-destroy, and the build that registered each operation. Each block lists
-attempt and resolution builds and failure codes where recorded. Attempts
+destroy, the build that registered each operation, and its frozen plan digest.
+Each block lists attempt and resolution builds and failure codes where
+recorded. Attempts
 and resolutions appear by number, including
 failures beneath an eventually successful operation. A resolution
 recorded during destroy names that fact, and one it settled without reading
@@ -1108,8 +1109,8 @@ the proof is derived from those members, never stored. An attempt
 record published ahead of its block cursor reads `start-uncommitted` only
 when it proves an interrupted start before the effect.
 
-The result gives attempt outcome and effect separately. With `--history`,
-`--operation` selects one linked operation by ID. An absent ID gives an
+The result gives attempt outcome and effect separately. In `history`, the
+`--operation` flag selects one linked operation by ID. An absent ID gives an
 empty operations list. `--failed` keeps attempts and resolutions with
 `failed` or `unknown` outcomes or a `start-uncommitted` phase, and drops
 blocks and operations left empty. Selection and journal rows stay complete.
@@ -1132,6 +1133,10 @@ replacement walk and applies to the linked operation history. The
 operation-area entry bound limits the history result. A changed operation index or block cursor during
 the read refuses with `operations.history-moved`. History reads no adapter logs, opens
 no secret and runs no host probe.
+
+Held by `TestHistoryIncludesFailedAttemptBeforeSuccessfulRetry`,
+`TestHistoryRefusesARestoreOfAnotherApply`, `TestHistoryPagesProjectReceiptCoverage`,
+and `TestTheHistoryResultTablesMatchTheirShapes`.
 
 ### Context journal
 
