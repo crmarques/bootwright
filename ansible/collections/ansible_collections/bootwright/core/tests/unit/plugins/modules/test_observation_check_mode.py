@@ -20,8 +20,10 @@ class Refused(Exception):
     ("containercluster_media_token", {"operation": "publish"}),
     ("hosted_area", {"state": "present"}),
     ("infrastructureservices_mirror_image", {"observe": False}),
-    ("infrastructureservices_mirror_release", {"mode": "copy", "release": {}, "client": {}, "mirror": "example.test:443",
-                                                "egress": {"noProxy": []}, "scratch": "/tmp/run", "trust": "test", "auth": "test"}),
+    ("infrastructureservices_mirror_release", {
+        "mode": "copy", "release": {}, "client": {}, "mirror": "example.test:443",
+        "egress": {"noProxy": []}, "scratch": "/tmp/run", "trust": "test", "auth": "test",
+    }),
     ("lifecycle_scratch", {"state": "present"}),
     ("managedos_disk_discovery", {"operation": "apply"}),
     ("managedos_firewall", {"operation": "remove"}),

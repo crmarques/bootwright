@@ -79,7 +79,8 @@ def test_the_copy_passes_only_the_release_digest_whose_signature_verified():
 def test_a_copy_failure_names_one_refusal_before_any_read_back():
     task = copy_task()
     block = copy_block()["block"]
-    refused, failed, read_back, *_ = block[block.index(task) + 1:]
+    after_copy = block.index(task) + 1
+    refused, failed, read_back = block[after_copy:after_copy + 3]
     assert task["failed_when"] is False and task["no_log"] is True
     assert refused["when"] == failed["when"]
     assert read_back["bootwright.core.infrastructureservices_mirror_release"]["mode"] == "read"
@@ -117,7 +118,8 @@ def test_every_refusal_the_role_names_is_one_the_protocol_admits():
     values = templar(REQUEST)
     named = set()
     for reason in reasons:
-        for result in ({}, {"reason": "release-digest-mismatch"}, {"reason": "client-digest-mismatch"}, {"reason": "signature-identity"}, {"reason": "client-unreachable"}):
+        for result in ({}, {"reason": "release-digest-mismatch"}, {"reason": "client-digest-mismatch"},
+                       {"reason": "signature-identity"}, {"reason": "client-unreachable"}):
             values.available_variables = dict(values.available_variables, infrastructureservices_mirror_release_found=result,
                                               infrastructureservices_mirror_release_copied=result, infrastructureservices_mirror_release_verified=result,
                                               infrastructureservices_mirror_release_signed=result)
@@ -251,7 +253,8 @@ def test_a_release_whose_signature_does_not_verify_refuses_before_the_mirror_is_
     ran = [name for name, outcome in trace if outcome == "ran"]
     assert "Refuse a release whose signatures did not verify" in [name for name, _outcome in trace]
     assert "Remove the verification's private run directory" in ran
-    assert "Read which part of the release the image mirror holds" not in ran and "Copy the signed release and its components with the release's own oc" not in ran
+    assert "Read which part of the release the image mirror holds" not in ran
+    assert "Copy the signed release and its components with the release's own oc" not in ran
     assert not copied, "the copy ran after a refused verification"
     assert not any(record.get("phase") == "completed" for record in published)
 
