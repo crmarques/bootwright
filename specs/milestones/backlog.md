@@ -10305,3 +10305,10 @@ after offline verification”. This revises [D306](#d306) for the local main
 merge in WP8.1. The lab rehearsal, drain and operator acceptance remain part
 of the separate cutover. The [Phase 8 plan](../../audits/010-lifecycle-coherence/report-fable.md)
 owns those checks.
+
+### D314
+
+**owner** (2026-12-09): “push to origin and check if github present any error.
+if so, fix it and push it again, until it build successfully there”.
+This authorizes X1164 to repair [B2466](m1.md#b2466) and push the fixes to
+main until GitHub's full check passes.
