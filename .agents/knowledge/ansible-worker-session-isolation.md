@@ -31,10 +31,10 @@ The native test `test_real_ansible_leaves_no_worker_or_command` in
 starts the pinned Ansible runtime with a disposable local command, kills its
 supervisor and proves the observed worker/module/command processes ended;
 it also proves ordinary completion. This controller-suite test uses the
-qualified interpreter that includes pinned Ansible. The module-utils file
-`ansible/collections/ansible_collections/bootwright/core/tests/unit/plugins/module_utils/test_controller_supervisor.py`
-keeps process-tree race, orphan-startup and controller-transaction lifetime
-cases and also runs under the managed-host Python floor. Unix-IPC-denied
+qualified interpreter that includes pinned Ansible. The controller unit file
+`ansible/collections/ansible_collections/bootwright/core/tests/unit/test_controller_supervisor.py`
+covers process-tree races, orphan startup and controller-transaction
+lifetime using the controller interpreter's Linux pidfd support. Unix-IPC-denied
 test environments skip only the native Ansible case; that skip is not native
 qualification. [Security](../../specs/security.md#process-boundary) owns the
 required lifetime boundary.
