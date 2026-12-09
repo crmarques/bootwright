@@ -46,6 +46,12 @@ http {
             return 404;
         }
 
+{% if listener.protocol == 'http' %}
+        location ^~ /private/ {
+            return 404;
+        }
+
+{% endif %}
         location / {
             try_files $uri =404;
         }

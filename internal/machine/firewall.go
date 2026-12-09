@@ -25,6 +25,9 @@ func FirewallGrantAddress(address string) bool {
 	return err != nil || !ip.Unmap().IsLoopback()
 }
 
+// FirewallPackages are the roots of the provided-host daemon preparation.
+func FirewallPackages() []string { return []string{"firewalld", "nftables"} }
+
 // ManagesFirewall selects the Machine's host-owned policy.
 func ManagesFirewall(catalog api.Catalog, name string) bool {
 	machine, found := catalog.Find(api.Machine, name)

@@ -8,8 +8,8 @@
     "fingerprint": "ea5821ed16d481fa45d0454cf11b40e2d0c349e922f392830ba5d7299dcd8f48"
   },
   "artifact-server-nginx-v1": {
-    "contentDigest": "e6fb838554c68848747380f8e4728df0e306431bebf336bfa615fbfaab04ead2",
-    "fingerprint": "61cf09278bcc862ea14303f9e8bc03e5c13b2a03b121450f1198ac9b4729e56d"
+    "contentDigest": "ddd2515a55475840d581cfd7b13b86b3ad913bbbc7c8cd93207baea9d9947366",
+    "fingerprint": "6920edf1ad78fe51cf3a1e433ebfa19e6b60961d503ee17617fdd282073e3cd5"
   },
   "ceph-export-v1": {
     "contentDigest": "779a3fd693839b85bcc6923373b06badd2d0a3562e91968f5a8a61d48caa95a6",
@@ -60,12 +60,12 @@
     "fingerprint": "931ebd358b91dff7b0450b72436fc38b9276f17ed4c0f08a39358fff7cdbbee1"
   },
   "machine-libvirt-root-reset-v1": {
-    "contentDigest": "fc3ce0b9933baa9c5753a9548814105b984accf12d1c54517703bb30a1930a0f",
-    "fingerprint": "97eb996950d88ca9663799fa436efa020b18adc34b28965b92dcbb3f6f4cd7f6"
+    "contentDigest": "a81c519ce6f35db5c3ca336967799f6f634ecfaaeb77504baa619ae5c5ec2045",
+    "fingerprint": "cfcffd4d7f8c48d6e5378d496b017f6b377ce1297c3ad3f1413d947422bbcade"
   },
   "machine-libvirt-v1": {
-    "contentDigest": "b4005db552aee2c5e30a8fab2d74eeeefe5a6d3fa0f34e4bda9b90f90f1d4ddf",
-    "fingerprint": "ba25c05327cb63b5da6402c5dcfe2ca03f35590425e4119d1189f8f8c09b446b"
+    "contentDigest": "6d368b7bcb0548254f5b79e9091bd257e3d455d7e02a296036f131c17381b50b",
+    "fingerprint": "1bbaede4418fee34792ca51f46acd0314b8db8cf09aa3d4155a676da7321f26c"
   },
   "machine-vsphere-root-reset-v1": {
     "contentDigest": "42975deec1c502e66227a83cc7348b4f7846af5a0f9344fe61716500e3c5fb4d",
@@ -96,8 +96,8 @@
     "fingerprint": "584e1b2bae9cde436b071d3fb0a15f0dd0a15a28001538ba35ad6bc9b30ab723"
   },
   "os-host-firewall-v1": {
-    "contentDigest": "3d7f4423c3a8974923fd3744cd2cdc2f91e4c7c06bd55f21ff25154eeb3e6774",
-    "fingerprint": "c925e9a664b97d744ad7ed2333370cbfa6c8e8c50ef550122bc36b2bcbc9b071"
+    "contentDigest": "92347813d916397d603c53d44912707a3b1eee305c5be1ed8465d3fcbc88d3b0",
+    "fingerprint": "60579790abcb699825a8cde0461c993589600ab0264e67874ce2220dc1089c59"
   },
   "os-host-selinux-v1": {
     "contentDigest": "634a221b9ec2af04482e25468d1362b7c1e1b3fd5feed7d9c7b79657d50e496b",
@@ -148,8 +148,8 @@
     "fingerprint": "cebfd03d98fc2de1832c6d944e0799b1d61611350de6483d48a53ae90d0ec0cd"
   },
   "storage-ceph-host-v1": {
-    "contentDigest": "3ab7d435f2a9c3dbc87435104f92c999b67237cb5f093e03dbb8469ae63275ce",
-    "fingerprint": "521097b6dfb1c5ee18a7738fcd6b9aae6e6460e71f71a87413b3bf2ca53cb8eb"
+    "contentDigest": "6ffe4457d92cb811028715504b88addae3e9daab674f5c09070a026830eda952",
+    "fingerprint": "191403bcda1088b24d34c8b1fc108efcf9ff7c0bdd42fd8fcea429d4bf525cac"
   },
   "storage-ceph-image-v1": {
     "contentDigest": "f0822b3d0eb59977829abbed7248c391a51d33a21602d3cbba5e3035d50b62d8",

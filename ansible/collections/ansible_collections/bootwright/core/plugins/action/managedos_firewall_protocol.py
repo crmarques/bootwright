@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from ansible.plugins.action import ActionBase
-from ansible_collections.bootwright.core.plugins.module_utils import adapter_protocol, managedos_firewall_worker as worker
+from ansible_collections.bootwright.core.plugins.module_utils import adapter_protocol, managedos_firewall_packages, managedos_firewall_worker as worker
 from ansible_collections.bootwright.core.plugins.module_utils.controller_channel import emit
 from ansible_collections.bootwright.core.plugins.module_utils.provided_ledger import valid_projection
 
@@ -36,6 +36,12 @@ def completion(arguments):
         evidence["sshPolicy"] = ssh
         evidence["postcondition"] = evidence["postcondition"] and ssh == ("absent" if removed else "ready")
     ledgered(arguments, evidence, removed)
+    if "packages" in arguments:
+        packages = arguments["packages"]
+        if removed or not managedos_firewall_packages.valid_readings(packages):
+            raise ValueError("host firewall package proof")
+        evidence["packages"] = packages
+        evidence["postcondition"] = evidence["postcondition"] and len(packages) == len(managedos_firewall_packages.PACKAGES)
     if adapter_protocol.publishes(evidence, arguments.get("observed")):
         return evidence, None
     return evidence, adapter_protocol.unreached("the host firewall", "not proved", ["services"])

@@ -234,7 +234,7 @@ func TestAProvidedTiebreakerIsDialedWithTheFleetKeyWhateverItsOwnAccessArm(t *te
 // a connection that fails there names the fleet key, the user and the pin.
 func TestAProvidedHostsFailedFleetConnectionNamesTheKeyToAuthorize(t *testing.T) {
 	host := Host{Name: "tie", Machine: "tie", Address: tieAddress, Port: 22, User: "bootwright", SSHKeyRef: "fleet-key", KnownHostsRef: "tie-known-hosts", Provided: true, SELinux: "external", Devices: []Device{}}
-	r := HostRequest{Version: HostVersion, Host: "tie", Cluster: ClusterScope{Controller: "controller", Hosts: []Host{host}}}
+	r := HostRequest{Version: HostVersion, Host: "tie", ImagesSeconds: hostImagesBudget, Cluster: ClusterScope{Budgets: coreBudgets, Controller: "controller", Hosts: []Host{host}}}
 	runner := &refusingRunner{reason: "transport"}
 	_, err := NewHost(runner).run(context.Background(), lifecycle.Execution{}, "destroy", r)
 	d := diagnostics.Of(err)
@@ -253,7 +253,7 @@ func TestAProvidedHostsFailedFleetConnectionNamesTheKeyToAuthorize(t *testing.T)
 func TestAProvidedHostsRefusedSatellitePackagesNameItsRegistration(t *testing.T) {
 	satellite := SubscriptionSource{Hostname: "satellite.example.test", ContentBaseURL: "https://satellite.example.test/pulp/content"}
 	host := Host{Name: "tie", Machine: "tie", Address: tieAddress, Port: 22, User: "bootwright", SSHKeyRef: "fleet-key", KnownHostsRef: "tie-known-hosts", Provided: true, SELinux: "external", Devices: []Device{}}
-	r := HostRequest{Version: HostVersion, Host: "tie", Cluster: ClusterScope{Controller: "controller", Hosts: []Host{host},
+	r := HostRequest{Version: HostVersion, Host: "tie", ImagesSeconds: hostImagesBudget, Cluster: ClusterScope{Budgets: coreBudgets, Controller: "controller", Hosts: []Host{host},
 		Packages: &PackageRequest{Signers: testPackageSigners(), Sources: []PackageSource{{Host: "tie", Profile: "subscribed", CertificateRef: "satellite-ca", Subscription: &satellite}}}}}
 	specialized := func(d []diagnostics.Diagnostic) bool {
 		return len(d) == 1 && d[0].Code == cephPackageUnproved.Code && strings.Contains(d[0].Message, "Machine/tie") && strings.Contains(d[0].Message, "Satellite satellite.example.test") &&

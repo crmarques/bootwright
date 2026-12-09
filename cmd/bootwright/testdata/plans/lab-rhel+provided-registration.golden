@@ -1,16 +1,15 @@
 # content digests
-content artifact-server-nginx-v1 e6fb838554c68848747380f8e4728df0e306431bebf336bfa615fbfaab04ead2
+content artifact-server-nginx-v1 ddd2515a55475840d581cfd7b13b86b3ad913bbbc7c8cd93207baea9d9947366
 content controller-prerequisites 6a2400ed1beb9aa11925de43f43fe72fa0fde44cfaa7ea5233f79db435da2718
 content dns-server-dnsmasq-v1 f10399d92e825db87cb664ef08b2ac4a347169f6a45181a71b69a9befed5b07c
 content machine-hardware-v1 c4e732ece12ed8edb121aa943d55d7d72b1fae18b451fe8fc34eddef652454f1
-content machine-libvirt-v1 b4005db552aee2c5e30a8fab2d74eeeefe5a6d3fa0f34e4bda9b90f90f1d4ddf
+content machine-libvirt-v1 6d368b7bcb0548254f5b79e9091bd257e3d455d7e02a296036f131c17381b50b
 content ntp-server-chrony-v1 1a1926fe9e43cc54ba69203ca314791033722a3a6742df4548955e63664e94f6
 content os-install-anaconda-v1 ab3242bfb04f9656d6a799f705723211364a48eece078ee7ef1f5b05ccf7a156
 content os-package-tree-v1 2bdbc2346d0d746df757d5a85498ff85d1c9784542bd23e3853a96b79521aefb
-content os-provided-hostname-v1 030299f00c5d2d4bc7b7f83c4c04ff2d8987c2122061c1c84c6f8bb4d5c28175
 content os-provided-registration-v1 0fb5f78ccca444bb834fcbd3c07325852fc5b6ae4c5368134f8e7efd403936ce
 content proxy-squid-v1 29cbb70943bba6258ea03791c83528c24c496202c5a58079739ae45d74c0aac1
-content substrate-host-libvirt-v1 787948e15656716418a279e670fb292eb4d91b1e20e17ddad9b64f564b9391ed
+content substrate-host-libvirt-v1 271092df7ed73a11618eddcadebecd355d5243bbff953e8d767c93263ddd1e49
 # apply
 block controller-prerequisites
   controller-prerequisites Environment/lab-rhel controller-prerequisites stage controller request 4d25b588bfd43030
@@ -81,6 +80,7 @@ block proxy-lab-proxy
   group verify-readiness machines controller
 block substrate-host-lab-libvirt
   substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request a1737ae157e61f87
+  exclusive host-config/controller
   depends controller-prerequisites
   impact create-bridge virbr-lab
   impact create-libvirt-network bootwright-lab-rhel-provided-registration-lab-guests
@@ -106,17 +106,16 @@ block machine-rhel-01
   group start-controller machines rhel-01
   group verify-controller machines rhel-01
   host rhel-01 off placed
-block os-hostname-witness
-  os-provided-hostname Machine/witness os-provided-hostname-v1 stage machines request 7bc8bd0a404567c0
-  exclusive provided-os/witness
-  depends controller-prerequisites machine-hardware-witness
-  impact set the static and kernel hostname of witness to witness.lab.example.test
-  host witness none placed
 block os-package-tree-rhel-9-8
   os-package-tree MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request f46e148c8f6144d1
   exclusive path:/var/lib/bootwright-hosted/lab-rhel-provided-registration/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree
   depends artifact-server-lab-artifacts controller-prerequisites
   impact publish-content /var/lib/bootwright-hosted/lab-rhel-provided-registration/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree
+block os-registration-witness
+  os-provided-registration Machine/witness os-provided-registration-v1 stage machines request ef98e36a588dbd94
+  depends controller-prerequisites machine-hardware-witness
+  impact point the subscription configuration of witness at subscription.example.com and regenerate its repositories
+  host witness none placed
 block os-install-rhel-01
   os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request bc461f40000f6e53
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-01 ntp-lab-ntp os-package-tree-rhel-9-8
@@ -135,11 +134,6 @@ block os-install-rhel-01
   group converge-network machines rhel-01
   group verify-completion machines rhel-01
   host rhel-01 off placed
-block os-registration-witness
-  os-provided-registration Machine/witness os-provided-registration-v1 stage machines request ef98e36a588dbd94
-  depends controller-prerequisites machine-hardware-witness os-hostname-witness
-  impact point the subscription configuration of witness at subscription.example.com and regenerate its repositories
-  host witness none placed
 # removal
 block gate-managed
   StopGate/managed engine-stop-gate stage machines request a5bd370a99921870
@@ -162,9 +156,15 @@ block os-registration-witness
   Machine/witness os-provided-registration-v1 stage machines request ef98e36a588dbd94
   depends gate-managed
   survives witness (removed by os-registration-witness)
-  effect configuration machine/witness/root "the receipt /etc/bootwright/provided-registration.json" retained operator-owned-host
-  effect credential machine/witness/root "the Satellite registration, its CA /etc/rhsm/ca/bootwright-satellite.pem and its repository files" retained operator-owned-host
-  basis declared
+  effect configuration machine/witness/root "its provided-host record under /etc/bootwright/provided, marked released" retained operator-owned-host
+  effect configuration machine/witness/root "the Satellite CA /etc/rhsm/ca/bootwright-satellite.pem" retained operator-owned-host
+  effect credential machine/witness/root "the Satellite registration and its repository files" retained operator-owned-host
+  effect host-setting machine/witness/root "rhsm.baseurl in /etc/rhsm/rhsm.conf" retained operator-owned-host
+  effect host-setting machine/witness/root "rhsm.repo_ca_cert in /etc/rhsm/rhsm.conf" retained operator-owned-host
+  effect host-setting machine/witness/root "server.hostname in /etc/rhsm/rhsm.conf" retained operator-owned-host
+  effect host-setting machine/witness/root "server.insecure in /etc/rhsm/rhsm.conf" retained operator-owned-host
+  effect host-setting machine/witness/root "server.port in /etc/rhsm/rhsm.conf" retained operator-owned-host
+  effect host-setting machine/witness/root "server.prefix in /etc/rhsm/rhsm.conf" retained operator-owned-host
   inverted 0
   on-kept untouched
   on-released leaves
@@ -198,6 +198,16 @@ block dns-lab-dns
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-dns" retained shared-host-software
   effect configuration controller "the service unit and listeners of lab-dns" removed
   effect regenerable-content controller "the pulled image docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641 of lab-dns" retained shared-host-software
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
+block machine-hardware-witness
+  Machine/witness machine-hardware-v1 stage infrastructure-services request 0eca2a5e26032cce
+  depends os-registration-witness
+  group release-claim machines witness
+  survives witness (removed by machine-hardware-witness)
+  effect data machine/witness/root "the server and everything installed on it" retained operator-owned-host
+  basis declared
   on-kept refuses
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
@@ -238,15 +248,6 @@ block ntp-lab-ntp
   on-kept refuses
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
-block os-hostname-witness
-  Machine/witness os-provided-hostname-v1 stage machines request 7bc8bd0a404567c0
-  exclusive provided-os/witness
-  depends os-registration-witness
-  survives witness (removed by os-hostname-witness)
-  effect host-setting machine/witness/root "the static hostname" retained operator-owned-host
-  basis declared
-  on-kept untouched
-  on-released leaves
 block os-package-tree-rhel-9-8
   MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request f46e148c8f6144d1
   exclusive path:/var/lib/bootwright-hosted/lab-rhel-provided-registration/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree
@@ -273,18 +274,9 @@ block artifact-server-lab-artifacts
   on-kept refuses
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
-block machine-hardware-witness
-  Machine/witness machine-hardware-v1 stage infrastructure-services request 0eca2a5e26032cce
-  depends os-hostname-witness os-registration-witness
-  group release-claim machines witness
-  survives witness (removed by machine-hardware-witness)
-  effect data machine/witness/root "the server and everything installed on it" retained operator-owned-host
-  basis declared
-  on-kept refuses
-  on-released leaves
-  kept-reason it states no removal of its own on a Machine that stays
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request a1737ae157e61f87
+  exclusive host-config/controller
   depends machine-rhel-01
   impact remove-bridge virbr-lab
   impact remove-libvirt-network bootwright-lab-rhel-provided-registration-lab-guests
@@ -301,7 +293,7 @@ block substrate-host-lab-libvirt
   kept-reason it states no removal of its own on a Machine that stays
 block controller-prerequisites
   Environment/lab-rhel controller-prerequisites stage controller request 4d25b588bfd43030
-  depends artifact-server-lab-artifacts dns-lab-dns machine-hardware-witness machine-rhel-01 ntp-lab-ntp os-hostname-witness os-install-rhel-01 os-package-tree-rhel-9-8 os-registration-witness proxy-lab-proxy substrate-host-lab-libvirt
+  depends artifact-server-lab-artifacts dns-lab-dns machine-hardware-witness machine-rhel-01 ntp-lab-ntp os-install-rhel-01 os-package-tree-rhel-9-8 os-registration-witness proxy-lab-proxy substrate-host-lab-libvirt
   group retain-clients machines controller
   effect configuration controller "the shared host packages and target clients of lab-rhel" retained shared-host-software
   check reads nothing
@@ -334,21 +326,19 @@ block substrate-host-lab-libvirt
 block machine-rhel-01
   runs-on rhel-01
   is controller-precursor power-target deletes-machine removes-host
-block os-hostname-witness
-  names witness
-  runs-on witness
 block os-package-tree-rhel-9-8
   is controller-precursor
+block os-registration-witness
+  names witness
+  runs-on witness
+  is controller-precursor abandons-machine
 block os-install-rhel-01
   names rhel-01
   runs-on rhel-01
   is controller-precursor
-block os-registration-witness
-  names witness witness
-  runs-on witness
 # staged kept hosts
-floor substrates scope 6
-floor machines scope 5
+floor substrates scope 5
+floor machines scope 4
 floor clusters scope 0
 floor add-ons scope 0
 # entry targets

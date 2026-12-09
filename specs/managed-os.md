@@ -3729,6 +3729,13 @@ whether the `firewalld` and `nftables` packages were installed and whether
 firewalld was enabled and active, and it settles the record once the apply, or
 the fresh-session confirmation of a remote start, proves the daemon kept. It
 installs both packages, so a grant block's SSH source policy finds `nftables`.
+DNF solves the missing packages using only enabled host repositories whose
+package signature checking is on. Every selected RPM verifies against the
+host's installed trust before DNF commits. Bootwright imports no RPM trust keys and
+refuses transactions that replace installed packages. The receipt reads
+both installed versions and signer key IDs from RPM. For packages already
+present, the receipt reports the installed header. The acquisition list
+identifies both packages and their host-repository route.
 Destroy retains the packages and the daemon's enablement, releases the record
 and reports the found and left values; the refusals of the record name
 `firewall.record-refused`.
@@ -3749,6 +3756,14 @@ than 64 restrictions, ports or sources, a source of zero length and an
 requirement is a restriction gets its grant block
 (`TestAnAuthBypassListenerBecomesARestrictionAndNoGrant`).
 
+A non-loopback emulated BMC has a `host-control` restriction. The policy
+drops other sources and admits the controller's declared host addresses of
+the listener's family at that exact destination address and TCP port. The
+publisher waits for its own policy and any provider that creates the bound
+bridge. Bootwright refuses the listener on an unmanaged firewall
+(`TestTheEmulatedBMCGrantPrecedesItsRedfishDialers`,
+`TestAnEmulatedBMCOnARemoteProviderRequiresAManagedFirewall`).
+
 firewalld realizes the restriction itself; Bootwright adds no nftables table,
 chain or unit. Its name is `bw-` and the first 12 hexadecimal digits of the
 SHA-256 of `<context>/<publisher>` (`hostfirewall.FirewallRestrictionName`),
@@ -3766,17 +3781,13 @@ three files with the ownership mark in their `description`
 
 Loopback needs no source: firewalld accepts it before any policy.
 
-The native-tool review chose firewalld over an owned nftables chain for four
-reasons. Ordering: firewalld evaluates a negative-priority policy before any
-zone's rules, so the drop precedes the `--add-port` accept a listener's own
-tooling, such as cephadm, adds. Durability: the permanent configuration
-survives a reload and a reboot and loads with firewalld before any zone accept
-exists. No lock-out: firewalld accepts loopback and established traffic before
-policies, and no restriction ever names an SSH port, which Go refuses for TCP
-port 22 and the worker for every port `sshd -T` reports. Proof: firewalld's own
-client reads the runtime and permanent policy and ipsets back. The trade-off is
-that a stopped firewalld lifts the restriction; the `host-firewall-inactive`
-inspection reports that.
+A negative-priority policy drops traffic before any zone's accept, including
+ports opened by cephadm. The permanent policy loads before the zones after
+reload or reboot. Firewalld accepts loopback and established traffic first.
+Go refuses TCP port 22 and the worker refuses every SSH port `sshd -T`
+reports. Firewalld's own client verifies the runtime and permanent policy
+and ipsets. If firewalld stops, inspection reports `host-firewall-inactive`
+and the restriction is lifted.
 
 Apply on either path first proves that the daemon supports policies
 (`firewall-cmd --get-policies` succeeds), that no restriction file is foreign

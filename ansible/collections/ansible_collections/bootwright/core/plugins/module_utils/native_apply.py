@@ -73,7 +73,7 @@ def same_transaction(expected, actual):
         raise ValueError("native transaction changed")
 
 
-def run4(base):
+def commit4(base):
     import dnf.callback
 
     class Progress(dnf.callback.TransactionProgress):
@@ -84,17 +84,25 @@ def run4(base):
         def error(self, message):
             self.failed = True
 
-    # Every path is local and checks are explicitly enabled. Missing publisher
-    # trust refuses; only the Ceph grant imports its pinned signer keys first.
-    base.conf.gpgcheck = True
-    base.conf.localpkg_gpgcheck = True
-    for package in base.transaction.install_set:
-        if base.package_signature_check(package)[0] != 0:
-            raise ValueError("native package signature")
     progress = Progress()
     base.do_transaction(progress)
     if progress.failed:
         raise ValueError("native vendor hook failed")
+
+
+def verify4(base, packages):
+    # Missing publisher trust refuses. The Ceph grant imports its pinned
+    # signer keys first.
+    base.conf.gpgcheck = True
+    base.conf.localpkg_gpgcheck = True
+    for package in packages:
+        if base.package_signature_check(package)[0] != 0:
+            raise ValueError("native package signature")
+
+
+def run4(base):
+    verify4(base, base.transaction.install_set)
+    commit4(base)
 
 
 def apply(request, scratch):

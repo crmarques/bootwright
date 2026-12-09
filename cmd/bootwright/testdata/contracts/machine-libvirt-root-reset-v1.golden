@@ -1,5 +1,5 @@
 implementation: machine-libvirt-root-reset-v1
-content-digest: fc3ce0b9933baa9c5753a9548814105b984accf12d1c54517703bb30a1930a0f
+content-digest: a81c519ce6f35db5c3ca336967799f6f634ecfaaeb77504baa619ae5c5ec2045
 request-version: machine-libvirt-v1
 automation-formats: https://bootwright.io/substrate/v1, user.bootwright.libvirt-owner, user.bootwright.libvirt-root-reset
 mark-formats: https://bootwright.io/substrate/v1, user.bootwright.libvirt-owner, user.bootwright.libvirt-root-reset
@@ -10,7 +10,7 @@ effect-pins:
   user.bootwright.libvirt-root-reset
   exact-whole-gib-disk-size-v1
   exclusive-image-fence
-  b4005db552aee2c5e30a8fab2d74eeeefe5a6d3fa0f34e4bda9b90f90f1d4ddf
+  6d368b7bcb0548254f5b79e9091bd257e3d455d7e02a296036f131c17381b50b
 request-identity:
   identity.context
   identity.ownershipId

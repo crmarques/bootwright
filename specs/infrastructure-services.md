@@ -626,7 +626,8 @@ Its confidentiality rests on two properties together, and each must hold. The
 token is unguessable, so the path cannot be found by enumeration. And the
 fetch is made over a listener whose certificate the fetching machine verifies
 against the bound certificate it was given, so the path cannot be learned by
-observing the network.
+observing the network. Every plain HTTP listener returns 404 for the entire
+`/private/` subtree, including on a server that also serves HTTPS.
 
 The one exception is private boot media fetched by a BMC whose Machine
 explicitly selects `trust: disableVerification`

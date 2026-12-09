@@ -33,6 +33,7 @@ func ContentDigest() string {
 		managedservice.UnitPrefix,
 		managedservice.OwnershipContract,
 		"incarnation-mirror-route",
+		"https-only-private-subtree",
 	)
 }
 

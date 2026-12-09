@@ -594,7 +594,8 @@ func TestExplicitProvidedFirewallPlansWithoutAnInstallationAndRequiresDaemonRead
 	if loci := New(nil).Loci(firewallBlock(t)); len(loci) != 0 {
 		t.Fatalf("an installed Machine's firewall offers %+v", loci)
 	}
-	evidence := FirewallEvidence{Ready: true, Request: block.RequestDigest, Version: FirewallEvidenceVersion, Postcondition: true, Services: []FirewallServiceEvidence{}}
+	evidence := FirewallEvidence{Ready: true, Request: block.RequestDigest, Version: FirewallEvidenceVersion, Postcondition: true,
+		Services: []FirewallServiceEvidence{}, Packages: provedPackages()}
 	runner := &fakeRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: mustJSON(t, evidence)}}
 	execution := lifecycle.Execution{Context: testContext, OwnershipID: preparationOwnership, ApplyOperation: firewallApplyOp, Block: block}
 	result, err := New(runner).Apply(context.Background(), execution)
@@ -608,6 +609,19 @@ func TestExplicitProvidedFirewallPlansWithoutAnInstallationAndRequiresDaemonRead
 	runner.result.Evidence = mustJSON(t, evidence)
 	if _, err := New(runner).Apply(context.Background(), execution); err == nil {
 		t.Fatal("accepted an unready daemon")
+	}
+	evidence.Ready = true
+	evidence.Packages[1].Signer = "unknown"
+	runner.result.Evidence = mustJSON(t, evidence)
+	if _, err := New(runner).Apply(context.Background(), execution); err == nil {
+		t.Fatal("accepted a ready daemon with an unproved package signer")
+	}
+}
+
+func provedPackages() []FirewallPackageEvidence {
+	return []FirewallPackageEvidence{
+		{Name: "firewalld", Version: "0:1.2.3-1.noarch", Signer: "abcdef0123456789"},
+		{Name: "nftables", Version: "1:2.3.4-2.x86_64", Signer: "abcdef0123456789"},
 	}
 }
 

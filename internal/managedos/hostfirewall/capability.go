@@ -49,6 +49,7 @@ type FirewallRestrictionEvidence struct {
 type FirewallEvidence struct {
 	Absent        bool                          `json:"absent"`
 	Ledger        string                        `json:"ledger,omitempty"`
+	Packages      []FirewallPackageEvidence     `json:"packages,omitempty"`
 	Postcondition bool                          `json:"postcondition"`
 	Ready         bool                          `json:"ready"`
 	Recorded      *bool                         `json:"recorded,omitempty"`
@@ -115,6 +116,12 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 		}
 		if len(request.Restrictions) != 0 {
 			provides = append(provides, reconciliation.Provision{Kind: installation.Kind, Object: request.Identity.Object, Name: machineref.FirewallListenerRestrictions, Unique: true})
+		}
+		for _, rule := range request.Restrictions {
+			if rule.Destination != "" {
+				provides = append(provides, reconciliation.Provision{Kind: installation.Kind, Object: request.Identity.Object,
+					Name: machineref.FirewallPortGrantPrefix + rule.Publisher, Unique: true})
+			}
 		}
 		for _, service := range request.Services {
 			provides = append(provides, reconciliation.Provision{Kind: installation.Kind, Object: request.Identity.Object,
@@ -530,6 +537,9 @@ func (Capability) ValidateEvidence(block reconciliation.Block, verb reconciliati
 
 func settledFirewall(evidence FirewallEvidence, request FirewallRequest, verb reconciliation.Verb) bool {
 	removal := verb == reconciliation.Destroy
+	if !firewallPackageProof(evidence.Packages, request.Preparation && !removal) {
+		return false
+	}
 	policy := ""
 	switch {
 	case evidence.Retired:
@@ -578,6 +588,9 @@ func readFirewall(evidence FirewallEvidence, request FirewallRequest, digests ma
 	}
 	if !evidence.Ready && !removal {
 		return unknown(lifecycle.UnknownUnanswered, "the firewall did not report itself ready")
+	}
+	if !firewallPackageProof(evidence.Packages, request.Preparation && !removal) {
+		return unknown(lifecycle.UnknownUnanswered, "the firewall packages did not report their installed versions and signer key IDs")
 	}
 	if len(evidence.Services) != len(request.Services) {
 		return unknown(lifecycle.UnknownUnanswered, "it answered for "+strconv.Itoa(len(evidence.Services))+" of the "+strconv.Itoa(len(request.Services))+" firewalld services this block froze")
@@ -726,9 +739,13 @@ func firewallRefusals(contextName string, request FirewallRequest, removal bool)
 			"start firewalld on "+machine+" with systemctl enable --now firewalld, "+again),
 		"host-firewall-failed": lifecycle.DetailRefusal{Render: func(detail string) error {
 			cause := installation.DetailOr(detail, func(value string) bool {
-				return slices.Contains([]string{"tooling", "reload", "zone", "write", "address", "runtime-drift", "enable", "ssh-admission", "restriction", "policies", "ssh-port"}, value)
+				return slices.Contains([]string{"tooling", "reload", "zone", "write", "address", "runtime-drift", "enable", "ssh-admission", "restriction", "policies", "ssh-port",
+					"package-proof", "package-transaction", "package-trust"}, value)
 			})
 			switch cause {
+			case "package-proof", "package-transaction", "package-trust":
+				return refused(firewallChangeRefused, "the firewall packages on "+machine+" could not be prepared: "+cause,
+					"check the installed firewall packages, the host's package-signature checking repositories and their trusted RPM keys, "+again)
 			case "policies":
 				return refused(firewallChangeRefused, "firewalld on "+machine+" does not support policies, which its listener source restrictions need",
 					"update firewalld on "+machine+" to a release with policy objects, "+again)
@@ -766,6 +783,11 @@ func firewallProvisions(request FirewallRequest, unbridged bool) []reconciliatio
 
 func FirewallProviderRequirements(catalog api.Catalog, request FirewallRequest) []reconciliation.ObjectRef {
 	var providers []string
+	for _, rule := range request.Restrictions {
+		if rule.Destination != "" {
+			providers = append(providers, substrate.BridgeProviders(catalog, request.Identity.Object, rule.Destination)...)
+		}
+	}
 	for _, service := range request.Services {
 		for _, address := range service.Addresses {
 			providers = append(providers, substrate.BridgeProviders(catalog, request.Identity.Object, address)...)

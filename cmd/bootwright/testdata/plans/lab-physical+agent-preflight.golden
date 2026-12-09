@@ -1,0 +1,438 @@
+# content digests
+content artifact-server-nginx-v1 ddd2515a55475840d581cfd7b13b86b3ad913bbbc7c8cd93207baea9d9947366
+content cluster-install-agent-v1 6952f6fc28c33ebc47fc77884f4823b5b6602a7976d024067ffa20a42f6250dd
+content cluster-media-agent-v1 eaca7e25914f986932273c5b678200f2349cd8692ecedbe3081e74dd02775244
+content controller-prerequisites 6a2400ed1beb9aa11925de43f43fe72fa0fde44cfaa7ea5233f79db435da2718
+content dns-server-dnsmasq-v1 f10399d92e825db87cb664ef08b2ac4a347169f6a45181a71b69a9befed5b07c
+content machine-baremetal-v1 6e57381a45700b2ebe2c119278761057eea0347af980ff6f84c5b759b3e43ed8
+content ntp-server-chrony-v1 1a1926fe9e43cc54ba69203ca314791033722a3a6742df4548955e63664e94f6
+content os-disk-discovery-v1 903d47ea16760dcdbdd4728466af8db43d03a713fd03a2bbe99b0ea76e14bc42
+content proxy-squid-v1 29cbb70943bba6258ea03791c83528c24c496202c5a58079739ae45d74c0aac1
+# apply
+block controller-prerequisites
+  controller-prerequisites Environment/lab-physical controller-prerequisites stage controller request 57506440327a7907
+  impact install-host-package binutils
+  impact install-host-package e2fsprogs
+  impact install-host-package lorax
+  impact install-host-package nmstate
+  impact install-host-package podman
+  impact install-host-package squashfs-tools
+  impact install-host-package xorriso
+  impact publish-target-client helm v4.3.2
+  impact publish-target-client openshift-clients 4.21.15
+  impact publish-target-client openshift-install 4.21.15
+  group resolve-clients machines controller
+  group publish-clients machines controller
+  group verify-clients machines controller
+block artifact-server-lab-artifacts
+  managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request d96bde680a43c921
+  depends controller-prerequisites
+  impact create-container-unit bootwright-lab-physical-agent-preflight-artifacts-lab-artifacts
+  impact create-path /var/lib/bootwright-hosted/lab-physical-agent-preflight/services/artifact-server/lab-artifacts
+  impact open-listener 192.0.2.1:8080
+  impact open-listener 192.0.2.1:8443
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
+block dns-lab-dns
+  managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 17b1ba3aa01e194f
+  depends controller-prerequisites
+  impact create-container-unit bootwright-lab-physical-agent-preflight-dns-lab-dns
+  impact create-path /var/lib/bootwright-hosted/lab-physical-agent-preflight/services/dns/lab-dns
+  impact open-listener 192.0.2.1:53
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
+block machine-physical-01
+  substrate-machine Machine/physical-01 machine-baremetal-v1 stage machines request daf0737eb9f93c8d
+  depends controller-prerequisites
+  impact claim-machine https://bmc-01.example.test/redfish/v1/Systems/1
+  group reach-controller machines physical-01
+  group prove-identity machines physical-01
+  cluster-owner physical
+  host physical-01 off placed
+block machine-physical-02
+  substrate-machine Machine/physical-02 machine-baremetal-v1 stage machines request f542589d60719d9c
+  depends controller-prerequisites
+  impact claim-machine https://bmc-02.example.test/redfish/v1/Systems/1
+  group reach-controller machines physical-02
+  group prove-identity machines physical-02
+  cluster-owner physical
+  host physical-02 off placed
+block machine-physical-03
+  substrate-machine Machine/physical-03 machine-baremetal-v1 stage machines request b1f4739e224e005b
+  depends controller-prerequisites
+  impact claim-machine https://bmc-03.example.test/redfish/v1/Systems/1
+  group reach-controller machines physical-03
+  group prove-identity machines physical-03
+  cluster-owner physical
+  host physical-03 off placed
+block machine-physical-04
+  substrate-machine Machine/physical-04 machine-baremetal-v1 stage machines request 90eccaf599ca5288
+  depends controller-prerequisites
+  impact claim-machine https://bmc-04.example.test/redfish/v1/Systems/1
+  group reach-controller machines physical-04
+  group prove-identity machines physical-04
+  cluster-owner physical
+  host physical-04 off placed
+block machine-physical-05
+  substrate-machine Machine/physical-05 machine-baremetal-v1 stage machines request 2ea62b701f23892b
+  depends controller-prerequisites
+  impact claim-machine https://bmc-05.example.test/redfish/v1/Systems/1
+  group reach-controller machines physical-05
+  group prove-identity machines physical-05
+  cluster-owner physical
+  host physical-05 off placed
+block ntp-lab-ntp
+  managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request b132a0df0071fa8a
+  depends controller-prerequisites
+  impact create-container-unit bootwright-lab-physical-agent-preflight-ntp-lab-ntp
+  impact create-path /var/lib/bootwright-hosted/lab-physical-agent-preflight/services/ntp/lab-ntp
+  impact open-listener 192.0.2.1:123
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
+block proxy-lab-proxy
+  managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request daa36b8fa295e5a0
+  depends controller-prerequisites
+  impact create-container-unit bootwright-lab-physical-agent-preflight-proxy-lab-proxy
+  impact create-path /var/lib/bootwright-hosted/lab-physical-agent-preflight/services/proxy/lab-proxy
+  impact open-listener 192.0.2.1:3128
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
+block cluster-media-physical
+  cluster-media OpenShiftCluster/physical cluster-media-agent-v1 stage clusters request 2560e98c384e7a40
+  depends artifact-server-lab-artifacts controller-prerequisites
+  impact create-path /var/lib/bootwright-hosted/lab-physical-agent-preflight/clusters/physical
+  impact publish-content /var/lib/bootwright-hosted/lab-physical-agent-preflight/services/artifact-server/lab-artifacts/public/private/clusters/physical
+  group build-image machines controller
+  group publish-image machines controller
+block os-disk-discovery-physical-01
+  os-disk-discovery Machine/physical-01 os-disk-discovery-v1 stage clusters request 4b84021ba8f82bcc
+  exclusive bmc-media:bmc-01.example.test:443 bmc:bmc-01.example.test:443/1
+  depends artifact-server-lab-artifacts cluster-media-physical controller-prerequisites dns-lab-dns machine-physical-01
+  impact boot-readonly-disk-inventory physical-01
+  impact power-off physical-01
+  impact enable-bmc-media-verification physical-01 (BMC-wide; retained)
+  group inspect-target machines physical-01
+  group read-bmc-inventory machines physical-01
+  group prepare-ssh machines physical-01
+  group build-media machines physical-01
+  group publish-media machines physical-01
+  group verify-delivery machines physical-01
+  group insert-media machines physical-01
+  group select-boot machines physical-01
+  group power-on machines physical-01
+  group await-answer machines physical-01
+  group receive-inventory machines physical-01
+  group power-off machines physical-01
+  group eject-media machines physical-01
+  group seal-cleanup machines physical-01
+  cluster-owner physical
+  host physical-01 off placed
+block cluster-install-physical
+  cluster-install OpenShiftCluster/physical cluster-install-agent-v1 stage clusters request d737a4675058c83d
+  exclusive bmc-media:bmc-01.example.test:443 bmc-media:bmc-02.example.test:443 bmc-media:bmc-03.example.test:443 bmc-media:bmc-04.example.test:443 bmc-media:bmc-05.example.test:443
+  consumes data-loss
+  depends cluster-media-physical controller-prerequisites dns-lab-dns machine-physical-01 machine-physical-02 machine-physical-03 machine-physical-04 machine-physical-05 ntp-lab-ntp os-disk-discovery-physical-01
+  impact enable-bmc-media-verification physical-01 (BMC-wide; retained)
+  impact enable-bmc-media-verification physical-02 (BMC-wide; retained)
+  impact enable-bmc-media-verification physical-03 (BMC-wide; retained)
+  impact enable-bmc-media-verification physical-04 (BMC-wide; retained)
+  impact enable-bmc-media-verification physical-05 (BMC-wide; retained)
+  impact install-after-linux-preflight physical-01 (native installer reopens disk after reboot)
+  impact install-cluster physical-01
+  impact install-cluster physical-02
+  impact install-cluster physical-03
+  impact install-cluster physical-04
+  impact install-cluster physical-05
+  impact power-on physical-01
+  impact power-on physical-02
+  impact power-on physical-03
+  impact power-on physical-04
+  impact power-on physical-05
+  group verify-resolution machines physical-01 physical-02 physical-03 physical-04 physical-05
+  group boot-machines machines physical-01 physical-02 physical-03 physical-04 physical-05
+  group wait-bootstrap machines physical-01 physical-02 physical-03 physical-04 physical-05
+  group wait-install machines physical-01 physical-02 physical-03 physical-04 physical-05
+  group release-media machines physical-01 physical-02 physical-03 physical-04 physical-05
+  host physical-01 off placed
+  host physical-02 off placed
+  host physical-03 off placed
+  host physical-04 off placed
+  host physical-05 off placed
+# removal
+block gate-managed
+  StopGate/managed engine-stop-gate stage machines request 8943ca4352e14417
+  impact stop Machine/physical-01 and prove it powered off
+  impact stop Machine/physical-02 and prove it powered off
+  impact stop Machine/physical-03 and prove it powered off
+  impact stop Machine/physical-04 and prove it powered off
+  impact stop Machine/physical-05 and prove it powered off
+block os-disk-discovery-physical-01
+  Machine/physical-01 os-disk-discovery-v1 stage clusters request 4b84021ba8f82bcc
+  exclusive bmc-media:bmc-01.example.test:443 bmc:bmc-01.example.test:443/1
+  depends gate-managed
+  impact cleanup-owned-discovery-media physical-01
+  impact power-on physical-01
+  impact power-off physical-01
+  group inspect-target machines physical-01
+  group power-off machines physical-01
+  group eject-media machines physical-01
+  group seal-cleanup machines physical-01
+  cluster-owner physical
+  needs root-gone
+  effect data controller "the recorded disk inventory of physical-01" retained outlives-context
+  effect configuration machine/physical-01/bmc "an unfinished discovery boot's media on physical-01" removed
+  effect host-setting machine/physical-01/bmc "the BMC-wide virtual media certificate verification" retained released-machine
+  effect host-setting machine/physical-01/bmc "the artifact server's certificate authority imported into the BMC of physical-01" retained released-machine
+  power-on physical-01
+  influence physical-01
+  phase pre-stop
+  inverted 1 cluster-install-physical
+  replay-safe
+  on-kept refuses
+  on-released refuses
+  kept-reason it states no removal of its own on a Machine that stays
+block cluster-install-physical
+  OpenShiftCluster/physical cluster-install-agent-v1 stage clusters request d737a4675058c83d
+  exclusive bmc-media:bmc-01.example.test:443 bmc-media:bmc-02.example.test:443 bmc-media:bmc-03.example.test:443 bmc-media:bmc-04.example.test:443 bmc-media:bmc-05.example.test:443
+  consumes data-loss
+  depends os-disk-discovery-physical-01
+  impact eject-media physical-01
+  impact eject-media physical-02
+  impact eject-media physical-03
+  impact eject-media physical-04
+  impact eject-media physical-05
+  impact withdraw-access cluster-install-physical/admin-password (export it first with bootwright cluster info --secrets --context <context> --name physical)
+  impact withdraw-access cluster-install-physical/admin-password-update
+  impact withdraw-access cluster-install-physical/console-password (export it first with bootwright cluster info --secrets --context <context> --name physical)
+  impact withdraw-access cluster-install-physical/kubeconfig (export it first with bootwright cluster kubeconfig --context <context> --name physical)
+  group release-media machines physical-01 physical-02 physical-03 physical-04 physical-05
+  group verify-absence machines physical-01 physical-02 physical-03 physical-04 physical-05
+  effect data cluster/physical "custody cluster-install-physical/admin-password" removed
+  effect data cluster/physical "custody cluster-install-physical/admin-password-update" removed
+  effect data cluster/physical "custody cluster-install-physical/console-password" removed
+  effect data cluster/physical "custody cluster-install-physical/kubeconfig" removed
+  effect configuration machine/physical-01/bmc "the agent installer media attached to physical-01" removed
+  effect host-setting machine/physical-01/bmc "the BMC-wide virtual media certificate verification" retained released-machine
+  effect host-setting machine/physical-01/bmc "the artifact server's certificate authority imported into the BMC of physical-01" retained released-machine
+  effect data machine/physical-01/root "the installed cluster physical on the disks of physical-01" retained released-machine
+  effect configuration machine/physical-02/bmc "the agent installer media attached to physical-02" removed
+  effect host-setting machine/physical-02/bmc "the BMC-wide virtual media certificate verification" retained released-machine
+  effect host-setting machine/physical-02/bmc "the artifact server's certificate authority imported into the BMC of physical-02" retained released-machine
+  effect data machine/physical-02/root "the installed cluster physical on the disks of physical-02" retained released-machine
+  effect configuration machine/physical-03/bmc "the agent installer media attached to physical-03" removed
+  effect host-setting machine/physical-03/bmc "the BMC-wide virtual media certificate verification" retained released-machine
+  effect host-setting machine/physical-03/bmc "the artifact server's certificate authority imported into the BMC of physical-03" retained released-machine
+  effect data machine/physical-03/root "the installed cluster physical on the disks of physical-03" retained released-machine
+  effect configuration machine/physical-04/bmc "the agent installer media attached to physical-04" removed
+  effect host-setting machine/physical-04/bmc "the BMC-wide virtual media certificate verification" retained released-machine
+  effect host-setting machine/physical-04/bmc "the artifact server's certificate authority imported into the BMC of physical-04" retained released-machine
+  effect data machine/physical-04/root "the installed cluster physical on the disks of physical-04" retained released-machine
+  effect configuration machine/physical-05/bmc "the agent installer media attached to physical-05" removed
+  effect host-setting machine/physical-05/bmc "the BMC-wide virtual media certificate verification" retained released-machine
+  effect host-setting machine/physical-05/bmc "the artifact server's certificate authority imported into the BMC of physical-05" retained released-machine
+  effect data machine/physical-05/root "the installed cluster physical on the disks of physical-05" retained released-machine
+  influence physical-01 physical-02 physical-03 physical-04 physical-05
+  inverted 0
+  on-kept records
+  on-released leaves
+block proxy-lab-proxy
+  Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request daa36b8fa295e5a0
+  depends os-disk-discovery-physical-01
+  impact close-listener 192.0.2.1:3128
+  impact remove-container-unit bootwright-lab-physical-agent-preflight-proxy-lab-proxy
+  impact remove-path /var/lib/bootwright-hosted/lab-physical-agent-preflight/services/proxy/lab-proxy
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
+  effect configuration controller "the content root of lab-proxy with everything stored in it" removed
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-proxy" retained shared-host-software
+  effect configuration controller "the service unit and listeners of lab-proxy" removed
+  effect regenerable-content controller "the pulled image docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029 of lab-proxy" retained shared-host-software
+  inverted 0
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
+block cluster-media-physical
+  OpenShiftCluster/physical cluster-media-agent-v1 stage clusters request 2560e98c384e7a40
+  depends cluster-install-physical os-disk-discovery-physical-01
+  impact remove-content /var/lib/bootwright-hosted/lab-physical-agent-preflight/services/artifact-server/lab-artifacts/public/private/clusters/physical
+  impact remove-path /var/lib/bootwright-hosted/lab-physical-agent-preflight/clusters/physical
+  group remove-published machines controller
+  group verify-absence machines controller
+  effect regenerable-content controller "the agent image and installer work area of physical" removed
+  on-kept records
+  on-released leaves
+block dns-lab-dns
+  DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 17b1ba3aa01e194f
+  depends cluster-install-physical os-disk-discovery-physical-01
+  impact close-listener 192.0.2.1:53
+  impact remove-container-unit bootwright-lab-physical-agent-preflight-dns-lab-dns
+  impact remove-path /var/lib/bootwright-hosted/lab-physical-agent-preflight/services/dns/lab-dns
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
+  effect configuration controller "the content root of lab-dns with everything stored in it" removed
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-dns" retained shared-host-software
+  effect configuration controller "the service unit and listeners of lab-dns" removed
+  effect regenerable-content controller "the pulled image docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641 of lab-dns" retained shared-host-software
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
+block machine-physical-01
+  Machine/physical-01 machine-baremetal-v1 stage machines request daf0737eb9f93c8d
+  depends cluster-install-physical os-disk-discovery-physical-01
+  group release-claim machines physical-01
+  cluster-owner physical
+  effect data machine/physical-01/root "the server and everything installed on it" retained released-machine
+  basis declared
+  power-off physical-01
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
+block machine-physical-02
+  Machine/physical-02 machine-baremetal-v1 stage machines request f542589d60719d9c
+  depends cluster-install-physical
+  group release-claim machines physical-02
+  cluster-owner physical
+  effect data machine/physical-02/root "the server and everything installed on it" retained released-machine
+  basis declared
+  power-off physical-02
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
+block machine-physical-03
+  Machine/physical-03 machine-baremetal-v1 stage machines request b1f4739e224e005b
+  depends cluster-install-physical
+  group release-claim machines physical-03
+  cluster-owner physical
+  effect data machine/physical-03/root "the server and everything installed on it" retained released-machine
+  basis declared
+  power-off physical-03
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
+block machine-physical-04
+  Machine/physical-04 machine-baremetal-v1 stage machines request 90eccaf599ca5288
+  depends cluster-install-physical
+  group release-claim machines physical-04
+  cluster-owner physical
+  effect data machine/physical-04/root "the server and everything installed on it" retained released-machine
+  basis declared
+  power-off physical-04
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
+block machine-physical-05
+  Machine/physical-05 machine-baremetal-v1 stage machines request 2ea62b701f23892b
+  depends cluster-install-physical
+  group release-claim machines physical-05
+  cluster-owner physical
+  effect data machine/physical-05/root "the server and everything installed on it" retained released-machine
+  basis declared
+  power-off physical-05
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
+block ntp-lab-ntp
+  NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request b132a0df0071fa8a
+  depends cluster-install-physical
+  impact close-listener 192.0.2.1:123
+  impact remove-container-unit bootwright-lab-physical-agent-preflight-ntp-lab-ntp
+  impact remove-path /var/lib/bootwright-hosted/lab-physical-agent-preflight/services/ntp/lab-ntp
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
+  effect configuration controller "the content root of lab-ntp with everything stored in it" removed
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-ntp" retained shared-host-software
+  effect configuration controller "the service unit and listeners of lab-ntp" removed
+  effect regenerable-content controller "the pulled image docker.io/dockurr/chrony@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025 of lab-ntp" retained shared-host-software
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
+block artifact-server-lab-artifacts
+  ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request d96bde680a43c921
+  depends cluster-install-physical cluster-media-physical os-disk-discovery-physical-01
+  impact close-listener 192.0.2.1:8080
+  impact close-listener 192.0.2.1:8443
+  impact remove-container-unit bootwright-lab-physical-agent-preflight-artifacts-lab-artifacts
+  impact remove-path /var/lib/bootwright-hosted/lab-physical-agent-preflight/services/artifact-server/lab-artifacts
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-artifacts" retained shared-host-software
+  effect configuration controller "the service unit and listeners of lab-artifacts" removed
+  effect regenerable-content controller "the content root of lab-artifacts with everything stored in it" removed
+  effect regenerable-content controller "the pulled image registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56 of lab-artifacts" retained shared-host-software
+  inverted 2 cluster-media-physical os-disk-discovery-physical-01
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
+block controller-prerequisites
+  Environment/lab-physical controller-prerequisites stage controller request 57506440327a7907
+  depends artifact-server-lab-artifacts cluster-install-physical cluster-media-physical dns-lab-dns machine-physical-01 machine-physical-02 machine-physical-03 machine-physical-04 machine-physical-05 ntp-lab-ntp os-disk-discovery-physical-01 proxy-lab-proxy
+  group retain-clients machines controller
+  effect configuration controller "the shared host packages and target clients of lab-physical" retained shared-host-software
+  check reads nothing
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
+# removal phases
+pre-stop 1 os-disk-discovery-physical-01
+pre-stop-machines 0
+effects 0
+machines 0
+retired 0
+stops-first 0
+gate gate-managed after - machines physical-01,physical-02,physical-03,physical-04,physical-05
+survivor-refusal none
+# facts
+block artifact-server-lab-artifacts
+  is controller-precursor
+block dns-lab-dns
+  is controller-precursor
+block machine-physical-01
+  runs-on physical-01
+  is power-target releases-machine
+block machine-physical-02
+  runs-on physical-02
+  is power-target releases-machine
+block machine-physical-03
+  runs-on physical-03
+  is power-target releases-machine
+block machine-physical-04
+  runs-on physical-04
+  is power-target releases-machine
+block machine-physical-05
+  runs-on physical-05
+  is power-target releases-machine
+block ntp-lab-ntp
+  is controller-precursor
+block proxy-lab-proxy
+  is controller-precursor
+block cluster-media-physical
+  is keeps-hosts
+block os-disk-discovery-physical-01
+  names physical-01 physical-01
+  runs-on physical-01
+  is pre-stop
+block cluster-install-physical
+  names physical-01 physical-02 physical-03 physical-04 physical-05 physical-01 physical-01 physical-02 physical-03 physical-04 physical-05
+  runs-on physical-01 physical-02 physical-03 physical-04 physical-05
+  produces kubeconfig console-password admin-password admin-password-update
+  is keeps-hosts
+# staged kept hosts
+floor substrates scope 8
+floor machines scope 8
+floor clusters refuses destroy.stage-keeps-host
+floor add-ons scope 0
+# entry targets
+  apply physical-01 physical-02 physical-03 physical-04 physical-05
+  destroy physical-01 physical-02 physical-03 physical-04 physical-05

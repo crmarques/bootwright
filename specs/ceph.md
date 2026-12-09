@@ -313,7 +313,9 @@ fingerprints in the host's RPM keyring. It clears earlier repository residue
 and records the package inventory and host settings before the run. The
 namespace exposes only the run's local repository of verified RPMs. Package
 manager plugins and weak dependencies are disabled. An independent watchdog
-bounds the run after the worker dies. Recovery removes the local repository.
+bounds the run after the worker dies. The playbook starts only with time
+remaining in the package worker budget after reserving termination grace and
+180 s for the readback and journal. Recovery removes the local repository.
 Preflight leaves RPM key custody with the package transaction. On success,
 inventory equals the frozen after inventory, added packages belong to the
 closure, removals have replacements, and time service, firewall, SELinux and
@@ -3047,7 +3049,7 @@ and its virtual IP, and the bootstrap host. A CephConsumer adds the Machines in
 its frozen cluster request to the Prometheus manager module's sources. The
 plan derives host prefixes from declared addresses. Every serving Machine
 needs a [managed firewall](managed-os.md#listener-source-restrictions).
-`host-firewall.listener-unenforceable` names the Machine, publisher, ports
+`firewall.listener-unenforceable` names the Machine, publisher, ports
 and input remedies before registration
 (`TestAnAuthBypassListenerOnAnExternalFirewallRefusesBeforeRegistration`).
 

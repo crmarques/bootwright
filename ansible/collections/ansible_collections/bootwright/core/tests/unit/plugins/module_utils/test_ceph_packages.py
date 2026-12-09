@@ -170,7 +170,7 @@ def boundary(package_request, monkeypatch):
 
     monkeypatch.setattr(native_apply, "apply", apply)
 
-    def vendor(request, host, grant, frozen, binding, durable, acquire, scratch):
+    def vendor(request, host, grant, frozen, binding, durable, acquire, scratch, deadline):
         assert frozen == plan and "complete.json" not in journal.records and state["inventorySHA256"] == plan["afterSHA256"]
         events.append("preflight")
 
@@ -599,15 +599,15 @@ def test_vendor_mode_unchanged(package_request, monkeypatch):
     payload = {"request": dict(package_request, packageRepository=sources.IBM_BASE), "host": "node-1",
                "private": {"certificate": "public-certificate"}}
     packages.entrypoint(payload)
-    assert called == [{"trust": None}]
+    assert called == [{"trust": None, "deadline": None}]
     with pytest.raises(ceph_native.Refusal, match="^material$"):
         packages.entrypoint(dict(payload, private={"certificate": "public-certificate", "packageRepositoryCA": "bundle"}))
     bound = copy.deepcopy(payload)
     bound["request"]["packages"]["packageRepositoryTrustBundleRef"] = "repository-ca"
     with pytest.raises(ceph_native.Refusal, match="^material$"):
         packages.entrypoint(bound)
-    packages.entrypoint(dict(bound, private={"certificate": "public-certificate", "packageRepositoryCA": "bundle"}))
-    assert called == [{"trust": None}, {"trust": "bundle"}]
+    packages.entrypoint(dict(bound, private={"certificate": "public-certificate", "packageRepositoryCA": "bundle"}), 360)
+    assert called == [{"trust": None, "deadline": None}, {"trust": "bundle", "deadline": 360}]
 
 
 def test_signer_rule_unchanged_for_a_mirror(package_request, monkeypatch, tmp_path):
@@ -736,13 +736,13 @@ def test_fixed_bundle_uses_stdin_and_sanitizes_vendor_output_and_errors():
     source = inspect.getsource(ceph_package_worker)
     assert len(source.encode()) < 32768
     bundle = {name: '\"\"\"Fixed test helper.\"\"\"\n' for name in ceph_package_worker.MODULES}
-    bundle["ceph_packages"] += ("\ndef entrypoint(payload):\n print('private vendor output')\n"
+    bundle["ceph_packages"] += ("\ndef entrypoint(payload, deadline):\n print('private vendor output')\n"
                                 " return {'changed': False, 'ready': True, 'planDigest': 'd' * 64}\n")
     envelope = {"sources": bundle, "payload": {"private": "private-input"}}
     result = subprocess.run([sys.executable, "-I", "-c", source], input=json.dumps(envelope).encode(), capture_output=True, check=False, timeout=10)
     assert result.returncode == 0 and result.stderr == b""
     assert json.loads(result.stdout) == {"ok": True, "result": {"changed": False, "ready": True, "planDigest": "d" * 64}}
-    envelope["sources"]["ceph_packages"] += "\ndef entrypoint(payload):\n raise ValueError(payload['private'])\n"
+    envelope["sources"]["ceph_packages"] += "\ndef entrypoint(payload, deadline):\n raise ValueError(payload['private'])\n"
     failed = subprocess.run([sys.executable, "-I", "-c", source], input=json.dumps(envelope).encode(), capture_output=True, check=False, timeout=10)
     assert json.loads(failed.stdout) == {"ok": False, "reason": "packages"}
     assert b"private-input" not in failed.stdout and failed.stderr == b""

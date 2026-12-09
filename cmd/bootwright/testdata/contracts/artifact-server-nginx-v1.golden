@@ -1,5 +1,5 @@
 implementation: artifact-server-nginx-v1
-content-digest: e6fb838554c68848747380f8e4728df0e306431bebf336bfa615fbfaab04ead2
+content-digest: ddd2515a55475840d581cfd7b13b86b3ad913bbbc7c8cd93207baea9d9947366
 request-version: artifact-server-nginx-v1
 automation-formats: hosted-service-owner-v1
 mark-formats: .bootwright-service-owner, io.bootwright.service-owner
@@ -12,6 +12,7 @@ effect-pins:
   bootwright
   hosted-service-owner-v1
   incarnation-mirror-route
+  https-only-private-subtree
 request-identity:
   identity.context
   identity.ownershipId

@@ -112,6 +112,7 @@ rewrites.
 | Machine | machine-kubevirt-v1 | `refuses` | `leaves` | it states no removal of its own on a Machine that stays | settles |
 | Machine | machine-libvirt-v1 | `refuses` | `leaves` | it states no removal of its own on a Machine that stays | settles |
 | Machine | machine-vsphere-v1 | `refuses` | `leaves` | it states no removal of its own on a Machine that stays | settles |
+| Machine | os-disk-discovery-v1 | `refuses` | `refuses` | it states no removal of its own on a Machine that stays | reread answer, not `refuses` |
 | Machine | os-host-firewall-v1 | `refuses` | `leaves` | it states no removal of its own on a Machine that stays | settles |
 | Machine | os-host-firewall-v1 | `refuses` | `refuses` | it states no removal of its own on a Machine that stays | settles, not `refuses` |
 | Machine | os-host-selinux-v1 | `untouched` | `leaves` | none | settles |

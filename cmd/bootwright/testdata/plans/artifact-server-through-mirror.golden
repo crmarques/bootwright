@@ -1,18 +1,17 @@
 # content digests
-content artifact-server-nginx-v1 e6fb838554c68848747380f8e4728df0e306431bebf336bfa615fbfaab04ead2
+content artifact-server-nginx-v1 ddd2515a55475840d581cfd7b13b86b3ad913bbbc7c8cd93207baea9d9947366
 content controller-prerequisites 6a2400ed1beb9aa11925de43f43fe72fa0fde44cfaa7ea5233f79db435da2718
 content dns-server-dnsmasq-v1 f10399d92e825db87cb664ef08b2ac4a347169f6a45181a71b69a9befed5b07c
 content machine-hardware-v1 c4e732ece12ed8edb121aa943d55d7d72b1fae18b451fe8fc34eddef652454f1
-content machine-libvirt-v1 b4005db552aee2c5e30a8fab2d74eeeefe5a6d3fa0f34e4bda9b90f90f1d4ddf
+content machine-libvirt-v1 6d368b7bcb0548254f5b79e9091bd257e3d455d7e02a296036f131c17381b50b
 content mirror-images-v1 57fc369958c485666eea94a4d58caaee2ee9de2e37ed835fc63617bb29f7edfa
 content ntp-server-chrony-v1 1a1926fe9e43cc54ba69203ca314791033722a3a6742df4548955e63664e94f6
 content os-install-anaconda-v1 ab3242bfb04f9656d6a799f705723211364a48eece078ee7ef1f5b05ccf7a156
 content os-package-tree-v1 2bdbc2346d0d746df757d5a85498ff85d1c9784542bd23e3853a96b79521aefb
-content os-provided-hostname-v1 030299f00c5d2d4bc7b7f83c4c04ff2d8987c2122061c1c84c6f8bb4d5c28175
 content os-provided-time-v1 4819cd4506a2a6d5428fc494fce756c4e69e3e7b20851101de6e2d6e5fe1b5e8
 content proxy-squid-v1 29cbb70943bba6258ea03791c83528c24c496202c5a58079739ae45d74c0aac1
 content registry-distribution-v1 6b3a5bf4e47e0d1e10cac3e3cc5ea1cee7bb54daa40046488b4cfbadaec8f6e8
-content substrate-host-libvirt-v1 787948e15656716418a279e670fb292eb4d91b1e20e17ddad9b64f564b9391ed
+content substrate-host-libvirt-v1 271092df7ed73a11618eddcadebecd355d5243bbff953e8d767c93263ddd1e49
 # apply
 block controller-prerequisites
   controller-prerequisites Environment/lab-rhel-mirror-host controller-prerequisites stage controller request 4e1e708d7ca5b57f
@@ -53,6 +52,7 @@ block machine-hardware-mirror
   host mirror none placed
 block substrate-host-lab-libvirt
   substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 4b428eb6257a9a29
+  exclusive host-config/controller
   depends controller-prerequisites
   impact create-bridge virbr-lab
   impact create-libvirt-network bootwright-artifact-server-through-mirror-lab-guests
@@ -65,12 +65,6 @@ block substrate-host-lab-libvirt
   group install-hypervisor machines controller
   group define-networks machines controller
   group define-pool machines controller
-block os-hostname-mirror
-  os-provided-hostname Machine/mirror os-provided-hostname-v1 stage machines request fc50e787bad736a9
-  exclusive provided-os/mirror
-  depends controller-prerequisites machine-hardware-mirror
-  impact set the static and kernel hostname of mirror to mirror.lab.example.test
-  host mirror none placed
 block os-package-tree-rhel-9-8
   os-package-tree MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request 723c48ce9704d1c2
   exclusive path:/var/lib/bootwright-hosted/artifact-server-through-mirror/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree
@@ -89,6 +83,7 @@ block registry-mirror-registry
   host mirror none placed
 block mirror-images-lab-rhel-mirror-host
   mirror-fill Registry/mirror-registry mirror-images-v1 stage infrastructure-services request c02c08f95c9268c5
+  exclusive registry-push:mirror-registry
   depends controller-prerequisites registry-mirror-registry
   impact publish-content 203.0.113.20:5000/docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641
   impact publish-content 203.0.113.20:5000/docker.io/dockurr/chrony@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025
@@ -168,8 +163,8 @@ block os-install-rhel-01
   host rhel-01 off placed
 block os-time-mirror
   os-provided-time Machine/mirror os-provided-time-v1 stage machines request 883a04840cf73dfb
-  exclusive provided-os/mirror
-  depends controller-prerequisites machine-hardware-mirror ntp-lab-ntp os-hostname-mirror
+  exclusive host-config/mirror
+  depends controller-prerequisites machine-hardware-mirror ntp-lab-ntp
   impact point the chrony time sources of mirror at 192.0.2.1 and prove its clock synchronized
   host mirror none placed
 # removal
@@ -209,13 +204,15 @@ block os-install-rhel-01
   kept-reason it states no removal of its own on a Machine that stays
 block os-time-mirror
   Machine/mirror os-provided-time-v1 stage machines request 883a04840cf73dfb
-  exclusive provided-os/mirror
+  exclusive host-config/mirror
   depends gate-managed
   survives mirror (removed by os-time-mirror)
+  effect configuration machine/mirror/root "its provided-host record under /etc/bootwright/provided, marked released" retained operator-owned-host
   effect configuration machine/mirror/root "os-provided-time-v1 on Machine/mirror keeps using NTPServer/lab-ntp" retained outlived-provider
-  effect configuration machine/mirror/root "the receipt /etc/bootwright/provided-time.json" retained operator-owned-host
-  effect host-setting machine/mirror/root "the chrony package and /etc/chrony.conf" retained operator-owned-host
-  basis declared
+  effect configuration machine/mirror/root "the time sources in /etc/chrony.conf" retained operator-owned-host
+  effect data machine/mirror/root "the chrony package" retained operator-owned-host
+  effect host-setting machine/mirror/root "the enabled chronyd service" retained operator-owned-host
+  effect host-setting machine/mirror/root "the running chronyd service" retained operator-owned-host
   inverted 0
   on-kept untouched
   on-released leaves
@@ -289,15 +286,6 @@ block ntp-lab-ntp
   on-kept refuses
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
-block os-hostname-mirror
-  Machine/mirror os-provided-hostname-v1 stage machines request fc50e787bad736a9
-  exclusive provided-os/mirror
-  depends os-time-mirror
-  survives mirror (removed by os-hostname-mirror)
-  effect host-setting machine/mirror/root "the static hostname" retained operator-owned-host
-  basis declared
-  on-kept untouched
-  on-released leaves
 block os-package-tree-rhel-9-8
   MachineInstallProfile/rhel-9-8 os-package-tree-v1 stage machines request 723c48ce9704d1c2
   exclusive path:/var/lib/bootwright-hosted/artifact-server-through-mirror/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree
@@ -326,6 +314,7 @@ block artifact-server-lab-artifacts
   kept-reason it states no removal of its own on a Machine that stays
 block mirror-images-lab-rhel-mirror-host
   Registry/mirror-registry mirror-images-v1 stage infrastructure-services request c02c08f95c9268c5
+  exclusive registry-push:mirror-registry
   depends artifact-server-mirrored-artifacts dns-lab-dns machine-rhel-01 ntp-lab-ntp proxy-lab-proxy
   survives mirror (removed by mirror-images-lab-rhel-mirror-host)
   effect regenerable-content service/Registry/mirror-registry "the images this fill pushed into it" taken-back-by registry-mirror-registry
@@ -336,6 +325,7 @@ block mirror-images-lab-rhel-mirror-host
   kept-reason it states no removal of its own on a Machine that stays
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request 4b428eb6257a9a29
+  exclusive host-config/controller
   depends machine-rhel-01
   impact remove-bridge virbr-lab
   impact remove-libvirt-network bootwright-artifact-server-through-mirror-lab-guests
@@ -370,7 +360,7 @@ block registry-mirror-registry
   kept-reason it states no removal of its own on a Machine that stays
 block machine-hardware-mirror
   Machine/mirror machine-hardware-v1 stage infrastructure-services request 844e0bac1c4437ea
-  depends os-hostname-mirror os-time-mirror registry-mirror-registry
+  depends os-time-mirror registry-mirror-registry
   group release-claim machines mirror
   survives mirror (removed by machine-hardware-mirror)
   effect data machine/mirror/root "the server and everything installed on it" retained operator-owned-host
@@ -380,7 +370,7 @@ block machine-hardware-mirror
   kept-reason it states no removal of its own on a Machine that stays
 block controller-prerequisites
   Environment/lab-rhel-mirror-host controller-prerequisites stage controller request 4e1e708d7ca5b57f
-  depends artifact-server-lab-artifacts artifact-server-mirrored-artifacts dns-lab-dns machine-hardware-mirror machine-rhel-01 mirror-images-lab-rhel-mirror-host ntp-lab-ntp os-hostname-mirror os-install-rhel-01 os-package-tree-rhel-9-8 os-time-mirror proxy-lab-proxy registry-mirror-registry substrate-host-lab-libvirt
+  depends artifact-server-lab-artifacts artifact-server-mirrored-artifacts dns-lab-dns machine-hardware-mirror machine-rhel-01 mirror-images-lab-rhel-mirror-host ntp-lab-ntp os-install-rhel-01 os-package-tree-rhel-9-8 os-time-mirror proxy-lab-proxy registry-mirror-registry substrate-host-lab-libvirt
   group retain-clients machines controller
   effect configuration controller "the shared host packages and target clients of lab-rhel-mirror-host" retained shared-host-software
   check reads nothing
@@ -404,9 +394,6 @@ block machine-hardware-mirror
   is controller-precursor
 block substrate-host-lab-libvirt
   is controller-precursor
-block os-hostname-mirror
-  names mirror
-  runs-on mirror
 block os-package-tree-rhel-9-8
   is controller-precursor
 block registry-mirror-registry
@@ -429,11 +416,12 @@ block os-install-rhel-01
   runs-on rhel-01
   is controller-precursor
 block os-time-mirror
-  names mirror mirror
+  names mirror
   runs-on mirror
+  is abandons-machine
 # staged kept hosts
-floor substrates scope 6
-floor machines scope 5
+floor substrates scope 5
+floor machines scope 4
 floor clusters scope 0
 floor add-ons scope 0
 # entry targets

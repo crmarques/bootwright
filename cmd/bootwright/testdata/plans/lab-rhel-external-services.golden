@@ -1,10 +1,10 @@
 # content digests
-content artifact-server-nginx-v1 e6fb838554c68848747380f8e4728df0e306431bebf336bfa615fbfaab04ead2
+content artifact-server-nginx-v1 ddd2515a55475840d581cfd7b13b86b3ad913bbbc7c8cd93207baea9d9947366
 content controller-prerequisites 6a2400ed1beb9aa11925de43f43fe72fa0fde44cfaa7ea5233f79db435da2718
-content machine-libvirt-v1 b4005db552aee2c5e30a8fab2d74eeeefe5a6d3fa0f34e4bda9b90f90f1d4ddf
+content machine-libvirt-v1 6d368b7bcb0548254f5b79e9091bd257e3d455d7e02a296036f131c17381b50b
 content os-install-anaconda-v1 ab3242bfb04f9656d6a799f705723211364a48eece078ee7ef1f5b05ccf7a156
 content os-package-tree-v1 2bdbc2346d0d746df757d5a85498ff85d1c9784542bd23e3853a96b79521aefb
-content substrate-host-libvirt-v1 787948e15656716418a279e670fb292eb4d91b1e20e17ddad9b64f564b9391ed
+content substrate-host-libvirt-v1 271092df7ed73a11618eddcadebecd355d5243bbff953e8d767c93263ddd1e49
 # apply
 block controller-prerequisites
   controller-prerequisites Environment/lab-rhel-external-services controller-prerequisites stage controller request 12ce758345bac16b
@@ -39,6 +39,7 @@ block artifact-server-lab-artifacts
   group verify-readiness machines controller
 block substrate-host-lab-libvirt
   substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request c9592b109f212740
+  exclusive host-config/controller
   depends controller-prerequisites
   impact create-bridge virbr-lab
   impact create-libvirt-network bootwright-lab-rhel-external-services-lab-guests
@@ -154,6 +155,7 @@ block artifact-server-lab-artifacts
   kept-reason it states no removal of its own on a Machine that stays
 block substrate-host-lab-libvirt
   InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request c9592b109f212740
+  exclusive host-config/controller
   depends machine-rhel-01
   impact remove-bridge virbr-lab
   impact remove-libvirt-network bootwright-lab-rhel-external-services-lab-guests

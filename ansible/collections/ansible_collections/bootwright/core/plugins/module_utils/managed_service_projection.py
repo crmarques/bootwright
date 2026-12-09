@@ -123,6 +123,8 @@ def acl_values(acls, name, *prefix):
 
 PUBLICATION_HOUSEKEEPING = "location ~ (^|/)([.]service-[^/]+|[.]bootwright-service-owner|[.]stage(-[^/]+)?|tree[.]staging)(/|$) {"
 
+PRIVATE_SUBTREE = "location ^~ /private/ {"
+
 NGINX_DIRECTIVES = {
     "user", "worker_processes", "error_log", "pid", "worker_connections", "include", "default_type", "log_format",
     "access_log", "server_tokens", "sendfile", "keepalive_timeout", "listen", "ssl_certificate", "ssl_certificate_key",
@@ -137,7 +139,7 @@ class ArtifactConfiguration:
         self.mirror = mirror
         self.location, self.alias = mirror or ("", "")
         self.blocks, self.minimum = [], set()
-        self.mapped = self.applied = self.protected = self.refused = False
+        self.mapped = self.applied = self.protected = self.private_denied = self.refused = False
         self.mime_included = self.http_seen = False
         self.listen, self.protocol = "", ""
 
@@ -159,7 +161,11 @@ class ArtifactConfiguration:
             self.blocks.append("publication-housekeeping")
             self.protected, self.refused = True, False
             return True
-        if top == "publication-housekeeping" and line != "}":
+        if line == PRIVATE_SUBTREE and server and not self.private_denied:
+            self.blocks.append("private-subtree")
+            self.private_denied, self.refused = True, False
+            return True
+        if top in ("publication-housekeeping", "private-subtree") and line != "}":
             if self.refused or line != "return 404;":
                 return False
             self.refused = True
@@ -190,16 +196,18 @@ class ArtifactConfiguration:
         if not self.blocks:
             return False
         closed = self.blocks.pop()
-        if (closed == "mirror" and not self.applied) or (closed == "publication-housekeeping" and not self.refused):
+        if (closed == "mirror" and not self.applied) or (closed in ("publication-housekeeping", "private-subtree") and not self.refused):
             return False
         if closed != "server":
             return True
         if not self.listen or (self.listen == "tls") != bool(self.protocol) or self.mapped != bool(self.mirror) or not self.protected:
             return False
+        if self.private_denied != (self.listen == "plain"):
+            return False
         if self.protocol:
             self.minimum.add(self.protocol)
         self.listen, self.protocol = "", ""
-        self.mapped = self.protected = False
+        self.mapped = self.protected = self.private_denied = False
         return True
 
     def directive(self, line):

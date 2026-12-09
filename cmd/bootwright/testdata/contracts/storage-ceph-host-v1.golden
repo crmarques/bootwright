@@ -1,5 +1,5 @@
 implementation: storage-ceph-host-v1
-content-digest: 3ab7d435f2a9c3dbc87435104f92c999b67237cb5f093e03dbb8469ae63275ce
+content-digest: 6ffe4457d92cb811028715504b88addae3e9daab674f5c09070a026830eda952
 request-version: ceph-host-v1
 automation-formats: bootwright.native-plan-v1, ceph-crypto-policy-v1, ceph-device-identities-v1, ceph-host-route-v1, ceph-package-artifacts-v1, ceph-package-complete-v1, ceph-package-decision-v1, ceph-physical-device-binding-v1, ceph-runtime-profile-v1
 mark-formats: none
@@ -12,6 +12,7 @@ effect-pins:
   registered-retained-root-removal
   disjoint-ceph-journal-keys-v1
   owned-tree-publication
+  vendor-preflight-remaining-budget
 request-identity:
   host
   cluster.cluster

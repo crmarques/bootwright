@@ -16,6 +16,7 @@ import (
 	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/substrate"
 )
 
 const (
@@ -72,10 +73,11 @@ type FirewallService struct {
 }
 
 type FirewallRestriction struct {
-	Name      string         `json:"name"`
-	Ports     []FirewallPort `json:"ports"`
-	Publisher string         `json:"publisher"`
-	Sources   []string       `json:"sources"`
+	Destination string         `json:"destination,omitempty"`
+	Name        string         `json:"name"`
+	Ports       []FirewallPort `json:"ports"`
+	Publisher   string         `json:"publisher"`
+	Sources     []string       `json:"sources"`
 }
 
 type FirewallBudgets struct {
@@ -136,6 +138,7 @@ func FirewallContentDigest() string {
 		"bootwright.managedos.host-firewall-v1", FirewallImplementation, FirewallEvidenceVersion, FirewallServiceRoot,
 		mark, name, hex.EncodeToString(sample[:]), "power-cycled-guest-removal", "nftables-systemd-ssh-ingress",
 		FirewallPolicyRoot, FirewallIPSetRoot, restriction.Name, hex.EncodeToString(policy[:]), hex.EncodeToString(sets[:]), "firewalld-policy-source-restriction",
+		"provided-signed-packages-v1", "host-control-destination-policy-v1",
 	)
 }
 
@@ -201,6 +204,10 @@ func FirewallPolicyContent(restriction FirewallRestriction, mark string) string 
 	content.WriteString("  <description>" + mark + "</description>\n")
 	content.WriteString("  <ingress-zone name=\"ANY\"/>\n  <egress-zone name=\"HOST\"/>\n")
 	for _, port := range restriction.Ports {
+		if restriction.Destination != "" {
+			writeControlRules(&content, restriction, port)
+			continue
+		}
 		for _, family := range []string{"4", "6"} {
 			content.WriteString("  <rule family=\"ipv" + family + "\">\n")
 			content.WriteString("    <source ipset=\"" + restriction.Name + "-" + family + "\" invert=\"True\"/>\n")
@@ -210,6 +217,28 @@ func FirewallPolicyContent(restriction FirewallRestriction, mark string) string 
 	}
 	content.WriteString("</policy>\n")
 	return content.String()
+}
+
+func writeControlRules(content *strings.Builder, restriction FirewallRestriction, port FirewallPort) {
+	family := "4"
+	if netip.MustParseAddr(restriction.Destination).Is6() {
+		family = "6"
+	}
+	for _, allowed := range []bool{false, true} {
+		content.WriteString("  <rule family=\"ipv" + family + "\">\n")
+		content.WriteString("    <source ipset=\"" + restriction.Name + "-" + family + "\"")
+		if !allowed {
+			content.WriteString(" invert=\"True\"")
+		}
+		content.WriteString("/>\n    <destination address=\"" + restriction.Destination + "\"/>\n")
+		content.WriteString("    <port port=\"" + strconv.Itoa(port.Number) + "\" protocol=\"" + port.Transport + "\"/>\n")
+		if allowed {
+			content.WriteString("    <accept/>\n")
+		} else {
+			content.WriteString("    <drop/>\n")
+		}
+		content.WriteString("  </rule>\n")
+	}
 }
 
 func FirewallIPSetContent(restriction FirewallRestriction, family int, mark string) string {
@@ -324,9 +353,13 @@ func firewallRequestFor(install installation.Request, contextName string, requir
 		slices.SortFunc(ports, func(a, b FirewallPort) int {
 			return cmp.Or(strings.Compare(a.Transport, b.Transport), cmp.Compare(a.Number, b.Number))
 		})
-		if requirement.Exposure == machineref.ExposureAuthBypass {
+		if requirement.Exposure == machineref.ExposureAuthBypass || requirement.Exposure == machineref.ExposureHostControl {
+			destination := ""
+			if requirement.Exposure == machineref.ExposureHostControl {
+				destination = requirement.Addresses[0]
+			}
 			request.Restrictions = append(request.Restrictions, FirewallRestriction{
-				Name: FirewallRestrictionName(contextName, requirement.Publisher), Ports: slices.Compact(ports), Publisher: requirement.Publisher, Sources: outermost(requirement.Sources),
+				Destination: destination, Name: FirewallRestrictionName(contextName, requirement.Publisher), Ports: slices.Compact(ports), Publisher: requirement.Publisher, Sources: outermost(requirement.Sources),
 			})
 			continue
 		}
@@ -381,6 +414,13 @@ func validRequirement(requirement HostPortRequirement) error {
 	}
 	if err := validListener(requirement, subject); err != nil {
 		return err
+	}
+	if requirement.Exposure == machineref.ExposureHostControl {
+		if len(requirement.Addresses) != 1 || len(requirement.Networks)+len(requirement.Protocols) != 0 ||
+			len(requirement.Ports) != 1 || requirement.Ports[0].Transport != "tcp" || !validControlDestination(requirement.Addresses[0], requirement.Sources) {
+			return firewallRequestInvalid.Fail(subject+" does not name one host-control socket and matching client addresses", "")
+		}
+		return nil
 	}
 	if requirement.Exposure == machineref.ExposureAuthBypass {
 		if len(requirement.Addresses)+len(requirement.Networks)+len(requirement.Protocols) != 0 || len(requirement.Ports) == 0 || len(requirement.Ports) > maxFirewallPorts {
@@ -455,6 +495,20 @@ func validFirewallRequest(request FirewallRequest) error {
 	return nil
 }
 
+func validControlDestination(destination string, sources []string) bool {
+	if !substrate.NameableListener(destination) || !machineref.FirewallGrantAddress(destination) {
+		return false
+	}
+	bind := netip.MustParseAddr(destination)
+	for _, source := range sources {
+		prefix, err := netip.ParsePrefix(source)
+		if err != nil || prefix.Bits() != bind.BitLen() || prefix.Addr().BitLen() != bind.BitLen() || !prefix.Addr().IsGlobalUnicast() {
+			return false
+		}
+	}
+	return len(sources) != 0
+}
+
 func validRestrictions(contextName string, restrictions []FirewallRestriction) error {
 	if len(restrictions) > maxFirewallRestrictions {
 		return firewallRequestInvalid.Fail("holds more source restrictions than its bound", "")
@@ -467,6 +521,10 @@ func validRestrictions(contextName string, restrictions []FirewallRestriction) e
 		if len(restriction.Ports) == 0 || len(restriction.Ports) > maxFirewallPorts || validService(FirewallService{Networks: []string{"192.0.2.1/32"}, Ports: restriction.Ports}) != nil ||
 			slices.Contains(restriction.Ports, FirewallPort{Number: sshPort, Transport: "tcp"}) {
 			return firewallRequestInvalid.Fail("restricts no port, more than its bound, an unsorted port or the SSH port", "")
+		}
+		if restriction.Destination != "" && (len(restriction.Ports) != 1 || restriction.Ports[0].Transport != "tcp" ||
+			!validControlDestination(restriction.Destination, restriction.Sources)) {
+			return firewallRequestInvalid.Fail("holds a host-control restriction with an invalid socket or client addresses", "")
 		}
 		if canonical, valid := machineref.ListenerSources(restriction.Sources); !valid || !slices.Equal(canonical, restriction.Sources) || !slices.Equal(outermost(canonical), canonical) {
 			return firewallRequestInvalid.Fail("restricts to sources that are not sorted, disjoint canonical prefixes within their bound", "")

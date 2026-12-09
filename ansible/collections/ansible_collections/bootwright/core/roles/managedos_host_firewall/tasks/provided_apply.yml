@@ -1,9 +1,9 @@
 ---
 # The daemon preparation keeps a provided-host record of family firewall: the
 # state it found is written before the package install, its first change.
-- name: Record the firewall daemon state found before the first change
+- name: Record the daemon state before installing firewall packages from signed repositories
   bootwright.core.managedos_host_firewall:
-    operation: record
+    operation: packages
     mark: '{{ bootwright_os_firewall_values.mark }}'
     services: '{{ managedos_host_firewall_services }}'
     stamp:
@@ -15,6 +15,7 @@
     rollback: "{{ bootwright_os_firewall_values.ledgerRollback == 'true' }}"
   register: managedos_host_firewall_recorded
   when: bootwright_os_firewall_request.preparation
+  timeout: 240
   failed_when: false
   no_log: true
 
@@ -22,7 +23,7 @@
   bootwright.core.managedos_firewall_protocol:
     phase: refused
     reason: '{{ managedos_host_firewall_recorded.reason }}'
-    detail: "{{ managedos_host_firewall_recorded.detail | default('') }}"
+    detail: "{{ managedos_host_firewall_recorded.detail | default(managedos_host_firewall_recorded.cause | default(''), true) }}"
   when:
     - bootwright_os_firewall_request.preparation
     - not (managedos_host_firewall_recorded.ok | default(false) | bool)
@@ -35,15 +36,6 @@
   when:
     - bootwright_os_firewall_request.preparation
     - not (managedos_host_firewall_recorded.ok | default(false) | bool)
-
-- name: Install the explicitly selected firewall implementation
-  ansible.builtin.package:
-    name:
-      - firewalld
-      - nftables
-    state: present
-  register: managedos_host_firewall_packages
-  when: bootwright_os_firewall_request.preparation
 
 - name: Converge the provided host firewall
   bootwright.core.managedos_host_firewall:
@@ -151,7 +143,8 @@
     ssh_policy: >-
       {{ (managedos_host_firewall_confirmed.evidence | default(managedos_host_firewall_answer.evidence)).sshPolicy | default('') }}
     ready: '{{ managedos_host_firewall_confirmed.ready | default(managedos_host_firewall_answer.ready) }}'
-    outcome: "{{ 'changed' if managedos_host_firewall_answer.changed or managedos_host_firewall_packages.changed else 'unchanged' }}"
+    outcome: "{{ 'changed' if managedos_host_firewall_answer.changed or managedos_host_firewall_recorded.changed | default(false) else 'unchanged' }}"
+    packages: "{{ managedos_host_firewall_answer.evidence.packages | default(omit) }}"
     recorded: >-
       {{ managedos_host_firewall_confirmed.recorded | default(managedos_host_firewall_answer.recorded)
          if bootwright_os_firewall_request.preparation else omit }}

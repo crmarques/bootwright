@@ -119,7 +119,7 @@ func TestARestrictionOfAnSSHPortOrBeyondItsBoundsRefuses(t *testing.T) {
 	service := ingressRequirement(firewallMachine)
 	service.Exposure, service.Open, service.Sources = machineref.ExposureHostControl, "", []string{"192.0.2.0/24"}
 	if _, err := planned(t, service); err == nil {
-		t.Error("a host-control source restriction this build does not realize planned")
+		t.Error("a host-control listener with an entire network as its source planned")
 	}
 }
 
@@ -270,5 +270,32 @@ func TestTheListenerProofBindsTheFrozenPortAndSourceSet(t *testing.T) {
 	proof.CarriedRemoval = true
 	if verifier.Ready(proof, listener) {
 		t.Fatal("the verifier accepted a retired firewall")
+	}
+}
+
+func TestAHostControlRestrictionAdmitsOnlyItsClientAtItsDestination(t *testing.T) {
+	requirement := HostPortRequirement{Machine: firewallMachine, Publisher: "machine-emulated",
+		Exposure: machineref.ExposureHostControl, Addresses: []string{"192.0.2.18"}, Sources: []string{"192.0.2.4/32"},
+		Ports: []HostPort{{Number: 8443, Transport: "tcp"}}}
+	request, err := planned(t, requirement)
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	if len(request.Services) != 0 || len(request.Restrictions) != 1 {
+		t.Fatalf("host-control request = %+v", request)
+	}
+	policy := FirewallPolicyContent(request.Restrictions[0], "mark")
+	for _, match := range []string{`<destination address="192.0.2.18"/>`, `<port port="8443" protocol="tcp"/>`} {
+		if strings.Count(policy, match) != 2 {
+			t.Errorf("policy does not scope both actions to %s: %s", match, policy)
+		}
+	}
+	for _, action := range []string{"<drop/>", "<accept/>", `invert="True"`} {
+		if strings.Count(policy, action) != 1 {
+			t.Errorf("policy does not contain exactly one %s: %s", action, policy)
+		}
+	}
+	if strings.Contains(policy, "ipv6") {
+		t.Errorf("IPv4-only endpoint governs IPv6: %s", policy)
 	}
 }

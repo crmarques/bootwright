@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net/netip"
 	"slices"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -98,8 +99,25 @@ func serviceHostPorts(catalog api.Catalog) ([]hostfirewall.HostPortRequirement, 
 	if err != nil {
 		return nil, err
 	}
+	controlHost, _ := catalog.Find(api.Machine, controller)
 	for _, request := range guests {
-		add(request.Placement.Machine, request.Identity.Block, []string{request.Controller.Address}, []hostfirewall.HostPort{{Number: request.Controller.Port, Transport: "tcp"}})
+		if !machine.FirewallGrantAddress(request.Controller.Address) {
+			continue
+		}
+		bind := netip.MustParseAddr(request.Controller.Address)
+		var sources []string
+		for _, address := range machine.IPAddresses(controlHost) {
+			ip := netip.MustParseAddr(address).Unmap()
+			if ip.BitLen() == bind.BitLen() && ip.IsGlobalUnicast() {
+				sources = append(sources, netip.PrefixFrom(ip, ip.BitLen()).String())
+			}
+		}
+		slices.Sort(sources)
+		requirements = append(requirements, hostfirewall.HostPortRequirement{
+			Machine: request.Placement.Machine, Publisher: request.Identity.Block,
+			Addresses: []string{bind.String()}, Ports: []hostfirewall.HostPort{{Number: request.Controller.Port, Transport: "tcp"}},
+			Exposure: machine.ExposureHostControl, Sources: slices.Compact(sources),
+		})
 	}
 	return requirements, nil
 }
@@ -114,7 +132,10 @@ func frozenHostFirewall(plan reconciliation.Plan, socketBlock string) (hostfirew
 		if err != nil || !request.Direct || !request.Placement.Local() {
 			continue
 		}
-		if slices.ContainsFunc(request.Services, func(service hostfirewall.FirewallService) bool { return service.Publisher == socketBlock }) {
+		if slices.ContainsFunc(request.Services, func(service hostfirewall.FirewallService) bool { return service.Publisher == socketBlock }) ||
+			slices.ContainsFunc(request.Restrictions, func(rule hostfirewall.FirewallRestriction) bool {
+				return rule.Destination != "" && rule.Publisher == socketBlock
+			}) {
 			return request, true
 		}
 	}
@@ -148,6 +169,13 @@ func blockSockets(plan reconciliation.Plan, block reconciliation.Block) ([]firew
 		request, managed := frozenHostFirewall(plan, ancestor.ID)
 		if !managed {
 			continue
+		}
+		for _, rule := range request.Restrictions {
+			if rule.Publisher == ancestor.ID && rule.Destination != "" {
+				for _, port := range rule.Ports {
+					sockets = append(sockets, firewall.Socket{Object: ancestor.Kind + "/" + ancestor.Object, Block: ancestor.ID, Address: rule.Destination, Port: port.Number, Protocol: port.Transport})
+				}
+			}
 		}
 		for _, service := range request.Services {
 			if service.Publisher != ancestor.ID {

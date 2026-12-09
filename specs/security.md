@@ -846,7 +846,7 @@ prefixes. An open `service` instead names its `machine.OpenReason`:
 Planning requires exactly one of sources and an allowed open reason
 (`TestARequirementWithNeitherSourcesNorOpenRefuses`,
 `TestOpenOutsideTheServiceClassRefuses`). The host firewall
-[enforces auth-bypass sources](managed-os.md#listener-source-restrictions).
+[enforces auth-bypass and emulated BMC sources](managed-os.md#listener-source-restrictions).
 
 Not yet met: every publisher names its real exposure class and sources.
 Publishers still awaiting that migration use `service` with `operator-access`;
@@ -863,10 +863,10 @@ tracked as [B1773](milestones/m1.md#b1773).
 | Managed Proxy | Selected graph's Machine addresses, network CIDRs and loopback | HTTP proxy; no client credential | Root container with host networking | Squid source ACL derived from the graph; other clients refused. Loopback and link-local destinations refused; with `allowedDestinations`, only those and the mirror hosts admitted and each refusal logged ([destination rule](infrastructure-services.md#managed-network-services)) |
 | Managed DNSServer | Selected Machines and the controller; cluster consumers when declared | DNS over UDP and TCP; no client authentication | Root container with host networking | Bind address and operator firewall; every reachable client can query and use declared forwarders |
 | Managed NTPServer | Selected graph's Machine addresses, network CIDRs and loopback | NTP over UDP; no client credential | Root container with host networking, without host clock adjustment | Chrony source ACL derived from the graph |
-| Managed ArtifactServer | BMCs fetching virtual media, installers fetching packages or private material, and controller probes | Authored HTTP or HTTPS; HTTPS verifies the declared serving certificate; private URL is a capability | Root container master with application-user workers and host networking | Bind address and operator firewall; private subtree needs its token |
+| Managed ArtifactServer | BMCs fetching virtual media, installers fetching packages or private material, and controller probes | Authored HTTP or HTTPS; HTTPS verifies the declared serving certificate; private URL is a capability | Root container master with application-user workers and host networking | Bind address and operator firewall; HTTPS alone serves the private subtree with its token |
 | Managed Registry | Machines and clusters pulling images, the controller and whoever fills it | HTTPS alone with the declared serving certificate; basic authentication against a bcrypt password file derived from the declared `usernamePassword` Secret, for every push and pull | Root container with host networking | Bind address and operator firewall; every request needs the credential |
 | Ceph dashboard and monitoring with sign-on capability | Gateway and declared Ceph clients | HTTPS through the gateway for browsers | Dashboard administration and monitoring | Managed firewall [restricts source prefixes](ceph.md#dashboard-and-monitoring-listener-sources) before sign-on |
-| Emulated BMC | Controller/provider-host clients | Verified HTTPS with basic authentication and the provider's bound serving certificate | Root container with host networking, SELinux label disabled and access to the libvirt socket | Lab examples bind loopback; any other bind is an address the operator declares |
+| Emulated BMC | Controller | Verified HTTPS with basic authentication and the provider's bound serving certificate | Root container with host networking, SELinux label disabled and access to the libvirt socket | Loopback on the controller or a managed firewall admitting the controller's declared addresses to the exact socket |
 | Libvirt guest display | Root, the emulator's account (`qemu`) and members of the `qemu` group on the provider host, and any client allowed to manage `qemu:///system`, which is root-equivalent | VNC on a UNIX socket in libvirt's per-domain private directory; no TCP listener and no VNC password | The guest's emulator process; every guest's QEMU runs as `qemu`, so isolation between guests rests on their sVirt labels | No other local account and no network client can open the socket |
 
 Private URL capabilities travel over verified TLS by default. The

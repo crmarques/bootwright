@@ -96,7 +96,8 @@ func TestTheFirewallValidatesItsOwnEvidence(t *testing.T) {
 	keep("direct removal observation", direct, reconciliation.Destroy, directObserved.Evidence)
 
 	preparation := preparationFirewallBlock(t)
-	prepared := FirewallEvidence{Ready: true, Request: preparation.RequestDigest, Version: FirewallEvidenceVersion, Postcondition: true, Services: []FirewallServiceEvidence{}}
+	prepared := FirewallEvidence{Ready: true, Request: preparation.RequestDigest, Version: FirewallEvidenceVersion, Postcondition: true,
+		Services: []FirewallServiceEvidence{}, Packages: provedPackages()}
 	preparationExecution := lifecycle.Execution{Context: testContext, OwnershipID: preparationOwnership, ApplyOperation: firewallApplyOp, Block: preparation}
 	preparedResult, err := New(&fakeRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: mustJSON(t, prepared)}}).Apply(ctx, preparationExecution)
 	if err != nil {

@@ -182,19 +182,17 @@ func TestDeadlinesFitTheRunCeilingForThreeAndTheLargestAdmittedCluster(t *testin
 	if err != nil || three > lifecycle.MaxDeadline || three != time.Duration((16+3)*660+1860+2*900+60)*time.Second {
 		t.Fatalf("three-host cluster deadline %s: %v", three, err)
 	}
-	largest := len(r.Hosts)
-	for {
-		grown := r
-		grown.Hosts = slices.Repeat(r.Hosts[:1], largest+1)
-		if _, err := cephDeadline(grown, "apply"); err != nil {
-			break
-		}
-		largest++
-	}
 	maximum := r
-	maximum.Hosts = slices.Repeat(r.Hosts[:1], largest)
-	if deadline, err := cephDeadline(maximum, "apply"); err != nil || deadline != 21540*time.Second || largest != 11 || largest != maxClusterHosts {
-		t.Fatalf("the largest admitted cluster (%d hosts) takes %s: %v", largest, deadline, err)
+	maximum.Hosts = slices.Repeat(r.Hosts[:1], maxClusterHosts)
+	bound, err := coreBound(maximum, "apply")
+	if err != nil || bound.Deadline() != 21540*time.Second || bound.Deadline() > bound.Ceiling || maxClusterHosts != 11 {
+		t.Fatalf("the largest admitted cluster (%d hosts) takes %s against %s: %v", maxClusterHosts, bound.Deadline(), bound.Ceiling, err)
+	}
+	grown := r
+	grown.Hosts = slices.Repeat(r.Hosts[:1], maxClusterHosts+1)
+	bound, err = coreBound(grown, "apply")
+	if err != nil || bound.Deadline() <= bound.Ceiling {
+		t.Fatalf("adding one host yields %s against %s: %v", bound.Deadline(), bound.Ceiling, err)
 	}
 	for operation, want := range map[string]time.Duration{"observe": 9300 * time.Second, "destroy": 8640 * time.Second} {
 		if deadline, err := cephDeadline(maximum, operation); err != nil || deadline != want {
@@ -591,7 +589,7 @@ func TestRequestSchemaChangeLeavesHostDigest(t *testing.T) {
 			t.Fatalf("the host request reaches %s, so its schema moves the host contract", forbidden)
 		}
 	}
-	want := []string{"ansiblePackageVersion", "auxiliary", "bootstrap", "callHome", "callHomeProxy", "cephadm", "cluster", "clusterKeyRef", "clusterNetworks", "clusterSSHTransport", "clusterSSHUser",
+	want := []string{"ansiblePackageVersion", "auxiliary", "bootstrap", "budgets", "callHome", "callHomeProxy", "cephadm", "cluster", "clusterKeyRef", "clusterNetworks", "clusterSSHTransport", "clusterSSHUser",
 		"config", "controller", "delegated", "fsid", "hosts", "image", "monIP", "nfsGaneshaPackageVersion", "owner", "packageRepository", "packages", "publicNetworks", "registry",
 		"registryProxy", "registryRef", "registryTrustBundleRef", "release", "security", "services", "singleHostDefaults", "stretch", "version"}
 	slices.Sort(want)

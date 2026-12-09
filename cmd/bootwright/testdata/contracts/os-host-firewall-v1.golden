@@ -1,5 +1,5 @@
 implementation: os-host-firewall-v1
-content-digest: 3d7f4423c3a8974923fd3744cd2cdc2f91e4c7c06bd55f21ff25154eeb3e6774
+content-digest: 92347813d916397d603c53d44912707a3b1eee305c5be1ed8465d3fcbc88d3b0
 request-version: os-host-firewall-v1
 automation-formats: none
 mark-formats: none
@@ -18,6 +18,8 @@ effect-pins:
   c1504db91028633a21a508e5034c0f8cf705b8c355335aab973c95ab624c5266
   4ef78ab91cc7e1edd3e9f30d791e563c0486f841335ec9cf99bdd6439eb08d83
   firewalld-policy-source-restriction
+  provided-signed-packages-v1
+  host-control-destination-policy-v1
 request-identity:
   identity.context
   identity.object
@@ -48,6 +50,7 @@ request-schema:
   placement.user string omitempty
   preparation bool
   restrictions []struct hostfirewall.FirewallRestriction omitempty
+  restrictions[].destination string omitempty
   restrictions[].name string
   restrictions[].ports []struct hostfirewall.FirewallPort
   restrictions[].ports[].number int
@@ -69,6 +72,10 @@ request-schema:
 evidence-schema:
   absent bool
   ledger string omitempty
+  packages []struct hostfirewall.FirewallPackageEvidence omitempty
+  packages[].name validated hostfirewall.PackageName
+  packages[].version validated hostfirewall.PackageVersion
+  packages[].signer validated hostfirewall.RPMSignerKeyID
   postcondition bool
   ready bool
   recorded *bool omitempty

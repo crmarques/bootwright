@@ -5,6 +5,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/acquisition"
+	"github.com/crmarques/bootwright/internal/machine"
 )
 
 const (
@@ -20,6 +21,14 @@ func machineRepositoryAcquisitions(catalog api.Catalog, declared acquisition.Dec
 		}
 	}
 	var rows []acquisition.Fact
+	for _, host := range catalog.OfKind(api.Machine) {
+		if api.MachineProvided(host) && machine.ManagesFirewall(catalog, host.Name()) {
+			for _, pkg := range machine.FirewallPackages() {
+				rows = append(rows, acquisition.Fact{Kind: "host package", Artifact: pkg, Origin: "the provided host's dnf repositories", Class: acquisition.ClassHostRepositories,
+					Route: acquisition.RouteHostRepositories, Verification: acquisition.VerifyPackageSigner, Machines: []string{host.Name()}, Consumer: host.Identity()})
+			}
+		}
+	}
 	for _, profile := range catalog.OfKind(api.MachineInstallProfile) {
 		machines := installed[profile.Name()]
 		if len(machines) == 0 {

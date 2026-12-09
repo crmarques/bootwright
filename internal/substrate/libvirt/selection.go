@@ -184,6 +184,15 @@ func machineRequests(catalog api.Catalog, controllerMachine string, identity sub
 			return nil, refusal("api.value", "the provider declares no emulated BMC port", "set spec.libvirt.bmcEmulation.port on "+provider.Identity())
 		}
 		for ordinal, machine := range substrate.HostedMachines(catalog, provider.Name()) {
+			address := provider.Spec().Get("libvirt", "bmcEmulation", "bindAddress").Text()
+			if !substrate.NameableListener(address) {
+				return nil, refusal("api.value", "the emulated BMC does not name one unicast bind address",
+					"set spec.libvirt.bmcEmulation.bindAddress on "+provider.Identity()+" to one unicast host address")
+			}
+			if !placement.Local() && !machineref.FirewallGrantAddress(address) {
+				return nil, refusal("api.value", "an emulated BMC on a remote provider cannot use a loopback address",
+					"set spec.libvirt.bmcEmulation.bindAddress on "+provider.Identity()+" to an address the controller can reach")
+			}
 			request, err := machineRequestFor(catalog, provider, machine, placement, egress, identity, int(base)+ordinal)
 			if err != nil {
 				return nil, err

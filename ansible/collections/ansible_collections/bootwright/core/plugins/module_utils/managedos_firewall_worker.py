@@ -75,6 +75,7 @@ OPERATIONS = ("apply", "inspect", "remove", "confirm")
 STATES = ("owned", "absent", "foreign")
 REASONS = ("host-firewall-foreign", "host-firewall-no-interface", "host-firewall-inactive", "host-firewall-failed", "transport")
 CAUSES = {"host-firewall-failed": ("tooling", "reload", "zone", "write", "address", "runtime-drift", "enable", "ssh-admission",
+                                  "package-proof", "package-transaction", "package-trust",
                                    "restriction", "policies", "ssh-port")}
 DETAILED = ("host-firewall-foreign", "host-firewall-no-interface")
 KEYS = frozenset(("operation", "mark", "services"))

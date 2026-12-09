@@ -192,7 +192,7 @@ func TestAnAuthBypassListenerOnAnExternalFirewallRefusesBeforeRegistration(t *te
 		}
 		_, err := hostPortRow{requirements: ports}.Admit(context.Background(), lifecycle.AdmissionRequest{Catalog: catalog, DryRun: true})
 		got := diagnostics.Of(err)
-		if len(got) != 1 || got[0].Code != "host-firewall.listener-unenforceable" ||
+		if len(got) != 1 || got[0].Code != "firewall.listener-unenforceable" ||
 			!strings.Contains(got[0].Message, "Machine/"+test.name) || !strings.Contains(got[0].Message, "8443/tcp") ||
 			!strings.Contains(got[0].Remediation, test.remedy) || !strings.Contains(got[0].Remediation, "oauth2_proxy") {
 			t.Errorf("Machine/%s: %v", test.name, got)

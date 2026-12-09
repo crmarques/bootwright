@@ -145,7 +145,7 @@ func (r HostRequest) source() (int, bool) {
 
 func HostContentDigest() string {
 	return reconciliation.ContentDigestOf(HostImplementation, HostVersion, HostEvidenceVersion, "selected-packages-repository-proxy-runtime-placement-pulls-profile-route-devices-v1",
-		"pull-registration-and-joined-cancellation-v1", "exclusive-podman-proxy-default", "registered-retained-root-removal", "disjoint-ceph-journal-keys-v1", "owned-tree-publication")
+		"pull-registration-and-joined-cancellation-v1", "exclusive-podman-proxy-default", "registered-retained-root-removal", "disjoint-ceph-journal-keys-v1", "owned-tree-publication", "vendor-preflight-remaining-budget")
 }
 
 func HostBlockID(cluster, machineName string) string {

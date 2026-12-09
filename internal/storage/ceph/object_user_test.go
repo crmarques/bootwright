@@ -115,7 +115,7 @@ func TestObjectUserPlanAdmitsALongNameAndPropagatesGatewayRefusals(t *testing.T)
 }
 
 func TestObjectUserDeadline(t *testing.T) {
-	r := Request{Action: "object-user", ObjectUser: &ObjectUser{Name: "app-writer"}}
+	r := Request{Action: "object-user", Budgets: coreBudgets, ObjectUser: &ObjectUser{Name: "app-writer"}}
 	for operation, want := range map[string]time.Duration{"apply": 2280 * time.Second, "observe": 1380 * time.Second, "destroy": 1380 * time.Second} {
 		if got, err := cephDeadline(r, operation); err != nil || got != want {
 			t.Fatalf("%s deadline %v (%v), want %v", operation, got, err, want)

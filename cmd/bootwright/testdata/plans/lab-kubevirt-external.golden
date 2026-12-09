@@ -246,13 +246,13 @@ block ntp-lab-ntp
   is controller-precursor
 block machine-kubevirt-01
   runs-on kubevirt-01
-  is power-target deletes-machine removes-host
+  is power-target deletes-machine removes-host abandons-machine
 block machine-kubevirt-02
   runs-on kubevirt-02
-  is power-target deletes-machine removes-host
+  is power-target deletes-machine removes-host abandons-machine
 block machine-kubevirt-03
   runs-on kubevirt-03
-  is power-target deletes-machine removes-host
+  is power-target deletes-machine removes-host abandons-machine
 block cluster-install-kubevirt
   names kubevirt-01 kubevirt-02 kubevirt-03 kubevirt-01 kubevirt-02 kubevirt-03
   runs-on kubevirt-01 kubevirt-02 kubevirt-03

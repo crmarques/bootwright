@@ -7,7 +7,7 @@ import (
 )
 
 var (
-	firewallListenerUnenforceable = diagnostics.Stop{Code: "host-firewall.listener-unenforceable", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
+	firewallListenerUnenforceable = diagnostics.Stop{Code: "firewall.listener-unenforceable", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
 		Meaning: "the plan needs to restrict a listener to its declared clients on a Machine whose firewall Bootwright does not manage, so nothing was registered",
 		Remedy:  "enable the Machine's managed firewall or remove the input that publishes the restricted listener"}

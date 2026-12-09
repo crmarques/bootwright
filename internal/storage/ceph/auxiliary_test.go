@@ -43,7 +43,7 @@ func authoredReferences(images []AuxiliaryImage) []AuxiliaryReference {
 
 func auxiliaryImageRequest(authored string, images []AuxiliaryImage) ImageRequest {
 	r := ImageRequest{Version: ImageVersion, Cluster: "example", Controller: "controller", Release: PinnedRelease, Base: PinnedRepository, Tag: PinnedTag, Image: authored,
-		Registry: PinnedRegistry, RegistryRef: "registry", Auxiliary: images}
+		Registry: PinnedRegistry, RegistryRef: "registry", Auxiliary: images, Budgets: imageBudgets}
 	if strings.Contains(authored, "@") {
 		r.Tag = ""
 	}

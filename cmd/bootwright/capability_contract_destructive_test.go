@@ -47,6 +47,12 @@ func contractFirewallPresence(t *testing.T, execution lifecycle.Execution) map[s
 			"memberships": []any{map[string]any{"interface": "eth0", "zone": "public"}}})
 	}
 	result := map[string]any{"postcondition": true, "ready": true, "absent": false, "services": services, "version": hostfirewall.FirewallEvidenceVersion}
+	if request.Preparation {
+		result["packages"] = []hostfirewall.FirewallPackageEvidence{
+			{Name: "firewalld", Version: "0:1.2.3-1.noarch", Signer: "abcdef0123456789"},
+			{Name: "nftables", Version: "1:2.3.4-2.x86_64", Signer: "abcdef0123456789"},
+		}
+	}
 	if len(request.Restrictions) != 0 {
 		restrictions := make([]any, 0, len(request.Restrictions))
 		for _, restriction := range request.Restrictions {

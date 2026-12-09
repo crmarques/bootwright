@@ -1,5 +1,8 @@
 {
   "base": "cp.icr.io/cp/ibm-ceph/ceph-9-rhel9",
+  "budgets": {
+    "runSeconds": 240
+  },
   "cluster": "example",
   "controller": "controller",
   "image": "cp.icr.io/cp/ibm-ceph/ceph-9-rhel9:v9.9.1-25074",

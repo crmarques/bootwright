@@ -219,10 +219,8 @@ func TestNVMeOFExecutionCeilingBoundary(t *testing.T) {
 	}
 	r.NVMeOF.Namespaces = append(r.NVMeOF.Namespaces, r.NVMeOF.Namespaces[0])
 	r.NVMeOF.Budgets = nvmeofBudgets(r.NVMeOF)
-	for _, operation := range []string{"apply", "observe", "destroy"} {
-		if _, err := cephDeadline(r, operation); err == nil {
-			t.Fatalf("oversized %s accepted", operation)
-		}
+	if bound, err := coreBound(r, "apply"); err != nil || bound.Deadline() <= bound.Ceiling || bound.Count != len(r.NVMeOF.Namespaces) {
+		t.Fatalf("the oversized apply bound is %+v (%v)", bound, err)
 	}
 }
 
@@ -253,7 +251,7 @@ func TestNVMeOFServiceObservationBudget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := Request{Action: "service", Service: &units[0]}
+	r := Request{Action: "service", Budgets: coreBudgets, Service: &units[0]}
 	for operation, want := range map[string]time.Duration{"apply": 3780 * time.Second, "observe": 900 * time.Second, "destroy": 900 * time.Second} {
 		if got, err := cephDeadline(r, operation); err != nil || got != want {
 			t.Fatalf("%s got %s want %s: %v", operation, got, want, err)

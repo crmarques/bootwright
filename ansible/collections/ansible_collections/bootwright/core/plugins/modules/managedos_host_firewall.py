@@ -20,8 +20,9 @@ description:
   - With C(restrictions), apply writes each listener source restriction's marked firewalld policy and ipsets after the same
     ownership proof as a service, refuses one that names a port sshd listens on, reloads and reads them back from firewalld;
     remove deletes only marked files; a firewalld policy of that drop shape off the SSH ports never blocks a local or remote start.
-  - For the daemon preparation, record writes the provided-host ledger record of family firewall (the firewalld and
-    nftables packages and firewalld's enablement and activity found) before the first change, and an apply, or the
+  - For the daemon preparation, packages records the state found before installing missing firewalld and nftables packages.
+    The transaction uses only repositories with package signature checking enabled and verifies every payload against the
+    host's existing RPM trust. An apply, or the
     confirmation of a remote start, settles it with the values it left. release marks the record released and reports
     those values without changing a setting; read reports the record without writing it.
 options:
@@ -35,6 +36,7 @@ options:
       - remove
       - confirm
       - record
+      - packages
       - release
       - read
   mark:
@@ -72,6 +74,10 @@ options:
     description: For confirm, whether the apply loaded the SSH source policy under its withdrawal timer.
     type: bool
     default: false
+  read_packages:
+    description: During daemon preparation inspection, read the two installed package versions and signer key IDs.
+    type: bool
+    default: false
   stamp:
     description: For the daemon preparation, the context name, ownership identity and original apply operation its provided-host record carries.
     type: dict
@@ -84,7 +90,7 @@ options:
     type: str
     default: ''
   rollback:
-    description: For record, whether the operator's rollback authorization adopts another apply's record or moves an unreadable one aside.
+    description: For record or packages, whether the operator's rollback authorization adopts another apply's record or moves an unreadable one aside.
     type: bool
     default: false
   destroy:
@@ -147,7 +153,8 @@ settings:
 import re
 
 from ansible.module_utils.basic import AnsibleModule
-from ansible_collections.bootwright.core.plugins.module_utils import host_lock, provided_ledger
+from ansible.module_utils.common.respawn import has_respawned, probe_interpreters_for_module, respawn_module
+from ansible_collections.bootwright.core.plugins.module_utils import host_lock, host_packages, managedos_firewall_packages, provided_ledger
 from ansible_collections.bootwright.core.plugins.module_utils import managedos_firewall_worker as worker
 
 SYSTEMCTL = "/usr/bin/systemctl"
@@ -158,8 +165,6 @@ FIREWALLD = "firewalld.service"
 START_WITHDRAW = "bw-firewalld-start-withdraw"
 START_TIMER = START_WITHDRAW + ".timer"
 START_SERVICE = START_WITHDRAW + ".service"
-RPM = "/usr/bin/rpm"
-LEDGER_PACKAGES = ("firewalld", "nftables")
 LEDGER_DIRECTORY = provided_ledger.DIRECTORY
 LOCK_ROOT = host_lock.ROOT
 LEDGER_OWNER = 0
@@ -437,7 +442,8 @@ def prepare(guest, params):
 
 def found(guest):
     """The daemon state the record keeps: each package, and firewalld's enablement and activity, read without firewall-cmd."""
-    settings = {name: ("package", guest.run([RPM, "-q", name])[0] == 0) for name in LEDGER_PACKAGES}
+    settings = {name: ("package", guest.run([managedos_firewall_packages.RPM, "-q", name])[0] == 0)
+                for name in managedos_firewall_packages.PACKAGES}
     settings["firewalld.enabled"] = ("unit", enabled(guest))
     settings["firewalld.active"] = ("unit", guest.run([SYSTEMCTL, "is-active", FIREWALLD])[0] == 0)
     return settings
@@ -448,13 +454,14 @@ def ledger_of(params):
                                   LEDGER_DIRECTORY, LOCK_ROOT, LEDGER_OWNER)
 
 
-def record(guest, params):
+def record(guest, params, install=False):
     """Before the package install: write the record of the state found when this preparation would change it."""
     with ledger_of(params) as ledger:
         settings = found(guest)
         if ledger.own is None and (not all(value for _kind, value in settings.values()) or ledger.foreign):
             ledger.begin(settings, {})
-        return ledger.own is not None
+        changed = managedos_firewall_packages.ensure(guest.run) if install else False
+        return {"changed": changed, "ok": True, "recorded": ledger.own is not None}
 
 
 def settle(guest, params):
@@ -495,7 +502,19 @@ def ledgered(params):
 def ledger_operation(params, guest):
     operation = params["operation"]
     if operation == "record":
-        return {"changed": False, "ok": True, "recorded": record(guest, params)}
+        return record(guest, params)
+    if operation == "packages":
+        holder = provided_ledger.named(params["stamp"])[:host_lock.HOLDER_BOUND]
+        try:
+            lock = host_lock.hold(host_packages.LOCK, holder, root=LOCK_ROOT)
+        except host_lock.Busy as busy:
+            raise provided_ledger.Refused("firewall-record-busy", provided_ledger.holder_of(busy)) from None
+        except (host_lock.Unsafe, OSError):
+            raise provided_ledger.Refused("firewall-record-unknown", "lock") from None
+        try:
+            return record(guest, params, install=True)
+        finally:
+            host_lock.release(lock)
     if (operation == "release") != bool(params["destroy"]):
         raise ValueError("invalid host firewall request")
     return released(params)
@@ -507,14 +526,19 @@ def execute(params, guest=None):
     if not worker.valid_mark(params["mark"]) or not worker.valid_services(params["services"]) or not worker.valid_restrictions(restrictions, params["mark"]):
         raise ValueError("invalid host firewall request")
     stamped = ledgered(params)
-    if params["operation"] in ("record", "release", "read"):
+    if params["operation"] in ("record", "packages", "release", "read"):
         if stamped is None:
             raise ValueError("invalid host firewall request")
         try:
             return ledger_operation(stamped, guest)
+        except worker.Refused as refused:
+            return dict(worker.refusal(refused), changed=False)
         except provided_ledger.Refused as refused:
             return {"changed": False, "ok": False, "reason": refused.reason, "detail": refused.detail or ""}
     operation, remote = params["operation"], bool(params["ssh_port"])
+    reading_packages = params.get("read_packages", False)
+    if reading_packages and (operation != "inspect" or params["services"] or restrictions or params.get("ssh_sources")):
+        raise ValueError("a firewall package observation belongs to daemon preparation")
     if operation == "confirm" and not remote:
         raise ValueError("a confirmation runs only over a remote placement")
     payload = {"operation": operation, "mark": params["mark"], "services": params["services"]}
@@ -529,6 +553,11 @@ def execute(params, guest=None):
             payload["confirm"] = True
     try:
         changed, started = False, False
+        packages = None
+        if reading_packages or stamped is not None and operation == "apply":
+            packages = managedos_firewall_packages.installed(guest.run)
+            if not reading_packages and len(packages) != len(managedos_firewall_packages.PACKAGES):
+                raise worker.failed("package-proof")
         if operation == "apply":
             for service in params["services"]:
                 if guest.ownership(service["name"], params["mark"])[0] == "foreign":
@@ -550,6 +579,8 @@ def execute(params, guest=None):
             keep_start(guest)
         ready = enabled(guest)
         evidence = {"services": result["services"]}
+        if packages is not None:
+            evidence["packages"] = packages
         for key in ("sshPolicy", "restrictions"):
             if key in result:
                 evidence[key] = result[key]
@@ -564,9 +595,19 @@ def execute(params, guest=None):
         return {"changed": False, "ok": False, "reason": refused.reason, "detail": refused.detail or ""}
 
 
+def use_native_package_interpreter():
+    if managedos_firewall_packages.native_dnf() is not None or has_respawned():
+        return
+    interpreters = ("/usr/libexec/platform-python", "/usr/bin/python3")
+    for binding in ("dnf", "libdnf5"):
+        interpreter = probe_interpreters_for_module(interpreters, binding)
+        if interpreter:
+            respawn_module(interpreter)
+
+
 def main():
     module = AnsibleModule(argument_spec={
-        "operation": {"type": "str", "required": True, "choices": ["apply", "inspect", "remove", "confirm", "record", "release", "read"]},
+        "operation": {"type": "str", "required": True, "choices": ["apply", "inspect", "remove", "confirm", "record", "packages", "release", "read"]},
         "mark": {"type": "str", "required": True},
         "services": {"type": "list", "elements": "dict", "required": True},
         "restrictions": {"type": "list", "elements": "dict", "default": []},
@@ -575,6 +616,7 @@ def main():
         "ssh_sources": {"type": "list", "elements": "str", "default": []},
         "firewalld_armed": {"type": "bool", "default": False},
         "ssh_pending": {"type": "bool", "default": False},
+        "read_packages": {"type": "bool", "default": False},
         "stamp": {"type": "dict"},
         "block": {"type": "str", "default": ""},
         "request": {"type": "str", "default": ""},
@@ -583,8 +625,12 @@ def main():
     }, supports_check_mode=True)
     if module.check_mode and module.params["operation"] not in ("inspect", "read"):
         module.fail_json(msg="check mode permits only host firewall inspection")
+    if module.params["operation"] == "packages":
+        use_native_package_interpreter()
     try:
         result = execute(module.params)
+    except managedos_firewall_packages.TransactionUnknown:
+        module.fail_json(msg="the signed firewall package transaction did not prove its outcome")
     except ValueError:
         module.fail_json(msg="invalid host firewall request")
     module.exit_json(**result)

@@ -41,6 +41,9 @@ NGINX = """http {
     }
     server {
         listen 192.0.2.1:8080;
+        location ^~ /private/ {
+            return 404;
+        }
         location ~ (^|/)([.]service-[^/]+|[.]bootwright-service-owner|[.]stage(-[^/]+)?|tree[.]staging)(/|$) {
             return 404;
         }
@@ -163,3 +166,9 @@ def test_route_projection_requires_only_the_frozen_incarnations_mirror():
 
 def test_projection_refuses_a_served_housekeeping_directory():
     assert projection.artifact_settings(NGINX.replace("return 404;", "return 200;", 1)) is None
+
+
+def test_the_plain_listener_must_prove_the_private_subtree_is_denied():
+    assert projection.artifact_settings(NGINX.replace(
+        "        location ^~ /private/ {\n            return 404;\n        }\n", ""
+    )) is None

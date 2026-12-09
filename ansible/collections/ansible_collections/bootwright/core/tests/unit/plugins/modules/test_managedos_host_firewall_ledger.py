@@ -46,6 +46,11 @@ class Host:
     def run(self, argv):
         self.calls.append(list(argv))
         if argv[:2] == [RPM, "-q"]:
+            if argv[2] == "--qf":
+                name = argv[-1]
+                if name not in self.packages:
+                    return 1, ("package " + name + " is not installed\n").encode("ascii")
+                return 0, (name + "\t0:1.2.3-1.noarch\tRSA/SHA256, date, Key ID abcdef0123456789\t(none)\n").encode("ascii")
             return (0, b"") if argv[2] in self.packages else (1, b"")
         if argv == [SYSTEMCTL, "is-enabled", module.FIREWALLD]:
             return (0, b"enabled") if self.enabled else (1, b"disabled")
@@ -168,14 +173,19 @@ def test_another_applys_unreleased_record_refuses_before_any_change(ledger):
     assert (answer["ok"], answer["reason"]) == (False, "firewall-record-foreign") and host.writes() == []
 
 
-def test_the_role_records_before_it_installs_and_only_for_the_daemon_preparation():
+def test_the_role_records_before_it_installs_and_only_for_the_daemon_preparation(ledger, monkeypatch):
     tasks = yaml.safe_load((ROLE / "tasks" / "provided_apply.yml").read_text())
-    names = [task["name"] for task in tasks]
-    record = next(index for index, task in enumerate(tasks) if task.get("bootwright.core.managedos_host_firewall", {}).get("operation") == "record")
-    install = next(index for index, task in enumerate(tasks) if "ansible.builtin.package" in task)
-    assert record < install, names
-    for index in (record, install):
-        assert "bootwright_os_firewall_request.preparation" in json.dumps(tasks[index].get("when", "")), names[index]
+    package_task = next(task for task in tasks if task.get("bootwright.core.managedos_host_firewall", {}).get("operation") == "packages")
+    assert package_task["when"] == "bootwright_os_firewall_request.preparation"
+    assert not any("ansible.builtin.package" in task for task in tasks)
+
+    def install(run):
+        assert module.host_lock.probe(module.host_packages.LOCK, root=module.LOCK_ROOT) == "held"
+        assert stored(ledger)["state"] == "pending" and values(stored(ledger), "prior") == FOUND_NOTHING
+        return True
+
+    monkeypatch.setattr(module.managedos_firewall_packages, "ensure", install)
+    assert module.execute(params("packages"), guest=Host()) == {"changed": True, "ok": True, "recorded": True}
     refusals = yaml.safe_load((ROLE / "defaults" / "main.yml").read_text())["managedos_host_firewall_refusals"]
     assert {"firewall-record-foreign", "firewall-record-busy", "firewall-record-unknown"} <= set(refusals)
 

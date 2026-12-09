@@ -42,3 +42,10 @@ def test_the_artifact_server_logs_each_request_without_its_uri():
 
 def test_the_rendered_artifact_server_configuration_projects_its_tls_minimum():
     assert managed_service_projection.artifact_settings(GOLDEN.read_text(encoding="utf-8")) == {"minVersion": "TLSv1.2"}
+
+
+def test_the_plain_http_listener_cannot_serve_private_files():
+    http, https = GOLDEN.read_text(encoding="utf-8").split("    server {")[1:]
+    assert re.search(r"location \^~ /private/ \{\s+return 404;\s+\}", http)
+    assert "location ^~ /private/" not in https
+    assert "try_files $uri =404;" in https

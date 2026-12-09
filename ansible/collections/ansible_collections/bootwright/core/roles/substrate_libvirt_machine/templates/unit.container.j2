@@ -10,7 +10,8 @@
     the unit stops it with SIGINT and stops cleanly. -#}
 [Unit]
 Description=Bootwright management controller for {{ bootwright_substrate_machine_request.identity.object }}
-After=network-online.target libvirtd.service
+Wants=network-online.target virtqemud.socket
+After=network-online.target firewalld.service virtqemud.socket libvirtd.service
 
 [Container]
 ContainerName={{ bootwright_substrate_machine_request.controller.unit }}
@@ -31,6 +32,7 @@ Volume=/run/libvirt:/run/libvirt:rw
 
 [Service]
 Restart=always
+RestartSec=5s
 TimeoutStartSec=120
 
 [Install]

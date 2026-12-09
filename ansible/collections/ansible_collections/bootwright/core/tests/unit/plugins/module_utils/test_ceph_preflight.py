@@ -718,3 +718,19 @@ def test_every_current_package_root_has_a_prerequisite_row():
                                               "versions": {"ceph": "1", "ansible": "1", "license": "latest", "inheritedPolicy": "latest",
                                                            "nfsGanesha": "1"}})
     assert {root[1] for root in roots} <= {row.package for row in ceph_prerequisites.ROWS}
+
+
+def test_the_vendor_launch_reserves_outer_worker_time_for_readback(monkeypatch):
+    monkeypatch.setattr(ceph_preflight, "stage", lambda *args: None)
+    monkeypatch.setattr(ceph_preflight.time, "monotonic", lambda: 100.0)
+    observed = []
+
+    def run(argv, data, timeout, limit, **kwargs):
+        observed.append((argv[2], timeout))
+        return 0, b"", b""
+
+    ceph_preflight.launch("ceph-1", "/synthetic/preflight", {}, 7, {}, "", run=run, deadline=320)
+    assert observed == [("20", 40)]
+    with pytest.raises(ceph_native.NativeFailure, match="preflight-failed"):
+        ceph_preflight.launch("ceph-1", "/synthetic/preflight", {}, 7, {}, "", run=run, deadline=300)
+    assert observed == [("20", 40)]

@@ -1,6 +1,7 @@
 [Unit]
 Description=Bootwright management controller for rhel-01
-After=network-online.target libvirtd.service
+Wants=network-online.target virtqemud.socket
+After=network-online.target firewalld.service virtqemud.socket libvirtd.service
 
 [Container]
 ContainerName=bootwright-lab-rhel-bmc-rhel-01
@@ -21,6 +22,7 @@ Volume=/run/libvirt:/run/libvirt:rw
 
 [Service]
 Restart=always
+RestartSec=5s
 TimeoutStartSec=120
 
 [Install]

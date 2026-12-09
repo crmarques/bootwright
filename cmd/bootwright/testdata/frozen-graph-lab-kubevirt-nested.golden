@@ -11,9 +11,10 @@ apply:
   proxy-lab-proxy (infrastructure-services Proxy/lab-proxy, proxy-squid-v1)
     waits for controller-prerequisites: engine:controller
   substrate-host-lab-libvirt (substrates InfraProvider/lab-libvirt, substrate-host-libvirt-v1)
+    exclusive host-config/controller
     waits for controller-prerequisites: engine:controller
   cluster-media-host (clusters OpenShiftCluster/host, cluster-media-agent-v1)
-    waits for artifact-server-lab-artifacts: requires ArtifactServer/lab-artifacts
+    waits for artifact-server-lab-artifacts: requires ArtifactServer/lab-artifacts from managed-service
     waits for controller-prerequisites: engine:controller
   machine-host-01 (machines Machine/host-01, machine-libvirt-v1)
     waits for controller-prerequisites: engine:controller
@@ -28,9 +29,9 @@ apply:
     waits for cluster-media-host: requires OpenShiftCluster/host from cluster-media
     waits for controller-prerequisites: engine:controller
     waits for dns-lab-dns: requires DNSServer/lab-dns from managed-service
-    waits for machine-host-01: requires Machine/host-01
-    waits for machine-host-02: requires Machine/host-02
-    waits for machine-host-03: requires Machine/host-03
+    waits for machine-host-01: requires Machine/host-01 from substrate-machine
+    waits for machine-host-02: requires Machine/host-02 from substrate-machine
+    waits for machine-host-03: requires Machine/host-03 from substrate-machine
     waits for ntp-lab-ntp: requires NTPServer/lab-ntp from managed-service
   addon-kubevirt-host (add-ons ClusterAddonBinding/host.kubevirt, addon-instance-v1)
     waits for cluster-install-host: engine:produced-input; requires OpenShiftCluster/host
@@ -69,9 +70,9 @@ apply:
     waits for cluster-media-child: requires OpenShiftCluster/child from cluster-media
     waits for controller-prerequisites: engine:controller
     waits for dns-lab-dns: requires DNSServer/lab-dns from managed-service
-    waits for machine-child-01: requires Machine/child-01
-    waits for machine-child-02: requires Machine/child-02
-    waits for machine-child-03: requires Machine/child-03
+    waits for machine-child-01: requires Machine/child-01 from substrate-machine
+    waits for machine-child-02: requires Machine/child-02 from substrate-machine
+    waits for machine-child-03: requires Machine/child-03 from substrate-machine
     waits for ntp-lab-ntp: requires NTPServer/lab-ntp from managed-service
 removal:
   cluster-install-child

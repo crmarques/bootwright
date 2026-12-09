@@ -1,0 +1,647 @@
+# content digests
+content artifact-server-nginx-v1 ddd2515a55475840d581cfd7b13b86b3ad913bbbc7c8cd93207baea9d9947366
+content cluster-install-agent-v1 6952f6fc28c33ebc47fc77884f4823b5b6602a7976d024067ffa20a42f6250dd
+content cluster-media-agent-v1 eaca7e25914f986932273c5b678200f2349cd8692ecedbe3081e74dd02775244
+content controller-prerequisites 6a2400ed1beb9aa11925de43f43fe72fa0fde44cfaa7ea5233f79db435da2718
+content dns-server-dnsmasq-v1 f10399d92e825db87cb664ef08b2ac4a347169f6a45181a71b69a9befed5b07c
+content machine-libvirt-v1 6d368b7bcb0548254f5b79e9091bd257e3d455d7e02a296036f131c17381b50b
+content mirror-files-v1 c5245a2614387ecdfa96c95df2fc10f1c5ebf4ff60ff37656a5d9f263bab2e36
+content mirror-images-v1 57fc369958c485666eea94a4d58caaee2ee9de2e37ed835fc63617bb29f7edfa
+content mirror-release-v1 9433359eb167ca921324ccb5b8b0c875085b385b68f3d892df5b8fea4c961593
+content ntp-server-chrony-v1 1a1926fe9e43cc54ba69203ca314791033722a3a6742df4548955e63664e94f6
+content os-host-firewall-v1 92347813d916397d603c53d44912707a3b1eee305c5be1ed8465d3fcbc88d3b0
+content os-install-anaconda-v1 ab3242bfb04f9656d6a799f705723211364a48eece078ee7ef1f5b05ccf7a156
+content os-package-tree-v1 2bdbc2346d0d746df757d5a85498ff85d1c9784542bd23e3853a96b79521aefb
+content proxy-squid-v1 29cbb70943bba6258ea03791c83528c24c496202c5a58079739ae45d74c0aac1
+content registry-distribution-v1 6b3a5bf4e47e0d1e10cac3e3cc5ea1cee7bb54daa40046488b4cfbadaec8f6e8
+content substrate-host-libvirt-v1 271092df7ed73a11618eddcadebecd355d5243bbff953e8d767c93263ddd1e49
+# apply
+block controller-prerequisites
+  controller-prerequisites Environment/lab-sno-installed-mirror-host controller-prerequisites stage controller request 2e07fad560660576
+  impact install-host-package binutils
+  impact install-host-package e2fsprogs
+  impact install-host-package libvirt-client
+  impact install-host-package libvirt-daemon
+  impact install-host-package libvirt-daemon-driver-network
+  impact install-host-package libvirt-daemon-driver-qemu
+  impact install-host-package libvirt-daemon-driver-storage-core
+  impact install-host-package lorax
+  impact install-host-package nmstate
+  impact install-host-package podman
+  impact install-host-package qemu-img
+  impact install-host-package qemu-kvm-core
+  impact install-host-package squashfs-tools
+  impact install-host-package swtpm
+  impact install-host-package swtpm-tools
+  impact install-host-package xorriso
+  group resolve-clients machines controller
+  group publish-clients machines controller
+  group verify-clients machines controller
+block os-firewall-prepare-controller
+  os-host-firewall Machine/controller os-host-firewall-v1 stage infrastructure-services request 97fd30d3a43d7bfd
+  exclusive host-config/controller
+  depends controller-prerequisites
+  impact configure-host-firewall controller
+  host controller none placed
+block substrate-host-lab-libvirt
+  substrate-host InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request b74891d424c5b7bd
+  exclusive host-config/controller
+  depends controller-prerequisites os-firewall-prepare-controller
+  impact create-bridge virbr-lab
+  impact create-libvirt-network bootwright-lab-sno-installed-mirror-host-registry-lab-guests
+  impact create-libvirt-pool bootwright-lab-sno-installed-mirror-host-registry-lab-libvirt-vmedia
+  impact create-path /var/lib/libvirt/images/bootwright/lab-sno-installed-mirror-host-registry/providers/lab-libvirt/vmedia
+  impact enable-service virtnetworkd.service
+  impact enable-service virtqemud.service
+  impact enable-service virtstoraged.service
+  impact write-unit bootwright-lab-sno-installed-mirror-host-registry-lab-libvirt-firewalld-ready.service
+  group install-hypervisor machines controller
+  group define-networks machines controller
+  group define-pool machines controller
+  host controller none placed
+block machine-mirror
+  substrate-machine Machine/mirror machine-libvirt-v1 stage machines request a0f27cc49393c020
+  depends controller-prerequisites substrate-host-lab-libvirt
+  impact create-container-unit bootwright-lab-sno-installed-mirror-host-registry-bmc-mirror
+  impact create-disk /var/lib/libvirt/images/bootwright/lab-sno-installed-mirror-host-registry/machines/mirror/root.qcow2
+  impact create-libvirt-domain bootwright-lab-sno-installed-mirror-host-registry-mirror
+  impact create-path /var/lib/libvirt/images/bootwright/lab-sno-installed-mirror-host-registry/machines/mirror
+  impact open-listener 127.0.0.1:8000
+  group create-disks machines mirror
+  group define-domain machines mirror
+  group start-controller machines mirror
+  group verify-controller machines mirror
+  host mirror off placed
+block os-firewall-controller
+  os-host-firewall Machine/controller os-host-firewall-v1 stage infrastructure-services request a0ccc091cb633cd5
+  exclusive host-config/controller
+  depends controller-prerequisites os-firewall-prepare-controller substrate-host-lab-libvirt
+  impact configure-host-firewall controller
+  host controller none placed
+block artifact-server-lab-artifacts
+  managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 84093ece93db9d40
+  depends controller-prerequisites os-firewall-controller os-firewall-prepare-controller
+  impact create-container-unit bootwright-lab-sno-installed-mirror-host-registry-artifacts-lab-artifacts
+  impact create-path /var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/artifact-server/lab-artifacts
+  impact open-listener 192.0.2.1:8080
+  impact open-listener 192.0.2.1:8443
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
+  host controller none placed
+block dns-lab-dns
+  managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 138020dabad5ebf0
+  depends controller-prerequisites os-firewall-controller os-firewall-prepare-controller
+  impact create-container-unit bootwright-lab-sno-installed-mirror-host-registry-dns-lab-dns
+  impact create-path /var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/dns/lab-dns
+  impact open-listener 192.0.2.1:53
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
+  host controller none placed
+block ntp-lab-ntp
+  managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 2580b22904adb71c
+  depends controller-prerequisites os-firewall-controller os-firewall-prepare-controller
+  impact create-container-unit bootwright-lab-sno-installed-mirror-host-registry-ntp-lab-ntp
+  impact create-path /var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/ntp/lab-ntp
+  impact open-listener 192.0.2.1:123
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
+  host controller none placed
+block os-package-tree-rhel-9-8-mirror
+  os-package-tree MachineInstallProfile/rhel-9-8-mirror os-package-tree-v1 stage machines request 155a2a0bbd9edfb2
+  exclusive path:/var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8-mirror/ctx-cccccccccccccccccccccccccccccccc/tree
+  depends artifact-server-lab-artifacts controller-prerequisites
+  impact publish-content /var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8-mirror/ctx-cccccccccccccccccccccccccccccccc/tree
+block os-install-mirror
+  os-install Machine/mirror os-install-anaconda-v1 stage machines request 5d6645e7f48aa645
+  depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-mirror ntp-lab-ntp os-package-tree-rhel-9-8-mirror
+  impact configure-network mirror
+  impact enable-bmc-media-verification mirror (BMC-wide; retained)
+  impact install-operating-system mirror
+  impact power-on mirror
+  impact publish-content /var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/artifact-server/lab-artifacts/public/os/machines/mirror/ctx-cccccccccccccccccccccccccccccccc/install.iso
+  impact restart mirror
+  group check-tree machines mirror
+  group build-image machines mirror
+  group boot-installer machines mirror
+  group await-installation machines mirror
+  group await-machine machines mirror
+  group verify-installation machines mirror
+  group converge-network machines mirror
+  group verify-completion machines mirror
+  host mirror off placed
+block artifact-server-mirror-artifacts
+  managed-service ArtifactServer/mirror-artifacts artifact-server-nginx-v1 stage infrastructure-services request 2c5c61b11fe37c47
+  depends controller-prerequisites os-install-mirror
+  impact create-container-unit bootwright-lab-sno-installed-mirror-host-registry-artifacts-mirror-artifacts
+  impact create-path /var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/artifact-server/mirror-artifacts
+  impact open-listener 198.51.100.20:443
+  group pull-image machines mirror
+  group publish-configuration machines mirror
+  group start-service machines mirror
+  group verify-readiness machines mirror
+  host mirror on placed
+block registry-mirror-registry
+  managed-service Registry/mirror-registry registry-distribution-v1 stage infrastructure-services request 7207b782f87c2c26
+  depends controller-prerequisites os-install-mirror
+  impact create-container-unit bootwright-lab-sno-installed-mirror-host-registry-registry-mirror-registry
+  impact create-path /var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/registry/mirror-registry
+  impact open-listener 198.51.100.20:5000
+  group pull-image machines mirror
+  group publish-configuration machines mirror
+  group start-service machines mirror
+  group verify-readiness machines mirror
+  host mirror on placed
+block mirror-files-lab-sno-installed-mirror-host
+  mirror-fill ArtifactServer/mirror-artifacts mirror-files-v1 stage infrastructure-services request 212f61da36bd7563
+  exclusive path:/var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-installed-mirror-host/ctx-cccccccccccccccccccccccccccccccc
+  depends artifact-server-mirror-artifacts controller-prerequisites os-install-mirror
+  impact publish-content /var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-installed-mirror-host/ctx-cccccccccccccccccccccccccccccccc
+  host mirror on placed
+block mirror-images-lab-sno-installed-mirror-host
+  mirror-fill Registry/mirror-registry mirror-images-v1 stage infrastructure-services request b3111dd9b96c37ee
+  exclusive registry-push:mirror-registry
+  depends controller-prerequisites os-install-mirror registry-mirror-registry
+  impact publish-content 198.51.100.20:5000/docker.io/library/registry@sha256:38907510915c3f1604c7e83d6ab602ab3020d092f73bdaed8696773693ff768c
+  impact publish-content 198.51.100.20:5000/docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029
+  impact publish-content 198.51.100.20:5000/quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e
+  host mirror on placed
+block mirror-release-sno
+  mirror-fill OpenShiftCluster/sno mirror-release-v1 stage infrastructure-services request af9d776e2fa00b79
+  exclusive registry-push:mirror-registry
+  depends controller-prerequisites os-install-mirror registry-mirror-registry
+  impact publish-content 198.51.100.20:5000/quay.io/openshift-release-dev/ocp-v4.0-art-dev
+  impact publish-content 198.51.100.20:5000/quay.io/openshift-release-dev/ocp-release:4.21.15-x86_64
+  host mirror on placed
+block controller-mirrored-clients
+  controller-prerequisites Environment/lab-sno-installed-mirror-host controller-prerequisites stage controller request 1b26ff07db80b81d
+  depends artifact-server-mirror-artifacts controller-prerequisites mirror-files-lab-sno-installed-mirror-host os-firewall-prepare-controller
+  impact publish-target-client helm v4.3.2
+  impact publish-target-client openshift-clients 4.21.15
+  impact publish-target-client openshift-install 4.21.15
+  group resolve-clients machines controller
+  group publish-clients machines controller
+  group verify-clients machines controller
+  host controller none placed
+block machine-sno-01
+  substrate-machine Machine/sno-01 machine-libvirt-v1 stage machines request dd846989fae25994
+  depends controller-prerequisites mirror-images-lab-sno-installed-mirror-host registry-mirror-registry substrate-host-lab-libvirt
+  impact create-container-unit bootwright-lab-sno-installed-mirror-host-registry-bmc-sno-01
+  impact create-disk /var/lib/libvirt/images/bootwright/lab-sno-installed-mirror-host-registry/machines/sno-01/root.qcow2
+  impact create-libvirt-domain bootwright-lab-sno-installed-mirror-host-registry-sno-01
+  impact create-path /var/lib/libvirt/images/bootwright/lab-sno-installed-mirror-host-registry/machines/sno-01
+  impact open-listener 127.0.0.1:8001
+  group create-disks machines sno-01
+  group define-domain machines sno-01
+  group start-controller machines sno-01
+  group verify-controller machines sno-01
+  cluster-owner sno
+  host sno-01 off placed
+block proxy-lab-proxy
+  managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 9c4d0576a9321441
+  depends controller-prerequisites mirror-images-lab-sno-installed-mirror-host os-firewall-controller os-firewall-prepare-controller registry-mirror-registry
+  impact create-container-unit bootwright-lab-sno-installed-mirror-host-registry-proxy-lab-proxy
+  impact create-path /var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/proxy/lab-proxy
+  impact open-listener 192.0.2.1:3128
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
+  host controller none placed
+block registry-bridge-registry
+  managed-service Registry/bridge-registry registry-distribution-v1 stage infrastructure-services request a6243d99158c447b
+  depends controller-prerequisites mirror-images-lab-sno-installed-mirror-host os-firewall-controller os-firewall-prepare-controller registry-mirror-registry substrate-host-lab-libvirt
+  impact create-container-unit bootwright-lab-sno-installed-mirror-host-registry-registry-bridge-registry
+  impact create-path /var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/registry/bridge-registry
+  impact open-listener 198.51.100.1:5000
+  group pull-image machines controller
+  group publish-configuration machines controller
+  group start-service machines controller
+  group verify-readiness machines controller
+  host controller none placed
+block cluster-media-sno
+  cluster-media OpenShiftCluster/sno cluster-media-agent-v1 stage clusters request 18234d6015bb3783
+  depends artifact-server-lab-artifacts controller-mirrored-clients controller-prerequisites mirror-release-sno
+  impact create-path /var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/clusters/sno
+  impact publish-content /var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/artifact-server/lab-artifacts/public/private/clusters/sno
+  group build-image machines controller
+  group publish-image machines controller
+block cluster-install-sno
+  cluster-install OpenShiftCluster/sno cluster-install-agent-v1 stage clusters request f48c779fc804c40d
+  depends cluster-media-sno controller-mirrored-clients controller-prerequisites dns-lab-dns machine-sno-01 ntp-lab-ntp
+  impact enable-bmc-media-verification sno-01 (BMC-wide; retained)
+  impact install-cluster sno-01
+  impact power-on sno-01
+  group verify-resolution machines sno-01
+  group boot-machines machines sno-01
+  group wait-bootstrap machines sno-01
+  group wait-install machines sno-01
+  group release-media machines sno-01
+  host sno-01 off placed
+# removal
+block gate-managed
+  StopGate/managed engine-stop-gate stage machines request b31e3561fcaffff9
+  impact stop Machine/mirror and prove it powered off
+  impact stop Machine/sno-01 and prove it powered off
+block cluster-install-sno
+  OpenShiftCluster/sno cluster-install-agent-v1 stage clusters request f48c779fc804c40d
+  depends gate-managed
+  impact eject-media sno-01
+  group release-media machines sno-01
+  group verify-absence machines sno-01
+  effect credential cluster/sno "custody cluster-install-sno/admin-password" leaves-with machine-sno-01
+  effect credential cluster/sno "custody cluster-install-sno/admin-password-update" leaves-with machine-sno-01
+  effect credential cluster/sno "custody cluster-install-sno/console-password" leaves-with machine-sno-01
+  effect credential cluster/sno "custody cluster-install-sno/kubeconfig" leaves-with machine-sno-01
+  effect data cluster/sno "the installed cluster sno on its nodes' disks" leaves-with machine-sno-01
+  effect configuration machine/sno-01/bmc "the agent installer media attached to sno-01" removed
+  effect host-setting machine/sno-01/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-sno-01
+  influence sno-01
+  inverted 0
+  on-kept records
+  on-released leaves
+block proxy-lab-proxy
+  Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 9c4d0576a9321441
+  depends gate-managed
+  impact close-listener 192.0.2.1:3128
+  impact remove-container-unit bootwright-lab-sno-installed-mirror-host-registry-proxy-lab-proxy
+  impact remove-path /var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/proxy/lab-proxy
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
+  effect configuration controller "the content root of lab-proxy with everything stored in it" removed
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-proxy" retained shared-host-software
+  effect configuration controller "the service unit and listeners of lab-proxy" removed
+  effect regenerable-content controller "the pulled image 198.51.100.20:5000/docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029 of lab-proxy" retained shared-host-software
+  inverted 0
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
+block registry-bridge-registry
+  Registry/bridge-registry registry-distribution-v1 stage infrastructure-services request a6243d99158c447b
+  consumes data-loss
+  depends gate-managed
+  impact close-listener 198.51.100.1:5000
+  impact remove-container-unit bootwright-lab-sno-installed-mirror-host-registry-registry-bridge-registry
+  impact remove-path /var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/registry/bridge-registry
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of bridge-registry" retained shared-host-software
+  effect configuration controller "the service unit and listeners of bridge-registry" removed
+  effect data controller "the content root of bridge-registry with everything stored in it" removed
+  effect regenerable-content controller "the pulled image 198.51.100.20:5000/docker.io/library/registry@sha256:38907510915c3f1604c7e83d6ab602ab3020d092f73bdaed8696773693ff768c of bridge-registry" retained shared-host-software
+  inverted 0
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
+block cluster-media-sno
+  OpenShiftCluster/sno cluster-media-agent-v1 stage clusters request 18234d6015bb3783
+  depends cluster-install-sno
+  impact remove-content /var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/artifact-server/lab-artifacts/public/private/clusters/sno
+  impact remove-path /var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/clusters/sno
+  group remove-published machines controller
+  group verify-absence machines controller
+  effect regenerable-content controller "the agent image and installer work area of sno" removed
+  on-kept records
+  on-released leaves
+block machine-sno-01
+  Machine/sno-01 machine-libvirt-v1 stage machines request dd846989fae25994
+  consumes data-loss
+  depends cluster-install-sno
+  impact close-listener 127.0.0.1:8001
+  impact remove-container-unit bootwright-lab-sno-installed-mirror-host-registry-bmc-sno-01
+  impact remove-disk /var/lib/libvirt/images/bootwright/lab-sno-installed-mirror-host-registry/machines/sno-01/root.qcow2
+  impact remove-libvirt-domain bootwright-lab-sno-installed-mirror-host-registry-sno-01
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-sno-installed-mirror-host-registry/machines/sno-01
+  group stop-controller machines sno-01
+  group remove-domain machines sno-01
+  group remove-disks machines sno-01
+  group verify-absence machines sno-01
+  cluster-owner sno
+  covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of sno-01" removed
+  effect regenerable-content controller "the pulled image 198.51.100.20:5000/quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of sno-01" retained shared-host-software
+  effect data machine/sno-01/root "the virtual machine sno-01 and its disks" removed
+  power-off sno-01
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
+block controller-mirrored-clients
+  Environment/lab-sno-installed-mirror-host controller-prerequisites stage controller request 1b26ff07db80b81d
+  depends cluster-install-sno cluster-media-sno
+  group retain-clients machines controller
+  effect configuration controller "the shared host packages and target clients of lab-sno-installed-mirror-host" retained shared-host-software
+  check reads nothing
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
+block mirror-images-lab-sno-installed-mirror-host
+  Registry/mirror-registry mirror-images-v1 stage infrastructure-services request b3111dd9b96c37ee
+  exclusive registry-push:mirror-registry
+  depends machine-sno-01 proxy-lab-proxy registry-bridge-registry
+  effect regenerable-content service/Registry/mirror-registry "the images this fill pushed into it" taken-back-by registry-mirror-registry
+  basis declared
+  taken back by registry-mirror-registry
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
+block mirror-release-sno
+  OpenShiftCluster/sno mirror-release-v1 stage infrastructure-services request af9d776e2fa00b79
+  exclusive registry-push:mirror-registry
+  depends cluster-media-sno
+  effect regenerable-content service/Registry/mirror-registry "the release of sno this fill copied into it" taken-back-by registry-mirror-registry
+  basis declared
+  taken back by registry-mirror-registry
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
+block mirror-files-lab-sno-installed-mirror-host
+  ArtifactServer/mirror-artifacts mirror-files-v1 stage infrastructure-services request 212f61da36bd7563
+  exclusive path:/var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-installed-mirror-host/ctx-cccccccccccccccccccccccccccccccc
+  depends controller-mirrored-clients
+  impact remove-content /var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-installed-mirror-host/ctx-cccccccccccccccccccccccccccccccc
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
+block registry-mirror-registry
+  Registry/mirror-registry registry-distribution-v1 stage infrastructure-services request 7207b782f87c2c26
+  consumes data-loss
+  depends machine-sno-01 mirror-images-lab-sno-installed-mirror-host mirror-release-sno proxy-lab-proxy registry-bridge-registry
+  impact close-listener 198.51.100.20:5000
+  impact remove-container-unit bootwright-lab-sno-installed-mirror-host-registry-registry-mirror-registry
+  impact remove-path /var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/registry/mirror-registry
+  group stop-service machines mirror
+  group remove-configuration machines mirror
+  group verify-absence machines mirror
+  effect configuration machine/mirror/root "the hosted root /var/lib/bootwright-hosted that held the content root of mirror-registry" leaves-with machine-mirror
+  effect configuration machine/mirror/root "the service unit and listeners of mirror-registry" removed
+  effect data machine/mirror/root "the content root of mirror-registry with everything stored in it" removed
+  effect regenerable-content machine/mirror/root "the pulled image docker.io/library/registry@sha256:38907510915c3f1604c7e83d6ab602ab3020d092f73bdaed8696773693ff768c of mirror-registry" leaves-with machine-mirror
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
+block artifact-server-mirror-artifacts
+  ArtifactServer/mirror-artifacts artifact-server-nginx-v1 stage infrastructure-services request 2c5c61b11fe37c47
+  depends controller-mirrored-clients mirror-files-lab-sno-installed-mirror-host
+  impact close-listener 198.51.100.20:443
+  impact remove-container-unit bootwright-lab-sno-installed-mirror-host-registry-artifacts-mirror-artifacts
+  impact remove-path /var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/artifact-server/mirror-artifacts
+  group stop-service machines mirror
+  group remove-configuration machines mirror
+  group verify-absence machines mirror
+  effect configuration machine/mirror/root "the hosted root /var/lib/bootwright-hosted that held the content root of mirror-artifacts" leaves-with machine-mirror
+  effect configuration machine/mirror/root "the service unit and listeners of mirror-artifacts" removed
+  effect regenerable-content machine/mirror/root "the content root of mirror-artifacts with everything stored in it" removed
+  effect regenerable-content machine/mirror/root "the pulled image registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56 of mirror-artifacts" leaves-with machine-mirror
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
+block os-install-mirror
+  Machine/mirror os-install-anaconda-v1 stage machines request 5d6645e7f48aa645
+  depends artifact-server-mirror-artifacts mirror-files-lab-sno-installed-mirror-host mirror-images-lab-sno-installed-mirror-host mirror-release-sno registry-mirror-registry
+  impact remove-content /var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/artifact-server/lab-artifacts/public/os/machines/mirror/ctx-cccccccccccccccccccccccccccccccc/install.iso
+  group remove-published machines mirror
+  group verify-absence machines mirror
+  effect regenerable-content controller "the published installer image of mirror" removed
+  effect host-setting machine/mirror/bmc "the BMC-wide virtual media certificate verification" leaves-with machine-mirror
+  effect data machine/mirror/root "the installed operating system of mirror" leaves-with machine-mirror
+  replay-safe
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
+block dns-lab-dns
+  DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 138020dabad5ebf0
+  depends cluster-install-sno os-install-mirror
+  impact close-listener 192.0.2.1:53
+  impact remove-container-unit bootwright-lab-sno-installed-mirror-host-registry-dns-lab-dns
+  impact remove-path /var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/dns/lab-dns
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
+  effect configuration controller "the content root of lab-dns with everything stored in it" removed
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-dns" retained shared-host-software
+  effect configuration controller "the service unit and listeners of lab-dns" removed
+  effect regenerable-content controller "the pulled image docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641 of lab-dns" retained shared-host-software
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
+block machine-mirror
+  Machine/mirror machine-libvirt-v1 stage machines request a0f27cc49393c020
+  consumes data-loss
+  depends os-install-mirror
+  impact close-listener 127.0.0.1:8000
+  impact remove-container-unit bootwright-lab-sno-installed-mirror-host-registry-bmc-mirror
+  impact remove-disk /var/lib/libvirt/images/bootwright/lab-sno-installed-mirror-host-registry/machines/mirror/root.qcow2
+  impact remove-libvirt-domain bootwright-lab-sno-installed-mirror-host-registry-mirror
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-sno-installed-mirror-host-registry/machines/mirror
+  group stop-controller machines mirror
+  group remove-domain machines mirror
+  group remove-disks machines mirror
+  group verify-absence machines mirror
+  covers deleted
+  effect configuration controller "the libvirt domain, disk directory and virtual BMC of mirror" removed
+  effect regenerable-content controller "the pulled image quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e of the virtual BMC of mirror" retained shared-host-software
+  effect data machine/mirror/root "the virtual machine mirror and its disks" removed
+  power-off mirror
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
+block ntp-lab-ntp
+  NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 2580b22904adb71c
+  depends cluster-install-sno os-install-mirror
+  impact close-listener 192.0.2.1:123
+  impact remove-container-unit bootwright-lab-sno-installed-mirror-host-registry-ntp-lab-ntp
+  impact remove-path /var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/ntp/lab-ntp
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
+  effect configuration controller "the content root of lab-ntp with everything stored in it" removed
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-ntp" retained shared-host-software
+  effect configuration controller "the service unit and listeners of lab-ntp" removed
+  effect regenerable-content controller "the pulled image docker.io/dockurr/chrony@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025 of lab-ntp" retained shared-host-software
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
+block os-package-tree-rhel-9-8-mirror
+  MachineInstallProfile/rhel-9-8-mirror os-package-tree-v1 stage machines request 155a2a0bbd9edfb2
+  exclusive path:/var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8-mirror/ctx-cccccccccccccccccccccccccccccccc/tree
+  depends os-install-mirror
+  impact remove-content /var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8-mirror/ctx-cccccccccccccccccccccccccccccccc/tree
+  effect regenerable-content controller "the published package tree of rhel-9-8-mirror" removed
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
+block artifact-server-lab-artifacts
+  ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 84093ece93db9d40
+  depends cluster-media-sno os-install-mirror os-package-tree-rhel-9-8-mirror
+  impact close-listener 192.0.2.1:8080
+  impact close-listener 192.0.2.1:8443
+  impact remove-container-unit bootwright-lab-sno-installed-mirror-host-registry-artifacts-lab-artifacts
+  impact remove-path /var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/artifact-server/lab-artifacts
+  group stop-service machines controller
+  group remove-configuration machines controller
+  group verify-absence machines controller
+  effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-artifacts" retained shared-host-software
+  effect configuration controller "the service unit and listeners of lab-artifacts" removed
+  effect regenerable-content controller "the content root of lab-artifacts with everything stored in it" removed
+  effect regenerable-content controller "the pulled image registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56 of lab-artifacts" retained shared-host-software
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
+block os-firewall-controller
+  Machine/controller os-host-firewall-v1 stage infrastructure-services request a0ccc091cb633cd5
+  exclusive host-config/controller
+  depends artifact-server-lab-artifacts dns-lab-dns ntp-lab-ntp proxy-lab-proxy registry-bridge-registry
+  impact remove-host-firewall controller
+  impact power-on controller
+  impact power-off controller
+  needs root-gone
+  effect host-setting machine/controller/root "the firewall rules this context opened" removed
+  power-on controller
+  influence controller
+  phase online
+  on-kept refuses
+  on-released refuses
+  kept-reason it states no removal of its own on a Machine that stays
+block substrate-host-lab-libvirt
+  InfraProvider/lab-libvirt substrate-host-libvirt-v1 stage substrates request b74891d424c5b7bd
+  exclusive host-config/controller
+  depends machine-mirror machine-sno-01 os-firewall-controller registry-bridge-registry
+  impact remove-bridge virbr-lab
+  impact remove-libvirt-network bootwright-lab-sno-installed-mirror-host-registry-lab-guests
+  impact remove-libvirt-pool bootwright-lab-sno-installed-mirror-host-registry-lab-libvirt-vmedia
+  impact remove-path /var/lib/libvirt/images/bootwright/lab-sno-installed-mirror-host-registry/providers/lab-libvirt/vmedia
+  group remove-networks machines controller
+  group remove-pool machines controller
+  group verify-absence machines controller
+  effect configuration controller "the libvirt networks, bridges and media pool of lab-libvirt" removed
+  effect configuration controller "the owned systemd unit bootwright-lab-sno-installed-mirror-host-registry-lab-libvirt-firewalld-ready.service" removed
+  effect host-setting controller "the libvirt driver daemons lab-libvirt enabled" retained shared-host-software
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
+block os-firewall-prepare-controller
+  Machine/controller os-host-firewall-v1 stage infrastructure-services request 97fd30d3a43d7bfd
+  exclusive host-config/controller
+  depends artifact-server-lab-artifacts controller-mirrored-clients dns-lab-dns ntp-lab-ntp os-firewall-controller proxy-lab-proxy registry-bridge-registry substrate-host-lab-libvirt
+  impact power-on controller
+  impact power-off controller
+  needs root-gone
+  effect configuration machine/controller/root "its provided-host record under /etc/bootwright/provided, marked released" retained operator-owned-host
+  effect data machine/controller/root "the firewalld package" retained operator-owned-host
+  effect data machine/controller/root "the nftables package" retained operator-owned-host
+  effect host-setting machine/controller/root "the enabled firewalld daemon" retained operator-owned-host
+  effect host-setting machine/controller/root "the running firewalld daemon" retained operator-owned-host
+  power-on controller
+  influence controller
+  phase online
+  on-kept refuses
+  on-released refuses
+  kept-reason it states no removal of its own on a Machine that stays
+block controller-prerequisites
+  Environment/lab-sno-installed-mirror-host controller-prerequisites stage controller request 2e07fad560660576
+  depends artifact-server-lab-artifacts artifact-server-mirror-artifacts cluster-install-sno cluster-media-sno controller-mirrored-clients dns-lab-dns machine-mirror machine-sno-01 mirror-files-lab-sno-installed-mirror-host mirror-images-lab-sno-installed-mirror-host mirror-release-sno ntp-lab-ntp os-firewall-controller os-firewall-prepare-controller os-install-mirror os-package-tree-rhel-9-8-mirror proxy-lab-proxy registry-bridge-registry registry-mirror-registry substrate-host-lab-libvirt
+  group retain-clients machines controller
+  effect configuration controller "the shared host packages and target clients of lab-sno-installed-mirror-host" retained shared-host-software
+  check reads nothing
+  on-kept refuses
+  on-released leaves
+  kept-reason it states no removal of its own on a Machine that stays
+# removal phases
+pre-stop 0
+pre-stop-machines 0
+effects 2 os-firewall-controller os-firewall-prepare-controller
+machines 0
+retired 0
+stops-first 2 sno-01 mirror
+gate gate-managed after - machines mirror,sno-01
+survivor-refusal none
+# facts
+block os-firewall-prepare-controller
+  names controller
+  runs-on controller
+  is controller-precursor online-removal
+block substrate-host-lab-libvirt
+  names controller
+  runs-on controller
+  is controller-precursor
+block machine-mirror
+  runs-on mirror
+  is controller-precursor power-target deletes-machine removes-host
+block os-firewall-controller
+  names controller controller
+  runs-on controller
+  is controller-precursor online-removal
+block artifact-server-lab-artifacts
+  names controller controller
+  runs-on controller
+  is controller-precursor
+block dns-lab-dns
+  names controller controller
+  runs-on controller
+  is controller-precursor
+block ntp-lab-ntp
+  names controller controller
+  runs-on controller
+  is controller-precursor
+block os-package-tree-rhel-9-8-mirror
+  is controller-precursor
+block os-install-mirror
+  names mirror
+  runs-on mirror
+  is controller-precursor
+block artifact-server-mirror-artifacts
+  names mirror
+  runs-on mirror
+  is controller-precursor
+block registry-mirror-registry
+  names mirror
+  runs-on mirror
+  is controller-precursor
+block mirror-files-lab-sno-installed-mirror-host
+  names mirror
+  runs-on mirror
+  is controller-precursor
+block mirror-images-lab-sno-installed-mirror-host
+  names mirror
+  runs-on mirror
+block mirror-release-sno
+  names mirror
+  runs-on mirror
+block controller-mirrored-clients
+  names controller
+  runs-on controller
+block machine-sno-01
+  runs-on sno-01
+  is controller-precursor power-target deletes-machine removes-host
+block proxy-lab-proxy
+  names controller controller
+  runs-on controller
+  is controller-precursor
+block registry-bridge-registry
+  names controller controller
+  runs-on controller
+  is controller-precursor
+block cluster-media-sno
+  is keeps-hosts
+block cluster-install-sno
+  names sno-01 sno-01
+  runs-on sno-01
+  produces kubeconfig console-password admin-password admin-password-update
+  is keeps-hosts
+# staged kept hosts
+floor substrates refuses destroy.stage-below-floor
+floor machines refuses destroy.stage-below-floor
+floor clusters scope 2
+  keeps cluster-install-sno sno-01
+  power machine-sno-01 sno-01 off
+floor add-ons scope 0
+# entry targets
+  apply mirror sno-01
+  destroy sno-01 mirror

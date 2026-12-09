@@ -2,6 +2,7 @@
 - name: Inspect the provided host firewall
   bootwright.core.managedos_host_firewall:
     operation: inspect
+    read_packages: '{{ bootwright_os_firewall_request.preparation }}'
     mark: '{{ bootwright_os_firewall_values.mark }}'
     services: '{{ managedos_host_firewall_services }}'
     restrictions: '{{ managedos_host_firewall_restrictions }}'
@@ -38,6 +39,7 @@
     restrictions: "{{ managedos_host_firewall_answer.evidence.restrictions | default([]) }}"
     ssh_policy: "{{ managedos_host_firewall_answer.evidence.sshPolicy | default('') }}"
     ready: '{{ managedos_host_firewall_answer.ready }}'
+    packages: "{{ managedos_host_firewall_answer.evidence.packages | default(omit) }}"
     outcome: "{{ 'changed' if managedos_host_firewall_answer.changed else 'unchanged' }}"
     observed: true
   no_log: true

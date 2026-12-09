@@ -32,7 +32,8 @@ func RealizesHostPorts(catalog api.Catalog, machine string) bool {
 }
 
 func AdmitListenerRestriction(catalog api.Catalog, requirement HostPortRequirement) error {
-	if requirement.Exposure != machineref.ExposureAuthBypass || RealizesHostPorts(catalog, requirement.Machine) {
+	if requirement.Exposure != machineref.ExposureAuthBypass && requirement.Exposure != machineref.ExposureHostControl ||
+		RealizesHostPorts(catalog, requirement.Machine) {
 		return nil
 	}
 	machine, _ := catalog.Find(api.Machine, requirement.Machine)
@@ -47,7 +48,12 @@ func AdmitListenerRestriction(catalog api.Catalog, requirement HostPortRequireme
 	for _, port := range requirement.Ports {
 		ports = append(ports, strconv.Itoa(port.Number)+"/"+port.Transport)
 	}
+	if requirement.Exposure == machineref.ExposureHostControl {
+		remedy += ", or place the emulated BMC on the controller and bind loopback"
+	} else {
+		remedy += ", or remove spec.images.oauth2_proxy or the mgmt-gateway service from the publishing CephCluster"
+	}
 	return firewallListenerUnenforceable.Fail("Machine/"+requirement.Machine+" serves "+strings.Join(ports, ", ")+" for "+requirement.Publisher+
 		" but its firewall cannot enforce the declared sources",
-		remedy+", or remove spec.images.oauth2_proxy or the mgmt-gateway service from the publishing CephCluster")
+		remedy)
 }

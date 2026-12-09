@@ -9,9 +9,10 @@ apply:
   proxy-lab-proxy (infrastructure-services Proxy/lab-proxy, proxy-squid-v1)
     waits for controller-prerequisites: engine:controller
   substrate-host-lab-libvirt (substrates InfraProvider/lab-libvirt, substrate-host-libvirt-v1)
+    exclusive host-config/controller
     waits for controller-prerequisites: engine:controller
   cluster-media-compact (clusters OpenShiftCluster/compact, cluster-media-agent-v1)
-    waits for artifact-server-lab-artifacts: requires ArtifactServer/lab-artifacts
+    waits for artifact-server-lab-artifacts: requires ArtifactServer/lab-artifacts from managed-service
     waits for controller-prerequisites: engine:controller
   machine-compact-01 (machines Machine/compact-01, machine-libvirt-v1)
     waits for controller-prerequisites: engine:controller
@@ -26,9 +27,9 @@ apply:
     waits for cluster-media-compact: requires OpenShiftCluster/compact from cluster-media
     waits for controller-prerequisites: engine:controller
     waits for dns-lab-dns: requires DNSServer/lab-dns from managed-service
-    waits for machine-compact-01: requires Machine/compact-01
-    waits for machine-compact-02: requires Machine/compact-02
-    waits for machine-compact-03: requires Machine/compact-03
+    waits for machine-compact-01: requires Machine/compact-01 from substrate-machine
+    waits for machine-compact-02: requires Machine/compact-02 from substrate-machine
+    waits for machine-compact-03: requires Machine/compact-03 from substrate-machine
     waits for ntp-lab-ntp: requires NTPServer/lab-ntp from managed-service
   addon-acm-compact (add-ons ClusterAddonBinding/compact.acm, addon-instance-v1)
     waits for cluster-install-compact: engine:produced-input; requires OpenShiftCluster/compact

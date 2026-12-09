@@ -60,7 +60,7 @@ def load(sources):
     return sys.modules[PREFIX + ".ceph_packages"]
 
 
-def work():
+def work(deadline):
     output = {"ok": False, "reason": "packages"}
     quiet = os.open(os.devnull, os.O_WRONLY | os.O_CLOEXEC)
     try:
@@ -75,7 +75,7 @@ def work():
         os.dup2(quiet, 1)
         os.dup2(quiet, 2)
         worker = load(payload["sources"])
-        result = worker.entrypoint(payload["payload"])
+        result = worker.entrypoint(payload["payload"], deadline)
         output = {"ok": True, "result": result}
     except Exception as error:
         output = failure(error)
@@ -201,7 +201,8 @@ def supervise(worker, budget=REMOTE_LIMIT, grace=1):
 
 def main():
     try:
-        output = supervise(work)
+        deadline = time.monotonic() + REMOTE_LIMIT
+        output = supervise(lambda: work(deadline))
     except Exception:
         output = {"ok": False, "reason": "packages"}
     os.write(1, json.dumps(output, sort_keys=True, separators=(",", ":")).encode())

@@ -79,7 +79,7 @@ func hostPortChecks(catalog api.Catalog, requirements hostfirewall.HostPortRequi
 		if err := hostfirewall.AdmitListenerRestriction(catalog, requirement); err != nil {
 			return nil, err
 		}
-		if requirement.Exposure == machineref.ExposureAuthBypass {
+		if requirement.Exposure == machineref.ExposureAuthBypass || requirement.Exposure == machineref.ExposureHostControl {
 			rows = append(rows, lifecycle.PlanCheck{ID: hostPortCheck, Status: hostPortRealized,
 				Summary: machine + " restricts " + admits + " for " + requirement.Publisher + " to " + strings.Join(requirement.Sources, ", ")})
 			continue

@@ -161,7 +161,7 @@ func TestObjectBucketPlanRefusals(t *testing.T) {
 }
 
 func TestObjectBucketDeadline(t *testing.T) {
-	r := Request{Action: "object-bucket", ObjectBucket: &ObjectBucket{Name: "app-data"}}
+	r := Request{Action: "object-bucket", Budgets: coreBudgets, ObjectBucket: &ObjectBucket{Name: "app-data"}}
 	for operation, want := range map[string]time.Duration{"apply": 2280 * time.Second, "observe": 1380 * time.Second, "destroy": 1380 * time.Second} {
 		if got, err := cephDeadline(r, operation); err != nil || got != want {
 			t.Fatalf("%s deadline %v (%v), want %v", operation, got, err, want)
