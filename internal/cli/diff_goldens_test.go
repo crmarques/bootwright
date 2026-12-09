@@ -287,6 +287,7 @@ func inspectionHistoryLinks() *lifecycle.StatusResult {
 	history := result.History
 	apply := &history.Operations[0]
 	apply.Build = "v1.2.3 (0123456)"
+	apply.PlanDigest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	apply.Blocks[0].Attempts[0].FailureCode = "engine.example"
 	apply.Blocks[0].Attempts[0].Build = "v1.2.4 (2345678) (modified)"
 	const destroy = "op-01010101010101010101010101010101"

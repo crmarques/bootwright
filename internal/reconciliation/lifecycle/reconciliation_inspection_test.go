@@ -81,8 +81,8 @@ func TestHistoryIncludesFailedAttemptBeforeSuccessfulRetry(t *testing.T) {
 		t.Fatalf("history = %+v", h)
 	}
 	recordedRemoval := result.History.Operations[1]
-	if recordedRemoval.Source != applyID || recordedRemoval.Build == "" || recordedRemoval.Stage != nil {
-		t.Fatalf("recorded removal lost its source or build: %+v", recordedRemoval)
+	if recordedRemoval.Source != applyID || recordedRemoval.Build == "" || recordedRemoval.PlanDigest == "" || recordedRemoval.Stage != nil {
+		t.Fatalf("recorded removal lost its source, build or plan digest: %+v", recordedRemoval)
 	}
 	invocations := result.History.Invocations
 	if len(invocations) != 3 || invocations[0].Receipt.Outcome != operationstore.InvocationFailed ||
@@ -95,7 +95,7 @@ func TestHistoryIncludesFailedAttemptBeforeSuccessfulRetry(t *testing.T) {
 	}
 	operation := result.History.Operations[0]
 	attempts := operation.Blocks[0].Attempts
-	if operation.State != reconciliation.OperationDone || len(attempts) < 2 ||
+	if operation.State != reconciliation.OperationDone || operation.PlanDigest == "" || operation.PlanDigest == recordedRemoval.PlanDigest || len(attempts) < 2 ||
 		attempts[0].Outcome != reconciliation.OutcomeFailed || attempts[0].Invocation != 1 ||
 		attempts[len(attempts)-1].Effect != reconciliation.EffectCompleted || attempts[len(attempts)-1].Invocation != 2 {
 		t.Fatalf("recorded operation = %+v, attempts = %+v", operation, attempts)

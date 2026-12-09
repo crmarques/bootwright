@@ -73,6 +73,7 @@ type HistoryOperation struct {
 	Source, Replaces, Predecessor, Restores string
 	Stage                                   *HistoryStage
 	Build                                   string
+	PlanDigest                              string
 	Verb                                    reconciliation.Verb
 	State                                   reconciliation.OperationState
 	Blocks                                  []HistoryBlock
@@ -256,7 +257,7 @@ func (r *historyReader) appendOperation(ctx context.Context, operation operation
 	entry := HistoryOperation{ID: operation.ID, Revision: operation.Revision, Verb: operation.Verb,
 		PreviousPublished: operation.PreviousPublished, State: operation.State, Created: operation.Created, Updated: operation.Updated, Blocks: []HistoryBlock{},
 		Source: operation.Source, Replaces: operation.Replaces, Predecessor: operation.Predecessor, Restores: operation.Restores,
-		Build: operationstore.BuildIdentity(operation.Executable)}
+		Build: operationstore.BuildIdentity(operation.Executable), PlanDigest: digest}
 	if stage := operation.Stage; stage != nil {
 		entry.Stage = &HistoryStage{Floor: stage.Floor, Clusters: slices.Clone(stage.Clusters), Objects: slices.Clone(stage.Objects)}
 	}

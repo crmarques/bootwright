@@ -262,6 +262,7 @@ type historyOperation struct {
 	Restores          string         `json:"restores,omitempty"`
 	Stage             *historyStage  `json:"stage,omitempty"`
 	Build             string         `json:"build,omitempty"`
+	PlanDigest        string         `json:"planDigest,omitempty"`
 	Blocks            []historyBlock `json:"blocks"`
 }
 
@@ -310,7 +311,7 @@ func displayHistory(identity lifecycle.ContextIdentity, history *lifecycle.Histo
 			Revision: text.line(operation.Revision), PreviousPublished: text.line(operation.PreviousPublished),
 			Created: text.line(operation.Created), Updated: text.line(operation.Updated), Blocks: []historyBlock{},
 			Source: text.line(operation.Source), Replaces: text.line(operation.Replaces), Predecessor: text.line(operation.Predecessor),
-			Restores: text.line(operation.Restores), Build: text.line(operation.Build)}
+			Restores: text.line(operation.Restores), Build: text.line(operation.Build), PlanDigest: text.line(operation.PlanDigest)}
 		if stage := operation.Stage; stage != nil {
 			row.Stage = &historyStage{Floor: text.line(string(stage.Floor)), Clusters: text.lines(stage.Clusters), Objects: text.lines(stage.Objects)}
 		}
@@ -357,6 +358,9 @@ func writeHistory(out io.Writer, command string, identity lifecycle.ContextIdent
 		text.section(operation.Verb + " " + operation.ID)
 		text.fields(field{Label: "Frozen revision", Value: operation.Revision}, field{Label: "Recorded state", Value: operation.State},
 			field{Label: "Registered", Value: operation.Created}, field{Label: "Updated", Value: operation.Updated})
+		if operation.PlanDigest != "" {
+			text.fields(field{Label: "Frozen plan digest", Value: operation.PlanDigest})
+		}
 		displayOperationLinks(&text, operation)
 		for _, block := range operation.Blocks {
 			label := block.ID

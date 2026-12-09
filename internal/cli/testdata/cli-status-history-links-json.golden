@@ -22,6 +22,7 @@
         "updated": "2026-11-29T12:00:00Z",
         "previousPublished": "",
         "build": "v1.2.3 (0123456)",
+        "planDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "blocks": [
           {
             "id": "example",

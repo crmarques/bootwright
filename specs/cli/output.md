@@ -1512,6 +1512,7 @@ One admission of the [context journal](../state-reconciliation.md#context-journa
 | `verb` | string, `apply` or `destroy` | always |
 | `state` | string: `running`, `paused`, `failed`, `unknown` or `done` | always |
 | `frozenRevision` | string, the revision the operation froze | always |
+| `planDigest` | string, the verified digest of the operation's frozen plan | always |
 | `created` | string, UTC RFC 3339 time | always |
 | `updated` | string, UTC RFC 3339 time | always |
 | `previousPublished` | string, the operation the index published before it | always; empty on the first registration |
