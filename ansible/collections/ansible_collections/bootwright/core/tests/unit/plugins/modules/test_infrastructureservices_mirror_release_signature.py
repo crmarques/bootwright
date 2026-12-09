@@ -1,8 +1,8 @@
 """The release's signatures are verified with the declared signers through skopeo alone, in private scratch, before any copy.
 
 skopeo is stubbed by a runner that records each argv and environment and answers
-as skopeo does for the case; the keys are generated here, thrown away after the
-test, and only their public halves reach the module.
+as skopeo does for the case. Fixed public-key fixtures let the same tests run
+on the managed-host Python without a key-generation library.
 """
 
 from __future__ import annotations
@@ -14,8 +14,6 @@ import os
 import secrets
 
 import pytest
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import ec
 
 from ansible_collections.bootwright.core.plugins.modules import infrastructureservices_mirror_release_signature as module
 
@@ -27,9 +25,16 @@ EGRESS = {"httpProxy": "", "httpsProxy": "http://proxy.example.test:3128", "noPr
 LOOKASIDE = "openshift-release-dev/ocp-release@sha256=" + DIGEST[7:]
 
 
-def sigstore_key():
-    key = ec.generate_private_key(ec.SECP256R1()).public_key()
-    return key.public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode("ascii")
+SIGSTORE_KEY = """-----BEGIN PUBLIC KEY-----
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE9SgEOcEoTN0D/CO3JG80eDfkh6KZ
+Yi9AdANX0Uj2ENE1Gv/ZXRXHx5UPRoG59Du1s3PcdqXRRMNiKFd3g16DDQ==
+-----END PUBLIC KEY-----
+"""
+SECOND_SIGSTORE_KEY = """-----BEGIN PUBLIC KEY-----
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEFViOkeJEV54JNiaL41C4WhNmG5Nb
+QOyhYPjvVCDeue54IkfR30C8fyvUNY/5/ha1RzhhH80/kDdUF5jXulw+Tg==
+-----END PUBLIC KEY-----
+"""
 
 
 def openpgp_key():
@@ -101,7 +106,7 @@ def verified(skopeo, stores, scratch, release=None, *signers):
 
 
 def sigstore(name="release"):
-    return {"name": name, "type": "sigstoreSigned", "keyData": sigstore_key()}
+    return {"name": name, "type": "sigstoreSigned", "keyData": SECOND_SIGSTORE_KEY if name == "second" else SIGSTORE_KEY}
 
 
 def simple(name="legacy"):
