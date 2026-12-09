@@ -10208,6 +10208,8 @@ and in D299 and D304. The owning contracts are [contexts](../contexts.md),
 and [security](../security.md). Operator effects, release and push require
 separate authorization.
 
+Superseded in part by [D313](#d313) for local integration.
+
 ### D307
 
 **delegated** (2026-12-07), for WP8.11's unqualified native inverses:
@@ -10267,3 +10269,11 @@ letting the Ceph host preflight change SELinux itself. X1163 tracks
 [B2461](m1.md#b2461) and [B2462](m1.md#b2462). The owning contracts are the
 [host SELinux policy](../api/machines.md#host-selinux-policy) and
 [host SELinux](../managed-os.md#host-selinux).
+
+### D313
+
+**owner** (2026-12-09), on the Window B local merge gate: “Merge locally
+after offline verification”. This revises [D306](#d306) for the local main
+merge in WP8.1. The lab rehearsal, drain and operator acceptance remain part
+of the separate cutover. The [Phase 8 plan](../../audits/010-lifecycle-coherence/report-fable.md)
+owns those checks.
