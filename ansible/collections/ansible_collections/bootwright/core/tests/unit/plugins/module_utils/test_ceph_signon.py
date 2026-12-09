@@ -560,7 +560,7 @@ def test_endpoint_probes_the_virtual_ip_or_each_running_gateway_daemon(tmp_path,
     worker = units.worker(SSOMonitor(request), markers)
     probes = Probes(monkeypatch, "enforced")
     assert signon.endpoint(worker, request["service"], []) == {"certificateSHA256": PIN, "reachable": True}
-    assert probes.targets == [(gateway.VIP, gateway.PORT, gateway.VIP, gateway.VIP, PIN, None)]
+    assert probes.targets == [(gateway.VIP, gateway.PORT, "mgr.storage.example.test", "mgr.storage.example.test", PIN, None)]
     v6 = sso_request()
     v6["service"]["signOn"].update(virtualIP="2001:db8::60")
     probes = Probes(monkeypatch, "enforced")

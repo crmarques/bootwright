@@ -129,7 +129,8 @@ names no native document. It needs a declared `mgmt-gateway` service, so
 `spec.managementGateway` without one refuses `api.invariant` there, and an
 `fqdn` equal to a topology node's hostname refuses at that `fqdn`. The
 [management gateway unit](../ceph.md#resources-readiness-and-access) owns
-what the name changes: the bound certificate it must cover and the URLs
+what the name changes: certificate identity, the TLS and HTTP name the
+virtual-IP probe uses, and the URLs
 `cluster info` derives from it. Bootwright publishes no DNS record for it.
 
 IBM packages use the vendor repository selected by `packageRepository`.

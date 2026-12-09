@@ -550,15 +550,18 @@ and request contracts follow.
   exactly when the endpoint answered, and readiness needs that answer; of the
   other units only a sign-on's carries one (its enforcement proof). Only a
   sign-on's unit may report the `sso` member `"oauth2"`. Before a fresh apply registers, the bound certificate
-  must name the gateway's `virtual_ip` (an IP address entry) or, without one,
-  every host of its placement (a DNS name or a matching wildcard), and also
-  the frozen `service.endpoint` when there is one, or the apply refuses naming
-  the Secret; no certificate byte enters the refusal. A certificate that does
+  must name the frozen `service.endpoint` when one is declared. For a
+  `virtual_ip` with no endpoint name, the certificate must name the IP
+  address. Without a virtual IP, it must also name every host of its placement.
+  The apply names the Secret in its refusal and keeps certificate bytes private.
+  A certificate that does
   not name the frozen `service.endpoint`, including one a storage domain
   derived, refuses with the remedy to reissue it with that name as a DNS entry
   (or a matching wildcard), or to author a `managementGateway.fqdn` the
   certificate already holds. The readiness proof
-  still connects to the virtual IP or the hosts.
+  connects to the virtual IP or the hosts. With a virtual IP and an endpoint
+  name, both the readiness and sign-on proofs dial the IP and use that name
+  for TLS and HTTP.
   For RBD mirroring, a declared `rbd-mirror` service forms one
   `ceph-service-<cluster>-rbd-mirror` block whose one singleton document
   carries no `service_id` or `spec`; its daemons run the Ceph image, so it

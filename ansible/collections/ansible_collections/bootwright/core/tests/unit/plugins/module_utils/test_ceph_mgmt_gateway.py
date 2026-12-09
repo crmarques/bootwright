@@ -190,6 +190,7 @@ def test_gateway_without_binding_reports_cephadm_issuer(tmp_path, monkeypatch):
     assert ready is True and blocking == [] and evidence["endpoint"] == endpoint
     assert probes.authorities == [CERT, CERT]
     assert probes.targets == [("192.0.2.11", PORT, "node-1", None), ("192.0.2.2", PORT, "node-2", None)]
+
     value = dict(evidence, request="d" * 64, ready=True, exists=True, hosts=["node-1"])
     assert ceph_evidence.evidence(copy.deepcopy(value), "d" * 64, request)["endpoint"] == endpoint
     # The result publisher validates without the request and must admit a reachable management gateway (B1026).
@@ -210,6 +211,20 @@ def test_gateway_without_binding_reports_cephadm_issuer(tmp_path, monkeypatch):
     monitor.running[0]["ports"] = [PORT + 1]
     ready, blocking, unused = observing(monitor, markers)
     assert ready is False and blocking == ["mgmt-gateway@mgmt-gateway", "http@mgmt-gateway"]
+
+
+@pytest.mark.parametrize("bound", [True, False])
+def test_gateway_dials_the_virtual_ip_with_its_service_name(tmp_path, monkeypatch, bound):
+    name = "mgr.storage.example.test"
+    request = gateway_request(bound=bound)
+    request["service"]["endpoint"] = name
+    markers, monitor = applied(tmp_path, request)
+    probes = Probes(monkeypatch, (LEAF, True))
+    ready, blocking, evidence = observing(monitor, markers)
+    assert ready and not blocking
+    assert evidence["endpoint"] == {"certificateSHA256": LEAF_SHA256, "reachable": True}
+    assert probes.targets == [(VIP, PORT, name, name)]
+    assert probes.authorities == [None if bound else CERT]
 
 
 def test_gateway_document_applied_with_binding_first(tmp_path, normalization, monkeypatch):

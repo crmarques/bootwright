@@ -60,8 +60,8 @@ func TestGatewayCertificateMustCoverTheManagementFQDN(t *testing.T) {
 	vip := gatewayUnitBlock(t, withManagementFQDN(gatewayCatalog(t, vipGateway("192.0.2.60"), bindings), managementFQDN))
 	unnamed(capability.ProveBinding(ctx, "example", vip, mgmtMaterial(leafPEM(t, []string{"node-1"}, net.ParseIP("192.0.2.60")))))
 	for _, names := range [][]string{{managementFQDN}, {"*.example.ceph.example.test"}} {
-		if err := capability.ProveBinding(ctx, "example", vip, mgmtMaterial(leafPEM(t, names, net.ParseIP("192.0.2.60")))); err != nil {
-			t.Fatalf("a certificate naming %v and the virtual IP refuses %+v", names, diagnostics.Of(err))
+		if err := capability.ProveBinding(ctx, "example", vip, mgmtMaterial(leafPEM(t, names))); err != nil {
+			t.Fatalf("a DNS-only certificate naming %v refuses %+v", names, diagnostics.Of(err))
 		}
 	}
 	hosts := gatewayUnitBlock(t, withManagementFQDN(gatewayCatalog(t, []api.Value{hostGateway("node-1", "node-2")}, bindings), managementFQDN))

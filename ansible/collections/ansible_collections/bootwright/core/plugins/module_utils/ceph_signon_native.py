@@ -390,6 +390,9 @@ def gateway_targets(worker, gateway):
     every running mgmt-gateway daemon in host name order at its own address; a daemon on no frozen gateway host is not this gateway's."""
     vip = gateway.get("virtualIP")
     if vip is not None:
+        name = gateway.get("endpoint")
+        if name:
+            return [(vip, name, name)]
         return [(vip, vip, "[" + vip + "]" if ipaddress.ip_address(vip).version == 6 else vip)]
     with worker.manager_served():
         rows = worker.ceph("orch", "ps", "--daemon_type", "mgmt-gateway")

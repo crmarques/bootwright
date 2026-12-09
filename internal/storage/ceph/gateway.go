@@ -431,6 +431,9 @@ func proveGatewayUnit(contextName string, block reconciliation.Block, material m
 		}
 		spec, _ := document.Spec.(map[string]any)
 		if vip, _ := spec["virtual_ip"].(string); vip != "" {
+			if r.Service.Endpoint != "" {
+				continue
+			}
 			if leaf.VerifyHostname(vip) != nil {
 				return secrets.Refusal("part", "the certificate of Secret "+secret+" does not name "+vip+", the virtual IP of the management gateway of CephCluster "+r.Cluster+" that clients and its readiness proof connect to", contextName, secret,
 					"store a certificate whose subject alternative names include the IP address "+vip+" with "+set+", or set the management gateway's spec.virtual_ip and its ingress's spec.virtual_ip to an address the certificate holds, then apply again")

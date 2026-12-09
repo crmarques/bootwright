@@ -811,6 +811,9 @@ def gateway_targets(worker, unit, running):
     spec = gateway_documents(unit)[1]["spec"]
     vip = spec.get("virtual_ip")
     if vip is not None:
+        name = unit.get("endpoint")
+        if name:
+            return [(vip, name, name)]
         return [(vip, vip, "[" + vip + "]" if ipaddress.ip_address(vip).version == 6 else None)]
     rows = sorted((row for row in running if row.get("daemon_type") == "mgmt-gateway" and type(row.get("status")) is int and row["status"] == 1),
                   key=lambda row: row["hostname"])
