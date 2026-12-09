@@ -47,11 +47,14 @@ func collectingLease(ctx context.Context, store *Store) error {
 }
 
 // layOutEveryStateEntry gives the context all five state entries: its two
-// records and its operation, run and trust areas.
+// records and its operation, journal and trust areas.
 func layOutEveryStateEntry(t *testing.T, store *Store) {
 	t.Helper()
 	ctx := context.Background()
 	if err := checkpointMutateLifecycle(ctx, store, func(tx lifecycle.Transaction) error {
+		if err := tx.(*leasedLifecycle).WriteContextJournal(ctx, func(operationstore.Area) error { return nil }); err != nil {
+			return err
+		}
 		return tx.Operations().EnsureDirectory(ctx, "op-1")
 	}); err != nil {
 		t.Fatalf("operation directory: %#v", diagnostics.Of(err))

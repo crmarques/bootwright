@@ -72,18 +72,15 @@ func testOperation(t *testing.T, plan reconciliation.Plan) Operation {
 		Created: "2026-09-11T12:00:00Z", Updated: "2026-09-11T12:00:00Z",
 	}
 	if plan.Verb == reconciliation.Apply {
-		operation.ApplyInvocation = 1
+		operation.Invocation = 1
 	}
 	return operation
 }
 
-// registerFixture attributes synthetic applies. Tests exercising invocation
-// admission write the receipt and call Register directly.
+// registerFixture attributes a synthetic operation to the journal admission
+// its record names.
 func registerFixture(store *Store, ctx context.Context, operation Operation, plan reconciliation.Plan) error {
-	if operation.Verb == reconciliation.Apply {
-		ctx = WithApplyInvocation(ctx, operation.ApplyInvocation)
-	}
-	_, err := store.Register(ctx, operation, plan)
+	_, err := store.Register(WithInvocation(ctx, operation.Invocation), operation, plan)
 	return err
 }
 
@@ -465,7 +462,7 @@ func TestOnlyTheCurrentOperationRecordVersionReads(t *testing.T) {
 	for name, mutate := range map[string]func(Operation) Operation{
 		"an unsupported version": func(o Operation) Operation { o.Version = OperationVersion + 1; return o },
 		"no closure":             func(o Operation) Operation { o.Closure = nil; return o },
-		"no apply invocation":    func(o Operation) Operation { o.ApplyInvocation = 0; return o },
+		"a negative admission":   func(o Operation) Operation { o.Invocation = -1; return o },
 		"an uppercase digest": func(o Operation) Operation {
 			o.Closure = &Closure{Digest: strings.Repeat("A", 64), Python: "3.14", Ansible: "2.21.4"}
 			return o
@@ -1408,7 +1405,7 @@ func TestAttemptHistoryRefusesDamagedRecords(t *testing.T) {
 		{"wrong resolution at a path", func() { area.files[resolution] = area.files[first] }, "contradicts its location"},
 		{"malformed attempt", func() { area.files[first] = []byte("{}\n") }, "record"},
 		{"attempt without attribution field", func() {
-			area.files[first] = bytes.Replace(area.files[first], []byte(`"applyInvocation":0,`), nil, 1)
+			area.files[first] = bytes.Replace(area.files[first], []byte(`"invocation":0,`), nil, 1)
 		}, "record"},
 		{"unreadable listing", func() { area.fail["entries "+dir] = errors.New("listing failed") }, "listing failed"},
 		{"unreadable attempt", func() { area.fail["read "+first] = errors.New("read failed") }, "read failed"},
@@ -1823,7 +1820,7 @@ func TestAdmissionKeepsTheReservedBytesFree(t *testing.T) {
 		t.Fatal(err)
 	}
 	registration += len(records.registration) + records.statusLimit()
-	for _, value := range []any{removalPlan, Index{Version: 1, Current: removal.ID}} {
+	for _, value := range []any{removalPlan, Index{Version: IndexVersion, Current: removal.ID, Executable: removal.Executable, SchemaDigest: storeSchemaDigest()}} {
 		encoded, err := json.Marshal(value)
 		if err != nil {
 			t.Fatal(err)

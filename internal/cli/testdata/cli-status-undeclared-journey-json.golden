@@ -166,24 +166,6 @@
     "capacity": {
       "limits": [
         {
-          "resource": "applyInvocations",
-          "unit": "count",
-          "used": 1,
-          "limit": 256
-        },
-        {
-          "resource": "invocationReceipts",
-          "unit": "count",
-          "used": 1,
-          "limit": 4096
-        },
-        {
-          "resource": "invocationBytes",
-          "unit": "bytes",
-          "used": 290,
-          "limit": 2097152
-        },
-        {
           "resource": "selections",
           "unit": "count",
           "used": 1,
@@ -204,13 +186,13 @@
         {
           "resource": "operationEntries",
           "unit": "count",
-          "used": 25,
+          "used": 24,
           "limit": 11254
         },
         {
           "resource": "operationBytes",
           "unit": "bytes",
-          "used": 8889,
+          "used": 8776,
           "limit": 142606336
         }
       ],

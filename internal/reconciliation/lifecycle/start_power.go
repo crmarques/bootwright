@@ -210,7 +210,7 @@ func (s engine) startProof(ctx context.Context, view View, decided operationPlan
 	}
 }
 
-type startPowerWorkspace interface {
+type leasedReadWorkspace interface {
 	ReadLifecycleUnderLease(context.Context, string, func(View) error) error
 }
 
@@ -219,7 +219,7 @@ func (s engine) adviseStartPower(ctx context.Context, identity ContextIdentity, 
 	if !s.startsFlow(decided) || len(decided.entry) == 0 {
 		return nil
 	}
-	workspace, ok := s.workspace.(startPowerWorkspace)
+	workspace, ok := s.workspace.(leasedReadWorkspace)
 	if !ok {
 		return nil
 	}
@@ -684,7 +684,7 @@ func (s engine) startAfterFinalization(ctx context.Context, identity ContextIden
 }
 
 func (s engine) finishBeforeStart(ctx context.Context, identity ContextIdentity, marked operationPlan, selection reconciliation.Selection, check func(View) error) (*OperationResult, error) {
-	if err := s.finalize(ctx, identity.Name, marked, check); err != nil {
+	if err := s.finalizeRecovery(ctx, identity.Name, marked, check); err != nil {
 		return nil, err
 	}
 	next := marked.verb

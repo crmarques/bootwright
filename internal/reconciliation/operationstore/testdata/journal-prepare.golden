@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "owner": "ctx-cccccccccccccccccccccccccccccccc",
+  "sequence": 1,
+  "position": 1,
+  "executable": {
+    "version": "devel",
+    "commit": "abcdef1",
+    "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "modified": true
+  },
+  "recorded": "2026-09-11T12:00:01Z",
+  "admitted": {
+    "verb": "prepare",
+    "operation": "op-9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a",
+    "actor": {
+      "uid": 1000,
+      "login": "operator"
+    },
+    "scope": {
+      "machines": [
+        "node-01",
+        "node-02"
+      ],
+      "preparation": {
+        "command": "machine prepare",
+        "kind": "install",
+        "targets": [
+          "node-01"
+        ],
+        "preparePrerequisites": true
+      }
+    },
+    "confirmation": "unattended"
+  },
+  "nonce": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+}

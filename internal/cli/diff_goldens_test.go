@@ -254,20 +254,29 @@ func inspectionHistory() *lifecycle.StatusResult {
 	stamp := "2026-11-29T12:00:00Z"
 	return &lifecycle.StatusResult{Context: lifecycle.ContextIdentity{Name: "lab"}, History: &lifecycle.History{
 		Selected: diffSelectedRevision, Current: diffApplyID,
+		InvocationHorizon: 2,
 		Invocations: []lifecycle.HistoryInvocation{
-			{Receipt: operationstore.ApplyInvocation{Sequence: 1, Revision: diffAppliedRevision, EntryPoint: "apply",
-				Stages: []reconciliation.Stage{reconciliation.StageAddOns}, Until: "lab.example", Clusters: []string{"lab"},
-				Outcome: operationstore.InvocationFailed, Started: stamp, Recorded: stamp}, Operations: []string{diffApplyID}},
-			{Receipt: operationstore.ApplyInvocation{Sequence: 2, Revision: diffSelectedRevision, EntryPoint: "prepare",
-				Preparation: &reconciliation.PreparationScope{Command: "machine discover", Kind: "inventory", Targets: []string{"node"}, PreparePrerequisites: true},
-				Outcome:     operationstore.InvocationOpen, Started: stamp}, Operations: []string{}},
+			{Receipt: operationstore.JournalReceipt{Sequence: 2, Admission: operationstore.JournalAdmission{Verb: "apply", Operation: diffApplyID,
+				Actor: operationstore.JournalActor{UID: 1000, Login: "operator"}, Confirmation: "interactive",
+				Scope: operationstore.JournalScope{Stages: []reconciliation.Stage{reconciliation.StageAddOns}, Until: "lab.example", Clusters: []string{"lab"}}},
+				Build: operationstore.Executable{Version: "v1.2.3", Commit: "0123456"}, AdmittedAt: stamp,
+				Outcome: operationstore.InvocationFailed, FinishedAt: stamp}, Operations: []string{diffApplyID}},
+			{Receipt: operationstore.JournalReceipt{Sequence: 3, Admission: operationstore.JournalAdmission{Verb: "prepare",
+				Actor: operationstore.JournalActor{UID: 1000, Login: "operator"}, Confirmation: "unattended",
+				Scope: operationstore.JournalScope{Preparation: &reconciliation.PreparationScope{Command: "machine discover", Kind: "inventory", Targets: []string{"node"}, PreparePrerequisites: true}}},
+				Build: operationstore.Executable{Version: "v1.2.3", Commit: "0123456"}, AdmittedAt: stamp, Interrupted: true}, Operations: []string{}},
+			{Receipt: operationstore.JournalReceipt{Sequence: 4, Admission: operationstore.JournalAdmission{Verb: "destroy",
+				Actor: operationstore.JournalActor{UID: 1000, Login: "operator"}, Confirmation: "interactive",
+				Authorization: []operationstore.JournalAuthorization{{Kind: "data-loss"}, {Kind: "abandon", Target: "node"}}},
+				Build: operationstore.Executable{Version: "v1.2.3", Commit: "0123456"}, AdmittedAt: stamp, Outcome: operationstore.InvocationOpen}, Operations: []string{}},
 		}, Selections: contexts.SelectionHistory{Used: 1, Receipts: []contexts.SelectionReceipt{
 			{Sequence: 1, Revision: diffSelectedRevision, Recorded: stamp},
 		}}, Operations: []lifecycle.HistoryOperation{{
 			ID: diffApplyID, Verb: "apply", State: "done", Revision: diffAppliedRevision, Created: stamp, Updated: stamp,
 			Blocks: []lifecycle.HistoryBlock{{ID: "example", Position: 1, Description: "realize the example fixture", State: "done", Attempts: []operationstore.HistoryAttempt{
-				{Number: 1, ApplyInvocation: 1, Phase: "observed", Outcome: "failed", Effect: "unknown", Started: stamp, Updated: stamp},
-				{Number: 1, Resolution: 1, DuringRemoval: true, Phase: "observed", Outcome: "unchanged", Effect: "completed", Started: stamp, Updated: stamp},
+				{Number: 1, Invocation: 1, Phase: "observed", Outcome: "failed", Effect: "unknown", Started: stamp, Updated: stamp},
+				{Number: 2, Invocation: 2, Phase: "observed", Outcome: "failed", Effect: "unknown", Started: stamp, Updated: stamp},
+				{Number: 1, Resolution: 1, DuringRemoval: true, Invocation: 4, Phase: "observed", Outcome: "unchanged", Effect: "completed", Started: stamp, Updated: stamp},
 			}}},
 		}},
 	}}

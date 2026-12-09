@@ -45,6 +45,11 @@ func (s engine) execute(ctx context.Context, name string, decided operationPlan,
 			return nil, err
 		}
 	}
+	if decided.verb == reconciliation.Destroy && len(decided.rebinds) != 0 {
+		if err := s.admitRemovalRebind(ctx, name, decided, check); err != nil {
+			return nil, err
+		}
+	}
 	rebound, err := s.rebind(ctx, name, decided, check)
 	if err != nil {
 		return nil, s.unregistered(ctx, name, decided, "", record, err)

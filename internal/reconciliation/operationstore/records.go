@@ -3,6 +3,7 @@ package operationstore
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -29,20 +30,16 @@ const (
 	maxIdentifier     = 256
 )
 
-// MaxEntries bounds the entries one context's operation area holds: every
-// directory and record beneath it, the index included. The Workspace area
-// refuses a write unless the entries it creates are free, and admission keeps
-// what a new operation needs within it.
+// MaxEntries bounds every directory and record of one operation area, the
+// index included; the area refuses a write past it.
 const MaxEntries = 12288
 
 // ReservedEntries is what admission leaves free beyond the first passes the
 // removal room holds, for the index and later attempts and resolutions.
 const ReservedEntries = 1024
 
-// FirstPassEntries is what an operation of plan holds once each of its blocks
-// ran one attempt: its directory, blocks/, plan.json, operation.json, status.json and
-// for each block its record directory, block record and attempt record. Its
-// logs lie in the log area, which this bound never counts.
+// FirstPassEntries counts the operation directory and its four entries plus
+// three per attempted block. Logs live in a separate area.
 func FirstPassEntries(plan reconciliation.Plan) int {
 	return 5 + 3*len(plan.Blocks)
 }
@@ -90,9 +87,17 @@ func AdmissionBytes(plan reconciliation.Plan, registration int) int64 {
 }
 
 type Index struct {
-	Version int    `json:"version"`
-	Current string `json:"current"`
-	Summary string `json:"summary,omitempty"`
+	Version      int        `json:"version"`
+	Current      string     `json:"current"`
+	Summary      string     `json:"summary,omitempty"`
+	Executable   Executable `json:"executable"`
+	SchemaDigest string     `json:"schemaDigest"`
+}
+
+// storeSchemaDigest names the record set the index opens; a new layout moves it.
+func storeSchemaDigest() string {
+	digest := sha256.Sum256([]byte("bootwright.lifecycle-store.window-b.writer-stamp-v1"))
+	return hex.EncodeToString(digest[:])
 }
 
 type Executable struct {
@@ -184,7 +189,7 @@ type Operation struct {
 	Executable           Executable                    `json:"executable"`
 	Closure              *Closure                      `json:"closure,omitempty"`
 	PreviousPublished    string                        `json:"previousPublished"`
-	ApplyInvocation      int                           `json:"applyInvocation,omitempty"`
+	Invocation           int                           `json:"invocation,omitempty"`
 	Source               string                        `json:"source"`
 	Replaces             string                        `json:"replaces,omitempty"`
 	Stage                *Stage                        `json:"stage,omitempty"`
@@ -206,30 +211,27 @@ type BlockRecord struct {
 	Attempts int                       `json:"attempts"`
 }
 
-// Attempt records one effect attempt, or one resolution observation when
-// Resolution is positive. Phase is running before the effect and observed once
-// a durable outcome exists. Preparation is the before-state a capability
-// observed and published while the attempt was still running, before it was
-// permitted to change the host; its presence is what tells a later recovery
-// that this attempt may have installed something. Build names who ran it.
+// Attempt records one effect attempt, or a resolution when Resolution is
+// positive. Preparation is the before-state published before the host could
+// change; its presence tells recovery the attempt may have installed something.
 type Attempt struct {
-	Version         int                        `json:"version"`
-	Block           string                     `json:"block"`
-	Number          int                        `json:"number"`
-	Resolution      int                        `json:"resolution"`
-	ApplyInvocation int                        `json:"applyInvocation"`
-	Removal         bool                       `json:"removal,omitempty"`
-	Phase           string                     `json:"phase"`
-	Outcome         reconciliation.Outcome     `json:"outcome"`
-	Effect          reconciliation.EffectState `json:"effect"`
-	Evidence        json.RawMessage            `json:"evidence"`
-	Preparation     json.RawMessage            `json:"preparation,omitempty"`
-	Failure         *ObservationFailure        `json:"failure,omitempty"`
-	Warnings        []Warning                  `json:"warnings,omitempty"`
-	Renewed         []string                   `json:"renewed,omitempty"`
-	Build           Build                      `json:"build"`
-	Started         string                     `json:"started"`
-	Updated         string                     `json:"updated"`
+	Version     int                        `json:"version"`
+	Block       string                     `json:"block"`
+	Number      int                        `json:"number"`
+	Resolution  int                        `json:"resolution"`
+	Invocation  int                        `json:"invocation"`
+	Removal     bool                       `json:"removal,omitempty"`
+	Phase       string                     `json:"phase"`
+	Outcome     reconciliation.Outcome     `json:"outcome"`
+	Effect      reconciliation.EffectState `json:"effect"`
+	Evidence    json.RawMessage            `json:"evidence"`
+	Preparation json.RawMessage            `json:"preparation,omitempty"`
+	Failure     *ObservationFailure        `json:"failure,omitempty"`
+	Warnings    []Warning                  `json:"warnings,omitempty"`
+	Renewed     []string                   `json:"renewed,omitempty"`
+	Build       Build                      `json:"build"`
+	Started     string                     `json:"started"`
+	Updated     string                     `json:"updated"`
 }
 
 // ObservationFailure is the first diagnostic of an unknown resolution's
@@ -332,8 +334,10 @@ func movedVersion(data []byte, target any) (string, bool) {
 		kind, current = "block record", BlockRecordVersion
 	case *Attempt:
 		kind, current = "attempt record", AttemptVersion
-	case *invocationHistory:
-		kind, current = "apply invocation history", InvocationLedgerVersion
+	case *journalEvent:
+		kind, current = "journal event", JournalVersion
+	case *journalHorizon:
+		kind, current = "journal horizon", JournalVersion
 	case *Suspension:
 		var version string
 		if canonicaljson.Decode(raw, &version, canonicaljson.Bare) != nil || version == SuspensionVersion ||
@@ -421,7 +425,7 @@ func unsupportedRecord(data []byte, message string, target any, running *Executa
 
 func recordWriter(data []byte, target any) (Build, bool) {
 	switch target.(type) {
-	case *Operation, *operationRegistration:
+	case *Operation, *operationRegistration, *Index, *journalEvent, *journalHorizon:
 		return operationWriter(data)
 	}
 	return recordBuild(data)
@@ -453,6 +457,9 @@ func validateIndex(index Index) error {
 	}
 	if index.Summary != "" && !validDigest(index.Summary) {
 		return recordError("lifecycle index names an invalid history summary")
+	}
+	if !validExecutable(index.Executable) || !validDigest(index.SchemaDigest) {
+		return recordError("lifecycle index has no valid writer and schema stamp")
 	}
 	return nil
 }
@@ -520,9 +527,8 @@ func validateOperationLinks(operation Operation) error {
 	if p := operation.PreviousPublished; p != "" && (!reconciliation.ValidOperationID(p) || p == operation.ID) {
 		return recordError("the previous published operation is invalid")
 	}
-	if operation.ApplyInvocation < 0 || operation.ApplyInvocation > MaxApplyInvocations ||
-		(operation.Verb == reconciliation.Apply) != (operation.ApplyInvocation != 0) {
-		return recordError("the apply invocation of the operation is invalid")
+	if operation.Invocation < 0 || operation.Invocation > MaxJournalSequence {
+		return recordError("the journal admission of the operation is invalid")
 	}
 	if operation.Source != "" && !reconciliation.ValidOperationID(operation.Source) {
 		return recordError("lifecycle operation source is invalid")
@@ -729,8 +735,8 @@ func validateAttempt(record Attempt) error {
 	if _, err := reconciliation.FormatNumber(record.Number); err != nil {
 		return err
 	}
-	if record.ApplyInvocation < 0 || record.ApplyInvocation > MaxInvocationReceipts || (record.Removal && record.ApplyInvocation != 0) {
-		return recordError("the apply invocation of the attempt or resolution is invalid")
+	if record.Invocation < 0 || record.Invocation > MaxJournalSequence {
+		return recordError("the journal admission of the attempt or resolution is invalid")
 	}
 	if record.Resolution != 0 {
 		if _, err := reconciliation.FormatNumber(record.Resolution); err != nil {

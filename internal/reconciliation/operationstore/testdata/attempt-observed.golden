@@ -3,7 +3,7 @@
   "block": "server-lab",
   "number": 1,
   "resolution": 0,
-  "applyInvocation": 1,
+  "invocation": 1,
   "phase": "observed",
   "outcome": "changed",
   "effect": "completed",
@@ -24,6 +24,6 @@
       "modified": false
     }
   },
-  "started": "2026-09-11T12:00:02Z",
-  "updated": "2026-09-11T12:00:04Z"
+  "started": "2026-09-11T12:00:01Z",
+  "updated": "2026-09-11T12:00:03Z"
 }

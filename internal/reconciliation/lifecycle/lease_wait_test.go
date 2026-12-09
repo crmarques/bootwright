@@ -67,20 +67,21 @@ func receiptOutcome(t *testing.T, h *harness) operationstore.InvocationOutcome {
 	return status.History.Invocations[0].Receipt.Outcome
 }
 
-// An apply whose closing receipt meets a bounded run's lease, taken in the gap
-// after its effects released its own, waits it out and records its receipt
-// succeeded instead of reporting its outcome unrecorded.
-func TestAClosingReceiptWaitsOutABoundedRunsLease(t *testing.T) {
+// An apply whose closing journal event meets a bounded run's lease, taken in
+// the gap after its effects released its own, records its outcome beside that
+// shared lease without waiting for the context's exclusive one.
+func TestAClosingJournalEventIsRecordedBesideABoundedRunsLease(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "alpha")
+	journalled(t, h)
 	w := contend(h, 0)
 	h.capability.hold = func(string) { w.armed.Store(true) }
 	result, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
 	if err != nil || result.Receipt.State != string(reconciliation.OperationDone) {
 		t.Fatalf("the apply = %+v (%+v)", result, diagnostics.Of(err))
 	}
-	if w.awaited.Load() == 0 {
-		t.Fatal("the apply closed its receipt without meeting the held lease")
+	if w.awaited.Load() != 0 {
+		t.Fatal("the apply waited for the context lease to record its outcome")
 	}
 	w.armed.Store(false)
 	if outcome := receiptOutcome(t, h); outcome != operationstore.InvocationSucceeded {
@@ -88,11 +89,12 @@ func TestAClosingReceiptWaitsOutABoundedRunsLease(t *testing.T) {
 	}
 }
 
-// An interrupted apply records its receipt without waiting for a held lease,
+// An interrupted apply records its outcome without waiting for a held lease,
 // so an interrupt never adds the lease wait to the command's end.
-func TestAnInterruptedApplyRecordsItsReceiptWithoutWaiting(t *testing.T) {
+func TestAnInterruptedApplyRecordsItsOutcomeWithoutWaiting(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "alpha")
+	journalled(t, h)
 	w := contend(h, 5*time.Second)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -107,6 +109,10 @@ func TestAnInterruptedApplyRecordsItsReceiptWithoutWaiting(t *testing.T) {
 	}
 	if took := time.Since(started); took > time.Second || w.awaited.Load() != 0 {
 		t.Fatalf("the interrupted apply took %v and waited %d times for the lease", took, w.awaited.Load())
+	}
+	w.armed.Store(false)
+	if outcome := receiptOutcome(t, h); outcome != operationstore.InvocationCanceled {
+		t.Fatalf("the interrupted apply recorded %s", outcome)
 	}
 }
 
@@ -158,9 +164,8 @@ func TestRestoreEvidenceWaitsOutABoundedRunsLease(t *testing.T) {
 
 // An interrupt during the lease wait of a transaction after effects ends the
 // wait at once, so it never adds the lease wait to the command's end, and the
-// records stay as a refusal past the bound leaves them: the apply's receipt
-// unrecorded, a failed registration's running evidence and a completed
-// removal's finalization owed.
+// records stay as a refusal past the bound leaves them: a failed
+// registration's running evidence and a completed removal's finalization owed.
 func TestAnInterruptEndsTheLeaseWait(t *testing.T) {
 	t.Parallel()
 	running := func(t *testing.T, verb reconciliation.Verb) []byte {
@@ -180,19 +185,6 @@ func TestAnInterruptEndsTheLeaseWait(t *testing.T) {
 		}
 		w.armed.Store(false)
 	}
-	t.Run("closing receipt", func(t *testing.T) {
-		t.Parallel()
-		h := newHarness(t, "alpha")
-		w := contend(h, time.Minute)
-		h.capability.hold = func(string) { w.armed.Store(true) }
-		interrupted(t, h, w, func(ctx context.Context) error {
-			_, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
-			return err
-		})
-		if outcome := receiptOutcome(t, h); outcome != operationstore.InvocationOpen {
-			t.Fatalf("the receipt reads %s, want it unrecorded", outcome)
-		}
-	})
 	t.Run("restored evidence", func(t *testing.T) {
 		t.Parallel()
 		h := newHarness(t, "alpha")

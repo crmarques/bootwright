@@ -176,6 +176,9 @@ func newCorpusEngine(t *testing.T, base string, host *corpusHost) *corpusEngine 
 		Workspace: repository, Setup: repository, Selection: deps.Selection,
 		Host: testLifecycleHost{}, Guard: testLifecycleGuard{}, Presenter: testLifecyclePresenter{},
 		Executable: executable, Logs: repository,
+		JournalActor: func(context.Context) (operationstore.JournalActor, error) {
+			return operationstore.JournalActor{UID: 1000, Login: "corpus"}, nil
+		},
 		Capabilities: capabilityResolver{{kind: artifactserver.Kind, implementation: artifactserver.Implementation, family: managedservice.Family, capability: artifactserver.New(host, systemClock{})}},
 	}
 	return &corpusEngine{t: t, root: root, repository: repository, services: assembleServices(deps), host: host}

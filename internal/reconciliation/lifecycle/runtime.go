@@ -26,6 +26,7 @@ type RuntimeRequest struct {
 	Secrets            []string
 	Retain             *RunHold
 	Drives             []Drive
+	Journal            *BoundedJournal
 }
 
 // RunHold keeps the shared locks on an invocation's retained output files
@@ -170,6 +171,7 @@ func (s Service) WithRuntime(ctx context.Context, request RuntimeRequest, call f
 		return s.withPython(ctx, located, func(launch prerequisites.PythonLaunch) error {
 			runtime := Runtime{Context: view.Identity(), Launch: launch, Material: material}
 			if request.Retain == nil {
+				request.Journal.admit(ctx, view)
 				return call(ctx, runtime)
 			}
 			output, logs, directory, run, err := s.retain(ctx, view, request.Retain)
@@ -181,6 +183,7 @@ func (s Service) WithRuntime(ctx context.Context, request RuntimeRequest, call f
 			if command := logview.Command(operationstore.OutputRef{Kind: operationstore.OutputRun, Run: run}, view.Identity().Name); command != "" {
 				runtime.OutputRemediation = "run " + command
 			}
+			request.Journal.admit(ctx, view)
 			return call(ctx, runtime)
 		})
 	})
@@ -216,11 +219,8 @@ type MaterialRequest struct {
 	Secrets            []string
 }
 
-// WithMaterial opens exactly the declared Secrets for the length of one call
-// and clears them as it returns. It holds the store's shared lock only while
-// it reads, registers no operation and publishes nothing, so an explicit
-// access command reads a coherent set of material without waiting on, or
-// resembling, an operation.
+// WithMaterial opens the declared Secrets, attributes the command and calls
+// the consumer without a context lease. It clears the material on return.
 func (s Service) WithMaterial(ctx context.Context, request MaterialRequest, use func(context.Context, map[string]secrets.Material) error) error {
 	if err := s.available(ctx); err != nil {
 		return err
@@ -237,6 +237,9 @@ func (s Service) WithMaterial(ctx context.Context, request MaterialRequest, use 
 		return err
 	}
 	defer clearMaterial(material)
+	if admitter, ok := s.workspace.(commandAdmitter); ok {
+		_ = admitter.AdmitCommand(ctx, name)
+	}
 	return use(ctx, material)
 }
 

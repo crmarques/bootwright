@@ -89,7 +89,12 @@ func (s SignOnService) run(ctx context.Context, request SignOnRequest, suspend b
 	read := func(ctx context.Context, view View, store OperationStore) (signOnBasis, error) {
 		return s.signOnBasis(ctx, view, store, request.Name)
 	}
+	verb := "sign-on-resume"
+	if suspend {
+		verb = "sign-on-suspend"
+	}
 	err := runDayTwo(ctx, s.dayTwo, request.ContextName, dayTwoAction[signOnBasis]{
+		verb: verb, cluster: request.Name,
 		read: read,
 		reopen: func(ctx context.Context, name string, basis signOnBasis) (confirm.Question, error) {
 			if basis.binding != "" {

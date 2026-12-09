@@ -126,6 +126,13 @@ controller necessarily receives a private virtual-media URL to fetch an image
 and may retain it or log it in its own access records; treat those records as
 confidential too. An emulated BMC has the same behavior.
 
+The context journal may retain the verified invoking account's numeric UID
+and login name as local attribution. It does not substitute the service's
+elevated account if it cannot verify the caller. It stores normalized command
+scope and authorization kinds with their declared targets, never the raw
+command line, a token or its digest, a credential, or the account's home
+directory. Treat journal copies as private context records.
+
 Bootwright keeps Secret material in owned byte buffers and clears those
 buffers when it is done with them. When asked to reveal a value through
 `--secrets`, `--object-user` or structured `secret show` output, Bootwright

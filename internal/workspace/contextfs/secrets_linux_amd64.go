@@ -156,6 +156,7 @@ func (s *Store) MutateSecrets(ctx context.Context, expected secretstore.Context,
 			return safeError(err)
 		}
 		area := &secretArea{store: s, root: root, context: dir, expected: registryExpected, token: expected, active: true, mutable: make(map[string]secretExpectation)}
+		s.admitCommand(ctx, dir, record)
 		return lendSecretArea(ctx, area, dir, func() error { return callback(area) })
 	})
 }

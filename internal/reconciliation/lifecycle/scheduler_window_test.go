@@ -166,8 +166,7 @@ func TestAContinuationGivesTheInstallTheSpannedClaimsFirst(t *testing.T) {
 }
 
 // An installation that finds its proofs expired and unused ends its attempt
-// with no effect, and its proofs return to pending in the same renewal, which
-// the invocation counts.
+// with no effect, and its proofs return to pending in the same renewal.
 func TestExpiredUnusedProofsReturnToPendingInOneTransaction(t *testing.T) {
 	t.Parallel()
 	h := scheduled(t, 4, keyed(windowed("preflight", "install"), "bmc-one"), keyed(dependent("install", "preflight"), "bmc-one"))
@@ -189,9 +188,6 @@ func TestExpiredUnusedProofsReturnToPendingInOneTransaction(t *testing.T) {
 			t.Fatalf("%s = %+v (%v)", block, record, err)
 		}
 	}
-	if receipts, err := store.ApplyInvocations(ctx); err != nil || len(receipts) != 1 || receipts[0].Renewals != 1 {
-		t.Fatalf("receipts = %+v (%v)", receipts, err)
-	}
 }
 
 // A third expiry in one invocation stops with no effect; the next apply
@@ -211,12 +207,18 @@ func TestAThirdExpiryInOneInvocationStopsAndANewInvocationRenews(t *testing.T) {
 	if record, err := store.Block(ctx, operation, "install"); err != nil || record.State != reconciliation.BlockFailed || record.Attempts != 3 {
 		t.Fatalf("install after the third expiry = %+v (%v)", record, err)
 	}
+	for number := 1; number <= operationstore.MaxProofRenewals+1; number++ {
+		attempt, err := store.Attempt(ctx, operation, "install", number)
+		if err != nil || (len(attempt.Renewed) != 0) != (number <= operationstore.MaxProofRenewals) {
+			t.Fatalf("first apply attempt %d = %+v (%v)", number, attempt, err)
+		}
+	}
 	if _, err := h.service.Apply(ctx, ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
 		t.Fatalf("the next apply = %+v, calls %v", diagnostics.Of(err), h.capability.calls)
 	}
-	receipts, err := store.ApplyInvocations(ctx)
-	if err != nil || len(receipts) != 2 || receipts[0].Renewals != operationstore.MaxProofRenewals || receipts[1].Renewals != 1 {
-		t.Fatalf("receipts = %+v (%v)", receipts, err)
+	fresh, err := store.Attempt(ctx, operation, "install", operationstore.MaxProofRenewals+2)
+	if err != nil || !slices.Equal(fresh.Renewed, []string{"preflight"}) {
+		t.Fatalf("the first attempt after restart = %+v (%v)", fresh, err)
 	}
 	if record, err := store.Block(ctx, operation, "install"); err != nil || record.State != reconciliation.BlockDone {
 		t.Fatalf("install after a new apply = %+v (%v)", record, err)

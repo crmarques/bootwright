@@ -44,23 +44,11 @@ func TestStatusShowsCapacityAndWarnsAtEightyPercent(t *testing.T) {
 	if row := capacityRow(t, status.Capacity, "operations"); row.Used != 1 || row.Limit != operationstore.MaxOperations || row.Unit != "count" {
 		t.Fatalf("operations after one apply = %+v", row)
 	}
-	if row := capacityRow(t, status.Capacity, "applyInvocations"); row.Used != 1 || row.Limit != operationstore.MaxApplyInvocations {
-		t.Fatalf("apply invocations after one apply = %+v", row)
-	}
 	if row := capacityRow(t, status.Capacity, "operationBytes"); row.Used <= 0 || row.Limit != operationstore.MaxBytes-operationstore.ReservedBytes || row.Unit != "bytes" {
 		t.Fatalf("operation area bytes = %+v", row)
 	}
 	if len(status.Capacity.Warnings) != 0 {
 		t.Fatalf("a nearly empty context warned: %q", status.Capacity.Warnings)
-	}
-	just := operationstore.MaxApplyInvocations * 80 / 100
-	fillLedgerTo(t, h, just)
-	if status, err = h.service.Status(ctx, StatusRequest{ContextName: testContextName}); err != nil || warnedAbout(status.Capacity, "Apply invocations") {
-		t.Fatalf("%d of %d apply invocations warned: %q (%v)", just, operationstore.MaxApplyInvocations, status.Capacity.Warnings, err)
-	}
-	fillLedgerTo(t, h, just+1)
-	if status, err = h.service.Status(ctx, StatusRequest{ContextName: testContextName}); err != nil || !warnedAbout(status.Capacity, "Apply invocations") {
-		t.Fatalf("%d of %d apply invocations did not warn: %+v (%v)", just+1, operationstore.MaxApplyInvocations, status.Capacity, err)
 	}
 	h.workspace.input = &InputCapacity{Selections: 1, SelectionLimit: contexts.MaxSelectionReceipts, Revisions: 4000, RevisionLimit: 4096}
 	pristine, err := reconciliation.InitialMutationRecord().Bytes()

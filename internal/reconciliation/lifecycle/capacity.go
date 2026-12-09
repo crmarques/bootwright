@@ -39,9 +39,6 @@ func capacity(ctx context.Context, view View, store OperationStore) *Capacity {
 func newCapacity(used operationstore.Capacity, input InputCapacity, pristine bool) *Capacity {
 	room := operationstore.RoomOf(0, 0)
 	result := &Capacity{Rows: []CapacityRow{
-		{"applyInvocations", "Apply invocations", "count", int64(used.InvocationReceipts), operationstore.MaxApplyInvocations},
-		{"invocationReceipts", "Invocation receipts", "count", int64(used.InvocationReceipts), operationstore.MaxInvocationReceipts},
-		{"invocationBytes", "Invocation history bytes", "bytes", int64(used.InvocationBytes), operationstore.MaxInvocationHistoryBytes},
 		{"selections", "Desired selections", "count", int64(input.Selections), int64(input.SelectionLimit)},
 		{"revisions", "Input revisions", "count", int64(input.Revisions), int64(input.RevisionLimit)},
 		{"operations", "Retained operations", "count", int64(used.Operations), operationstore.MaxOperations},

@@ -8,19 +8,29 @@
       No linked operation for this revision.
       Network.spec.description replacement count unavailable.
 
-  Apply invocations
-    2 of 256 receipts used
-    #1  apply  failed  rev-1b7e55a0
-    Started     2026-11-29T12:00:00Z
-    Operations  op-3f9a0c12
-    Finished  2026-11-29T12:00:00Z
-    Stages  add-ons
-    Until  lab.example
-    Clusters  lab
-    #2  machine discover  outcome-unrecorded  rev-8c41d07e
-    Started     2026-11-29T12:00:00Z
-    Operations  -
-    Targets  node
+  Command journal
+    Commands from #2 are retained; earlier ones are compacted.
+    #2  apply  failed  by operator (uid 1000)
+    Started       2026-11-29T12:00:00Z
+    Build         v1.2.3 (0123456)
+    Confirmation  interactive
+    Operations    op-3f9a0c12
+    Finished      2026-11-29T12:00:00Z
+    Stages        add-ons
+    Until         lab.example
+    Clusters      lab
+    #3  machine discover  interrupted  by operator (uid 1000)
+    Started       2026-11-29T12:00:00Z
+    Build         v1.2.3 (0123456)
+    Confirmation  unattended
+    Operations    -
+    Targets       node
+    #4  destroy  outcome-unrecorded  by operator (uid 1000)
+    Started         2026-11-29T12:00:00Z
+    Build           v1.2.3 (0123456)
+    Confirmation    interactive
+    Operations      -
+    Authorizations  data-loss, abandon:node
 
   Linked operations
     Operation coverage is limited to linked records. Invocation results and native field values
@@ -32,5 +42,7 @@
     Registered       2026-11-29T12:00:00Z
     Updated          2026-11-29T12:00:00Z
     1. realize the example fixture (example) done
-      attempt 1 (apply #1) observed failed unknown 2026-11-29T12:00:00Z
-      attempt 1 resolution 1 (during destroy) observed unchanged completed 2026-11-29T12:00:00Z
+      attempt 1 (command #1, compacted) observed failed unknown 2026-11-29T12:00:00Z
+      attempt 2 (command #2) observed failed unknown 2026-11-29T12:00:00Z
+      attempt 1 resolution 1 (command #4) (during destroy) observed unchanged completed
+    2026-11-29T12:00:00Z

@@ -22,8 +22,8 @@
     Keeps        artifact-server-lab-artifacts
     Restore      the next apply restores the 2 steps this takes back over the 1 it keeps, whose
                  frozen values change only once a destroy takes them back
-    Requires     --authorize data-loss=b7cfe150c5383cb8 (step 1)
-    Plan digest  08f593630d81
+    Requires     --authorize data-loss=59954088308c8007 (step 1)
+    Plan digest  0c499d639ed5
 operation: none
 verb: plan
 state: preview

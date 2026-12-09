@@ -8,13 +8,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
-// completedCycle registers and completes an apply under its own receipt and
+// completedCycle registers and completes an apply and
 // then the whole destroy of it, as one apply and destroy cycle leaves them.
 func completedCycle(t *testing.T, store *Store, area *memoryArea, applyID, destroyID string) {
 	t.Helper()
@@ -22,21 +21,13 @@ func completedCycle(t *testing.T, store *Store, area *memoryArea, applyID, destr
 	plan := testPlan(t, "alpha")
 	apply := testOperation(t, plan)
 	apply.ID = applyID
-	sequence, err := store.AdmitApplyInvocation(ctx, ApplyInvocation{Revision: apply.Revision, EntryPoint: "apply"}, apply, plan, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	apply.ApplyInvocation = sequence
-	stored, err := store.Register(WithApplyInvocation(ctx, sequence), apply, plan)
+	stored, err := store.Register(ctx, apply, plan)
 	if err != nil {
 		t.Fatal(err)
 	}
 	runPass(t, store, area, stored, plan, reconciliation.BlockDone)
 	stored.State = reconciliation.OperationDone
 	if err := store.UpdateOperation(ctx, stored); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.FinishApplyInvocation(ctx, sequence, InvocationSucceeded); err != nil {
 		t.Fatal(err)
 	}
 	removal, inverse := removalOver(t, plan, destroyID, applyID)
@@ -90,17 +81,15 @@ func rootNames(t *testing.T, area *memoryArea) []string {
 }
 
 // A fresh apply over a completed whole destroy replaces every operation, the
-// invocation ledger and the earlier summary with one summary the index names
-// by its digest; a later cycle folds the earlier one in, a new ledger starts
-// its receipts again from one, and lingering holdings stay, the newest
-// of each block.
+// earlier summary with one summary the index names by its digest. A later
+// cycle folds the earlier one in and keeps the newest holding of each block.
 func TestACompactionReplacesTheHistoryWithACheckedSummary(t *testing.T) {
 	ctx := context.Background()
 	store, area := newStore(t)
 	completedCycle(t, store, area, firstApply, firstDestroy)
 	summary := requireCompacted(t, store, Compaction{Through: firstDestroy, Lingering: []Lingering{abandoned("alpha")}})
-	if summary.Cycles != 1 || summary.Operations != 2 || summary.Invocations != 1 || !slices.Equal(summary.Compacted, []string{firstApply, firstDestroy}) ||
-		summary.Through.Operation != firstDestroy || len(summary.Lingering) != 1 || summary.Lingering[0].Operation != firstDestroy || summary.Ledger == "" {
+	if summary.Cycles != 1 || summary.Operations != 2 || !slices.Equal(summary.Compacted, []string{firstApply, firstDestroy}) ||
+		summary.Through.Operation != firstDestroy || len(summary.Lingering) != 1 || summary.Lingering[0].Operation != firstDestroy {
 		t.Fatalf("the first summary = %+v", summary)
 	}
 	index, err := store.Index(ctx)
@@ -111,31 +100,13 @@ func TestACompactionReplacesTheHistoryWithACheckedSummary(t *testing.T) {
 		t.Fatalf("the area root after the compaction = %q, want only the summary and the index", names)
 	}
 	completedCycle(t, store, area, secondApply, secondDestroy)
-	receipts, err := store.ApplyInvocations(ctx)
-	if err != nil || len(receipts) != 1 || receipts[0].Sequence != 1 {
-		t.Fatalf("the receipts after the compaction = %+v (%v), want a new ledger from sequence 1", receipts, err)
-	}
 	summary = requireCompacted(t, store, Compaction{Through: secondDestroy, Lingering: []Lingering{abandoned("alpha"), abandoned("bravo")}})
-	if summary.Cycles != 2 || summary.Operations != 4 || summary.Invocations != 2 || !slices.Equal(summary.Compacted, []string{secondApply, secondDestroy}) ||
+	if summary.Cycles != 2 || summary.Operations != 4 || !slices.Equal(summary.Compacted, []string{secondApply, secondDestroy}) ||
 		len(summary.Lingering) != 2 || summary.Lingering[0].Operation != secondDestroy || summary.Since != "2026-09-11T12:00:00Z" {
 		t.Fatalf("the second summary = %+v", summary)
 	}
 	if names := rootNames(t, area); len(names) != 2 {
 		t.Fatalf("the area root after the second compaction = %q, want only the summary and the index", names)
-	}
-}
-
-func TestCompactionPreservesANewLedgerWithIdenticalReceipts(t *testing.T) {
-	ctx := t.Context()
-	_, area := newStore(t)
-	clock := func() time.Time { return time.Date(2026, 9, 11, 12, 0, 0, 0, time.UTC) }
-	store := New(area, area.logs, clock)
-	completedCycle(t, store, area, firstApply, firstDestroy)
-	requireCompacted(t, store, Compaction{Through: firstDestroy})
-	completedCycle(t, store, area, secondApply, secondDestroy)
-	receipts, err := store.ApplyInvocations(ctx)
-	if err != nil || len(receipts) != 1 || receipts[0].Outcome != InvocationSucceeded {
-		t.Fatalf("the active ledger after a compaction = %+v (%v), want one successful apply", receipts, err)
 	}
 }
 
@@ -153,12 +124,8 @@ func TestCompactedOperationRecordsMatchTheirGoldens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.ApplyInvocations(ctx); err != nil {
-		t.Fatal(err)
-	}
 	matchesGolden(t, "compacted-index", area.files[indexPath], true)
 	matchesGolden(t, "history-summary", area.files[summaryPath(index.Summary)], true)
-	matchesGolden(t, "compacted-invocation-ledger", area.files[ApplyInvocationRecordPath], true)
 }
 
 func TestCompactionReleasesTheLastRetiredLogWhenTheNextOperationRegisters(t *testing.T) {
@@ -197,9 +164,6 @@ func TestASummaryWhoseBytesMovedRefuses(t *testing.T) {
 	if _, _, err := store.Summary(ctx); !refusedAs(err, "engine.records-damaged") {
 		t.Fatalf("a summary whose bytes moved read %v, want engine.records-damaged", diagnostics.Of(err))
 	}
-	if _, err := store.ApplyInvocations(ctx); !refusedAs(err, "engine.records-damaged") {
-		t.Fatalf("the ledger beside a moved summary read %v, want engine.records-damaged", diagnostics.Of(err))
-	}
 	delete(area.files, target)
 	if _, _, err := store.Summary(ctx); !refusedAs(err, "operations.record-missing") {
 		t.Fatalf("a missing summary read %v, want operations.record-missing", diagnostics.Of(err))
@@ -218,7 +182,12 @@ func TestAForeignSummaryRefusesAsForeignOwnership(t *testing.T) {
 	}
 	digest := summaryDigest(data)
 	area.files[summaryPath(digest)] = data
-	area.files[indexPath], err = encode(Index{Version: IndexVersion, Summary: digest}, MaxIndexBytes)
+	index, err := store.Index(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	index.Summary = digest
+	area.files[indexPath], err = encode(index, MaxIndexBytes)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -3,18 +3,16 @@
   "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
   "cycles": 1,
   "operations": 2,
-  "invocations": 1,
   "since": "2026-09-11T12:00:00Z",
   "through": {
     "operation": "op-d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
     "revision": "rev-efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef",
-    "updated": "2026-09-11T12:00:08Z"
+    "updated": "2026-09-11T12:00:06Z"
   },
   "compacted": [
     "op-a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
     "op-d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1"
   ],
-  "ledger": "678c9827f6a6cf3c334eb562807350d89ada0181be1d127a3cf294552ebb8027",
   "lingering": [
     {
       "operation": "op-d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",

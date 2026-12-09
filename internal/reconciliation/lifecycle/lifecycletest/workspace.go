@@ -47,9 +47,9 @@ func (w *workspace) admit(name string, called bool) error {
 	return nil
 }
 
-func (w *workspace) ReadHistory(ctx context.Context, name, _ string, callback func(lifecycle.ContextIdentity, contexts.SelectionHistory, operationstore.Area) error) error {
+func (w *workspace) ReadHistory(ctx context.Context, name, _ string, callback func(lifecycle.ContextIdentity, contexts.SelectionHistory, operationstore.Area, lifecycle.JournalRead) error) error {
 	return w.ReadLifecycle(ctx, name, func(view lifecycle.View) error {
-		return callback(view.Identity(), contexts.SelectionHistory{}, view.Operations())
+		return callback(view.Identity(), contexts.SelectionHistory{}, view.Operations(), nil)
 	})
 }
 

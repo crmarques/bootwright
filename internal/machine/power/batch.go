@@ -230,11 +230,11 @@ func (s Service) confirm(ctx context.Context, contextName string, request PowerR
 
 // executeAll runs at most maxConcurrentMachines Machines at once inside
 // one invocation scope, or one at a time without a scope.
-func (s Service) executeAll(ctx context.Context, contextName string, verb Verb, targets []target, hold *lifecycle.RunHold) (*Results, error) {
+func (s Service) executeAll(ctx context.Context, contextName string, verb Verb, targets []target, hold *lifecycle.RunHold, journal *lifecycle.BoundedJournal) (*Results, error) {
 	results, reported := &Results{Context: contextName, Verb: verb}, &warnings{}
 	defer func() { results.Warnings = reported.list() }()
 	if len(targets) == 1 {
-		row, err := s.execute(ctx, contextName, targets[0], 1, 1, reported, hold)
+		row, err := s.execute(ctx, contextName, targets[0], 1, 1, reported, hold, journal)
 		if row != nil {
 			results.Machines = []Result{*row}
 		}
@@ -260,7 +260,7 @@ func (s Service) executeAll(ctx context.Context, contextName string, verb Verb, 
 		}
 		workers.Go(func() {
 			defer func() { <-slots }()
-			rows[index], errs[index] = s.execute(scoped, contextName, resolved, index+1, len(targets), reported, hold)
+			rows[index], errs[index] = s.execute(scoped, contextName, resolved, index+1, len(targets), reported, hold, journal)
 		})
 	}
 	workers.Wait()

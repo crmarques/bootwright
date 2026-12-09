@@ -3,7 +3,7 @@
   "block": "server-lab",
   "number": 1,
   "resolution": 0,
-  "applyInvocation": 0,
+  "invocation": 0,
   "phase": "observed",
   "outcome": "changed",
   "effect": "completed",

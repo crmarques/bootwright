@@ -2,7 +2,6 @@ package operationstore
 
 import (
 	"context"
-	"strings"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
@@ -50,18 +49,12 @@ func removalPass(blocks, registration int) reservation {
 }
 
 type Capacity struct {
-	InvocationReceipts int
-	InvocationBytes    int
-	Operations         int
-	Entries            int
-	Bytes              int64
+	Operations int
+	Entries    int
+	Bytes      int64
 }
 
 func (s *Store) CapacityUsage(ctx context.Context) (Capacity, error) {
-	history, ledger, err := s.readInvocations(ctx)
-	if err != nil {
-		return Capacity{}, err
-	}
 	claimed, err := s.Claimed(ctx)
 	if err != nil {
 		return Capacity{}, err
@@ -70,8 +63,7 @@ func (s *Store) CapacityUsage(ctx context.Context) (Capacity, error) {
 	if err != nil {
 		return Capacity{}, err
 	}
-	return Capacity{InvocationReceipts: len(history.Receipts), InvocationBytes: len(ledger),
-		Operations: len(claimed), Entries: entries, Bytes: size}, nil
+	return Capacity{Operations: len(claimed), Entries: entries, Bytes: size}, nil
 }
 
 func (s *Store) RoomFor(ctx context.Context, verb reconciliation.Verb) (bool, error) {
@@ -106,11 +98,5 @@ func ClaimRegistrationBytes(plan reconciliation.Plan) (int, error) {
 	if err != nil {
 		return 0, boundError("lifecycle plan exceeds its encoded plan limit")
 	}
-	index, err := encode(Index{
-		Version: IndexVersion, Current: "op-00000000000000000000000000000000", Summary: strings.Repeat("0", 64),
-	}, MaxIndexBytes)
-	if err != nil {
-		return 0, err
-	}
-	return len(frozen) + MaxOperationBytes + len(index), nil
+	return len(frozen) + MaxOperationBytes + MaxIndexBytes, nil
 }

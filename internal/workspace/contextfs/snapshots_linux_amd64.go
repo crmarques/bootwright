@@ -93,6 +93,7 @@ func (t *transaction) Publish(ctx context.Context, name, environment string, sou
 	if err := verifyReservation(ctx, dir, prior); err != nil {
 		return "", err
 	}
+	t.store.admitCommand(ctx, dir, prior)
 	if err := t.checkSelectionCapacity(ctx, dir, prior); err != nil {
 		return "", err
 	}

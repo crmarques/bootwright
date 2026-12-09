@@ -164,9 +164,9 @@ its modifier wherever two of its senses can meet; elsewhere context decides. A n
   receipt, a destroy attempt's preparation
   ([operation records](state-reconciliation.md#operation-records)); a
   selection receipt, one change of a context's selected revision
-  ([contexts](contexts.md#desired-revision-selection-history)); and an
-  invocation receipt, one admitted apply command in the apply invocation
-  ledger ([operation records](state-reconciliation.md#operation-records)).
+  ([contexts](contexts.md#desired-revision-selection-history)); and a
+  journal event, one admission or outcome of a command in the context
+  journal ([context journal](state-reconciliation.md#context-journal)).
 
 ## Lifecycle terms
 
@@ -177,9 +177,8 @@ the operator reads in output.
   or a removal (`destroy`), with its records under `operations/<id>`; output
   names it `op-<id>` ([operation records](state-reconciliation.md#operation-records)).
 - **Invocation**: one command run of a verb. One operation may take several:
-  an apply's continuations each add an invocation receipt to its ledger,
-  which `status` counts as `applyInvocations`
-  ([traversal and bounds](contexts.md#traversal-and-bounds)).
+  each continuation is its own admission in the
+  [context journal](state-reconciliation.md#context-journal).
 - **Attempt**: one numbered try of one block's effect, recorded `running`
   before its first side effect and settled with the outcome the table assigns
   ([attempts](state-reconciliation.md#attempts-and-unknown-outcomes)).

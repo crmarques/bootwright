@@ -378,6 +378,7 @@ type testWorkspace struct {
 	area         *memoryArea
 	logArea      *memoryArea
 	runArea      *memoryArea
+	journal      *memoryArea
 	evidence     []byte
 	ownershipID  string
 	reservations []infrastructureservices.HostReservation
@@ -412,6 +413,8 @@ type testWorkspace struct {
 	// clientFiles is what the client areas hold, by area and path; areas
 	// names each client area opened, true once it is sealed.
 	clientFiles map[string][]byte
+	// leaseHeld makes another command hold the context lease exclusively.
+	leaseHeld bool
 }
 
 func (w *testWorkspace) view() *testView {
@@ -424,12 +427,13 @@ func (w *testWorkspace) view() *testView {
 func (w *testWorkspace) held(operations, runs bool) (*testView, func()) {
 	closed := &atomic.Bool{}
 	view := &testView{
-		workspace:   w,
-		operations:  &heldArea{memoryArea: w.area, writable: operations, closed: closed, reference: "contexts/lab/state/operations"},
-		logs:        &heldArea{memoryArea: w.logArea, writable: operations, closed: closed, reference: "contexts/lab/operations", location: "/var/log/bootwright/contexts/lab/operations"},
-		runs:        &heldArea{memoryArea: w.runArea, writable: runs, closed: closed, reference: "contexts/lab/runs", location: "/var/log/bootwright/contexts/lab/runs"},
-		closed:      closed,
-		transaction: operations,
+		workspace:    w,
+		operations:   &heldArea{memoryArea: w.area, writable: operations, closed: closed, reference: "contexts/lab/state/operations"},
+		logs:         &heldArea{memoryArea: w.logArea, writable: operations, closed: closed, reference: "contexts/lab/operations", location: "/var/log/bootwright/contexts/lab/operations"},
+		runs:         &heldArea{memoryArea: w.runArea, writable: runs, closed: closed, reference: "contexts/lab/runs", location: "/var/log/bootwright/contexts/lab/runs"},
+		closed:       closed,
+		transaction:  operations,
+		journalLease: operations || runs,
 	}
 	return view, func() { closed.Store(true) }
 }
@@ -449,9 +453,9 @@ func (w *testWorkspace) admit(name string, called bool) error {
 	return nil
 }
 
-func (w *testWorkspace) ReadHistory(ctx context.Context, name, _ string, callback func(ContextIdentity, contexts.SelectionHistory, operationstore.Area) error) error {
+func (w *testWorkspace) ReadHistory(ctx context.Context, name, _ string, callback func(ContextIdentity, contexts.SelectionHistory, operationstore.Area, JournalRead) error) error {
 	return w.ReadLifecycle(ctx, name, func(view View) error {
-		return callback(view.Identity(), contexts.SelectionHistory{}, view.Operations())
+		return callback(view.Identity(), contexts.SelectionHistory{}, view.Operations(), view.(*testView).ReadContextJournal)
 	})
 }
 
@@ -464,8 +468,28 @@ func (w *testWorkspace) ReadLifecycle(ctx context.Context, name string, callback
 	return callback(view)
 }
 
+// CloseContextJournal takes no lease, as the store's closing write takes none.
+func (w *testWorkspace) CloseContextJournal(ctx context.Context, identity ContextIdentity, write func(operationstore.Area) error) error {
+	return w.ReadLifecycle(ctx, identity.Name, func(view View) error {
+		if view.Identity().Incarnation != identity.Incarnation || view.Identity().OwnershipID != identity.OwnershipID {
+			return errors.New("the context was replaced")
+		}
+		view.(*testView).journalLease = true
+		return view.(*testView).WriteContextJournal(ctx, write)
+	})
+}
+
 func (w *testWorkspace) ReadLifecycleUnderLease(ctx context.Context, name string, callback func(View) error) error {
-	return w.ReadLifecycle(ctx, name, callback)
+	if callback == nil {
+		return w.ReadLifecycle(ctx, name, nil)
+	}
+	if w.leaseHeld {
+		return errors.New("context lab is held by another command")
+	}
+	return w.ReadLifecycle(ctx, name, func(view View) error {
+		view.(*testView).journalLease = true
+		return callback(view)
+	})
 }
 
 func (w *testWorkspace) RunLifecycle(ctx context.Context, name string, callback func(RunView) error) error {
@@ -596,6 +620,7 @@ type testView struct {
 	operations, logs, runs operationstore.Area
 	closed                 *atomic.Bool
 	transaction            bool
+	journalLease           bool
 }
 
 func (v *testView) Identity() ContextIdentity {
@@ -648,6 +673,20 @@ func (v *testView) Operations() operationstore.Area {
 		return v.operations
 	}
 	return v.workspace.area
+}
+
+func (v *testView) WriteContextJournal(_ context.Context, write func(operationstore.Area) error) error {
+	if !v.journalLease || v.workspace.journal == nil || v.closed == nil || v.closed.Load() {
+		return errors.New("the test view holds no journal")
+	}
+	return write(&heldArea{memoryArea: v.workspace.journal, writable: true, closed: v.closed})
+}
+
+func (v *testView) ReadContextJournal(_ context.Context, read func(operationstore.Area) error) error {
+	if v.workspace.journal == nil {
+		return nil
+	}
+	return read(&heldArea{memoryArea: v.workspace.journal, closed: v.closed})
 }
 
 func (v *testView) Logs() operationstore.Area {
@@ -2085,6 +2124,7 @@ type harness struct {
 	guard      *testGuard
 	setup      *testSetup
 	entropy    []byte
+	nonces     uint64
 }
 
 func definition(id string) reconciliation.BlockDefinition {
@@ -2132,7 +2172,7 @@ func newTestService(t *testing.T, definitions []reconciliation.BlockDefinition, 
 		t.Fatal(err)
 	}
 	workspace := &testWorkspace{
-		area: newArea(), logArea: newArea(), runArea: newArea(), evidence: pristine, revision: testRevision,
+		area: newArea(), logArea: newArea(), runArea: newArea(), journal: newArea(), evidence: pristine, revision: testRevision,
 		inputs: desiredstate.Sources{Roots: []string{"/synthetic"}, Files: []desiredstate.SourceFile{
 			desiredstate.NewSourceFile("/synthetic/environment.yaml", []byte("kind: Environment\n")),
 		}},
@@ -2167,6 +2207,15 @@ func newTestService(t *testing.T, definitions []reconciliation.BlockDefinition, 
 			},
 			Confirmer: confirmer, Presenter: presenter, Clock: clock, EffectBearing: domainEffects,
 			Entropy: func(buffer []byte) (int, error) {
+				// A journal nonce draws from its own counter, so the
+				// operation identities a journey names stay where they were.
+				if len(buffer) == 32 {
+					h.nonces++
+					for index := range buffer {
+						buffer[index] = byte(h.nonces >> (8 * (index % 8)))
+					}
+					return len(buffer), nil
+				}
 				for index := range buffer {
 					buffer[index] = h.entropy[0]
 				}
@@ -2179,6 +2228,9 @@ func newTestService(t *testing.T, definitions []reconciliation.BlockDefinition, 
 			Concurrency: 1,
 			Selection:   func(context.Context) (string, error) { return testContextName, nil },
 			Executable:  Executable{Version: "devel", Commit: "abcdef1"},
+			JournalActor: func(context.Context) (operationstore.JournalActor, error) {
+				return operationstore.JournalActor{UID: 1000, Login: "operator"}, nil
+			},
 			Operations: func(records, logs operationstore.Area) OperationStore {
 				return testOperationStore(records, logs, clock.Now)
 			},

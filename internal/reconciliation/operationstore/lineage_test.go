@@ -224,7 +224,7 @@ func TestRemovalRoomRefusesAnIndexedDestroyOfAnotherDestroy(t *testing.T) {
 
 	current := removal
 	current.ID, current.Source = "op-"+strings.Repeat("fa", 16), removal.ID
-	index, err := encode(Index{Version: IndexVersion, Current: current.ID}, MaxIndexBytes)
+	index, err := encode(Index{Version: IndexVersion, Current: current.ID, Executable: current.Executable, SchemaDigest: storeSchemaDigest()}, MaxIndexBytes)
 	if err != nil {
 		t.Fatal(err)
 	}

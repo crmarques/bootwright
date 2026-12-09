@@ -81,7 +81,7 @@ type historyRefused struct {
 	refused *int
 }
 
-func (w historyRefused) ReadHistory(context.Context, string, string, func(ContextIdentity, contexts.SelectionHistory, operationstore.Area) error) error {
+func (w historyRefused) ReadHistory(context.Context, string, string, func(ContextIdentity, contexts.SelectionHistory, operationstore.Area, JournalRead) error) error {
 	*w.refused++
 	return errors.New("the history does not read")
 }

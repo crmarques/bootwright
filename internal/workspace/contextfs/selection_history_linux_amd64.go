@@ -402,7 +402,7 @@ func readSelectionPage(ctx context.Context, dir *directory, record contexts.Reco
 	return result, nil
 }
 
-func (s *Store) ReadHistory(ctx context.Context, name, cursor string, callback func(lifecycle.ContextIdentity, contexts.SelectionHistory, operationstore.Area) error) error {
+func (s *Store) ReadHistory(ctx context.Context, name, cursor string, callback func(lifecycle.ContextIdentity, contexts.SelectionHistory, operationstore.Area, lifecycle.JournalRead) error) error {
 	if !contextName(name) || callback == nil {
 		return state("history inspection requires a context name and reader")
 	}
@@ -429,6 +429,9 @@ func (s *Store) ReadHistory(ctx context.Context, name, cursor string, callback f
 		defer func() { active = false }()
 		area := &operationArea{store: s, subtree: "operations", context: dir, name: name, owner: record.OwnershipID, active: func() bool { return active }, readOnly: true}
 		identity := lifecycle.ContextIdentity{Name: name, OwnershipID: record.OwnershipID, Revision: record.Revision, Mode: string(record.Mode), Incarnation: born}
-		return safeError(callback(identity, selections, area))
+		journal := func(ctx context.Context, read func(operationstore.Area) error) error {
+			return withJournal(ctx, area, false, read)
+		}
+		return safeError(callback(identity, selections, area, journal))
 	})
 }

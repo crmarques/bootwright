@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
-	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
 
@@ -127,27 +126,27 @@ func updatePolicyReason(reason string) string {
 }
 
 type historyResult struct {
-	Context              resultContext           `json:"context"`
-	Selected             string                  `json:"selectedRevision"`
-	Current              string                  `json:"currentOperation,omitempty"`
-	Coverage             string                  `json:"coverage"`
-	Operations           []historyOperation      `json:"operations"`
-	DesiredSelections    desiredSelectionHistory `json:"desiredSelections"`
-	ApplyInvocations     []historyInvocation     `json:"applyInvocations"`
-	ApplyInvocationLimit int                     `json:"applyInvocationLimit"`
-	Compacted            *historyCompaction      `json:"compacted,omitempty"`
+	Context           resultContext           `json:"context"`
+	Selected          string                  `json:"selectedRevision"`
+	Current           string                  `json:"currentOperation,omitempty"`
+	Coverage          string                  `json:"coverage"`
+	Operations        []historyOperation      `json:"operations"`
+	DesiredSelections desiredSelectionHistory `json:"desiredSelections"`
+	Invocations       []historyInvocation     `json:"invocations"`
+	InvocationHorizon int                     `json:"invocationHorizon"`
+	Contradictions    []string                `json:"contradictions,omitempty"`
+	Compacted         *historyCompaction      `json:"compacted,omitempty"`
 }
 
 // historyCompaction is the checked summary that replaced the history before
 // the linked operations.
 type historyCompaction struct {
-	Cycles      int                `json:"cycles"`
-	Operations  int                `json:"operations"`
-	Invocations int                `json:"invocations"`
-	Since       string             `json:"since"`
-	Through     string             `json:"through"`
-	Updated     string             `json:"updated"`
-	Lingering   []historyLingering `json:"lingering"`
+	Cycles     int                `json:"cycles"`
+	Operations int                `json:"operations"`
+	Since      string             `json:"since"`
+	Through    string             `json:"through"`
+	Updated    string             `json:"updated"`
+	Lingering  []historyLingering `json:"lingering"`
 }
 
 type historyLingering struct {
@@ -163,7 +162,7 @@ func presentCompaction(history *lifecycle.History, text inspectionStrings) *hist
 	if summary == nil {
 		return nil
 	}
-	compaction := &historyCompaction{Cycles: summary.Cycles, Operations: summary.Operations, Invocations: summary.Invocations,
+	compaction := &historyCompaction{Cycles: summary.Cycles, Operations: summary.Operations,
 		Since: text.line(summary.Since), Through: text.line(summary.Through.Operation), Updated: text.line(summary.Through.Updated), Lingering: []historyLingering{}}
 	for _, item := range summary.Lingering {
 		compaction.Lingering = append(compaction.Lingering, historyLingering{Block: text.line(item.Block), Kind: text.line(item.Kind), Object: text.line(item.Object),
@@ -178,8 +177,7 @@ func displayCompaction(text *display, compaction *historyCompaction) {
 	}
 	text.section("Compacted history")
 	text.lines([]string{fmt.Sprintf("%d operations of %d apply and destroy cycles, through the whole destroy %s, were replaced by a checked summary", compaction.Operations, compaction.Cycles, compaction.Through)})
-	text.fields(field{Label: "Since", Value: compaction.Since}, field{Label: "Through", Value: compaction.Updated},
-		field{Label: "Apply invocations", Value: fmt.Sprint(compaction.Invocations)})
+	text.fields(field{Label: "Since", Value: compaction.Since}, field{Label: "Through", Value: compaction.Updated})
 	if len(compaction.Lingering) == 0 {
 		text.lines([]string{"Nothing lingered on a host."})
 	}
@@ -250,75 +248,6 @@ func displaySelections(text *display, selections desiredSelectionHistory) {
 	}
 }
 
-type historyInvocation struct {
-	Sequence         int                 `json:"sequence"`
-	SelectedRevision string              `json:"selectedRevision"`
-	EntryPoint       string              `json:"entryPoint"`
-	Stages           []string            `json:"stages,omitempty"`
-	Until            string              `json:"until,omitempty"`
-	Clusters         []string            `json:"clusters,omitempty"`
-	Machines         []string            `json:"machines,omitempty"`
-	Preparation      *historyPreparation `json:"preparation,omitempty"`
-	Outcome          string              `json:"outcome"`
-	Started          string              `json:"started"`
-	Finished         string              `json:"finished,omitempty"`
-	Operations       []string            `json:"operations"`
-}
-
-type historyPreparation struct {
-	Command              string   `json:"command"`
-	Targets              []string `json:"targets"`
-	PreparePrerequisites bool     `json:"preparePrerequisites"`
-}
-
-func presentInvocation(source lifecycle.HistoryInvocation, text inspectionStrings) historyInvocation {
-	receipt := source.Receipt
-	result := historyInvocation{Sequence: receipt.Sequence, SelectedRevision: text.line(receipt.Revision), EntryPoint: text.line(receipt.EntryPoint),
-		Until: text.line(receipt.Until), Clusters: text.lines(receipt.Clusters), Machines: text.lines(receipt.Machines), Outcome: text.line(receipt.Outcome.String()),
-		Started: text.line(receipt.Started), Operations: text.lines(source.Operations)}
-	if len(receipt.Stages) != 0 {
-		result.Stages = text.lines(receipt.Stages.Names())
-	}
-	if receipt.Preparation != nil {
-		result.Preparation = &historyPreparation{Command: text.line(receipt.Preparation.Command), Targets: text.lines(receipt.Preparation.Targets),
-			PreparePrerequisites: receipt.Preparation.PreparePrerequisites}
-	}
-	if receipt.Outcome != operationstore.InvocationOpen {
-		result.Finished = text.line(receipt.Recorded)
-	}
-	return result
-}
-
-func displayInvocations(text *display, invocations []historyInvocation, limit int) {
-	text.section("Apply invocations")
-	text.lines([]string{fmt.Sprintf("%d of %d receipts used", len(invocations), limit)})
-	if len(invocations) == 0 {
-		text.lines([]string{"No invocation receipts are available."})
-	}
-	for _, invocation := range invocations {
-		entry := invocation.EntryPoint
-		if p := invocation.Preparation; p != nil {
-			entry = p.Command
-		}
-		text.lines([]string{fmt.Sprintf("#%d  %s  %s  %s", invocation.Sequence, entry, invocation.Outcome, invocation.SelectedRevision)})
-		text.fields(field{Label: "Started", Value: invocation.Started}, field{Label: "Operations", Value: displayValue(strings.Join(invocation.Operations, ", "))})
-		for _, optional := range []field{
-			{Label: "Finished", Value: invocation.Finished},
-			{Label: "Stages", Value: strings.Join(invocation.Stages, ", ")},
-			{Label: "Until", Value: invocation.Until},
-			{Label: "Clusters", Value: strings.Join(invocation.Clusters, ", ")},
-			{Label: "Machines", Value: strings.Join(invocation.Machines, ", ")},
-		} {
-			if optional.Value != "" {
-				text.fields(optional)
-			}
-		}
-		if p := invocation.Preparation; p != nil {
-			text.fields(field{Label: "Targets", Value: strings.Join(p.Targets, ", ")})
-		}
-	}
-}
-
 type historyOperation struct {
 	ID                string         `json:"id"`
 	Verb              string         `json:"verb"`
@@ -352,29 +281,29 @@ type historyBlock struct {
 }
 
 type historyAttempt struct {
-	Number          int    `json:"number"`
-	Resolution      int    `json:"resolution,omitempty"`
-	DuringRemoval   bool   `json:"duringRemoval,omitempty"`
-	Proof           string `json:"proof,omitempty"`
-	ApplyInvocation int    `json:"applyInvocation,omitempty"`
-	Phase           string `json:"phase"`
-	Outcome         string `json:"outcome,omitempty"`
-	Effect          string `json:"effect,omitempty"`
-	FailureCode     string `json:"failureCode,omitempty"`
-	Build           string `json:"build,omitempty"`
-	Started         string `json:"started"`
-	Updated         string `json:"updated"`
+	Number        int    `json:"number"`
+	Resolution    int    `json:"resolution,omitempty"`
+	DuringRemoval bool   `json:"duringRemoval,omitempty"`
+	Proof         string `json:"proof,omitempty"`
+	Invocation    int    `json:"invocation,omitempty"`
+	Phase         string `json:"phase"`
+	Outcome       string `json:"outcome,omitempty"`
+	Effect        string `json:"effect,omitempty"`
+	FailureCode   string `json:"failureCode,omitempty"`
+	Build         string `json:"build,omitempty"`
+	Started       string `json:"started"`
+	Updated       string `json:"updated"`
 }
 
 func displayHistory(identity lifecycle.ContextIdentity, history *lifecycle.History, text inspectionStrings) historyResult {
 	result := historyResult{Context: resultContext{Name: text.line(identity.Name), Mode: text.line(identity.Mode)}, Selected: text.line(history.Selected), Current: text.line(history.Current),
 		Coverage: "linked-records-only", Operations: []historyOperation{}, DesiredSelections: presentSelections(history, text),
-		ApplyInvocations: []historyInvocation{}, ApplyInvocationLimit: operationstore.MaxApplyInvocations, Compacted: presentCompaction(history, text)}
+		Invocations: []historyInvocation{}, InvocationHorizon: max(history.InvocationHorizon, 1), Contradictions: text.lines(history.Contradictions), Compacted: presentCompaction(history, text)}
 	if history.Filtered {
 		result.Coverage = "linked-records-filtered"
 	}
 	for _, invocation := range history.Invocations {
-		result.ApplyInvocations = append(result.ApplyInvocations, presentInvocation(invocation, text))
+		result.Invocations = append(result.Invocations, presentInvocation(invocation, text))
 	}
 	for _, operation := range history.Operations {
 		row := historyOperation{ID: text.line(operation.ID), Verb: text.line(string(operation.Verb)), State: text.line(string(operation.State)),
@@ -388,7 +317,7 @@ func displayHistory(identity lifecycle.ContextIdentity, history *lifecycle.Histo
 		for index, block := range operation.Blocks {
 			b := historyBlock{ID: text.line(block.ID), Position: stepPosition(block.Position, index), Description: text.line(block.Description), State: text.line(string(block.State)), Attempts: []historyAttempt{}, declared: block.Basis != ""}
 			for _, attempt := range block.Attempts {
-				row := historyAttempt{Number: attempt.Number, Resolution: attempt.Resolution, ApplyInvocation: attempt.ApplyInvocation, DuringRemoval: attempt.DuringRemoval,
+				row := historyAttempt{Number: attempt.Number, Resolution: attempt.Resolution, Invocation: attempt.Invocation, DuringRemoval: attempt.DuringRemoval,
 					Phase: text.line(attempt.Phase), Outcome: text.line(string(attempt.Outcome)), Effect: text.line(string(attempt.Effect)),
 					Started: text.line(attempt.Started), Updated: text.line(attempt.Updated), FailureCode: text.line(attempt.FailureCode), Build: text.line(attempt.Build)}
 				if lifecycle.ResolutionProof(attempt) == lifecycle.ProofDeclared {
@@ -413,7 +342,11 @@ func writeHistory(out io.Writer, command string, identity lifecycle.ContextIdent
 	text.fields(field{Label: "Selected revision", Value: displayValue(result.Selected)},
 		field{Label: "Current operation", Value: displayValue(result.Current)})
 	displaySelections(&text, result.DesiredSelections)
-	displayInvocations(&text, result.ApplyInvocations, result.ApplyInvocationLimit)
+	displayInvocations(&text, result.Invocations, result.InvocationHorizon)
+	if len(result.Contradictions) != 0 {
+		text.section("Journal contradictions")
+		text.lines(result.Contradictions)
+	}
 	displayCompaction(&text, result.Compacted)
 	text.section("Linked operations")
 	text.lines([]string{"Operation coverage is limited to linked records. Invocation results and native field values may be unavailable."})
@@ -439,9 +372,7 @@ func writeHistory(out io.Writer, command string, identity lifecycle.ContextIdent
 				if attempt.Resolution != 0 {
 					entry += fmt.Sprintf(" resolution %d", attempt.Resolution)
 				}
-				if attempt.ApplyInvocation != 0 {
-					entry += fmt.Sprintf(" (apply #%d)", attempt.ApplyInvocation)
-				}
+				entry += invocationReference(attempt.Invocation, result.InvocationHorizon)
 				if attempt.DuringRemoval && attempt.Proof == string(lifecycle.ProofDeclared) {
 					entry += " (during destroy, not read)"
 				} else if attempt.DuringRemoval {

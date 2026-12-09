@@ -4,9 +4,8 @@
   "verb": "destroy",
   "context": "example",
   "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
-  "revision": "rev-efefefefefefefefefefefefefefefef",
-  "inputDigest": "1111111111111111111111111111111111111111111111111111111111111111",
-  "planDigest": "0d5fe8f6c6eeff8c4e8e2ea13a6323ddcf3edf7f64571ecc33c08956e33e045a",
+  "revision": "rev-efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef",
+  "planDigest": "ff8e96d7cbaebbf9d75987144fe3090dafd85d434ddc91a8a53739b3dc7d29c8",
   "automationDigest": "2222222222222222222222222222222222222222222222222222222222222222",
   "contracts": {
     "artifact-server-nginx-v1": "4444444444444444444444444444444444444444444444444444444444444444",
@@ -42,15 +41,5 @@
       }
     ]
   },
-  "bindings": [
-    "bind-11111111111111111111111111111111",
-    "bind-22222222222222222222222222222222"
-  ],
-  "rebound": {
-    "bind-00000000000000000000000000000000": "bind-22222222222222222222222222222222"
-  },
-  "state": "running",
-  "logFault": false,
-  "created": "2026-09-11T12:00:00Z",
-  "updated": "2026-09-11T12:00:00Z"
+  "created": "2026-09-11T12:00:00Z"
 }

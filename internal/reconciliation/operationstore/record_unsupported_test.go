@@ -184,6 +184,35 @@ func TestADamagedRecordAtThisVersionOffersDeletionWithOrphansAsTheFallback(t *te
 	}
 }
 
+func TestTheStoreNamesTheWriterOfAnUnknownSchema(t *testing.T) {
+	ctx := context.Background()
+	store, area := newStore(t)
+	writer := Executable{Version: "future", Commit: "abc123", SHA256: strings.Repeat("a", 64)}
+	reader := Executable{Version: "reader", Commit: "def456", SHA256: strings.Repeat("b", 64)}
+	store.Running(reader)
+	index := Index{Version: IndexVersion, Current: "a-future-operation-identity", Executable: writer, SchemaDigest: strings.Repeat("c", 64)}
+	encoded, err := encode(index, MaxIndexBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	area.files[indexPath] = encoded
+	_, err = store.Index(ctx)
+	reported := diagnostics.Of(err)
+	if len(reported) != 1 || reported[0].Code != "operations.record-unsupported" ||
+		!strings.Contains(reported[0].Message, "wrote it") || !strings.Contains(reported[0].Remediation, `build "future" at commit "abc123"`) {
+		t.Fatalf("unrecognized schema lost its writer: %+v", reported)
+	}
+	index.Current, index.SchemaDigest = "", storeSchemaDigest()
+	encoded, err = encode(index, MaxIndexBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	area.files[indexPath] = encoded
+	if read, err := store.Index(ctx); err != nil || read != index {
+		t.Fatalf("a compatible writer should still read: %+v (%v)", read, err)
+	}
+}
+
 // Publishing a before-state or completing an attempt rewrites the record it
 // read, so one of another version refuses rather than being rewritten with
 // that version kept.

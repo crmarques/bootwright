@@ -167,6 +167,7 @@ func (s engine) protect(ctx context.Context, name string, decided operationPlan,
 		if err := s.admitInvocation(ctx, tx, store, candidate, decided.plan, true); err != nil {
 			return err
 		}
+		s.admitJournal(ctx, tx, identity)
 		if err := store.ClaimAdding(ctx, identity, decided.plan, decided.predecessor, decided.restores); err != nil {
 			claimed, listed := store.Claimed(recordingContext(ctx))
 			record.raised = listed != nil || slices.Contains(claimed, identity)
@@ -237,8 +238,6 @@ func atTheBound(ctx context.Context, view View, store OperationStore, verb recon
 		return err
 	case operationstore.AtTheBound(err):
 		return remedied(reported[0], retainedExit(ctx, view, store, verb))
-	case operationstore.AtTheLedger(err):
-		return remedied(reported[0], ledgerExit(view))
 	}
 	return err
 }
@@ -274,16 +273,6 @@ func retainedExit(ctx context.Context, view View, store OperationStore, verb rec
 func removalRoom(ctx context.Context, store OperationStore) bool {
 	room, err := store.RoomFor(ctx, reconciliation.Destroy)
 	return room || err != nil
-}
-
-func ledgerExit(view View) string {
-	evidence, readable := reconciliation.ReadEvidence(view.Evidence())
-	name := view.Identity().Name
-	if readable && evidence != reconciliation.PristineEvidence() {
-		return "take back what the context owns with bootwright destroy --context " + name + ", which frees no apply invocation; then delete the context with " +
-			"bootwright context delete --name " + name + " --purge, then create it again with bootwright context init --name " + name + " from its original configuration and input"
-	}
-	return recreation(view)
 }
 
 func recreation(view View) string {
@@ -558,6 +547,7 @@ func (s engine) releaseUnclaimed(ctx context.Context, name string, decided opera
 		if err := refuseUnindexed(ctx, tx, store); err != nil {
 			return err
 		}
+		s.admitJournal(ctx, tx, "")
 		if err := releaseHeld(ctx, tx); err != nil {
 			return err
 		}

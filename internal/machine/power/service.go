@@ -19,6 +19,7 @@ import (
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/substrate"
 )
@@ -38,6 +39,7 @@ type Service struct {
 	access       HostAccess
 	standings    machine.Standings
 	contextOwner func(context.Context, string) (string, error)
+	journal      func(operationstore.JournalAdmission) *lifecycle.BoundedJournal
 }
 
 // New binds a power service. begin is the power runner's invocation scope,
@@ -62,6 +64,11 @@ func (s Service) WithStandings(standings machine.Standings) Service {
 
 func (s Service) WithContextOwnership(read func(context.Context, string) (string, error)) Service {
 	s.contextOwner = read
+	return s
+}
+
+func (s Service) WithJournal(journal func(operationstore.JournalAdmission) *lifecycle.BoundedJournal) Service {
+	s.journal = journal
 	return s
 }
 
@@ -322,7 +329,30 @@ func (s Service) converge(ctx context.Context, request PowerRequest) (*Results, 
 		hold = lifecycle.NewRunHold()
 		defer hold.Release()
 	}
-	return s.executeAll(ctx, name, request.Verb, targets, hold)
+	var journal *lifecycle.BoundedJournal
+	if s.journal != nil {
+		journal = s.journal(powerJournalAdmission(request, names))
+	}
+	results, err := s.executeAll(ctx, name, request.Verb, targets, hold, journal)
+	journal.Finish(ctx, err)
+	return results, err
+}
+
+func powerJournalAdmission(request PowerRequest, names []string) operationstore.JournalAdmission {
+	verb := map[Verb]string{Start: "power-on", Stop: "power-off", Restart: "power-restart", EjectMedia: "media-eject", RestartBMC: "bmc-restart"}[request.Verb]
+	confirmation := "interactive"
+	if request.Verb == Start {
+		confirmation = "not-required"
+	} else if request.SkipConfirmation {
+		confirmation = "unattended"
+	}
+	admission := operationstore.JournalAdmission{Verb: verb, Scope: operationstore.JournalScope{Machines: names}, Confirmation: confirmation}
+	if request.Force {
+		for _, name := range names {
+			admission.Authorization = append(admission.Authorization, operationstore.JournalAuthorization{Kind: "force", Target: name})
+		}
+	}
+	return admission
 }
 
 func (s Service) admitBatch(ctx context.Context, contextName string, targets []target) error {
@@ -394,7 +424,7 @@ func batchCommand(contextName string, verb Verb, names []string, force bool) str
 }
 
 // execute runs one Machine; only a lone run names its log location.
-func (s Service) execute(ctx context.Context, name string, resolved target, position, total int, reported *warnings, hold *lifecycle.RunHold) (*Result, error) {
+func (s Service) execute(ctx context.Context, name string, resolved target, position, total int, reported *warnings, hold *lifecycle.RunHold, journal *lifecycle.BoundedJournal) (*Result, error) {
 	frozen := resolved.frozen
 	if resolved.removed {
 		removed := &Result{Context: name, Machine: frozen.Identity.Object, Verb: frozen.Verb, Power: machine.PowerOff}
@@ -417,7 +447,7 @@ func (s Service) execute(ctx context.Context, name string, resolved target, posi
 	}
 	references := append(credentialReferences(frozen.Controller), frozen.Placement.SecretReferences()...)
 	var result, retained *Result
-	err = s.runtime.WithRuntime(ctx, lifecycle.RuntimeRequest{ContextName: name, ContextOwnershipID: resolved.owner, Secrets: references, Retain: hold, Drives: resolved.drives}, func(inner context.Context, runtime lifecycle.Runtime) error {
+	err = s.runtime.WithRuntime(ctx, lifecycle.RuntimeRequest{ContextName: name, ContextOwnershipID: resolved.owner, Secrets: references, Retain: hold, Drives: resolved.drives, Journal: journal}, func(inner context.Context, runtime lifecycle.Runtime) error {
 		retained = &Result{Machine: frozen.Identity.Object, LogLocation: runtime.LogLocation, Logs: slices.Clone(runtime.Logs), Run: runtime.Run}
 		if s.reporter != nil && total == 1 {
 			s.reporter.ReportLogLocation(inner, lifecycle.LogLocation{Path: runtime.LogLocation, Context: name, Run: runtime.Run})

@@ -97,13 +97,25 @@ setup subtree when missing, then holds only `controller/install/lock`
 Revalidate target, identity and evidence under those locks. Read-only
 operations perform no repair, initialization or publication.
 
+## Journal lock
+
+The [context journal](../state-reconciliation.md#context-journal) directory
+carries its own advisory lock, taken after the context lease a writer already
+holds: exclusive to publish an event, shared to read. A writer or reader waits
+for it at most `journalWait` in
+`internal/workspace/contextfs/journal_linux_amd64.go`, then gives up without
+failing the command. No effect, adapter or other lock acquisition runs under it.
+A command's closing event takes no lease: it is published under a shared root
+hold and the journal lock alone, once the context's incarnation and owner
+match the admission's, so a command that holds the lease meanwhile never costs
+it (`TestAJournalClosesBesideAnExclusiveLeaseHolder`).
+
 ## Lease waits
 
 The transactions an `apply` or `destroy` opens after its effects released its
 execution lease wait for a lease another command holds, up to the lease wait
 (`leaseLockWait` in `internal/workspace/contextfs/files_linux_amd64.go`): the
-one that closes an apply's [invocation receipt](../state-reconciliation.md#invocation-ledger),
-the one that gives back what a completed removal owned, and the one that
+one that gives back what a completed removal owned, and the one that
 restores the evidence a registration that provably failed raised. Such a
 transaction is `AwaitLifecycle` on the lifecycle workspace port.
 
@@ -118,20 +130,15 @@ is never repeated, whatever it returned. The bound is hard: a try's own root
 lock wait ends with it. Past the bound it refuses `context.busy`.
 
 An interrupt never adds the lease wait to the command's end: a transaction
-whose command was interrupted before it began makes its one try, so an
-interrupted apply still closes its receipt `canceled`, and an interrupt during
-the wait ends it at once with the refusal of the last try. A running
-callback is never interrupted. Each such transaction leaves what the bound
-leaves: the receipt outcome-unrecorded, the running evidence a failed
-registration raised, or a completed removal's finalization owed. Every other
-transaction is its own verb's main one and refuses a held lease at once; the
-claim reclaim after a settled destroy keeps that refusal too, because it
-refuses nothing and leaves the claim for the next one.
-
-A bounded run, Machine power or `diff --observe`, that takes the lease in the
-gap and holds it past the lease wait still leaves the receipt
-outcome-unrecorded: the receipt is not published inside the execution
-transaction, because it also closes refusals that happen outside it.
+whose command was interrupted before it began makes its one try, and an
+interrupt during the wait ends it at once with the refusal of the last try. A
+running callback is never interrupted. Each such transaction leaves what the
+bound leaves: the running evidence a failed registration raised, or a
+completed removal's finalization owed. Every other transaction is its own
+verb's main one and refuses a held lease at once; the claim reclaim after a
+settled destroy keeps that refusal too, because it refuses nothing and leaves
+the claim for the next one. The journal's closing event waits for no lease
+(see [journal lock](#journal-lock)).
 
 ## Read waits
 

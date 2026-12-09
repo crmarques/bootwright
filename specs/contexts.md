@@ -330,7 +330,7 @@ confirmed setup:
       reservation.json
       mutation.json
       operations/
-        apply-invocations.json
+      journal/
       trust/
         hosts.json
         session-policy.yaml
@@ -356,7 +356,7 @@ confirmed setup:
 | `state/reservation.json` | Durable name-ownership evidence for interrupted creation and guarded deletion. |
 | `state/mutation.json` | Lifecycle ownership and operation evidence; missing or unknown evidence prevents destructive cleanup. |
 | `state/operations/` | [Reconciliation-owned operation records](state-reconciliation.md#operation-records). Workspace supplies the held area and its publication primitives; it never interprets their content. The operations' logs and every run's output lie under the [log root](#log-root), never in the store. |
-| `state/operations/apply-invocations.json` | The [apply invocation ledger](state-reconciliation.md#reading-operation-history). |
+| `state/journal/` | The private [context journal](state-reconciliation.md#context-journal): one immutable event per admitted command and outcome, its own budget, outside the operation area. Workspace supplies the held area under the journal directory's own lock; it never interprets the events. |
 | `state/trust/hosts.json` | Context-managed [SSH host trust](cli.md#host-key-trust), one public key per Machine and endpoint. `machine trust` or confirmed first use can replace an obsolete endpoint owner atomically against the exact prior content. |
 | `state/trust/session-policy.yaml` | Active [session policy](api/session-access-policy.md), removed with the context. |
 | `secrets/` | Context-bound encrypted custody with its own independently versioned [storage contract](secrets.md#local-keyring). |
@@ -617,7 +617,8 @@ Secrets limits additionally bound their trees.
 | Retained [controller bundle namespaces](contexts/controller-record.md#bounds), the tool areas | 16 | `maxControllerBundles` in `internal/workspace/contextfs/controller_records.go` | a sealed area: each binding that names it; an unsealed one: none recorded | a successful controller stage or `bootwright context delete` retires a sealed area no binding names; nothing retires an unsealed one before a stage of its exact closure seals it |
 | Identities one context's keyring ever issues | 32768 | `maxReservations` in `internal/secrets/localkeyring/format.go` | the context's keyring, reported by `secret encryption status` | only `bootwright context delete`; rekeying frees none |
 | Lifecycle operations one context retains | 1024 | `MaxOperations` in `internal/reconciliation/operationstore/records.go` | the context | a fresh apply over a completed whole destroy that owns nothing [compacts](state-reconciliation.md#compacting-history-after-a-whole-destroy) them into a summary; otherwise `bootwright context delete` |
-| Apply invocations, continuation ceiling, ledger bytes | 256, 4096 and 2 MiB | `MaxApplyInvocations`, `MaxInvocationReceipts` and `MaxInvocationHistoryBytes` in `internal/reconciliation/operationstore/invocations.go` | the context | a history compaction, as the operations; otherwise `bootwright context delete` |
+| Commands one context's journal retains | 256 | `journalWindow` in `internal/reconciliation/operationstore/journal.go` | the context | each admission past the bound compacts the oldest; never refuses a command |
+| Bytes in one context journal event | 384 KiB | `MaxJournalRecordBytes` in `internal/reconciliation/operationstore/journal.go` | - | - |
 | Entries in one context's lifecycle operation area, and in its SSH-trust area | 12288 | `MaxEntries` in `internal/reconciliation/operationstore/records.go` | the context | only `bootwright context delete` |
 | Bytes in one context's lifecycle operation area, and in its SSH-trust area | 160 MiB | `MaxBytes` in `internal/reconciliation/operationstore/records.go` | the context | only `bootwright context delete` |
 | Bytes in one lifecycle attempt log | 128 KiB | `AttemptLogBytes` in `internal/reconciliation/operationstore/logs.go` | - | - |
@@ -1237,7 +1238,7 @@ Records Bootwright keeps on a managed host are the
 | Desired revisions | the context | 4096 revisions, 4 MiB a manifest | an input update collects every revision no operation needs | `bootwright destroy`, then the update again, or `context delete --purge` | a missing entry: `context delete --purge` |
 | Desired selection receipts | the context | 4096 receipts, 1 KiB each | a selection at the bound moves the base; the context's deletion | none below the last sequence; then `context delete`, which starts a new history | the refusal's exits ([selection history](#desired-revision-selection-history)) |
 | Operation records: index, operation, plan, block, attempt, resolution and sign-on suspension records | the context | 1024 operations, 12288 entries and 160 MiB in its operation area | a [history compaction](state-reconciliation.md#compacting-history-after-a-whole-destroy) by a fresh apply over a completed whole destroy that owns nothing; the context's deletion | `operations.retention-full` and `operations.area-reserved` name `destroy`, then the context's deletion | the `abandon-context` stops: `context delete --purge`, adding `--allow-orphans` unless the evidence is pristine |
-| Apply invocation ledger | the context | 256 invocations, 4096 continuations, 2 MiB | a history compaction; the context's deletion | as the operation records | as the operation records |
+| [Context journal](state-reconciliation.md#context-journal), `state/journal/` | the context | 256 commands, 384 KiB an event | each admission past the bound compacts the oldest; the context's deletion removes it | none: it never refuses a command | an unreadable journal leaves commands unattributed; the context's deletion removes it |
 | Host trust, `state/trust/hosts.json` | the context | 1 MiB | `machine trust` or a confirmed first use replaces an endpoint's key; the context's deletion removes it | - | the refusal names it; no command repairs it, and the context's deletion removes it |
 | Session policy, `state/trust/session-policy.yaml` | the context | 1 MiB | each policy change replaces it; the context's deletion removes it | - | as the host trust |
 | Controller descriptor | the context's host binding | one per context | the context's deletion | - | as the context record |
@@ -1251,7 +1252,7 @@ Records Bootwright keeps on a managed host are the
 
 A record that a bound counts names its owner in that row, and a row whose
 entries nothing retires says so: the tool sources, a keyring's identities, a
-context's operations and its invocation ledger are freed only by the deletion
+context's operations are freed only by the deletion
 of the context or the store that holds them.
 
 ## Format and restore boundary

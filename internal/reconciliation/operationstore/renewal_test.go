@@ -7,6 +7,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -30,22 +31,17 @@ func renewalPlan(t *testing.T) reconciliation.Plan {
 	return plan
 }
 
-// renewalStore registers the plan under an open invocation, proves the
-// preflight and starts the installation's attempt.
+// renewalStore registers an apply, proves the preflight, and starts the
+// installation's attempt under one invocation's budget.
 func renewalStore(t *testing.T) (context.Context, *Store, *memoryArea, Operation) {
 	t.Helper()
-	ctx := context.Background()
+	ctx := WithProofRenewalBudget(context.Background())
 	store, area := newStore(t)
 	plan := renewalPlan(t)
 	applied := testOperation(t, plan)
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
-	sequence, err := store.AdmitApplyInvocation(ctx, ApplyInvocation{Revision: applied.Revision, EntryPoint: "apply"}, applied, plan, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx = WithApplyInvocation(ctx, sequence)
 	if _, err := store.Register(ctx, applied, plan); err != nil {
 		t.Fatalf("registering: %v", diagnostics.Of(err))
 	}
@@ -75,9 +71,9 @@ func states(t *testing.T, ctx context.Context, store *Store, id string) map[stri
 }
 
 // A renewal ends the dependent's attempt with no effect, names the renewed
-// proofs on it, returns both to pending and counts itself in the invocation's
-// receipt; the plan, the attempt and the receipt match their goldens.
-func TestARenewalEndsTheAttemptReturnsItsProofsAndCountsItself(t *testing.T) {
+// proofs on it, and returns both to pending. The plan and the attempt match
+// their goldens.
+func TestARenewalEndsTheAttemptAndReturnsItsProofs(t *testing.T) {
 	ctx, store, area, applied := renewalStore(t)
 	matchesGolden(t, "plan-proof-window", area.files[path.Join(applied.ID, "plan.json")], true)
 	renewed, err := store.RenewProofWindow(ctx, applied.ID, "install", 1, []string{"preflight"})
@@ -85,7 +81,6 @@ func TestARenewalEndsTheAttemptReturnsItsProofsAndCountsItself(t *testing.T) {
 		t.Fatalf("renewal = %t (%v)", renewed, diagnostics.Of(err))
 	}
 	matchesGolden(t, "attempt-renewed", area.files[path.Join(applied.ID, "blocks", "install", "attempt-000001.json")], true)
-	matchesGolden(t, "apply-invocations-renewed", area.files[ApplyInvocationRecordPath], true)
 	attempt, err := store.Attempt(ctx, applied.ID, "install", 1)
 	if err != nil || attempt.Outcome != reconciliation.OutcomeFailed || attempt.Effect != reconciliation.EffectNoEffect || !slices.Equal(attempt.Renewed, []string{"preflight"}) {
 		t.Fatalf("renewed attempt = %+v (%v)", attempt, err)
@@ -98,16 +93,11 @@ func TestARenewalEndsTheAttemptReturnsItsProofsAndCountsItself(t *testing.T) {
 // Once the invocation spent its budget, a renewal writes nothing.
 func TestARenewalPastTheBudgetWritesNothing(t *testing.T) {
 	ctx, store, area, applied := renewalStore(t)
-	history, expected, err := store.readInvocations(ctx)
-	if err != nil {
-		t.Fatal(err)
+	for range MaxProofRenewals {
+		if granted, err := reserveProofRenewal(ctx); err != nil || !granted {
+			t.Fatalf("spend renewal budget = %t (%v)", granted, err)
+		}
 	}
-	history.Receipts[0].Renewals = MaxProofRenewals
-	data, err := encode(history, MaxInvocationHistoryBytes)
-	if err != nil || len(data) != len(expected) {
-		t.Fatalf("spent ledger = %d bytes (%v)", len(data), err)
-	}
-	area.files[ApplyInvocationRecordPath] = data
 	before := cloneFiles(area.files)
 	renewed, err := store.RenewProofWindow(ctx, applied.ID, "install", 1, []string{"preflight"})
 	if err != nil || renewed {
@@ -115,6 +105,36 @@ func TestARenewalPastTheBudgetWritesNothing(t *testing.T) {
 	}
 	if !equalFiles(before, area.files) {
 		t.Fatal("a renewal past the budget wrote a record")
+	}
+}
+
+func TestConcurrentProofRenewalsShareOneApplyBudget(t *testing.T) {
+	ctx := WithProofRenewalBudget(t.Context())
+	const workers = 16
+	grants := make(chan bool, workers)
+	var workersDone sync.WaitGroup
+	for range workers {
+		workersDone.Go(func() {
+			granted, err := reserveProofRenewal(context.WithoutCancel(ctx))
+			if err != nil {
+				t.Errorf("reserve renewal: %v", err)
+			}
+			grants <- granted
+		})
+	}
+	workersDone.Wait()
+	close(grants)
+	count := 0
+	for granted := range grants {
+		if granted {
+			count++
+		}
+	}
+	if count != MaxProofRenewals {
+		t.Fatalf("parallel workers received %d renewals, want %d", count, MaxProofRenewals)
+	}
+	if granted, err := reserveProofRenewal(WithProofRenewalBudget(ctx)); err != nil || !granted {
+		t.Fatalf("renewal in a new invocation = %t (%v)", granted, err)
 	}
 }
 
@@ -139,6 +159,7 @@ func TestARenewalCutAfterItsCommitRollsForward(t *testing.T) {
 	}
 	delete(area.fail, "replace "+state)
 	fresh := New(area, area.logs, fixedClock())
+	ctx = context.Background()
 	if got := states(t, ctx, fresh, applied.ID); got["preflight"] != reconciliation.BlockDone || got["install"] != reconciliation.BlockRunning {
 		t.Fatalf("states after the cut = %v", got)
 	}

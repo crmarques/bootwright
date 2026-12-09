@@ -523,7 +523,7 @@ func TestHistoryReportsACompactedSummary(t *testing.T) {
 	const raw = "sentinel\x1b\xff"
 	escaped := escapeDisplayLine(raw)
 	history := &lifecycle.History{Operations: []lifecycle.HistoryOperation{}, Summary: &operationstore.HistorySummary{
-		Cycles: 3, Operations: 6, Invocations: 3, Since: "2026-09-11T12:00:00Z",
+		Cycles: 3, Operations: 6, Since: "2026-09-11T12:00:00Z",
 		Through:   operationstore.SummaryThrough{Operation: "op-d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1", Updated: "2026-09-12T12:00:00Z"},
 		Lingering: []operationstore.Lingering{{Operation: "op-d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1", Block: raw, Life: reconciliation.LifeAbandoned}},
 	}}

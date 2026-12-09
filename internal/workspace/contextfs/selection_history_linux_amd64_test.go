@@ -25,7 +25,7 @@ import (
 
 func selectionPage(store *Store, name, cursor string) (contexts.SelectionHistory, error) {
 	var page contexts.SelectionHistory
-	err := store.ReadHistory(context.Background(), name, cursor, func(_ lifecycle.ContextIdentity, selections contexts.SelectionHistory, _ operationstore.Area) error {
+	err := store.ReadHistory(context.Background(), name, cursor, func(_ lifecycle.ContextIdentity, selections contexts.SelectionHistory, _ operationstore.Area, _ lifecycle.JournalRead) error {
 		page = selections
 		return nil
 	})

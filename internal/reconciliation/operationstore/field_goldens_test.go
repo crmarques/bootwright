@@ -134,34 +134,42 @@ func pad(number int) string {
 	return name
 }
 
-// A receipt keeps the machines and the continued operations its apply was
-// scoped to, and a preparation's receipt keeps its purpose.
-func TestAnApplyReceiptOfEveryScopeMatchesItsGolden(t *testing.T) {
+// Every journal event shape a verb can publish matches its golden: a
+// preparation's purpose and machines, a destroy's floor and authorization
+// kinds with their targets, a recovered finalization, and a horizon that
+// moved past the oldest admissions.
+func TestEveryJournalEventShapeMatchesItsGolden(t *testing.T) {
 	ctx := context.Background()
-	store, area := newStore(t)
-	plan := goldenPlan(t)
-	operation := testOperation(t, plan)
-	if _, err := store.Index(ctx); err != nil {
-		t.Fatal(err)
+	area := emptyArea()
+	journal := testJournal(area)
+	actor := JournalActor{UID: 1000, Login: "operator"}
+	shapes := []struct {
+		name      string
+		admission JournalAdmission
+	}{
+		{"journal-prepare", JournalAdmission{Verb: "prepare", Operation: "op-" + strings.Repeat("9a", 16), Actor: actor, Confirmation: "unattended",
+			Scope: JournalScope{Machines: []string{"node-01", "node-02"}, Preparation: &reconciliation.PreparationScope{
+				Command: "machine prepare", Kind: "install", Targets: []string{"node-01"}, PreparePrerequisites: true}}}},
+		{"journal-destroy", JournalAdmission{Verb: "destroy", Actor: actor, Confirmation: "interactive",
+			Scope:         JournalScope{Floor: reconciliation.StageMachines, Clusters: []string{"example"}},
+			Authorization: []JournalAuthorization{{Kind: reconciliation.AuthorizationDataLoss}, {Kind: "abandon", Target: "node-01"}}}},
+		{"journal-finalization", JournalAdmission{Verb: "destroy", Phase: "finalization", Operation: "op-" + strings.Repeat("9b", 16), Actor: actor, Confirmation: "not-required"}},
 	}
-	scope := &reconciliation.PreparationScope{Command: "machine prepare", Kind: "install", Targets: []string{"node-01"}, PreparePrerequisites: true}
-	scoped := ApplyInvocation{
-		Revision: operation.Revision, EntryPoint: "apply", Machines: []string{"node-01", "node-02"},
-		Continued: []string{"op-" + strings.Repeat("9a", 16)},
+	for _, shape := range shapes {
+		ticket, err := journal.Admit(ctx, shape.admission)
+		if err != nil {
+			t.Fatalf("%s: %v", shape.name, diagnostics.Of(err))
+		}
+		matchesGolden(t, shape.name, area.files[journalPath(2*ticket.Sequence()-1)], true)
 	}
-	if _, err := store.AdmitApplyInvocation(ctx, scoped, operation, plan, true); err != nil {
-		t.Fatalf("admitting the scoped apply: %v", diagnostics.Of(err))
+	for range journalWindow - len(shapes) + 1 {
+		if _, err := journal.Admit(ctx, shapes[0].admission); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := store.FinishApplyInvocation(ctx, 1, InvocationSucceeded); err != nil {
-		t.Fatal(err)
-	}
-	prepared := ApplyInvocation{Revision: operation.Revision, EntryPoint: "prepare", Preparation: scope}
-	if _, err := store.AdmitApplyInvocation(ctx, prepared, operation, plan, true); err != nil {
-		t.Fatalf("admitting the preparation: %v", diagnostics.Of(err))
-	}
-	matchesGolden(t, "apply-invocations-scoped", area.files[ApplyInvocationRecordPath], true)
-	receipts, err := New(area, area.logs, fixedClock()).ApplyInvocations(ctx)
-	if err != nil || len(receipts) != 2 || len(receipts[0].Machines) != 2 || len(receipts[0].Continued) != 1 || !reflect.DeepEqual(receipts[1].Preparation, scope) {
-		t.Fatalf("the receipts read back as %+v (%v)", receipts, err)
+	matchesGolden(t, "journal-horizon", area.files[journalHorizonPath], true)
+	oldest, receipts, err := NewJournal(area, nil).Receipts(ctx)
+	if err != nil || oldest != 2 || len(receipts) != journalWindow || !reflect.DeepEqual(receipts[0].Admission, shapes[1].admission) {
+		t.Fatalf("the journal read back from %d as %d receipts (%v)", oldest, len(receipts), err)
 	}
 }

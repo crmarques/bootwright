@@ -33,7 +33,7 @@ func TestGeneratedIssuerThroughProductionCustodyAndFrozenBinding(t *testing.T) {
 		t.Fatal("generation disclosed material")
 	}
 	contextRun(t, services, 0, "secret", "check")
-	bindings := services.Secrets.(interface {
+	bindings := secretCustody(services).(interface {
 		Bind(context.Context, custody.BindRequest) (secretstore.Binding, error)
 		Reopen(context.Context, custody.BindingRequest) ([]secretstore.BoundMaterial, error)
 	})

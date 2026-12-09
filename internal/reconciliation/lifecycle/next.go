@@ -42,28 +42,36 @@ func remainingSteps(frozen reconciliation.Plan, states reconciliation.BlockState
 	return &remaining
 }
 
-func invokedSelection(ctx context.Context, store OperationStore, operation operationstore.Operation) reconciliation.Selection {
-	if operation.Verb != reconciliation.Apply || operation.State == reconciliation.OperationPaused || operation.State == reconciliation.OperationDone {
-		return reconciliation.Selection{}
+// invokedSelection repeats the latest retained admission of an unfinished
+// operation; known is false when compaction or an unreadable journal may hide it.
+func invokedSelection(ctx context.Context, view View, operation operationstore.Operation) (selection reconciliation.Selection, known bool) {
+	reader, readable := view.(journalReader)
+	if !readable || operation.Verb != reconciliation.Apply || operation.State == reconciliation.OperationPaused || operation.State == reconciliation.OperationDone {
+		return reconciliation.Selection{}, true
 	}
-	receipts, err := store.ApplyInvocations(ctx)
-	if err != nil {
-		return reconciliation.Selection{}
-	}
-	for _, receipt := range slices.Backward(receipts) {
-		if receipt.Sequence != operation.ApplyInvocation && !slices.Contains(receipt.Continued, operation.ID) {
+	journal := readJournal(ctx, reader.ReadContextJournal)
+	for _, receipt := range slices.Backward(journal.Receipts) {
+		admitted := receipt.Admission
+		if admitted.Phase != "" || (admitted.Verb != "apply" && admitted.Verb != "prepare") ||
+			(receipt.Sequence != operation.Invocation && admitted.Operation != operation.ID) {
 			continue
 		}
 		if receipt.Outcome == operationstore.InvocationSucceeded || receipt.Outcome == operationstore.InvocationPaused {
-			return reconciliation.Selection{}
+			return reconciliation.Selection{}, true
 		}
-		return reconciliation.Selection{Stages: receipt.Stages, Until: receipt.Until, Clusters: receipt.Clusters, Machines: receipt.Machines}
+		scope := admitted.Scope
+		return reconciliation.Selection{Stages: scope.Stages, Until: scope.Until, Clusters: scope.Clusters, Machines: scope.Machines}, true
 	}
-	return reconciliation.Selection{}
+	return reconciliation.Selection{}, journal.Oldest <= 1 && len(journal.Contradictions) == 0
 }
 
 func (s engine) statusNext(ctx context.Context, view View, store OperationStore, operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) string {
-	return s.nextCommand(view.Identity().Name, operation, frozen, states, invokedSelection(ctx, store, operation))
+	selection, known := invokedSelection(ctx, view, operation)
+	command := s.nextCommand(view.Identity().Name, operation, frozen, states, selection)
+	if !known && command != "" && !strings.Contains(command, " --dry-run") {
+		command += " --dry-run"
+	}
+	return command
 }
 
 func stepToken(name string, verb reconciliation.Verb, steps []string, recorded string) string {

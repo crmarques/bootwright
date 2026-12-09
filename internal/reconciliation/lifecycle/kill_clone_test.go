@@ -22,8 +22,8 @@ var killCloneSharedContent = []string{".Files[].data"}
 
 // killCloneOmittedFields are the workspace fields a snapshot never carries:
 // the hooks and the one-shot fault a rig arms for one run, and the flag of a
-// callback in flight.
-var killCloneOmittedFields = []string{"kill", "beforeMutation", "landThenFail", "transacting"}
+// callback in flight, and another command's lease.
+var killCloneOmittedFields = []string{"kill", "beforeMutation", "landThenFail", "transacting", "leaseHeld"}
 
 // aliasedPaths lists where two values of one type hold the same map, slice or
 // pointer target, which a deep copy never does.
@@ -94,6 +94,7 @@ func TestKillCloneCopiesEveryWorkspaceField(t *testing.T) {
 	w.beforeMutation = func() {}
 	w.kill = func(string) error { return nil }
 	w.transacting = true
+	w.leaseHeld = true
 	w.retained = []prerequisites.DependencySource{{}}
 	w.ownershipID = JourneyOwnershipID
 	copied := killCloneWorkspace(w, w.area, w.area.files)

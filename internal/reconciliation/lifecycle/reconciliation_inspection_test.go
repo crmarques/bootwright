@@ -62,6 +62,7 @@ func TestUpdatePolicyReportsUnsupportedChangesPastTheDisplayLimit(t *testing.T) 
 func TestHistoryIncludesFailedAttemptBeforeSuccessfulRetry(t *testing.T) {
 	t.Parallel()
 	f := newDiffHarness(t, "alpha")
+	journalled(t, f.harness)
 	ctx := context.Background()
 	f.capability.errorFor = map[string]error{"alpha": errors.New("failed fixture effect")}
 	if _, err := f.service.Apply(ctx, ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err == nil {
@@ -84,17 +85,19 @@ func TestHistoryIncludesFailedAttemptBeforeSuccessfulRetry(t *testing.T) {
 		t.Fatalf("recorded removal lost its source or build: %+v", recordedRemoval)
 	}
 	invocations := result.History.Invocations
-	if len(invocations) != 2 || invocations[0].Receipt.Outcome != operationstore.InvocationFailed ||
+	if len(invocations) != 3 || invocations[0].Receipt.Outcome != operationstore.InvocationFailed ||
 		invocations[1].Receipt.Outcome != operationstore.InvocationSucceeded ||
+		invocations[2].Receipt.Outcome != operationstore.InvocationSucceeded || invocations[2].Receipt.Admission.Verb != "destroy" ||
 		!slices.Equal(invocations[0].Operations, []string{applyID}) ||
-		!slices.Equal(invocations[1].Operations, []string{applyID}) {
+		!slices.Equal(invocations[1].Operations, []string{applyID}) ||
+		!slices.Equal(invocations[2].Operations, []string{destroyID}) {
 		t.Fatalf("invocations = %+v", invocations)
 	}
 	operation := result.History.Operations[0]
 	attempts := operation.Blocks[0].Attempts
 	if operation.State != reconciliation.OperationDone || len(attempts) < 2 ||
-		attempts[0].Outcome != reconciliation.OutcomeFailed || attempts[0].ApplyInvocation != 1 ||
-		attempts[len(attempts)-1].Effect != reconciliation.EffectCompleted || attempts[len(attempts)-1].ApplyInvocation != 2 {
+		attempts[0].Outcome != reconciliation.OutcomeFailed || attempts[0].Invocation != 1 ||
+		attempts[len(attempts)-1].Effect != reconciliation.EffectCompleted || attempts[len(attempts)-1].Invocation != 2 {
 		t.Fatalf("recorded operation = %+v, attempts = %+v", operation, attempts)
 	}
 	assertNothingWritten(t, f.harness, writes)

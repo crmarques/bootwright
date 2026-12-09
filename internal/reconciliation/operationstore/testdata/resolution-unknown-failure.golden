@@ -3,7 +3,7 @@
   "block": "install-node-01",
   "number": 1,
   "resolution": 1,
-  "applyInvocation": 0,
+  "invocation": 0,
   "removal": true,
   "phase": "observed",
   "outcome": "unknown",

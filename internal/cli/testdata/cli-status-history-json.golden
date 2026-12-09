@@ -30,7 +30,16 @@
             "attempts": [
               {
                 "number": 1,
-                "applyInvocation": 1,
+                "invocation": 1,
+                "phase": "observed",
+                "outcome": "failed",
+                "effect": "unknown",
+                "started": "2026-11-29T12:00:00Z",
+                "updated": "2026-11-29T12:00:00Z"
+              },
+              {
+                "number": 2,
+                "invocation": 2,
                 "phase": "observed",
                 "outcome": "failed",
                 "effect": "unknown",
@@ -41,6 +50,7 @@
                 "number": 1,
                 "resolution": 1,
                 "duringRemoval": true,
+                "invocation": 4,
                 "phase": "observed",
                 "outcome": "unchanged",
                 "effect": "completed",
@@ -67,11 +77,16 @@
         }
       ]
     },
-    "applyInvocations": [
+    "invocations": [
       {
-        "sequence": 1,
-        "selectedRevision": "rev-1b7e55a0",
-        "entryPoint": "apply",
+        "sequence": 2,
+        "verb": "apply",
+        "actor": {
+          "uid": 1000,
+          "login": "operator"
+        },
+        "build": "v1.2.3 (0123456)",
+        "confirmation": "interactive",
         "stages": [
           "add-ons"
         ],
@@ -87,9 +102,14 @@
         ]
       },
       {
-        "sequence": 2,
-        "selectedRevision": "rev-8c41d07e",
-        "entryPoint": "prepare",
+        "sequence": 3,
+        "verb": "prepare",
+        "actor": {
+          "uid": 1000,
+          "login": "operator"
+        },
+        "build": "v1.2.3 (0123456)",
+        "confirmation": "unattended",
         "preparation": {
           "command": "machine discover",
           "targets": [
@@ -97,12 +117,34 @@
           ],
           "preparePrerequisites": true
         },
+        "outcome": "interrupted",
+        "started": "2026-11-29T12:00:00Z",
+        "operations": []
+      },
+      {
+        "sequence": 4,
+        "verb": "destroy",
+        "actor": {
+          "uid": 1000,
+          "login": "operator"
+        },
+        "build": "v1.2.3 (0123456)",
+        "confirmation": "interactive",
+        "authorizations": [
+          {
+            "kind": "data-loss"
+          },
+          {
+            "kind": "abandon",
+            "target": "node"
+          }
+        ],
         "outcome": "outcome-unrecorded",
         "started": "2026-11-29T12:00:00Z",
         "operations": []
       }
     ],
-    "applyInvocationLimit": 256
+    "invocationHorizon": 2
   },
   "diagnostics": [],
   "logs": []

@@ -139,11 +139,10 @@ func TestContextCannotPurgeAForeignOperationUnderEitherAcknowledgement(t *testin
 
 func admitFixtureApply(ctx context.Context, t *testing.T, store *operationstore.Store, operation operationstore.Operation, plan reconciliation.Plan) context.Context {
 	t.Helper()
-	sequence, err := store.AdmitApplyInvocation(ctx, operationstore.ApplyInvocation{EntryPoint: "apply", Revision: operation.Revision}, operation, plan, true)
-	if err != nil {
+	if err := store.AdmitApplyCapacity(ctx, operation, plan, true); err != nil {
 		t.Fatal(err)
 	}
-	return operationstore.WithApplyInvocation(ctx, sequence)
+	return ctx
 }
 
 func fixtureContracts(t *testing.T, plan reconciliation.Plan) map[string]string {

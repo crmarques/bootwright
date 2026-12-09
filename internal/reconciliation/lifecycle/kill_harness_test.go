@@ -653,6 +653,13 @@ func killDriver(host *killHost) func(context.Context, Execution, BlockEvidence, 
 	}
 }
 
+func killCloneJournal(area, live *memoryArea, files map[string][]byte) *memoryArea {
+	if area == nil {
+		return nil
+	}
+	return killCloneArea(area, live, files)
+}
+
 func killCloneArea(area, live *memoryArea, files map[string][]byte) *memoryArea {
 	if area != live {
 		return area.clone()
@@ -721,6 +728,7 @@ func killCloneInput(input *InputCapacity) *InputCapacity {
 func killCloneWorkspace(w *testWorkspace, live *memoryArea, files map[string][]byte) *testWorkspace {
 	copied := &testWorkspace{
 		area: killCloneArea(w.area, live, files), logArea: killCloneArea(w.logArea, live, files), runArea: killCloneArea(w.runArea, live, files),
+		journal:  killCloneJournal(w.journal, live, files),
 		evidence: slices.Clone(w.evidence), reservations: killCloneReservations(w.reservations),
 		controller: w.controller, inputs: killCloneSources(w.inputs),
 		mutations: w.mutations, runs: w.runs, binds: w.binds,

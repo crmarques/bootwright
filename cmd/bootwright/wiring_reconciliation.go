@@ -66,16 +66,17 @@ import (
 // lifecycleDependencies names every capability an operation consumes. A nil
 // field leaves the lifecycle unavailable rather than substituting one.
 type lifecycleDependencies struct {
-	Workspace  lifecycle.Workspace
-	Host       lifecycle.HostIdentity
-	HostKeys   lifecycle.ControllerHostKeys
-	Guard      lifecycle.ExecutionGuard
-	Setup      lifecycle.SetupReader
-	Selection  contexts.SelectionStore
-	Presenter  lifecycle.PlanPresenter
-	Progress   lifecycle.ProgressReporter
-	Confirmer  confirm.Confirmer
-	Executable lifecycle.Executable
+	Workspace    lifecycle.Workspace
+	Host         lifecycle.HostIdentity
+	HostKeys     lifecycle.ControllerHostKeys
+	Guard        lifecycle.ExecutionGuard
+	Setup        lifecycle.SetupReader
+	Selection    contexts.SelectionStore
+	Presenter    lifecycle.PlanPresenter
+	Progress     lifecycle.ProgressReporter
+	Confirmer    confirm.Confirmer
+	Executable   lifecycle.Executable
+	JournalActor lifecycle.JournalActor
 	// Capabilities substitutes the implementation set an operation may run.
 	// Production leaves it empty and uses this build's own capabilities.
 	Capabilities lifecycle.CapabilityResolver
@@ -524,10 +525,11 @@ func lifecycleOptions(deps lifecycleDependencies, clock systemClock, runner ansi
 		Confirmer:       deps.Confirmer, Presenter: deps.Presenter, Progress: deps.Progress,
 		Clock: clock, Entropy: rand.Read, Selection: currentSelection(deps.Selection),
 		BeginInvocation: withEnrollmentInvocation(runner.BeginInvocation), BeginPrompts: account.BeginInvocation, EffectBearing: effectBearing,
-		Executable: deps.Executable,
-		Operations: operationStores(clock, deps.Executable, capabilities),
-		Setup:      deps.Setup,
-		Paths:      deps.Paths,
+		Executable:   deps.Executable,
+		JournalActor: deps.JournalActor,
+		Operations:   operationStores(clock, deps.Executable, capabilities),
+		Setup:        deps.Setup,
+		Paths:        deps.Paths,
 	}
 }
 

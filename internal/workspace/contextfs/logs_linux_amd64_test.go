@@ -172,7 +172,7 @@ func registerOperation(t *testing.T, store *Store, id string) {
 		}
 		registration := ctx
 		if operation.Verb == reconciliation.Apply {
-			registration = operationstore.WithApplyInvocation(ctx, 1)
+			registration = operationstore.WithInvocation(ctx, 1)
 		}
 		if _, err := operations.Register(registration, operation, plan); err != nil {
 			return err

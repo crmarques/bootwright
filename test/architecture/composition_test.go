@@ -58,11 +58,13 @@ func applicationValues() packageSymbols {
 		// to one invocation, with the workspace providing its files.
 		// Execution carries an invocation. DetailRefusal carries its diagnostic,
 		// and ProofExpired the proofs an attempt found expired.
-		"internal/reconciliation/lifecycle": {"Probe": true, "Quiescence": true, "KeptHostAnswer": true, "ByteProgress": true, "ByteMeter": true, "UnknownCause": true, "Facts": true, "History": true, "RunHold": true, "Execution": true, "DetailRefusal": true, "Termination": true, "Bound": true, "ProofExpired": true},
+		"internal/reconciliation/lifecycle": {"BoundedJournal": true, "Probe": true, "Quiescence": true, "KeptHostAnswer": true, "ByteProgress": true, "ByteMeter": true, "UnknownCause": true, "Facts": true, "History": true, "RunHold": true, "Execution": true, "DetailRefusal": true, "Termination": true, "Bound": true, "ProofExpired": true},
 		// The two private records an operation opens and hands to the work it
 		// is recording. Each is an owned handle over the area it was opened
-		// from. OutputRef is the validated address of a recorded output.
-		"internal/reconciliation/operationstore": {"Log": true, "AdapterOutput": true, "InvocationOutcome": true, "OutputRef": true},
+		// from. OutputRef is the validated address of a recorded output. Journal
+		// is a value over a lent journal area, JournalTicket its admission proof,
+		// CommandJournal one command's attribution a context step admits.
+		"internal/reconciliation/operationstore": {"Journal": true, "JournalTicket": true, "CommandJournal": true, "Log": true, "AdapterOutput": true, "InvocationOutcome": true, "OutputRef": true},
 	}
 }
 

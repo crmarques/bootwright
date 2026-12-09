@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -13,6 +14,8 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/machine"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/substrate"
 )
 
@@ -47,6 +50,24 @@ func TestARestartBMCFreezesItsVerbAndLeavesThePowerAsItWas(t *testing.T) {
 	}
 	if len(confirmer.asked) != 1 || confirmer.asked[0] != "restart-bmc machine metal in lab" {
 		t.Fatalf("confirmation = %+v", confirmer.asked)
+	}
+}
+
+// A controller restart is a journalled day-two command, attributed as
+// bmc-restart with the Machines it names and its confirmation mode.
+func TestARestartBMCIsJournalledAsItsOwnVerb(t *testing.T) {
+	runner, confirmer := &adapter{machine: "metal", power: "on", changed: true}, &answer{}
+	var admitted []operationstore.JournalAdmission
+	journalled := service(&boundary{}, runner, confirmer).WithJournal(func(admission operationstore.JournalAdmission) *lifecycle.BoundedJournal {
+		admitted = append(admitted, admission)
+		return nil
+	})
+	if _, err := journalled.RestartBMC(context.Background(), restartRequest("metal")); err != nil {
+		t.Fatal(err)
+	}
+	want := operationstore.JournalAdmission{Verb: "bmc-restart", Scope: operationstore.JournalScope{Machines: []string{"metal"}}, Confirmation: "interactive"}
+	if len(admitted) != 1 || !reflect.DeepEqual(admitted[0], want) {
+		t.Fatalf("admitted = %+v, want %+v", admitted, want)
 	}
 }
 

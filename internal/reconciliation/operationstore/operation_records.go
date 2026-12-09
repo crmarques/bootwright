@@ -27,7 +27,7 @@ type operationRegistration struct {
 	Executable           Executable          `json:"executable"`
 	Closure              *Closure            `json:"closure,omitempty"`
 	PreviousPublished    string              `json:"previousPublished"`
-	ApplyInvocation      int                 `json:"applyInvocation,omitempty"`
+	Invocation           int                 `json:"invocation,omitempty"`
 	Source               string              `json:"source"`
 	Replaces             string              `json:"replaces,omitempty"`
 	Stage                *Stage              `json:"stage,omitempty"`
@@ -54,7 +54,7 @@ func registrationOf(op Operation) operationRegistration {
 		Version: op.Version, ID: op.ID, Verb: op.Verb, Context: op.Context, OwnershipID: op.OwnershipID,
 		Revision: op.Revision, PlanDigest: op.PlanDigest, AutomationDigest: op.AutomationDigest,
 		Contracts: op.Contracts, Executable: op.Executable, Closure: op.Closure,
-		PreviousPublished: op.PreviousPublished, ApplyInvocation: op.ApplyInvocation, Source: op.Source, Replaces: op.Replaces,
+		PreviousPublished: op.PreviousPublished, Invocation: op.Invocation, Source: op.Source, Replaces: op.Replaces,
 		Stage: op.Stage, DeferredSourceProofs: op.DeferredSourceProofs, Predecessor: op.Predecessor, Restores: op.Restores, Created: op.Created,
 	}
 }
@@ -80,7 +80,7 @@ func (r operationRegistration) join(status operationStatus) Operation {
 	return Operation{
 		Version: r.Version, ID: r.ID, Verb: r.Verb, Context: r.Context, OwnershipID: r.OwnershipID, Revision: r.Revision,
 		PlanDigest: r.PlanDigest, AutomationDigest: r.AutomationDigest, Contracts: r.Contracts, Executable: r.Executable, Closure: r.Closure,
-		PreviousPublished: r.PreviousPublished, ApplyInvocation: r.ApplyInvocation, Source: r.Source, Replaces: r.Replaces, Stage: r.Stage,
+		PreviousPublished: r.PreviousPublished, Invocation: r.Invocation, Source: r.Source, Replaces: r.Replaces, Stage: r.Stage,
 		DeferredSourceProofs: r.DeferredSourceProofs, Predecessor: r.Predecessor, Restores: r.Restores, Created: r.Created,
 		Bindings: status.Bindings, Rebound: status.Rebound, State: status.State, LogFault: status.LogFault, Updated: status.Updated,
 	}

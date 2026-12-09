@@ -23,7 +23,8 @@ var pinnedRecords = []struct {
 	{"attempt", reflect.TypeFor[Attempt](), []string{"attempt-*.golden", "resolution-*.golden"}},
 	{"block", reflect.TypeFor[BlockRecord](), []string{"block-*.golden"}},
 	{"index", reflect.TypeFor[Index](), []string{"index.golden"}},
-	{"receipts", reflect.TypeFor[invocationHistory](), []string{"apply-invocations*.golden"}},
+	{"journal event", reflect.TypeFor[journalEvent](), []string{"journal-*.golden"}},
+	{"journal horizon", reflect.TypeFor[journalHorizon](), []string{"journal-horizon.golden"}},
 }
 
 // keyPaths lists the JSON member path of every field a record shape encodes,

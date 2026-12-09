@@ -24,16 +24,16 @@ const (
 )
 
 type HistorySummary struct {
-	Version     int            `json:"version"`
-	OwnershipID string         `json:"ownershipId"`
-	Cycles      int            `json:"cycles"`
-	Operations  int            `json:"operations"`
-	Invocations int            `json:"invocations"`
-	Since       string         `json:"since"`
-	Through     SummaryThrough `json:"through"`
-	Compacted   []string       `json:"compacted"`
-	Ledger      string         `json:"ledger,omitempty"`
-	Lingering   []Lingering    `json:"lingering"`
+	Version     int    `json:"version"`
+	OwnershipID string `json:"ownershipId"`
+	Cycles      int    `json:"cycles"`
+	Operations  int    `json:"operations"`
+
+	Since     string         `json:"since"`
+	Through   SummaryThrough `json:"through"`
+	Compacted []string       `json:"compacted"`
+
+	Lingering []Lingering `json:"lingering"`
 }
 
 type SummaryThrough struct {
@@ -84,15 +84,13 @@ func validateSummary(summary HistorySummary, owner string) error {
 		return recordError("history summary version is unsupported")
 	case summary.OwnershipID != owner:
 		return errors.Join(ErrForeignOwner, recordError("history summary belongs to another context owner"))
-	case summary.Cycles < 1 || summary.Operations < len(summary.Compacted) || summary.Invocations < 0:
+	case summary.Cycles < 1 || summary.Operations < len(summary.Compacted):
 		return recordError("history summary counts are invalid")
 	case len(summary.Compacted) == 0 || len(summary.Compacted) > MaxOperations || !slices.IsSorted(summary.Compacted) ||
 		len(slices.Compact(slices.Clone(summary.Compacted))) != len(summary.Compacted):
 		return recordError("history summary names no bounded sorted set of operations")
 	case !slices.Contains(summary.Compacted, summary.Through.Operation) || !reconciliation.ValidInputRevision(summary.Through.Revision):
 		return recordError("history summary names no whole destroy it was taken over")
-	case summary.Ledger != "" && !validDigest(summary.Ledger):
-		return recordError("history summary names an invalid invocation ledger digest")
 	case len(summary.Lingering) > MaxLingering:
 		return recordError("history summary exceeds its lingering holding bound")
 	}
@@ -170,7 +168,11 @@ func (s *Store) Compact(ctx context.Context, compaction Compaction) (bool, error
 	if err := s.writeSummary(ctx, digest, data); err != nil {
 		return false, err
 	}
-	next, err := encode(Index{Version: IndexVersion, Summary: digest}, MaxIndexBytes)
+	index.Current, index.Summary = "", digest
+	if s.running != nil {
+		index.Executable = *s.running
+	}
+	next, err := encode(index, MaxIndexBytes)
 	if err != nil {
 		return false, err
 	}
@@ -221,23 +223,12 @@ func (s *Store) summarize(ctx context.Context, index Index, compaction Compactio
 			return HistorySummary{}, false, err
 		}
 		summary.Cycles, summary.Since = previous.Cycles+1, min(summary.Since, previous.Since)
-		summary.Operations, summary.Invocations, summary.Lingering = previous.Operations, previous.Invocations, previous.Lingering
+		summary.Operations, summary.Lingering = previous.Operations, previous.Lingering
 	}
 	summary.Operations += len(compacted)
-	if summary.Ledger, summary.Invocations, err = s.retiredLedger(ctx, summary.Invocations); err != nil {
-		return HistorySummary{}, false, err
-	}
 	lingering, kept := mergeLingering(summary.Lingering, compaction.Lingering, through.ID)
 	summary.Lingering = lingering
 	return summary, kept, nil
-}
-
-func (s *Store) retiredLedger(ctx context.Context, counted int) (string, int, error) {
-	history, data, err := s.readInvocations(ctx)
-	if err != nil || len(history.Receipts) == 0 {
-		return "", counted, err
-	}
-	return summaryDigest(data), counted + len(history.Receipts), nil
 }
 
 func mergeLingering(previous, added []Lingering, through string) ([]Lingering, bool) {
@@ -304,9 +295,6 @@ func (s *Store) finishCompaction(ctx context.Context) error {
 			return err
 		}
 	}
-	if err := s.removeRetiredLedger(ctx, summary); err != nil {
-		return err
-	}
 	if retention, retains := s.logs.(LogRetention); retains {
 		retired := slices.DeleteFunc(slices.Clone(summary.Compacted), func(id string) bool {
 			return linked[id] || index.Current == "" && id == summary.Through.Operation
@@ -334,17 +322,6 @@ func (s *Store) removeStraySummaries(ctx context.Context, index Index, entries [
 		}
 	}
 	return nil
-}
-
-func (s *Store) removeRetiredLedger(ctx context.Context, summary HistorySummary) error {
-	if summary.Ledger == "" {
-		return nil
-	}
-	data, found, err := s.area.Read(ctx, ApplyInvocationRecordPath, MaxInvocationHistoryBytes)
-	if err != nil || !found || summaryDigest(data) != summary.Ledger {
-		return err
-	}
-	return s.area.RemoveRecord(ctx, ApplyInvocationRecordPath, data)
 }
 
 func (s *Store) removeTree(ctx context.Context, target string, depth int) error {

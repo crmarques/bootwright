@@ -7,6 +7,7 @@ import (
 )
 
 func (s engine) finishSettled(ctx context.Context, name string, decided operationPlan, identity ContextIdentity, finalized bool, stranded []string) (*OperationResult, error) {
+	s.admitSettledJournal(ctx, identity, decided)
 	// A settle registers nothing and performs no host effect, so it needs no
 	// authorization or confirmation. It restores a latched apply log fault
 	// before reporting success and names a finalization it completed first.

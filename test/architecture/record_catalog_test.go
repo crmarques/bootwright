@@ -39,7 +39,7 @@ func durableRecords() []durableRecord {
 			{"internal/reconciliation/operationstore/records.go", "Attempt"},
 			{"internal/reconciliation/operationstore/suspension.go", "Suspension"},
 		}},
-		{"Apply invocation ledger", [][2]string{{"internal/reconciliation/operationstore/invocations.go", "invocationHistory"}}},
+		{"[Context journal]", [][2]string{{"internal/reconciliation/operationstore/journal.go", "journalEvent"}, {"internal/reconciliation/operationstore/journal.go", "journalHorizon"}}},
 		{"Host trust", [][2]string{{"internal/workspace/contextfs/trust_linux_amd64.go", "trustStore"}}},
 		{"Session policy", [][2]string{{"internal/workspace/contextfs/trust_linux_amd64.go", "trustStore"}}},
 		{"Controller descriptor", [][2]string{{"internal/workspace/contexts/contracts.go", "ControllerDescriptor"}}},

@@ -17,9 +17,7 @@
         "power-on node-01",
         "publish-content /srv/lab/rhel"
       ],
-      "consumes": [
-        "data-loss"
-      ],
+      "consumes": [],
       "groups": [
         {
           "id": "publish-tree",

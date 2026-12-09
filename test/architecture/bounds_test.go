@@ -50,7 +50,7 @@ func documentedBounds() []documentedBound {
 		logs             = "internal/reconciliation/operationstore/logs.go"
 		logRootSpec      = "specs/contexts/log-root.md"
 		operations       = "internal/reconciliation/operationstore/records.go"
-		invocations      = "internal/reconciliation/operationstore/invocations.go"
+		journal          = "internal/reconciliation/operationstore/journal.go"
 		lifecycleRun     = "internal/reconciliation/ansiblerunner/process_linux_amd64.go"
 		lifecycleRequest = "internal/reconciliation/lifecycle/invocation.go"
 		setupRun         = "internal/controller/ansiblelocal/runner_linux_amd64.go"
@@ -91,9 +91,8 @@ func documentedBounds() []documentedBound {
 		{contexts, "| [Lease wait](contexts/locks.md#lease-waits) of a transaction after effects | %s |", "internal/workspace/contextfs/files_linux_amd64.go", "leaseLockWait", &application{runner: "awaitLease"}, false},
 		{contexts, "| [Read wait](contexts/locks.md#read-waits) for the shared root hold | %s |", "internal/workspace/contextfs/files_linux_amd64.go", "readLockWait", &application{runner: "awaitRead"}, false},
 		{contexts, "| Lifecycle operations one context retains | %s |", operations, "MaxOperations", nil, false},
-		{contexts, "| Apply invocations, continuation ceiling, ledger bytes | %s, 4096 and 2 MiB |", invocations, "MaxApplyInvocations", nil, false},
-		{contexts, "| Apply invocations, continuation ceiling, ledger bytes | 256, %s and 2 MiB |", invocations, "MaxInvocationReceipts", nil, false},
-		{contexts, "| Apply invocations, continuation ceiling, ledger bytes | 256, 4096 and %s |", invocations, "MaxInvocationHistoryBytes", nil, true},
+		{contexts, "| Commands one context's journal retains | %s |", journal, "journalWindow", nil, false},
+		{contexts, "| Bytes in one context journal event | %s |", journal, "MaxJournalRecordBytes", nil, true},
 		{contexts, "| Entries in one context's lifecycle operation area, and in its SSH-trust area | %s |", operations, "MaxEntries", nil, false},
 		{contexts, "and must still keep %s entries free", operations, "ReservedEntries", nil, false},
 		{contexts, "| Bytes in one context's lifecycle operation area, and in its SSH-trust area | %s |", operations, "MaxBytes", nil, true},
@@ -155,7 +154,7 @@ func documentedBounds() []documentedBound {
 // bound fills with entries nothing can retire unnoticed.
 var countedEntries = map[string]bool{
 	"maxContexts": true, "maxRevisions": true, "MaxSelectionReceipts": true, "maxControllerReservations": true,
-	"maxControllerBundles": true, "maxReservations": true, "MaxOperations": true, "MaxApplyInvocations": true,
+	"maxControllerBundles": true, "maxReservations": true, "MaxOperations": true, "journalWindow": true,
 	"MaxEntries": true, "MaxBytes": true, "MaxOperationLogs": true, "MaxMediaEntries": true, "maxStagedMedia": true,
 	"maxSetupRuns": true, "maxBoundedRuns": true,
 }

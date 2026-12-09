@@ -36,7 +36,7 @@ type producedCustody interface {
 
 func composedCustody(t *testing.T, services cli.Services) producedCustody {
 	t.Helper()
-	composed, ok := services.Secrets.(producedCustody)
+	composed, ok := secretCustody(services).(producedCustody)
 	if !ok {
 		t.Fatal("the composed custody service offers no produced material")
 	}

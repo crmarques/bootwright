@@ -45,11 +45,12 @@ type Options struct {
 	EffectBearing   EffectBearing
 	HostKeys        ControllerHostKeys
 	// Concurrency bounds running blocks without entering the plan; zero takes the default.
-	Concurrency int
-	Throttle    int
-	PlanBytes   int
-	Executable  Executable
-	Operations  OperationStoreFactory
+	Concurrency  int
+	Throttle     int
+	PlanBytes    int
+	Executable   Executable
+	Operations   OperationStoreFactory
+	JournalActor JournalActor
 	// Setup and Lock locate the controller runtime every launch runs, and
 	// Rebuild republishes it when only its directory is missing.
 	Setup        SetupReader

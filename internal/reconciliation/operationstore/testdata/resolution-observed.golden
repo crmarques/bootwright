@@ -3,7 +3,7 @@
   "block": "install-node-01",
   "number": 1,
   "resolution": 1,
-  "applyInvocation": 1,
+  "invocation": 1,
   "phase": "observed",
   "outcome": "changed",
   "effect": "completed",
@@ -20,6 +20,6 @@
       "modified": true
     }
   },
-  "started": "2026-09-11T12:00:07Z",
-  "updated": "2026-09-11T12:00:08Z"
+  "started": "2026-09-11T12:00:06Z",
+  "updated": "2026-09-11T12:00:07Z"
 }

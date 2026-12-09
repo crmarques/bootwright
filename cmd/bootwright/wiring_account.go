@@ -3,10 +3,12 @@ package main
 import (
 	"context"
 	"errors"
+	"math"
 
 	"github.com/crmarques/bootwright/internal/controller/privilege"
 	machineaccess "github.com/crmarques/bootwright/internal/machine/access"
 	"github.com/crmarques/bootwright/internal/nativeartifacts/comparisonlocal"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/secrets/material"
 	"github.com/crmarques/bootwright/internal/workspace/contexts"
 	"github.com/crmarques/bootwright/internal/workspace/invokerfs"
@@ -20,6 +22,17 @@ type accountResolver interface {
 // Account resolution and user-file access are lazy, so constructing services for
 // help, completion and context-free validation acquires no account capability.
 type invokingAccount struct{ resolver accountResolver }
+
+func (a invokingAccount) journalActor(ctx context.Context) (operationstore.JournalActor, error) {
+	account, err := a.resolver.Resolve(ctx)
+	if err != nil {
+		return operationstore.JournalActor{}, err
+	}
+	if account.UID < 0 || uint64(account.UID) > math.MaxUint32 || account.Name == "" {
+		return operationstore.JournalActor{}, errors.New("the invoking account has no verified journal identity")
+	}
+	return operationstore.JournalActor{UID: uint32(account.UID), Login: account.Name}, nil
+}
 
 func (a invokingAccount) selection(ctx context.Context) (contexts.SelectionStore, error) {
 	account, err := a.resolver.Resolve(ctx)

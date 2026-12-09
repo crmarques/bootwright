@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -41,6 +42,7 @@ func TestARemovalResolvesAnUnknownApplyBlockByTheRemovalsCheck(t *testing.T) {
 	} {
 		t.Run(string(tc.observed), func(t *testing.T) {
 			h := newHarness(t, "alpha")
+			journalled(t, h)
 			unknownApply(t, h)
 			h.capability.observations = []Observation{{Effect: reconciliation.EffectUnknown}, {Effect: tc.observed}}
 			result, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true})
@@ -66,14 +68,18 @@ func TestARemovalResolvesAnUnknownApplyBlockByTheRemovalsCheck(t *testing.T) {
 				t.Fatal(err)
 			}
 			history := status.History
-			if len(history.Invocations) != 1 || len(history.Operations) != 2 ||
-				history.Invocations[0].Receipt.Outcome != operationstore.InvocationUnknown {
+			if len(history.Invocations) != 2 || len(history.Operations) != 2 ||
+				history.Invocations[0].Receipt.Outcome != operationstore.InvocationUnknown ||
+				history.Invocations[1].Receipt.Admission.Verb != "destroy" || history.Invocations[1].Receipt.Outcome != operationstore.InvocationSucceeded {
 				t.Fatalf("history after destroy = %+v", history)
 			}
 			attempts := history.Operations[0].Blocks[0].Attempts
 			last := attempts[len(attempts)-1]
-			if attempts[0].ApplyInvocation != 1 || !last.DuringRemoval || last.ApplyInvocation != 0 || last.Resolution == 0 {
-				t.Fatalf("destroy changed apply invocation attribution: %+v", attempts)
+			// The resolution runs before the removal is admitted, so no
+			// admission attributes it; the destroy's own attempt is its.
+			removed := history.Operations[1].Blocks[0].Attempts
+			if attempts[0].Invocation != 1 || !last.DuringRemoval || last.Invocation != 0 || last.Resolution == 0 || removed[0].Invocation != 2 {
+				t.Fatalf("the attempts are misattributed: %+v then %+v", attempts, removed)
 			}
 		})
 	}
@@ -279,5 +285,37 @@ func TestAContinuationOfAnUnknownApplyStillResolvesByTheApplysCheck(t *testing.T
 	}
 	if !slices.Equal(h.capability.calls, []string{"observe:alpha"}) {
 		t.Fatalf("the continuation's resolution asked %v, want only the apply's observation", h.capability.calls)
+	}
+}
+
+// A removal resolves its source blocks by reads alone before the journal
+// admits it, so that resolution stays unjournalled: only observation ports run
+// before its admission, and its first effect runs after.
+func TestARemovalReachesNoEffectPortBeforeItsAdmission(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, "alpha")
+	journalled(t, h)
+	unknownApply(t, h)
+	h.capability.observations = []Observation{{Effect: reconciliation.EffectUnknown}, {Effect: reconciliation.EffectCompleted}}
+	var before, after []string
+	note := func(call string) {
+		h.workspace.journal.mutex.Lock()
+		admitted := h.workspace.journal.files["event-3.json"] != nil
+		h.workspace.journal.mutex.Unlock()
+		if admitted {
+			after = append(after, call)
+		} else {
+			before = append(before, call)
+		}
+	}
+	h.capability.observeHold = func(id string) { note("observe:" + id) }
+	h.capability.destroyHold = func(id string) { note("destroy:" + id) }
+	h.capability.hold = func(id string) { note("apply:" + id) }
+	h.binder.kill = func(point string) error { note("custody:" + point); return nil }
+	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
+		t.Fatal(err)
+	}
+	if len(before) == 0 || slices.ContainsFunc(before, func(call string) bool { return !strings.HasPrefix(call, "observe:") }) || !slices.Contains(after, "destroy:alpha") {
+		t.Fatalf("before the removal's admission the ports ran %v, and after it %v", before, after)
 	}
 }

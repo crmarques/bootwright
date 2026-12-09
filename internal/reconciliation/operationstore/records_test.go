@@ -104,17 +104,18 @@ func TestUnreadableOperationDoesNotTrustAnAmbiguousExecutableHint(t *testing.T) 
 // A lifecycle record reads back only as the exact canonical bytes its type
 // encodes, LF-terminated, and every other encoding refuses in its own words.
 func TestTheLifecycleRecordRefusesEachNonCanonicalEncodingInItsOwnWords(t *testing.T) {
-	const exact = `{"version":1,"current":"op-abababababababababababababababab"}` + "\n"
+	const payload = `"current":"op-abababababababababababababababab","executable":{"version":"","commit":"","sha256":"","modified":false},"schemaDigest":""}` + "\n"
+	const exact = `{"version":1,` + payload
 	var index Index
 	if err := decode([]byte(exact), MaxIndexBytes, &index); err != nil {
 		t.Fatalf("the canonical record refused: %v", err)
 	}
 	for name, tc := range map[string]struct{ data, message string }{
-		"an undeclared member":  {`{"undeclared":true,"version":1,"current":"op-abababababababababababababababab"}` + "\n", "lifecycle record is malformed or unsupported"},
-		"a case-variant member": {`{"Version":2,"version":1,"current":"op-abababababababababababababababab"}` + "\n", "lifecycle record is not canonical"},
-		"a duplicate member":    {`{"version":2,"version":1,"current":"op-abababababababababababababababab"}` + "\n", "lifecycle record is not canonical"},
+		"an undeclared member":  {`{"undeclared":true,"version":1,` + payload, "lifecycle record is malformed or unsupported"},
+		"a case-variant member": {`{"Version":2,"version":1,` + payload, "lifecycle record is not canonical"},
+		"a duplicate member":    {`{"version":2,"version":1,` + payload, "lifecycle record is not canonical"},
 		"trailing data":         {exact + "x", "lifecycle record contains trailing data"},
-		"a space after a colon": {`{"version": 1,"current":"op-abababababababababababababababab"}` + "\n", "lifecycle record is not canonical"},
+		"a space after a colon": {`{"version": 1,` + payload, "lifecycle record is not canonical"},
 		"a missing line feed":   {exact[:len(exact)-1], "lifecycle record is not canonical"},
 		"a doubled line feed":   {exact + "\n", "lifecycle record is not canonical"},
 	} {

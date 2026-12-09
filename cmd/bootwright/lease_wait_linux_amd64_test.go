@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -17,13 +18,14 @@ import (
 // boundedRunBeside is the real store an apply runs on, where, once armed,
 // another Store on the same root takes the context's shared lease as a
 // bounded run does, in the gap after the apply's effects released its own,
-// and holds it for hold before every later lifecycle mutation goes on. The
-// apply's first effect arms it.
+// and holds it for hold while every later lifecycle access, the closing
+// journal event's included, goes on. The apply's first effect arms it.
 type boundedRunBeside struct {
 	*contextfs.Store
 	other     *contextfs.Store
 	armed     *atomic.Bool
 	contended *atomic.Int32
+	runs      *sync.WaitGroup
 	hold      time.Duration
 	t         *testing.T
 }
@@ -33,7 +35,9 @@ func (w boundedRunBeside) contend(name string) {
 		return
 	}
 	held, done := make(chan struct{}), make(chan error, 1)
+	w.runs.Add(1)
 	go func() {
+		defer w.runs.Done()
 		done <- w.other.RunLifecycle(context.Background(), name, func(lifecycle.RunView) error {
 			close(held)
 			time.Sleep(w.hold)
@@ -53,18 +57,30 @@ func (w boundedRunBeside) MutateLifecycle(ctx context.Context, name string, call
 	return w.Store.MutateLifecycle(ctx, name, callback)
 }
 
+func (w boundedRunBeside) ReadLifecycleUnderLease(ctx context.Context, name string, callback func(lifecycle.View) error) error {
+	w.contend(name)
+	return w.Store.ReadLifecycleUnderLease(ctx, name, callback)
+}
+
 func (w boundedRunBeside) AwaitLifecycle(ctx context.Context, name string, callback func(lifecycle.Transaction) error) error {
 	w.contend(name)
 	return w.Store.AwaitLifecycle(ctx, name, callback)
 }
 
-// An apply over the real store whose closing receipt meets a bounded run's
-// lease waits it out and records the receipt succeeded, never
+func (w boundedRunBeside) CloseContextJournal(ctx context.Context, identity lifecycle.ContextIdentity, write func(operationstore.Area) error) error {
+	w.contend(identity.Name)
+	return w.Store.CloseContextJournal(ctx, identity, write)
+}
+
+// An apply over the real store whose closing journal event meets a bounded
+// run's lease records it succeeded beside that lease, never
 // outcome-unrecorded.
 func TestAnApplyBesideABoundedRunRecordsItsReceiptSucceeded(t *testing.T) {
 	t.Parallel()
 	engine := walkOf(t, "lab-rhel+provided-time")
-	beside := boundedRunBeside{Store: engine.repository, other: testRepository(engine.root), armed: new(atomic.Bool), contended: new(atomic.Int32), hold: 200 * time.Millisecond, t: t}
+	beside := boundedRunBeside{Store: engine.repository, other: testRepository(engine.root), armed: new(atomic.Bool), contended: new(atomic.Int32),
+		runs: new(sync.WaitGroup), hold: 200 * time.Millisecond, t: t}
+	defer beside.runs.Wait()
 	engine.service = engine.serve(beside)
 	engine.runner.fault = func(request lifecycle.RunRequest) (lifecycle.RunResult, error, bool) {
 		if request.Operation == "apply" {
@@ -75,7 +91,7 @@ func TestAnApplyBesideABoundedRunRecordsItsReceiptSucceeded(t *testing.T) {
 	engine.applyWhole()
 	beside.armed.Store(false)
 	if beside.contended.Load() == 0 {
-		t.Fatal("no lifecycle mutation after the apply's effects met the bounded run")
+		t.Fatal("no lifecycle access after the apply's effects met the bounded run")
 	}
 	status, err := engine.service.Status(context.Background(), lifecycle.StatusRequest{ContextName: engine.name, History: true})
 	if err != nil || status.History == nil || len(status.History.Invocations) == 0 {

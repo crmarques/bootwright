@@ -175,7 +175,7 @@ func TestEvidenceProtectsTheContextBeforeItBindsOrReserves(t *testing.T) {
 	if !slices.Equal(evidence, []string{"publish evidence pending/retained"}) {
 		t.Fatalf("before its first effect the apply published evidence %q, first writing %q", evidence, entries[0])
 	}
-	requireOrder(t, entries[:effect], "replace "+operationstore.ApplyInvocationRecordPath, "publish evidence pending/retained", "bind bind-1", "publish binding", "publish reservations",
+	requireOrder(t, entries[:effect], "publish evidence pending/retained", "bind bind-1", "publish binding", "publish reservations",
 		"write <op>/plan.json", "write <op>/operation.json", "replace index.json")
 }
 
@@ -1040,7 +1040,7 @@ func TestAFreshApplyRefusesAtItsClaimWhenTheAreaCannotHoldItsFirstPass(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	records := operationstore.MaxEntries - operationstore.AdmissionEntries(plan) - 1
+	records := operationstore.MaxEntries - operationstore.AdmissionEntries(plan)
 	for index := range records {
 		h.workspace.area.files[fmt.Sprintf("retained/record-%d", index)] = []byte("{}\n")
 	}
@@ -1122,7 +1122,7 @@ func TestTheRemovalOfTheLargestApplyRegistersAtTheLine(t *testing.T) {
 	if operationstore.AdmissionEntries(plan) != operationstore.FirstPassEntries(plan)+2*operationstore.FirstPassEntries(removal)+operationstore.ReservedEntries {
 		t.Fatalf("the apply of %d blocks is admitted with %d entries free, not its own first pass and its removal's twice beside the %d kept", len(blocks), operationstore.AdmissionEntries(plan), operationstore.ReservedEntries)
 	}
-	line := operationstore.MaxEntries - operationstore.AdmissionEntries(plan) - 1
+	line := operationstore.MaxEntries - operationstore.AdmissionEntries(plan)
 	for index := range line {
 		h.workspace.area.files[fmt.Sprintf("filled/record-%d", index)] = []byte("{}\n")
 	}
@@ -1534,13 +1534,10 @@ func TestTheRemovalOfTheLastAdmittedApplyRegistersAtTheByteBound(t *testing.T) {
 	area := h.workspace.area
 	area.bound = operationstore.MaxBytes
 	h.capability.verbose = func() int { return operationstore.MaxAdapterOutputBytes }
-	// Start from the first receipt's exact byte cost, measured with the
-	// same input, selection and clock as the apply at the boundary.
 	probe := newPlannedHarness(t, definitions)
 	if _, err := probe.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
 		t.Fatal(err)
 	}
-	receiptSize := len(probe.workspace.area.files[operationstore.ApplyInvocationRecordPath])
 	applied, _ := operations(t, probe.workspace)
 	var frozen reconciliation.Plan
 	if err := json.Unmarshal(probe.workspace.area.files[applied+"/plan.json"], &frozen); err != nil {
@@ -1559,7 +1556,7 @@ func TestTheRemovalOfTheLastAdmittedApplyRegistersAtTheByteBound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	need := room + int64(receiptSize+registration)
+	need := room + int64(registration)
 	area.files["filled/output"] = make([]byte, operationstore.MaxBytes-need+1)
 	_, err = h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
 	refusedAs(t, err, storeStop(t, "operations.retention-full"), fmt.Sprintf("this apply needs %d more", need))

@@ -111,7 +111,7 @@ type Transaction interface {
 }
 
 type Workspace interface {
-	ReadHistory(context.Context, string, string, func(ContextIdentity, contexts.SelectionHistory, operationstore.Area) error) error
+	ReadHistory(context.Context, string, string, func(ContextIdentity, contexts.SelectionHistory, operationstore.Area, JournalRead) error) error
 	ReadLifecycle(context.Context, string, func(View) error) error
 	RunLifecycle(context.Context, string, func(RunView) error) error
 	MutateLifecycle(context.Context, string, func(Transaction) error) error
@@ -767,12 +767,9 @@ type Unresolved struct {
 // Composition binds it to the Workspace-held area for each invocation.
 type OperationStore interface {
 	RegisteredRevisions(context.Context) ([]string, error)
-	ApplyInvocations(context.Context) ([]operationstore.ApplyInvocation, error)
-	ApplyInvocationRoom(context.Context, string) (bool, error)
 	CapacityUsage(context.Context) (operationstore.Capacity, error)
 	RoomFor(context.Context, reconciliation.Verb) (bool, error)
-	AdmitApplyInvocation(context.Context, operationstore.ApplyInvocation, operationstore.Operation, reconciliation.Plan, bool) (int, error)
-	FinishApplyInvocation(context.Context, int, operationstore.InvocationOutcome) error
+	AdmitApplyCapacity(context.Context, operationstore.Operation, reconciliation.Plan, bool) error
 	Index(context.Context) (operationstore.Index, error)
 	// ClaimAdding creates a fresh apply's operation directory, empty, before it
 	// binds anything, once the area admits the plan it will register and the

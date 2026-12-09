@@ -44,6 +44,7 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/ansiblerunner"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/storage/ceph"
 	"github.com/crmarques/bootwright/internal/substrate/baremetal"
@@ -436,11 +437,15 @@ func walkInput(t *testing.T, sources desiredstate.Sources, roots []string) strin
 	return input
 }
 
+// walkEntropy counts its draws; last is the latest operation-sized draw, so
+// a journal admission nonce drawn after the operation leaves it.
 type walkEntropy struct {
 	mutex sync.Mutex
 	last  []byte
 	reads int
 }
+
+const journalNonceBytes = 32
 
 func (e *walkEntropy) draw(buffer []byte) (int, error) {
 	e.mutex.Lock()
@@ -448,7 +453,10 @@ func (e *walkEntropy) draw(buffer []byte) (int, error) {
 	for index := range buffer {
 		buffer[index] = byte(e.reads*len(buffer) + index)
 	}
-	e.last, e.reads = slices.Clone(buffer), e.reads+1
+	if len(buffer) != journalNonceBytes {
+		e.last = slices.Clone(buffer)
+	}
+	e.reads++
 	return len(buffer), nil
 }
 
@@ -803,6 +811,9 @@ func newWalkEngine(t *testing.T, name string, sources desiredstate.Sources, root
 		Workspace: repository, Setup: repository, Selection: deps.Selection,
 		Host: testLifecycleHost{}, Guard: testLifecycleGuard{}, Presenter: testLifecyclePresenter{},
 		Executable: lifecycle.Executable{Version: "walk", SHA256: strings.Repeat("c", 64)}, Logs: repository,
+		JournalActor: func(context.Context) (operationstore.JournalActor, error) {
+			return operationstore.JournalActor{UID: 1000, Login: "walk"}, nil
+		},
 		Capabilities: buildCapabilitiesWith(systemClock{}, controller, runner, exampleMediaRecords{}),
 		Capacity:     walkCapacity{},
 	}

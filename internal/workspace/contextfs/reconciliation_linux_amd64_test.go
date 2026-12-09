@@ -63,7 +63,7 @@ func TestWorkspaceCurrentOperationReadsTheBoundStatus(t *testing.T) {
 			Closure:  &operationstore.Closure{Digest: strings.Repeat("e", 64), Python: "3.14", Ansible: "2.21.4"},
 			Bindings: []string{}, State: reconciliation.OperationRunning, Created: "2026-01-01T00:00:00Z", Updated: "2026-01-01T00:00:00Z",
 		}
-		if _, err := operations.Register(operationstore.WithApplyInvocation(ctx, 1), operation, plan); err != nil {
+		if _, err := operations.Register(operationstore.WithInvocation(ctx, 1), operation, plan); err != nil {
 			return err
 		}
 		operation, err := operations.ReadOperation(ctx, id)

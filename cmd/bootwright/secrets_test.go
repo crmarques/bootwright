@@ -159,7 +159,7 @@ func secretCommandAndBindingJourney(t *testing.T, implementation string) {
 			t.Fatal("empty generated part", check)
 		}
 	}
-	bindings, ok := services.Secrets.(interface {
+	bindings, ok := secretCustody(services).(interface {
 		Bind(context.Context, custody.BindRequest) (secretstore.Binding, error)
 		Reopen(context.Context, custody.BindingRequest) ([]secretstore.BoundMaterial, error)
 		Release(context.Context, custody.BindingRequest) (bool, error)

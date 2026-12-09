@@ -6,6 +6,7 @@ import (
 	"github.com/crmarques/bootwright/internal/availability"
 	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
 type dayTwo struct {
@@ -19,13 +20,14 @@ type dayTwo struct {
 	selection    CurrentSelection
 	confirmer    confirm.Confirmer
 	configured   bool
+	journal      journalRecorder
 }
 
 func (s Service) dayTwo() dayTwo {
 	return dayTwo{
 		workspace: s.workspace, compiler: s.compiler, binder: s.binder, capabilities: s.capabilities,
 		operations: s.options.Operations, execution: s, begin: s.options.BeginInvocation,
-		selection: s.options.Selection, confirmer: confirm.Required(s.options.Confirmer), configured: s.configured(),
+		selection: s.options.Selection, confirmer: confirm.Required(s.options.Confirmer), configured: s.configured(), journal: s.invocationJournal(),
 	}
 }
 
@@ -38,6 +40,8 @@ func (d dayTwo) resolve(ctx context.Context, name string) (string, error) {
 }
 
 type dayTwoAction[B any] struct {
+	verb             string
+	cluster          string
 	read             func(context.Context, View, OperationStore) (B, error)
 	reopen           func(context.Context, string, B) (confirm.Question, error)
 	clear            func()
@@ -107,8 +111,16 @@ func runDayTwo[B any](ctx context.Context, d dayTwo, contextName string, action 
 		if !action.same(current, basis) {
 			return action.moved(name)
 		}
-		return d.execution.withPython(ctx, located, func(launch prerequisites.PythonLaunch) error {
-			return action.act(ctx, tx, store, basis, current, launch)
+		mode := "interactive"
+		if action.skipConfirmation || !d.confirmer.Interactive() {
+			mode = "unattended"
+		}
+		return d.journal.recordAction(ctx, tx, operationstore.JournalAdmission{
+			Verb: action.verb, Confirmation: mode, Scope: operationstore.JournalScope{Clusters: []string{action.cluster}},
+		}, func() error {
+			return d.execution.withPython(ctx, located, func(launch prerequisites.PythonLaunch) error {
+				return action.act(ctx, tx, store, basis, current, launch)
+			})
 		})
 	})
 }

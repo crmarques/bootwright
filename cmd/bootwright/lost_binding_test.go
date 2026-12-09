@@ -90,7 +90,7 @@ type bindingCustody interface {
 
 func custodyOf(t *testing.T, services cli.Services) bindingCustody {
 	t.Helper()
-	bindings, ok := services.Secrets.(bindingCustody)
+	bindings, ok := secretCustody(services).(bindingCustody)
 	if !ok {
 		t.Fatal("binding custody is not composed")
 	}

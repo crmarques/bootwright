@@ -114,7 +114,7 @@ func TestUpdateOperationKeepsItsRegistration(t *testing.T) {
 		"replaces":               func(op *Operation) { op.Replaces = other },
 		"registering executable": func(op *Operation) { op.Executable.SHA256 = strings.Repeat("a", 64) },
 		"previous publication":   func(op *Operation) { op.PreviousPublished = other },
-		"registering invocation": func(op *Operation) { op.ApplyInvocation++ },
+		"registering invocation": func(op *Operation) { op.Invocation++ },
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()

@@ -197,22 +197,28 @@ func TestOperationRecordsMatchTheirGoldens(t *testing.T) {
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
-	sequence, err := store.AdmitApplyInvocation(ctx, ApplyInvocation{
-		Revision: applied.Revision, EntryPoint: "apply", Stages: []reconciliation.Stage{reconciliation.StageAddOns},
-		Until: "example.terminal", Clusters: []string{"example"},
-	}, applied, apply, true)
+	if err := store.AdmitApplyCapacity(ctx, applied, apply, true); err != nil {
+		t.Fatal(err)
+	}
+	journalArea := emptyArea()
+	journal := testJournal(journalArea)
+	ticket, err := journal.Admit(ctx, JournalAdmission{Verb: "apply", Operation: applied.ID, Actor: JournalActor{UID: 1000, Login: "operator"},
+		Scope:        JournalScope{Stages: []reconciliation.Stage{reconciliation.StageAddOns}, Until: "example.terminal", Clusters: []string{"example"}},
+		Confirmation: "interactive"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx = WithApplyInvocation(ctx, sequence)
+	sequence := ticket.Sequence()
+	ctx = WithInvocation(ctx, sequence)
 	if _, err := store.Register(ctx, applied, apply); err != nil {
 		t.Fatalf("registering the apply: %v", diagnostics.Of(err))
 	}
 	published("index", indexPath)
-	if index, err := fresh().Index(ctx); err != nil || index != (Index{Version: 1, Current: applied.ID}) {
+	wantIndex := Index{Version: IndexVersion, Current: applied.ID, Executable: applied.Executable, SchemaDigest: storeSchemaDigest()}
+	if index, err := fresh().Index(ctx); err != nil || index != wantIndex {
 		t.Fatalf("index read back as %+v (%v)", index, err)
 	}
-	applied.ApplyInvocation = sequence
+	applied.Invocation = sequence
 	registeredApply := bytes.Clone(published("operation-apply", path.Join(applied.ID, "operation.json")))
 	published("status-apply", path.Join(applied.ID, "status.json"))
 	paused := applied
@@ -336,12 +342,13 @@ func TestOperationRecordsMatchTheirGoldens(t *testing.T) {
 	removal := testOperation(t, inverse)
 	removal.ID, removal.Source, removal.Bindings = "op-"+strings.Repeat("cd", 16), applied.ID, applied.Bindings
 	ctx = context.Background()
-	if err := store.FinishApplyInvocation(ctx, sequence, InvocationSucceeded); err != nil {
+	if err := journal.Finish(ctx, ticket, InvocationSucceeded); err != nil {
 		t.Fatal(err)
 	}
-	published("apply-invocations", ApplyInvocationRecordPath)
-	if receipts, err := fresh().ApplyInvocations(ctx); err != nil || len(receipts) != 1 || receipts[0].Outcome != InvocationSucceeded {
-		t.Fatalf("invocations read back as %+v (%v)", receipts, err)
+	matchesGolden(t, "journal-admission", journalArea.files[journalPath(1)], true)
+	matchesGolden(t, "journal-terminal", journalArea.files[journalPath(2)], true)
+	if _, receipts, err := NewJournal(journalArea, nil).Receipts(ctx); err != nil || len(receipts) != 1 || receipts[0].Outcome != InvocationSucceeded {
+		t.Fatalf("journal read back as %+v (%v)", receipts, err)
 	}
 	removal.PreviousPublished = applied.ID
 	removal.DeferredSourceProofs = []string{"install-node-01"}

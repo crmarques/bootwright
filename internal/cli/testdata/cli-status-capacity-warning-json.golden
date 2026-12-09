@@ -48,24 +48,6 @@
     "capacity": {
       "limits": [
         {
-          "resource": "applyInvocations",
-          "unit": "count",
-          "used": 210,
-          "limit": 256
-        },
-        {
-          "resource": "invocationReceipts",
-          "unit": "count",
-          "used": 210,
-          "limit": 4096
-        },
-        {
-          "resource": "invocationBytes",
-          "unit": "bytes",
-          "used": 84000,
-          "limit": 2097152
-        },
-        {
           "resource": "selections",
           "unit": "count",
           "used": 4000,
@@ -97,7 +79,6 @@
         }
       ],
       "warnings": [
-        "Apply invocations are at 82 percent of their limit (210 of 256); the refusal at the limit names the exit",
         "Desired selections are at 97 percent of their limit (4000 of 4096); the refusal at the limit names the exit"
       ]
     }

@@ -146,11 +146,13 @@ var killPointRegistry = map[string]string{
 	"localkeyring/produced.go:session.Discard":                                "owed: no harness kills the discard of one produced entry",
 	"localkeyring/produced.go:session.Produce":                                `^publish produced material#`,
 	"localkeyring/produced.go:session.WithdrawBlocks":                         `^withdraw produced material#`,
-	// A receipt per call, a continuation's included (audit 009 P1.1).
-	"operationstore/invocations.go:Store.AdmitApplyInvocation":  `^replace apply-invocations\.json#`,
-	"operationstore/invocations.go:Store.FinishApplyInvocation": `^replace apply-invocations\.json#`,
+	// A journal admission and its outcome are each one exclusive event; the
+	// horizon moves before the trim it licenses (WP8.16).
+	"operationstore/journal.go:Journal.Admit":                   "TestAJournalKilledBetweenItsWritesReadsWhatItProves",
+	"operationstore/journal.go:Journal.Finish":                  "TestAJournalKilledBetweenItsWritesReadsWhatItProves",
+	"operationstore/journal.go:Journal.append":                  "TestAJournalKilledBetweenItsWritesReadsWhatItProves",
+	"operationstore/journal.go:Journal.compact":                 "TestACompactedJournalKeepsItsChain",
 	"operationstore/renewal.go:Store.RenewProofWindow":          `^replace <op>/blocks/[^/]+/attempt-\d{6}\.json#`,
-	"operationstore/renewal.go:Store.countRenewal":              `^replace apply-invocations\.json#`,
 	"operationstore/renewal.go:Store.finishRenewal":             `^replace <op>/blocks/[^/]+/state\.json#`,
 	"operationstore/logs.go:AdapterOutput.Close":                adapterOutputRetry,
 	"operationstore/logs.go:AdapterOutput.Write":                adapterOutputRetry,
@@ -183,7 +185,6 @@ var killPointRegistry = map[string]string{
 	"operationstore/store.go:Store.publishBlock":               `^replace <op>/blocks/[^/]+/state\.json#`,
 	"operationstore/summary.go:Store.Compact":                  "TestACompactionKilledAtAnyWriteConvergesOnTheNextRun",
 	"operationstore/summary.go:Store.finishCompaction":         "TestACompactionKilledAtAnyWriteConvergesOnTheNextRun",
-	"operationstore/summary.go:Store.removeRetiredLedger":      "TestACompactionKilledAtAnyWriteConvergesOnTheNextRun",
 	"operationstore/summary.go:Store.removeStraySummaries":     "TestACompactionKilledAtAnyWriteConvergesOnTheNextRun",
 	"operationstore/summary.go:Store.removeTree":               "TestACompactionKilledAtAnyWriteConvergesOnTheNextRun",
 	"operationstore/summary.go:Store.writeSummary":             "TestACompactionKilledAtAnyWriteConvergesOnTheNextRun",

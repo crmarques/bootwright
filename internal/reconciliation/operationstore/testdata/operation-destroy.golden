@@ -5,7 +5,7 @@
   "context": "example",
   "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
   "revision": "rev-efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef",
-  "planDigest": "1cfcaec32cf9f323091995b3371fbecdf06ae1ea489ae93eacc040833db52e24",
+  "planDigest": "718cc5fe519fc1bf80f8b03c5b01f4e6b2b8de6f37b96b0945755db29c26896f",
   "automationDigest": "2222222222222222222222222222222222222222222222222222222222222222",
   "contracts": {
     "artifact-server-nginx-v1": "4444444444444444444444444444444444444444444444444444444444444444",

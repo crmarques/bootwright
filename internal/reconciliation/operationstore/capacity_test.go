@@ -8,24 +8,19 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
-// The counts CapacityUsage reports are the ones admission compares: a ledger
-// one receipt below its limit has room and one at it has none, and a context
-// retaining the operations an apply needs room for is admitted while one more
-// retained directory refuses.
+// The counts CapacityUsage reports are the ones admission compares: a
+// context retaining the operations an apply needs room for is admitted while
+// one more retained directory refuses. No history count is reported, since
+// the context journal never refuses a command.
 func TestCapacityUsageAgreesWithAdmission(t *testing.T) {
 	ctx := context.Background()
 	store, area := newStore(t)
 	plan := testPlan(t, "alpha")
 	operation := testOperation(t, plan)
-	request := ApplyInvocation{EntryPoint: "apply", Revision: operation.Revision}
-	first, err := store.AdmitApplyInvocation(ctx, request, operation, plan, true)
-	if err != nil {
+	if err := store.AdmitApplyCapacity(ctx, operation, plan, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.Register(WithApplyInvocation(ctx, first), operation, plan); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.FinishApplyInvocation(ctx, first, InvocationFailed); err != nil {
+	if _, err := store.Register(WithInvocation(ctx, 1), operation, plan); err != nil {
 		t.Fatal(err)
 	}
 	used, err := store.CapacityUsage(ctx)
@@ -36,34 +31,8 @@ func TestCapacityUsageAgreesWithAdmission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if used.InvocationReceipts != 1 || used.InvocationBytes != len(area.files[ApplyInvocationRecordPath]) ||
-		used.Operations != 1 || used.Entries != entries || used.Bytes != size {
+	if used.Operations != 1 || used.Entries != entries || used.Bytes != size {
 		t.Fatalf("usage after one registered apply = %+v, the area holds %d entries and %d bytes", used, entries, size)
-	}
-	receipts, _ := store.ApplyInvocations(ctx)
-	padded := func(count int) {
-		history := invocationHistory{Version: InvocationLedgerVersion}
-		for sequence := 1; sequence <= count; sequence++ {
-			receipt := receipts[0]
-			receipt.Sequence = sequence
-			history.Receipts = append(history.Receipts, receipt)
-		}
-		data, err := encode(history, MaxInvocationHistoryBytes)
-		if err != nil {
-			t.Fatal(err)
-		}
-		area.files[ApplyInvocationRecordPath] = data
-	}
-	for _, count := range []int{MaxApplyInvocations - 1, MaxApplyInvocations} {
-		padded(count)
-		used, err := store.CapacityUsage(ctx)
-		if err != nil || used.InvocationReceipts != count || used.InvocationBytes != len(area.files[ApplyInvocationRecordPath]) {
-			t.Fatalf("usage over %d receipts = %+v (%v)", count, used, err)
-		}
-		room, err := store.ApplyInvocationRoom(ctx, "")
-		if err != nil || room != (used.InvocationReceipts < MaxApplyInvocations) {
-			t.Fatalf("room over %d receipts = %t (%v) beside a limit of %d", count, room, err, MaxApplyInvocations)
-		}
 	}
 	other := "op-" + strings.Repeat("cd", 16)
 	needed := AdmissionOperations(plan)

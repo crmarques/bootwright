@@ -6,6 +6,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/confirm"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
 func (s Service) Apply(ctx context.Context, request ApplyRequest) (*OperationResult, error) {
@@ -17,6 +18,7 @@ func (s Service) Apply(ctx context.Context, request ApplyRequest) (*OperationRes
 }
 
 func (s engine) applyWithin(ctx context.Context, request ApplyRequest, scope *reconciliation.PreparationScope) (*OperationResult, error) {
+	ctx = operationstore.WithProofRenewalBudget(ctx)
 	selection, err := reconciliation.ParseSelection(request.Stages, request.Until)
 	if err == nil {
 		selection, err = selection.WithTargets(request.Clusters, request.Machines)
@@ -31,9 +33,17 @@ func (s engine) applyWithin(ctx context.Context, request ApplyRequest, scope *re
 	if err != nil {
 		return nil, err
 	}
-	s.invocation = newApplyInvocation(selection, scope)
+	verb := "apply"
+	if scope != nil {
+		verb = "prepare"
+	}
+	s.journal = &invocationJournal{admission: operationstore.JournalAdmission{
+		Verb:  verb,
+		Scope: operationstore.JournalScope{Stages: selection.Stages, Until: selection.Until, Clusters: selection.Clusters, Machines: selection.Machines, Preparation: scope},
+	}}
 	result, err := s.applyPrepared(ctx, request, selection, scope)
-	return result, beside(err, s.closeInvocation(ctx, request.ContextName, result, err))
+	s.closeJournal(ctx, result, err)
+	return result, err
 }
 
 // Destroy removes what an apply recorded as owned. It accepts no stage
@@ -52,7 +62,10 @@ func (s engine) destroy(ctx context.Context, request DestroyRequest) (*Operation
 		ctx, end = s.options.BeginPrompts(ctx)
 		defer end()
 	}
-	return s.mutate(ctx, reconciliation.Destroy, request.ContextName, reconciliation.Selection{}, request.Authorizations, request.SkipConfirmation, request.Unattended, request.SSH.Borrowed(), nil)
+	s.journal = &invocationJournal{admission: operationstore.JournalAdmission{Verb: string(reconciliation.Destroy)}}
+	result, err := s.mutate(ctx, reconciliation.Destroy, request.ContextName, reconciliation.Selection{}, request.Authorizations, request.SkipConfirmation, request.Unattended, request.SSH.Borrowed(), nil)
+	s.closeJournal(ctx, result, err)
+	return result, err
 }
 
 func (s engine) mutate(ctx context.Context, verb reconciliation.Verb, contextName string, selection reconciliation.Selection, authorizations []string, skipConfirmation, unattended, borrowed bool, scope *reconciliation.PreparationScope) (*OperationResult, error) {
@@ -98,6 +111,7 @@ func (s engine) mutate(ctx context.Context, verb reconciliation.Verb, contextNam
 	}
 	// Recover abandoned registration without starting an operation.
 	if decided.unclaimed {
+		s.configureJournal(decided, nil, nil, "not-required")
 		if err := s.releaseUnclaimed(ctx, name, decided); err != nil {
 			return nil, err
 		}
@@ -135,6 +149,11 @@ func (s engine) mutate(ctx context.Context, verb reconciliation.Verb, contextNam
 	if err := s.confirmStart(ctx, identity, decided, skipConfirmation); err != nil {
 		return nil, err
 	}
+	confirmation := "interactive"
+	if skipConfirmation || unattended {
+		confirmation = "unattended"
+	}
+	s.configureJournal(decided, tokens, rebinds, confirmation)
 	var check func(View) error
 	if s.startsFlow(decided) {
 		check, err = s.startFor(ctx, identity, decided)

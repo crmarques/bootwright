@@ -25,11 +25,8 @@
     Bindings  0
 
   Capacity
-    Apply invocations         3 of 256
-    Invocation receipts       3 of 4096
-    Invocation history bytes  1200 of 2097152
-    Desired selections        2 of 4096
-    Input revisions           2 of 4096
-    Retained operations       4 of 1024
-    Operation area entries    36 of 7160
-    Operation area bytes      80000 of 50331648
+    Desired selections      2 of 4096
+    Input revisions         2 of 4096
+    Retained operations     4 of 1024
+    Operation area entries  36 of 7160
+    Operation area bytes    80000 of 50331648

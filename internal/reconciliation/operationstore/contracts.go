@@ -60,6 +60,12 @@ type Area interface {
 	Reference() string
 }
 
+// JournalLiveness holds an admission for its command and tests, under the journal lock, whether one does.
+type JournalLiveness interface {
+	HoldRecord(ctx context.Context, target string) (func(), error)
+	RecordHeld(ctx context.Context, target string) (bool, error)
+}
+
 // LogRetention maintains logs after index publication. Its best-effort changes do not affect registration.
 type LogRetention interface {
 	Retain(ctx context.Context, keep []string)

@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "owner": "ctx-cccccccccccccccccccccccccccccccc",
+  "sequence": 1,
+  "position": 2,
+  "previous": "dd2d822a9caad581c370579a94cd5cb03268ccccea84b6c66cd7c79456255f18",
+  "executable": {
+    "version": "devel",
+    "commit": "abcdef1",
+    "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "modified": true
+  },
+  "recorded": "2026-09-11T12:00:02Z",
+  "terminal": 1,
+  "admissionDigest": "dd2d822a9caad581c370579a94cd5cb03268ccccea84b6c66cd7c79456255f18"
+}

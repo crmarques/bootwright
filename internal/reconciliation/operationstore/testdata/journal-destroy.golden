@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "owner": "ctx-cccccccccccccccccccccccccccccccc",
+  "sequence": 2,
+  "position": 2,
+  "previous": "4218fdebf7e6d334ad3cd764fef6485a3cbb2232ba66cc1136b212134b5b1a70",
+  "executable": {
+    "version": "devel",
+    "commit": "abcdef1",
+    "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "modified": true
+  },
+  "recorded": "2026-09-11T12:00:02Z",
+  "admitted": {
+    "verb": "destroy",
+    "actor": {
+      "uid": 1000,
+      "login": "operator"
+    },
+    "scope": {
+      "floor": "machines",
+      "clusters": [
+        "example"
+      ]
+    },
+    "authorization": [
+      {
+        "kind": "data-loss"
+      },
+      {
+        "kind": "abandon",
+        "target": "node-01"
+      }
+    ],
+    "confirmation": "interactive"
+  },
+  "nonce": "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40"
+}

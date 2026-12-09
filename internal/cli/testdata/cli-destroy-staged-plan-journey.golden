@@ -25,8 +25,8 @@
     Keeps        artifact-server-lab-artifacts, substrate-host-lab-libvirt
     Restore      the next apply restores the 4 steps this takes back over the 2 it keeps, whose
                  frozen values change only once a destroy takes them back
-    Requires     --authorize data-loss=0e18b0f946beb832 (step 4)
-    Plan digest  ca6b895bc0ee
+    Requires     --authorize data-loss=0a0c6ea89e9f38eb (step 4)
+    Plan digest  3f28c6f8eaa6
 operation: none
 verb: plan
 state: preview

@@ -31,8 +31,8 @@ func (s engine) statusOf(ctx context.Context, request StatusRequest) (*StatusRes
 	}
 	var result *StatusResult
 	if request.History {
-		err := s.workspace.ReadHistory(ctx, name, request.HistoryCursor, func(identity ContextIdentity, selections contexts.SelectionHistory, area operationstore.Area) error {
-			history, err := s.history(ctx, identity, selections, area)
+		err := s.workspace.ReadHistory(ctx, name, request.HistoryCursor, func(identity ContextIdentity, selections contexts.SelectionHistory, area operationstore.Area, journal JournalRead) error {
+			history, err := s.history(ctx, identity, selections, area, journal)
 			if err != nil {
 				return err
 			}
@@ -102,10 +102,8 @@ func (s Service) contextPaths(ctx context.Context, name string) ([]ContextPath, 
 	return append([]ContextPath{}, paths...), warnings, nil
 }
 
-// ObjectOwnership is what the context's current operation proves about one API
-// object: the verb that froze its blocks and the least settled state they
-// reached. Several blocks may realize one object, so the reported state is the
-// one an operator must act on, never the most favorable of them.
+// ObjectOwnership is the verb that froze one API object's blocks and the least
+// settled state any of them reached: the one an operator must act on.
 type ObjectOwnership struct {
 	Verb           string
 	State          string
@@ -113,11 +111,9 @@ type ObjectOwnership struct {
 	MixedOwnership bool
 }
 
-// Ownership reports what durable evidence proves about each object the current
-// operation's frozen plan names, together with the objects its removal has
-// already taken back, keyed by the object's API identity. It performs no probe
-// and writes nothing. An object neither names has no entry: the absence of a
-// record is not evidence that nothing was realized.
+// Ownership reports what evidence proves about each object the current frozen
+// plan names or its removal took back, without a probe or a write. An absent
+// entry is not evidence that nothing was realized.
 func (s Service) Ownership(ctx context.Context, contextName string) (map[string]ObjectOwnership, error) {
 	if err := s.available(ctx); err != nil {
 		return nil, err
@@ -173,9 +169,8 @@ func removedApply(ctx context.Context, store recordReader, source string) (opera
 	return applied, merged, reached, nil
 }
 
-// recordOwnership keeps the least settled state reported for one object, so a
-// removal that proved one of its blocks gone never reports the object settled
-// while another block of it still needs an operator.
+// recordOwnership keeps the least settled state of one object's blocks, so one
+// block proved gone never settles an object another block still holds.
 func recordOwnership(owned map[string]ObjectOwnership, block reconciliation.Block, verb reconciliation.Verb, state reconciliation.BlockState) {
 	identity := block.Kind + "/" + block.Object
 	current, seen := owned[identity]
@@ -456,9 +451,8 @@ func attemptWarnings(ctx context.Context, store OperationStore, operation string
 	return warned
 }
 
-// bindingsHeld counts the Secret bindings the current operation's record
-// holds. A completed removal whose finalization completed released them, which
-// its pristine evidence proves, so the count reads no keyring.
+// bindingsHeld counts the current record's Secret bindings, zero once pristine
+// evidence proves a completed removal released them; it reads no keyring.
 func bindingsHeld(ctx context.Context, view View, store recordReader, operation operationstore.Operation) (int, error) {
 	if trimmed(operation) {
 		held, err := restoredLineage(ctx, store, operation)
@@ -534,15 +528,12 @@ func registrationSummary(view View, unindexed []string) (*RegistrationSummary, e
 	return &RegistrationSummary{State: RegistrationInterrupted, Reservations: held}, nil
 }
 
-// idleSteps is what status offers beside no operation. Both verbs refuse what
-// no index accounts for and name the deletion the context guard admits, which
-// is offered instead: over evidence that guard cannot read, the orphan
-// acknowledgement, which cannot list what it abandons. An apply claims this
-// host only once its setup completed, so until then setup is the only step;
-// otherwise the first plan and apply.
-func idleSteps(view View, unindexed []string, room bool) []string {
+// idleSteps is what status offers beside no operation: over unindexed records
+// the deletion the context guard admits (the orphan acknowledgement over
+// unreadable evidence), before setup only setup, otherwise plan and apply.
+func idleSteps(view View, unindexed []string) []string {
 	switch {
-	case len(unindexed) != 0 || !room && setupComplete(view.Controller()):
+	case len(unindexed) != 0:
 		command, _ := deletionCommand(view)
 		return []string{command}
 	case !setupComplete(view.Controller()):
@@ -586,9 +577,6 @@ func (s engine) offered(ctx context.Context, view View, store OperationStore, op
 			if s.setupGates(ctx, view) {
 				return []string{setupStep}, nil
 			}
-			if next == string(reconciliation.Apply) && !s.ledgerRoom(ctx, store, "") {
-				return s.ledgerSteps(ctx, view), nil
-			}
 			if next == string(reconciliation.Apply) && !s.operationRoom(ctx, store) {
 				return s.boundSteps(ctx, view, store), nil
 			}
@@ -615,9 +603,6 @@ func (s engine) offered(ctx context.Context, view View, store OperationStore, op
 		return nil, err
 	}
 	if len(refused) == 0 || next == string(reconciliation.Destroy) {
-		if operation.Verb == reconciliation.Apply && next != string(reconciliation.Destroy) && !s.ledgerRoom(ctx, store, operation.ID) {
-			return s.ledgerSteps(ctx, view), nil
-		}
 		steps = append(steps, s.continuation(ctx, view, store, operation, frozen, states, next)...)
 	} else {
 		command, _ := deletionCommand(view)
@@ -640,22 +625,16 @@ func (s engine) offered(ctx context.Context, view View, store OperationStore, op
 	return steps, nil
 }
 
-func (s Service) ledgerRoom(ctx context.Context, store OperationStore, continued string) bool {
-	room, err := store.ApplyInvocationRoom(ctx, continued)
-	return room || err != nil
-}
-
 func (s Service) operationRoom(ctx context.Context, store OperationStore) bool {
 	room, err := store.RoomFor(ctx, reconciliation.Apply)
 	return room || err != nil
 }
 
 func (s Service) idleOffer(ctx context.Context, view View, store OperationStore, unindexed []string) []string {
-	room := s.ledgerRoom(ctx, store, "")
-	if len(unindexed) == 0 && room && setupComplete(view.Controller()) && !s.operationRoom(ctx, store) {
+	if len(unindexed) == 0 && setupComplete(view.Controller()) && !s.operationRoom(ctx, store) {
 		return s.boundSteps(ctx, view, store)
 	}
-	return idleSteps(view, unindexed, room)
+	return idleSteps(view, unindexed)
 }
 
 func (s Service) boundSteps(ctx context.Context, view View, store OperationStore) []string {
@@ -676,15 +655,6 @@ func (s Service) boundSteps(ctx context.Context, view View, store OperationStore
 	return []string{command}
 }
 
-func (s Service) ledgerSteps(ctx context.Context, view View) []string {
-	removal := contextCommand(view.Identity().Name, string(reconciliation.Destroy))
-	if s.setupGates(ctx, view) {
-		removal = setupStep
-	}
-	command, _ := deletionCommand(view)
-	return []string{removal, command}
-}
-
 func trimmedSteps(name, next string, restore *RestoreVerdict) []string {
 	whole := []string{contextCommand(name, "destroy --dry-run"), contextCommand(name, string(reconciliation.Destroy))}
 	if restore != nil && restore.Refused != nil && restore.Refused.Floor != "" {
@@ -701,10 +671,8 @@ func trimmedSteps(name, next string, restore *RestoreVerdict) []string {
 // controller setup refuses. Setup is context-free, so it names no context.
 const setupStep = "bootwright install"
 
-// setupGates reports whether the controller setup refuses every transition
-// that runs a block or registers: setup has not completed on this host, or
-// this build's controller runtime cannot be located, which every effect and
-// every registration runs in (approvedRuntime).
+// setupGates reports whether setup is incomplete or this build's controller
+// runtime (approvedRuntime) is missing, which refuses every block and registration.
 func (s Service) setupGates(ctx context.Context, view View) bool {
 	if !setupComplete(view.Controller()) {
 		return true

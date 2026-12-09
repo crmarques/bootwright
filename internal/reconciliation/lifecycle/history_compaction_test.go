@@ -63,8 +63,8 @@ func requireCycles(t *testing.T, blocks, rounds int) {
 	if err != nil || !found {
 		t.Fatalf("the history summary after %d cycles = %+v, %v (%v)", rounds, summary, found, err)
 	}
-	if summary.Cycles != rounds-1 || summary.Operations != 2*(rounds-1) || summary.Invocations != rounds-1 || len(summary.Lingering) != 0 {
-		t.Fatalf("the history summary after %d cycles = %+v, want %d cycles, twice as many operations, as many invocations and nothing lingering", rounds, summary, rounds-1)
+	if summary.Cycles != rounds-1 || summary.Operations != 2*(rounds-1) || len(summary.Lingering) != 0 {
+		t.Fatalf("the history summary after %d cycles = %+v, want %d cycles, twice as many operations, nothing lingering", rounds, summary, rounds-1)
 	}
 }
 
@@ -92,6 +92,7 @@ func TestHistoryAfterACompactionReportsTheSummaryBesideTheOperationsAfterIt(t *t
 	t.Parallel()
 	ctx := context.Background()
 	f := newDiffHarness(t, "alpha")
+	journalled(t, f.harness)
 	f.apply(t)
 	destroyID := f.destroy(t)
 	recreatedID := f.apply(t)
@@ -101,10 +102,11 @@ func TestHistoryAfterACompactionReportsTheSummaryBesideTheOperationsAfterIt(t *t
 	}
 	h := result.History
 	if h == nil || h.Current != recreatedID || len(h.Operations) != 1 || h.Operations[0].PreviousPublished != "" ||
-		len(h.Invocations) != 1 || h.Invocations[0].Receipt.Sequence != 1 || h.Operations[0].Blocks[0].Attempts[0].ApplyInvocation != 1 {
+		len(h.Invocations) != 3 || len(h.Invocations[0].Operations) != 0 || len(h.Invocations[1].Operations) != 0 ||
+		h.Operations[0].Blocks[0].Attempts[0].Invocation != 3 {
 		t.Fatalf("history after the compaction = %+v", h)
 	}
-	if s := h.Summary; s == nil || s.Cycles != 1 || s.Operations != 2 || s.Invocations != 1 || s.Through.Operation != destroyID || len(s.Lingering) != 0 {
+	if s := h.Summary; s == nil || s.Cycles != 1 || s.Operations != 2 || s.Through.Operation != destroyID || len(s.Lingering) != 0 {
 		t.Fatalf("the summary history reports = %+v", h.Summary)
 	}
 	if _, directories := operations(t, f.workspace); len(directories) != 1 || directories[0] != recreatedID {
@@ -180,24 +182,5 @@ func TestAbandonmentInventoryIncludesCompactedHoldings(t *testing.T) {
 		return object.Object == "enrollment" && object.HeldLife() == reconciliation.LifeAbandoned
 	}) {
 		t.Fatalf("abandonment inventory after compaction = %+v (%v)", inventory, err)
-	}
-}
-
-// A context at the invocation ledger limit whose whole destroy completed and
-// owns nothing frees the ledger with its history: the apply over it compacts
-// and takes the first receipt of a new ledger.
-func TestACompactionFreesTheInvocationLedger(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	h := newPlannedHarness(t, chainedDefinitions())
-	completeApply(t, h)
-	if _, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true}); err != nil {
-		t.Fatal(err)
-	}
-	fillLedger(t, h)
-	requireApplied(t, h)
-	summary, found, err := operationstore.New(h.workspace.area, h.workspace.logArea, killClock).Summary(ctx)
-	if err != nil || !found || summary.Invocations != operationstore.MaxApplyInvocations {
-		t.Fatalf("the summary over the full ledger = %+v, %v (%v)", summary, found, err)
 	}
 }

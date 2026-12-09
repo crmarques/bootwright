@@ -166,7 +166,7 @@ func localServiceDependencies(process processDependencies) (serviceDependencies,
 			Workspace: repository,
 			Host:      hostlinux.New(), HostKeys: hostlinux.New(), Guard: runtimeGuard(controllerPorts.Python), Setup: controllerPorts.Setup, Selection: account,
 			Presenter: process.LifecyclePresenter, Progress: process.LifecycleProgress,
-			Confirmer: process.Confirmer, Executable: process.Executable,
+			Confirmer: process.Confirmer, Executable: process.Executable, JournalActor: account.journalActor,
 			Media: repository, Paths: repository, Logs: repository,
 			VIPProbe: vipprobelocal.New(),
 		},
@@ -241,6 +241,7 @@ func assembleServices(deps serviceDependencies) cli.Services {
 	}
 	services.Artifacts = artifactrendering.Service{Compiler: services.DesiredState, Encode: encoding.YAML, Files: comparison}
 	services.Comparison = comparison
+	journalCommands(&services, reconciler, deps.Confirmer)
 	return services
 }
 

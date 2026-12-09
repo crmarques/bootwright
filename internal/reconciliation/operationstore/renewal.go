@@ -42,7 +42,7 @@ func (s *Store) RenewProofWindow(ctx context.Context, id, dependent string, numb
 			return false, defectError("a proof-window renewal names a proof that is not done")
 		}
 	}
-	counted, err := s.countRenewal(ctx)
+	counted, err := reserveProofRenewal(ctx)
 	if err != nil || !counted {
 		return false, err
 	}
@@ -82,29 +82,6 @@ func (s *Store) finishRenewal(ctx context.Context, id, dependent string, proofs 
 		}
 	}
 	return state, true, nil
-}
-
-func (s *Store) countRenewal(ctx context.Context) (bool, error) {
-	s.ledger.Lock()
-	defer s.ledger.Unlock()
-	sequence := applyInvocationFrom(ctx)
-	history, expected, err := s.readInvocations(ctx)
-	if err != nil {
-		return false, err
-	}
-	if sequence < 1 || sequence > len(history.Receipts) || history.Receipts[sequence-1].Outcome != InvocationOpen {
-		return false, defectError("a proof-window renewal runs under no open apply invocation")
-	}
-	receipt := &history.Receipts[sequence-1]
-	if receipt.Renewals >= MaxProofRenewals {
-		return false, nil
-	}
-	receipt.Renewals++
-	data, err := encode(history, MaxInvocationHistoryBytes)
-	if err != nil || len(data) != len(expected) {
-		return false, defectError("a proof-window renewal must fit its admitted receipt")
-	}
-	return true, s.area.Replace(ctx, ApplyInvocationRecordPath, data, expected)
 }
 
 func validRenewal(record Attempt) bool {

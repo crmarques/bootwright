@@ -20,7 +20,7 @@ var historyResultTables = []struct {
 	{"Lingering holding", reflect.TypeFor[historyLingering]()},
 	{"Desired selections", reflect.TypeFor[desiredSelectionHistory]()},
 	{"Desired selection", reflect.TypeFor[desiredSelection]()},
-	{"Apply invocation", reflect.TypeFor[historyInvocation]()},
+	{"Journalled command", reflect.TypeFor[historyInvocation]()},
 	{"Invocation preparation", reflect.TypeFor[historyPreparation]()},
 	{"Linked operation", reflect.TypeFor[historyOperation]()},
 	{"Block history", reflect.TypeFor[historyBlock]()},
@@ -194,5 +194,5 @@ func invocationOutcomeWords() []string {
 	for outcome := operationstore.InvocationOpen; outcome <= operationstore.InvocationUnknown; outcome++ {
 		words = append(words, outcome.String())
 	}
-	return words
+	return append(words, interruptedOutcome)
 }

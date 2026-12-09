@@ -97,7 +97,7 @@ func TestACredentialVersionOverTheRealKeyringIsCurrentPinnedAndHeldInEveryWindow
 			t.Parallel()
 			ctx := context.Background()
 			services, repository := credentialVersionContext(t, test.declaration, func(services cli.Services) { test.seed(t, services) })
-			composed, ok := services.Secrets.(credentialVersionCustody)
+			composed, ok := secretCustody(services).(credentialVersionCustody)
 			if !ok {
 				t.Fatal("the composed custody service offers no credential version")
 			}

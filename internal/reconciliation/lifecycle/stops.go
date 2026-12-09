@@ -289,10 +289,6 @@ var (
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryOtherVerb,
 		Meaning: "the add-on boundary --until names cannot be planned before preparation completes", Remedy: "run apply without --until to complete preparation, then select --until",
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitRun, Verb: "apply"}}}
-	engineInvocationOutcomeUnrecorded = diagnostics.Stop{Code: "engine.invocation-outcome-unrecorded", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyPossible,
-		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryWait,
-		Meaning: "the apply could not confirm publication of its invocation outcome", Remedy: "review status and lifecycle history before taking further action",
-		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitWait}, {Kind: diagnostics.ExitRepeat}}}
 	engineRecordsDamaged      = operationstore.RecordsDamaged
 	applyProducedInputMissing = diagnostics.Stop{Code: "apply.produced-input-missing", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryFixThenRepeat,
@@ -562,7 +558,7 @@ var stops = []diagnostics.Stop{engineRecordsFull, engineRecordsReadOnly, engineR
 	engineUnindexedRecords, engineRequestDefect, engineOtherBuild, engineEdgesMoved, destroyInverseMoved, destroyInverseUnstated, planPowerConflict, enginePlanMoved, engineInputMoved, engineBindingLost, authorizeUnneeded,
 	authorizeMissing, authorizeStale, authorizeRebindInvalid, destroyStageSelected,
 	destroyStageBelowFloor, destroyStageKeepsUnfinished, destroyStageKeepsHost, destroyKeptHostStopped, destroyStageOtherCluster, destroyStageChanged, applyKeptBlockChanged, applySettleReadsKeptOutput, applyRestoreAddsNew, applyUntilBeforePreparation, applyTargetBeforePreparation, applyInventoryPending,
-	engineInvocationOutcomeUnrecorded, applyProducedInputMissing, engineRecaptureMismatch, engineEvidenceRejected, engineResolvedUnperformed, engineResolvedPartial, destroyPostconditionUnknown, destroyRootResetUnproved,
+	applyProducedInputMissing, engineRecaptureMismatch, engineEvidenceRejected, engineResolvedUnperformed, engineResolvedPartial, destroyPostconditionUnknown, destroyRootResetUnproved,
 	prepareRefused, prepareUnsupported,
 	engineBorrowedSSH, engineConfirmationRequired, engineAdmissionFailed, engineAdmissionUnknown, engineInputInvalid, engineCredentialMoved, engineFinalizationIncomplete,
 	destroyReleaseIncomplete, destroyUnprovedEffects, engineOutcomeUnknown, authorizeRelaxationChanged, authorizeRelaxationUnattended, diffBasisMoving, diffContextMoved,

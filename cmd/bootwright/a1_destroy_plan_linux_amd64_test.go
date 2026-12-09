@@ -50,7 +50,7 @@ func seedA1Destroy(t *testing.T, e *walkEngine, plan reconciliation.Plan, state 
 		}
 		seeded = applied
 		seeded.ID, seeded.Verb, seeded.PlanDigest, seeded.Executable = "op-"+strings.Repeat("a1", 16), reconciliation.Destroy, digest, a1Build
-		seeded.Source, seeded.PreviousPublished, seeded.ApplyInvocation, seeded.State = applied.ID, applied.ID, 0, reconciliation.OperationRunning
+		seeded.Source, seeded.PreviousPublished, seeded.Invocation, seeded.State = applied.ID, applied.ID, 0, reconciliation.OperationRunning
 		seeded.Contracts = fixtureContracts(t, plan)
 		if _, err := store.Register(ctx, seeded, plan); err != nil {
 			return err

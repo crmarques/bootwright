@@ -89,11 +89,10 @@ func newLineageFixture(t *testing.T, h *harness, added ...reconciliation.BlockDe
 	head := root
 	head.ID, head.Predecessor, head.PlanDigest, head.State = headID, root.ID, digest, reconciliation.OperationRunning
 	head.Created, head.Updated, head.Bindings = headCreated, headCreated, []string{bound.ID}
-	sequence, err := store.AdmitApplyInvocation(ctx, operationstore.ApplyInvocation{EntryPoint: "apply", Revision: head.Revision}, head, headPlan, true)
-	if err != nil {
+	if err := store.AdmitApplyCapacity(ctx, head, headPlan, true); err != nil {
 		t.Fatalf("admitting the addition: %v", diagnostics.Of(err))
 	}
-	if _, err := store.Register(operationstore.WithApplyInvocation(ctx, sequence), head, headPlan); err != nil {
+	if _, err := store.Register(operationstore.WithInvocation(ctx, 2), head, headPlan); err != nil {
 		t.Fatalf("registering the addition: %v", diagnostics.Of(err))
 	}
 	head, err = store.ReadOperation(ctx, head.ID)

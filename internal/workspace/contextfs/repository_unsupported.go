@@ -92,11 +92,15 @@ func (*Store) MutateMedia(ctx context.Context, _ func(media.Transaction) error) 
 	return unsupported(ctx)
 }
 
-func (*Store) ReadHistory(ctx context.Context, _, _ string, _ func(lifecycle.ContextIdentity, contexts.SelectionHistory, operationstore.Area) error) error {
+func (*Store) ReadHistory(ctx context.Context, _, _ string, _ func(lifecycle.ContextIdentity, contexts.SelectionHistory, operationstore.Area, lifecycle.JournalRead) error) error {
 	return unsupported(ctx)
 }
 
 func (*Store) ReadLifecycle(ctx context.Context, _ string, _ func(lifecycle.View) error) error {
+	return unsupported(ctx)
+}
+
+func (*Store) CloseContextJournal(ctx context.Context, _ lifecycle.ContextIdentity, _ func(operationstore.Area) error) error {
 	return unsupported(ctx)
 }
 

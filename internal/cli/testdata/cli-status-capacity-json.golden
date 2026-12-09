@@ -48,24 +48,6 @@
     "capacity": {
       "limits": [
         {
-          "resource": "applyInvocations",
-          "unit": "count",
-          "used": 3,
-          "limit": 256
-        },
-        {
-          "resource": "invocationReceipts",
-          "unit": "count",
-          "used": 3,
-          "limit": 4096
-        },
-        {
-          "resource": "invocationBytes",
-          "unit": "bytes",
-          "used": 1200,
-          "limit": 2097152
-        },
-        {
           "resource": "selections",
           "unit": "count",
           "used": 2,

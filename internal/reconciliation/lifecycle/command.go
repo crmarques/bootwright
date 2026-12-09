@@ -37,9 +37,11 @@ type explicitPreparation struct {
 // engine serves one command with the Service's dependencies; another command takes a new engine.
 type engine struct {
 	Service
-	command    command
-	invocation *applyInvocation
-	removals   *removalSizes
+	command  command
+	journal  *invocationJournal
+	removals *removalSizes
+	// A no-op automatic preparation can hand admission on to installation.
+	deferSettledJournal bool
 }
 
 func (s Service) serving(c command) engine {

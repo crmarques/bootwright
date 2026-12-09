@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "owner": "ctx-cccccccccccccccccccccccccccccccc",
+  "sequence": 3,
+  "position": 3,
+  "previous": "1f4b79995e1590edf9a207559d1fe7158cbc4823296b9e25bc0f4f25680a3b40",
+  "executable": {
+    "version": "devel",
+    "commit": "abcdef1",
+    "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "modified": true
+  },
+  "recorded": "2026-09-11T12:00:03Z",
+  "admitted": {
+    "verb": "destroy",
+    "operation": "op-9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b",
+    "phase": "finalization",
+    "actor": {
+      "uid": 1000,
+      "login": "operator"
+    },
+    "scope": {},
+    "confirmation": "not-required"
+  },
+  "nonce": "4142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60"
+}

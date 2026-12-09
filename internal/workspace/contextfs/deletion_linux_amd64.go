@@ -17,6 +17,7 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/nativefs"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/secrets/secretstore"
 	"github.com/crmarques/bootwright/internal/workspace/contexts"
 )
@@ -28,24 +29,21 @@ const (
 	removeContextTree
 	syncContextTree
 	previewContextTree
-	maxContextEntries = maxSecretEntries + maxOperationEntries + maxRevisions*(maxFrozenEntries+4) + 16 + contexts.MaxSelectionReceipts
+	maxContextEntries = maxSecretEntries + maxOperationEntries + maxRevisions*(maxFrozenEntries+4) + 16 + contexts.MaxSelectionReceipts + operationstore.MaxJournalEntries + maxContextStateStages
 )
 
-// maxContextStateEntries bounds what one context's state directory may hold.
-// It must admit every contextStateEntry below: a layout verification reading
-// fewer would refuse every mutation once the last of them exists.
-const maxContextStateEntries = 4
+// maxContextStateEntries admits every name in contextStateEntry.
+const maxContextStateEntries = 5
 
-// contextStateEntry names everything one context's runtime state may hold: its
-// reservation and mutation records, the operations a registered lifecycle
-// operation owns, and the SSH host keys this context trusts.
+// contextStateEntry names the context's reservation, evidence, operations,
+// invocation journal and trusted host keys.
 func contextStateEntry(name string) bool {
 	return name == "reservation.json" || name == "mutation.json" ||
-		name == "operations" || name == trustSubtree
+		contextStateDirectory(name)
 }
 
 func contextStateDirectory(name string) bool {
-	return name == "operations" || name == trustSubtree
+	return name == "operations" || name == trustSubtree || name == journalSubtree
 }
 
 // Context traversal accepts only the owned layout. It never follows a link or
@@ -62,6 +60,8 @@ func contextEntryAllowed(path, name string, directory bool) bool {
 			return false
 		}
 		return directory == contextStateDirectory(name)
+	case "state/" + journalSubtree:
+		return !directory && (operationstore.IsJournalRecordName(name) || stageName(name, true))
 	case "desired-state":
 		return directory && (name == "revisions" || name == selectionHistoryDir)
 	case "desired-state/" + selectionHistoryDir:
@@ -93,10 +93,8 @@ func contextEntryAllowed(path, name string, directory bool) bool {
 		_, err := secretPath(name, 1, 1)
 		return !directory && err == nil
 	}
-	// The operations and trust areas own their own naming and bounds, so
-	// deletion admits exactly what those areas were allowed to create. Without
-	// this a context that ever ran one operation or trusted one host key can
-	// never be deleted.
+	// Deletion admits exactly the names each operation, journal or trust area
+	// may create, within that area's bounds.
 	for _, area := range []string{"state/operations", "state/" + trustSubtree} {
 		if path == area || strings.HasPrefix(path, area+"/") {
 			return safeOperationName(name)
@@ -145,6 +143,8 @@ func contextDirectoryLimit(path string) int {
 		return 4
 	case "state":
 		return maxContextStateEntries + maxContextStateStages
+	case "state/" + journalSubtree:
+		return operationstore.MaxJournalEntries + maxContextStateStages
 	case "desired-state":
 		return 2
 	case "desired-state/" + selectionHistoryDir:
@@ -429,8 +429,7 @@ func (t *transaction) unprovedDeletion(ctx context.Context, record contexts.Reco
 	return errors.Join(contexts.ErrUnprovedContextDirectory, contexts.UnsafeDeleteWithRemediation(message, detachRemediation(record.Name)))
 }
 
-// markDeleting durably records the deletion of a context before anything it
-// holds is removed or dropped.
+// markDeleting durably records deletion before removing anything the context holds.
 func (t *transaction) markDeleting(ctx context.Context, record contexts.Record) error {
 	record.Mode = contexts.Deleting
 	registry := cloneRegistry(t.registry)
@@ -442,9 +441,8 @@ func (t *transaction) markDeleting(ctx context.Context, record contexts.Record) 
 	return t.save(ctx, registry)
 }
 
-// syncAbsentDirectory accepts the directory of a recorded deletion, or of an
-// initialization that never attributed one, as already removed, once the
-// parent that no longer names it is durable.
+// syncAbsentDirectory accepts absent directories after recorded deletion or
+// unattributed initialization, once the parent's listing is durable.
 func (t *transaction) syncAbsentDirectory(ctx context.Context, record contexts.Record) error {
 	if t.container != nil {
 		return t.store.syncDirectory(ctx, t.container)

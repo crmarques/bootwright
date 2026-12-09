@@ -172,6 +172,10 @@ type operationArea struct {
 	owner    string
 	active   func() bool
 	readOnly bool
+	// The journal keeps one proved directory locked for its whole callback.
+	// A read that observed no directory must remain empty for its callback.
+	heldRoot    *directory
+	missingRoot bool
 	// cached is set by a constructor whose area is its subtree's only writer
 	// for as long as it lives: a lifecycle transaction's operation area, under
 	// the exclusive root lock and the context lease, and an SSH-trust
@@ -269,10 +273,14 @@ func (a *operationArea) child(ctx context.Context, parent *directory, name strin
 // storage names this area's subtree in a refusal at its bounds, since two
 // areas share them.
 func (a *operationArea) storage() string {
-	if a.subtree == trustSubtree {
+	switch a.subtree {
+	case trustSubtree:
 		return "SSH trust storage"
+	case journalSubtree:
+		return "context journal storage"
+	default:
+		return "lifecycle operation storage"
 	}
-	return "lifecycle operation storage"
 }
 
 // Location names this area's subtree on the host. It is built for a human to
@@ -324,6 +332,15 @@ func (a *operationArea) available(ctx context.Context, mutation bool) error {
 // root opens this area's own subtree, creating it only for a mutation. A read
 // never repairs or initializes state.
 func (a *operationArea) root(ctx context.Context, create bool) (*directory, func(), error) {
+	if a.heldRoot != nil {
+		if err := a.heldRoot.Verify(); err != nil {
+			return nil, nil, err
+		}
+		return a.heldRoot, func() {}, nil
+	}
+	if a.missingRoot {
+		return nil, nil, syscall.ENOENT
+	}
 	if !safeOperationName(a.subtree) {
 		return nil, nil, state("lifecycle area subtree is unsafe")
 	}
@@ -426,6 +443,13 @@ func (a *operationArea) Usage(ctx context.Context) (int, int64, error) {
 func (a *operationArea) Entries(ctx context.Context, target string) ([]operationstore.Entry, error) {
 	if err := a.available(ctx, false); err != nil {
 		return nil, err
+	}
+	if a.subtree == journalSubtree {
+		entries, err := a.journalEntries(ctx, target, false)
+		if errors.Is(err, syscall.ENOENT) {
+			return nil, nil
+		}
+		return entries, err
 	}
 	parts, err := operationPath(target, 0)
 	if err != nil {
@@ -796,7 +820,12 @@ func (a *operationArea) capacity(ctx context.Context, added, additional int) (ui
 	if err != nil {
 		return generation, err
 	}
-	if entries+added > maxOperationEntries || bytes+int64(additional) > maxOperationBytes {
+	maxEntries, maxBytes := maxOperationEntries, int64(maxOperationBytes)
+	if a.subtree == journalSubtree {
+		maxEntries = operationstore.MaxJournalEntries
+		maxBytes = int64(maxEntries) * operationstore.MaxJournalRecordBytes
+	}
+	if entries+added > maxEntries || bytes+int64(additional) > maxBytes {
 		return generation, areaBound{state(a.storage() + " has reached its bounds")}
 	}
 	return generation, nil
@@ -835,6 +864,14 @@ func (a *operationArea) measured(ctx context.Context) (int, int64, uint64, error
 }
 
 func (a *operationArea) measureSubtree(ctx context.Context) (int, int64, error) {
+	if a.subtree == journalSubtree {
+		entries, err := a.journalEntries(ctx, "", true)
+		var size int64
+		for _, entry := range entries {
+			size += entry.Size
+		}
+		return len(entries), size, err
+	}
 	operations, release, err := a.root(ctx, false)
 	if err != nil {
 		return 0, 0, err
@@ -911,9 +948,6 @@ func vanished(parent *directory, name string) bool {
 }
 
 func operationRecordLimit(target string) int {
-	if target == operationstore.ApplyInvocationRecordPath {
-		return operationstore.MaxInvocationHistoryBytes
-	}
 	if path.Base(target) == "plan.json" && strings.Count(target, "/") == 1 {
 		return operationstore.MaxPlanBytes
 	}

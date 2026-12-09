@@ -138,10 +138,10 @@ func joinBindings(set []string, bindings ...string) []string {
 // exactly as it would over an operation that had finalized on its own. A
 // finalization that leaves another behind refuses rather than repeating.
 func (s engine) finalizeFirst(ctx context.Context, name string, verb reconciliation.Verb, selection reconciliation.Selection, marked operationPlan, scope *reconciliation.PreparationScope) (operationPlan, ContextIdentity, error) {
-	if err := s.finalize(ctx, name, marked, nil); err != nil {
+	if err := s.finalizeRecovery(ctx, name, marked, nil); err != nil {
 		return operationPlan{}, ContextIdentity{}, err
 	}
-	s = engine{Service: s.Service, command: s.command.carrying(marked), invocation: s.invocation, removals: s.removals}
+	s = engine{Service: s.Service, command: s.command.carrying(marked), journal: s.journal, removals: s.removals}
 	decided, identity, err := s.decideShared(ctx, name, verb, selection, scope)
 	if err != nil {
 		return operationPlan{}, ContextIdentity{}, err
@@ -152,6 +152,21 @@ func (s engine) finalizeFirst(ctx context.Context, name string, verb reconciliat
 			"repeat "+s.preparationRetry(name, contextCommand(name, string(verb), invocationFlags(decided.floor(), reconciliation.Selection{}, nil)...)))
 	}
 	return decided, identity, nil
+}
+
+// A recovered finalization is attributed apart from the unconfirmed flow after it.
+func (s engine) finalizeRecovery(ctx context.Context, name string, decided operationPlan, check func(View) error) error {
+	if s.journal == nil {
+		return s.finalize(ctx, name, decided, check)
+	}
+	admission := s.journal.admission
+	admission.Phase = "finalization"
+	admission.Authorization = nil
+	s.journal = &invocationJournal{admission: admission}
+	s.configureJournal(decided, nil, nil, "not-required")
+	err := s.finalize(ctx, name, decided, check)
+	s.closeJournalOutcome(ctx, dayTwoOutcome(ctx, err))
+	return err
 }
 
 // finalize performs, under the exclusive lock and once the state it was
@@ -179,6 +194,7 @@ func (s engine) finalize(ctx context.Context, name string, decided operationPlan
 		if err != nil {
 			return err
 		}
+		s.admitJournal(ctx, tx, operation.ID)
 		// The record verifyBasis read under this lock is the one the decision
 		// read, log fault included, so rewriting it changes only its state.
 		if operation.State != next {

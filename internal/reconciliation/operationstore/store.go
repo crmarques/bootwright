@@ -19,13 +19,9 @@ const indexPath = "index.json"
 
 var ErrForeignOwner = errors.New("lifecycle record belongs to another context owner")
 
-// Store publishes the operation subtree and its logs through two held Workspace
-// areas. It is invocation-scoped: the exclusive coordination they were opened under is
-// what makes a remembered expectation a safe replacement guard.
-//
-// Blocks of one operation publish their own records at the same time, so the
-// expectation map is guarded. Each block writes only its own paths, so the
-// guard protects the map rather than serializing the writes.
+// Store publishes the operation subtree and its logs through two held areas;
+// the lease they were opened under makes a remembered expectation a safe guard.
+// Blocks publish concurrently, each its own paths: the mutex guards the map.
 type Store struct {
 	area     Area
 	logs     Area
@@ -43,7 +39,6 @@ type Store struct {
 	measured bool
 	room     int64
 	attempts sync.Mutex
-	ledger   sync.Mutex
 	inflight map[string]int
 	reserves map[string]reservation
 }
@@ -115,11 +110,14 @@ func (s *Store) Index(ctx context.Context) (Index, error) {
 	}
 	if !found {
 		s.remember(indexPath, nil)
-		return Index{Version: IndexVersion}, nil
+		return Index{Version: IndexVersion, SchemaDigest: storeSchemaDigest()}, nil
 	}
 	var index Index
 	if err := decodeUnder(data, MaxIndexBytes, &index, s.running); err != nil {
 		return Index{}, err
+	}
+	if validExecutable(index.Executable) && validDigest(index.SchemaDigest) && index.SchemaDigest != storeSchemaDigest() {
+		return Index{}, unsupportedRecord(data, "lifecycle store schema "+index.SchemaDigest+" is unsupported", &index, s.running, nil, false)
 	}
 	if err := validateIndex(index); err != nil {
 		return Index{}, err
@@ -144,7 +142,7 @@ func (s *Store) Register(ctx context.Context, operation Operation, plan reconcil
 		return Operation{}, defectError("an operation registration contradicts its previously published operation")
 	}
 	operation.PreviousPublished = retainedIndex.Current
-	operation.ApplyInvocation = applyInvocationFrom(ctx)
+	operation.Invocation = invocationFrom(ctx)
 
 	if err := validateRegistration(operation); err != nil {
 		return Operation{}, err
@@ -187,6 +185,7 @@ func (s *Store) Register(ctx context.Context, operation Operation, plan reconcil
 		return Operation{}, err
 	}
 	retainedIndex.Current = operation.ID
+	retainedIndex.Executable = operation.Executable
 	index, err := encode(retainedIndex, MaxIndexBytes)
 	if err != nil {
 		return Operation{}, err
@@ -1100,7 +1099,7 @@ func (s *Store) UpdateOperation(ctx context.Context, operation Operation) error 
 	}
 	if operation.Source != previous.Source || operation.Predecessor != previous.Predecessor ||
 		operation.Restores != previous.Restores || operation.Replaces != previous.Replaces ||
-		operation.PreviousPublished != previous.PreviousPublished || operation.ApplyInvocation != previous.ApplyInvocation {
+		operation.PreviousPublished != previous.PreviousPublished || operation.Invocation != previous.Invocation {
 		return defectError("an operation update cannot change its registration links")
 	}
 	if operation.Executable != previous.Executable {
@@ -1352,7 +1351,7 @@ func (s *Store) StartAttempt(ctx context.Context, id, block string, build Build)
 		if err != nil {
 			return 0, err
 		}
-		if adopted.Build != build || adopted.ApplyInvocation != applyInvocationFrom(ctx) {
+		if adopted.Build != build || adopted.Invocation != invocationFrom(ctx) {
 			if err := s.adopt(ctx, target, adopted, build, existing); err != nil {
 				return 0, err
 			}
@@ -1370,7 +1369,7 @@ func (s *Store) StartAttempt(ctx context.Context, id, block string, build Build)
 		if err != nil {
 			return 0, err
 		}
-		attempt := Attempt{Version: AttemptVersion, Block: block, Number: number, Phase: "running", ApplyInvocation: applyInvocationFrom(ctx), Build: build, Started: started, Updated: started}
+		attempt := Attempt{Version: AttemptVersion, Block: block, Number: number, Phase: "running", Invocation: invocationFrom(ctx), Build: build, Started: started, Updated: started}
 		encoded, err := encode(attempt, MaxAttemptBytes)
 		if err != nil {
 			return 0, err
@@ -1476,11 +1475,11 @@ func (s *Store) adopt(ctx context.Context, target string, record Attempt, build 
 	if err != nil {
 		return err
 	}
-	invocation := applyInvocationFrom(ctx)
-	if record.ApplyInvocation != invocation {
+	invocation := invocationFrom(ctx)
+	if record.Invocation != invocation {
 		record.Started = updated
 	}
-	record.Build, record.Updated, record.ApplyInvocation = build, updated, invocation
+	record.Build, record.Updated, record.Invocation = build, updated, invocation
 	if err := validateAttempt(record); err != nil {
 		return err
 	}
@@ -1588,7 +1587,7 @@ func (s *Store) StartResolution(ctx context.Context, id, block string, attempt i
 	if err != nil {
 		return 0, err
 	}
-	record := Attempt{Version: AttemptVersion, Block: block, Number: attempt, Resolution: next, Removal: removal, Phase: "running", ApplyInvocation: applyInvocationFrom(ctx), Build: build, Started: started, Updated: started}
+	record := Attempt{Version: AttemptVersion, Block: block, Number: attempt, Resolution: next, Removal: removal, Phase: "running", Invocation: invocationFrom(ctx), Build: build, Started: started, Updated: started}
 	encoded, err := encode(record, MaxAttemptBytes)
 	if err != nil {
 		return 0, err

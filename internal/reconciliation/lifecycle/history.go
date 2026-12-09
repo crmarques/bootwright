@@ -2,7 +2,7 @@ package lifecycle
 
 import (
 	"context"
-	"reflect"
+	"fmt"
 	"slices"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -15,6 +15,8 @@ type History struct {
 	Operations        []HistoryOperation
 	Selections        contexts.SelectionHistory
 	Invocations       []HistoryInvocation
+	InvocationHorizon int
+	Contradictions    []string
 	Summary           *operationstore.HistorySummary
 	Filtered          bool
 	MissingOperation  string
@@ -61,7 +63,7 @@ func (h *History) filter(id string, failed bool) {
 }
 
 type HistoryInvocation struct {
-	Receipt    operationstore.ApplyInvocation
+	Receipt    operationstore.JournalReceipt
 	Operations []string
 }
 
@@ -101,17 +103,13 @@ type historyReader struct {
 	entries int
 }
 
-func (s Service) history(ctx context.Context, identity ContextIdentity, selections contexts.SelectionHistory, area operationstore.Area) (*History, error) {
+func (s Service) history(ctx context.Context, identity ContextIdentity, selections contexts.SelectionHistory, area operationstore.Area, journal JournalRead) (*History, error) {
 	store := s.options.Operations(area, nil)
 	index, err := store.Index(ctx)
 	if err != nil {
 		return nil, err
 	}
-	receipts, err := store.ApplyInvocations(ctx)
-	if err != nil {
-		return nil, err
-	}
-	history := &History{Current: index.Current, Selected: identity.Revision, Operations: []HistoryOperation{}, Selections: selections}
+	history := &History{Current: index.Current, Selected: identity.Revision, Operations: []HistoryOperation{}, Selections: selections, Invocations: []HistoryInvocation{}}
 	if index.Summary != "" {
 		summary, _, err := store.Summary(ctx)
 		if err != nil {
@@ -119,9 +117,10 @@ func (s Service) history(ctx context.Context, identity ContextIdentity, selectio
 		}
 		history.Summary = &summary
 	}
-	history.Invocations = make([]HistoryInvocation, len(receipts))
-	for i, receipt := range receipts {
-		history.Invocations[i] = HistoryInvocation{Receipt: receipt, Operations: []string{}}
+	view := readJournal(ctx, journal)
+	history.InvocationHorizon, history.Contradictions = view.Oldest, view.Contradictions
+	for _, receipt := range view.Receipts {
+		history.Invocations = append(history.Invocations, HistoryInvocation{Receipt: receipt, Operations: []string{}})
 	}
 	reader := historyReader{store: store, context: identity.Name, result: history,
 		visits: map[string]operationstore.Operation{}, open: map[string]bool{}}
@@ -130,24 +129,50 @@ func (s Service) history(ctx context.Context, identity ContextIdentity, selectio
 	if err != nil {
 		return nil, err
 	}
-	after, err := store.ApplyInvocations(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if latest != index || !reflect.DeepEqual(receipts, after) {
+	if latest != index {
 		return nil, operationstore.HistoryMoved()
 	}
 	if walkErr != nil {
 		return nil, walkErr
 	}
-	for _, invocation := range history.Invocations {
-		for _, id := range invocation.Receipt.Continued {
-			if reader.visits[id].Verb != reconciliation.Apply || !slices.Contains(invocation.Operations, id) {
-				return nil, damagedHistory("an apply invocation names an unavailable operation to continue")
-			}
-		}
-	}
 	return history, nil
+}
+
+// retained finds a readable admission; one compacted or damaged is not linked.
+func (h *History) retained(sequence int) *HistoryInvocation {
+	index, found := slices.BinarySearchFunc(h.Invocations, sequence, func(invocation HistoryInvocation, sequence int) int {
+		return invocation.Receipt.Sequence - sequence
+	})
+	if sequence == 0 || !found {
+		return nil
+	}
+	return &h.Invocations[index]
+}
+
+func (h *History) link(sequence int, operation string, verb reconciliation.Verb) error {
+	invocation := h.retained(sequence)
+	if invocation == nil {
+		return nil
+	}
+	if !journalVerbOf(invocation.Receipt.Admission.Verb, verb) {
+		contradiction := fmt.Sprintf("operation %s (%s) names command #%d, whose admission %s records %s", operation, verb, sequence,
+			operationstore.JournalAdmissionEvent(sequence), invocation.Receipt.Admission.Verb)
+		if !slices.Contains(h.Contradictions, contradiction) {
+			h.Contradictions = append(h.Contradictions, contradiction)
+		}
+		return nil
+	}
+	if !slices.Contains(invocation.Operations, operation) {
+		invocation.Operations = append(invocation.Operations, operation)
+	}
+	return nil
+}
+
+func journalVerbOf(journalled string, verb reconciliation.Verb) bool {
+	if verb == reconciliation.Destroy {
+		return journalled == string(reconciliation.Destroy)
+	}
+	return journalled == "apply" || journalled == "prepare"
 }
 
 func (r *historyReader) visit(ctx context.Context, id string, verb reconciliation.Verb) error {
@@ -226,21 +251,14 @@ func (r *historyReader) appendOperation(ctx context.Context, operation operation
 	}
 	for i := range r.result.Invocations {
 		invocation := &r.result.Invocations[i]
-		if slices.Contains(invocation.Receipt.Continued, operation.ID) {
-			invocation.Operations = append(invocation.Operations, operation.ID)
+		if invocation.Receipt.Admission.Operation == operation.ID && invocation.Receipt.Admission.Phase == "" {
+			if err := r.result.link(invocation.Receipt.Sequence, operation.ID, operation.Verb); err != nil {
+				return err
+			}
 		}
 	}
-	if operation.ApplyInvocation != 0 {
-		if operation.ApplyInvocation > len(r.result.Invocations) {
-			return damagedHistory("an operation names a missing apply invocation")
-		}
-		invocation := &r.result.Invocations[operation.ApplyInvocation-1]
-		if invocation.Receipt.Revision != operation.Revision {
-			return damagedHistory("an operation contradicts the selection of the apply that registered it")
-		}
-		if !slices.Contains(invocation.Operations, operation.ID) {
-			invocation.Operations = append(invocation.Operations, operation.ID)
-		}
+	if err := r.result.link(operation.Invocation, operation.ID, operation.Verb); err != nil {
+		return err
 	}
 	for index, block := range plan.Blocks {
 		history, err := r.store.AttemptHistory(ctx, operation.ID, block.ID)
@@ -252,15 +270,12 @@ func (r *historyReader) appendOperation(ctx context.Context, operation operation
 			return damagedHistory("the linked history exceeds the operation area entry limit")
 		}
 		for _, attempt := range history.Attempts {
-			if operation.Verb == reconciliation.Destroy || attempt.DuringRemoval {
-				if attempt.ApplyInvocation != 0 {
-					return damagedHistory("a removal attempt or resolution names an apply invocation")
-				}
-				continue
+			verb := operation.Verb
+			if attempt.DuringRemoval {
+				verb = reconciliation.Destroy
 			}
-			if attempt.ApplyInvocation == 0 || attempt.ApplyInvocation > len(r.result.Invocations) ||
-				!slices.Contains(r.result.Invocations[attempt.ApplyInvocation-1].Operations, operation.ID) {
-				return damagedHistory("an attempt or resolution names an unrelated apply invocation")
+			if err := r.result.link(attempt.Invocation, operation.ID, verb); err != nil {
+				return err
 			}
 		}
 		basis := ""

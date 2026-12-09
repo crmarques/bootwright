@@ -8,26 +8,14 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
-// applyInvocation spans automatic preparation and installation.
-type applyInvocation struct {
-	receipt     operationstore.ApplyInvocation
-	incarnation string
+func (j *invocationJournal) admitsApply() bool {
+	return j != nil && (j.admission.Verb == "apply" || j.admission.Verb == "prepare")
 }
 
-func newApplyInvocation(selection reconciliation.Selection, explicit *reconciliation.PreparationScope) *applyInvocation {
-	entry := "apply"
-	if explicit != nil {
-		entry = "prepare"
-	}
-	return &applyInvocation{receipt: operationstore.ApplyInvocation{
-		EntryPoint: entry, Stages: selection.Stages, Until: selection.Until,
-		Clusters: selection.Clusters, Machines: selection.Machines, Preparation: explicit,
-	}}
-}
-
+// proveInvocationIdentity holds every phase to its first phase's identity.
 func (s engine) proveInvocationIdentity(identity ContextIdentity) error {
-	if a := s.invocation; a != nil && a.receipt.Sequence != 0 &&
-		(a.incarnation != identity.Incarnation || a.receipt.OwnershipID != identity.OwnershipID || a.receipt.Revision != identity.Revision) {
+	if j := s.journal; j.admitsApply() && j.bound != nil &&
+		(j.bound.Incarnation != identity.Incarnation || j.bound.OwnershipID != identity.OwnershipID || j.bound.Revision != identity.Revision) {
 		return enginePlanMoved.Fail("the selected revision or context identity changed between phases of this apply",
 			"review the context and repeat the command")
 	}
@@ -35,21 +23,18 @@ func (s engine) proveInvocationIdentity(identity ContextIdentity) error {
 }
 
 func (s engine) admitInvocation(ctx context.Context, tx Transaction, store OperationStore, operation operationstore.Operation, plan reconciliation.Plan, fresh bool) error {
-	a := s.invocation
-	if a == nil {
+	j := s.journal
+	if !j.admitsApply() {
 		return nil
 	}
 	identity := tx.Identity()
 	if err := s.proveInvocationIdentity(identity); err != nil {
 		return err
 	}
-	a.receipt.Revision, a.incarnation = identity.Revision, identity.Incarnation
-	a.receipt.OwnershipID = identity.OwnershipID
-	sequence, err := store.AdmitApplyInvocation(ctx, a.receipt, operation, plan, fresh)
-	if err != nil {
+	if err := store.AdmitApplyCapacity(ctx, operation, plan, fresh); err != nil {
 		return atTheBound(ctx, tx, store, reconciliation.Apply, err)
 	}
-	a.receipt.Sequence = sequence
+	j.bound = &identity
 	return nil
 }
 
@@ -65,22 +50,37 @@ func (s engine) admitContinuingRebind(ctx context.Context, name string, decided 
 		if err := s.verifyContinuation(ctx, tx, operation, decided.executionProof, nil); err != nil {
 			return err
 		}
-		return s.admitInvocation(ctx, tx, store, operation, plan, false)
+		if err := s.admitInvocation(ctx, tx, store, operation, plan, false); err != nil {
+			return err
+		}
+		s.admitJournal(ctx, tx, operation.ID)
+		return nil
+	})
+}
+
+func (s engine) admitRemovalRebind(ctx context.Context, name string, decided operationPlan, check func(View) error) error {
+	return s.mutateAdmitted(ctx, name, check, func(tx Transaction) error {
+		changed := func(current basis) error { return s.contextChanged(decided, decided.basis, current) }
+		operation, _, _, err := s.verifyBasis(ctx, s.store(tx), decided.basis, changed)
+		if err != nil {
+			return err
+		}
+		if decided.fresh {
+			operation.ID = ""
+		}
+		s.admitJournal(ctx, tx, operation.ID)
+		return nil
 	})
 }
 
 func (s engine) invocationContext(ctx context.Context) context.Context {
-	if a := s.invocation; a != nil && a.receipt.Sequence != 0 {
-		return operationstore.WithApplyInvocation(ctx, a.receipt.Sequence)
+	if j := s.journal; j != nil && j.ticket.Sequence() != 0 {
+		return operationstore.WithInvocation(ctx, j.ticket.Sequence())
 	}
 	return ctx
 }
 
-func (s engine) closeInvocation(ctx context.Context, name string, result *OperationResult, cause error) error {
-	a := s.invocation
-	if a.receipt.Sequence == 0 {
-		return nil
-	}
+func operationInvocationOutcome(ctx context.Context, result *OperationResult, cause error) operationstore.InvocationOutcome {
 	outcome := operationstore.InvocationSucceeded
 	switch {
 	case errors.Is(cause, context.Canceled), errors.Is(cause, context.DeadlineExceeded), cause != nil && ctx.Err() != nil:
@@ -94,16 +94,5 @@ func (s engine) closeInvocation(ctx context.Context, name string, result *Operat
 	case result == nil || result.Receipt.State != string(reconciliation.OperationDone):
 		outcome = operationstore.InvocationUnknown
 	}
-	recording := recordingContext(ctx)
-	err := s.workspace.AwaitLifecycle(ctx, name, func(tx Transaction) error {
-		if tx.Identity().Incarnation != a.incarnation || tx.Identity().OwnershipID != a.receipt.OwnershipID {
-			return enginePlanMoved.Fail("the context was replaced before this apply could record its outcome",
-				"review the context and its lifecycle history")
-		}
-		return s.store(tx).FinishApplyInvocation(recording, a.receipt.Sequence, outcome)
-	})
-	if err != nil {
-		return beside(engineInvocationOutcomeUnrecorded.Fail("the apply could not confirm publication of its invocation outcome", ""), err)
-	}
-	return nil
+	return outcome
 }

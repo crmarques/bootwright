@@ -51,7 +51,7 @@ func keyringOf(t *testing.T, repository *contextfs.Store, services cli.Services,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	listing, ok := services.Secrets.(bindingListing)
+	listing, ok := secretCustody(services).(bindingListing)
 	if !ok {
 		t.Fatal("binding custody is not composed")
 	}

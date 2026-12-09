@@ -57,6 +57,8 @@ func (s engine) register(ctx context.Context, tx Transaction, store OperationSto
 			return fail(err)
 		}
 	}
+	s.admitJournal(ctx, tx, identity)
+	ctx = s.invocationContext(ctx)
 	closure := located.closure
 	if decided.predecessor == "" || decided.reserveAddition || decided.restores != "" {
 		if err := s.reserve(ctx, tx, decided, opened.material); err != nil {
@@ -83,8 +85,8 @@ func (s engine) register(ctx context.Context, tx Transaction, store OperationSto
 		Created: stamp, Updated: stamp,
 	}
 	operation.PreviousPublished = decided.basis.operation
-	if decided.verb == reconciliation.Apply && s.invocation != nil {
-		operation.ApplyInvocation = s.invocation.receipt.Sequence
+	if s.journal != nil {
+		operation.Invocation = s.journal.ticket.Sequence()
 	}
 	if decided.verb == reconciliation.Destroy && decided.basis.record.Verb == reconciliation.Destroy &&
 		decided.basis.operation != "" && decided.basis.operation != decided.source {
@@ -123,6 +125,7 @@ func (s engine) resume(ctx context.Context, tx Transaction, store OperationStore
 	if err := s.admitInvocation(ctx, tx, store, operation, plan, false); err != nil {
 		return fail(err)
 	}
+	s.admitJournal(ctx, tx, operation.ID)
 	operation, log, err := restore(ctx, store, operation)
 	if err != nil {
 		return fail(err)

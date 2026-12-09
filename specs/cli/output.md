@@ -409,7 +409,7 @@ pin nested shapes.
 | `secret info` | `SecretInfo` | `context`, `secrets` |  |
 | `secret list` | `SecretList` | `context`, `secrets` |  |
 | `status` | `ContextStatus` | `context`, `mutationActive`, `setupChecks`, `desired`, `clusters`, `storageClusters`, `shared`, `secrets`, `readiness`, `nextSteps`, `lifecycle`, `handoff`, `contradictions` | `verdict`, `holders`, `machines`, `owned`, `addonObjects`, `powerIntents`, `registration`, `damaged`, `capacity`, `outdatedClients`, `paths` |
-| `status` | `LifecycleHistory` | `context`, `selectedRevision`, `coverage`, `operations`, `desiredSelections`, `applyInvocations`, `applyInvocationLimit` | `currentOperation`, `compacted` |
+| `status` | `LifecycleHistory` | `context`, `selectedRevision`, `coverage`, `operations`, `desiredSelections`, `invocations`, `invocationHorizon` | `currentOperation`, `contradictions`, `compacted` |
 | `uninstall` | `Uninstall` | `outcome`, `packages`, `paths`, `kept` | `actions` |
 | `validate` | `Validation` | `counts`, `excludedContainerClusters`, `excludedStorageClusters`, `advisories` |  |
 | `version` | `Version` | `version`, `commit`, `source`, `go`, `target`, `dependencyBundle`, `vulnerabilityCheck` |  |
@@ -1261,7 +1261,7 @@ transactions. Its result orders these fields:
 | `handoff` | `{ready, reasons}` derived from the [handoff predicate](../state-reconciliation.md#bootstrap-completion-and-gitops-readiness), with a boolean `ready` and ordered reason strings; `reasons` is `[]` when ready. Human output has a Handoff section with `ready`, or `not ready` followed by each reason. A completed apply with a latched log fault over unchanged input offers the settled apply in `nextSteps` as the invocation that [restores](../state-reconciliation.md#converging-an-effect) that boundary. |
 | `contradictions` | Ordered strings naming what the context's durable records contradict, each worded as the [refusal](../state-reconciliation.md#continuation-and-removal) over those records names it, and last an operation whose continuation or removal reopens a frozen Secret binding the context's keyring no longer lists, or whose keyring listing fails, by why the binding is lost or by the listing failure's code; empty when nothing does. |
 | `damaged` | Omitted when nothing is damaged. Otherwise one `{scope, subject, code, message, exit}` per damage status read past: scope `revision` for a selected revision this build no longer compiles, its subject the revision, its code and message the compiler's first diagnostic, and its exit the removal, which plans from the frozen plan, and the build that registered the incomplete operation, or, when none is incomplete, the input update or the first idle step the update does not replace, and beside operation-record damage that damage's deletion; scope `operation-record` for operation records the realization rows, removal lineage or frozen Secret bindings need but cannot read (a refusal whose cause is records and whose recovery abandons the context), its subject the current operation, or the source operation of a removal whose own records read while its source's do not, its code the record refusal's, its message naming that operation, and its exit the refusal's, the rows it would explain `unknown`. Human output has a Damaged section of each message and its exit. |
-| `capacity` | `{limits, warnings}`: `limits` holds one `{resource, unit, used, limit}` row per retained bound, in this order, `unit` `bytes` for the two byte rows and `count` otherwise: `applyInvocations` (every retained receipt, continuations included, against the limit of new work), `invocationReceipts` (the continuation ceiling), `invocationBytes`, `selections`, `revisions`, `operations`, `operationEntries` and `operationBytes`. Limits are the [operator-visible bounds](../contexts.md#storage-locking-and-publication), except that the last two are the area bounds less what admission keeps free for a fresh apply, so a fresh apply is refused at or before a row's limit. `warnings` holds one sentence naming each row at 80 percent or more of its `limit` and its percentage, none for `revisions` while the evidence is pristine, where the next update collects them; `[]` when none is. It is omitted when a record it reads cannot be read, which never fails `status`. Human output has a Capacity section of `used of limit` rows, then the warnings. |
+| `capacity` | `{limits, warnings}`: `limits` holds one `{resource, unit, used, limit}` row per retained bound, in this order, `unit` `bytes` for the byte row and `count` otherwise: `selections`, `revisions`, `operations`, `operationEntries` and `operationBytes`. Limits are the [operator-visible bounds](../contexts.md#storage-locking-and-publication), except that the last two are the area bounds less what admission keeps free for a fresh apply, so a fresh apply is refused at or before a row's limit. `warnings` holds one sentence naming each row at 80 percent or more of its `limit` and its percentage, none for `revisions` while the evidence is pristine, where the next update collects them; `[]` when none is. It is omitted when a record it reads cannot be read, which never fails `status`. Human output has a Capacity section of `used of limit` rows, then the warnings. |
 | `outdatedClients` | Present only over an apply whose controller stage proved a client below this build's minimum ([outdated clients](../cli.md#outdated-clients)): one `{kind, release, minimum, apply}` row for each such client in `kind` order, `apply` the operation whose stage proved it; each also adds a `controller.outdated-client` warning. |
 | `paths` | Only with `--paths`: `{kind, path, present}` for `store`, `logs`, `hosted` and `libvirt-images` in that order, each the context's entry under that root on this host; `present` says an entry exists, examined without following a link or reading it, and a path the host will not answer reads absent with a `context.state` warning. |
 
@@ -1413,20 +1413,21 @@ They name the selected input separately as `selectedRevision`.
 | `coverage` | string | always; `linked-records-only` or `linked-records-filtered` |
 | `operations` | array of [linked operation](#linked-operation) rows | always |
 | `desiredSelections` | object, [desired selections](#desired-selections) | always |
-| `applyInvocations` | array of [apply invocation](#apply-invocation) rows, in sequence order | always |
-| `applyInvocationLimit` | number, `operationstore.MaxApplyInvocations` | always |
+| `invocations` | array of [journalled command](#journalled-command) rows, in sequence order | always |
+| `invocationHorizon` | number, the oldest retained command; an earlier sequence reads as compacted | always |
+| `contradictions` | array of strings, each a contradiction the [journal](../state-reconciliation.md#context-journal) or an operation's link to it shows, naming the events and verbs involved; the text result lists them under `Journal contradictions` | when any is found |
 | `compacted` | object, [compacted history](#compacted-history) | when a [history compaction](../state-reconciliation.md#compacting-history-after-a-whole-destroy) replaced the operations before the linked ones |
 
 ### Compacted history
 
-The checked summary that replaced the history before the linked operations;
-the text result prints it under "Compacted history".
+The checked summary of operations retired before the linked operations.
+The text result prints it under "Compacted history" and reports retained
+journal entries separately.
 
 | Member | Shape | Present |
 | --- | --- | --- |
 | `cycles` | number of compactions folded into it | always |
 | `operations` | number of operations it replaced | always |
-| `invocations` | number of apply invocations it replaced | always |
 | `since` | string, UTC RFC 3339 creation time of the oldest replaced operation | always |
 | `through` | string, the completed whole destroy it was taken over | always |
 | `updated` | string, UTC RFC 3339 time of that destroy's last write | always |
@@ -1468,22 +1469,29 @@ The text result prints the cursor as the command to repeat.
 | `hasLinkedOperation` | boolean, whether a listed operation froze `revision` | always |
 | `networkDescriptionsReplaced` | number of replaced `Network.spec.description` values, or `null` when no comparison was recorded | always |
 
-### Apply invocation
+### Journalled command
+
+One admission of the [context journal](../state-reconciliation.md#context-journal).
 
 | Member | Shape | Present |
 | --- | --- | --- |
-| `sequence` | number, the receipt's position in the ledger | always |
-| `selectedRevision` | string, the revision selected when it was admitted | always |
-| `entryPoint` | string, `apply` or `prepare` | always |
+| `sequence` | number, the admission's sequence | always |
+| `verb` | string, the journalled verb | always |
+| `phase` | string, `finalization` | on a recovered finalization attributed apart from its command |
+| `actor` | `{uid, login}`, the verified invoking account | always |
+| `build` | string, the build that admitted it, with `(modified)` when marked | always |
+| `confirmation` | string, `interactive`, `unattended` or `not-required` | always |
+| `floor` | string, the staged destroy floor | when one was selected |
 | `stages` | array of the `--stage` names | when stages were selected |
 | `until` | string, the `--until` add-on instance | when one was named |
 | `clusters` | array of cluster names | when clusters were selected |
 | `machines` | array of Machine names | when Machines were selected |
-| `preparation` | object, [invocation preparation](#invocation-preparation) | when `entryPoint` is `prepare` |
+| `preparation` | object, [invocation preparation](#invocation-preparation) | when `verb` is `prepare` |
+| `authorizations` | array of `{kind, target}`, `target` absent for the whole plan | when any was given; never a value |
 | `outcome` | string, an [invocation outcome](#invocation-outcomes) | always |
 | `started` | string, UTC RFC 3339 time of admission | always |
-| `finished` | string, UTC RFC 3339 time of the terminal publication | unless the outcome is `outcome-unrecorded` |
-| `operations` | array of operation ids the invocation registered, continued or attempted | always |
+| `finished` | string, UTC RFC 3339 time of the terminal event | when one exists |
+| `operations` | array of operation ids the command registered, continued, finalized or attempted | always |
 
 ### Invocation preparation
 
@@ -1530,7 +1538,7 @@ The text result prints the cursor as the command to repeat.
 | `resolution` | number, the resolution observation's number | on a resolution row |
 | `duringRemoval` | boolean, `true` | when a destroy made the observation |
 | `proof` | string, `declared` | when a destroy settled the step without reading its target |
-| `applyInvocation` | number, the sequence of the invocation that ran it | when one is recorded |
+| `invocation` | number, the [journalled command](#journalled-command) that ran it, printed `compacted` in text below `invocationHorizon` | when one is recorded |
 | `phase` | string: `running`, `observed` or `start-uncommitted` | always |
 | `outcome` | string: `changed`, `unchanged`, `failed`, `canceled`, `unknown` or `abandoned` | when `phase` is `observed` |
 | `effect` | string: `no-effect`, `partial`, `completed`, `inconclusive` or `unknown` | when `phase` is `observed` |
@@ -1558,7 +1566,8 @@ The text result prints each outcome as written.
 
 | Outcome | Meaning |
 | --- | --- |
-| `outcome-unrecorded` | The receipt was admitted and no terminal publication exists, so nothing proves the call ended. |
+| `outcome-unrecorded` | The command was admitted, no terminal event exists, and its admission was still held, or could not be tested, at read time: it is running, or its liveness is unknown. |
+| `interrupted` | The command was admitted, no terminal event exists, and no process held its admission at read time. An area without event locks uses [later lifecycle admissions](../state-reconciliation.md#context-journal) as interruption evidence. |
 | `succeeded` | The call ended with its operation done. |
 | `paused` | The call ended with its operation paused. |
 | `failed` | The call returned an error that was not a cancellation, with its operation not unknown. |

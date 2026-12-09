@@ -10,6 +10,7 @@ import (
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 	"github.com/crmarques/bootwright/internal/secrets"
 )
 
@@ -333,5 +334,44 @@ func TestARebindProvesTheReboundMaterialBeforeTheFirstAttempt(t *testing.T) {
 	}
 	if done, _ := durableOperation(t, h); done.State != reconciliation.OperationDone || !slices.Equal(*seen, []string{"first", "second"}) {
 		t.Fatalf("the valid rebind = %s presenting %v", done.State, *seen)
+	}
+}
+
+// A removal's rebind issues custody material before its execution
+// transaction, so the journal admits the removal first: the new binding
+// version is never issued by an unattributed command.
+func TestARemovalsRebindIsIssuedOnlyAfterItsAdmission(t *testing.T) {
+	t.Parallel()
+	h, _ := rotatedHarness(t, []string{"bmc"})
+	journalled(t, h)
+	if err := destroyWith(h); err == nil {
+		t.Fatal("a removal presenting the rotated-out password completed")
+	}
+	h.workspace.journal.mutex.Lock()
+	admissions := len(h.workspace.journal.files)
+	h.workspace.journal.mutex.Unlock()
+	var issuedAfter []int
+	h.binder.kill = func(point string) error {
+		if point == "publish secret binding" {
+			h.workspace.journal.mutex.Lock()
+			issuedAfter = append(issuedAfter, len(h.workspace.journal.files))
+			h.workspace.journal.mutex.Unlock()
+		}
+		return nil
+	}
+	if err := destroyWith(h, RebindAuthorization+"bmc"); err != nil {
+		t.Fatal(err)
+	}
+	if len(issuedAfter) == 0 || issuedAfter[0] <= admissions {
+		t.Fatalf("the rebind was issued beside %v journal files, want more than the %d before the removal was admitted", issuedAfter, admissions)
+	}
+	status, err := h.service.Status(context.Background(), StatusRequest{ContextName: testContextName, History: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := status.History.Invocations[len(status.History.Invocations)-1]
+	if last.Receipt.Admission.Verb != "destroy" || !slices.Contains(last.Receipt.Admission.Authorization, operationstore.JournalAuthorization{Kind: "rebind", Target: "bmc"}) ||
+		last.Receipt.Outcome != operationstore.InvocationSucceeded || len(last.Operations) == 0 {
+		t.Fatalf("the rebinding removal's admission reads %+v", last)
 	}
 }

@@ -11,7 +11,10 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
-const recordSchemasSection = "## Record schemas"
+const (
+	recordSchemasSection  = "## Record schemas"
+	journalSchemasSection = "## Journal record schemas"
+)
 
 // schemaLeaves are the leaves of the Record schemas section, each with the Go
 // type its Member column must list and the version constant it names.
@@ -26,20 +29,21 @@ var schemaLeaves = []struct {
 	{"Plan", reflect.TypeFor[reconciliation.Plan](), ""},
 	{"Block record", reflect.TypeFor[BlockRecord](), "BlockRecordVersion"},
 	{"Attempt and resolution", reflect.TypeFor[Attempt](), "AttemptVersion"},
-	{"Invocation ledger", reflect.TypeFor[invocationHistory](), "InvocationLedgerVersion"},
+	{"Journal event", reflect.TypeFor[journalEvent](), "JournalVersion"},
+	{"Journal horizon", reflect.TypeFor[journalHorizon](), "JournalVersion"},
 	{"History summary", reflect.TypeFor[HistorySummary](), "HistorySummaryVersion"},
 	{"Sign-on suspension", reflect.TypeFor[Suspension](), "SuspensionVersion"},
 }
 
-// schemaTables returns the text of each leaf of the Record schemas section by
-// title.
+// schemaTables returns the text of each record schema leaf by title.
 func schemaTables(spec string) map[string]string {
 	leaves := map[string]string{}
 	inSection, title := false, ""
 	for _, line := range strings.Split(spec, "\n") {
 		switch {
 		case strings.HasPrefix(line, "## "):
-			inSection, title = strings.TrimSpace(line) == recordSchemasSection, ""
+			heading := strings.TrimSpace(line)
+			inSection, title = heading == recordSchemasSection || heading == journalSchemasSection, ""
 		case inSection && strings.HasPrefix(line, "### "):
 			title = strings.TrimSpace(strings.TrimPrefix(line, "### "))
 			leaves[title] = ""

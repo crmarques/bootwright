@@ -647,49 +647,50 @@ Claims are reclaimed only as [above](#context-mutation-evidence) says.
 
 #### Fresh apply writes
 
-Over no operation. Rows 1 to 3 run in the claiming transaction; row 4 under
-custody's own lock between transactions; rows 5 to 9 in the execution
+Over no operation. Rows 1 and 2 run in the claiming transaction; row 3 under
+custody's own lock between transactions; rows 4 to 8 in the execution
 transaction.
 
 | Step | Write | Store | A crash after it leaves | Next `apply`; `destroy` | Kill point |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `replace apply-invocations.json` | operation area | an open receipt no operation names | `apply` admits its own receipt; `destroy` settles | `a/ensure <op>#1` |
-| 2 | `ensure <op>`, `ensure <op>/blocks` | operation area | a claim that holds nothing under pristine evidence | `apply` claims another and its registration reclaims this one; `destroy` reclaims it in a transaction of its own | `a/ensure <op>/blocks#1`, `a/publish evidence#1` |
-| 3 | `publish evidence`, `pending` and `retained` | context store | running evidence beside the claim | `apply` raises again naming its own claim, registers and reclaims the claim; `destroy` publishes pristine evidence and reclaims it | `a/publish secret binding#1` |
-| 4 | `publish secret binding` | custody | also a Secret binding no operation names | `apply` releases it once it registers; `destroy` once its evidence is pristine | `a/publish binding#1` |
-| 5 | `publish binding`, the controller host | controller state | also the context's controller binding | `apply` revalidates it; `destroy` keeps it | `a/publish reservations#1` |
-| 6 | `publish reservations` | controller state | also reservations no operation owns | `apply` reserves again; `destroy` releases them before its pristine evidence | `a/write <op>/plan.json#1` |
-| 7 | `write <op>/plan.json` | operation area | also a directory holding a plan no index names | as row 6; the directory stays | `a/write <op>/operation.json#1` |
-| 8 | `write <op>/operation.json`, `write <op>/status.json` | operation area | the same with its record | as row 7 | `a/write <op>/status.json#1`, `a/replace index.json#1` |
-| 9 | `replace index.json` | operation area | a running apply that started no block | `apply` continues it; `destroy` starts a fresh destroy of what it started | `a/ensure <op>#2` |
+| 1 | `ensure <op>`, `ensure <op>/blocks` | operation area | a claim that holds nothing under pristine evidence | `apply` claims another and its registration reclaims this one; `destroy` reclaims it in a transaction of its own | `a/ensure <op>/blocks#1`, `a/publish evidence#1` |
+| 2 | `publish evidence`, `pending` and `retained` | context store | running evidence beside the claim | `apply` raises again naming its own claim, registers and reclaims the claim; `destroy` publishes pristine evidence and reclaims it | `a/publish secret binding#1` |
+| 3 | `publish secret binding` | custody | also a Secret binding no operation names | `apply` releases it once it registers; `destroy` once its evidence is pristine | `a/publish binding#1` |
+| 4 | `publish binding`, the controller host | controller state | also the context's controller binding | `apply` revalidates it; `destroy` keeps it | `a/publish reservations#1` |
+| 5 | `publish reservations` | controller state | also reservations no operation owns | `apply` reserves again; `destroy` releases them before its pristine evidence | `a/write <op>/plan.json#1` |
+| 6 | `write <op>/plan.json` | operation area | also a directory holding a plan no index names | as row 5; the directory stays | `a/write <op>/operation.json#1` |
+| 7 | `write <op>/operation.json`, `write <op>/status.json` | operation area | the same with its record | as row 6 | `a/write <op>/status.json#1`, `a/replace index.json#1` |
+| 8 | `replace index.json` | operation area | a running apply that started no block | `apply` continues it; `destroy` starts a fresh destroy of what it started | `a/ensure <op>#2` |
 
 #### Additive and restoring apply writes
 
 An [additive apply](#additive-apply) over a completed apply and a
 [restoring apply](#restoring-apply) over a trimmed context write as the fresh
-apply does, without row 5; an additive apply writes row 6 only when its
+apply does, without row 4; an additive apply writes row 5 only when its
 addition reserves. The index names an operation throughout, so their crashes
 leave what these rows say, not the fresh apply's:
 
 | Step | Write | A crash after it leaves | Next `apply`; `destroy` | Kill point |
 | --- | --- | --- | --- | --- |
-| 1 | `replace apply-invocations.json` | an open receipt no operation names | `apply` admits its own receipt; `destroy` starts a fresh destroy of what the context owns | `additive/ensure <op>#1`, `restore/ensure <op>#1` |
-| 2 | `ensure <op>`, `ensure <op>/blocks` | a claim that holds nothing | the next registration reclaims it | `additive/publish evidence#1`, `restore/publish evidence#1` |
-| 3 | `publish evidence` | running evidence that is not the implied evidence of the operation the index names | either verb finalizes that operation first, giving its evidence back, then decides | `additive/publish secret binding#1`, `restore/publish secret binding#1` |
-| 4 | `publish secret binding` | also a Secret binding no operation names | the next fresh registration other than a staged destroy's releases it | `additive/write <op>/plan.json#1`, `restore/publish reservations#1` |
-| 6 | `publish reservations` | also reservations no operation owns | as row 3: either verb finalizes first; `apply` then reserves again and `destroy` registers a removal | `restore/write <op>/plan.json#1` |
-| 7 | `write <op>/plan.json` | also a directory holding a plan no index names | as row 3; the directory stays | `additive/write <op>/operation.json#1`, `restore/write <op>/operation.json#1` |
-| 8 | `write <op>/operation.json`, `write <op>/status.json` | the same with its record | as row 7 | `additive/write <op>/status.json#1`, `restore/write <op>/status.json#1`, `additive/replace index.json#1`, `restore/replace index.json#1` |
-| 9 | `replace index.json` | the transition running, no block started | `apply` continues it; `destroy` starts a fresh destroy of what the context owns | `additive/ensure <op>#2`, `restore/ensure <op>#2` |
+| 1 | `ensure <op>`, `ensure <op>/blocks` | a claim that holds nothing | the next registration reclaims it | `additive/publish evidence#1`, `restore/publish evidence#1` |
+| 2 | `publish evidence` | running evidence that is not the implied evidence of the operation the index names | either verb finalizes that operation first, giving its evidence back, then decides | `additive/publish secret binding#1`, `restore/publish secret binding#1` |
+| 3 | `publish secret binding` | also a Secret binding no operation names | the next fresh registration other than a staged destroy's releases it | `additive/write <op>/plan.json#1`, `restore/publish reservations#1` |
+| 5 | `publish reservations` | also reservations no operation owns | as row 2: either verb finalizes first; `apply` then reserves again and `destroy` registers a removal | `restore/write <op>/plan.json#1` |
+| 6 | `write <op>/plan.json` | also a directory holding a plan no index names | as row 2; the directory stays | `additive/write <op>/operation.json#1`, `restore/write <op>/operation.json#1` |
+| 7 | `write <op>/operation.json`, `write <op>/status.json` | the same with its record | as row 6 | `additive/write <op>/status.json#1`, `restore/write <op>/status.json#1`, `additive/replace index.json#1`, `restore/replace index.json#1` |
+| 8 | `replace index.json` | the transition running, no block started | `apply` continues it; `destroy` starts a fresh destroy of what the context owns | `additive/ensure <op>#2`, `restore/ensure <op>#2` |
 
 #### Fresh removal writes
 
 Over a completed apply, in the execution transaction. A removal that rebinds a
-rotated credential first has custody issue a Secret binding under its own
-lock, which leaves a binding no operation names when it crashes there, for the
+rotated credential is first admitted to the context journal in a transaction
+of its own, then has custody issue a Secret binding under its own lock
+(`TestARemovalsRebindIsIssuedOnlyAfterItsAdmission`), which leaves a binding no operation names when it crashes there, for the
 next fresh registration other than a staged destroy's to release; no kill
 journey covers that write. A [staged destroy](#staged-destroy) re-proves no
-reservation, so its row 1 is absent.
+reservation, so its row 1 is absent. Its read-only resolution of the unproved
+effects it would take back precedes its journal admission, unjournalled, because
+it reaches no effect port (`TestARemovalReachesNoEffectPortBeforeItsAdmission`).
 
 | Step | Write | Store | A crash after it leaves | Next `destroy` | Kill point |
 | --- | --- | --- | --- | --- | --- |
@@ -701,17 +702,16 @@ reservation, so its row 1 is absent.
 
 #### Continuation writes
 
-In the execution transaction, except a rebind's: its receipt is admitted in a
+In the execution transaction, except a rebind's: it is admitted in a
 transaction of its own and custody issues its Secret binding under its own
 lock, both before it:
 
 | Step | Write | Store | A crash after it leaves | Next `apply` | Kill point |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `replace apply-invocations.json`, an apply's only | operation area | an open receipt naming the operation | continues it under a receipt of its own | `paused-continuation/append <op>/operation.jsonl#1` |
-| 2 | `publish secret binding`, a rebind's only | custody | a binding no operation names, which a continuation does not release ([B2046](milestones/m1.md#b2046)) | issues another; the next fresh transition releases the first | `rebind-continuation/append <op>/operation.jsonl#1` |
-| 3 | `append <op>/operation.jsonl`, its log boundary restored | operation area | the operation unchanged | continues it | `paused-continuation/replace <op>/status.json#1`, `rebind-continuation/publish evidence#1` |
-| 4 | `publish evidence`, unless it reads so | context store | running evidence over the operation | continues it, its raise skipped | `rebind-continuation/replace <op>/status.json#1` |
-| 5 | `replace <op>/status.json`, `running` | operation area | the operation running, no block of this attempt started | continues it | `paused-continuation/ensure <op>/blocks/c#1`, `rebind-continuation/append <op>/operation.jsonl#2` |
+| 1 | `publish secret binding`, a rebind's only | custody | a binding no operation names, which a continuation does not release ([B2046](milestones/m1.md#b2046)) | issues another; the next fresh transition releases the first | `rebind-continuation/append <op>/operation.jsonl#1` |
+| 2 | `append <op>/operation.jsonl`, its log boundary restored | operation area | the operation unchanged | continues it | `paused-continuation/replace <op>/status.json#1`, `rebind-continuation/publish evidence#1` |
+| 3 | `publish evidence`, unless it reads so | context store | running evidence over the operation | continues it, its raise skipped | `rebind-continuation/replace <op>/status.json#1` |
+| 4 | `replace <op>/status.json`, `running` | operation area | the operation running, no block of this attempt started | continues it | `paused-continuation/ensure <op>/blocks/c#1`, `rebind-continuation/append <op>/operation.jsonl#2` |
 
 ## Durable identities and private paths
 
@@ -976,12 +976,10 @@ The result gives attempt outcome and effect separately. With `--history`,
 `--operation` selects one linked operation by ID. An absent ID gives an
 empty operations list. `--failed` keeps attempts and resolutions with
 `failed` or `unknown` outcomes or a `start-uncommitted` phase, and drops
-blocks and operations left empty. Selection and invocation rows stay complete.
+blocks and operations left empty. Selection and journal rows stay complete.
 Both filters apply after the full history walk and give
 `linked-records-filtered` coverage. The default is `linked-records-only`.
-History requires apply
-attribution on apply operations and on attempts and resolutions during apply.
-It reports recorded evidence and carries no native field observations. Later
+History reports recorded evidence and carries no native field observations. Later
 selections carry their own revision IDs while operations continue to identify
 their frozen revision. Selection history
 lists the latest 64 receipts on the first page. The returned
@@ -995,58 +993,96 @@ refuses damaged lineage links with `engine.records-damaged`. An
 operation link with no record keeps `operations.record-missing`. The
 operation-store retention bound includes the head for each apply or
 replacement walk and applies to the linked operation history. The
-operation-area entry bound limits the history result. A changed operation index, invocation history or block cursor during
+operation-area entry bound limits the history result. A changed operation index or block cursor during
 the read refuses with `operations.history-moved`. History reads no adapter logs, opens
 no secret and runs no host probe.
 
-An admitted apply writes one receipt under the context lease. For a fresh
-operation it does so after the claim proofs and budget checks and before
-creating the claim. A continuation re-proves its frozen basis before
-admission. A continuation that rebinds custody admits before issuing new
-material. The receipt names the selected revision, entry point and normalized
-scope. An apply that automatically prepares and installs carries one sequence
-across its phases. A retry takes its own sequence. An explicit preparation
-records its purpose and scope. Admission is the transaction that writes the
-receipt: previews, refusals before it and settled calls without apply work
-leave no receipt, and a refusal after it, a binding proof included, closes the
-admitted receipt `failed`. If an admitted phase completes and a
-later phase refuses, the invocation records its outcome and retains the
-published work.
+### Context journal
 
-A registration and each apply attempt or resolution name the invocation
-that performed it. A continuation receipt names the operation it was
-admitted to continue. A destroy-time resolution remains attached to the
-original attempt and records that destroy made the observation. A later
-invocation does not overwrite the outcome of the invocation it followed.
-The return path confirms the terminal receipt under a new lease after the
-last phase and its cleanup. A receipt without a terminal publication reads
-`outcome-unrecorded`; the reader has no proof that the call has ended.
-Failure to confirm a terminal publication emits
-`engine.invocation-outcome-unrecorded`. The operation and block records
-retain their own outcomes.
+Every admitted `apply`, `prepare`, `destroy`, admin credential update,
+sign-on suspension or resumption and Machine power, media or BMC command,
+and every other command that changes the context or reaches its Machines
+(`context update`, `secret set`, `generate` and `delete`, `secret encryption
+init` and `rotate`, `policy set` and `delete`, `machine trust`, and the
+`machine rsh`, `exec` and `cp` and `cluster rsh` and `exec` sessions) leaves
+one admission event and, when it returns, one terminal event in the context's
+private `state/journal/` area. `machine enroll` journals as `prepare`. The
+[journal event](#journal-event) and [horizon](#journal-horizon) records carry
+attribution in their own budget, outside the operation area. Operation
+records carry effect and ownership evidence. An admission names the verb, the verified
+invoking account (see [security](security.md)), the writing build, the
+normalized scope, the kinds of authorization with their declared targets, and
+the confirmation mode. It is written after the command's own admission checks
+and before its first effect, under the command's context lease and the journal
+directory's own lock, which no effect runs under and which a writer waits for
+only briefly. A command with no lifecycle admission is admitted at its first
+context step, under that step's own locks and before its effect: the
+publication of an updated input, the first secret or trust mutation, or, for a
+session, once its material is lent and before its client runs
+(`TestACommandIsAdmittedAtItsFirstContextStepBeforeItsEffect`,
+`TestEffectfulCommandsJournalTheirVerbAndOutcome`,
+`TestASessionIsAdmittedBeforeItRuns`). A refusal at that step or later closes
+it as failed. A session with a nonzero client exit also closes as failed, and
+the CLI returns the client's exit code. A preview or a refusal before
+admission leaves no event. A call that only
+settles or releases what the records already prove records one with
+confirmation `not-required`. An
+apply that automatically prepares and installs is one admission. A
+finalization a command performs before its own decision is attributed as a
+separate admission with phase `finalization`, so it never implies that the
+later flow was confirmed. A bounded Machine command records one admission once
+its first runtime is admitted and one combined outcome after all its workers
+return, on the same context incarnation.
 
-Receipt order comes from its durable sequence. History reads the bounded
-ledger in full on each page. `operationstore.MaxApplyInvocations` and
-`operationstore.MaxInvocationHistoryBytes` define its limits, which the
-[operator-visible bounds](contexts.md#storage-locking-and-publication) list. Each append takes its own budget
-in addition to the current operation and removal reserves. Closing an
-admitted receipt takes no additional record bytes. At the ledger limit, a
-fresh, additive, restoring or preparation apply refuses
-`operations.retention-full` before it registers anything or takes a receipt.
-A continuation of the registered operation is not new work: it may pass that
-limit up to the hard ceiling `operationstore.MaxInvocationReceipts`, the count
-at which receipts of 512 bytes fill the ledger's bytes, and the operation
-area's budget (`TestAContinuationIsNeverRefusedByTheApplyLedger`), and status
-withholds a continuation past it (`TestStatusOffersAContinuationUntilTheLedgerCeiling`). A
-destroy frees none of the ledger; only a history compaction or deleting the
-context frees it. The refusal names taking back what the context owns with destroy,
-then deleting the context and creating it again, and `bootwright status` offers
-that removal and deletion in place of the apply it would refuse. A
-[history compaction](#compacting-history-after-a-whole-destroy) retires the
-ledger with the history it counts. Destroy keeps
-its existing reserve and can still resolve unknown effects. Purging the context removes the
-ledger along with its other records. History excludes raw arguments,
-authorization tokens, manifest values and adapter output.
+History never refuses a command: an actor that cannot be verified, a busy,
+unreadable or damaged journal, or an exhausted sequence leaves the command
+unattributed and lets it proceed. Each admission takes the next sequence;
+events are created exclusively and never rewritten, and a terminal event
+binds the exact admission bytes it closes, so a lost and reused slot is never
+closed by another command. The journal keeps the latest 256 admissions. The
+horizon is replaced, compare-and-swap, before any older event is removed, so
+a crash leaves only owned remnants that the next admission removes, never a
+gap in the retained window. Each event also records its write position and
+the digest of the exact event written before it, and the horizon, replaced
+after every event, names the last one, so an event removed, altered or
+inserted from outside breaks a link a reader lists. The horizon lives beside
+the events rather than in the context registry, because a registry write
+takes the exclusive root lock and journal writers hold the root shared. A
+writer appends after the last event the horizon and the events prove, past
+any it cannot read, so damage never stops attribution
+(`TestAJournalListsAnAlteredOrRemovedEventAndStillAdmits`). A registration
+and every attempt or resolution name the admission that performed it. An
+admission below the horizon reads as compacted. A command holds a
+shared lock on its admission event from admission until after it wrote, or
+gave up writing, its terminal event. The reader tests that lock under the
+journal lock, which also serializes terminal writes. An open admission no
+process holds reads as interrupted. A held event or a failed lock test leaves
+the outcome unrecorded. A terminal event takes precedence over the lock
+(`TestAnOpenAdmissionReadsInterruptedOnlyOnceItsCommandLetsItGo`). An area
+without event-lock support uses later lifecycle admissions as evidence. Any
+later lifecycle admission proves an earlier exclusive lease ended, and only
+a later exclusive one proves a shared-lease batch ended. Other command verbs
+do not participate in this inference
+(`TestAnOpenBatchBesideALaterBatchIsNotInterrupted`). A record or event
+another build wrote reads as written by that build, never as damage. History reads the journal in full
+on each page and links each retained admission to the operations it
+registered, continued or ran attempts of. A journal it cannot read at all,
+each contradiction the journal shows, and an operation naming an admission of
+another verb (both verbs and the admission event named) are listed as
+contradictions, never refused
+(`TestHistoryListsAnOperationNamingAnAdmissionOfAnotherVerb`,
+`TestHistoryListsAnUnreadableJournal`). Next-step
+offers repeat the selection of the latest retained apply that registered or
+continued an unfinished operation. When the journal's rolling horizon or an
+unreadable journal hides it, the offered apply carries `--dry-run`, so an offer never widens
+what the operator selected
+(`TestACompactedSelectionIsNeverWidenedIntoTheOfferedApply`). Nothing about
+history refuses or withholds an offered command. `TestApplyAdmissionNeverCountsEarlierCalls` and
+`TestContextJournalRetainsOnlyItsRollingWindow` check thousands of calls;
+`TestAJournalKilledBetweenItsWritesReadsWhatItProves` checks each journal
+write's crash. History excludes raw arguments, authorization tokens,
+manifest values and adapter output.
+
 History reads at every interrupted publication boundary:
 `TestAJourneyKilledAtAnyWriteLeavesAUsableStoreAndConvergesOnRetry` reads the
 history page at every durable write of every journey, whether the process is
@@ -1059,12 +1095,6 @@ admitted.
 Its kill points are a reviewed list, and every operation-store function that
 makes a durable write names the kill points that judge it, so a new durable
 write with none fails `TestEveryDurableWriteHasAKillPoint`.
-`TestInvocationHistoryAtApplyPublicationBoundaries` checks the receipt
-and operation at interrupted publication boundaries.
-`TestApplyInvocationLimitsLeaveDestroyAvailable` checks the cap and
-the removal path. `TestStatusOffersNoApplyTheInvocationLedgerLimitRefuses` and
-`TestTheInvocationLedgerLimitNamesExitsThatFreeIt` check the offer and the
-exits at the limit.
 
 ### Compacting history after a whole destroy
 
@@ -1092,14 +1122,14 @@ refuses nothing: the apply registers over the destroy as it would without
 compaction.
 
 The summary, `history-summary-<sha256>.json` at the area root, is named by the
-SHA-256 of its bytes. It folds in the summary it replaces: the cycles, the
-operations and apply invocations counted, the oldest creation time, the
-whole destroy it was taken over, the directories it retires, the digest of the
-retired ledger, and the holdings that still linger on a host, the newest of
-each block and object. The store writes it exclusively and durably, then
-publishes the index naming it and no operation, which commits the compaction,
-and only then removes each retired directory records first, the retired ledger,
-any other summary, and the retired operations' logs. It keeps the last
+SHA-256 of its bytes. It folds in the previous summary and records the cycle
+and operation counts, the oldest creation time, the completed whole destroy,
+the directories this compaction retires, and the newest lingering holding
+for each block and object. The store writes the summary exclusively and
+durably, then publishes an index that names the summary and clears the
+current operation. That index commits the compaction. The store then removes
+each retired directory, starting with its records, along with any previous
+summary and the retired operations' logs. It keeps the last
 destroy's log until the next operation registers and moves the current log
 link. A compaction killed
 before its commit leaves the whole history, which the next fresh apply
@@ -1109,13 +1139,11 @@ their removal (`TestACompactionKilledAtAnyWriteConvergesOnTheNextRun`).
 
 Every read holds the summary to the digest its index names: changed bytes
 refuse `engine.records-damaged`, and a missing summary
-`operations.record-missing`. A retired ledger the index's summary names
-reads as empty, and the next ledger numbers its receipts from one again: no
-operation the index reaches names a retired receipt, and the summary counts
-the retired ones. The new ledger names the summary's digest so a receipt with
-the same bytes and timestamps as a retired receipt still survives
-(`TestCompactionPreservesANewLedgerWithIdenticalReceipts`).
-History reports the summary beside the operations after it.
+`operations.record-missing`. The [context journal](#context-journal) retains
+its events and sequence across operation compaction, subject to its own
+rolling horizon. History reports the summary, the operations after it and
+the journal. Journal entries link to operations that remain in the history
+(`TestHistoryAfterACompactionReportsTheSummaryBesideTheOperationsAfterIt`).
 The abandonment inventory includes the summary's abandoned holdings
 (`TestAbandonmentInventoryIncludesCompactedHoldings`).
 A lab context so cycles apply and destroy
@@ -1183,9 +1211,11 @@ The member tables of every record the operation store keeps, read by
 `TestEveryRecordMemberHasASchemaRow`. The store's tree:
 
 ```text
+contexts/<name>/state/journal/
+  horizon.json
+  event-<slot>.json
 contexts/<name>/state/operations/
   index.json
-  apply-invocations.json
   history-summary-<sha256>.json
   <operation-id>/
     operation.json
@@ -1197,7 +1227,9 @@ contexts/<name>/state/operations/
     suspensions/<block-id>.json
 ```
 
-`apply-invocations.json` and the history summary lie at the area root beside `index.json`. A member
+The [context journal records](#journal-record-schemas) lie in their own
+`state/journal/` area beside the operation area. The history summary
+lies beside `index.json`. A member
 is `required` when the record always writes it, an empty value included; one its
 record type tags `omitempty` is `optional` and its absence means what the row
 says. Each table names the member paths the reflection of
@@ -1213,6 +1245,12 @@ member, fails the test.
 | `.version` | required | the index version |
 | `.current` | required; empty means no current operation | the one operation the index names, see [operation records](#operation-records) |
 | `.summary` | optional: absent means no compaction ran | the SHA-256 of the [history summary](#history-summary) every read is held to |
+| `.executable` | required | the build that last published the index |
+| `.executable.version` | required | the executable version |
+| `.executable.commit` | required | the source commit |
+| `.executable.sha256` | required | the executable bytes' lowercase SHA-256 |
+| `.executable.modified` | required | whether the build used a modified source tree |
+| `.schemaDigest` | required | the lowercase SHA-256 of the store schema stamp. A valid stamp this build does not support refuses with the recorded writer as the recovery hint. A different executable with the same supported stamp is not rejected on its identity alone. |
 
 Machine access and power read the engine's decision state through
 `Service.Standing` under the shared workspace lock.
@@ -1243,7 +1281,7 @@ publishes it exclusively before the index can name it, and never replaces it.
 | `.closure.python` | required | the interpreter ABI release |
 | `.closure.ansible` | required | the ansible-core release |
 | `.previousPublished` | required; may be empty, empty for the first registration | the operation the index published before this one, checked at [registration](#registration-links) and retained for chronology |
-| `.applyInvocation` | optional: absent means a destroy; an apply carries it | the [invocation receipt](#reading-operation-history) sequence that registered it |
+| `.invocation` | optional: absent means no journal admission attributes it | the [context journal](#context-journal) admission sequence that registered it, of any verb |
 | `.source` | required; may be empty, a destroy names its source | the applied operation a destroy removes |
 | `.replaces` | optional: absent means it replaces no removal | the failed removal a fresh removal replaces or widens |
 | `.stage` | optional: absent means a whole destroy or an apply | the frozen scope of a [staged destroy](#staged-destroy) |
@@ -1390,7 +1428,7 @@ of the exact registration in the same directory.
 | `.block` | required | the block identity |
 | `.number` | required | the attempt number |
 | `.resolution` | required | zero for an attempt, the resolution number for an observation |
-| `.applyInvocation` | required | the invocation sequence that ran it, zero for a removal's |
+| `.invocation` | required | the [context journal](#context-journal) admission sequence that ran it, of any verb; zero when no admission attributes it, as for a removal's resolution of its source's blocks, which runs before the removal is admitted |
 | `.removal` | optional: absent means not a removal's observation | set on a resolution a fresh removal records against an apply's block; with outcome `failed` and effect `unknown` it is a declared resolution, which history marks (no stored proof member) |
 | `.phase` | required | `running` before the effect, `observed` once an outcome exists |
 | `.outcome` | required; empty while running | the [attempt outcome](#attempt-outcomes) |
@@ -1419,34 +1457,6 @@ of the exact registration in the same directory.
 | `.started` | required | the canonical UTC start time |
 | `.updated` | required | the canonical UTC time of its last write |
 
-### Invocation ledger
-
-`apply-invocations.json`, version `operationstore.InvocationLedgerVersion`, read by [operation history](#reading-operation-history).
-
-| Member | Presence | Meaning |
-| --- | --- | --- |
-| `.version` | required | the ledger version |
-| `.summary` | optional: absent means no compaction | the SHA-256 of the summary the index names |
-| `.receipts` | required | the receipts in sequence order, at least one |
-| `.receipts[].sequence` | required | the durable sequence |
-| `.receipts[].ownershipId` | required | the registry owner that admitted the invocation |
-| `.receipts[].revision` | required | the selected desired revision |
-| `.receipts[].entryPoint` | required | `apply` or `prepare` |
-| `.receipts[].stages` | optional: absent means every stage | the stages the call may start |
-| `.receipts[].until` | optional: absent means no add-on stop | the add-on instance it stops after |
-| `.receipts[].clusters` | optional: absent means every cluster | the clusters it targets |
-| `.receipts[].machines` | optional: absent means every Machine | the Machines it targets |
-| `.receipts[].preparation` | optional: absent means not a preparation | its purpose and scope |
-| `.receipts[].preparation.command` | required | the command that prepares |
-| `.receipts[].preparation.kind` | required | what it prepares |
-| `.receipts[].preparation.targets` | required | the resources it selects |
-| `.receipts[].preparation.preparePrerequisites` | required | whether it prepares the prerequisites too |
-| `.receipts[].continued` | optional: absent means it continued none | the published operations it was admitted to continue |
-| `.receipts[].renewals` | required | the [proof-window renewals](#proof-windows) the invocation made, 0 to `operationstore.MaxProofRenewals`, one digit so a count fits the admitted receipt |
-| `.receipts[].outcome` | required | the invocation's outcome as one digit, named as [history](#reading-operation-history) reads it |
-| `.receipts[].started` | required | the canonical UTC admission time |
-| `.receipts[].recorded` | required | the canonical UTC time of its last write, equal to `started` while open |
-
 ### History summary
 
 `history-summary-<sha256>.json`, version `operationstore.HistorySummaryVersion`, written by a [compaction](#compacting-history-after-a-whole-destroy); 1 MiB.
@@ -1457,14 +1467,12 @@ of the exact registration in the same directory.
 | `.ownershipId` | required | the context owner it belongs to |
 | `.cycles` | required | the compactions folded into it, at least one |
 | `.operations` | required | the operations every compaction retired |
-| `.invocations` | required | the apply invocations every compaction retired |
 | `.since` | required | the canonical UTC creation time of the oldest retired operation |
 | `.through` | required | the completed whole destroy this compaction was taken over |
 | `.through.operation` | required | its operation |
 | `.through.revision` | required | its input revision |
 | `.through.updated` | required | the canonical UTC time of its last write |
 | `.compacted` | required | the operation directories this compaction retired, sorted, at most 1024 |
-| `.ledger` | optional: absent means it retired no ledger | the SHA-256 of the invocation ledger it retired |
 | `.lingering` | required | the holdings still on a host, sorted by block, kind and object, at most 1024 |
 | `.lingering[].operation` | required | the whole destroy that left it |
 | `.lingering[].block` | required | the block that held it |
@@ -1483,6 +1491,78 @@ of the exact registration in the same directory.
 | `.request` | required | the block's request digest |
 | `.state` | required | `suspending`, `suspended` or `resuming` |
 | `.version` | required | the string `sign-on-suspension-v1` |
+
+## Journal record schemas
+
+### Journal event
+
+`state/journal/event-<slot>.json`, version `operationstore.JournalVersion`,
+read by [operation history](#reading-operation-history). Admission `n` is
+slot `2n-1` and its terminal event slot `2n`; see the
+[context journal](#context-journal).
+
+| Member | Presence | Meaning |
+| --- | --- | --- |
+| `.version` | required | the journal version |
+| `.owner` | required | the registry owner of the context the event belongs to |
+| `.sequence` | required | the admission sequence the event belongs to |
+| `.position` | required | the event's place among every journal write, from 1 |
+| `.previous` | optional: absent means the first write | the SHA-256 of the exact bytes of the event written before it |
+| `.executable` | required | the build that wrote the event, named when a reader cannot read it |
+| `.executable.version` | required; may be empty | its version |
+| `.executable.commit` | required; may be empty | its commit |
+| `.executable.sha256` | required | the SHA-256 digest of the writing executable |
+| `.executable.modified` | required | whether the source stamp records a modified checkout |
+| `.recorded` | required | the canonical UTC time of the event |
+| `.admitted` | optional: absent means a terminal event | what the admission admitted |
+| `.admitted.verb` | required | `apply`, `prepare`, `destroy`, `credential-update`, `sign-on-suspend`, `sign-on-resume`, `power-on`, `power-off`, `power-restart`, `media-eject`, `bmc-restart`, `context-update`, `secret-set`, `secret-generate`, `secret-delete`, `secret-encryption-init`, `secret-encryption-rotate`, `policy-set`, `policy-delete`, `machine-trust`, `machine-rsh`, `machine-exec`, `machine-cp`, `cluster-rsh` or `cluster-exec` |
+| `.admitted.operation` | optional: absent means none | the operation the admission registers, continues or finalizes |
+| `.admitted.phase` | optional: absent means the command itself | `finalization`: a recovered finalization attributed apart from the command that found it |
+| `.admitted.actor` | required | the verified invoking account |
+| `.admitted.actor.uid` | required | its numeric user id |
+| `.admitted.actor.login` | required | its login name |
+| `.admitted.scope` | required | the normalized scope the command selected |
+| `.admitted.scope.floor` | optional: absent means a whole destroy or no destroy | the floor of a staged destroy |
+| `.admitted.scope.stages` | optional: absent means every stage | the stages an apply may start |
+| `.admitted.scope.until` | optional: absent means no add-on stop | the add-on instance it stops after |
+| `.admitted.scope.clusters` | optional: absent means every cluster | the clusters it targets |
+| `.admitted.scope.machines` | optional: absent means every Machine | the Machines it targets |
+| `.admitted.scope.preparation` | optional: absent means not a preparation | its purpose and scope |
+| `.admitted.scope.preparation.command` | required | the command that prepares |
+| `.admitted.scope.preparation.kind` | required | what it prepares |
+| `.admitted.scope.preparation.targets` | required | the resources it selects |
+| `.admitted.scope.preparation.preparePrerequisites` | required | whether it prepares the prerequisites too |
+| `.admitted.authorization` | optional: absent means none | the kinds of authorization given, never a value |
+| `.admitted.authorization[].kind` | required | `data-loss`, `abandon`, `erase`, `powered-off`, `rollback`, `rebind`, `unregistered` or `force` |
+| `.admitted.authorization[].target` | optional: absent means the whole plan | the declared object it names |
+| `.admitted.confirmation` | required | `interactive`, `unattended` or `not-required` |
+| `.terminal` | optional: absent means an admission | the command's outcome as one digit, named as [history](#reading-operation-history) reads it |
+| `.nonce` | optional: absent means a terminal event | the admission's random identity, so a lost and rewritten slot is never closed by an earlier command |
+| `.admissionDigest` | optional: absent means an admission | the SHA-256 of the exact admission bytes the terminal event closes |
+
+### Journal horizon
+
+`state/journal/horizon.json`, version `operationstore.JournalVersion`,
+written with the first event and replaced, compare-and-swap, after every
+event, so it names the last event written.
+
+| Member | Presence | Meaning |
+| --- | --- | --- |
+| `.version` | required | the journal version |
+| `.owner` | required | the registry owner of the context |
+| `.executable` | required | the build that last replaced the horizon |
+| `.executable.version` | required; may be empty | its version |
+| `.executable.commit` | required; may be empty | its commit |
+| `.executable.sha256` | required | the SHA-256 digest of the writing executable |
+| `.executable.modified` | required | whether the source stamp records a modified checkout |
+| `.oldest` | required | the oldest retained admission; every earlier one reads as compacted |
+| `.sequence` | required | the latest admission sequence written |
+| `.position` | required | the position of the last event written, 0 before any |
+| `.removed` | required | how many compacted events were removed, so a writer that finds every other event accounted for reads none |
+| `.digest` | optional: absent before any event | the SHA-256 of that event's exact bytes |
+| `.anchors` | optional: absent means none | the position and digest of each compacted event a retained event, or the next write, follows |
+| `.anchors[].position` | required | the compacted event's position |
+| `.anchors[].digest` | required | the SHA-256 of its exact bytes |
 
 ## State machine
 
@@ -2588,14 +2668,14 @@ A dependent that finds the proofs of named objects expired and unused before
 its first effect returns `lifecycle.ProofExpired`. When each object names one
 done proof of its group, the engine *renews* every proof of the group, so
 they never expire one after another (`TestAnExpiryRenewsTheWholeGroup`), in
-one store transition
-(`operationstore.Store.RenewProofWindow`): it counts the renewal in the
-invocation's [ledger receipt](#invocation-ledger), then completes the
-dependent's attempt with outcome `failed`, effect `no-effect` and the renewed
-proofs in `.renewed`, which commits the renewal, then returns each renewed
-proof and the dependent to `pending` (the `renew` rows of
-[block transitions](#block-transitions)); a cut after the commit is finished by
-the next invocation's roll-forward of the dependent's running record. The
+one store transition (`operationstore.Store.RenewProofWindow`). The engine
+reserves one renewal from the budget shared by workers in the public apply
+or prepare command (`TestConcurrentProofRenewalsShareOneApplyBudget`). It
+commits the renewal by completing the dependent's attempt with outcome
+`failed`, effect `no-effect` and the proofs in `.renewed`. It then returns
+each renewed proof and the dependent to `pending` (the `renew` rows of
+[block transitions](#block-transitions)). After a cut following the commit,
+the next invocation rolls the dependent's running record forward. The
 renewal keeps the span, and the same invocation runs the group and the
 dependent again; a proof it re-runs counts under its dependent's reviewed
 effects (`TestExpiredUnusedProofsReturnToPendingInOneTransaction`). Only a

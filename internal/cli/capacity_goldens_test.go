@@ -14,11 +14,8 @@ func capacityStatus(rows []lifecycle.CapacityRow, warnings []string) *lifecycle.
 	}
 }
 
-func capacityRows(applyInvocations, selections, operations int64) []lifecycle.CapacityRow {
+func capacityRows(selections, operations int64) []lifecycle.CapacityRow {
 	return []lifecycle.CapacityRow{
-		{Resource: "applyInvocations", Label: "Apply invocations", Unit: "count", Used: applyInvocations, Limit: 256},
-		{Resource: "invocationReceipts", Label: "Invocation receipts", Unit: "count", Used: applyInvocations, Limit: 4096},
-		{Resource: "invocationBytes", Label: "Invocation history bytes", Unit: "bytes", Used: applyInvocations * 400, Limit: 2 << 20},
 		{Resource: "selections", Label: "Desired selections", Unit: "count", Used: selections, Limit: 4096},
 		{Resource: "revisions", Label: "Input revisions", Unit: "count", Used: 2, Limit: 4096},
 		{Resource: "operations", Label: "Retained operations", Unit: "count", Used: operations, Limit: 1024},
@@ -28,10 +25,9 @@ func capacityRows(applyInvocations, selections, operations int64) []lifecycle.Ca
 }
 
 func capacityGoldens() []cliGolden {
-	roomy := func(r *dispatchRecord) { r.result.lifecycleStatus = capacityStatus(capacityRows(3, 2, 4), []string{}) }
+	roomy := func(r *dispatchRecord) { r.result.lifecycleStatus = capacityStatus(capacityRows(2, 4), []string{}) }
 	full := func(r *dispatchRecord) {
-		r.result.lifecycleStatus = capacityStatus(capacityRows(210, 4000, 4), []string{
-			"Apply invocations are at 82 percent of their limit (210 of 256); the refusal at the limit names the exit",
+		r.result.lifecycleStatus = capacityStatus(capacityRows(4000, 4), []string{
 			"Desired selections are at 97 percent of their limit (4000 of 4096); the refusal at the limit names the exit",
 		})
 	}

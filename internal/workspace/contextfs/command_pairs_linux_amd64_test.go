@@ -49,7 +49,9 @@ func read(store *Store, name string) error {
 }
 
 func history(store *Store, name string) error {
-	return store.ReadHistory(context.Background(), name, "", func(lifecycle.ContextIdentity, contexts.SelectionHistory, operationstore.Area) error { return nil })
+	return store.ReadHistory(context.Background(), name, "", func(lifecycle.ContextIdentity, contexts.SelectionHistory, operationstore.Area, lifecycle.JournalRead) error {
+		return nil
+	})
 }
 
 // refusedNaming requires context.busy at once, naming the first command.

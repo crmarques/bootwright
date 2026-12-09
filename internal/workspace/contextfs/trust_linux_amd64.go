@@ -95,6 +95,9 @@ func (t trustStore) withTrustArea(ctx context.Context, name string, mutation boo
 			store: t.store, subtree: trustSubtree, context: dir, name: record.Name,
 			active: func() bool { return active }, readOnly: !mutation, cached: mutation,
 		}
+		if mutation {
+			t.store.admitCommand(ctx, dir, record)
+		}
 		return safeError(callback(area))
 	})
 }

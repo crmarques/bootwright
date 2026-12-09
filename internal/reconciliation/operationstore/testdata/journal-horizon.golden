@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "owner": "ctx-cccccccccccccccccccccccccccccccc",
+  "executable": {
+    "version": "devel",
+    "commit": "abcdef1",
+    "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "modified": true
+  },
+  "oldest": 2,
+  "sequence": 257,
+  "position": 257,
+  "removed": 1,
+  "digest": "ed05d7a8167800e91a1031931cd8584d9f72d2af2895600fef4859487cc7f87e",
+  "anchors": [
+    {
+      "position": 1,
+      "digest": "4218fdebf7e6d334ad3cd764fef6485a3cbb2232ba66cc1136b212134b5b1a70"
+    }
+  ]
+}

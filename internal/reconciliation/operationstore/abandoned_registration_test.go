@@ -134,16 +134,16 @@ func TestAReclaimRemovesNoRegistrationItCannotProveUnnamed(t *testing.T) {
 func TestRegisterReturnsTheOperationAsStored(t *testing.T) {
 	ctx := context.Background()
 	store, _, plan, first, second := registeredPair(t)
-	second.OwnershipID, second.PreviousPublished, second.ApplyInvocation = "", "", 0
-	stored, err := store.Register(WithApplyInvocation(ctx, 7), second, plan)
+	second.OwnershipID, second.PreviousPublished, second.Invocation = "", "", 0
+	stored, err := store.Register(WithInvocation(ctx, 7), second, plan)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stored.OwnershipID != store.area.ContextOwnershipID() || stored.PreviousPublished != first.ID || stored.ApplyInvocation != 7 {
+	if stored.OwnershipID != store.area.ContextOwnershipID() || stored.PreviousPublished != first.ID || stored.Invocation != 7 {
 		t.Fatalf("the returned operation is not the stored one: %+v", stored)
 	}
 	read, err := store.ReadOperation(ctx, second.ID)
-	if err != nil || read.OwnershipID != stored.OwnershipID || read.PreviousPublished != stored.PreviousPublished || read.ApplyInvocation != stored.ApplyInvocation {
+	if err != nil || read.OwnershipID != stored.OwnershipID || read.PreviousPublished != stored.PreviousPublished || read.Invocation != stored.Invocation {
 		t.Fatalf("the stored record %+v (%v) disagrees with the returned operation", read, err)
 	}
 }

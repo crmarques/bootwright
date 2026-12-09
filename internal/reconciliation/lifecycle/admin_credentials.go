@@ -101,6 +101,7 @@ func (s AdminCredentialService) UpdateAdminCredentials(ctx context.Context, requ
 	var names []string
 	var result *UpdateAdminCredentialsResult
 	err := runDayTwo(ctx, s.dayTwo, request.ContextName, dayTwoAction[credentialBasis]{
+		verb: "credential-update", cluster: request.Name,
 		read: func(ctx context.Context, view View, store OperationStore) (credentialBasis, error) {
 			return s.credentialBasis(ctx, view, store, request.Name, request.Logins)
 		},
