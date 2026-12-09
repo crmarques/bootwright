@@ -249,7 +249,16 @@
   ansible.builtin.import_tasks: transport_refusal.yml
   vars:
     machine_power_transport_result: '{{ machine_power_before | default({}) }}'
-  when: machine_power_ejected is defined
+
+- name: Stop at a media read the management controller did not answer
+  ansible.builtin.assert:
+    that:
+      - machine_power_before.msg is not defined
+    fail_msg: >-
+      reading the media state of Machine/{{ bootwright_machine_power_request.identity.object }}
+      failed:
+      {{ (machine_power_before.msg | default('') | string | bootwright.core.printable)[:512] }}
+    quiet: true
 
 - name: Prove a lifecycle power request can safely use the installed guest
   ansible.builtin.assert:
@@ -260,8 +269,7 @@
     fail_msg: >-
       Machine/{{ bootwright_machine_power_request.identity.object }} did not prove
       a stable power state and, after an eject, an empty media device for a boot
-      of its installed guest; eject its media with bootwright machine media eject
-      and repeat the command.
+      of its installed guest. Eject its media before repeating the operation.
     quiet: true
   when: bootwright_machine_power_values.lifecyclePower | default(false) | bool
 

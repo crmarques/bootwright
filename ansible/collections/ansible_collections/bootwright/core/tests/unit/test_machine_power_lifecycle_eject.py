@@ -59,4 +59,15 @@ def test_a_transport_failure_of_the_second_read_is_named_before_the_proof():
     assert retained < named < proof
     assert task["ansible.builtin.import_tasks"] == "transport_refusal.yml"
     assert task["vars"]["machine_power_transport_result"] == "{{ machine_power_before | default({}) }}"
-    assert task["when"] == "machine_power_ejected is defined"
+    assert "when" not in task, "the classified result alone decides whether to publish the refusal"
+
+
+def test_an_unanswered_read_after_the_eject_refuses_before_the_power_proof():
+    named = index("Report a transport failure during the read after the eject")
+    refused = index("Stop at a media read the management controller did not answer")
+    proof = index("Prove a lifecycle power request can safely use the installed guest")
+    task = tasks()[refused]
+    assert named < refused < proof
+    assert "when" not in task
+    assert task["ansible.builtin.assert"]["that"] == ["machine_power_before.msg is not defined"]
+    assert "bootwright.core.printable)[:512]" in task["ansible.builtin.assert"]["fail_msg"]
