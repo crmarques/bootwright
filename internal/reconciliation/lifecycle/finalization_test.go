@@ -87,10 +87,13 @@ type killedRun struct {
 
 // killedAt brings a consuming rig to its start by running each verb of
 // prepare, then runs verb killed at the named write.
-func killedAt(ctx context.Context, t *testing.T, prepare []reconciliation.Verb, verb reconciliation.Verb, point string) killedRun {
+func killedAt(ctx context.Context, t *testing.T, prepare []reconciliation.Verb, verb reconciliation.Verb, point string, configure ...func(*harness)) killedRun {
 	t.Helper()
 	begin := func() *killRig {
 		rig := consumingRig(t)
+		for _, setup := range configure {
+			setup(rig.harness)
+		}
 		for _, step := range prepare {
 			if err := authorized(ctx, rig.harness.service, step); err != nil {
 				t.Fatalf("the %s this run starts from failed: %v", step, err)
@@ -259,7 +262,8 @@ func TestAReservationHeldBesideACompletedRemovalIsReleasedByTheNextDestroy(t *te
 	t.Parallel()
 	ctx := context.Background()
 	pristine := killPristine(t)
-	run := killedAt(ctx, t, []reconciliation.Verb{reconciliation.Apply, reconciliation.Destroy}, reconciliation.Apply, "write <op>/plan.json#1")
+	run := killedAt(ctx, t, []reconciliation.Verb{reconciliation.Apply, reconciliation.Destroy}, reconciliation.Apply, "write <op>/plan.json#1",
+		func(h *harness) { keepHistory(h, keptHistory{}) })
 	w := run.snapshot.workspace
 	running := evidenceBytes(t, reconciliation.Apply, reconciliation.OperationRunning)
 	if killRest(w) != "removed" || !sameEvidence(w.evidence, running) || len(w.reservations) == 0 {
