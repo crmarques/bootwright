@@ -309,6 +309,10 @@ RACE_TIMEOUT = 55m
 RACE_GROUP = all
 RACE_GROUP_all = $(RACE_PACKAGES)
 RACE_GROUP_cli = ./cmd/bootwright/...
+RACE_GROUP_cli-a = $(RACE_GROUP_cli)
+RACE_GROUP_cli-b-e = $(RACE_GROUP_cli)
+RACE_GROUP_cli-r-z = $(RACE_GROUP_cli)
+RACE_GROUP_cli-scale = $(RACE_GROUP_cli)
 RACE_GROUP_cli-proofs = $(RACE_GROUP_cli)
 RACE_GROUP_cli-fixtures = $(RACE_GROUP_cli)
 RACE_GROUP_cli-modes = $(RACE_GROUP_cli)
@@ -321,13 +325,20 @@ RACE_SELECTION = $(strip $(RACE_GROUP_$(RACE_GROUP)))
 # race run the same compaction loop with the 50-cycle small-plan case.
 LIFECYCLE_SCALE_TEST = ^TestFiftyApplyAndDestroyCyclesStayWithinTheOperationBounds$$
 
-# Give the extensive CLI plan, fixture, effect and removal-mode proofs
-# dedicated hosted workers. The ordinary CLI group takes the complement.
+# Give the CLI corpus, fixture, effect, removal-mode and 64-host scale
+# proofs dedicated workers. Partition the other tests by name prefix and
+# keep a complement for every remaining test, example and fuzz seed.
 RACE_CLI_PROOFS = Test.*Corpus.*|TestEveryCapabilityHonoursTheCapabilityContract
 RACE_CLI_FIXTURES = Test.*E2ECase.*
 RACE_CLI_MODES = TestEveryRemovalBlockFreezesItsKeptAndReleasedModes|TestTheKeptAndReleasedModesTableMatchesTheDeclarations
 RACE_CLI_EFFECTS = TestEveryEffect.*
-RACE_FLAGS_cli = -skip '^($(RACE_CLI_PROOFS)|$(RACE_CLI_FIXTURES)|$(RACE_CLI_MODES)|$(RACE_CLI_EFFECTS))$$'
+RACE_CLI_SCALE = TestTheTemplateGrownToSixtyFourCephHostsPlans
+RACE_CLI_NAMED = ^($(RACE_CLI_PROOFS)|$(RACE_CLI_FIXTURES)|$(RACE_CLI_MODES)|$(RACE_CLI_EFFECTS)|$(RACE_CLI_SCALE))$$
+RACE_FLAGS_cli = -skip '$(RACE_CLI_NAMED)|^Test[A-ER-Z]'
+RACE_FLAGS_cli-a = -run '^TestA' -skip '$(RACE_CLI_NAMED)'
+RACE_FLAGS_cli-b-e = -run '^Test[B-E]' -skip '$(RACE_CLI_NAMED)'
+RACE_FLAGS_cli-r-z = -run '^Test[R-Z]' -skip '$(RACE_CLI_NAMED)'
+RACE_FLAGS_cli-scale = -run '^($(RACE_CLI_SCALE))$$'
 RACE_FLAGS_cli-proofs = -run '^($(RACE_CLI_PROOFS))$$'
 RACE_FLAGS_cli-fixtures = -run '^($(RACE_CLI_FIXTURES))$$'
 RACE_FLAGS_cli-modes = -run '^($(RACE_CLI_MODES))$$'

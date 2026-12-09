@@ -88,6 +88,10 @@ jobs:
       matrix:
         group:
           - cli
+          - cli-a
+          - cli-b-e
+          - cli-r-z
+          - cli-scale
           - cli-proofs
           - cli-fixtures
           - cli-modes
