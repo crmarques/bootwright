@@ -239,7 +239,16 @@ func (c *scheduler) refusedAfterResolution() error {
 // reached so far, and neither does an attempt that could not start; what is
 // already in flight is waited for either way.
 func (c *scheduler) admit(ctx context.Context) {
-	for len(c.running) < c.bound && !c.boundary.faulted() && len(c.unstarted) == 0 && !c.onlineBlocked && !c.stopAdmission {
+	for {
+		select {
+		case finished := <-c.results:
+			c.settle(finished)
+			continue
+		default:
+		}
+		if ctx.Err() != nil || len(c.running) >= c.bound || c.boundary.faulted() || len(c.unstarted) != 0 || c.onlineBlocked || c.stopAdmission {
+			return
+		}
 		c.reserveContinuations()
 		block, position, ok := c.next()
 		if !ok {
@@ -357,6 +366,9 @@ func (c *scheduler) fence(id string) bool {
 	for _, key := range block.Exclusive {
 		c.fenced["key:"+key] = true
 	}
+	if block.Throttle != "" {
+		c.fenced["key:"+block.Throttle] = true
+	}
 	for _, machine := range machines {
 		c.fenced["machine:"+machine] = true
 	}
@@ -368,7 +380,7 @@ func (c *scheduler) outsideFences(block reconciliation.Block) bool {
 		return true
 	}
 	machines, err := c.service.namedMachines(c.plan, block)
-	if err != nil {
+	if err != nil || block.Throttle != "" && c.fenced["key:"+block.Throttle] {
 		return false
 	}
 	for _, key := range block.Exclusive {

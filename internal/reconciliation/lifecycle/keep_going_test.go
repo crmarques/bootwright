@@ -101,6 +101,48 @@ func assertRemainingRemoval(t *testing.T, blocks []BlockResult) {
 	}
 }
 
+func TestDestroyKeepGoingFencesTheFailedBlocksThrottle(t *testing.T) {
+	t.Parallel()
+	provider := definition("provider")
+	a, b, c := dependent("worker-a", provider.ID), dependent("worker-b", provider.ID), dependent("worker-c", provider.ID)
+	a.Throttle = reconciliation.CephOrchestratorKey("alpha")
+	b.Throttle = a.Throttle
+	c.Throttle = reconciliation.CephOrchestratorKey("bravo")
+	h := scheduled(t, 1, provider, a, b, c)
+	h.reconfigure(func(config *TestConfig) {
+		config.Capabilities = testResolver{capability: &refusingRemoval{
+			testCapability: h.capability, outcome: reconciliation.OutcomeFailed,
+			failure: targetLocalRemoval.Fail("target refused", ""),
+		}}
+	})
+	completeApply(t, h)
+	_, err := h.service.Destroy(t.Context(), DestroyRequest{ContextName: testContextName, Command: Command{KeepGoing: true}, SkipConfirmation: true})
+	if err == nil || !slices.Equal(h.capability.destroys, []string{"worker-a", "worker-c"}) {
+		t.Fatalf("destroy reported %v after %v", err, h.capability.destroys)
+	}
+}
+
+func TestKeepGoingSettlesQueuedFailuresBeforeAdmittingAnotherBlock(t *testing.T) {
+	t.Parallel()
+	first, peer, other := definition("first"), definition("peer"), definition("other")
+	first.Throttle = reconciliation.CephOrchestratorKey("alpha")
+	peer.Throttle = first.Throttle
+	run := windowScheduler(t, reconciliation.BlockStates{
+		"first": reconciliation.BlockPending, "peer": reconciliation.BlockPending, "other": reconciliation.BlockPending,
+	}, first, peer, other)
+	run.service.capabilities = testResolver{}
+	run.bound, run.keepGoing = 2, true
+	run.running["first"], run.running["other"] = true, true
+	run.worked["first"], run.worked["other"] = true, true
+	run.throttled[first.Throttle] = 1
+	run.results <- step{block: "other", state: reconciliation.BlockDone}
+	run.results <- step{block: "first", state: reconciliation.BlockFailed, err: targetLocalRemoval.Fail("target refused", "")}
+	run.admit(t.Context())
+	if len(run.running) != 0 || run.states.Of(peer.ID) != reconciliation.BlockPending || !run.fenced["key:"+first.Throttle] {
+		t.Fatalf("running = %v, peer = %s, fence = %v", run.running, run.states.Of(peer.ID), run.fenced)
+	}
+}
+
 func TestDestroyKeepGoingStopsOnUnprovedOrUnclassifiedFailures(t *testing.T) {
 	for _, test := range []struct {
 		name    string

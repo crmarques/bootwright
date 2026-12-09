@@ -5072,19 +5072,20 @@ naming the registering build
 
 ## Keep-going removal
 
-With `destroy --keep-going`, a durably recorded failed attempt permits
-further admission only when its declared stop explicitly confines the
+With `destroy --keep-going`, when the scheduler receives a recorded failed
+attempt, it admits further work only when the stop confines the
 failure to that removal target (its [confinement](cli/stops.md) is
 `target`). Admission then holds back that failure's domain: every block
 that waits on it in the frozen graph, every block that holds one of its
-exclusive keys, and every block on one of the Machines it names (its
+exclusive keys or shares its throttle, and every block on one of the Machines it names (its
 direct Machine dependencies, the hosts it runs on and the nodes it binds); an
-inverse whose Machines cannot be read is held back too. A block that reaches
-a Machine only through a dependency that is no Machine, or that shares only a
-throttle with the failure, is outside that domain. A pending inverse
+inverse whose Machines cannot be read is held back too. A Machine reached
+only through a dependency that is no Machine does not widen this domain.
+A pending inverse
 outside every such domain starts only after its frozen prerequisites are
 done and all the existing phase gates, exclusive claims and throttles admit
-it. An unclassified or shared failure, an
+it. The scheduler settles queued completions before choosing another block.
+An unclassified or shared failure, an
 unstarted attempt, a required log or records fault, an unproved effect or
 cancellation still closes admission and drains in-flight work. The policy
 belongs to the invocation. All unfinished removals remain owned and only
