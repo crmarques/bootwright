@@ -61,7 +61,8 @@
     reason: '{{ managedos_host_firewall_answer.reason }}'
     detail: >-
       {{ managedos_host_firewall_answer.detail | default('')
-         if managedos_host_firewall_answer.reason in ['host-firewall-foreign', 'host-firewall-no-interface'] or managedos_host_firewall_answer.reason.startswith('firewall-record-')
+         if managedos_host_firewall_answer.reason in ['host-firewall-foreign', 'host-firewall-no-interface']
+         or managedos_host_firewall_answer.reason.startswith('firewall-record-')
          else managedos_host_firewall_answer.cause | default('') }}
   when:
     - not (managedos_host_firewall_answer.ok | default(false) | bool)
@@ -117,7 +118,8 @@
     reason: '{{ managedos_host_firewall_confirmed.reason }}'
     detail: >-
       {{ managedos_host_firewall_confirmed.detail | default('')
-         if managedos_host_firewall_confirmed.reason in ['host-firewall-foreign', 'host-firewall-no-interface'] or managedos_host_firewall_confirmed.reason.startswith('firewall-record-')
+         if managedos_host_firewall_confirmed.reason in ['host-firewall-foreign', 'host-firewall-no-interface']
+         or managedos_host_firewall_confirmed.reason.startswith('firewall-record-')
          else managedos_host_firewall_confirmed.cause | default('') }}
   when:
     - managedos_host_firewall_confirmed is not skipped
