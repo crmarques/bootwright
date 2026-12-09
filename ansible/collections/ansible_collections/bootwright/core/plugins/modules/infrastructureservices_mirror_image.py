@@ -12,8 +12,8 @@ description:
   - Copies every other image from its public origin with C(skopeo copy --all --preserve-digests) to a tag
     derived from its digest, through the frozen egress route, then reads back the digest the mirror holds
     under that tag and fails unless it is the pinned one.
-  - The mirror's credential and trust anchor reach skopeo only as files in a private directory this module
-    creates for the run and removes after it, whatever its result, and are lent to the mirror's own host alone.
+  - The mirror's credential and trust anchor reach skopeo only as files in a private directory on the mirror host.
+    An inherited lease keeps those files while the copy runs. A later lend can remove a directory whose lease is free.
   - With C(observe), copies nothing and reports which images the mirror holds.
 options:
   images:
@@ -75,16 +75,15 @@ reason:
   type: str
 """
 
+import contextlib
 import os
 import re
-import shutil
-import tempfile
 
 from urllib.error import HTTPError, URLError
 
 from ansible.module_utils.basic import AnsibleModule
 from ansible.module_utils.urls import open_url
-from ansible_collections.bootwright.core.plugins.module_utils import bounded_process, private_files, registry_auth
+from ansible_collections.bootwright.core.plugins.module_utils import bounded_process, host_lock, lent_custody, private_files, registry_auth
 
 SKOPEO = "/usr/bin/skopeo"
 ENVIRONMENT = {"PATH": "/usr/bin:/usr/sbin", "LC_ALL": "C.UTF-8"}
@@ -164,7 +163,6 @@ def lend(scratch, mirror, username, password, trust):
     certificates = os.path.join(scratch, "certificates")
     os.mkdir(certificates, 0o700)
     private_files.write(os.path.join(certificates, "ca.crt"), trust)
-    return os.path.join(scratch, "auth.json"), certificates
 
 
 def copy_arguments(image, mirror, authfile, certificates):
@@ -179,16 +177,18 @@ def copy_arguments(image, mirror, authfile, certificates):
     ]
 
 
-def run(argv, route):
+def run(argv, route, descriptor):
     """Run skopeo with the fixed environment and the frozen egress route alone."""
     source = argv[-2][len("docker://"):]
     try:
-        return bounded_process.runner(COPY_SECONDS, COPY_OUTPUT)(argv, environ_update=dict(ENVIRONMENT, **route))
-    except TimeoutError:
-        raise Refused("image-unreachable", "%s could not be copied into the image mirror: skopeo did not finish within %d seconds" % (
-            source, COPY_SECONDS)) from None
-    except OSError:
+        code, output, errors = bounded_process.run(argv, timeout=COPY_SECONDS, limit=COPY_OUTPUT,
+                                                   environment=dict(ENVIRONMENT, **route), pass_fds=(descriptor,))
+    except bounded_process.Failure as failure:
+        if failure.kind == "timeout":
+            raise Refused("image-unreachable", "%s could not be copied into the image mirror: skopeo did not finish within %d seconds" % (
+                source, COPY_SECONDS)) from None
         raise Refused("image-unreachable", "%s could not be copied into the image mirror: skopeo could not be run within its bounds" % source) from None
+    return code, output.decode("utf-8", "surrogateescape"), errors.decode("utf-8", "surrogateescape")
 
 
 def fill(run, read, images, mirror, egress, username, password, trust, observe=False, base=None):
@@ -198,16 +198,18 @@ def fill(run, read, images, mirror, egress, username, password, trust, observe=F
         raise ValueError("the image mirror's credential or trust anchor is missing")
     held, changed = [], False
     scratch = None
-    try:
+    with contextlib.ExitStack() as custody:
         for image in images:
             present = head(read, mirror, image["repository"], image["digest"])
             if present is None and observe:
                 continue
             if present is None:
                 if scratch is None:
-                    scratch = tempfile.mkdtemp(prefix="bootwright-mirror-", dir=base)
-                    authfile, certificates = lend(scratch, mirror, username, password, trust)
-                code, _out, err = run(copy_arguments(image, mirror, authfile, certificates), environment(egress, mirror))
+                    scratch, descriptor = custody.enter_context(lent_custody.lend(
+                        lambda path: lend(path, mirror, username, password, trust), base))
+                    authfile = os.path.join(scratch, "auth.json")
+                    certificates = os.path.join(scratch, "certificates")
+                code, _out, err = run(copy_arguments(image, mirror, authfile, certificates), environment(egress, mirror), descriptor)
                 if code != 0:
                     detail = (err or "").strip().splitlines()
                     raise Refused("image-unreachable", "%s could not be copied into the image mirror: %s" % (
@@ -219,17 +221,14 @@ def fill(run, read, images, mirror, egress, username, password, trust, observe=F
             if present != image["digest"]:
                 raise Refused("image-digest-mismatch", "the image mirror holds %s at another digest than the pinned one" % image["repository"])
             held.append({"repository": image["repository"], "digest": image["digest"], "verified": True})
-    finally:
-        if scratch is not None:
-            shutil.rmtree(scratch, ignore_errors=True)
     return changed, held
 
 
-def reader(username, password, trust, timeout, base):
+@contextlib.contextmanager
+def reader(username, password, trust, timeout, base=None):
     """A HEAD of one mirror URL with the lent credential, verified against the anchor alone."""
-    scratch = tempfile.mkdtemp(prefix="bootwright-mirror-trust-", dir=base)
-    anchor = os.path.join(scratch, "ca.crt")
-    private_files.write(anchor, trust)
+    def lend_anchor(path):
+        private_files.write(os.path.join(path, "ca.crt"), trust)
 
     def read(url):
         try:
@@ -242,7 +241,9 @@ def reader(username, password, trust, timeout, base):
             raise Refused("mirror-unreadable", "the image mirror could not be reached") from None
         return response.getcode(), {key.lower(): value for key, value in response.headers.items()}
 
-    return read, scratch
+    with lent_custody.lend(lend_anchor, base) as (scratch, _descriptor):
+        anchor = os.path.join(scratch, "ca.crt")
+        yield read
 
 
 def main():
@@ -259,16 +260,16 @@ def main():
     if module.check_mode and not module.params["observe"]:
         module.fail_json(msg="check mode permits only mirror image observation")
     params = module.params
-    read, scratch = reader(params["username"], params["password"], params["trust"], params["timeout"], module.tmpdir)
     try:
-        changed, held = fill(run, read, params["images"], params["mirror"], params["egress"], params["username"],
-                             params["password"], params["trust"], params["observe"], module.tmpdir)
+        with reader(params["username"], params["password"], params["trust"], params["timeout"]) as read:
+            changed, held = fill(run, read, params["images"], params["mirror"], params["egress"], params["username"],
+                                 params["password"], params["trust"], params["observe"])
     except Refused as refused:
         module.fail_json(msg=str(refused), reason=refused.reason)
     except ValueError as error:
         module.fail_json(msg=str(error))
-    finally:
-        shutil.rmtree(scratch, ignore_errors=True)
+    except (host_lock.Busy, host_lock.Unsafe, OSError):
+        module.fail_json(msg="the mirror's private file custody could not be opened safely", reason="image-unreachable")
     module.exit_json(changed=changed, images=held)
 
 

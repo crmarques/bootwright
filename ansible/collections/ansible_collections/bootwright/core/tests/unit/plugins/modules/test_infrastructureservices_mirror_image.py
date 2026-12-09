@@ -37,7 +37,8 @@ class Mirror:
         digest = self.held.get((repository, reference))
         return (200, {"docker-content-digest": digest}) if digest else (404, {})
 
-    def run(self, argv, route):
+    def run(self, argv, route, descriptor):
+        assert os.fstat(descriptor).st_mode & 0o077 == 0
         self.copies.append((argv, route))
         authfile, certificates = argv[argv.index("--dest-authfile") + 1], argv[argv.index("--dest-cert-dir") + 1]
         self.lent = {"auth": json.load(open(authfile)), "auth mode": os.stat(authfile).st_mode & 0o777,
@@ -81,7 +82,7 @@ def test_the_credential_and_anchor_are_lent_to_the_mirror_alone_and_removed_afte
     token = base64.b64encode(b"user:pass").decode("ascii")
     assert mirror.lent["auth"] == {"auths": {MIRROR: {"auth": token}}}
     assert mirror.lent["auth mode"] == 0o600 and mirror.lent["trust"] == TRUST
-    assert not os.path.exists(mirror.lent["scratch"]) and list(tmp_path.iterdir()) == []
+    assert not os.path.exists(mirror.lent["scratch"]) and list(tmp_path.iterdir()) == [tmp_path / mirror_image.lent_custody.POOL_LOCK]
 
 
 def test_a_failed_copy_names_the_origin_unreachable_and_still_removes_the_credential(tmp_path):
@@ -89,7 +90,7 @@ def test_a_failed_copy_names_the_origin_unreachable_and_still_removes_the_creden
     with pytest.raises(mirror_image.Refused) as refused:
         fill(mirror, base=str(tmp_path))
     assert refused.value.reason == "image-unreachable" and "pass" not in str(refused.value)
-    assert list(tmp_path.iterdir()) == []
+    assert list(tmp_path.iterdir()) == [tmp_path / mirror_image.lent_custody.POOL_LOCK]
 
 
 def test_a_mirror_holding_another_digest_under_the_tag_fails_as_a_mismatch(tmp_path):
@@ -134,7 +135,7 @@ def test_a_missing_credential_or_anchor_is_refused_before_any_read():
 
 def test_a_copy_the_mirror_then_does_not_hold_is_unreadable_not_a_mismatch(tmp_path):
     mirror = Mirror()
-    mirror.run = lambda argv, route: (0, "", "")
+    mirror.run = lambda argv, route, descriptor: (0, "", "")
     with pytest.raises(mirror_image.Refused) as refused:
         fill(mirror, base=str(tmp_path))
     assert refused.value.reason == "mirror-unreadable"
@@ -153,8 +154,9 @@ def test_skopeo_runs_bounded_with_the_fixed_environment_and_the_route_alone(monk
     monkeypatch.setenv("CONTAINERS_REGISTRIES_CONF", "/ambient/registries.conf")
     monkeypatch.setattr(bounded_process, "run", run)
     route = mirror_image.environment(EGRESS, MIRROR)
-    assert mirror_image.run(COPY, route) == (0, "Copying blob\n", "")
-    assert calls == [(COPY, mirror_image.COPY_SECONDS, mirror_image.COPY_OUTPUT, {"environment": dict(mirror_image.ENVIRONMENT, **route)})]
+    assert mirror_image.run(COPY, route, 9) == (0, "Copying blob\n", "")
+    assert calls == [(COPY, mirror_image.COPY_SECONDS, mirror_image.COPY_OUTPUT,
+                      {"environment": dict(mirror_image.ENVIRONMENT, **route), "pass_fds": (9,)})]
 
 
 @pytest.mark.parametrize("kind, cause", [("timeout", "skopeo did not finish within 1200 seconds"),
@@ -165,7 +167,7 @@ def test_a_copy_that_does_not_finish_names_the_origin_unreachable(monkeypatch, k
 
     monkeypatch.setattr(bounded_process, "run", run)
     with pytest.raises(mirror_image.Refused) as refused:
-        mirror_image.run(COPY, mirror_image.environment(EGRESS, MIRROR))
+        mirror_image.run(COPY, mirror_image.environment(EGRESS, MIRROR), 9)
     assert refused.value.reason == "image-unreachable"
     assert str(refused.value) == "%s could not be copied into the image mirror: %s" % (IMAGES[1]["source"], cause)
 

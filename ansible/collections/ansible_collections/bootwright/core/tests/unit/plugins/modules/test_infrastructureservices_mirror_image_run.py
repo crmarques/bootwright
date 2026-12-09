@@ -23,10 +23,12 @@ ARGUMENTS = {"images": [{"name": "nginx"}], "mirror": "mirror.example.test:8443"
 def stubbed_fill(tmp_path, monkeypatch):
     """The fill answering from `answer`, recording its arguments; the module's temporary directory is the test's home."""
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(module.lent_custody, "ROOT", str(tmp_path))
     state = {"calls": [], "answer": (True, [{"name": "nginx", "digest": "sha256:" + "a" * 64}])}
 
     def fill(run, read, images, mirror, egress, username, password, trust, observe=False, base=None):
-        state["calls"].append({"images": images, "mirror": mirror, "username": username, "observe": observe, "scratch": sorted(os.listdir(base))})
+        scratch = [name for name in os.listdir(base or module.lent_custody.ROOT) if module.lent_custody.DIRECTORY.fullmatch(name)]
+        state["calls"].append({"images": images, "mirror": mirror, "username": username, "observe": observe, "scratch": sorted(scratch)})
         if isinstance(state["answer"], Exception):
             raise state["answer"]  # pylint: disable=raising-bad-type
         return state["answer"]

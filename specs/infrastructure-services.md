@@ -1135,10 +1135,10 @@ the Registry, an origin the host cannot copy from fails it with
 `mirror.unreadable`. The Registry's
 credential and trust anchor are lent to that one task as material, and reach
 the Registry alone, never the origin; no record or evidence holds them. The
-custody is the one **Release custody** below states: a `0700` directory beneath
-`/run` that is emptied and removed whatever the copy did and swept after a
-killed copy. The
-evidence names, in request order, each image the Registry holds by repository
+custody uses private directories beneath `/run/bootwright`. The module
+stages each directory before publication and lends its open file lock to
+the copy process. It sweeps earlier directories only when it can take their
+lock. The evidence names, in request order, each image the Registry holds by repository
 and digest (`TestTheImageFillReadsItsEffectFromTheImagesTheMirrorHolds`). The
 fill's removal takes nothing back and contacts no host, because the Registry's
 own removal deletes what was pushed: the image and release fills declare
@@ -1148,15 +1148,12 @@ their step with no adapter and no lent material
 Pruning an image no longer listed is
 [B1323](milestones/backlog.md#b1323).
 
-Not yet met: the image fill's module writes the auth file, mode `0600`, and the
-certificate directory, mode `0700`, in a `0700` directory it creates beneath
-Ansible's temporary directory of that task on the host's disk, and its reader
-makes a second such directory, `bootwright-mirror-trust-`, for the anchor alone;
-the module removes both after the last copy whatever its result
-(`test_the_credential_and_anchor_are_lent_to_the_mirror_alone_and_removed_after`,
-`test_a_failed_copy_names_the_origin_unreachable_and_still_removes_the_credential`),
-but a copy killed before that removal leaves them, because no sweep reaches
-them; tracked as [B1765](milestones/m1.md#b1765).
+The auth file is `0600` and its certificate directory is `0700`. The
+reader lends its trust anchor in a separate directory under the same custody.
+A copy that outlives its module keeps its files until its inherited lock
+closes. The next lend removes any abandoned directory it can lock
+(`test_a_child_keeps_the_lend_after_its_owner_closes_it`,
+`test_the_credential_and_anchor_are_lent_to_the_mirror_alone_and_removed_after`).
 
 **Release fill.** One block of the same family per such cluster,
 implementation `mirrorfill.ReleaseImplementation`, named
