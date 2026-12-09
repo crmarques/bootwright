@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 import os
+from types import SimpleNamespace
 
 import pytest
 
@@ -114,3 +115,88 @@ def test_registry_guard_refuses_a_same_named_containers_other_storage(monkeypatc
             hosted_publication_owner.prove_registry_mount(claim, claim.root, held)
     with pytest.raises(service_claims.Refused):
         hosted_publication_owner.converge(claim, "absent")
+
+
+def test_only_the_proved_package_tree_stage_is_cleaned(tmp_path, monkeypatch):
+    request = {"identity": {"context": "sample", "profile": "profile", "ownershipId": OWNER},
+               "publication": {"path": BASE + "/os/trees/profile/" + OWNER + "/tree"}}
+    claim = hosted_publication_owner.claim_for(request, CREATOR, "package-tree")
+    root = tmp_path / OWNER
+    root.mkdir()
+    stage = root / "tree.staging"
+    stage.mkdir()
+    (stage / "fixture").write_text("temporary")
+    kept = root / "tree"
+    kept.mkdir()
+    (kept / "fixture").write_text("published")
+    open_child = hosted_publication_owner.open_child
+
+    def opened(stack, parent, name):
+        return open_child(stack, parent, name, owner=os.geteuid())
+
+    monkeypatch.setattr(hosted_publication_owner, "open_child", opened)
+    monkeypatch.setattr(service_claims, "owns_root", lambda _root, _claim: False)
+    parent = os.open(tmp_path, os.O_DIRECTORY)
+    try:
+        with pytest.raises(service_claims.Refused, match="owner proof"):
+            hosted_publication_owner.remove_tree_stage(parent, OWNER, claim)
+        assert (stage / "fixture").read_text() == "temporary"
+        monkeypatch.setattr(service_claims, "owns_root", lambda _root, _claim: True)
+        assert hosted_publication_owner.remove_tree_stage(parent, OWNER, claim) == (True, True)
+        assert hosted_publication_owner.remove_tree_stage(parent, OWNER, claim) == (False, True)
+        assert hosted_publication_owner.remove_tree_stage(parent, "missing", claim) == (False, False)
+    finally:
+        os.close(parent)
+    assert (kept / "fixture").read_text() == "published"
+
+
+@pytest.mark.parametrize("shape", ["owned store", "absent service", "foreign owner", "absent store"])
+def test_registry_parent_proves_ownership_before_lending_a_descriptor(tmp_path, monkeypatch, shape):
+    install = hosted_publication_owner
+    request = {"identity": {"context": "sample", "registry": "images", "ownershipId": OWNER}}
+    claim = install.claim_for(request, CREATOR, "registry-mirror")
+    hosted = install.hosted_area.target("sample", ["services", "registry"])
+    instance = tmp_path / "images"
+    data = instance / "data"
+    store = data / OWNER
+    if shape == "owned store":
+        store.mkdir(parents=True)
+    elif shape != "absent service":
+        data.mkdir(parents=True)
+    entries = [SimpleNamespace(owner=claim.owner, root=hosted + "/images")] if shape != "foreign owner" else []
+
+    def walk(context, components, root, owner, create):
+        assert context == "sample" and list(components) == ["services", "registry"]
+        assert root == install.hosted_area.ROOT and owner == 0 and not create
+        found = [] if shape == "absent service" else [hosted]
+        return [os.open(tmp_path, os.O_DIRECTORY)], found or [root], False
+
+    @contextmanager
+    def ledger():
+        yield object()
+
+    original = install.open_child
+
+    def opener(stack, parent, name):
+        return original(stack, parent, name, owner=os.geteuid())
+
+    proved = []
+    monkeypatch.setattr(install.hosted_area, "walk", walk)
+    monkeypatch.setattr(install, "open_child", opener)
+    monkeypatch.setattr(service_claims, "hosted_root", ledger)
+    monkeypatch.setattr(service_claims, "read", lambda _fd: entries)
+    monkeypatch.setattr(service_claims, "owns_root", lambda fd, proof: os.fstat(fd).st_ino == instance.stat().st_ino and proof in entries)
+    monkeypatch.setattr(install, "prove_registry_mount", lambda proof, root, held: proved.append((proof, root, held)))
+
+    if shape in ("foreign owner", "absent store"):
+        with pytest.raises(service_claims.Refused):
+            with install.parent_for(claim, False):
+                pytest.fail("a registry without an owned store lent a descriptor")
+        assert not proved
+    else:
+        with install.parent_for(claim, False) as parent:
+            if shape == "absent service":
+                assert parent is None and not proved
+            else:
+                assert os.fstat(parent).st_ino == data.stat().st_ino
+                assert proved == [(entries[0], claim.root, (store.stat().st_dev, store.stat().st_ino))]

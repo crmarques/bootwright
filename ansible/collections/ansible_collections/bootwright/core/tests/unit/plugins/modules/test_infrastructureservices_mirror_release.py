@@ -402,3 +402,96 @@ def test_a_publisher_body_that_fails_mid_read_refuses_through_the_declared_route
     with pytest.raises(mirror_release.controller_files.AcquisitionRefused) as refused:
         body.read(4096)
     assert str(refused.value) == "the publisher could not be read through the declared route"
+
+
+def test_mirror_reads_lend_only_the_private_anchor_and_refuse_unproved_transport(tmp_path, monkeypatch):
+    status, payload = 200, b"manifest"
+    expected = "https://mirror.example.test/v2/release/manifests/latest"
+    anchors = []
+
+    def opened(url, **options):
+        assert url == expected and options["validate_certs"] and not options["use_proxy"]
+        assert options["follow_redirects"] == "none" and options["force_basic_auth"]
+        assert options["url_username"] == "synthetic-user" and options["url_password"] == "synthetic-token"
+        with open(options["ca_path"], encoding="utf-8") as anchor:
+            assert anchor.read() == "fixture anchor"
+        anchors.append(options["ca_path"])
+        if status == 0:
+            raise OSError("unpublished transport detail")
+        if status >= 400:
+            raise HTTPError(url, status, "synthetic", {}, io.BytesIO())
+        body = io.BytesIO(payload)
+        body.getcode = lambda: status
+        body.headers = {"docker-content-digest": CLI}
+        return body
+
+    monkeypatch.setattr(mirror_release, "open_url", opened)
+    with mirror_release.mirror_reads("synthetic-user", "synthetic-token", "fixture anchor", 2, str(tmp_path / "run")) as (get, head):
+        assert get(expected, mirror_release.MANIFESTS, 10) == (200, {}, payload)
+        assert head(expected) == CLI
+        with pytest.raises(mirror_release.Refused) as too_large:
+            get(expected, mirror_release.MANIFESTS, 1)
+        assert too_large.value.reason == "release-incomplete"
+        status = 404
+        assert head(expected) is None
+        assert get(expected, mirror_release.MANIFESTS, 10)[0] == 404
+        for status in (503, 0):
+            with pytest.raises(mirror_release.Refused) as unavailable:
+                head(expected)
+            assert unavailable.value.reason == "mirror-unreadable"
+            assert "unpublished" not in str(unavailable.value)
+    assert anchors and not any(os.path.exists(anchor) for anchor in anchors)
+
+
+def test_cleaning_verification_never_follows_an_unowned_link(tmp_path, run_module):
+    scratch = private(tmp_path)
+    kept = tmp_path / "kept"
+    kept.write_text("outside the scratch")
+    os.symlink(kept, os.path.join(scratch, "link"))
+    os.mkdir(os.path.join(scratch, "client"))
+    with open(os.path.join(scratch, "client", "scratch"), "wb") as handle:
+        handle.write(b"fixture")
+    result = run_module(mirror_release, {"mode": "clean", "scratch": scratch})
+    assert result["changed"] and os.listdir(scratch) == []
+    assert kept.read_text() == "outside the scratch"
+    os.chmod(scratch, 0o755)
+    refused = run_module(mirror_release, {"mode": "clean", "scratch": scratch})
+    assert refused["failed"] and "could not be safely emptied" in refused["msg"]
+
+
+@pytest.mark.parametrize("shape", ["no checksum", "repeated checksum", "oversized checksum", "oversized archive", "no client", "not an archive"])
+def test_copy_refuses_unusable_publisher_material_and_clears_its_stage(tmp_path, monkeypatch, shape):
+    publisher = Publisher()
+    if shape == "no checksum":
+        publisher.listed = b""
+    elif shape == "repeated checksum":
+        publisher.listed *= 2
+    elif shape == "oversized checksum":
+        monkeypatch.setattr(mirror_release, "MAX_CHECKSUMS", 8)
+    elif shape == "oversized archive":
+        monkeypatch.setattr(mirror_release, "MAX_CLIENT", 8)
+    elif shape in ("no client", "not an archive"):
+        publisher.archive = archive({"readme": b"no client"}) if shape == "no client" else b"not a tarfile"
+        publisher.listed = ("%s  %s\n" % (hashlib.sha256(publisher.archive).hexdigest(), CLIENT["file"])).encode()
+    scratch = private(tmp_path)
+    with pytest.raises(mirror_release.Refused) as refused:
+        copied(publisher.fetch, scratch)
+    assert refused.value.reason == "client-digest-mismatch"
+    assert os.listdir(scratch) == [] and list((tmp_path / "run").iterdir()) == []
+
+
+@pytest.mark.parametrize(("status", "encoding"), [(503, ""), (200, "gzip")])
+def test_publisher_rejects_other_responses_and_closes_them(status, encoding):
+    from types import SimpleNamespace
+
+    closed = []
+    response = SimpleNamespace(status=status, headers={"Content-Encoding": encoding}, close=lambda: closed.append(True))
+
+    class Routes:
+        def manager(self, _route, _host):
+            return SimpleNamespace(request=lambda *_args, **_kwargs: response)
+
+    fetch = mirror_release.publisher_fetch({"httpProxy": "", "httpsProxy": "", "noProxy": []}, Routes(), 1)
+    with pytest.raises(mirror_release.Refused) as refused:
+        fetch(CLIENT["url"], 4096)
+    assert refused.value.reason == "client-unreachable" and closed == [True]

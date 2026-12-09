@@ -734,3 +734,27 @@ func TestLogLinesCarryMillisecondsAndOldLinesStillDecode(t *testing.T) {
 		t.Fatalf("operation record time = %q (%v)", time, err)
 	}
 }
+
+func TestOutputReferencesNeverMixOwnershipAreas(t *testing.T) {
+	operation := "op-" + strings.Repeat("ab", 16)
+	install := "install-" + strings.Repeat("ab", 16)
+	for _, tc := range []struct {
+		ref  OutputRef
+		want string
+	}{
+		{OutputRef{Kind: OutputAttempt, Operation: operation, Block: "alpha", Attempt: 2, Resolution: 5}, operation + "/blocks/alpha/attempt-000002-resolution-000005.output"},
+		{OutputRef{Kind: OutputRun, Run: "run-000002"}, "run-000002.output"},
+		{OutputRef{Kind: OutputInstall, Install: "install-000002"}, "install-000002.output"},
+		{OutputRef{Kind: OutputInstall, Install: install}, install + ".output"},
+		{OutputRef{Kind: OutputAttempt, Operation: operation, Block: "alpha", Attempt: 0}, ""},
+		{OutputRef{Kind: OutputAttempt, Operation: operation, Block: "../alpha", Attempt: 2}, ""},
+		{OutputRef{Kind: OutputRun, Run: "run-000002", Operation: operation}, ""},
+		{OutputRef{Kind: OutputRun, Run: "run-000002", Install: install}, ""},
+		{OutputRef{Kind: OutputInstall, Install: "install-../other"}, ""},
+	} {
+		got, err := tc.ref.Path()
+		if got != tc.want || (err == nil) != (tc.want != "") {
+			t.Errorf("path of %+v = %q (%v), want %q", tc.ref, got, err, tc.want)
+		}
+	}
+}
