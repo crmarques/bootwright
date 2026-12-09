@@ -4945,6 +4945,23 @@ effect gone or never made, and the engine keeps that disposition.
 Needs stay declared in `Contract()`; an effect's location decides only its
 disposition, never a [retirement need](#retirement-need-and-host-coverage).
 
+The operator owns a supplied substrate, storage service or other external
+target. Its `external/<ref>` location identifies where an effect lives.
+A capability that creates a resource there may take back that resource
+through its own frozen inverse and original identity proof. The target and
+its pre-existing resources remain with the operator.
+
+An object that a cluster controller creates is owned by the controller
+unless the capability declares that object as its own effect and can prove
+the registered incarnation. When the cluster stays, an inverse names which
+such objects it removes and retains the rest. On a retired cluster, an
+effect at the cluster location leaves only with the teardown proofs for
+that location. Separate external data keeps its own disposition. The
+[vSphere installation](milestones/m9.md#b733),
+[GitLab external service](milestones/m4.md#b93) and
+[cluster-hosted data service](milestones/backlog.md#b789) items carry the
+remaining capability work.
+
 The engine gives each effect exactly one disposition as the removal plan
 freezes. A location is gone through a covering step whose frozen `covers`
 leaves it gone: a root gone for `machine/<m>/root`, `deleted`, `data-disks`
