@@ -2886,6 +2886,18 @@ authorization and confirmation gates, a continuation's re-proof of its input,
 automation, execution closure and host, and a removal's resolution and
 quiescence proof, stays the verb's.
 
+The review digest, when present, binds the chosen input, operation records,
+build, scope and execution controls. Pass it to the same verb with
+`--expect-plan` to refuse if that basis changed. The verb rechecks the basis
+before admission. A preview that only finalizes a recorded operation reports
+its frozen plan digest and omits the review digest.
+
+Held by `TestEveryPreviewDecidesAsItsVerbDoes`,
+`TestAStagePreviewMarksWhatTheNextApplyAdmits`,
+`TestAReviewedPlanBindsItsScopeAndRecordedStanding`,
+`TestReviewedContinuationRechecksRecordedProgressBeforeAdmission`,
+and `TestADestroyWithoutAFloorFinalizesAStagedDestroyAtItsFrozenFloor`.
+
 ### Presentation groups and implementation identity
 
 A domain capability may define ordered presentation groups within its block for
