@@ -3486,6 +3486,12 @@ The cluster step adds its own actions from the predicates its run reads: the
 | replication | retirement recorded for both clusters | retirement recorded, erase pending | goes with both clusters' teardown, or refuses as the cluster does | `ceph.hosts-survive` |
 | physical retirement | not planned | erase receipts, retained-root cleanup or no install proved | kept below the floor | not reached |
 
+Releasing the preparation records of a kept host requires both its owner
+record and its exact host scope before the runtime tree is renamed aside.
+A tree with missing or mismatched ownership evidence, including a partial
+creation that published neither record, refuses `ownership`. An absent
+tree is settled. A retry finishes an earlier discard already renamed aside.
+
 Removal uses the frozen applied DAG and takes dependents before dependencies.
 Cluster teardown cannot indiscriminately purge foreign services, pools, OSDs,
 credentials or host packages. Every inverse re-proves identity, ownership,

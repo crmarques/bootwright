@@ -559,6 +559,12 @@ def test_the_host_release_removes_its_preparation_records_and_keeps_the_package_
     assert runtime.host_release_observe() == {"removed": True}
     assert runtime.host_release() == {"changed": False, "removed": True}
     os.makedirs(markers.path, mode=0o755)
+    markers.write("scope.json", runtime.scope())
+    with pytest.raises(ceph_native.Refusal, match="^ownership$"):
+        runtime.host_release()
+    assert runtime.host_release_observe() == {"removed": False}
+    assert markers.read("scope.json") == runtime.scope()
+    os.unlink(os.path.join(markers.path, "scope.json"))
     markers.write("owner.json", ceph_native.marker_identity(runtime.request))
     markers.write("scope.json", dict(runtime.scope(), host="node-2"))
     with pytest.raises(ceph_native.Refusal, match="^ownership$"):

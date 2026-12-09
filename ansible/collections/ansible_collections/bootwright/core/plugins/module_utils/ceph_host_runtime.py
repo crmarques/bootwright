@@ -950,8 +950,7 @@ class HostRuntime:
         durable = self.markers or ceph_native.Markers(self.request, root=ROOT, owner_record=ceph_native.HOST_OWNER_RECORD)
 
         def proved():
-            if durable.owned():
-                require(canonical(durable.read("scope.json")) == canonical(self.scope()), "ownership")
+            require(durable.owned() and canonical(durable.read("scope.json")) == canonical(self.scope()), "ownership")
         changed = ceph_native_kept.discard_directory(durable.path, proved)
         return {"changed": changed, "removed": True}
 
