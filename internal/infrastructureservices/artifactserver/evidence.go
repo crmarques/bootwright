@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/internal/infrastructureservices/managedservice"
 )
 
@@ -11,24 +12,32 @@ import (
 // strictly: an adapter cannot widen a postcondition, invent a listener or
 // report a certificate the operation did not bind.
 type Evidence struct {
-	StartedAfterFiles bool               `json:"startedAfterFiles"`
-	Absent            bool               `json:"absent"`
-	ClaimHeld         bool               `json:"claimHeld,omitempty"`
-	Container         string             `json:"container"`
-	ContentRoot       bool               `json:"contentRoot"`
-	Listeners         []ListenerEvidence `json:"listeners"`
-	Postcondition     bool               `json:"postcondition"`
-	Request           string             `json:"request"`
-	Unit              string             `json:"unit"`
+	StartedAfterFiles bool                      `json:"startedAfterFiles"`
+	Absent            bool                      `json:"absent"`
+	ClaimHeld         bool                      `json:"claimHeld,omitempty"`
+	Container         adapterprotocol.ImageText `json:"container"`
+	ContentRoot       bool                      `json:"contentRoot"`
+	Listeners         []ListenerEvidence        `json:"listeners"`
+	Postcondition     bool                      `json:"postcondition"`
+	Request           adapterprotocol.Digest    `json:"request"`
+	Unit              managedservice.UnitState  `json:"unit"`
+}
+
+type ListenerProtocol string
+
+func (ListenerProtocol) Values() []string { return []string{"http", "https"} }
+
+func (p *ListenerProtocol) UnmarshalText(text []byte) error {
+	return adapterprotocol.ParseEnum(p, text, p.Values())
 }
 
 type ListenerEvidence struct {
-	Address     string `json:"address"`
-	Fingerprint string `json:"fingerprint"`
-	Name        string `json:"name"`
-	Port        int    `json:"port"`
-	Protocol    string `json:"protocol"`
-	Status      string `json:"status"`
+	Address     adapterprotocol.AddressText `json:"address"`
+	Fingerprint adapterprotocol.Digest      `json:"fingerprint"`
+	Name        adapterprotocol.NameText    `json:"name"`
+	Port        int                         `json:"port"`
+	Protocol    ListenerProtocol            `json:"protocol"`
+	Status      adapterprotocol.ValueText   `json:"status"`
 }
 
 // listenerPorts are the ports the server binds, each once and in order, which
@@ -104,23 +113,23 @@ func (e Evidence) Ready(request Request, fingerprint string) error {
 	}
 	observed := slices.Clone(e.Listeners)
 	slices.SortFunc(observed, func(x, y ListenerEvidence) int {
-		if order := strings.Compare(x.Name, y.Name); order != 0 {
+		if order := strings.Compare(x.Name.Render(), y.Name.Render()); order != 0 {
 			return order
 		}
-		return strings.Compare(x.Address, y.Address)
+		return strings.Compare(x.Address.Render(), y.Address.Render())
 	})
 	for index, target := range targets {
 		listener := observed[index]
-		if listener.Name != target.Name || listener.Address != target.Address || listener.Port != target.Port || listener.Protocol != target.Protocol {
+		if !listener.Name.Equal(target.Name) || !listener.Address.Equal(target.Address) || listener.Port != target.Port || string(listener.Protocol) != target.Protocol {
 			return artifactListenersMismatch.Fail("the artifact-server evidence does not match its frozen listeners", "")
 		}
-		if !strings.HasPrefix(listener.Status, "HTTP/1.") {
+		if !httpStatus(listener.Status) {
 			return artifactListenerUnanswered.Fail("an artifact-server listener did not answer with an HTTP status line", "")
 		}
-		if target.Protocol == "https" && (len(listener.Fingerprint) != 64 || strings.Trim(listener.Fingerprint, "0123456789abcdef") != "") {
+		if target.Protocol == "https" && listener.Fingerprint == "" {
 			return artifactCertificateEvidenceInvalid.Fail("an artifact-server listener supplied no usable certificate fingerprint", "")
 		}
-		if target.Protocol == "https" && listener.Fingerprint != fingerprint {
+		if target.Protocol == "https" && string(listener.Fingerprint) != fingerprint {
 			return artifactCertificateMismatch.Fail("an artifact-server listener presented a different certificate than the operation bound", "")
 		}
 		if target.Protocol == "http" && listener.Fingerprint != "" {
@@ -128,6 +137,11 @@ func (e Evidence) Ready(request Request, fingerprint string) error {
 		}
 	}
 	return nil
+}
+
+func httpStatus(status adapterprotocol.ValueText) bool {
+	text, kept := status.Text()
+	return kept && strings.HasPrefix(text, "HTTP/1.")
 }
 
 func ValidatePresence(data []byte, request Request, digest, fingerprint string) error {

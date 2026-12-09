@@ -59,7 +59,7 @@ func TestCloneSeedGolden(t *testing.T) {
 	if _, err := New(nil).Plan(context.Background(), input); err != nil {
 		t.Fatalf("clone-only plan without a media reader: %v", err)
 	}
-	evidence := completeEvidence(r, "digest", "marker")
+	evidence := completeEvidence(r, fixtureDigest, "marker")
 	var e Evidence
 	if err := json.Unmarshal(evidence, &e); err != nil {
 		t.Fatal(err)
@@ -68,23 +68,23 @@ func TestCloneSeedGolden(t *testing.T) {
 	e.OS = OSEvidence{ID: "rhel", VersionID: "9.8"}
 	e.TPM2 = true
 	data, _ := json.Marshal(e)
-	if err := ValidatePresence(data, r, "digest", "marker"); err == nil {
+	if err := ValidatePresence(data, r, fixtureDigest, "marker"); err == nil {
 		t.Fatal("clone without cloud-init completion was accepted")
 	}
 	e.CloudInit = true
 	data, _ = json.Marshal(e)
-	if err := ValidatePresence(data, r, "digest", "marker"); err != nil {
+	if err := ValidatePresence(data, r, fixtureDigest, "marker"); err != nil {
 		t.Fatal(err)
 	}
 	e.TPM2 = false
 	data, _ = json.Marshal(e)
-	if err := ValidatePresence(data, r, "digest", "marker"); err == nil {
+	if err := ValidatePresence(data, r, fixtureDigest, "marker"); err == nil {
 		t.Fatal("clone without its required TPM proof was accepted")
 	}
 	e.TPM2 = true
 	e.OS.VersionID = "9.7"
 	data, _ = json.Marshal(e)
-	if err := ValidatePresence(data, r, "digest", "marker"); err == nil {
+	if err := ValidatePresence(data, r, fixtureDigest, "marker"); err == nil {
 		t.Fatal("clone on the wrong release was accepted")
 	}
 }
@@ -141,12 +141,12 @@ func TestCloneRemovalUsesTheRegisteredVMPinBeforeContactingItsPort(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	call, _ := execution(t, "digest")
+	call, _ := execution(t, fixtureDigest)
 	call.Block.Request = raw
 	call.Material[req.Target.HostKeyRef] = secrets.NewMaterial(map[secrets.Part][]byte{secrets.PublicKeyPart: []byte("ssh-ed25519 AAAAHOST")})
 	call.Proved = []lifecycle.BlockEvidence{{Object: "different", Operation: "unrelated"}}
 	call.ApplyProved = []lifecycle.BlockEvidence{{Object: req.Identity.Object, Operation: "original"}}
-	gone, _ := json.Marshal(Evidence{Absent: true, Postcondition: true, Request: call.Block.RequestDigest})
+	gone, _ := json.Marshal(Evidence{Absent: true, Postcondition: true, Request: Digest(call.Block.RequestDigest)})
 	runner := &fakeRunner{result: lifecycle.RunResult{Outcome: reconciliation.OutcomeChanged, Evidence: gone}}
 	proved := &pinReader{pinned: true, identity: machine.HardwareIdentity{UUID: "vcenter-instance", Serial: `{"moRef":"vm-17","instanceUUID":"original-vm"}`}}
 	capability := New(runner).WithIdentities(proved)

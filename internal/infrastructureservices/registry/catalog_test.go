@@ -21,6 +21,7 @@ import (
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/infrastructureservices/managedservice"
@@ -252,8 +253,8 @@ func TestARegistryIsPresentOnlyWhenItPresentsTheBoundCertificate(t *testing.T) {
 		block, _ := frozen(t, capability, catalog("usernamePassword"))
 		request, _ := managedservice.DecodeRequest(block.Request, managedservice.RequestVersion)
 		evidence, _ := json.Marshal(managedservice.Evidence{
-			Answers:   []managedservice.Answer{{Address: "192.0.2.1", Answer: "HTTP/1.1 200 OK", Fingerprint: tc.presented, Port: 5000}},
-			Container: request.Image, ContentRoot: true, Postcondition: true, Request: block.RequestDigest, StartedAfterFiles: true, Unit: "active",
+			Answers:   []managedservice.Answer{{Address: adapterprotocol.NewAddressText("192.0.2.1"), Answer: adapterprotocol.NewValueText("HTTP/1.1 200 OK"), Fingerprint: adapterprotocol.Digest(tc.presented), Port: 5000}},
+			Container: adapterprotocol.NewImageText(request.Image), ContentRoot: true, Postcondition: true, Request: adapterprotocol.Digest(block.RequestDigest), StartedAfterFiles: true, Unit: "active",
 		})
 		runner.result = lifecycle.RunResult{Outcome: "changed", Evidence: evidence}
 		result, err := capability.Apply(context.Background(), lifecycle.Execution{Operation: "op-1", ApplyOperation: testCreator, Context: testContext, Attempt: 1, Block: block, Material: material})

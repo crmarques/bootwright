@@ -43,7 +43,7 @@ func servedFingerprint(data []byte) string {
 	}
 	for _, listener := range evidence.Listeners {
 		if listener.Protocol == "https" {
-			return listener.Fingerprint
+			return string(listener.Fingerprint)
 		}
 	}
 	return ""

@@ -1154,8 +1154,8 @@ func TestANamedRefusalKeepsItsCallersSignalThroughEveryRewrite(t *testing.T) {
 	for _, record := range []adapterprotocol.Record{
 		{Phase: "refused", Reason: "monitoring-login-drift"},
 		{Phase: "refused", Reason: "monitoring-login-drift", Detail: "prometheus"},
-		{Phase: "refused", Reason: "monitoring-login-drift", NativeError: &adapterprotocol.NativeError{Coordinate: "ceph-0", Cause: "prometheus holds neither login"}},
-		{Phase: "refused", Reason: "monitoring-login-drift", Detail: "prometheus", NativeError: &adapterprotocol.NativeError{Coordinate: "ceph-0", Cause: "prometheus holds neither login"}},
+		{Phase: "refused", Reason: "monitoring-login-drift", NativeError: adapterprotocol.NewNativeError("ceph-0", "prometheus holds neither login")},
+		{Phase: "refused", Reason: "monitoring-login-drift", Detail: "prometheus", NativeError: adapterprotocol.NewNativeError("ceph-0", "prometheus holds neither login")},
 	} {
 		verdict := judge.Judge(context.Background(), record, adapterprotocol.Moment{Open: true})
 		reported := diagnostics.Of(verdict.Failure)

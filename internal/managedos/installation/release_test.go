@@ -45,19 +45,19 @@ func TestInstallationHasOneReleaseExpectationForEveryUpdatePolicy(t *testing.T) 
 func TestInstallWithoutUpdateCannotCompleteOnAnotherMinor(t *testing.T) {
 	t.Parallel()
 	request := pinnedRequest(t, labCatalog(withPolicy(installProfile(), managedos.UpdateNone)))
-	marker, err := MarkerFor(request, "digest")
+	marker, err := MarkerFor(request, fixtureDigest)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var evidence Evidence
-	if err := json.Unmarshal(completeEvidence(request, "digest", string(marker)), &evidence); err != nil {
+	if err := json.Unmarshal(completeEvidence(request, fixtureDigest, string(marker)), &evidence); err != nil {
 		t.Fatal(err)
 	}
-	if err := ValidatePresence(encode(t, evidence), request, "digest", string(marker)); err != nil {
+	if err := ValidatePresence(encode(t, evidence), request, fixtureDigest, string(marker)); err != nil {
 		t.Fatalf("matching release was refused: %+v", diagnostics.Of(err))
 	}
 	evidence.OS.VersionID = "9.9"
-	reported := diagnostics.Of(ValidatePresence(encode(t, evidence), request, "digest", string(marker)))
+	reported := diagnostics.Of(ValidatePresence(encode(t, evidence), request, fixtureDigest, string(marker)))
 	if len(reported) != 1 || reported[0].Code != "install.update-refused" || !strings.Contains(reported[0].Message, "reports VERSION_ID 9.9") {
 		t.Fatalf("an update-none release mismatch was not identified: %+v", reported)
 	}

@@ -299,7 +299,7 @@ func TestRegistrationValuesOutsideTheWorkerClassRefuseBeforeEffects(t *testing.T
 func registrationEvidence(t *testing.T, request Request, marker string, registration RegistrationEvidence, change func(*Evidence)) []byte {
 	t.Helper()
 	var evidence Evidence
-	if err := json.Unmarshal(completeEvidence(request, "digest", marker), &evidence); err != nil {
+	if err := json.Unmarshal(completeEvidence(request, fixtureDigest, marker), &evidence); err != nil {
 		t.Fatal(err)
 	}
 	evidence.Registration = registration
@@ -311,21 +311,21 @@ func registrationEvidence(t *testing.T, request Request, marker string, registra
 
 func TestCompletionRequiresAnOwnedRegistration(t *testing.T) {
 	request := pinnedRequest(t, labCatalog(registeringProfile(), rhelEntitlement()))
-	marker, _ := MarkerFor(request, "digest")
+	marker, _ := MarkerFor(request, fixtureDigest)
 	for _, registration := range []RegistrationEvidence{{}, {State: "absent"}, {Consumer: ownedConsumer, State: "pending"}, {State: "foreign"}} {
-		err := ValidatePresence(registrationEvidence(t, request, string(marker), registration, nil), request, "digest", string(marker))
+		err := ValidatePresence(registrationEvidence(t, request, string(marker), registration, nil), request, fixtureDigest, string(marker))
 		if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != "install.postcondition-unmet" ||
 			reported[0].Message != "the installed machine is not registered with a subscription consumer this installation created" {
 			t.Fatalf("%+v: refusal = %#v", registration, reported)
 		}
 	}
 	owned := RegistrationEvidence{Consumer: ownedConsumer, State: "owned"}
-	if err := ValidatePresence(registrationEvidence(t, request, string(marker), owned, nil), request, "digest", string(marker)); err != nil {
+	if err := ValidatePresence(registrationEvidence(t, request, string(marker), owned, nil), request, fixtureDigest, string(marker)); err != nil {
 		t.Fatalf("an owned registration refused: %v", diagnostics.Of(err))
 	}
 	plain := pinnedRequest(t, labCatalog())
-	plainMarker, _ := MarkerFor(plain, "digest")
-	if err := ValidatePresence(registrationEvidence(t, plain, string(plainMarker), RegistrationEvidence{}, nil), plain, "digest", string(plainMarker)); err != nil {
+	plainMarker, _ := MarkerFor(plain, fixtureDigest)
+	if err := ValidatePresence(registrationEvidence(t, plain, string(plainMarker), RegistrationEvidence{}, nil), plain, fixtureDigest, string(plainMarker)); err != nil {
 		t.Fatalf("an installation without a registration needs one: %v", diagnostics.Of(err))
 	}
 }
@@ -334,10 +334,10 @@ func unfinished(evidence *Evidence) { evidence.Postcondition = false }
 
 func TestUnregisteredInstalledMachineIsAPositivePartial(t *testing.T) {
 	request := pinnedRequest(t, labCatalog(registeringProfile(), rhelEntitlement()))
-	marker, _ := MarkerFor(request, "digest")
+	marker, _ := MarkerFor(request, fixtureDigest)
 	for _, registration := range []RegistrationEvidence{{State: "absent"}, {Consumer: ownedConsumer, State: "pending"}} {
 		evidence := registrationEvidence(t, request, string(marker), registration, unfinished)
-		if effect, err := installationEffect(reconciliation.Apply, evidence, request, "digest", string(marker)); effect != reconciliation.EffectPartial {
+		if effect, err := installationEffect(reconciliation.Apply, evidence, request, fixtureDigest, string(marker)); effect != reconciliation.EffectPartial {
 			t.Fatalf("%+v: effect = %s (%v)", registration, effect, diagnostics.Of(err))
 		}
 	}
@@ -345,16 +345,16 @@ func TestUnregisteredInstalledMachineIsAPositivePartial(t *testing.T) {
 
 func TestForeignRegistrationStaysUnknown(t *testing.T) {
 	request := pinnedRequest(t, labCatalog(registeringProfile(), rhelEntitlement()))
-	marker, _ := MarkerFor(request, "digest")
+	marker, _ := MarkerFor(request, fixtureDigest)
 	evidence := registrationEvidence(t, request, string(marker), RegistrationEvidence{State: "foreign"}, unfinished)
-	if effect, _ := installationEffect(reconciliation.Apply, evidence, request, "digest", string(marker)); effect != reconciliation.EffectUnknown {
+	if effect, _ := installationEffect(reconciliation.Apply, evidence, request, fixtureDigest, string(marker)); effect != reconciliation.EffectUnknown {
 		t.Fatalf("effect = %s", effect)
 	}
 	canonical, err := request.Canonical()
 	if err != nil {
 		t.Fatal(err)
 	}
-	block := reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: request.Identity.Block, Object: "rhel-01", Request: canonical}, RequestDigest: "digest"}
+	block := reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: request.Identity.Block, Object: "rhel-01", Request: canonical}, RequestDigest: fixtureDigest}
 	unresolved, explains := New(nil).Unresolved(reconciliation.Apply, block, evidence, nil)
 	if !explains || !strings.Contains(unresolved.Reason, "the installed machine is registered with a subscription consumer this installation did not create") {
 		t.Fatalf("unresolved = %+v (%t)", unresolved, explains)
@@ -385,20 +385,20 @@ func TestRepositoryEditMovesTheInstallationRequestAndMarker(t *testing.T) {
 
 func TestMalformedRegistrationEvidenceIsRefused(t *testing.T) {
 	request := pinnedRequest(t, labCatalog(registeringProfile(), rhelEntitlement()))
-	marker, _ := MarkerFor(request, "digest")
+	marker, _ := MarkerFor(request, fixtureDigest)
 	for _, registration := range []RegistrationEvidence{
 		{State: "registered"}, {State: "owned"}, {Consumer: "not-a-uuid", State: "owned"},
-		{Consumer: strings.ToUpper(ownedConsumer), State: "pending"}, {Consumer: ownedConsumer, State: "absent"},
+		{Consumer: ConsumerID(strings.ToUpper(ownedConsumer)), State: "pending"}, {Consumer: ownedConsumer, State: "absent"},
 		{Consumer: ownedConsumer, State: "foreign"}, {Consumer: ownedConsumer},
 	} {
 		evidence := registrationEvidence(t, request, string(marker), registration, nil)
-		_, err := decodeEvidence(evidence, "digest")
-		if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Message != "the installation evidence reports a malformed registration" {
+		_, err := decodeEvidence(evidence, fixtureDigest)
+		if reported := diagnostics.Of(err); !refusedAsMalformed(reported, "the installation evidence reports a malformed registration") {
 			t.Fatalf("%+v: refusal = %#v", registration, reported)
 		}
 	}
 	for _, registration := range []RegistrationEvidence{{}, {State: "absent"}, {State: "foreign"}, {Consumer: ownedConsumer, State: "owned"}, {Consumer: ownedConsumer, State: "pending"}} {
-		if _, err := decodeEvidence(registrationEvidence(t, request, string(marker), registration, nil), "digest"); err != nil {
+		if _, err := decodeEvidence(registrationEvidence(t, request, string(marker), registration, nil), fixtureDigest); err != nil {
 			t.Fatalf("%+v refused: %v", registration, diagnostics.Of(err))
 		}
 	}

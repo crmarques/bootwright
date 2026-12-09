@@ -17,7 +17,7 @@ description:
   - Compares the running network nmstate reported with the declared subset of
     the desired nmstate document and names each difference.
   - Reads no file, runs no command and needs no secret.
-  - An unreadable running network returns its read problem without failing the module.
+  - An unreadable running network returns no difference and is not comparable, without failing the module.
   - Performs no change and is safe to repeat.
 options:
   document:
@@ -53,10 +53,12 @@ count:
   returned: always
   type: int
 differences:
-  description: The first differences, each printable ASCII and bounded.
+  description:
+    - The first differences, each a record of its object, a closed attribute and the observed and declared values.
+    - A value outside its bound is withheld as its length.
   returned: always
   type: list
-  elements: str
+  elements: dict
 """
 
 import json
@@ -90,11 +92,13 @@ def running_document(running):
 def result(document, running):
     """The module result for a document and the running network text."""
     running, unreadable = running_document(running)
-    differences = [unreadable] if unreadable else compare(document, running)
+    differences = None if unreadable else compare(document, running)
+    comparable = differences is not None
+    differences = differences or []
     return {
         "changed": False,
-        "comparable": not unreadable,
-        "matched": not differences,
+        "comparable": comparable,
+        "matched": comparable and not differences,
         "count": len(differences),
         "differences": bounded_differences(differences),
     }

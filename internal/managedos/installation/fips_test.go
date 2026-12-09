@@ -65,7 +65,7 @@ func fipsExecution(t *testing.T, publicLine string) lifecycle.Execution {
 	return lifecycle.Execution{
 		Block: reconciliation.Block{
 			BlockDefinition: reconciliation.BlockDefinition{ID: "os-install-rhel-01", Request: canonical},
-			RequestDigest:   "digest",
+			RequestDigest:   fixtureDigest,
 		},
 		Material: material,
 	}
@@ -218,32 +218,32 @@ func TestFIPSApplyRefusesABoundEd25519OrShortRSAFleetKey(t *testing.T) {
 
 func TestFIPSCompletionRequiresTheProvedFIPSState(t *testing.T) {
 	fips := pinnedRequest(t, labCatalog(fipsProfile()))
-	marker, _ := MarkerFor(fips, "digest")
+	marker, _ := MarkerFor(fips, fixtureDigest)
 	evidence := func(request Request, proved bool) []byte {
 		var decoded map[string]any
-		if err := json.Unmarshal(completeEvidence(request, "digest", string(marker)), &decoded); err != nil {
+		if err := json.Unmarshal(completeEvidence(request, fixtureDigest, string(marker)), &decoded); err != nil {
 			t.Fatal(err)
 		}
 		decoded["fips"] = proved
 		data, _ := json.Marshal(decoded)
 		return data
 	}
-	err := ValidatePresence(evidence(fips, false), fips, "digest", string(marker))
+	err := ValidatePresence(evidence(fips, false), fips, fixtureDigest, string(marker))
 	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Message != "the installed machine does not report the FIPS mode its installation enabled" {
 		t.Fatalf("refusal = %#v", reported)
 	}
-	if err := ValidatePresence(evidence(fips, true), fips, "digest", string(marker)); err != nil {
+	if err := ValidatePresence(evidence(fips, true), fips, fixtureDigest, string(marker)); err != nil {
 		t.Fatalf("proved FIPS refused: %v", diagnostics.Of(err))
 	}
 	plain := pinnedRequest(t, labCatalog())
-	plainMarker, _ := MarkerFor(plain, "digest")
-	if err := ValidatePresence(completeEvidence(plain, "digest", string(plainMarker)), plain, "digest", string(plainMarker)); err != nil {
+	plainMarker, _ := MarkerFor(plain, fixtureDigest)
+	if err := ValidatePresence(completeEvidence(plain, fixtureDigest, string(plainMarker)), plain, fixtureDigest, string(plainMarker)); err != nil {
 		t.Fatalf("an installation without FIPS needs its proof: %v", diagnostics.Of(err))
 	}
 }
 
 func TestGuestAgentHostKeyTypeEntersThePlacementPolicyCheck(t *testing.T) {
-	call, _ := execution(t, "digest")
+	call, _ := execution(t, fixtureDigest)
 	runner := &fakeRunner{}
 	_, _ = New(runner).Apply(context.Background(), call)
 	if len(runner.requests) != 1 || runner.requests[0].MaterialValues["generatedHostKeyType"] != "ssh-ed25519" {
@@ -276,11 +276,11 @@ func TestGuestAgentHostKeyTypeEntersThePlacementPolicyCheck(t *testing.T) {
 		reported[0].Remediation != "take this context back with bootwright destroy --context lab-b, then run bootwright apply --context lab-b; FIPS mode is set only at installation" {
 		t.Fatalf("refusal = %#v", reported)
 	}
-	delivered, request := execution(t, "digest")
+	delivered, request := execution(t, fixtureDigest)
 	request.Target = Target{Channel: substrate.ChannelDeliveredKey, HostKeyRef: "metal-01-host-key", HostKeyType: "ed25519", Physical: true, Substrate: substrate.ArmBaremetal,
 		MachinePort: request.Target.MachinePort}
 	delivered.Material["metal-01-host-key"] = secrets.NewMaterial(map[secrets.Part][]byte{secrets.PublicKeyPart: []byte("ssh-ed25519 AAAAHOST\n")})
-	marker, _ := MarkerFor(request, "digest")
+	marker, _ := MarkerFor(request, fixtureDigest)
 	physical := &fakeRunner{}
 	capability := New(nil).WithIdentities(&pinReader{})
 	capability.runner = physical
@@ -293,9 +293,9 @@ func TestGuestAgentHostKeyTypeEntersThePlacementPolicyCheck(t *testing.T) {
 }
 
 func TestAFrozenGuestHostKeyTypeThisExecutableDoesNotGenerateRefuses(t *testing.T) {
-	call, request := execution(t, "digest")
+	call, request := execution(t, fixtureDigest)
 	request.Target.HostKeyType = "rsa"
-	marker, _ := MarkerFor(request, "digest")
+	marker, _ := MarkerFor(request, fixtureDigest)
 	runner := &fakeRunner{}
 	capability := New(nil).WithIdentities(&pinReader{})
 	capability.runner = runner
@@ -316,16 +316,16 @@ func TestDependentFIPSRequiresCompletedInstallationProof(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		marker, _ := MarkerFor(request, "digest")
+		marker, _ := MarkerFor(request, fixtureDigest)
 		var evidence map[string]any
-		if err := json.Unmarshal(completeEvidence(request, "digest", string(marker)), &evidence); err != nil {
+		if err := json.Unmarshal(completeEvidence(request, fixtureDigest, string(marker)), &evidence); err != nil {
 			t.Fatal(err)
 		}
 		evidence["fips"] = enabled
 		evidence["hostKey"] = rsaPublicLine(2048)
 		raw, _ := json.Marshal(evidence)
 		proof := lifecycle.BlockEvidence{Kind: Kind, Object: request.Identity.Object, Implementation: Implementation, Verb: reconciliation.Apply, State: reconciliation.BlockDone, Evidence: raw,
-			Block: reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{Kind: Kind, Object: request.Identity.Object, Implementation: Implementation, Request: canonical}, RequestDigest: "digest"}}
+			Block: reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{Kind: Kind, Object: request.Identity.Object, Implementation: Implementation, Request: canonical}, RequestDigest: fixtureDigest}}
 		err = ProvedFIPS([]lifecycle.BlockEvidence{proof}, request.Identity.Object, request.Address)
 		if (err == nil) != enabled {
 			t.Fatalf("enabled %t: %v", enabled, diagnostics.Of(err))

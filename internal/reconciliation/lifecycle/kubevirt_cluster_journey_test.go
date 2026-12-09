@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/internal/containercluster/agentinstall"
 	"github.com/crmarques/bootwright/internal/containercluster/openshift"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
@@ -173,21 +174,21 @@ func (h *kubevirtHost) proof(run lifecycle.RunRequest) (lifecycle.RunResult, err
 		return lifecycle.RunResult{}, err
 	}
 	if run.Operation == "destroy" {
-		return kubevirtResult("unchanged", kubevirt.HostEvidence{Absent: true, Failures: []string{}, Networks: []kubevirt.NetworkEvidence{},
-			Postcondition: true, Request: run.Digest})
+		return kubevirtResult("unchanged", kubevirt.HostEvidence{Absent: true, Failures: []kubevirt.HostFailure{}, Networks: []kubevirt.NetworkEvidence{},
+			Postcondition: true, Request: adapterprotocol.Digest(run.Digest)})
 	}
 	networks := []kubevirt.NetworkEvidence{}
 	for _, network := range request.Networks {
-		held := kubevirt.NetworkEvidence{Attachment: network.Attachment, CNIType: "bridge", Present: true}
+		held := kubevirt.NetworkEvidence{Attachment: adapterprotocol.KubernetesName(network.Attachment), CNIType: "bridge", Present: true}
 		if network.Derived != "" {
 			held.CNIType, held.Topology = "ovn-k8s-cni-overlay", "localnet"
 		}
 		networks = append(networks, held)
 	}
-	return kubevirtResult("unchanged", kubevirt.HostEvidence{Failures: []string{}, KubeSystemUID: kubevirtHostUID, MACPool: "outside",
-		Networks: networks, Postcondition: true, ReadWriteMany: true, Request: run.Digest, RootAccessModes: []string{"ReadWriteMany"},
+	return kubevirtResult("unchanged", kubevirt.HostEvidence{Failures: []kubevirt.HostFailure{}, KubeSystemUID: kubevirtHostUID, MACPool: "outside",
+		Networks: networks, Postcondition: true, ReadWriteMany: true, Request: adapterprotocol.Digest(run.Digest), RootAccessModes: []kubevirt.AccessMode{"ReadWriteMany"},
 		RootVolumeMode: "Block", SchedulableNodes: 3, Server: "https://api.host.example.test:6443",
-		StorageClass: "guest-block-storage", UploadProxy: "https://cdi-uploadproxy.apps.host.example.test", Version: "v1.34.2"})
+		StorageClass: "guest-block-storage", UploadProxy: adapterprotocol.NewText("https://cdi-uploadproxy.apps.host.example.test"), Version: adapterprotocol.NewText("v1.34.2")})
 }
 
 func (h *kubevirtHost) machine(run lifecycle.RunRequest) (lifecycle.RunResult, error) {
@@ -211,15 +212,15 @@ func (h *kubevirtHost) machine(run lifecycle.RunRequest) (lifecycle.RunResult, e
 		delete(h.uploaded, name)
 		delete(h.claims, name)
 	}
-	evidence := kubevirt.MachineEvidence{Answered: true, KubeSystemUID: kubevirtHostUID, Request: run.Digest, Server: "https://api.host.example.test:6443",
-		Volumes: []kubevirt.VolumeEvidence{{Kind: "DataVolume", Name: request.RootVolume}, {Kind: "DataVolume", Name: request.MediaVolume, Present: h.uploaded[name]}}}
+	evidence := kubevirt.MachineEvidence{Answered: true, KubeSystemUID: kubevirtHostUID, Request: adapterprotocol.Digest(run.Digest), Server: "https://api.host.example.test:6443",
+		Volumes: []kubevirt.VolumeEvidence{{Kind: "DataVolume", Name: adapterprotocol.KubernetesName(request.RootVolume)}, {Kind: "DataVolume", Name: adapterprotocol.KubernetesName(request.MediaVolume), Present: h.uploaded[name]}}}
 	if h.claims[name] {
-		evidence.Volumes = append(evidence.Volumes, kubevirt.VolumeEvidence{Kind: "PersistentVolumeClaim", Name: request.MediaVolume, Present: true})
+		evidence.Volumes = append(evidence.Volumes, kubevirt.VolumeEvidence{Kind: "PersistentVolumeClaim", Name: adapterprotocol.KubernetesName(request.MediaVolume), Present: true})
 	}
 	if uid, ok := h.machines[name]; ok {
-		evidence.Owned, evidence.Postcondition, evidence.VirtualMachine = true, true, request.Name
-		evidence.Receipts = []kubevirt.Receipt{{Basis: "created", Kind: "VirtualMachine", Name: request.Name, UID: uid},
-			{Basis: "owner-referenced", Kind: "DataVolume", Name: request.RootVolume, UID: "root-installed-" + name}}
+		evidence.Owned, evidence.Postcondition, evidence.VirtualMachine = true, true, adapterprotocol.KubernetesName(request.Name)
+		evidence.Receipts = []kubevirt.Receipt{{Basis: "created", Kind: "VirtualMachine", Name: adapterprotocol.KubernetesName(request.Name), UID: adapterprotocol.UID(uid)},
+			{Basis: "owner-referenced", Kind: "DataVolume", Name: adapterprotocol.KubernetesName(request.RootVolume), UID: adapterprotocol.UID("root-installed-" + name)}}
 		evidence.Volumes[0].Present = true
 		if h.running[name] {
 			evidence.Instance = "Running"
@@ -247,10 +248,10 @@ func (h *kubevirtHost) rootReset(run lifecycle.RunRequest, request kubevirt.Mach
 			h.roots[name], h.marks[name], h.installed = "root-blank-"+name+"-"+string(rune('0'+len(h.resets))), mark, false
 		}
 	}
-	evidence := kubevirt.RootResetEvidence{Answered: true, KubeSystemUID: kubevirtHostUID, Owned: h.machines[name] != "", Request: run.Digest,
-		RootReset: h.marks[name], VirtualMachine: h.machines[name], Root: kubevirt.RootVolumeEvidence{Blank: true, Name: request.RootVolume, Phase: "Succeeded",
-			Present: true, Storage: "120Gi", StorageClass: "guest-block-storage", UID: h.roots[name], Volume: "pv-" + h.roots[name]}}
-	evidence.Postcondition = evidence.RootReset == mark
+	evidence := kubevirt.RootResetEvidence{Answered: true, KubeSystemUID: kubevirtHostUID, Owned: h.machines[name] != "", Request: adapterprotocol.Digest(run.Digest),
+		RootReset: kubevirt.RootMark(h.marks[name]), VirtualMachine: adapterprotocol.KubernetesName(h.machines[name]), Root: kubevirt.RootVolumeEvidence{Blank: true, Name: adapterprotocol.KubernetesName(request.RootVolume), Phase: adapterprotocol.NewText("Succeeded"),
+			Present: true, Storage: adapterprotocol.NewText("120Gi"), StorageClass: "guest-block-storage", UID: adapterprotocol.UID(h.roots[name]), Volume: adapterprotocol.KubernetesName("pv-" + h.roots[name])}}
+	evidence.Postcondition = string(evidence.RootReset) == mark
 	return kubevirtResult(reconciliation.OutcomeChanged, evidence)
 }
 

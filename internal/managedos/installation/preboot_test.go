@@ -19,11 +19,11 @@ func TestAnApplyRemediesItsTargetsPreBootRefusalsByName(t *testing.T) {
 	for _, arm := range []substrate.Arm{substrate.ArmLibvirt, substrate.ArmBaremetal} {
 		for _, operation := range []string{"apply", "destroy", "observe"} {
 			t.Run(string(arm)+" "+operation, func(t *testing.T) {
-				call, request := execution(t, "digest")
+				call, request := execution(t, fixtureDigest)
 				request.Target.Substrate, request.Target.Physical = arm, arm == substrate.ArmBaremetal
 				call.Proved, call.Context = dependencyProof(), "lab-b"
 				call.Continuation = "bootwright apply --context lab-b --authorize data-loss"
-				marker, _ := MarkerFor(request, "digest")
+				marker, _ := MarkerFor(request, fixtureDigest)
 				runner := &fakeRunner{}
 				capability := New(nil).WithIdentities(&pinReader{})
 				capability.runner = runner

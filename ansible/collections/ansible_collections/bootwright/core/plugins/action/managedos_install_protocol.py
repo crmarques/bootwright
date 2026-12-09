@@ -15,6 +15,7 @@ from ansible_collections.bootwright.core.plugins.module_utils.adapter_protocol i
 from ansible_collections.bootwright.core.plugins.module_utils.controller_channel import (
     emit,
 )
+from ansible_collections.bootwright.core.plugins.module_utils.host_text import VALUE_BOUND, WITHHELD, kept
 
 # The refusals this installation names to its runner before the run fails,
 # each one the runner reports as the installation's own diagnostic for its
@@ -75,7 +76,14 @@ POWER_STATES = ("", "On", "Off")
 MAX_MARKER = 4096
 MAX_HOST_KEY = 4096
 MAX_DIFFERENCES = 16
-MAX_DIFFERENCE_BYTES = 200
+NETWORK_ATTRIBUTES = (
+    "present", "type", "state", "mtu", "ipv4.enabled", "ipv4.dhcp", "ipv4.addresses", "ipv6.enabled", "ipv6.dhcp",
+    "ipv6.autoconf", "ipv6.addresses", "link-aggregation.mode", "link-aggregation.ports", "link-aggregation.option",
+    "vlan.base-iface", "vlan.id", "vlan.protocol", "route", "dns.server", "dns.search",
+)
+NETWORK_OBJECT = re.compile(r"routes|dns|interface/[A-Za-z0-9_.:@+-]{1,64}(/option/[a-z0-9_-]{1,64})?")
+NETWORK_READINGS = ("", "compared", "unreadable")
+DIFFERENCE_KEYS = frozenset(("attribute", "declared", "object", "observed"))
 # Shared package tree presence does not belong to a machine installation.
 CONTENT = ("image", "private", "work")
 # The proofs a completion requires, which Go derives and freezes in the
@@ -139,14 +147,26 @@ def flag(value):
 
 
 def differences(value):
-    """The bounded differences of a running network from its declaration."""
+    """The differences of a running network from its declaration, each a closed record; the same rules as Go's decode."""
     value = [] if value in (None, "") else value
     if not isinstance(value, list) or len(value) > MAX_DIFFERENCES:
         raise ValueError("network differences")
     for item in value:
-        if not isinstance(item, str) or not item.isprintable() or len(item.encode("utf-8")) > MAX_DIFFERENCE_BYTES:
+        if (not isinstance(item, dict) or set(item) != DIFFERENCE_KEYS or item["attribute"] not in NETWORK_ATTRIBUTES
+                or not isinstance(item["object"], str) or not NETWORK_OBJECT.fullmatch(item["object"])):
             raise ValueError("network difference")
-    return list(value)
+        for key in ("declared", "observed"):
+            if not isinstance(item[key], str) or not (WITHHELD.match(item[key]) or kept(item[key], VALUE_BOUND)):
+                raise ValueError("network difference")
+    return [{key: item[key] for key in sorted(DIFFERENCE_KEYS)} for item in value]
+
+
+def network_reading(value):
+    """Whether the running network was read and compared, read but unreadable, or not read."""
+    value = "" if value is None else value
+    if value not in NETWORK_READINGS:
+        raise ValueError("network reading")
+    return value
 
 
 def registration(value):
@@ -229,6 +249,7 @@ def presence(arguments, request_digest):
         "media": bounded(arguments.get("media"), 1024),
         "network": flag(arguments.get("network")),
         "networkDifferences": differences(arguments.get("networkDifferences")),
+        "networkReading": network_reading(arguments.get("networkReading")),
         "networkReboot": flag(arguments.get("networkReboot")),
         "os": system(arguments.get("os")),
         "postcondition": False,
@@ -329,6 +350,7 @@ def absence(arguments, request_digest):
         "media": "",
         "network": False,
         "networkDifferences": [],
+        "networkReading": "",
         "networkReboot": False,
         "os": dict(EMPTY_OS),
         "postcondition": False,

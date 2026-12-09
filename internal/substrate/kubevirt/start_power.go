@@ -28,9 +28,9 @@ func (c MachineCapability) StartPower(ctx context.Context, probe lifecycle.Probe
 		if err != nil {
 			return unproved, nil
 		}
-		held := receipt(previous, "VirtualMachine", request.Name)
-		if held != nil && previous.Owned && !previous.Foreign && previous.VirtualMachine == request.Name && previous.KubeSystemUID != "" {
-			clusterUID, vmUID = previous.KubeSystemUID, held.UID
+		held := receipt(previous, KindVM, request.Name)
+		if held != nil && previous.Owned && !previous.Foreign && string(previous.VirtualMachine) == request.Name && previous.KubeSystemUID != "" {
+			clusterUID, vmUID = string(previous.KubeSystemUID), string(held.UID)
 		}
 	}
 	for _, record := range execution.ApplyProved {
@@ -57,15 +57,15 @@ func (c MachineCapability) StartPower(ctx context.Context, probe lifecycle.Probe
 	}
 	observed, err := decodeMachineEvidence(result.Evidence, execution.Block.RequestDigest)
 	switch {
-	case err != nil || !observed.Answered || observed.Foreign || !origin(observed.Server) || observed.KubeSystemUID == "":
+	case err != nil || !observed.Answered || observed.Foreign || !origin(string(observed.Server)) || observed.KubeSystemUID == "":
 		return unproved, nil
-	case clusterUID != "" && clusterUID != observed.KubeSystemUID:
+	case clusterUID != "" && clusterUID != string(observed.KubeSystemUID):
 		return unproved, nil
 	case observed.Absent && observed.VirtualMachine == "" && observed.Instance == "" && len(observed.Receipts) == 0:
 		return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "the host reports the VirtualMachine and its instance absent"}, nil
 	}
-	held := receipt(observed, "VirtualMachine", request.Name)
-	if observed.Absent || vmUID == "" || observed.VirtualMachine != request.Name || held == nil || held.UID != vmUID {
+	held := receipt(observed, KindVM, request.Name)
+	if observed.Absent || vmUID == "" || string(observed.VirtualMachine) != request.Name || held == nil || string(held.UID) != vmUID {
 		return unproved, nil
 	}
 	if instanceRunning(observed.Instance) {

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -145,20 +146,20 @@ func provedHostEvidence(t *testing.T, block reconciliation.Block, uid string) li
 	for _, network := range request.Networks {
 		networks = append(networks, provedNetwork(network))
 	}
-	evidence := encoded(t, HostEvidence{Failures: []string{}, KubeSystemUID: uid, MACPool: "outside", Networks: networks, Postcondition: true,
-		ReadWriteMany: true, Request: block.RequestDigest, RootAccessModes: []string{"ReadWriteMany"}, RootVolumeMode: "Block",
+	evidence := encoded(t, HostEvidence{Failures: []HostFailure{}, KubeSystemUID: adapterprotocol.UID(uid), MACPool: "outside", Networks: networks, Postcondition: true,
+		ReadWriteMany: true, Request: adapterprotocol.Digest(block.RequestDigest), RootAccessModes: []AccessMode{"ReadWriteMany"}, RootVolumeMode: "Block",
 		SchedulableNodes: 3, Server: "https://api.host.example.test:6443", StorageClass: "guest-block",
-		UploadProxy: "https://cdi-uploadproxy.apps.host.example.test", Version: "v1.34.2"})
+		UploadProxy: adapterprotocol.NewText("https://cdi-uploadproxy.apps.host.example.test"), Version: adapterprotocol.NewText("v1.34.2")})
 	return lifecycle.BlockEvidence{Block: block, Kind: HostKind, Object: "lab-kubevirt", Implementation: HostImplementation,
 		Verb: reconciliation.Apply, State: reconciliation.BlockDone, Evidence: evidence}
 }
 
 func provedNetwork(network Network) NetworkEvidence {
 	if network.Derived != "" {
-		return NetworkEvidence{Attachment: network.Attachment, CNIType: "ovn-k8s-cni-overlay", MTU: 1500, Present: true, Topology: "localnet"}
+		return NetworkEvidence{Attachment: adapterprotocol.KubernetesName(network.Attachment), CNIType: "ovn-k8s-cni-overlay", MTU: 1500, Present: true, Topology: "localnet"}
 	}
 	spoofed := true
-	return NetworkEvidence{Attachment: network.Attachment, CNIType: "bridge", MACSpoofCheck: &spoofed, Present: true}
+	return NetworkEvidence{Attachment: adapterprotocol.KubernetesName(network.Attachment), CNIType: "bridge", MACSpoofCheck: &spoofed, Present: true}
 }
 
 func machineFixture(t *testing.T, digest string, change func(*MachineEvidence)) []byte {
@@ -166,9 +167,9 @@ func machineFixture(t *testing.T, digest string, change func(*MachineEvidence)) 
 	request := machineRequest(t)
 	evidence := MachineEvidence{
 		Answered: true, KubeSystemUID: "cluster-1", Owned: true, Postcondition: true,
-		Receipts: []Receipt{{Basis: "created", Kind: "VirtualMachine", Name: request.Name, UID: "vm-1"}},
-		Request:  digest, Server: "https://api.host.example.test:6443", VirtualMachine: request.Name,
-		Volumes: []VolumeEvidence{{Kind: "DataVolume", Name: request.RootVolume, Present: true}, {Kind: "DataVolume", Name: request.MediaVolume}},
+		Receipts: []Receipt{{Basis: "created", Kind: "VirtualMachine", Name: adapterprotocol.KubernetesName(request.Name), UID: "vm-1"}},
+		Request:  adapterprotocol.Digest(digest), Server: "https://api.host.example.test:6443", VirtualMachine: adapterprotocol.KubernetesName(request.Name),
+		Volumes: []VolumeEvidence{{Kind: "DataVolume", Name: adapterprotocol.KubernetesName(request.RootVolume), Present: true}, {Kind: "DataVolume", Name: adapterprotocol.KubernetesName(request.MediaVolume)}},
 	}
 	if change != nil {
 		change(&evidence)
@@ -179,7 +180,7 @@ func machineFixture(t *testing.T, digest string, change func(*MachineEvidence)) 
 func TestTheMachineReadsEachEvidenceFormForItsVerb(t *testing.T) {
 	request, digest := machineRequest(t), strings.Repeat("b", 64)
 	absent := func(e *MachineEvidence) {
-		e.Absent, e.Owned, e.VirtualMachine, e.Volumes = true, false, "", []VolumeEvidence{{Kind: "DataVolume", Name: request.RootVolume}, {Kind: "DataVolume", Name: request.MediaVolume}}
+		e.Absent, e.Owned, e.VirtualMachine, e.Volumes = true, false, "", []VolumeEvidence{{Kind: "DataVolume", Name: adapterprotocol.KubernetesName(request.RootVolume)}, {Kind: "DataVolume", Name: adapterprotocol.KubernetesName(request.MediaVolume)}}
 	}
 	for name, test := range map[string]struct {
 		change         func(*MachineEvidence)
@@ -191,7 +192,7 @@ func TestTheMachineReadsEachEvidenceFormForItsVerb(t *testing.T) {
 		"claim left behind": {func(e *MachineEvidence) {
 			absent(e)
 			e.Absent, e.Postcondition = false, false
-			e.Volumes = append(e.Volumes, VolumeEvidence{Kind: "PersistentVolumeClaim", Name: request.RootVolume, Present: true})
+			e.Volumes = append(e.Volumes, VolumeEvidence{Kind: "PersistentVolumeClaim", Name: adapterprotocol.KubernetesName(request.RootVolume), Present: true})
 		}, reconciliation.EffectPartial, reconciliation.EffectPartial},
 		"foreign same name": {func(e *MachineEvidence) { e.Owned, e.Foreign, e.Postcondition = false, true, false }, reconciliation.EffectUnknown, reconciliation.EffectUnknown},
 		"host unanswered": {func(e *MachineEvidence) {
@@ -310,7 +311,7 @@ func TestTheProofRefusesWhatItCouldNotProve(t *testing.T) {
 		t.Fatal(err)
 	}
 	failing := evidence
-	failing.Failures = []string{"the storage class guest-block offers no ReadWriteMany claim"}
+	failing.Failures = []HostFailure{{Cause: "root-class-not-rwx", Detail: adapterprotocol.NewHostText[adapterprotocol.DefaultBound]("guest-block")}}
 	if err := ValidateHostPresence(encoded(t, failing), request, block.RequestDigest); err == nil || !strings.Contains(diagnostics.Of(err)[0].Message, "ReadWriteMany") {
 		t.Fatalf("a failed check passed: %v", err)
 	}
@@ -327,8 +328,8 @@ func TestTheProofRefusesWhatItCouldNotProve(t *testing.T) {
 	}
 	for name, change := range map[string]func(*HostEvidence){
 		"no schedulable node":      func(e *HostEvidence) { e.SchedulableNodes = 0 },
-		"a single-node root":       func(e *HostEvidence) { e.RootAccessModes = []string{"ReadWriteOnce"} },
-		"a macvlan attachment":     func(e *HostEvidence) { e.Networks[0].CNIType = "macvlan" },
+		"a single-node root":       func(e *HostEvidence) { e.RootAccessModes = []AccessMode{"ReadWriteOnce"} },
+		"a macvlan attachment":     func(e *HostEvidence) { e.Networks[0].CNIType = CNIOther },
 		"a layer2 derived network": func(e *HostEvidence) { e.Networks[1].Topology = "layer2" },
 		"a bridge for a derived": func(e *HostEvidence) {
 			e.Networks[1] = NetworkEvidence{Attachment: "storage", CNIType: "bridge", Present: true}
@@ -341,7 +342,7 @@ func TestTheProofRefusesWhatItCouldNotProve(t *testing.T) {
 			t.Errorf("a proof with %s passed", name)
 		}
 	}
-	run := &runner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encoded(t, HostEvidence{Absent: true, Failures: []string{}, Networks: []NetworkEvidence{}, Postcondition: true, Request: block.RequestDigest})}}
+	run := &runner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encoded(t, HostEvidence{Absent: true, Failures: []HostFailure{}, Networks: []NetworkEvidence{}, Postcondition: true, Request: adapterprotocol.Digest(block.RequestDigest)})}}
 	if result, err := NewHost(run, nil).Destroy(context.Background(), lifecycle.Execution{Block: block}); err != nil || result.Outcome != reconciliation.OutcomeUnchanged ||
 		len(run.requests[0].Materials) != 0 {
 		t.Fatalf("destroy = %+v, %v", result, err)
@@ -411,7 +412,7 @@ func TestStartPowerRequiresClusterAndVMIdentityAndNeverLendsHostedAccess(t *test
 	probe := lifecycle.Probe{Context: testContext, Block: block}
 	run := &runner{}
 	capability := NewMachine(run)
-	observed := MachineEvidence{Request: block.RequestDigest, Answered: true, Absent: true, Server: "https://host.example.test", KubeSystemUID: "cluster-1"}
+	observed := MachineEvidence{Request: adapterprotocol.Digest(block.RequestDigest), Answered: true, Absent: true, Server: "https://host.example.test", KubeSystemUID: "cluster-1"}
 	test := func(want string) {
 		t.Helper()
 		run.result = lifecycle.RunResult{Outcome: "unchanged", Evidence: encoded(t, observed)}
@@ -427,8 +428,8 @@ func TestStartPowerRequiresClusterAndVMIdentityAndNeverLendsHostedAccess(t *test
 	test(lifecycle.Quiescent)
 	observed.Answered = false
 	test(lifecycle.Unproved)
-	observed.Answered, observed.Absent, observed.Owned, observed.VirtualMachine = true, false, true, request.Name
-	observed.Receipts = []Receipt{{Kind: "VirtualMachine", Name: request.Name, UID: "vm-1"}}
+	observed.Answered, observed.Absent, observed.Owned, observed.VirtualMachine = true, false, true, adapterprotocol.KubernetesName(request.Name)
+	observed.Receipts = []Receipt{{Kind: "VirtualMachine", Name: adapterprotocol.KubernetesName(request.Name), UID: "vm-1"}}
 	test(lifecycle.Unproved)
 	probe.PreviousEvidence = encoded(t, observed)
 	test(lifecycle.Quiescent)
@@ -456,7 +457,7 @@ func TestStartPowerRequiresClusterAndVMIdentityAndNeverLendsHostedAccess(t *test
 func TestTemplateCloneRequiresTheExactRecordedBacking(t *testing.T) {
 	ref := SnapshotRef{Namespace: "golden-images", Name: "rhel-9-v3", UID: "snapshot-uid"}
 	source := SnapshotEvidence{
-		Namespace: ref.Namespace, SnapshotName: ref.Name, SnapshotUID: ref.UID, ClusterUID: "cluster-1",
+		Namespace: adapterprotocol.KubernetesName(ref.Namespace), SnapshotName: adapterprotocol.KubernetesName(ref.Name), SnapshotUID: adapterprotocol.UID(ref.UID), ClusterUID: "cluster-1",
 		SnapshotContentUID: "content-uid", VolumeSnapshot: "snapshot-root", VolumeSnapshotUID: "root-uid",
 		VolumeSnapshotContent: "backing", VolumeSnapshotContentUID: "backing-uid",
 		Driver: "csi.example.test", RestoreBytes: 40 << 30,
@@ -464,7 +465,7 @@ func TestTemplateCloneRequiresTheExactRecordedBacking(t *testing.T) {
 	providerBlock := hostBlock(t)
 	hostRequest := hostRequest(t)
 	hostRequest.TemplateSnapshots = []SnapshotRef{ref}
-	proved := provedHostEvidence(t, providerBlock, source.ClusterUID)
+	proved := provedHostEvidence(t, providerBlock, string(source.ClusterUID))
 	proved.Block.Request = encoded(t, hostRequest)
 	missing := proved
 	hostEvidence, err := decodeHostEvidence(proved.Evidence, proved.Block.RequestDigest)
@@ -479,8 +480,8 @@ func TestTemplateCloneRequiresTheExactRecordedBacking(t *testing.T) {
 	block.Request = encoded(t, machineRequest)
 	completed := func(e *MachineEvidence) {
 		e.TemplateSnapshot = &source
-		e.Receipts = append(e.Receipts, Receipt{Kind: "PersistentVolumeClaim", Name: machineRequest.RootVolume, UID: "pvc-uid", Basis: "owner-referenced"})
-		e.Volumes = append(e.Volumes, VolumeEvidence{Kind: "PersistentVolumeClaim", Name: machineRequest.RootVolume, Present: true})
+		e.Receipts = append(e.Receipts, Receipt{Kind: "PersistentVolumeClaim", Name: adapterprotocol.KubernetesName(machineRequest.RootVolume), UID: "pvc-uid", Basis: "owner-referenced"})
+		e.Volumes = append(e.Volumes, VolumeEvidence{Kind: "PersistentVolumeClaim", Name: adapterprotocol.KubernetesName(machineRequest.RootVolume), Present: true})
 	}
 	result := machineFixture(t, block.RequestDigest, completed)
 	execution := lifecycle.Execution{Block: block, ApplyOperation: "op-1", ApplyRegistered: "2026-11-01T10:00:00Z",
@@ -531,12 +532,12 @@ func TestMachineEvidenceClaimingAPostconditionWithoutAnAnswerIsRefused(t *testin
 func TestTheProofAndMachineValidateTheirOwnEvidence(t *testing.T) {
 	host := hostBlock(t)
 	proved := provedHostEvidence(t, host, "cluster-1")
-	released := encoded(t, HostEvidence{Absent: true, Failures: []string{}, Networks: []NetworkEvidence{}, Postcondition: true, Request: host.RequestDigest})
+	released := encoded(t, HostEvidence{Absent: true, Failures: []HostFailure{}, Networks: []NetworkEvidence{}, Postcondition: true, Request: adapterprotocol.Digest(host.RequestDigest)})
 	hostExecution := lifecycle.Execution{Block: host, ApplyOperation: "op-1", ApplyRegistered: "2026-10-28T10:00:00Z", Context: testContext}
 	machine := machineBlock(t)
 	request := machineRequest(t)
 	gone := machineFixture(t, machine.RequestDigest, func(e *MachineEvidence) {
-		e.Absent, e.Owned, e.VirtualMachine, e.Volumes = true, false, "", []VolumeEvidence{{Kind: "DataVolume", Name: request.RootVolume}, {Kind: "DataVolume", Name: request.MediaVolume}}
+		e.Absent, e.Owned, e.VirtualMachine, e.Volumes = true, false, "", []VolumeEvidence{{Kind: "DataVolume", Name: adapterprotocol.KubernetesName(request.RootVolume)}, {Kind: "DataVolume", Name: adapterprotocol.KubernetesName(request.MediaVolume)}}
 	})
 	machineExecution := lifecycle.Execution{Block: machine, ApplyOperation: "op-1", ApplyRegistered: "2026-10-28T10:00:00Z", Context: testContext,
 		ApplyProved: []lifecycle.BlockEvidence{proved}, PreviousEvidence: machineFixture(t, machine.RequestDigest, nil)}

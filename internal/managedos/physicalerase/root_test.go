@@ -79,9 +79,9 @@ func withTargets(t *testing.T, erase rootErase, targets ...EraseTarget) rootEras
 
 func completedWith(wwn string) func(installation.Request, string) installation.Evidence {
 	return func(install installation.Request, digest string) installation.Evidence {
-		return installation.Evidence{Address: install.Address, HostKey: "ssh-ed25519 AAAAHOST", Postcondition: true, Power: "On", Reachable: true, Request: digest,
-			Network: true, NetworkReboot: true, NetworkDifferences: []string{}, Update: installation.UpdateEvidence{State: updateNone}, RootWWN: wwn,
-			SELinux: install.Requires.SELinux, OS: installation.OSEvidence{ID: "rhel", VersionID: install.ExpectedRelease}}
+		return installation.Evidence{Address: installation.NewAddressText(install.Address), HostKey: installation.NewGuestText("ssh-ed25519 AAAAHOST"), Postcondition: true, Power: "On", Reachable: true, Request: installation.Digest(digest),
+			Network: true, NetworkReading: installation.NetworkCompared, NetworkReboot: true, NetworkDifferences: []installation.NetworkDifference{}, Update: installation.UpdateEvidence{State: updateNone}, RootWWN: installation.NewRootWWNText(wwn),
+			SELinux: install.Requires.SELinux, OS: installation.OSEvidence{ID: "rhel", VersionID: installation.OSToken(install.ExpectedRelease)}}
 	}
 }
 
@@ -182,9 +182,9 @@ func TestInstallationEvidenceRecordsTheWWNOfASerialDeclaredRoot(t *testing.T) {
 			t.Fatal(err)
 		}
 		evidence := completedWith(wwn)(install, digest)
-		evidence.Marker, evidence.Image, evidence.Tree = string(marker), install.Private == nil, install.Tree != nil
+		evidence.Marker, evidence.Image, evidence.Tree = installation.NewGuestText(string(marker)), install.Private == nil, install.Tree != nil
 		if install.TreeMedia != nil {
-			evidence.TreeIdentity = install.TreeMedia.SHA256
+			evidence.TreeIdentity = installation.Digest(install.TreeMedia.SHA256)
 		}
 		data, _ := json.Marshal(evidence)
 		return installation.ValidatePresence(data, install, digest, string(marker))

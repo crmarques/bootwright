@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
@@ -345,11 +346,11 @@ func TestPresenceRequiresEveryDeclaredAnswer(t *testing.T) {
 	request := requests[0]
 	digest := strings.Repeat("d", 64)
 	complete := Evidence{
-		Answers:           []Answer{{Address: "192.0.2.1", Answer: "HTTP/1.1 400 Bad Request", Port: 3128}},
-		Container:         request.Image,
+		Answers:           []Answer{{Address: adapterprotocol.NewAddressText("192.0.2.1"), Answer: adapterprotocol.NewValueText("HTTP/1.1 400 Bad Request"), Port: 3128}},
+		Container:         adapterprotocol.NewImageText(request.Image),
 		ContentRoot:       true,
 		Postcondition:     true,
-		Request:           digest,
+		Request:           adapterprotocol.Digest(digest),
 		StartedAfterFiles: true,
 		Unit:              "active",
 	}
@@ -357,15 +358,15 @@ func TestPresenceRequiresEveryDeclaredAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, mutate := range map[string]func(*Evidence){
-		"another request":          func(e *Evidence) { e.Request = strings.Repeat("e", 64) },
+		"another request":          func(e *Evidence) { e.Request = adapterprotocol.Digest(strings.Repeat("e", 64)) },
 		"no postcondition":         func(e *Evidence) { e.Postcondition = false },
 		"inactive unit":            func(e *Evidence) { e.Unit = "failed" },
-		"unplanned image":          func(e *Evidence) { e.Container = "docker.io/library/squid:6" },
+		"unplanned image":          func(e *Evidence) { e.Container = adapterprotocol.NewImageText("docker.io/library/squid:6") },
 		"no content root":          func(e *Evidence) { e.ContentRoot = false },
 		"started before its files": func(e *Evidence) { e.StartedAfterFiles = false },
 		"silent listener":          func(e *Evidence) { e.Answers = nil },
-		"unanswered socket":        func(e *Evidence) { e.Answers[0].Answer = "" },
-		"other address":            func(e *Evidence) { e.Answers[0].Address = "192.0.2.9" },
+		"unanswered socket":        func(e *Evidence) { e.Answers[0].Answer = adapterprotocol.NewValueText("") },
+		"other address":            func(e *Evidence) { e.Answers[0].Address = adapterprotocol.NewAddressText("192.0.2.9") },
 		"other port":               func(e *Evidence) { e.Answers[0].Port = 3129 },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -381,17 +382,19 @@ func TestPresenceRequiresEveryDeclaredAnswer(t *testing.T) {
 
 func TestAbsenceRequiresEveryOwnedResourceGone(t *testing.T) {
 	digest := strings.Repeat("d", 64)
-	gone := Evidence{Absent: true, Answers: []Answer{}, Postcondition: true, Request: digest}
+	gone := Evidence{Absent: true, Answers: []Answer{}, Postcondition: true, Request: adapterprotocol.Digest(digest)}
 	if err := ValidateAbsence(encode(t, gone), digest); err != nil {
 		t.Fatal(err)
 	}
 	for name, mutate := range map[string]func(*Evidence){
 		"unit remains":      func(e *Evidence) { e.Unit = "inactive" },
-		"container remains": func(e *Evidence) { e.Container = "image" },
+		"container remains": func(e *Evidence) { e.Container = adapterprotocol.NewImageText("image") },
 		"root remains":      func(e *Evidence) { e.ContentRoot = true },
 		"container started": func(e *Evidence) { e.StartedAfterFiles = true },
-		"still answering":   func(e *Evidence) { e.Answers = []Answer{{Address: "192.0.2.1", Answer: "x", Port: 3128}} },
-		"not absent":        func(e *Evidence) { e.Absent = false },
+		"still answering": func(e *Evidence) {
+			e.Answers = []Answer{{Address: adapterprotocol.NewAddressText("192.0.2.1"), Answer: adapterprotocol.NewValueText("x"), Port: 3128}}
+		},
+		"not absent": func(e *Evidence) { e.Absent = false },
 	} {
 		t.Run(name, func(t *testing.T) {
 			broken := gone
@@ -425,25 +428,25 @@ func TestPartialRequiresSomethingThisContextOwns(t *testing.T) {
 	request := requests[0]
 	digest := strings.Repeat("d", 64)
 	complete := Evidence{
-		Answers:   []Answer{{Address: "192.0.2.1", Answer: "HTTP/1.1 400 Bad Request", Port: request.Port}},
-		Container: request.Image, ContentRoot: true, Postcondition: true, Request: digest, StartedAfterFiles: true, Unit: "active",
+		Answers:   []Answer{{Address: adapterprotocol.NewAddressText("192.0.2.1"), Answer: adapterprotocol.NewValueText("HTTP/1.1 400 Bad Request"), Port: request.Port}},
+		Container: adapterprotocol.NewImageText(request.Image), ContentRoot: true, Postcondition: true, Request: adapterprotocol.Digest(digest), StartedAfterFiles: true, Unit: "active",
 	}
 	silent := complete
 	silent.Answers = []Answer{}
 	otherImage := complete
-	otherImage.Container = "docker.io/library/squid:6"
+	otherImage.Container = adapterprotocol.NewImageText("docker.io/library/squid:6")
 	stale := complete
 	stale.Postcondition, stale.StartedAfterFiles = false, false
 	startUnreported := complete
 	startUnreported.StartedAfterFiles = false
 	for name, evidence := range map[string]Evidence{
 		"present, started before its files": stale,
-		"unit without its root":             {Answers: []Answer{}, Request: digest, Unit: "active"},
-		"root without its unit":             {Answers: []Answer{}, ContentRoot: true, Request: digest},
-		"container left behind":             {Answers: []Answer{}, Container: "image", Request: digest},
+		"unit without its root":             {Answers: []Answer{}, Request: adapterprotocol.Digest(digest), Unit: "active"},
+		"root without its unit":             {Answers: []Answer{}, ContentRoot: true, Request: adapterprotocol.Digest(digest)},
+		"container left behind":             {Answers: []Answer{}, Container: adapterprotocol.NewImageText("image"), Request: adapterprotocol.Digest(digest)},
 		"present with a silent listener":    silent,
 		"present, another image":            otherImage,
-		"unit and root, no container":       {Answers: []Answer{}, ContentRoot: true, Postcondition: true, Request: digest, StartedAfterFiles: true, Unit: "active"},
+		"unit and root, no container":       {Answers: []Answer{}, ContentRoot: true, Postcondition: true, Request: adapterprotocol.Digest(digest), StartedAfterFiles: true, Unit: "active"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := ValidatePartial(encode(t, evidence), request, digest, ""); err != nil {
@@ -452,11 +455,11 @@ func TestPartialRequiresSomethingThisContextOwns(t *testing.T) {
 		})
 	}
 	for name, evidence := range map[string]Evidence{
-		"nothing present":            {Answers: []Answer{}, Request: digest},
+		"nothing present":            {Answers: []Answer{}, Request: adapterprotocol.Digest(digest)},
 		"already complete":           complete,
-		"already absent":             {Absent: true, Answers: []Answer{}, Request: digest},
-		"another request":            {Answers: []Answer{}, Request: strings.Repeat("e", 64), Unit: "active"},
-		"a postcondition unreported": {Answers: []Answer{}, Container: request.Image, ContentRoot: true, Postcondition: true, Request: digest, Unit: "inactive"},
+		"already absent":             {Absent: true, Answers: []Answer{}, Request: adapterprotocol.Digest(digest)},
+		"another request":            {Answers: []Answer{}, Request: adapterprotocol.Digest(strings.Repeat("e", 64)), Unit: "active"},
+		"a postcondition unreported": {Answers: []Answer{}, Container: adapterprotocol.NewImageText(request.Image), ContentRoot: true, Postcondition: true, Request: adapterprotocol.Digest(digest), Unit: "inactive"},
 		"a postcondition unstarted":  startUnreported,
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -492,13 +495,13 @@ func TestAnApplyObservationReadsAPresentServiceWithASilentListenerAsPartial(t *t
 	}
 	digest := call.Block.RequestDigest
 	present := Evidence{
-		Answers:   []Answer{{Address: "192.0.2.1", Answer: "HTTP/1.1 400 Bad Request", Port: request.Port}},
-		Container: request.Image, ContentRoot: true, Postcondition: true, Request: digest, StartedAfterFiles: true, Unit: "active",
+		Answers:   []Answer{{Address: adapterprotocol.NewAddressText("192.0.2.1"), Answer: adapterprotocol.NewValueText("HTTP/1.1 400 Bad Request"), Port: request.Port}},
+		Container: adapterprotocol.NewImageText(request.Image), ContentRoot: true, Postcondition: true, Request: adapterprotocol.Digest(digest), StartedAfterFiles: true, Unit: "active",
 	}
 	silent := present
 	silent.Answers = []Answer{}
 	foreignSilent := silent
-	foreignSilent.Request = strings.Repeat("e", 64)
+	foreignSilent.Request = adapterprotocol.Digest(strings.Repeat("e", 64))
 	stale := present
 	stale.Postcondition, stale.StartedAfterFiles = false, false
 	for name, tc := range map[string]struct {
@@ -508,7 +511,7 @@ func TestAnApplyObservationReadsAPresentServiceWithASilentListenerAsPartial(t *t
 		"present":                  {encode(t, present), reconciliation.EffectCompleted},
 		"present and silent":       {encode(t, silent), reconciliation.EffectPartial},
 		"started before its files": {encode(t, stale), reconciliation.EffectPartial},
-		"nothing present":          {encode(t, Evidence{Absent: true, Answers: []Answer{}, Postcondition: true, Request: digest}), reconciliation.EffectNoEffect},
+		"nothing present":          {encode(t, Evidence{Absent: true, Answers: []Answer{}, Postcondition: true, Request: adapterprotocol.Digest(digest)}), reconciliation.EffectNoEffect},
 		"silent, another request":  {encode(t, foreignSilent), reconciliation.EffectUnknown},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -561,8 +564,8 @@ func TestARemovalObservationReadsWhatTheRemovalProves(t *testing.T) {
 	}
 	digest := call.Block.RequestDigest
 	present := Evidence{
-		Answers:   []Answer{{Address: "192.0.2.1", Answer: "HTTP/1.1 400 Bad Request", Port: request.Port}},
-		Container: request.Image, ContentRoot: true, Postcondition: true, Request: digest, StartedAfterFiles: true, Unit: "active",
+		Answers:   []Answer{{Address: adapterprotocol.NewAddressText("192.0.2.1"), Answer: adapterprotocol.NewValueText("HTTP/1.1 400 Bad Request"), Port: request.Port}},
+		Container: adapterprotocol.NewImageText(request.Image), ContentRoot: true, Postcondition: true, Request: adapterprotocol.Digest(digest), StartedAfterFiles: true, Unit: "active",
 	}
 	if err := ValidatePresence(encode(t, present), request, digest, ""); err != nil {
 		t.Fatalf("the presence fixture no longer proves presence: %v", err)
@@ -574,35 +577,35 @@ func TestARemovalObservationReadsWhatTheRemovalProves(t *testing.T) {
 	stale := present
 	stale.Postcondition, stale.StartedAfterFiles = false, false
 	otherImage := present
-	otherImage.Container = "docker.io/library/squid:6"
+	otherImage.Container = adapterprotocol.NewImageText("docker.io/library/squid:6")
 	stopped := silent
 	stopped.Postcondition, stopped.Unit = false, "inactive"
 	rootGone := present
 	rootGone.ContentRoot, rootGone.Postcondition = false, false
 	foreignSilent := silent
-	foreignSilent.Request = strings.Repeat("e", 64)
+	foreignSilent.Request = adapterprotocol.Digest(strings.Repeat("e", 64))
 	for name, tc := range map[string]struct {
 		evidence []byte
 		err      error
 		want     reconciliation.EffectState
 	}{
-		"absent":                       {encode(t, Evidence{Absent: true, Answers: []Answer{}, Postcondition: true, Request: digest}), nil, reconciliation.EffectCompleted},
+		"absent":                       {encode(t, Evidence{Absent: true, Answers: []Answer{}, Postcondition: true, Request: adapterprotocol.Digest(digest)}), nil, reconciliation.EffectCompleted},
 		"present":                      {encode(t, present), nil, reconciliation.EffectNoEffect},
 		"present and silent":           {encode(t, silent), nil, reconciliation.EffectNoEffect},
 		"present and unproved":         {encode(t, unproved), nil, reconciliation.EffectNoEffect},
 		"started before its files":     {encode(t, stale), nil, reconciliation.EffectNoEffect},
-		"unit stopped, root left":      {encode(t, Evidence{Answers: []Answer{}, ContentRoot: true, Request: digest, Unit: "inactive"}), nil, reconciliation.EffectPartial},
-		"unit without a container":     {encode(t, Evidence{Answers: []Answer{}, ContentRoot: true, Postcondition: true, Request: digest, Unit: "active"}), nil, reconciliation.EffectPartial},
+		"unit stopped, root left":      {encode(t, Evidence{Answers: []Answer{}, ContentRoot: true, Request: adapterprotocol.Digest(digest), Unit: "inactive"}), nil, reconciliation.EffectPartial},
+		"unit without a container":     {encode(t, Evidence{Answers: []Answer{}, ContentRoot: true, Postcondition: true, Request: adapterprotocol.Digest(digest), Unit: "active"}), nil, reconciliation.EffectPartial},
 		"another image running":        {encode(t, otherImage), nil, reconciliation.EffectPartial},
 		"unit stopped, container left": {encode(t, stopped), nil, reconciliation.EffectPartial},
 		"content root gone":            {encode(t, rootGone), nil, reconciliation.EffectPartial},
-		"only the content root left":   {encode(t, Evidence{Answers: []Answer{}, ContentRoot: true, Request: digest}), nil, reconciliation.EffectPartial},
-		"only the unit left":           {encode(t, Evidence{Answers: []Answer{}, Request: digest, Unit: "inactive"}), nil, reconciliation.EffectPartial},
-		"only the container left":      {encode(t, Evidence{Answers: []Answer{}, Container: request.Image, Request: digest}), nil, reconciliation.EffectPartial},
-		"nothing reported":             {encode(t, Evidence{Answers: []Answer{}, Request: digest}), nil, reconciliation.EffectUnknown},
-		"absence form, service left":   {encode(t, Evidence{Absent: true, Answers: []Answer{}, Container: request.Image, ContentRoot: true, Request: digest, Unit: "active"}), nil, reconciliation.EffectUnknown},
+		"only the content root left":   {encode(t, Evidence{Answers: []Answer{}, ContentRoot: true, Request: adapterprotocol.Digest(digest)}), nil, reconciliation.EffectPartial},
+		"only the unit left":           {encode(t, Evidence{Answers: []Answer{}, Request: adapterprotocol.Digest(digest), Unit: "inactive"}), nil, reconciliation.EffectPartial},
+		"only the container left":      {encode(t, Evidence{Answers: []Answer{}, Container: adapterprotocol.NewImageText(request.Image), Request: adapterprotocol.Digest(digest)}), nil, reconciliation.EffectPartial},
+		"nothing reported":             {encode(t, Evidence{Answers: []Answer{}, Request: adapterprotocol.Digest(digest)}), nil, reconciliation.EffectUnknown},
+		"absence form, service left":   {encode(t, Evidence{Absent: true, Answers: []Answer{}, Container: adapterprotocol.NewImageText(request.Image), ContentRoot: true, Request: adapterprotocol.Digest(digest), Unit: "active"}), nil, reconciliation.EffectUnknown},
 		"silent, another request":      {encode(t, foreignSilent), nil, reconciliation.EffectUnknown},
-		"another request":              {encode(t, Evidence{Absent: true, Answers: []Answer{}, Postcondition: true, Request: strings.Repeat("e", 64)}), nil, reconciliation.EffectUnknown},
+		"another request":              {encode(t, Evidence{Absent: true, Answers: []Answer{}, Postcondition: true, Request: adapterprotocol.Digest(strings.Repeat("e", 64))}), nil, reconciliation.EffectUnknown},
 		"adapter failed":               {nil, errors.New("unreachable"), reconciliation.EffectUnknown},
 	} {
 		t.Run(name, func(t *testing.T) {

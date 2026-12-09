@@ -62,7 +62,7 @@ func TestAdapterTransportFaultsRequireAnOptedInRefusalAfterLoad(t *testing.T) {
 			judge := lifecycleJudge{request: request, loaded: !test.unloaded}
 			record := adapterprotocol.Record{Phase: "refused", Reason: test.reason, Detail: test.detail}
 			if test.native {
-				record.NativeError = &adapterprotocol.NativeError{Coordinate: "synthetic", Cause: "fixed"}
+				record.NativeError = adapterprotocol.NewNativeError("synthetic", "fixed")
 			}
 			if verdict := judge.Judge(context.Background(), record, adapterprotocol.Moment{Open: true}); verdict.Valid || verdict.Failure != nil {
 				t.Fatalf("admitted %+v as %+v", record, verdict)
@@ -76,7 +76,7 @@ func TestClassifiedNamedRefusalKeepsTheAdmittedNativeProjection(t *testing.T) {
 	original := diagnostics.Stop{Code: "test.boundary-unproved", Certainty: diagnostics.CertaintyUnproved}.
 		Fail("discovery refused", "repeat")
 	request := lifecycle.RunRequest{Refusals: map[string]error{reason: original}, TransportRefusals: []string{reason}, NativeErrors: true}
-	native := &adapterprotocol.NativeError{Coordinate: "selected-image", Cause: "a fixed detail"}
+	native := adapterprotocol.NewNativeError("selected-image", "a fixed detail")
 	record := adapterprotocol.Record{Phase: "refused", Reason: reason, Detail: "fault:proxy", NativeError: native}
 	result := diagnostics.Of(adapterRefusal(request, record))
 	if len(result) != 2 || result[0].Message != "discovery refused (selected selected-image: a fixed detail)" ||

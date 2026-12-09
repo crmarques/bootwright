@@ -44,10 +44,10 @@ func dependencyProof() []lifecycle.BlockEvidence {
 // and reports what reached the adapter.
 func physicalRun(t *testing.T, operation string, capability Capability, physical bool) (map[string]string, *fakeRunner, error) {
 	t.Helper()
-	call, request := execution(t, "digest")
+	call, request := execution(t, fixtureDigest)
 	request.Target.Physical = physical
 	call.Proved = dependencyProof()
-	marker, _ := MarkerFor(request, "digest")
+	marker, _ := MarkerFor(request, fixtureDigest)
 	runner := &fakeRunner{}
 	capability.runner = runner
 	_, err := capability.run(context.Background(), call, operation, request, marker, "")

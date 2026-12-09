@@ -67,38 +67,40 @@ request-schema:
   version string
 evidence-schema:
   absent bool
-  failures []string
-  kubeSystemUID string
-  macPool string
+  failures []struct kubevirt.HostFailure
+  failures[].cause validated kubevirt.HostCause
+  failures[].detail marshaler adapterprotocol.HostText[github.com/crmarques/bootwright/internal/adapterprotocol.DefaultBound]
+  kubeSystemUID validated adapterprotocol.UID
+  macPool validated kubevirt.MACPoolState
   networks []struct kubevirt.NetworkEvidence
-  networks[].attachment string
-  networks[].cniType string
+  networks[].attachment validated adapterprotocol.KubernetesName
+  networks[].cniType validated kubevirt.CNIType
   networks[].macSpoofCheck *bool omitempty
   networks[].mtu int omitempty
   networks[].present bool
-  networks[].topology string omitempty
+  networks[].topology validated kubevirt.Topology omitempty
   postcondition bool
   readWriteMany bool
-  request string
-  rootAccessModes []string
-  rootVolumeMode string
+  request validated adapterprotocol.Digest
+  rootAccessModes []validated kubevirt.AccessMode
+  rootVolumeMode validated kubevirt.VolumeMode
   schedulableNodes int
-  server string
-  storageClass string
+  server validated adapterprotocol.Origin
+  storageClass validated adapterprotocol.KubernetesName
   templateSnapshots []struct kubevirt.SnapshotEvidence omitempty
-  templateSnapshots[].clusterUID string
-  templateSnapshots[].driver string
-  templateSnapshots[].namespace string
+  templateSnapshots[].clusterUID validated adapterprotocol.UID
+  templateSnapshots[].driver validated adapterprotocol.KubernetesName
+  templateSnapshots[].namespace validated adapterprotocol.KubernetesName
   templateSnapshots[].restoreBytes uint64
-  templateSnapshots[].snapshotContentUID string
-  templateSnapshots[].snapshotName string
-  templateSnapshots[].snapshotUID string
-  templateSnapshots[].volumeSnapshot string
-  templateSnapshots[].volumeSnapshotContent string
-  templateSnapshots[].volumeSnapshotContentUID string
-  templateSnapshots[].volumeSnapshotUID string
-  uploadProxy string
-  version string
+  templateSnapshots[].snapshotContentUID validated adapterprotocol.UID
+  templateSnapshots[].snapshotName validated adapterprotocol.KubernetesName
+  templateSnapshots[].snapshotUID validated adapterprotocol.UID
+  templateSnapshots[].volumeSnapshot validated adapterprotocol.KubernetesName
+  templateSnapshots[].volumeSnapshotContent validated adapterprotocol.KubernetesName
+  templateSnapshots[].volumeSnapshotContentUID validated adapterprotocol.UID
+  templateSnapshots[].volumeSnapshotUID validated adapterprotocol.UID
+  uploadProxy marshaler adapterprotocol.HostText[github.com/crmarques/bootwright/internal/adapterprotocol.DefaultBound]
+  version marshaler adapterprotocol.HostText[github.com/crmarques/bootwright/internal/adapterprotocol.DefaultBound]
 capability-contract:
   InfraProvider role=service
   InfraProvider entry-power=running

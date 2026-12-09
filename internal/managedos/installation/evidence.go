@@ -1,22 +1,15 @@
 package installation
 
 import (
-	"net/url"
-	"regexp"
 	"slices"
 	"strings"
-	"unicode"
 
+	"github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
 const MaxEvidenceBytes = 64 << 10
-
-const (
-	maxNetworkDifferences     = 16
-	maxNetworkDifferenceBytes = 200
-)
 
 const (
 	registrationOwned        = "owned"
@@ -27,53 +20,50 @@ const (
 	registrationRetained     = "retained"
 )
 
-var registrationConsumer = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
-
 type RegistrationEvidence struct {
-	Consumer string `json:"consumer"`
-	State    string `json:"state"`
+	Consumer ConsumerID       `json:"consumer"`
+	State    RegistrationKind `json:"state"`
 }
 
 type UpdateEvidence struct {
-	Kernel      string `json:"kernel"`
-	Packages    int64  `json:"packages"`
-	Pin         string `json:"pin"`
-	Rebooted    bool   `json:"rebooted"`
-	Release     string `json:"release"`
-	State       string `json:"state"`
-	Transaction int64  `json:"transaction"`
+	Kernel      KernelVersion  `json:"kernel"`
+	Packages    int64          `json:"packages"`
+	Pin         UpdatePin      `json:"pin"`
+	Rebooted    bool           `json:"rebooted"`
+	Release     ReleaseVersion `json:"release"`
+	State       UpdateKind     `json:"state"`
+	Transaction int64          `json:"transaction"`
 }
 
 type OSEvidence struct {
-	ID        string `json:"id"`
-	Kernel    string `json:"kernel"`
-	VersionID string `json:"versionId"`
+	ID        OSToken       `json:"id"`
+	Kernel    KernelVersion `json:"kernel"`
+	VersionID OSToken       `json:"versionId"`
 }
-
-var osReleaseToken = regexp.MustCompile(`^[A-Za-z0-9._-]{0,64}$`)
 
 // Evidence is the only result shape the installation adapter may return. It
 // records what a later consumer needs — the marker digest, the guest's host key
 // and the address it answered on — and nothing secret.
 type Evidence struct {
-	Absent    bool   `json:"absent"`
-	Address   string `json:"address"`
-	CloudInit bool   `json:"cloudInit,omitempty"`
-	FIPS      bool   `json:"fips"`
-	HostKey   string `json:"hostKey"`
+	Absent    bool        `json:"absent"`
+	Address   AddressText `json:"address"`
+	CloudInit bool        `json:"cloudInit,omitempty"`
+	FIPS      bool        `json:"fips"`
+	HostKey   GuestText   `json:"hostKey"`
 	// Image is the installer image still published, publicly or beneath the
 	// private subtree. A completed private installation has withdrawn it.
-	Image              bool       `json:"image"`
-	Marker             string     `json:"marker"`
-	Media              string     `json:"media"`
-	RetiredMedia       string     `json:"retiredMedia,omitempty"`
-	MediaOrigin        string     `json:"mediaOrigin,omitempty"`
-	Network            bool       `json:"network"`
-	NetworkDifferences []string   `json:"networkDifferences"`
-	NetworkReboot      bool       `json:"networkReboot"`
-	OS                 OSEvidence `json:"os"`
-	Postcondition      bool       `json:"postcondition"`
-	Power              string     `json:"power"`
+	Image              bool                `json:"image"`
+	Marker             GuestText           `json:"marker"`
+	Media              MediaText           `json:"media"`
+	RetiredMedia       MediaRetirement     `json:"retiredMedia,omitempty"`
+	MediaOrigin        MediaOrigin         `json:"mediaOrigin,omitempty"`
+	Network            bool                `json:"network"`
+	NetworkDifferences []NetworkDifference `json:"networkDifferences"`
+	NetworkReading     NetworkReading      `json:"networkReading"`
+	NetworkReboot      bool                `json:"networkReboot"`
+	OS                 OSEvidence          `json:"os"`
+	Postcondition      bool                `json:"postcondition"`
+	Power              PowerState          `json:"power"`
 	// Private is material only the installing machine may read. A completed
 	// installation has already withdrawn it, so evidence still reporting it is
 	// unfinished work rather than a settled state.
@@ -82,12 +72,12 @@ type Evidence struct {
 	// reported. An installation whose machine cannot be logged in to is not a
 	// finished installation, and an observation proves it the same way an apply
 	// does, so one rule governs both paths.
-	Reachable    bool                 `json:"reachable"`
-	Registration RegistrationEvidence `json:"registration"`
-	Request      string               `json:"request"`
+	Reachable    bool                   `json:"reachable"`
+	Registration RegistrationEvidence   `json:"registration"`
+	Request      adapterprotocol.Digest `json:"request"`
 	// RootEncryption is the root filesystem on a LUKS device bound to the TPM.
-	RootEncryption bool   `json:"rootEncryption"`
-	RootWWN        string `json:"rootWWN"`
+	RootEncryption bool        `json:"rootEncryption"`
+	RootWWN        RootWWNText `json:"rootWWN"`
 	// SELinux is the installed machine enforcing the targeted policy, proved on every apply and observation of a managed Machine.
 	SELinux bool `json:"selinux"`
 	TPM2    bool `json:"tpm2,omitempty"`
@@ -96,7 +86,7 @@ type Evidence struct {
 	TreeContent bool `json:"treeContent"`
 	// TreeIdentity is the digest of the image the published tree was
 	// extracted from, empty when none.
-	TreeIdentity string `json:"treeIdentity"`
+	TreeIdentity adapterprotocol.Digest `json:"treeIdentity"`
 	// TreeStaging belongs to the shared publisher; Work belongs to this machine.
 	TreeStaging bool           `json:"treeStaging"`
 	Update      UpdateEvidence `json:"update"`
@@ -128,19 +118,19 @@ func ValidatePresence(data []byte, request Request, digest, marker string) error
 	if !evidence.Postcondition || evidence.Absent {
 		return installPostconditionUnmet.Fail("the installation adapter did not prove its postcondition", "")
 	}
-	if evidence.Marker != marker {
+	if !evidence.Marker.Equal(marker) {
 		return installEvidenceInvalid.Fail("the guest does not hold the marker this operation froze", "")
 	}
-	if evidence.Address != request.Address {
+	if !evidence.Address.Equal(request.Address) {
 		return installEvidenceInvalid.Fail("the installation evidence names another address", "")
 	}
-	if evidence.HostKey == "" {
+	if !evidence.hostKeyProved() {
 		return installPostconditionUnmet.Fail("the installation captured no guest host key", "")
 	}
 	if !evidence.Reachable {
 		return installPostconditionUnmet.Fail("the installed machine did not answer as its fleet account", "")
 	}
-	if !evidence.Network || !evidence.NetworkReboot || len(evidence.NetworkDifferences) != 0 {
+	if evidence.NetworkReading != NetworkCompared || !evidence.Network || !evidence.NetworkReboot || len(evidence.NetworkDifferences) != 0 {
 		return installPostconditionUnmet.Fail("the installed machine's network does not match its declaration after a reboot", "")
 	}
 	if request.Target.TPM2 && !evidence.TPM2 {
@@ -149,7 +139,7 @@ func ValidatePresence(data []byte, request Request, digest, marker string) error
 	if err := guestPolicyProved(request, evidence); err != nil {
 		return err
 	}
-	if evidence.RootWWN != "" && !request.Requires.RootWWN {
+	if !evidence.RootWWN.Empty() && !request.Requires.RootWWN {
 		return installEvidenceInvalid.Fail("the installation evidence records a root disk WWN for a root not declared by serial number", "")
 	}
 	if request.Requires.Registration && evidence.Registration.State != registrationOwned {
@@ -158,7 +148,7 @@ func ValidatePresence(data []byte, request Request, digest, marker string) error
 	if err := releasePresence(evidence, request); err != nil {
 		return err
 	}
-	if evidence.Media != "" || evidence.RetiredMedia != "" {
+	if !evidence.Media.Empty() || evidence.RetiredMedia != "" {
 		return installPostconditionUnmet.Fail("the installation left its virtual media inserted", "")
 	}
 	if evidence.Private {
@@ -178,7 +168,7 @@ func ValidatePresence(data []byte, request Request, digest, marker string) error
 	if (request.Image != nil && !evidence.Image) || (request.Tree != nil && !evidence.Tree) {
 		return installPostconditionUnmet.Fail("the installation did not publish everything its boot needs", "")
 	}
-	if request.TreeMedia != nil && evidence.TreeIdentity != request.TreeMedia.SHA256 {
+	if request.TreeMedia != nil && string(evidence.TreeIdentity) != request.TreeMedia.SHA256 {
 		return installEvidenceInvalid.Fail("the published package tree was extracted from another image than the one this operation froze", "")
 	}
 	return nil
@@ -191,10 +181,10 @@ func releasePresence(evidence Evidence, request Request) error {
 	if err := updatePresence(evidence.Update, request); err != nil {
 		return err
 	}
-	if !installedReleaseMatches(request.ExpectedRelease, evidence.OS.VersionID) {
-		return releaseMismatchRefusal(request.Identity.Context, request, evidence.OS.VersionID)
+	if !installedReleaseMatches(request.ExpectedRelease, string(evidence.OS.VersionID)) {
+		return releaseMismatchRefusal(request.Identity.Context, request, string(evidence.OS.VersionID))
 	}
-	if request.Requires.Update && evidence.Update.Release != evidence.OS.VersionID {
+	if request.Requires.Update && string(evidence.Update.Release) != string(evidence.OS.VersionID) {
 		return installEvidenceInvalid.Fail("the installed release contradicts the completed update", "")
 	}
 	return nil
@@ -209,13 +199,14 @@ func HostKeyEvidence(data []byte) (address, hostKey string, err error) {
 	if err != nil {
 		return "", "", err
 	}
-	if err := boundedNetworkDifferences(evidence); err != nil {
+	if err := checkedNetwork(evidence); err != nil {
 		return "", "", err
 	}
-	if evidence.Absent || evidence.HostKey == "" || evidence.Address == "" {
+	address, addressKept := evidence.Address.Text()
+	if evidence.Absent || !evidence.hostKeyProved() || !addressKept || address == "" {
 		return "", "", installPostconditionUnmet.Fail("the installation evidence proves no host key", "")
 	}
-	return evidence.Address, evidence.HostKey, nil
+	return address, evidence.HostKey.Render(), nil
 }
 
 // ValidateAbsence accepts evidence only when it positively proves the published
@@ -298,7 +289,7 @@ func ValidateNoEffect(data []byte, digest string) error {
 	if err != nil {
 		return err
 	}
-	if evidence.Marker != "" || evidence.published() {
+	if !evidence.Marker.Empty() || evidence.published() {
 		return installPostconditionUnmet.Fail("the machine or the served root still carries this installation", "")
 	}
 	if evidence.Power != "Off" {
@@ -322,10 +313,16 @@ func ValidatePartial(data []byte, digest, marker string) error {
 	if evidence.Postcondition || evidence.Absent {
 		return installPostconditionUnmet.Fail("the installation evidence proves a settled state, not a partial one", "")
 	}
-	if evidence.Marker != "" && evidence.Marker != marker {
+	if evidence.NetworkReading == NetworkUnreadable {
+		return installPostconditionUnmet.Fail("the installed machine's running network could not be read, so its installation is unproved", "")
+	}
+	if evidence.Marker.Withheld() {
+		return installPostconditionUnmet.Fail("the guest's marker could not be read, so its installation is unproved", "")
+	}
+	if !evidence.Marker.Empty() && !evidence.Marker.Equal(marker) {
 		return installForeignState.Fail("the guest holds an installation this operation did not perform", "")
 	}
-	if evidence.Marker == "" {
+	if evidence.Marker.Empty() {
 		if evidence.Power != "Off" {
 			return installPostconditionUnmet.Fail("the machine is not powered off, so its installation is unproved", "")
 		}
@@ -346,10 +343,10 @@ func updatePresence(update UpdateEvidence, request Request) error {
 		}
 		return nil
 	}
-	if update.State != updateComplete || !installedReleaseMatches(request.ExpectedRelease, update.Release) {
+	if update.State != updateComplete || !installedReleaseMatches(request.ExpectedRelease, string(update.Release)) {
 		return installPostconditionUnmet.Fail("the installed machine has not completed its update "+request.Update.wording(request.ExpectedRelease), "")
 	}
-	if !slices.Contains(updatePins(request), update.Pin) {
+	if !slices.Contains(updatePins(request), string(update.Pin)) {
 		return installPostconditionUnmet.Fail("the installed machine's update "+request.Update.wording(request.ExpectedRelease)+" names a pin its registration does not hold", "")
 	}
 	return nil
@@ -386,7 +383,7 @@ func decodeEvidence(data []byte, digest string) (Evidence, error) {
 	if err != nil {
 		return Evidence{}, err
 	}
-	if err := boundedNetworkDifferences(evidence); err != nil {
+	if err := checkedNetwork(evidence); err != nil {
 		return Evidence{}, err
 	}
 	if !wellFormedRegistration(evidence.Registration) {
@@ -395,47 +392,34 @@ func decodeEvidence(data []byte, digest string) (Evidence, error) {
 	if !wellFormedUpdate(evidence.Update) {
 		return Evidence{}, installEvidenceInvalid.Fail("the installation evidence reports a malformed update", "")
 	}
-	if !wellFormedOS(evidence.OS) {
-		return Evidence{}, installEvidenceInvalid.Fail("the installation evidence reports a malformed release", "")
-	}
 	if !wellFormedRootWWN(evidence.RootWWN) {
 		return Evidence{}, installEvidenceInvalid.Fail("the installation evidence reports a malformed root disk WWN", "")
 	}
-	if evidence.RetiredMedia != "" && evidence.RetiredMedia != "none" && evidence.RetiredMedia != "foreign" {
-		return Evidence{}, installEvidenceInvalid.Fail("the installation evidence carries an unknown media retirement outcome", "")
+	if evidence.MediaOrigin != "" && evidence.RetiredMedia != "foreign" {
+		return Evidence{}, installEvidenceInvalid.Fail("the installation evidence reports an invalid foreign media origin", "")
 	}
-	if evidence.MediaOrigin != "" {
-		u, err := url.Parse(evidence.MediaOrigin)
-		if err != nil || len(evidence.MediaOrigin) > 300 || evidence.RetiredMedia != "foreign" ||
-			(u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" || u.User != nil ||
-			u.Path != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.String() != evidence.MediaOrigin {
-			return Evidence{}, installEvidenceInvalid.Fail("the installation evidence reports an invalid foreign media origin", "")
-		}
-	}
-	if evidence.Request != digest {
+	if string(evidence.Request) != digest {
 		return Evidence{}, installEvidenceInvalid.Fail("the installation evidence names another request", "")
 	}
 	return evidence, nil
 }
 
-func boundedNetworkDifferences(evidence Evidence) error {
-	bounded := len(evidence.NetworkDifferences) <= maxNetworkDifferences
-	for _, difference := range evidence.NetworkDifferences {
-		bounded = bounded && len(difference) <= maxNetworkDifferenceBytes
-		for _, r := range difference {
-			bounded = bounded && unicode.IsPrint(r)
-		}
-	}
-	if !bounded {
-		return installEvidenceInvalid.Fail("the installation evidence reports unbounded network differences", "")
+func checkedNetwork(evidence Evidence) error {
+	if !wellFormedDifferences(evidence.NetworkDifferences) || evidence.NetworkReading == NetworkUnreadable && len(evidence.NetworkDifferences) != 0 {
+		return installEvidenceInvalid.Fail("the installation evidence reports malformed network differences", "")
 	}
 	return nil
+}
+
+func (e Evidence) hostKeyProved() bool {
+	text, kept := e.HostKey.Text()
+	return kept && text != ""
 }
 
 func wellFormedRegistration(registration RegistrationEvidence) bool {
 	switch registration.State {
 	case registrationOwned, registrationPending, registrationUnregistered:
-		return registrationConsumer.MatchString(registration.Consumer)
+		return registration.Consumer != ""
 	case "", registrationAbsent, registrationForeign, registrationRetained:
 		return registration.Consumer == ""
 	}
@@ -445,29 +429,17 @@ func wellFormedRegistration(registration RegistrationEvidence) bool {
 func wellFormedUpdate(update UpdateEvidence) bool {
 	switch update.State {
 	case updatePending, updateUpgraded, updateComplete:
-		return updateRelease.MatchString(update.Release) && slices.Contains([]string{pinRelease, pinContentView, pinVariable, pinMajor}, update.Pin) && update.Transaction >= 0 && update.Packages >= 0 &&
-			update.Rebooted == (update.State == updateComplete && update.Transaction != 0) && updateKernel.MatchString(update.Kernel)
+		return update.Release != "" && update.Pin != "" && update.Transaction >= 0 && update.Packages >= 0 &&
+			update.Rebooted == (update.State == updateComplete && update.Transaction != 0) && update.Kernel != ""
 	case "", updateNone, updateAbsent, updateForeign:
 		return update == UpdateEvidence{State: update.State}
 	}
 	return false
 }
 
-func wellFormedOS(system OSEvidence) bool {
-	return osReleaseToken.MatchString(system.ID) && osReleaseToken.MatchString(system.VersionID) &&
-		(system.Kernel == "" || updateKernel.MatchString(system.Kernel))
-}
-
-func wellFormedRootWWN(wwn string) bool {
-	if len(wwn) > 256 || strings.TrimSpace(wwn) != wwn {
-		return false
-	}
-	for _, character := range wwn {
-		if character < 0x20 || character > 0x7e {
-			return false
-		}
-	}
-	return true
+func wellFormedRootWWN(wwn RootWWNText) bool {
+	text, kept := wwn.Text()
+	return kept && strings.TrimSpace(text) == text
 }
 
 func (r Request) serialRoot() bool {
@@ -508,7 +480,7 @@ func RecordedRootWWN(proof lifecycle.BlockEvidence, requiresRootWWN bool, digest
 	if !evidence.Postcondition || evidence.Absent {
 		return "", installRecordsMissing.Fail("the installation's apply record proves no completed installation", "")
 	}
-	return evidence.RootWWN, nil
+	return evidence.RootWWN.Render(), nil
 }
 
 func guestPolicyProved(request Request, evidence Evidence) error {

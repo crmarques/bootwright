@@ -1041,21 +1041,41 @@ routes that are not `absent` equal, one to one, the running routes on declared
 interfaces, matched on destination, `next-hop-interface` when declared,
 next-hop address, `metric` when declared and `table-id` (the main table when
 not declared). The resolver's `server` and `search` lists are equal in order
-when declared. At most 16 differences of at most 200 printable bytes are named.
+when declared. At most 16 differences are named, each a record of the object it
+concerns, a closed attribute and the observed and declared values.
 
 **Observation and drift.** The observation reads, over the same pinned
 connection and only when the fleet account answered, the state of step 1 and
 `nmstatectl show --json`, changes nothing and reports the evidence below. A
 Machine whose network drifted reads as a positive partial realization in
-`bootwright diff --observe`. Nothing is repaired.
+`bootwright diff --observe`, which names each difference in a Go-written line on the
+Machine's network (its `configRef` NetworkConfig, or the Machine for an inline
+network) from the record's attribute, so no sentence a task wrote reaches an
+operator. Nothing is repaired.
 
 **Evidence.** `network` is true only when the marker names this request and
 the comparison matched; `networkReboot` is true only when the marker names this
 request and its boot ID differs from the current one; `networkDifferences`
-holds at most 16 entries of at most 200 printable bytes each. A completion
-proves its postcondition only with both booleans true and no difference, and
-otherwise refuses `the installed machine's network does not
-match its declaration after a reboot`.
+holds at most 16 records, `object`, `attribute`, `observed` and `declared`, and
+`networkReading` is `compared` when the running network was read and compared,
+`unreadable` when the state read, `nmstatectl show` or the comparison failed,
+and empty only when the guest holds no `nmstatectl`. The `object` is `interface/<name>`, `interface/<name>/option/<key>` for
+a bond option, `routes` or `dns`, and Go accepts only an interface the request's
+declaration names. The `attribute` is one of `present`, `type`, `state`, `mtu`,
+`ipv4.enabled`, `ipv4.dhcp`, `ipv4.addresses`, `ipv6.enabled`, `ipv6.dhcp`,
+`ipv6.autoconf`, `ipv6.addresses`, `link-aggregation.mode`,
+`link-aggregation.ports`, `link-aggregation.option`, `vlan.base-iface`, `vlan.id`,
+`vlan.protocol`, `route`, `dns.server` and `dns.search`: the compared subset above
+and nothing that can carry a credential. Each value is [host
+text](architecture.md#evidence-host-text) of at most 200 bytes, shown as
+`<withheld: N bytes>` beyond that. A record with an unknown attribute or a non-string value makes the whole
+evidence unreadable, and an undeclared object is refused when the evidence
+settles for every verb and again when it is projected, so the effect reads
+unknown; an unreadable running network is `networkReading`, never a difference,
+and never a partial realization. A completion proves its postcondition only
+with `networkReading` `compared`, both booleans true and no difference, and
+otherwise refuses `the installed machine's network
+does not match its declaration after a reboot`.
 
 **Plan.** The plan shows the group `converge-network` and the impacts
 `configure-network <m>` and `restart <m>`.
@@ -3459,6 +3479,8 @@ earlier evidence's prior state, and so does an observation, which reads no
 prior state of its own, when it resolves an interrupted apply; the controller
 still knows what the host was after the host-side record is removed. Evidence
 that resolves an apply interrupted before any evidence was kept carries none.
+The receipt accepts only the declared SELinux modes, a bounded policy name
+and at most four `selinux=` or `enforcing=` arguments with numeric values.
 
 It reports `changed` when it changed the host or settled an outstanding
 record, and `unchanged` otherwise. An observation reads every part and the

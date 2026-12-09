@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -785,8 +786,8 @@ func TestEnrollmentRecordsUnchangedOverACompleteAccount(t *testing.T) {
 	if err := json.Unmarshal(result.Evidence, &recorded); err != nil {
 		t.Fatal(err)
 	}
-	want := Evidence{Request: execution.Block.RequestDigest, Mark: Mark(EnrollmentMark(execution.ApplyOperation, execution.Block.RequestDigest)),
-		UID: 1001, Keys: fixtureKeysDigest(t, execution), State: StateFound}
+	want := Evidence{Request: adapterprotocol.Digest(execution.Block.RequestDigest), Mark: Mark(EnrollmentMark(execution.ApplyOperation, execution.Block.RequestDigest)),
+		UID: 1001, Keys: adapterprotocol.Digest(fixtureKeysDigest(t, execution)), State: StateFound}
 	if recorded != want {
 		t.Fatalf("evidence %+v, want %+v", recorded, want)
 	}
@@ -1011,7 +1012,7 @@ func TestTheEnrollmentValidatesItsOwnEvidence(t *testing.T) {
 			"control state":     altered(func(e *Evidence) { e.State = "absent\x1b[31m" }),
 			"missing keys":      altered(func(e *Evidence) { e.Keys = "" }),
 			"keys not a digest": altered(func(e *Evidence) { e.Keys = "ssh-ed25519 AAAA" }),
-			"upper-case keys":   altered(func(e *Evidence) { e.Keys = strings.ToUpper(e.Keys) }),
+			"upper-case keys":   altered(func(e *Evidence) { e.Keys = adapterprotocol.Digest(strings.ToUpper(string(e.Keys))) }),
 			"uid on absence":    altered(func(e *Evidence) { e.UID = 1001; e.State = StateAbsent }),
 			"absent uid": altered(func(e *Evidence) {
 				e.UID = 0

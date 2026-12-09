@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/infrastructureservices/managedservice"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -87,7 +88,7 @@ func pinnedForms(t *testing.T, call lifecycle.Execution, fingerprint string) map
 		"absent":       row(absenceEvidence(digest), unknown, changed, reconciliation.EffectNoEffect, reconciliation.EffectCompleted),
 		"partial":      row(json.RawMessage(`{"absent":false,"container":"","contentRoot":true,"listeners":[],"postcondition":false,"request":"`+digest+`","unit":"active"}`), unknown, unknown, reconciliation.EffectPartial, reconciliation.EffectPartial),
 		"unremoved":    row(present(silent), unknown, unknown, reconciliation.EffectPartial, reconciliation.EffectNoEffect),
-		"unfinished":   row(present(func(e *Evidence) { e.Container = "registry.example.test/other:1" }), unknown, unknown, reconciliation.EffectPartial, reconciliation.EffectPartial),
+		"unfinished":   row(present(func(e *Evidence) { e.Container = adapterprotocol.NewImageText("registry.example.test/other:1") }), unknown, unknown, reconciliation.EffectPartial, reconciliation.EffectPartial),
 		"another leaf": row(present(anotherLeaf), failed, unknown, reconciliation.EffectPartial, reconciliation.EffectNoEffect),
 		"foreign":      row(absenceEvidence(testDigest), unknown, unknown, reconciliation.EffectUnknown, reconciliation.EffectUnknown),
 		"garbage":      row(json.RawMessage(`{`), unknown, unknown, reconciliation.EffectUnknown, reconciliation.EffectUnknown),

@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 
 from ansible_collections.bootwright.core.plugins.module_utils import kubevirt_machine as arm
+from ansible_collections.bootwright.core.plugins.module_utils.host_text import host_text
 from ansible_collections.bootwright.core.plugins.module_utils.kubevirt_api import Answered, Refused, Unanswered
 
 MARK_KEY = "bootwright.io/root-reset"
@@ -103,15 +104,15 @@ def observe(host, request, context, observation):
     expected = recorded(context, "VirtualMachine", vm)
     owned = (live is not None and arm.derives(live, vm) and arm.carries_incarnation(live, owner) and bool(expected) and arm.uid(live) == expected
              and observation["kubeSystemUID"] == context["pinned"]["kubeSystemUID"])
-    observation["instance"] = arm.phase_of(host.client.get(host.vmi(vm)))[:32]
+    observation["instance"] = arm.phase_of(host.client.get(host.vmi(vm)))
     if owned:
         observation["owned"], observation["virtualMachine"] = True, expected
         volume = host.client.get(host.dv(request["rootVolume"]))
         template = template_of(live, request)
         if owned_root(volume, expected, owner) and not (volume.get("metadata") or {}).get("deletionTimestamp"):
             storage = (volume.get("spec") or {}).get("storage") or {}
-            root.update(present=True, uid=arm.uid(volume)[:128], phase=str((volume.get("status") or {}).get("phase") or "")[:32],
-                        storage=str(((storage.get("resources") or {}).get("requests") or {}).get("storage") or "")[:32],
+            root.update(present=True, uid=arm.uid(volume)[:128], phase=host_text(str((volume.get("status") or {}).get("phase") or "")),
+                        storage=host_text(str(((storage.get("resources") or {}).get("requests") or {}).get("storage") or "")),
                         storageClass=str(storage.get("storageClassName") or "")[:253])
             claim = host.client.get(host.pvc(request["rootVolume"]))
             root["blank"] = template is not None and blank(volume, claim, template)

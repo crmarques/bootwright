@@ -39,18 +39,18 @@ request-schema:
   tools[].version string
   version string
 evidence-schema:
-  area string
+  area validated adapterprotocol.Digest
   libvirt bool
   packages []struct clients.PackageRecord
-  packages[].package string
-  packages[].repository string omitempty
-  packages[].requirement string
-  request string
+  packages[].package marshaler adapterprotocol.HostText[github.com/crmarques/bootwright/internal/adapterprotocol.NameBound]
+  packages[].repository marshaler adapterprotocol.HostText[github.com/crmarques/bootwright/internal/adapterprotocol.NameBound]
+  packages[].requirement marshaler adapterprotocol.HostText[github.com/crmarques/bootwright/internal/adapterprotocol.NameBound]
+  request validated adapterprotocol.Digest
   retained bool
   tools []struct clients.ToolRecord
-  tools[].kind string
-  tools[].sha256 string
-  tools[].version string
+  tools[].kind validated clients.ToolKind
+  tools[].sha256 validated adapterprotocol.Digest
+  tools[].version validated clients.ToolVersion
 capability-contract:
   Environment role=service
   Environment entry-power=running

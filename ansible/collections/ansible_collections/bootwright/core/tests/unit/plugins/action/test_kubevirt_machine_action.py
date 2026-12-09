@@ -81,8 +81,9 @@ def test_the_protocol_publishes_only_the_fields_go_decodes():
     assert refused
     released, failure = protocol.completion({"subject": "host", "digest": DIGEST, "released": True})
     assert failure is None and released["absent"] and released["postcondition"]
-    ignored_changed, failure = protocol.completion({"subject": "host", "digest": DIGEST, "observation": {"failures": ["the namespace guests does not exist"]}})
-    assert "does not exist" in failure
+    ignored_changed, failure = protocol.completion({"subject": "host", "digest": DIGEST, "observation": {
+        "failures": [{"cause": "namespace-absent", "detail": "guests"}]}})
+    assert failure == "the KubeVirt provider was not proved: namespace-absent"
 
 
 def test_the_upload_never_disables_verification_and_trusts_only_the_ingress_authority():

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -57,18 +58,20 @@ func pinnedExecution(t *testing.T, definition Definition, objects ...api.Object)
 	return call, request
 }
 
+var boundFingerprint = strings.Repeat("b", 64)
+
 func pinnedForms(t *testing.T, request Request, digest, fingerprint string) map[string]pinnedForm {
 	changed, unknown, failed := reconciliation.OutcomeChanged, reconciliation.OutcomeUnknown, reconciliation.OutcomeFailed
-	answer := Answer{Address: "192.0.2.1", Answer: "HTTP/1.1 400 Bad Request", Port: request.Port, Fingerprint: fingerprint}
+	answer := Answer{Address: adapterprotocol.NewAddressText("192.0.2.1"), Answer: adapterprotocol.NewValueText("HTTP/1.1 400 Bad Request"), Port: request.Port, Fingerprint: adapterprotocol.Digest(fingerprint)}
 	present := Evidence{
-		Answers: []Answer{answer}, Container: request.Image, ContentRoot: true, Postcondition: true, Request: digest, StartedAfterFiles: true, Unit: "active",
+		Answers: []Answer{answer}, Container: adapterprotocol.NewImageText(request.Image), ContentRoot: true, Postcondition: true, Request: adapterprotocol.Digest(digest), StartedAfterFiles: true, Unit: "active",
 	}
 	silent := present
 	silent.Answers = []Answer{}
 	otherImage := present
-	otherImage.Container = "docker.io/library/squid:6"
+	otherImage.Container = adapterprotocol.NewImageText("docker.io/library/squid:6")
 	anotherLeaf := present
-	anotherLeaf.Answers = []Answer{{Address: "192.0.2.1", Answer: "HTTP/1.1 400 Bad Request", Port: request.Port, Fingerprint: "other"}}
+	anotherLeaf.Answers = []Answer{{Address: adapterprotocol.NewAddressText("192.0.2.1"), Answer: adapterprotocol.NewValueText("HTTP/1.1 400 Bad Request"), Port: request.Port, Fingerprint: adapterprotocol.Digest(strings.Repeat("c", 64))}}
 	row := func(evidence json.RawMessage, apply, destroy reconciliation.Outcome, observe, removal reconciliation.EffectState) pinnedForm {
 		form := pinnedForm{evidence: evidence, apply: apply, destroy: destroy, observe: observe, removal: removal}
 		if apply != changed {
@@ -81,11 +84,11 @@ func pinnedForms(t *testing.T, request Request, digest, fingerprint string) map[
 	}
 	forms := map[string]pinnedForm{
 		"present":    row(encode(t, present), changed, unknown, reconciliation.EffectCompleted, reconciliation.EffectNoEffect),
-		"absent":     row(encode(t, Evidence{Absent: true, Answers: []Answer{}, Postcondition: true, Request: digest}), unknown, changed, reconciliation.EffectNoEffect, reconciliation.EffectCompleted),
-		"partial":    row(encode(t, Evidence{Answers: []Answer{}, ContentRoot: true, Request: digest, Unit: "inactive"}), unknown, unknown, reconciliation.EffectPartial, reconciliation.EffectPartial),
+		"absent":     row(encode(t, Evidence{Absent: true, Answers: []Answer{}, Postcondition: true, Request: adapterprotocol.Digest(digest)}), unknown, changed, reconciliation.EffectNoEffect, reconciliation.EffectCompleted),
+		"partial":    row(encode(t, Evidence{Answers: []Answer{}, ContentRoot: true, Request: adapterprotocol.Digest(digest), Unit: "inactive"}), unknown, unknown, reconciliation.EffectPartial, reconciliation.EffectPartial),
 		"unremoved":  row(encode(t, silent), unknown, unknown, reconciliation.EffectPartial, reconciliation.EffectNoEffect),
 		"unfinished": row(encode(t, otherImage), unknown, unknown, reconciliation.EffectPartial, reconciliation.EffectPartial),
-		"foreign":    row(encode(t, Evidence{Absent: true, Answers: []Answer{}, Postcondition: true, Request: strings.Repeat("e", 64)}), unknown, unknown, reconciliation.EffectUnknown, reconciliation.EffectUnknown),
+		"foreign":    row(encode(t, Evidence{Absent: true, Answers: []Answer{}, Postcondition: true, Request: adapterprotocol.Digest(strings.Repeat("e", 64))}), unknown, unknown, reconciliation.EffectUnknown, reconciliation.EffectUnknown),
 		"garbage":    row(json.RawMessage(`{`), unknown, unknown, reconciliation.EffectUnknown, reconciliation.EffectUnknown),
 	}
 	if fingerprint != "" {
@@ -101,7 +104,7 @@ func pinnedTLSDefinition() (Definition, []api.Object) {
 		return nil
 	}
 	definition.Certificate = func(_ map[string]secrets.Material, _, _ string, _ []string, _ time.Time, _ bool) (string, error) {
-		return "bound", nil
+		return boundFingerprint, nil
 	}
 	return definition, []api.Object{service(api.Proxy, "lab-proxy")}
 }
@@ -117,7 +120,7 @@ func TestEveryManagedServiceMutationAndResolutionReadsEachObservation(t *testing
 		fingerprint string
 	}{
 		"plain": {plain, []api.Object{service(api.Proxy, "lab-proxy")}, ""},
-		"tls":   {tls, tlsObjects, "bound"},
+		"tls":   {tls, tlsObjects, boundFingerprint},
 	} {
 		call, request := pinnedExecution(t, setup.definition, setup.objects...)
 		for name, form := range pinnedForms(t, request, call.Block.RequestDigest, setup.fingerprint) {
@@ -245,7 +248,7 @@ func TestEveryManagedServiceMutationRefusesWhatItCannotRead(t *testing.T) {
 func TestAnUnprovedCertificateRefusesOnlyAnApplyBeforeTheAdapter(t *testing.T) {
 	definition, objects := pinnedTLSDefinition()
 	call, request := pinnedExecution(t, definition, objects...)
-	present := pinnedForms(t, request, call.Block.RequestDigest, "bound")["present"].evidence
+	present := pinnedForms(t, request, call.Block.RequestDigest, boundFingerprint)["present"].evidence
 	definition.Certificate = func(_ map[string]secrets.Material, _, _ string, _ []string, _ time.Time, _ bool) (string, error) {
 		return "", Refusal("lifecycle.state", "the certificate does not cover the service", "")
 	}

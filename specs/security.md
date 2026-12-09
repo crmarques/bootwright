@@ -21,6 +21,9 @@ and adapter-invented defaults are errors. A strict JSON document ends with its
 value: anything after it but whitespace, a closing brace or bracket included,
 is trailing data and refuses.
 
+Text a host or native tool wrote reaches an operator only as a closed cause
+with bounded detail ([evidence host text](architecture.md#evidence-host-text)).
+
 Every input boundary defines and tests fixed limits: bytes per file and
 operation, directory depth and entry count, YAML depth and node count, object
 and reference count, string and collection length, decoded payload size,

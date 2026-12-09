@@ -17,6 +17,7 @@ import (
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/storage/ceph"
@@ -666,9 +667,9 @@ func contractKubeVirtMachine(t *testing.T, execution lifecycle.Execution) (kubev
 func contractKubeVirtMachinePresence(t *testing.T, execution lifecycle.Execution) map[string]any {
 	t.Helper()
 	request, evidence := contractKubeVirtMachine(t, execution)
-	evidence.Owned, evidence.Postcondition, evidence.VirtualMachine, evidence.Instance = true, true, request.Name, "Running"
-	evidence.Receipts = []kubevirt.Receipt{{Basis: "created", Kind: "VirtualMachine", Name: request.Name, UID: "6c1f2b8e-0000-4000-8000-000000000002"}}
-	evidence.Volumes = []kubevirt.VolumeEvidence{{Kind: "DataVolume", Name: request.RootVolume, Present: true}, {Kind: "DataVolume", Name: request.MediaVolume, Present: true}}
+	evidence.Owned, evidence.Postcondition, evidence.VirtualMachine, evidence.Instance = true, true, adapterprotocol.KubernetesName(request.Name), "Running"
+	evidence.Receipts = []kubevirt.Receipt{{Basis: "created", Kind: "VirtualMachine", Name: adapterprotocol.KubernetesName(request.Name), UID: "6c1f2b8e-0000-4000-8000-000000000002"}}
+	evidence.Volumes = []kubevirt.VolumeEvidence{{Kind: "DataVolume", Name: adapterprotocol.KubernetesName(request.RootVolume), Present: true}, {Kind: "DataVolume", Name: adapterprotocol.KubernetesName(request.MediaVolume), Present: true}}
 	return contractFieldsOf(t, evidence)
 }
 
@@ -678,14 +679,18 @@ func contractKubeVirtMachineAbsence(t *testing.T, execution lifecycle.Execution)
 	t.Helper()
 	request, evidence := contractKubeVirtMachine(t, execution)
 	evidence.Absent, evidence.Postcondition = true, true
-	evidence.Volumes = []kubevirt.VolumeEvidence{{Kind: "DataVolume", Name: request.RootVolume}, {Kind: "DataVolume", Name: request.MediaVolume}}
+	evidence.Volumes = []kubevirt.VolumeEvidence{{Kind: "DataVolume", Name: adapterprotocol.KubernetesName(request.RootVolume)}, {Kind: "DataVolume", Name: adapterprotocol.KubernetesName(request.MediaVolume)}}
 	return contractFieldsOf(t, evidence)
 }
 
 // contractSignOnCompletes is every path at which the service unit request a
 // sign-on crosses differs from its frozen request: the unit is built from
 // its cluster's creation proof and its management gateway's apply proof.
-var contractSignOnCompletes = []string{".action", ".ansiblePackageVersion", ".auxiliary", ".bindings", ".bootstrap", ".callHome", ".cephadm", ".clusterKeyRef",
+// The inner unit's additional budgets must match the cluster request,
+// checked with the rest of the completed unit by contractSignOnCompleted.
+var contractSignOnCompletes = []string{".action", ".ansiblePackageVersion", ".auxiliary", ".bindings", ".bootstrap",
+	".budgets.dashboardLoginSeconds", ".budgets.grafanaLoginSeconds", ".budgets.guestBootSeconds", ".budgets.hostPackagesSeconds",
+	".budgets.hostPhaseSeconds", ".budgets.hostRoleStepSeconds", ".budgets.monitoringLoginSeconds", ".callHome", ".cephadm", ".clusterKeyRef",
 	".clusterNetworks", ".clusterSSHTransport", ".clusterSSHUser", ".config", ".delegated", ".document", ".fsid", ".gateway", ".hosts", ".hostSecretRefs", ".image",
 	".machines", ".monIP", ".negativeTargets", ".object", ".owner", ".packageRepository", ".provider", ".publicNetworks", ".registry", ".registryRef", ".release",
 	".restrictions", ".service", ".services", ".version"}

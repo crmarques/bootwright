@@ -18,23 +18,6 @@ type Capability struct{ runner Runner }
 
 func New(runner Runner) Capability { return Capability{runner: runner} }
 
-type Evidence struct {
-	Changed       bool   `json:"changed"`
-	Postcondition bool   `json:"postcondition"`
-	Prior         *Prior `json:"prior,omitempty"`
-	Rebooted      bool   `json:"rebooted"`
-	Request       string `json:"request"`
-	State         string `json:"state"`
-	Version       string `json:"version"`
-}
-
-type Prior struct {
-	KernelArguments []string `json:"kernelArguments"`
-	Mode            *string  `json:"mode"`
-	Policy          *string  `json:"policy"`
-	Runtime         string   `json:"runtime"`
-}
-
 func (p *Prior) enforcedAlready() bool {
 	return p.Mode != nil && *p.Mode == "enforcing" && p.Policy != nil && *p.Policy == "targeted" && p.Runtime == "enforcing" && len(p.KernelArguments) == 0
 }
@@ -45,7 +28,7 @@ func carriedPrior(current json.RawMessage, previous json.RawMessage) json.RawMes
 		return current
 	}
 	earlier, err := reconciliation.DecodeEvidence[Evidence](previous, evidenceLimit, "managed SELinux")
-	if err != nil || earlier.Prior == nil || evidence.Prior != nil && earlier.Prior.enforcedAlready() || earlier.Request != evidence.Request {
+	if err != nil || earlier.Prior == nil || !earlier.Prior.valid() || evidence.Prior != nil && earlier.Prior.enforcedAlready() || earlier.Request != evidence.Request {
 		return current
 	}
 	evidence.Prior = earlier.Prior
@@ -173,7 +156,8 @@ func (c Capability) run(ctx context.Context, execution lifecycle.Execution, oper
 		return result, unknown, err
 	}
 	evidence, err := reconciliation.DecodeEvidence[Evidence](result.Evidence, evidenceLimit, "managed SELinux")
-	if err != nil || evidence.Version != EvidenceVersion || evidence.Request != execution.Block.RequestDigest || operation == "apply" && evidence.Prior == nil {
+	if err != nil || evidence.Version != EvidenceVersion || string(evidence.Request) != execution.Block.RequestDigest ||
+		operation == "apply" && evidence.Prior == nil || evidence.Prior != nil && !evidence.Prior.valid() {
 		return result, unknown, nil
 	}
 	return result, effectOf(evidence, operation), nil
@@ -259,7 +243,8 @@ func (Capability) ValidateEvidence(block reconciliation.Block, verb reconciliati
 		return nil
 	}
 	evidence, err := reconciliation.DecodeEvidence[Evidence](data, evidenceLimit, "managed SELinux")
-	if err != nil || evidence.Version != EvidenceVersion || evidence.Request != block.RequestDigest || evidence.State != "complete" || !evidence.Postcondition {
+	if err != nil || evidence.Version != EvidenceVersion || string(evidence.Request) != block.RequestDigest || evidence.State != "complete" || !evidence.Postcondition ||
+		evidence.Prior != nil && !evidence.Prior.valid() {
 		return mismatch
 	}
 	return nil

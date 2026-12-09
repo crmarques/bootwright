@@ -57,6 +57,10 @@ class DenyingAPI(ProofAPI):
         return ProofAPI.__call__(self, method, target, headers, payload)
 
 
+def causes(evidence):
+    return [(failure["cause"], failure["detail"]) for failure in evidence["failures"]]
+
+
 def node(name, schedulable="true", kvm="1k"):
     allocatable = {} if kvm is None else {"devices.kubevirt.io/kvm": kvm}
     return {"metadata": {"name": name, "labels": {"kubevirt.io/schedulable": schedulable}}, "status": {"allocatable": allocatable}}
@@ -97,12 +101,12 @@ def test_the_proof_records_what_the_host_offers_the_machines():
 
 
 def test_an_absent_cdi_configuration_or_kube_system_namespace_fails_the_proof():
-    for gone, named in (("/apis/cdi.kubevirt.io/v1beta1/cdiconfigs/config", "CDI configuration"),
-                        ("/api/v1/namespaces/kube-system", "kube-system")):
+    for gone, cause in (("/apis/cdi.kubevirt.io/v1beta1/cdiconfigs/config", "cdi-config-absent"),
+                        ("/api/v1/namespaces/kube-system", "cluster-identity-absent")):
         api = proved_host()
         del api.objects[gone]
         evidence, ignored_slept = run(api)
-        assert not evidence["postcondition"] and any(named in f and "does not exist" in f for f in evidence["failures"])
+        assert not evidence["postcondition"] and causes(evidence) == [(cause, "")]
 
 
 def test_two_default_classes_refuse_naming_both_unless_the_provider_names_one():
@@ -112,7 +116,7 @@ def test_two_default_classes_refuse_naming_both_unless_the_provider_names_one():
         {"metadata": {"name": "fast", "annotations": {arm.DEFAULT_VIRT: "true"}}},
         {"metadata": {"name": "plain", "annotations": {arm.DEFAULT_CLASS: "true"}}}]})
     evidence, ignored_slept = run(api)
-    assert evidence["storageClass"] == "" and any("fast, virt" in f and "storageClassRef" in f for f in evidence["failures"])
+    assert evidence["storageClass"] == "" and causes(evidence) == [("default-class-ambiguous", "fast, virt")]
     evidence, ignored_slept = run(api, storageClass="virt")
     assert evidence["postcondition"] and evidence["storageClass"] == "virt"
     plain = proved_host()
@@ -129,7 +133,7 @@ def test_only_the_first_claim_property_set_decides_the_root():
                                                        {"accessModes": ["ReadWriteMany"], "volumeMode": "Block"}]}})
     evidence, ignored_slept = run(api)
     assert evidence["rootAccessModes"] == ["ReadWriteOnce"] and evidence["rootVolumeMode"] == "Filesystem" and not evidence["readWriteMany"]
-    assert any("offers no ReadWriteMany" in f and "host drain cannot migrate" in f for f in evidence["failures"])
+    assert causes(evidence) == [("root-class-not-rwx", "virt")]
 
 
 def test_a_storage_profile_cdi_has_not_filled_yet_is_waited_for_within_its_bound():
@@ -146,11 +150,11 @@ def test_a_storage_profile_cdi_has_not_filled_yet_is_waited_for_within_its_bound
     del absent.objects[PROFILE]
     evidence, slept = run(absent)
     assert sum(slept) <= 120 and sum(slept) >= 115 and set(slept) == {5}
-    assert any("has no StorageProfile" in f for f in evidence["failures"])
+    assert causes(evidence) == [("storage-profile-absent", "virt")]
     empty = proved_host()
     empty.put(PROFILE, {"status": {}})
     evidence, slept = run(empty)
-    assert sum(slept) >= 115 and any("lists no claimPropertySets" in f for f in evidence["failures"])
+    assert sum(slept) >= 115 and causes(evidence) == [("claim-sets-absent", "virt")]
 
 
 def test_the_proof_requires_a_node_schedulable_for_virtual_machines_with_kvm():
@@ -158,7 +162,7 @@ def test_the_proof_requires_a_node_schedulable_for_virtual_machines_with_kvm():
     api.put(NODES, {"items": [node("a", kvm="0"), node("b", kvm=None), node("c", schedulable="false"), node("d", kvm="many")],
                     "metadata": {}})
     evidence, ignored_slept = run(api)
-    assert evidence["schedulableNodes"] == 0 and any("no node of the host is schedulable" in f for f in evidence["failures"])
+    assert evidence["schedulableNodes"] == 0 and causes(evidence) == [("nodes-unschedulable", "")]
     paged = ProofAPI(proved_host())
     paged.pages = [[node("a", kvm="0")], [node("b")], [node("c", kvm="2")]]
     evidence, ignored_slept = run(paged)
@@ -168,11 +172,11 @@ def test_the_proof_requires_a_node_schedulable_for_virtual_machines_with_kvm():
     endless = ProofAPI(proved_host())
     endless.pages = [[node("a")], None]
     evidence, ignored_slept = run(endless)
-    assert not evidence["postcondition"] and any("nodes" in f and "could not be read" in f for f in evidence["failures"])
+    assert not evidence["postcondition"] and causes(evidence) == [("nodes-unbounded", "")]
     forbidden = ProofAPI(proved_host())
     forbidden.answers[NODES] = 403
     evidence, ignored_slept = run(forbidden)
-    assert any("nodes" in f and "could not be read" in f for f in evidence["failures"])
+    assert causes(evidence) == [("credential-refused", "HTTP 403 " + NODES)]
 
 
 def test_a_declared_attachment_must_be_a_bridge_and_its_settings_are_recorded():
@@ -183,13 +187,12 @@ def test_a_declared_attachment_must_be_a_bridge_and_its_settings_are_recorded():
     assert evidence["networks"] == [{"attachment": "lab-guests", "cniType": "bridge", "macSpoofCheck": True, "mtu": 9000, "present": True}]
     api.put(NAD + "guest-l2", config(type="macvlan", master="eth1"))
     evidence, ignored_slept = run(api)
-    assert evidence["networks"][0]["present"] is False and evidence["networks"][0]["cniType"] == "macvlan"
-    assert ("attachment lab-guests: NetworkAttachmentDefinition guests/guest-l2 is of CNI type macvlan; the arm attaches only to a "
-            "Localnet ClusterUserDefinedNetwork or a bridge NetworkAttachmentDefinition") in evidence["failures"]
+    assert evidence["networks"][0]["present"] is False and evidence["networks"][0]["cniType"] == "other"
+    assert causes(evidence) == [("attachment-not-bridge", "lab-guests guests/guest-l2 type macvlan")]
     for broken in ({"metadata": {}}, {"spec": {"config": "not json"}}, {"spec": {"config": "[1]"}}):
         api.put(NAD + "guest-l2", broken)
         evidence, ignored_slept = run(api)
-        assert any("lab-guests" in f and "not a JSON object" in f for f in evidence["failures"])
+        assert causes(evidence) == [("attachment-config-invalid", "lab-guests guests/guest-l2")]
 
 
 def test_a_bridge_shipped_as_cnv_bridge_or_first_in_a_plugin_list_is_a_bridge():
@@ -201,23 +204,25 @@ def test_a_bridge_shipped_as_cnv_bridge_or_first_in_a_plugin_list_is_a_bridge():
     assert evidence["networks"] == [{"attachment": "lab-guests", "cniType": "cnv-bridge", "macSpoofCheck": False, "present": True}]
     api.put(NAD + "guest-l2", config(plugins=[{"type": "tuning"}, {"type": "bridge"}]))
     evidence, ignored_slept = run(api)
-    assert any("is of CNI type tuning" in f for f in evidence["failures"])
+    assert causes(evidence) == [("attachment-not-bridge", "lab-guests guests/guest-l2 type tuning")]
 
 
 def test_a_derived_attachment_must_be_a_localnet_overlay_without_ipam():
     evidence, ignored_slept = run(derived_host(), networks=[DERIVED])
     assert evidence["postcondition"]
     assert evidence["networks"] == [{"attachment": "storage", "cniType": "ovn-k8s-cni-overlay", "mtu": 1500, "present": True, "topology": "localnet"}]
-    for members, found in (({"subnets": "10.0.0.0/24"}, "subnets"), ({"topology": "layer2"}, "layer2"), ({"type": "bridge"}, "bridge")):
+    for members, cause in (({"subnets": "10.0.0.0/24"}, "attachment-ipam-enabled"), ({"topology": "layer2"}, "attachment-not-localnet"),
+                           ({"type": "bridge"}, "attachment-not-localnet")):
         evidence, ignored_slept = run(derived_host(**members), networks=[DERIVED])
-        assert not evidence["postcondition"] and any("attachment storage" in f and found in f for f in evidence["failures"])
+        assert not evidence["postcondition"] and [found for found, ignored_detail in causes(evidence)] == [cause]
+        assert causes(evidence)[0][1].startswith("storage guests/storage-net type ")
 
 
 def test_the_cluster_user_defined_network_read_tolerates_only_a_credential_that_may_not_read_it():
     absent = derived_host()
     del absent.objects[CUDN]
     evidence, ignored_slept = run(absent, networks=[DERIVED])
-    assert any("ClusterUserDefinedNetwork storage-net does not exist" in f for f in evidence["failures"])
+    assert causes(evidence) == [("network-absent", "storage storage-net")]
     forbidden = derived_host()
     forbidden.answers[CUDN] = 403
     evidence, ignored_slept = run(forbidden, networks=[DERIVED])
@@ -225,7 +230,7 @@ def test_the_cluster_user_defined_network_read_tolerates_only_a_credential_that_
     silent = derived_host()
     silent.unanswered.add(CUDN)
     evidence, ignored_slept = run(silent, networks=[DERIVED])
-    assert any("ClusterUserDefinedNetwork storage-net could not be read" in f for f in evidence["failures"])
+    assert causes(evidence) == [("network-unread", "storage storage-net")]
 
 
 def test_the_protocol_publishes_every_field_of_the_proof():
@@ -246,23 +251,19 @@ def test_a_denied_access_review_names_the_verb_the_resource_and_the_namespace():
     evidence, ignored_slept = run(api, access=access)
     assert [review["verb"] for review in api.reviews] == ["create", "update", "get"] and {r["namespace"] for r in api.reviews} == {"guests"}
     assert not evidence["postcondition"]
-    assert evidence["failures"] == ["the kubeconfig's credential may not create virtualmachines in namespace guests",
-                                    "the kubeconfig's credential may not update virtualmachines/start in namespace guests"]
+    assert causes(evidence) == [("permission-denied", "create virtualmachines in guests"),
+                                ("permission-denied", "update virtualmachines/start in guests")]
     allowed, ignored_slept = run(DenyingAPI(proved_host()), access=access)
     assert allowed["postcondition"] and not allowed["failures"]
 
 
-@pytest.mark.parametrize("resource, what, named", [
-    ("/apis/cdi.kubevirt.io/v1beta1/cdiconfigs/config", "the CDI configuration", "the CDI configuration"),
-    (PROFILE, "the StorageProfile of virt", "the StorageProfile of virt")])
-def test_a_credential_the_host_refuses_on_a_cdi_object_fails_the_proof_naming_the_object_and_the_credential(resource, what, named):
+@pytest.mark.parametrize("resource", ["/apis/cdi.kubevirt.io/v1beta1/cdiconfigs/config", PROFILE])
+def test_a_credential_the_host_refuses_on_a_cdi_object_fails_the_proof_naming_the_object_and_the_credential(resource):
     api = ProofAPI(proved_host())
     api.answers[resource] = 403
     evidence, ignored_slept = run(api)
     assert ("GET", resource) in api.requests
-    assert not evidence["postcondition"] and len(evidence["failures"]) == 1
-    assert evidence["failures"][0].startswith(named + " could not be read: the host refused the kubeconfig's credential (HTTP 403)")
-    assert "--authorize rebind=<kubeconfig Secret>" in evidence["failures"][0] and what in evidence["failures"][0]
+    assert not evidence["postcondition"] and causes(evidence) == [("credential-refused", "HTTP 403 " + resource)]
 
 
 def test_an_ingress_certificate_authority_the_host_does_not_publish_fails_the_proof():
@@ -278,10 +279,10 @@ def test_an_ingress_certificate_authority_the_host_does_not_publish_fails_the_pr
     for api in (absent, bare, empty):
         evidence, ignored_slept = run(api)
         assert ("GET", path) in api.requests and not evidence["postcondition"]
-        assert evidence["failures"] == ["ConfigMap openshift-config-managed/default-ingress-cert publishes no ingress certificate authority"]
+        assert causes(evidence) == [("ingress-ca-unpublished", "")]
     evidence, ignored_slept = run(forbidden)
     assert ("GET", path) in forbidden.requests and not evidence["postcondition"]
-    assert evidence["failures"][0].startswith("the ingress certificate authority could not be read: the host refused the kubeconfig's credential")
+    assert causes(evidence) == [("credential-refused", "HTTP 403 " + path)]
 
 
 @pytest.mark.parametrize("status", ["False", "Unknown"])
@@ -290,7 +291,7 @@ def test_a_cluster_user_defined_network_that_reports_no_network_created_fails_th
     api.put(CUDN, {"status": {"conditions": [{"type": "Ready", "status": "True"}, {"type": "NetworkCreated", "status": status}]}})
     evidence, ignored_slept = run(api, networks=[DERIVED])
     assert ("GET", CUDN) in api.requests and not evidence["postcondition"]
-    assert evidence["failures"] == ["attachment storage: ClusterUserDefinedNetwork storage-net reports NetworkCreated " + status]
+    assert causes(evidence) == [("network-not-created", "storage storage-net " + status)]
     assert evidence["networks"] == [{"attachment": "storage", "cniType": "ovn-k8s-cni-overlay", "mtu": 1500, "present": False, "topology": "localnet"}]
     api.put(CUDN, {"status": {"conditions": [{"type": "Ready", "status": "False"}]}})
     evidence, ignored_slept = run(api, networks=[DERIVED])

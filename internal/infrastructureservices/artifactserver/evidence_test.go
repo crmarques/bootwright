@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/crmarques/bootwright/internal/adapterprotocol"
 )
 
 func fixtureRequest(t *testing.T) Request {
@@ -17,15 +19,15 @@ func fixtureRequest(t *testing.T) Request {
 
 func presenceEvidence(request Request, digest, fingerprint string) []byte {
 	evidence := Evidence{
-		StartedAfterFiles: true, Container: request.Image, ContentRoot: true, Postcondition: true, Request: digest, Unit: "active",
+		StartedAfterFiles: true, Container: adapterprotocol.NewImageText(request.Image), ContentRoot: true, Postcondition: true, Request: adapterprotocol.Digest(digest), Unit: "active",
 	}
 	for _, target := range request.ProbeTargets() {
 		listener := ListenerEvidence{
-			Address: target.Address, Name: target.Name, Port: target.Port,
-			Protocol: target.Protocol, Status: "HTTP/1.1 404 Not Found",
+			Address: adapterprotocol.NewAddressText(target.Address), Name: adapterprotocol.NewNameText(target.Name), Port: target.Port,
+			Protocol: ListenerProtocol(target.Protocol), Status: adapterprotocol.NewValueText("HTTP/1.1 404 Not Found"),
 		}
 		if target.Protocol == "https" {
-			listener.Fingerprint = fingerprint
+			listener.Fingerprint = adapterprotocol.Digest(fingerprint)
 		}
 		evidence.Listeners = append(evidence.Listeners, listener)
 	}
@@ -34,7 +36,7 @@ func presenceEvidence(request Request, digest, fingerprint string) []byte {
 }
 
 func absenceEvidence(digest string) []byte {
-	data, _ := json.Marshal(Evidence{Absent: true, Postcondition: true, Request: digest, Listeners: []ListenerEvidence{}})
+	data, _ := json.Marshal(Evidence{Absent: true, Postcondition: true, Request: adapterprotocol.Digest(digest), Listeners: []ListenerEvidence{}})
 	return data
 }
 
@@ -54,19 +56,21 @@ func TestPresenceEvidenceProvesTheExactFrozenService(t *testing.T) {
 		return data
 	}
 	for name, change := range map[string]func(*Evidence){
-		"other request":     func(e *Evidence) { e.Request = strings.Repeat("9", 64) },
-		"no postcondition":  func(e *Evidence) { e.Postcondition = false },
-		"absent":            func(e *Evidence) { e.Absent = true },
-		"inactive unit":     func(e *Evidence) { e.Unit = "failed" },
-		"other image":       func(e *Evidence) { e.Container = "registry.example.test/other@sha256:" + strings.Repeat("c", 64) },
+		"other request":    func(e *Evidence) { e.Request = adapterprotocol.Digest(strings.Repeat("9", 64)) },
+		"no postcondition": func(e *Evidence) { e.Postcondition = false },
+		"absent":           func(e *Evidence) { e.Absent = true },
+		"inactive unit":    func(e *Evidence) { e.Unit = "failed" },
+		"other image": func(e *Evidence) {
+			e.Container = adapterprotocol.NewImageText("registry.example.test/other@sha256:" + strings.Repeat("c", 64))
+		},
 		"no content root":   func(e *Evidence) { e.ContentRoot = false },
 		"missing listener":  func(e *Evidence) { e.Listeners = e.Listeners[:1] },
 		"extra listener":    func(e *Evidence) { e.Listeners = append(e.Listeners, e.Listeners[0]) },
-		"other certificate": func(e *Evidence) { e.Listeners[1].Fingerprint = strings.Repeat("a", 64) },
+		"other certificate": func(e *Evidence) { e.Listeners[1].Fingerprint = adapterprotocol.Digest(strings.Repeat("a", 64)) },
 		"http certificate":  func(e *Evidence) { e.Listeners[0].Fingerprint = testFingerprint },
-		"no status line":    func(e *Evidence) { e.Listeners[0].Status = "connected" },
+		"no status line":    func(e *Evidence) { e.Listeners[0].Status = adapterprotocol.NewValueText("connected") },
 		"other port":        func(e *Evidence) { e.Listeners[0].Port = 9999 },
-		"other address":     func(e *Evidence) { e.Listeners[0].Address = "203.0.113.1" },
+		"other address":     func(e *Evidence) { e.Listeners[0].Address = adapterprotocol.NewAddressText("203.0.113.1") },
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := ValidatePresence(mutate(change), request, testDigest, testFingerprint); err == nil {
@@ -109,10 +113,12 @@ func TestAbsenceEvidenceProvesRemoval(t *testing.T) {
 		"not absent":       func(e *Evidence) { e.Absent = false },
 		"no postcondition": func(e *Evidence) { e.Postcondition = false },
 		"unit remains":     func(e *Evidence) { e.Unit = "active" },
-		"container":        func(e *Evidence) { e.Container = "registry.example.test/x@sha256:" + strings.Repeat("d", 64) },
-		"content root":     func(e *Evidence) { e.ContentRoot = true },
-		"listener":         func(e *Evidence) { e.Listeners = []ListenerEvidence{{Name: "https"}} },
-		"other request":    func(e *Evidence) { e.Request = strings.Repeat("7", 64) },
+		"container": func(e *Evidence) {
+			e.Container = adapterprotocol.NewImageText("registry.example.test/x@sha256:" + strings.Repeat("d", 64))
+		},
+		"content root":  func(e *Evidence) { e.ContentRoot = true },
+		"listener":      func(e *Evidence) { e.Listeners = []ListenerEvidence{{Name: adapterprotocol.NewNameText("https")}} },
+		"other request": func(e *Evidence) { e.Request = adapterprotocol.Digest(strings.Repeat("7", 64)) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := ValidateAbsence(mutate(change), testDigest); err == nil {

@@ -132,26 +132,26 @@ func stepText(request Request) string {
 
 func TestAnUpdateToReleaseStillOnItsEarlierMinorIsAPositivePartialAndCompletesOnlyAtTheRelease(t *testing.T) {
 	request := plannedRequest(t, &fixtureMedia{records: recordsOf("9.8")}, labCatalog(declaring(registeringProfile(), "toRelease", "9.9"), rhelEntitlement()))
-	marker, _ := MarkerFor(request, "digest")
+	marker, _ := MarkerFor(request, fixtureDigest)
 	earlier := func(evidence *Evidence) {
 		unfinished(evidence)
 		evidence.OS.VersionID = "9.8"
 	}
 	kernel := "5.14.0-611.5.1.el9_7.x86_64"
-	for _, update := range []UpdateEvidence{{State: updateAbsent}, {Kernel: kernel, Pin: pinRelease, Release: "9.9", State: updatePending},
-		{Kernel: kernel, Packages: 412, Pin: pinRelease, Release: "9.9", State: updateUpgraded, Transaction: 7}} {
+	for _, update := range []UpdateEvidence{{State: updateAbsent}, {Kernel: KernelVersion(kernel), Pin: pinRelease, Release: "9.9", State: updatePending},
+		{Kernel: KernelVersion(kernel), Packages: 412, Pin: pinRelease, Release: "9.9", State: updateUpgraded, Transaction: 7}} {
 		evidence := updateEvidence(t, request, string(marker), update, earlier)
-		if effect, err := installationEffect(reconciliation.Apply, evidence, request, "digest", string(marker)); effect != reconciliation.EffectPartial {
+		if effect, err := installationEffect(reconciliation.Apply, evidence, request, fixtureDigest, string(marker)); effect != reconciliation.EffectPartial {
 			t.Fatalf("%+v: effect = %s (%v)", update, effect, diagnostics.Of(err))
 		}
 		for _, change := range []func(*Evidence){nil, func(evidence *Evidence) { evidence.OS.VersionID = "9.8" }} {
-			err := ValidatePresence(updateEvidence(t, request, string(marker), update, change), request, "digest", string(marker))
+			err := ValidatePresence(updateEvidence(t, request, string(marker), update, change), request, fixtureDigest, string(marker))
 			if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Message != "the installed machine has not completed its update to release 9.9" {
 				t.Fatalf("%+v: refusal = %#v", update, reported)
 			}
 		}
 	}
-	if err := ValidatePresence(updateEvidence(t, request, string(marker), completedUpdate(request), nil), request, "digest", string(marker)); err != nil {
+	if err := ValidatePresence(updateEvidence(t, request, string(marker), completedUpdate(request), nil), request, fixtureDigest, string(marker)); err != nil {
 		t.Fatalf("a complete update to the release refused: %v", diagnostics.Of(err))
 	}
 }

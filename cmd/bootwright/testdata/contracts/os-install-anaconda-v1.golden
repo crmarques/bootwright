@@ -241,45 +241,50 @@ request-schema:
   version string
 evidence-schema:
   absent bool
-  address string
+  address marshaler adapterprotocol.HostText[github.com/crmarques/bootwright/internal/managedos/installation.AddressBound]
   cloudInit bool omitempty
   fips bool
-  hostKey string
+  hostKey marshaler adapterprotocol.HostText[github.com/crmarques/bootwright/internal/managedos/installation.GuestBound]
   image bool
-  marker string
-  media string
-  retiredMedia string omitempty
-  mediaOrigin string omitempty
+  marker marshaler adapterprotocol.HostText[github.com/crmarques/bootwright/internal/managedos/installation.GuestBound]
+  media marshaler adapterprotocol.HostText[github.com/crmarques/bootwright/internal/managedos/installation.MediaBound]
+  retiredMedia validated installation.MediaRetirement omitempty
+  mediaOrigin validated installation.MediaOrigin omitempty
   network bool
-  networkDifferences []string
+  networkDifferences []struct installation.NetworkDifference
+  networkDifferences[].attribute validated installation.NetworkAttribute
+  networkDifferences[].declared marshaler adapterprotocol.HostText[github.com/crmarques/bootwright/internal/managedos/installation.NetworkValueBound]
+  networkDifferences[].object validated installation.NetworkObject
+  networkDifferences[].observed marshaler adapterprotocol.HostText[github.com/crmarques/bootwright/internal/managedos/installation.NetworkValueBound]
+  networkReading validated installation.NetworkReading
   networkReboot bool
   os struct installation.OSEvidence
-  os.id string
-  os.kernel string
-  os.versionId string
+  os.id validated installation.OSToken
+  os.kernel validated installation.KernelVersion
+  os.versionId validated installation.OSToken
   postcondition bool
-  power string
+  power validated installation.PowerState
   private bool
   reachable bool
   registration struct installation.RegistrationEvidence
-  registration.consumer string
-  registration.state string
-  request string
+  registration.consumer validated installation.ConsumerID
+  registration.state validated installation.RegistrationKind
+  request validated adapterprotocol.Digest
   rootEncryption bool
-  rootWWN string
+  rootWWN marshaler adapterprotocol.HostText[github.com/crmarques/bootwright/internal/managedos/installation.RootWWNBound]
   selinux bool
   tpm2 bool omitempty
   tree bool
   treeContent bool
-  treeIdentity string
+  treeIdentity validated adapterprotocol.Digest
   treeStaging bool
   update struct installation.UpdateEvidence
-  update.kernel string
+  update.kernel validated installation.KernelVersion
   update.packages int64
-  update.pin string
+  update.pin validated installation.UpdatePin
   update.rebooted bool
-  update.release string
-  update.state string
+  update.release validated installation.ReleaseVersion
+  update.state validated installation.UpdateKind
   update.transaction int64
   work bool
 capability-contract:

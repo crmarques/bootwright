@@ -625,7 +625,7 @@ func refusalNative(named error, native *adapterprotocol.NativeError) error {
 	if native == nil || len(found) == 0 {
 		return named
 	}
-	found[0].Message += " (selected " + native.Coordinate + ": " + native.Cause + ")"
+	found[0].Message += " (selected " + native.Coordinate.Render() + ": " + native.Cause.Render() + ")"
 	return keepSignals(named, &diagnostics.Failure{Diagnostics: found, Usage: diagnostics.IsUsage(named)})
 }
 

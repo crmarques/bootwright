@@ -622,11 +622,11 @@ func TestFrozenRequestsRoundTripExactly(t *testing.T) {
 func TestTheMarkerNamesTheRequestItProves(t *testing.T) {
 	request, _ := onlyRequest(t, labCatalog())
 	request.Identity.OwnershipID = "ctx-cccccccccccccccccccccccccccccccc"
-	marker, err := MarkerFor(request, "digest")
+	marker, err := MarkerFor(request, fixtureDigest)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"context":"lab","image":"rhel-9.8-x86_64-boot.iso","machine":"rhel-01","ownershipId":"ctx-cccccccccccccccccccccccccccccccc","profile":"rhel-9-8","request":"digest"}`
+	want := `{"context":"lab","image":"rhel-9.8-x86_64-boot.iso","machine":"rhel-01","ownershipId":"ctx-cccccccccccccccccccccccccccccccc","profile":"rhel-9-8","request":"` + fixtureDigest + `"}`
 	if string(marker) != want {
 		t.Fatalf("marker = %s", marker)
 	}
@@ -635,7 +635,7 @@ func TestTheMarkerNamesTheRequestItProves(t *testing.T) {
 		t.Fatal("two requests produced one marker")
 	}
 	request.Identity.OwnershipID = "ctx-dddddddddddddddddddddddddddddddd"
-	recreated, err := MarkerFor(request, "digest")
+	recreated, err := MarkerFor(request, fixtureDigest)
 	if err != nil || string(recreated) == string(marker) {
 		t.Fatalf("recreating the context did not change its marker: %q, %v", recreated, err)
 	}

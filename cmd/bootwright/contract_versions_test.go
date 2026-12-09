@@ -1062,6 +1062,9 @@ func TestExecutionFingerprintIncludesOptionalSchemaAndPersistedContracts(t *test
 		Name     string `json:"name"`
 		Optional string `json:"optional,omitempty"`
 	}
+	type retyped struct {
+		Name checkedName `json:"name"`
+	}
 	fingerprint := func(request, evidence reflect.Type, persisted string) [32]byte {
 		contract := contractVersion{implementation: "fixture", digest: strings.Repeat("a", 64), request: request, evidence: evidence}
 		return sha256.Sum256([]byte(contractText(contract, "fixture-v1", map[string][]string{"automation-formats": {persisted}})))
@@ -1071,12 +1074,17 @@ func TestExecutionFingerprintIncludesOptionalSchemaAndPersistedContracts(t *test
 		fingerprint(reflect.TypeFor[extended](), reflect.TypeFor[original](), "saved-record-v1"),
 		fingerprint(reflect.TypeFor[original](), reflect.TypeFor[extended](), "saved-record-v1"),
 		fingerprint(reflect.TypeFor[original](), reflect.TypeFor[original](), "changed-saved-record-v1"),
+		fingerprint(reflect.TypeFor[original](), reflect.TypeFor[retyped](), "saved-record-v1"),
 	} {
 		if changed == baseline {
 			t.Fatal("a changed optional schema or persisted contract kept its execution fingerprint")
 		}
 	}
 }
+
+type checkedName string
+
+func (c *checkedName) UnmarshalText(text []byte) error { *c = checkedName(text); return nil }
 
 func contractText(version contractVersion, requestVersion string, listed map[string][]string) string {
 	var text strings.Builder
@@ -1137,6 +1145,8 @@ var (
 	schemaRawMessage    = reflect.TypeFor[json.RawMessage]()
 	schemaJSONMarshaler = reflect.TypeFor[json.Marshaler]()
 	schemaTextMarshaler = reflect.TypeFor[encoding.TextMarshaler]()
+	schemaTextReader    = reflect.TypeFor[encoding.TextUnmarshaler]()
+	schemaJSONReader    = reflect.TypeFor[json.Unmarshaler]()
 )
 
 // schemaFingerprint is one line per field encoding/json writes for a value
@@ -1205,6 +1215,8 @@ func (w *schemaWalker) kind(t reflect.Type) string {
 		return "marshaler " + t.String()
 	case t.Implements(schemaTextMarshaler) || reflect.PointerTo(t).Implements(schemaTextMarshaler):
 		return "text " + t.String()
+	case reflect.PointerTo(t).Implements(schemaTextReader) || reflect.PointerTo(t).Implements(schemaJSONReader):
+		return "validated " + t.String()
 	}
 	switch t.Kind() {
 	case reflect.Pointer:
@@ -1225,7 +1237,7 @@ func (w *schemaWalker) kind(t reflect.Type) string {
 // nested walks the fields of every struct a field of t holds, under the path
 // its encoding nests them at.
 func (w *schemaWalker) nested(path string, t reflect.Type) {
-	if kind := w.kind(t); kind == "opaque" || strings.HasPrefix(kind, "marshaler ") || strings.HasPrefix(kind, "text ") {
+	if kind := w.kind(t); kind == "opaque" || strings.HasPrefix(kind, "marshaler ") || strings.HasPrefix(kind, "text ") || strings.HasPrefix(kind, "validated ") {
 		return
 	}
 	switch t.Kind() {

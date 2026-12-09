@@ -68,18 +68,18 @@ evidence-schema:
   startedAfterFiles bool
   absent bool
   claimHeld bool omitempty
-  container string
+  container marshaler adapterprotocol.HostText[github.com/crmarques/bootwright/internal/adapterprotocol.ImageBound]
   contentRoot bool
   listeners []struct artifactserver.ListenerEvidence
-  listeners[].address string
-  listeners[].fingerprint string
-  listeners[].name string
+  listeners[].address marshaler adapterprotocol.HostText[github.com/crmarques/bootwright/internal/adapterprotocol.AddressBound]
+  listeners[].fingerprint validated adapterprotocol.Digest
+  listeners[].name marshaler adapterprotocol.HostText[github.com/crmarques/bootwright/internal/adapterprotocol.NameBound]
   listeners[].port int
-  listeners[].protocol string
-  listeners[].status string
+  listeners[].protocol validated artifactserver.ListenerProtocol
+  listeners[].status marshaler adapterprotocol.HostText[github.com/crmarques/bootwright/internal/adapterprotocol.ValueBound]
   postcondition bool
-  request string
-  unit string
+  request validated adapterprotocol.Digest
+  unit validated managedservice.UnitState
 capability-contract:
   ArtifactServer role=runs-on-host
   ArtifactServer entry-power=running

@@ -37,14 +37,14 @@ evidence-schema:
   changed bool
   postcondition bool
   prior *struct hostselinux.Prior omitempty
-  prior.kernelArguments []string
-  prior.mode *string
-  prior.policy *string
-  prior.runtime string
+  prior.kernelArguments []validated hostselinux.KernelArgument
+  prior.mode *validated hostselinux.Mode
+  prior.policy *validated hostselinux.Policy
+  prior.runtime validated hostselinux.Mode
   rebooted bool
-  request string
-  state string
-  version string
+  request validated adapterprotocol.Digest
+  state validated hostselinux.State
+  version validated hostselinux.ReceiptVersion
 capability-contract:
   Machine role=prepares-host
   Machine entry-power=running

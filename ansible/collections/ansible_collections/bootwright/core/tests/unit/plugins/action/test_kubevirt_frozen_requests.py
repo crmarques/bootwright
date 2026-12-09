@@ -119,7 +119,7 @@ def test_the_provider_proof_holds_for_the_frozen_host_request():
     assert reviews == ["/apis/authorization.k8s.io/v1/selfsubjectaccessreviews"] * len(HOST["access"]) and len(HOST["access"]) >= 10
     gone = proving_host(HOST)
     del gone.objects[NAD_PATH % ("guests", "guest-l2")]
-    assert any("lab-guests: NetworkAttachmentDefinition guests/guest-l2 does not exist" in failure for failure in arm.proof(client(gone), HOST)["failures"])
+    assert {"cause": "attachment-absent", "detail": "lab-guests guests/guest-l2"} in arm.proof(client(gone), HOST)["failures"]
 
 
 def attributes(path):

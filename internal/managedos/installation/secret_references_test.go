@@ -20,7 +20,7 @@ func frozenBlock(t *testing.T, request interface{ Canonical() ([]byte, error) })
 // the controller's, the fleet and host keys, the publications' certificates;
 // and a tree its own certificate.
 func TestInstallationBlocksReportTheSecretsTheirRequestsReference(t *testing.T) {
-	call, request := execution(t, "digest")
+	call, request := execution(t, fixtureDigest)
 	_, tree := treeFixture(t)
 	secured := tree
 	secured.Publication.CertificateRef = "tree-tls"

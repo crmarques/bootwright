@@ -19,8 +19,8 @@ def test_a_running_network_holding_the_declared_subset_matches(run_module):
         "changed": False, "comparable": True, "matched": True, "count": 0, "differences": []}
 
 
-def test_a_running_network_that_is_unreadable_is_a_difference_and_never_a_failed_task(run_module):
+def test_a_running_network_that_is_unreadable_is_not_comparable_and_never_a_failed_task(run_module):
     result = run_module(module, {"document": DOCUMENT, "running": "{not json"})
     assert not result.get("failed")
-    assert returned(result) == {"changed": False, "comparable": False, "matched": False, "count": 1,
-                                "differences": ["the running network is not a JSON object"]}
+    assert returned(result) == {"changed": False, "comparable": False, "matched": False, "count": 0,
+                                "differences": []}

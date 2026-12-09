@@ -8,6 +8,7 @@
   "media": "",
   "network": true,
   "networkDifferences": [],
+  "networkReading": "compared",
   "networkReboot": true,
   "os": {
     "id": "rhel",

@@ -39,7 +39,7 @@ func applicationValues() packageSymbols {
 		// capabilities construct and read; they bind no replaceable service.
 		// Service is the one managed service lifecycle a kind binds its port
 		// to, its runner injected, and Evidence one kind's evidence it reads.
-		"internal/infrastructureservices/managedservice": {"Request": true, "Definition": true, "ImageSource": true, "Service": true, "Evidence": true},
+		"internal/infrastructureservices/managedservice": {"Request": true, "Definition": true, "ImageSource": true, "Service": true, "Evidence": true, "UnitState": true},
 		// The artifact server's own request and evidence, which it binds the
 		// shared managed service lifecycle to.
 		"internal/infrastructureservices/artifactserver": {"Request": true, "Evidence": true},
@@ -59,6 +59,9 @@ func applicationValues() packageSymbols {
 		// Execution carries an invocation. DetailRefusal carries its diagnostic,
 		// and ProofExpired the proofs an attempt found expired.
 		"internal/reconciliation/lifecycle": {"BoundedJournal": true, "Probe": true, "Quiescence": true, "KeptHostAnswer": true, "ByteProgress": true, "ByteMeter": true, "UnknownCause": true, "Facts": true, "History": true, "RunHold": true, "Execution": true, "DetailRefusal": true, "Termination": true, "Bound": true, "ProofExpired": true},
+		// HostCause is the closed cause a host failure names; it binds no
+		// replaceable service.
+		"internal/substrate/kubevirt": {"HostCause": true},
 		// The two private records an operation opens and hands to the work it
 		// is recording. Each is an owned handle over the area it was opened
 		// from. OutputRef is the validated address of a recorded output. Journal

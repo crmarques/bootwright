@@ -36,9 +36,9 @@ func releaseEvidence(t *testing.T, request Request, digest string, system OSEvid
 		t.Fatal(err)
 	}
 	data, err := reconciliation.Freeze(Evidence{
-		Address: request.Address, HostKey: "ssh-ed25519 AAAAHOST", Image: true, Marker: string(marker),
-		Postcondition: true, Power: "On", Reachable: true, Request: digest, Tree: true, TreeContent: true,
-		TreeIdentity: dvdDigest, Network: true, NetworkReboot: true, NetworkDifferences: []string{},
+		Address: NewAddressText(request.Address), HostKey: NewGuestText("ssh-ed25519 AAAAHOST"), Image: true, Marker: NewGuestText(string(marker)),
+		Postcondition: true, Power: "On", Reachable: true, Request: Digest(digest), Tree: true, TreeContent: true,
+		TreeIdentity: Digest(dvdDigest), Network: true, NetworkReading: NetworkCompared, NetworkReboot: true, NetworkDifferences: []NetworkDifference{},
 		OS: system, Update: UpdateEvidence{State: updateNone},
 	}, "installation evidence")
 	if err != nil {
@@ -131,11 +131,11 @@ func TestAMalformedReleaseIsRefused(t *testing.T) {
 	request := pinnedRequest(t, labCatalog())
 	digest := strings.Repeat("1", 64)
 	for name, system := range map[string]OSEvidence{
-		"an unbounded id":        {ID: strings.Repeat("r", 65)},
+		"an unbounded id":        {ID: OSToken(strings.Repeat("r", 65))},
 		"a version with a space": {ID: "rhel", VersionID: "9 6"},
 		"a kernel with a slash":  {ID: "rhel", VersionID: "9.6", Kernel: "5.14/0"},
 		"a control character":    {ID: "rhel\n", VersionID: "9.6"},
-		"an unbounded kernel":    {Kernel: strings.Repeat("k", 129)},
+		"an unbounded kernel":    {Kernel: KernelVersion(strings.Repeat("k", 129))},
 		"a quoted version":       {ID: "rhel", VersionID: `"9.6"`},
 		"a version with a colon": {ID: "rhel", VersionID: "9:6"},
 		"an id with a slash":     {ID: "rhel/x"},

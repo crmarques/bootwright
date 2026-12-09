@@ -22,7 +22,7 @@ func registeringBlock(t *testing.T, request Request) reconciliation.Block {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: request.Identity.Block, Object: request.Identity.Object, Request: canonical}, RequestDigest: "digest"}
+	return reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: request.Identity.Block, Object: request.Identity.Object, Request: canonical}, RequestDigest: fixtureDigest}
 }
 
 // proving hands the execution the preparation its apply records when it proved
@@ -42,7 +42,7 @@ func proving(t *testing.T, execution lifecycle.Execution, request Request) lifec
 }
 
 func removalRunner(t *testing.T, registration RegistrationEvidence) *fakeRunner {
-	return &fakeRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: encode(t, Evidence{Absent: true, Postcondition: true, Registration: registration, Request: "digest"})}}
+	return &fakeRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: encode(t, Evidence{Absent: true, Postcondition: true, Registration: registration, Request: fixtureDigest})}}
 }
 
 func TestUnreachableRegisteredGuestFailsClosedNamingTheStart(t *testing.T) {
@@ -111,11 +111,11 @@ func TestNeverPreparedRegistrationIsDestroyedWithoutUnregistration(t *testing.T)
 	if len(runner.requests) != 1 || runner.requests[0].MaterialValues["unregister"] != "skip" || len(runner.requests[0].Refusals) != 2 {
 		t.Fatalf("the destroy reached the adapter as %+v", runner.requests)
 	}
-	evidence := encode(t, Evidence{Absent: true, Postcondition: true, Request: "digest"})
-	if err := ValidateAbsence(evidence, "digest"); err != nil {
+	evidence := encode(t, Evidence{Absent: true, Postcondition: true, Request: fixtureDigest})
+	if err := ValidateAbsence(evidence, fixtureDigest); err != nil {
 		t.Fatal(err)
 	}
-	if err := ValidateReleased(evidence, request, "digest", reconciliation.RecordedSkip); err != nil {
+	if err := ValidateReleased(evidence, request, fixtureDigest, reconciliation.RecordedSkip); err != nil {
 		t.Fatalf("an unread registration of a never-registered installation = %v", diagnostics.Of(err))
 	}
 	read := removalRunner(t, RegistrationEvidence{State: "absent"})
@@ -147,7 +147,7 @@ func TestReleasedMachineSkipsTheGuest(t *testing.T) {
 	if err != nil || result.Outcome != reconciliation.OutcomeChanged || len(runner.requests) != 1 || runner.requests[0].MaterialValues["unregister"] != "skip" {
 		t.Fatalf("a released destroy = %+v (%v), adapter %+v", result, diagnostics.Of(err), runner.requests)
 	}
-	observer := &fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encode(t, Evidence{Request: "digest"})}}
+	observer := &fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encode(t, Evidence{Request: fixtureDigest})}}
 	observation, err := New(observer).ObserveRemoval(context.Background(), execution)
 	if err != nil || observation.Effect != reconciliation.EffectCompleted || observer.requests[0].MaterialValues["unregister"] != "skip" {
 		t.Fatalf("a released removal observation = %+v (%v), adapter %+v", observation, err, observer.requests)
@@ -194,7 +194,7 @@ func TestRemovalResolutionReadsTheGuestOnlyWhenRegistrationIsFrozen(t *testing.T
 	} {
 		t.Run(name, func(t *testing.T) {
 			if test.evidence.Request == "" {
-				test.evidence.Request = "digest"
+				test.evidence.Request = fixtureDigest
 			}
 			runner := &fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encode(t, test.evidence)}}
 			execution := proving(t, registrationExecution(t, test.request, []byte(organizationSentinel), []byte(activationSentinel)), test.request)
@@ -265,13 +265,13 @@ func TestRegisteringRemovalNamesItsUnregistrationFirst(t *testing.T) {
 
 func TestRemovalEvidenceDecodesTheUnregistrationStates(t *testing.T) {
 	for _, registration := range []RegistrationEvidence{{State: "unregistered"}, {Consumer: "not-a-uuid", State: "unregistered"}, {Consumer: ownedConsumer, State: "retained"}} {
-		_, err := decodeEvidence(encode(t, Evidence{Absent: true, Postcondition: true, Registration: registration, Request: "digest"}), "digest")
-		if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Message != "the installation evidence reports a malformed registration" {
+		_, err := decodeEvidence(encode(t, Evidence{Absent: true, Postcondition: true, Registration: registration, Request: fixtureDigest}), fixtureDigest)
+		if reported := diagnostics.Of(err); !refusedAsMalformed(reported, "the installation evidence reports a malformed registration") {
 			t.Fatalf("%+v: refusal = %#v", registration, reported)
 		}
 	}
 	for _, registration := range []RegistrationEvidence{{Consumer: ownedConsumer, State: "unregistered"}, {State: "retained"}} {
-		if _, err := decodeEvidence(encode(t, Evidence{Absent: true, Postcondition: true, Registration: registration, Request: "digest"}), "digest"); err != nil {
+		if _, err := decodeEvidence(encode(t, Evidence{Absent: true, Postcondition: true, Registration: registration, Request: fixtureDigest}), fixtureDigest); err != nil {
 			t.Fatalf("%+v refused: %v", registration, diagnostics.Of(err))
 		}
 	}
@@ -306,7 +306,7 @@ func controllerAccess(t *testing.T, request Request) ([]string, error) {
 // registration it could not read admits the one retry the engine allows,
 // which reads the guest again before any effect (Q65, D183).
 func TestTheInstallationRemovalDeclaresItselfReplaySafe(t *testing.T) {
-	call, _ := execution(t, "digest")
+	call, _ := execution(t, fixtureDigest)
 	removal, err := New(nil).Removal(context.Background(), call.Block)
 	if err != nil || !removal.ReplaySafe {
 		t.Fatalf("removal = %+v (%v)", removal, err)

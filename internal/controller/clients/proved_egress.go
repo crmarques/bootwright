@@ -33,7 +33,7 @@ func ProvedEgress(machine string, records []lifecycle.BlockEvidence) (prerequisi
 			return prerequisites.SetupEgress{}, unprovedEgress()
 		}
 		evidence, err := reconciliation.DecodeEvidence[Evidence](record.Evidence, maxEvidenceBytes, "controller prerequisites")
-		if err != nil || evidence.Retained || evidence.Request != digest {
+		if err != nil || evidence.Retained || string(evidence.Request) != digest {
 			return prerequisites.SetupEgress{}, unprovedEgress()
 		}
 		if _, err := controller.NewProxySelector(request.Egress.HTTPProxy, request.Egress.HTTPSProxy, request.Egress.NoProxy); err != nil {

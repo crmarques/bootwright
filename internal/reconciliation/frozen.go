@@ -89,8 +89,12 @@ func DecodeEvidence[T any](data []byte, maximum int, subject string) (T, error) 
 	case errors.Is(err, canonicaljson.ErrTrailing):
 		return empty, recordsEvidenceUnreadable.Fail("the "+subject+" adapter returned trailing evidence", "")
 	default:
-		return empty, recordsEvidenceUnreadable.Fail("the "+subject+" adapter returned malformed evidence", "")
+		return empty, MalformedEvidence(subject)
 	}
+}
+
+func MalformedEvidence(subject string) error {
+	return recordsEvidenceUnreadable.Fail("the "+subject+" adapter returned malformed evidence", "")
 }
 
 // ProveCanonical proves the bytes are the canonical encoding of the shape they

@@ -9,7 +9,7 @@
   },
   "artifact-server-nginx-v1": {
     "contentDigest": "e6fb838554c68848747380f8e4728df0e306431bebf336bfa615fbfaab04ead2",
-    "fingerprint": "7fc12073bdf5d5582197da90d7f325493b030f95a92536c8a2e5bee4cacc5399"
+    "fingerprint": "61cf09278bcc862ea14303f9e8bc03e5c13b2a03b121450f1198ac9b4729e56d"
   },
   "ceph-export-v1": {
     "contentDigest": "779a3fd693839b85bcc6923373b06badd2d0a3562e91968f5a8a61d48caa95a6",
@@ -33,11 +33,11 @@
   },
   "controller-prerequisites": {
     "contentDigest": "6a2400ed1beb9aa11925de43f43fe72fa0fde44cfaa7ea5233f79db435da2718",
-    "fingerprint": "29b32b3a8401761afec3b681da22c7b0aea5b47e32de4e0ba5adc1f1bf94a3b4"
+    "fingerprint": "87df4b7bc740ad796fdb73fada3832d406c4a9aec7a9133c15455636161c0391"
   },
   "dns-server-dnsmasq-v1": {
     "contentDigest": "f10399d92e825db87cb664ef08b2ac4a347169f6a45181a71b69a9befed5b07c",
-    "fingerprint": "22f4c2c4b27387ce1d9332932a25ad9fd41571a2a4d8932bb1bf9bc466182439"
+    "fingerprint": "eb95776608837ce2434ee1b9e7e275109b686ef9341e7cf325e1706bc50dacaf"
   },
   "machine-baremetal-v1": {
     "contentDigest": "6e57381a45700b2ebe2c119278761057eea0347af980ff6f84c5b759b3e43ed8",
@@ -45,7 +45,7 @@
   },
   "machine-enrollment-v1": {
     "contentDigest": "248b132c680c1a47735bee0a6e21068332dc26e3c14d4618a8c578c55c7e7dc6",
-    "fingerprint": "bf25c638816c46845f70844996371b51a0bd027c5cdfcf64bd01b14cb7400290"
+    "fingerprint": "a55cc75e915ec40efd56fdae4f625408cfad8af9fff302c5e4aabd06c3f97437"
   },
   "machine-hardware-v1": {
     "contentDigest": "c4e732ece12ed8edb121aa943d55d7d72b1fae18b451fe8fc34eddef652454f1",
@@ -53,11 +53,11 @@
   },
   "machine-kubevirt-root-reset-v1": {
     "contentDigest": "b869502b1bab82e7cb43a06653737842a846ee187f94d754d119eac8bef8cd7c",
-    "fingerprint": "b15a3b1cfaddd4eaedf11679840c19f53ab1e43dcf206467854c0b7b61a18842"
+    "fingerprint": "28ae070138220cd03184f20d3316944d553083476a4855c30012c571e59865c9"
   },
   "machine-kubevirt-v1": {
     "contentDigest": "18df0153a185d1aee0621eee7dd20afa4af7b0cd99dfcc6a1ea9a80de380b0b0",
-    "fingerprint": "ca10fcaed77bcc02ab731a735273dfd1f037e3dfc3a861d377524053d221dd48"
+    "fingerprint": "6781735f1add05d0f5128ce11971c96894287093f54661a83d309c27f73d025f"
   },
   "machine-libvirt-root-reset-v1": {
     "contentDigest": "fc3ce0b9933baa9c5753a9548814105b984accf12d1c54517703bb30a1930a0f",
@@ -89,7 +89,7 @@
   },
   "ntp-server-chrony-v1": {
     "contentDigest": "1a1926fe9e43cc54ba69203ca314791033722a3a6742df4548955e63664e94f6",
-    "fingerprint": "cd36ad2e665aa4d2fc8392cd1296504dabb245fcdf18ed0d51a531afd4e9eff9"
+    "fingerprint": "0c64103d220ace062820f562243522198e769e498264daa93f5ad9ae383f6348"
   },
   "os-disk-discovery-v1": {
     "contentDigest": "903d47ea16760dcdbdd4728466af8db43d03a713fd03a2bbe99b0ea76e14bc42",
@@ -101,11 +101,11 @@
   },
   "os-host-selinux-v1": {
     "contentDigest": "634a221b9ec2af04482e25468d1362b7c1e1b3fd5feed7d9c7b79657d50e496b",
-    "fingerprint": "17775645c386dcd62bdd6fa596148228431eae0c3cac8ec982f9a42a2c7bb6c5"
+    "fingerprint": "59c69bdd4d24aa54ac5eca1a5b74f14f17e14a02cce2f4f436f8a4a5fe64f63b"
   },
   "os-install-anaconda-v1": {
     "contentDigest": "ab3242bfb04f9656d6a799f705723211364a48eece078ee7ef1f5b05ccf7a156",
-    "fingerprint": "55bdaac3390be794a9ae82a711f6bc44a93b3e857c0878b68f6fc1e9dca43068"
+    "fingerprint": "8e629be574d4fa52e98936f1cd5ae860c1391508bc55e1f9a524379d282361a8"
   },
   "os-package-tree-v1": {
     "contentDigest": "2bdbc2346d0d746df757d5a85498ff85d1c9784542bd23e3853a96b79521aefb",
@@ -133,11 +133,11 @@
   },
   "proxy-squid-v1": {
     "contentDigest": "29cbb70943bba6258ea03791c83528c24c496202c5a58079739ae45d74c0aac1",
-    "fingerprint": "63e87bce98f1114c4cb275a86033b179f50fe3c143e482c8fa5f862d72c5e3b3"
+    "fingerprint": "99dbd4967377d7625002d41236b21acd6b5a5b71b330fb08e3aa1f86e1cf159b"
   },
   "registry-distribution-v1": {
     "contentDigest": "6b3a5bf4e47e0d1e10cac3e3cc5ea1cee7bb54daa40046488b4cfbadaec8f6e8",
-    "fingerprint": "c8e8912fe55580a7e5912a37d675b248d25fc3e93d5762d22cb2b37de5aeae0d"
+    "fingerprint": "6d8bd3d9a28ad8ffe68dbf98b1cf3c7760e6d8980a389e8e811e0f531a3f6a9f"
   },
   "storage-ceph-core-v1": {
     "contentDigest": "5e17a310bb05647490a584fbc8ac526bf63cbd232dbb1caffc421dd3c883cb2e",
@@ -177,7 +177,7 @@
   },
   "substrate-host-kubevirt-v1": {
     "contentDigest": "5d7f46edc8c92e966ba020609300d771fab58af9940daaaed931f41b7d11330e",
-    "fingerprint": "f2b71a0fb9ddd1f91248737ee53bbb580ac15f22c0740079dd6ef9586343ddd3"
+    "fingerprint": "70337cf6100a969b65dfd21d6bfac4706b2db60ca88376960ded8cfea68993ac"
   },
   "substrate-host-libvirt-v1": {
     "contentDigest": "787948e15656716418a279e670fb292eb4d91b1e20e17ddad9b64f564b9391ed",

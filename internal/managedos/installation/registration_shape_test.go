@@ -265,21 +265,21 @@ func TestAnInterruptedRemovalRecordsNoReceipt(t *testing.T) {
 // release; guest needs a released one and skip an unread one.
 func TestOnlyAProbeAcceptsAnUnreadOrAReleasedRegistration(t *testing.T) {
 	request := pinnedRequest(t, subscriptionSourceCatalog())
-	unread := encode(t, Evidence{Absent: true, Postcondition: true, Request: "digest"})
-	released := encode(t, Evidence{Absent: true, Postcondition: true, Registration: RegistrationEvidence{Consumer: ownedConsumer, State: registrationUnregistered}, Request: "digest"})
+	unread := encode(t, Evidence{Absent: true, Postcondition: true, Request: fixtureDigest})
+	released := encode(t, Evidence{Absent: true, Postcondition: true, Registration: RegistrationEvidence{Consumer: ownedConsumer, State: registrationUnregistered}, Request: fixtureDigest})
 	for shape, want := range map[string][2]bool{
 		reconciliation.RecordedProbe: {true, true},
 		reconciliation.RecordedGuest: {false, true},
 		reconciliation.RecordedSkip:  {true, false},
 	} {
 		for index, evidence := range [][]byte{unread, released} {
-			if accepted := ValidateReleased(evidence, request, "digest", shape) == nil; accepted != want[index] {
+			if accepted := ValidateReleased(evidence, request, fixtureDigest, shape) == nil; accepted != want[index] {
 				t.Errorf("%s accepts evidence %d: %v, want %v", shape, index, accepted, want[index])
 			}
 		}
 	}
-	owned := encode(t, Evidence{Absent: true, Postcondition: true, Registration: RegistrationEvidence{Consumer: ownedConsumer, State: registrationOwned}, Request: "digest"})
-	if ValidateReleased(owned, request, "digest", reconciliation.RecordedProbe) == nil {
+	owned := encode(t, Evidence{Absent: true, Postcondition: true, Registration: RegistrationEvidence{Consumer: ownedConsumer, State: registrationOwned}, Request: fixtureDigest})
+	if ValidateReleased(owned, request, fixtureDigest, reconciliation.RecordedProbe) == nil {
 		t.Error("a probe accepts a registration it still owns")
 	}
 }

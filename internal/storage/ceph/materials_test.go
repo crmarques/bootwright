@@ -231,12 +231,12 @@ func TestHostTrustComesFromOriginalCompletedInstallation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	marker, err := installation.MarkerFor(frozen, "digest")
+	marker, err := installation.MarkerFor(frozen, installFixtureDigest)
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, _ := json.Marshal(installation.Evidence{Address: h.Address, HostKey: string(hostPublicKey()), Image: true, Marker: string(marker), Network: true, NetworkReboot: true, SELinux: true, OS: installation.OSEvidence{ID: "rhel", VersionID: "9.8"}, Postcondition: true, Power: "On", Reachable: true, Request: "digest", Update: installation.UpdateEvidence{State: "none"}})
-	proof := lifecycle.BlockEvidence{Kind: "Machine", Object: h.Machine, Implementation: installation.Implementation, Verb: reconciliation.Apply, State: reconciliation.BlockDone, Evidence: raw, Block: reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{Kind: "Machine", Object: h.Machine, Implementation: installation.Implementation, Request: request}, RequestDigest: "digest"}}
+	raw, _ := json.Marshal(installation.Evidence{Address: installation.NewAddressText(h.Address), HostKey: installation.NewGuestText(string(hostPublicKey())), Image: true, Marker: installation.NewGuestText(string(marker)), Network: true, NetworkReading: installation.NetworkCompared, NetworkReboot: true, SELinux: true, OS: installation.OSEvidence{ID: "rhel", VersionID: "9.8"}, Postcondition: true, Power: "On", Reachable: true, Request: installation.Digest(installFixtureDigest), Update: installation.UpdateEvidence{State: "none"}})
+	proof := lifecycle.BlockEvidence{Kind: "Machine", Object: h.Machine, Implementation: installation.Implementation, Verb: reconciliation.Apply, State: reconciliation.BlockDone, Evidence: raw, Block: reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{Kind: "Machine", Object: h.Machine, Implementation: installation.Implementation, Request: request}, RequestDigest: installFixtureDigest}}
 	e := lifecycle.Execution{ApplyOperation: "original", Operation: "destroy", Context: "renamed", ApplyProved: []lifecycle.BlockEvidence{proof}}
 	if _, err := provedHostKey(h, e, dependencyProofs{}); err != nil {
 		t.Fatal(err)
@@ -265,13 +265,13 @@ func TestProvedHostKeyRequiresConvergedNetwork(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	marker, err := installation.MarkerFor(frozen, "digest")
+	marker, err := installation.MarkerFor(frozen, installFixtureDigest)
 	if err != nil {
 		t.Fatal(err)
 	}
 	execution := func(network, reboot bool) lifecycle.Execution {
-		raw, _ := json.Marshal(installation.Evidence{Address: h.Address, HostKey: string(hostPublicKey()), Image: true, Marker: string(marker), Network: network, NetworkReboot: reboot, SELinux: true, OS: installation.OSEvidence{ID: "rhel", VersionID: "9.8"}, Postcondition: true, Power: "On", Reachable: true, Request: "digest", Update: installation.UpdateEvidence{State: "none"}})
-		proof := lifecycle.BlockEvidence{Kind: "Machine", Object: h.Machine, Implementation: installation.Implementation, Verb: reconciliation.Apply, State: reconciliation.BlockDone, Evidence: raw, Block: reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{Kind: "Machine", Object: h.Machine, Implementation: installation.Implementation, Request: request}, RequestDigest: "digest"}}
+		raw, _ := json.Marshal(installation.Evidence{Address: installation.NewAddressText(h.Address), HostKey: installation.NewGuestText(string(hostPublicKey())), Image: true, Marker: installation.NewGuestText(string(marker)), Network: network, NetworkReading: installation.NetworkCompared, NetworkReboot: reboot, SELinux: true, OS: installation.OSEvidence{ID: "rhel", VersionID: "9.8"}, Postcondition: true, Power: "On", Reachable: true, Request: installation.Digest(installFixtureDigest), Update: installation.UpdateEvidence{State: "none"}})
+		proof := lifecycle.BlockEvidence{Kind: "Machine", Object: h.Machine, Implementation: installation.Implementation, Verb: reconciliation.Apply, State: reconciliation.BlockDone, Evidence: raw, Block: reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{Kind: "Machine", Object: h.Machine, Implementation: installation.Implementation, Request: request}, RequestDigest: installFixtureDigest}}
 		return lifecycle.Execution{ApplyOperation: "original", Operation: "destroy", Context: "renamed", ApplyProved: []lifecycle.BlockEvidence{proof}}
 	}
 	if _, err := provedHostKey(h, execution(true, true), dependencyProofs{}); err != nil {
@@ -402,3 +402,5 @@ func TestThePoolIdentityRemedyNamesTheCreationWitness(t *testing.T) {
 		}
 	}
 }
+
+const installFixtureDigest = "1111111111111111111111111111111111111111111111111111111111111111"

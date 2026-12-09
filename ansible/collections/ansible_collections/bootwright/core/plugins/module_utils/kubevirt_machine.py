@@ -16,7 +16,9 @@ import re
 import time
 
 from ansible_collections.bootwright.core.plugins.module_utils.cluster_objects_model import timestamp
+from ansible_collections.bootwright.core.plugins.module_utils.host_text import host_text
 from ansible_collections.bootwright.core.plugins.module_utils.kubevirt_api import TRANSIENT_STATUSES, Answered, Refused, Unanswered, path
+from ansible_collections.bootwright.core.plugins.module_utils.kubevirt_causes import failure
 
 OWNER = "bootwright.io/owner"
 MEDIA = "bootwright.io/media-identity"
@@ -32,6 +34,11 @@ SCHEDULABLE = "kubevirt.io/schedulable"
 KVM = "devices.kubevirt.io/kvm"
 LOCALNET_CNI = "ovn-k8s-cni-overlay"
 BRIDGE_CNI = ("bridge", "cnv-bridge")
+CNI_TYPES = BRIDGE_CNI + (LOCALNET_CNI,)
+TOPOLOGIES = ("localnet", "layer2", "layer3")
+ACCESS_MODES = ("ReadWriteOnce", "ReadWriteMany", "ReadOnlyMany", "ReadWriteOncePod")
+VOLUME_MODES = ("Filesystem", "Block")
+INSTANCE_PHASES = ("Pending", "Scheduling", "Scheduled", "Running", "Succeeded", "Failed")
 QUANTITY = re.compile(r"([0-9]{1,15})(k|M|G|T|P|E|Ki|Mi|Gi|Ti|Pi|Ei)?")
 SKEW_SECONDS = 5
 POLL_SECONDS = 5
@@ -185,6 +192,15 @@ def transient_error(error):
     return error.transient if isinstance(error, Unanswered) else error.status in TRANSIENT_STATUSES
 
 
+def answered_detail(error, where):
+    """The bounded detail of a read the host answered with an error: its status and what was read."""
+    return "HTTP %d %s" % (error.status, where)
+
+
+def answered_failure(error, where):
+    return failure("credential-refused" if error.status in (401, 403) else "read-refused", answered_detail(error, where))
+
+
 def answered_reason(error):
     if error.status in (401, 403):
         return ("the host refused the kubeconfig's credential (HTTP %d); if it was rotated or expired, continue with "
@@ -201,46 +217,46 @@ def proof(client, request, clock=time.time, sleep=time.sleep):
                 "server": client.server, "storageClass": "", "uploadProxy": "", "version": ""}
     failures = evidence["failures"]
 
-    def read(resource, what, query=""):
+    def read(resource, query=""):
         try:
             return client.get(resource, query)
         except Unanswered:
-            failures.append(what + " could not be read: the host did not answer")
+            failures.append(failure("read-unanswered", resource))
         except Answered as error:
-            failures.append(what + " could not be read: " + answered_reason(error))
+            failures.append(answered_failure(error, resource))
         return False
 
-    version = read("/version", "the API server version")
+    version = read("/version")
     if version is False:
         return evidence
     if version is None or not isinstance(version.get("gitVersion"), str):
-        failures.append("the server named by the kubeconfig is not a Kubernetes API server")
+        failures.append(failure("not-kubernetes"))
         return evidence
-    evidence["version"] = version["gitVersion"][:64]
-    kubevirt = read("/apis/subresources.kubevirt.io/v1/version", "the KubeVirt version")
+    evidence["version"] = host_text(version["gitVersion"])
+    kubevirt = read("/apis/subresources.kubevirt.io/v1/version")
     if kubevirt is None:
-        failures.append("the host cluster runs no OpenShift Virtualization: /apis/subresources.kubevirt.io/v1/version is absent")
+        failures.append(failure("virtualization-absent"))
     host = Host(client, request["namespace"], clock() + 600, clock, sleep)
-    system = read(path("", "v1", "namespaces", name="kube-system"), "the kube-system namespace")
+    system = read(path("", "v1", "namespaces", name="kube-system"))
     if system is None:
-        failures.append("the kube-system namespace does not exist, so the host cluster has no identity to pin")
+        failures.append(failure("cluster-identity-absent"))
     elif system:
         evidence["kubeSystemUID"] = uid(system)
-    namespace = read(path("", "v1", "namespaces", name=request["namespace"]), "the namespace " + request["namespace"])
+    namespace = read(path("", "v1", "namespaces", name=request["namespace"]))
     if namespace is None:
-        failures.append("the namespace %s does not exist; the operator creates it" % request["namespace"])
-    config = read(path("cdi.kubevirt.io", "v1beta1", "cdiconfigs", name="config"), "the CDI configuration")
+        failures.append(failure("namespace-absent", request["namespace"]))
+    config = read(path("cdi.kubevirt.io", "v1beta1", "cdiconfigs", name="config"))
     if config is None:
-        failures.append("the CDI configuration cdiconfigs/config does not exist, so the host publishes no upload proxy")
+        failures.append(failure("cdi-config-absent"))
     elif config:
         proxy = (config.get("status") or {}).get("uploadProxyURL") or ""
         if proxy:
-            evidence["uploadProxy"] = proxy if "://" in proxy else "https://" + proxy
+            evidence["uploadProxy"] = host_text(proxy if "://" in proxy else "https://" + proxy)
         else:
-            failures.append("the CDI configuration publishes no upload proxy URL")
-    ingress = read(path("", "v1", "configmaps", "openshift-config-managed", "default-ingress-cert"), "the ingress certificate authority")
+            failures.append(failure("upload-proxy-unpublished"))
+    ingress = read(path("", "v1", "configmaps", "openshift-config-managed", "default-ingress-cert"))
     if ingress is None or (ingress and "-----BEGIN CERTIFICATE-----" not in ((ingress.get("data") or {}).get("ca-bundle.crt") or "")):
-        failures.append("ConfigMap openshift-config-managed/default-ingress-cert publishes no ingress certificate authority")
+        failures.append(failure("ingress-ca-unpublished"))
     root_class(read, request, evidence, host)
     evidence["schedulableNodes"] = schedulable_nodes(read, failures)
     for access in request["access"]:
@@ -258,36 +274,35 @@ def root_class(read, request, evidence, host):
     if not chosen:
         return
     evidence["storageClass"] = chosen
-    resource, what = path("cdi.kubevirt.io", "v1beta1", "storageprofiles", name=chosen), "the StorageProfile of " + chosen
-    profile = read(resource, what)
+    resource = path("cdi.kubevirt.io", "v1beta1", "storageprofiles", name=chosen)
+    profile = read(resource)
     end = min(host.deadline, host.clock() + PROFILE_SECONDS)
     # CDI fills a new class's StorageProfile shortly after the class appears.
     while (profile is None or profile and not claim_sets(profile)) and host.clock() + POLL_SECONDS <= end:
         host.sleep(POLL_SECONDS)
-        profile = read(resource, what)
+        profile = read(resource)
     if profile is None:
-        failures.append("the storage class %s has no StorageProfile" % chosen)
+        failures.append(failure("storage-profile-absent", chosen))
     if not profile:
         return
     sets = claim_sets(profile)
     if not sets:
-        failures.append("the StorageProfile of %s lists no claimPropertySets, so CDI cannot size a disk on it" % chosen)
+        failures.append(failure("claim-sets-absent", chosen))
         return
     first = sets[0] if isinstance(sets[0], dict) else {}
     modes = [mode for mode in first.get("accessModes") or [] if isinstance(mode, str)]
-    evidence["rootAccessModes"] = [mode[:32] for mode in modes[:8]]
-    evidence["rootVolumeMode"] = first["volumeMode"][:16] if isinstance(first.get("volumeMode"), str) else ""
+    evidence["rootAccessModes"] = [mode for mode in modes if mode in ACCESS_MODES][:8]
+    evidence["rootVolumeMode"] = first["volumeMode"] if first.get("volumeMode") in VOLUME_MODES else ""
     evidence["readWriteMany"] = "ReadWriteMany" in modes
     if not evidence["readWriteMany"]:
-        failures.append("the storage class %s offers no ReadWriteMany claim in the first claimPropertySet of its StorageProfile, "
-                        "which CDI applies to the root, so a host drain cannot migrate a VirtualMachine on it" % chosen)
+        failures.append(failure("root-class-not-rwx", chosen))
 
 
 def default_class(read, failures):
     """The one class the winning default annotation marks, or a failure naming every class it marks."""
-    classes = read(path("storage.k8s.io", "v1", "storageclasses"), "the storage classes")
+    classes = read(path("storage.k8s.io", "v1", "storageclasses"))
     if classes is None:
-        failures.append("the host serves no storage classes")
+        failures.append(failure("storage-classes-absent"))
     if not classes:
         return ""
     items = [item for item in classes.get("items") or [] if isinstance(item, dict)]
@@ -297,10 +312,9 @@ def default_class(read, failures):
         if len(named) == 1:
             return named[0]
         if named:
-            failures.append(("the host marks %d storage classes %s (%s); set spec.kubevirt.storageClassRef to the root class"
-                             % (len(named), annotation, ", ".join(named)))[:512])
+            failures.append(failure("default-class-ambiguous", ", ".join(named)))
             return ""
-    failures.append("the host declares no default virtualization or default storage class; set spec.kubevirt.storageClassRef")
+    failures.append(failure("default-class-absent"))
     return ""
 
 
@@ -313,9 +327,9 @@ def schedulable_nodes(read, failures):
     """How many nodes KubeVirt marks schedulable with KVM allocatable; a failure when none is or the list cannot be read."""
     count, token = 0, ""
     for ignored_page in range(MAX_NODE_PAGES):
-        listing = read(path("", "v1", "nodes"), "the nodes", "limit=500" + ("&continue=" + token if token else ""))
+        listing = read(path("", "v1", "nodes"), "limit=500" + ("&continue=" + token if token else ""))
         if listing is None:
-            failures.append("the nodes could not be read: the host serves no node list")
+            failures.append(failure("nodes-absent"))
         if not listing:
             return 0
         for item in listing.get("items") or []:
@@ -325,10 +339,9 @@ def schedulable_nodes(read, failures):
         token = (listing.get("metadata") or {}).get("continue") or ""
         if not token:
             if not count:
-                failures.append("no node of the host is schedulable for virtual machines with KVM: none is labelled %s \"true\" "
-                                "with %s allocatable" % (SCHEDULABLE, KVM))
+                failures.append(failure("nodes-unschedulable"))
             return count
-    failures.append("the nodes could not be read: the host lists more than %d pages of them" % MAX_NODE_PAGES)
+    failures.append(failure("nodes-unbounded"))
     return 0
 
 
@@ -351,21 +364,20 @@ def allowed(client, host, access, failures):
     try:
         status, body = client.request("POST", path("authorization.k8s.io", "v1", "selfsubjectaccessreviews"), review, idempotent=True)
     except Unanswered:
-        failures.append("the permission to %s could not be read: the host did not answer" % label)
+        failures.append(failure("permission-unread", label))
         return
     if status not in (200, 201) or not isinstance(body, dict):
-        failures.append("the permission to %s could not be read: the host answered HTTP %d" % (label, status))
+        failures.append(failure("permission-unread", "%s HTTP %d" % (label, status)))
     elif not (body.get("status") or {}).get("allowed"):
-        failures.append("the kubeconfig's credential may not %s in namespace %s" % (label, host.namespace))
+        failures.append(failure("permission-denied", "%s in %s" % (label, host.namespace)))
 
 
 def network_present(read, network, failures, client):
     label, where = network["attachment"], "%s/%s" % (network["namespace"], network["name"])
     attachment = {"attachment": label, "cniType": "", "present": False}
-    definition = read(path("k8s.cni.cncf.io", "v1", "network-attachment-definitions", network["namespace"], network["name"]),
-                      "the NetworkAttachmentDefinition " + where)
+    definition = read(path("k8s.cni.cncf.io", "v1", "network-attachment-definitions", network["namespace"], network["name"]))
     if definition is None:
-        failures.append("attachment %s: NetworkAttachmentDefinition %s does not exist" % (label, where))
+        failures.append(failure("attachment-absent", "%s %s" % (label, where)))
     if not definition:
         return attachment
     try:
@@ -373,12 +385,12 @@ def network_present(read, network, failures, client):
     except (TypeError, ValueError):
         members = None
     if not isinstance(members, dict):
-        failures.append("attachment %s: the spec.config of NetworkAttachmentDefinition %s is not a JSON object" % (label, where))
+        failures.append(failure("attachment-config-invalid", "%s %s" % (label, where)))
         return attachment
     record_kind(attachment, members)
-    refusal = kind_refusal(network, attachment, members, where)
+    refusal = kind_refusal(network, attachment, members)
     if refusal:
-        failures.append("attachment %s: %s" % (label, refusal))
+        failures.append(failure(refusal, "%s %s type %s" % (label, where, printable(first_plugin(members).get("type")) or "none")))
         return attachment
     if network.get("derived") and not network_created(client, network, failures):
         return attachment
@@ -398,12 +410,17 @@ def first_plugin(members):
     return members
 
 
+def closed(value, known):
+    """A value of a closed set, `other` for any other text and empty for none."""
+    return value if value in known else ("other" if value else "")
+
+
 def record_kind(attachment, members):
     """The CNI type, topology, MTU and, for a bridge, MAC spoof checking a definition's config declares."""
     members = first_plugin(members)
-    attachment["cniType"] = printable(members.get("type"))
+    attachment["cniType"] = closed(printable(members.get("type")), CNI_TYPES)
     if isinstance(members.get("topology"), str):
-        attachment["topology"] = printable(members["topology"])
+        attachment["topology"] = closed(printable(members["topology"]), TOPOLOGIES)
     mtu = members.get("mtu")
     if isinstance(mtu, int) and not isinstance(mtu, bool) and 0 < mtu < 1 << 20:
         attachment["mtu"] = mtu
@@ -411,44 +428,35 @@ def record_kind(attachment, members):
         attachment["macSpoofCheck"] = members["macspoofchk"]
 
 
-def kind_refusal(network, attachment, members, where):
-    """Why a definition is neither a Localnet ClusterUserDefinedNetwork's nor a bridge; empty when it is the one its reference names."""
+def kind_refusal(network, attachment, members):
+    """The cause for a definition that is neither a Localnet ClusterUserDefinedNetwork's nor a bridge; empty when it is the one its reference names."""
     if network.get("derived"):
-        derived = network["derived"][:253]
         if attachment["cniType"] != LOCALNET_CNI or attachment.get("topology") != "localnet":
-            return ("the NetworkAttachmentDefinition of ClusterUserDefinedNetwork %s is of CNI type %s and topology %s, not an OVN "
-                    "localnet overlay" % (derived, attachment["cniType"] or "none", attachment.get("topology") or "none"))
-        if "subnets" in members:
-            return ("the NetworkAttachmentDefinition of ClusterUserDefinedNetwork %s carries subnets, so its IPAM is enabled; the "
-                    "arm's VirtualMachines need IPAM disabled, since OVN would enforce IP port security on addresses it assigns" % derived)
-        return ""
-    if attachment["cniType"] not in BRIDGE_CNI:
-        return ("NetworkAttachmentDefinition %s is of CNI type %s; the arm attaches only to a Localnet ClusterUserDefinedNetwork or a "
-                "bridge NetworkAttachmentDefinition" % (where, attachment["cniType"] or "none"))
-    return ""
+            return "attachment-not-localnet"
+        return "attachment-ipam-enabled" if "subnets" in members else ""
+    return "" if attachment["cniType"] in BRIDGE_CNI else "attachment-not-bridge"
 
 
 def network_created(client, network, failures):
     """Whether the ClusterUserDefinedNetwork reports its network created; one the credential may not read is not refused."""
-    label, derived = network["attachment"], network["derived"][:253]
+    where = "%s %s" % (network["attachment"], network["derived"])
     try:
         live = client.get(path("k8s.ovn.org", "v1", "clusteruserdefinednetworks", name=network["derived"]))
     except Unanswered:
-        failures.append("attachment %s: ClusterUserDefinedNetwork %s could not be read: the host did not answer" % (label, derived))
+        failures.append(failure("network-unread", where))
         return False
     except Answered as error:
         if error.status in (401, 403):
             return True
-        failures.append("attachment %s: ClusterUserDefinedNetwork %s could not be read: %s" % (label, derived, answered_reason(error)))
+        failures.append(failure("network-unread", "%s HTTP %d" % (where, error.status)))
         return False
     if live is None:
-        failures.append("attachment %s: ClusterUserDefinedNetwork %s does not exist" % (label, derived))
+        failures.append(failure("network-absent", where))
         return False
     conditions = (live.get("status") or {}).get("conditions") or []
     created = [c for c in conditions if isinstance(c, dict) and c.get("type") == "NetworkCreated"]
     if created and created[0].get("status") != "True":
-        failures.append("attachment %s: ClusterUserDefinedNetwork %s reports NetworkCreated %s" % (
-            label, derived, str(created[0].get("status"))[:16]))
+        failures.append(failure("network-not-created", "%s %s" % (where, created[0].get("status"))))
         return False
     return True
 
@@ -613,7 +621,7 @@ def read_machine(host, request, context, receipts, *, prove_shape=False):
             owners.add(uid(live))
         instance = host.client.get(host.vmi(vm))
         if instance is not None:
-            evidence["instance"] = str((instance.get("status") or {}).get("phase") or "Pending")[:32]
+            evidence["instance"] = phase_of(instance)
         for volume in (request["rootVolume"], request["mediaVolume"]):
             held = host.client.get(host.dv(volume))
             mine = (held is not None and carries_incarnation(held, context["ownershipId"])
@@ -991,8 +999,13 @@ def media_of(host, live, volume):
     return held
 
 
+def instance_value(phase):
+    """An instance phase as the evidence's closed set holds it: a phase the arm does not know reads Unknown."""
+    return phase if phase in INSTANCE_PHASES or not phase else "Unknown"
+
+
 def phase_of(instance):
-    return "" if instance is None else str((instance.get("status") or {}).get("phase") or "Pending")
+    return "" if instance is None else instance_value(str((instance.get("status") or {}).get("phase") or "Pending"))
 
 
 def instance_phase(host, vm):

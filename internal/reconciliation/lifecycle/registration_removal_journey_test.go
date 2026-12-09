@@ -57,7 +57,7 @@ func (r *registeringRunner) Run(ctx context.Context, run lifecycle.RunRequest) (
 	if wait := run.MaterialValues["probeSeconds"]; wait != "" {
 		r.runs[len(r.runs)-1] += ":" + wait
 	}
-	evidence := installation.Evidence{Absent: true, NetworkDifferences: []string{}, Postcondition: true, Request: run.Digest}
+	evidence := installation.Evidence{Absent: true, NetworkDifferences: []installation.NetworkDifference{}, Postcondition: true, Request: installation.Digest(run.Digest)}
 	switch run.Operation {
 	case "apply":
 		if r.request.Registration != nil && r.unprepared {
@@ -70,9 +70,9 @@ func (r *registeringRunner) Run(ctx context.Context, run lifecycle.RunRequest) (
 			}
 		}
 		evidence = installation.Evidence{
-			Address: r.request.Address, HostKey: "ssh-ed25519 AAAAGUEST", Image: true, Marker: run.MaterialValues["marker"], Network: true, NetworkDifferences: []string{},
-			NetworkReboot: true, Postcondition: true, Power: "On", Reachable: true, Request: run.Digest, Tree: true, TreeIdentity: r.request.TreeMedia.SHA256,
-			OS:      installation.OSEvidence{ID: "rhel", VersionID: r.request.ExpectedRelease},
+			Address: installation.NewAddressText(r.request.Address), HostKey: installation.NewGuestText("ssh-ed25519 AAAAGUEST"), Image: true, Marker: installation.NewGuestText(run.MaterialValues["marker"]), Network: true, NetworkReading: installation.NetworkCompared, NetworkDifferences: []installation.NetworkDifference{},
+			NetworkReboot: true, Postcondition: true, Power: "On", Reachable: true, Request: installation.Digest(run.Digest), Tree: true, TreeIdentity: installation.Digest(r.request.TreeMedia.SHA256),
+			OS:      installation.OSEvidence{ID: "rhel", VersionID: installation.OSToken(r.request.ExpectedRelease)},
 			SELinux: r.request.Requires.SELinux,
 		}
 		if r.request.Registration != nil {
@@ -80,11 +80,11 @@ func (r *registeringRunner) Run(ctx context.Context, run lifecycle.RunRequest) (
 		}
 		evidence.Update = installation.UpdateEvidence{State: "none"}
 		if r.request.Update != nil {
-			evidence.Update = installation.UpdateEvidence{Kernel: "5.14.0-611.5.1.el9_7.x86_64", Release: r.request.ExpectedRelease, State: "complete"}
+			evidence.Update = installation.UpdateEvidence{Kernel: "5.14.0-611.5.1.el9_7.x86_64", Release: installation.ReleaseVersion(r.request.ExpectedRelease), State: "complete"}
 		}
 	case "observe":
 		if run.MaterialValues["unregister"] == "guest" || run.MaterialValues["unregister"] == "probe" {
-			evidence.Power = map[bool]string{true: "On", false: "Off"}[running]
+			evidence.Power = installation.PowerState(map[bool]string{true: "On", false: "Off"}[running])
 		}
 	case "destroy":
 		if run.MaterialValues["unregister"] == "skip" {

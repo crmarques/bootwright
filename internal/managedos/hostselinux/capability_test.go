@@ -9,6 +9,7 @@ import (
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/machine"
@@ -28,7 +29,7 @@ func (f runnerFunc) Run(ctx context.Context, request lifecycle.RunRequest) (life
 func answering(t *testing.T, evidence Evidence) Capability {
 	t.Helper()
 	return New(runnerFunc(func(_ context.Context, r lifecycle.RunRequest) (lifecycle.RunResult, error) {
-		evidence.Request = r.Digest
+		evidence.Request = adapterprotocol.Digest(r.Digest)
 		data, err := json.Marshal(evidence)
 		return lifecycle.RunResult{Outcome: reconciliation.OutcomeUnchanged, Evidence: data}, err
 	}))
@@ -80,9 +81,9 @@ func TestOnlyAManagedRemoteProvidedMachinePlansABlock(t *testing.T) {
 	}
 }
 
-func priorOf(mode, runtime string, arguments ...string) *Prior {
-	policy := "targeted"
-	return &Prior{Mode: &mode, Policy: &policy, Runtime: runtime, KernelArguments: append([]string{}, arguments...)}
+func priorOf(mode, runtime Mode, arguments ...KernelArgument) *Prior {
+	policy := Policy("targeted")
+	return &Prior{Mode: &mode, Policy: &policy, Runtime: runtime, KernelArguments: append([]KernelArgument{}, arguments...)}
 }
 
 func TestApplyCompletesOnlyWithItsProvedPostcondition(t *testing.T) {
@@ -114,7 +115,7 @@ func TestApplyCompletesOnlyWithItsProvedPostcondition(t *testing.T) {
 func TestALaterUnchangedApplyKeepsTheEarlierPriorState(t *testing.T) {
 	execution := selinuxExecution(t)
 	earlier, err := reconciliation.Freeze(Evidence{State: "complete", Postcondition: true, Changed: true, Prior: priorOf("permissive", "permissive", "enforcing=0"),
-		Request: execution.Block.RequestDigest, Version: EvidenceVersion}, "test")
+		Request: adapterprotocol.Digest(execution.Block.RequestDigest), Version: EvidenceVersion}, "test")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +125,7 @@ func TestALaterUnchangedApplyKeepsTheEarlierPriorState(t *testing.T) {
 		t.Fatal(err)
 	}
 	kept, err := reconciliation.DecodeEvidence[Evidence](result.Evidence, evidenceLimit, "test")
-	if err != nil || kept.Prior == nil || *kept.Prior.Mode != "permissive" || !reflect.DeepEqual(kept.Prior.KernelArguments, []string{"enforcing=0"}) {
+	if err != nil || kept.Prior == nil || *kept.Prior.Mode != "permissive" || !reflect.DeepEqual(kept.Prior.KernelArguments, []KernelArgument{"enforcing=0"}) {
 		t.Fatalf("evidence = %s, %v", result.Evidence, err)
 	}
 	if err := (Capability{}).ValidateEvidence(execution.Block, reconciliation.Apply, result.Evidence); err != nil {
@@ -132,10 +133,40 @@ func TestALaterUnchangedApplyKeepsTheEarlierPriorState(t *testing.T) {
 	}
 }
 
+func TestCompletedEvidenceRefusesInvalidPriorState(t *testing.T) {
+	execution := selinuxExecution(t)
+	for _, test := range []struct {
+		name string
+		edit func(*Evidence)
+	}{
+		{"invalid digest", func(e *Evidence) { e.Request = "not-a-digest" }},
+		{"unrecognized mode", func(e *Evidence) { *e.Prior.Mode = "arbitrary" }},
+		{"empty runtime", func(e *Evidence) { e.Prior.Runtime = "" }},
+		{"invalid policy", func(e *Evidence) { *e.Prior.Policy = "targeted\nother" }},
+		{"unrelated kernel argument", func(e *Evidence) { e.Prior.KernelArguments = []KernelArgument{"other=0"} }},
+		{"too many kernel arguments", func(e *Evidence) {
+			e.Prior.KernelArguments = []KernelArgument{"selinux=0", "selinux=1", "selinux=2", "enforcing=0", "enforcing=1"}
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			evidence := Evidence{State: "complete", Postcondition: true, Version: EvidenceVersion,
+				Request: adapterprotocol.Digest(execution.Block.RequestDigest), Prior: priorOf("disabled", "disabled", "selinux=0")}
+			test.edit(&evidence)
+			data, err := json.Marshal(evidence)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if (Capability{}).ValidateEvidence(execution.Block, reconciliation.Apply, data) == nil {
+				t.Fatalf("accepted %s", data)
+			}
+		})
+	}
+}
+
 func TestAnObservationThatResolvesAnApplyKeepsTheEarlierPriorState(t *testing.T) {
 	execution := selinuxExecution(t)
 	earlier, err := reconciliation.Freeze(Evidence{State: "partial", Changed: true, Prior: priorOf("disabled", "disabled", "selinux=0"),
-		Request: execution.Block.RequestDigest, Version: EvidenceVersion}, "test")
+		Request: adapterprotocol.Digest(execution.Block.RequestDigest), Version: EvidenceVersion}, "test")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +176,7 @@ func TestAnObservationThatResolvesAnApplyKeepsTheEarlierPriorState(t *testing.T)
 		t.Fatalf("observation = %+v, %v", observation, err)
 	}
 	kept, err := reconciliation.DecodeEvidence[Evidence](observation.Evidence, evidenceLimit, "test")
-	if err != nil || kept.Prior == nil || *kept.Prior.Mode != "disabled" || !reflect.DeepEqual(kept.Prior.KernelArguments, []string{"selinux=0"}) {
+	if err != nil || kept.Prior == nil || *kept.Prior.Mode != "disabled" || !reflect.DeepEqual(kept.Prior.KernelArguments, []KernelArgument{"selinux=0"}) {
 		t.Fatalf("evidence = %s, %v", observation.Evidence, err)
 	}
 	if err := (Capability{}).ValidateEvidence(execution.Block, reconciliation.Apply, observation.Evidence); err != nil {

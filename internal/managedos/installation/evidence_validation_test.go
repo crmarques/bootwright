@@ -19,8 +19,8 @@ type writtenEvidence struct {
 
 func TestTheInstallationValidatesItsOwnEvidence(t *testing.T) {
 	ctx := context.Background()
-	call, request := execution(t, "digest")
-	marker, _ := MarkerFor(request, "digest")
+	call, request := execution(t, fixtureDigest)
+	marker, _ := MarkerFor(request, fixtureDigest)
 	other, _ := MarkerFor(request, "another")
 	encoded := func(evidence Evidence) json.RawMessage { return encode(t, evidence) }
 	answering := func(outcome reconciliation.Outcome, evidence json.RawMessage) Capability {
@@ -28,7 +28,7 @@ func TestTheInstallationValidatesItsOwnEvidence(t *testing.T) {
 	}
 	var written []writtenEvidence
 
-	applied, err := answering(reconciliation.OutcomeChanged, completeEvidence(request, "digest", string(marker))).Apply(ctx, call)
+	applied, err := answering(reconciliation.OutcomeChanged, completeEvidence(request, fixtureDigest, string(marker))).Apply(ctx, call)
 	if err != nil {
 		t.Fatalf("apply = %+v, %v", applied, diagnostics.Of(err))
 	}
@@ -37,9 +37,9 @@ func TestTheInstallationValidatesItsOwnEvidence(t *testing.T) {
 		evidence json.RawMessage
 		want     reconciliation.EffectState
 	}{
-		"complete": {completeEvidence(request, "digest", string(marker)), reconciliation.EffectCompleted},
-		"fresh":    {encoded(Evidence{Power: "Off", Request: "digest"}), reconciliation.EffectNoEffect},
-		"partial":  {mutate(request, "digest", string(marker), func(e *Evidence) { e.Postcondition = false }), reconciliation.EffectPartial},
+		"complete": {completeEvidence(request, fixtureDigest, string(marker)), reconciliation.EffectCompleted},
+		"fresh":    {encoded(Evidence{Power: "Off", Request: fixtureDigest}), reconciliation.EffectNoEffect},
+		"partial":  {mutate(request, fixtureDigest, string(marker), func(e *Evidence) { e.Postcondition = false }), reconciliation.EffectPartial},
 	} {
 		observation, err := answering(reconciliation.OutcomeUnchanged, test.evidence).Observe(ctx, call)
 		if err != nil || observation.Effect != test.want {
@@ -48,7 +48,7 @@ func TestTheInstallationValidatesItsOwnEvidence(t *testing.T) {
 		written = append(written, writtenEvidence{"observe " + name, reconciliation.Apply, observation.Evidence})
 	}
 
-	removed, err := answering(reconciliation.OutcomeChanged, encoded(Evidence{Absent: true, Postcondition: true, Request: "digest"})).Destroy(ctx, call)
+	removed, err := answering(reconciliation.OutcomeChanged, encoded(Evidence{Absent: true, Postcondition: true, Request: fixtureDigest})).Destroy(ctx, call)
 	if err != nil {
 		t.Fatalf("destroy = %+v, %v", removed, diagnostics.Of(err))
 	}
@@ -57,10 +57,10 @@ func TestTheInstallationValidatesItsOwnEvidence(t *testing.T) {
 		evidence json.RawMessage
 		want     reconciliation.EffectState
 	}{
-		"absent":               {encoded(Evidence{Absent: true, Postcondition: true, Request: "digest"}), reconciliation.EffectCompleted},
-		"another installation": {encoded(Evidence{Marker: string(other), Power: "On", Request: "digest"}), reconciliation.EffectCompleted},
-		"complete":             {completeEvidence(request, "digest", string(marker)), reconciliation.EffectNoEffect},
-		"work area left":       {encoded(Evidence{Power: "Off", Request: "digest", Work: true}), reconciliation.EffectPartial},
+		"absent":               {encoded(Evidence{Absent: true, Postcondition: true, Request: fixtureDigest}), reconciliation.EffectCompleted},
+		"another installation": {encoded(Evidence{Marker: NewGuestText(string(other)), Power: "On", Request: fixtureDigest}), reconciliation.EffectCompleted},
+		"complete":             {completeEvidence(request, fixtureDigest, string(marker)), reconciliation.EffectNoEffect},
+		"work area left":       {encoded(Evidence{Power: "Off", Request: fixtureDigest, Work: true}), reconciliation.EffectPartial},
 	} {
 		observation, err := answering(reconciliation.OutcomeUnchanged, test.evidence).ObserveRemoval(ctx, call)
 		if err != nil || observation.Effect != test.want {
@@ -78,8 +78,8 @@ func TestTheInstallationValidatesItsOwnEvidence(t *testing.T) {
 		{"undecodable", reconciliation.Apply, json.RawMessage("[")},
 		{"unknown member", reconciliation.Apply, append(json.RawMessage(`{"extra":true,`), applied.Evidence[1:]...)},
 		{"another request", reconciliation.Apply, encoded(Evidence{Power: "Off", Request: "another"})},
-		{"another marker", reconciliation.Apply, mutate(request, "digest", string(other), func(*Evidence) {})},
-		{"another registration state", reconciliation.Apply, mutate(request, "digest", string(marker), func(e *Evidence) { e.Registration.State = "borrowed" })},
+		{"another marker", reconciliation.Apply, mutate(request, fixtureDigest, string(other), func(*Evidence) {})},
+		{"another registration state", reconciliation.Apply, mutate(request, fixtureDigest, string(marker), func(e *Evidence) { e.Registration.State = "borrowed" })},
 		{"another removal request", reconciliation.Destroy, encoded(Evidence{Absent: true, Postcondition: true, Request: "another"})},
 		{"no apply evidence", reconciliation.Apply, nil},
 		{"no removal evidence", reconciliation.Destroy, nil},

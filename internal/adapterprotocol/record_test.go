@@ -450,7 +450,7 @@ func TestDecodeAdmitsALifecycleRefusalDetailOfTheClosedGrammarOnly(t *testing.T)
 func TestNativeErrorIsExactLifecycleRefusalData(t *testing.T) {
 	line := `{"nativeError":{"cause":"package not found","coordinate":"ceph-operator-selection"},"phase":"refused","reason":"native"}`
 	records := accepts(t, Lifecycle, line)
-	if len(records) != 1 || records[0].NativeError == nil || records[0].NativeError.Coordinate != "ceph-operator-selection" || records[0].NativeError.Cause != "package not found" {
+	if len(records) != 1 || records[0].NativeError == nil || records[0].NativeError.Coordinate.Render() != "ceph-operator-selection" || records[0].NativeError.Cause.Render() != "package not found" {
 		t.Fatalf("%+v", records)
 	}
 	refuses(t, Controller, line)
@@ -465,13 +465,34 @@ func TestNativeErrorIsExactLifecycleRefusalData(t *testing.T) {
 		`{"nativeError":{"cause":"failure","coordinate":"selected","coordinate":"other"},"phase":"refused","reason":"native"}`,
 	)
 }
-func TestNativeErrorBoundsDecodedUTF8AndRefusesControls(t *testing.T) {
+func TestNativeErrorWithholdsOutOfBoundTextAndKeepsTheRefusal(t *testing.T) {
 	record := func(cause, coordinate string) string {
 		return `{"nativeError":{"cause":` + cause + `,"coordinate":` + coordinate + `},"phase":"refused","reason":"native"}`
 	}
-	accepts(t, Lifecycle, record(`"`+strings.Repeat("x", MaxNativeCause)+`"`, `"`+strings.Repeat("y", MaxNativeCoordinate)+`"`), record(`"`+strings.Repeat(`\u00e9`, MaxNativeCause/2)+`"`, `"selected"`), record(`"\ud83d\ude00"`, `"selected"`), record(`"\ufffd"`, `"selected"`))
-	refuses(t, Lifecycle, record(`"`+strings.Repeat("x", MaxNativeCause+1)+`"`, `"selected"`), record(`"cause"`, `"`+strings.Repeat("x", MaxNativeCoordinate+1)+`"`), record(`"`+strings.Repeat(`\u00e9`, MaxNativeCause/2+1)+`"`, `"selected"`))
-	for _, value := range []string{`""`, `"   "`, `null`, `12`, `"line\nnext"`, `"tab\tvalue"`, `"\u0000"`, `"\u001b[31m"`, `"\u007f"`, `"\u0085"`, `"\u202e"`, `"\ud800"`, `"\udc00"`, `"\ud800x"`, `"\u1c89"`, `"\ud87a\udff0"`} {
+	kept := accepts(t, Lifecycle, record(`"`+strings.Repeat("x", MaxNativeCause)+`"`, `"`+strings.Repeat("y", MaxNativeCoordinate)+`"`), record(`"`+strings.Repeat(`\u00e9`, MaxNativeCause/2)+`"`, `"selected"`), record(`"\ud83d\ude00"`, `"selected"`), record(`"\ufffd"`, `"selected"`))
+	for _, got := range kept {
+		if got.Reason != "native" || got.NativeError == nil || got.NativeError.Cause.Withheld() || got.NativeError.Coordinate.Withheld() {
+			t.Fatalf("an in-bound value was withheld: %+v", got)
+		}
+	}
+	withheld := map[string]string{
+		`"` + strings.Repeat("x", MaxNativeCause+1) + `"`:        "<withheld: 1025 bytes>",
+		`"` + strings.Repeat(`\u00e9`, MaxNativeCause/2+1) + `"`: "<withheld: 1026 bytes>",
+		`"line\nnext"`: "<withheld: 9 bytes>", `"tab\tvalue"`: "<withheld: 9 bytes>", `"\u0000"`: "<withheld: 1 bytes>",
+		`"\u001b[31m"`: "<withheld: 5 bytes>", `"\u007f"`: "<withheld: 1 bytes>", `"\u202e"`: "<withheld: 3 bytes>",
+		`"\ud800"`: "<withheld: 3 bytes>", `"\udc00"`: "<withheld: 3 bytes>",
+	}
+	for value, rendered := range withheld {
+		got := accepts(t, Lifecycle, record(value, `"selected"`))[0]
+		if got.Reason != "native" || got.NativeError.Cause.Render() != rendered || got.NativeError.Coordinate.Render() != "selected" {
+			t.Fatalf("cause %s = %+v, want %s", value, got.NativeError, rendered)
+		}
+		got = accepts(t, Lifecycle, record(`"cause"`, value))[0]
+		if got.NativeError.Cause.Render() != "cause" || !got.NativeError.Coordinate.Withheld() {
+			t.Fatalf("coordinate %s = %+v", value, got.NativeError)
+		}
+	}
+	for _, value := range []string{`""`, `"   "`, `null`, `12`, `true`, `{}`, `["x"]`} {
 		refuses(t, Lifecycle, record(value, `"selected"`), record(`"cause"`, value))
 	}
 	accepts(t, Lifecycle, record(`"literal \\ud800"`, `"selected"`))

@@ -47,10 +47,10 @@ func execution(t *testing.T, digest string) (lifecycle.Execution, Request) {
 
 func completeEvidence(request Request, digest, marker string) json.RawMessage {
 	data, _ := json.Marshal(Evidence{
-		Address: request.Address, HostKey: "ssh-ed25519 AAAAHOST", Image: true, Marker: marker,
-		Postcondition: true, Power: "On", Reachable: true, Request: digest, Tree: request.Tree != nil,
-		TreeIdentity: treeIdentity(request), Network: true, NetworkReboot: true, NetworkDifferences: []string{},
-		Update: completedUpdate(request), SELinux: request.Requires.SELinux, OS: OSEvidence{ID: "rhel", VersionID: request.ExpectedRelease},
+		Address: NewAddressText(request.Address), HostKey: NewGuestText("ssh-ed25519 AAAAHOST"), Image: true, Marker: NewGuestText(marker),
+		Postcondition: true, Power: "On", Reachable: true, Request: Digest(digest), Tree: request.Tree != nil,
+		TreeIdentity: Digest(treeIdentity(request)), Network: true, NetworkReading: NetworkCompared, NetworkReboot: true, NetworkDifferences: []NetworkDifference{},
+		Update: completedUpdate(request), SELinux: request.Requires.SELinux, OS: OSEvidence{ID: "rhel", VersionID: OSToken(request.ExpectedRelease)},
 	})
 	return data
 }
@@ -61,8 +61,8 @@ func completedUpdate(request Request) UpdateEvidence {
 	if request.Update == nil {
 		return UpdateEvidence{State: updateNone}
 	}
-	return UpdateEvidence{Kernel: "5.14.0-611.5.1.el9_7.x86_64", Packages: 212, Pin: updatePins(request)[0], Rebooted: true,
-		Release: request.ExpectedRelease, State: updateComplete, Transaction: 3}
+	return UpdateEvidence{Kernel: "5.14.0-611.5.1.el9_7.x86_64", Packages: 212, Pin: UpdatePin(updatePins(request)[0]), Rebooted: true,
+		Release: ReleaseVersion(request.ExpectedRelease), State: updateComplete, Transaction: 3}
 }
 
 // treeIdentity is the identity a tree extracted from the request's frozen
@@ -216,9 +216,9 @@ func TestAnInstallationWithoutATreeNamesNoExclusiveResource(t *testing.T) {
 // Only the public half of the fleet key ever leaves the binding, and it reaches
 // the adapter as a value beside the material paths.
 func TestOnlyThePublicHalfOfTheFleetKeyReachesTheAdapter(t *testing.T) {
-	call, request := execution(t, "digest")
-	marker, _ := MarkerFor(request, "digest")
-	runner := &fakeRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: completeEvidence(request, "digest", string(marker))}}
+	call, request := execution(t, fixtureDigest)
+	marker, _ := MarkerFor(request, fixtureDigest)
+	runner := &fakeRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: completeEvidence(request, fixtureDigest, string(marker))}}
 	if _, err := New(runner).Apply(context.Background(), call); err != nil {
 		t.Fatalf("apply: %v", err)
 	}
@@ -257,7 +257,7 @@ func TestAFleetKeyThatWouldLeaveItsKickstartLineRefuses(t *testing.T) {
 		lines = append(lines, "ssh-ed25519 AAAAPUBLIC "+comment)
 	}
 	for _, line := range lines {
-		call, _ := execution(t, "digest")
+		call, _ := execution(t, fixtureDigest)
 		call.Material["bootwright-machine-key"] = secrets.NewMaterial(map[secrets.Part][]byte{
 			secrets.PublicKeyPart:  []byte(line + "\n"),
 			secrets.PrivateKeyPart: []byte("PRIVATE"),
@@ -281,7 +281,7 @@ func TestAFleetKeyThatWouldLeaveItsKickstartLineRefuses(t *testing.T) {
 // The controller's material is written under the names the frozen machine
 // port gives it, the ones the role reads through machine_port_access.
 func TestInstallationMaterialsTakeTheirNamesFromTheMachinePort(t *testing.T) {
-	call, request := execution(t, "digest")
+	call, request := execution(t, fixtureDigest)
 	request.Target.Controller.TrustBundleRef = "lab-bmc-ca"
 	request.Target.MachinePort.UserVariable, request.Target.MachinePort.PasswordVariable, request.Target.MachinePort.CAVariable = "portUser", "portPassword", "portCA"
 	canonical, err := request.Canonical()
@@ -289,7 +289,7 @@ func TestInstallationMaterialsTakeTheirNamesFromTheMachinePort(t *testing.T) {
 		t.Fatal(err)
 	}
 	call.Block.Request = canonical
-	absent, _ := json.Marshal(Evidence{Absent: true, Postcondition: true, Request: "digest"})
+	absent, _ := json.Marshal(Evidence{Absent: true, Postcondition: true, Request: fixtureDigest})
 	runner := &fakeRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: absent}}
 	if _, err := New(runner).Destroy(context.Background(), call); err != nil {
 		t.Fatalf("destroy: %v", err)
@@ -314,7 +314,7 @@ func TestInstallationMaterialsTakeTheirNamesFromTheMachinePort(t *testing.T) {
 func TestInstallationMaterialsIncludeTheControllerBundle(t *testing.T) {
 	for name, bundle := range map[string]string{"declared": "lab-bmc-ca", "absent": ""} {
 		t.Run(name, func(t *testing.T) {
-			call, request := execution(t, "digest")
+			call, request := execution(t, fixtureDigest)
 			request.Target.Controller.TrustBundleRef = bundle
 			request.Target.MachinePort.CAVariable = map[bool]string{true: "controllerCA"}[bundle != ""]
 			canonical, err := request.Canonical()
@@ -322,7 +322,7 @@ func TestInstallationMaterialsIncludeTheControllerBundle(t *testing.T) {
 				t.Fatal(err)
 			}
 			call.Block.Request = canonical
-			absent, _ := json.Marshal(Evidence{Absent: true, Postcondition: true, Request: "digest"})
+			absent, _ := json.Marshal(Evidence{Absent: true, Postcondition: true, Request: fixtureDigest})
 			runner := &fakeRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: absent}}
 			if _, err := New(runner).Destroy(context.Background(), call); err != nil {
 				t.Fatalf("destroy: %v", err)
@@ -351,8 +351,8 @@ func TestInstallationMaterialsIncludeTheControllerBundle(t *testing.T) {
 // A destroy removes published content and needs no key, so it never reopens
 // the public half it does not use.
 func TestADestroyCarriesNoAuthorizedKey(t *testing.T) {
-	call, _ := execution(t, "digest")
-	absent, _ := json.Marshal(Evidence{Absent: true, Postcondition: true, Request: "digest"})
+	call, _ := execution(t, fixtureDigest)
+	absent, _ := json.Marshal(Evidence{Absent: true, Postcondition: true, Request: fixtureDigest})
 	runner := &fakeRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: absent}}
 	if _, err := New(runner).Destroy(context.Background(), call); err != nil {
 		t.Fatalf("destroy: %v", err)
@@ -365,16 +365,16 @@ func TestADestroyCarriesNoAuthorizedKey(t *testing.T) {
 // A guest that answers with a different marker is not this installation, so the
 // attempt refuses rather than reporting a completion it cannot prove.
 func TestApplyAcceptsOnlyTheMarkerItFroze(t *testing.T) {
-	call, request := execution(t, "digest")
-	marker, _ := MarkerFor(request, "digest")
+	call, request := execution(t, fixtureDigest)
+	marker, _ := MarkerFor(request, fixtureDigest)
 	other, _ := MarkerFor(request, "another")
 	for name, evidence := range map[string]json.RawMessage{
-		"another marker":  completeEvidence(request, "digest", string(other)),
-		"no host key":     mutate(request, "digest", string(marker), func(e *Evidence) { e.HostKey = "" }),
-		"media inserted":  mutate(request, "digest", string(marker), func(e *Evidence) { e.Media = "install.iso" }),
-		"powered off":     mutate(request, "digest", string(marker), func(e *Evidence) { e.Power = "Off" }),
-		"tree missing":    mutate(request, "digest", string(marker), func(e *Evidence) { e.Tree = false }),
-		"another address": mutate(request, "digest", string(marker), func(e *Evidence) { e.Address = "198.51.100.99" }),
+		"another marker":  completeEvidence(request, fixtureDigest, string(other)),
+		"no host key":     mutate(request, fixtureDigest, string(marker), func(e *Evidence) { e.HostKey = NewGuestText("") }),
+		"media inserted":  mutate(request, fixtureDigest, string(marker), func(e *Evidence) { e.Media = NewMediaText("install.iso") }),
+		"powered off":     mutate(request, fixtureDigest, string(marker), func(e *Evidence) { e.Power = "Off" }),
+		"tree missing":    mutate(request, fixtureDigest, string(marker), func(e *Evidence) { e.Tree = false }),
+		"another address": mutate(request, fixtureDigest, string(marker), func(e *Evidence) { e.Address = NewAddressText("198.51.100.99") }),
 	} {
 		t.Run(name, func(t *testing.T) {
 			runner := &fakeRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: evidence}}
@@ -384,7 +384,7 @@ func TestApplyAcceptsOnlyTheMarkerItFroze(t *testing.T) {
 			}
 		})
 	}
-	runner := &fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: completeEvidence(request, "digest", string(marker))}}
+	runner := &fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: completeEvidence(request, fixtureDigest, string(marker))}}
 	result, err := New(runner).Apply(context.Background(), call)
 	if err != nil || result.Outcome != reconciliation.OutcomeUnchanged {
 		t.Fatalf("a replay that proved the frozen marker = %+v (%v)", result, err)
@@ -402,18 +402,18 @@ func mutate(request Request, digest, marker string, damage func(*Evidence)) json
 // An observation proves completion, positive absence, or nothing. A guest that
 // answers with a different marker is not absence: it stays unknown.
 func TestObservationMapsEvidenceToTheEffectItProves(t *testing.T) {
-	call, request := execution(t, "digest")
-	marker, _ := MarkerFor(request, "digest")
+	call, request := execution(t, fixtureDigest)
+	marker, _ := MarkerFor(request, fixtureDigest)
 	other, _ := MarkerFor(request, "another")
-	fresh, _ := json.Marshal(Evidence{Power: "Off", Request: "digest"})
-	foreign, _ := json.Marshal(Evidence{Marker: string(other), Power: "On", Request: "digest"})
-	absenceForm, _ := json.Marshal(Evidence{Absent: true, Postcondition: true, Request: "digest"})
-	staged, _ := json.Marshal(Evidence{Power: "Off", Request: "digest", TreeStaging: true, Work: true})
+	fresh, _ := json.Marshal(Evidence{Power: "Off", Request: fixtureDigest})
+	foreign, _ := json.Marshal(Evidence{Marker: NewGuestText(string(other)), Power: "On", Request: fixtureDigest})
+	absenceForm, _ := json.Marshal(Evidence{Absent: true, Postcondition: true, Request: fixtureDigest})
+	staged, _ := json.Marshal(Evidence{Power: "Off", Request: fixtureDigest, TreeStaging: true, Work: true})
 	for name, test := range map[string]struct {
 		runner *fakeRunner
 		want   reconciliation.EffectState
 	}{
-		"complete":    {&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: completeEvidence(request, "digest", string(marker))}}, reconciliation.EffectCompleted},
+		"complete":    {&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: completeEvidence(request, fixtureDigest, string(marker))}}, reconciliation.EffectCompleted},
 		"nothing yet": {&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: fresh}}, reconciliation.EffectNoEffect},
 		// An apply killed while it extracted the tree left a partial copy
 		// beneath the served root, which is an effect this operation owns.
@@ -439,8 +439,8 @@ func TestObservationMapsEvidenceToTheEffectItProves(t *testing.T) {
 // is its completion whatever marker or power the guest reports, the whole
 // completion is a removal that had no effect, and any content left is partial.
 func TestARemovalObservationReadsWhatTheRemovalProves(t *testing.T) {
-	call, request := execution(t, "digest")
-	marker, _ := MarkerFor(request, "digest")
+	call, request := execution(t, fixtureDigest)
+	marker, _ := MarkerFor(request, fixtureDigest)
 	other, _ := MarkerFor(request, "another")
 	encode := func(evidence Evidence) json.RawMessage {
 		data, err := json.Marshal(evidence)
@@ -453,21 +453,21 @@ func TestARemovalObservationReadsWhatTheRemovalProves(t *testing.T) {
 		runner *fakeRunner
 		want   reconciliation.EffectState
 	}{
-		"absent":                         {&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encode(Evidence{Absent: true, Postcondition: true, Request: "digest"})}}, reconciliation.EffectCompleted},
-		"never installed":                {&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encode(Evidence{Power: "Off", Request: "digest"})}}, reconciliation.EffectCompleted},
-		"installed and withdrawn":        {&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encode(Evidence{Marker: string(marker), Power: "On", Request: "digest"})}}, reconciliation.EffectCompleted},
-		"another installation":           {&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encode(Evidence{Marker: string(other), Power: "On", Request: "digest"})}}, reconciliation.EffectCompleted},
-		"complete":                       {&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: completeEvidence(request, "digest", string(marker))}}, reconciliation.EffectNoEffect},
-		"partial":                        {&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: mutate(request, "digest", string(marker), func(e *Evidence) { e.Postcondition = false })}}, reconciliation.EffectPartial},
-		"content under a foreign marker": {&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encode(Evidence{Image: true, Marker: string(other), Power: "On", Request: "digest"})}}, reconciliation.EffectPartial},
-		"content on a running guest":     {&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encode(Evidence{Image: true, Power: "On", Request: "digest"})}}, reconciliation.EffectPartial},
-		"tree and private left":          {&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encode(Evidence{Marker: string(marker), Power: "On", Private: true, Tree: true, Request: "digest"})}}, reconciliation.EffectPartial},
-		"private left":                   {&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encode(Evidence{Marker: string(marker), Power: "On", Private: true, Request: "digest"})}}, reconciliation.EffectPartial},
-		"content read alone, none left":  {&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encode(Evidence{Request: "digest"})}}, reconciliation.EffectCompleted},
-		"content read alone, image left": {&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encode(Evidence{Image: true, Request: "digest"})}}, reconciliation.EffectPartial},
-		"tree left without its marker":   {&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encode(Evidence{Request: "digest", TreeContent: true})}}, reconciliation.EffectCompleted},
-		"staging tree left":              {&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encode(Evidence{Request: "digest", TreeStaging: true})}}, reconciliation.EffectCompleted},
-		"work area left":                 {&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encode(Evidence{Power: "Off", Request: "digest", Work: true})}}, reconciliation.EffectPartial},
+		"absent":                         {&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encode(Evidence{Absent: true, Postcondition: true, Request: fixtureDigest})}}, reconciliation.EffectCompleted},
+		"never installed":                {&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encode(Evidence{Power: "Off", Request: fixtureDigest})}}, reconciliation.EffectCompleted},
+		"installed and withdrawn":        {&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encode(Evidence{Marker: NewGuestText(string(marker)), Power: "On", Request: fixtureDigest})}}, reconciliation.EffectCompleted},
+		"another installation":           {&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encode(Evidence{Marker: NewGuestText(string(other)), Power: "On", Request: fixtureDigest})}}, reconciliation.EffectCompleted},
+		"complete":                       {&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: completeEvidence(request, fixtureDigest, string(marker))}}, reconciliation.EffectNoEffect},
+		"partial":                        {&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: mutate(request, fixtureDigest, string(marker), func(e *Evidence) { e.Postcondition = false })}}, reconciliation.EffectPartial},
+		"content under a foreign marker": {&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encode(Evidence{Image: true, Marker: NewGuestText(string(other)), Power: "On", Request: fixtureDigest})}}, reconciliation.EffectPartial},
+		"content on a running guest":     {&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encode(Evidence{Image: true, Power: "On", Request: fixtureDigest})}}, reconciliation.EffectPartial},
+		"tree and private left":          {&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encode(Evidence{Marker: NewGuestText(string(marker)), Power: "On", Private: true, Tree: true, Request: fixtureDigest})}}, reconciliation.EffectPartial},
+		"private left":                   {&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encode(Evidence{Marker: NewGuestText(string(marker)), Power: "On", Private: true, Request: fixtureDigest})}}, reconciliation.EffectPartial},
+		"content read alone, none left":  {&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encode(Evidence{Request: fixtureDigest})}}, reconciliation.EffectCompleted},
+		"content read alone, image left": {&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encode(Evidence{Image: true, Request: fixtureDigest})}}, reconciliation.EffectPartial},
+		"tree left without its marker":   {&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encode(Evidence{Request: fixtureDigest, TreeContent: true})}}, reconciliation.EffectCompleted},
+		"staging tree left":              {&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encode(Evidence{Request: fixtureDigest, TreeStaging: true})}}, reconciliation.EffectCompleted},
+		"work area left":                 {&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encode(Evidence{Power: "Off", Request: fixtureDigest, Work: true})}}, reconciliation.EffectPartial},
 		"another request":                {&fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encode(Evidence{Absent: true, Postcondition: true, Request: "another"})}}, reconciliation.EffectUnknown},
 		"failed":                         {&fakeRunner{err: errors.New("unreachable")}, reconciliation.EffectUnknown},
 	} {
@@ -490,7 +490,7 @@ func TestARemovalObservationReadsWhatTheRemovalProves(t *testing.T) {
 // resolution reads the machine as well, so only the removal scopes the
 // observation it asks the adapter for.
 func TestOnlyARemovalScopesTheObservationToThePublishedContent(t *testing.T) {
-	call, _ := execution(t, "digest")
+	call, _ := execution(t, fixtureDigest)
 	for name, test := range map[string]struct {
 		observe func(Capability, context.Context, lifecycle.Execution) (lifecycle.Observation, error)
 		want    string
@@ -499,7 +499,7 @@ func TestOnlyARemovalScopesTheObservationToThePublishedContent(t *testing.T) {
 		"removal": {Capability.ObserveRemoval, "removal"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			runner := &fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: json.RawMessage(`{"request":"digest"}`)}}
+			runner := &fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: json.RawMessage(`{"request":"` + fixtureDigest + `"}`)}}
 			if _, err := test.observe(New(runner), context.Background(), call); err != nil {
 				t.Fatal(err)
 			}
@@ -520,7 +520,7 @@ func TestOnlyARemovalScopesTheObservationToThePublishedContent(t *testing.T) {
 // Secret part such a run is lent bound.
 func privateExecution(t *testing.T, freeze func(*Request)) (lifecycle.Execution, Request) {
 	t.Helper()
-	call, request := execution(t, "digest")
+	call, request := execution(t, fixtureDigest)
 	request.Image = nil
 	request.Private = &Publication{Path: "private/os/rhel-01", URL: "https://artifacts.lab.example.test/private/os/rhel-01"}
 	request.Target.Physical, request.Target.Hardware = true, &Hardware{RootDevice: "/dev/disk/by-id/wwn-0x5000c500a1b2c3d4"}
@@ -548,8 +548,8 @@ func privateExecution(t *testing.T, freeze func(*Request)) (lifecycle.Execution,
 // beneath its private subtree reaches the adapter.
 func TestAVerifiedPrivateInstallationReachesTheAdapter(t *testing.T) {
 	call, request := privateExecution(t, nil)
-	marker, _ := MarkerFor(request, "digest")
-	runner := &fakeRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: completeEvidence(request, "digest", string(marker))}}
+	marker, _ := MarkerFor(request, fixtureDigest)
+	runner := &fakeRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: completeEvidence(request, fixtureDigest, string(marker))}}
 	if _, err := New(runner).WithIdentities(&pinReader{}).Apply(context.Background(), call); len(runner.requests) != 1 {
 		t.Fatalf("a verified private installation did not reach the adapter: %v", diagnostics.Of(err))
 	}
@@ -560,8 +560,8 @@ func TestAVerifiedPrivateInstallationReachesTheAdapter(t *testing.T) {
 // refuses before the adapter is called, rather than after the disk is erased.
 func TestAnApplyRefusesABoundHostKeyOfAnotherType(t *testing.T) {
 	call, request := privateExecution(t, func(r *Request) { r.Target.HostKeyType = "rsa" })
-	marker, _ := MarkerFor(request, "digest")
-	runner := &fakeRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: completeEvidence(request, "digest", string(marker))}}
+	marker, _ := MarkerFor(request, fixtureDigest)
+	runner := &fakeRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: completeEvidence(request, fixtureDigest, string(marker))}}
 	result, err := New(runner).WithIdentities(&pinReader{}).Apply(context.Background(), call)
 	if err == nil || result.Outcome != reconciliation.OutcomeFailed {
 		t.Fatalf("an apply of a key of another type = %+v (%v)", result, err)
@@ -583,7 +583,7 @@ func TestAnApplyRefusesABoundHostKeyOfAnotherType(t *testing.T) {
 func TestAnInstallationRunIsLentOnlyTheServingCertificateOfTheServersSecret(t *testing.T) {
 	for _, operation := range []string{"apply", "destroy", "observe"} {
 		t.Run(operation, func(t *testing.T) {
-			call, request := execution(t, "digest")
+			call, request := execution(t, fixtureDigest)
 			request.Private = &Publication{Path: "private/os/rhel-01", URL: "https://artifacts.lab.example.test/private/os/rhel-01"}
 			request.Target.HostKeyRef, request.TLSCertificateRef = "rhel-01-host-key", "lab-artifacts-tls"
 			call.Material = fleetMaterial()
@@ -597,7 +597,7 @@ func TestAnInstallationRunIsLentOnlyTheServingCertificateOfTheServersSecret(t *t
 				secrets.CertificatePart: []byte("-----BEGIN CERTIFICATE-----\nSERVING\n-----END CERTIFICATE-----\n"),
 				secrets.PrivateKeyPart:  []byte("-----BEGIN PRIVATE KEY-----\nSERVING KEY\n-----END PRIVATE KEY-----\n"),
 			})
-			marker, _ := MarkerFor(request, "digest")
+			marker, _ := MarkerFor(request, fixtureDigest)
 			runner := &fakeRunner{}
 			capability := New(runner)
 			if _, err := capability.run(context.Background(), call, operation, request, marker, ""); err != nil {
@@ -619,7 +619,7 @@ func TestAnInstallationRunIsLentOnlyTheServingCertificateOfTheServersSecret(t *t
 }
 
 func TestAnUnconfiguredCapabilityRefusesBeforeAnyEffect(t *testing.T) {
-	call, _ := execution(t, "digest")
+	call, _ := execution(t, fixtureDigest)
 	if _, err := New(nil).Apply(context.Background(), call); err == nil {
 		t.Fatal("an unconfigured installation capability ran")
 	}
@@ -628,7 +628,7 @@ func TestAnUnconfiguredCapabilityRefusesBeforeAnyEffect(t *testing.T) {
 // An attempt whose fleet binding cannot be reopened refuses before it boots
 // anything, because it could not authorize the account it installs.
 func TestAnAttemptWithoutItsFleetBindingRefuses(t *testing.T) {
-	call, _ := execution(t, "digest")
+	call, _ := execution(t, fixtureDigest)
 	call.Material = map[string]secrets.Material{"lab-bmc-credentials": secrets.NewMaterial(nil)}
 	runner := &fakeRunner{}
 	if _, err := New(runner).Apply(context.Background(), call); err == nil {
@@ -699,7 +699,7 @@ func TestAnApplyNamesAChangedStoreEntry(t *testing.T) {
 // request names that certificate, the operation freezes it and an apply binds
 // its public half. An http publication names none.
 func TestAnHttpsPublicationBindsItsServingCertificate(t *testing.T) {
-	call, request := execution(t, "digest")
+	call, request := execution(t, fixtureDigest)
 	if request.Image.CertificateRef != "lab-artifacts-tls" {
 		t.Fatalf("the https image names certificate %q", request.Image.CertificateRef)
 	}

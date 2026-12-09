@@ -3,6 +3,7 @@ package managedservice
 import (
 	"slices"
 
+	"github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
@@ -14,10 +15,10 @@ const noun = "managed service"
 // Answer is what one listener proved when it was probed. Its meaning belongs
 // to the kind: an HTTP status line, a resolved address, or a time reply.
 type Answer struct {
-	Address     string `json:"address"`
-	Answer      string `json:"answer"`
-	Fingerprint string `json:"fingerprint,omitempty"`
-	Port        int    `json:"port"`
+	Address     adapterprotocol.AddressText `json:"address"`
+	Answer      adapterprotocol.ValueText   `json:"answer"`
+	Fingerprint adapterprotocol.Digest      `json:"fingerprint,omitempty"`
+	Port        int                         `json:"port"`
 }
 
 const AnyCertificate = "*"
@@ -25,15 +26,15 @@ const AnyCertificate = "*"
 // Evidence is the bounded result an adapter returns for one managed service.
 // It never carries secret material, a material digest, or adapter prose.
 type Evidence struct {
-	Absent            bool     `json:"absent"`
-	Answers           []Answer `json:"answers"`
-	ClaimHeld         bool     `json:"claimHeld,omitempty"`
-	Container         string   `json:"container"`
-	ContentRoot       bool     `json:"contentRoot"`
-	Postcondition     bool     `json:"postcondition"`
-	Request           string   `json:"request"`
-	StartedAfterFiles bool     `json:"startedAfterFiles"`
-	Unit              string   `json:"unit"`
+	Absent            bool                      `json:"absent"`
+	Answers           []Answer                  `json:"answers"`
+	ClaimHeld         bool                      `json:"claimHeld,omitempty"`
+	Container         adapterprotocol.ImageText `json:"container"`
+	ContentRoot       bool                      `json:"contentRoot"`
+	Postcondition     bool                      `json:"postcondition"`
+	Request           adapterprotocol.Digest    `json:"request"`
+	StartedAfterFiles bool                      `json:"startedAfterFiles"`
+	Unit              UnitState                 `json:"unit"`
 }
 
 func DecodeEvidence(data []byte) (Evidence, error) {
@@ -60,17 +61,17 @@ func (e Evidence) Observed() Observed {
 func (e Evidence) Ready(request Request, fingerprint string) error {
 	answered := make([]string, 0, len(e.Answers))
 	for _, answer := range e.Answers {
-		if answer.Port != request.Port || answer.Answer == "" {
+		if answer.Port != request.Port || answer.Answer.Empty() {
 			return servicePostconditionUnmet.Fail("a managed service listener did not answer its declared socket", "")
 		}
-		if request.TLS != nil && fingerprint != AnyCertificate && (fingerprint == "" || answer.Fingerprint != fingerprint) {
+		if request.TLS != nil && fingerprint != AnyCertificate && (fingerprint == "" || string(answer.Fingerprint) != fingerprint) {
 			return serviceCertificateMismatch.Fail("the managed service presented a different certificate than the operation bound",
 				"restore the certificate of Secret "+request.TLS.Secret+" this operation bound, or destroy this apply and apply again with the new one")
 		}
 		if request.TLS == nil && answer.Fingerprint != "" {
 			return serviceEvidenceMismatch.Fail("the managed service evidence names a certificate its request serves none of", "")
 		}
-		answered = append(answered, answer.Address)
+		answered = append(answered, answer.Address.Render())
 	}
 	slices.Sort(answered)
 	if !slices.Equal(slices.Compact(answered), request.ProbeTargets()) {
@@ -116,13 +117,13 @@ func Presence[R Frozen, E Reported[R]](noun string, data []byte, request R, dige
 	}
 	observed := evidence.Observed()
 	switch {
-	case observed.Request != digest:
+	case string(observed.Request) != digest:
 		return refuse(serviceEvidenceMismatch, noun, "evidence names another request")
 	case !observed.Postcondition || observed.Absent:
 		return refuse(servicePostconditionUnmet, noun, "did not reach its postcondition")
 	case observed.Unit != "active":
 		return refuse(servicePostconditionUnmet, noun, "unit is not active")
-	case observed.Container != request.Frame().Image:
+	case !observed.Container.Equal(request.Frame().Image):
 		return refuse(servicePostconditionUnmet, noun, "runs an image the plan did not freeze")
 	case !observed.ContentRoot:
 		return refuse(servicePostconditionUnmet, noun, "owns no content root")
@@ -151,13 +152,13 @@ func Partial[R Frozen, E Reported[R]](noun string, data []byte, request R, diges
 	}
 	observed := evidence.Observed()
 	switch {
-	case observed.Request != digest:
+	case string(observed.Request) != digest:
 		return refuse(serviceEvidenceMismatch, noun, "evidence names another request")
 	case observed.Absent:
 		return refuse(servicePostconditionUnmet, noun, "evidence proves a settled state, not a partial one")
 	case observed.Postcondition && (observed.Unit != "active" || !observed.ContentRoot || !observed.StartedAfterFiles):
 		return refuse(serviceEvidenceMismatch, noun, "evidence claims a postcondition it does not report")
-	case observed.Unit == "" && observed.Container == "" && !observed.ContentRoot && !observed.ClaimHeld:
+	case observed.Unit == "" && observed.Container.Empty() && !observed.ContentRoot && !observed.ClaimHeld:
 		return refuse(servicePostconditionUnmet, noun, "evidence reports nothing this context owns")
 	case Presence[R, E](noun, data, request, digest, fingerprint) == nil:
 		return refuse(servicePostconditionUnmet, noun, "evidence proves it complete, not partial")
@@ -192,7 +193,7 @@ func RemovalUnfinished[R Frozen, E Reported[R]](noun string, data []byte, reques
 	if err != nil {
 		return err
 	}
-	if observed.Unit == "" && observed.Container == "" && !observed.ContentRoot && !observed.ClaimHeld {
+	if observed.Unit == "" && observed.Container.Empty() && !observed.ContentRoot && !observed.ClaimHeld {
 		return refuse(servicePostconditionUnmet, noun, "evidence reports nothing its removal takes back")
 	}
 	if unremoved(observed, request.Frame()) {
@@ -209,7 +210,7 @@ func removalEvidence[E interface{ Observed() Observed }](noun string, data []byt
 		return Observed{}, err
 	}
 	observed := evidence.Observed()
-	if observed.Request != digest {
+	if string(observed.Request) != digest {
 		return Observed{}, refuse(serviceEvidenceMismatch, noun, "evidence names another request")
 	}
 	if observed.Absent {
@@ -219,7 +220,7 @@ func removalEvidence[E interface{ Observed() Observed }](noun string, data []byt
 }
 
 func unremoved(observed Observed, frame Frame) bool {
-	return observed.Unit == "active" && observed.Container == frame.Image && observed.ContentRoot
+	return observed.Unit == "active" && observed.Container.Equal(frame.Image) && observed.ContentRoot
 }
 
 // Absence accepts a removal only with positive absence of everything the
@@ -231,11 +232,11 @@ func Absence[R Frozen, E Reported[R]](noun string, data []byte, digest string) e
 	}
 	observed := evidence.Observed()
 	switch {
-	case observed.Request != digest:
+	case string(observed.Request) != digest:
 		return refuse(serviceEvidenceMismatch, noun, "evidence names another request")
 	case !observed.Postcondition || !observed.Absent:
 		return refuse(servicePostconditionUnmet, noun, "removal proved no absence")
-	case observed.Unit != "" || observed.Container != "" || observed.ContentRoot || observed.ClaimHeld || observed.StartedAfterFiles || observed.Answered:
+	case observed.Unit != "" || !observed.Container.Empty() || observed.ContentRoot || observed.ClaimHeld || observed.StartedAfterFiles || observed.Answered:
 		return refuse(servicePostconditionUnmet, noun, "removal left an owned resource behind")
 	}
 	return nil

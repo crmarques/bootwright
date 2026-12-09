@@ -25,13 +25,13 @@ import (
 // read stays unknown. Both a virtual and a physical profile are held to it.
 func TestAnInstallationProvedBeforeItsPowerOffIsNeverReadAsNoEffect(t *testing.T) {
 	profiles := map[string]func(*testing.T) (lifecycle.Execution, Request){
-		"virtual":  func(t *testing.T) (lifecycle.Execution, Request) { return execution(t, "digest") },
+		"virtual":  func(t *testing.T) (lifecycle.Execution, Request) { return execution(t, fixtureDigest) },
 		"physical": func(t *testing.T) (lifecycle.Execution, Request) { return privateExecution(t, nil) },
 	}
 	for profile, build := range profiles {
 		t.Run(profile, func(t *testing.T) {
 			call, request := build(t)
-			marker, err := MarkerFor(request, "digest")
+			marker, err := MarkerFor(request, fixtureDigest)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -44,15 +44,15 @@ func TestAnInstallationProvedBeforeItsPowerOffIsNeverReadAsNoEffect(t *testing.T
 				effect   reconciliation.EffectState
 			}{
 				"before the installation proof": {Evidence{Power: "Off"}, false, reconciliation.EffectNoEffect},
-				"after the installation proof": {Evidence{Power: "On", Marker: string(marker), Reachable: true, Image: !published, Private: published},
+				"after the installation proof": {Evidence{Power: "On", Marker: NewGuestText(string(marker)), Reachable: true, Image: !published, Private: published},
 					true, reconciliation.EffectPartial},
-				"after the material withdrawal": {Evidence{Power: "On", Marker: string(marker), Reachable: true}, true, reconciliation.EffectPartial},
+				"after the material withdrawal": {Evidence{Power: "On", Marker: NewGuestText(string(marker)), Reachable: true}, true, reconciliation.EffectPartial},
 				"after the power-off":           {Evidence{Power: "Off"}, true, reconciliation.EffectPartial},
-				"after the disk boot":           {Evidence{Power: "On", Marker: string(marker), Reachable: true}, true, reconciliation.EffectPartial},
+				"after the disk boot":           {Evidence{Power: "On", Marker: NewGuestText(string(marker)), Reachable: true}, true, reconciliation.EffectPartial},
 			} {
 				t.Run(step, func(t *testing.T) {
 					observed := want.evidence
-					observed.Request, observed.Address, observed.NetworkDifferences = "digest", request.Address, []string{}
+					observed.Request, observed.Address, observed.NetworkDifferences = fixtureDigest, NewAddressText(request.Address), []NetworkDifference{}
 					data, _ := json.Marshal(observed)
 					runner := &fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: data}}
 					read := call
@@ -125,12 +125,12 @@ func TestAnInstallationStoppedAfterItsWithdrawalBeforeItsNetworkReadsPartialAndB
 		t.Fatalf("apply.yml reached %q stopped=%v after %d of its withdrawals", stop, stopped, withdrawn)
 	}
 	for profile, build := range map[string]func(*testing.T) (lifecycle.Execution, Request){
-		"virtual":  func(t *testing.T) (lifecycle.Execution, Request) { return execution(t, "digest") },
+		"virtual":  func(t *testing.T) (lifecycle.Execution, Request) { return execution(t, fixtureDigest) },
 		"physical": func(t *testing.T) (lifecycle.Execution, Request) { return privateExecution(t, nil) },
 	} {
 		t.Run(profile, func(t *testing.T) {
 			call, request := build(t)
-			marker, err := MarkerFor(request, "digest")
+			marker, err := MarkerFor(request, fixtureDigest)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -142,7 +142,7 @@ func TestAnInstallationStoppedAfterItsWithdrawalBeforeItsNetworkReadsPartialAndB
 				quoted, _ := json.Marshal(string(marker))
 				call.ApplyPreparations = append(call.ApplyPreparations, json.RawMessage(`{"marker":`+string(quoted)+`}`))
 			}
-			observed := Evidence{Power: "Off", Request: "digest", Address: request.Address, NetworkDifferences: []string{}}
+			observed := Evidence{Power: "Off", Request: fixtureDigest, Address: NewAddressText(request.Address), NetworkDifferences: []NetworkDifference{}}
 			data, _ := json.Marshal(observed)
 			runner := &fakeRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: data}}
 			observation, err := New(runner).WithIdentities(&pinReader{}).Observe(context.Background(), call)

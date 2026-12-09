@@ -74,33 +74,33 @@ evidence-schema:
   absent bool
   answered bool
   foreign bool
-  instance string
-  kubeSystemUID string
+  instance validated kubevirt.InstancePhase
+  kubeSystemUID validated adapterprotocol.UID
   owned bool
   postcondition bool
   receipts []struct kubevirt.Receipt
-  receipts[].basis string
-  receipts[].kind string
-  receipts[].name string
-  receipts[].uid string
-  request string
-  server string
+  receipts[].basis validated kubevirt.ReceiptBasis
+  receipts[].kind validated kubevirt.ObjectKind
+  receipts[].name validated adapterprotocol.KubernetesName
+  receipts[].uid validated adapterprotocol.UID
+  request validated adapterprotocol.Digest
+  server validated adapterprotocol.Origin
   templateSnapshot *struct kubevirt.SnapshotEvidence omitempty
-  templateSnapshot.clusterUID string
-  templateSnapshot.driver string
-  templateSnapshot.namespace string
+  templateSnapshot.clusterUID validated adapterprotocol.UID
+  templateSnapshot.driver validated adapterprotocol.KubernetesName
+  templateSnapshot.namespace validated adapterprotocol.KubernetesName
   templateSnapshot.restoreBytes uint64
-  templateSnapshot.snapshotContentUID string
-  templateSnapshot.snapshotName string
-  templateSnapshot.snapshotUID string
-  templateSnapshot.volumeSnapshot string
-  templateSnapshot.volumeSnapshotContent string
-  templateSnapshot.volumeSnapshotContentUID string
-  templateSnapshot.volumeSnapshotUID string
-  virtualMachine string
+  templateSnapshot.snapshotContentUID validated adapterprotocol.UID
+  templateSnapshot.snapshotName validated adapterprotocol.KubernetesName
+  templateSnapshot.snapshotUID validated adapterprotocol.UID
+  templateSnapshot.volumeSnapshot validated adapterprotocol.KubernetesName
+  templateSnapshot.volumeSnapshotContent validated adapterprotocol.KubernetesName
+  templateSnapshot.volumeSnapshotContentUID validated adapterprotocol.UID
+  templateSnapshot.volumeSnapshotUID validated adapterprotocol.UID
+  virtualMachine validated adapterprotocol.KubernetesName
   volumes []struct kubevirt.VolumeEvidence
-  volumes[].kind string
-  volumes[].name string
+  volumes[].kind validated kubevirt.ObjectKind
+  volumes[].name validated adapterprotocol.KubernetesName
   volumes[].present bool
 capability-contract:
   Machine role=realizes-machine

@@ -31,10 +31,10 @@ request-schema:
   placement.user string omitempty
   version string
 evidence-schema:
-  request string
+  request validated adapterprotocol.Digest
   mark text account.Mark
   uid int64 omitempty
-  keys string
+  keys validated adapterprotocol.Digest
   state text account.State
 capability-contract:
   Machine role=prepares-host

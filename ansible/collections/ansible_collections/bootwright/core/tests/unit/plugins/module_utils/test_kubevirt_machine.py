@@ -341,6 +341,7 @@ def test_a_rotated_or_expired_credential_names_the_rebind():
     with pytest.raises(kapi.Answered) as refused:
         arm.apply(host(api), request(), context())
     assert "--authorize rebind=" in arm.answered_reason(refused.value)
+    assert arm.answered_failure(refused.value, "/api/v1/x") == {"cause": "credential-refused", "detail": "HTTP 401 /api/v1/x"}
 
 
 def test_an_unreachable_host_is_unknown_never_absent():
@@ -667,18 +668,20 @@ def test_the_provider_proof_holds_only_when_every_check_reads():
     assert evidence["networks"] == [{"attachment": "lab-guests", "cniType": "bridge", "present": True}] and evidence["macPool"] == "unknown"
     rwo = proved_host()
     rwo.put("/apis/cdi.kubevirt.io/v1beta1/storageprofiles/virt", {"status": {"claimPropertySets": [{"accessModes": ["ReadWriteOnce"]}]}})
-    assert re.search("offers no ReadWriteMany", arm.proof(client(rwo), proof_request())["failures"][0])
+    assert arm.proof(client(rwo), proof_request())["failures"][0] == {"cause": "root-class-not-rwx", "detail": "virt"}
     bare = proved_host()
     del bare.objects["/apis/subresources.kubevirt.io/v1/version"]
-    assert "no OpenShift Virtualization" in arm.proof(client(bare), proof_request())["failures"][0]
+    assert arm.proof(client(bare), proof_request())["failures"][0] == {"cause": "virtualization-absent", "detail": ""}
     missing = proved_host()
     del missing.objects["/api/v1/namespaces/guests"]
     del missing.objects["/apis/k8s.cni.cncf.io/v1/namespaces/guests/network-attachment-definitions/guest-l2"]
     failures = arm.proof(client(missing), proof_request())["failures"]
-    assert any("operator creates it" in f for f in failures) and any("guest-l2 does not exist" in f for f in failures)
+    assert {"cause": "namespace-absent", "detail": "guests"} in failures
+    assert {"cause": "attachment-absent", "detail": "lab-guests guests/guest-l2"} in failures
     silent = proved_host()
     silent.unanswered.add("/apis/cdi.kubevirt.io/v1beta1/cdiconfigs/config")
-    assert any("did not answer" in f for f in arm.proof(client(silent), proof_request())["failures"])
+    assert arm.proof(client(silent), proof_request())["failures"] == [
+        {"cause": "read-unanswered", "detail": "/apis/cdi.kubevirt.io/v1beta1/cdiconfigs/config"}]
     pooled = proved_host()
     pooled.put("/api/v1/namespaces/openshift-cnv/configmaps/kubemacpool-mac-range-config",
                {"data": {"RANGE_START": "52:54:00:00:00:00", "RANGE_END": "52:54:00:ff:ff:ff"}})

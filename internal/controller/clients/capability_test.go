@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/crmarques/bootwright/internal/adapterprotocol"
 	"slices"
 	"strings"
 	"testing"
@@ -497,7 +498,7 @@ func TestTheStageInstallsMissingClosuresThroughHostDnf(t *testing.T) {
 				t.Fatalf("the preview and install did not reach the attempt's output: %q", recorder.output.String())
 			}
 			evidence := evidenceOf(t, result.Evidence)
-			if len(evidence.Packages) != len(requirements) || evidence.Packages[0].Repository != "updates" || !strings.HasSuffix(evidence.Packages[0].Package, ".x86_64") {
+			if len(evidence.Packages) != len(requirements) || !evidence.Packages[0].Repository.Equal("updates") || !strings.HasSuffix(evidence.Packages[0].Package.Render(), ".x86_64") {
 				t.Fatalf("evidence packages = %+v", evidence.Packages)
 			}
 			if libvirt := slices.Contains(requirements, "libvirt-client"); evidence.Libvirt != stageRequest(t, block).LibvirtClient || !libvirt && evidence.Libvirt {
@@ -531,7 +532,7 @@ func TestApplyProvesAPreparedHostWithoutPublisherAccess(t *testing.T) {
 	if !slices.Equal(dnf.calls, []string{"installed libvirt-client"}) {
 		t.Fatalf("dnf calls = %q", dnf.calls)
 	}
-	if packages := evidenceOf(t, result.Evidence).Packages; len(packages) != 1 || packages[0].Requirement != "libvirt-client" {
+	if packages := evidenceOf(t, result.Evidence).Packages; len(packages) != 1 || !packages[0].Requirement.Equal("libvirt-client") {
 		t.Fatalf("evidence packages = %+v", packages)
 	}
 }
@@ -617,7 +618,7 @@ func TestApplyRetainsIntentBeforeItPublishes(t *testing.T) {
 		t.Fatalf("publication = %+v (%v)", installer.publication, installer.announced)
 	}
 	var evidence Evidence
-	if json.Unmarshal(result.Evidence, &evidence) != nil || evidence.Area != digest || len(evidence.Tools) != 1 || len(evidence.Packages) != 0 {
+	if json.Unmarshal(result.Evidence, &evidence) != nil || string(evidence.Area) != digest || len(evidence.Tools) != 1 || len(evidence.Packages) != 0 {
 		t.Fatalf("evidence = %s", result.Evidence)
 	}
 }
@@ -993,8 +994,8 @@ func TestLocateToolAnswersOnlyFromTheClosureTheStageProved(t *testing.T) {
 			value.State = reconciliation.BlockFailed
 			return value
 		}(), selected: closure, complete: true},
-		"a proof of another request": {proved: proof(func(e *Evidence) { e.Request = strings.Repeat("9", 64) }), selected: closure, complete: true},
-		"a proof of another area":    {proved: proof(func(e *Evidence) { e.Area = strings.Repeat("9", 64) }), selected: closure, complete: true},
+		"a proof of another request": {proved: proof(func(e *Evidence) { e.Request = adapterprotocol.Digest(strings.Repeat("9", 64)) }), selected: closure, complete: true},
+		"a proof of another area":    {proved: proof(func(e *Evidence) { e.Area = adapterprotocol.Digest(strings.Repeat("9", 64)) }), selected: closure, complete: true},
 		"a removal's retained proof": {proved: proof(func(e *Evidence) { e.Retained = true }), selected: closure, complete: true},
 		"a proof widened by a member it never declared": {proved: func() lifecycle.BlockEvidence {
 			value := proof(nil)

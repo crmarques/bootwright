@@ -8,6 +8,7 @@ import (
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
@@ -229,7 +230,7 @@ func (c HostCapability) released(ctx context.Context, execution lifecycle.Execut
 		return nil, err
 	}
 	evidence, err := json.Marshal(HostEvidence{
-		Absent: true, Failures: []string{}, Networks: []NetworkEvidence{}, Postcondition: true, Request: execution.Block.RequestDigest,
+		Absent: true, Failures: []HostFailure{}, Networks: []NetworkEvidence{}, Postcondition: true, Request: adapterprotocol.Digest(execution.Block.RequestDigest),
 	})
 	if err != nil {
 		return nil, kubevirtEvidenceUnencodable.Fail("the KubeVirt provider removal evidence cannot be encoded", "")
@@ -493,7 +494,7 @@ func samePin(data []byte, digest string, records []lifecycle.BlockEvidence, requ
 	if err != nil {
 		return err
 	}
-	if evidence.KubeSystemUID != pinned.KubeSystemUID {
+	if string(evidence.KubeSystemUID) != pinned.KubeSystemUID {
 		return kubevirtEvidenceMismatch.Fail("the KubeVirt machine evidence names another cluster than its provider's proof", "")
 	}
 	if request.TemplateSnapshot != nil && evidence.Postcondition && !evidence.Absent &&
@@ -614,7 +615,7 @@ func machineInvocation(execution lifecycle.Execution, operation string, request 
 	}
 	pinned.Receipts = []Receipt{}
 	if previous, err := decodeMachineEvidence(execution.PreviousEvidence, execution.Block.RequestDigest); err == nil {
-		if previous.KubeSystemUID != "" && previous.KubeSystemUID != pinned.KubeSystemUID {
+		if previous.KubeSystemUID != "" && string(previous.KubeSystemUID) != pinned.KubeSystemUID {
 			return lifecycle.Invocation{}, kubevirtHostChanged.Fail("the host cluster of "+request.Provider+" is not the one this VirtualMachine was realized on",
 				hostRemedy(request))
 		}
@@ -677,7 +678,7 @@ func provedHost(records []lifecycle.BlockEvidence, provider string) (proof, erro
 			return proof{}, err
 		}
 		evidence, _ := decodeHostEvidence(record.Evidence, record.Block.RequestDigest)
-		return proof{KubeSystemUID: evidence.KubeSystemUID, Server: evidence.Server, StorageClass: evidence.StorageClass,
+		return proof{KubeSystemUID: string(evidence.KubeSystemUID), Server: string(evidence.Server), StorageClass: string(evidence.StorageClass),
 			snapshots: evidence.TemplateSnapshots}, nil
 	}
 	return proof{}, kubevirtProofUnrecorded.Fail("the proof of the host cluster of InfraProvider/"+provider+" is not recorded for this operation",
@@ -715,15 +716,15 @@ func (c MachineCapability) Quiescent(ctx context.Context, probe lifecycle.Probe)
 	case err != nil || !evidence.Answered:
 		return lifecycle.Quiescence{State: lifecycle.Unproved, Reason: host + " did not answer for its VirtualMachineInstance", Stop: stop, Unanswered: true}, nil
 	case instanceRunning(evidence.Instance):
-		return lifecycle.Quiescence{State: lifecycle.Live, Reason: "its VirtualMachineInstance is " + evidence.Instance, Stop: stop}, nil
+		return lifecycle.Quiescence{State: lifecycle.Live, Reason: "its VirtualMachineInstance is " + string(evidence.Instance), Stop: stop}, nil
 	case evidence.Instance != "":
-		return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "its VirtualMachineInstance is " + evidence.Instance}, nil
+		return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "its VirtualMachineInstance is " + string(evidence.Instance)}, nil
 	}
 	return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "its VirtualMachineInstance is absent"}, nil
 }
 
-func instanceRunning(phase string) bool {
-	return phase != "" && phase != "Succeeded" && phase != "Failed"
+func instanceRunning(phase InstancePhase) bool {
+	return phase != "" && phase != PhaseSucceeded && phase != PhaseFailed
 }
 
 func (MachineCapability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
@@ -789,7 +790,7 @@ func (MachineCapability) ProvedClaim(contextName string, block reconciliation.Bl
 	if err != nil || !observed.Owned || observed.Absent {
 		return infrastructureservices.HostReservation{}, false, nil
 	}
-	key, ok := ClaimKey(observed.Server, request.Namespace, request.Name)
+	key, ok := ClaimKey(string(observed.Server), request.Namespace, request.Name)
 	if !ok {
 		return infrastructureservices.HostReservation{}, false, kubevirtMachineUnproved.Fail("the KubeVirt machine evidence names no server to claim its VirtualMachine by", "")
 	}

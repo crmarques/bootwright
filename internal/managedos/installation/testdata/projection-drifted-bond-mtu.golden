@@ -1,0 +1,2 @@
+NetworkConfig/lab-guests held by Machine/rhel-01 spec.network.configRef observing no field
+rhel-01: interface bond0 mtu is 1500, declared 9000

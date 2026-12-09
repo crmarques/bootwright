@@ -44,17 +44,17 @@ func TestAManagedInstalledMachineCompletesOnlyWithItsSELinuxProof(t *testing.T) 
 			t.Fatalf("%s management requires the SELinux proof = %v", management, request.Requires.SELinux)
 		}
 		complete := Evidence{
-			Address: request.Address, HostKey: "ssh-ed25519 AAAAHOST", Image: true, Marker: "{}",
-			Postcondition: true, Power: "On", Reachable: true, Request: "digest",
-			Network: true, NetworkReboot: true, NetworkDifferences: []string{}, Update: UpdateEvidence{State: updateNone},
-			OS: OSEvidence{ID: "rhel", VersionID: request.ExpectedRelease},
+			Address: NewAddressText(request.Address), HostKey: NewGuestText("ssh-ed25519 AAAAHOST"), Image: true, Marker: NewGuestText("{}"),
+			Postcondition: true, Power: "On", Reachable: true, Request: fixtureDigest,
+			Network: true, NetworkReading: NetworkCompared, NetworkReboot: true, NetworkDifferences: []NetworkDifference{}, Update: UpdateEvidence{State: updateNone},
+			OS: OSEvidence{ID: "rhel", VersionID: OSToken(request.ExpectedRelease)},
 		}
-		err := ValidatePresence(encode(t, complete), request, "digest", "{}")
+		err := ValidatePresence(encode(t, complete), request, fixtureDigest, "{}")
 		if (err == nil) != (management == "external") {
 			t.Fatalf("%s management without the SELinux proof = %v", management, err)
 		}
 		complete.SELinux = true
-		if err := ValidatePresence(encode(t, complete), request, "digest", "{}"); err != nil {
+		if err := ValidatePresence(encode(t, complete), request, fixtureDigest, "{}"); err != nil {
 			t.Fatalf("%s management with the SELinux proof = %v", management, err)
 		}
 	}

@@ -96,17 +96,17 @@ func TestAnUpdateAcceptsAMajorOnlyReleaseOnlyUnderToLatest(t *testing.T) {
 
 func latestEvidence(t *testing.T, request Request, update UpdateEvidence, system OSEvidence) []byte {
 	t.Helper()
-	marker, _ := MarkerFor(request, "digest")
+	marker, _ := MarkerFor(request, fixtureDigest)
 	return updateEvidence(t, request, string(marker), update, func(evidence *Evidence) { evidence.OS = system })
 }
 
 func TestAnUpdateToLatestCompletesOnlyOnARealizedMinorOfItsMajorUnderTheMajorPin(t *testing.T) {
 	request := plannedRequest(t, &fixtureMedia{records: recordsOf("9.8")}, latestCatalog())
-	marker, _ := MarkerFor(request, "digest")
+	marker, _ := MarkerFor(request, fixtureDigest)
 	kernel := "5.14.0-611.5.1.el9_7.x86_64"
-	complete := UpdateEvidence{Kernel: kernel, Packages: 212, Pin: pinMajor, Rebooted: true, Release: "9.10", State: updateComplete, Transaction: 3}
+	complete := UpdateEvidence{Kernel: KernelVersion(kernel), Packages: 212, Pin: pinMajor, Rebooted: true, Release: "9.10", State: updateComplete, Transaction: 3}
 	system := OSEvidence{ID: "rhel", VersionID: "9.10"}
-	if err := ValidatePresence(latestEvidence(t, request, complete, system), request, "digest", string(marker)); err != nil {
+	if err := ValidatePresence(latestEvidence(t, request, complete, system), request, fixtureDigest, string(marker)); err != nil {
 		t.Fatalf("a complete update to the newest release with OS evidence was refused: %v", diagnostics.Of(err))
 	}
 	const unmet = "the installed machine has not completed its update to the newest release of 9"
@@ -119,17 +119,17 @@ func TestAnUpdateToLatestCompletesOnlyOnARealizedMinorOfItsMajorUnderTheMajorPin
 		"an earlier major":  {complete, OSEvidence{ID: "rhel", VersionID: "8.10"}, "Machine/rhel-01 reports VERSION_ID 8.10, and its installation declares the newest release of 9"},
 		"no guest release":  {complete, OSEvidence{}, "the installation did not prove the guest is RHEL"},
 		"a stale receipt":   {complete, OSEvidence{ID: "rhel", VersionID: "9.9"}, "the installed release contradicts the completed update"},
-		"an upgraded state": {UpdateEvidence{Kernel: kernel, Packages: 212, Pin: pinMajor, Release: "9.10", State: updateUpgraded, Transaction: 3}, system, unmet},
-		"a pending state":   {UpdateEvidence{Kernel: kernel, Pin: pinMajor, Release: "9.10", State: updatePending}, system, unmet},
-		"a release pin":     {UpdateEvidence{Kernel: kernel, Packages: 212, Pin: pinRelease, Rebooted: true, Release: "9.10", State: updateComplete, Transaction: 3}, system, "the installed machine's update to the newest release of 9 names a pin its registration does not hold"},
+		"an upgraded state": {UpdateEvidence{Kernel: KernelVersion(kernel), Packages: 212, Pin: pinMajor, Release: "9.10", State: updateUpgraded, Transaction: 3}, system, unmet},
+		"a pending state":   {UpdateEvidence{Kernel: KernelVersion(kernel), Pin: pinMajor, Release: "9.10", State: updatePending}, system, unmet},
+		"a release pin":     {UpdateEvidence{Kernel: KernelVersion(kernel), Packages: 212, Pin: pinRelease, Rebooted: true, Release: "9.10", State: updateComplete, Transaction: 3}, system, "the installed machine's update to the newest release of 9 names a pin its registration does not hold"},
 	} {
-		reported := diagnostics.Of(ValidatePresence(latestEvidence(t, request, test.update, test.system), request, "digest", string(marker)))
+		reported := diagnostics.Of(ValidatePresence(latestEvidence(t, request, test.update, test.system), request, fixtureDigest, string(marker)))
 		if len(reported) != 1 || reported[0].Message != test.message {
 			t.Errorf("%s: refusal = %#v", name, reported)
 		}
 	}
-	for _, update := range []UpdateEvidence{{Kernel: kernel, Pin: pinMajor, Release: "9", State: updatePending}, {Kernel: kernel, Pin: pinMajor, Release: "9.x", State: updatePending}} {
-		if _, err := decodeEvidence(latestEvidence(t, request, update, system), "digest"); err == nil {
+	for _, update := range []UpdateEvidence{{Kernel: KernelVersion(kernel), Pin: pinMajor, Release: "9", State: updatePending}, {Kernel: KernelVersion(kernel), Pin: pinMajor, Release: "9.x", State: updatePending}} {
+		if _, err := decodeEvidence(latestEvidence(t, request, update, system), fixtureDigest); err == nil {
 			t.Errorf("evidence recording the unrealized release %q decodes", update.Release)
 		}
 	}
@@ -137,15 +137,15 @@ func TestAnUpdateToLatestCompletesOnlyOnARealizedMinorOfItsMajorUnderTheMajorPin
 
 func TestAnUpdateToLatestStillOnItsEarlierMinorIsAPositivePartial(t *testing.T) {
 	request := plannedRequest(t, &fixtureMedia{records: recordsOf("9.8")}, latestCatalog())
-	marker, _ := MarkerFor(request, "digest")
+	marker, _ := MarkerFor(request, fixtureDigest)
 	kernel := "5.14.0-611.5.1.el9_7.x86_64"
-	for _, update := range []UpdateEvidence{{State: updateAbsent}, {Kernel: kernel, Pin: pinMajor, Release: "9.10", State: updatePending},
-		{Kernel: kernel, Packages: 412, Pin: pinMajor, Release: "9.10", State: updateUpgraded, Transaction: 7}} {
+	for _, update := range []UpdateEvidence{{State: updateAbsent}, {Kernel: KernelVersion(kernel), Pin: pinMajor, Release: "9.10", State: updatePending},
+		{Kernel: KernelVersion(kernel), Packages: 412, Pin: pinMajor, Release: "9.10", State: updateUpgraded, Transaction: 7}} {
 		evidence := updateEvidence(t, request, string(marker), update, func(evidence *Evidence) {
 			unfinished(evidence)
 			evidence.OS.VersionID = "9.8"
 		})
-		if effect, err := installationEffect(reconciliation.Apply, evidence, request, "digest", string(marker)); effect != reconciliation.EffectPartial {
+		if effect, err := installationEffect(reconciliation.Apply, evidence, request, fixtureDigest, string(marker)); effect != reconciliation.EffectPartial {
 			t.Fatalf("%+v: effect = %s (%v)", update, effect, diagnostics.Of(err))
 		}
 	}
@@ -198,7 +198,7 @@ func TestAnUpdateToLatestProjectsTheMajorAndNamesTheReleaseTheMachineRuns(t *tes
 		"9.8":  {"rhel-01: kernel " + releaseKernel, "rhel-01: runs RHEL 9.8"},
 		"9.10": {"rhel-01: kernel " + releaseKernel, "rhel-01: runs RHEL 9.10"},
 	} {
-		got, err := New(nil).Project(catalog, releaseBlock(t, request, "rhel-01", digest), releaseEvidence(t, request, digest, OSEvidence{ID: "rhel", Kernel: releaseKernel, VersionID: version}), nil)
+		got, err := New(nil).Project(catalog, releaseBlock(t, request, "rhel-01", digest), releaseEvidence(t, request, digest, OSEvidence{ID: "rhel", Kernel: releaseKernel, VersionID: OSToken(version)}), nil)
 		if err != nil {
 			t.Fatalf("%s: project = %v", version, diagnostics.Of(err))
 		}

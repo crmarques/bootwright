@@ -80,17 +80,17 @@ request-schema:
 evidence-schema:
   absent bool
   answers []struct managedservice.Answer
-  answers[].address string
-  answers[].answer string
-  answers[].fingerprint string omitempty
+  answers[].address marshaler adapterprotocol.HostText[github.com/crmarques/bootwright/internal/adapterprotocol.AddressBound]
+  answers[].answer marshaler adapterprotocol.HostText[github.com/crmarques/bootwright/internal/adapterprotocol.ValueBound]
+  answers[].fingerprint validated adapterprotocol.Digest omitempty
   answers[].port int
   claimHeld bool omitempty
-  container string
+  container marshaler adapterprotocol.HostText[github.com/crmarques/bootwright/internal/adapterprotocol.ImageBound]
   contentRoot bool
   postcondition bool
-  request string
+  request validated adapterprotocol.Digest
   startedAfterFiles bool
-  unit string
+  unit validated managedservice.UnitState
 capability-contract:
   Proxy role=runs-on-host
   Proxy entry-power=running

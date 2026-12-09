@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
@@ -59,8 +60,8 @@ func TestAReadingFromADifferentServiceImageCannotSupplySettings(t *testing.T) {
 	object := service(api.Proxy, "proxy")
 	execution, request := pinnedExecution(t, definition, object)
 	const different = "registry.example.test/squid:3.4"
-	proof := encode(t, Evidence{Container: different, ContentRoot: true, StartedAfterFiles: true,
-		Unit: "active", Request: execution.Block.RequestDigest})
+	proof := encode(t, Evidence{Container: adapterprotocol.NewImageText(different), ContentRoot: true, StartedAfterFiles: true,
+		Unit: "active", Request: adapterprotocol.Digest(execution.Block.RequestDigest)})
 	if different == request.Image {
 		t.Fatal("the fixture requires two images")
 	}

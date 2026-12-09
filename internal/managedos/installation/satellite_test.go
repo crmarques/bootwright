@@ -200,15 +200,15 @@ func TestCompletionRequiresThePinItsRegistrationHolds(t *testing.T) {
 		"hosted":          {pinnedRequest(t, labCatalog(updatingProfile(), rhelEntitlement())), []string{pinRelease}},
 		"no registration": {pinnedRequest(t, labCatalog(withPolicy(installProfile(), "withinRelease"))), []string{pinVariable}},
 	} {
-		marker, _ := MarkerFor(test.request, "digest")
+		marker, _ := MarkerFor(test.request, fixtureDigest)
 		for _, pin := range []string{pinRelease, pinContentView, pinVariable} {
 			update := completedUpdate(test.request)
-			update.Pin = pin
+			update.Pin = UpdatePin(pin)
 			evidence := updateEvidence(t, test.request, string(marker), update, nil)
 			if test.request.Registration == nil {
 				evidence = updateEvidence(t, test.request, string(marker), update, func(e *Evidence) { e.Registration = RegistrationEvidence{} })
 			}
-			err := ValidatePresence(evidence, test.request, "digest", string(marker))
+			err := ValidatePresence(evidence, test.request, fixtureDigest, string(marker))
 			if (err == nil) != slices.Contains(test.accepted, pin) {
 				t.Fatalf("%s with pin %s: %v", name, pin, diagnostics.Of(err))
 			}

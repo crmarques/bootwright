@@ -37,6 +37,7 @@ FAIL = "ansible.builtin.fail"
 INCLUDE = "ansible.builtin.include_tasks"
 GUEST = "managedos_install_anaconda_guest_command"
 DIGEST = "0123456789abcdef" * 4
+DRIFT = {"object": "interface/bond0", "attribute": "state", "observed": "down", "declared": "up"}
 BOOT_ID = "6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
 CHECKPOINT = "/org/freedesktop/NetworkManager/Checkpoint/7"
 EARLIER_CHECKPOINT = "/org/freedesktop/NetworkManager/Checkpoint/6"
@@ -176,7 +177,7 @@ def failing_scope(**overrides):
         "managedos_install_anaconda_network_step": "apply",
         "managedos_install_anaconda_network_waited": 255,
         "managedos_install_anaconda_network_lost": True,
-        "managedos_install_anaconda_network_compared": {"matched": False, "differences": ["bond0 is down, declared up"]},
+        "managedos_install_anaconda_network_compared": {"matched": False, "differences": [DRIFT]},
     }
     scope.update(overrides)
     return scope
@@ -289,10 +290,17 @@ def published(arguments):
 
 
 def test_protocol_bounds_network_evidence():
-    most = ["d" * 200] * 16
+    most = [dict(DRIFT, observed="d" * 200, declared="e" * 200)] * 16
     evidence, unmet = protocol.completion(install(networkDifferences=most, observed=True))
     assert unmet is None and evidence["networkDifferences"] == most
-    for differences in (["d"] * 17, ["d" * 201], ["bond0\x07"], "bond0", [3]):
+    withheld = [dict(DRIFT, observed="<withheld: 4096 bytes>")]
+    assert protocol.completion(install(networkDifferences=withheld, observed=True))[0]["networkDifferences"] == withheld
+    hostile = (
+        [DRIFT] * 17, [dict(DRIFT, observed="d" * 201)], [dict(DRIFT, declared="bond0\x07")], [dict(DRIFT, attribute="bond.speed")],
+        [dict(DRIFT, object="interface/bond0 ")], [dict(DRIFT, object="interface/bond0/option/Miimon")], [dict(DRIFT, extra="x")],
+        [dict(DRIFT, observed=3)], ["bond0 is down, declared up"], "bond0", [3],
+    )
+    for differences in hostile:
         with pytest.raises(ValueError):
             protocol.completion(install(networkDifferences=differences))
         result, emitted = published(install(networkDifferences=differences, observed=True))
@@ -304,8 +312,12 @@ def test_protocol_bounds_network_evidence():
         assert evidence["postcondition"] is False, unproved
         assert protocol.unproved(evidence) == list(unproved), unproved
     assert protocol.presence(install(networkDifferences=None), DIGEST)["networkDifferences"] == []
+    for reading in ("", "compared", "unreadable"):
+        assert protocol.presence(install(networkReading=reading), DIGEST)["networkReading"] == reading
+    with pytest.raises(ValueError):
+        protocol.presence(install(networkReading="read"), DIGEST)
     absent = protocol.absence({"observation": {}, "requires": install()["requires"]}, DIGEST)
-    assert (absent["network"], absent["networkDifferences"], absent["networkReboot"]) == (False, [], False)
+    assert (absent["network"], absent["networkDifferences"], absent["networkReading"], absent["networkReboot"]) == (False, [], "", False)
 
 
 FORBIDDEN = ("nmstatectl apply", "commit", "rollback", "systemd-run", "poweroff", "reboot", "rm -", "mv -",
@@ -418,9 +430,10 @@ class Guest:
     from a queue, with the frozen budgets; the first fail or assert that fires
     stops the run, as ansible-core stops the attempt, and is recorded."""
 
-    def __init__(self, answers, matched=True, power="Off", compare_running=False):
+    def __init__(self, answers, matched=True, power="Off", compare_running=False, comparable=True):
         self.answers = {name: list(queue) for name, queue in answers.items()}
         self.matched = matched
+        self.comparable = comparable
         self.power = power
         self.compare_running = compare_running
         self.ran = []
@@ -472,8 +485,10 @@ class Guest:
         if COMPARE in task:
             if self.compare_running:
                 return compare_network(**{key: templar.template(value) for key, value in task[COMPARE].items()})
+            if not self.comparable:
+                return {"comparable": False, "matched": False, "count": 0, "differences": []}
             return {"comparable": True, "matched": self.matched, "count": 0 if self.matched else 1,
-                    "differences": [] if self.matched else ["bond0 is down, declared up"]}
+                    "differences": [] if self.matched else [DRIFT]}
         if (task.get("ansible.builtin.include_role") or {}).get("tasks_from") == "state_read":
             assert task["ansible.builtin.include_role"]["name"] == "bootwright.core.substrate_machine"
             self.scope["substrate_machine_port_result"] = {"power": self.power}
@@ -521,7 +536,8 @@ def test_a_converging_network_fires_no_refusal(first, after, expected):
     # The proved installation was recorded before network convergence (Q66).
     assert guest.published == []
     assert guest.scope["managedos_install_anaconda_network_result"] == {
-        "network": True, "networkReboot": True, "networkDifferences": [], "changed": expected != ["wait", "read", "show"]}
+        "network": True, "networkReboot": True, "networkDifferences": [], "networkReading": "compared",
+        "changed": expected != ["wait", "read", "show"]}
     if "rollback" in after:
         rollback = guest.argv["rollback"][0]
         assert rollback[rollback.index("bootwright-network") + 1] == EARLIER_CHECKPOINT
@@ -762,7 +778,28 @@ def test_an_observation_proves_the_network_only_from_its_own_marker(first, match
     assert guest.fired == []
     assert guest.scope["managedos_install_anaconda_network_result"] == {
         "network": network, "networkReboot": reboot,
-        "networkDifferences": [] if matched or first is None else ["bond0 is down, declared up"], "changed": False}
+        "networkDifferences": [] if matched or first is None else [DRIFT], "networkReading": "unreadable" if first is None else "compared",
+        "changed": False}
+
+
+@pytest.mark.parametrize("answers, reading", [
+    ({"read": [answered(guest_read(marker=marker_of(EARLIER_BOOT_ID)))], "show": [answered("", rc=1)]}, "unreadable"),
+    ({"read": [answered("not a state read")]}, "unreadable"),
+    ({"read": [answered(guest_read(marker=marker_of(EARLIER_BOOT_ID), nmstatectl="no"))]}, ""),
+], ids=["show-failed", "state-invalid", "no-nmstatectl"])
+def test_a_failed_network_read_is_published_as_unreadable_and_a_missing_tool_as_unread(answers, reading):
+    guest = Guest(answers).run("network_observe.yml")
+    assert guest.fired == []
+    assert guest.scope["managedos_install_anaconda_network_result"]["networkReading"] == reading
+    assert guest.scope["managedos_install_anaconda_network_result"]["networkDifferences"] == []
+
+
+def test_an_unreadable_running_network_is_published_as_unread_never_as_a_difference():
+    answers = {"read": [answered(guest_read(marker=marker_of(EARLIER_BOOT_ID)))], "show": [answered("{}")]}
+    guest = Guest(answers, matched=False, comparable=False).run("network_observe.yml")
+    assert guest.fired == []
+    assert guest.scope["managedos_install_anaconda_network_result"] == {
+        "network": False, "networkReboot": True, "networkDifferences": [], "networkReading": "unreadable", "changed": False}
 
 
 def publication(name, **scope):
@@ -786,13 +823,13 @@ def publication(name, **scope):
 
 @pytest.mark.parametrize("name", ["apply.yml", "observe.yml"])
 def test_a_completion_publishes_the_network_the_role_proved(name):
-    proved = {"network": True, "networkReboot": True, "networkDifferences": [], "changed": False}
+    proved = {"network": True, "networkReboot": True, "networkDifferences": [], "networkReading": "compared", "changed": False}
     evidence, unmet = publication(name, managedos_install_anaconda_network_result=proved)
     assert unmet is None and evidence["postcondition"] is True
     assert (evidence["network"], evidence["networkReboot"], evidence["networkDifferences"]) == (True, True, [])
-    drifted = dict(proved, network=False, networkDifferences=["bond0 is down, declared up"])
+    drifted = dict(proved, network=False, networkDifferences=[DRIFT])
     evidence = publication(name, managedos_install_anaconda_network_result=drifted)[0]
-    assert (evidence["network"], evidence["networkDifferences"]) == (False, ["bond0 is down, declared up"])
+    assert (evidence["network"], evidence["networkDifferences"]) == (False, [DRIFT])
     evidence, unmet = publication(name)
     assert (evidence["network"], evidence["networkReboot"], evidence["networkDifferences"]) == (False, False, [])
     assert evidence["postcondition"] is False and protocol.unproved(evidence) == ["network", "networkReboot"]

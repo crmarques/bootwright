@@ -22,6 +22,7 @@ from ansible_collections.bootwright.core.plugins.module_utils import adapter_fau
 from ansible_collections.bootwright.core.plugins.module_utils import kubevirt_machine as arm
 from ansible_collections.bootwright.core.plugins.module_utils import kubevirt_bootstrap, kubevirt_root_reset, kubevirt_seed, kubevirt_template
 from ansible_collections.bootwright.core.plugins.module_utils.kubevirt_api import Answered, Client, Refused, Unanswered, UnverifiedServer, load
+from ansible_collections.bootwright.core.plugins.module_utils.kubevirt_causes import failure
 
 BLOCKS = ("proof", "apply", "observe", "destroy")
 ROOT = ("root_reset", "root_read")
@@ -71,10 +72,16 @@ def prove_template_snapshots(client, request, evidence):
         try:
             snapshots.append(kubevirt_template.read_template_source(client, evidence["kubeSystemUID"], reference))
         except (Refused, Answered, Unanswered) as error:
-            evidence["failures"].append("template snapshot %s/%s: %s" % (reference["namespace"], reference["name"], failed(error)["msg"]))
+            evidence["failures"].append(snapshot_failure(error, "%s/%s" % (reference["namespace"], reference["name"])))
             evidence["postcondition"] = False
             break
     evidence["templateSnapshots"] = snapshots
+
+
+def snapshot_failure(error, where):
+    if isinstance(error, Answered):
+        return arm.answered_failure(error, where)
+    return failure("read-unanswered" if isinstance(error, Unanswered) else "template-snapshot-unproved", where)
 
 
 def root(operation, client, arguments, clock=time.time, sleep=time.sleep):

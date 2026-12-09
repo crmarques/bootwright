@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -32,10 +33,10 @@ func TestTheServiceValidatesItsOwnEvidence(t *testing.T) {
 	}
 	digest := call.Block.RequestDigest
 	present := encode(t, Evidence{
-		Answers:   []Answer{{Address: "192.0.2.1", Answer: "HTTP/1.1 400 Bad Request", Port: request.Port}},
-		Container: request.Image, ContentRoot: true, Postcondition: true, Request: digest, StartedAfterFiles: true, Unit: "active",
+		Answers:   []Answer{{Address: adapterprotocol.NewAddressText("192.0.2.1"), Answer: adapterprotocol.NewValueText("HTTP/1.1 400 Bad Request"), Port: request.Port}},
+		Container: adapterprotocol.NewImageText(request.Image), ContentRoot: true, Postcondition: true, Request: adapterprotocol.Digest(digest), StartedAfterFiles: true, Unit: "active",
 	})
-	absent := encode(t, Evidence{Absent: true, Answers: []Answer{}, Postcondition: true, Request: digest})
+	absent := encode(t, Evidence{Absent: true, Answers: []Answer{}, Postcondition: true, Request: adapterprotocol.Digest(digest)})
 	runner := func(evidence []byte) *scriptedRunner {
 		return &scriptedRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: evidence}}
 	}
@@ -55,7 +56,7 @@ func TestTheServiceValidatesItsOwnEvidence(t *testing.T) {
 	if err != nil || removed.Effect != reconciliation.EffectCompleted {
 		t.Fatalf("removal observation = %+v (%v)", removed, err)
 	}
-	claim := encode(t, Evidence{ClaimHeld: true, Answers: []Answer{}, Request: digest})
+	claim := encode(t, Evidence{ClaimHeld: true, Answers: []Answer{}, Request: adapterprotocol.Digest(digest)})
 	claimOnly := NewCapability(testDefinition(), runner(claim))
 	for name, observe := range map[string]func(context.Context, lifecycle.Execution) (lifecycle.Observation, error){
 		"apply": claimOnly.Observe, "destroy": claimOnly.ObserveRemoval,

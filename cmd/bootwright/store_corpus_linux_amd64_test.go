@@ -20,6 +20,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/crmarques/bootwright/ansible"
+	"github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/internal/cli"
 	"github.com/crmarques/bootwright/internal/controller/runtimelock"
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -134,12 +135,12 @@ func (h *corpusHost) Run(_ context.Context, run lifecycle.RunRequest) (lifecycle
 	if run.Operation == lifecycle.ObserveOperation {
 		outcome = reconciliation.OutcomeUnchanged
 	}
-	evidence := artifactserver.Evidence{Request: run.Digest, Absent: !present, Postcondition: true, Listeners: []artifactserver.ListenerEvidence{}}
+	evidence := artifactserver.Evidence{Request: adapterprotocol.Digest(run.Digest), Absent: !present, Postcondition: true, Listeners: []artifactserver.ListenerEvidence{}}
 	if present {
-		evidence.Unit, evidence.Container, evidence.ContentRoot, evidence.StartedAfterFiles = "active", request.Image, true, true
+		evidence.Unit, evidence.Container, evidence.ContentRoot, evidence.StartedAfterFiles = "active", adapterprotocol.NewImageText(request.Image), true, true
 		for _, target := range request.ProbeTargets() {
 			evidence.Listeners = append(evidence.Listeners, artifactserver.ListenerEvidence{
-				Name: target.Name, Address: target.Address, Port: target.Port, Protocol: target.Protocol, Status: "HTTP/1.1 200 OK",
+				Name: adapterprotocol.NewNameText(target.Name), Address: adapterprotocol.NewAddressText(target.Address), Port: target.Port, Protocol: artifactserver.ListenerProtocol(target.Protocol), Status: adapterprotocol.NewValueText("HTTP/1.1 200 OK"),
 			})
 		}
 	}

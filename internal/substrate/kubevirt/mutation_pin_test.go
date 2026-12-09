@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -40,7 +41,7 @@ func machineExecution(t *testing.T) lifecycle.Execution {
 func machineRows(t *testing.T) map[string]pinnedEvidence {
 	request, digest := machineRequest(t), strings.Repeat("b", 64)
 	absent := func(e *MachineEvidence) {
-		e.Absent, e.Owned, e.VirtualMachine, e.Volumes = true, false, "", []VolumeEvidence{{Kind: "DataVolume", Name: request.RootVolume}, {Kind: "DataVolume", Name: request.MediaVolume}}
+		e.Absent, e.Owned, e.VirtualMachine, e.Volumes = true, false, "", []VolumeEvidence{{Kind: "DataVolume", Name: adapterprotocol.KubernetesName(request.RootVolume)}, {Kind: "DataVolume", Name: adapterprotocol.KubernetesName(request.MediaVolume)}}
 	}
 	foreignPin := kubevirtEvidenceMismatch.Fail("the KubeVirt machine evidence names another cluster than its provider's proof", "")
 	row := func(evidence json.RawMessage, apply, destroy reconciliation.Outcome, observe, removal reconciliation.EffectState) pinnedEvidence {
@@ -69,7 +70,7 @@ func machineRows(t *testing.T) map[string]pinnedEvidence {
 		"unfinished": row(machineFixture(t, digest, func(e *MachineEvidence) {
 			absent(e)
 			e.Absent, e.Postcondition = false, false
-			e.Volumes = append(e.Volumes, VolumeEvidence{Kind: "PersistentVolumeClaim", Name: request.RootVolume, Present: true})
+			e.Volumes = append(e.Volumes, VolumeEvidence{Kind: "PersistentVolumeClaim", Name: adapterprotocol.KubernetesName(request.RootVolume), Present: true})
 		}), unknown, unknown, reconciliation.EffectPartial, reconciliation.EffectPartial),
 		"foreign":       row(machineFixture(t, digest, func(e *MachineEvidence) { e.Owned, e.Foreign, e.Postcondition = false, true, false }), unknown, unknown, reconciliation.EffectUnknown, reconciliation.EffectUnknown),
 		"another":       row(machineFixture(t, strings.Repeat("c", 64), nil), unknown, unknown, reconciliation.EffectUnknown, reconciliation.EffectUnknown),
@@ -139,8 +140,8 @@ func TestEveryKubeVirtHostMutationReadsEachProof(t *testing.T) {
 	if err := json.Unmarshal(held, &failing); err != nil {
 		t.Fatal(err)
 	}
-	failing.Failures = []string{"the storage class guest-block offers no ReadWriteMany claim"}
-	released := encoded(t, HostEvidence{Absent: true, Failures: []string{}, Networks: []NetworkEvidence{}, Postcondition: true, Request: block.RequestDigest})
+	failing.Failures = []HostFailure{{Cause: "root-class-not-rwx", Detail: adapterprotocol.NewHostText[adapterprotocol.DefaultBound]("guest-block")}}
+	released := encoded(t, HostEvidence{Absent: true, Failures: []HostFailure{}, Networks: []NetworkEvidence{}, Postcondition: true, Request: adapterprotocol.Digest(block.RequestDigest)})
 	changed, unknown := reconciliation.OutcomeChanged, reconciliation.OutcomeUnknown
 	for name, test := range map[string]struct {
 		evidence       json.RawMessage

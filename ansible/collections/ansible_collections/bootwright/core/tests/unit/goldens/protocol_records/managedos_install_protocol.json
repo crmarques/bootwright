@@ -480,6 +480,7 @@
             "media": "",
             "network": true,
             "networkDifferences": [],
+            "networkReading": "",
             "networkReboot": true,
             "os": {
               "id": "",
@@ -546,6 +547,7 @@
             "media": "http://s/install.iso",
             "network": true,
             "networkDifferences": [],
+            "networkReading": "",
             "networkReboot": true,
             "os": {
               "id": "",
@@ -604,6 +606,7 @@
             "media": "",
             "network": false,
             "networkDifferences": [],
+            "networkReading": "",
             "networkReboot": false,
             "os": {
               "id": "",

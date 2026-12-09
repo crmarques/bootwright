@@ -316,5 +316,6 @@
       network: true
       networkReboot: true
       networkDifferences: []
+      networkReading: compared
       changed: '{{ managedos_install_anaconda_network_step != "inspect" }}'
   changed_when: false

@@ -14,9 +14,19 @@ import re
 from ansible.plugins.action import ActionBase
 from ansible_collections.bootwright.core.plugins.module_utils import adapter_protocol
 from ansible_collections.bootwright.core.plugins.module_utils.controller_channel import emit
+from ansible_collections.bootwright.core.plugins.module_utils.host_text import host_text
+from ansible_collections.bootwright.core.plugins.module_utils.kubevirt_causes import HOST_CAUSES
 
 MAX_ITEMS = 64
 MAX_TEXT = 256
+CNI_TYPES = ("bridge", "cnv-bridge", "ovn-k8s-cni-overlay", "other")
+TOPOLOGIES = ("localnet", "layer2", "layer3", "other")
+MAC_POOL = ("unknown", "inside", "outside")
+ACCESS_MODES = ("ReadWriteOnce", "ReadWriteMany", "ReadOnlyMany", "ReadWriteOncePod")
+VOLUME_MODES = ("Filesystem", "Block")
+INSTANCE_PHASES = ("Pending", "Scheduling", "Scheduled", "Running", "Succeeded", "Failed", "Unknown")
+BASES = ("created", "uid-matched", "mark-recovered", "owner-referenced", "observed")
+KINDS = ("VirtualMachine", "DataVolume", "PersistentVolumeClaim")
 # ROOT_MARK is the mark a kept machine's blanked root disk carries: the staged destroy and the step whose removal blanked it.
 ROOT_MARK = re.compile(r"op-[0-9a-f]{32}/[a-z0-9](?:[a-z0-9-]{0,251}[a-z0-9])?\Z")
 
@@ -26,6 +36,20 @@ def text(value, limit=MAX_TEXT):
     if not isinstance(value, str) or len(value) > limit or not value.isprintable():
         raise ValueError("bounded text")
     return value
+
+
+def choice(value, values, empty=False):
+    if value is None and empty:
+        value = ""
+    if value not in values and not (empty and value == ""):
+        raise ValueError("closed value")
+    return value
+
+
+def failure(value):
+    if not isinstance(value, dict) or set(value) - {"cause", "detail"}:
+        raise ValueError("host failure")
+    return {"cause": choice(value.get("cause"), HOST_CAUSES), "detail": host_text(value.get("detail"))}
 
 
 def items(values, shape):
@@ -41,9 +65,9 @@ def count(value, limit=1 << 20):
 
 
 def network(value):
-    published = {"attachment": text(value["attachment"], 63), "cniType": text(value.get("cniType"), 63), "present": bool(value["present"])}
+    published = {"attachment": text(value["attachment"], 63), "cniType": choice(value.get("cniType"), CNI_TYPES, True), "present": bool(value["present"])}
     if "topology" in value:
-        published["topology"] = text(value["topology"], 63)
+        published["topology"] = choice(value["topology"], TOPOLOGIES, True)
     if "mtu" in value:
         published["mtu"] = count(value["mtu"])
     if "macSpoofCheck" in value:
@@ -67,20 +91,20 @@ def snapshot(value):
 def host(observation, digest):
     evidence = {
         "absent": bool(observation.get("absent")),
-        "failures": items(observation.get("failures") or [], lambda value: text(value, 512)),
+        "failures": items(observation.get("failures") or [], failure),
         "kubeSystemUID": text(observation.get("kubeSystemUID")),
-        "macPool": text(observation.get("macPool") or "unknown", 16),
+        "macPool": choice(observation.get("macPool") or "unknown", MAC_POOL),
         "networks": items(observation.get("networks") or [], network),
         "postcondition": bool(observation.get("postcondition")),
         "readWriteMany": bool(observation.get("readWriteMany")),
         "request": adapter_protocol.request_digest(digest),
-        "rootAccessModes": items(observation.get("rootAccessModes") or [], lambda value: text(value, 32)),
-        "rootVolumeMode": text(observation.get("rootVolumeMode"), 16),
+        "rootAccessModes": items(observation.get("rootAccessModes") or [], lambda value: choice(value, ACCESS_MODES)),
+        "rootVolumeMode": choice(observation.get("rootVolumeMode"), VOLUME_MODES, True),
         "schedulableNodes": count(observation.get("schedulableNodes", 0)),
         "server": text(observation.get("server")),
         "storageClass": text(observation.get("storageClass"), 253),
-        "uploadProxy": text(observation.get("uploadProxy")),
-        "version": text(observation.get("version"), 64),
+        "uploadProxy": host_text(observation.get("uploadProxy")),
+        "version": host_text(observation.get("version")),
     }
     if observation.get("templateSnapshots"):
         evidence["templateSnapshots"] = items(observation["templateSnapshots"], snapshot)
@@ -92,18 +116,18 @@ def machine(observation, digest):
         "absent": bool(observation.get("absent")),
         "answered": bool(observation.get("answered")),
         "foreign": bool(observation.get("foreign")),
-        "instance": text(observation.get("instance"), 32),
+        "instance": choice(observation.get("instance"), INSTANCE_PHASES, True),
         "kubeSystemUID": text(observation.get("kubeSystemUID")),
         "owned": bool(observation.get("owned")),
         "postcondition": bool(observation.get("postcondition")),
         "receipts": items(observation.get("receipts") or [], lambda value: {
-            "basis": text(value["basis"], 32), "kind": text(value["kind"], 63),
+            "basis": choice(value["basis"], BASES), "kind": choice(value["kind"], KINDS),
             "name": text(value["name"], 253), "uid": text(value["uid"], 128)}),
         "request": adapter_protocol.request_digest(digest),
         "server": text(observation.get("server")),
         "virtualMachine": text(observation.get("virtualMachine"), 63),
         "volumes": items(observation.get("volumes") or [], lambda value: {
-            "kind": text(value["kind"], 63), "name": text(value["name"], 253), "present": bool(value["present"])}),
+            "kind": choice(value["kind"], KINDS), "name": text(value["name"], 253), "present": bool(value["present"])}),
     }
     if observation.get("templateSnapshot"):
         evidence["templateSnapshot"] = snapshot(observation["templateSnapshot"])
@@ -139,11 +163,11 @@ def root_reset(arguments):
     if mark and not ROOT_MARK.fullmatch(mark):
         raise ValueError("root reset mark")
     evidence = {
-        "answered": observed.get("answered") is True, "instance": text(observed.get("instance"), 32),
+        "answered": observed.get("answered") is True, "instance": choice(observed.get("instance"), INSTANCE_PHASES, True),
         "kubeSystemUID": text(observed.get("kubeSystemUID")), "owned": observed.get("owned") is True, "postcondition": False,
         "request": adapter_protocol.request_digest(arguments.get("digest")),
-        "root": {"blank": root.get("blank") is True, "name": text(root.get("name"), 253), "phase": text(root.get("phase"), 32),
-                 "present": root.get("present") is True, "storage": text(root.get("storage"), 32),
+        "root": {"blank": root.get("blank") is True, "name": text(root.get("name"), 253), "phase": host_text(root.get("phase")),
+                 "present": root.get("present") is True, "storage": host_text(root.get("storage")),
                  "storageClass": text(root.get("storageClass"), 253), "uid": text(root.get("uid"), 128),
                  "volume": text(root.get("volume"), 253)},
         "rootReset": mark, "virtualMachine": text(observed.get("virtualMachine"), 128),
@@ -170,7 +194,7 @@ def completion(arguments):
     if adapter_protocol.publishes(evidence, arguments.get("observed")):
         return evidence, None
     if shape is host and evidence["failures"]:
-        return evidence, "the KubeVirt provider was not proved: " + evidence["failures"][0]
+        return evidence, "the KubeVirt provider was not proved: " + evidence["failures"][0]["cause"]
     return evidence, "the KubeVirt %s did not reach its postcondition" % ("provider" if shape is host else "machine")
 
 

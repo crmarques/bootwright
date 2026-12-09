@@ -9,6 +9,7 @@ import (
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -469,7 +470,7 @@ func TestTheProofsRemovalReadsNothingAndMintsNoToken(t *testing.T) {
 	hosted, _ := HostRequests(nestedCatalog(), "controller", testContext)
 	for name, block := range map[string]reconciliation.Block{"hosted": nestedBlock(t, hosted[0]), "external": hostBlock(t)} {
 		var lent []secrets.Material
-		released := encoded(t, HostEvidence{Absent: true, Failures: []string{}, Networks: []NetworkEvidence{}, Postcondition: true, Request: block.RequestDigest})
+		released := encoded(t, HostEvidence{Absent: true, Failures: []HostFailure{}, Networks: []NetworkEvidence{}, Postcondition: true, Request: adapterprotocol.Digest(block.RequestDigest)})
 		run := &runner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: released}}
 		execution := lendExecution(&lent)
 		execution.Block = block

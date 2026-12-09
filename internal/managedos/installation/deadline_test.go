@@ -23,7 +23,7 @@ func runDeadline(t *testing.T, request Request, operation string) time.Duration 
 	call := lifecycle.Execution{
 		Block: reconciliation.Block{
 			BlockDefinition: reconciliation.BlockDefinition{ID: request.Identity.Block, Request: canonical},
-			RequestDigest:   "digest",
+			RequestDigest:   fixtureDigest,
 		},
 		Material: rhsmMaterial(fleetMaterial(), []byte("org"), []byte("key")),
 	}

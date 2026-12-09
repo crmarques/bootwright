@@ -270,8 +270,8 @@ func installationProof(t *testing.T) lifecycle.BlockEvidence {
 	if err != nil {
 		t.Fatal(err)
 	}
-	evidence, _ := json.Marshal(installation.Evidence{Address: request.Address, HostKey: firewallHostKey, Image: true, Marker: string(marker), Postcondition: true, Power: "On", Reachable: true,
-		Request: digest, Tree: true, TreeContent: true, TreeIdentity: dvdDigest, Network: true, NetworkReboot: true, NetworkDifferences: []string{}, Update: installation.UpdateEvidence{State: updateNone}, SELinux: request.Requires.SELinux, OS: installation.OSEvidence{ID: "rhel", VersionID: request.ExpectedRelease}})
+	evidence, _ := json.Marshal(installation.Evidence{Address: installation.NewAddressText(request.Address), HostKey: installation.NewGuestText(firewallHostKey), Image: true, Marker: installation.NewGuestText(string(marker)), Postcondition: true, Power: "On", Reachable: true,
+		Request: installation.Digest(digest), Tree: true, TreeContent: true, TreeIdentity: installation.Digest(dvdDigest), Network: true, NetworkReading: installation.NetworkCompared, NetworkReboot: true, NetworkDifferences: []installation.NetworkDifference{}, Update: installation.UpdateEvidence{State: updateNone}, SELinux: request.Requires.SELinux, OS: installation.OSEvidence{ID: "rhel", VersionID: installation.OSToken(request.ExpectedRelease)}})
 	block := reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: firewallInstall, Kind: installation.Kind, Object: firewallMachine, Implementation: installation.Implementation, Request: canonical}, RequestDigest: digest}
 	return lifecycle.BlockEvidence{Block: block, Kind: installation.Kind, Object: firewallMachine, Implementation: installation.Implementation, Verb: reconciliation.Apply, State: reconciliation.BlockDone, Evidence: evidence}
 }

@@ -1076,21 +1076,23 @@ They accept these phases, and a lifecycle run [one more](#adapter-stop-records):
 | `prepared` | lifecycle | adapter → runner | `ack`, `phase`, `preparation`: an object the run's capability validates | after the capability validates it and the runner records it durably as the running attempt's preparation | once, after `loaded`, only on an attempt, never a resolution ([operation records](state-reconciliation.md#operation-records)) | It is never acknowledged unless validated and recorded, so the effect it precedes never runs: out of bounds or on a read-only run it breaks the protocol; refused by the capability, the run fails with the capability's diagnostic; unrecorded, it fails with the store's diagnostic, or with `runner.preparation-unrecorded` `the attempt's preparation could not be recorded` when the store names none. |
 | `continue` | controller | adapter → runner | `ack`, `phase` | before any tool installation; it authorizes every frozen tool | once, after `prepared` | Acknowledgement EOF fails the adapter before any tool. |
 | `group` | lifecycle | adapter → runner | `phase`, `group`, `status`; optionally [`progress` and `detail`](#adapter-warnings-and-group-progress) | none | after `loaded` | Progress only; a settled status advances completion only for a group the frozen block declares. |
-| `completed` | both | adapter → runner | `phase`, `outcome`, `evidence`: an object of at least one member; for a lifecycle run optionally `warnings`, and for an unrecorded `diff --observe` optionally a nonempty `projection` object | none | last, once, within the shared result-line bound | Absent when the channel closes, the run has no result. |
+| `completed` | both | adapter → runner | `phase`, `outcome`, `evidence`: an object of at least one member, whose text members are [closed or bounded](#evidence-host-text); for a lifecycle run optionally `warnings`, and for an unrecorded `diff --observe` optionally a nonempty `projection` object | none | last, once, within the shared result-line bound | Absent when the channel closes, the run has no result. |
 | `refused` | controller | adapter → runner | `phase`, `reason`: `release-stamp`, an acquisition class with `source`, or `internal` | none | last, once, in place of `completed`: `release-stamp` for the request's `openshift-clients` tool; an acquisition class (`dns`, `certificate`, `timeout`, `unreachable`, `proxy`, `status`, `redirect`, `integrity`, `trust`, `storage`) naming a tool of the request; `internal`, with no `source`, after `loaded` | The run fails with the [release-stamp refusal](controller.md#the-controller-stage), or the diagnostic Go gives the [class](controller.md#the-controller-stage), naming the source's host, instead of the generic adapter failure, even when the adapter's failed exit is read first; `internal` keeps the generic failure. |
 | `refused` | lifecycle | adapter → runner | `phase`, `reason`: one the run's request names, `identity-mismatch` for a [pinned power run](cli.md#machine-power-operations) and each refusal of a [pre-boot proof](substrates.md#adapter-boundary) for an installation's apply; optionally `detail`: at most 160 letters, digits and `_.:@-` naming a closed cause, optionally with the code site that refused, or an exception type and code site, never a value | none | last, once, after `loaded`, in place of `completed` | The run fails with the diagnostic its caller gave that reason, its message followed by any `detail`, instead of the generic adapter failure, even when the adapter's failed exit is read first; the attempt is `failed`, unless the caller's diagnostic marks the effect unproved ([Attempt outcomes](state-reconciliation.md#attempt-outcomes)); the runner closes the acknowledgement channel and kills nothing, so the adapter is left to end on its own. |
 
 Ceph core, host, image, consumer, replication, smb and SignOn calls and both physical
 erase calls (boot and retained withdrawal) explicitly opt into
 an additional `nativeError` on `refused` only. It has exactly `coordinate` (at
-most 512 UTF-8 bytes) and `cause` (at most 1024), both nonempty printable
-strings. The producing module
+most 512 UTF-8 bytes) and `cause` (at most 1024), both
+[host text](#evidence-host-text) with those bounds that is not empty or only
+spaces. The producing module
 builds `nativeError` only through `native_diagnostics.error_detail`, which
 redacts known credential forms, and the run's lent private material where the
 caller holds such material, then bounds the result (`test_native_diagnostics.py`).
 A remote worker's `nativeError` is redacted again on the controller, against the
 run's private material, by the Ceph transport before it reaches the runner. The
-Go runner validates shape and bounds, never redacts, and appends them only for
+Go runner validates shape, withholds a value outside its bound as
+`<withheld: N bytes>` and keeps the refusal, never redacts, and appends them only for
 an opted-in call. Other
 capabilities refuse this member. This leaves the closed `detail` grammar
 unchanged; raw vendor output and exception text never become evidence.
@@ -1101,6 +1103,21 @@ or `skipped`, and every status but `running` settles its group. Go alone derives
 names an adapter refusal Go remedies by name; the outcome is still Go's, and
 the diagnostic is the one Go gives that reason, carrying the object, what was
 refused and the remedy.
+
+##### Evidence host text
+
+Host text reaches an operator only as a closed cause code with an optional
+bounded detail. Every string member of lifecycle evidence is an enum, a
+validated identifier or `adapterprotocol.HostText`. The decoder refuses an
+enum or identifier outside its set; text outside its bound (160 bytes of
+printable ASCII unless the field declares another) decodes as
+`<withheld: N bytes>`, keeping the cause and the rest of the evidence. Go
+inserts host text into its own sentences only through `HostText.Render()`. A
+KubeVirt provider proof lists failures as `cause` plus `detail`, the cause one
+of a closed list Go and the collection both declare
+(`TestThePythonCauseTupleIsTheGoCauseListInOrder`);
+`TestEveryEvidenceTypeHoldsNoFreeHostText` refuses a plain string field in every
+registered evidence type except those its pending list still names.
 
 ##### Decoding, refusals and outputs
 

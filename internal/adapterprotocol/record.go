@@ -12,8 +12,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 )
 
 // Record is one decoded record, carrying exactly its phase's members.
@@ -37,7 +35,10 @@ type Record struct {
 
 type Stop struct{ Task, Role, Host, Kind string }
 
-type NativeError struct{ Coordinate, Cause string }
+type NativeError struct {
+	Coordinate HostText[NativeCoordinateBound]
+	Cause      HostText[NativeCauseBound]
+}
 
 type Progress struct{ Completed, Total int64 }
 
@@ -567,66 +568,22 @@ func text(raw json.RawMessage, target *string) bool {
 	return len(raw) > 0 && raw[0] == '"' && json.Unmarshal(raw, target) == nil
 }
 
+func NewNativeError(coordinate, cause string) *NativeError {
+	return &NativeError{Coordinate: NewHostText[NativeCoordinateBound](coordinate), Cause: NewHostText[NativeCauseBound](cause)}
+}
+
 func nativeError(raw json.RawMessage) (*NativeError, bool) {
 	var members map[string]json.RawMessage
 	if len(raw) == 0 || raw[0] != '{' || json.Unmarshal(raw, &members) != nil || len(members) != 2 {
 		return nil, false
 	}
 	result := &NativeError{}
-	valid := nativeString(members["coordinate"], &result.Coordinate) && nativeString(members["cause"], &result.Cause) && nativeText(result.Coordinate, MaxNativeCoordinate) && nativeText(result.Cause, MaxNativeCause)
-	if !valid {
+	if !nativeText(members["coordinate"], &result.Coordinate) || !nativeText(members["cause"], &result.Cause) {
 		return nil, false
 	}
 	return result, true
 }
-func nativeText(value string, limit int) bool {
-	if strings.TrimSpace(value) == "" || len(value) > limit || !utf8.ValidString(value) {
-		return false
-	}
-	for _, r := range value {
-		if !unicode.IsPrint(r) {
-			return false
-		}
-	}
-	return true
-}
 
-func nativeString(raw json.RawMessage, target *string) bool {
-	if !text(raw, target) {
-		return false
-	}
-	for i := 0; i < len(raw); i++ {
-		if raw[i] != '\\' {
-			continue
-		}
-		if i+1 >= len(raw) {
-			return false
-		}
-		if raw[i+1] != 'u' {
-			i++
-			continue
-		}
-		if i+6 > len(raw) {
-			return false
-		}
-		code, err := strconv.ParseUint(string(raw[i+2:i+6]), 16, 16)
-		if err != nil {
-			return false
-		}
-		if code >= 0xdc00 && code <= 0xdfff {
-			return false
-		}
-		if code >= 0xd800 && code <= 0xdbff {
-			if i+12 > len(raw) || raw[i+6] != '\\' || raw[i+7] != 'u' {
-				return false
-			}
-			low, err := strconv.ParseUint(string(raw[i+8:i+12]), 16, 16)
-			if err != nil || low < 0xdc00 || low > 0xdfff {
-				return false
-			}
-			i += 6
-		}
-		i += 5
-	}
-	return true
+func nativeText[B TextBound](raw json.RawMessage, target *HostText[B]) bool {
+	return len(raw) > 0 && raw[0] == '"' && target.UnmarshalJSON(raw) == nil && !target.trimmedEmpty()
 }

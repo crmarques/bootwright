@@ -32,7 +32,7 @@ type pinnedForm struct {
 }
 
 func pinnedForms(t *testing.T, request Request, unregister string) map[string]pinnedForm {
-	marker, err := MarkerFor(request, "digest")
+	marker, err := MarkerFor(request, fixtureDigest)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,12 +41,12 @@ func pinnedForms(t *testing.T, request Request, unregister string) map[string]pi
 	row := func(evidence json.RawMessage, apply, destroy reconciliation.Outcome, observe, removal reconciliation.EffectState) pinnedForm {
 		form := pinnedForm{evidence: evidence, apply: apply, destroy: destroy, observe: observe, removal: removal}
 		if apply != changed {
-			form.applyRefusal = ValidatePresence(evidence, request, "digest", string(marker))
+			form.applyRefusal = ValidatePresence(evidence, request, fixtureDigest, string(marker))
 		}
 		if destroy != changed {
-			form.destroyRefusal = ValidateAbsence(evidence, "digest")
+			form.destroyRefusal = ValidateAbsence(evidence, fixtureDigest)
 			if form.destroyRefusal == nil {
-				form.destroyRefusal = ValidateReleased(evidence, request, "digest", unregister)
+				form.destroyRefusal = ValidateReleased(evidence, request, fixtureDigest, unregister)
 			}
 		}
 		return form
@@ -59,13 +59,13 @@ func pinnedForms(t *testing.T, request Request, unregister string) map[string]pi
 		return data
 	}
 	return map[string]pinnedForm{
-		"present":    row(completeEvidence(request, "digest", string(marker)), changed, unknown, reconciliation.EffectCompleted, reconciliation.EffectNoEffect),
-		"absent":     row(encode(Evidence{Absent: true, Postcondition: true, Request: "digest"}), unknown, changed, reconciliation.EffectUnknown, reconciliation.EffectCompleted),
-		"fresh":      row(encode(Evidence{Power: "Off", Request: "digest"}), unknown, unknown, reconciliation.EffectNoEffect, reconciliation.EffectCompleted),
-		"partial":    row(mutate(request, "digest", string(marker), func(e *Evidence) { e.Postcondition = false }), unknown, unknown, reconciliation.EffectPartial, reconciliation.EffectPartial),
-		"unfinished": row(encode(Evidence{Marker: string(marker), Power: "On", Private: true, Tree: true, Request: "digest"}), unknown, unknown, reconciliation.EffectPartial, reconciliation.EffectPartial),
-		"work left":  row(encode(Evidence{Power: "Off", Request: "digest", Work: true}), unknown, unknown, reconciliation.EffectNoEffect, reconciliation.EffectPartial),
-		"foreign":    row(encode(Evidence{Marker: string(other), Power: "On", Request: "digest"}), unknown, unknown, reconciliation.EffectUnknown, reconciliation.EffectCompleted),
+		"present":    row(completeEvidence(request, fixtureDigest, string(marker)), changed, unknown, reconciliation.EffectCompleted, reconciliation.EffectNoEffect),
+		"absent":     row(encode(Evidence{Absent: true, Postcondition: true, Request: fixtureDigest}), unknown, changed, reconciliation.EffectUnknown, reconciliation.EffectCompleted),
+		"fresh":      row(encode(Evidence{Power: "Off", Request: fixtureDigest}), unknown, unknown, reconciliation.EffectNoEffect, reconciliation.EffectCompleted),
+		"partial":    row(mutate(request, fixtureDigest, string(marker), func(e *Evidence) { e.Postcondition = false }), unknown, unknown, reconciliation.EffectPartial, reconciliation.EffectPartial),
+		"unfinished": row(encode(Evidence{Marker: NewGuestText(string(marker)), Power: "On", Private: true, Tree: true, Request: fixtureDigest}), unknown, unknown, reconciliation.EffectPartial, reconciliation.EffectPartial),
+		"work left":  row(encode(Evidence{Power: "Off", Request: fixtureDigest, Work: true}), unknown, unknown, reconciliation.EffectNoEffect, reconciliation.EffectPartial),
+		"foreign":    row(encode(Evidence{Marker: NewGuestText(string(other)), Power: "On", Request: fixtureDigest}), unknown, unknown, reconciliation.EffectUnknown, reconciliation.EffectCompleted),
 		"another":    row(encode(Evidence{Absent: true, Postcondition: true, Request: "another"}), unknown, unknown, reconciliation.EffectUnknown, reconciliation.EffectUnknown),
 		"garbage":    row(json.RawMessage(`{`), unknown, unknown, reconciliation.EffectUnknown, reconciliation.EffectUnknown),
 	}
@@ -74,7 +74,7 @@ func pinnedForms(t *testing.T, request Request, unregister string) map[string]pi
 // Every mutation and resolution is pinned over each observation form, so
 // moving them onto the shared lifecycle helpers changes none.
 func TestEveryInstallationMutationAndResolutionReadsEachObservation(t *testing.T) {
-	call, request := execution(t, "digest")
+	call, request := execution(t, fixtureDigest)
 	for name, form := range pinnedForms(t, request, "") {
 		t.Run(name, func(t *testing.T) {
 			for verb, want := range map[string]struct {
@@ -126,21 +126,21 @@ func TestEveryInstallationMutationAndResolutionReadsEachObservation(t *testing.T
 // no registration it created.
 func TestEveryRegisteringInstallationMutationAndResolutionReadsItsRegistration(t *testing.T) {
 	request := pinnedRequest(t, labCatalog(registeringProfile(), rhelEntitlement()))
-	marker, _ := MarkerFor(request, "digest")
+	marker, _ := MarkerFor(request, fixtureDigest)
 	encode := func(evidence Evidence) json.RawMessage {
 		data, _ := json.Marshal(evidence)
 		return data
 	}
 	registered := func(state string) json.RawMessage {
-		registration := RegistrationEvidence{State: state}
+		registration := RegistrationEvidence{State: RegistrationKind(state)}
 		if state == registrationUnregistered {
 			registration.Consumer = ownedConsumer
 		}
-		return encode(Evidence{Absent: true, Postcondition: true, Registration: registration, Request: "digest"})
+		return encode(Evidence{Absent: true, Postcondition: true, Registration: registration, Request: fixtureDigest})
 	}
-	unread := encode(Evidence{Absent: true, Postcondition: true, Request: "digest"})
-	owned := encode(Evidence{Marker: string(marker), Power: "Off", Registration: RegistrationEvidence{Consumer: ownedConsumer, State: registrationOwned}, Request: "digest"})
-	fresh := encode(Evidence{Power: "Off", Request: "digest"})
+	unread := encode(Evidence{Absent: true, Postcondition: true, Request: fixtureDigest})
+	owned := encode(Evidence{Marker: NewGuestText(string(marker)), Power: "Off", Registration: RegistrationEvidence{Consumer: ownedConsumer, State: registrationOwned}, Request: fixtureDigest})
+	fresh := encode(Evidence{Power: "Off", Request: fixtureDigest})
 	for name, test := range map[string]struct {
 		proved   bool
 		evidence json.RawMessage
@@ -172,9 +172,9 @@ func TestEveryRegisteringInstallationMutationAndResolutionReadsItsRegistration(t
 				t.Fatalf("destroy = %+v (%s), want %s", result, described(err), test.destroy)
 			}
 			if test.destroy == reconciliation.OutcomeUnknown {
-				want := ValidateAbsence(test.evidence, "digest")
+				want := ValidateAbsence(test.evidence, fixtureDigest)
 				if want == nil {
-					want = ValidateReleased(test.evidence, request, "digest", map[bool]string{true: reconciliation.RecordedGuest, false: reconciliation.RecordedSkip}[test.proved])
+					want = ValidateReleased(test.evidence, request, fixtureDigest, map[bool]string{true: reconciliation.RecordedGuest, false: reconciliation.RecordedSkip}[test.proved])
 				}
 				if described(err) != described(want) {
 					t.Fatalf("destroy refused with %s, want %s", described(err), described(want))
@@ -212,7 +212,7 @@ func TestEveryRegisteringInstallationMutationAndResolutionReadsItsRegistration(t
 // unreadable request and a cancelled call each refuse with their own outcome,
 // before or instead of any evidence check.
 func TestEveryInstallationMutationRefusesWhatItCannotRead(t *testing.T) {
-	call, request := execution(t, "digest")
+	call, request := execution(t, fixtureDigest)
 	present := pinnedForms(t, request, "")["present"].evidence
 	unreachable := errors.New("unreachable")
 	cancelled, cancel := context.WithCancel(context.Background())

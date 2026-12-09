@@ -78,8 +78,8 @@ func (s Service[R, E]) Project(applied api.Catalog, block reconciliation.Block, 
 	kind := api.Kind(s.port.Kind)
 	object, found := applied.Find(kind, block.Object)
 	observed := proof.Observed()
-	if reading.Version != "1" || !found || observed.Request != block.RequestDigest ||
-		observed.Unit != "active" || observed.Container != reading.Image || observed.Absent || !api.ValidLexical(api.LexicalImage, reading.Image) {
+	if reading.Version != "1" || !found || string(observed.Request) != block.RequestDigest ||
+		observed.Unit != "active" || !observed.Container.Equal(reading.Image) || observed.Absent || !api.ValidLexical(api.LexicalImage, reading.Image) {
 		return nil, serviceEvidenceMismatch.Fail("the live managed service reading does not match its running container", "")
 	}
 	fields, notes := projectedServiceImage(applied, object, request.Frame(), reading.Image)

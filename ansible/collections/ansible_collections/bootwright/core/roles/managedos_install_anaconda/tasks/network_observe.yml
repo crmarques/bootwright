@@ -47,4 +47,8 @@
            and (managedos_install_anaconda_network_state.marker.request | default('')) == bootwright_os_install_digest
            and (managedos_install_anaconda_network_state.marker.bootId | default('')) != managedos_install_anaconda_network_state.bootId }}
       networkDifferences: '{{ managedos_install_anaconda_network_compared.differences | default([]) }}'
+      networkReading: >-
+        {{ 'compared' if (managedos_install_anaconda_network_compared.comparable | default(false) | bool)
+           else ('unreadable' if (not (managedos_install_anaconda_network_state.valid | bool))
+                 or (managedos_install_anaconda_network_state.nmstatectl | bool) else '') }}
       changed: false

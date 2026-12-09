@@ -55,7 +55,7 @@ func TestPhysicalFIPSRefusesDeclaredEd25519HostKey(t *testing.T) {
 
 func TestPhysicalFIPSRefusesBoundIncompatibleHostKeyBeforeRunner(t *testing.T) {
 	for _, keyType := range []string{"ed25519", "rsa"} {
-		call, request := execution(t, "digest")
+		call, request := execution(t, fixtureDigest)
 		request.InstallerArguments = append(request.InstallerArguments, "fips=1")
 		request.freezeDerived()
 		request.Target.Channel = substrate.ChannelDeliveredKey
@@ -67,7 +67,7 @@ func TestPhysicalFIPSRefusesBoundIncompatibleHostKeyBeforeRunner(t *testing.T) {
 		}
 		call.Material["bootwright-machine-key"] = secrets.NewMaterial(map[secrets.Part][]byte{secrets.PublicKeyPart: []byte("ecdsa-sha2-nistp256 AAAAPUBLIC"), secrets.PrivateKeyPart: []byte("PRIVATE")})
 		call.Material["metal-01-host-key"] = secrets.NewMaterial(map[secrets.Part][]byte{secrets.PublicKeyPart: []byte(line)})
-		marker, _ := MarkerFor(request, "digest")
+		marker, _ := MarkerFor(request, fixtureDigest)
 		runner := &fakeRunner{}
 		_, err := New(runner).run(context.Background(), call, "apply", request, marker, "")
 		reported := diagnostics.Of(err)

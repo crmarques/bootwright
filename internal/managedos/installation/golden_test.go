@@ -306,9 +306,9 @@ func TestEvidenceMatchesItsGoldens(t *testing.T) {
 		// whole tree, extracted from the frozen DVD, are published.
 		"completed": {
 			Evidence{
-				Address: request.Address, HostKey: "ssh-ed25519 AAAAHOST", Image: true, Marker: string(marker),
-				Postcondition: true, Power: "On", Reachable: true, Request: digest, Tree: true, TreeContent: true,
-				TreeIdentity: dvdDigest, Network: true, NetworkReboot: true, NetworkDifferences: []string{}, SELinux: true,
+				Address: NewAddressText(request.Address), HostKey: NewGuestText("ssh-ed25519 AAAAHOST"), Image: true, Marker: NewGuestText(string(marker)),
+				Postcondition: true, Power: "On", Reachable: true, Request: Digest(digest), Tree: true, TreeContent: true,
+				TreeIdentity: Digest(dvdDigest), Network: true, NetworkReading: NetworkCompared, NetworkReboot: true, NetworkDifferences: []NetworkDifference{}, SELinux: true,
 				OS:     OSEvidence{ID: "rhel", Kernel: "5.14.0-570.12.1.el9_6.x86_64", VersionID: "9.8"},
 				Update: UpdateEvidence{State: updateNone},
 			},
@@ -318,12 +318,12 @@ func TestEvidenceMatchesItsGoldens(t *testing.T) {
 		// worker recorded the update complete after the reboot it needed.
 		"completed-updated": {
 			Evidence{
-				Address: updated.Address, HostKey: "ssh-ed25519 AAAAHOST", Image: true, Marker: string(updatedMarker),
-				Postcondition: true, Power: "On", Reachable: true, Request: digest, Tree: true, TreeContent: true,
-				TreeIdentity: dvdDigest, Network: true, NetworkReboot: true, NetworkDifferences: []string{}, SELinux: true,
+				Address: NewAddressText(updated.Address), HostKey: NewGuestText("ssh-ed25519 AAAAHOST"), Image: true, Marker: NewGuestText(string(updatedMarker)),
+				Postcondition: true, Power: "On", Reachable: true, Request: Digest(digest), Tree: true, TreeContent: true,
+				TreeIdentity: Digest(dvdDigest), Network: true, NetworkReading: NetworkCompared, NetworkReboot: true, NetworkDifferences: []NetworkDifference{}, SELinux: true,
 				Registration: RegistrationEvidence{Consumer: "11111111-2222-4333-8444-555555555555", State: registrationOwned},
 				Update:       completedUpdate(updated),
-				OS:           OSEvidence{ID: "rhel", VersionID: updated.ExpectedRelease},
+				OS:           OSEvidence{ID: "rhel", VersionID: OSToken(updated.ExpectedRelease)},
 			},
 			func(data []byte) error { return ValidatePresence(data, updated, digest, string(updatedMarker)) },
 		},
@@ -331,35 +331,35 @@ func TestEvidenceMatchesItsGoldens(t *testing.T) {
 		// no such release, so the activation key's content view pins it.
 		"completed-satellite": {
 			Evidence{
-				Address: satellite.Address, HostKey: "ssh-ed25519 AAAAHOST", Image: true, Marker: string(satelliteMarker),
-				Postcondition: true, Power: "On", Reachable: true, Request: digest, Tree: true, TreeContent: true,
-				TreeIdentity: dvdDigest, Network: true, NetworkReboot: true, NetworkDifferences: []string{}, SELinux: true,
+				Address: NewAddressText(satellite.Address), HostKey: NewGuestText("ssh-ed25519 AAAAHOST"), Image: true, Marker: NewGuestText(string(satelliteMarker)),
+				Postcondition: true, Power: "On", Reachable: true, Request: Digest(digest), Tree: true, TreeContent: true,
+				TreeIdentity: Digest(dvdDigest), Network: true, NetworkReading: NetworkCompared, NetworkReboot: true, NetworkDifferences: []NetworkDifference{}, SELinux: true,
 				Registration: RegistrationEvidence{Consumer: "11111111-2222-4333-8444-555555555555", State: registrationOwned},
 				Update:       satelliteUpdate,
-				OS:           OSEvidence{ID: "rhel", VersionID: satellite.ExpectedRelease},
+				OS:           OSEvidence{ID: "rhel", VersionID: OSToken(satellite.ExpectedRelease)},
 			},
 			func(data []byte) error { return ValidatePresence(data, satellite, digest, string(satelliteMarker)) },
 		},
 		// absence() once every published path is gone.
 		"removed": {
-			Evidence{Absent: true, NetworkDifferences: []string{}, Postcondition: true, Request: digest},
+			Evidence{Absent: true, NetworkDifferences: []NetworkDifference{}, Postcondition: true, Request: Digest(digest)},
 			func(data []byte) error { return ValidateAbsence(data, digest) },
 		},
 		// An observed presence() for an apply stopped before it published
 		// anything: the controller reports the machine off and nothing else
 		// is found, which is positive no effect.
 		"no-effect": {
-			Evidence{Address: request.Address, NetworkDifferences: []string{}, Power: "Off", Request: digest},
+			Evidence{Address: NewAddressText(request.Address), NetworkDifferences: []NetworkDifference{}, Power: "Off", Request: Digest(digest)},
 			func(data []byte) error { return ValidateNoEffect(data, digest) },
 		},
 		// Shared tree content survives this machine's completed withdrawal.
 		"removal-partial-tree": {
-			Evidence{Address: request.Address, NetworkDifferences: []string{}, Request: digest, TreeContent: true},
+			Evidence{Address: NewAddressText(request.Address), NetworkDifferences: []NetworkDifference{}, Request: Digest(digest), TreeContent: true},
 			func(data []byte) error { return ValidateWithdrawn(data, digest) },
 		},
 		// Only the machine's work area is unfinished withdrawal here.
 		"removal-remnants": {
-			Evidence{Address: request.Address, NetworkDifferences: []string{}, Request: digest, TreeStaging: true, Work: true},
+			Evidence{Address: NewAddressText(request.Address), NetworkDifferences: []NetworkDifference{}, Request: Digest(digest), TreeStaging: true, Work: true},
 			func(data []byte) error { return ValidateWithdrawalUnfinished(data, digest) },
 		},
 	} {

@@ -82,9 +82,9 @@ func TestTheSessionBudgetsAndTheRunBoundsShareTheirConstants(t *testing.T) {
 func TestGoJudgesEachRequiredProofAgainstTheFrozenRequirement(t *testing.T) {
 	plain := Request{Address: "198.51.100.11", ExpectedRelease: "9.8"}
 	complete := Evidence{
-		Address: plain.Address, HostKey: "ssh-ed25519 AAAAHOST", Image: true, Marker: "{}", Postcondition: true, Power: "On",
-		Reachable: true, Request: "digest", Network: true, NetworkReboot: true, NetworkDifferences: []string{},
-		Update: UpdateEvidence{State: updateNone}, OS: OSEvidence{ID: "rhel", VersionID: plain.ExpectedRelease},
+		Address: NewAddressText(plain.Address), HostKey: NewGuestText("ssh-ed25519 AAAAHOST"), Image: true, Marker: NewGuestText("{}"), Postcondition: true, Power: "On",
+		Reachable: true, Request: fixtureDigest, Network: true, NetworkReading: NetworkCompared, NetworkReboot: true, NetworkDifferences: []NetworkDifference{},
+		Update: UpdateEvidence{State: updateNone}, OS: OSEvidence{ID: "rhel", VersionID: OSToken(plain.ExpectedRelease)},
 	}
 	updated := UpdateEvidence{Kernel: "5.14.0-611.5.1.el9_7.x86_64", Packages: 2, Pin: pinRelease, Rebooted: true, Release: "9.8", State: updateComplete, Transaction: 3}
 	owned := RegistrationEvidence{Consumer: "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0", State: registrationOwned}
@@ -111,9 +111,9 @@ func TestGoJudgesEachRequiredProofAgainstTheFrozenRequirement(t *testing.T) {
 		"fips unrequired":        {plain, func(e *Evidence) { e.FIPS = true }, true},
 		"encryption absent":      {encrypting, func(*Evidence) {}, false},
 		"encryption present":     {encrypting, func(e *Evidence) { e.RootEncryption = true }, true},
-		"root wwn present":       {serial, func(e *Evidence) { e.RootWWN = "naa.5000c500a1b2c3d4" }, true},
+		"root wwn present":       {serial, func(e *Evidence) { e.RootWWN = NewRootWWNText("naa.5000c500a1b2c3d4") }, true},
 		"root wwn none reported": {serial, func(*Evidence) {}, true},
-		"root wwn unexpected":    {plain, func(e *Evidence) { e.RootWWN = "naa.5000c500a1b2c3d4" }, false},
+		"root wwn unexpected":    {plain, func(e *Evidence) { e.RootWWN = NewRootWWNText("naa.5000c500a1b2c3d4") }, false},
 		"registration absent":    {registering, func(*Evidence) {}, false},
 		"registration pending": {registering, func(e *Evidence) {
 			e.Registration = RegistrationEvidence{Consumer: owned.Consumer, State: registrationPending}
@@ -130,14 +130,14 @@ func TestGoJudgesEachRequiredProofAgainstTheFrozenRequirement(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := ValidatePresence(data, test.request, "digest", "{}"); (err == nil) != test.accepted {
+		if err := ValidatePresence(data, test.request, fixtureDigest, "{}"); (err == nil) != test.accepted {
 			t.Errorf("%s: accepted %t, want %t (%v)", name, err == nil, test.accepted, diagnostics.Of(err))
 		}
 	}
 	frozen := plain
 	frozen.Requires.FIPS = true
 	data, _ := json.Marshal(complete)
-	if err := ValidatePresence(data, frozen, "digest", "{}"); err == nil {
+	if err := ValidatePresence(data, frozen, fixtureDigest, "{}"); err == nil {
 		t.Error("a request whose frozen block requires FIPS accepted evidence without it")
 	}
 }

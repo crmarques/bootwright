@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -36,10 +37,10 @@ func TestUnresolvedNamesTheRefusingCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	digest := block.RequestDigest
-	failed := Evidence{Answers: []Answer{}, Container: request.Image, ContentRoot: true, Postcondition: true, Request: digest, Unit: "failed"}
+	failed := Evidence{Answers: []Answer{}, Container: adapterprotocol.NewImageText(request.Image), ContentRoot: true, Postcondition: true, Request: adapterprotocol.Digest(digest), Unit: "failed"}
 	other := failed
-	other.Request = strings.Repeat("e", 64)
-	empty := Evidence{Answers: []Answer{}, Request: digest}
+	other.Request = adapterprotocol.Digest(strings.Repeat("e", 64))
+	empty := Evidence{Answers: []Answer{}, Request: adapterprotocol.Digest(digest)}
 	subject := "Proxy lab-proxy on Machine controller"
 	for name, test := range map[string]struct {
 		verb     reconciliation.Verb

@@ -62,7 +62,7 @@ func encryptionExecution(t *testing.T, request Request, recovery []byte) lifecyc
 	return frozenShape(t, lifecycle.Execution{
 		Block: reconciliation.Block{
 			BlockDefinition: reconciliation.BlockDefinition{ID: "os-install-rhel-01", Request: canonical},
-			RequestDigest:   "digest",
+			RequestDigest:   fixtureDigest,
 		},
 		Context:  testContext,
 		Material: material,
@@ -321,7 +321,7 @@ func TestRecoveryPassphraseNeverReachesRequestValuesOrEvidence(t *testing.T) {
 			}
 		}
 	}
-	data, err := reconciliation.Freeze(Evidence{RootEncryption: true, NetworkDifferences: []string{}}, "installation evidence")
+	data, err := reconciliation.Freeze(Evidence{RootEncryption: true, NetworkDifferences: []NetworkDifference{}}, "installation evidence")
 	if err != nil || strings.Contains(string(data), sentinel) {
 		t.Fatalf("evidence = %s (%v)", data, err)
 	}
@@ -341,27 +341,27 @@ func assertMaterialsResolve(t *testing.T, operation string, run lifecycle.RunReq
 
 func TestEncryptedCompletionRequiresRootOnLUKSWithATPM2Slot(t *testing.T) {
 	encrypted := pinnedRequest(t, labCatalog(encryptingProfile()))
-	marker, _ := MarkerFor(encrypted, "digest")
+	marker, _ := MarkerFor(encrypted, fixtureDigest)
 	evidence := func(request Request, rootEncryption bool) []byte {
 		var decoded map[string]any
-		if err := json.Unmarshal(completeEvidence(request, "digest", string(marker)), &decoded); err != nil {
+		if err := json.Unmarshal(completeEvidence(request, fixtureDigest, string(marker)), &decoded); err != nil {
 			t.Fatal(err)
 		}
 		decoded["image"], decoded["private"], decoded["rootEncryption"] = request.Private == nil, false, rootEncryption
 		data, _ := json.Marshal(decoded)
 		return data
 	}
-	err := ValidatePresence(evidence(encrypted, false), encrypted, "digest", string(marker))
+	err := ValidatePresence(evidence(encrypted, false), encrypted, fixtureDigest, string(marker))
 	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != "install.guest-policy-unmet" ||
 		reported[0].Message != "the installed machine's root filesystem is not on the LUKS device with a TPM2 binding its installation encrypted" {
 		t.Fatalf("refusal = %#v", reported)
 	}
-	if err := ValidatePresence(evidence(encrypted, true), encrypted, "digest", string(marker)); err != nil {
+	if err := ValidatePresence(evidence(encrypted, true), encrypted, fixtureDigest, string(marker)); err != nil {
 		t.Fatalf("a proved encrypted root refused: %v", diagnostics.Of(err))
 	}
 	plain := pinnedRequest(t, labCatalog())
-	plainMarker, _ := MarkerFor(plain, "digest")
-	if err := ValidatePresence(completeEvidence(plain, "digest", string(plainMarker)), plain, "digest", string(plainMarker)); err != nil {
+	plainMarker, _ := MarkerFor(plain, fixtureDigest)
+	if err := ValidatePresence(completeEvidence(plain, fixtureDigest, string(plainMarker)), plain, fixtureDigest, string(plainMarker)); err != nil {
 		t.Fatalf("a plain installation needs a root encryption proof: %v", diagnostics.Of(err))
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"slices"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -364,18 +365,16 @@ func (m *Mark) UnmarshalText(text []byte) error {
 	return nil
 }
 
-var digestGrammar = regexp.MustCompile(`^[0-9a-f]{64}$`)
-
 type Evidence struct {
-	Request string `json:"request"`
-	Mark    Mark   `json:"mark"`
-	UID     int64  `json:"uid,omitempty"`
-	Keys    string `json:"keys"`
-	State   State  `json:"state"`
+	Request adapterprotocol.Digest `json:"request"`
+	Mark    Mark                   `json:"mark"`
+	UID     int64                  `json:"uid,omitempty"`
+	Keys    adapterprotocol.Digest `json:"keys"`
+	State   State                  `json:"state"`
 }
 
 func evidence(e lifecycle.Execution, reply workerReply, state State) json.RawMessage {
-	recorded := Evidence{Request: e.Block.RequestDigest, Mark: Mark(EnrollmentMark(e.ApplyOperation, e.Block.RequestDigest)), Keys: reply.keys, State: state}
+	recorded := Evidence{Request: adapterprotocol.Digest(e.Block.RequestDigest), Mark: Mark(EnrollmentMark(e.ApplyOperation, e.Block.RequestDigest)), Keys: adapterprotocol.Digest(reply.keys), State: state}
 	if reply.UID != nil {
 		recorded.UID = *reply.UID
 	}
@@ -396,7 +395,7 @@ func (Capability) ValidateEvidence(block reconciliation.Block, verb reconciliati
 	if verb == reconciliation.Destroy {
 		states = []State{StateRemoved, StateAbsent}
 	}
-	if recorded.Request != block.RequestDigest || !slices.Contains(states, recorded.State) || !digestGrammar.MatchString(recorded.Keys) || !markGrammar.MatchString(string(recorded.Mark)) ||
+	if string(recorded.Request) != block.RequestDigest || !slices.Contains(states, recorded.State) || recorded.Keys == "" || !markGrammar.MatchString(string(recorded.Mark)) ||
 		(recorded.State == StateAbsent) != (recorded.UID == 0) || recorded.UID < 0 || recorded.UID >= 1<<32-1 {
 		return refused(request.Placement, "its recorded enrollment evidence", "report the refusal as a defect: the evidence names another request or a state its "+string(verb)+" never records")
 	}

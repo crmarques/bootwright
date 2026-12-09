@@ -96,7 +96,7 @@ func checkRecordBounds(t *testing.T, record Record) {
 		t.Fatalf("progress %+v is outside its bounds", got)
 	}
 	if native := record.NativeError; native != nil {
-		if len(native.Coordinate) > MaxNativeCoordinate || len(native.Cause) > MaxNativeCause || !utf8.ValidString(native.Coordinate+native.Cause) {
+		if len(native.Coordinate.Render()) > MaxNativeCoordinate+len("<withheld: 4294967295 bytes>") || len(native.Cause.Render()) > MaxNativeCause+len("<withheld: 4294967295 bytes>") || !utf8.ValidString(native.Coordinate.Render()+native.Cause.Render()) {
 			t.Fatalf("native error %+v is outside its bounds", native)
 		}
 	}

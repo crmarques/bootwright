@@ -1783,7 +1783,7 @@ func contractInstallationPresence(t *testing.T, execution lifecycle.Execution) m
 		"postcondition": true, "marker": string(marker), "address": request.Address,
 		"hostKey": contractHostKey(t), "reachable": true,
 		"power": "On", "image": true, "tree": request.Tree != nil,
-		"network": true, "networkReboot": true, "networkDifferences": []any{},
+		"network": true, "networkReboot": true, "networkReading": "compared", "networkDifferences": []any{},
 		"os":      map[string]any{"id": "rhel", "versionId": request.ExpectedRelease},
 		"selinux": request.Requires.SELinux,
 	}

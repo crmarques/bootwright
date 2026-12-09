@@ -67,7 +67,7 @@ func TestClusterInfoAfterDestroyReadsRemovalEvidenceAsUnavailable(t *testing.T) 
 		if err != nil {
 			t.Fatal(err)
 		}
-		absence, err := json.Marshal(installation.Evidence{Absent: true, Postcondition: true, Request: strings.Repeat("c", 64)})
+		absence, err := json.Marshal(installation.Evidence{Absent: true, Postcondition: true, Request: installation.Digest(strings.Repeat("c", 64))})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -141,7 +141,7 @@ func TestMachineHostKeysRequiresCompletedApplyEvidence(t *testing.T) {
 	if err := json.Unmarshal(original.Evidence, &receipt); err != nil {
 		t.Fatal(err)
 	}
-	receipt.Request = strings.Repeat("a", 64)
+	receipt.Request = installation.Digest(strings.Repeat("a", 64))
 	var err error
 	stale.Evidence, err = json.Marshal(receipt)
 	if err != nil {
@@ -185,16 +185,16 @@ func installedKeyProof(t *testing.T) (reconciliation.BlockDefinition, lifecycle.
 		t.Fatal(err)
 	}
 	observed := installation.Evidence{
-		Address: request.Address, Request: digest, Marker: string(marker),
-		HostKey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICG+RadYRVwHqO7OQsOpyh8SDf1tbTQ8PUmgn7UEmou/",
-		Image:   request.Image != nil, Network: true, NetworkReboot: true, NetworkDifferences: []string{},
+		Address: installation.NewAddressText(request.Address), Request: installation.Digest(digest), Marker: installation.NewGuestText(string(marker)),
+		HostKey: installation.NewGuestText("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICG+RadYRVwHqO7OQsOpyh8SDf1tbTQ8PUmgn7UEmou/"),
+		Image:   request.Image != nil, Network: true, NetworkReading: installation.NetworkCompared, NetworkReboot: true, NetworkDifferences: []installation.NetworkDifference{},
 		Postcondition: true, Power: "On", Reachable: true,
 		Tree: request.Tree != nil, Update: installation.UpdateEvidence{State: "none"},
-		OS:      installation.OSEvidence{ID: "rhel", VersionID: request.ExpectedRelease},
+		OS:      installation.OSEvidence{ID: "rhel", VersionID: installation.OSToken(request.ExpectedRelease)},
 		SELinux: request.Requires.SELinux,
 	}
 	if request.TreeMedia != nil {
-		observed.TreeIdentity = request.TreeMedia.SHA256
+		observed.TreeIdentity = installation.Digest(request.TreeMedia.SHA256)
 	}
 	evidence, err := json.Marshal(observed)
 	if err != nil {
@@ -207,7 +207,7 @@ func installedKeyProof(t *testing.T) (reconciliation.BlockDefinition, lifecycle.
 		Verb: reconciliation.Apply, State: reconciliation.BlockDone, Evidence: evidence, Operation: "op-test",
 		Kind: setup.Kind, Object: setup.Object, Implementation: setup.Implementation,
 		Block: reconciliation.Block{BlockDefinition: setup, RequestDigest: digest},
-	}, observed.Address, observed.HostKey
+	}, observed.Address.Render(), observed.HostKey.Render()
 }
 
 func TestMachineHostKeysReadOnlyTheInstallationTheCurrentDestroyStillHolds(t *testing.T) {

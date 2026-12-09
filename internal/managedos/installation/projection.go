@@ -2,6 +2,7 @@ package installation
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -10,8 +11,11 @@ import (
 )
 
 const (
-	profileRefField = "spec.os.install.profileRef"
-	releaseFamily   = "rhel"
+	profileRefField    = "spec.os.install.profileRef"
+	networkRefField    = "spec.network.configRef"
+	releaseFamily      = "rhel"
+	maxDifferenceNotes = 8
+	maxDifferenceNote  = 200
 )
 
 func (Capability) FieldCoverage() []lifecycle.FieldCoverage {
@@ -35,27 +39,77 @@ func (Capability) Project(applied api.Catalog, block reconciliation.Block, evide
 	if err != nil {
 		return nil, err
 	}
+	if !request.declaredDifferences(observed.NetworkDifferences) {
+		return nil, installEvidenceInvalid.Fail("the installation evidence names a network object its request does not declare", "")
+	}
 	name := request.Identity.Object
 	machine, found := applied.Machine(name)
 	if !found {
 		return nil, nil
 	}
-	profile := machine.InstallProfileRef
-	if profile == "" || observed.OS == (OSEvidence{}) {
-		return nil, nil
+	var projections []lifecycle.Projection
+	if profile := machine.InstallProfileRef; profile != "" && observed.OS != (OSEvidence{}) {
+		projections = append(projections, lifecycle.Projection{
+			Kind: api.MachineInstallProfile, Name: profile,
+			Observed: releaseFragment(observed.OS, request.Update), Notes: releaseNotes(name, observed.OS, request.Update),
+			Holder: &lifecycle.ProjectionHolder{Kind: api.Machine, Name: name, Field: profileRefField},
+		})
 	}
-	return []lifecycle.Projection{{
-		Kind: api.MachineInstallProfile, Name: profile,
-		Observed: releaseFragment(observed.OS, request.Update), Notes: releaseNotes(name, observed.OS, request.Update),
-		Holder: &lifecycle.ProjectionHolder{Kind: api.Machine, Name: name, Field: profileRefField},
-	}}, nil
+	return append(projections, networkProjection(machine, observed.NetworkDifferences)...), nil
+}
+
+func networkProjection(machine api.MachineView, differences []NetworkDifference) []lifecycle.Projection {
+	if len(differences) == 0 {
+		return nil
+	}
+	name := machine.Object.Name()
+	projection := lifecycle.Projection{Kind: api.Machine, Name: name, Observed: api.MapValue(), Notes: differenceNotes(name, differences)}
+	if ref := machine.Object.Spec().Get("network", "configRef").Text(); ref != "" {
+		projection.Kind, projection.Name = api.NetworkConfig, ref
+		projection.Holder = &lifecycle.ProjectionHolder{Kind: api.Machine, Name: name, Field: networkRefField}
+	}
+	return []lifecycle.Projection{projection}
+}
+
+func differenceNotes(machine string, differences []NetworkDifference) []string {
+	shown := differences[:min(len(differences), maxDifferenceNotes-1)]
+	if len(differences) <= maxDifferenceNotes {
+		shown = differences
+	}
+	var notes []string
+	for _, difference := range shown {
+		notes = append(notes, fittedNote(machine, difference))
+	}
+	if len(shown) < len(differences) {
+		notes = append(notes, machine+": "+strconv.Itoa(len(differences)-len(shown))+" more network differences")
+	}
+	return notes
+}
+
+func fittedNote(machine string, difference NetworkDifference) string {
+	if note := machine + ": " + difference.statement(); len(note) <= maxDifferenceNote {
+		return note
+	}
+	short := difference
+	short.Observed, short.Declared = withheldInNote(difference.Observed), withheldInNote(difference.Declared)
+	if note := machine + ": " + short.statement(); len(note) <= maxDifferenceNote {
+		return note
+	}
+	return machine + ": network " + string(difference.Attribute) + " differs from its declaration"
+}
+
+func withheldInNote(value NetworkValueText) NetworkValueText {
+	if value.Withheld() || value.Empty() {
+		return value
+	}
+	return NewNetworkValue("<withheld: " + strconv.Itoa(len(value.Render())) + " bytes>")
 }
 
 func releaseFragment(system OSEvidence, update *Update) api.Value {
-	if !updateRelease.MatchString(system.VersionID) {
+	if !updateRelease.MatchString(string(system.VersionID)) {
 		return api.MapValue()
 	}
-	version := system.VersionID
+	version := string(system.VersionID)
 	if update != nil && update.toLatest() {
 		version, _, _ = strings.Cut(version, ".")
 	}
@@ -67,15 +121,15 @@ func releaseFragment(system OSEvidence, update *Update) api.Value {
 func releaseNotes(machine string, system OSEvidence, update *Update) []string {
 	var notes []string
 	if system.Kernel != "" {
-		notes = append(notes, machine+": kernel "+system.Kernel)
+		notes = append(notes, machine+": kernel "+string(system.Kernel))
 	}
 	if system.ID != releaseFamily {
-		notes = append(notes, machine+": /etc/os-release ID "+named(system.ID)+" is not "+releaseFamily)
+		notes = append(notes, machine+": /etc/os-release ID "+named(string(system.ID))+" is not "+releaseFamily)
 	}
-	if !updateRelease.MatchString(system.VersionID) {
-		notes = append(notes, machine+": /etc/os-release VERSION_ID "+named(system.VersionID)+" is not <major>.<minor>")
+	if !updateRelease.MatchString(string(system.VersionID)) {
+		notes = append(notes, machine+": /etc/os-release VERSION_ID "+named(string(system.VersionID))+" is not <major>.<minor>")
 	} else if update != nil && update.toLatest() {
-		notes = append(notes, machine+": runs RHEL "+system.VersionID)
+		notes = append(notes, machine+": runs RHEL "+string(system.VersionID))
 	}
 	return notes
 }

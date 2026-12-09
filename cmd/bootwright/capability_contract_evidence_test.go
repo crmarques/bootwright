@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/json"
+	"github.com/crmarques/bootwright/internal/adapterprotocol"
 	"strings"
 	"testing"
 
@@ -123,7 +124,7 @@ func contractClientsPresence(t *testing.T, execution lifecycle.Execution) map[st
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := json.Marshal(clients.Evidence{Area: strings.Repeat("a", 64), Libvirt: request.LibvirtClient, Packages: []clients.PackageRecord{}, Tools: []clients.ToolRecord{}})
+	data, err := json.Marshal(clients.Evidence{Area: adapterprotocol.Digest(strings.Repeat("a", 64)), Libvirt: request.LibvirtClient, Packages: []clients.PackageRecord{}, Tools: []clients.ToolRecord{}})
 	if err != nil {
 		t.Fatal(err)
 	}

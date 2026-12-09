@@ -12,6 +12,7 @@ import (
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
@@ -392,7 +393,7 @@ func TestARemovalObservationReadsWhatTheRemovalProves(t *testing.T) {
 		"present and silent":           {lifecycle.RunResult{Outcome: "unchanged", Evidence: present(silent)}, nil, reconciliation.EffectNoEffect},
 		"present, another leaf":        {lifecycle.RunResult{Outcome: "unchanged", Evidence: present(foreignLeaf)}, nil, reconciliation.EffectNoEffect},
 		"unit without a container":     {lifecycle.RunResult{Outcome: "unchanged", Evidence: json.RawMessage(`{"absent":false,"container":"","contentRoot":true,"listeners":[],"postcondition":true,"request":"` + digest + `","unit":"active"}`)}, nil, reconciliation.EffectPartial},
-		"another image running":        {lifecycle.RunResult{Outcome: "unchanged", Evidence: present(func(e *Evidence) { e.Container = "registry.example.test/other:1" })}, nil, reconciliation.EffectPartial},
+		"another image running":        {lifecycle.RunResult{Outcome: "unchanged", Evidence: present(func(e *Evidence) { e.Container = adapterprotocol.NewImageText("registry.example.test/other:1") })}, nil, reconciliation.EffectPartial},
 		"unit stopped, root left":      {lifecycle.RunResult{Outcome: "unchanged", Evidence: json.RawMessage(`{"absent":false,"container":"","contentRoot":true,"listeners":[],"postcondition":false,"request":"` + digest + `","unit":"inactive"}`)}, nil, reconciliation.EffectPartial},
 		"unit stopped, container left": {lifecycle.RunResult{Outcome: "unchanged", Evidence: present(func(e *Evidence) { silent(e); e.Unit = "inactive"; e.Postcondition = false })}, nil, reconciliation.EffectPartial},
 		"content root gone":            {lifecycle.RunResult{Outcome: "unchanged", Evidence: present(func(e *Evidence) { e.ContentRoot = false; e.Postcondition = false })}, nil, reconciliation.EffectPartial},

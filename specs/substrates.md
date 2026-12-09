@@ -1936,7 +1936,10 @@ where the credential may read it. Where it may, it reads
 KubeMacPool's range and records the pinned MACs as inside, outside or unknown
 of it, refusing nothing. Its evidence records the server, the `kube-system`
 UID, the upload proxy and each answer. A check it cannot read is unknown and
-fails the block as `kubevirt.host-unproved`, so no machine effect follows.
+fails the block as `kubevirt.host-unproved`, so no machine effect follows. A
+failed check is a closed cause with an optional
+[bounded detail](architecture.md#evidence-host-text); a refused credential
+gives the `--authorize rebind=<kubeconfig Secret>` remedy.
 
 **Names and ownership.** The VirtualMachine is `<machine>-<digits>`: the
 Machine name cut to 38 bytes, without a trailing `-`, and the first 8

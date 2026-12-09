@@ -25,7 +25,7 @@ func updatingProfile() api.Object { return withPolicy(registeringProfile(), "wit
 func updateEvidence(t *testing.T, request Request, marker string, update UpdateEvidence, change func(*Evidence)) []byte {
 	t.Helper()
 	var evidence Evidence
-	if err := json.Unmarshal(completeEvidence(request, "digest", marker), &evidence); err != nil {
+	if err := json.Unmarshal(completeEvidence(request, fixtureDigest, marker), &evidence); err != nil {
 		t.Fatal(err)
 	}
 	evidence.Registration = RegistrationEvidence{Consumer: ownedConsumer, State: registrationOwned}
@@ -249,13 +249,13 @@ func TestApplyNamesEveryUpdateRefusalWithItsDetail(t *testing.T) {
 
 func TestCompletionRequiresTheUpdateItsPolicyNames(t *testing.T) {
 	updating := pinnedRequest(t, labCatalog(updatingProfile(), rhelEntitlement()))
-	marker, _ := MarkerFor(updating, "digest")
+	marker, _ := MarkerFor(updating, fixtureDigest)
 	complete := completedUpdate(updating)
-	if err := ValidatePresence(updateEvidence(t, updating, string(marker), complete, nil), updating, "digest", string(marker)); err != nil {
+	if err := ValidatePresence(updateEvidence(t, updating, string(marker), complete, nil), updating, fixtureDigest, string(marker)); err != nil {
 		t.Fatalf("a complete update refused: %v", diagnostics.Of(err))
 	}
 	unchanged := UpdateEvidence{Kernel: complete.Kernel, Pin: pinRelease, Release: "9.8", State: updateComplete}
-	if err := ValidatePresence(updateEvidence(t, updating, string(marker), unchanged, nil), updating, "digest", string(marker)); err != nil {
+	if err := ValidatePresence(updateEvidence(t, updating, string(marker), unchanged, nil), updating, fixtureDigest, string(marker)); err != nil {
 		t.Fatalf("a complete update that changed nothing refused: %v", diagnostics.Of(err))
 	}
 	otherRelease := complete
@@ -263,17 +263,17 @@ func TestCompletionRequiresTheUpdateItsPolicyNames(t *testing.T) {
 	for _, update := range []UpdateEvidence{{}, {State: updateNone}, {State: updateAbsent}, {State: updateForeign},
 		{Kernel: complete.Kernel, Pin: pinRelease, Release: "9.8", State: updatePending},
 		{Kernel: complete.Kernel, Packages: 212, Pin: pinRelease, Release: "9.8", State: updateUpgraded, Transaction: 3}, otherRelease} {
-		err := ValidatePresence(updateEvidence(t, updating, string(marker), update, nil), updating, "digest", string(marker))
+		err := ValidatePresence(updateEvidence(t, updating, string(marker), update, nil), updating, fixtureDigest, string(marker))
 		if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Message != "the installed machine has not completed its update within release 9.8" {
 			t.Fatalf("%+v: refusal = %#v", update, reported)
 		}
 	}
 	none := pinnedRequest(t, labCatalog(registeringProfile(), rhelEntitlement()))
-	noneMarker, _ := MarkerFor(none, "digest")
-	if err := ValidatePresence(updateEvidence(t, none, string(noneMarker), UpdateEvidence{State: updateNone}, nil), none, "digest", string(noneMarker)); err != nil {
+	noneMarker, _ := MarkerFor(none, fixtureDigest)
+	if err := ValidatePresence(updateEvidence(t, none, string(noneMarker), UpdateEvidence{State: updateNone}, nil), none, fixtureDigest, string(noneMarker)); err != nil {
 		t.Fatalf("a none request refused state none: %v", diagnostics.Of(err))
 	}
-	err := ValidatePresence(updateEvidence(t, none, string(noneMarker), completedUpdate(updating), nil), none, "digest", string(noneMarker))
+	err := ValidatePresence(updateEvidence(t, none, string(noneMarker), completedUpdate(updating), nil), none, fixtureDigest, string(noneMarker))
 	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Message != "the installation evidence reports an update its request does not perform" {
 		t.Fatalf("a none request with an update: refusal = %#v", reported)
 	}
@@ -281,17 +281,17 @@ func TestCompletionRequiresTheUpdateItsPolicyNames(t *testing.T) {
 
 func TestAnUnfinishedUpdateIsAPositivePartialAndAForeignOneStaysUnknown(t *testing.T) {
 	request := pinnedRequest(t, labCatalog(updatingProfile(), rhelEntitlement()))
-	marker, _ := MarkerFor(request, "digest")
+	marker, _ := MarkerFor(request, fixtureDigest)
 	kernel := "5.14.0-570.12.1.el9_6.x86_64"
-	for _, update := range []UpdateEvidence{{}, {State: updateAbsent}, {Kernel: kernel, Pin: pinRelease, Release: "9.8", State: updatePending},
-		{Kernel: kernel, Packages: 4, Pin: pinRelease, Release: "9.8", State: updateUpgraded, Transaction: 7}} {
+	for _, update := range []UpdateEvidence{{}, {State: updateAbsent}, {Kernel: KernelVersion(kernel), Pin: pinRelease, Release: "9.8", State: updatePending},
+		{Kernel: KernelVersion(kernel), Packages: 4, Pin: pinRelease, Release: "9.8", State: updateUpgraded, Transaction: 7}} {
 		evidence := updateEvidence(t, request, string(marker), update, unfinished)
-		if effect, err := installationEffect(reconciliation.Apply, evidence, request, "digest", string(marker)); effect != reconciliation.EffectPartial {
+		if effect, err := installationEffect(reconciliation.Apply, evidence, request, fixtureDigest, string(marker)); effect != reconciliation.EffectPartial {
 			t.Fatalf("%+v: effect = %s (%v)", update, effect, diagnostics.Of(err))
 		}
 	}
 	evidence := updateEvidence(t, request, string(marker), UpdateEvidence{State: updateForeign}, unfinished)
-	effect, err := installationEffect(reconciliation.Apply, evidence, request, "digest", string(marker))
+	effect, err := installationEffect(reconciliation.Apply, evidence, request, fixtureDigest, string(marker))
 	if reported := diagnostics.Of(err); effect != reconciliation.EffectUnknown || len(reported) != 1 ||
 		reported[0].Message != "the installed machine holds an update record of another installation" {
 		t.Fatalf("a foreign update: effect = %s (%#v)", effect, reported)
@@ -300,7 +300,7 @@ func TestAnUnfinishedUpdateIsAPositivePartialAndAForeignOneStaysUnknown(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	block := reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: request.Identity.Block, Object: "rhel-01", Request: canonical}, RequestDigest: "digest"}
+	block := reconciliation.Block{BlockDefinition: reconciliation.BlockDefinition{ID: request.Identity.Block, Object: "rhel-01", Request: canonical}, RequestDigest: fixtureDigest}
 	unresolved, explains := New(nil).Unresolved(reconciliation.Apply, block, evidence, nil)
 	if !explains || !strings.Contains(unresolved.Reason, "the installed machine holds an update record of another installation") {
 		t.Fatalf("unresolved = %+v (%t)", unresolved, explains)
@@ -309,28 +309,28 @@ func TestAnUnfinishedUpdateIsAPositivePartialAndAForeignOneStaysUnknown(t *testi
 
 func TestMalformedUpdateEvidenceIsRefused(t *testing.T) {
 	request := pinnedRequest(t, labCatalog(updatingProfile(), rhelEntitlement()))
-	marker, _ := MarkerFor(request, "digest")
+	marker, _ := MarkerFor(request, fixtureDigest)
 	kernel := "5.14.0-570.12.1.el9_6.x86_64"
 	for _, update := range []UpdateEvidence{
 		{State: "registered"}, {State: updateNone, Release: "9.8"}, {State: updateAbsent, Transaction: 1},
-		{State: updateForeign, Kernel: kernel}, {State: "", Rebooted: true},
-		{Kernel: kernel, Pin: pinRelease, Release: "9", State: updatePending}, {Pin: pinRelease, Release: "9.8", State: updatePending},
-		{Kernel: "a b", Pin: pinRelease, Release: "9.8", State: updatePending}, {Kernel: kernel, Pin: pinRelease, Release: "9.8", State: updateUpgraded, Transaction: -1},
-		{Kernel: kernel, Pin: pinRelease, Release: "9.8", State: updateUpgraded, Packages: -1},
-		{Kernel: kernel, Pin: pinRelease, Release: "9.8", State: updateUpgraded, Transaction: 3, Rebooted: true},
-		{Kernel: kernel, Pin: pinRelease, Release: "9.8", State: updateComplete, Transaction: 3},
-		{Kernel: kernel, Pin: pinRelease, Release: "9.8", State: updateComplete, Rebooted: true},
-		{Kernel: kernel, Release: "9.8", State: updatePending}, {Kernel: kernel, Pin: "minor", Release: "9.8", State: updatePending},
+		{State: updateForeign, Kernel: KernelVersion(kernel)}, {State: "", Rebooted: true},
+		{Kernel: KernelVersion(kernel), Pin: pinRelease, Release: "9", State: updatePending}, {Pin: pinRelease, Release: "9.8", State: updatePending},
+		{Kernel: "a b", Pin: pinRelease, Release: "9.8", State: updatePending}, {Kernel: KernelVersion(kernel), Pin: pinRelease, Release: "9.8", State: updateUpgraded, Transaction: -1},
+		{Kernel: KernelVersion(kernel), Pin: pinRelease, Release: "9.8", State: updateUpgraded, Packages: -1},
+		{Kernel: KernelVersion(kernel), Pin: pinRelease, Release: "9.8", State: updateUpgraded, Transaction: 3, Rebooted: true},
+		{Kernel: KernelVersion(kernel), Pin: pinRelease, Release: "9.8", State: updateComplete, Transaction: 3},
+		{Kernel: KernelVersion(kernel), Pin: pinRelease, Release: "9.8", State: updateComplete, Rebooted: true},
+		{Kernel: KernelVersion(kernel), Release: "9.8", State: updatePending}, {Kernel: KernelVersion(kernel), Pin: "minor", Release: "9.8", State: updatePending},
 		{State: updateNone, Pin: pinRelease}, {State: updateAbsent, Pin: pinVariable},
 	} {
-		_, err := decodeEvidence(updateEvidence(t, request, string(marker), update, nil), "digest")
-		if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Message != "the installation evidence reports a malformed update" {
+		_, err := decodeEvidence(updateEvidence(t, request, string(marker), update, nil), fixtureDigest)
+		if reported := diagnostics.Of(err); !refusedAsMalformed(reported, "the installation evidence reports a malformed update") {
 			t.Fatalf("%+v: refusal = %#v", update, reported)
 		}
 	}
 	for _, update := range []UpdateEvidence{{}, {State: updateNone}, {State: updateAbsent}, {State: updateForeign}, completedUpdate(request),
-		{Kernel: kernel, Pin: pinContentView, Release: "10.0", State: updatePending}} {
-		if _, err := decodeEvidence(updateEvidence(t, request, string(marker), update, nil), "digest"); err != nil {
+		{Kernel: KernelVersion(kernel), Pin: pinContentView, Release: "10.0", State: updatePending}} {
+		if _, err := decodeEvidence(updateEvidence(t, request, string(marker), update, nil), fixtureDigest); err != nil {
 			t.Fatalf("%+v refused: %v", update, diagnostics.Of(err))
 		}
 	}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
@@ -23,26 +24,26 @@ func RootResetContentDigest() string {
 }
 
 type RootVolumeEvidence struct {
-	Blank        bool   `json:"blank"`
-	Name         string `json:"name"`
-	Phase        string `json:"phase"`
-	Present      bool   `json:"present"`
-	Storage      string `json:"storage"`
-	StorageClass string `json:"storageClass"`
-	UID          string `json:"uid"`
-	Volume       string `json:"volume"`
+	Blank        bool                           `json:"blank"`
+	Name         adapterprotocol.KubernetesName `json:"name"`
+	Phase        adapterprotocol.Text           `json:"phase"`
+	Present      bool                           `json:"present"`
+	Storage      adapterprotocol.Text           `json:"storage"`
+	StorageClass adapterprotocol.KubernetesName `json:"storageClass"`
+	UID          adapterprotocol.UID            `json:"uid"`
+	Volume       adapterprotocol.KubernetesName `json:"volume"`
 }
 
 type RootResetEvidence struct {
-	Answered       bool               `json:"answered"`
-	Instance       string             `json:"instance"`
-	KubeSystemUID  string             `json:"kubeSystemUID"`
-	Owned          bool               `json:"owned"`
-	Postcondition  bool               `json:"postcondition"`
-	Request        string             `json:"request"`
-	Root           RootVolumeEvidence `json:"root"`
-	RootReset      string             `json:"rootReset"`
-	VirtualMachine string             `json:"virtualMachine"`
+	Answered       bool                           `json:"answered"`
+	Instance       InstancePhase                  `json:"instance"`
+	KubeSystemUID  adapterprotocol.UID            `json:"kubeSystemUID"`
+	Owned          bool                           `json:"owned"`
+	Postcondition  bool                           `json:"postcondition"`
+	Request        adapterprotocol.Digest         `json:"request"`
+	Root           RootVolumeEvidence             `json:"root"`
+	RootReset      RootMark                       `json:"rootReset"`
+	VirtualMachine adapterprotocol.KubernetesName `json:"virtualMachine"`
 }
 
 func (MachineCapability) RootResetSecrets(block reconciliation.Block) ([]string, error) {
@@ -87,14 +88,14 @@ func (c MachineCapability) rootTargetOf(execution lifecycle.Execution, request M
 		return rootTarget{}, err
 	}
 	previous, err := decodeMachineEvidence(execution.PreviousEvidence, execution.Block.RequestDigest)
-	held := receipt(previous, "VirtualMachine", request.Name)
-	if err != nil || held == nil || held.UID == "" || !previous.Owned || previous.KubeSystemUID != pinned.KubeSystemUID {
+	held := receipt(previous, KindVM, request.Name)
+	if err != nil || held == nil || held.UID == "" || !previous.Owned || string(previous.KubeSystemUID) != pinned.KubeSystemUID {
 		return rootTarget{}, kubevirtOwnershipUnavailable.Fail("the VirtualMachine UID the Machine block's apply recorded is unavailable, so its root disk is not reset", "")
 	}
 	pinned.Receipts = previous.Receipts
-	target := rootTarget{pinned: pinned, machine: held.UID}
-	if root := receipt(previous, "DataVolume", request.RootVolume); root != nil {
-		target.originalRoot = root.UID
+	target := rootTarget{pinned: pinned, machine: string(held.UID)}
+	if root := receipt(previous, KindDataVolume, request.RootVolume); root != nil {
+		target.originalRoot = string(root.UID)
 	}
 	return target, nil
 }
@@ -131,14 +132,14 @@ func (c MachineCapability) rootDisk(ctx context.Context, reset lifecycle.RootRes
 	if err != nil {
 		return reconciliation.OutcomeUnknown, reconciliation.EffectUnknown, err
 	}
-	if evidence.Request != reset.Block.RequestDigest {
+	if string(evidence.Request) != reset.Block.RequestDigest {
 		return reconciliation.OutcomeUnknown, reconciliation.EffectUnknown, kubevirtEvidenceMismatch.Fail("the root reset evidence names another request", "")
 	}
 	return result.Outcome, rootResetEffect(evidence, request, target, reset.Removal+"/"+reset.Step), nil
 }
 
 func rootResetEffect(evidence RootResetEvidence, request MachineRequest, target rootTarget, mark string) reconciliation.EffectState {
-	if !evidence.Answered || !evidence.Owned || evidence.KubeSystemUID != target.pinned.KubeSystemUID || evidence.VirtualMachine != target.machine {
+	if !evidence.Answered || !evidence.Owned || string(evidence.KubeSystemUID) != target.pinned.KubeSystemUID || string(evidence.VirtualMachine) != target.machine {
 		return reconciliation.EffectUnknown
 	}
 	class := request.StorageClass
@@ -146,9 +147,9 @@ func rootResetEffect(evidence RootResetEvidence, request MachineRequest, target 
 		class = target.pinned.StorageClass
 	}
 	root := evidence.Root
-	if evidence.RootReset == mark && !instanceRunning(evidence.Instance) && root.Present && root.Blank && root.Phase == "Succeeded" &&
-		root.Name == request.RootVolume && root.Storage == fmt.Sprintf("%dGi", request.DiskGiB) && root.StorageClass == class &&
-		root.UID != "" && root.UID != target.originalRoot && root.Volume != "" {
+	if string(evidence.RootReset) == mark && !instanceRunning(evidence.Instance) && root.Present && root.Blank && root.Phase.Equal("Succeeded") &&
+		string(root.Name) == request.RootVolume && root.Storage.Equal(fmt.Sprintf("%dGi", request.DiskGiB)) && string(root.StorageClass) == class &&
+		root.UID != "" && string(root.UID) != target.originalRoot && root.Volume != "" {
 		return reconciliation.EffectCompleted
 	}
 	return reconciliation.EffectNoEffect

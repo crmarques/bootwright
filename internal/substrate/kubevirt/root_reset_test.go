@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -20,9 +21,9 @@ const (
 
 func blankRoot(t *testing.T) RootResetEvidence {
 	t.Helper()
-	return RootResetEvidence{Request: machineBlock(t).RequestDigest, Answered: true, Owned: true, KubeSystemUID: "cluster-1", VirtualMachine: "vm-1",
-		RootReset: resetRemoval + "/" + resetStep, Root: RootVolumeEvidence{Blank: true, Name: machineRequest(t).RootVolume, Phase: "Succeeded", Present: true,
-			Storage: "120Gi", StorageClass: "guest-block", UID: "root-blank", Volume: "pv-blank"}}
+	return RootResetEvidence{Request: adapterprotocol.Digest(machineBlock(t).RequestDigest), Answered: true, Owned: true, KubeSystemUID: "cluster-1", VirtualMachine: "vm-1",
+		RootReset: resetRemoval + "/" + resetStep, Root: RootVolumeEvidence{Blank: true, Name: adapterprotocol.KubernetesName(machineRequest(t).RootVolume), Phase: adapterprotocol.NewText("Succeeded"), Present: true,
+			Storage: adapterprotocol.NewText("120Gi"), StorageClass: "guest-block", UID: "root-blank", Volume: "pv-blank"}}
 }
 
 func resetExecution(t *testing.T, operation string) lifecycle.Execution {
@@ -31,7 +32,7 @@ func resetExecution(t *testing.T, operation string) lifecycle.Execution {
 	block.ContentDigest = MachineContentDigest()
 	request := machineRequest(t)
 	previous := machineFixture(t, block.RequestDigest, func(e *MachineEvidence) {
-		e.Receipts = append(e.Receipts, Receipt{Basis: "owner-referenced", Kind: "DataVolume", Name: request.RootVolume, UID: "root-installed"})
+		e.Receipts = append(e.Receipts, Receipt{Basis: "owner-referenced", Kind: "DataVolume", Name: adapterprotocol.KubernetesName(request.RootVolume), UID: "root-installed"})
 	})
 	execution := lifecycle.Execution{Context: testContext, Block: block, ApplyOperation: "op-applied", PreviousEvidence: previous,
 		ApplyProved: []lifecycle.BlockEvidence{provedHostEvidence(t, hostBlock(t), "cluster-1")}}
@@ -70,12 +71,12 @@ func TestARootDiskResetIsCompletedOnlyUnderItsMarkOverAFreshBlankRoot(t *testing
 		{"another removal's mark", func(e *RootResetEvidence) { e.RootReset = "op-ffffffffffffffffffffffffffffffff/" + resetStep }, reconciliation.EffectNoEffect},
 		{"no mark", func(e *RootResetEvidence) { e.RootReset = "" }, reconciliation.EffectNoEffect},
 		{"the installed root", func(e *RootResetEvidence) { e.Root.UID = "root-installed" }, reconciliation.EffectNoEffect},
-		{"another size", func(e *RootResetEvidence) { e.Root.Storage = "121Gi" }, reconciliation.EffectNoEffect},
+		{"another size", func(e *RootResetEvidence) { e.Root.Storage = adapterprotocol.NewText("121Gi") }, reconciliation.EffectNoEffect},
 		{"another class", func(e *RootResetEvidence) { e.Root.StorageClass = "other" }, reconciliation.EffectNoEffect},
-		{"another volume", func(e *RootResetEvidence) { e.Root.Name = request.MediaVolume }, reconciliation.EffectNoEffect},
+		{"another volume", func(e *RootResetEvidence) { e.Root.Name = adapterprotocol.KubernetesName(request.MediaVolume) }, reconciliation.EffectNoEffect},
 		{"not blank", func(e *RootResetEvidence) { e.Root.Blank = false }, reconciliation.EffectNoEffect},
 		{"no bound volume", func(e *RootResetEvidence) { e.Root.Volume = "" }, reconciliation.EffectNoEffect},
-		{"still importing", func(e *RootResetEvidence) { e.Root.Phase = "ImportInProgress" }, reconciliation.EffectNoEffect},
+		{"still importing", func(e *RootResetEvidence) { e.Root.Phase = adapterprotocol.NewText("ImportInProgress") }, reconciliation.EffectNoEffect},
 		{"no root", func(e *RootResetEvidence) { e.Root = RootVolumeEvidence{} }, reconciliation.EffectNoEffect},
 		{"a running instance", func(e *RootResetEvidence) { e.Instance = "Running" }, reconciliation.EffectNoEffect},
 		{"a silent host", func(e *RootResetEvidence) { e.Answered = false }, reconciliation.EffectUnknown},
@@ -124,7 +125,7 @@ func TestARootDiskResetIsCompletedOnlyUnderItsMarkOverAFreshBlankRoot(t *testing
 		t.Fatal("a root disk reading decoded the machine's own evidence")
 	}
 	another := blank
-	another.Request = strings.Repeat("c", 64)
+	another.Request = adapterprotocol.Digest(strings.Repeat("c", 64))
 	if _, err := NewMachine(&runner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: encoded(t, another)}}).ObserveRootDisk(context.Background(),
 		lifecycle.RootReset{Execution: resetExecution(t, lifecycle.ObserveOperation), Removal: resetRemoval, Step: resetStep}); err == nil {
 		t.Fatal("a root disk reading accepted evidence for another request")

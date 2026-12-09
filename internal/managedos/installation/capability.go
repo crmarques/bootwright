@@ -414,7 +414,7 @@ func (c Capability) mutation(operation string) lifecycle.Mutation[prepared] {
 				if evidence, invalid := decodeEvidence(result.Evidence, execution.Block.RequestDigest); invalid == nil && evidence.Postcondition && evidence.RetiredMedia == "foreign" {
 					message := "left foreign installer media and its BMC trust unchanged"
 					if evidence.MediaOrigin != "" {
-						message += " (" + evidence.MediaOrigin + ")"
+						message += " (" + string(evidence.MediaOrigin) + ")"
 					}
 					lifecycle.ReportObjectWarning(context.WithoutCancel(ctx), execution, "install.foreign-media", message, string(api.Machine), call.request.Identity.Object)
 				}
@@ -489,8 +489,11 @@ func (Capability) ValidateEvidence(block reconciliation.Block, verb reconciliati
 	}
 	mismatch := installEvidenceInvalid.Fail("the installation evidence of Machine/"+block.Object+" names another request, marker or state than the block froze", "")
 	evidence, err := decodeEvidence(data, block.RequestDigest)
-	if err != nil || verb != reconciliation.Destroy && evidence.Marker != "" && evidence.Marker != string(marker) {
+	if err != nil || verb != reconciliation.Destroy && !evidence.Marker.Empty() && !evidence.Marker.Equal(string(marker)) {
 		return mismatch
+	}
+	if !request.declaredDifferences(evidence.NetworkDifferences) {
+		return installEvidenceInvalid.Fail("the installation evidence names a network object its request does not declare", "")
 	}
 	return nil
 }

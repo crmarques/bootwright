@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
@@ -61,7 +62,7 @@ func TestTheArtifactServerValidatesItsOwnEvidence(t *testing.T) {
 	served := false
 	for index := range split.Listeners {
 		if split.Listeners[index].Protocol == "https" {
-			split.Listeners[index].Fingerprint, served = strings.ToUpper(fingerprint), true
+			split.Listeners[index].Fingerprint, served = adapterprotocol.Digest(strings.ToUpper(fingerprint)), true
 		}
 	}
 	if !served {

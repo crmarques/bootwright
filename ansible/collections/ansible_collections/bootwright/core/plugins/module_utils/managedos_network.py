@@ -17,6 +17,8 @@ import json
 import re
 import shlex
 
+from ansible_collections.bootwright.core.plugins.module_utils.host_text import VALUE_BOUND, host_text
+
 CHECKPOINT = r"/org/freedesktop/NetworkManager/Checkpoint/[0-9]+"
 BOOT_ID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 DIGEST = r"[0-9a-f]{64}"
@@ -24,7 +26,8 @@ RUNNING = ("active", "activating", "deactivating", "reloading", "refreshing")
 STEPS = ("inspect", "reboot", "wait", "rollback", "apply", "unreadable")
 KEYS = ("nmstatectl", "bootId", "unit", "rc", "checkpoint", "listed", "marker", "error")
 MAX_DIFFERENCES = 16
-MAX_DIFFERENCE_BYTES = 200
+MAX_DIFFERENCE_BYTES = VALUE_BOUND
+OPTION_KEY = re.compile(r"[a-z0-9_-]{1,64}")
 MAX_RUNNING_BYTES = 1 << 20
 MAX_UNIT = 32
 MAX_ERROR = 512
@@ -251,21 +254,27 @@ def address_text(found):
     return "[" + ", ".join("%s/%s" % (ip, text(prefix)) for ip, prefix in sorted(found, key=str)) + "]"
 
 
+def difference(name, attribute, observed, declared, option=None):
+    """One difference: the declared object it concerns, its closed attribute and the two values as text."""
+    subject = "interface/" + name
+    if option is not None and OPTION_KEY.fullmatch(option):
+        subject += "/option/" + option
+    return {"object": subject, "attribute": attribute, "observed": text(observed), "declared": text(declared)}
+
+
 def family_differences(name, family, desired, running):
     """The differences of one address family of one interface."""
     found = []
     keys = ("enabled", "dhcp", "autoconf") if family == "ipv6" else ("enabled", "dhcp")
     for key in keys:
         if key in desired and desired[key] != running.get(key):
-            found.append("interface %s: %s %s is %s, declared %s" % (
-                name, family, key, text(running.get(key)), text(desired[key])))
+            found.append(difference(name, family + "." + key, running.get(key), desired[key]))
     dynamic = desired.get("dhcp") is True or (family == "ipv6" and desired.get("autoconf") is True)
     if "address" in desired and not dynamic:
         wanted = address_set(desired, False)
         have = address_set(running, family == "ipv6")
         if not wanted <= have:
-            found.append("interface %s: %s addresses are %s, declared %s" % (
-                name, family, address_text(have), address_text(wanted)))
+            found.append(difference(name, family + ".addresses", address_text(have), address_text(wanted)))
     return found
 
 
@@ -314,17 +323,14 @@ def bond_differences(name, desired, running):
     found = []
     want, have = mapping(desired.get("link-aggregation")), mapping(running.get("link-aggregation"))
     if "mode" in want and bond_mode(want["mode"]) != bond_mode(have.get("mode")):
-        found.append("interface %s: link-aggregation mode is %s, declared %s" % (
-            name, text(have.get("mode")), text(want["mode"])))
+        found.append(difference(name, "link-aggregation.mode", have.get("mode"), want["mode"]))
     wanted_ports = port_set(want)
     if wanted_ports is not None and wanted_ports != port_set(have):
-        found.append("interface %s: link-aggregation ports are %s, declared %s" % (
-            name, text(port_set(have)), text(wanted_ports)))
+        found.append(difference(name, "link-aggregation.ports", port_set(have), wanted_ports))
     have_options = bond_options(have.get("options"))
     for key, value in bond_options(want.get("options")).items():
         if bond_option(key, value) != bond_option(key, have_options.get(key)):
-            found.append("interface %s: link-aggregation option %s is %s, declared %s" % (
-                name, key, text(have_options.get(key)), text(value)))
+            found.append(difference(name, "link-aggregation.option", have_options.get(key), value, option=text(key)))
     return found
 
 
@@ -333,13 +339,11 @@ def vlan_differences(name, desired, running):
     found = []
     want, have = mapping(desired.get("vlan")), mapping(running.get("vlan"))
     if text(want.get("base-iface")) != text(have.get("base-iface")):
-        found.append("interface %s: vlan base-iface is %s, declared %s" % (
-            name, text(have.get("base-iface")), text(want.get("base-iface"))))
+        found.append(difference(name, "vlan.base-iface", have.get("base-iface"), want.get("base-iface")))
     if as_int(want.get("id")) is None or as_int(want.get("id")) != as_int(have.get("id")):
-        found.append("interface %s: vlan id is %s, declared %s" % (name, text(have.get("id")), text(want.get("id"))))
+        found.append(difference(name, "vlan.id", have.get("id"), want.get("id")))
     if "protocol" in want and text(want["protocol"]) != text(have.get("protocol")):
-        found.append("interface %s: vlan protocol is %s, declared %s" % (
-            name, text(have.get("protocol")), text(want["protocol"])))
+        found.append(difference(name, "vlan.protocol", have.get("protocol"), want["protocol"]))
     return found
 
 
@@ -348,11 +352,11 @@ def interface_differences(name, desired, running):
     found = []
     kind = desired.get("type")
     if "type" in desired and text(kind) != text(running.get("type")):
-        found.append("interface %s: type is %s, declared %s" % (name, text(running.get("type")), text(kind)))
+        found.append(difference(name, "type", running.get("type"), kind))
     if running.get("state") != "up":
-        found.append("interface %s: state is %s, declared up" % (name, text(running.get("state"))))
+        found.append(difference(name, "state", running.get("state"), "up"))
     if "mtu" in desired and (as_int(desired["mtu"]) is None or as_int(desired["mtu"]) != as_int(running.get("mtu"))):
-        found.append("interface %s: mtu is %s, declared %s" % (name, text(running.get("mtu")), text(desired["mtu"])))
+        found.append(difference(name, "mtu", running.get("mtu"), desired["mtu"]))
     for family in ("ipv4", "ipv6"):
         if isinstance(desired.get(family), dict):
             found.extend(family_differences(name, family, desired[family], mapping(running.get(family))))
@@ -392,13 +396,13 @@ def interfaces_differences(desired, running):
         state = interface.get("state", "up")
         if state == "absent":
             if any(not unconfigured_hardware(entry) for entry in by_name.get(name, [])):
-                found.append("interface %s: declared absent but present" % name)
+                found.append(difference(name, "present", "present", "absent"))
             continue
         if state != "up":
             continue
         match = running_interface(by_name.get(name, []), interface.get("type"))
         if match is None:
-            found.append("interface %s: not present" % name)
+            found.append(difference(name, "present", "absent", "present"))
             continue
         found.extend(interface_differences(name, interface, match))
     return found
@@ -426,7 +430,7 @@ def route_matches(want, have):
 def route_text(entry):
     destination = entry.get("destination")
     interface = entry.get("next-hop-interface")
-    return "route %s via %s on %s" % (
+    return "%s via %s on %s" % (
         canonical_network(destination) if destination is not None else "-",
         next_hop(entry) or "-",
         text(interface) if interface not in (None, "") else "-",
@@ -446,8 +450,8 @@ def routes_differences(desired, running):
             unmatched.append(want)
         else:
             have.pop(index)
-    found = ["%s: not configured" % route_text(item) for item in unmatched]
-    found.extend("%s: configured but not declared" % route_text(item) for item in have)
+    found = [{"object": "routes", "attribute": "route", "observed": "", "declared": route_text(item)} for item in unmatched]
+    found.extend({"object": "routes", "attribute": "route", "observed": route_text(item), "declared": ""} for item in have)
     return found
 
 
@@ -461,7 +465,7 @@ def dns_differences(desired, running):
             continue
         wanted, present = ordered(want[key], render), ordered(have.get(key), render)
         if wanted != present:
-            found.append("dns %s is %s, declared %s" % (key, text(present), text(wanted)))
+            found.append({"object": "dns", "attribute": "dns." + key, "observed": text(present), "declared": text(wanted)})
     return found
 
 
@@ -470,10 +474,10 @@ def ordered(value, render):
 
 
 def compare(desired, running):
-    """Every difference of the running network from the declared subset, unbounded."""
+    """Every difference of the running network from the declared subset, unbounded, or None when it lists no interfaces."""
     desired = mapping(desired)
     if not isinstance(running, dict) or not isinstance(running.get("interfaces"), list):
-        return ["the running network lists no interfaces"]
+        return None
     found = interfaces_differences(entries(desired.get("interfaces")), entries(running["interfaces"]))
     found.extend(routes_differences(desired, running))
     found.extend(dns_differences(desired, running))
@@ -481,9 +485,6 @@ def compare(desired, running):
 
 
 def bounded_differences(differences):
-    """The first differences, each printable ASCII and bounded in bytes."""
-    bounded = []
-    for difference in list(differences)[:MAX_DIFFERENCES]:
-        cleaned = "".join(character if " " <= character <= "~" else "?" for character in str(difference))
-        bounded.append(cleaned[:MAX_DIFFERENCE_BYTES])
-    return bounded
+    """The first differences, each value kept inside its bound or withheld as its length."""
+    return [dict(item, observed=host_text(item["observed"], MAX_DIFFERENCE_BYTES), declared=host_text(item["declared"], MAX_DIFFERENCE_BYTES))
+            for item in list(differences)[:MAX_DIFFERENCES]]

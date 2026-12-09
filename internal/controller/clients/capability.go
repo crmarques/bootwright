@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/internal/controller"
 	"github.com/crmarques/bootwright/internal/controller/evidence"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
@@ -257,7 +258,7 @@ func (c Capability) ObserveRemoval(ctx context.Context, execution lifecycle.Exec
 // that it retained the shared closure, so Destroy and a removal's resolution
 // can never publish two different ones.
 func retainedEvidence(request Request, digest string) ([]byte, error) {
-	return Evidence{Area: "", Libvirt: request.LibvirtClient, Packages: []PackageRecord{}, Request: digest, Retained: true, Tools: []ToolRecord{}}.encode()
+	return Evidence{Area: "", Libvirt: request.LibvirtClient, Packages: []PackageRecord{}, Request: adapterprotocol.Digest(digest), Retained: true, Tools: []ToolRecord{}}.encode()
 }
 
 // Observe reads live evidence only. The block's effect is the complete
@@ -751,12 +752,12 @@ func (c Capability) provedClosure(request Request, block reconciliation.Block, p
 		return nil, nil
 	}
 	evidence, err := reconciliation.DecodeEvidence[Evidence](proved.Evidence, maxEvidenceBytes, "controller prerequisites")
-	if err != nil || evidence.Retained || evidence.Area == "" || evidence.Request != block.RequestDigest {
+	if err != nil || evidence.Retained || evidence.Area == "" || string(evidence.Request) != block.RequestDigest {
 		return nil, nil
 	}
 	named := map[string]bool{}
 	for _, record := range evidence.Tools {
-		named[record.SHA256] = true
+		named[string(record.SHA256)] = true
 	}
 	sources := []prerequisites.DependencySource{}
 	for _, source := range retained {
@@ -768,7 +769,7 @@ func (c Capability) provedClosure(request Request, block reconciliation.Block, p
 	if err != nil {
 		return nil, err
 	}
-	if !complete || prerequisites.ToolsDigest(tools) != evidence.Area {
+	if !complete || prerequisites.ToolsDigest(tools) != string(evidence.Area) {
 		return nil, nil
 	}
 	return tools, nil

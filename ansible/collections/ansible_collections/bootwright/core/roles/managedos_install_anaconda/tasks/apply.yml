@@ -868,6 +868,7 @@
     network: '{{ managedos_install_anaconda_network_result.network | default(false) }}'
     networkReboot: '{{ managedos_install_anaconda_network_result.networkReboot | default(false) }}'
     networkDifferences: '{{ managedos_install_anaconda_network_result.networkDifferences | default([]) }}'
+    networkReading: '{{ managedos_install_anaconda_network_result.networkReading | default("") }}'
     fips: '{{ managedos_install_anaconda_fips | default(false) }}'
     selinux: '{{ managedos_install_anaconda_selinux | default(false) }}'
     rootEncryption: '{{ managedos_install_anaconda_root_encryption | default(false) }}'

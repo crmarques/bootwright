@@ -14,17 +14,17 @@ import (
 // for this request leaves it unknown; evidence for another request and no
 // evidence at all are left to the general reason.
 func TestUnresolvedNamesTheRefusingCheck(t *testing.T) {
-	execution, request := execution(t, "digest")
+	execution, request := execution(t, fixtureDigest)
 	block := execution.Block
 	block.Object = "rhel-01"
-	marker, err := MarkerFor(request, "digest")
+	marker, err := MarkerFor(request, fixtureDigest)
 	if err != nil {
 		t.Fatal(err)
 	}
 	silent := encode(t, Evidence{
-		Address: request.Address, HostKey: "ssh-ed25519 AAAAHOST", Marker: string(marker), Postcondition: true, Power: "On", Request: "digest",
+		Address: NewAddressText(request.Address), HostKey: NewGuestText("ssh-ed25519 AAAAHOST"), Marker: NewGuestText(string(marker)), Postcondition: true, Power: "On", Request: fixtureDigest,
 	})
-	other := encode(t, Evidence{Marker: string(marker), Postcondition: true, Power: "On", Request: "another"})
+	other := encode(t, Evidence{Marker: NewGuestText(string(marker)), Postcondition: true, Power: "On", Request: "another"})
 	subject := "the installation of Machine rhel-01 on Machine controller"
 	for name, test := range map[string]struct {
 		verb     reconciliation.Verb

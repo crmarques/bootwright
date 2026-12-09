@@ -135,13 +135,13 @@ present, http with a certificate:
   unremoved: accepted
   unfinished: [{Severity:error Code:service.postcondition-unmet Message:the artifact-server still holds everything its removal takes back Source:<nil> Object:<nil> Field: Remediation:repeat the operation, which converges the service Cause:target Recovery:repeat Certainty:unproved}]
 present, malformed certificate:
-  apply partial: accepted
-  removal no-effect: accepted
-  presence: [{Severity:error Code:artifact.certificate-evidence-invalid Message:an artifact-server listener supplied no usable certificate fingerprint Source:<nil> Object:<nil> Field: Remediation:repeat the operation, which observes the artifact server again Cause:records Recovery:repeat Certainty:possible}]
-  absence: [{Severity:error Code:service.postcondition-unmet Message:the artifact-server removal proved no absence Source:<nil> Object:<nil> Field: Remediation:repeat the operation, which converges the service Cause:target Recovery:repeat Certainty:unproved}]
-  partial: accepted
-  unremoved: accepted
-  unfinished: [{Severity:error Code:service.postcondition-unmet Message:the artifact-server still holds everything its removal takes back Source:<nil> Object:<nil> Field: Remediation:repeat the operation, which converges the service Cause:target Recovery:repeat Certainty:unproved}]
+  apply unknown: accepted
+  removal unknown: accepted
+  presence: [{Severity:error Code:records.evidence-unreadable Message:the artifact-server adapter returned malformed evidence Source:<nil> Object:<nil> Field: Remediation:report the message as a defect Cause:defect Recovery:none Certainty:possible}]
+  absence: [{Severity:error Code:records.evidence-unreadable Message:the artifact-server adapter returned malformed evidence Source:<nil> Object:<nil> Field: Remediation:report the message as a defect Cause:defect Recovery:none Certainty:possible}]
+  partial: [{Severity:error Code:records.evidence-unreadable Message:the artifact-server adapter returned malformed evidence Source:<nil> Object:<nil> Field: Remediation:report the message as a defect Cause:defect Recovery:none Certainty:possible}]
+  unremoved: [{Severity:error Code:records.evidence-unreadable Message:the artifact-server adapter returned malformed evidence Source:<nil> Object:<nil> Field: Remediation:report the message as a defect Cause:defect Recovery:none Certainty:possible}]
+  unfinished: [{Severity:error Code:records.evidence-unreadable Message:the artifact-server adapter returned malformed evidence Source:<nil> Object:<nil> Field: Remediation:report the message as a defect Cause:defect Recovery:none Certainty:possible}]
 present, moved listener:
   apply partial: accepted
   removal no-effect: accepted

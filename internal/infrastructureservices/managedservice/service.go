@@ -10,6 +10,7 @@ import (
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/machine"
@@ -41,12 +42,12 @@ type Observed struct {
 	Absent            bool
 	Answered          bool
 	ClaimHeld         bool
-	Container         string
+	Container         adapterprotocol.ImageText
 	ContentRoot       bool
 	Postcondition     bool
-	Request           string
+	Request           adapterprotocol.Digest
 	StartedAfterFiles bool
-	Unit              string
+	Unit              UnitState
 }
 
 // KindPort is everything one managed service kind supplies to the shared
@@ -319,7 +320,7 @@ func (s Service[R, E]) Unresolved(verb reconciliation.Verb, block reconciliation
 		return lifecycle.Unresolved{}, false
 	}
 	observed, err := decodeEvidence[E](s.port.Noun, evidence)
-	if err != nil || observed.Observed().Request != block.RequestDigest {
+	if err != nil || string(observed.Observed().Request) != block.RequestDigest {
 		return lifecycle.Unresolved{}, false
 	}
 	effect, refused := lifecycle.ReadEffect(s.reading(prepared[R]{request, AnyCertificate}, block.RequestDigest), verb, evidence)

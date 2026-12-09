@@ -20,11 +20,11 @@ func PinnedIdentity(machine string, blocks []lifecycle.BlockEvidence) (machinere
 		if err != nil {
 			return machineref.HardwareIdentity{}, false, err
 		}
-		held := receipt(evidence, "VirtualMachine", request.Name)
+		held := receipt(evidence, KindVM, request.Name)
 		if held == nil || evidence.KubeSystemUID == "" || !evidence.Owned {
 			return machineref.HardwareIdentity{}, false, nil
 		}
-		return machineref.HardwareIdentity{UUID: evidence.KubeSystemUID, Serial: held.UID}, true, nil
+		return machineref.HardwareIdentity{UUID: string(evidence.KubeSystemUID), Serial: string(held.UID)}, true, nil
 	}
 	return machineref.HardwareIdentity{}, false, nil
 }

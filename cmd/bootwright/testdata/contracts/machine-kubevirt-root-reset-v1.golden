@@ -64,21 +64,21 @@ request-schema:
   version string
 evidence-schema:
   answered bool
-  instance string
-  kubeSystemUID string
+  instance validated kubevirt.InstancePhase
+  kubeSystemUID validated adapterprotocol.UID
   owned bool
   postcondition bool
-  request string
+  request validated adapterprotocol.Digest
   root struct kubevirt.RootVolumeEvidence
   root.blank bool
-  root.name string
-  root.phase string
+  root.name validated adapterprotocol.KubernetesName
+  root.phase marshaler adapterprotocol.HostText[github.com/crmarques/bootwright/internal/adapterprotocol.DefaultBound]
   root.present bool
-  root.storage string
-  root.storageClass string
-  root.uid string
-  root.volume string
-  rootReset string
-  virtualMachine string
+  root.storage marshaler adapterprotocol.HostText[github.com/crmarques/bootwright/internal/adapterprotocol.DefaultBound]
+  root.storageClass validated adapterprotocol.KubernetesName
+  root.uid validated adapterprotocol.UID
+  root.volume validated adapterprotocol.KubernetesName
+  rootReset validated kubevirt.RootMark
+  virtualMachine validated adapterprotocol.KubernetesName
 capability-contract:
   operation contract of machine-kubevirt-v1
