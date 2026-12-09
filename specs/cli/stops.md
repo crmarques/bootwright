@@ -137,6 +137,8 @@ renamed without an alias.
 ## Catalog
 
 Each section below holds the stops one Go package declares.
+`TestTheOperatorStopReferenceMatchesGoDeclarations` with `-update` refreshes
+the rows and the operator stop reference from those declarations.
 
 ## Adapter run stops
 

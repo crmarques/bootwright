@@ -587,6 +587,9 @@ remains ([the contexts spec](../specs/contexts.md#roots-beside-the-store)).
 
 ### Following an apply or destroy
 
+Look up a diagnostic code in the [stop reference](stop-reference.md) or
+run `bootwright explain --code <code>` for its meaning and remedy.
+
 Start the operation in one terminal and follow it from a second. The log root
 is private to root, so `logs` asks for authorization as other commands do.
 Every `Logs` line an `apply`, `destroy`, `status`, machine power command or
