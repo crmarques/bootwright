@@ -209,6 +209,7 @@ func (s Service) capacityChecks(ctx context.Context, catalog api.Catalog, select
 		if writes, err = capacity.PendingWrites(ctx, s.Writes, s.Ownership, catalog, selected, allocations); err != nil {
 			return nil, err
 		}
+		writes = slices.DeleteFunc(writes, func(write capacity.Write) bool { return !hosts[write.Host] })
 	}
 	allocations = slices.DeleteFunc(allocations, func(a capacity.Allocation) bool { return !hosts[a.Host] })
 	if len(allocations) > 0 {

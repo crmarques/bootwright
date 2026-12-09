@@ -51,7 +51,7 @@ func observeRemote(ctx context.Context, remote RemoteCommands, target preflight.
 		return remote.Run(ctx, target.Context, target.Host, argv, bound)
 	}
 	if target.DiskOnly {
-		if disk, identity, ok := remoteDisk(ctx, run, target); ok {
+		if disk, identity, ok := remoteWriteFilesystem(run, target.Pool); ok {
 			facts.Available.Disk, facts.DiskIdentity, facts.DiskKnown = disk, "ssh/"+target.Host+"/"+identity, true
 		} else {
 			facts.Reason = remoteFactsFailure
@@ -110,6 +110,50 @@ func parseCPUCount(out []byte) (int64, bool) {
 }
 
 type remoteRun func(bound int, argv ...string) ([]byte, int, error)
+
+// Walk through directory descriptors, then give stat the retained descriptor.
+// Only FileNotFoundError permits using the nearest existing ancestor.
+const remoteWriteProbe = `import os
+import stat
+import subprocess
+import sys
+
+flags = os.O_PATH | os.O_NOFOLLOW
+descriptor = os.open("/", flags | os.O_DIRECTORY)
+parts = sys.argv[1].split("/")[1:] if sys.argv[1] != "/" else []
+try:
+    for index, part in enumerate(parts):
+        try:
+            child = os.open(part, flags, dir_fd=descriptor)
+        except FileNotFoundError:
+            break
+        os.close(descriptor)
+        descriptor = child
+        mode = os.fstat(descriptor).st_mode
+        if not stat.S_ISDIR(mode) and not (index == len(parts) - 1 and stat.S_ISREG(mode)):
+            sys.exit(1)
+    result = subprocess.run(
+        ["/usr/bin/stat", "--file-system", "--format=%a %S %i", "--", f"/proc/self/fd/{descriptor}"],
+        pass_fds=(descriptor,),
+    )
+    sys.exit(result.returncode)
+except OSError:
+    sys.exit(1)
+finally:
+    os.close(descriptor)
+`
+
+func remoteWriteFilesystem(run remoteRun, path string) (int64, string, bool) {
+	if !remotePathUsable(path) || strings.Count(path, "/") > remotePathDepthBound {
+		return 0, "", false
+	}
+	program := "exec(" + strconv.Quote(remoteWriteProbe) + ")"
+	out, status, err := run(remoteFactBound, "/usr/bin/python3", "-I", "-B", "-S", "-c", program, path)
+	if err != nil || status != 0 {
+		return 0, "", false
+	}
+	return parseFilesystem(out)
+}
 
 func remoteDisk(ctx context.Context, run remoteRun, target preflight.Target) (int64, string, bool) {
 	path := target.Pool

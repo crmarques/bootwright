@@ -88,20 +88,25 @@ func (b Budget) Check(ctx context.Context, allocations []Allocation, writes []Wr
 }
 
 func (b Budget) addWrites(ctx context.Context, disks map[string]observation, writes []Write) error {
-	hosts := map[string]bool{}
+	placements := map[string]Target{}
 	for _, row := range disks {
-		hosts[row.target.Host] = true
+		placements[row.target.Host] = row.target
 	}
 	var keys []string
 	targets := map[string]Target{}
 	for _, write := range writes {
-		if write.Label == "" || write.Path == "" || write.Bytes < 0 {
+		if write.Label == "" || write.Host == "" || write.Path == "" || write.Bytes < 0 {
 			return errors.New("capacity projection contains an invalid write")
 		}
+		target := Target{Host: write.Host, Pool: write.Path, Context: write.Context, Local: write.Local, DiskOnly: true}
+		if placement, found := placements[write.Host]; found && (placement.Local != target.Local || placement.Context != target.Context) {
+			return errors.New("capacity projection contradicts host placement")
+		}
+		placements[write.Host] = target
 		key := write.Host + "\x00" + write.Path
-		if _, seen := targets[key]; hosts[write.Host] && !seen {
+		if _, seen := targets[key]; !seen {
 			keys = append(keys, key)
-			targets[key] = Target{Host: write.Host, Pool: write.Path, Context: write.Context, Local: write.Local, DiskOnly: true}
+			targets[key] = target
 		}
 	}
 	probed := fanout.Run(ctx, fanout.Options[string, Facts]{Limit: ProbeConcurrency, Throttle: HostProbeConcurrency, Key: func(key string) string { return targets[key].Host }}, keys, func(ctx context.Context, key string) (Facts, error) {
@@ -114,37 +119,44 @@ func (b Budget) addWrites(ctx context.Context, disks map[string]observation, wri
 	for index, key := range keys {
 		observed[key] = probed[index].Value
 	}
+	unobserved := map[string]string{}
 	for _, write := range writes {
-		if !hosts[write.Host] {
-			continue
+		path := write.Host + "\x00" + write.Path
+		facts := observed[path]
+		if !facts.DiskKnown || facts.DiskIdentity == "" {
+			facts.DiskKnown = false
+			facts.Reason = "the filesystem the " + write.Label + " at " + write.Path + " lands on could not be observed"
+			unobserved[write.Host] = cmp.Or(unobserved[write.Host], facts.Reason)
 		}
-		facts := observed[write.Host+"\x00"+write.Path]
+		identity := cmp.Or(facts.DiskIdentity, "unproved:"+write.Path)
+		key := write.Host + "\x00" + identity
+		row, found := disks[key]
+		if !found {
+			row = observation{target: targets[path], facts: facts, reserve: Reserve{Configured: true}}
+		} else if facts.DiskKnown {
+			row.facts.Available.Disk = min(row.facts.Available.Disk, facts.Available.Disk)
+		}
+		if write.Unknown != "" {
+			row.facts.DiskKnown = false
+			row.facts.Reason = cmp.Or(row.facts.Reason, write.Unknown)
+		}
 		var err error
-		for id, row := range disks {
-			if row.target.Host != write.Host {
-				continue
-			}
-			switch {
-			case !facts.DiskKnown || facts.DiskIdentity == "":
-				row.facts.DiskKnown = false
-				row.facts.Reason = cmp.Or(row.facts.Reason, "the filesystem the "+write.Label+" at "+write.Path+" lands on could not be observed")
-			case facts.DiskIdentity != row.facts.DiskIdentity:
-				continue
-			case write.Unknown != "":
-				row.facts.DiskKnown = false
-				row.facts.Reason = cmp.Or(row.facts.Reason, write.Unknown)
-			default:
-				if row.required.Disk, err = add(row.required.Disk, write.Bytes); err != nil {
-					return err
-				}
-				if row.writes == nil {
-					row.writes = map[string]int64{}
-				}
-				if row.writes[write.Label], err = add(row.writes[write.Label], write.Bytes); err != nil {
-					return err
-				}
-			}
-			disks[id] = row
+		if row.required.Disk, err = add(row.required.Disk, write.Bytes); err != nil {
+			return err
+		}
+		if row.writes == nil {
+			row.writes = map[string]int64{}
+		}
+		if row.writes[write.Label], err = add(row.writes[write.Label], write.Bytes); err != nil {
+			return err
+		}
+		disks[key] = row
+	}
+	for key, row := range disks {
+		if reason := unobserved[row.target.Host]; reason != "" {
+			row.facts.DiskKnown = false
+			row.facts.Reason = cmp.Or(row.facts.Reason, reason)
+			disks[key] = row
 		}
 	}
 	return nil
@@ -385,13 +397,23 @@ func nameWrites(check *Check, row observation) {
 		guests -= row.writes[label]
 		parts = append(parts, fmt.Sprintf("%s %d", label, row.writes[label]))
 	}
-	groups := "guest disks " + strconv.FormatInt(guests, 10) + ", " + strings.Join(parts, ", ")
+	groups := strings.Join(parts, ", ")
+	if !row.target.DiskOnly {
+		groups = "guest disks " + strconv.FormatInt(guests, 10) + ", " + groups
+	}
 	switch check.Status {
 	case Failed:
 		check.Reason = fmt.Sprintf("%s and reserve %d require %d bytes; %d are available", groups, check.Capacity.Reserve, check.Capacity.Required+check.Capacity.Reserve, check.Capacity.Available)
-		check.Next = "increase available capacity on this filesystem, reduce the declared guest budget, or place what the apply writes on another filesystem"
+		check.Next = "increase available capacity on this filesystem or place what the apply writes on another filesystem"
+		if !row.target.DiskOnly {
+			check.Next = "increase available capacity on this filesystem, reduce the declared guest budget, or place what the apply writes on another filesystem"
+		}
 	case Passed:
 		check.Reason = "available capacity covers " + groups + " and reserve " + strconv.FormatInt(check.Capacity.Reserve, 10) + " bytes"
+	case Unknown:
+		if row.target.DiskOnly {
+			check.Next = "prove available capacity and the projected write sizes on this filesystem"
+		}
 	}
 }
 

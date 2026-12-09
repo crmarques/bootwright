@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/crmarques/bootwright/internal/storage/preflight"
 )
@@ -402,17 +403,20 @@ func TestRemoteDomainFilesAboveOneFactBoundStillCountForeignCPUs(t *testing.T) {
 }
 
 func TestADiskOnlyTargetRunsOnlyTheFilesystemRead(t *testing.T) {
-	remote := &fakeRemote{answers: map[string][]byte{statCommand("/var/lib/bootwright-hosted"): []byte("10 4096 ab\n")}}
-	facts, err := observeRemote(context.Background(), remote, preflight.Target{Host: "host", Context: "lab", Pool: "/var/lib/bootwright-hosted/lab/services/artifact-server/files/public/os/rhel-01/install.iso", DiskOnly: true})
+	const path = "/var/lib/bootwright-hosted/lab/services/artifact-server/files/public/os/rhel-01/install.iso"
+	argv := []string{"/usr/bin/python3", "-I", "-B", "-S", "-c", "exec(" + strconv.Quote(remoteWriteProbe) + ")", path}
+	remote := &fakeRemote{answers: map[string][]byte{strings.Join(argv, " "): []byte("10 4096 ab\n")}}
+	facts, err := observeRemote(context.Background(), remote, preflight.Target{Host: "host", Context: "lab", Pool: path, DiskOnly: true})
 	if err != nil || !facts.DiskKnown || facts.CPUKnown || facts.MemoryKnown || facts.Available.Disk != 40960 || facts.DiskIdentity != "ssh/host/ab" {
 		t.Fatalf("%+v %v", facts, err)
 	}
-	for _, argv := range remote.argvs() {
-		if !strings.HasPrefix(argv, "/usr/bin/stat --file-system") {
-			t.Fatalf("a disk-only observation ran %q", argv)
-		}
+	if len(remote.calls) != 1 || !slices.Equal(remote.calls[0].argv, argv) {
+		t.Fatal("the disk-only observation ran commands beyond the filesystem proof")
 	}
-	facts, err = observeRemote(context.Background(), &fakeRemote{failing: map[string]bool{statCommand("/pool"): true}}, preflight.Target{Host: "host", Context: "lab", Pool: "/pool", DiskOnly: true})
+	if slices.ContainsFunc(remote.calls[0].argv, func(value string) bool { return strings.ContainsFunc(value, unicode.IsControl) }) {
+		t.Fatal("the managed SSH command cannot carry an argument with control characters")
+	}
+	facts, err = observeRemote(context.Background(), &fakeRemote{}, preflight.Target{Host: "host", Context: "lab", Pool: "/unproved", DiskOnly: true})
 	if err != nil || facts.DiskKnown || facts.Reason == "" {
 		t.Fatalf("%+v %v", facts, err)
 	}

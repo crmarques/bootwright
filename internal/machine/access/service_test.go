@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -16,6 +17,8 @@ import (
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
+	"github.com/crmarques/bootwright/internal/storage/preflightlocal"
+	"github.com/crmarques/bootwright/internal/substrate/capacity"
 	"github.com/crmarques/bootwright/internal/trust"
 )
 
@@ -572,6 +575,32 @@ func TestACommandValueThatCannotBeEncodedRefusesTheSession(t *testing.T) {
 	}
 	if len(h.client.sessions) != 0 {
 		t.Fatal("a session ran an altered command")
+	}
+}
+
+type capacityProbeSession struct{ service Service }
+
+func (s capacityProbeSession) Run(ctx context.Context, contextName, machine string, argv []string, _ int) ([]byte, int, error) {
+	result, err := s.service.Exec(ctx, ExecRequest{ContextName: contextName, Names: []string{machine}, Command: argv})
+	if err != nil {
+		return nil, 0, err
+	}
+	return []byte("10 4096 ab\n"), result.ExitCode, nil
+}
+
+func TestTheRemoteWriteProbePassesTheSSHCommandValidator(t *testing.T) {
+	h := newHarness(t, nil)
+	observer := preflightlocal.Observer{Remote: capacityProbeSession{service: h.service}}
+	facts, err := observer.Observe(t.Context(), capacity.Target{Context: "lab", Host: "guest", Pool: "/test/media", DiskOnly: true})
+	if err != nil || !facts.DiskKnown || facts.DiskIdentity != "ssh/guest/ab" {
+		t.Fatalf("remote write capacity = %+v (%v)", facts, err)
+	}
+	if len(h.client.sessions) != 1 {
+		t.Fatalf("remote write capacity started %d sessions", len(h.client.sessions))
+	}
+	argv := h.client.sessions[0].Command
+	if len(argv) != 7 || !slices.Equal(argv[:5], []string{"/usr/bin/python3", "-I", "-B", "-S", "-c"}) || argv[6] != "/test/media" {
+		t.Fatalf("remote write capacity invoked unexpected arguments: %v", argv)
 	}
 }
 

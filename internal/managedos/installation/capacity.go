@@ -71,7 +71,7 @@ type plannedWrite struct {
 
 func CapacityWrites(sizes MediaSizes) capacity.WriteProjector {
 	return func(ctx context.Context, catalog api.Catalog, contextName string, allocations []capacity.Allocation, pending capacity.Unfinished) ([]capacity.Write, error) {
-		if len(allocations) == 0 || len(InstalledMachines(catalog)) == 0 && len(PinnedTreeProfiles(catalog)) == 0 {
+		if len(InstalledMachines(catalog)) == 0 && len(PinnedTreeProfiles(catalog)) == 0 {
 			return nil, nil
 		}
 		controller, err := lifecycle.ControllerMachine(catalog)

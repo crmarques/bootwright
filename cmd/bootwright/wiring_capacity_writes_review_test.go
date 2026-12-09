@@ -118,7 +118,7 @@ func TestAdmissionObservesEachServerAndPoolOnce(t *testing.T) {
 	}
 }
 
-func TestPreflightProjectsNoWritesInADryRunOrWithoutLibvirtGuests(t *testing.T) {
+func TestPreflightDefersWritesInADryRunAndChecksThemWithoutLibvirtGuests(t *testing.T) {
 	t.Parallel()
 	fixture := capacityWritesFixture(t)
 	refuse := installation.CapacityWrites(func(context.Context) (map[string]int64, error) {
@@ -130,7 +130,11 @@ func TestPreflightProjectsNoWritesInADryRunOrWithoutLibvirtGuests(t *testing.T) 
 		t.Fatal(err)
 	}
 	service.Project = func(api.Catalog, string) ([]capacity.Allocation, error) { return nil, nil }
-	if _, err := service.CheckCapacity(context.Background(), fixture.catalog, "lab", false); err != nil {
-		t.Fatal(err)
+	service.Writes = installation.CapacityWrites(installation.StoreSizes(exampleMediaRecords{}))
+	rows, err := service.CheckCapacity(context.Background(), fixture.catalog, "lab", false)
+	if err != nil || len(rows) != 1 || rows[0].ID != "capacity.disk" || rows[0].Status != capacity.Passed ||
+		rows[0].Capacity.Required != fixture.writes-fixture.staged || rows[0].Capacity.Reserve != 0 ||
+		!strings.Contains(rows[0].Reason, "hosted package tree") || !strings.Contains(rows[0].Reason, "published installer media") {
+		t.Fatalf("standalone publication capacity = %+v (%v)", rows, err)
 	}
 }

@@ -1382,8 +1382,9 @@ planning probes nothing; `apply --dry-run` runs the row when every declared
 libvirt guest sits on the controller's own host, and shows it `deferred` while
 any sits on a remote provider host, started or not, since the observation
 reads every guest's host under its managed login with `sudo`, which a dry run
-never binds or uses. A continuation whose Machine blocks are all done is
-not gated.
+never binds or uses. With local guests and a remote publication, a dry run
+checks the local demand and defers the remote filesystem reading. A
+continuation whose Machine blocks are all done is not gated.
 
 | Arm | Capacity policy |
 | --- | --- |
@@ -1400,15 +1401,20 @@ stages in that provider's virtual-media pool. A block is read by its kind,
 object and implementation, so a Machine's firewall, erase or realization block
 never stands for its installation. A publication counts on the filesystem of
 its artifact server's content root, which the server owns for the context, and
-a staged copy on that of the pool path; each is read once, at that path or its
-nearest existing ancestor, whatever its type and without following a link, on
-the host the write lands on, as the pool path is. A write joins a check only
-when that filesystem holds a counted guest disk on the same host; on any other
-filesystem it is not gated. The filesystem is identified by its statfs id (the `%i` of
-`stat --file-system` over SSH), so two subvolumes of one btrfs filesystem are
-two filesystems, so a write on another subvolume of the guests' filesystem is
-not gated, and a transient installer work copy on a filesystem other than its
-publication's is not counted
+a staged copy on that of the pool path. Each destination is read once on the
+host where the write lands, at a regular file or directory or at the nearest
+existing ancestor of an absent path. An SSH write observation
+uses the managed host's Python 3 to walk directory descriptors without
+following symlinks, then reads `stat --file-system` through the retained
+descriptor. Permission failures leave the result unknown. When the capacity
+row runs, writes sharing a filesystem on the same host share a disk budget.
+A filesystem that holds counted guest disks uses the configured provider
+reserve. A filesystem that holds only writes receives a disk-only check against the
+available bytes there. The filesystem is identified by its statfs id (the `%i`
+of `stat --file-system` over SSH), so two subvolumes of one btrfs filesystem
+receive separate checks. The projection covers the destinations above. A
+transient installer work copy on a filesystem other than its publication's
+remains outside this projection
 (`TestRemoteDiskIdentityIsStablePerFilesystemAndNeverLocal`). A write whose
 filesystem cannot be observed makes that host's disk checks unknown.
 
@@ -1424,10 +1430,12 @@ extracts, and a rebuilt installer image replaces the published one only by
 rename, so each needs its full size again. Preflight counts the writes of an
 installation or tree block the context's applied operation has not completed,
 reading that block's own record; a completed block's bytes are already absent
-from the observed availability. A dry run and a context with no libvirt guest
-project no writes. The disk check's reason names each group it counts: the
-guest disks, each hosted package tree, the published and the staged installer
-media, and the reserve.
+from the observed availability. Preflight projects publication disk demand
+even if the context has no libvirt guest. Container-cluster preflight scopes
+its writes to the provider hosts it checks for the selected clusters. Dry-run
+preflight projects no writes. The disk check names the groups it counts,
+including guest disks, each hosted package tree, published and staged
+installer media, and the reserve.
 
 A provider host on the SSH arm is observed over its placement connection,
 pinned to its `knownHostsRef` key and authenticated by its `privateKeyRef`.

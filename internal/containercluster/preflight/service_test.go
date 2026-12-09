@@ -31,10 +31,10 @@ type graph struct{ catalog api.Catalog }
 
 func (g graph) Effective(context.Context, string) (api.Catalog, error) { return g.catalog, nil }
 
-type checker func(context.Context, []capacity.Allocation, bool) ([]capacity.Check, error)
+type checker func(context.Context, []capacity.Allocation, []capacity.Write, bool) ([]capacity.Check, error)
 
-func (f checker) Check(ctx context.Context, a []capacity.Allocation, _ []capacity.Write, dry bool) ([]capacity.Check, error) {
-	return f(ctx, a, dry)
+func (f checker) Check(ctx context.Context, a []capacity.Allocation, writes []capacity.Write, dry bool) ([]capacity.Check, error) {
+	return f(ctx, a, writes, dry)
 }
 func fixture(t *testing.T, managed bool) Service {
 	t.Helper()
@@ -44,7 +44,7 @@ func fixture(t *testing.T, managed bool) Service {
 	if managed {
 		objects = append(objects, object(api.DNSServer, "dns", m("management", "managed", "bindAddress", "192.0.2.53", "endpoints", api.ListValue(m("name", "ip", "address", "192.0.2.53")))))
 	}
-	return Service{Graph: graph{api.NewCatalog(objects)}, Project: func(api.Catalog, string) ([]capacity.Allocation, error) { return nil, nil }, Capacity: checker(func(context.Context, []capacity.Allocation, bool) ([]capacity.Check, error) {
+	return Service{Graph: graph{api.NewCatalog(objects)}, Project: func(api.Catalog, string) ([]capacity.Allocation, error) { return nil, nil }, Capacity: checker(func(context.Context, []capacity.Allocation, []capacity.Write, bool) ([]capacity.Check, error) {
 		t.Fatal("capacity called without libvirt guests")
 		return nil, nil
 	}), DNSBlock: func(server string) string { return "dns-" + server }, Blocks: func(context.Context, string) (map[string]string, error) {
@@ -163,7 +163,7 @@ func TestDryRunNeverResolvesOrObservesAndPreservesCapacityProjection(t *testing.
 	s.Project = func(api.Catalog, string) ([]capacity.Allocation, error) {
 		return append([]capacity.Allocation{}, allocations...), nil
 	}
-	s.Capacity = checker(func(_ context.Context, got []capacity.Allocation, dry bool) ([]capacity.Check, error) {
+	s.Capacity = checker(func(_ context.Context, got []capacity.Allocation, _ []capacity.Write, dry bool) ([]capacity.Check, error) {
 		if !dry || !reflect.DeepEqual(got, allocations[:2]) {
 			t.Fatalf("projection %v dry %t", got, dry)
 		}
@@ -213,7 +213,7 @@ func TestCapacityDoesNotCreditRetainedOrMixedOwnershipMachines(t *testing.T) {
 		"Machine/partial": {Verb: machine.VerbDestroy, State: machine.BlockUnknown, MixedOwnership: true},
 	}
 	checked := false
-	s.Capacity = checker(func(_ context.Context, got []capacity.Allocation, _ bool) ([]capacity.Check, error) {
+	s.Capacity = checker(func(_ context.Context, got []capacity.Allocation, _ []capacity.Write, _ bool) ([]capacity.Check, error) {
 		checked = true
 		if len(got) != 2 || got[0].Allocated || got[1].Allocated {
 			t.Errorf("capacity reused a removal's allocation: %+v", got)
@@ -221,6 +221,27 @@ func TestCapacityDoesNotCreditRetainedOrMixedOwnershipMachines(t *testing.T) {
 		return nil, nil
 	})
 	if _, err := s.capacityChecks(t.Context(), api.Catalog{}, "lab", map[string]bool{"node": true}, true); err != nil || !checked {
+		t.Fatalf("capacity check ran = %v (%v)", checked, err)
+	}
+}
+
+func TestSelectedClusterCapacityDoesNotProbeUnrelatedWriteHosts(t *testing.T) {
+	s := fixture(t, false)
+	s.Project = func(api.Catalog, string) ([]capacity.Allocation, error) {
+		return []capacity.Allocation{{Machine: "node", Host: "selected"}, {Machine: "other-node", Host: "other"}}, nil
+	}
+	s.Writes = func(context.Context, api.Catalog, string, []capacity.Allocation, capacity.Unfinished) ([]capacity.Write, error) {
+		return []capacity.Write{{Host: "selected", Path: "/staging"}, {Host: "other", Path: "/staging"}}, nil
+	}
+	checked := false
+	s.Capacity = checker(func(_ context.Context, allocations []capacity.Allocation, writes []capacity.Write, _ bool) ([]capacity.Check, error) {
+		checked = true
+		if len(allocations) != 1 || allocations[0].Host != "selected" || len(writes) != 1 || writes[0].Host != "selected" {
+			t.Errorf("capacity escaped the selected host: allocations %+v and writes %+v", allocations, writes)
+		}
+		return nil, nil
+	})
+	if _, err := s.capacityChecks(t.Context(), api.Catalog{}, "lab", map[string]bool{"node": true}, false); err != nil || !checked {
 		t.Fatalf("capacity check ran = %v (%v)", checked, err)
 	}
 }

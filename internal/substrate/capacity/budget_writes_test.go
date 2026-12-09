@@ -2,6 +2,7 @@ package capacity_test
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -43,7 +44,6 @@ func TestWritesOnTheGuestsFilesystemJoinItsBudgetAndNameTheirGroup(t *testing.T)
 		{Label: "hosted package tree p", Host: "host", Path: "/served/tree", Local: true, Bytes: 200},
 		{Label: "staged installer media", Host: "host", Path: "/pool/vmedia", Local: true, Bytes: 50},
 		{Label: "staged installer media", Host: "host", Path: "/pool/vmedia", Local: true, Bytes: 50},
-		{Label: "published installer media", Host: "elsewhere", Path: "/served/iso", Bytes: 1 << 40},
 	}
 	facts := pathFacts{"/pool": "fs", "/served/tree": "fs", "/pool/vmedia": "fs"}
 	row := diskRow(t, mustCheck(t, writesBudget(facts), []capacity.Allocation{allocation}, writes))
@@ -78,6 +78,62 @@ func TestWritesOnTheGuestsFilesystemJoinItsBudgetAndNameTheirGroup(t *testing.T)
 	row = diskRow(t, mustCheckDry(t, writesBudget(facts), []capacity.Allocation{allocation}, writes))
 	if row.Status != capacity.Unknown || row.Capacity.Required != 601 {
 		t.Fatalf("a dry run observed writes: %+v", row)
+	}
+}
+
+func TestWritesWithoutGuestsHaveOneDiskBudgetPerHostAndFilesystem(t *testing.T) {
+	writes := []capacity.Write{
+		{Label: "package tree", Host: "publisher", Path: "/served/tree", Bytes: 600},
+		{Label: "installer image", Host: "publisher", Path: "/served/iso", Bytes: 400},
+		{Label: "installer image", Host: "publisher", Path: "/separate/iso", Bytes: 1001},
+		{Label: "mirror upload", Host: "mirror", Path: "/served/tree", Unknown: "the upload has no recorded size"},
+		{Label: "mirror upload", Host: "unreachable", Path: "/absent", Bytes: 10},
+	}
+	facts := pathFacts{"/served/tree": "shared", "/served/iso": "shared", "/separate/iso": "separate"}
+	checks := mustCheck(t, writesBudget(facts), nil, writes)
+	if len(checks) != 4 {
+		t.Fatalf("got %d checks for four disk destinations: %+v", len(checks), checks)
+	}
+	for _, expected := range []struct {
+		target   string
+		status   string
+		required int64
+		deficit  int64
+		reason   string
+	}{
+		{"publisher:/served/tree", capacity.Passed, 1000, 0, "installer image 400, package tree 600"},
+		{"publisher:/separate/iso", capacity.Failed, 1001, 1, "installer image 1001"},
+		{"mirror:/served/tree", capacity.Unknown, 0, 0, "the upload has no recorded size"},
+		{"unreachable:/absent", capacity.Unknown, 10, 0, "the filesystem the mirror upload at /absent lands on could not be observed"},
+	} {
+		index := slices.IndexFunc(checks, func(row capacity.Check) bool { return row.Target == expected.target })
+		if index < 0 {
+			t.Fatalf("missing %s: %+v", expected.target, checks)
+		}
+		row := checks[index]
+		if row.ID != "capacity.disk" || row.Status != expected.status || row.Capacity.Required != expected.required ||
+			row.Capacity.Deficit != expected.deficit || row.Capacity.Reserve != 0 || !strings.Contains(row.Reason, expected.reason) {
+			t.Fatalf("%s: got %+v with %+v", expected.target, row, row.Capacity)
+		}
+	}
+}
+
+func TestUnobservedWriteMakesAllItsHostDiskChecksUnknownInEitherOrder(t *testing.T) {
+	writes := []capacity.Write{
+		{Label: "installer image", Host: "publisher", Path: "/unreadable", Bytes: 500},
+		{Label: "installer image", Host: "publisher", Path: "/served/iso", Bytes: 1200},
+	}
+	budget := writesBudget(pathFacts{"/served/iso": "known"})
+	for _, order := range [][]capacity.Write{writes, {writes[1], writes[0]}} {
+		rows := mustCheck(t, budget, nil, order)
+		if len(rows) != 2 {
+			t.Fatalf("expected two disk checks, got %+v", rows)
+		}
+		for _, row := range rows {
+			if row.Status != capacity.Unknown || !strings.Contains(row.Reason, "/unreadable") {
+				t.Fatalf("%s failed to account for the unobserved write: %+v", row.Target, row)
+			}
+		}
 	}
 }
 

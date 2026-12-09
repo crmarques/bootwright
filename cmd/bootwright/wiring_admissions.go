@@ -104,8 +104,26 @@ func (a capacityAdmission) Admit(ctx context.Context, request lifecycle.Admissio
 	if checker == nil {
 		checker = capacity.Budget{Observer: preflightlocal.Observer{}}
 	}
-	if err := libvirt.AdmitCapacity(ctx, request.ContextName, request.Catalog, request.Owned, request.Starting, checker, installation.CapacityWrites(installation.FrozenSizes(request.Starting))); err != nil {
+	writes := installation.CapacityWrites(installation.FrozenSizes(request.Starting))
+	var deferred string
+	if request.DryRun {
+		project := writes
+		writes = func(ctx context.Context, catalog api.Catalog, name string, allocations []capacity.Allocation, pending capacity.Unfinished) ([]capacity.Write, error) {
+			projected, err := project(ctx, catalog, name, allocations, pending)
+			return slices.DeleteFunc(projected, func(write capacity.Write) bool {
+				if !write.Local && deferred == "" {
+					deferred = write.Host
+				}
+				return !write.Local
+			}), err
+		}
+	}
+	if err := libvirt.AdmitCapacity(ctx, request.ContextName, request.Catalog, request.Owned, request.Starting, checker, writes); err != nil {
 		return nil, err
+	}
+	if deferred != "" {
+		return []lifecycle.PlanCheck{{ID: capacityAdmissionID, Status: lifecycle.CheckDeferred,
+			Summary: "Machine/" + deferred + " publication filesystem capacity is read under its managed login when apply starts; a dry run binds no credential"}}, nil
 	}
 	return []lifecycle.PlanCheck{{ID: capacityAdmissionID, Status: lifecycle.CheckPassed, Summary: "The libvirt provider hosts hold the capacity of the Machines this apply may start"}}, nil
 }

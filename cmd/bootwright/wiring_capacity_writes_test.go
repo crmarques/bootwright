@@ -241,3 +241,39 @@ func TestTheDryRunCapacityRowObservesNoRemoteHost(t *testing.T) {
 		}
 	}
 }
+
+type localCapacityFacts struct {
+	t *testing.T
+	filesystemFacts
+}
+
+func (f localCapacityFacts) Observe(ctx context.Context, target capacity.Target) (capacity.Facts, error) {
+	if !target.Local {
+		f.t.Errorf("dry run observed remote capacity at Machine/%s", target.Host)
+	}
+	return f.filesystemFacts.Observe(ctx, target)
+}
+
+func TestTheDryRunCapacityRowDefersARemotePublisherWithLocalGuests(t *testing.T) {
+	t.Parallel()
+	fixture := capacityWritesFixture(t)
+	objects := fixture.catalog.Objects()
+	for i, object := range objects {
+		if object.Kind() == api.ArtifactServer {
+			objects[i] = object.WithSpec(object.Spec().With("machineRef", api.StringValue("publisher")))
+		}
+	}
+	controller, _ := fixture.catalog.Find(api.Machine, "controller")
+	ssh := api.MapValue(
+		api.FieldValue{Name: "addressRef", Value: api.StringValue("ip")},
+		api.FieldValue{Name: "knownHostsRef", Value: api.StringValue("publisher-known-hosts")},
+		api.FieldValue{Name: "auth", Value: api.MapValue(api.FieldValue{Name: "privateKeyRef", Value: api.StringValue("publisher-key")})},
+	)
+	access := api.MapValue(api.FieldValue{Name: "ssh", Value: ssh})
+	objects = append(objects, api.NewObject(api.Machine, "publisher", api.Value{}, controller.Spec().With("access", access)))
+	row := capacityAdmission{checker: capacity.Budget{Observer: localCapacityFacts{t: t, filesystemFacts: filesystemFacts{available: 1 << 50}}}}
+	rows, err := row.Admit(t.Context(), lifecycle.AdmissionRequest{ContextName: "lab", Catalog: api.NewCatalog(objects), Starting: fixture.starting, DryRun: true})
+	if err != nil || len(rows) != 1 || rows[0].Status != lifecycle.CheckDeferred || !strings.Contains(rows[0].Summary, "Machine/publisher") {
+		t.Fatalf("dry-run capacity for remote publication = %+v (%v)", rows, err)
+	}
+}

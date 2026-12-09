@@ -2,7 +2,9 @@ package preflightlocal
 
 import (
 	"context"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -56,5 +58,41 @@ func TestADiskOnlyLocalTargetObservesAnExistingFileItCannotRead(t *testing.T) {
 	}
 	if facts, _ := (Observer{}).Observe(context.Background(), preflight.Target{Host: "controller", Local: true, Pool: link, DiskOnly: true}); facts.DiskKnown {
 		t.Fatalf("a symbolic link was followed: %+v", facts)
+	}
+}
+
+func TestRemoteWriteProbeUsesTheHeldFilesystemWithoutFollowingLinks(t *testing.T) {
+	if _, err := os.Stat("/usr/bin/python3"); errors.Is(err, os.ErrNotExist) {
+		t.Skip("the remote write probe needs Python 3")
+	}
+	root := t.TempDir()
+	file := filepath.Join(root, "media")
+	link := filepath.Join(root, "link")
+	if err := os.WriteFile(file, []byte("iso"), 0o000); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(root, link); err != nil {
+		t.Fatal(err)
+	}
+	run := func(_ int, argv ...string) ([]byte, int, error) {
+		out, err := exec.CommandContext(t.Context(), argv[0], argv[1:]...).Output()
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			return nil, exit.ExitCode(), nil
+		}
+		return out, 0, err
+	}
+	_, identity, ok := remoteDisk(t.Context(), run, preflight.Target{Pool: root})
+	if !ok {
+		t.Fatal("could not read the temporary test filesystem")
+	}
+	for _, row := range []struct {
+		path string
+		want bool
+	}{{file, true}, {filepath.Join(root, "absent", "media"), true}, {link, false}, {filepath.Join(link, "media"), false}, {filepath.Join(file, "media"), false}} {
+		_, id, ok := remoteWriteFilesystem(run, row.path)
+		if ok != row.want || ok && id != identity {
+			t.Errorf("write probe on %s: filesystem %q observed %t, expected observed %t", filepath.Base(row.path), id, ok, row.want)
+		}
 	}
 }
