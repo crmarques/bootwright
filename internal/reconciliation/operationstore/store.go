@@ -595,7 +595,7 @@ func (s *Store) outputRoom(ctx context.Context, wanted int) (int, error) {
 	s.outputs.Lock()
 	defer s.outputs.Unlock()
 	if !s.measured {
-		size, err := s.logBytes(ctx, "")
+		_, size, err := s.logs.Usage(ctx)
 		if err != nil {
 			return 0, err
 		}
@@ -604,27 +604,6 @@ func (s *Store) outputRoom(ctx context.Context, wanted int) (int, error) {
 	taken := min(int64(wanted), s.room)
 	s.room -= taken
 	return int(taken), nil
-}
-
-// logBytes is what the log area holds beneath target, in every file.
-func (s *Store) logBytes(ctx context.Context, target string) (int64, error) {
-	entries, err := s.logs.Entries(ctx, target)
-	if err != nil {
-		return 0, err
-	}
-	size := int64(0)
-	for _, entry := range entries {
-		if !entry.Directory {
-			size += entry.Size
-			continue
-		}
-		nested, err := s.logBytes(ctx, path.Join(target, entry.Name))
-		if err != nil {
-			return 0, err
-		}
-		size += nested
-	}
-	return size, nil
 }
 
 func (s *Store) returnRoom(size int) {
