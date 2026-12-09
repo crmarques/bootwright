@@ -196,7 +196,7 @@ block cluster-network-host
   host host-02 on placed
   host host-03 on placed
 block substrate-host-lab-kubevirt-nested
-  substrate-host InfraProvider/lab-kubevirt-nested substrate-host-kubevirt-v1 stage substrates request 07aebe23cda0c727
+  substrate-host InfraProvider/lab-kubevirt-nested substrate-host-kubevirt-v1 stage add-ons request 07aebe23cda0c727
   depends addon-kubevirt-host addon-nmstate-host cluster-install-host cluster-media-host cluster-network-host controller-prerequisites
   impact read-namespace bootwright-nested
   group reach-host machines controller
@@ -205,7 +205,7 @@ block substrate-host-lab-kubevirt-nested
   host host-02 on placed
   host host-03 on placed
 block machine-child-01
-  substrate-machine Machine/child-01 machine-kubevirt-v1 stage machines request a266dfb179e3975a
+  substrate-machine Machine/child-01 machine-kubevirt-v1 stage add-ons request a266dfb179e3975a
   depends cluster-install-host controller-prerequisites substrate-host-lab-kubevirt-nested
   impact create-data-volume bootwright-nested/child-01-1ce02c67-root
   impact create-virtual-machine bootwright-nested/child-01-1ce02c67
@@ -217,7 +217,7 @@ block machine-child-01
   host host-02 none placed
   host host-03 none placed
 block machine-child-02
-  substrate-machine Machine/child-02 machine-kubevirt-v1 stage machines request d6d7dfcff1be8e73
+  substrate-machine Machine/child-02 machine-kubevirt-v1 stage add-ons request d6d7dfcff1be8e73
   depends cluster-install-host controller-prerequisites substrate-host-lab-kubevirt-nested
   impact create-data-volume bootwright-nested/child-02-dd14378c-root
   impact create-virtual-machine bootwright-nested/child-02-dd14378c
@@ -229,7 +229,7 @@ block machine-child-02
   host host-02 none placed
   host host-03 none placed
 block machine-child-03
-  substrate-machine Machine/child-03 machine-kubevirt-v1 stage machines request aa90e7554403f8d2
+  substrate-machine Machine/child-03 machine-kubevirt-v1 stage add-ons request aa90e7554403f8d2
   depends cluster-install-host controller-prerequisites substrate-host-lab-kubevirt-nested
   impact create-data-volume bootwright-nested/child-03-a6d6025a-root
   impact create-virtual-machine bootwright-nested/child-03-a6d6025a
@@ -241,7 +241,7 @@ block machine-child-03
   host host-02 none placed
   host host-03 none placed
 block cluster-install-child
-  cluster-install OpenShiftCluster/child cluster-install-agent-v1 stage clusters request da9f255153e8f619
+  cluster-install OpenShiftCluster/child cluster-install-agent-v1 stage add-ons request da9f255153e8f619
   depends cluster-install-host cluster-media-child controller-prerequisites dns-lab-dns machine-child-01 machine-child-02 machine-child-03 ntp-lab-ntp
   impact install-cluster child-01
   impact install-cluster child-02
@@ -262,7 +262,7 @@ block cluster-install-child
   host host-03 none
 # removal
 block cluster-install-child
-  OpenShiftCluster/child cluster-install-agent-v1 stage clusters request da9f255153e8f619
+  OpenShiftCluster/child cluster-install-agent-v1 stage add-ons request da9f255153e8f619
   impact eject-media child-01
   impact eject-media child-02
   impact eject-media child-03
@@ -311,7 +311,7 @@ block cluster-media-child
   on-kept records
   on-released leaves
 block machine-child-01
-  Machine/child-01 machine-kubevirt-v1 stage machines request a266dfb179e3975a
+  Machine/child-01 machine-kubevirt-v1 stage add-ons request a266dfb179e3975a
   consumes data-loss
   depends cluster-install-child
   impact remove-data-volume bootwright-nested/child-01-1ce02c67-media
@@ -336,7 +336,7 @@ block machine-child-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block machine-child-02
-  Machine/child-02 machine-kubevirt-v1 stage machines request d6d7dfcff1be8e73
+  Machine/child-02 machine-kubevirt-v1 stage add-ons request d6d7dfcff1be8e73
   consumes data-loss
   depends cluster-install-child
   impact remove-data-volume bootwright-nested/child-02-dd14378c-media
@@ -361,7 +361,7 @@ block machine-child-02
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block machine-child-03
-  Machine/child-03 machine-kubevirt-v1 stage machines request aa90e7554403f8d2
+  Machine/child-03 machine-kubevirt-v1 stage add-ons request aa90e7554403f8d2
   consumes data-loss
   depends cluster-install-child
   impact remove-data-volume bootwright-nested/child-03-a6d6025a-media
@@ -386,7 +386,7 @@ block machine-child-03
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block substrate-host-lab-kubevirt-nested
-  InfraProvider/lab-kubevirt-nested substrate-host-kubevirt-v1 stage substrates request 07aebe23cda0c727
+  InfraProvider/lab-kubevirt-nested substrate-host-kubevirt-v1 stage add-ons request 07aebe23cda0c727
   depends machine-child-01 machine-child-02 machine-child-03
   group release-proof machines controller
   check reads nothing
@@ -676,9 +676,9 @@ block cluster-install-child
   is keeps-hosts
 # staged kept hosts
 floor substrates scope 15
-floor machines refuses destroy.stage-below-floor
-floor clusters refuses destroy.stage-below-floor
-floor add-ons refuses destroy.stage-below-floor
+floor machines scope 14
+floor clusters refuses destroy.stage-keeps-host
+floor add-ons refuses destroy.stage-keeps-host
 # entry targets
   apply host-01 host-02 host-03 child-01 child-02 child-03
   destroy child-01 child-02 child-03 host-01 host-02 host-03

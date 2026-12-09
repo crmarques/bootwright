@@ -1,7 +1,7 @@
 # content digests
 content addon-instance-v1 682c9ef5e876480b0d97df4a049666c3bf6fcd550ed5003c79cfbb80a7bf525d
 content artifact-server-nginx-v1 ddd2515a55475840d581cfd7b13b86b3ad913bbbc7c8cd93207baea9d9947366
-content ceph-export-v1 779a3fd693839b85bcc6923373b06badd2d0a3562e91968f5a8a61d48caa95a6
+content ceph-export-v1 cf48f79ec91e4a838ac694593f98ded42d6c4604c2c7bb9535944fcdefb8f2d8
 content cluster-install-agent-v1 6952f6fc28c33ebc47fc77884f4823b5b6602a7976d024067ffa20a42f6250dd
 content cluster-media-agent-v1 eaca7e25914f986932273c5b678200f2349cd8692ecedbe3081e74dd02775244
 content controller-prerequisites 6a2400ed1beb9aa11925de43f43fe72fa0fde44cfaa7ea5233f79db435da2718
@@ -16,11 +16,11 @@ content os-provided-registration-v1 0fb5f78ccca444bb834fcbd3c07325852fc5b6ae4c53
 content os-provided-time-v1 4819cd4506a2a6d5428fc494fce756c4e69e3e7b20851101de6e2d6e5fe1b5e8
 content os-provided-update-v1 654a3b72b7795159ca7f77a9a6d7e303f0c7be08b98b4cc1b27a3050fa8e234f
 content physical-erase-v1 28b54602c342664cec589e414e963b07f36d01a014bc7431798939a33826fa9e
-content storage-ceph-core-v1 5e17a310bb05647490a584fbc8ac526bf63cbd232dbb1caffc421dd3c883cb2e
-content storage-ceph-host-v1 6ffe4457d92cb811028715504b88addae3e9daab674f5c09070a026830eda952
+content storage-ceph-core-v1 5248400c671b059f8c705e9cde57abcd9e1d4492c9b72305a38dcffab1050259
+content storage-ceph-host-v1 d1142d025fbcb15e091e31a95d47d96300b0581782d12d7122f61bf1fdd73382
 content storage-ceph-image-v1 f0822b3d0eb59977829abbed7248c391a51d33a21602d3cbba5e3035d50b62d8
 content storage-ceph-physical-retirement-v1 ae17123d1a8ca9d6479c714b8bc88b4393f7392033ef0ed24a1cc0655a54d93c
-content storage-ceph-signon-v1 de3455e952b8ff2c6b6d54fb8a54f638d65bef16c0cd4ef3e795be724529b3b5
+content storage-ceph-signon-v1 98e308f26f8d591ca32d5e1693e25c169eddfd1f1cd4a243870ca5cd5a2f748e
 # apply
 block controller-prerequisites
   controller-prerequisites Environment/env-ha-shape controller-prerequisites stage controller request 367b05bc8b59d57f
@@ -199,7 +199,7 @@ block mirror-files-env-ha-shape
   depends artifact-server-artifact-server controller-prerequisites
   impact publish-content /var/lib/bootwright-hosted/env-ha-shape/services/artifact-server/artifact-server/public/mirror/env-ha-shape/ctx-cccccccccccccccccccccccccccccccc
 block os-firewall-prepare-ceph-dc3-arbiter
-  os-host-firewall Machine/ceph-dc3-arbiter os-host-firewall-v1 stage infrastructure-services request 9411bde51206eafc
+  os-host-firewall Machine/ceph-dc3-arbiter os-host-firewall-v1 stage machines request 9411bde51206eafc
   exclusive host-config/ceph-dc3-arbiter
   depends controller-prerequisites machine-enrollment-ceph-dc3-arbiter machine-hardware-ceph-dc3-arbiter os-hostname-ceph-dc3-arbiter os-registration-ceph-dc3-arbiter
   impact configure-host-firewall ceph-dc3-arbiter
@@ -259,7 +259,7 @@ block controller-mirrored-clients
   group verify-clients machines controller
   host controller none placed
 block os-firewall-ceph-dc3-arbiter
-  os-host-firewall Machine/ceph-dc3-arbiter os-host-firewall-v1 stage infrastructure-services request 55eade99cb4ec31e
+  os-host-firewall Machine/ceph-dc3-arbiter os-host-firewall-v1 stage machines request 55eade99cb4ec31e
   exclusive host-config/ceph-dc3-arbiter
   depends controller-prerequisites machine-enrollment-ceph-dc3-arbiter os-firewall-prepare-ceph-dc3-arbiter
   impact configure-host-firewall ceph-dc3-arbiter
@@ -1730,6 +1730,7 @@ block ceph-host-ceph-shape-ceph-dc1-01
   leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
   needs host-released
   effect configuration machine/ceph-dc1-01/root "the Ceph packages, image, host runtime and package records" retained released-machine
+  effect configuration machine/ceph-dc1-01/root "the remote run leases of ceph-shape under /run/bootwright/lease" removed
   effect data machine/ceph-dc1-01/root "the owned Ceph FSID state of ceph-shape" removed
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
   inverted 1 ceph-cluster-ceph-shape
@@ -1744,6 +1745,7 @@ block ceph-host-ceph-shape-ceph-dc1-02
   leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
   needs host-released
   effect configuration machine/ceph-dc1-02/root "the Ceph packages, image, host runtime and package records" retained released-machine
+  effect configuration machine/ceph-dc1-02/root "the remote run leases of ceph-shape under /run/bootwright/lease" removed
   effect data machine/ceph-dc1-02/root "the owned Ceph FSID state of ceph-shape" removed
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
   inverted 1 ceph-cluster-ceph-shape
@@ -1758,6 +1760,7 @@ block ceph-host-ceph-shape-ceph-dc1-03
   leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
   needs host-released
   effect configuration machine/ceph-dc1-03/root "the Ceph packages, image, host runtime and package records" retained released-machine
+  effect configuration machine/ceph-dc1-03/root "the remote run leases of ceph-shape under /run/bootwright/lease" removed
   effect data machine/ceph-dc1-03/root "the owned Ceph FSID state of ceph-shape" removed
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
   inverted 1 ceph-cluster-ceph-shape
@@ -1772,6 +1775,7 @@ block ceph-host-ceph-shape-ceph-dc2-01
   leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
   needs host-released
   effect configuration machine/ceph-dc2-01/root "the Ceph packages, image, host runtime and package records" retained released-machine
+  effect configuration machine/ceph-dc2-01/root "the remote run leases of ceph-shape under /run/bootwright/lease" removed
   effect data machine/ceph-dc2-01/root "the owned Ceph FSID state of ceph-shape" removed
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
   inverted 1 ceph-cluster-ceph-shape
@@ -1786,6 +1790,7 @@ block ceph-host-ceph-shape-ceph-dc2-02
   leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
   needs host-released
   effect configuration machine/ceph-dc2-02/root "the Ceph packages, image, host runtime and package records" retained released-machine
+  effect configuration machine/ceph-dc2-02/root "the remote run leases of ceph-shape under /run/bootwright/lease" removed
   effect data machine/ceph-dc2-02/root "the owned Ceph FSID state of ceph-shape" removed
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
   inverted 1 ceph-cluster-ceph-shape
@@ -1800,6 +1805,7 @@ block ceph-host-ceph-shape-ceph-dc2-03
   leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc1-03 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02 physical-erase-ceph-dc2-03
   needs host-released
   effect configuration machine/ceph-dc2-03/root "the Ceph packages, image, host runtime and package records" retained released-machine
+  effect configuration machine/ceph-dc2-03/root "the remote run leases of ceph-shape under /run/bootwright/lease" removed
   effect data machine/ceph-dc2-03/root "the owned Ceph FSID state of ceph-shape" removed
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03
   inverted 1 ceph-cluster-ceph-shape
@@ -1924,7 +1930,7 @@ block os-firewall-ceph-dc2-03
   on-released refuses
   kept-reason it states no removal of its own on a Machine that stays
 block os-firewall-ceph-dc3-arbiter
-  Machine/ceph-dc3-arbiter os-host-firewall-v1 stage infrastructure-services request 55eade99cb4ec31e
+  Machine/ceph-dc3-arbiter os-host-firewall-v1 stage machines request 55eade99cb4ec31e
   exclusive host-config/ceph-dc3-arbiter
   depends ceph-host-ceph-shape-ceph-dc3-arbiter
   impact remove-host-firewall ceph-dc3-arbiter
@@ -1953,7 +1959,7 @@ block os-update-ceph-dc3-arbiter
   on-kept untouched
   on-released leaves
 block os-firewall-prepare-ceph-dc3-arbiter
-  Machine/ceph-dc3-arbiter os-host-firewall-v1 stage infrastructure-services request 9411bde51206eafc
+  Machine/ceph-dc3-arbiter os-host-firewall-v1 stage machines request 9411bde51206eafc
   exclusive host-config/ceph-dc3-arbiter
   depends ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc3-arbiter
   impact power-on ceph-dc3-arbiter
@@ -2665,8 +2671,8 @@ block ceph-signon-ceph-shape
   is apply-only-material online-removal keeps-hosts
   online-kept-hosts ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter
 # staged kept hosts
-floor substrates refuses destroy.stage-below-floor
-floor machines refuses destroy.stage-below-floor
+floor substrates refuses destroy.stage-keeps-host
+floor machines refuses destroy.stage-keeps-host
 floor clusters scope 37
   keeps ceph-host-ceph-shape-ceph-dc3-arbiter ceph-dc1-01 ceph-dc1-02 ceph-dc1-03 ceph-dc2-01 ceph-dc2-02 ceph-dc2-03 ceph-dc3-arbiter online
   keeps cluster-media-ocp-east ocp-east-02 ocp-east-03

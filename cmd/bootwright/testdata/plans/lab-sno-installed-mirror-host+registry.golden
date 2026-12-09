@@ -73,13 +73,13 @@ block machine-mirror
   group verify-controller machines mirror
   host mirror off placed
 block os-firewall-controller
-  os-host-firewall Machine/controller os-host-firewall-v1 stage infrastructure-services request a0ccc091cb633cd5
+  os-host-firewall Machine/controller os-host-firewall-v1 stage substrates request a0ccc091cb633cd5
   exclusive host-config/controller
   depends controller-prerequisites os-firewall-prepare-controller substrate-host-lab-libvirt
   impact configure-host-firewall controller
   host controller none placed
 block artifact-server-lab-artifacts
-  managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 84093ece93db9d40
+  managed-service ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage substrates request 84093ece93db9d40
   depends controller-prerequisites os-firewall-controller os-firewall-prepare-controller
   impact create-container-unit bootwright-lab-sno-installed-mirror-host-registry-artifacts-lab-artifacts
   impact create-path /var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/artifact-server/lab-artifacts
@@ -91,7 +91,7 @@ block artifact-server-lab-artifacts
   group verify-readiness machines controller
   host controller none placed
 block dns-lab-dns
-  managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 138020dabad5ebf0
+  managed-service DNSServer/lab-dns dns-server-dnsmasq-v1 stage substrates request 138020dabad5ebf0
   depends controller-prerequisites os-firewall-controller os-firewall-prepare-controller
   impact create-container-unit bootwright-lab-sno-installed-mirror-host-registry-dns-lab-dns
   impact create-path /var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/dns/lab-dns
@@ -102,7 +102,7 @@ block dns-lab-dns
   group verify-readiness machines controller
   host controller none placed
 block ntp-lab-ntp
-  managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 2580b22904adb71c
+  managed-service NTPServer/lab-ntp ntp-server-chrony-v1 stage substrates request 2580b22904adb71c
   depends controller-prerequisites os-firewall-controller os-firewall-prepare-controller
   impact create-container-unit bootwright-lab-sno-installed-mirror-host-registry-ntp-lab-ntp
   impact create-path /var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/ntp/lab-ntp
@@ -136,7 +136,7 @@ block os-install-mirror
   group verify-completion machines mirror
   host mirror off placed
 block artifact-server-mirror-artifacts
-  managed-service ArtifactServer/mirror-artifacts artifact-server-nginx-v1 stage infrastructure-services request 2c5c61b11fe37c47
+  managed-service ArtifactServer/mirror-artifacts artifact-server-nginx-v1 stage machines request 2c5c61b11fe37c47
   depends controller-prerequisites os-install-mirror
   impact create-container-unit bootwright-lab-sno-installed-mirror-host-registry-artifacts-mirror-artifacts
   impact create-path /var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/artifact-server/mirror-artifacts
@@ -147,7 +147,7 @@ block artifact-server-mirror-artifacts
   group verify-readiness machines mirror
   host mirror on placed
 block registry-mirror-registry
-  managed-service Registry/mirror-registry registry-distribution-v1 stage infrastructure-services request 7207b782f87c2c26
+  managed-service Registry/mirror-registry registry-distribution-v1 stage machines request 7207b782f87c2c26
   depends controller-prerequisites os-install-mirror
   impact create-container-unit bootwright-lab-sno-installed-mirror-host-registry-registry-mirror-registry
   impact create-path /var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/registry/mirror-registry
@@ -158,13 +158,13 @@ block registry-mirror-registry
   group verify-readiness machines mirror
   host mirror on placed
 block mirror-files-lab-sno-installed-mirror-host
-  mirror-fill ArtifactServer/mirror-artifacts mirror-files-v1 stage infrastructure-services request 212f61da36bd7563
+  mirror-fill ArtifactServer/mirror-artifacts mirror-files-v1 stage machines request 212f61da36bd7563
   exclusive path:/var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-installed-mirror-host/ctx-cccccccccccccccccccccccccccccccc
   depends artifact-server-mirror-artifacts controller-prerequisites os-install-mirror
   impact publish-content /var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-installed-mirror-host/ctx-cccccccccccccccccccccccccccccccc
   host mirror on placed
 block mirror-images-lab-sno-installed-mirror-host
-  mirror-fill Registry/mirror-registry mirror-images-v1 stage infrastructure-services request b3111dd9b96c37ee
+  mirror-fill Registry/mirror-registry mirror-images-v1 stage machines request b3111dd9b96c37ee
   exclusive registry-push:mirror-registry
   depends controller-prerequisites os-install-mirror registry-mirror-registry
   impact publish-content 198.51.100.20:5000/docker.io/library/registry@sha256:38907510915c3f1604c7e83d6ab602ab3020d092f73bdaed8696773693ff768c
@@ -172,7 +172,7 @@ block mirror-images-lab-sno-installed-mirror-host
   impact publish-content 198.51.100.20:5000/quay.io/metal3-io/sushy-tools@sha256:f760343718e1175343f230ec43496a4f0d850f1d0a3139b92db1e475ac91d11e
   host mirror on placed
 block mirror-release-sno
-  mirror-fill OpenShiftCluster/sno mirror-release-v1 stage infrastructure-services request af9d776e2fa00b79
+  mirror-fill OpenShiftCluster/sno mirror-release-v1 stage machines request af9d776e2fa00b79
   exclusive registry-push:mirror-registry
   depends controller-prerequisites os-install-mirror registry-mirror-registry
   impact publish-content 198.51.100.20:5000/quay.io/openshift-release-dev/ocp-v4.0-art-dev
@@ -203,7 +203,7 @@ block machine-sno-01
   cluster-owner sno
   host sno-01 off placed
 block proxy-lab-proxy
-  managed-service Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 9c4d0576a9321441
+  managed-service Proxy/lab-proxy proxy-squid-v1 stage machines request 9c4d0576a9321441
   depends controller-prerequisites mirror-images-lab-sno-installed-mirror-host os-firewall-controller os-firewall-prepare-controller registry-mirror-registry
   impact create-container-unit bootwright-lab-sno-installed-mirror-host-registry-proxy-lab-proxy
   impact create-path /var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/proxy/lab-proxy
@@ -214,7 +214,7 @@ block proxy-lab-proxy
   group verify-readiness machines controller
   host controller none placed
 block registry-bridge-registry
-  managed-service Registry/bridge-registry registry-distribution-v1 stage infrastructure-services request a6243d99158c447b
+  managed-service Registry/bridge-registry registry-distribution-v1 stage machines request a6243d99158c447b
   depends controller-prerequisites mirror-images-lab-sno-installed-mirror-host os-firewall-controller os-firewall-prepare-controller registry-mirror-registry substrate-host-lab-libvirt
   impact create-container-unit bootwright-lab-sno-installed-mirror-host-registry-registry-bridge-registry
   impact create-path /var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/registry/bridge-registry
@@ -266,7 +266,7 @@ block cluster-install-sno
   on-kept records
   on-released leaves
 block proxy-lab-proxy
-  Proxy/lab-proxy proxy-squid-v1 stage infrastructure-services request 9c4d0576a9321441
+  Proxy/lab-proxy proxy-squid-v1 stage machines request 9c4d0576a9321441
   depends gate-managed
   impact close-listener 192.0.2.1:3128
   impact remove-container-unit bootwright-lab-sno-installed-mirror-host-registry-proxy-lab-proxy
@@ -283,7 +283,7 @@ block proxy-lab-proxy
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block registry-bridge-registry
-  Registry/bridge-registry registry-distribution-v1 stage infrastructure-services request a6243d99158c447b
+  Registry/bridge-registry registry-distribution-v1 stage machines request a6243d99158c447b
   consumes data-loss
   depends gate-managed
   impact close-listener 198.51.100.1:5000
@@ -342,7 +342,7 @@ block controller-mirrored-clients
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block mirror-images-lab-sno-installed-mirror-host
-  Registry/mirror-registry mirror-images-v1 stage infrastructure-services request b3111dd9b96c37ee
+  Registry/mirror-registry mirror-images-v1 stage machines request b3111dd9b96c37ee
   exclusive registry-push:mirror-registry
   depends machine-sno-01 proxy-lab-proxy registry-bridge-registry
   effect regenerable-content service/Registry/mirror-registry "the images this fill pushed into it" taken-back-by registry-mirror-registry
@@ -352,7 +352,7 @@ block mirror-images-lab-sno-installed-mirror-host
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block mirror-release-sno
-  OpenShiftCluster/sno mirror-release-v1 stage infrastructure-services request af9d776e2fa00b79
+  OpenShiftCluster/sno mirror-release-v1 stage machines request af9d776e2fa00b79
   exclusive registry-push:mirror-registry
   depends cluster-media-sno
   effect regenerable-content service/Registry/mirror-registry "the release of sno this fill copied into it" taken-back-by registry-mirror-registry
@@ -362,7 +362,7 @@ block mirror-release-sno
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block mirror-files-lab-sno-installed-mirror-host
-  ArtifactServer/mirror-artifacts mirror-files-v1 stage infrastructure-services request 212f61da36bd7563
+  ArtifactServer/mirror-artifacts mirror-files-v1 stage machines request 212f61da36bd7563
   exclusive path:/var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-installed-mirror-host/ctx-cccccccccccccccccccccccccccccccc
   depends controller-mirrored-clients
   impact remove-content /var/lib/bootwright-hosted/lab-sno-installed-mirror-host-registry/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-installed-mirror-host/ctx-cccccccccccccccccccccccccccccccc
@@ -370,7 +370,7 @@ block mirror-files-lab-sno-installed-mirror-host
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block registry-mirror-registry
-  Registry/mirror-registry registry-distribution-v1 stage infrastructure-services request 7207b782f87c2c26
+  Registry/mirror-registry registry-distribution-v1 stage machines request 7207b782f87c2c26
   consumes data-loss
   depends machine-sno-01 mirror-images-lab-sno-installed-mirror-host mirror-release-sno proxy-lab-proxy registry-bridge-registry
   impact close-listener 198.51.100.20:5000
@@ -387,7 +387,7 @@ block registry-mirror-registry
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block artifact-server-mirror-artifacts
-  ArtifactServer/mirror-artifacts artifact-server-nginx-v1 stage infrastructure-services request 2c5c61b11fe37c47
+  ArtifactServer/mirror-artifacts artifact-server-nginx-v1 stage machines request 2c5c61b11fe37c47
   depends controller-mirrored-clients mirror-files-lab-sno-installed-mirror-host
   impact close-listener 198.51.100.20:443
   impact remove-container-unit bootwright-lab-sno-installed-mirror-host-registry-artifacts-mirror-artifacts
@@ -416,7 +416,7 @@ block os-install-mirror
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block dns-lab-dns
-  DNSServer/lab-dns dns-server-dnsmasq-v1 stage infrastructure-services request 138020dabad5ebf0
+  DNSServer/lab-dns dns-server-dnsmasq-v1 stage substrates request 138020dabad5ebf0
   depends cluster-install-sno os-install-mirror
   impact close-listener 192.0.2.1:53
   impact remove-container-unit bootwright-lab-sno-installed-mirror-host-registry-dns-lab-dns
@@ -453,7 +453,7 @@ block machine-mirror
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block ntp-lab-ntp
-  NTPServer/lab-ntp ntp-server-chrony-v1 stage infrastructure-services request 2580b22904adb71c
+  NTPServer/lab-ntp ntp-server-chrony-v1 stage substrates request 2580b22904adb71c
   depends cluster-install-sno os-install-mirror
   impact close-listener 192.0.2.1:123
   impact remove-container-unit bootwright-lab-sno-installed-mirror-host-registry-ntp-lab-ntp
@@ -478,7 +478,7 @@ block os-package-tree-rhel-9-8-mirror
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block artifact-server-lab-artifacts
-  ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage infrastructure-services request 84093ece93db9d40
+  ArtifactServer/lab-artifacts artifact-server-nginx-v1 stage substrates request 84093ece93db9d40
   depends cluster-media-sno os-install-mirror os-package-tree-rhel-9-8-mirror
   impact close-listener 192.0.2.1:8080
   impact close-listener 192.0.2.1:8443
@@ -495,7 +495,7 @@ block artifact-server-lab-artifacts
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-firewall-controller
-  Machine/controller os-host-firewall-v1 stage infrastructure-services request a0ccc091cb633cd5
+  Machine/controller os-host-firewall-v1 stage substrates request a0ccc091cb633cd5
   exclusive host-config/controller
   depends artifact-server-lab-artifacts dns-lab-dns ntp-lab-ntp proxy-lab-proxy registry-bridge-registry
   impact remove-host-firewall controller

@@ -140,7 +140,7 @@ block os-install-mirror
   group verify-completion machines mirror
   host mirror off placed
 block artifact-server-mirror-artifacts
-  managed-service ArtifactServer/mirror-artifacts artifact-server-nginx-v1 stage infrastructure-services request 8fa979ac3566d9de
+  managed-service ArtifactServer/mirror-artifacts artifact-server-nginx-v1 stage machines request 8fa979ac3566d9de
   depends controller-prerequisites os-install-mirror
   impact create-container-unit bootwright-lab-sno-installed-mirror-host-artifacts-mirror-artifacts
   impact create-path /var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/mirror-artifacts
@@ -151,7 +151,7 @@ block artifact-server-mirror-artifacts
   group verify-readiness machines mirror
   host mirror on placed
 block mirror-files-lab-sno-installed-mirror-host
-  mirror-fill ArtifactServer/mirror-artifacts mirror-files-v1 stage infrastructure-services request 6a25b24167fa1177
+  mirror-fill ArtifactServer/mirror-artifacts mirror-files-v1 stage machines request 6a25b24167fa1177
   exclusive path:/var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-installed-mirror-host/ctx-cccccccccccccccccccccccccccccccc
   depends artifact-server-mirror-artifacts controller-prerequisites os-install-mirror
   impact publish-content /var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-installed-mirror-host/ctx-cccccccccccccccccccccccccccccccc
@@ -265,7 +265,7 @@ block controller-mirrored-clients
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block mirror-files-lab-sno-installed-mirror-host
-  ArtifactServer/mirror-artifacts mirror-files-v1 stage infrastructure-services request 6a25b24167fa1177
+  ArtifactServer/mirror-artifacts mirror-files-v1 stage machines request 6a25b24167fa1177
   exclusive path:/var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-installed-mirror-host/ctx-cccccccccccccccccccccccccccccccc
   depends controller-mirrored-clients
   impact remove-content /var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/mirror-artifacts/public/mirror/lab-sno-installed-mirror-host/ctx-cccccccccccccccccccccccccccccccc
@@ -273,7 +273,7 @@ block mirror-files-lab-sno-installed-mirror-host
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block artifact-server-mirror-artifacts
-  ArtifactServer/mirror-artifacts artifact-server-nginx-v1 stage infrastructure-services request 8fa979ac3566d9de
+  ArtifactServer/mirror-artifacts artifact-server-nginx-v1 stage machines request 8fa979ac3566d9de
   depends controller-mirrored-clients mirror-files-lab-sno-installed-mirror-host
   impact close-listener 198.51.100.20:443
   impact remove-container-unit bootwright-lab-sno-installed-mirror-host-artifacts-mirror-artifacts
