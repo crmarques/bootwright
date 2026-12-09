@@ -24,6 +24,7 @@
                            keeps, whose frozen values change only once a destroy takes them
                            back
     Requires               --authorize data-loss=59954088308c8007 (step 1)
+    Review digest          f2f0bcfab8181776ab50a05f1d17e3881502c21a25e43fc4141250fe772fe51c
     Selected input digest  d9922de4eea2
     Plan digest            0c499d639ed5
 operation: none

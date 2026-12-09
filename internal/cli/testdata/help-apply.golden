@@ -27,6 +27,7 @@
                      rebind=, rollback=)
       --clusters     Select comma-separated clusters and their prerequisites
       --dry-run      Limit work to the command's dry-run boundary
+      --expect-plan  Require the review digest printed by the same dry-run invocation
       --keep-going   Continue independent apply steps past a failure confined to its target
       --machines     Select comma-separated machines and their prerequisites
       --parallelism  Set the maximum number of running steps (positive integer) · default 16
@@ -37,6 +38,7 @@
       --yes          Confirm the command's ordinary confirmation
 
   Constraints
+    --expect-plan conflicts with --dry-run
     --clusters and --machines are mutually exclusive
 
   Common flags

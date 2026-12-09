@@ -585,6 +585,21 @@ image roots hold what an `apply` realized; `destroy` removes each emptied
 directory but never a root, and `uninstall` refuses while a context
 remains ([the contexts spec](../specs/contexts.md#roots-beside-the-store)).
 
+### Review lifecycle work before running it
+
+Run `bootwright apply --context <name> --dry-run` or
+`bootwright destroy --context <name> --dry-run` with the same stage, target,
+and removal options you intend to use. Read the steps, power prerequisites,
+and what's left after a destroy. Copy the full **Review digest** from the
+preview or `result.reviewDigest` from its JSON output.
+
+When you run the command, replace `--dry-run` with
+`--expect-plan <digest>`. If the selected input, recorded progress, or
+requested scope has changed, Bootwright refuses before starting the reviewed
+work. Preview it again to see what will run. Supply any separately required
+authorizations the preview names. A reviewed automatic preparation ends
+after that phase. Preview the resolved installation before running it.
+
 ### Following an apply or destroy
 
 Look up a diagnostic code in the [stop reference](stop-reference.md) or
@@ -607,6 +622,9 @@ pinned to that operation, run or setup:
 - `bootwright status --context <name>` shows, in its Live section, each running
   block's newest output file and the bytes written so far; `--paths` lists the
   roots that hold the context's data on this host.
+- `bootwright history --context <name> --failed` shows failed, unknown, and
+  interrupted attempts with their recorded operation links. Use
+  `--operation <id>` to inspect a particular operation.
 - `bootwright logs --context <name> --step <block> --raw` prints one block's
   whole newest adapter output; `--attempt <n>` picks an earlier attempt.
   `--raw` cannot be followed: use `--step <block> --follow`.

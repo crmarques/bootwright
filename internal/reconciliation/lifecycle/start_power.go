@@ -682,6 +682,11 @@ func (s Service) readStartPower(ctx context.Context, target startTarget, launch 
 func (s engine) startFor(ctx context.Context, identity ContextIdentity, decided operationPlan) (func(View) error, error) {
 	var check func(View) error
 	err := s.workspace.ReadLifecycle(ctx, identity.Name, func(view View) error {
+		if review := decided.review.check(decided.verb, nil); review != nil {
+			if err := review(view); err != nil {
+				return err
+			}
+		}
 		if view.Identity() != identity {
 			return engineInputMoved.Fail("the context changed before machine power admission", "repeat the command for this context")
 		}

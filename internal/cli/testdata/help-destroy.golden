@@ -65,6 +65,7 @@
       --clusters      With --from-stage machines, clusters or add-ons, take back the steps of
                       the comma-separated clusters and what depends on them, keeping the others
       --dry-run       Limit work to the command's dry-run boundary
+      --expect-plan   Require the review digest printed by the same dry-run invocation
       --from-stage    Take back one stage and every stage built on it, keeping the stages
                       below; over an unfinished staged destroy, a lower stage widens it
                       (values: substrates, machines, clusters, add-ons)
@@ -79,6 +80,7 @@
       --yes           Confirm the command's ordinary confirmation
 
   Constraints
+    --expect-plan conflicts with --dry-run
     --object seeds a staged destroy by its objects, which --from-stage and --clusters seed by a
     floor; repeat with one of them
 

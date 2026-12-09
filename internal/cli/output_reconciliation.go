@@ -270,6 +270,9 @@ func planClosing(result lifecycle.PlanResult) []field {
 	if required := requiredAuthorizations(result.Steps, result.Authorizations, result.AuthorizationSteps); required != "" && !result.Finalizes {
 		closing = append(closing, field{Label: "Requires", Value: required})
 	}
+	if result.ReviewDigest != "" {
+		closing = append(closing, field{Label: "Review digest", Value: result.ReviewDigest})
+	}
 	if result.InputDigest != "" {
 		closing = append(closing, field{Label: "Selected input digest", Value: ShownDigest(result.InputDigest)})
 	}

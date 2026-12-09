@@ -359,7 +359,7 @@ as text help when the command has examples.
 
 | Command | Result kind | Required members | Optional members |
 | --- | --- | --- | --- |
-| `apply`, `destroy`, `machine discover`, `machine enroll` | `LifecyclePlan` | `context`, `verb`, `steps`, `stages`, `waves`, `widest`, `bound`, `startable`, `deferred`, `continuation`, `finalizes`, `powerOff`, `powerOffAfterOnline`, `receipt` | `keepGoing`, `checks`, `clusters`, `machines`, `until`, `later`, `blocked`, `excluded`, `settled`, `addsTo`, `restores`, `releases`, `takesBack`, `powersOn`, `updates`, `scope`, `widens`, `anotherBuild`, `startsKeptOn`, `authorizationSteps`, `authorizations`, `remains`, `inputDigest`, `plan` |
+| `apply`, `destroy`, `machine discover`, `machine enroll` | `LifecyclePlan` | `context`, `verb`, `steps`, `stages`, `waves`, `widest`, `bound`, `startable`, `deferred`, `continuation`, `finalizes`, `powerOff`, `powerOffAfterOnline`, `receipt` | `keepGoing`, `checks`, `clusters`, `machines`, `until`, `later`, `blocked`, `excluded`, `settled`, `addsTo`, `restores`, `releases`, `takesBack`, `powersOn`, `updates`, `scope`, `widens`, `anotherBuild`, `startsKeptOn`, `authorizationSteps`, `authorizations`, `remains`, `inputDigest`, `reviewDigest`, `plan` |
 | `apply`, `destroy`, `machine enroll` | `LifecycleOperation` | `context`, `verb`, `steps`, `blocks`, `settled`, `recovered`, `nextCommand`, `receipt` | `keepGoing`, `remaining`, `unstartedBranches`, `retiringWithHosts`, `remainingSteps`, `scope`, `remains` |
 | `catalog add-ons info` | `AddOnInfo` | `package` |  |
 | `catalog add-ons list` | `AddOns` | `addOns` |  |
@@ -543,7 +543,16 @@ decides. The human view lists these under `Updates first`. `powerOff`,
 `Bootwright starts and stops again` and `Bootwright starts and keeps on`; `anotherBuild` carries
 `registeredBy` and the `steps` places this build runs; `authorizations`, present
 when the plan consumes one, lists each required token bound to the digest of
-its steps, as `data-loss=<digest>`. `inputDigest` is the digest of the
+its steps, as `data-loss=<digest>`. `reviewDigest` binds the presented plan to
+the context incarnation, selected input, recorded progress, build and requested
+scope. Text previews print its full 64 hexadecimal digits. Run the same
+`apply` or `destroy` with `--expect-plan <digest>` in place of `--dry-run` to
+check that review before admission. A reviewed preparation ends at the plan
+it displayed. Previews that need to settle a credential update, recover
+finalization, or run no plan omit the review digest. A reviewed invocation
+refuses explicit credential rebind and provided-host ledger rollback, which
+its dry run cannot show.
+`inputDigest` is the digest of the
 selected input bytes read by the dry run and appears in text as
 `Selected input digest`. A continuation still uses its frozen plan.
 `plan` is the digest of the plan shown,

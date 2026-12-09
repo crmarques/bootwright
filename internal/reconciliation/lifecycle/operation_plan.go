@@ -35,6 +35,7 @@ type operationPlan struct {
 	operation  operationstore.Operation
 	plan       reconciliation.Plan
 	binding    capabilityBinding
+	review     *reviewedInput
 	source     string
 	// reopen is the binding a fresh removal inherits: the one its apply froze,
 	// so a removal presents the material that created what it removes rather

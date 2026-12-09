@@ -16,6 +16,7 @@
     ○ 4. install the add-on logging on ocp-01 · pending
 
     Concurrency            4 waves, widest 1 step
+    Review digest          7b40a0ed049e500c9f9918ba13d68b83531b820449d24be11e821d9365f2715f
     Selected input digest  d9922de4eea2
     Plan digest            b4f9282c2449
 operation: none

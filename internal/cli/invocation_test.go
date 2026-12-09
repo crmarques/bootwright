@@ -332,3 +332,14 @@ func TestEveryLifecycleOperationTakesEnrollmentInput(t *testing.T) {
 		})
 	}
 }
+
+func TestExpectPlanRejectsEmptyAndInvalidDigestsBeforeDispatch(t *testing.T) {
+	for _, verb := range []string{"apply", "destroy"} {
+		for _, digest := range []string{"", "invalid", strings.Repeat("A", 64)} {
+			code, _, errOut, record := runRecorded([]string{verb, "--expect-plan", digest, "--yes"})
+			if code != 2 || record.calls != 0 || !strings.Contains(errOut, "--expect-plan") {
+				t.Fatalf("%s expects digest %q: code %d, calls %d, stderr %q", verb, digest, code, record.calls, errOut)
+			}
+		}
+	}
+}

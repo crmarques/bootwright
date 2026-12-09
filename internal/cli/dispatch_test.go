@@ -71,8 +71,8 @@ func TestDispatchEveryApplicationCommand(t *testing.T) {
 		{"status", lifecycle.StatusRequest{ContextName: "example"}},
 		{"history", lifecycle.StatusRequest{ContextName: "example", History: true, HistoryCursor: "next-page"}},
 		{"diff", lifecycle.DiffRequest{ContextName: "example", Observe: true, UpdatePolicy: true}},
-		{"apply", lifecycle.ApplyRequest{ContextName: "example", Command: lifecycle.Command{KeepGoing: true, Parallelism: 16}, Stages: []string{"infrastructure-services", "substrates"}, Clusters: []string{"first", "second"}, Until: "compact.gitops", Authorizations: []string{"data-loss"}, SkipConfirmation: true, Unattended: true, SSH: ssh}},
-		{"destroy", lifecycle.DestroyRequest{Command: lifecycle.Command{KeepGoing: true, Parallelism: 16, Relaxations: map[string]string{"srv-01": "retain", "srv-02": "metadataClear"}, Unregistered: []string{"rhel-01", "rhel-02", "rhel-03"}, Floor: "machines", FloorClusters: []string{"first", "second"}}, ContextName: "example", Authorizations: []string{"data-loss"}, SkipConfirmation: true, Unattended: true, SSH: ssh}},
+		{"apply", lifecycle.ApplyRequest{ContextName: "example", Command: lifecycle.Command{ExpectPlan: strings.Repeat("a", 64), KeepGoing: true, Parallelism: 16}, Stages: []string{"infrastructure-services", "substrates"}, Clusters: []string{"first", "second"}, Until: "compact.gitops", Authorizations: []string{"data-loss"}, SkipConfirmation: true, Unattended: true, SSH: ssh}},
+		{"destroy", lifecycle.DestroyRequest{Command: lifecycle.Command{ExpectPlan: strings.Repeat("a", 64), KeepGoing: true, Parallelism: 16, Relaxations: map[string]string{"srv-01": "retain", "srv-02": "metadataClear"}, Unregistered: []string{"rhel-01", "rhel-02", "rhel-03"}, Floor: "machines", FloorClusters: []string{"first", "second"}}, ContextName: "example", Authorizations: []string{"data-loss"}, SkipConfirmation: true, Unattended: true, SSH: ssh}},
 		{"render effective", artifactrendering.RenderRequest{ContextName: "example", InputPath: "inputs", OutputDirectory: "artifacts", Sensitive: true}},
 		{"render installer", installation.RenderInstallerRequest{ContextName: "example", Clusters: []string{"first", "second"}, Sensitive: true}},
 		{"render storage", storagerendering.RenderArtifactsRequest{ContextName: "example", Clusters: []string{"first", "second"}}},
@@ -101,6 +101,9 @@ func TestDispatchEveryApplicationCommand(t *testing.T) {
 			path, preview := strings.CutSuffix(tt.path, " --dry-run")
 			if (path == "apply" || path == "destroy") && !preview {
 				if err := flags.Set("dry-run", "false"); err != nil {
+					t.Fatal(err)
+				}
+				if err := flags.Set("expect-plan", strings.Repeat("a", 64)); err != nil {
 					t.Fatal(err)
 				}
 			}

@@ -233,6 +233,8 @@ type PlanResult struct {
 	Plan string
 	// InputDigest identifies the selected input bytes the dry run read.
 	InputDigest string
+	// ReviewDigest binds the presented work to one context and decision.
+	ReviewDigest string
 	// Finalizes marks a preview whose verb only completes the operation's
 	// interrupted finalization and then settles, running no block.
 	Finalizes bool

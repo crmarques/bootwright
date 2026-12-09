@@ -132,6 +132,9 @@ func (s engine) planUpdates(ctx context.Context, name string, skipConfirmation b
 		basis, err = s.derivePending(ctx, name, s.store(view))
 		return err
 	})
+	if err == nil && s.command.expectPlan != "" && (basis.unfinished != "" || len(basis.pending) != 0) {
+		return false, reviewMoved(reconciliation.Apply, name, "the context has a pending credential update")
+	}
 	if err != nil || basis.unfinished != "" || len(basis.pending) == 0 {
 		return basis.unfinished != "", err
 	}

@@ -56,6 +56,9 @@ func (s engine) decideShared(ctx context.Context, name string, verb reconciliati
 		var err error
 		identity = view.Identity()
 		decided, err = s.decider(scope).decide(ctx, view, verb, selection)
+		if err == nil {
+			decided.review, err = s.verifyReview(view, decided)
+		}
 		if err != nil || !decided.noop || decided.operation.ID == "" || len(decided.plan.Blocks) == 0 {
 			return err
 		}

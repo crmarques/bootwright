@@ -31,13 +31,14 @@ func (s engine) execute(ctx context.Context, name string, decided operationPlan,
 		}
 	}
 	record := &registering{}
+	check = s.reviewAdmission(ctx, decided, check)
 	if decided.fresh && decided.verb == reconciliation.Apply {
 		protected, err := s.protect(ctx, name, decided, record, check, heldErr == nil && len(held) == 0)
 		if err != nil {
 			return nil, s.unregistered(ctx, name, decided, "", record, err)
 		}
 		decided = protected
-		check = nil
+		check = s.reviewAdmission(ctx, decided, nil)
 	}
 	if !decided.fresh && decided.verb == reconciliation.Apply && len(decided.rebinds) != 0 {
 		if err := s.admitContinuingRebind(ctx, name, decided, check); err != nil {
@@ -55,7 +56,7 @@ func (s engine) execute(ctx context.Context, name string, decided operationPlan,
 	}
 	decided = rebound
 	if len(decided.rebound) != 0 {
-		check = nil
+		check = s.reviewAdmission(ctx, decided, nil)
 	}
 	opened, err := s.bind(ctx, name, decided)
 	if err != nil {

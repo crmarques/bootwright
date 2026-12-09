@@ -155,9 +155,10 @@ func (s engine) applyPrepared(ctx context.Context, request ApplyRequest, selecti
 			return nil, err
 		}
 	}
-	s.deferSettledJournal = automatic && selection.Stages.Selects(reconciliation.StageMachines)
+	continueToInstall := s.command.expectPlan == "" && automatic && selection.Stages.Selects(reconciliation.StageMachines)
+	s.deferSettledJournal = continueToInstall
 	result, err := s.mutate(ctx, reconciliation.Apply, request.ContextName, selection, request.Authorizations, request.SkipConfirmation, request.Unattended, request.SSH.Borrowed(), prepared)
-	if err != nil || !automatic || result == nil || result.Recovered == RecoveredBeforeStart || result.Receipt.State != string(reconciliation.OperationDone) || !selection.Stages.Selects(reconciliation.StageMachines) {
+	if err != nil || !continueToInstall || result == nil || result.Recovered == RecoveredBeforeStart || result.Receipt.State != string(reconciliation.OperationDone) {
 		return result, err
 	}
 	installation := engine{Service: s.Service, command: s.command.afterPreparation(result.Receipt.Operation), journal: s.journal, removals: s.removals}

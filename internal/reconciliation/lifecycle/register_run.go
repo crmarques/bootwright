@@ -154,6 +154,19 @@ func (s engine) resume(ctx context.Context, tx Transaction, store OperationStore
 	return operation, plan, log, nil
 }
 
+func (s engine) verifyProtectedClaim(ctx context.Context, view View, store OperationStore, decided operationPlan) error {
+	claimed, err := store.Claimed(ctx)
+	if err != nil {
+		return err
+	}
+	current := decided.basis
+	current.evidence, current.claims = view.Evidence(), claimed
+	if !bytes.Equal(current.evidence, decided.basis.evidence) || !slices.Equal(current.claims, decided.basis.claims) {
+		return s.contextChanged(decided, decided.basis, current)
+	}
+	return nil
+}
+
 // reprove holds a fresh apply's registering transaction to what its
 // protecting transaction left: the same basis and input, the running evidence
 // it raised, and exactly the operation directories it listed after its own
@@ -167,14 +180,8 @@ func (s engine) reprove(ctx context.Context, tx Transaction, store OperationStor
 	if err != nil {
 		return err
 	}
-	claimed, err := store.Claimed(ctx)
-	if err != nil {
+	if err := s.verifyProtectedClaim(ctx, tx, store, decided); err != nil {
 		return err
-	}
-	current := decided.basis
-	current.evidence, current.claims = tx.Evidence(), claimed
-	if !bytes.Equal(current.evidence, decided.basis.evidence) || !slices.Equal(current.claims, decided.basis.claims) {
-		return s.contextChanged(decided, decided.basis, current)
 	}
 	// A completed removal that latched a log fault blocks the next apply
 	// until its boundary is restored, as it would block its own work.

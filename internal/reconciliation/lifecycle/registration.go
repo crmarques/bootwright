@@ -143,6 +143,11 @@ func (s engine) protect(ctx context.Context, name string, decided operationPlan,
 		if _, err := s.verifyFreshApply(ctx, tx, store, decided); err != nil {
 			return err
 		}
+		if decided.review != nil {
+			if err := s.refusePendingUpdate(ctx, tx, store); err != nil {
+				return err
+			}
+		}
 		reclaim(ctx, tx, store)
 		if bindingsAbsent {
 			compacted, err := s.compact(ctx, tx, store, decided)

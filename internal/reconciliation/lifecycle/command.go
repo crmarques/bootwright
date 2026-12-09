@@ -9,6 +9,7 @@ import (
 
 // Command is what the operator asked of one invocation; the CLI builds it once and nothing changes it.
 type Command struct {
+	ExpectPlan    string
 	KeepGoing     bool
 	Parallelism   int
 	Floor         string
@@ -21,6 +22,7 @@ type Command struct {
 }
 
 type command struct {
+	expectPlan  string
 	keepGoing   bool
 	concurrency int
 	floor       stagedFloor
@@ -51,11 +53,15 @@ func (s Service) serving(c command) engine {
 }
 
 func planCommandOf(verb reconciliation.Verb, asked Command) (command, error) {
+	if asked.ExpectPlan != "" && !ValidReviewDigest(asked.ExpectPlan) {
+		return command{}, engineInputInvalid.Fail("--expect-plan needs the 64 lowercase hexadecimal digits of the review digest", "")
+	}
 	fixed, err := parallelismOf(asked.Parallelism)
 	if err != nil {
 		return command{}, err
 	}
 	fixed.keepGoing = asked.KeepGoing
+	fixed.expectPlan = asked.ExpectPlan
 	if (asked.Floor != "" || len(asked.Objects) != 0) && verb != reconciliation.Destroy {
 		return command{}, engineInputInvalid.Fail("only a destroy takes a floor", "repeat the preview with --stage selecting what an apply starts")
 	}
@@ -72,11 +78,17 @@ func planCommandOf(verb reconciliation.Verb, asked Command) (command, error) {
 	if len(asked.Rollback) != 0 && verb != reconciliation.Apply {
 		return command{}, engineInputInvalid.Fail("only an apply takes --authorize rollback=<machine>", "repeat without it")
 	}
+	if fixed.expectPlan != "" && len(asked.Rollback) != 0 {
+		return command{}, engineInputInvalid.Fail("--expect-plan cannot attest an explicit ledger rollback", "")
+	}
 	fixed.rollback = slices.Sorted(slices.Values(asked.Rollback))
 	return fixed, nil
 }
 
 func destroyCommandOf(asked Command) (command, error) {
+	if asked.ExpectPlan != "" && !ValidReviewDigest(asked.ExpectPlan) {
+		return command{}, engineInputInvalid.Fail("--expect-plan needs the 64 lowercase hexadecimal digits of the review digest", "")
+	}
 	fixed, err := parallelismOf(asked.Parallelism)
 	if err != nil {
 		return command{}, err
@@ -92,6 +104,7 @@ func destroyCommandOf(asked Command) (command, error) {
 		return command{}, err
 	}
 	fixed.keepGoing = asked.KeepGoing
+	fixed.expectPlan = asked.ExpectPlan
 	return fixed, nil
 }
 

@@ -92,6 +92,9 @@ func (s engine) mutate(ctx context.Context, verb reconciliation.Verb, contextNam
 	if err != nil {
 		return nil, err
 	}
+	if s.command.expectPlan != "" && len(rebinds) != 0 {
+		return nil, engineInputInvalid.Fail("--expect-plan cannot attest an explicit credential rebind", "")
+	}
 	// If finalization leads to a new flow, guard even its bookkeeping writes.
 	finalized, marked := decided.finalize, decided
 	if decided.finalize {
@@ -174,6 +177,9 @@ func (s engine) decideSettled(ctx context.Context, name string, verb reconciliat
 	decided, identity, err := s.decideShared(ctx, name, verb, selection, scope)
 	if err != nil || verb != reconciliation.Destroy || decided.basis.update == nil || decided.basis.update.unfinished == "" {
 		return decided, identity, stranded, err
+	}
+	if s.command.expectPlan != "" {
+		return operationPlan{}, ContextIdentity{}, nil, reviewMoved(verb, name, "the context has an unsettled credential update")
 	}
 	if err := s.settleUpdateBeforeDestroy(ctx, name); err != nil {
 		return operationPlan{}, ContextIdentity{}, nil, err

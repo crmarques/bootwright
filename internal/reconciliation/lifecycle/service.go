@@ -185,6 +185,10 @@ func (s engine) planWithin(ctx context.Context, request PlanRequest, scope *reco
 		if result != nil && updates.unfinished == "" {
 			result.Updates = updates.planned()
 		}
+		if result != nil && (updates.unfinished != "" || len(updates.pending) != 0 ||
+			read.update != nil && read.update.unfinished != "") {
+			result.ReviewDigest = ""
+		}
 		return err
 	})
 	if err != nil {
@@ -343,6 +347,12 @@ func (s engine) preview(ctx context.Context, decision decider, view View, previe
 	result.InputDigest = decided.basis.input
 	if result.InputDigest == "" {
 		result.InputDigest = inputDigest(view)
+	}
+	if !finalizes {
+		result.ReviewDigest, err = s.reviewDigest(result.Context, result.InputDigest, result.Plan, decided)
+		if err != nil {
+			return nil, operationPlan{}, basis{}, err
+		}
 	}
 	if len(result.Steps) != 0 && (decided.sites == nil || result.Finalizes) {
 		sitePlan := decided

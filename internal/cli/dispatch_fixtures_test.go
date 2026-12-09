@@ -409,7 +409,7 @@ func dispatchFlags() *pflag.FlagSet {
 		"username": "", "input-dir": "inputs", "output-dir": "artifacts",
 		"stage": "infrastructure-services,substrates", "from-stage": "machines", "object": "", "until": "compact.gitops",
 		"operation": "", "block": "", "attempt": "", "run": "", "install": "",
-		"cursor": "next-page", "parallelism": "16", "login": "prometheus,grafana",
+		"cursor": "next-page", "parallelism": "16", "expect-plan": "", "login": "prometheus,grafana",
 	} {
 		flags.String(name, value, "")
 	}
