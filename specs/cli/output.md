@@ -1260,12 +1260,15 @@ attempt log or retained output modification, or `none yet`. It offers to follow 
 holds the lease, its `Lifecycle` section adds the row `Process  interrupted at
 read time: no process held the context; a command between its transactions
 reads the same`, because a live command holds the lease only inside its
-transactions. Its result orders these fields:
+transactions. Before reporting, status rechecks the current operation's
+record and block progress. A moved record causes one fresh read. Records
+that move during both reads return `status.basis-moving`, so the command
+offers no transition from a mixed snapshot. Its result orders these fields:
 
 | Field | Contract |
 | --- | --- |
 | `context` | `name`, `mode` of the resolved context. `mode` is the context record's mode, which a lifecycle read admits only as `ready`. |
-| `verdict` | `ok`, `warn` or `fail`, derived from the standing alone: `fail` over a contradiction, an unlistable keyring or a damage, a `failed` or `unknown` operation, or a `running` one no process holds; `warn` over a `paused` one or a `running` one a process holds; `ok` otherwise. Absent from a `--history` result. |
+| `verdict` | `ok`, `warn` or `fail`, derived from the standing alone: `fail` over a contradiction, an unlistable keyring or a damage, a `failed` or `unknown` operation, or a `running` one no process holds; `warn` over a `paused` one or a `running` one a process holds; `ok` otherwise. History has its own result. |
 | `mutationActive` | Boolean. An exclusive context lease was held when sampled, independently of the recorded lifecycle state. A shared lease held by a bounded run does not count. |
 | `holders` | Present when the exclusive lease has verified [holder records](../contexts/locks.md#holder-records). Each member gives `command`, `pid`, `since` as an RFC 3339 UTC time, and `stopped` as a Boolean. |
 | `setupChecks` | `{id, status}` rows derived from stored controller evidence alone, without host probes: `controller-binding`, the identity [controller readiness](../controller.md#results-and-qualification) gives the same prerequisite, then `execution-bundle` (shown to humans as "Controller setup"), a check only `status` reports. `execution-bundle` is `ready` when the setup subtree holds a receipt and no interrupted setup, which is what an apply needs before it claims the host, and `not-ready` otherwise. `controller-binding` is `ready` when that record binds this context, `pending` when it does not and the context holds no operation, because the first apply publishes it, and `not-ready` when it does not while an operation exists. Readiness itself never reports `pending`. |

@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"slices"
@@ -45,18 +46,57 @@ func (s engine) statusOf(ctx context.Context, request StatusRequest) (*StatusRes
 		}
 		return result, nil
 	}
-	var frozen frozenReopen
-	var desired *api.Catalog
-	err = s.workspace.ReadLifecycle(ctx, name, func(view View) error {
+	for attempt := 0; attempt < 2; attempt++ {
+		read, snapshotErr := s.readStatusSnapshot(ctx, name, request)
+		if snapshotErr != nil && (!read.indexed || ctx.Err() != nil) {
+			return nil, snapshotErr
+		}
+		if snapshotErr == nil {
+			s.nameBindingHealth(ctx, name, read.result, read.frozen)
+			if read.desired != nil {
+				s.nameReadiness(ctx, name, read.result, *read.desired)
+			}
+		}
+		moved, err := s.statusMoved(ctx, name, read, snapshotErr != nil)
+		if snapshotErr != nil && !moved {
+			return nil, snapshotErr
+		}
+		if err != nil {
+			return nil, err
+		}
+		if !moved {
+			if status := read.result.Lifecycle; status != nil {
+				status.Next = stepToken(name, reconciliation.Verb(status.Verb), read.result.NextSteps, status.Next)
+			}
+			return read.result, nil
+		}
+	}
+	return nil, statusBasisMoving.Fail("the context's operation records moved twice during status", "")
+}
+
+type statusRead struct {
+	identity ContextIdentity
+	basis    basis
+	indexed  bool
+	result   *StatusResult
+	desired  *api.Catalog
+	frozen   frozenReopen
+}
+
+func (s engine) readStatusSnapshot(ctx context.Context, name string, request StatusRequest) (statusRead, error) {
+	var read statusRead
+	err := s.workspace.ReadLifecycle(ctx, name, func(view View) error {
+		read.identity = view.Identity()
 		active, holders, err := view.MutationLease(ctx)
 		if err != nil {
 			return err
 		}
-		value, selected, err := s.status(ctx, view)
-		result, desired = value, selected
+		read.result, read.desired, err = s.status(ctx, view, &read)
+		read.basis.evidence = view.Evidence()
 		if err != nil {
 			return err
 		}
+		result := read.result
 		result.MutationActive, result.Holders = active, holders
 		if err := openIntents(ctx, s.store(view), view.Identity().Name, result); err != nil {
 			return err
@@ -71,23 +111,46 @@ func (s engine) statusOf(ctx context.Context, request StatusRequest) (*StatusRes
 			}
 			result.Warnings = append(result.Warnings, warnings...)
 		}
-		frozen, err = frozenReopenOf(ctx, s.store(view), s.capabilities)
-		if result.Lifecycle == nil {
+		read.frozen, err = frozenReopenOf(ctx, s.store(view), s.capabilities)
+		if result.Lifecycle != nil {
+			return s.tolerated(ctx, view, operationstore.Operation{ID: result.Lifecycle.Operation}, result, err)
+		}
+		return err
+	})
+	return read, err
+}
+
+// statusMoved validates the current basis after the keyring and readiness
+// reads. When an earlier operation read failed, only a moved index proves
+// that the error may have come from reading an operation just compacted away.
+func (s Service) statusMoved(ctx context.Context, name string, read statusRead, indexOnly bool) (bool, error) {
+	var moved bool
+	err := s.workspace.ReadLifecycle(ctx, name, func(view View) error {
+		if view.Identity() != read.identity {
+			moved = true
+			return nil
+		}
+		if !indexOnly && !bytes.Equal(read.basis.evidence, view.Evidence()) {
+			moved = true
+			return nil
+		}
+		store := s.store(view)
+		index, err := store.Index(ctx)
+		moved = err == nil && index.Current != read.basis.operation
+		if err != nil || moved || indexOnly {
 			return err
 		}
-		return s.tolerated(ctx, view, operationstore.Operation{ID: result.Lifecycle.Operation}, result, err)
+		moved, err = s.basisMoved(ctx, store, read.basis)
+		if err != nil && ctx.Err() == nil {
+			// A second change can retire the operation during the basis read.
+			if current, indexErr := store.Index(ctx); indexErr == nil && current.Current != read.basis.operation {
+				moved = true
+				return nil
+			}
+		}
+		return err
 	})
-	if err != nil {
-		return nil, err
-	}
-	s.nameBindingHealth(ctx, name, result, frozen)
-	if desired != nil {
-		s.nameReadiness(ctx, name, result, *desired)
-	}
-	if result.Lifecycle != nil {
-		result.Lifecycle.Next = stepToken(name, reconciliation.Verb(result.Lifecycle.Verb), result.NextSteps, result.Lifecycle.Next)
-	}
-	return result, nil
+	return moved, err
 }
 
 // contextPaths refuses a build wired with no source rather than answer empty.
@@ -197,7 +260,7 @@ func settlement(state string) int {
 	return 0
 }
 
-func (s engine) status(ctx context.Context, view View) (*StatusResult, *api.Catalog, error) {
+func (s engine) status(ctx context.Context, view View, read *statusRead) (*StatusResult, *api.Catalog, error) {
 	result := &StatusResult{
 		Context:         view.Identity(),
 		Clusters:        []ClusterSummary{},
@@ -221,6 +284,7 @@ func (s engine) status(ctx context.Context, view View) (*StatusResult, *api.Cata
 	if err != nil {
 		return nil, nil, err
 	}
+	read.basis.operation, read.indexed = index.Current, true
 	result.SetupChecks = setupChecks(view, index.Current != "")
 	if index.Current == "" {
 		err := s.idleStatus(ctx, view, store, result)
@@ -251,6 +315,7 @@ func (s engine) status(ctx context.Context, view View) (*StatusResult, *api.Cata
 	if err != nil {
 		return nil, nil, err
 	}
+	read.basis = basis{operation: index.Current, state: operation.State, record: operation, blocks: states, attempts: attempts}
 	if err := s.statusHandoff(ctx, view, store, operation, plan, states, result); err != nil {
 		return nil, nil, err
 	}

@@ -374,6 +374,11 @@ var (
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryAuthorize,
 		Meaning: "an unattended destroy or apply names a relaxation only an operator's confirmation accepts (abandon=, powered-off=, erase=<machine>:retain waiving a Ceph disk no declared erase covers, or rollback= adopting another apply's provided-host records), so nothing was registered", Remedy: "run the command in a terminal without --yes and confirm the plan",
 		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitAuthorize}}}
+	statusBasisMoving = diagnostics.Stop{Code: "status.basis-moving", Level: diagnostics.LevelContext, Certainty: diagnostics.CertaintyNone,
+		Cause: diagnostics.CauseConcurrency, Recovery: diagnostics.RecoveryRepeat,
+		Meaning: "status read the context twice and the current operation records moved during both reads",
+		Remedy:  "repeat status to read the current state",
+		Exits:   []diagnostics.Exit{{Kind: diagnostics.ExitRepeat}}}
 	diffBasisMoving = diagnostics.Stop{Code: "diff.basis-moving", Level: diagnostics.LevelContext, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseConcurrency, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "a warning: the context's records moved twice while a records-only diff read them, so the comparison may join two of their states", Remedy: "repeat the diff once the running operation settles",
@@ -581,7 +586,7 @@ var stops = []diagnostics.Stop{engineRecordsFull, engineRecordsReadOnly, engineR
 	applyProducedInputMissing, engineRecaptureMismatch, engineEvidenceRejected, engineResolvedUnperformed, engineResolvedPartial, destroyPostconditionUnknown, destroyRootResetUnproved,
 	prepareRefused, prepareUnsupported,
 	engineBorrowedSSH, engineConfirmationRequired, engineAdmissionFailed, engineAdmissionUnknown, engineInputInvalid, engineCredentialMoved, engineFinalizationIncomplete,
-	destroyReleaseIncomplete, destroyUnprovedEffects, engineOutcomeUnknown, authorizeRelaxationChanged, authorizeRelaxationUnattended, diffBasisMoving, diffContextMoved,
+	destroyReleaseIncomplete, destroyUnprovedEffects, engineOutcomeUnknown, authorizeRelaxationChanged, authorizeRelaxationUnattended, statusBasisMoving, diffBasisMoving, diffContextMoved,
 	engineCredentialUnapplied, engineCredentialClusterUnknown, engineCredentialLoginInapplicable, engineCredentialExternal, engineCredentialCustody, engineCredentialPending,
 	engineCredentialPreparationInvalid, engineCredentialUpdateUnproved, engineControllerUnprepared, engineControllerUnbound, engineControllerOtherHost,
 	engineRuntimeUnprepared, engineClientNotInstalled, engineWiringMissing, engineLogUnmaintained, engineProducedNameInvalid,

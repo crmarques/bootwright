@@ -546,6 +546,7 @@ The [stop vocabulary](../specs/cli/stops.md#stop-vocabulary) defines the recover
 | `service.request-invalid` | `none` | — | `none` |
 | `service.socket-held` | `fix-then-repeat` | — | `none` |
 | `service.unconfigured` | `none` | — | `none` |
+| `status.basis-moving` | `repeat` | `repeat` | `none` |
 | `substrate.nic-mac-shared` | `change-input` | — | `none` |
 | `vsphere.machine-creation-unrecorded` | `fix-then-repeat` | `fix-target`, `repeat` | `none` |
 | `vsphere.machine-history-unread` | `fix-then-repeat` | `fix-target`, `repeat` | `none` |
