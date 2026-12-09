@@ -81,7 +81,7 @@ func completedWith(wwn string) func(installation.Request, string) installation.E
 	return func(install installation.Request, digest string) installation.Evidence {
 		return installation.Evidence{Address: install.Address, HostKey: "ssh-ed25519 AAAAHOST", Postcondition: true, Power: "On", Reachable: true, Request: digest,
 			Network: true, NetworkReboot: true, NetworkDifferences: []string{}, Update: installation.UpdateEvidence{State: updateNone}, RootWWN: wwn,
-			OS: installation.OSEvidence{ID: "rhel", VersionID: install.ExpectedRelease}}
+			SELinux: install.Requires.SELinux, OS: installation.OSEvidence{ID: "rhel", VersionID: install.ExpectedRelease}}
 	}
 }
 

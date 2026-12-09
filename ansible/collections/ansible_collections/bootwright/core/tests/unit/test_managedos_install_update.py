@@ -70,7 +70,7 @@ def scope(updating=True, **extra):
     values = dict(LOADER.load_from_file(str(ROLE / "defaults" / "main.yml"), trusted_as_template=True))
     request = {"identity": {"context": "lab", "object": "rhel-01"}, "address": "192.0.2.10", "user": "fleet", "expectedRelease": "9.8",
                "budgets": {"reboot": {"attempts": 60, "delaySeconds": 10}, "sessions": dict(FROZEN_SESSIONS)},
-               "requires": {"fips": False, "registration": False, "rootEncryption": False, "rootWWN": False, "update": updating}}
+               "requires": {"fips": False, "registration": False, "rootEncryption": False, "rootWWN": False, "selinux": False, "update": updating}}
     if updating:
         request["update"] = {"policy": "withinRelease"}
     values.update({

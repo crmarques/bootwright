@@ -170,6 +170,8 @@ func TestAPhysicalLiteralRequestReadsBackFromItsGolden(t *testing.T) {
 			MarkerPath:   NetworkMarkerPath,
 		},
 		Placement:  machineref.Placement{Connection: machineref.ConnectionLocal, Machine: "controller"},
+		Requires:   Requires{SELinux: true},
+		SELinux:    machineref.SELinuxManaged,
 		Private:    &Publication{Path: "/srv/private/os/metal-01", URL: "https://artifacts.lab.example.test/private/os/metal-01"},
 		ServedRoot: "/srv",
 		Target: Target{
@@ -306,7 +308,7 @@ func TestEvidenceMatchesItsGoldens(t *testing.T) {
 			Evidence{
 				Address: request.Address, HostKey: "ssh-ed25519 AAAAHOST", Image: true, Marker: string(marker),
 				Postcondition: true, Power: "On", Reachable: true, Request: digest, Tree: true, TreeContent: true,
-				TreeIdentity: dvdDigest, Network: true, NetworkReboot: true, NetworkDifferences: []string{},
+				TreeIdentity: dvdDigest, Network: true, NetworkReboot: true, NetworkDifferences: []string{}, SELinux: true,
 				OS:     OSEvidence{ID: "rhel", Kernel: "5.14.0-570.12.1.el9_6.x86_64", VersionID: "9.8"},
 				Update: UpdateEvidence{State: updateNone},
 			},
@@ -318,7 +320,7 @@ func TestEvidenceMatchesItsGoldens(t *testing.T) {
 			Evidence{
 				Address: updated.Address, HostKey: "ssh-ed25519 AAAAHOST", Image: true, Marker: string(updatedMarker),
 				Postcondition: true, Power: "On", Reachable: true, Request: digest, Tree: true, TreeContent: true,
-				TreeIdentity: dvdDigest, Network: true, NetworkReboot: true, NetworkDifferences: []string{},
+				TreeIdentity: dvdDigest, Network: true, NetworkReboot: true, NetworkDifferences: []string{}, SELinux: true,
 				Registration: RegistrationEvidence{Consumer: "11111111-2222-4333-8444-555555555555", State: registrationOwned},
 				Update:       completedUpdate(updated),
 				OS:           OSEvidence{ID: "rhel", VersionID: updated.ExpectedRelease},
@@ -331,7 +333,7 @@ func TestEvidenceMatchesItsGoldens(t *testing.T) {
 			Evidence{
 				Address: satellite.Address, HostKey: "ssh-ed25519 AAAAHOST", Image: true, Marker: string(satelliteMarker),
 				Postcondition: true, Power: "On", Reachable: true, Request: digest, Tree: true, TreeContent: true,
-				TreeIdentity: dvdDigest, Network: true, NetworkReboot: true, NetworkDifferences: []string{},
+				TreeIdentity: dvdDigest, Network: true, NetworkReboot: true, NetworkDifferences: []string{}, SELinux: true,
 				Registration: RegistrationEvidence{Consumer: "11111111-2222-4333-8444-555555555555", State: registrationOwned},
 				Update:       satelliteUpdate,
 				OS:           OSEvidence{ID: "rhel", VersionID: satellite.ExpectedRelease},

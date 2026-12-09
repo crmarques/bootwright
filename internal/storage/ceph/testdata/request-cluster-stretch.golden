@@ -47,6 +47,7 @@
       "machine": "node-1",
       "name": "node-1",
       "port": 22,
+      "selinux": "managed",
       "sshKeyRef": "fleet-key",
       "user": "operator"
     },
@@ -70,6 +71,7 @@
       "machine": "node-2",
       "name": "node-2",
       "port": 22,
+      "selinux": "managed",
       "sshKeyRef": "fleet-key",
       "user": "operator"
     },
@@ -93,6 +95,7 @@
       "machine": "node-3",
       "name": "node-3",
       "port": 22,
+      "selinux": "managed",
       "sshKeyRef": "fleet-key",
       "user": "operator"
     },
@@ -116,6 +119,7 @@
       "machine": "node-4",
       "name": "node-4",
       "port": 22,
+      "selinux": "managed",
       "sshKeyRef": "fleet-key",
       "user": "operator"
     },
@@ -131,6 +135,7 @@
       "name": "tie",
       "port": 22,
       "provided": true,
+      "selinux": "external",
       "sshKeyRef": "fleet-key",
       "user": "operator"
     }

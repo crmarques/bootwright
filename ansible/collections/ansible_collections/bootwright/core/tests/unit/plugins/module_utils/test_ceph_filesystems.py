@@ -41,7 +41,7 @@ FS_NEW = ("fs", "new", "files", "cephfs-metadata", "cephfs-data", "set", "max_md
 def cluster(mds_count=None):
     hosts = [{"name": "node-" + str(i), "machine": "machine-" + str(i), "address": "192.0.2." + str(i), "user": "operator", "port": 22,
               "devices": [{"path": "/dev/vdb", "serial": "disk" + str(i), "sizeBytes": GIB}], "labels": [], "location": {},
-              "sshKeyRef": "fleet-key"} for i in range(1, 4)]
+              "selinux": "managed", "sshKeyRef": "fleet-key"} for i in range(1, 4)]
     names = [h["name"] for h in hosts]
     mds = {"service_type": "mds", "service_id": "files", "placement": {"hosts": names}}
     if mds_count is not None:

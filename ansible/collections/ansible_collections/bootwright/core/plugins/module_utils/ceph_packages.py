@@ -94,7 +94,9 @@ def ceph_directory(directory, request, owned):
 
 
 def host_admission(request, host):
-    ceph_native.prove_fips(request, next((item for item in request["hosts"] if item["name"] == host), None))
+    named = next((item for item in request["hosts"] if item["name"] == host), None)
+    ceph_native.prove_fips(request, named)
+    ceph_native.prove_selinux(named)
     actual_platform()
     directory = ceph_root()
     if directory is None:

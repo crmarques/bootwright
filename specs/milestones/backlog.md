@@ -10211,3 +10211,21 @@ Do not substitute a name-based delete after a pre-read, or add an unqualified
 low-level helper. Neither proves that the mutation cannot hit a replacement.
 This narrows X1077 under [D306](#d306) and leaves the remaining inverse work in
 [B491](m2.md#b491). See the [online removal design](../deferred/ceph-online-removal.md).
+
+### D312
+
+**owner** (2026-12-08), answering question P2 of the audit 010 Window B
+host-preparation review: “ok for P2a”. A Machine carries
+`spec.selinux.management: managed | external` beside `spec.firewall`, with
+the firewall field's omission, null and empty rules: omission on a provided
+Machine means `external`, on an installed one `managed` unless its install
+profile explicitly selects a permissive or disabled mode; `managed` with a
+non-enforcing profile refuses at validate; a `managed` Machine is made to
+enforce the targeted policy, with a relabel and reboot when needed, after its
+prior state is recorded. The reason is that Ceph requires SELinux enforcing,
+and a provided host's SELinux is otherwise its operator's. Rejected: (b)
+leaving SELinux always operator-owned, with Ceph only proving it, and (c)
+letting the Ceph host preflight change SELinux itself. X1163 tracks
+[B2461](m1.md#b2461) and [B2462](m1.md#b2462). The owning contracts are the
+[host SELinux policy](../api/machines.md#host-selinux-policy) and
+[host SELinux](../managed-os.md#host-selinux).

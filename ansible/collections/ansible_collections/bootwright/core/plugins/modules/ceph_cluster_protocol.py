@@ -90,6 +90,7 @@ options:
       - dashboard-manager
       - hostname-mismatch
       - time-unsynchronized
+      - selinux-not-enforcing
       - foreign-client
       - foreign-pool
       - foreign-profile

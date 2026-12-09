@@ -252,7 +252,7 @@ func TestTheSMBConsumerAndReplicationBlocksBindAProvidedTiebreakersPinnedHostKey
 }
 
 func TestEveryBlockThatDialsAFIPSTiebreakerRefusesItsWeakPinnedHostKey(t *testing.T) {
-	tie := Host{Name: "tie", Machine: "tie", Address: tieAddress, Port: 22, KnownHostsRef: "tie-known-hosts", Provided: true, SSHKeyRef: "fleet-key"}
+	tie := Host{Name: "tie", Machine: "tie", Address: tieAddress, Port: 22, KnownHostsRef: "tie-known-hosts", Provided: true, SELinux: "external", SSHKeyRef: "fleet-key"}
 	weak := trust.HostKey{Type: "ssh-ed25519", PublicKey: wire([]byte("ssh-ed25519"), make([]byte, 32))}
 	for _, key := range []trust.HostKey{weak, rsaKey(2048)} {
 		e := lifecycle.Execution{Material: map[string]secrets.Material{"tie-known-hosts": secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte(key.Line(tieAddress, 22))})}}

@@ -383,7 +383,8 @@ the `minimal` environment, the profile's packages, the clevis packages of an
 encrypted root disk, `subscription-manager` for a profile that registers
 ([Registration](#registration)), and `qemu-guest-agent` on a
 Machine whose identity channel is the guest agent; the profile's enabled and
-disabled services; SELinux and firewall as selected; and a `%post` that writes
+disabled services; SELinux as selected, enforcing when no mode is and SELinux
+is [managed](#host-selinux); firewall as selected; and a `%post` that writes
 the install marker, establishes the host key its identity channel requires,
 writes the regional formats, the configured repositories and, for a profile
 updating `withinRelease` that registers with no Satellite, the release
@@ -2579,18 +2580,20 @@ other.
 | [Provided registration](#provided-registration) | the hostname, when the registration is in the machines stage or a later one |
 | [Provided time synchronization](#provided-time-synchronization) | the registration, and the hostname when the time synchronization is in the machines stage or a later one |
 | [Provided OS updates](#provided-os-updates) | the registration, and the time synchronization when the update is in the machines stage or a later one |
+| [Host SELinux](#host-selinux) | the update, the hostname, the registration and the time synchronization |
 | The managed firewall and the managed lifecycle enrollment | none of these |
-| Any other block that waits for the Machine's hardware claim, such as a Ceph host or an add-on | the update and the registration, and, in the machines stage or a later one, the hostname and the time synchronization |
+| Any other block that waits for the Machine's hardware claim, such as a Ceph host or an add-on | the update and the registration, and, in the machines stage or a later one, the hostname, the time synchronization and the host SELinux |
 
 Every block that waits for the Machine's hardware claim, and the managed
 firewall, also waits for the Machine's managed lifecycle enrollment. A block
 before the machines stage therefore waits for no hostname and no time
 synchronization.
 
-The update, hostname, time synchronization and managed firewall blocks of one
-Machine share the exclusive key `provided-os/<machine>` whenever the Machine has
-an update, hostname or time synchronization block, so they never overlap, because
-the update reboots the host; the registration block holds no exclusive key.
+The update, hostname, time synchronization, host SELinux and managed firewall
+blocks of one Machine share the exclusive key `provided-os/<machine>` whenever
+the Machine has an update, hostname, time synchronization or host SELinux
+block, so they never overlap, because the update and the SELinux relabel reboot
+the host (`TestHostSELinuxFollowsTheProvidedStepsAndGatesMachineConsumers`); the registration block holds no exclusive key.
 `dependOnProvidedUpdates` plans the waits, and
 `TestProvidedUpdateWaitsForEnrollmentAndGatesMachineConsumers`,
 `TestProvidedHostnameGatesMachineConsumersAndSharesTheHostExclusion`,
@@ -2608,7 +2611,8 @@ A provided Machine's operating system is never Bootwright's: the host outlives
 every context, and no record holds what it was before the apply. Each provided
 block's removal therefore retains its effect on the host instead of guessing a
 before-state: the hostname, the registration with its CA and repository files,
-the time synchronization with any chrony package it installed, the updates
+the time synchronization with any chrony package it installed, the
+[host SELinux](#host-selinux) enforcing the targeted policy, the updates
 with their release lock or package policy and receipts, and the firewalld a
 [firewall preparation](#host-firewall-requirements) installed and started.
 Each of these removals declares its effects at `machine/<m>/root`, retained
@@ -3237,6 +3241,150 @@ any Ceph block runs.
 | `time-unproved` | Make the declared servers reachable from the Machine on UDP port 123, or name servers it can reach in `spec.os.provided.ntp`, and repeat apply; the host keeps the configuration it had. |
 | `time-unavailable` | Restore `chronyd` and the Machine's route to its tools, or, when the record `/etc/bootwright/provided-time.json` is unreadable or outstanding, restore `/etc/chrony.conf` and `chronyd` from it by hand and remove it, and repeat apply. |
 
+## Host SELinux
+
+### Selection
+
+A Machine's [SELinux management](api/machines.md#host-selinux-policy)
+resolves to `managed` or `external` (`machine.SELinuxManagement`,
+`TestSELinuxOmissionFollowsTheLifecycleAndTheInstallProfile`). Ceph requires
+its hosts to enforce SELinux, so a consumer that needs SELinux reads that
+resolution: on an `external` Machine it only proves SELinux already enforcing
+the targeted policy and refuses, naming the Machine, when it is not; on a
+`managed` one Bootwright makes it so first. A Ceph host proves it on every apply
+before any effect with the same read-only proof the [effect](#effect-2) ends
+with, so SELinux that drifts to permissive refuses there
+([`selinux-not-enforcing`](ceph-native-api.md#hosts-placement-and-crush)).
+
+A Bootwright-installed Machine that resolves `managed` is installed enforcing:
+its Kickstart carries `selinux --enforcing` even when the install profile sets
+no mode, so the installer, Anaconda's own `selinux` command, realizes it.
+
+Its installation's completion proof then requires SELinux, as it requires
+FIPS mode and the network: the frozen request carries the resolution in
+`selinux` and `requires.selinux`, and the adapter reads, as the fleet account
+through `sudo -n`, the runtime mode, the loaded policy (`sestatus`), the
+configured mode and policy, and the disabling arguments of the booted kernel,
+of every boot entry (`grubby --info=ALL`), of `/etc/kernel/cmdline` and of
+`GRUB_CMDLINE_LINUX` in `/etc/default/grub`. Evidence `selinux` is true only
+when the runtime is enforcing the loaded targeted policy, the configuration
+says `enforcing` and `targeted`, and no disabling argument remains. A replay
+converges drift that needs neither a relabel nor a reboot: it sets the
+configured mode, removes the disabling arguments from every entry with
+`grubby --update-kernel=ALL --remove-args`, removes them from the two files,
+runs `setenforce 1`, and reads again; the apply is then `changed`. Drift that
+needs a relabel or a reboot (a disabled runtime, another loaded policy, or a
+disabling argument on the booted kernel) refuses `selinux-unproved` naming the
+Machine and the native steps (`fixfiles -F onboot`, a permissive boot, the
+reboot, `grubby`), and an `external` Machine requires none of this.
+
+A remote provided Machine that resolves `managed` has an `os-selinux-<machine>`
+block (`machine.ManagedSELinuxHost`). The controller Machine refuses `managed`
+at validate, because the block can reboot the host, and so does a provided
+Machine without pinned lifecycle SSH.
+
+### Effect
+
+`hostselinux.Capability` freezes the pinned placement in the
+`os-selinux-<machine>` block in the machines stage. It waits for the hardware
+claim, any managed lifecycle enrollment and the Machine's other provided blocks
+as the [wait table](#provided-block-waits) states, and every block of the
+machines stage or a later one that waits for the Machine's hardware claim, a
+Ceph host included, waits for it.
+
+The worker runs as root on the pinned host and uses the OS's own tools; no
+Bootwright code labels files or loads policy:
+
+1. A host without an installed targeted policy store
+   (`/etc/selinux/targeted/policy/policy.*`) refuses `selinux-policy` before any
+   change. A `/etc/selinux/config` that is a link, not a regular file or larger
+   than 64 KiB refuses `selinux-config` before any change.
+2. A host already enforcing (`/sys/fs/selinux/enforce` reads `1`), running the
+   loaded targeted policy, configured `SELINUX=enforcing` and
+   `SELINUXTYPE=targeted`, and booted and configured
+   without a kernel argument `selinux=0` or `enforcing=0` changes nothing. The
+   configured arguments are those of every boot entry `grubby --info=ALL`
+   lists, the rescue entry included, of `/etc/kernel/cmdline`, which
+   `kernel-install` gives a newly installed kernel, and of the
+   `GRUB_CMDLINE_LINUX` and `GRUB_CMDLINE_LINUX_DEFAULT` lines of
+   `/etc/default/grub`, which a regenerated boot configuration takes.
+3. Otherwise, unless a record an earlier apply left is outstanding, it first
+   records the prior configuration file's bytes, mode, owner and label or its
+   absence, the policy, the runtime mode (`enforcing`, `permissive` or
+   `disabled`), the boot ID, the disabling kernel arguments and whether a
+   relabel is owed, naming the request digest for the operator alone, in the
+   root-only `/etc/bootwright/host-selinux.json`, written 0600 through a staged
+   rename and synced with its directory. The policy is the one the running
+   kernel loaded, as `sestatus` reports it, or the configured `SELINUXTYPE`
+   while SELinux is disabled, so a configuration without that line on a host
+   running the targeted policy owes no relabel. A relabel is owed when SELinux
+   was disabled or the policy was not `targeted`. An outstanding record is
+   never recorded again, so it keeps the state before the first change, and
+   every later step reads what is owed from it, never from the current boot.
+4. It checks an outstanding scheduled relabel. A relabel scheduled in an
+   earlier boot is done only when no `/.autorelabel` remains and the later boot
+   loaded the targeted policy. Until then, the relabel stays owed and no proof
+   passes. If a replay finds SELinux disabled or another policy loaded after
+   recording that no relabel is owed, it records a relabel owed before any
+   setting changes.
+5. It sets `SELINUX` and `SELINUXTYPE=targeted` in place, keeping every other
+   line, the file's mode, owner and label, through a staged rename: `permissive`
+   while a relabel is owed, so the relabel boot never runs enforcing on an
+   unlabeled file system, as Red Hat's procedure for enabling SELinux states,
+   and `enforcing` otherwise. It removes disabling kernel arguments with
+   `grubby --update-kernel=ALL --remove-args="selinux enforcing"`, which
+   updates every boot entry, the rescue entry included; a disabling argument
+   that `/etc/kernel/cmdline` or `/etc/default/grub` still holds afterwards is
+   removed from that file in place, keeping its other words, mode, owner and
+   label. With a relabel owed, the worker completes these changes before it
+   schedules a full relabel with `fixfiles -F onboot` if needed, proves
+   `/.autorelabel` present, and records the relabel scheduled in this boot.
+6. An owed relabel, a boot that still carries a disabling kernel argument or a
+   disabled runtime reboots the host through the same `ansible.builtin.reboot`
+   path a [provided update](#provided-os-updates) uses, whose bound covers the
+   relabel boot; the worker then proves a new boot ID and repeats steps 4 and 5,
+   which, once the relabel is done, configure enforcing. A permissive host runs
+   `setenforce 1`.
+7. It proves the relabel done or never owed, enforcing mode, the loaded
+   targeted policy, the targeted configuration and policy store, and no
+   disabling kernel argument at boot or in any configured source, and only then
+   removes the record. A part that does
+   not prove refuses `selinux-unproved`, naming the first part (`relabel`,
+   `runtime`, `config`, `policy`, `kernel` or `reboot`), and keeps the record.
+   Bootwright never sets a host back to permissive or disabled after a
+   completed proof.
+
+A completed apply's evidence keeps the host's state before the first change:
+the configured mode, the policy, the runtime mode and the disabling kernel
+arguments, read from the record, or the enforcing targeted state of a host that
+already held it. A later apply that finds the host already enforcing keeps the
+earlier evidence's prior state, and so does an observation, which reads no
+prior state of its own, when it resolves an interrupted apply; the controller
+still knows what the host was after the host-side record is removed. Evidence
+that resolves an apply interrupted before any evidence was kept carries none.
+
+It reports `changed` when it changed the host or settled an outstanding
+record, and `unchanged` otherwise. An observation reads every part and the
+record without changing them: a host that holds every part with no record
+proves completion, an outstanding record reads a partial effect the next apply
+converges, any other state no effect, and a read the host does not answer
+`unknown`, an unknown effect
+([resolution outcomes](state-reconciliation.md#resolution-outcomes)).
+Destroy retains SELinux enforcing and the relabeled files; the block's removal
+has no host effect, as [provided host removal](#provided-host-removal) states.
+A record outstanding at destroy stays on the host for its owner.
+`test_managedos_host_selinux.py` holds the worker and
+`TestOnlyAManagedRemoteProvidedMachinePlansABlock` the selection.
+
+### SELinux refusals
+
+| Reason | Remedy |
+| --- | --- |
+| `selinux-policy` | Install `selinux-policy-targeted` on the Machine, or set `spec.selinux.management` to `external`, and repeat apply. |
+| `selinux-config` | Replace `/etc/selinux/config` with a regular file of at most 64 KiB, and repeat apply. |
+| `selinux-unproved` | Check the Machine's boot and SELinux denials, such as with `journalctl -b` and `ausearch -m AVC`, make it boot enforcing the targeted policy and repeat apply; `/etc/bootwright/host-selinux.json` keeps the state it had before. |
+| `selinux-unavailable` | Restore the SELinux tools and root file system of the Machine, or, when `/etc/bootwright/host-selinux.json` is unreadable, set SELinux by hand to the state it names and remove it, and repeat apply. |
+
 ## Shared package-tree publication
 
 For a hosted package source, Managed OS plans one block per context and
@@ -3565,6 +3713,7 @@ lists the controller-side records.
 | Receipts under `/etc/bootwright/provided-updates` | a [provided OS update](#provided-os-updates) | one original apply | each apply proves its own transaction and boot, so a receipt destroy retained stays its earlier apply's | a later apply neither reads nor replaces it; one it cannot attribute refuses `update-foreign` |
 | `/etc/bootwright/provided-registration.json` | [provided registration](#provided-registration) | the host | it holds the host's settings before the first change, which only that change saw, so it stays the rollback target until a run that converges or rolls back removes it | any later apply, of any context, adopts an outstanding record as its rollback target; the request digest it names is for the operator alone and no code compares it |
 | `/etc/bootwright/provided-time.json` | [provided time synchronization](#provided-time-synchronization) | the host | as the registration record, for the time configuration and `chronyd` | as the registration record |
+| `/etc/bootwright/host-selinux.json` | [host SELinux](#host-selinux) | the host | as the registration record, for the SELinux configuration, runtime mode, loaded policy and kernel arguments before the first change; Bootwright never restores it. It also holds whether a relabel is owed, decided once from that prior state, and the boot in which `fixfiles -F onboot` scheduled it | as the registration record; an apply that finds it reads the owed relabel from it, never from the current runtime or boot, and clears it only after a later boot loaded targeted and left no `/.autorelabel`; no proof passes while it is owed |
 | `/etc/bootwright/network-marker.json`, mode 0644 | the installation's [network convergence](#network-convergence) | one request digest and boot | it proves this request's network was committed in an earlier boot | an apply settles `unchanged` only over a marker naming its own request from an earlier boot; any other converges the network again |
 | `/etc/bootwright/registration.json` | the installation's [registration](#registration) | one request digest | it names the consumer this installation registered, so the certificate's CN proves the registration its own | a record of another digest proves no ownership of the registration |
 | `/etc/bootwright/root-wwn` | the installation's `%post` for a serial-declared root | one installation | it holds the WWN the proved root reported, which the completion and each observation read | an unread or malformed record leaves `rootWWN` unproved |

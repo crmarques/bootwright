@@ -20,6 +20,8 @@ func TestTheRequestFreezesTheProofsItsFieldsRequire(t *testing.T) {
 		want    Requires
 	}{
 		"plain":      {Request{}, Requires{}},
+		"selinux":    {Request{SELinux: "managed"}, Requires{SELinux: true}},
+		"external":   {Request{SELinux: "external"}, Requires{}},
 		"fips":       {Request{InstallerArguments: []string{"ifname=enp1s0:52:54:00:00:00:01", fipsArgument}}, Requires{FIPS: true}},
 		"fips=0":     {Request{InstallerArguments: []string{"fips=0"}}, Requires{}},
 		"encrypting": {Request{DiskEncryption: &DiskEncryption{RecoveryPassphraseRef: "recovery"}}, Requires{RootEncryption: true}},

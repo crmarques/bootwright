@@ -49,6 +49,7 @@ import (
 	"github.com/crmarques/bootwright/internal/machine/hardware"
 	"github.com/crmarques/bootwright/internal/managedos/diskdiscovery"
 	"github.com/crmarques/bootwright/internal/managedos/hostfirewall"
+	"github.com/crmarques/bootwright/internal/managedos/hostselinux"
 	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/managedos/physicalerase"
 	"github.com/crmarques/bootwright/internal/managedos/providedhostname"
@@ -357,6 +358,12 @@ func contractRows() []contractRow {
 			noEffect: map[string]any{"version": providedtime.EvidenceVersion, "state": "absent", "servers": []string{"192.0.2.1"}},
 			declared: "specs/managed-os.md, Provided time synchronization: removal retains the Machine's time configuration without contacting it",
 			drift:    map[string]any{"servers": []string{"192.0.2.2"}}},
+		{kind: installation.Kind, implementation: hostselinux.Implementation, example: "lab-rhel+selinux", quiescenceDerivedBy: "removal retains the Machine's SELinux state (specs/managed-os.md#host-selinux)",
+			retains: true, retirementOnly: true, presence: contractHostSELinuxPresence,
+			absence:  map[string]any{"version": hostselinux.EvidenceVersion, "state": "retained"},
+			noEffect: map[string]any{"version": hostselinux.EvidenceVersion, "state": "absent"},
+			declared: "specs/managed-os.md, Host SELinux: removal retains the Machine's SELinux state without contacting it",
+			drift:    map[string]any{"state": "unknown", "postcondition": false}},
 		{kind: installation.Kind, implementation: hostfirewall.FirewallImplementation, example: "lab-rhel+firewall", quiescenceDerivedBy: "every block that published a requirement is removed before it, or its services leave with the Machine (specs/managed-os.md#firewall-requests-and-removal)", presence: contractFirewallPresence,
 			reads: map[string]reconciliation.EffectState{"observe-removal-proves-absence": reconciliation.EffectPartial}, readsWhy: "specs/managed-os.md, Firewall requests and removal: an installed Machine's firewall removal ends by powering the Machine off, so its observation reads the absence of the services as partial until that attempt settles",
 			partial: map[string]any{"services": []any{map[string]any{"name": contractFirewallService, "state": "owned", "digest": strings.Repeat("a", 64), "covered": false, "memberships": []any{}}}},
@@ -1756,7 +1763,8 @@ func contractInstallationPresence(t *testing.T, execution lifecycle.Execution) m
 		"hostKey": contractHostKey(t), "reachable": true,
 		"power": "On", "image": true, "tree": request.Tree != nil,
 		"network": true, "networkReboot": true, "networkDifferences": []any{},
-		"os": map[string]any{"id": "rhel", "versionId": request.ExpectedRelease},
+		"os":      map[string]any{"id": "rhel", "versionId": request.ExpectedRelease},
+		"selinux": request.Requires.SELinux,
 	}
 	if request.TreeMedia != nil {
 		presence["treeIdentity"] = request.TreeMedia.SHA256
@@ -2537,6 +2545,11 @@ func withContractHostPorts(resolver capabilityResolver, runner capabilityRunner)
 		}
 	}
 	return resolver
+}
+
+func contractHostSELinuxPresence(_ *testing.T, _ lifecycle.Execution) map[string]any {
+	prior := map[string]any{"kernelArguments": []any{"selinux=0"}, "mode": "disabled", "policy": "targeted", "runtime": "disabled"}
+	return map[string]any{"postcondition": true, "version": hostselinux.EvidenceVersion, "state": "complete", "prior": prior}
 }
 
 func contractProvidedTimePresence(_ *testing.T, _ lifecycle.Execution) map[string]any {

@@ -41,6 +41,7 @@ options:
       - dashboard-manager
       - hostname-mismatch
       - time-unsynchronized
+      - selinux-not-enforcing
       - request
       - artifact
       - ownership

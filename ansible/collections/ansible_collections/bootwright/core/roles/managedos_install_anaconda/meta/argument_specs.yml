@@ -184,7 +184,14 @@ argument_specs:
               registration: *required
               rootEncryption: *required
               rootWWN: *required
+              selinux: *required
               update: *required
+          selinux:
+            type: str
+            required: true
+            choices:
+              - managed
+              - external
           servedRoot:
             type: str
             required: true

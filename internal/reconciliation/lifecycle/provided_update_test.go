@@ -184,3 +184,53 @@ func TestProvidedTimeFollowsTheHostnameAndRegistrationAndPrecedesEveryMachineCon
 		}
 	}
 }
+
+func TestHostSELinuxFollowsTheProvidedStepsAndGatesMachineConsumers(t *testing.T) {
+	hardware := []reconciliation.ObjectRef{{Kind: string(api.Machine), Object: "witness", Family: machine.HardwareFamily}}
+	step := func(id, family string) reconciliation.BlockDefinition {
+		return reconciliation.BlockDefinition{ID: id, Stage: reconciliation.StageMachines, Kind: string(api.Machine), Object: "witness", Family: family, Requires: hardware}
+	}
+	definitions := []reconciliation.BlockDefinition{
+		{ID: "claim", Kind: string(api.Machine), Object: "witness", Family: machine.HardwareFamily},
+		step("hostname", machine.ProvidedHostnameFamily), step("registration", machine.ProvidedRegistrationFamily),
+		step("time", machine.ProvidedTimeFamily), step("update", machine.ProvidedUpdateFamily), step("selinux", machine.SELinuxFamily),
+		step("firewall", machine.FirewallFamily),
+		{ID: "ceph", Stage: reconciliation.StageClusters, Requires: hardware},
+		{ID: "controller-consumer", Stage: reconciliation.StageController, Requires: hardware},
+	}
+	got, err := reconciliation.ResolveRequirements(dependOnProvidedUpdates(definitions))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][]string{
+		"claim": nil, "hostname": {"claim"}, "registration": {"claim", "hostname"}, "time": {"claim", "hostname", "registration"},
+		"update": {"claim", "registration", "time"}, "selinux": {"claim", "hostname", "registration", "time", "update"},
+		"firewall": {"claim"}, "ceph": {"claim", "hostname", "registration", "selinux", "time", "update"},
+		"controller-consumer": {"claim", "registration", "update"},
+	}
+	for _, definition := range got {
+		if !slices.Equal(definition.Dependencies, want[definition.ID]) {
+			t.Errorf("%s dependencies = %v, want %v", definition.ID, definition.Dependencies, want[definition.ID])
+		}
+		shared := slices.Contains(definition.Exclusive, "provided-os/witness")
+		if wantShared := slices.Contains([]string{"hostname", "time", "update", "selinux", "firewall"}, definition.ID); shared != wantShared {
+			t.Errorf("%s shares the provided-os exclusion = %v, want %v", definition.ID, shared, wantShared)
+		}
+	}
+}
+
+func TestHostSELinuxGatesOnlyRequirementsOfItsMachineKind(t *testing.T) {
+	definitions := []reconciliation.BlockDefinition{
+		{ID: "claim", Kind: string(api.Machine), Object: "witness", Family: machine.HardwareFamily},
+		{ID: "selinux", Stage: reconciliation.StageMachines, Kind: string(api.Machine), Object: "witness", Family: machine.SELinuxFamily,
+			Requires: []reconciliation.ObjectRef{{Kind: string(api.Machine), Object: "witness", Family: machine.HardwareFamily}}},
+		{ID: "other-claim", Kind: "Other", Object: "witness", Family: machine.HardwareFamily},
+		{ID: "foreign", Stage: reconciliation.StageClusters, Kind: "Other", Object: "consumer",
+			Requires: []reconciliation.ObjectRef{{Kind: "Other", Object: "witness", Family: machine.HardwareFamily}}},
+	}
+	for _, definition := range dependOnHostSELinux(definitions) {
+		if definition.ID == "foreign" && (len(definition.Requires) != 1 || len(definition.Exclusive) != 0) {
+			t.Fatalf("a requirement of another kind was gated on the Machine's SELinux: %+v", definition)
+		}
+	}
+}

@@ -142,7 +142,7 @@ block os-package-tree-rhel-9-8
   depends artifact-server-lab-artifacts controller-prerequisites
   impact publish-content /var/lib/bootwright-hosted/libvirt-3-nodes-ceph-object-bucket/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree
 block os-install-rhel-01
-  os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request 721df90d5355b4c9
+  os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request 2c0c4333dcc5685c
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-01 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network rhel-01
   impact enable-bmc-media-verification rhel-01 (BMC-wide; retained)
@@ -161,7 +161,7 @@ block os-install-rhel-01
   cluster-owner ceph-lab
   host rhel-01 off placed
 block os-install-rhel-02
-  os-install Machine/rhel-02 os-install-anaconda-v1 stage machines request f504c1d5ee025ec1
+  os-install Machine/rhel-02 os-install-anaconda-v1 stage machines request 6ab393ece6885a46
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-02 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network rhel-02
   impact enable-bmc-media-verification rhel-02 (BMC-wide; retained)
@@ -180,7 +180,7 @@ block os-install-rhel-02
   cluster-owner ceph-lab
   host rhel-02 off placed
 block os-install-rhel-03
-  os-install Machine/rhel-03 os-install-anaconda-v1 stage machines request 0fba0ecbb60ecaab
+  os-install Machine/rhel-03 os-install-anaconda-v1 stage machines request 265977811a525d0d
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-03 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network rhel-03
   impact enable-bmc-media-verification rhel-03 (BMC-wide; retained)
@@ -199,7 +199,7 @@ block os-install-rhel-03
   cluster-owner ceph-lab
   host rhel-03 off placed
 block ceph-host-ceph-lab-rhel-01
-  storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 6e0195e47d0c9cd3
+  storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 17d2431fb27f8680
   exclusive ceph-host/rhel-01
   depends ceph-image-ceph-lab controller-prerequisites machine-rhel-01 os-install-rhel-01 os-package-tree-rhel-9-8
   impact prepare-host rhel-01.lab.example.test packages, image, runtime, route and devices
@@ -210,7 +210,7 @@ block ceph-host-ceph-lab-rhel-01
   group identify-devices machines rhel-01
   host rhel-01 on placed
 block ceph-host-ceph-lab-rhel-02
-  storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request aa8479e11318d3a6
+  storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 5d5f1f570e65ed16
   exclusive ceph-host/rhel-02
   depends ceph-image-ceph-lab controller-prerequisites machine-rhel-02 os-install-rhel-02 os-package-tree-rhel-9-8
   impact prepare-host rhel-02.lab.example.test packages, image, runtime, route and devices
@@ -221,7 +221,7 @@ block ceph-host-ceph-lab-rhel-02
   group identify-devices machines rhel-02
   host rhel-02 on placed
 block ceph-host-ceph-lab-rhel-03
-  storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 7c3ddac7dcf1ef44
+  storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 589b3217312bb94a
   exclusive ceph-host/rhel-03
   depends ceph-image-ceph-lab controller-prerequisites machine-rhel-03 os-install-rhel-03 os-package-tree-rhel-9-8
   impact prepare-host rhel-03.lab.example.test packages, image, runtime, route and devices
@@ -232,7 +232,7 @@ block ceph-host-ceph-lab-rhel-03
   group identify-devices machines rhel-03
   host rhel-03 on placed
 block ceph-cluster-ceph-lab
-  storage-core CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 7f2ca72ca077d958
+  storage-core CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 41207cb524664d8d
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
   depends ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03 ceph-image-ceph-lab controller-prerequisites machine-rhel-01 machine-rhel-02 machine-rhel-03 os-install-rhel-01 os-install-rhel-02 os-install-rhel-03
   impact realize Ceph cluster ceph-lab
@@ -241,7 +241,7 @@ block ceph-cluster-ceph-lab
   host rhel-02 on placed
   host rhel-03 on placed
 block ceph-gateway-objects-pool-buckets-data
-  storage-core CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 2190c83a708fe3b3
+  storage-core CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 7292ad7ddfa7e92c
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph zone pool objects.rgw.buckets.data of object gateway objects
   throttle ceph/ceph-lab
@@ -250,7 +250,7 @@ block ceph-gateway-objects-pool-buckets-data
   host rhel-02 on placed
   host rhel-03 on placed
 block ceph-gateway-objects-pool-buckets-index
-  storage-core CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 0f3a59ce96070514
+  storage-core CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 0f41c0ca38c5d5ce
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph zone pool objects.rgw.buckets.index of object gateway objects
   throttle ceph/ceph-lab
@@ -259,7 +259,7 @@ block ceph-gateway-objects-pool-buckets-index
   host rhel-02 on placed
   host rhel-03 on placed
 block ceph-gateway-objects-pool-buckets-non-ec
-  storage-core CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 0b12dcc45e8693e8
+  storage-core CephObjectGateway/objects storage-ceph-core-v1 stage clusters request caacd45596d6e28f
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph zone pool objects.rgw.buckets.non-ec of object gateway objects
   throttle ceph/ceph-lab
@@ -268,7 +268,7 @@ block ceph-gateway-objects-pool-buckets-non-ec
   host rhel-02 on placed
   host rhel-03 on placed
 block ceph-gateway-objects-pool-control
-  storage-core CephObjectGateway/objects storage-ceph-core-v1 stage clusters request cec2f53e80b4b305
+  storage-core CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 8be5926cca7fcdd5
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph zone pool objects.rgw.control of object gateway objects
   throttle ceph/ceph-lab
@@ -277,7 +277,7 @@ block ceph-gateway-objects-pool-control
   host rhel-02 on placed
   host rhel-03 on placed
 block ceph-gateway-objects-pool-dedup
-  storage-core CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 642dc159b4f8595a
+  storage-core CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 507a333a8e1b55dc
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph zone pool objects.rgw.dedup of object gateway objects
   throttle ceph/ceph-lab
@@ -286,7 +286,7 @@ block ceph-gateway-objects-pool-dedup
   host rhel-02 on placed
   host rhel-03 on placed
 block ceph-gateway-objects-pool-log
-  storage-core CephObjectGateway/objects storage-ceph-core-v1 stage clusters request d4a2fd21d785eebf
+  storage-core CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 0bd46669a249b95a
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph zone pool objects.rgw.log of object gateway objects
   throttle ceph/ceph-lab
@@ -295,7 +295,7 @@ block ceph-gateway-objects-pool-log
   host rhel-02 on placed
   host rhel-03 on placed
 block ceph-gateway-objects-pool-meta
-  storage-core CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 57f9cf8b62dac9fc
+  storage-core CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 3c478bc3f91cf5c5
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph zone pool objects.rgw.meta of object gateway objects
   throttle ceph/ceph-lab
@@ -304,7 +304,7 @@ block ceph-gateway-objects-pool-meta
   host rhel-02 on placed
   host rhel-03 on placed
 block ceph-gateway-objects-pool-otp
-  storage-core CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 48572622fa5ba714
+  storage-core CephObjectGateway/objects storage-ceph-core-v1 stage clusters request cfed911ab8569c98
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph zone pool objects.rgw.otp of object gateway objects
   throttle ceph/ceph-lab
@@ -313,7 +313,7 @@ block ceph-gateway-objects-pool-otp
   host rhel-02 on placed
   host rhel-03 on placed
 block ceph-service-ceph-lab-crash
-  storage-core CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request d24b233ed8bbca00
+  storage-core CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 3f78d77859b040dc
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph service crash of ceph-lab
   throttle ceph/ceph-lab
@@ -321,7 +321,7 @@ block ceph-service-ceph-lab-crash
   host rhel-02 on placed
   host rhel-03 on placed
 block ceph-gateway-objects
-  storage-core CephObjectGateway/objects storage-ceph-core-v1 stage clusters request ab17a75f23126a85
+  storage-core CephObjectGateway/objects storage-ceph-core-v1 stage clusters request cbf058057423655a
   exclusive ceph-rgw/ceph-lab
   depends ceph-cluster-ceph-lab ceph-gateway-objects-pool-buckets-data ceph-gateway-objects-pool-buckets-index ceph-gateway-objects-pool-buckets-non-ec ceph-gateway-objects-pool-control ceph-gateway-objects-pool-dedup ceph-gateway-objects-pool-log ceph-gateway-objects-pool-meta ceph-gateway-objects-pool-otp ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph object gateway objects
@@ -343,7 +343,7 @@ block ceph-gateway-objects
   host rhel-02 on placed
   host rhel-03 on placed
 block ceph-object-user-app-writer
-  storage-core CephObjectUser/app-writer storage-ceph-core-v1 stage clusters request ed05c677a589f97b
+  storage-core CephObjectUser/app-writer storage-ceph-core-v1 stage clusters request 2312ce3135bec25a
   depends ceph-cluster-ceph-lab ceph-gateway-objects ceph-gateway-objects-pool-buckets-data ceph-gateway-objects-pool-buckets-index ceph-gateway-objects-pool-buckets-non-ec ceph-gateway-objects-pool-control ceph-gateway-objects-pool-dedup ceph-gateway-objects-pool-log ceph-gateway-objects-pool-meta ceph-gateway-objects-pool-otp ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph object user app-writer
   throttle ceph/ceph-lab
@@ -352,7 +352,7 @@ block ceph-object-user-app-writer
   host rhel-02 on placed
   host rhel-03 on placed
 block ceph-object-bucket-app-data
-  storage-core CephObjectBucket/app-data storage-ceph-core-v1 stage clusters request d0a44d1c2666b96c
+  storage-core CephObjectBucket/app-data storage-ceph-core-v1 stage clusters request 64b9d4b857ddccd9
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab ceph-object-user-app-writer controller-prerequisites
   impact realize Ceph object bucket app-data
   throttle ceph/ceph-lab
@@ -367,7 +367,7 @@ block gate-managed
   impact stop Machine/rhel-02 and prove it powered off
   impact stop Machine/rhel-03 and prove it powered off
 block ceph-object-bucket-app-data
-  CephObjectBucket/app-data storage-ceph-core-v1 stage clusters request d0a44d1c2666b96c
+  CephObjectBucket/app-data storage-ceph-core-v1 stage clusters request 64b9d4b857ddccd9
   depends gate-managed
   impact retire Ceph object bucket app-data with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -380,7 +380,7 @@ block ceph-object-bucket-app-data
   on-kept online
   on-released leaves
 block ceph-service-ceph-lab-crash
-  CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request d24b233ed8bbca00
+  CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 3f78d77859b040dc
   depends gate-managed
   impact retire Ceph service crash of ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -409,7 +409,7 @@ block proxy-lab-proxy
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block ceph-object-user-app-writer
-  CephObjectUser/app-writer storage-ceph-core-v1 stage clusters request ed05c677a589f97b
+  CephObjectUser/app-writer storage-ceph-core-v1 stage clusters request 2312ce3135bec25a
   consumes data-loss
   depends ceph-object-bucket-app-data
   impact retire Ceph object user app-writer with the hosts of ceph-lab
@@ -423,7 +423,7 @@ block ceph-object-user-app-writer
   on-kept online
   on-released leaves
 block ceph-gateway-objects
-  CephObjectGateway/objects storage-ceph-core-v1 stage clusters request ab17a75f23126a85
+  CephObjectGateway/objects storage-ceph-core-v1 stage clusters request cbf058057423655a
   exclusive ceph-rgw/ceph-lab
   depends ceph-object-user-app-writer
   impact retire Ceph object gateway objects with the hosts of ceph-lab
@@ -436,7 +436,7 @@ block ceph-gateway-objects
   on-kept online
   on-released leaves
 block ceph-gateway-objects-pool-buckets-data
-  CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 2190c83a708fe3b3
+  CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 7292ad7ddfa7e92c
   depends ceph-gateway-objects ceph-object-user-app-writer
   impact retire Ceph zone pool objects.rgw.buckets.data of object gateway objects with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -448,7 +448,7 @@ block ceph-gateway-objects-pool-buckets-data
   on-kept online
   on-released leaves
 block ceph-gateway-objects-pool-buckets-index
-  CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 0f3a59ce96070514
+  CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 0f41c0ca38c5d5ce
   depends ceph-gateway-objects ceph-object-user-app-writer
   impact retire Ceph zone pool objects.rgw.buckets.index of object gateway objects with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -460,7 +460,7 @@ block ceph-gateway-objects-pool-buckets-index
   on-kept online
   on-released leaves
 block ceph-gateway-objects-pool-buckets-non-ec
-  CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 0b12dcc45e8693e8
+  CephObjectGateway/objects storage-ceph-core-v1 stage clusters request caacd45596d6e28f
   depends ceph-gateway-objects ceph-object-user-app-writer
   impact retire Ceph zone pool objects.rgw.buckets.non-ec of object gateway objects with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -472,7 +472,7 @@ block ceph-gateway-objects-pool-buckets-non-ec
   on-kept online
   on-released leaves
 block ceph-gateway-objects-pool-control
-  CephObjectGateway/objects storage-ceph-core-v1 stage clusters request cec2f53e80b4b305
+  CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 8be5926cca7fcdd5
   depends ceph-gateway-objects ceph-object-user-app-writer
   impact retire Ceph zone pool objects.rgw.control of object gateway objects with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -484,7 +484,7 @@ block ceph-gateway-objects-pool-control
   on-kept online
   on-released leaves
 block ceph-gateway-objects-pool-dedup
-  CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 642dc159b4f8595a
+  CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 507a333a8e1b55dc
   depends ceph-gateway-objects ceph-object-user-app-writer
   impact retire Ceph zone pool objects.rgw.dedup of object gateway objects with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -496,7 +496,7 @@ block ceph-gateway-objects-pool-dedup
   on-kept online
   on-released leaves
 block ceph-gateway-objects-pool-log
-  CephObjectGateway/objects storage-ceph-core-v1 stage clusters request d4a2fd21d785eebf
+  CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 0bd46669a249b95a
   depends ceph-gateway-objects ceph-object-user-app-writer
   impact retire Ceph zone pool objects.rgw.log of object gateway objects with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -508,7 +508,7 @@ block ceph-gateway-objects-pool-log
   on-kept online
   on-released leaves
 block ceph-gateway-objects-pool-meta
-  CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 57f9cf8b62dac9fc
+  CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 3c478bc3f91cf5c5
   depends ceph-gateway-objects ceph-object-user-app-writer
   impact retire Ceph zone pool objects.rgw.meta of object gateway objects with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -520,7 +520,7 @@ block ceph-gateway-objects-pool-meta
   on-kept online
   on-released leaves
 block ceph-gateway-objects-pool-otp
-  CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 48572622fa5ba714
+  CephObjectGateway/objects storage-ceph-core-v1 stage clusters request cfed911ab8569c98
   depends ceph-gateway-objects ceph-object-user-app-writer
   impact retire Ceph zone pool objects.rgw.otp of object gateway objects with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -532,7 +532,7 @@ block ceph-gateway-objects-pool-otp
   on-kept online
   on-released leaves
 block ceph-cluster-ceph-lab
-  CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 7f2ca72ca077d958
+  CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 41207cb524664d8d
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
   depends ceph-gateway-objects ceph-gateway-objects-pool-buckets-data ceph-gateway-objects-pool-buckets-index ceph-gateway-objects-pool-buckets-non-ec ceph-gateway-objects-pool-control ceph-gateway-objects-pool-dedup ceph-gateway-objects-pool-log ceph-gateway-objects-pool-meta ceph-gateway-objects-pool-otp ceph-object-bucket-app-data ceph-object-user-app-writer ceph-service-ceph-lab-crash
   impact retire Ceph cluster ceph-lab with the hosts of ceph-lab
@@ -547,7 +547,7 @@ block ceph-cluster-ceph-lab
   on-kept online
   on-released leaves
 block ceph-host-ceph-lab-rhel-01
-  CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 6e0195e47d0c9cd3
+  CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 17d2431fb27f8680
   exclusive ceph-host/rhel-01
   depends ceph-cluster-ceph-lab
   impact release-host rhel-01.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
@@ -560,7 +560,7 @@ block ceph-host-ceph-lab-rhel-01
   on-kept online
   on-released leaves
 block ceph-host-ceph-lab-rhel-02
-  CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request aa8479e11318d3a6
+  CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 5d5f1f570e65ed16
   exclusive ceph-host/rhel-02
   depends ceph-cluster-ceph-lab
   impact release-host rhel-02.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
@@ -573,7 +573,7 @@ block ceph-host-ceph-lab-rhel-02
   on-kept online
   on-released leaves
 block ceph-host-ceph-lab-rhel-03
-  CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 7c3ddac7dcf1ef44
+  CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 589b3217312bb94a
   exclusive ceph-host/rhel-03
   depends ceph-cluster-ceph-lab
   impact release-host rhel-03.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
@@ -593,7 +593,7 @@ block ceph-image-ceph-lab
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-rhel-01
-  Machine/rhel-01 os-install-anaconda-v1 stage machines request 721df90d5355b4c9
+  Machine/rhel-01 os-install-anaconda-v1 stage machines request 2c0c4333dcc5685c
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01
   impact remove-content /var/lib/bootwright-hosted/libvirt-3-nodes-ceph-object-bucket/services/artifact-server/lab-artifacts/public/os/machines/rhel-01/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines rhel-01
@@ -607,7 +607,7 @@ block os-install-rhel-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-rhel-02
-  Machine/rhel-02 os-install-anaconda-v1 stage machines request f504c1d5ee025ec1
+  Machine/rhel-02 os-install-anaconda-v1 stage machines request 6ab393ece6885a46
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-02
   impact remove-content /var/lib/bootwright-hosted/libvirt-3-nodes-ceph-object-bucket/services/artifact-server/lab-artifacts/public/os/machines/rhel-02/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines rhel-02
@@ -621,7 +621,7 @@ block os-install-rhel-02
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-rhel-03
-  Machine/rhel-03 os-install-anaconda-v1 stage machines request 0fba0ecbb60ecaab
+  Machine/rhel-03 os-install-anaconda-v1 stage machines request 265977811a525d0d
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-03
   impact remove-content /var/lib/bootwright-hosted/libvirt-3-nodes-ceph-object-bucket/services/artifact-server/lab-artifacts/public/os/machines/rhel-03/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines rhel-03

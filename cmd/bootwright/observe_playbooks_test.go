@@ -128,6 +128,15 @@ func observeAllowlist() map[observeTaskKey]observeAllowance {
 	add(timeSync, "observe.yml", "ansible.builtin.assert", "validates the frozen request in memory", read)
 	add(timeSync, "refused.yml", timeProtocol, "publishes a bounded read-only refusal", observeIs("phase", "refused"))
 	add(timeSync, "refused.yml", "ansible.builtin.fail", "reports a failed read without touching the host", read)
+	const selinux = "managedos_host_selinux"
+	const selinuxProtocol = observeCollection + "managedos_host_selinux_protocol"
+	add(selinux, "observe.yml", observeCollection+selinux, "reads the SELinux record, configuration, runtime mode, policy store and kernel arguments without writing them", observeIs("operation", "observe"))
+	add(selinux, "observe.yml", selinuxProtocol, "publishes read-only SELinux evidence", func(params, _ map[string]any) bool {
+		return params["phase"] == "loaded" || params["phase"] == "completed" && params["observed"] == true
+	})
+	add(selinux, "observe.yml", "ansible.builtin.assert", "validates the frozen request in memory", read)
+	add(selinux, "refused.yml", selinuxProtocol, "publishes a bounded read-only refusal", observeIs("phase", "refused"))
+	add(selinux, "refused.yml", "ansible.builtin.fail", "reports a failed read without touching the host", read)
 	add("managedos_disk_discovery", "result.yml", "ansible.builtin.assert", "reports only static bounded failure classifications in memory", read)
 	add("managedos_disk_discovery", "observe.yml", observeCollection+"managedos_disk_discovery", "reads custody and BMC identity/state without boot, acknowledgement or cleanup", func(params, _ map[string]any) bool {
 		return params["operation"] == "observe"
@@ -271,6 +280,7 @@ func addObserveReads(add, addRealRun func(string, string, string, string, func(m
 		observeGuestRead("/usr/bin/cat", "{{ bootwright_machine_identity.marker_path }}"))
 	add("managedos_install_anaconda", "network_observe.yml", observeCollection+"managedos_network_compare", "compares the declared network with the running one in memory", read)
 	add("managedos_install_anaconda", "host_security.yml", "ansible.builtin.set_fact", "names the FIPS answers in memory", read)
+	add("managedos_install_anaconda", "selinux_read.yml", "ansible.builtin.set_fact", "names the managed SELinux answers in memory", read)
 	for _, file := range []string{"clone_proof.yml", "clone_root.yml", "clone_read.yml", "tpm.yml"} {
 		add("managedos_install_anaconda", file, "ansible.builtin.set_fact", "retains a read-only guest or seed inspection in memory", read)
 	}

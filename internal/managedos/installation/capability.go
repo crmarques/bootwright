@@ -797,6 +797,9 @@ func (c Capability) applyRefusals(execution lifecycle.Execution, request Request
 		}
 		refusals["fips-not-enabled"] = fipsNotEnabled(execution.Context, request)
 	}
+	if request.Requires.SELinux {
+		refusals["selinux-unproved"] = selinuxUnproved(request)
+	}
 	if err := encryptionRefusals(execution, request, refusals); err != nil {
 		return nil, err
 	}

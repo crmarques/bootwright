@@ -152,6 +152,12 @@ binding Machine os-provided-time-v1 os-provided-time
   SecretReferencer
   ServiceConsumer
   bindingProver
+binding Machine os-host-selinux-v1 os-selinux
+  AdditionAnswerer
+  Hosts
+  SecretClassifier
+  SecretReferencer
+  bindingProver
 binding Machine os-host-firewall-v1 os-host-firewall
   AdditionAnswerer
   ControllerPrecursor

@@ -50,7 +50,7 @@ func completeEvidence(request Request, digest, marker string) json.RawMessage {
 		Address: request.Address, HostKey: "ssh-ed25519 AAAAHOST", Image: true, Marker: marker,
 		Postcondition: true, Power: "On", Reachable: true, Request: digest, Tree: request.Tree != nil,
 		TreeIdentity: treeIdentity(request), Network: true, NetworkReboot: true, NetworkDifferences: []string{},
-		Update: completedUpdate(request), OS: OSEvidence{ID: "rhel", VersionID: request.ExpectedRelease},
+		Update: completedUpdate(request), SELinux: request.Requires.SELinux, OS: OSEvidence{ID: "rhel", VersionID: request.ExpectedRelease},
 	})
 	return data
 }

@@ -35,7 +35,7 @@ def request():
         devices = [] if i == 5 else [{"path": "/dev/vdb", "serial": "disk" + str(i), "sizeBytes": 1024 ** 3}]
         location = {} if i == 5 else {"datacenter": SITES["node-" + str(i)], "root": "default"}
         hosts.append({"name": "node-" + str(i), "machine": "machine-" + str(i), "address": "192.0.2." + str(i), "user": "operator", "port": 22,
-                      "devices": devices, "labels": [], "location": location, "sshKeyRef": "fleet-key"})
+                      "devices": devices, "labels": [], "location": location, "selinux": "managed", "sshKeyRef": "fleet-key"})
     names = [host["name"] for host in hosts]
     value = {"controller": "controller", "version": "ceph-core-v1", "action": "cluster", "cluster": "example", "owner": "apply-123", "fsid": FSID,
              "image": "registry.example.test/ceph@sha256:" + "a" * 64, "cephadm": {"path": "/usr/sbin/cephadm", "packageVersion": "20.2.1-405.el9cp"},

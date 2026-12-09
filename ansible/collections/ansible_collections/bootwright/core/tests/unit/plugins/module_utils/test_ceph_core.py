@@ -43,7 +43,7 @@ UNWRITTEN = {"dashboard": "/nonexistent/bootwright-dashboard-output"}
 def core_request():
     hosts = [{"name": "node-" + str(i), "machine": "machine-" + str(i), "address": "192.0.2." + str(i), "user": "operator", "port": 22,
               "devices": [{"path": "/dev/vdb", "serial": "disk" + str(i), "sizeBytes": 1024 ** 3}], "labels": [], "location": {},
-              "sshKeyRef": "fleet-key"} for i in range(1, 4)]
+              "selinux": "managed", "sshKeyRef": "fleet-key"} for i in range(1, 4)]
     names = [h["name"] for h in hosts]
     return {"controller": "controller", "version": "ceph-core-v1", "action": "cluster", "cluster": "example", "owner": "apply-123",
             "fsid": "4c0a4300-aa43-458c-86d7-ac2256d1fc00", "image": "registry.example.test/ceph@sha256:" + "a" * 64,
@@ -1798,6 +1798,18 @@ def test_a_host_whose_clock_is_not_synchronized_refuses_naming_it(core_request, 
     assert native.host["machine"] in refused.value.native_error["coordinate"]
     assert "NTPSynchronized=" + (reported.strip().decode() or "(none)") in cause
     assert calls == [list(TIMEDATECTL)] and native.markers.writes == []
+
+
+@pytest.mark.parametrize("phase", ["prerequisites", "claim"])
+def test_a_host_that_does_not_enforce_selinux_refuses_naming_it_before_any_effect(core_request, monkeypatch, phase):
+    from ansible_collections.bootwright.core.plugins.module_utils import managedos_host_selinux
+    native, calls = worker(core_request, {TIMEDATECTL: (0, b"yes\n")})
+    monkeypatch.setattr(managedos_host_selinux.Host, "unproved", lambda host: "config")
+    with pytest.raises(ceph_native.NativeFailure, match="^selinux-not-enforcing$") as refused:
+        getattr(native, phase)()
+    assert native.host["machine"] in refused.value.native_error["coordinate"]
+    assert "is config; its SELinux management is " + native.host["selinux"] in refused.value.native_error["cause"]
+    assert calls == [] and native.markers.writes == []
 
 
 def test_a_host_whose_clock_is_synchronized_passes(core_request):

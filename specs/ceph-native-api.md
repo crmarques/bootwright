@@ -760,7 +760,15 @@ own; a host that reports another hostname refuses `hostname-mismatch`, whose
 native error names the Machine, the reported hostname and the registered one.
 The same read proves each host's clock: a host where `timedatectl` does not
 report `NTPSynchronized=yes` refuses `time-unsynchronized`, whose native
-error names the Machine and the value it reported.
+error names the Machine and the value it reported. Ceph requires SELinux
+enforcing the targeted policy on every host: the cluster block, each resource
+block and each host block's package step, on every apply before any effect,
+and the image's shared-label probe run the read-only proof the
+[host SELinux](managed-os.md#host-selinux) preparation ends with, and a host
+that does not hold it refuses `selinux-not-enforcing`, whose native error names
+the Machine, the first part that does not hold and the host's `selinux`
+management; its remedy for an `external` host names the setting to make, and
+for a `managed` one the apply that converges it.
 Apply sets a provided Machine's hostname first
 ([provided hostname](managed-os.md#provided-hostname)), and synchronizes its
 clock first when it declares `spec.os.provided.ntp`

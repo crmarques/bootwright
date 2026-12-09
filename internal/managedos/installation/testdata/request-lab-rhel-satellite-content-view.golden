@@ -137,8 +137,10 @@
     "registration": true,
     "rootEncryption": false,
     "rootWWN": false,
+    "selinux": true,
     "update": true
   },
+  "selinux": "managed",
   "servedRoot": "/var/lib/bootwright-hosted/lab/services/artifact-server/lab-artifacts/public",
   "target": {
     "channel": "guest-agent",

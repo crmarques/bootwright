@@ -303,6 +303,12 @@ argument_specs:
                 type: str
               rootSerial:
                 type: str
+              selinux:
+                type: str
+                required: true
+                choices:
+                  - managed
+                  - external
               sshKeyRef:
                 type: str
                 required: true

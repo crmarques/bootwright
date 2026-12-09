@@ -1,0 +1,15 @@
+---
+- name: Publish a bounded managed SELinux refusal
+  bootwright.core.managedos_host_selinux_protocol:
+    phase: refused
+    reason: '{{ managedos_host_selinux_answer.reason }}'
+    detail: "{{ managedos_host_selinux_answer.detail | default('') }}"
+  when:
+    - managedos_host_selinux_answer.ok | default(false) is not true
+    - managedos_host_selinux_answer.reason is defined
+  no_log: true
+
+- name: Refuse a managed SELinux preparation that did not provide success evidence
+  ansible.builtin.fail:
+    msg: 'The managed SELinux preparation did not return success evidence'
+  when: managedos_host_selinux_answer.ok | default(false) is not true

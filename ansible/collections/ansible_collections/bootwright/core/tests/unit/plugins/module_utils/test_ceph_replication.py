@@ -183,8 +183,8 @@ def fleet(value):
 def test_each_endpoint_names_exactly_its_scope_s_provided_hosts():
     value = request()
     value["primary"]["scope"]["hosts"].append({"name": "tie", "machine": "tie", "address": "192.0.2.10", "user": "operator", "port": 22, "devices": [],
-                                               "labels": ["mon"], "location": {}, "sshKeyRef": "fleet-key", "knownHostsRef": "tie-known-hosts",
-                                               "provided": True})
+                                               "labels": ["mon"], "location": {}, "sshKeyRef": "fleet-key", "selinux": "external",
+                                               "knownHostsRef": "tie-known-hosts", "provided": True})
     value["primary"]["machines"] = sorted(value["primary"]["machines"] + ["tie"])
     value["primary"]["hostSecretRefs"] = ["fleet-key", "tie-known-hosts"]
     for side, provided in (("primary", []), ("primary", ["machine-1"]), ("secondary", ["tie"])):

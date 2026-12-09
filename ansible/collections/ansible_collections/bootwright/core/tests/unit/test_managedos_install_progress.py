@@ -64,7 +64,7 @@ def test_progress_covers_post_network_work_and_success_follows_refusals():
 
 
 def need(**required):
-    return dict(dict.fromkeys(("fips", "registration", "rootEncryption", "rootWWN", "update"), False), **required)
+    return dict(dict.fromkeys(("fips", "registration", "rootEncryption", "rootWWN", "selinux", "update"), False), **required)
 
 
 @pytest.mark.parametrize("frozen,expected", [
@@ -72,6 +72,7 @@ def need(**required):
     ({"diskEncryption": {}, "requires": need(rootEncryption=True)}, {"verify-security"}),
     ({"installerArguments": ["fips=1"], "requires": need(fips=True)}, {"verify-security"}),
     ({"installerArguments": ["fips=1"], "requires": need()}, set()),
+    ({"selinux": "managed", "requires": need(selinux=True)}, {"verify-security"}),
     ({"registration": {}, "requires": need(registration=True)}, {"register-subscription"}),
     ({"update": {}, "requires": need(update=True)}, {"update-packages"}),
     ({"diskEncryption": {}, "installerArguments": ["fips=1"], "registration": {}, "update": {},

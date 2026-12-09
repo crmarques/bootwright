@@ -55,7 +55,7 @@ SHARED = ("reboot.yml",)
 
 
 # A request requiring none of the proofs Go freezes in its requires block.
-NO_PROOFS = {"fips": False, "registration": False, "rootEncryption": False, "rootWWN": False, "update": False}
+NO_PROOFS = {"fips": False, "registration": False, "rootEncryption": False, "rootWWN": False, "selinux": False, "update": False}
 
 
 def flattened(name):

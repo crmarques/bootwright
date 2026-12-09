@@ -61,6 +61,7 @@ request-schema:
   cluster.hosts[].retainRoot bool omitempty
   cluster.hosts[].rootSerial string omitempty
   cluster.hosts[].rootWWN string omitempty
+  cluster.hosts[].selinux string
   cluster.hosts[].sshKeyRef string
   cluster.hosts[].user string
   cluster.image string

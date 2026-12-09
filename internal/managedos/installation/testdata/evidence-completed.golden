@@ -25,6 +25,7 @@
   "request": "1111111111111111111111111111111111111111111111111111111111111111",
   "rootEncryption": false,
   "rootWWN": "",
+  "selinux": true,
   "tree": true,
   "treeContent": true,
   "treeIdentity": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",

@@ -129,31 +129,31 @@ block os-registration-ceph-dc3-arbiter
   cluster-owner ceph-shape
   host ceph-dc3-arbiter none placed
 block physical-erase-ceph-dc1-01
-  physical-erase Machine/ceph-dc1-01 physical-erase-v1 stage machines request 0e148d4a89338bd9
+  physical-erase Machine/ceph-dc1-01 physical-erase-v1 stage machines request 66725b442d50b7f2
   exclusive bmc-media:bmc-ceph-dc1-01.example.test:443
   depends artifact-server-artifact-server ceph-erase-ceph-shape controller-prerequisites machine-ceph-dc1-01
   cluster-owner ceph-shape
   host ceph-dc1-01 off placed
 block physical-erase-ceph-dc1-02
-  physical-erase Machine/ceph-dc1-02 physical-erase-v1 stage machines request d250ebc391667a49
+  physical-erase Machine/ceph-dc1-02 physical-erase-v1 stage machines request ad3b318bf61cdaa6
   exclusive bmc-media:bmc-ceph-dc1-02.example.test:443
   depends artifact-server-artifact-server ceph-erase-ceph-shape controller-prerequisites machine-ceph-dc1-02
   cluster-owner ceph-shape
   host ceph-dc1-02 off placed
 block physical-erase-ceph-dc2-01
-  physical-erase Machine/ceph-dc2-01 physical-erase-v1 stage machines request 743d7b95151e220b
+  physical-erase Machine/ceph-dc2-01 physical-erase-v1 stage machines request 3e6d0e098d1b9486
   exclusive bmc-media:bmc-ceph-dc2-01.example.test:443
   depends artifact-server-artifact-server ceph-erase-ceph-shape controller-prerequisites machine-ceph-dc2-01
   cluster-owner ceph-shape
   host ceph-dc2-01 off placed
 block physical-erase-ceph-dc2-02
-  physical-erase Machine/ceph-dc2-02 physical-erase-v1 stage machines request 02ac54d9fd5fc8aa
+  physical-erase Machine/ceph-dc2-02 physical-erase-v1 stage machines request 609b9608aa8c51fe
   exclusive bmc-media:bmc-ceph-dc2-02.example.test:443
   depends artifact-server-artifact-server ceph-erase-ceph-shape controller-prerequisites machine-ceph-dc2-02
   cluster-owner ceph-shape
   host ceph-dc2-02 off placed
 block os-install-ceph-dc1-01
-  os-install Machine/ceph-dc1-01 os-install-anaconda-v1 stage machines request 524af104183fc972
+  os-install Machine/ceph-dc1-01 os-install-anaconda-v1 stage machines request 32fcbbf1d2772811
   exclusive bmc-media:bmc-ceph-dc1-01.example.test:443
   consumes data-loss
   depends artifact-server-artifact-server ceph-erase-ceph-shape controller-prerequisites machine-ceph-dc1-01 physical-erase-ceph-dc1-01
@@ -178,7 +178,7 @@ block os-install-ceph-dc1-01
   cluster-owner ceph-shape
   host ceph-dc1-01 off placed
 block os-install-ceph-dc1-02
-  os-install Machine/ceph-dc1-02 os-install-anaconda-v1 stage machines request e5d660519c6f4cc9
+  os-install Machine/ceph-dc1-02 os-install-anaconda-v1 stage machines request a7000148f4a917b2
   exclusive bmc-media:bmc-ceph-dc1-02.example.test:443
   consumes data-loss
   depends artifact-server-artifact-server ceph-erase-ceph-shape controller-prerequisites machine-ceph-dc1-02 physical-erase-ceph-dc1-02
@@ -203,7 +203,7 @@ block os-install-ceph-dc1-02
   cluster-owner ceph-shape
   host ceph-dc1-02 off placed
 block os-install-ceph-dc2-01
-  os-install Machine/ceph-dc2-01 os-install-anaconda-v1 stage machines request bda5579a9eaa1c5f
+  os-install Machine/ceph-dc2-01 os-install-anaconda-v1 stage machines request 07945c1cb7f3af4e
   exclusive bmc-media:bmc-ceph-dc2-01.example.test:443
   consumes data-loss
   depends artifact-server-artifact-server ceph-erase-ceph-shape controller-prerequisites machine-ceph-dc2-01 physical-erase-ceph-dc2-01
@@ -228,7 +228,7 @@ block os-install-ceph-dc2-01
   cluster-owner ceph-shape
   host ceph-dc2-01 off placed
 block os-install-ceph-dc2-02
-  os-install Machine/ceph-dc2-02 os-install-anaconda-v1 stage machines request 9c38cdbeaa0976ea
+  os-install Machine/ceph-dc2-02 os-install-anaconda-v1 stage machines request 8d5ffcdefea62048
   exclusive bmc-media:bmc-ceph-dc2-02.example.test:443
   consumes data-loss
   depends artifact-server-artifact-server ceph-erase-ceph-shape controller-prerequisites machine-ceph-dc2-02 physical-erase-ceph-dc2-02
@@ -291,7 +291,7 @@ block os-update-ceph-dc3-arbiter
   cluster-owner ceph-shape
   host ceph-dc3-arbiter none placed
 block ceph-host-ceph-shape-ceph-dc1-01
-  storage-host CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request 261b1744bdfc507c
+  storage-host CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request a23b5dc68c8c13f6
   exclusive ceph-host/ceph-dc1-01
   depends ceph-erase-ceph-shape ceph-image-ceph-shape controller-prerequisites machine-ceph-dc1-01 machine-ceph-dc1-02 machine-ceph-dc2-01 machine-ceph-dc2-02 os-firewall-ceph-dc1-01 os-firewall-ceph-dc1-02 os-firewall-ceph-dc2-01 os-firewall-ceph-dc2-02 os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc2-01 os-install-ceph-dc2-02 physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   impact prepare-host ceph-dc1-01.machines.example.test packages, image, runtime, route and devices
@@ -308,7 +308,7 @@ block ceph-host-ceph-shape-ceph-dc1-01
   host ceph-dc2-01 on placed
   host ceph-dc2-02 on placed
 block ceph-host-ceph-shape-ceph-dc1-02
-  storage-host CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request 20e832f75433104c
+  storage-host CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request 6b6d424b8bb4faa3
   exclusive ceph-host/ceph-dc1-02
   depends ceph-erase-ceph-shape ceph-image-ceph-shape controller-prerequisites machine-ceph-dc1-01 machine-ceph-dc1-02 machine-ceph-dc2-01 machine-ceph-dc2-02 os-firewall-ceph-dc1-01 os-firewall-ceph-dc1-02 os-firewall-ceph-dc2-01 os-firewall-ceph-dc2-02 os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc2-01 os-install-ceph-dc2-02 physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   impact prepare-host ceph-dc1-02.machines.example.test packages, image, runtime, route and devices
@@ -325,7 +325,7 @@ block ceph-host-ceph-shape-ceph-dc1-02
   host ceph-dc2-01 on placed
   host ceph-dc2-02 on placed
 block ceph-host-ceph-shape-ceph-dc2-01
-  storage-host CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request 537d9a19ba11a6c3
+  storage-host CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request 48dd33255b4d99ac
   exclusive ceph-host/ceph-dc2-01
   depends ceph-erase-ceph-shape ceph-image-ceph-shape controller-prerequisites machine-ceph-dc1-01 machine-ceph-dc1-02 machine-ceph-dc2-01 machine-ceph-dc2-02 os-firewall-ceph-dc1-01 os-firewall-ceph-dc1-02 os-firewall-ceph-dc2-01 os-firewall-ceph-dc2-02 os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc2-01 os-install-ceph-dc2-02 physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   impact prepare-host ceph-dc2-01.machines.example.test packages, image, runtime, route and devices
@@ -342,7 +342,7 @@ block ceph-host-ceph-shape-ceph-dc2-01
   host ceph-dc2-01 on placed
   host ceph-dc2-02 on placed
 block ceph-host-ceph-shape-ceph-dc2-02
-  storage-host CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request 44fd9889d1c4da6c
+  storage-host CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request d3a6642aa074c774
   exclusive ceph-host/ceph-dc2-02
   depends ceph-erase-ceph-shape ceph-image-ceph-shape controller-prerequisites machine-ceph-dc1-01 machine-ceph-dc1-02 machine-ceph-dc2-01 machine-ceph-dc2-02 os-firewall-ceph-dc1-01 os-firewall-ceph-dc1-02 os-firewall-ceph-dc2-01 os-firewall-ceph-dc2-02 os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc2-01 os-install-ceph-dc2-02 physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   impact prepare-host ceph-dc2-02.machines.example.test packages, image, runtime, route and devices
@@ -359,7 +359,7 @@ block ceph-host-ceph-shape-ceph-dc2-02
   host ceph-dc2-01 on placed
   host ceph-dc2-02 on placed
 block ceph-host-ceph-shape-ceph-dc3-arbiter
-  storage-host CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request 3bdc5adb192cf2b4
+  storage-host CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request d2817e51f6158e5e
   exclusive ceph-host/ceph-dc3-arbiter
   depends ceph-erase-ceph-shape ceph-image-ceph-shape controller-prerequisites machine-ceph-dc1-01 machine-ceph-dc1-02 machine-ceph-dc2-01 machine-ceph-dc2-02 machine-hardware-ceph-dc3-arbiter os-firewall-ceph-dc1-01 os-firewall-ceph-dc1-02 os-firewall-ceph-dc2-01 os-firewall-ceph-dc2-02 os-firewall-ceph-dc3-arbiter os-firewall-prepare-ceph-dc3-arbiter os-hostname-ceph-dc3-arbiter os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc2-01 os-install-ceph-dc2-02 os-registration-ceph-dc3-arbiter os-time-ceph-dc3-arbiter os-update-ceph-dc3-arbiter physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   impact prepare-host ceph-dc3-arbiter.machines.example.test packages, image, runtime, route and devices
@@ -375,7 +375,7 @@ block ceph-host-ceph-shape-ceph-dc3-arbiter
   host ceph-dc2-02 on placed
   host ceph-dc3-arbiter none placed
 block ceph-cluster-ceph-shape
-  storage-core CephCluster/ceph-shape storage-ceph-core-v1 stage clusters request a7a5206cbebcdba3
+  storage-core CephCluster/ceph-shape storage-ceph-core-v1 stage clusters request 14bd059ad130a1a2
   exclusive ceph-mgr/ceph-shape ceph/ceph-shape
   depends ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter ceph-image-ceph-shape controller-prerequisites machine-ceph-dc1-01 machine-ceph-dc1-02 machine-ceph-dc2-01 machine-ceph-dc2-02 machine-hardware-ceph-dc3-arbiter os-firewall-ceph-dc1-01 os-firewall-ceph-dc1-02 os-firewall-ceph-dc2-01 os-firewall-ceph-dc2-02 os-hostname-ceph-dc3-arbiter os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc2-01 os-install-ceph-dc2-02 os-registration-ceph-dc3-arbiter os-time-ceph-dc3-arbiter os-update-ceph-dc3-arbiter physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   impact realize Ceph cluster ceph-shape
@@ -386,7 +386,7 @@ block ceph-cluster-ceph-shape
   host ceph-dc2-02 on placed
   host ceph-dc3-arbiter none placed
 block ceph-pool-cephfs-data
-  storage-core CephPool/cephfs-data storage-ceph-core-v1 stage clusters request 5d7deb08536a9970
+  storage-core CephPool/cephfs-data storage-ceph-core-v1 stage clusters request 2d887836e9893e53
   depends ceph-cluster-ceph-shape ceph-image-ceph-shape controller-prerequisites
   impact realize Ceph pool cephfs-data
   throttle ceph/ceph-shape
@@ -397,7 +397,7 @@ block ceph-pool-cephfs-data
   host ceph-dc2-02 on placed
   host ceph-dc3-arbiter none placed
 block ceph-pool-cephfs-metadata
-  storage-core CephPool/cephfs-metadata storage-ceph-core-v1 stage clusters request 18eef12918e2caf5
+  storage-core CephPool/cephfs-metadata storage-ceph-core-v1 stage clusters request 90e2c044db237a09
   depends ceph-cluster-ceph-shape ceph-image-ceph-shape controller-prerequisites
   impact realize Ceph pool cephfs-metadata
   throttle ceph/ceph-shape
@@ -408,7 +408,7 @@ block ceph-pool-cephfs-metadata
   host ceph-dc2-02 on placed
   host ceph-dc3-arbiter none placed
 block ceph-pool-fdf-ocp-east-rbd
-  storage-core CephPool/fdf-ocp-east-rbd storage-ceph-core-v1 stage clusters request 2f83bb3bb4cd92db
+  storage-core CephPool/fdf-ocp-east-rbd storage-ceph-core-v1 stage clusters request cc77520ed3ded97e
   depends ceph-cluster-ceph-shape ceph-image-ceph-shape controller-prerequisites
   impact realize Ceph pool fdf-ocp-east-rbd
   throttle ceph/ceph-shape
@@ -419,7 +419,7 @@ block ceph-pool-fdf-ocp-east-rbd
   host ceph-dc2-02 on placed
   host ceph-dc3-arbiter none placed
 block ceph-pool-rbd
-  storage-core CephPool/rbd storage-ceph-core-v1 stage clusters request b158c7f96c4ab635
+  storage-core CephPool/rbd storage-ceph-core-v1 stage clusters request b9a301e40b4e470b
   depends ceph-cluster-ceph-shape ceph-image-ceph-shape controller-prerequisites
   impact realize Ceph pool rbd
   throttle ceph/ceph-shape
@@ -430,7 +430,7 @@ block ceph-pool-rbd
   host ceph-dc2-02 on placed
   host ceph-dc3-arbiter none placed
 block ceph-settings-ceph-shape
-  storage-core CephCluster/ceph-shape storage-ceph-core-v1 stage clusters request d8dec3f30db8c7a4
+  storage-core CephCluster/ceph-shape storage-ceph-core-v1 stage clusters request 629bfd6448eda987
   exclusive ceph-mgr/ceph-shape
   depends ceph-cluster-ceph-shape ceph-image-ceph-shape controller-prerequisites
   impact realize Ceph settings ceph-shape
@@ -441,7 +441,7 @@ block ceph-settings-ceph-shape
   host ceph-dc2-02 on placed
   host ceph-dc3-arbiter none placed
 block ceph-filesystem-cephfs
-  storage-core CephFilesystem/cephfs storage-ceph-core-v1 stage clusters request 8c51accf20f3fe32
+  storage-core CephFilesystem/cephfs storage-ceph-core-v1 stage clusters request 1c27cc8cc184953b
   depends ceph-cluster-ceph-shape ceph-image-ceph-shape ceph-pool-cephfs-data ceph-pool-cephfs-metadata controller-prerequisites
   impact realize Ceph filesystem cephfs
   throttle ceph/ceph-shape
@@ -452,7 +452,7 @@ block ceph-filesystem-cephfs
   host ceph-dc2-02 on placed
   host ceph-dc3-arbiter none placed
 block ceph-service-ceph-shape-crash
-  storage-core CephCluster/ceph-shape storage-ceph-core-v1 stage clusters request 32e8d8e07ec053d8
+  storage-core CephCluster/ceph-shape storage-ceph-core-v1 stage clusters request fbbacb8262407435
   depends ceph-cluster-ceph-shape ceph-image-ceph-shape ceph-settings-ceph-shape controller-prerequisites
   impact realize Ceph service crash of ceph-shape
   throttle ceph/ceph-shape
@@ -462,7 +462,7 @@ block ceph-service-ceph-shape-crash
   host ceph-dc2-02 on placed
   host ceph-dc3-arbiter none placed
 block ceph-service-ceph-shape-monitoring
-  storage-core CephCluster/ceph-shape storage-ceph-core-v1 stage clusters request 98ea07ed496e2bcb
+  storage-core CephCluster/ceph-shape storage-ceph-core-v1 stage clusters request 51cc429eb5f5929c
   exclusive ceph-mgr/ceph-shape
   depends ceph-cluster-ceph-shape ceph-image-ceph-shape ceph-settings-ceph-shape controller-prerequisites
   impact realize Ceph service monitoring of ceph-shape
@@ -474,7 +474,7 @@ block ceph-service-ceph-shape-monitoring
   host ceph-dc2-02 on placed
   host ceph-dc3-arbiter none placed
 block ceph-service-ceph-shape-mgmt-gateway
-  storage-core CephCluster/ceph-shape storage-ceph-core-v1 stage clusters request 8fb6a67fbcdf987c
+  storage-core CephCluster/ceph-shape storage-ceph-core-v1 stage clusters request 16740884917b7cf6
   depends ceph-cluster-ceph-shape ceph-image-ceph-shape ceph-service-ceph-shape-monitoring ceph-settings-ceph-shape controller-prerequisites
   impact realize Ceph service mgmt-gateway of ceph-shape
   impact on a Ceph build whose gateway loses Grafana sign-ins, Bootwright overrides its templates: one Grafana per client address, a new sign-in after a failover
@@ -519,7 +519,7 @@ block ceph-signon-ceph-shape
   host ceph-dc3-arbiter none placed
 # removal
 block os-install-ceph-dc1-01
-  Machine/ceph-dc1-01 os-install-anaconda-v1 stage machines request 524af104183fc972
+  Machine/ceph-dc1-01 os-install-anaconda-v1 stage machines request 32fcbbf1d2772811
   exclusive bmc-media:bmc-ceph-dc1-01.example.test:443
   impact remove-content /var/lib/bootwright-hosted/physical-tiebreaker-signon/services/artifact-server/artifact-server/public/private/os/machines/ceph-dc1-01/ctx-cccccccccccccccccccccccccccccccc
   impact unregister-subscription ceph-dc1-01
@@ -543,7 +543,7 @@ block os-install-ceph-dc1-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-ceph-dc1-02
-  Machine/ceph-dc1-02 os-install-anaconda-v1 stage machines request e5d660519c6f4cc9
+  Machine/ceph-dc1-02 os-install-anaconda-v1 stage machines request a7000148f4a917b2
   exclusive bmc-media:bmc-ceph-dc1-02.example.test:443
   impact remove-content /var/lib/bootwright-hosted/physical-tiebreaker-signon/services/artifact-server/artifact-server/public/private/os/machines/ceph-dc1-02/ctx-cccccccccccccccccccccccccccccccc
   impact unregister-subscription ceph-dc1-02
@@ -567,7 +567,7 @@ block os-install-ceph-dc1-02
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-ceph-dc2-01
-  Machine/ceph-dc2-01 os-install-anaconda-v1 stage machines request bda5579a9eaa1c5f
+  Machine/ceph-dc2-01 os-install-anaconda-v1 stage machines request 07945c1cb7f3af4e
   exclusive bmc-media:bmc-ceph-dc2-01.example.test:443
   impact remove-content /var/lib/bootwright-hosted/physical-tiebreaker-signon/services/artifact-server/artifact-server/public/private/os/machines/ceph-dc2-01/ctx-cccccccccccccccccccccccccccccccc
   impact unregister-subscription ceph-dc2-01
@@ -591,7 +591,7 @@ block os-install-ceph-dc2-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-ceph-dc2-02
-  Machine/ceph-dc2-02 os-install-anaconda-v1 stage machines request 9c38cdbeaa0976ea
+  Machine/ceph-dc2-02 os-install-anaconda-v1 stage machines request 8d5ffcdefea62048
   exclusive bmc-media:bmc-ceph-dc2-02.example.test:443
   impact remove-content /var/lib/bootwright-hosted/physical-tiebreaker-signon/services/artifact-server/artifact-server/public/private/os/machines/ceph-dc2-02/ctx-cccccccccccccccccccccccccccccccc
   impact unregister-subscription ceph-dc2-02
@@ -633,7 +633,7 @@ block ceph-consumer-fdf-ocp-east
   on-kept online
   on-released erase
 block ceph-pool-rbd
-  CephPool/rbd storage-ceph-core-v1 stage clusters request b158c7f96c4ab635
+  CephPool/rbd storage-ceph-core-v1 stage clusters request b9a301e40b4e470b
   depends os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc2-01 os-install-ceph-dc2-02
   impact retire Ceph pool rbd with the hosts of ceph-shape
   throttle ceph/ceph-shape
@@ -666,7 +666,7 @@ block ceph-signon-ceph-shape
   on-kept online
   on-released erase
 block ceph-filesystem-cephfs
-  CephFilesystem/cephfs storage-ceph-core-v1 stage clusters request 8c51accf20f3fe32
+  CephFilesystem/cephfs storage-ceph-core-v1 stage clusters request 1c27cc8cc184953b
   depends ceph-consumer-fdf-ocp-east
   impact retire Ceph filesystem cephfs with the hosts of ceph-shape
   throttle ceph/ceph-shape
@@ -679,7 +679,7 @@ block ceph-filesystem-cephfs
   on-kept online
   on-released erase
 block ceph-pool-fdf-ocp-east-rbd
-  CephPool/fdf-ocp-east-rbd storage-ceph-core-v1 stage clusters request 2f83bb3bb4cd92db
+  CephPool/fdf-ocp-east-rbd storage-ceph-core-v1 stage clusters request cc77520ed3ded97e
   depends ceph-consumer-fdf-ocp-east
   impact retire Ceph pool fdf-ocp-east-rbd with the hosts of ceph-shape
   throttle ceph/ceph-shape
@@ -692,7 +692,7 @@ block ceph-pool-fdf-ocp-east-rbd
   on-kept online
   on-released erase
 block ceph-service-ceph-shape-crash
-  CephCluster/ceph-shape storage-ceph-core-v1 stage clusters request 32e8d8e07ec053d8
+  CephCluster/ceph-shape storage-ceph-core-v1 stage clusters request fbbacb8262407435
   depends ceph-consumer-fdf-ocp-east
   impact retire Ceph service crash of ceph-shape with the hosts of ceph-shape
   throttle ceph/ceph-shape
@@ -704,7 +704,7 @@ block ceph-service-ceph-shape-crash
   on-kept online
   on-released erase
 block ceph-service-ceph-shape-mgmt-gateway
-  CephCluster/ceph-shape storage-ceph-core-v1 stage clusters request 8fb6a67fbcdf987c
+  CephCluster/ceph-shape storage-ceph-core-v1 stage clusters request 16740884917b7cf6
   depends ceph-consumer-fdf-ocp-east ceph-signon-ceph-shape
   impact retire Ceph service mgmt-gateway of ceph-shape with the hosts of ceph-shape
   throttle ceph/ceph-shape
@@ -719,7 +719,7 @@ block ceph-service-ceph-shape-mgmt-gateway
   on-kept online
   on-released erase
 block ceph-pool-cephfs-data
-  CephPool/cephfs-data storage-ceph-core-v1 stage clusters request 5d7deb08536a9970
+  CephPool/cephfs-data storage-ceph-core-v1 stage clusters request 2d887836e9893e53
   depends ceph-filesystem-cephfs
   impact retire Ceph pool cephfs-data with the hosts of ceph-shape
   throttle ceph/ceph-shape
@@ -732,7 +732,7 @@ block ceph-pool-cephfs-data
   on-kept online
   on-released erase
 block ceph-pool-cephfs-metadata
-  CephPool/cephfs-metadata storage-ceph-core-v1 stage clusters request 18eef12918e2caf5
+  CephPool/cephfs-metadata storage-ceph-core-v1 stage clusters request 90e2c044db237a09
   depends ceph-filesystem-cephfs
   impact retire Ceph pool cephfs-metadata with the hosts of ceph-shape
   throttle ceph/ceph-shape
@@ -745,7 +745,7 @@ block ceph-pool-cephfs-metadata
   on-kept online
   on-released erase
 block ceph-service-ceph-shape-monitoring
-  CephCluster/ceph-shape storage-ceph-core-v1 stage clusters request 98ea07ed496e2bcb
+  CephCluster/ceph-shape storage-ceph-core-v1 stage clusters request 51cc429eb5f5929c
   exclusive ceph-mgr/ceph-shape
   depends ceph-consumer-fdf-ocp-east ceph-service-ceph-shape-mgmt-gateway
   impact retire Ceph service monitoring of ceph-shape with the hosts of ceph-shape
@@ -758,7 +758,7 @@ block ceph-service-ceph-shape-monitoring
   on-kept online
   on-released erase
 block ceph-settings-ceph-shape
-  CephCluster/ceph-shape storage-ceph-core-v1 stage clusters request d8dec3f30db8c7a4
+  CephCluster/ceph-shape storage-ceph-core-v1 stage clusters request 629bfd6448eda987
   exclusive ceph-mgr/ceph-shape
   depends ceph-consumer-fdf-ocp-east ceph-service-ceph-shape-crash ceph-service-ceph-shape-mgmt-gateway ceph-service-ceph-shape-monitoring ceph-signon-ceph-shape
   impact retire Ceph settings ceph-shape with the hosts of ceph-shape
@@ -771,7 +771,7 @@ block ceph-settings-ceph-shape
   on-kept online
   on-released erase
 block ceph-cluster-ceph-shape
-  CephCluster/ceph-shape storage-ceph-core-v1 stage clusters request a7a5206cbebcdba3
+  CephCluster/ceph-shape storage-ceph-core-v1 stage clusters request 14bd059ad130a1a2
   exclusive ceph-mgr/ceph-shape ceph/ceph-shape
   depends ceph-consumer-fdf-ocp-east ceph-filesystem-cephfs ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-pool-fdf-ocp-east-rbd ceph-pool-rbd ceph-service-ceph-shape-crash ceph-service-ceph-shape-mgmt-gateway ceph-service-ceph-shape-monitoring ceph-settings-ceph-shape ceph-signon-ceph-shape
   impact retire Ceph cluster ceph-shape with the hosts of ceph-shape
@@ -810,7 +810,7 @@ block gate-retirement-1
   impact stop Machine/ceph-dc2-01 and prove it powered off
   impact stop Machine/ceph-dc2-02 and prove it powered off
 block ceph-host-ceph-shape-ceph-dc1-01
-  CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request 261b1744bdfc507c
+  CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request a23b5dc68c8c13f6
   exclusive ceph-host/ceph-dc1-01
   consumes data-loss
   depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east gate-retirement-1
@@ -825,7 +825,7 @@ block ceph-host-ceph-shape-ceph-dc1-01
   on-kept online
   on-released erase
 block ceph-host-ceph-shape-ceph-dc1-02
-  CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request 20e832f75433104c
+  CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request 6b6d424b8bb4faa3
   exclusive ceph-host/ceph-dc1-02
   consumes data-loss
   depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east gate-retirement-1
@@ -840,7 +840,7 @@ block ceph-host-ceph-shape-ceph-dc1-02
   on-kept online
   on-released erase
 block ceph-host-ceph-shape-ceph-dc2-01
-  CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request 537d9a19ba11a6c3
+  CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request 48dd33255b4d99ac
   exclusive ceph-host/ceph-dc2-01
   consumes data-loss
   depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east gate-retirement-1
@@ -855,7 +855,7 @@ block ceph-host-ceph-shape-ceph-dc2-01
   on-kept online
   on-released erase
 block ceph-host-ceph-shape-ceph-dc2-02
-  CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request 44fd9889d1c4da6c
+  CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request d3a6642aa074c774
   exclusive ceph-host/ceph-dc2-02
   consumes data-loss
   depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east gate-retirement-1
@@ -870,7 +870,7 @@ block ceph-host-ceph-shape-ceph-dc2-02
   on-kept online
   on-released erase
 block ceph-host-ceph-shape-ceph-dc3-arbiter
-  CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request 3bdc5adb192cf2b4
+  CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request d2817e51f6158e5e
   exclusive ceph-host/ceph-dc3-arbiter
   depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east gate-retirement-1
   impact release-host ceph-dc3-arbiter.machines.example.test (packages, image and the Bootwright host runtime and package records retained)
@@ -1004,7 +1004,7 @@ block os-time-ceph-dc3-arbiter
   on-kept untouched
   on-released leaves
 block physical-erase-ceph-dc1-01
-  Machine/ceph-dc1-01 physical-erase-v1 stage machines request 0e148d4a89338bd9
+  Machine/ceph-dc1-01 physical-erase-v1 stage machines request 66725b442d50b7f2
   exclusive bmc-media:bmc-ceph-dc1-01.example.test:443
   consumes data-loss
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc1-01 os-install-ceph-dc1-01
@@ -1027,7 +1027,7 @@ block physical-erase-ceph-dc1-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block physical-erase-ceph-dc1-02
-  Machine/ceph-dc1-02 physical-erase-v1 stage machines request d250ebc391667a49
+  Machine/ceph-dc1-02 physical-erase-v1 stage machines request ad3b318bf61cdaa6
   exclusive bmc-media:bmc-ceph-dc1-02.example.test:443
   consumes data-loss
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc1-02 os-install-ceph-dc1-02
@@ -1050,7 +1050,7 @@ block physical-erase-ceph-dc1-02
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block physical-erase-ceph-dc2-01
-  Machine/ceph-dc2-01 physical-erase-v1 stage machines request 743d7b95151e220b
+  Machine/ceph-dc2-01 physical-erase-v1 stage machines request 3e6d0e098d1b9486
   exclusive bmc-media:bmc-ceph-dc2-01.example.test:443
   consumes data-loss
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc2-01 os-install-ceph-dc2-01
@@ -1073,7 +1073,7 @@ block physical-erase-ceph-dc2-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block physical-erase-ceph-dc2-02
-  Machine/ceph-dc2-02 physical-erase-v1 stage machines request 02ac54d9fd5fc8aa
+  Machine/ceph-dc2-02 physical-erase-v1 stage machines request 609b9608aa8c51fe
   exclusive bmc-media:bmc-ceph-dc2-02.example.test:443
   consumes data-loss
   depends ceph-cluster-ceph-shape ceph-host-ceph-shape-ceph-dc1-01 ceph-host-ceph-shape-ceph-dc1-02 ceph-host-ceph-shape-ceph-dc2-01 ceph-host-ceph-shape-ceph-dc2-02 ceph-host-ceph-shape-ceph-dc3-arbiter os-firewall-ceph-dc2-02 os-install-ceph-dc2-02

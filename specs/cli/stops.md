@@ -653,6 +653,16 @@ Stops for [provided time synchronization](../managed-os.md#provided-time-synchro
 | `ostime.refused` | adapter-run | possible | target | - | fix-then-repeat | the Machine's time service or configuration did not satisfy the provided time synchronization | check the Machine's time service, its chrony configuration and its route to the declared servers, then repeat the operation |
 | `ostime.unproved` | block | unproved | target | - | repeat | the provided time synchronization adapter ended without proving the clock synchronized | repeat the operation to observe the Machine before resuming the time synchronization |
 
+## Host SELinux stops
+
+Stops for [host SELinux](../managed-os.md#host-selinux).
+
+| Code | Level | Certainty | Cause | Fault | Recovery | Meaning | Remedy |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `osselinux.request-invalid` | block | none | defect | - | none | the SELinux request is invalid; nothing ran | report the message as a defect |
+| `osselinux.refused` | adapter-run | possible | target | - | fix-then-repeat | the Machine's SELinux policy, configuration or tools did not allow Bootwright to make it enforcing | check the Machine's SELinux policy packages, /etc/selinux/config and its boot, then repeat the operation |
+| `osselinux.unproved` | block | unproved | target | - | repeat | the managed SELinux adapter ended without proving the Machine enforcing the targeted policy | repeat the operation to observe the Machine before resuming its SELinux preparation |
+
 ## Managed OS installation stops
 
 The managed OS installation capability's stops (`internal/managedos/installation`).

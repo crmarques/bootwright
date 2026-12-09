@@ -124,7 +124,7 @@ block os-update-witness
   impact update packages and reboot if changed on witness
   host witness none placed
 block os-install-rhel-01
-  os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request bab10d5df1d1b30d
+  os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request 5f7310e429a5becd
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-01 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network rhel-01
   impact enable-bmc-media-verification rhel-01 (BMC-wide; retained)
@@ -156,7 +156,7 @@ block os-hostname-witness
   on-kept untouched
   on-released leaves
 block os-install-rhel-01
-  Machine/rhel-01 os-install-anaconda-v1 stage machines request bab10d5df1d1b30d
+  Machine/rhel-01 os-install-anaconda-v1 stage machines request 5f7310e429a5becd
   depends gate-managed
   impact remove-content /var/lib/bootwright-hosted/lab-rhel-provided-update/services/artifact-server/lab-artifacts/public/os/machines/rhel-01/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines rhel-01

@@ -67,6 +67,27 @@ discovery endpoints keep their own access policy. The
 enforcement. [Ceph](../ceph-native-api.md#ssh-source-admission) owns the manager connectivity
 requirement.
 
+## Host SELinux policy
+
+`spec.selinux.management` is `managed` or `external` and states who owns the
+Machine's SELinux state. On a provided Machine, omission means `external`: the
+operator owns SELinux, and a consumer that needs it, such as a Ceph host, only
+proves it already enforcing the targeted policy and refuses, naming the
+Machine, otherwise. On a Bootwright-installed Machine, omission means `managed`,
+unless its install profile sets `security.selinux.mode` to `permissive` or
+`disabled`, which means `external`. On a downstream-installed Machine,
+omission means `external`. Empty `selinux: {}` has the omission meaning. Null
+and unknown values refuse.
+
+`managed` authorizes Bootwright to make the Machine enforce the targeted policy
+through the [host SELinux](../managed-os.md#host-selinux) step, recording the
+prior state first and relabeling and rebooting a host whose SELinux was
+disabled. Validate refuses `managed` on an installed Machine whose install
+profile sets a mode other than `enforcing`, on a downstream-installed Machine,
+on the controller Machine, and on a provided Machine without pinned lifecycle
+SSH access (`TestManagedSELinuxRefusesAtValidateWhereItCannotHold`). Destroy
+retains the enforcing state.
+
 ## Kinds
 
 | Kind | Declares |
@@ -358,7 +379,7 @@ own refusal.
 | `spec.access` | object | lifecycle-dependent | normalized as below | Local or SSH access and an optional lifecycle login. |
 
 Effective output orders them `site`, `hardware`, `os`, `proxy`, `firewall`,
-`network`, `access`.
+`selinux`, `network`, `access`.
 
 ### OS lifecycle and substrate invariants
 

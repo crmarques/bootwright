@@ -91,7 +91,7 @@ func bindProvidedHost(r *Request, c api.Catalog, m api.Object, node api.Value, t
 		}
 	}
 	r.Hosts = append(r.Hosts, Host{Name: name, Machine: m.Name(), Address: ssh.Address, User: user, Port: ssh.Port, Devices: []Device{}, Labels: node.Get("labels").Strings(),
-		Location: map[string]string{}, SSHKeyRef: fleet, KnownHostsRef: ssh.KnownHostsRef, Provided: true, FIPSSubpolicies: fipsSubpolicies(node)})
+		Location: map[string]string{}, SSHKeyRef: fleet, KnownHostsRef: ssh.KnownHostsRef, Provided: true, FIPSSubpolicies: fipsSubpolicies(node), SELinux: machine.SELinuxManagement(m, c)})
 	return nil
 }
 
@@ -174,6 +174,19 @@ func rsaBits(encoded string) (int, bool) {
 		return 0, false
 	}
 	return new(big.Int).SetBytes(fields[2]).BitLen(), true
+}
+
+func selinuxNotEnforcing(machineName, management string) error {
+	host := "a Ceph host"
+	if machineName != "" {
+		host = "Ceph host Machine/" + machineName
+	}
+	remedy := "make " + host + " enforce the targeted policy, with SELINUX=enforcing and SELINUXTYPE=targeted in /etc/selinux/config, no selinux=0 or enforcing=0 kernel argument and getenforce reporting Enforcing, or set its spec.selinux.management to managed so Bootwright converges it"
+	if management == "managed" {
+		remedy = "apply again, so the SELinux preparation of " + host + " converges it; when that refuses, follow its remedy"
+	}
+	return cephPreconditionUnmet.Fail(host+" does not prove SELinux enforcing the targeted policy, which Ceph requires; the native error names the first part that does not hold",
+		remedy+"; the block changed nothing on any Ceph host before the check")
 }
 
 func fipsNotEnabled(machineName string, admitted []string) error {

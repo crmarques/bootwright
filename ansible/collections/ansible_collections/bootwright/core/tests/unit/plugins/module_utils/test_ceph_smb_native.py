@@ -48,7 +48,7 @@ TYPES = sorted(ceph_smb_native.TYPES)
 def scope(transport="verifiedTunnel"):
     hosts = [{"name": "node-" + str(i), "machine": "machine-" + str(i), "address": "192.0.2." + str(i), "user": "operator", "port": 22,
               "devices": [{"path": "/dev/sda", "serial": "drive-scsi" + str(i), "sizeBytes": 1024 ** 3}], "labels": [], "location": {},
-              "sshKeyRef": "fleet-key"} for i in range(1, 4)]
+              "selinux": "managed", "sshKeyRef": "fleet-key"} for i in range(1, 4)]
     names = [host["name"] for host in hosts]
     return {"controller": "controller", "version": "ceph-core-v1", "cluster": "example", "owner": OWNER, "fsid": FSID,
             "image": "registry.example.test/example/ceph@sha256:" + "a" * 64,

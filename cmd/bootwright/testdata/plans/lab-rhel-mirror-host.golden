@@ -138,7 +138,7 @@ block proxy-lab-proxy
   group start-service machines controller
   group verify-readiness machines controller
 block os-install-rhel-01
-  os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request 415bab5778fe1ced
+  os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request ced0f3bea5c748e8
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-01 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network rhel-01
   impact enable-bmc-media-verification rhel-01 (BMC-wide; retained)
@@ -166,7 +166,7 @@ block gate-managed
   StopGate/managed engine-stop-gate stage machines request a5bd370a99921870
   impact stop Machine/rhel-01 and prove it powered off
 block os-install-rhel-01
-  Machine/rhel-01 os-install-anaconda-v1 stage machines request 415bab5778fe1ced
+  Machine/rhel-01 os-install-anaconda-v1 stage machines request ced0f3bea5c748e8
   depends gate-managed
   impact remove-content /var/lib/bootwright-hosted/lab-rhel-mirror-host/services/artifact-server/lab-artifacts/public/os/machines/rhel-01/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines rhel-01

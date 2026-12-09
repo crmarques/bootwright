@@ -97,7 +97,7 @@ block os-package-tree-rhel-9-8-mirror
   depends artifact-server-lab-artifacts controller-prerequisites
   impact publish-content /var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8-mirror/ctx-cccccccccccccccccccccccccccccccc/tree
 block os-install-mirror
-  os-install Machine/mirror os-install-anaconda-v1 stage machines request da9a6d16f3986426
+  os-install Machine/mirror os-install-anaconda-v1 stage machines request dbcfe4773782aab2
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-mirror ntp-lab-ntp os-package-tree-rhel-9-8-mirror
   impact configure-network mirror
   impact enable-bmc-media-verification mirror (BMC-wide; retained)
@@ -288,7 +288,7 @@ block artifact-server-mirror-artifacts
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-mirror
-  Machine/mirror os-install-anaconda-v1 stage machines request da9a6d16f3986426
+  Machine/mirror os-install-anaconda-v1 stage machines request dbcfe4773782aab2
   depends artifact-server-mirror-artifacts mirror-files-lab-sno-installed-mirror-host
   impact remove-content /var/lib/bootwright-hosted/lab-sno-installed-mirror-host/services/artifact-server/lab-artifacts/public/os/machines/mirror/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines mirror

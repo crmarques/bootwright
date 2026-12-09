@@ -1,0 +1,44 @@
+implementation: os-host-selinux-v1
+content-digest: a13cdbadc3cf6bcf3212abd9851f4ab6576a38243fd06e1522dfd486a54a71c6
+request-version: host-selinux-request-v1
+automation-formats: none
+mark-formats: none
+proof-ids: none
+fixed-places: none
+effect-pins:
+  selinux-record-owed-relabel-permissive-boot-kept-kernel-arguments-enforcing-targeted-proof-v1
+request-identity:
+  identity.context
+  identity.object
+  identity.block
+  placement.machine
+request-schema:
+  identity struct hostselinux.Identity
+  identity.block string
+  identity.context string
+  identity.object string
+  placement struct machine.Placement
+  placement.address string omitempty
+  placement.connection string
+  placement.knownHostsRef string omitempty
+  placement.machine string
+  placement.port int omitempty
+  placement.privateKeyRef string omitempty
+  placement.privilege string omitempty
+  placement.user string omitempty
+  version string
+evidence-schema:
+  changed bool
+  postcondition bool
+  prior *struct hostselinux.Prior omitempty
+  prior.kernelArguments []string
+  prior.mode *string
+  prior.policy *string
+  prior.runtime string
+  rebooted bool
+  request string
+  state string
+  version string
+capability-contract:
+  Machine role=prepares-host
+  Machine entry-power=running

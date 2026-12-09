@@ -123,7 +123,7 @@ block os-package-tree-rhel-9-8-firewall
   depends artifact-server-lab-artifacts controller-prerequisites
   impact publish-content /var/lib/bootwright-hosted/services-on-installed-machine/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8-firewall/ctx-cccccccccccccccccccccccccccccccc/tree
 block os-install-rhel-01
-  os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request c4534b89cdf2376b
+  os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request 442a43ec781857da
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-01 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network rhel-01
   impact enable-bmc-media-verification rhel-01 (BMC-wide; retained)
@@ -141,7 +141,7 @@ block os-install-rhel-01
   group verify-completion machines rhel-01
   host rhel-01 off placed
 block os-install-rhel-fw
-  os-install Machine/rhel-fw os-install-anaconda-v1 stage machines request d1dd44e4897674d6
+  os-install Machine/rhel-fw os-install-anaconda-v1 stage machines request e76fa474583e637c
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-fw ntp-lab-ntp os-package-tree-rhel-9-8-firewall
   impact configure-network rhel-fw
   impact enable-bmc-media-verification rhel-fw (BMC-wide; retained)
@@ -247,7 +247,7 @@ block ntp-rhel-fw-ntp
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-rhel-01
-  Machine/rhel-01 os-install-anaconda-v1 stage machines request c4534b89cdf2376b
+  Machine/rhel-01 os-install-anaconda-v1 stage machines request 442a43ec781857da
   depends gate-managed
   impact remove-content /var/lib/bootwright-hosted/services-on-installed-machine/services/artifact-server/lab-artifacts/public/os/machines/rhel-01/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines rhel-01
@@ -354,7 +354,7 @@ block os-package-tree-rhel-9-8
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-rhel-fw
-  Machine/rhel-fw os-install-anaconda-v1 stage machines request d1dd44e4897674d6
+  Machine/rhel-fw os-install-anaconda-v1 stage machines request e76fa474583e637c
   depends dns-rhel-fw-dns ntp-rhel-fw-ntp os-firewall-rhel-fw proxy-rhel-fw-proxy registry-lab-mirror
   impact remove-content /var/lib/bootwright-hosted/services-on-installed-machine/services/artifact-server/lab-artifacts/public/os/machines/rhel-fw/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines rhel-fw

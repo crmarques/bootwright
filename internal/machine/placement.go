@@ -229,7 +229,7 @@ func ControllerName(c api.Catalog) string {
 
 // placementHost reports whether a managed capability places lifecycle effects on the Machine.
 func placementHost(o api.Object, c api.Catalog) bool {
-	if o.Spec().Get("firewall", "management").Text() == "managed" || ProvidedUpdateRelease(o) != "" || ProvidedHostname(o, ControllerName(c)) != "" || ProvidedSubscription(o) != "" || len(ProvidedTimeSelections(o)) != 0 {
+	if o.Spec().Get("firewall", "management").Text() == "managed" || api.MachineProvided(o) && o.Spec().Get("selinux", "management").Text() == SELinuxManaged || ProvidedUpdateRelease(o) != "" || ProvidedHostname(o, ControllerName(c)) != "" || ProvidedSubscription(o) != "" || len(ProvidedTimeSelections(o)) != 0 {
 		return true
 	}
 	for _, candidate := range c.Objects() {

@@ -87,7 +87,7 @@ func InstallationFor(catalog api.Catalog, machine, profile api.Object, request R
 		Prefix:           prefix,
 		Repositories:     repositories,
 		RootDevice:       substrate.RootDevicePath(catalog, machine),
-		SELinux:          customizations.Get("security", "selinux", "mode").Text(),
+		SELinux:          selinuxMode(catalog, machine, customizations),
 		Timezone:         orDefault(customizations.Get("localization", "timezone").Text(), "UTC"),
 		User:             installUser,
 		WeakDeps:         weakDepsChoice(customizations),
@@ -427,4 +427,11 @@ func artifactURLs(request Request) []string {
 		urls = append(urls, request.Tree.URL)
 	}
 	return urls
+}
+
+func selinuxMode(catalog api.Catalog, machine api.Object, customizations api.Value) string {
+	if mode := customizations.Get("security", "selinux", "mode").Text(); mode != "" || machineref.SELinuxManagement(machine, catalog) != machineref.SELinuxManaged {
+		return mode
+	}
+	return "enforcing"
 }

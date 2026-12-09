@@ -1,0 +1,36 @@
+---
+- name: Validate the frozen managed SELinux request
+  ansible.builtin.assert:
+    that:
+      - bootwright_host_selinux_request.version == 'host-selinux-request-v1'
+      - bootwright_host_selinux_request.placement.connection == 'ssh'
+      - bootwright_host_selinux_digest is match('^[0-9a-f]{64}$(?!\n)')
+    quiet: true
+  no_log: true
+
+- name: Complete the qualified execution handoff
+  bootwright.core.managedos_host_selinux_protocol:
+    phase: loaded
+
+- name: Observe the SELinux state of the host
+  bootwright.core.managedos_host_selinux:
+    operation: observe
+    request: '{{ bootwright_host_selinux_digest }}'
+  register: managedos_host_selinux_observed
+  failed_when: false
+  timeout: 90
+  no_log: true
+
+- name: Resolve a bounded observation refusal
+  ansible.builtin.import_tasks: refused.yml
+  vars:
+    managedos_host_selinux_answer: '{{ managedos_host_selinux_observed }}'
+
+- name: Publish observed managed SELinux evidence
+  bootwright.core.managedos_host_selinux_protocol:
+    phase: completed
+    digest: '{{ bootwright_host_selinux_digest }}'
+    answer: '{{ managedos_host_selinux_observed }}'
+    observed: true
+    outcome: unchanged
+  no_log: true

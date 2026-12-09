@@ -217,7 +217,8 @@ def test_real_inode_custody_retains_export_keys(client):  # noqa: F811
 
 def with_provided_tiebreaker(value):
     value["scope"]["hosts"].append({"name": "tie", "machine": "tie", "address": "198.51.100.10", "user": "operator", "port": 22, "devices": [],
-                                    "labels": ["mon"], "location": {}, "sshKeyRef": "fleet-key", "knownHostsRef": "tie-known-hosts", "provided": True})
+                                    "labels": ["mon"], "location": {}, "sshKeyRef": "fleet-key", "selinux": "external", "knownHostsRef": "tie-known-hosts",
+                                    "provided": True})
     value["machines"] = sorted(value["machines"] + ["tie"])
     value["hostSecretRefs"] = ["fleet-key", "tie-known-hosts"]
     return value

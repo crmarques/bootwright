@@ -115,6 +115,7 @@ rewrites.
 | Machine | machine-vsphere-v1 | `refuses` | `leaves` | it states no removal of its own on a Machine that stays | settles |
 | Machine | os-host-firewall-v1 | `refuses` | `leaves` | it states no removal of its own on a Machine that stays | settles |
 | Machine | os-host-firewall-v1 | `refuses` | `refuses` | it states no removal of its own on a Machine that stays | settles, not `refuses` |
+| Machine | os-host-selinux-v1 | `untouched` | `leaves` | none | settles |
 | Machine | os-install-anaconda-v1 | `refuses` | `leaves` | it states no removal of its own on a Machine that stays | settles |
 | Machine | os-provided-hostname-v1 | `untouched` | `leaves` | none | settles |
 | Machine | os-provided-registration-v1 | `untouched` | `leaves` | none | settles |

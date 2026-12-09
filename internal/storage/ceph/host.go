@@ -489,6 +489,7 @@ func hostRefusals() map[string]error {
 	}
 	out["cephadm-payload-size"] = cephadmPayloadBound.Fail(cephadmPayloadBound.Meaning, "")
 	out["cryptsetup-absent"] = cryptsetupAbsent("")
+	out["selinux-not-enforcing"] = selinuxNotEnforcing("", "")
 	out["not-removed"] = cephBoundaryUnproved.Fail("the selected FSID host state remains after cleanup",
 		"inspect the remaining checks on the named Machine, then continue the same destroy with its original authorizations; do not apply over an unfinished removal")
 	for reason, refusal := range packageRefusals() {
@@ -632,6 +633,7 @@ func (c HostCapability) run(ctx context.Context, e lifecycle.Execution, operatio
 		}
 	}
 	refusals["cryptsetup-absent"] = cryptsetupAbsent(host.Machine)
+	refusals["selinux-not-enforcing"] = selinuxNotEnforcing(host.Machine, host.SELinux)
 	maps.Copy(refusals, serialDeviceRefusals(host))
 	maps.Copy(refusals, rootDeviceRefusals(host))
 	values := map[string]string{}

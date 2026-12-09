@@ -127,6 +127,7 @@ request-schema:
   hosts[].retainRoot bool omitempty
   hosts[].rootSerial string omitempty
   hosts[].rootWWN string omitempty
+  hosts[].selinux string
   hosts[].sshKeyRef string
   hosts[].user string
   image string

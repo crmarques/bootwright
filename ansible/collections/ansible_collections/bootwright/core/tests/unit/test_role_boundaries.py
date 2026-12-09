@@ -538,6 +538,9 @@ def test_only_fixed_guest_reads_bypass_check_mode():
         "root_wwn.yml": [
             "21e52bff6a827303adcd368304a1589d64173e2d67e1840d0966ca1556ebf5ca",
         ],
+        "selinux_read.yml": [
+            "d71f873ade0903110250aaf94b0c40a5d7a6078dd6c848441bcc1b35bae327fc",
+        ],
         "tpm.yml": [
             "1c15a4affa8ffe1313ed750cd9b075f6fbc5f1e2a2a38ac54d120b0948d36e78",
         ],

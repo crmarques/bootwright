@@ -39,6 +39,7 @@ import (
 	"github.com/crmarques/bootwright/internal/machine/power"
 	"github.com/crmarques/bootwright/internal/managedos/diskdiscovery"
 	"github.com/crmarques/bootwright/internal/managedos/hostfirewall"
+	"github.com/crmarques/bootwright/internal/managedos/hostselinux"
 	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/managedos/physicalerase"
 	"github.com/crmarques/bootwright/internal/managedos/providedhostname"
@@ -81,6 +82,7 @@ func contractVersions() []contractVersion {
 		{providedupdate.Implementation, providedupdate.ContentDigest(), reflect.TypeFor[providedupdate.Request](), reflect.TypeFor[providedupdate.Evidence]()},
 		{providedhostname.Implementation, providedhostname.ContentDigest(), reflect.TypeFor[providedhostname.Request](), reflect.TypeFor[providedhostname.Evidence]()},
 		{providedregistration.Implementation, providedregistration.ContentDigest(), reflect.TypeFor[providedregistration.Request](), reflect.TypeFor[providedregistration.Evidence]()},
+		{hostselinux.Implementation, hostselinux.ContentDigest(), reflect.TypeFor[hostselinux.Request](), reflect.TypeFor[hostselinux.Evidence]()},
 		{providedtime.Implementation, providedtime.ContentDigest(), reflect.TypeFor[providedtime.Request](), reflect.TypeFor[providedtime.Evidence]()},
 		{hostfirewall.FirewallImplementation, hostfirewall.FirewallContentDigest(), reflect.TypeFor[hostfirewall.FirewallRequest](), reflect.TypeFor[hostfirewall.FirewallEvidence]()},
 		{installation.Implementation, installation.ContentDigest(), reflect.TypeFor[installation.Request](), reflect.TypeFor[installation.Evidence]()},
@@ -220,6 +222,8 @@ func automationFormats() map[string]automationFormat {
 		providedregistration.Version:         {class: formatMirrored},
 		providedregistration.EvidenceVersion: {class: formatMirrored},
 		providedtime.Version:                 {class: formatMirrored},
+		hostselinux.Version:                  {class: formatMirrored},
+		hostselinux.EvidenceVersion:          {class: formatMirrored},
 		providedtime.EvidenceVersion:         {class: formatMirrored},
 		clusterobjects.Version:               {class: formatMirrored},
 		// The host block writes them; the core block's workers read them back
@@ -549,6 +553,8 @@ func automationIdentities() map[string]automationFormat {
 		"bootwright-network":                                scriptName,
 		"bootwright-os-release":                             scriptName,
 		"bootwright-root-encryption":                        scriptName,
+		"bootwright-selinux":                                scriptName,
+		"bootwright-selinux-converge":                       scriptName,
 		"$6$bootwright$*":                                   eraseRuntime,
 		"$6$bootwright$*:1:0:99999:7:::":                    transient("the discovery RAM boot's locked root shadow entry, which exists only while that boot runs"),
 		"/run/bootwright-erase":                             eraseRuntime,
@@ -619,6 +625,7 @@ func automationCapitalized() map[string]automationFormat {
 		"Description=Bootwright management controller for":  description,
 		"Bootwright contributors":                           {class: formatDocumentation, reason: "the author line of galaxy.yml and of each module's documentation"},
 		"Bootwright capability adapters":                    {class: formatDocumentation, reason: "the collection description in galaxy.yml"},
+		"Bootwright changed it":                             prose,
 		"Bootwright cannot read":                            prose,
 		"Bootwright coordinates":                            prose,
 		"Bootwright does not realize":                       prose,

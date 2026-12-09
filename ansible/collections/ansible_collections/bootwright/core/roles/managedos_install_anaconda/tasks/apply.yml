@@ -640,6 +640,7 @@
       when: >-
         bootwright_os_install_request.requires.rootEncryption
         or bootwright_os_install_request.requires.fips
+        or bootwright_os_install_request.requires.selinux
       no_log: true
 
     - name: Read the guest TPM version on the pinned connection
@@ -689,6 +690,9 @@
         - managedos_install_anaconda_fips_requested | bool
         - not (managedos_install_anaconda_fips | bool)
 
+    - name: Prove and converge the installed machine's managed SELinux
+      ansible.builtin.include_tasks: selinux.yml
+
     - name: Report installed security verification completion
       bootwright.core.managedos_install_protocol:
         phase: group
@@ -697,6 +701,7 @@
       when: >-
         bootwright_os_install_request.requires.rootEncryption
         or bootwright_os_install_request.requires.fips
+        or bootwright_os_install_request.requires.selinux
       no_log: true
 
     - name: Read the WWN the root disk reported to the installer after its network converged
@@ -844,7 +849,8 @@
       {{ 'unchanged' if (managedos_install_anaconda_was_installed | bool)
       and not (managedos_install_anaconda_network_result.changed | default(true) | bool)
       and not (managedos_install_anaconda_registration_result.registration.changed | default(false) | bool)
-      and not (managedos_install_anaconda_update_changed | default(false) | bool) else 'changed' }}
+      and not (managedos_install_anaconda_update_changed | default(false) | bool)
+      and not (managedos_install_anaconda_selinux_changed | default(false) | bool) else 'changed' }}
     digest: '{{ bootwright_os_install_digest }}'
     observation: '{{ managedos_install_anaconda_after.observation }}'
     marker: '{{ managedos_install_anaconda_marker }}'
@@ -863,6 +869,7 @@
     networkReboot: '{{ managedos_install_anaconda_network_result.networkReboot | default(false) }}'
     networkDifferences: '{{ managedos_install_anaconda_network_result.networkDifferences | default([]) }}'
     fips: '{{ managedos_install_anaconda_fips | default(false) }}'
+    selinux: '{{ managedos_install_anaconda_selinux | default(false) }}'
     rootEncryption: '{{ managedos_install_anaconda_root_encryption | default(false) }}'
     rootWWN: '{{ managedos_install_anaconda_root_wwn | default("") }}'
     rootWWNRead: '{{ managedos_install_anaconda_root_wwn_read | default(false) }}'

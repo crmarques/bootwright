@@ -1,0 +1,69 @@
+---
+# An apply proves managed SELinux with the read an observation runs, converges
+# drift that needs no relabel and no reboot with the OS's own tools, reads
+# again, and refuses selinux-unproved when the proof still does not hold.
+# Each sed repeats its substitution until no disabling argument is left, since
+# one match consumes the separator a neighbouring argument needs; the patterns
+# match the host SELinux worker's: a whole word in /etc/kernel/cmdline, and a
+# word bounded by a space, a quote or = in GRUB_CMDLINE_LINUX.
+- name: Prove the installed machine's managed SELinux
+  ansible.builtin.include_tasks: selinux_read.yml
+
+- name: Name whether SELinux drift converges without a relabel or a reboot
+  ansible.builtin.set_fact:
+    managedos_install_anaconda_selinux_converge: >-
+      {{ (managedos_install_anaconda_selinux_requested | bool)
+         and not (managedos_install_anaconda_selinux | bool)
+         and managedos_install_anaconda_selinux_state[0:2] in (['runtime=0', 'loaded=targeted'], ['runtime=1', 'loaded=targeted'])
+         and 'booted=0' in managedos_install_anaconda_selinux_state }}
+
+- name: Converge SELinux drift that needs no relabel and no reboot
+  when: managedos_install_anaconda_selinux_converge | bool
+  block:
+    - name: Set enforcing and the targeted policy with the OS's own tools
+      ansible.builtin.include_tasks: guest.yml
+      vars:
+        managedos_install_anaconda_guest_command:
+          - /usr/bin/sudo
+          - -n
+          - /usr/bin/sh
+          - -c
+          - |-
+            set -eu
+            config=/etc/selinux/config
+            sed -i -E -e 's/^[[:space:]]*SELINUX=.*/SELINUX=enforcing/' -e 's/^[[:space:]]*SELINUXTYPE=.*/SELINUXTYPE=targeted/' "$config"
+            grep -q -E '^SELINUX=' "$config" || echo SELINUX=enforcing >> "$config"
+            grep -q -E '^SELINUXTYPE=' "$config" || echo SELINUXTYPE=targeted >> "$config"
+            grubby --update-kernel=ALL --remove-args='selinux enforcing'
+            word='(^|[[:space:]])(selinux|enforcing)=0([[:space:]]|$)'
+            quoted="(^|[[:space:]\"'=])(selinux|enforcing)=0([[:space:]\"']|\$)"
+            if [ -f /etc/kernel/cmdline ]; then sed -i -E -e ':a' -e "s/$word/\\1\\3/" -e 'ta' /etc/kernel/cmdline; fi
+            line='^[[:space:]]*GRUB_CMDLINE_LINUX(_DEFAULT)?='
+            if [ -f /etc/default/grub ]; then sed -i -E -e "/$line/{" -e ':a' -e "s/$quoted/\\1\\3/" -e 'ta' -e '}' /etc/default/grub; fi
+            setenforce 1
+          - bootwright-selinux-converge
+
+    - name: Name the SELinux convergence
+      ansible.builtin.set_fact:
+        managedos_install_anaconda_selinux_changed: true
+
+    - name: Prove the converged SELinux state
+      ansible.builtin.include_tasks: selinux_read.yml
+
+- name: Name a machine that does not prove the managed SELinux it was installed with
+  bootwright.core.managedos_install_protocol:
+    phase: refused
+    reason: selinux-unproved
+  when:
+    - managedos_install_anaconda_selinux_requested | bool
+    - not (managedos_install_anaconda_selinux | bool)
+  no_log: true
+
+- name: Refuse a machine that does not prove managed SELinux
+  ansible.builtin.fail:
+    msg: >-
+      Machine {{ bootwright_os_install_request.identity.object }} does not
+      report SELinux enforcing the targeted policy after its installation
+  when:
+    - managedos_install_anaconda_selinux_requested | bool
+    - not (managedos_install_anaconda_selinux | bool)

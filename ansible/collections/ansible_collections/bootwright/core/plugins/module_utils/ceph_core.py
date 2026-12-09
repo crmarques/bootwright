@@ -67,7 +67,7 @@ MONITORING_OUTPUT = "monitoring"
 # The refusals each block's Go caller remedies by name (hostRefusals,
 # adapterRefusals and smbRefusals in internal/storage/ceph); a test holds them equal.
 HOST_REASONS = (
-    "fips-policy", "fips-not-enabled", "stretch-intent",
+    "fips-policy", "fips-not-enabled", "stretch-intent", "selinux-not-enforcing",
     "unsupported-release", "image-pull", "image-platform", "image-profile", "cephadm-payload-size",
     "route-probe", "device-identity", "runtime-profile", "not-ready",
     "device-serial-absent", "device-serial-ambiguous", "device-serial-mismatch", "device-alias", "device-root",
@@ -94,7 +94,7 @@ CLUSTER_REASONS = (
     "unsupported-release", "runtime-profile", "cephadm-payload-size", "device-identity", "cache-unproved", "enrollment-budget",
     "dashboard-identity", "dashboard-tls-identity", "monitoring-template-identity", "dashboard-drift", "dashboard-policy",
     "dashboard-verify", "pool-identity", "pool-drift", "client-quiescence-unqualified", "native-option-undeclared", "call-home-unqualified",
-    "dashboard-manager", "hostname-mismatch", "time-unsynchronized",
+    "dashboard-manager", "hostname-mismatch", "time-unsynchronized", "selinux-not-enforcing",
     "request", "artifact", "ownership", "evidence", "material", "packages", "package-source-moved", "package-artifact", "package-drift",
     "package-journal", "package-license",
     "package-limit", "package-timeout", "package-platform", "package-host", "call-home-drift", "config-drift", "creation-busy", "partial-cluster", "not-ready",

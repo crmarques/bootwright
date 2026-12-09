@@ -44,6 +44,8 @@ plugins/modules/managedos_firewall_protocol.py validate-modules:missing-gplv3-li
 plugins/modules/managedos_guest_command.py validate-modules:missing-gplv3-license
 plugins/modules/managedos_guest_session.py validate-modules:missing-gplv3-license
 plugins/modules/managedos_host_firewall.py validate-modules:missing-gplv3-license
+plugins/modules/managedos_host_selinux.py validate-modules:missing-gplv3-license
+plugins/modules/managedos_host_selinux_protocol.py validate-modules:missing-gplv3-license
 plugins/modules/managedos_install_inspect.py validate-modules:missing-gplv3-license
 plugins/modules/managedos_install_protocol.py validate-modules:missing-gplv3-license
 plugins/modules/managedos_network_compare.py validate-modules:missing-gplv3-license

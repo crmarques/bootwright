@@ -97,8 +97,10 @@
     "registration": false,
     "rootEncryption": false,
     "rootWWN": false,
+    "selinux": true,
     "update": false
   },
+  "selinux": "managed",
   "servedRoot": "/srv",
   "target": {
     "channel": "delivered-key",

@@ -17,6 +17,7 @@ import (
 	"github.com/crmarques/bootwright/internal/machine/power"
 	"github.com/crmarques/bootwright/internal/managedos/diskdiscovery"
 	"github.com/crmarques/bootwright/internal/managedos/hostfirewall"
+	"github.com/crmarques/bootwright/internal/managedos/hostselinux"
 	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/managedos/media"
 	"github.com/crmarques/bootwright/internal/managedos/physicalerase"
@@ -41,7 +42,7 @@ import (
 )
 
 func stopCatalog() []diagnostics.Stop {
-	return slices.Concat(ansiblerunner.Stops(), lifecycle.Stops(), hostfirewall.Stops(), providedupdate.Stops(), providedhostname.Stops(), providedregistration.Stops(), providedtime.Stops(), power.Stops(),
+	return slices.Concat(ansiblerunner.Stops(), lifecycle.Stops(), hostfirewall.Stops(), providedupdate.Stops(), providedhostname.Stops(), providedregistration.Stops(), providedtime.Stops(), hostselinux.Stops(), power.Stops(),
 		diskdiscovery.Stops(), physicalerase.Stops(), mirrorfill.Stops(), baremetal.Stops(), vsphere.Stops(), kubevirt.Stops(), libvirt.Stops(),
 		agentinstall.Stops(), managedservice.Stops(), installation.Stops(), ceph.Stops(),
 		kernel.Stops(), media.Stops(),

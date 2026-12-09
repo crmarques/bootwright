@@ -44,7 +44,7 @@ func cloneRequest(catalog api.Catalog, m, profile api.Object, controller string,
 	}
 	request := Request{Identity: Identity{Block: BlockID(m.Name()), Context: context.Name, Object: m.Name(), OwnershipID: context.OwnershipID, Profile: profile.Name()},
 		Target: target, Placement: placement, FleetKeyRef: fleetKeyRef(catalog), HostKeyPath: HostKeyPath, MarkerPath: MarkerPath, User: installUser,
-		Budgets: installationBudgets, Version: RequestVersion, InstallerArguments: []string{}}
+		Budgets: installationBudgets, Version: RequestVersion, InstallerArguments: []string{}, SELinux: machine.SELinuxManagement(m, catalog)}
 	if request.FleetKeyRef == "" {
 		return Request{}, Requirements{}, refusal("api.required", "the Environment declares no fleet access key", "set spec.remoteMachinesAccessKey.keyRef")
 	}

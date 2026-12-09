@@ -35,6 +35,7 @@ import (
 	"github.com/crmarques/bootwright/internal/machine/power"
 	"github.com/crmarques/bootwright/internal/managedos/diskdiscovery"
 	"github.com/crmarques/bootwright/internal/managedos/hostfirewall"
+	"github.com/crmarques/bootwright/internal/managedos/hostselinux"
 	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/managedos/media"
 	"github.com/crmarques/bootwright/internal/managedos/physicalerase"
@@ -235,6 +236,8 @@ func operationPlaybook() map[string]string {
 		providedregistration.Implementation + "/observe":                   "managedos/provided_registration_observe.yml",
 		providedtime.Implementation + "/apply":                             "managedos/provided_time_apply.yml",
 		providedtime.Implementation + "/observe":                           "managedos/provided_time_observe.yml",
+		hostselinux.Implementation + "/apply":                              "managedos/host_selinux_apply.yml",
+		hostselinux.Implementation + "/observe":                            "managedos/host_selinux_observe.yml",
 		hostfirewall.FirewallImplementation + "/apply":                     "managedos/firewall_apply.yml",
 		hostfirewall.FirewallImplementation + "/observe":                   "managedos/firewall_observe.yml",
 		hostfirewall.FirewallImplementation + "/destroy":                   "managedos/firewall_destroy.yml",
@@ -376,7 +379,7 @@ func buildCapabilitiesWith(clock systemClock, controller controllerDependencies,
 	}, {
 		kind: installation.Kind, implementation: providedtime.Implementation, family: machine.ProvidedTimeFamily,
 		capability: providedtime.New(runner),
-	}, boundCapability{
+	}, {kind: installation.Kind, implementation: hostselinux.Implementation, family: machine.SELinuxFamily, capability: hostselinux.New(runner)}, boundCapability{
 		kind: installation.Kind, implementation: hostfirewall.FirewallImplementation, family: hostfirewall.FirewallFamily,
 		capability: hostfirewall.New(runner).WithHostPorts(hostPortRequirements),
 	}, {

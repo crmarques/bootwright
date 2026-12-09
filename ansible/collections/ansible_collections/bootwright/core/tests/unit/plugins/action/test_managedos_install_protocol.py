@@ -69,7 +69,7 @@ def test_a_changed_boot_image_is_named_to_the_runner(monkeypatch):
 
 
 @pytest.mark.parametrize("reason", ["ssh-policy-unavailable", "ssh-policy-host-excluded", "ssh-policy-fleet-excluded",
-                                    "ssh-policy-generated-excluded", "fips-not-enabled", "root-encryption-unproved",
+                                    "ssh-policy-generated-excluded", "fips-not-enabled", "selinux-unproved", "root-encryption-unproved",
                                     "registration-input", "registration-foreign", "registration-refused",
                                     "registration-identity-collision", "registration-unavailable", "registration-repositories",
                                     "registration-unreachable", "registration-trust-path", "installer-unfinished"])
@@ -111,6 +111,20 @@ def proved(**extra):
                  "reachable": True, "network": True, "networkReboot": True, "observation": {"image": True}, "requires": need()}
     arguments.update(extra)
     return arguments
+
+
+# A Machine whose SELinux is managed completes only when the installed system
+# proved enforcing the targeted policy; any other is unaffected by what it reports.
+def test_a_managed_selinux_installation_completes_only_with_the_selinux_proof():
+    evidence, refused = protocol.completion(proved(requires=need(selinux=True), selinux=False))
+    assert evidence["selinux"] is False and evidence["postcondition"] is False
+    assert refused is not None and refused.endswith("not proved: selinux")
+    evidence, refused = protocol.completion(proved(requires=need(selinux=True), selinux="True"))
+    assert evidence["selinux"] is True and evidence["postcondition"] is True and refused is None
+    for arguments in (proved(), proved(requires=need(selinux=False), selinux=False)):
+        evidence, refused = protocol.completion(arguments)
+        assert evidence["postcondition"] is True and refused is None
+    assert protocol.absence({"observation": {}, "requires": need()}, DIGEST)["selinux"] is False
 
 
 # A FIPS installation completes only when the installed system proved FIPS

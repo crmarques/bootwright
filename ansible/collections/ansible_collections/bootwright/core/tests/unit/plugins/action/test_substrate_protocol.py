@@ -288,7 +288,7 @@ def test_evidence_must_name_a_well_formed_digest():
             substrate_host_protocol.digest(value)
 
 
-INSTALL_REQUIRES = {"fips": False, "registration": False, "rootEncryption": False, "rootWWN": False, "update": False}
+INSTALL_REQUIRES = {"fips": False, "registration": False, "rootEncryption": False, "rootWWN": False, "selinux": False, "update": False}
 
 
 def install_arguments(**overrides):

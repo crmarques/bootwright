@@ -317,7 +317,7 @@ var familyInference = map[string]int{
 	"removal_machine_power.go": 0, "registered_power.go": 0, "presenting.go": 0, "frozenbinding.go": 0,
 	"exit_search.go": 0, "service.go": 0, "block_facts.go": 0, "binding_ledger.go": 0, "host_needs.go": 0,
 	"preparation_closure.go": 1, "contract_guard.go": 2,
-	"graph.go": 11, "planning.go": 2, "reservations_plan.go": 3,
+	"graph.go": 14, "planning.go": 2, "reservations_plan.go": 3,
 }
 
 func TestPinnedEngineFilesInferNoNewHostFromKindOrFamily(t *testing.T) {

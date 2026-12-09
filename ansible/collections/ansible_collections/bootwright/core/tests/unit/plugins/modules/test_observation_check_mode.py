@@ -27,6 +27,8 @@ class Refused(Exception):
     ("managedos_guest_command", {}),
     ("managedos_guest_session", {"state": "present"}),
     ("managedos_host_firewall", {"operation": "apply"}),
+    ("managedos_host_selinux", {"operation": "apply"}),
+    ("managedos_host_selinux", {"operation": "complete"}),
     ("managedos_provided_hostname", {"operation": "apply"}),
     ("managedos_provided_registration", {"operation": "apply"}),
     ("managedos_provided_time", {"operation": "apply"}),

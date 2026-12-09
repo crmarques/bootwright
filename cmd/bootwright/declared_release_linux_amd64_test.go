@@ -21,8 +21,8 @@ import (
 // heavy stretch input, the firewall preparation.
 var (
 	declaredReleases = []string{"machine-baremetal-v1", "machine-hardware-v1", "storage-ceph-image-v1", "os-provided-time-v1", "os-provided-update-v1",
-		"os-provided-registration-v1", "os-provided-hostname-v1", "os-host-firewall-v1"}
-	declaredCorpus = []string{"lab-rhel+provided-time", "lab-rhel+provided-update", "lab-rhel+provided-registration", "lab-baremetal", "libvirt-3-nodes-ceph", "physical-tiebreaker-signon"}
+		"os-provided-registration-v1", "os-provided-hostname-v1", "os-host-firewall-v1", "os-host-selinux-v1"}
+	declaredCorpus = []string{"lab-rhel+provided-time", "lab-rhel+selinux", "lab-rhel+provided-update", "lab-rhel+provided-registration", "lab-baremetal", "libvirt-3-nodes-ceph", "physical-tiebreaker-signon"}
 )
 
 // Each declared release of a real destroy, composed as production composes it

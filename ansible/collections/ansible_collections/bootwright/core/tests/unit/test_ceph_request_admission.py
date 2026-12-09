@@ -68,7 +68,7 @@ CORE = {
         "machine": "node-1",
         "name": "node-1",
         "port": 22,
-        "sshKeyRef": "fleet-key",
+        "selinux": "managed", "sshKeyRef": "fleet-key",
         "user": "operator",
     }],
     "image": "cp.icr.io/cp/ibm-ceph/ceph-9-rhel9@sha256:" + DIGEST,

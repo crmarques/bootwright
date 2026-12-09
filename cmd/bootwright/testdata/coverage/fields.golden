@@ -419,6 +419,7 @@ Machine/machine-baremetal-v1 Machine spec.network.interfaceMatches unobserved pr
 Machine/machine-baremetal-v1 Machine spec.network.overrides unobserved projector not built
 Machine/machine-baremetal-v1 Machine spec.os unobserved projector not built
 Machine/machine-baremetal-v1 Machine spec.proxy unobserved projector not built
+Machine/machine-baremetal-v1 Machine spec.selinux unobserved projector not built
 Machine/machine-baremetal-v1 Machine spec.site unobserved projector not built
 Machine/machine-enrollment-v1 Machine metadata.labels unobserved labels come from desired state
 Machine/machine-enrollment-v1 Machine spec.access unobserved projector not built
@@ -446,6 +447,7 @@ Machine/machine-enrollment-v1 Machine spec.network.interfaceMatches unobserved p
 Machine/machine-enrollment-v1 Machine spec.network.overrides unobserved projector not built
 Machine/machine-enrollment-v1 Machine spec.os unobserved projector not built
 Machine/machine-enrollment-v1 Machine spec.proxy unobserved projector not built
+Machine/machine-enrollment-v1 Machine spec.selinux unobserved projector not built
 Machine/machine-enrollment-v1 Machine spec.site unobserved projector not built
 Machine/machine-hardware-v1 Machine metadata.labels unobserved labels come from desired state
 Machine/machine-hardware-v1 Machine spec.access unobserved projector not built
@@ -473,6 +475,7 @@ Machine/machine-hardware-v1 Machine spec.network.interfaceMatches unobserved pro
 Machine/machine-hardware-v1 Machine spec.network.overrides unobserved projector not built
 Machine/machine-hardware-v1 Machine spec.os unobserved projector not built
 Machine/machine-hardware-v1 Machine spec.proxy unobserved projector not built
+Machine/machine-hardware-v1 Machine spec.selinux unobserved projector not built
 Machine/machine-hardware-v1 Machine spec.site unobserved projector not built
 Machine/machine-kubevirt-v1 InfraProvider metadata.labels unobserved labels come from desired state
 Machine/machine-kubevirt-v1 InfraProvider spec.baremetal unobserved projector not built
@@ -533,6 +536,7 @@ Machine/machine-kubevirt-v1 Machine spec.network.interfaceMatches unobserved pro
 Machine/machine-kubevirt-v1 Machine spec.network.overrides unobserved projector not built
 Machine/machine-kubevirt-v1 Machine spec.os unobserved projector not built
 Machine/machine-kubevirt-v1 Machine spec.proxy unobserved projector not built
+Machine/machine-kubevirt-v1 Machine spec.selinux unobserved projector not built
 Machine/machine-kubevirt-v1 Machine spec.site unobserved projector not built
 Machine/machine-libvirt-v1 InfraProvider metadata.labels unobserved labels come from desired state
 Machine/machine-libvirt-v1 InfraProvider spec.baremetal unobserved projector not built
@@ -593,6 +597,7 @@ Machine/machine-libvirt-v1 Machine spec.network.interfaceMatches unobserved proj
 Machine/machine-libvirt-v1 Machine spec.network.overrides unobserved projector not built
 Machine/machine-libvirt-v1 Machine spec.os unobserved projector not built
 Machine/machine-libvirt-v1 Machine spec.proxy unobserved projector not built
+Machine/machine-libvirt-v1 Machine spec.selinux unobserved projector not built
 Machine/machine-libvirt-v1 Machine spec.site unobserved projector not built
 Machine/machine-vsphere-v1 InfraProvider metadata.labels unobserved labels come from desired state
 Machine/machine-vsphere-v1 InfraProvider spec.baremetal unobserved projector not built
@@ -653,6 +658,7 @@ Machine/machine-vsphere-v1 Machine spec.network.interfaceMatches unobserved proj
 Machine/machine-vsphere-v1 Machine spec.network.overrides unobserved projector not built
 Machine/machine-vsphere-v1 Machine spec.os unobserved projector not built
 Machine/machine-vsphere-v1 Machine spec.proxy unobserved projector not built
+Machine/machine-vsphere-v1 Machine spec.selinux unobserved projector not built
 Machine/machine-vsphere-v1 Machine spec.site unobserved projector not built
 Machine/os-disk-discovery-v1 Machine metadata.labels unobserved labels come from desired state
 Machine/os-disk-discovery-v1 Machine spec.access unobserved projector not built
@@ -680,6 +686,7 @@ Machine/os-disk-discovery-v1 Machine spec.network.interfaceMatches unobserved pr
 Machine/os-disk-discovery-v1 Machine spec.network.overrides unobserved projector not built
 Machine/os-disk-discovery-v1 Machine spec.os unobserved projector not built
 Machine/os-disk-discovery-v1 Machine spec.proxy unobserved projector not built
+Machine/os-disk-discovery-v1 Machine spec.selinux unobserved projector not built
 Machine/os-disk-discovery-v1 Machine spec.site unobserved projector not built
 Machine/os-host-firewall-v1 Machine metadata.labels unobserved labels come from desired state
 Machine/os-host-firewall-v1 Machine spec.access unobserved projector not built
@@ -707,7 +714,35 @@ Machine/os-host-firewall-v1 Machine spec.network.interfaceMatches unobserved pro
 Machine/os-host-firewall-v1 Machine spec.network.overrides unobserved projector not built
 Machine/os-host-firewall-v1 Machine spec.os unobserved projector not built
 Machine/os-host-firewall-v1 Machine spec.proxy unobserved projector not built
+Machine/os-host-firewall-v1 Machine spec.selinux unobserved projector not built
 Machine/os-host-firewall-v1 Machine spec.site unobserved projector not built
+Machine/os-host-selinux-v1 Machine metadata.labels unobserved labels come from desired state
+Machine/os-host-selinux-v1 Machine spec.access unobserved projector not built
+Machine/os-host-selinux-v1 Machine spec.firewall unobserved projector not built
+Machine/os-host-selinux-v1 Machine spec.hardware.bmc.address unobserved projector not built
+Machine/os-host-selinux-v1 Machine spec.hardware.bmc.credentialsRef unobserved projector not built
+Machine/os-host-selinux-v1 Machine spec.hardware.bmc.tls unobserved projector not built
+Machine/os-host-selinux-v1 Machine spec.hardware.bmc.virtualMedia unobserved projector not built
+Machine/os-host-selinux-v1 Machine spec.hardware.dataDisks unobserved projector not built
+Machine/os-host-selinux-v1 Machine spec.hardware.firmware unobserved projector not built
+Machine/os-host-selinux-v1 Machine spec.hardware.nics[].macAddress unobserved projector not built
+Machine/os-host-selinux-v1 Machine spec.hardware.nics[].name unobserved projector not built
+Machine/os-host-selinux-v1 Machine spec.hardware.nics[].segmentRef unobserved projector not built
+Machine/os-host-selinux-v1 Machine spec.hardware.profileRef unobserved projector not built
+Machine/os-host-selinux-v1 Machine spec.hardware.providerRef unobserved projector not built
+Machine/os-host-selinux-v1 Machine spec.hardware.rootDisk unobserved projector not built
+Machine/os-host-selinux-v1 Machine spec.network.addresses[].address unobserved projector not built
+Machine/os-host-selinux-v1 Machine spec.network.addresses[].interface unobserved projector not built
+Machine/os-host-selinux-v1 Machine spec.network.addresses[].name unobserved projector not built
+Machine/os-host-selinux-v1 Machine spec.network.configRef unobserved projector not built
+Machine/os-host-selinux-v1 Machine spec.network.inline unobserved projector not built
+Machine/os-host-selinux-v1 Machine spec.network.installAddressRef unobserved projector not built
+Machine/os-host-selinux-v1 Machine spec.network.interfaceMatches unobserved projector not built
+Machine/os-host-selinux-v1 Machine spec.network.overrides unobserved projector not built
+Machine/os-host-selinux-v1 Machine spec.os unobserved projector not built
+Machine/os-host-selinux-v1 Machine spec.proxy unobserved projector not built
+Machine/os-host-selinux-v1 Machine spec.selinux unobserved projector not built
+Machine/os-host-selinux-v1 Machine spec.site unobserved projector not built
 Machine/os-install-anaconda-v1 Machine metadata.labels unobserved labels come from desired state
 Machine/os-install-anaconda-v1 Machine spec.access unobserved projector not built
 Machine/os-install-anaconda-v1 Machine spec.firewall unobserved projector not built
@@ -734,6 +769,7 @@ Machine/os-install-anaconda-v1 Machine spec.network.interfaceMatches unobserved 
 Machine/os-install-anaconda-v1 Machine spec.network.overrides unobserved projector not built
 Machine/os-install-anaconda-v1 Machine spec.os unobserved projector not built
 Machine/os-install-anaconda-v1 Machine spec.proxy unobserved projector not built
+Machine/os-install-anaconda-v1 Machine spec.selinux unobserved projector not built
 Machine/os-install-anaconda-v1 Machine spec.site unobserved projector not built
 Machine/os-install-anaconda-v1 MachineInstallProfile metadata.labels unobserved labels come from desired state
 Machine/os-install-anaconda-v1 MachineInstallProfile spec.customizations unobserved projector not built
@@ -771,6 +807,7 @@ Machine/os-provided-hostname-v1 Machine spec.network.interfaceMatches unobserved
 Machine/os-provided-hostname-v1 Machine spec.network.overrides unobserved projector not built
 Machine/os-provided-hostname-v1 Machine spec.os unobserved projector not built
 Machine/os-provided-hostname-v1 Machine spec.proxy unobserved projector not built
+Machine/os-provided-hostname-v1 Machine spec.selinux unobserved projector not built
 Machine/os-provided-hostname-v1 Machine spec.site unobserved projector not built
 Machine/os-provided-registration-v1 Machine metadata.labels unobserved labels come from desired state
 Machine/os-provided-registration-v1 Machine spec.access unobserved projector not built
@@ -798,6 +835,7 @@ Machine/os-provided-registration-v1 Machine spec.network.interfaceMatches unobse
 Machine/os-provided-registration-v1 Machine spec.network.overrides unobserved projector not built
 Machine/os-provided-registration-v1 Machine spec.os unobserved projector not built
 Machine/os-provided-registration-v1 Machine spec.proxy unobserved projector not built
+Machine/os-provided-registration-v1 Machine spec.selinux unobserved projector not built
 Machine/os-provided-registration-v1 Machine spec.site unobserved projector not built
 Machine/os-provided-time-v1 Machine metadata.labels unobserved labels come from desired state
 Machine/os-provided-time-v1 Machine spec.access unobserved projector not built
@@ -825,6 +863,7 @@ Machine/os-provided-time-v1 Machine spec.network.interfaceMatches unobserved pro
 Machine/os-provided-time-v1 Machine spec.network.overrides unobserved projector not built
 Machine/os-provided-time-v1 Machine spec.os unobserved projector not built
 Machine/os-provided-time-v1 Machine spec.proxy unobserved projector not built
+Machine/os-provided-time-v1 Machine spec.selinux unobserved projector not built
 Machine/os-provided-time-v1 Machine spec.site unobserved projector not built
 Machine/os-provided-update-v1 Machine metadata.labels unobserved labels come from desired state
 Machine/os-provided-update-v1 Machine spec.access unobserved projector not built
@@ -852,6 +891,7 @@ Machine/os-provided-update-v1 Machine spec.network.interfaceMatches unobserved p
 Machine/os-provided-update-v1 Machine spec.network.overrides unobserved projector not built
 Machine/os-provided-update-v1 Machine spec.os unobserved projector not built
 Machine/os-provided-update-v1 Machine spec.proxy unobserved projector not built
+Machine/os-provided-update-v1 Machine spec.selinux unobserved projector not built
 Machine/os-provided-update-v1 Machine spec.site unobserved projector not built
 Machine/physical-erase-v1 Machine metadata.labels unobserved labels come from desired state
 Machine/physical-erase-v1 Machine spec.access unobserved projector not built
@@ -879,6 +919,7 @@ Machine/physical-erase-v1 Machine spec.network.interfaceMatches unobserved proje
 Machine/physical-erase-v1 Machine spec.network.overrides unobserved projector not built
 Machine/physical-erase-v1 Machine spec.os unobserved projector not built
 Machine/physical-erase-v1 Machine spec.proxy unobserved projector not built
+Machine/physical-erase-v1 Machine spec.selinux unobserved projector not built
 Machine/physical-erase-v1 Machine spec.site unobserved projector not built
 MachineInstallProfile/os-package-tree-v1 MachineInstallProfile metadata.labels unobserved labels come from desired state
 MachineInstallProfile/os-package-tree-v1 MachineInstallProfile spec.customizations unobserved projector not built

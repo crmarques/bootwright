@@ -102,3 +102,10 @@ func fipsNotEnabled(contextName string, request Request) error {
 		"Machine/"+request.Identity.Object+" was installed with FIPS mode enabled, but its kernel or its crypto policy does not report FIPS mode",
 		"take this context back with bootwright destroy --context "+contextName+", then run bootwright apply --context "+contextName+"; FIPS mode is set only at installation")
 }
+
+func selinuxUnproved(request Request) error {
+	name := "Machine/" + request.Identity.Object
+	return failOn(installGuestPolicyUnmet, diagnostics.ObjectIdentity{APIVersion: api.APIVersion, Kind: string(api.Machine), Name: request.Identity.Object},
+		name+" manages SELinux, but it does not report SELinux enforcing the targeted policy with no selinux=0 or enforcing=0 kernel argument, and the apply could not converge it without a relabel or a reboot",
+		"on "+name+", when SELinux is disabled or loads another policy, run fixfiles -F onboot, set SELINUX=permissive and SELINUXTYPE=targeted in /etc/selinux/config and reboot, then set SELINUX=enforcing; when the booted command line carries selinux=0 or enforcing=0, remove it with grubby --update-kernel=ALL --remove-args=\"selinux enforcing\" and reboot; then apply again")
+}

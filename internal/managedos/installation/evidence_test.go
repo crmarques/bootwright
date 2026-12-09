@@ -230,8 +230,9 @@ func TestPresenceRequiresTheTreeTheOperationFroze(t *testing.T) {
 		Address: request.Address, HostKey: "ssh-ed25519 AAAAHOST", Image: true, Marker: string(marker),
 		Postcondition: true, Power: "On", Reachable: true, Request: "digest", Tree: true, TreeContent: true,
 		TreeIdentity: dvdDigest, Network: true, NetworkReboot: true, NetworkDifferences: []string{},
-		OS:     OSEvidence{ID: "rhel", VersionID: request.ExpectedRelease},
-		Update: UpdateEvidence{State: updateNone},
+		OS:      OSEvidence{ID: "rhel", VersionID: request.ExpectedRelease},
+		SELinux: request.Requires.SELinux,
+		Update:  UpdateEvidence{State: updateNone},
 	}
 	if err := ValidatePresence(encode(t, complete), request, "digest", string(marker)); err != nil {
 		t.Fatalf("the frozen tree was refused: %v", err)

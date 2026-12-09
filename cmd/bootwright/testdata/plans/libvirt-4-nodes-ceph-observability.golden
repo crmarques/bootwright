@@ -159,7 +159,7 @@ block os-package-tree-rhel-9-8
   depends artifact-server-lab-artifacts controller-prerequisites
   impact publish-content /var/lib/bootwright-hosted/libvirt-4-nodes-ceph-observability/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree
 block os-install-rhel-01
-  os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request de57f8fc5fa370ee
+  os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request a81bb4c76c47103f
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-01 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network rhel-01
   impact enable-bmc-media-verification rhel-01 (BMC-wide; retained)
@@ -178,7 +178,7 @@ block os-install-rhel-01
   cluster-owner ceph-lab
   host rhel-01 off placed
 block os-install-rhel-02
-  os-install Machine/rhel-02 os-install-anaconda-v1 stage machines request fa95b4322e1c5e57
+  os-install Machine/rhel-02 os-install-anaconda-v1 stage machines request 8a9da5c230272e1e
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-02 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network rhel-02
   impact enable-bmc-media-verification rhel-02 (BMC-wide; retained)
@@ -197,7 +197,7 @@ block os-install-rhel-02
   cluster-owner ceph-lab
   host rhel-02 off placed
 block os-install-rhel-03
-  os-install Machine/rhel-03 os-install-anaconda-v1 stage machines request 1c61762e1c78f2a8
+  os-install Machine/rhel-03 os-install-anaconda-v1 stage machines request 05205d5ed370d69d
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-03 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network rhel-03
   impact enable-bmc-media-verification rhel-03 (BMC-wide; retained)
@@ -216,7 +216,7 @@ block os-install-rhel-03
   cluster-owner ceph-lab
   host rhel-03 off placed
 block os-install-rhel-04
-  os-install Machine/rhel-04 os-install-anaconda-v1 stage machines request 07f60283c15392fd
+  os-install Machine/rhel-04 os-install-anaconda-v1 stage machines request 01014377b84053eb
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-04 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network rhel-04
   impact enable-bmc-media-verification rhel-04 (BMC-wide; retained)
@@ -235,7 +235,7 @@ block os-install-rhel-04
   cluster-owner ceph-lab
   host rhel-04 off placed
 block ceph-host-ceph-lab-rhel-03
-  storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 6047a176cfd9c6b5
+  storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 94956bcac165019b
   exclusive ceph-host/rhel-03
   depends ceph-image-ceph-lab controller-prerequisites machine-rhel-03 os-install-rhel-03 os-package-tree-rhel-9-8
   impact prepare-host rhel-03.lab.example.test packages, image, runtime, route and devices
@@ -247,7 +247,7 @@ block ceph-host-ceph-lab-rhel-03
   group identify-devices machines rhel-03
   host rhel-03 on placed
 block ceph-host-ceph-lab-rhel-04
-  storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 35c5923f1f4c8903
+  storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 205a17d4711dcae4
   exclusive ceph-host/rhel-04
   depends ceph-image-ceph-lab controller-prerequisites machine-rhel-04 os-install-rhel-04 os-package-tree-rhel-9-8
   impact prepare-host rhel-04.lab.example.test packages, image, runtime, route and devices
@@ -273,7 +273,7 @@ block os-firewall-rhel-02
   cluster-owner ceph-lab
   host rhel-02 on placed
 block ceph-host-ceph-lab-rhel-01
-  storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request dcb1472c66717612
+  storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 949fa320470c71e2
   exclusive ceph-host/rhel-01
   depends ceph-image-ceph-lab controller-prerequisites machine-rhel-01 os-firewall-rhel-01 os-install-rhel-01 os-package-tree-rhel-9-8
   impact prepare-host rhel-01.lab.example.test packages, image, runtime, route and devices
@@ -286,7 +286,7 @@ block ceph-host-ceph-lab-rhel-01
   group identify-devices machines rhel-01
   host rhel-01 on placed
 block ceph-host-ceph-lab-rhel-02
-  storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request c1d53e4e0f2b68a9
+  storage-host CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 7a7fed3017a92596
   exclusive ceph-host/rhel-02
   depends ceph-image-ceph-lab controller-prerequisites machine-rhel-02 os-firewall-rhel-02 os-install-rhel-02 os-package-tree-rhel-9-8
   impact prepare-host rhel-02.lab.example.test packages, image, runtime, route and devices
@@ -299,7 +299,7 @@ block ceph-host-ceph-lab-rhel-02
   group identify-devices machines rhel-02
   host rhel-02 on placed
 block ceph-cluster-ceph-lab
-  storage-core CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request f5af7a2fd9851d7a
+  storage-core CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 1a2eb6db9190d89a
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
   depends ceph-host-ceph-lab-rhel-01 ceph-host-ceph-lab-rhel-02 ceph-host-ceph-lab-rhel-03 ceph-host-ceph-lab-rhel-04 ceph-image-ceph-lab controller-prerequisites machine-rhel-01 machine-rhel-02 machine-rhel-03 machine-rhel-04 os-firewall-rhel-01 os-firewall-rhel-02 os-install-rhel-01 os-install-rhel-02 os-install-rhel-03 os-install-rhel-04
   impact realize Ceph cluster ceph-lab
@@ -309,7 +309,7 @@ block ceph-cluster-ceph-lab
   host rhel-03 on placed
   host rhel-04 on placed
 block ceph-policy-ssd-hosts
-  storage-core CephPlacementPolicy/ssd-hosts storage-ceph-core-v1 stage clusters request 796a07aa5b4478de
+  storage-core CephPlacementPolicy/ssd-hosts storage-ceph-core-v1 stage clusters request 178a1288a52ab715
   depends ceph-cluster-ceph-lab controller-prerequisites
   impact realize Ceph policy ssd-hosts
   throttle ceph/ceph-lab
@@ -319,7 +319,7 @@ block ceph-policy-ssd-hosts
   host rhel-03 on placed
   host rhel-04 on placed
 block ceph-pool-rbd-data
-  storage-core CephPool/rbd-data storage-ceph-core-v1 stage clusters request fc74f23c030f2f16
+  storage-core CephPool/rbd-data storage-ceph-core-v1 stage clusters request 4ef8a09202208934
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph pool rbd-data
   throttle ceph/ceph-lab
@@ -329,7 +329,7 @@ block ceph-pool-rbd-data
   host rhel-03 on placed
   host rhel-04 on placed
 block ceph-settings-ceph-lab
-  storage-core CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 709519469c72adff
+  storage-core CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 8542f328d5dc4a5f
   exclusive ceph-mgr/ceph-lab
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab controller-prerequisites
   impact realize Ceph settings ceph-lab
@@ -339,7 +339,7 @@ block ceph-settings-ceph-lab
   host rhel-03 on placed
   host rhel-04 on placed
 block ceph-client-rbd-canary
-  storage-core CephClient/rbd-canary storage-ceph-core-v1 stage clusters request 59c4ff76e1c14c2c
+  storage-core CephClient/rbd-canary storage-ceph-core-v1 stage clusters request 92794ed79fd55f14
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab ceph-pool-rbd-data controller-prerequisites
   impact realize Ceph client rbd-canary
   throttle ceph/ceph-lab
@@ -349,7 +349,7 @@ block ceph-client-rbd-canary
   host rhel-03 on placed
   host rhel-04 on placed
 block ceph-service-ceph-lab-crash
-  storage-core CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request a35ffc0fef33678c
+  storage-core CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request df386685169547e2
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab ceph-settings-ceph-lab controller-prerequisites
   impact realize Ceph service crash of ceph-lab
   throttle ceph/ceph-lab
@@ -358,7 +358,7 @@ block ceph-service-ceph-lab-crash
   host rhel-03 on placed
   host rhel-04 on placed
 block ceph-service-ceph-lab-monitoring
-  storage-core CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 8716d4cd036d818b
+  storage-core CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 258b491e5287a2a5
   exclusive ceph-mgr/ceph-lab
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab ceph-settings-ceph-lab controller-prerequisites
   impact realize Ceph service monitoring of ceph-lab
@@ -369,7 +369,7 @@ block ceph-service-ceph-lab-monitoring
   host rhel-03 on placed
   host rhel-04 on placed
 block ceph-service-ceph-lab-mgmt-gateway
-  storage-core CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 330c769d883ebb11
+  storage-core CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 05c4364757a1805f
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab ceph-service-ceph-lab-monitoring ceph-settings-ceph-lab controller-prerequisites
   impact realize Ceph service mgmt-gateway of ceph-lab
   impact on a Ceph build whose gateway loses Grafana sign-ins, Bootwright overrides its templates: one Grafana per client address, a new sign-in after a failover
@@ -403,7 +403,7 @@ block gate-managed
   impact stop Machine/rhel-03 and prove it powered off
   impact stop Machine/rhel-04 and prove it powered off
 block ceph-client-rbd-canary
-  CephClient/rbd-canary storage-ceph-core-v1 stage clusters request 59c4ff76e1c14c2c
+  CephClient/rbd-canary storage-ceph-core-v1 stage clusters request 92794ed79fd55f14
   consumes data-loss
   depends gate-managed
   impact retire Ceph client rbd-canary with the hosts of ceph-lab
@@ -418,7 +418,7 @@ block ceph-client-rbd-canary
   on-kept online
   on-released leaves
 block ceph-policy-ssd-hosts
-  CephPlacementPolicy/ssd-hosts storage-ceph-core-v1 stage clusters request 796a07aa5b4478de
+  CephPlacementPolicy/ssd-hosts storage-ceph-core-v1 stage clusters request 178a1288a52ab715
   depends gate-managed
   impact retire Ceph policy ssd-hosts with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -431,7 +431,7 @@ block ceph-policy-ssd-hosts
   on-kept online
   on-released leaves
 block ceph-service-ceph-lab-crash
-  CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request a35ffc0fef33678c
+  CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request df386685169547e2
   depends gate-managed
   impact retire Ceph service crash of ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -477,7 +477,7 @@ block proxy-lab-proxy
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block ceph-pool-rbd-data
-  CephPool/rbd-data storage-ceph-core-v1 stage clusters request fc74f23c030f2f16
+  CephPool/rbd-data storage-ceph-core-v1 stage clusters request 4ef8a09202208934
   depends ceph-client-rbd-canary
   impact retire Ceph pool rbd-data with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -489,7 +489,7 @@ block ceph-pool-rbd-data
   on-kept online
   on-released leaves
 block ceph-service-ceph-lab-mgmt-gateway
-  CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 330c769d883ebb11
+  CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 05c4364757a1805f
   depends ceph-signon-ceph-lab
   impact retire Ceph service mgmt-gateway of ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -503,7 +503,7 @@ block ceph-service-ceph-lab-mgmt-gateway
   on-kept online
   on-released leaves
 block ceph-service-ceph-lab-monitoring
-  CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 8716d4cd036d818b
+  CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 258b491e5287a2a5
   exclusive ceph-mgr/ceph-lab
   depends ceph-service-ceph-lab-mgmt-gateway
   impact retire Ceph service monitoring of ceph-lab with the hosts of ceph-lab
@@ -515,7 +515,7 @@ block ceph-service-ceph-lab-monitoring
   on-kept online
   on-released leaves
 block ceph-settings-ceph-lab
-  CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 709519469c72adff
+  CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 8542f328d5dc4a5f
   exclusive ceph-mgr/ceph-lab
   depends ceph-service-ceph-lab-crash ceph-service-ceph-lab-mgmt-gateway ceph-service-ceph-lab-monitoring ceph-signon-ceph-lab
   impact retire Ceph settings ceph-lab with the hosts of ceph-lab
@@ -527,7 +527,7 @@ block ceph-settings-ceph-lab
   on-kept online
   on-released leaves
 block ceph-cluster-ceph-lab
-  CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request f5af7a2fd9851d7a
+  CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 1a2eb6db9190d89a
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
   depends ceph-client-rbd-canary ceph-policy-ssd-hosts ceph-pool-rbd-data ceph-service-ceph-lab-crash ceph-service-ceph-lab-mgmt-gateway ceph-service-ceph-lab-monitoring ceph-settings-ceph-lab ceph-signon-ceph-lab
   impact retire Ceph cluster ceph-lab with the hosts of ceph-lab
@@ -542,7 +542,7 @@ block ceph-cluster-ceph-lab
   on-kept online
   on-released leaves
 block ceph-host-ceph-lab-rhel-01
-  CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request dcb1472c66717612
+  CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 949fa320470c71e2
   exclusive ceph-host/rhel-01
   depends ceph-cluster-ceph-lab
   impact release-host rhel-01.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
@@ -555,7 +555,7 @@ block ceph-host-ceph-lab-rhel-01
   on-kept online
   on-released leaves
 block ceph-host-ceph-lab-rhel-02
-  CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request c1d53e4e0f2b68a9
+  CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 7a7fed3017a92596
   exclusive ceph-host/rhel-02
   depends ceph-cluster-ceph-lab
   impact release-host rhel-02.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
@@ -568,7 +568,7 @@ block ceph-host-ceph-lab-rhel-02
   on-kept online
   on-released leaves
 block ceph-host-ceph-lab-rhel-03
-  CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 6047a176cfd9c6b5
+  CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 94956bcac165019b
   exclusive ceph-host/rhel-03
   depends ceph-cluster-ceph-lab
   impact release-host rhel-03.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
@@ -581,7 +581,7 @@ block ceph-host-ceph-lab-rhel-03
   on-kept online
   on-released leaves
 block ceph-host-ceph-lab-rhel-04
-  CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 35c5923f1f4c8903
+  CephCluster/ceph-lab storage-ceph-host-v1 stage clusters request 205a17d4711dcae4
   exclusive ceph-host/rhel-04
   depends ceph-cluster-ceph-lab
   impact release-host rhel-04.lab.example.test (packages, image and the Bootwright host runtime and package records retained)
@@ -625,7 +625,7 @@ block os-firewall-rhel-02
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-rhel-03
-  Machine/rhel-03 os-install-anaconda-v1 stage machines request 1c61762e1c78f2a8
+  Machine/rhel-03 os-install-anaconda-v1 stage machines request 05205d5ed370d69d
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-03
   impact remove-content /var/lib/bootwright-hosted/libvirt-4-nodes-ceph-observability/services/artifact-server/lab-artifacts/public/os/machines/rhel-03/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines rhel-03
@@ -639,7 +639,7 @@ block os-install-rhel-03
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-rhel-04
-  Machine/rhel-04 os-install-anaconda-v1 stage machines request 07f60283c15392fd
+  Machine/rhel-04 os-install-anaconda-v1 stage machines request 01014377b84053eb
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-04
   impact remove-content /var/lib/bootwright-hosted/libvirt-4-nodes-ceph-observability/services/artifact-server/lab-artifacts/public/os/machines/rhel-04/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines rhel-04
@@ -699,7 +699,7 @@ block machine-rhel-04
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-rhel-01
-  Machine/rhel-01 os-install-anaconda-v1 stage machines request de57f8fc5fa370ee
+  Machine/rhel-01 os-install-anaconda-v1 stage machines request a81bb4c76c47103f
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-01 os-firewall-rhel-01
   impact remove-content /var/lib/bootwright-hosted/libvirt-4-nodes-ceph-observability/services/artifact-server/lab-artifacts/public/os/machines/rhel-01/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines rhel-01
@@ -713,7 +713,7 @@ block os-install-rhel-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-rhel-02
-  Machine/rhel-02 os-install-anaconda-v1 stage machines request fa95b4322e1c5e57
+  Machine/rhel-02 os-install-anaconda-v1 stage machines request 8a9da5c230272e1e
   depends ceph-cluster-ceph-lab ceph-host-ceph-lab-rhel-02 os-firewall-rhel-02
   impact remove-content /var/lib/bootwright-hosted/libvirt-4-nodes-ceph-observability/services/artifact-server/lab-artifacts/public/os/machines/rhel-02/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines rhel-02

@@ -31,6 +31,7 @@ REFUSALS = ("target-unanswered", "hardware-mismatch", "identity-mismatch", "mach
 MEDIA_REFUSALS = ("media-changed-boot",)
 POLICY_REFUSALS = ("ssh-policy-unavailable", "ssh-policy-host-excluded", "ssh-policy-fleet-excluded", "ssh-policy-generated-excluded")
 FIPS_REFUSALS = ("fips-not-enabled",)
+SELINUX_REFUSALS = ("selinux-unproved",)
 ENCRYPTION_REFUSALS = ("root-encryption-unproved",)
 REGISTRATION_REFUSALS = (
     "registration-input", "registration-foreign", "registration-refused", "registration-identity-collision",
@@ -79,7 +80,7 @@ MAX_DIFFERENCE_BYTES = 200
 CONTENT = ("image", "private", "work")
 # The proofs a completion requires, which Go derives and freezes in the
 # request's requires block; this plugin only reads them.
-REQUIRES = frozenset(("fips", "registration", "rootEncryption", "rootWWN", "update"))
+REQUIRES = frozenset(("fips", "registration", "rootEncryption", "rootWWN", "selinux", "update"))
 
 
 def requires(arguments):
@@ -238,6 +239,7 @@ def presence(arguments, request_digest):
         "request": adapter_protocol.request_digest(request_digest),
         "rootEncryption": flag(arguments.get("rootEncryption")),
         "rootWWN": root_wwn(arguments, required) or "",
+        "selinux": flag(arguments.get("selinux")),
         "tree": bool(observation.get("tree")),
         "treeContent": bool(observation.get("treeContent")),
         "treeIdentity": tree_identity(observation.get("treeIdentity")),
@@ -258,6 +260,7 @@ def presence(arguments, request_digest):
         and (not required.get("cloudInit") or evidence.get("cloudInit"))
         and (not required.get("tpm2") or evidence.get("tpm2"))
         and (evidence["fips"] or not required["fips"])
+        and (evidence["selinux"] or not required["selinux"])
         and (evidence["rootEncryption"] or not required["rootEncryption"])
         and root_wwn(arguments, required) is not None
         and (evidence["registration"]["state"] == "owned" or not registration_required(arguments, required))
@@ -282,7 +285,7 @@ def released(evidence, arguments):
 
 
 def unproved(evidence, private_delivery=False, fips_required=False, encryption_required=False, registration_required=False,
-             update_required=False, root_wwn_unread=False):
+             update_required=False, root_wwn_unread=False, selinux_required=False):
     """What a completion proof still lacks, named for the same reason."""
     names = [name for name in ("marker", "hostKey", "address") if not evidence[name]]
     if evidence["media"]:
@@ -302,6 +305,8 @@ def unproved(evidence, private_delivery=False, fips_required=False, encryption_r
         names.append("fips")
     if encryption_required and not evidence["rootEncryption"]:
         names.append("rootEncryption")
+    if selinux_required and not evidence["selinux"]:
+        names.append("selinux")
     if root_wwn_unread:
         names.append("rootWWN")
     if registration_required and evidence["registration"]["state"] != "owned":
@@ -334,6 +339,7 @@ def absence(arguments, request_digest):
         "request": adapter_protocol.request_digest(request_digest),
         "rootEncryption": False,
         "rootWWN": "",
+        "selinux": False,
         "tree": False,
         "treeContent": False,
         "treeIdentity": "",
@@ -363,7 +369,7 @@ def completion(arguments):
         required = requires(arguments)
         unmet = unproved(
             evidence, flag(arguments.get("privateDelivery")), required["fips"], required["rootEncryption"],
-            registration_required(arguments, required), required["update"], root_wwn(arguments, required) is None,
+            registration_required(arguments, required), required["update"], root_wwn(arguments, required) is None, required["selinux"],
         )
         verb = "not proved"
     if publishes(evidence, arguments.get("observed")):
@@ -385,7 +391,7 @@ CAPABILITY = adapter_protocol.Capability(
     "the installation capability result could not be published",
     completion,
     phases=adapter_protocol.PREPARING_PHASES,
-    refusals=(REFUSALS + MEDIA_REFUSALS + POLICY_REFUSALS + FIPS_REFUSALS + ENCRYPTION_REFUSALS
+    refusals=(REFUSALS + MEDIA_REFUSALS + POLICY_REFUSALS + FIPS_REFUSALS + SELINUX_REFUSALS + ENCRYPTION_REFUSALS
               + REGISTRATION_REFUSALS + UPDATE_REFUSALS + CONVERGENCE_REFUSALS),
     detail=True,
     preparation=preparation,

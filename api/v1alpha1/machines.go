@@ -111,6 +111,7 @@ func machineSchema() *Shape {
 		required("os", os),
 		field("proxy", proxySelection()),
 		field("firewall", record(field("management", enumeration("managed", "external")), field("ssh", record(required("allowedSources", set(source)))))),
+		field("selinux", record(field("management", enumeration("managed", "external")))),
 		field("network", network), field("access", access),
 	)
 }

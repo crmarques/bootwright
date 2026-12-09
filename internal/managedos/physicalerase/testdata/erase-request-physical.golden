@@ -8,7 +8,7 @@
   },
   "original": {
     "block": "os-install-metal-01",
-    "digest": "020724d3ae6bc5fecab16015f2825d99ce86af714a273b97dc89a72d585847ed",
+    "digest": "1912a81f946f8996869c81a782e69781d8dac5cad6ad8ad2ddbb29c5b9951121",
     "installer": "anaconda"
   },
   "publication": {

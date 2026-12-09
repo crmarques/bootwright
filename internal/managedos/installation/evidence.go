@@ -88,7 +88,9 @@ type Evidence struct {
 	// RootEncryption is the root filesystem on a LUKS device bound to the TPM.
 	RootEncryption bool   `json:"rootEncryption"`
 	RootWWN        string `json:"rootWWN"`
-	TPM2           bool   `json:"tpm2,omitempty"`
+	// SELinux is the installed machine enforcing the targeted policy, proved on every apply and observation of a managed Machine.
+	SELinux bool `json:"selinux"`
+	TPM2    bool `json:"tpm2,omitempty"`
 	// Tree fields observe the immutable profile dependency, never owned effects.
 	Tree        bool `json:"tree"`
 	TreeContent bool `json:"treeContent"`
@@ -144,11 +146,8 @@ func ValidatePresence(data []byte, request Request, digest, marker string) error
 	if request.Target.TPM2 && !evidence.TPM2 {
 		return installPostconditionUnmet.Fail("the installed Machine did not report its declared TPM 2.0 device", "")
 	}
-	if request.Requires.FIPS && !evidence.FIPS {
-		return installGuestPolicyUnmet.Fail("the installed machine does not report the FIPS mode its installation enabled", "")
-	}
-	if request.Requires.RootEncryption && !evidence.RootEncryption {
-		return installGuestPolicyUnmet.Fail("the installed machine's root filesystem is not on the LUKS device with a TPM2 binding its installation encrypted", "")
+	if err := guestPolicyProved(request, evidence); err != nil {
+		return err
 	}
 	if evidence.RootWWN != "" && !request.Requires.RootWWN {
 		return installEvidenceInvalid.Fail("the installation evidence records a root disk WWN for a root not declared by serial number", "")
@@ -510,4 +509,17 @@ func RecordedRootWWN(proof lifecycle.BlockEvidence, requiresRootWWN bool, digest
 		return "", installRecordsMissing.Fail("the installation's apply record proves no completed installation", "")
 	}
 	return evidence.RootWWN, nil
+}
+
+func guestPolicyProved(request Request, evidence Evidence) error {
+	if request.Requires.FIPS && !evidence.FIPS {
+		return installGuestPolicyUnmet.Fail("the installed machine does not report the FIPS mode its installation enabled", "")
+	}
+	if request.Requires.SELinux && !evidence.SELinux {
+		return installGuestPolicyUnmet.Fail("the installed Machine does not prove SELinux enforcing the targeted policy its management requires", "")
+	}
+	if request.Requires.RootEncryption && !evidence.RootEncryption {
+		return installGuestPolicyUnmet.Fail("the installed machine's root filesystem is not on the LUKS device with a TPM2 binding its installation encrypted", "")
+	}
+	return nil
 }

@@ -38,6 +38,7 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/managedos/hostfirewall"
+	"github.com/crmarques/bootwright/internal/managedos/hostselinux"
 	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/managedos/providedhostname"
 	"github.com/crmarques/bootwright/internal/managedos/providedtime"
@@ -110,6 +111,7 @@ var walkPowerOff = map[string]map[string]any{
 var walkPresenceOf = map[string]func(*testing.T, lifecycle.Execution, map[string]any){
 	providedhostname.Implementation: walkRequestFields("hostname"),
 	providedtime.Implementation:     walkRequestFields("servers"),
+	hostselinux.Implementation:      walkRequestFields(),
 	ceph.HostImplementation: func(t *testing.T, execution lifecycle.Execution, fields map[string]any) {
 		request, err := ceph.DecodeHostRequest(execution.Block.Request)
 		if err != nil {

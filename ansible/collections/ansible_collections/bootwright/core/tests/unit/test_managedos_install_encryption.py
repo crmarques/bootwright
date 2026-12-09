@@ -55,7 +55,7 @@ READ = (
     "then echo tpm2=yes; else echo tpm2=no; fi"
 )
 COMMAND = ["/usr/bin/sudo", "-n", "/usr/bin/sh", "-c", READ, "bootwright-root-encryption"]
-NONE = {"fips": False, "registration": False, "rootEncryption": False, "rootWWN": False, "update": False}
+NONE = {"fips": False, "registration": False, "rootEncryption": False, "rootWWN": False, "selinux": False, "update": False}
 SHAPES = {
     "encrypting": {"private": dict(PRIVATE), "diskEncryption": {"recoveryPassphraseRef": "rhel-luks-recovery"},
                    "requires": dict(NONE, rootEncryption=True), "target": {"channel": "guest-agent", "physical": False}},
@@ -275,7 +275,8 @@ def test_root_encryption_read_runs_through_guest_yml_after_network():
     observed = flattened("observe.yml")
     fips = only(observed, included("host_security.yml"), "read the FIPS state")
     read = only(observed, included("root_encryption.yml"), "read the root-disk encryption")
-    assert read == fips + 1
+    selinux = only(observed, included("selinux_read.yml"), "read managed SELinux")
+    assert selinux == fips + 1 and read == selinux + 1
     assert observed[read]["when"] == observed[fips]["when"] and observed[read]["when"][-1] == REACHABLE
 
     encryption = flattened("root_encryption.yml")

@@ -60,6 +60,7 @@ var hostRecords = []string{
 	"Receipts under `/etc/bootwright/provided-updates`",
 	"`/etc/bootwright/provided-registration.json`",
 	"`/etc/bootwright/provided-time.json`",
+	"`/etc/bootwright/host-selinux.json`",
 	"`/etc/bootwright/network-marker.json`, mode 0644",
 	"`/etc/bootwright/registration.json`",
 	"`/etc/bootwright/root-wwn`",

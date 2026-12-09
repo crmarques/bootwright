@@ -303,6 +303,7 @@ func Validate(o api.Object, c api.Catalog) []api.Issue {
 	issues = api.AppendIssues(issues, validateNetworkMembership(o, c)...)
 	issues = api.AppendIssues(issues, validateAccess(o, c)...)
 	issues = api.AppendIssues(issues, validateFirewall(o, c)...)
+	issues = api.AppendIssues(issues, validateSELinux(o, c)...)
 	issues = api.AppendIssues(issues, validateProvidedUpdate(o, c)...)
 	issues = api.AppendIssues(issues, validateProvidedRegistration(o, c)...)
 	issues = api.AppendIssues(issues, validateProvidedTime(o, c)...)

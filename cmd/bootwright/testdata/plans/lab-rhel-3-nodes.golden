@@ -129,7 +129,7 @@ block os-package-tree-rhel-9-8
   depends artifact-server-lab-artifacts controller-prerequisites
   impact publish-content /var/lib/bootwright-hosted/lab-rhel-3-nodes/services/artifact-server/lab-artifacts/public/os/trees/rhel-9-8/ctx-cccccccccccccccccccccccccccccccc/tree
 block os-install-rhel-01
-  os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request 4cfc61de691fa4c3
+  os-install Machine/rhel-01 os-install-anaconda-v1 stage machines request 1af87c2e4027b101
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-01 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network rhel-01
   impact enable-bmc-media-verification rhel-01 (BMC-wide; retained)
@@ -147,7 +147,7 @@ block os-install-rhel-01
   group verify-completion machines rhel-01
   host rhel-01 off placed
 block os-install-rhel-02
-  os-install Machine/rhel-02 os-install-anaconda-v1 stage machines request 6caac876a53ad8e6
+  os-install Machine/rhel-02 os-install-anaconda-v1 stage machines request e80e055081724991
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-02 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network rhel-02
   impact enable-bmc-media-verification rhel-02 (BMC-wide; retained)
@@ -165,7 +165,7 @@ block os-install-rhel-02
   group verify-completion machines rhel-02
   host rhel-02 off placed
 block os-install-rhel-03
-  os-install Machine/rhel-03 os-install-anaconda-v1 stage machines request 2d951f9a24af0a25
+  os-install Machine/rhel-03 os-install-anaconda-v1 stage machines request 1ba4ddd656139b01
   depends artifact-server-lab-artifacts controller-prerequisites dns-lab-dns machine-rhel-03 ntp-lab-ntp os-package-tree-rhel-9-8
   impact configure-network rhel-03
   impact enable-bmc-media-verification rhel-03 (BMC-wide; retained)
@@ -189,7 +189,7 @@ block gate-managed
   impact stop Machine/rhel-02 and prove it powered off
   impact stop Machine/rhel-03 and prove it powered off
 block os-install-rhel-01
-  Machine/rhel-01 os-install-anaconda-v1 stage machines request 4cfc61de691fa4c3
+  Machine/rhel-01 os-install-anaconda-v1 stage machines request 1af87c2e4027b101
   depends gate-managed
   impact remove-content /var/lib/bootwright-hosted/lab-rhel-3-nodes/services/artifact-server/lab-artifacts/public/os/machines/rhel-01/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines rhel-01
@@ -203,7 +203,7 @@ block os-install-rhel-01
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-rhel-02
-  Machine/rhel-02 os-install-anaconda-v1 stage machines request 6caac876a53ad8e6
+  Machine/rhel-02 os-install-anaconda-v1 stage machines request e80e055081724991
   depends gate-managed
   impact remove-content /var/lib/bootwright-hosted/lab-rhel-3-nodes/services/artifact-server/lab-artifacts/public/os/machines/rhel-02/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines rhel-02
@@ -217,7 +217,7 @@ block os-install-rhel-02
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-rhel-03
-  Machine/rhel-03 os-install-anaconda-v1 stage machines request 2d951f9a24af0a25
+  Machine/rhel-03 os-install-anaconda-v1 stage machines request 1ba4ddd656139b01
   depends gate-managed
   impact remove-content /var/lib/bootwright-hosted/lab-rhel-3-nodes/services/artifact-server/lab-artifacts/public/os/machines/rhel-03/ctx-cccccccccccccccccccccccccccccccc/install.iso
   group remove-published machines rhel-03

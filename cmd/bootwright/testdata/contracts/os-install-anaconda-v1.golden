@@ -159,8 +159,10 @@ request-schema:
   requires.registration bool
   requires.rootEncryption bool
   requires.rootWWN bool
+  requires.selinux bool
   requires.tpm2 bool omitempty
   requires.update bool
+  selinux string
   servedRoot string
   target struct installation.Target
   target.channel string
@@ -265,6 +267,7 @@ evidence-schema:
   request string
   rootEncryption bool
   rootWWN string
+  selinux bool
   tpm2 bool omitempty
   tree bool
   treeContent bool

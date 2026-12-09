@@ -52,6 +52,7 @@ internal/managedos/providedhostname/
 internal/managedos/providedupdate/
 internal/managedos/providedregistration/
 internal/managedos/providedtime/
+internal/managedos/hostselinux/
 internal/storage/ceph/
 internal/substrate/
 '

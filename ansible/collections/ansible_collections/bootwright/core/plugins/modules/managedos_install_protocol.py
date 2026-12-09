@@ -43,6 +43,9 @@ options:
         identify pre-effect SSH policy refusals.
       - C(fips-not-enabled) names an installed system that does not report
         the FIPS mode its installation enabled.
+      - C(selinux-unproved) names an installed system whose SELinux is managed
+        and that does not report enforcing the targeted policy after the
+        apply converged what it could.
       - C(root-encryption-unproved) names an installed system that does not
         report its root filesystem on a TPM2-bound LUKS device although its
         installation encrypted the root disk.
@@ -134,6 +137,12 @@ options:
         converged.
     type: bool
     required: false
+  selinux:
+    description:
+      - Whether the installed system of a Machine whose SELinux is managed
+        proved enforcing the targeted policy with no disabling kernel argument.
+    type: bool
+    required: false
   tpm2:
     description: Whether the pinned guest reported a TPM 2.0 resource manager.
     type: bool
@@ -187,8 +196,9 @@ options:
     description:
       - The proofs a completion requires, the frozen request's C(requires)
         block passed through unchanged, C(fips), C(registration),
-        C(rootEncryption), C(rootWWN) and C(update), each a boolean Go
-        derived. A completion without exactly these five booleans is refused.
+        C(rootEncryption), C(rootWWN), C(selinux) and C(update), each a
+        boolean Go derived. A completion without exactly these six booleans is
+        refused.
     type: dict
     required: false
   observesRemoval:

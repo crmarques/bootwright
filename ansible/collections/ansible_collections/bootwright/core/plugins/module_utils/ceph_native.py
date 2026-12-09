@@ -647,6 +647,22 @@ def prove_fips(request, host):
         raise NativeFailure("fips-policy", "FIPS host policy", b"the host kernel and inherited crypto policy must both report FIPS mode")
 
 
+def prove_selinux(host):
+    """Ceph requires every host to enforce the targeted SELinux policy: the read-only proof the host SELinux preparation ends with, on
+    every apply before any effect, so drift to permissive refuses naming the Machine whatever its SELinux management is."""
+    from ansible_collections.bootwright.core.plugins.module_utils import managedos_host_selinux
+    try:
+        missing = managedos_host_selinux.Host().unproved()
+    except managedos_host_selinux.Refused:
+        missing = "unreadable"
+    if missing is None:
+        return
+    machine = host["machine"] if isinstance(host, dict) and isinstance(host.get("machine"), str) else "unknown"
+    management = host.get("selinux") if isinstance(host, dict) and host.get("selinux") in ("managed", "external") else "external"
+    raise NativeFailure("selinux-not-enforcing", "SELinux of Ceph host " + machine,
+                        ("the first part that does not hold is " + missing + "; its SELinux management is " + management).encode("ascii"))
+
+
 def observe_fips(request, host):
     """A provided host of a FIPS cluster: read-only, before any preparation; refuses fips-not-enabled."""
     require(request.get("security", {}).get("fips") is True and host.get("provided") is True, "request")
@@ -2216,6 +2232,7 @@ class Worker:
 
     def prerequisites(self):
         prove_fips(self.request, self.host)
+        prove_selinux(self.host)
         self.prove_hostname()
         self.verify_tool()
         for executable in ("/usr/bin/ceph", "/usr/bin/rbd", "/usr/bin/rados", "/usr/bin/podman", "/usr/sbin/lvm", "/usr/bin/systemctl"):
@@ -2244,6 +2261,7 @@ class Worker:
 
     def claim(self):
         prove_fips(self.request, self.host)
+        prove_selinux(self.host)
         existing = self.daemons()
         owned = self.markers.owned()
         require(owned or not existing, "foreign-cluster")

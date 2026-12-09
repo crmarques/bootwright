@@ -1,0 +1,36 @@
+argument_specs:
+  apply:
+    short_description: Make a provided RHEL host enforce the targeted SELinux policy, rebooting it when a relabel is due.
+    options: &request
+      bootwright_host_selinux_request:
+        type: dict
+        required: true
+        options:
+          version:
+            type: str
+            required: true
+            choices:
+              - host-selinux-request-v1
+          identity:
+            type: dict
+            required: true
+          placement:
+            type: dict
+            required: true
+      bootwright_host_selinux_digest:
+        type: str
+        required: true
+      bootwright_host_selinux_material:
+        type: dict
+        required: true
+        options:
+          identity:
+            type: str
+            required: true
+          knownHosts:
+            type: str
+            required: true
+
+  observe:
+    short_description: Read the SELinux state of a provided RHEL host.
+    options: *request

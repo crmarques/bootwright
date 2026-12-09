@@ -95,7 +95,7 @@ var authoredComparisonPaths = map[Kind][]string{
 		"hardware.bmc.virtualMedia", "hardware.dataDisks", "hardware.eraseImageRef", "hardware.firmware", "hardware.nics[].macAddress",
 		"hardware.nics[].name", "hardware.nics[].segmentRef", "hardware.profileRef", "hardware.providerRef",
 		"hardware.rootDisk", "network.addresses[].address", "network.addresses[].interface", "network.addresses[].name", "network.configRef", "network.inline",
-		"network.installAddressRef", "network.interfaceMatches", "network.overrides", "os", "proxy", "site",
+		"network.installAddressRef", "network.interfaceMatches", "network.overrides", "os", "proxy", "selinux", "site",
 	},
 	MachineInstallProfile: {
 		"customizations", "installer", "ntp", "os.architecture", "os.family", "os.version", "proxy",

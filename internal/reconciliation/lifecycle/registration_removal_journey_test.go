@@ -72,7 +72,8 @@ func (r *registeringRunner) Run(ctx context.Context, run lifecycle.RunRequest) (
 		evidence = installation.Evidence{
 			Address: r.request.Address, HostKey: "ssh-ed25519 AAAAGUEST", Image: true, Marker: run.MaterialValues["marker"], Network: true, NetworkDifferences: []string{},
 			NetworkReboot: true, Postcondition: true, Power: "On", Reachable: true, Request: run.Digest, Tree: true, TreeIdentity: r.request.TreeMedia.SHA256,
-			OS: installation.OSEvidence{ID: "rhel", VersionID: r.request.ExpectedRelease},
+			OS:      installation.OSEvidence{ID: "rhel", VersionID: r.request.ExpectedRelease},
+			SELinux: r.request.Requires.SELinux,
 		}
 		if r.request.Registration != nil {
 			evidence.Registration = installation.RegistrationEvidence{Consumer: registeredConsumer, State: "owned"}

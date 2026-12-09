@@ -19,6 +19,16 @@ managedos_install_anaconda_media: /var/lib/bootwright/media
 # NetworkManager has already rolled the checkpoint back.
 managedos_install_anaconda_reachable_seconds: 60
 managedos_install_anaconda_guest_seconds: 120
+# The SELinux read of an installed Machine that enforces the targeted policy
+# and keeps no disabling kernel argument for this or a later boot.
+managedos_install_anaconda_selinux_proof:
+  - runtime=1
+  - loaded=targeted
+  - mode=enforcing
+  - type=targeted
+  - booted=0
+  - entries=read
+  - kept=0
 # The executables this block needs, proved by path. The controller stage
 # installs the packages that provide them, including Lorax's util-linux dependency.
 managedos_install_anaconda_tooling:

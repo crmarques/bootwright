@@ -607,7 +607,7 @@ def tiebreaker_request(host_request):
     cluster = host_request["cluster"]
     cluster["security"] = {"fips": True}
     cluster["hosts"].append({"name": "tie", "machine": "tie", "address": "198.51.100.10", "user": "operator", "port": 22, "devices": [], "labels": [],
-                             "location": {}, "sshKeyRef": "fleet-key", "knownHostsRef": "tie-known-hosts", "provided": True})
+                             "location": {}, "sshKeyRef": "fleet-key", "selinux": "external", "knownHostsRef": "tie-known-hosts", "provided": True})
     cluster["publicNetworks"].append("198.51.100.0/24")
     cluster["services"][0]["placement"]["hosts"] = cluster["services"][0]["placement"]["hosts"] + ["tie"]
     cluster["packages"]["sources"].append(dict(cluster["packages"]["sources"][0], host="tie"))

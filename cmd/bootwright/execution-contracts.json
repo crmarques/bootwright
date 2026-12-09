@@ -95,9 +95,13 @@
     "contentDigest": "8550f82a2e2370513d4e35e0e14d2f2cc4965d910599abd0243df00126361efd",
     "fingerprint": "e758bb73202991fc79e5c7952cfc7a227bb979fdeb5259b09105bf6b640e2278"
   },
+  "os-host-selinux-v1": {
+    "contentDigest": "a13cdbadc3cf6bcf3212abd9851f4ab6576a38243fd06e1522dfd486a54a71c6",
+    "fingerprint": "0bf54f2a4375bc6ce3334cfae882e00896a6f970fb08af897333c8c2d516f4f7"
+  },
   "os-install-anaconda-v1": {
     "contentDigest": "ab3242bfb04f9656d6a799f705723211364a48eece078ee7ef1f5b05ccf7a156",
-    "fingerprint": "84a31e72bc06fc092bcc53a2a59a85c0bfb6a5dd5a8e9b59d5199b996601cd5b"
+    "fingerprint": "55bdaac3390be794a9ae82a711f6bc44a93b3e857c0878b68f6fc1e9dca43068"
   },
   "os-package-tree-v1": {
     "contentDigest": "2bdbc2346d0d746df757d5a85498ff85d1c9784542bd23e3853a96b79521aefb",
@@ -133,15 +137,15 @@
   },
   "storage-ceph-core-v1": {
     "contentDigest": "09af30089de7b53b872f7ffc61ab9d977f5a7b78def4e52eb3b04995d0da0c33",
-    "fingerprint": "367d7a8ed058fc3d6b84a96f5490c7af9bae8e8c29d5ae2aa42cc33d98729a74"
+    "fingerprint": "f64bce73454f0fdf6d056e1e47732c16fcef49c37e58d870287d326d82aa3c23"
   },
   "storage-ceph-host-kept-release-v1": {
     "contentDigest": "84513c593ac4137c1ac6fe782a824646090b8e4a9277e90ada84ff8c4e3d5043",
-    "fingerprint": "3f66eb0a3942452c8085f925d7bc9ec90ef3a18496df6a04000f12733651cbad"
+    "fingerprint": "f97bebfb1b19f731ea0047c80834a9fb9eec612dfe71a73e72bed2345f1c4d57"
   },
   "storage-ceph-host-v1": {
     "contentDigest": "3ab7d435f2a9c3dbc87435104f92c999b67237cb5f093e03dbb8469ae63275ce",
-    "fingerprint": "d4c00c86311dee36420e99bfdac5109c5664c14f0b03fa22982961548936f63a"
+    "fingerprint": "f7e3f1d2d233eb6542c24a2dd09c79e31754692bfc53dd825012e265f7875ff5"
   },
   "storage-ceph-image-v1": {
     "contentDigest": "f0822b3d0eb59977829abbed7248c391a51d33a21602d3cbba5e3035d50b62d8",
@@ -149,7 +153,7 @@
   },
   "storage-ceph-kept-teardown-v1": {
     "contentDigest": "7ab128ed4efad8b35b94b508bfcf8af64eab65aaa6f20cb57112c1b69c31d672",
-    "fingerprint": "d5714efa0c72ceaa1e58d3c905997e886fef84059827fd53dcc743975af0da9d"
+    "fingerprint": "ac9b2188164c62020707c28bebafdda843ea18cd9b79fcfd19099bcf64185f07"
   },
   "storage-ceph-physical-retirement-v1": {
     "contentDigest": "ae17123d1a8ca9d6479c714b8bc88b4393f7392033ef0ed24a1cc0655a54d93c",

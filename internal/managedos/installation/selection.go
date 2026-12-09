@@ -276,6 +276,7 @@ func anacondaRequest(catalog api.Catalog, machine, profile api.Object, controlle
 		MarkerPath:        MarkerPath,
 		Placement:         placement,
 		Private:           private,
+		SELinux:           machineref.SELinuxManagement(machine, catalog),
 		ServedRoot:        artifactserver.ServedRoot(contextName, imageServer.Name()),
 		Target:            target,
 		TLSCertificateRef: certificate,

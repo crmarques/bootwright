@@ -84,7 +84,7 @@ def scope(registering=True, **extra):
     values = dict(LOADER.load_from_file(str(ROLE / "defaults" / "main.yml"), trusted_as_template=True))
     request = {"identity": {"context": "lab", "object": "rhel-01"}, "address": "192.0.2.10", "user": "fleet",
                "budgets": {"sessions": dict(FROZEN_SESSIONS)},
-               "requires": {"fips": False, "registration": registering, "rootEncryption": False, "rootWWN": False, "update": False}}
+               "requires": {"fips": False, "registration": registering, "rootEncryption": False, "rootWWN": False, "selinux": False, "update": False}}
     if registering:
         request["registration"] = {
             "entitlementRef": "rhel", "organizationRef": "rhsm-org", "activationKeyRef": "rhsm-key",

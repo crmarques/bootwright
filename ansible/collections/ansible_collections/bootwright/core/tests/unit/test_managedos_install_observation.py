@@ -35,7 +35,7 @@ NOTHING = {"image": False, "private": False, "tree": False, "treeContent": False
 
 def need(**required):
     """The frozen requires block of a request requiring exactly these proofs."""
-    return dict(dict.fromkeys(("fips", "registration", "rootEncryption", "rootWWN", "update"), False), **required)
+    return dict(dict.fromkeys(("fips", "registration", "rootEncryption", "rootWWN", "selinux", "update"), False), **required)
 
 
 def tasks():

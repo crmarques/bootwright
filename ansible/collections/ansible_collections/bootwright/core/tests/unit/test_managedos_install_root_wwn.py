@@ -58,7 +58,7 @@ def included(name):
 
 def render(value, shape, frozen, **variables):
     request = {"identity": {"context": "lab", "object": "metal-01"},
-               "requires": {"fips": False, "registration": False, "rootEncryption": False, "rootWWN": frozen, "update": False}}
+               "requires": {"fips": False, "registration": False, "rootEncryption": False, "rootWWN": frozen, "selinux": False, "update": False}}
     if SHAPES[shape] is not None:
         request["target"] = SHAPES[shape]
     return Templar(loader=LOADER, variables=dict(variables, bootwright_os_install_request=request)).template(value)

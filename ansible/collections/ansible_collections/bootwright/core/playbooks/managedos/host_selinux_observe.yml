@@ -1,0 +1,13 @@
+---
+- name: Execute one managed SELinux capability
+  hosts: bootwright_target
+  gather_facts: false
+  any_errors_fatal: true
+  serial: 1
+  strategy: ansible.builtin.linear
+
+  tasks:
+    - name: Execute the managed SELinux observe
+      ansible.builtin.import_role:
+        name: bootwright.core.managedos_host_selinux
+        tasks_from: observe

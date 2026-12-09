@@ -42,7 +42,7 @@ block machine-rhel-iso
   group verify-machine machines rhel-iso
   host rhel-iso off placed
 block os-install-rhel-clone
-  os-install Machine/rhel-clone os-install-anaconda-v1 stage machines request 62bc38fa819d1559
+  os-install Machine/rhel-clone os-install-anaconda-v1 stage machines request aa64c1dc55216103
   depends controller-prerequisites machine-rhel-clone
   impact configure-network rhel-clone
   impact install-operating-system rhel-clone
@@ -59,7 +59,7 @@ block os-package-tree-rhel-iso-profile
   depends artifact-server-lab-artifacts controller-prerequisites
   impact publish-content /var/lib/bootwright-hosted/lab-vsphere-standalone/services/artifact-server/lab-artifacts/public/os/trees/rhel-iso-profile/ctx-cccccccccccccccccccccccccccccccc/tree
 block os-install-rhel-iso
-  os-install Machine/rhel-iso os-install-anaconda-v1 stage machines request 00947513834ae97a
+  os-install Machine/rhel-iso os-install-anaconda-v1 stage machines request db03584d14c5dc6b
   depends artifact-server-lab-artifacts controller-prerequisites machine-rhel-iso os-package-tree-rhel-iso-profile
   impact configure-network rhel-iso
   impact install-operating-system rhel-iso
@@ -81,7 +81,7 @@ block gate-managed
   impact stop Machine/rhel-clone and prove it powered off
   impact stop Machine/rhel-iso and prove it powered off
 block os-install-rhel-clone
-  Machine/rhel-clone os-install-anaconda-v1 stage machines request 62bc38fa819d1559
+  Machine/rhel-clone os-install-anaconda-v1 stage machines request aa64c1dc55216103
   depends gate-managed
   group remove-published machines rhel-clone
   group verify-absence machines rhel-clone
@@ -92,7 +92,7 @@ block os-install-rhel-clone
   on-released leaves
   kept-reason it states no removal of its own on a Machine that stays
 block os-install-rhel-iso
-  Machine/rhel-iso os-install-anaconda-v1 stage machines request 00947513834ae97a
+  Machine/rhel-iso os-install-anaconda-v1 stage machines request db03584d14c5dc6b
   depends gate-managed
   impact remove-content /var/lib/bootwright-hosted/lab-vsphere-standalone/services/artifact-server/lab-artifacts/public/private/os/machines/rhel-iso/ctx-cccccccccccccccccccccccccccccccc
   group remove-published machines rhel-iso

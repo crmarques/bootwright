@@ -233,7 +233,7 @@ func TestAProvidedTiebreakerIsDialedWithTheFleetKeyWhateverItsOwnAccessArm(t *te
 // A provided host's first fleet call is where its authorization is proved, so
 // a connection that fails there names the fleet key, the user and the pin.
 func TestAProvidedHostsFailedFleetConnectionNamesTheKeyToAuthorize(t *testing.T) {
-	host := Host{Name: "tie", Machine: "tie", Address: tieAddress, Port: 22, User: "bootwright", SSHKeyRef: "fleet-key", KnownHostsRef: "tie-known-hosts", Provided: true, Devices: []Device{}}
+	host := Host{Name: "tie", Machine: "tie", Address: tieAddress, Port: 22, User: "bootwright", SSHKeyRef: "fleet-key", KnownHostsRef: "tie-known-hosts", Provided: true, SELinux: "external", Devices: []Device{}}
 	r := HostRequest{Version: HostVersion, Host: "tie", Cluster: ClusterScope{Controller: "controller", Hosts: []Host{host}}}
 	runner := &refusingRunner{reason: "transport"}
 	_, err := NewHost(runner).run(context.Background(), lifecycle.Execution{}, "destroy", r)
@@ -252,7 +252,7 @@ func TestAProvidedHostsFailedFleetConnectionNamesTheKeyToAuthorize(t *testing.T)
 // made, so its refused package preparation names that registration.
 func TestAProvidedHostsRefusedSatellitePackagesNameItsRegistration(t *testing.T) {
 	satellite := SubscriptionSource{Hostname: "satellite.example.test", ContentBaseURL: "https://satellite.example.test/pulp/content"}
-	host := Host{Name: "tie", Machine: "tie", Address: tieAddress, Port: 22, User: "bootwright", SSHKeyRef: "fleet-key", KnownHostsRef: "tie-known-hosts", Provided: true, Devices: []Device{}}
+	host := Host{Name: "tie", Machine: "tie", Address: tieAddress, Port: 22, User: "bootwright", SSHKeyRef: "fleet-key", KnownHostsRef: "tie-known-hosts", Provided: true, SELinux: "external", Devices: []Device{}}
 	r := HostRequest{Version: HostVersion, Host: "tie", Cluster: ClusterScope{Controller: "controller", Hosts: []Host{host},
 		Packages: &PackageRequest{Signers: testPackageSigners(), Sources: []PackageSource{{Host: "tie", Profile: "subscribed", CertificateRef: "satellite-ca", Subscription: &satellite}}}}}
 	specialized := func(d []diagnostics.Diagnostic) bool {
@@ -481,5 +481,14 @@ func TestManagedTiebreakerUsesTheLifecycleUserAndSeparateClusterKey(t *testing.T
 	catalog, cluster = tiebreakerCatalog(configure(true))
 	if _, err := boundTiebreaker(catalog, cluster); err == nil {
 		t.Fatal("the cluster key was admitted as a root-equivalent lifecycle key")
+	}
+}
+
+func TestSELinuxRefusalNamesTheMachineAndItsManagement(t *testing.T) {
+	external := diagnostics.Of(selinuxNotEnforcing("witness", "external"))
+	managed := diagnostics.Of(selinuxNotEnforcing("witness", "managed"))
+	if len(external) != 1 || len(managed) != 1 || !strings.Contains(external[0].Message, "Machine/witness") ||
+		!strings.Contains(external[0].Remediation, "spec.selinux.management to managed") || !strings.Contains(managed[0].Remediation, "apply again") {
+		t.Fatalf("external = %+v, managed = %+v", external, managed)
 	}
 }

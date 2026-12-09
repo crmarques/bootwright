@@ -3089,6 +3089,7 @@ reviewed golden difference.
 | `os-provided-hostname` `Machine` | `Machine` from `machine-hardware` | the Machine itself, reached over SSH |
 | `os-provided-time` `Machine` | `Machine` from `machine-hardware` | the Machine itself, reached over SSH |
 | `os-provided-time` `Machine` | `NTPServer` from `managed-service` | `spec.os.provided.ntp[].serverRef` |
+| `os-selinux` `Machine` | `Machine` from `machine-hardware` | the Machine itself, reached over SSH |
 | `os-provided-registration` `Machine` | `Machine` from `machine-hardware` | the Machine itself, reached over SSH |
 | `os-provided-update` `Machine` | `Machine` from `machine-hardware` | the Machine itself, reached over SSH |
 | `os-provided-update` `Machine` | `MachineInstallProfile` from `os-package-tree` | `spec.os.provided.updates.pin.packageTree.profileRef`, realized when its package tree is hosted |
@@ -4005,9 +4006,8 @@ that is not a row here is a defect.
 
 ### Defect stops
 
-A stop with Recovery `none` has no recovery command. Its remedy names an
-external action or a Bootwright defect to report. It is never an accepted
-terminal.
+A stop with Recovery `none` has no recovery command and is never an
+accepted terminal; its remedy names an external action or defect to report.
 
 #### Defect codes A through M
 
@@ -4069,6 +4069,7 @@ terminal.
 | `operations.defect` | the operation store was driven against a precondition its contract states, so the call recorded nothing |
 | `oshostname.request-invalid` | the provided OS hostname request is invalid, so no adapter ran |
 | `osregistration.request-invalid` | the provided registration request is invalid, so no adapter ran |
+| `osselinux.request-invalid` | the SELinux request is invalid; nothing ran |
 | `ostime.request-invalid` | the provided time synchronization request is invalid, so no adapter ran |
 | `osupdate.request-invalid` | the provided OS update request is invalid, so no adapter ran |
 | `plan.capability-defect` | a capability planned a block it may not plan |

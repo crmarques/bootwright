@@ -65,6 +65,7 @@ type Host struct {
 	RetainRoot      bool              `json:"retainRoot,omitempty"`
 	RootSerial      string            `json:"rootSerial,omitempty"`
 	RootWWN         string            `json:"rootWWN,omitempty"`
+	SELinux         string            `json:"selinux"`
 	SSHKeyRef       string            `json:"sshKeyRef"`
 	User            string            `json:"user"`
 }
@@ -551,7 +552,7 @@ func bindHostsForContext(r *Request, c api.Catalog, cluster api.Object, identity
 		if ssh.KnownHostsRef != "" {
 			return cephUnsupportedTopology.Fail("core Ceph requires its owned managed installation's verified host key", "use captured installation evidence; do not substitute an unrelated knownHostsRef")
 		}
-		h := Host{Name: name, Machine: m.Name(), Address: ssh.Address, User: ssh.User, Port: ssh.Port, Devices: []Device{}, Labels: node.Get("labels").Strings(), Location: map[string]string{}, SSHKeyRef: ssh.PrivateKeyRef, HostKeyRef: hostKeyRef}
+		h := Host{Name: name, Machine: m.Name(), Address: ssh.Address, User: ssh.User, Port: ssh.Port, Devices: []Device{}, Labels: node.Get("labels").Strings(), Location: map[string]string{}, SSHKeyRef: ssh.PrivateKeyRef, HostKeyRef: hostKeyRef, SELinux: machine.SELinuxManagement(m, c)}
 		h.Physical = substrate.RealizesPhysicalNICs(provider)
 		var err error
 		if h.Physical {

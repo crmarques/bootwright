@@ -114,8 +114,10 @@
     "registration": false,
     "rootEncryption": false,
     "rootWWN": false,
+    "selinux": true,
     "update": false
   },
+  "selinux": "managed",
   "servedRoot": "/var/lib/bootwright-hosted/lab/services/artifact-server/lab-artifacts/public",
   "target": {
     "channel": "delivered-key",

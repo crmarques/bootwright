@@ -176,6 +176,7 @@ type Requires struct {
 	Registration   bool `json:"registration"`
 	RootEncryption bool `json:"rootEncryption"`
 	RootWWN        bool `json:"rootWWN"`
+	SELinux        bool `json:"selinux"`
 	TPM2           bool `json:"tpm2,omitempty"`
 	Update         bool `json:"update"`
 }
@@ -236,6 +237,7 @@ type Request struct {
 	Private      *Publication           `json:"private,omitempty"`
 	Registration *Registration          `json:"registration,omitempty"`
 	Requires     Requires               `json:"requires"`
+	SELinux      string                 `json:"selinux"`
 	ServedRoot   string                 `json:"servedRoot"`
 	Target       Target                 `json:"target"`
 	Termination  *lifecycle.Termination `json:"termination,omitempty"`
@@ -289,7 +291,7 @@ func (r Request) requirements() Requires {
 	return Requires{
 		CloudInit: r.CloudInit != nil, TPM2: r.Target.TPM2,
 		FIPS: slices.Contains(r.InstallerArguments, fipsArgument), Registration: r.Registration != nil,
-		RootEncryption: r.DiskEncryption != nil, RootWWN: r.serialRoot(), Update: r.Update != nil,
+		RootEncryption: r.DiskEncryption != nil, RootWWN: r.serialRoot(), Update: r.Update != nil, SELinux: r.SELinux == machineref.SELinuxManaged,
 	}
 }
 
@@ -371,6 +373,9 @@ func DecodeRequest(data []byte) (Request, error) {
 	}
 	if r.CloudInit != nil && (r.BootMedia != (Media{}) || r.Kickstart != "" || r.Image != nil || r.Private != nil || r.Tree != nil || r.TreeMedia != nil || r.Target.Channel != substrate.ChannelDeliveredKey || !r.Target.Controller.TLSVerify || !substrate.SupportsTemplateClone(r.Target.Substrate) || !substrate.PortPinned(r.Target.Substrate)) {
 		return Request{}, installRequestInvalid.Fail("the clone seed has inconsistent media, identity or trust", "")
+	}
+	if r.SELinux != machineref.SELinuxManaged && r.SELinux != machineref.SELinuxExternal {
+		return Request{}, installRequestInvalid.Fail("the frozen request does not name the Machine's SELinux management", "")
 	}
 	if r.Requires != r.requirements() || r.Budgets.Sessions != r.sessions() {
 		return Request{}, installRequestInvalid.Fail("the frozen request's required proofs or session budgets are not those its own fields derive", "")

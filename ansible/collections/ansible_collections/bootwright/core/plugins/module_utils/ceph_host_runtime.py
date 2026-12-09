@@ -642,7 +642,7 @@ class HostRuntime:
 
     def label(self, image_id, user, parent):
         """Prove the shared read-only label through the image's own ceph account."""
-        require(self.command(["/usr/sbin/getenforce"], 10, 128).strip() == b"Enforcing")
+        ceph_native.prove_selinux(self.host)
         with owned_scratch(parent, "label-") as scratch:
             shared = os.path.join(scratch, "shared")
             os.mkdir(shared, 0o755)

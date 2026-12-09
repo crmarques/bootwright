@@ -455,7 +455,12 @@ lists the requirements each storage family emits:
 
 - Verified Machine and managed-OS completion, declared host networks, name and
   time services, trusted remote access, package and registry access, and
-  container/runtime and host prerequisites precede bootstrap.
+  container/runtime and host prerequisites precede bootstrap. A managed
+  [host SELinux](managed-os.md#host-selinux) block precedes its Machine's Ceph
+  host block, and each frozen host carries the Machine's resolved SELinux
+  management in its `selinux` member, `managed` or `external`, which the
+  [SELinux proof](ceph-native-api.md#hosts-placement-and-crush) names in its
+  refusal.
 - Bootstrap identity and seed readiness precede cluster host enrollment;
   per-host preparation precedes its service and OSD effects. Enrollment and
   required MON/MGR placement precede final membership, quorum and topology
@@ -1445,7 +1450,8 @@ A token's stop depends on the block that raises it:
 - `native-option-undeclared` refuses `ceph.unqualified` (failed) from the cluster
   adapter when the selected cephadm package does not declare a bootstrap option,
   and `ceph.boundary-unproved` (unknown) from a host block for a cleanup option.
-- `hostname-mismatch`, `time-unsynchronized` and `ingress-firewall` refuse
+- `hostname-mismatch`, `time-unsynchronized`, `selinux-not-enforcing` and
+  `ingress-firewall` refuse
   `ceph.precondition-unmet` (failed) from the cluster adapter: each is read
   before the block's first effect, so the next apply retries the block without
   observing it first.

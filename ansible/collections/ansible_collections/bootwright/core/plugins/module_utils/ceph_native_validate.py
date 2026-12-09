@@ -140,8 +140,8 @@ def validate_hosts(request):
     wwns = set()
     selected_serials = set()
     for host in hosts:
-        require(isinstance(host, dict) and set(host) >= {"name", "machine", "address", "user", "port", "devices", "labels", "location", "sshKeyRef"})
-        require(not set(host) - {"name", "machine", "address", "user", "port", "devices", "labels", "location", "sshKeyRef",
+        require(isinstance(host, dict) and set(host) >= {"name", "machine", "address", "user", "port", "devices", "labels", "location", "selinux", "sshKeyRef"})
+        require(not set(host) - {"name", "machine", "address", "user", "port", "devices", "labels", "location", "selinux", "sshKeyRef",
                                  "hostKeyRef", "knownHosts", "knownHostsRef", "physical", "hardware", "provided", "retainRoot", "rootSerial", "rootWWN",
                                  "fipsSubpolicies"})
         provided = host.get("provided", False)
@@ -149,6 +149,7 @@ def validate_hosts(request):
         require(not provided or named(host.get("knownHostsRef")) and not host["devices"]
                 and not {"hostKeyRef", "knownHosts", "physical", "hardware", "retainRoot", "rootSerial", "rootWWN"} & set(host))
         require(provided or "knownHostsRef" not in host)
+        require(host["selinux"] in ("managed", "external"))
         subpolicies = host.get("fipsSubpolicies")
         require(subpolicies is None or provided and request.get("security", {}).get("fips") is True and isinstance(subpolicies, list)
                 and subpolicies and all(isinstance(v, str) and CRYPTO_SUBPOLICY.fullmatch(v) for v in subpolicies)

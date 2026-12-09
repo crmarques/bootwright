@@ -169,7 +169,7 @@ var bindingRoles = map[string]capability.Role{
 	"machine-baremetal-v1": capability.RealizesMachine, "machine-kubevirt-v1": capability.RealizesMachine,
 	"machine-hardware-v1": capability.ClaimsMachine,
 	"physical-erase-v1":   capability.PreparesHost, "os-install-anaconda-v1": capability.PreparesHost, "os-provided-update-v1": capability.PreparesHost,
-	"os-provided-hostname-v1": capability.PreparesHost, "os-provided-registration-v1": capability.PreparesHost, "os-provided-time-v1": capability.PreparesHost,
+	"os-provided-hostname-v1": capability.PreparesHost, "os-provided-registration-v1": capability.PreparesHost, "os-provided-time-v1": capability.PreparesHost, "os-host-selinux-v1": capability.PreparesHost,
 	"os-host-firewall-v1": capability.PreparesHost, "machine-enrollment-v1": capability.PreparesHost, "os-disk-discovery-v1": capability.PreparesHost,
 	"storage-ceph-host-v1": capability.RunsOnHost, "storage-ceph-physical-retirement-v1": capability.RunsOnHost, "proxy-squid-v1": capability.RunsOnHost,
 	"dns-server-dnsmasq-v1": capability.RunsOnHost, "ntp-server-chrony-v1": capability.RunsOnHost, "registry-distribution-v1": capability.RunsOnHost,

@@ -27,7 +27,7 @@ from pathlib import Path
 import pytest
 
 from ansible_collections.bootwright.core.tests.unit.ceph_goldens import IMAGES_SECONDS
-from ansible_collections.bootwright.core.plugins.module_utils import private_files
+from ansible_collections.bootwright.core.plugins.module_utils import managedos_host_selinux, private_files
 from ansible_collections.bootwright.core.plugins.module_utils import (
     bounded_process, ceph_host_runtime as runtime, ceph_host_route_probe as probe, ceph_host_worker, ceph_native, ceph_native_observe as observe,
     ceph_native_worker,
@@ -74,7 +74,7 @@ def injected_broker(monkeypatch):
 def request_value():
     hosts = [{"name": "node-" + str(i), "machine": "machine-" + str(i), "address": "192.0.2." + str(i), "user": "operator", "port": 22,
               "devices": [{"path": "/dev/sda", "serial": "drive-scsi" + str(i), "sizeBytes": 1024 ** 3}], "labels": [], "location": {},
-              "sshKeyRef": "fleet-key"} for i in range(1, 4)]
+              "selinux": "managed", "sshKeyRef": "fleet-key"} for i in range(1, 4)]
     names = [host["name"] for host in hosts]
     return {"controller": "controller", "version": "ceph-core-v1", "action": "cluster", "cluster": "example", "owner": "apply-123",
             "fsid": "4c0a4300-aa43-458c-86d7-ac2256d1fc00", "image": IMAGE,
@@ -973,22 +973,26 @@ def test_profile_accepts_only_the_registry_material(request_value, tmp_path, mon
     assert podman.calls == [] and markers.writes == []
 
 
-def test_the_label_probe_requires_enforcing_selinux(request_value, tmp_path):
+@pytest.mark.parametrize("management", ["external", "managed"])
+def test_the_label_probe_requires_the_host_selinux_proof_naming_the_machine(request_value, tmp_path, monkeypatch, management):
     calls = []
 
     def command(argv, timeout, limit):
         calls.append(argv)
-        return 0, b"Permissive\n"
+        return 0, b"Enforcing\n"
 
     worker, markers, unused = host_runtime(request_value, tmp_path, command)
-    with pytest.raises(ceph_native.Refusal, match="^image-profile$"):
+    worker.host["selinux"] = management
+    monkeypatch.setattr(managedos_host_selinux.Host, "unproved", lambda host: "runtime")
+    with pytest.raises(ceph_native.NativeFailure, match="^selinux-not-enforcing$") as refused:
         worker.label(IMAGE_ID, (167, 167), markers.path)
-    assert calls == [["/usr/sbin/getenforce"]]
+    assert worker.host["machine"] in refused.value.native_error["coordinate"] and calls == []
+    assert ("is runtime; its SELinux management is " + management) in refused.value.native_error["cause"]
 
 
 def test_the_label_probe_refuses_a_shared_file_without_the_container_label(request_value, tmp_path, monkeypatch):
     def command(argv, timeout, limit):
-        return 0, b"Enforcing\n"
+        return 0, b""
 
     worker, markers, unused = host_runtime(request_value, tmp_path, command)
     probed = []

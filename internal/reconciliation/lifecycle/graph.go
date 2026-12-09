@@ -215,6 +215,34 @@ func dependOnProvidedUpdates(definitions []reconciliation.BlockDefinition) []rec
 			}
 		}
 	}
+	return dependOnHostSELinux(definitions)
+}
+
+func dependOnHostSELinux(definitions []reconciliation.BlockDefinition) []reconciliation.BlockDefinition {
+	managed := map[string]bool{}
+	for _, definition := range definitions {
+		if definition.Kind == string(api.Machine) && definition.Family == machine.SELinuxFamily {
+			managed[definition.Object] = true
+		}
+	}
+	preparation := []string{machine.SELinuxFamily, machine.ProvidedUpdateFamily, machine.ProvidedHostnameFamily, machine.ProvidedTimeFamily, machine.FirewallFamily}
+	for index := range definitions {
+		d := &definitions[index]
+		if d.Kind == string(api.Machine) && managed[d.Object] && slices.Contains(preparation, d.Family) {
+			d.Exclusive = append(d.Exclusive, "provided-os/"+d.Object)
+			slices.Sort(d.Exclusive)
+			d.Exclusive = slices.Compact(d.Exclusive)
+		}
+		if slices.Contains(preparation, d.Family) || d.Family == machine.ProvidedRegistrationFamily || d.Family == machine.EnrollmentFamily || !machinesStageOrLater(d.Stage) {
+			continue
+		}
+		for _, ref := range slices.Clone(d.Requires) {
+			if ref.Kind == string(api.Machine) && ref.Family == machine.HardwareFamily && managed[ref.Object] {
+				ref.Family = machine.SELinuxFamily
+				d.Requires = append(d.Requires, ref)
+			}
+		}
+	}
 	return definitions
 }
 

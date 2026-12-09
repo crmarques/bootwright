@@ -160,6 +160,15 @@ CEPH_TEST_POLICY = {
 
 
 @pytest.fixture(autouse=True)
+def hermetic_host_selinux(request, monkeypatch):
+    """A Ceph host proves SELinux through the host's own files and tools; a unit test sees an enforcing targeted host unless it
+    answers otherwise. The SELinux worker's own tests read their fake host."""
+    from ansible_collections.bootwright.core.plugins.module_utils import managedos_host_selinux
+    if not request.module.__name__.endswith("test_managedos_host_selinux"):
+        monkeypatch.setattr(managedos_host_selinux.Host, "unproved", lambda host: None)
+
+
+@pytest.fixture(autouse=True)
 def hermetic_ceph_ssh_policy(monkeypatch):
     from ansible_collections.bootwright.core.plugins.module_utils import ceph_ssh_policy
     monkeypatch.setattr(ceph_ssh_policy, "controller_policy", lambda: dict(CEPH_TEST_POLICY))

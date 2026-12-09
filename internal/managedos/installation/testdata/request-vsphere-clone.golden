@@ -180,9 +180,11 @@
     "registration": false,
     "rootEncryption": false,
     "rootWWN": false,
+    "selinux": true,
     "tpm2": true,
     "update": false
   },
+  "selinux": "managed",
   "servedRoot": "",
   "target": {
     "channel": "delivered-key",

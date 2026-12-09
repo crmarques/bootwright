@@ -1,0 +1,64 @@
+---
+- name: Validate the frozen managed SELinux request
+  ansible.builtin.assert:
+    that:
+      - bootwright_host_selinux_request.version == 'host-selinux-request-v1'
+      - bootwright_host_selinux_request.placement.connection == 'ssh'
+      - bootwright_host_selinux_digest is match('^[0-9a-f]{64}$(?!\n)')
+    quiet: true
+  no_log: true
+
+- name: Complete the qualified execution handoff
+  bootwright.core.managedos_host_selinux_protocol:
+    phase: loaded
+
+- name: Record the prior SELinux state and make the host enforce the targeted policy
+  bootwright.core.managedos_host_selinux:
+    operation: apply
+    request: '{{ bootwright_host_selinux_digest }}'
+  register: managedos_host_selinux_initial
+  failed_when: false
+  timeout: 600
+  no_log: true
+
+- name: Resolve a bounded SELinux refusal
+  ansible.builtin.import_tasks: refused.yml
+  vars:
+    managedos_host_selinux_answer: '{{ managedos_host_selinux_initial }}'
+
+- name: Reboot into the enforcing targeted policy
+  when: managedos_host_selinux_initial.state == 'reboot'
+  block:
+    - name: Reboot, relabel and reconnect to the pinned host
+      ansible.builtin.reboot:
+        reboot_timeout: 2400
+        post_reboot_delay: 5
+        connect_timeout: 10
+        search_paths:
+          - /usr/sbin
+          - /usr/bin
+      no_log: true
+
+    - name: Prove a new boot enforcing the targeted policy
+      bootwright.core.managedos_host_selinux:
+        operation: complete
+        request: '{{ bootwright_host_selinux_digest }}'
+      register: managedos_host_selinux_rebooted
+      failed_when: false
+      timeout: 120
+      no_log: true
+
+    - name: Resolve a bounded reboot proof refusal
+      ansible.builtin.import_tasks: refused.yml
+      vars:
+        managedos_host_selinux_answer: '{{ managedos_host_selinux_rebooted }}'
+
+- name: Publish completed managed SELinux evidence
+  bootwright.core.managedos_host_selinux_protocol:
+    phase: completed
+    digest: '{{ bootwright_host_selinux_digest }}'
+    answer: >-
+      {{ managedos_host_selinux_rebooted if managedos_host_selinux_initial.state == 'reboot'
+         else managedos_host_selinux_initial }}
+    outcome: "{{ 'changed' if managedos_host_selinux_initial.changed else 'unchanged' }}"
+  no_log: true
