@@ -171,7 +171,7 @@ func TestARestoringApplyRefusesAKeptStepThatWouldWaitForATakenBackOne(t *testing
 	h.capability.definitions[1].Dependencies = []string{"charlie"}
 	before, _ := durableOperation(t, h)
 	_, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true})
-	reported := refusedAs(t, err, applyKeptBlockChanged, "kept the step bravo", "would order it differently")
+	reported := refusedAs(t, err, applyKeptBlockChanged, "kept the step bravo", "would freeze it differently")
 	if !strings.Contains(reported.Remediation, "destroy --dry-run") {
 		t.Fatalf("the remedy reads %q", reported.Remediation)
 	}

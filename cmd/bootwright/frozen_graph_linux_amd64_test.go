@@ -31,7 +31,7 @@ import (
 // frozenGraphExamples are the inputs whose frozen apply graph, with each
 // edge's computed origin, and removal graph, with its phases, are pinned:
 // together they hold an edge of every engine pass.
-var frozenGraphExamples = []string{"lab-compact-hub", "lab-kubevirt-nested", "lab-rhel+enrollment", "lab-rhel+provided-time", "lab-rhel+provided-update", "lab-rhel-mirror-host", "libvirt-3-nodes-ceph-host-variants", "physical-3-nodes-ceph"}
+var frozenGraphExamples = []string{"lab-compact-hub", "lab-kubevirt-nested", "lab-rhel+enrollment", "lab-rhel+provided-time", "lab-rhel+provided-update", "lab-rhel-mirror-host", "libvirt-3-nodes-ceph-host-variants", "physical-3-nodes-ceph", "physical-tiebreaker-signon"}
 
 // frozenGraph renders the frozen apply graph PlanOffline freezes, each edge
 // with its origins and each block with its exclusive classes, and the removal

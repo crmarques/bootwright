@@ -272,9 +272,9 @@ func TestAStagedDestroyRefusesAStepBoundToAProvidedMachine(t *testing.T) {
 	}
 }
 
-// A step below the floor that depends on what the scope takes back refuses
-// the staged destroy and names the lower floor that takes it back too, or the
-// whole destroy where that step is an infrastructure service.
+// A frozen graph with a dependent below the floor refuses the scope and names
+// the safe wider removal. A fresh apply raises the dependent so the same floor
+// takes back both steps together.
 func TestAStagedDestroyRefusesADependentBelowTheFloor(t *testing.T) {
 	t.Parallel()
 	for name, test := range map[string]struct {
@@ -287,14 +287,21 @@ func TestAStagedDestroyRefusesADependentBelowTheFloor(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			h := stagedHarness(t, test.dependent)
-			completeApply(t, h)
-			before := untouchedOf(h)
-			_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, Command: Command{Floor: string(reconciliation.StageMachines)}, SkipConfirmation: true})
+			recorded, err := reconciliation.NewPlan(reconciliation.Apply, h.capability.definitions)
+			if err != nil {
+				t.Fatal(diagnostics.Of(err))
+			}
+			held := liveState{scope: removalScope{owned: recorded}, whole: recorded}
+			_, _, err = h.service.takeBackScope(t.Context(), testContextName, stagedFloor{stage: reconciliation.StageMachines}, held)
 			reported := diagnostics.Of(err)
 			if firstCode(err) != destroyStageBelowFloor.Code || !strings.Contains(reported[0].Message, test.dependent.ID) || !strings.HasSuffix(reported[0].Remediation, test.remedy) {
 				t.Fatalf("destroy --from-stage machines returned %v %+v", err, reported)
 			}
-			before.require(t, h)
+			completeApply(t, h)
+			result := stagedDestroy(t, h, reconciliation.StageMachines)
+			if result.Scope == nil || !slices.Contains(result.Scope.Removed, test.dependent.ID) {
+				t.Fatalf("the raised dependent stayed outside the removal: %+v", result.Scope)
+			}
 		})
 	}
 }

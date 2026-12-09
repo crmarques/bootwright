@@ -4417,9 +4417,9 @@ func TestStagedApplyPausesAtTheStageBoundary(t *testing.T) {
 	}
 }
 
-// A stage selection gates which blocks start; it never narrows the frozen plan,
-// so a block whose dependency belongs to an unselected stage simply waits.
-func TestStagedApplyDefersBlocksBehindUnselectedStages(t *testing.T) {
+// A stage selection admits blocks by their effective stage and preserves the
+// full plan, including the declared stage of a raised block.
+func TestStagedApplyUsesEffectiveStagesAndPreservesTheFullPlan(t *testing.T) {
 	t.Parallel()
 	h := newPlannedHarness(t, nestedDefinitions())
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{
@@ -4435,15 +4435,17 @@ func TestStagedApplyDefersBlocksBehindUnselectedStages(t *testing.T) {
 		t.Fatalf("the presented plan was narrowed to %d steps", len(presented.Steps))
 	}
 	marks := map[string]string{}
-	waits := map[string]string{}
 	for _, step := range presented.Steps {
-		marks[step.ID], waits[step.ID] = step.Selection, step.WaitsOn
+		marks[step.ID] = step.Selection
+		if step.ID == "provider-kubevirt" && (step.Stage != string(reconciliation.StageAddOns) || step.DeclaredStage != string(reconciliation.StageSubstrates)) {
+			t.Fatalf("the nested substrate carries the wrong stages: %+v", step)
+		}
 	}
 	if marks["provider-metal"] != StepStart || marks["artifacts"] != StepNotSelected {
 		t.Fatalf("selection markers = %v", marks)
 	}
-	if marks["provider-kubevirt"] != StepBlocked || waits["provider-kubevirt"] != "host-virtualization" {
-		t.Fatalf("the nested substrate is not deferred behind its add-on: %v %v", marks, waits)
+	if marks["provider-kubevirt"] != StepNotSelected {
+		t.Fatalf("the nested substrate is outside the selected stage: %v", marks)
 	}
 	if presented.Startable != 1 || presented.Deferred != len(nestedDefinitions())-1 {
 		t.Fatalf("startable = %d, deferred = %d", presented.Startable, presented.Deferred)

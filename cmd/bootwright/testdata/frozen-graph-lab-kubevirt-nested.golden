@@ -46,26 +46,26 @@ apply:
     waits for cluster-install-host: engine:produced-input; requires OpenShiftCluster/host
     waits for cluster-media-host: requires OpenShiftCluster/host
     waits for controller-prerequisites: engine:controller
-  substrate-host-lab-kubevirt-nested (substrates InfraProvider/lab-kubevirt-nested, substrate-host-kubevirt-v1)
+  substrate-host-lab-kubevirt-nested (add-ons InfraProvider/lab-kubevirt-nested, substrate-host-kubevirt-v1)
     waits for addon-kubevirt-host: requires ClusterAddonBinding/host.kubevirt from addon-instance
     waits for addon-nmstate-host: requires ClusterAddonBinding/host.nmstate from addon-instance
     waits for cluster-install-host: engine:produced-input; requires OpenShiftCluster/host
     waits for cluster-media-host: requires OpenShiftCluster/host
     waits for cluster-network-host: requires OpenShiftClusterNetwork/host from cluster-network
     waits for controller-prerequisites: engine:controller
-  machine-child-01 (machines Machine/child-01, machine-kubevirt-v1)
+  machine-child-01 (add-ons Machine/child-01, machine-kubevirt-v1)
     waits for cluster-install-host: engine:produced-input
     waits for controller-prerequisites: engine:controller
     waits for substrate-host-lab-kubevirt-nested: requires InfraProvider/lab-kubevirt-nested from substrate-host
-  machine-child-02 (machines Machine/child-02, machine-kubevirt-v1)
+  machine-child-02 (add-ons Machine/child-02, machine-kubevirt-v1)
     waits for cluster-install-host: engine:produced-input
     waits for controller-prerequisites: engine:controller
     waits for substrate-host-lab-kubevirt-nested: requires InfraProvider/lab-kubevirt-nested from substrate-host
-  machine-child-03 (machines Machine/child-03, machine-kubevirt-v1)
+  machine-child-03 (add-ons Machine/child-03, machine-kubevirt-v1)
     waits for cluster-install-host: engine:produced-input
     waits for controller-prerequisites: engine:controller
     waits for substrate-host-lab-kubevirt-nested: requires InfraProvider/lab-kubevirt-nested from substrate-host
-  cluster-install-child (clusters OpenShiftCluster/child, cluster-install-agent-v1)
+  cluster-install-child (add-ons OpenShiftCluster/child, cluster-install-agent-v1)
     waits for cluster-install-host: engine:produced-input
     waits for cluster-media-child: requires OpenShiftCluster/child from cluster-media
     waits for controller-prerequisites: engine:controller

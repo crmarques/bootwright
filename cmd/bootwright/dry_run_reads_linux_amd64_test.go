@@ -12,6 +12,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/desiredstate"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets/custody"
@@ -132,23 +133,38 @@ func (preparedSetup) ReadSetup(context.Context) (prerequisites.SetupView, error)
 	}}}, nil
 }
 
+const remoteLibvirtAddress = "192.0.2.30"
+
 const remoteLibvirtHost = `apiVersion: bootwright.io/v1alpha1
 kind: Machine
 metadata: {name: kvm-host}
 spec:
   os: {provided: {}}
+  firewall: {management: managed}
   network:
-    addresses: [{name: ip, address: 192.0.2.30}]
+    addresses: [{name: ip, address: ` + remoteLibvirtAddress + `}]
   access:
     ssh:
       addressRef: ip
       knownHostsRef: kvm-host-known-hosts
       auth: {privateKeyRef: kvm-host-key}
+    lifecycle:
+      user: bootwright
+      knownHostsRef: kvm-host-known-hosts
+      privateKeyRef: kvm-host-lifecycle-key
+      privilege: sudo
 ---
 apiVersion: bootwright.io/v1alpha1
 kind: Secret
 metadata: {name: kvm-host-key}
 spec: {type: sshKeyPair}
+---
+apiVersion: bootwright.io/v1alpha1
+kind: Secret
+metadata: {name: kvm-host-lifecycle-key}
+spec:
+  type: sshKeyPair
+  source: {generated: {keyType: rsa}}
 ---
 apiVersion: bootwright.io/v1alpha1
 kind: Secret
@@ -168,7 +184,14 @@ func remoteLibvirtSources(example string) func(*testing.T) desiredstate.Sources 
 			t.Fatalf("%s's libvirt provider no longer names the controller as its host", example)
 		}
 		body := strings.Replace(string(sources.Files[index].Bytes()), "machineRef: controller", "machineRef: kvm-host", 1)
+		body = strings.Replace(body, "bindAddress: 127.0.0.1", "bindAddress: "+remoteLibvirtAddress, 1)
 		sources.Files[index] = desiredstate.NewSourceFile(sources.Files[index].Path(), []byte(body))
+		for i, source := range sources.Files {
+			if filepath.Base(source.Path()) == "lab-bmc-tls.yaml" {
+				body := strings.Replace(string(source.Bytes()), "127.0.0.1", remoteLibvirtAddress, 1)
+				sources.Files[i] = desiredstate.NewSourceFile(source.Path(), []byte(body))
+			}
+		}
 		host := filepath.Join(filepath.Dir(filepath.Dir(sources.Files[index].Path())), "machines", "kvm-host.yaml")
 		sources.Files = append(sources.Files, desiredstate.NewSourceFile(host, []byte(remoteLibvirtHost)))
 		return sources
@@ -207,7 +230,7 @@ func TestADryRunReadsNoMachinePowerThroughACredential(t *testing.T) {
 				t.Fatalf("the dry run made credentialed or remote reads: %v", calls)
 			}
 			if err != nil {
-				t.Fatalf("the dry run refused: %v", refusalCodes(err))
+				t.Fatalf("the dry run refused: %+v", diagnostics.Of(err))
 			}
 			index := slices.IndexFunc(result.Checks, func(check lifecycle.PlanCheck) bool { return check.ID == "initial-power" })
 			if index < 0 || result.Checks[index].Status != lifecycle.CheckDeferred {
@@ -246,7 +269,7 @@ func TestEveryStartPowerReadingThatBindsNoSecretStaysOnTheController(t *testing.
 			options.Admissions = []lifecycle.Admission{{ID: "plan", Point: lifecycle.AdmitInvocation, Check: recordedRow{id: "plan", calls: &calls, plan: &plan, started: &starting}}}
 			service := lifecycle.New(deps.Lifecycle.Workspace, compiler, secrets.binder, deps.Lifecycle.Host, automationDigest{}, deps.Lifecycle.Guard, capabilities, options)
 			if _, err := service.Plan(context.Background(), lifecycle.PlanRequest{ContextName: name, Verb: reconciliation.Apply}); err != nil || len(plan.Blocks) == 0 {
-				t.Fatalf("the preview refuses before its checks: %v", refusalCodes(err))
+				t.Fatalf("the preview refuses before its checks: %+v", diagnostics.Of(err))
 			}
 			for _, block := range plan.Blocks {
 				capability, _ := capabilities.Resolve(block.Kind, block.Implementation)

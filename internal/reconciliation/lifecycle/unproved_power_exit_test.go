@@ -502,7 +502,11 @@ func (t namedTransaction) Identity() ContextIdentity { return ContextIdentity{Na
 // which would decide a fresh whole destroy that takes the kept Machines back.
 func TestAStagedRemovalStopNamesTheStagedRepeat(t *testing.T) {
 	t.Parallel()
-	plan, err := reconciliation.NewPlan(reconciliation.Destroy, []reconciliation.BlockDefinition{destructive("alpha")})
+	block := destructive("alpha")
+	block.Impacts = []string{"blank the kept root disk"}
+	block.Inverse = &reconciliation.Inverse{KeptHosts: []string{"node-1"}, Blanks: []string{"node-1"},
+		Effects: []reconciliation.LocatedEffect{reconciliation.BlankedRoot("node-1")}}
+	plan, err := reconciliation.NewPlan(reconciliation.Destroy, []reconciliation.BlockDefinition{block})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -176,7 +176,8 @@ func machineBlock(host string) reconciliation.BlockDefinition {
 func clusterBlocks(t *testing.T, r ceph.Request, hosts []string) []reconciliation.BlockDefinition {
 	t.Helper()
 	image := canonicalOf(t, ceph.ImageRequest{Version: ceph.ImageVersion, Cluster: r.Cluster, Controller: r.Controller, Release: r.Release, Base: "cp.icr.io/cp/ibm-ceph/ceph-9-rhel9", Tag: "v9.9.1-25074",
-		Image: r.Image, Registry: r.Registry, RegistryRef: r.RegistryRef})
+		Image: r.Image, Registry: r.Registry, RegistryRef: r.RegistryRef,
+		Budgets: cephGolden[ceph.ImageRequest](t, "request-image-trust-bundle").Budgets})
 	definitions := []reconciliation.BlockDefinition{{ID: ceph.ImageBlockID(r.Cluster), Description: "resolve the pinned Ceph image of " + r.Cluster, Stage: reconciliation.StageClusters,
 		Impacts: []string{"resolve-image"}, Consumes: []string{}, Kind: string(api.CephCluster), Object: r.Cluster, Implementation: ceph.ImageImplementation, ContentDigest: ceph.ImageContentDigest(), Request: image}}
 	dependencies := []string{ceph.ImageBlockID(r.Cluster)}

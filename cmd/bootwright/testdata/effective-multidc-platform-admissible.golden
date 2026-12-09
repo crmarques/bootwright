@@ -1596,7 +1596,8 @@ metadata:
 spec:
   site: site-c
   os:
-    provided: {}
+    provided:
+      hostname: {}
   proxy:
     direct: {}
   network:
@@ -1614,6 +1615,11 @@ spec:
         operatorIdentity: {}
       knownHostsRef: ceph-known-hosts
     rootLogin: keep
+    lifecycle:
+      user: bootwright
+      privateKeyRef: storage-witness-01-lifecycle-key
+      knownHostsRef: ceph-known-hosts
+      privilege: sudo
 ---
 apiVersion: bootwright.io/v1alpha1
 kind: MachineImage
@@ -3668,3 +3674,14 @@ spec:
     generated:
       keyType: ed25519
       comment: storage-b-03-host-key
+---
+apiVersion: bootwright.io/v1alpha1
+kind: Secret
+metadata:
+  name: storage-witness-01-lifecycle-key
+spec:
+  type: sshKeyPair
+  source:
+    generated:
+      keyType: rsa
+      comment: storage-witness-01-lifecycle-key

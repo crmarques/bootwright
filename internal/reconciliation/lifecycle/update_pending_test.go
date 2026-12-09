@@ -278,7 +278,9 @@ type addonLeaves struct {
 }
 
 func (c addonLeaves) Contract() capability.Contract {
-	return capability.Contract{Faces: []capability.Face{capability.SecretUpdate}}
+	contract := c.addonCapability.Contract()
+	contract.Faces = append(contract.Faces, capability.SecretUpdate)
+	return contract
 }
 
 func (c addonLeaves) SecretLeaves(block reconciliation.Block) ([]string, error) {
@@ -302,6 +304,8 @@ func TestAnAdditiveApplyRefusesToRegisterOverALeafThatMovedAfterItPlanned(t *tes
 	t.Parallel()
 	f := additiveBindingFixture(t, nil)
 	f.binder.versions[updatedSecret] = "ver-1"
+	f.binder.versionMaterial["ver-1"] = password("old")
+	f.binder.versionMaterial["ver-2"] = password("new")
 	f.reconfigure(func(c *TestConfig) {
 		c.Capabilities = testResolver{capability: addonLeaves{addonCapability: f.capability, leaves: map[string][]string{"producer-a": {updatedSecret}}}}
 	})

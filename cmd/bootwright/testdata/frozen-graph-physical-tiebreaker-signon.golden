@@ -1,0 +1,654 @@
+apply:
+  os-firewall-prepare-controller (infrastructure-services Machine/controller, os-host-firewall-v1)
+    exclusive host-config/controller
+  os-firewall-controller (infrastructure-services Machine/controller, os-host-firewall-v1)
+    exclusive host-config/controller
+    waits for os-firewall-prepare-controller: declared
+  controller-prerequisites (controller Environment/physical-tiebreaker-signon, controller-prerequisites)
+    waits for os-firewall-controller: requires Machine/controller from host-firewall-direct
+    waits for os-firewall-prepare-controller: requires Machine/controller from host-firewall-direct
+  artifact-server-artifact-server (infrastructure-services ArtifactServer/artifact-server, artifact-server-nginx-v1)
+    waits for controller-prerequisites: engine:controller
+    waits for os-firewall-controller: requires Machine/controller from os-host-firewall
+    waits for os-firewall-prepare-controller: requires Machine/controller from os-host-firewall
+  ceph-image-ceph-shape (clusters CephCluster/ceph-shape, storage-ceph-image-v1)
+    waits for controller-prerequisites: engine:controller
+  machine-ceph-dc1-01 (machines Machine/ceph-dc1-01, machine-baremetal-v1)
+    waits for controller-prerequisites: engine:controller
+  machine-ceph-dc1-02 (machines Machine/ceph-dc1-02, machine-baremetal-v1)
+    waits for controller-prerequisites: engine:controller
+  machine-ceph-dc2-01 (machines Machine/ceph-dc2-01, machine-baremetal-v1)
+    waits for controller-prerequisites: engine:controller
+  machine-ceph-dc2-02 (machines Machine/ceph-dc2-02, machine-baremetal-v1)
+    waits for controller-prerequisites: engine:controller
+  machine-hardware-ceph-dc3-arbiter (infrastructure-services Machine/ceph-dc3-arbiter, machine-hardware-v1)
+    waits for controller-prerequisites: engine:controller
+  ceph-erase-ceph-shape (machines CephCluster/ceph-shape, storage-ceph-physical-retirement-v1)
+    waits for controller-prerequisites: engine:controller
+    waits for machine-ceph-dc1-01: requires Machine/ceph-dc1-01 from substrate-machine
+    waits for machine-ceph-dc1-02: requires Machine/ceph-dc1-02 from substrate-machine
+    waits for machine-ceph-dc2-01: requires Machine/ceph-dc2-01 from substrate-machine
+    waits for machine-ceph-dc2-02: requires Machine/ceph-dc2-02 from substrate-machine
+  os-hostname-ceph-dc3-arbiter (machines Machine/ceph-dc3-arbiter, os-provided-hostname-v1)
+    exclusive host-config/ceph-dc3-arbiter
+    waits for controller-prerequisites: engine:controller
+    waits for machine-hardware-ceph-dc3-arbiter: requires Machine/ceph-dc3-arbiter from machine-hardware
+  os-registration-ceph-dc3-arbiter (machines Machine/ceph-dc3-arbiter, os-provided-registration-v1)
+    waits for controller-prerequisites: engine:controller
+    waits for machine-hardware-ceph-dc3-arbiter: requires Machine/ceph-dc3-arbiter from machine-hardware
+    waits for os-hostname-ceph-dc3-arbiter: engine:provided-wait (requires Machine/ceph-dc3-arbiter from os-provided-hostname)
+  physical-erase-ceph-dc1-01 (machines Machine/ceph-dc1-01, physical-erase-v1)
+    exclusive bmc-media:bmc-ceph-dc1-01.example.test:443
+    waits for artifact-server-artifact-server: requires ArtifactServer/artifact-server from managed-service
+    waits for ceph-erase-ceph-shape: requires CephCluster/ceph-shape from storage-physical-retirement
+    waits for controller-prerequisites: engine:controller
+    waits for machine-ceph-dc1-01: requires Machine/ceph-dc1-01 from substrate-machine
+  physical-erase-ceph-dc1-02 (machines Machine/ceph-dc1-02, physical-erase-v1)
+    exclusive bmc-media:bmc-ceph-dc1-02.example.test:443
+    waits for artifact-server-artifact-server: requires ArtifactServer/artifact-server from managed-service
+    waits for ceph-erase-ceph-shape: requires CephCluster/ceph-shape from storage-physical-retirement
+    waits for controller-prerequisites: engine:controller
+    waits for machine-ceph-dc1-02: requires Machine/ceph-dc1-02 from substrate-machine
+  physical-erase-ceph-dc2-01 (machines Machine/ceph-dc2-01, physical-erase-v1)
+    exclusive bmc-media:bmc-ceph-dc2-01.example.test:443
+    waits for artifact-server-artifact-server: requires ArtifactServer/artifact-server from managed-service
+    waits for ceph-erase-ceph-shape: requires CephCluster/ceph-shape from storage-physical-retirement
+    waits for controller-prerequisites: engine:controller
+    waits for machine-ceph-dc2-01: requires Machine/ceph-dc2-01 from substrate-machine
+  physical-erase-ceph-dc2-02 (machines Machine/ceph-dc2-02, physical-erase-v1)
+    exclusive bmc-media:bmc-ceph-dc2-02.example.test:443
+    waits for artifact-server-artifact-server: requires ArtifactServer/artifact-server from managed-service
+    waits for ceph-erase-ceph-shape: requires CephCluster/ceph-shape from storage-physical-retirement
+    waits for controller-prerequisites: engine:controller
+    waits for machine-ceph-dc2-02: requires Machine/ceph-dc2-02 from substrate-machine
+  os-firewall-prepare-ceph-dc3-arbiter (machines Machine/ceph-dc3-arbiter, os-host-firewall-v1)
+    exclusive host-config/ceph-dc3-arbiter
+    waits for controller-prerequisites: engine:controller
+    waits for machine-hardware-ceph-dc3-arbiter: engine:host-readiness (requires Machine/ceph-dc3-arbiter from machine-hardware)
+    waits for os-hostname-ceph-dc3-arbiter: engine:host-readiness (requires Machine/ceph-dc3-arbiter from os-provided-hostname)
+    waits for os-registration-ceph-dc3-arbiter: engine:host-readiness (requires Machine/ceph-dc3-arbiter from os-provided-registration)
+  os-install-ceph-dc1-01 (machines Machine/ceph-dc1-01, os-install-anaconda-v1)
+    exclusive bmc-media:bmc-ceph-dc1-01.example.test:443
+    waits for artifact-server-artifact-server: requires ArtifactServer/artifact-server from managed-service
+    waits for ceph-erase-ceph-shape: requires CephCluster/ceph-shape from storage-physical-retirement
+    waits for controller-prerequisites: engine:controller
+    waits for machine-ceph-dc1-01: requires Machine/ceph-dc1-01 from substrate-machine
+    waits for physical-erase-ceph-dc1-01: requires Machine/ceph-dc1-01 from physical-erase
+  os-install-ceph-dc1-02 (machines Machine/ceph-dc1-02, os-install-anaconda-v1)
+    exclusive bmc-media:bmc-ceph-dc1-02.example.test:443
+    waits for artifact-server-artifact-server: requires ArtifactServer/artifact-server from managed-service
+    waits for ceph-erase-ceph-shape: requires CephCluster/ceph-shape from storage-physical-retirement
+    waits for controller-prerequisites: engine:controller
+    waits for machine-ceph-dc1-02: requires Machine/ceph-dc1-02 from substrate-machine
+    waits for physical-erase-ceph-dc1-02: requires Machine/ceph-dc1-02 from physical-erase
+  os-install-ceph-dc2-01 (machines Machine/ceph-dc2-01, os-install-anaconda-v1)
+    exclusive bmc-media:bmc-ceph-dc2-01.example.test:443
+    waits for artifact-server-artifact-server: requires ArtifactServer/artifact-server from managed-service
+    waits for ceph-erase-ceph-shape: requires CephCluster/ceph-shape from storage-physical-retirement
+    waits for controller-prerequisites: engine:controller
+    waits for machine-ceph-dc2-01: requires Machine/ceph-dc2-01 from substrate-machine
+    waits for physical-erase-ceph-dc2-01: requires Machine/ceph-dc2-01 from physical-erase
+  os-install-ceph-dc2-02 (machines Machine/ceph-dc2-02, os-install-anaconda-v1)
+    exclusive bmc-media:bmc-ceph-dc2-02.example.test:443
+    waits for artifact-server-artifact-server: requires ArtifactServer/artifact-server from managed-service
+    waits for ceph-erase-ceph-shape: requires CephCluster/ceph-shape from storage-physical-retirement
+    waits for controller-prerequisites: engine:controller
+    waits for machine-ceph-dc2-02: requires Machine/ceph-dc2-02 from substrate-machine
+    waits for physical-erase-ceph-dc2-02: requires Machine/ceph-dc2-02 from physical-erase
+  os-time-ceph-dc3-arbiter (machines Machine/ceph-dc3-arbiter, os-provided-time-v1)
+    exclusive host-config/ceph-dc3-arbiter
+    waits for controller-prerequisites: engine:controller
+    waits for machine-hardware-ceph-dc3-arbiter: requires Machine/ceph-dc3-arbiter from machine-hardware
+    waits for os-hostname-ceph-dc3-arbiter: engine:provided-wait (requires Machine/ceph-dc3-arbiter from os-provided-hostname)
+    waits for os-registration-ceph-dc3-arbiter: engine:provided-wait (requires Machine/ceph-dc3-arbiter from os-provided-registration)
+  os-firewall-ceph-dc1-01 (machines Machine/ceph-dc1-01, os-host-firewall-v1)
+    exclusive host-config/ceph-dc1-01
+    waits for controller-prerequisites: engine:controller
+    waits for os-install-ceph-dc1-01: requires Machine/ceph-dc1-01 from os-install
+  os-firewall-ceph-dc1-02 (machines Machine/ceph-dc1-02, os-host-firewall-v1)
+    exclusive host-config/ceph-dc1-02
+    waits for controller-prerequisites: engine:controller
+    waits for os-install-ceph-dc1-02: requires Machine/ceph-dc1-02 from os-install
+  os-firewall-ceph-dc2-01 (machines Machine/ceph-dc2-01, os-host-firewall-v1)
+    exclusive host-config/ceph-dc2-01
+    waits for controller-prerequisites: engine:controller
+    waits for os-install-ceph-dc2-01: requires Machine/ceph-dc2-01 from os-install
+  os-firewall-ceph-dc2-02 (machines Machine/ceph-dc2-02, os-host-firewall-v1)
+    exclusive host-config/ceph-dc2-02
+    waits for controller-prerequisites: engine:controller
+    waits for os-install-ceph-dc2-02: requires Machine/ceph-dc2-02 from os-install
+  os-firewall-ceph-dc3-arbiter (machines Machine/ceph-dc3-arbiter, os-host-firewall-v1)
+    exclusive host-config/ceph-dc3-arbiter
+    waits for controller-prerequisites: engine:controller
+    waits for os-firewall-prepare-ceph-dc3-arbiter: declared
+  os-update-ceph-dc3-arbiter (machines Machine/ceph-dc3-arbiter, os-provided-update-v1)
+    exclusive host-config/ceph-dc3-arbiter
+    waits for controller-prerequisites: engine:controller
+    waits for machine-hardware-ceph-dc3-arbiter: requires Machine/ceph-dc3-arbiter from machine-hardware
+    waits for os-registration-ceph-dc3-arbiter: engine:provided-wait (requires Machine/ceph-dc3-arbiter from os-provided-registration)
+    waits for os-time-ceph-dc3-arbiter: engine:provided-wait (requires Machine/ceph-dc3-arbiter from os-provided-time)
+  ceph-host-ceph-shape-ceph-dc1-01 (clusters CephCluster/ceph-shape, storage-ceph-host-v1)
+    waits for ceph-erase-ceph-shape: requires CephCluster/ceph-shape from storage-physical-retirement
+    waits for ceph-image-ceph-shape: requires CephCluster/ceph-shape from storage-image
+    waits for controller-prerequisites: engine:controller
+    waits for machine-ceph-dc1-01: requires Machine/ceph-dc1-01
+    waits for machine-ceph-dc1-02: requires Machine/ceph-dc1-02 from host-present/ceph-dc1-02
+    waits for machine-ceph-dc2-01: requires Machine/ceph-dc2-01 from host-present/ceph-dc2-01
+    waits for machine-ceph-dc2-02: requires Machine/ceph-dc2-02 from host-present/ceph-dc2-02
+    waits for machine-hardware-ceph-dc3-arbiter: requires Machine/ceph-dc3-arbiter from host-present/ceph-dc3-arbiter
+    waits for os-firewall-ceph-dc1-01: requires Machine/ceph-dc1-01
+    waits for os-install-ceph-dc1-01: requires Machine/ceph-dc1-01
+    waits for os-install-ceph-dc1-02: requires Machine/ceph-dc1-02 from os-install
+    waits for os-install-ceph-dc2-01: requires Machine/ceph-dc2-01 from os-install
+    waits for os-install-ceph-dc2-02: requires Machine/ceph-dc2-02 from os-install
+    waits for physical-erase-ceph-dc1-01: requires Machine/ceph-dc1-01
+  ceph-host-ceph-shape-ceph-dc1-02 (clusters CephCluster/ceph-shape, storage-ceph-host-v1)
+    waits for ceph-erase-ceph-shape: requires CephCluster/ceph-shape from storage-physical-retirement
+    waits for ceph-image-ceph-shape: requires CephCluster/ceph-shape from storage-image
+    waits for controller-prerequisites: engine:controller
+    waits for machine-ceph-dc1-01: requires Machine/ceph-dc1-01 from host-present/ceph-dc1-01
+    waits for machine-ceph-dc1-02: requires Machine/ceph-dc1-02
+    waits for machine-ceph-dc2-01: requires Machine/ceph-dc2-01 from host-present/ceph-dc2-01
+    waits for machine-ceph-dc2-02: requires Machine/ceph-dc2-02 from host-present/ceph-dc2-02
+    waits for machine-hardware-ceph-dc3-arbiter: requires Machine/ceph-dc3-arbiter from host-present/ceph-dc3-arbiter
+    waits for os-firewall-ceph-dc1-02: requires Machine/ceph-dc1-02
+    waits for os-install-ceph-dc1-01: requires Machine/ceph-dc1-01 from os-install
+    waits for os-install-ceph-dc1-02: requires Machine/ceph-dc1-02
+    waits for os-install-ceph-dc2-01: requires Machine/ceph-dc2-01 from os-install
+    waits for os-install-ceph-dc2-02: requires Machine/ceph-dc2-02 from os-install
+    waits for physical-erase-ceph-dc1-02: requires Machine/ceph-dc1-02
+  ceph-host-ceph-shape-ceph-dc2-01 (clusters CephCluster/ceph-shape, storage-ceph-host-v1)
+    waits for ceph-erase-ceph-shape: requires CephCluster/ceph-shape from storage-physical-retirement
+    waits for ceph-image-ceph-shape: requires CephCluster/ceph-shape from storage-image
+    waits for controller-prerequisites: engine:controller
+    waits for machine-ceph-dc1-01: requires Machine/ceph-dc1-01 from host-present/ceph-dc1-01
+    waits for machine-ceph-dc1-02: requires Machine/ceph-dc1-02 from host-present/ceph-dc1-02
+    waits for machine-ceph-dc2-01: requires Machine/ceph-dc2-01
+    waits for machine-ceph-dc2-02: requires Machine/ceph-dc2-02 from host-present/ceph-dc2-02
+    waits for machine-hardware-ceph-dc3-arbiter: requires Machine/ceph-dc3-arbiter from host-present/ceph-dc3-arbiter
+    waits for os-firewall-ceph-dc2-01: requires Machine/ceph-dc2-01
+    waits for os-install-ceph-dc1-01: requires Machine/ceph-dc1-01 from os-install
+    waits for os-install-ceph-dc1-02: requires Machine/ceph-dc1-02 from os-install
+    waits for os-install-ceph-dc2-01: requires Machine/ceph-dc2-01
+    waits for os-install-ceph-dc2-02: requires Machine/ceph-dc2-02 from os-install
+    waits for physical-erase-ceph-dc2-01: requires Machine/ceph-dc2-01
+  ceph-host-ceph-shape-ceph-dc2-02 (clusters CephCluster/ceph-shape, storage-ceph-host-v1)
+    waits for ceph-erase-ceph-shape: requires CephCluster/ceph-shape from storage-physical-retirement
+    waits for ceph-image-ceph-shape: requires CephCluster/ceph-shape from storage-image
+    waits for controller-prerequisites: engine:controller
+    waits for machine-ceph-dc1-01: requires Machine/ceph-dc1-01 from host-present/ceph-dc1-01
+    waits for machine-ceph-dc1-02: requires Machine/ceph-dc1-02 from host-present/ceph-dc1-02
+    waits for machine-ceph-dc2-01: requires Machine/ceph-dc2-01 from host-present/ceph-dc2-01
+    waits for machine-ceph-dc2-02: requires Machine/ceph-dc2-02
+    waits for machine-hardware-ceph-dc3-arbiter: requires Machine/ceph-dc3-arbiter from host-present/ceph-dc3-arbiter
+    waits for os-firewall-ceph-dc2-02: requires Machine/ceph-dc2-02
+    waits for os-install-ceph-dc1-01: requires Machine/ceph-dc1-01 from os-install
+    waits for os-install-ceph-dc1-02: requires Machine/ceph-dc1-02 from os-install
+    waits for os-install-ceph-dc2-01: requires Machine/ceph-dc2-01 from os-install
+    waits for os-install-ceph-dc2-02: requires Machine/ceph-dc2-02
+    waits for physical-erase-ceph-dc2-02: requires Machine/ceph-dc2-02
+  ceph-host-ceph-shape-ceph-dc3-arbiter (clusters CephCluster/ceph-shape, storage-ceph-host-v1)
+    waits for ceph-erase-ceph-shape: requires CephCluster/ceph-shape from storage-physical-retirement
+    waits for ceph-image-ceph-shape: requires CephCluster/ceph-shape from storage-image
+    waits for controller-prerequisites: engine:controller
+    waits for machine-ceph-dc1-01: requires Machine/ceph-dc1-01 from host-present/ceph-dc1-01
+    waits for machine-ceph-dc1-02: requires Machine/ceph-dc1-02 from host-present/ceph-dc1-02
+    waits for machine-ceph-dc2-01: requires Machine/ceph-dc2-01 from host-present/ceph-dc2-01
+    waits for machine-ceph-dc2-02: requires Machine/ceph-dc2-02 from host-present/ceph-dc2-02
+    waits for machine-hardware-ceph-dc3-arbiter: requires Machine/ceph-dc3-arbiter from machine-hardware
+    waits for os-firewall-ceph-dc3-arbiter: requires Machine/ceph-dc3-arbiter from os-host-firewall
+    waits for os-firewall-prepare-ceph-dc3-arbiter: requires Machine/ceph-dc3-arbiter from os-host-firewall
+    waits for os-hostname-ceph-dc3-arbiter: engine:provided-wait (requires Machine/ceph-dc3-arbiter from os-provided-hostname)
+    waits for os-install-ceph-dc1-01: requires Machine/ceph-dc1-01 from os-install
+    waits for os-install-ceph-dc1-02: requires Machine/ceph-dc1-02 from os-install
+    waits for os-install-ceph-dc2-01: requires Machine/ceph-dc2-01 from os-install
+    waits for os-install-ceph-dc2-02: requires Machine/ceph-dc2-02 from os-install
+    waits for os-registration-ceph-dc3-arbiter: engine:provided-wait (requires Machine/ceph-dc3-arbiter from os-provided-registration)
+    waits for os-time-ceph-dc3-arbiter: engine:provided-wait (requires Machine/ceph-dc3-arbiter from os-provided-time)
+    waits for os-update-ceph-dc3-arbiter: engine:provided-wait (requires Machine/ceph-dc3-arbiter from os-provided-update)
+  ceph-cluster-ceph-shape (clusters CephCluster/ceph-shape, storage-ceph-core-v1)
+    exclusive ceph-mgr/ceph-shape
+    exclusive ceph-orchestrator/ceph-shape
+    waits for ceph-host-ceph-shape-ceph-dc1-01: requires CephCluster/ceph-shape from storage-host
+    waits for ceph-host-ceph-shape-ceph-dc1-02: requires CephCluster/ceph-shape from storage-host
+    waits for ceph-host-ceph-shape-ceph-dc2-01: requires CephCluster/ceph-shape from storage-host
+    waits for ceph-host-ceph-shape-ceph-dc2-02: requires CephCluster/ceph-shape from storage-host
+    waits for ceph-host-ceph-shape-ceph-dc3-arbiter: requires CephCluster/ceph-shape from storage-host
+    waits for ceph-image-ceph-shape: requires CephCluster/ceph-shape from storage-image
+    waits for controller-prerequisites: engine:controller
+    waits for machine-ceph-dc1-01: requires Machine/ceph-dc1-01
+    waits for machine-ceph-dc1-02: requires Machine/ceph-dc1-02
+    waits for machine-ceph-dc2-01: requires Machine/ceph-dc2-01
+    waits for machine-ceph-dc2-02: requires Machine/ceph-dc2-02
+    waits for machine-hardware-ceph-dc3-arbiter: requires Machine/ceph-dc3-arbiter from machine-hardware
+    waits for os-firewall-ceph-dc1-01: requires Machine/ceph-dc1-01; requires Machine/ceph-dc1-01 from host-firewall-listener-restrictions
+    waits for os-firewall-ceph-dc1-02: requires Machine/ceph-dc1-02; requires Machine/ceph-dc1-02 from host-firewall-listener-restrictions
+    waits for os-firewall-ceph-dc2-01: requires Machine/ceph-dc2-01; requires Machine/ceph-dc2-01 from host-firewall-listener-restrictions
+    waits for os-firewall-ceph-dc2-02: requires Machine/ceph-dc2-02; requires Machine/ceph-dc2-02 from host-firewall-listener-restrictions
+    waits for os-hostname-ceph-dc3-arbiter: engine:provided-wait (requires Machine/ceph-dc3-arbiter from os-provided-hostname)
+    waits for os-install-ceph-dc1-01: requires Machine/ceph-dc1-01
+    waits for os-install-ceph-dc1-02: requires Machine/ceph-dc1-02
+    waits for os-install-ceph-dc2-01: requires Machine/ceph-dc2-01
+    waits for os-install-ceph-dc2-02: requires Machine/ceph-dc2-02
+    waits for os-registration-ceph-dc3-arbiter: engine:provided-wait (requires Machine/ceph-dc3-arbiter from os-provided-registration)
+    waits for os-time-ceph-dc3-arbiter: engine:provided-wait (requires Machine/ceph-dc3-arbiter from os-provided-time)
+    waits for os-update-ceph-dc3-arbiter: engine:provided-wait (requires Machine/ceph-dc3-arbiter from os-provided-update)
+    waits for physical-erase-ceph-dc1-01: requires Machine/ceph-dc1-01
+    waits for physical-erase-ceph-dc1-02: requires Machine/ceph-dc1-02
+    waits for physical-erase-ceph-dc2-01: requires Machine/ceph-dc2-01
+    waits for physical-erase-ceph-dc2-02: requires Machine/ceph-dc2-02
+  ceph-pool-cephfs-data (clusters CephPool/cephfs-data, storage-ceph-core-v1)
+    waits for ceph-cluster-ceph-shape: declared
+    waits for ceph-image-ceph-shape: requires CephCluster/ceph-shape from storage-image
+    waits for controller-prerequisites: engine:controller
+    waits for os-hostname-ceph-dc3-arbiter: engine:host-readiness (requires Machine/ceph-dc3-arbiter from os-provided-hostname)
+  ceph-pool-cephfs-metadata (clusters CephPool/cephfs-metadata, storage-ceph-core-v1)
+    waits for ceph-cluster-ceph-shape: declared
+    waits for ceph-image-ceph-shape: requires CephCluster/ceph-shape from storage-image
+    waits for controller-prerequisites: engine:controller
+    waits for os-hostname-ceph-dc3-arbiter: engine:host-readiness (requires Machine/ceph-dc3-arbiter from os-provided-hostname)
+  ceph-pool-fdf-ocp-east-rbd (clusters CephPool/fdf-ocp-east-rbd, storage-ceph-core-v1)
+    waits for ceph-cluster-ceph-shape: declared
+    waits for ceph-image-ceph-shape: requires CephCluster/ceph-shape from storage-image
+    waits for controller-prerequisites: engine:controller
+    waits for os-hostname-ceph-dc3-arbiter: engine:host-readiness (requires Machine/ceph-dc3-arbiter from os-provided-hostname)
+  ceph-pool-rbd (clusters CephPool/rbd, storage-ceph-core-v1)
+    waits for ceph-cluster-ceph-shape: declared
+    waits for ceph-image-ceph-shape: requires CephCluster/ceph-shape from storage-image
+    waits for controller-prerequisites: engine:controller
+    waits for os-hostname-ceph-dc3-arbiter: engine:host-readiness (requires Machine/ceph-dc3-arbiter from os-provided-hostname)
+  ceph-settings-ceph-shape (clusters CephCluster/ceph-shape, storage-ceph-core-v1)
+    exclusive ceph-mgr/ceph-shape
+    waits for ceph-cluster-ceph-shape: declared
+    waits for ceph-image-ceph-shape: requires CephCluster/ceph-shape from storage-image
+    waits for controller-prerequisites: engine:controller
+    waits for os-hostname-ceph-dc3-arbiter: engine:host-readiness (requires Machine/ceph-dc3-arbiter from os-provided-hostname)
+  ceph-filesystem-cephfs (clusters CephFilesystem/cephfs, storage-ceph-core-v1)
+    waits for ceph-cluster-ceph-shape: declared
+    waits for ceph-image-ceph-shape: requires CephCluster/ceph-shape from storage-image
+    waits for ceph-pool-cephfs-data: requires CephPool/cephfs-data from storage-core
+    waits for ceph-pool-cephfs-metadata: requires CephPool/cephfs-metadata from storage-core
+    waits for controller-prerequisites: engine:controller
+    waits for os-hostname-ceph-dc3-arbiter: engine:host-readiness (requires Machine/ceph-dc3-arbiter from os-provided-hostname)
+  ceph-service-ceph-shape-crash (clusters CephCluster/ceph-shape, storage-ceph-core-v1)
+    waits for ceph-cluster-ceph-shape: declared
+    waits for ceph-image-ceph-shape: requires CephCluster/ceph-shape from storage-image
+    waits for ceph-settings-ceph-shape: declared
+    waits for controller-prerequisites: engine:controller
+    waits for os-hostname-ceph-dc3-arbiter: engine:host-readiness (requires Machine/ceph-dc3-arbiter from os-provided-hostname)
+  ceph-service-ceph-shape-monitoring (clusters CephCluster/ceph-shape, storage-ceph-core-v1)
+    exclusive ceph-mgr/ceph-shape
+    waits for ceph-cluster-ceph-shape: declared
+    waits for ceph-image-ceph-shape: requires CephCluster/ceph-shape from storage-image
+    waits for ceph-settings-ceph-shape: declared
+    waits for controller-prerequisites: engine:controller
+    waits for os-hostname-ceph-dc3-arbiter: engine:host-readiness (requires Machine/ceph-dc3-arbiter from os-provided-hostname)
+  ceph-consumer-fdf-ocp-east (clusters CephConsumer/fdf-ocp-east, ceph-export-v1)
+    exclusive ceph-mgr/ceph-shape
+    exclusive ceph-orchestrator/ceph-shape
+    waits for ceph-cluster-ceph-shape: requires CephCluster/ceph-shape from ceph-root
+    waits for ceph-filesystem-cephfs: requires CephFilesystem/cephfs from storage-core
+    waits for ceph-image-ceph-shape: requires CephCluster/ceph-shape from storage-image
+    waits for ceph-pool-fdf-ocp-east-rbd: requires CephPool/fdf-ocp-east-rbd from storage-core
+    waits for ceph-service-ceph-shape-monitoring: requires CephCluster/ceph-shape from ceph-unit/monitoring
+    waits for controller-prerequisites: engine:controller
+  ceph-service-ceph-shape-mgmt-gateway (clusters CephCluster/ceph-shape, storage-ceph-core-v1)
+    waits for ceph-cluster-ceph-shape: declared
+    waits for ceph-image-ceph-shape: requires CephCluster/ceph-shape from storage-image
+    waits for ceph-service-ceph-shape-monitoring: requires CephCluster/ceph-shape from ingress-override
+    waits for ceph-settings-ceph-shape: declared
+    waits for controller-prerequisites: engine:controller
+    waits for os-hostname-ceph-dc3-arbiter: engine:host-readiness (requires Machine/ceph-dc3-arbiter from os-provided-hostname)
+  ceph-signon-ceph-shape (clusters CephSignOn/ceph-shape-sso, storage-ceph-signon-v1)
+    waits for ceph-cluster-ceph-shape: requires CephCluster/ceph-shape from ceph-root
+    waits for ceph-image-ceph-shape: requires CephCluster/ceph-shape from storage-image
+    waits for ceph-service-ceph-shape-mgmt-gateway: requires CephCluster/ceph-shape from ceph-unit/mgmt-gateway
+    waits for ceph-settings-ceph-shape: requires CephCluster/ceph-shape from ceph-settings
+    waits for controller-prerequisites: engine:controller
+    waits for os-firewall-ceph-dc1-01: requires Machine/ceph-dc1-01 from host-firewall-listener-restrictions
+    waits for os-firewall-ceph-dc1-02: requires Machine/ceph-dc1-02 from host-firewall-listener-restrictions
+    waits for os-firewall-ceph-dc2-01: requires Machine/ceph-dc2-01 from host-firewall-listener-restrictions
+    waits for os-firewall-ceph-dc2-02: requires Machine/ceph-dc2-02 from host-firewall-listener-restrictions
+removal:
+  os-install-ceph-dc1-01
+  os-install-ceph-dc1-02
+  os-install-ceph-dc2-01
+  os-install-ceph-dc2-02
+  ceph-consumer-fdf-ocp-east
+    waits for os-install-ceph-dc1-01
+    waits for os-install-ceph-dc1-02
+    waits for os-install-ceph-dc2-01
+    waits for os-install-ceph-dc2-02
+  ceph-pool-rbd
+    waits for os-install-ceph-dc1-01
+    waits for os-install-ceph-dc1-02
+    waits for os-install-ceph-dc2-01
+    waits for os-install-ceph-dc2-02
+  ceph-service-ceph-shape-crash
+    waits for os-install-ceph-dc1-01
+    waits for os-install-ceph-dc1-02
+    waits for os-install-ceph-dc2-01
+    waits for os-install-ceph-dc2-02
+  ceph-signon-ceph-shape
+    waits for os-install-ceph-dc1-01
+    waits for os-install-ceph-dc1-02
+    waits for os-install-ceph-dc2-01
+    waits for os-install-ceph-dc2-02
+  ceph-filesystem-cephfs
+    waits for ceph-consumer-fdf-ocp-east
+  ceph-pool-fdf-ocp-east-rbd
+    waits for ceph-consumer-fdf-ocp-east
+  ceph-service-ceph-shape-mgmt-gateway
+    waits for ceph-signon-ceph-shape
+  ceph-pool-cephfs-data
+    waits for ceph-filesystem-cephfs
+  ceph-pool-cephfs-metadata
+    waits for ceph-filesystem-cephfs
+  ceph-service-ceph-shape-monitoring
+    waits for ceph-consumer-fdf-ocp-east
+    waits for ceph-service-ceph-shape-mgmt-gateway
+  ceph-settings-ceph-shape
+    waits for ceph-service-ceph-shape-crash
+    waits for ceph-service-ceph-shape-mgmt-gateway
+    waits for ceph-service-ceph-shape-monitoring
+    waits for ceph-signon-ceph-shape
+  ceph-cluster-ceph-shape
+    waits for ceph-consumer-fdf-ocp-east
+    waits for ceph-filesystem-cephfs
+    waits for ceph-pool-cephfs-data
+    waits for ceph-pool-cephfs-metadata
+    waits for ceph-pool-fdf-ocp-east-rbd
+    waits for ceph-pool-rbd
+    waits for ceph-service-ceph-shape-crash
+    waits for ceph-service-ceph-shape-mgmt-gateway
+    waits for ceph-service-ceph-shape-monitoring
+    waits for ceph-settings-ceph-shape
+    waits for ceph-signon-ceph-shape
+  gate-retirement-1
+    waits for ceph-cluster-ceph-shape
+  ceph-host-ceph-shape-ceph-dc1-01
+    waits for ceph-cluster-ceph-shape
+    waits for gate-retirement-1
+  ceph-host-ceph-shape-ceph-dc1-02
+    waits for ceph-cluster-ceph-shape
+    waits for gate-retirement-1
+  ceph-host-ceph-shape-ceph-dc2-01
+    waits for ceph-cluster-ceph-shape
+    waits for gate-retirement-1
+  ceph-host-ceph-shape-ceph-dc2-02
+    waits for ceph-cluster-ceph-shape
+    waits for gate-retirement-1
+  ceph-host-ceph-shape-ceph-dc3-arbiter
+    waits for ceph-cluster-ceph-shape
+    waits for gate-retirement-1
+  ceph-image-ceph-shape
+    waits for ceph-cluster-ceph-shape
+    waits for ceph-consumer-fdf-ocp-east
+    waits for ceph-filesystem-cephfs
+    waits for ceph-host-ceph-shape-ceph-dc1-01
+    waits for ceph-host-ceph-shape-ceph-dc1-02
+    waits for ceph-host-ceph-shape-ceph-dc2-01
+    waits for ceph-host-ceph-shape-ceph-dc2-02
+    waits for ceph-host-ceph-shape-ceph-dc3-arbiter
+    waits for ceph-pool-cephfs-data
+    waits for ceph-pool-cephfs-metadata
+    waits for ceph-pool-fdf-ocp-east-rbd
+    waits for ceph-pool-rbd
+    waits for ceph-service-ceph-shape-crash
+    waits for ceph-service-ceph-shape-mgmt-gateway
+    waits for ceph-service-ceph-shape-monitoring
+    waits for ceph-settings-ceph-shape
+    waits for ceph-signon-ceph-shape
+  os-firewall-ceph-dc1-01
+    waits for ceph-cluster-ceph-shape
+    waits for ceph-host-ceph-shape-ceph-dc1-01
+    waits for ceph-signon-ceph-shape
+  os-firewall-ceph-dc1-02
+    waits for ceph-cluster-ceph-shape
+    waits for ceph-host-ceph-shape-ceph-dc1-02
+    waits for ceph-signon-ceph-shape
+  os-firewall-ceph-dc2-01
+    waits for ceph-cluster-ceph-shape
+    waits for ceph-host-ceph-shape-ceph-dc2-01
+    waits for ceph-signon-ceph-shape
+  os-firewall-ceph-dc2-02
+    waits for ceph-cluster-ceph-shape
+    waits for ceph-host-ceph-shape-ceph-dc2-02
+    waits for ceph-signon-ceph-shape
+  os-firewall-ceph-dc3-arbiter
+    waits for ceph-host-ceph-shape-ceph-dc3-arbiter
+  os-update-ceph-dc3-arbiter
+    waits for ceph-cluster-ceph-shape
+    waits for ceph-host-ceph-shape-ceph-dc3-arbiter
+  os-firewall-prepare-ceph-dc3-arbiter
+    waits for ceph-host-ceph-shape-ceph-dc3-arbiter
+    waits for os-firewall-ceph-dc3-arbiter
+  os-time-ceph-dc3-arbiter
+    waits for ceph-cluster-ceph-shape
+    waits for ceph-host-ceph-shape-ceph-dc3-arbiter
+    waits for os-update-ceph-dc3-arbiter
+  physical-erase-ceph-dc1-01
+    waits for ceph-cluster-ceph-shape
+    waits for ceph-host-ceph-shape-ceph-dc1-01
+    waits for ceph-host-ceph-shape-ceph-dc1-02
+    waits for ceph-host-ceph-shape-ceph-dc2-01
+    waits for ceph-host-ceph-shape-ceph-dc2-02
+    waits for ceph-host-ceph-shape-ceph-dc3-arbiter
+    waits for os-firewall-ceph-dc1-01
+    waits for os-install-ceph-dc1-01
+  physical-erase-ceph-dc1-02
+    waits for ceph-cluster-ceph-shape
+    waits for ceph-host-ceph-shape-ceph-dc1-01
+    waits for ceph-host-ceph-shape-ceph-dc1-02
+    waits for ceph-host-ceph-shape-ceph-dc2-01
+    waits for ceph-host-ceph-shape-ceph-dc2-02
+    waits for ceph-host-ceph-shape-ceph-dc3-arbiter
+    waits for os-firewall-ceph-dc1-02
+    waits for os-install-ceph-dc1-02
+  physical-erase-ceph-dc2-01
+    waits for ceph-cluster-ceph-shape
+    waits for ceph-host-ceph-shape-ceph-dc1-01
+    waits for ceph-host-ceph-shape-ceph-dc1-02
+    waits for ceph-host-ceph-shape-ceph-dc2-01
+    waits for ceph-host-ceph-shape-ceph-dc2-02
+    waits for ceph-host-ceph-shape-ceph-dc3-arbiter
+    waits for os-firewall-ceph-dc2-01
+    waits for os-install-ceph-dc2-01
+  physical-erase-ceph-dc2-02
+    waits for ceph-cluster-ceph-shape
+    waits for ceph-host-ceph-shape-ceph-dc1-01
+    waits for ceph-host-ceph-shape-ceph-dc1-02
+    waits for ceph-host-ceph-shape-ceph-dc2-01
+    waits for ceph-host-ceph-shape-ceph-dc2-02
+    waits for ceph-host-ceph-shape-ceph-dc3-arbiter
+    waits for os-firewall-ceph-dc2-02
+    waits for os-install-ceph-dc2-02
+  artifact-server-artifact-server
+    waits for ceph-cluster-ceph-shape
+    waits for ceph-host-ceph-shape-ceph-dc1-01
+    waits for ceph-host-ceph-shape-ceph-dc1-02
+    waits for ceph-host-ceph-shape-ceph-dc2-01
+    waits for ceph-host-ceph-shape-ceph-dc2-02
+    waits for ceph-host-ceph-shape-ceph-dc3-arbiter
+    waits for os-firewall-ceph-dc1-01
+    waits for os-firewall-ceph-dc1-02
+    waits for os-firewall-ceph-dc2-01
+    waits for os-firewall-ceph-dc2-02
+    waits for os-install-ceph-dc1-01
+    waits for os-install-ceph-dc1-02
+    waits for os-install-ceph-dc2-01
+    waits for os-install-ceph-dc2-02
+    waits for physical-erase-ceph-dc1-01
+    waits for physical-erase-ceph-dc1-02
+    waits for physical-erase-ceph-dc2-01
+    waits for physical-erase-ceph-dc2-02
+  ceph-erase-ceph-shape
+    waits for ceph-cluster-ceph-shape
+    waits for ceph-host-ceph-shape-ceph-dc1-01
+    waits for ceph-host-ceph-shape-ceph-dc1-02
+    waits for ceph-host-ceph-shape-ceph-dc2-01
+    waits for ceph-host-ceph-shape-ceph-dc2-02
+    waits for ceph-host-ceph-shape-ceph-dc3-arbiter
+    waits for os-firewall-ceph-dc1-01
+    waits for os-firewall-ceph-dc1-02
+    waits for os-firewall-ceph-dc2-01
+    waits for os-firewall-ceph-dc2-02
+    waits for os-install-ceph-dc1-01
+    waits for os-install-ceph-dc1-02
+    waits for os-install-ceph-dc2-01
+    waits for os-install-ceph-dc2-02
+    waits for physical-erase-ceph-dc1-01
+    waits for physical-erase-ceph-dc1-02
+    waits for physical-erase-ceph-dc2-01
+    waits for physical-erase-ceph-dc2-02
+  os-registration-ceph-dc3-arbiter
+    waits for ceph-cluster-ceph-shape
+    waits for ceph-host-ceph-shape-ceph-dc3-arbiter
+    waits for os-firewall-prepare-ceph-dc3-arbiter
+    waits for os-time-ceph-dc3-arbiter
+    waits for os-update-ceph-dc3-arbiter
+  machine-ceph-dc1-01
+    waits for ceph-cluster-ceph-shape
+    waits for ceph-erase-ceph-shape
+    waits for ceph-host-ceph-shape-ceph-dc1-01
+    waits for ceph-host-ceph-shape-ceph-dc1-02
+    waits for ceph-host-ceph-shape-ceph-dc2-01
+    waits for ceph-host-ceph-shape-ceph-dc2-02
+    waits for ceph-host-ceph-shape-ceph-dc3-arbiter
+    waits for os-firewall-ceph-dc1-01
+    waits for os-install-ceph-dc1-01
+    waits for physical-erase-ceph-dc1-01
+  machine-ceph-dc1-02
+    waits for ceph-cluster-ceph-shape
+    waits for ceph-erase-ceph-shape
+    waits for ceph-host-ceph-shape-ceph-dc1-01
+    waits for ceph-host-ceph-shape-ceph-dc1-02
+    waits for ceph-host-ceph-shape-ceph-dc2-01
+    waits for ceph-host-ceph-shape-ceph-dc2-02
+    waits for ceph-host-ceph-shape-ceph-dc3-arbiter
+    waits for os-firewall-ceph-dc1-02
+    waits for os-install-ceph-dc1-02
+    waits for physical-erase-ceph-dc1-02
+  machine-ceph-dc2-01
+    waits for ceph-cluster-ceph-shape
+    waits for ceph-erase-ceph-shape
+    waits for ceph-host-ceph-shape-ceph-dc1-01
+    waits for ceph-host-ceph-shape-ceph-dc1-02
+    waits for ceph-host-ceph-shape-ceph-dc2-01
+    waits for ceph-host-ceph-shape-ceph-dc2-02
+    waits for ceph-host-ceph-shape-ceph-dc3-arbiter
+    waits for os-firewall-ceph-dc2-01
+    waits for os-install-ceph-dc2-01
+    waits for physical-erase-ceph-dc2-01
+  machine-ceph-dc2-02
+    waits for ceph-cluster-ceph-shape
+    waits for ceph-erase-ceph-shape
+    waits for ceph-host-ceph-shape-ceph-dc1-01
+    waits for ceph-host-ceph-shape-ceph-dc1-02
+    waits for ceph-host-ceph-shape-ceph-dc2-01
+    waits for ceph-host-ceph-shape-ceph-dc2-02
+    waits for ceph-host-ceph-shape-ceph-dc3-arbiter
+    waits for os-firewall-ceph-dc2-02
+    waits for os-install-ceph-dc2-02
+    waits for physical-erase-ceph-dc2-02
+  os-hostname-ceph-dc3-arbiter
+    waits for ceph-cluster-ceph-shape
+    waits for ceph-filesystem-cephfs
+    waits for ceph-host-ceph-shape-ceph-dc3-arbiter
+    waits for ceph-pool-cephfs-data
+    waits for ceph-pool-cephfs-metadata
+    waits for ceph-pool-fdf-ocp-east-rbd
+    waits for ceph-pool-rbd
+    waits for ceph-service-ceph-shape-crash
+    waits for ceph-service-ceph-shape-mgmt-gateway
+    waits for ceph-service-ceph-shape-monitoring
+    waits for ceph-settings-ceph-shape
+    waits for os-firewall-prepare-ceph-dc3-arbiter
+    waits for os-registration-ceph-dc3-arbiter
+    waits for os-time-ceph-dc3-arbiter
+  machine-hardware-ceph-dc3-arbiter
+    waits for ceph-cluster-ceph-shape
+    waits for ceph-host-ceph-shape-ceph-dc1-01
+    waits for ceph-host-ceph-shape-ceph-dc1-02
+    waits for ceph-host-ceph-shape-ceph-dc2-01
+    waits for ceph-host-ceph-shape-ceph-dc2-02
+    waits for ceph-host-ceph-shape-ceph-dc3-arbiter
+    waits for os-firewall-prepare-ceph-dc3-arbiter
+    waits for os-hostname-ceph-dc3-arbiter
+    waits for os-registration-ceph-dc3-arbiter
+    waits for os-time-ceph-dc3-arbiter
+    waits for os-update-ceph-dc3-arbiter
+  controller-prerequisites
+    waits for artifact-server-artifact-server
+    waits for ceph-cluster-ceph-shape
+    waits for ceph-consumer-fdf-ocp-east
+    waits for ceph-erase-ceph-shape
+    waits for ceph-filesystem-cephfs
+    waits for ceph-host-ceph-shape-ceph-dc1-01
+    waits for ceph-host-ceph-shape-ceph-dc1-02
+    waits for ceph-host-ceph-shape-ceph-dc2-01
+    waits for ceph-host-ceph-shape-ceph-dc2-02
+    waits for ceph-host-ceph-shape-ceph-dc3-arbiter
+    waits for ceph-image-ceph-shape
+    waits for ceph-pool-cephfs-data
+    waits for ceph-pool-cephfs-metadata
+    waits for ceph-pool-fdf-ocp-east-rbd
+    waits for ceph-pool-rbd
+    waits for ceph-service-ceph-shape-crash
+    waits for ceph-service-ceph-shape-mgmt-gateway
+    waits for ceph-service-ceph-shape-monitoring
+    waits for ceph-settings-ceph-shape
+    waits for ceph-signon-ceph-shape
+    waits for machine-ceph-dc1-01
+    waits for machine-ceph-dc1-02
+    waits for machine-ceph-dc2-01
+    waits for machine-ceph-dc2-02
+    waits for machine-hardware-ceph-dc3-arbiter
+    waits for os-firewall-ceph-dc1-01
+    waits for os-firewall-ceph-dc1-02
+    waits for os-firewall-ceph-dc2-01
+    waits for os-firewall-ceph-dc2-02
+    waits for os-firewall-ceph-dc3-arbiter
+    waits for os-firewall-prepare-ceph-dc3-arbiter
+    waits for os-hostname-ceph-dc3-arbiter
+    waits for os-install-ceph-dc1-01
+    waits for os-install-ceph-dc1-02
+    waits for os-install-ceph-dc2-01
+    waits for os-install-ceph-dc2-02
+    waits for os-registration-ceph-dc3-arbiter
+    waits for os-time-ceph-dc3-arbiter
+    waits for os-update-ceph-dc3-arbiter
+    waits for physical-erase-ceph-dc1-01
+    waits for physical-erase-ceph-dc1-02
+    waits for physical-erase-ceph-dc2-01
+    waits for physical-erase-ceph-dc2-02
+  os-firewall-controller
+    waits for artifact-server-artifact-server
+    waits for controller-prerequisites
+  os-firewall-prepare-controller
+    waits for artifact-server-artifact-server
+    waits for controller-prerequisites
+    waits for os-firewall-controller
+phases:
+  effects: os-firewall-ceph-dc1-01, os-firewall-ceph-dc1-02, os-firewall-ceph-dc2-01, os-firewall-ceph-dc2-02, os-firewall-ceph-dc3-arbiter, os-firewall-prepare-ceph-dc3-arbiter, os-firewall-controller, os-firewall-prepare-controller
+  machines:
+  retired: ceph-consumer-fdf-ocp-east, ceph-pool-rbd, ceph-service-ceph-shape-crash, ceph-signon-ceph-shape, ceph-filesystem-cephfs, ceph-pool-fdf-ocp-east-rbd, ceph-service-ceph-shape-mgmt-gateway, ceph-pool-cephfs-data, ceph-pool-cephfs-metadata, ceph-service-ceph-shape-monitoring, ceph-settings-ceph-shape, ceph-cluster-ceph-shape, ceph-host-ceph-shape-ceph-dc1-01, ceph-host-ceph-shape-ceph-dc1-02, ceph-host-ceph-shape-ceph-dc2-01, ceph-host-ceph-shape-ceph-dc2-02
+  pre-stop: os-install-ceph-dc1-01, os-install-ceph-dc1-02, os-install-ceph-dc2-01, os-install-ceph-dc2-02
+  pre-stop machines:
+  stops first:
+  ceph-cluster-ceph-shape leaves with physical-erase-ceph-dc1-01, physical-erase-ceph-dc1-02, physical-erase-ceph-dc2-01, physical-erase-ceph-dc2-02
+  ceph-consumer-fdf-ocp-east leaves with physical-erase-ceph-dc1-01, physical-erase-ceph-dc1-02, physical-erase-ceph-dc2-01, physical-erase-ceph-dc2-02
+  ceph-filesystem-cephfs leaves with physical-erase-ceph-dc1-01, physical-erase-ceph-dc1-02, physical-erase-ceph-dc2-01, physical-erase-ceph-dc2-02
+  ceph-host-ceph-shape-ceph-dc1-01 leaves with physical-erase-ceph-dc1-01, physical-erase-ceph-dc1-02, physical-erase-ceph-dc2-01, physical-erase-ceph-dc2-02
+  ceph-host-ceph-shape-ceph-dc1-02 leaves with physical-erase-ceph-dc1-01, physical-erase-ceph-dc1-02, physical-erase-ceph-dc2-01, physical-erase-ceph-dc2-02
+  ceph-host-ceph-shape-ceph-dc2-01 leaves with physical-erase-ceph-dc1-01, physical-erase-ceph-dc1-02, physical-erase-ceph-dc2-01, physical-erase-ceph-dc2-02
+  ceph-host-ceph-shape-ceph-dc2-02 leaves with physical-erase-ceph-dc1-01, physical-erase-ceph-dc1-02, physical-erase-ceph-dc2-01, physical-erase-ceph-dc2-02
+  ceph-pool-cephfs-data leaves with physical-erase-ceph-dc1-01, physical-erase-ceph-dc1-02, physical-erase-ceph-dc2-01, physical-erase-ceph-dc2-02
+  ceph-pool-cephfs-metadata leaves with physical-erase-ceph-dc1-01, physical-erase-ceph-dc1-02, physical-erase-ceph-dc2-01, physical-erase-ceph-dc2-02
+  ceph-pool-fdf-ocp-east-rbd leaves with physical-erase-ceph-dc1-01, physical-erase-ceph-dc1-02, physical-erase-ceph-dc2-01, physical-erase-ceph-dc2-02
+  ceph-pool-rbd leaves with physical-erase-ceph-dc1-01, physical-erase-ceph-dc1-02, physical-erase-ceph-dc2-01, physical-erase-ceph-dc2-02
+  ceph-service-ceph-shape-crash leaves with physical-erase-ceph-dc1-01, physical-erase-ceph-dc1-02, physical-erase-ceph-dc2-01, physical-erase-ceph-dc2-02
+  ceph-service-ceph-shape-mgmt-gateway leaves with physical-erase-ceph-dc1-01, physical-erase-ceph-dc1-02, physical-erase-ceph-dc2-01, physical-erase-ceph-dc2-02
+  ceph-service-ceph-shape-monitoring leaves with physical-erase-ceph-dc1-01, physical-erase-ceph-dc1-02, physical-erase-ceph-dc2-01, physical-erase-ceph-dc2-02
+  ceph-settings-ceph-shape leaves with physical-erase-ceph-dc1-01, physical-erase-ceph-dc1-02, physical-erase-ceph-dc2-01, physical-erase-ceph-dc2-02
+  ceph-signon-ceph-shape leaves with physical-erase-ceph-dc1-01, physical-erase-ceph-dc1-02, physical-erase-ceph-dc2-01, physical-erase-ceph-dc2-02
