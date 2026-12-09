@@ -88,14 +88,13 @@ reason:
 import base64
 import contextlib
 import hashlib
-import json
 import os
 import re
 import shutil
 import stat
 
 from ansible.module_utils.basic import AnsibleModule
-from ansible_collections.bootwright.core.plugins.module_utils import bounded_process, controller_files, private_files
+from ansible_collections.bootwright.core.plugins.module_utils import bounded_process, canonical_json, controller_files, private_files
 
 SKOPEO = "/usr/bin/skopeo"
 ENVIRONMENT = {"PATH": "/usr/bin:/usr/sbin", "LC_ALL": "C.UTF-8"}
@@ -188,11 +187,11 @@ def workspace(scratch):
         paths[name] = os.path.join(root, name)
         private_files.write(paths[name], b"")
     paths["reject"] = os.path.join(root, "reject.json")
-    private_files.write(paths["reject"], json.dumps({"default": [{"type": "reject"}]}))
+    private_files.write(paths["reject"], canonical_json.canonical({"default": [{"type": "reject"}]}))
     private_files.write(os.path.join(paths[ATTACHMENTS], "release.yaml"),
-                        json.dumps({"docker": {RELEASE: {"use-sigstore-attachments": True}}}, sort_keys=True))
+                        canonical_json.canonical({"docker": {RELEASE: {"use-sigstore-attachments": True}}}))
     private_files.write(os.path.join(paths[LOOKASIDE], "release.yaml"),
-                        json.dumps({"docker": {RELEASE: {"lookaside": "file://" + paths["lookaside"]}}}, sort_keys=True))
+                        canonical_json.canonical({"docker": {RELEASE: {"lookaside": "file://" + paths["lookaside"]}}}))
     return paths
 
 
@@ -253,8 +252,8 @@ def policy_verified(run, paths, signer, digest, identity):
     nothing more; an accepted release is copied into the run's scratch and removed.
     """
     policy = os.path.join(paths["root"], "policy-%s.json" % signer["name"])
-    private_files.write(policy, json.dumps({"default": [{"type": "reject"}], "transports": {"docker": {RELEASE: [requirement(signer, identity)]}}},
-                                           sort_keys=True))
+    private_files.write(policy, canonical_json.canonical(
+        {"default": [{"type": "reject"}], "transports": {"docker": {RELEASE: [requirement(signer, identity)]}}}))
     target = os.path.join(paths["root"], "verified")
     registries = ATTACHMENTS if signer["type"] == SIGSTORE else LOOKASIDE
     argv = global_arguments(paths, policy, registries) + ["copy", "--quiet", "--src-no-creds", "--src-cert-dir", paths["certs.d"],

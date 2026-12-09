@@ -353,7 +353,7 @@
             "group": "root",
             "mode": "0644",
             "owner": "root",
-            "sha256": "7d29286886dc94c76e52d7e5859db4c00558b6769521f9def068b33f22ae0cc6"
+            "sha256": "78b161ac64300bbdfc9f54817aaa59138c0420db7c51252d60de9254d7df1684"
           },
           "module": "ansible.builtin.template"
         },
@@ -949,7 +949,7 @@
             "group": "root",
             "mode": "0644",
             "owner": "root",
-            "sha256": "7d29286886dc94c76e52d7e5859db4c00558b6769521f9def068b33f22ae0cc6"
+            "sha256": "78b161ac64300bbdfc9f54817aaa59138c0420db7c51252d60de9254d7df1684"
           },
           "module": "ansible.builtin.template"
         },
@@ -1596,7 +1596,7 @@
             "group": "root",
             "mode": "0644",
             "owner": "root",
-            "sha256": "7d29286886dc94c76e52d7e5859db4c00558b6769521f9def068b33f22ae0cc6"
+            "sha256": "78b161ac64300bbdfc9f54817aaa59138c0420db7c51252d60de9254d7df1684"
           },
           "module": "ansible.builtin.template"
         },

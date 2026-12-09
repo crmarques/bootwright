@@ -71,6 +71,7 @@ def test_every_request_golden_is_read():
 def test_the_frozen_requirements_are_what_the_role_derived(name):
     request = INSTALLS[name]
     derived = {key: render(expression, **{R: request}) for key, expression in FORMER_INSTALL.items()}
+    derived["selinux"] = request["selinux"] == "managed"
     if "cloudInit" in request:
         derived["cloudInit"] = True
     if request["target"].get("tpm2"):

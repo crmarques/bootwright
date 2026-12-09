@@ -34,18 +34,24 @@ def test_private_role_files_are_cleaned_even_after_a_task_fails(role, scope):
     tasks = load(role, "tasks/installed_apply.yml" if role == "managedos_host_firewall" else "tasks/apply.yml")
     blocks = [task for task in tasks if "block" in task
               and any(SCRATCH in child for child in task["block"])]
-    assert len(blocks) == 1
-    prepare = next(child for child in blocks[0]["block"] if SCRATCH in child)
-    cleanup = next(child for child in blocks[0]["always"] if SCRATCH in child)
-    assert prepare[SCRATCH] == {"root": "{{ bootwright_run_scratch }}", "scope": scope}
+    assert len(blocks) == (2 if role == "infrastructureservices_mirror_release" else 1)
     request = {"substrate_libvirt_host": "bootwright_substrate_host_request",
                "substrate_libvirt_machine": "bootwright_substrate_machine_request",
                "managedos_install_anaconda": "bootwright_os_install_request",
                "managedos_host_firewall": "bootwright_os_firewall_request",
                "infrastructureservices_mirror_release": "bootwright_mirror_release_request"}[role]
-    assert cleanup[SCRATCH] == dict(
-        prepare[SCRATCH], state="absent", remove_root="{{ " + request + ".placement.connection == 'ssh' }}")
-    assert cleanup["when"] == prepare["register"] + " is succeeded"
+    registered = set()
+    for block in blocks:
+        prepare, = [child for child in block["block"] if SCRATCH in child]
+        cleanup, = [child for child in block["always"] if SCRATCH in child]
+        assert prepare[SCRATCH] == {"root": "{{ bootwright_run_scratch }}", "scope": scope}
+        expected = dict(prepare[SCRATCH], state="absent")
+        if prepare["register"] != "infrastructureservices_mirror_release_signing_run":
+            expected["remove_root"] = "{{ " + request + ".placement.connection == 'ssh' }}"
+        assert cleanup[SCRATCH] == expected
+        assert cleanup["when"] == prepare["register"] + " is succeeded"
+        assert prepare["register"] not in registered
+        registered.add(prepare["register"])
 
 
 def test_observation_never_creates_or_removes_durable_install_work():

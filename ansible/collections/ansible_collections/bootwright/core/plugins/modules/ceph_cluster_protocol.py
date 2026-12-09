@@ -59,6 +59,15 @@ options:
       - package-timeout
       - package-platform
       - package-host
+      - ceph-host-packages-busy
+      - osd-window-open
+      - preflight-failed
+      - preflight-firewall
+      - preflight-host
+      - preflight-keys
+      - preflight-repository
+      - preflight-state
+      - preflight-unsupported
       - foreign-cluster
       - native-command
       - native-timeout

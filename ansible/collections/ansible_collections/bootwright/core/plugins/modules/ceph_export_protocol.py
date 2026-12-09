@@ -25,6 +25,7 @@ options:
       - unsupported-release
       - runtime-profile
       - device-identity
+      - osd-window-open
       - cache-unproved
       - enrollment-budget
       - dashboard-identity

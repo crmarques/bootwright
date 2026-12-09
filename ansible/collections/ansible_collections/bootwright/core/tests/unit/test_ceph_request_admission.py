@@ -22,7 +22,7 @@ import pathlib
 import pytest
 import yaml
 from ansible.module_utils.common.arg_spec import ArgumentSpecValidator
-from ansible_collections.bootwright.core.tests.unit.ceph_goldens import IMAGES_SECONDS
+from ansible_collections.bootwright.core.tests.unit.ceph_goldens import IMAGES_SECONDS, REQUESTS
 
 ROLES = pathlib.Path(__file__).resolve().parents[2] / "roles"
 DIGEST = "c" * 64
@@ -30,6 +30,7 @@ DIGEST = "c" * 64
 CORE = {
     "action": "cluster",
     "bootstrap": "node-1",
+    "budgets": REQUESTS["cluster"]["budgets"],
     "callHome": "enabled",
     "callHomeProxy": "http://proxy.example.test:3128",
     "release": "synthetic-release",
@@ -136,6 +137,7 @@ IMAGE = {
     "auxiliary": [{"base": "cp.icr.io/cp/ibm-ceph/haproxy-synthetic", "image": "cp.icr.io/cp/ibm-ceph/haproxy-synthetic:synthetic-2",
                    "name": "haproxy", "tag": "synthetic-2"}],
     "base": "cp.icr.io/cp/ibm-ceph/ceph-9-rhel9",
+    "budgets": REQUESTS["image-trust-bundle"]["budgets"],
     "cluster": "example",
     "controller": "controller",
     "image": "cp.icr.io/cp/ibm-ceph/ceph-9-rhel9:v9.9.1-25074",
@@ -152,6 +154,7 @@ HOST = {"cluster": {key: value for key, value in CORE.items() if key not in ("ac
 
 SMB = {
     "bindings": [],
+    "budgets": REQUESTS["smb-share"]["budgets"],
     "cluster": "example",
     "clusterIDs": ["files"],
     "controller": "controller",

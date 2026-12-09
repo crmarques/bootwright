@@ -229,5 +229,11 @@ def test_a_silent_confirmation_publishes_no_refusal_and_reports_the_outcome_unkn
                  and "managedos_host_firewall_confirmed" in str(task)]
     assert len(published) == 1
     assert "managedos_host_firewall_confirmed.reason | default('') in managedos_host_firewall_refusals" in published[0]["when"]
+    waiting = tasks["Wait out the withdrawal of a change no fresh session answered for"]
+    assert waiting["when"] == [
+        "managedos_host_firewall_confirmed is not skipped",
+        "not (managedos_host_firewall_confirmed.ok | default(false) | bool)",
+        "managedos_host_firewall_confirmed.reason | default('') not in managedos_host_firewall_refusals",
+    ]
     refusal = tasks["Refuse a firewall change no fresh session confirmed"]["ansible.builtin.fail"]["msg"]
     assert "outcome is unknown" in refusal and "withdrew it" in refusal

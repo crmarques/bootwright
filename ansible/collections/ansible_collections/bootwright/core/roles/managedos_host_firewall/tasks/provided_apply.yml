@@ -99,6 +99,17 @@
   timeout: 60
   no_log: true
 
+# A confirmation that did not answer proves nothing: the timers should put the
+# found state back, but only the next apply's withdrawal settles it, so the run
+# publishes no refusal and its outcome stays unknown.
+- name: Wait out the withdrawal of a change no fresh session answered for
+  ansible.builtin.pause:
+    seconds: '{{ managedos_host_firewall_withdraw_seconds }}'
+  when:
+    - managedos_host_firewall_confirmed is not skipped
+    - not (managedos_host_firewall_confirmed.ok | default(false) | bool)
+    - managedos_host_firewall_confirmed.reason | default('') not in managedos_host_firewall_refusals
+
 # A confirmation that answered a refusal withdrew what it held before answering.
 - name: Publish the refusal of a confirmation that withdrew the change
   bootwright.core.managedos_firewall_protocol:
@@ -113,16 +124,6 @@
     - not (managedos_host_firewall_confirmed.ok | default(false) | bool)
     - managedos_host_firewall_confirmed.reason | default('') in managedos_host_firewall_refusals
   no_log: true
-
-# A confirmation that did not answer proves nothing: the timers should put the
-# found state back, but only the next apply's withdrawal settles it, so the run
-# publishes no refusal and its outcome stays unknown.
-- name: Wait out the withdrawal of a change no fresh session answered for
-  ansible.builtin.pause:
-    seconds: '{{ managedos_host_firewall_withdraw_seconds }}'
-  when:
-    - managedos_host_firewall_confirmed is not skipped
-    - managedos_host_firewall_confirmed.reason | default('') not in managedos_host_firewall_refusals
 
 - name: Refuse a firewall change no fresh session confirmed
   ansible.builtin.fail:

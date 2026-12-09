@@ -140,15 +140,20 @@ def test_the_identity_is_read_and_compared_before_any_power_request():
     stopped = indexed(lambda task: ASSERT in task and IDENTITY + ".msg" in json.dumps(task[ASSERT]),
                       "stop at a read the controller did not answer")
     compared = indexed(compares, "compare the pin")
-    before = indexed(lambda task: "machine_power_before" in task.get("ansible.builtin.set_fact", {}), "read the power state")
+    before = one([index for index, task in enumerate(loaded[:read])
+                  if "machine_power_before" in task.get("ansible.builtin.set_fact", {})], "read the initial power state")
     includes = [
         index for index, task in enumerate(loaded)
         if task.get("ansible.builtin.import_tasks") != "transport_refusal.yml"
         and any(action in task for action in INCLUDES)
     ]
-    assert len(includes) == 4, "the walk no longer sees the power, eject and restart task files included"
-    assert sorted(loaded[index]["ansible.builtin.include_tasks"] for index in includes) == ["bmc_restart.yml", "eject.yml", "start.yml", "stop.yml"]
+    assert [loaded[index]["ansible.builtin.include_tasks"] for index in includes] == [
+        "eject.yml", "stop.yml", "start.yml", "eject.yml", "bmc_restart.yml",
+    ]
     assert before < read < stopped < compared < min(includes)
+    after = one([index for index, task in enumerate(loaded) if includes[0] < index < includes[1]
+                 and "machine_power_before" in task.get("ansible.builtin.set_fact", {})], "read the power state after eject")
+    assert loaded[after]["when"] == "machine_power_ejected is defined"
     arguments = loaded[read]["vars"]["bootwright_machine_port"]
     assert "machine_power_access" in arguments and "'inspect': true" in arguments
     retained = loaded[read + 1]

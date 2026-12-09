@@ -516,13 +516,16 @@ def project_tool(scratch, trees, root="/"):
 def stage(scratch, values, runtime, executable, root="/"):
     for name in ("home", "local", "remote", "pycache", "dnf-cache", "empty-plugins", "python"):
         os.mkdir(posixpath.join(scratch, name), 0o700)
-    os.mkdir(posixpath.join(scratch, "yum.repos.d"), 0o755)
+    repository = posixpath.join(scratch, "yum.repos.d")
+    os.mkdir(repository, 0o700)
+    os.chmod(repository, 0o755, follow_symlinks=False)
     wrapper = posixpath.join(scratch, "python-isolated")
     values = dict(values, ansible_python_interpreter=wrapper)
     for name, data, mode in (("ansible.cfg", configuration(scratch).encode(), 0o600), ("dnf.conf", dnf_configuration(scratch).encode(), 0o644),
                              ("vars.json", canonical_json.canonical(values), 0o600), ("python-isolated", PYTHON_WRAPPER.encode(), 0o700)):
         descriptor = os.open(posixpath.join(scratch, name), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, mode)
         with os.fdopen(descriptor, "wb") as stream:
+            os.fchmod(stream.fileno(), mode)
             stream.write(data)
     stage_runtime(scratch, runtime, executable, root)
 

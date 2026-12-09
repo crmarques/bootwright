@@ -163,12 +163,45 @@ def refusal_problems(where, tasks):
     return problems
 
 
+FIREWALL_REQUEST = "bootwright_os_firewall_request."
+FIREWALL_DIRECT = FIREWALL_REQUEST + "direct"
+FIREWALL_PREPARATION = FIREWALL_REQUEST + "preparation"
+FIREWALL_LEDGER = "bootwright_os_firewall_values.ledgerRelease | default('')"
+FIREWALL_DISPATCH = {
+    "managedos/firewall_destroy.yml": {
+        "installed_destroy.yml": ["not " + FIREWALL_DIRECT],
+        "provided_destroy.yml": [FIREWALL_DIRECT + " and not " + FIREWALL_PREPARATION],
+        "provided_release.yml": [FIREWALL_PREPARATION],
+    },
+    "managedos/firewall_observe.yml": {
+        "installed_observe.yml": ["not " + FIREWALL_DIRECT],
+        "provided_observe.yml": [FIREWALL_DIRECT, "not " + FIREWALL_PREPARATION + " or " + FIREWALL_LEDGER + " != 'inspect'"],
+        "provided_record.yml": [FIREWALL_PREPARATION, FIREWALL_LEDGER + " == 'inspect'"],
+    },
+}
+
+
+def firewall_completion_problems(playbook, tasks, role):
+    """Prove the request partitions into the three disjoint completion paths."""
+    guards = tasks[0]["ansible.builtin.assert"]["that"]
+    assert FIREWALL_DIRECT + " is boolean" in guards
+    assert FIREWALL_PREPARATION + " is boolean" in guards
+    assert "not " + FIREWALL_PREPARATION + " or " + FIREWALL_DIRECT in guards
+    routed = {task["ansible.builtin.import_tasks"]: conditions(task) for task in tasks[2:]}
+    assert routed == FIREWALL_DISPATCH[playbook] and len(tasks) == len(routed) + 2
+    assert phase(tasks[1]) == "loaded"
+    return [problem for task in tasks[2:] for problem in completion_problems(playbook, *opened(task, role))]
+
+
 def test_every_entry_point_ends_in_one_completion():
     entries = entry_points()
     assert len(entries) >= ENTRY_POINTS, "the walk no longer sees every playbook's entry point"
     problems, unread = [], set()
     for playbook, path in sorted(entries.items()):
         tasks = load(path)
+        if playbook in FIREWALL_DISPATCH:
+            problems.extend(firewall_completion_problems(playbook, tasks, path.parent.parent.name))
+            continue
         found = completion_problems(playbook, tasks, path.parent.parent.name, computed=playbook in COMPUTED)
         if playbook in COMPUTED and not any(phase(task) == "completed" for task, _held in walk(tasks, path.parent.parent.name)):
             unread.add(playbook)
