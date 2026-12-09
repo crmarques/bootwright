@@ -715,8 +715,8 @@ states what the Registry adds. Their plan blocks belong to the
 
 Consumer edges protect services within one context. A reference from a
 different context places no hold on the providing context's managed service.
-Coordinate those consumers before removing the provider. The shared-service
-design question is parked in [B2465](milestones/backlog.md#b2465).
+Coordinate those consumers before removing the provider. [B2465](milestones/backlog.md#b2465)
+tracks ownership of services used across contexts.
 
 One role realizes all four kinds, keyed by the request's frozen
 implementation identity: it selects the daemon configuration and unit

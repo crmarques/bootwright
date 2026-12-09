@@ -55,6 +55,7 @@
     Recorded state   done
     Registered       2026-11-29T12:00:00Z
     Updated          2026-11-29T12:00:00Z
+    Frozen plan digest  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
     Removes  op-3f9a0c12
     Replaces  op-02020202020202020202020202020202
     Registered by  v1.2.4 (2345678)
@@ -65,5 +66,6 @@
     Recorded state   done
     Registered       2026-11-29T12:00:00Z
     Updated          2026-11-29T12:00:00Z
+    Frozen plan digest  cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
     Extends  op-3f9a0c12
     Restores  op-01010101010101010101010101010101

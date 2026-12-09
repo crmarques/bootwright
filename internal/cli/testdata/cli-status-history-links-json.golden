@@ -82,6 +82,7 @@
           ]
         },
         "build": "v1.2.4 (2345678)",
+        "planDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
         "blocks": []
       },
       {
@@ -94,6 +95,7 @@
         "previousPublished": "op-01010101010101010101010101010101",
         "predecessor": "op-3f9a0c12",
         "restores": "op-01010101010101010101010101010101",
+        "planDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
         "blocks": []
       }
     ],

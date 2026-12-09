@@ -41,6 +41,7 @@
     Recorded state   done
     Registered       2026-11-29T12:00:00Z
     Updated          2026-11-29T12:00:00Z
+    Frozen plan digest  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
     1. realize the example fixture (example) done
       attempt 1 (command #1, compacted) observed failed unknown 2026-11-29T12:00:00Z
       attempt 2 (command #2) observed failed unknown 2026-11-29T12:00:00Z

@@ -262,7 +262,7 @@ type historyOperation struct {
 	Restores          string         `json:"restores,omitempty"`
 	Stage             *historyStage  `json:"stage,omitempty"`
 	Build             string         `json:"build,omitempty"`
-	PlanDigest        string         `json:"planDigest,omitempty"`
+	PlanDigest        string         `json:"planDigest"`
 	Blocks            []historyBlock `json:"blocks"`
 }
 

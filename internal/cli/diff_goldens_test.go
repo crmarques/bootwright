@@ -273,6 +273,7 @@ func inspectionHistory() *lifecycle.StatusResult {
 			{Sequence: 1, Revision: diffSelectedRevision, Recorded: stamp},
 		}}, Operations: []lifecycle.HistoryOperation{{
 			ID: diffApplyID, Verb: "apply", State: "done", Revision: diffAppliedRevision, Created: stamp, Updated: stamp,
+			PlanDigest: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 			Blocks: []lifecycle.HistoryBlock{{ID: "example", Position: 1, Description: "realize the example fixture", State: "done", Attempts: []operationstore.HistoryAttempt{
 				{Number: 1, Invocation: 1, Phase: "observed", Outcome: "failed", Effect: "unknown", Started: stamp, Updated: stamp},
 				{Number: 2, Invocation: 2, Phase: "observed", Outcome: "failed", Effect: "unknown", Started: stamp, Updated: stamp},
@@ -287,7 +288,6 @@ func inspectionHistoryLinks() *lifecycle.StatusResult {
 	history := result.History
 	apply := &history.Operations[0]
 	apply.Build = "v1.2.3 (0123456)"
-	apply.PlanDigest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	apply.Blocks[0].Attempts[0].FailureCode = "engine.example"
 	apply.Blocks[0].Attempts[0].Build = "v1.2.4 (2345678) (modified)"
 	const destroy = "op-01010101010101010101010101010101"
@@ -295,11 +295,13 @@ func inspectionHistoryLinks() *lifecycle.StatusResult {
 		ID: destroy, Verb: reconciliation.Destroy, State: reconciliation.OperationDone, Revision: apply.Revision,
 		Created: apply.Created, Updated: apply.Updated, PreviousPublished: apply.ID, Source: apply.ID,
 		Replaces: "op-02020202020202020202020202020202", Build: "v1.2.4 (2345678)",
-		Stage: &lifecycle.HistoryStage{Floor: reconciliation.StageClusters, Clusters: []string{"edge"}},
+		PlanDigest: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+		Stage:      &lifecycle.HistoryStage{Floor: reconciliation.StageClusters, Clusters: []string{"edge"}},
 	})
 	history.Operations = append(history.Operations, lifecycle.HistoryOperation{
 		ID: "op-03030303030303030303030303030303", Verb: reconciliation.Apply, State: reconciliation.OperationDone, Revision: apply.Revision,
 		Created: apply.Created, Updated: apply.Updated, PreviousPublished: destroy, Predecessor: apply.ID, Restores: destroy,
+		PlanDigest: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
 	})
 	return result
 }

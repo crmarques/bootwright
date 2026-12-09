@@ -1512,7 +1512,6 @@ One admission of the [context journal](../state-reconciliation.md#context-journa
 | `verb` | string, `apply` or `destroy` | always |
 | `state` | string: `running`, `paused`, `failed`, `unknown` or `done` | always |
 | `frozenRevision` | string, the revision the operation froze | always |
-| `planDigest` | string, the verified digest of the operation's frozen plan | always |
 | `created` | string, UTC RFC 3339 time | always |
 | `updated` | string, UTC RFC 3339 time | always |
 | `previousPublished` | string, the operation the index published before it | always; empty on the first registration |
@@ -1522,6 +1521,7 @@ One admission of the [context journal](../state-reconciliation.md#context-journa
 | `restores` | string, the staged destroy this apply restores | when recorded |
 | `stage` | `{floor, clusters, objects}`, with `clusters` present for a cluster scope and `objects`, beside an empty `floor`, for an object seed | on a staged destroy |
 | `build` | string, the build that registered the operation | when recorded |
+| `planDigest` | string, the verified digest of the operation's frozen plan | always |
 | `blocks` | array of [block history](#block-history) rows | always |
 
 ### Block history
