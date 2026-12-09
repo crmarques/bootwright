@@ -254,7 +254,9 @@ func TestProveInverseRefusesEveryFrozenMemberMoved(t *testing.T) {
 		"Blanks": func(plan *reconciliation.Plan) {
 			inverse := inverseOfBlock(plan, "storage")
 			inverse.KeptHosts, inverse.Blanks = []string{"rhel-01"}, []string{"rhel-01"}
-			blockOf(plan, "storage").Consumes = []string{reconciliation.AuthorizationDataLoss}
+			inverse.Effects = append(inverse.Effects, reconciliation.BlankedRoot("rhel-01"))
+			slices.SortFunc(inverse.Effects, reconciliation.CompareEffects)
+			blockOf(plan, "storage").Consumes = reconciliation.ConsumedBy(inverse.Effects)
 		},
 		"Effects": func(plan *reconciliation.Plan) {
 			effect := rootEffect("rhel-01", "the storage unit")

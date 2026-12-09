@@ -1,7 +1,6 @@
 package lifecycle
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"slices"
@@ -125,10 +124,9 @@ func TestHistoryListsAnOperationNamingAnAdmissionOfAnotherVerb(t *testing.T) {
 	if applied.Verb == reconciliation.Destroy {
 		applied = readOperation(t, h, applied.Source)
 	}
-	target := applied.ID + "/operation.json"
-	h.workspace.area.mutex.Lock()
-	h.workspace.area.files[target] = bytes.Replace(h.workspace.area.files[target], []byte(`"invocation":1,`), []byte(`"invocation":2,`), 1)
-	h.workspace.area.mutex.Unlock()
+	changeOperation(t, h, applied.ID, func(operation *operationstore.Operation) {
+		operation.Invocation = 2
+	})
 	status, err := h.service.Status(ctx, StatusRequest{ContextName: testContextName, History: true})
 	if err != nil {
 		t.Fatalf("history over a misattributed operation refused: %v", err)

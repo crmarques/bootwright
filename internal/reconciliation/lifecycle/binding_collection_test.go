@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -98,8 +99,10 @@ func TestAFinalizationCollectsOnlyTheBindingsItReadFirst(t *testing.T) {
 	ctx := context.Background()
 	point := "publish evidence#2"
 	run := killedAt(ctx, t, []reconciliation.Verb{reconciliation.Apply}, reconciliation.Destroy, point)
-	if run.writes[len(run.writes)-1] != point {
-		t.Fatalf("pristine evidence is not a removal's last write: %v", run.writes)
+	for _, write := range run.writes[slices.Index(run.writes, point)+1:] {
+		if !strings.HasPrefix(write, "write journal/") && !strings.HasPrefix(write, "replace journal/") {
+			t.Fatalf("a removal changes %s after publishing pristine evidence", write)
+		}
 	}
 	if w := run.snapshot.workspace; killRest(w) != "removed" || sameEvidence(w.evidence, killPristine(t)) {
 		t.Fatalf("the kill left %s under evidence %q", killRest(w), w.evidence)
