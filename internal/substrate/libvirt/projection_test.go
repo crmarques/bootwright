@@ -450,3 +450,26 @@ func TestMachineObservableFieldTableMatchesProjector(t *testing.T) {
 		t.Errorf("the table lists %s fields %q that FieldCoverage does not return", kind, paths)
 	}
 }
+
+func TestMachinePartialAcceptsAnOwnedDomainWithAnAttachedDiskAndProjectsIt(t *testing.T) {
+	request := projectionRequest(t)
+	var evidence MachineEvidence
+	if err := json.Unmarshal(projectionEvidence(t, "root-only"), &evidence); err != nil {
+		t.Fatal(err)
+	}
+	evidence.Attached, evidence.CustodyDrift, evidence.System = []DiskEvidence{attachedDisk("vdc", 40, 0)}, true, request.UUID
+	data := encode(t, evidence)
+	if err := ValidateMachinePresence(data, request, evidenceDigest); err == nil {
+		t.Fatal("presence accepted a domain with a disk attached outside the apply")
+	}
+	if err := ValidateMachinePartial(data, request, evidenceDigest); err != nil {
+		t.Fatalf("an owned domain with an attached disk was not a partial realization: %v", diagnostics.Of(err))
+	}
+	projections := mustProject(t, request, data)
+	if !slices.Contains(projections[0].Notes, "machine-rhel-01: its domain disk bindings differ from the frozen profile or could not be proved") {
+		t.Errorf("notes = %q, want the custody drift", projections[0].Notes)
+	}
+	requireProjection(t, projections[1], api.InfraProvider, "lab-libvirt", profile(
+		text("name", "rhel"), number("diskGiB", "60"), field("dataDisks", api.ListValue(dataDisk("vdc", "40"))),
+	), nil)
+}

@@ -221,6 +221,9 @@ func lifecycleQuestion(asked confirm.Question) confirmation {
 		}
 		parts = append(parts, "withdrawing "+escapeDisplayLine(strings.Join(plan.Withdraws, ", "))+" for good, "+export)
 	}
+	if len(plan.Abandoned) != 0 {
+		parts = append([]string{"leaving " + escapeDisplayLine(strings.Join(plan.Abandoned, ", ")) + " in place unmanaged with their disks, data and ownership marks"}, parts...)
+	}
 	switch {
 	case plan.Ends:
 	case len(plan.Floor) != 0:

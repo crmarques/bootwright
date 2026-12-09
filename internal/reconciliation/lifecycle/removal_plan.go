@@ -181,6 +181,9 @@ func (s Service) removalOf(ctx context.Context, owned reconciliation.Plan, execu
 	if err != nil {
 		return reconciliation.Plan{}, err
 	}
+	if inputs.relaxations, err = expandedAbandonment(s.capabilities, owned, inputs.relaxations); err != nil {
+		return reconciliation.Plan{}, err
+	}
 	definitions := make([]reconciliation.BlockDefinition, 0, len(inverted.Blocks))
 	claims := map[string]removalClaim{}
 	for _, block := range inverted.Blocks {

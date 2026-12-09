@@ -125,6 +125,10 @@ func hostDescription(verb reconciliation.Verb, request HostRequest) string {
 	if verb == reconciliation.Destroy {
 		return "remove the networks and virtual-media pool of " + request.Identity.Object + " from " + request.Placement.Machine
 	}
+	if len(request.Legs) != 0 {
+		return "realize the libvirt host of " + request.Identity.Object + " on " + request.Placement.Machine +
+			", redefining in place a VLAN leg whose live VLAN or trunk drifted, which drops any address held on its old device"
+	}
 	return "realize the libvirt host of " + request.Identity.Object + " on " + request.Placement.Machine
 }
 

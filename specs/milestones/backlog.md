@@ -3726,7 +3726,7 @@ journeys.
 
 ### B2463
 
-**Owner:** Managed OS and Substrate. **Kind:** enabling. **Definition:** Candidate. **Outcome:** The libvirt provider-host, provided-OS and managed firewall blocks of every context take one host-wide lock on the host they configure, so two contexts never change one host's packages, daemons, firewall, time or reboots at once; `host-config/<machine>` still orders the blocks of one plan.
+**Owner:** Managed OS and Substrate. **Kind:** enabling. **Definition:** Candidate. **Outcome:** The libvirt provider-host, provided-OS and managed firewall blocks of every context take one host-wide lock on the host they configure, so two contexts never change one host's packages, daemons, firewall, time or reboots at once. The [claim catalog](../state-reconciliation.md#claim-catalog) still orders the blocks of one plan by `host-config/<machine>`.
 **Requires:** B2416's host lock call sites through `host_lock.py`; a lock on the controller would miss a second controller reaching the same SSH host.
 **Exit evidence:** a test that two contexts' provider-host blocks on one host never overlap, through the host lock, and a refusal or wait naming the holder.
 

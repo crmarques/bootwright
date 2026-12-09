@@ -25,6 +25,7 @@ import (
 // machines whose blocks the composed capabilities relax or abandon.
 func removalArms(resolver lifecycle.CapabilityResolver, applied reconciliation.Plan) map[string]map[string]string {
 	arms := map[string]map[string]string{"plain": nil}
+	abandonable, guests := map[string]bool{}, map[string]string{}
 	for _, block := range applied.Blocks {
 		capability, ok := resolver.Resolve(block.Kind, block.Implementation)
 		if !ok {
@@ -38,12 +39,31 @@ func removalArms(resolver lifecycle.CapabilityResolver, applied reconciliation.P
 				arms[method][block.Object] = method
 			}
 		}
-		if lifecycle.OffersRelaxation(capability, block, block.Object, lifecycle.Abandon) {
-			if arms[lifecycle.Abandon] == nil {
-				arms[lifecycle.Abandon] = map[string]string{}
+		if loci, offers := capability.(lifecycle.RemovalLoci); offers {
+			for _, locus := range loci.Loci(block) {
+				if locus.Whole && slices.Contains(locus.Methods, lifecycle.Abandon) {
+					abandonable[locus.Machine] = true
+				}
 			}
-			arms[lifecycle.Abandon][block.Object] = lifecycle.Abandon
 		}
+		if lifecycle.OffersRelaxation(capability, block, block.Object, lifecycle.Abandon) {
+			abandonable[block.Object] = true
+			if hosted, offers := capability.(lifecycle.HostedAbandonment); offers {
+				if host, guest, err := hosted.AbandonHost(block); err == nil && guest {
+					guests[block.Object] = host
+				}
+			}
+		}
+	}
+	for machine := range abandonable {
+		host, guest := guests[machine]
+		if guest && !abandonable[host] {
+			continue
+		}
+		if arms[lifecycle.Abandon] == nil {
+			arms[lifecycle.Abandon] = map[string]string{}
+		}
+		arms[lifecycle.Abandon][machine] = lifecycle.Abandon
 	}
 	return arms
 }
@@ -61,9 +81,9 @@ func relaxationsThatChange(block reconciliation.Block) []string {
 
 // TestEveryExampleRemovalStepStatesItsInverse is the step-pairing guard: every
 // example's apply plan, removed whole through this build's composition, plainly
-// and under each erase relaxation and abandonment its capabilities offer (every
-// abandonable step is a provided Machine's, whose abandonment never refuses
-// destroy.abandon-unsafe, so that arm plans too),
+// and under each erase relaxation and abandonment its capabilities offer (a
+// guest only beside its abandonable provider host, so the arm never refuses
+// destroy.abandon-unsafe and plans too),
 // freezes a removal whose every step performs or states an effect, the steps it
 // leaves with or its recorded answer, unless its apply locates nothing, and whose frozen
 // leaves-with answer is the one the removal phases compute from it. An arm
@@ -246,7 +266,7 @@ func TestEveryEffectHasADisposition(t *testing.T) {
 			}
 			deleted := map[string]bool{}
 			for _, block := range preview.Plan.Blocks {
-				if block.Inverse != nil && block.Inverse.Covers == reconciliation.CoverageDeleted {
+				if block.Inverse != nil && block.Inverse.Covers == reconciliation.CoverageDeleted && block.Relaxation != lifecycle.Abandon {
 					deleted[block.Object] = true
 				}
 			}

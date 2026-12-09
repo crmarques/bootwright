@@ -2492,9 +2492,10 @@ class's key, over the whole planning corpus: held by
 planted second Registry writer without `registry-push`. A `block` key orders
 the blocks of one plan only and is no host reservation, so two contexts
 whose providers share one host both plan and register
-(`TestTwoContextsOnOneLibvirtHostBothPlan`); their `host-config` blocks on
-that host are not yet serialized against each other, which
-[B2463](milestones/backlog.md#b2463) owns.
+(`TestTwoContextsOnOneLibvirtHostBothPlan`).
+
+Not yet met: serialize `host-config` blocks of different contexts on the
+same host; tracked as [B2463](milestones/backlog.md#b2463).
 
 ## Plan and execution
 
@@ -3232,7 +3233,7 @@ link its role gives, and the guard keeps realizes-machine to the
 | Run deadline | `Bounded` | A block's run deadline is its frozen request's derived bound, refused at plan time past its family's ceiling ([run deadlines](#run-deadlines)). | planning |
 | Removal phase | `RemovalPrerequisites` | Through the port's facts, a removal opts into the [online or pre-stop order](#online-and-pre-stop-removal-order) only for its own blocks. | removal phases |
 | Kept hosts | `KeptHostAnswerer`, `KeptHostRemoval`, `DiskRereading` | A step of a [staged destroy](#staged-destroy) that reaches a kept Machine states its removal there, offline or online; its record answer, `admitted` or `refused`, is read only where its kept mode asks and only narrows it. | staged destroy |
-| Removal settlement | `RecordedRemoval`, `RemovalLoci`, `RemovalUnregisterer`, `NothingLive`, `Keeper`, `Adopter` | A removal states what it decides from records, what it carries, relaxes or abandons, and what custody it hands over first; a step that keeps a [provided-host record](managed-os.md#provided-host-records) names the Machines an `apply --authorize rollback=<machine>` may adopt it on. | removal attempts and resolution; apply authorization |
+| Removal settlement | `RecordedRemoval`, `RemovalLoci`, `HostedAbandonment`, `RemovalUnregisterer`, `NothingLive`, `Keeper`, `Adopter` | A removal states what it decides from records, what it carries, relaxes or abandons, and what custody it hands over first; a step that keeps a [provided-host record](managed-os.md#provided-host-records) names the Machines an `apply --authorize rollback=<machine>` may adopt it on. | removal attempts and resolution; apply authorization |
 | Produced output | `ProducedInputConsumer`, `ServiceConsumer`, `SignOnSuspender`, `ToolLocator`, `ProvedClientReader` | A contract declares each output once with its identity mode, whether other blocks may borrow it and its reveal command; a block's facts name the outputs it produces, each at the location of the effect it opens ([custody follows its effect](#custody-follows-its-effect)); a block names the [produced material](#produced-material-custody) it reads and the [service kinds](#consumer-edges) it keeps using. | custody and attempts |
 | Material | `SecretReferencer`, `SecretClassifier`, `KeyRoleReferencer`, `ApplyOnlyMaterial`, `AdminCredentialUpdater`, `SecretLeafUpdater`, `SecretUpdateReader`, `ProofLessor`, the binding proof | A block names every Secret it reads; one that reads material only in its apply is reopened leniently afterwards. A capability that updates a held leaf in place declares the leaves and what its re-proof reads ([update member](#update-member)). A capability whose block names a Secret proves its bound material on bind and rebind, or declares why it checks none ([bound material proof](secrets.md#bound-material-proof)). | binding, reopening, rebind, update |
 | Admission and explanation | `UnsupportedReporter`, `DeltaAdmitter`, `AdditionAnswerer`, the start checks and prompts | A capability refuses what it cannot realize before registration and explains each unknown it records through the port's `Unresolved` with a closed cause, or declares with its spec section that it records none. | admission, resolution, status |
@@ -5066,14 +5067,36 @@ contacting it, and every capability reads the plan-wide relaxed parts. Parts
 offering `abandon` in this build: the [provided-Machine
 enrollment](api/machines.md#managed-lifecycle-enrollment), the host firewall
 rules of a provided Machine (its preparation step takes no action and offers
-no part) and the provided tiebreaker of a [stretch Ceph
-cluster](ceph.md#a-provided-tiebreakers-removal); the Machine arms and a
-provider's contained guests wait for a mark no later context can share.
-Each admitted part's next apply under the same context name writes a mark
-derived from its own apply operation (the enrollment's login mark, the
-firewall service mark, the cluster FSID), which its program refuses beside
-what an abandonment left
-(`TestAbandoningOneLostMachinePassesTheReapplyRefusalOfEachAdmittedArm`).
+no part), the provided tiebreaker of a [stretch Ceph
+cluster](ceph.md#a-provided-tiebreakers-removal), and the realizing step of a
+libvirt, KubeVirt or vSphere Machine, whose leftover carries the context's
+ownership ID and the original apply, and the libvirt provider-host step, whole,
+on the remote Machine it prepares. Each admitted part's next apply under the
+same context name writes a mark derived from its own apply operation (the
+enrollment's login mark, the firewall service mark, the cluster FSID, the
+libvirt domain and network owners, the KubeVirt object mark, the vSphere owner mark), which
+its program refuses beside what an abandonment left; a virtual Machine's mark
+also differs under a recreated context that reuses the operation ID
+(`TestAbandoningOneLostMachinePassesTheReapplyRefusalOfEachAdmittedArm`). A
+libvirt guest's domain lives on its provider host, whose networks and pools
+refuse removal while a domain uses them: its abandonment refuses
+`destroy.abandon-unsafe` unless the same destroy abandons that provider host
+Machine (`TestAGuestAbandonedApartFromItsProviderHostRefuses`), and a guest or
+provider step on the controller offers none. Before freezing, an abandoned
+provider host expands to every guest the owned plan places on it and no token
+names, and a guest whose placement does not decode refuses
+`destroy.abandon-unsafe`. The frozen removal then holds an ordinary
+abandonment per guest: the preview leaves each guest in place, the
+confirmation names every Machine it leaves in place unmanaged with its disks,
+data and ownership marks, and a running, paused or unknown removal continues
+only under those frozen tokens, which its refusal and status name, never
+re-deriving them from the provider token
+(`TestAnAbandonedProviderHostAbandonsItsGuests`). The libvirt provider-host
+step, whose every effect lives on the remote Machine it prepares, offers that
+Machine's part whole: abandoning the Machine leaves its networks, bridges and
+media pool in place instead of running the step against it, frozen as the
+whole relaxation beside one relaxed part naming that Machine
+(`TestAProviderHostStepIsAbandonedWholeOnlyBesideItsRemoteHost`).
 Every declared part sits on a Machine of its step's frozen
 [power column](#removal-power-column) or influence, or on the Machine the
 step realizes or prepares, and a part guarding others on a step whose
@@ -5567,6 +5590,7 @@ projection claiming any other field is refused as above.
 | --- | --- | --- | --- |
 | `machine-libvirt-v1` | `Machine` | `spec.hardware.providerRef` | domain state; emulated BMC power |
 | `machine-libvirt-v1` | `InfraProvider` | `spec.libvirt.machineProfiles[].name`, `[].diskGiB`, `[].dataDisks[].name`, `[].dataDisks[].sizeGiB`, `[].dataDisks[].media` | missing disks and data disks attached outside the frozen profile |
+| `substrate-host-libvirt-v1` | `Network` | `spec.vlan`, `spec.libvirt.bridge` | a tagged leg the host holds on another VLAN or trunk than the frozen ones, and the device it holds ([trunks and VLAN legs](substrates.md#trunks-and-vlan-legs)) |
 | `cluster-install-agent-v1` | `OpenShiftCluster` | `spec.nodes[].labels`, `[].taints` | declared labels and taints a node lacks |
 | `os-install-anaconda-v1` | `MachineInstallProfile` | `spec.os.version`, held by the `Machine` whose `spec.os.install.profileRef` names it | `ID` and `VERSION_ID` of `/etc/os-release`, projected as the major alone with a note naming the minor under [`toLatest`](managed-os.md#to-latest); the running kernel |
 | `storage-ceph-core-v1` | `CephPool` | `spec.replicated.size`, `spec.replicated.minSize`, `spec.application`, `spec.autoscale.mode`, `spec.quota.maxBytes`, `spec.quota.maxObjects` | a pool's own block |

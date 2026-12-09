@@ -70,7 +70,7 @@ func MachineBlockID(machine string) string { return reconciliation.BlockIdentity
 // The digests bind frozen plans to exact native behavior.
 func HostContentDigest() string {
 	return reconciliation.ContentDigestOf("bootwright.substrate.libvirt.host-v1", HostImplementation, HostRequestVersion,
-		strings.Join(hypervisorPackages, ","), substrate.ImagePrefix, substrate.Prefix, strings.Join(serviceUnits, ","), "provider-and-machine-bridge-use-v1", "vlan-refusal-v1", "nm-trunk-legs-v1", "routing-table-v1", "nm-unfrozen-connections-v1", "routing-ruleset-file-v1", "nm-carrier-policy-v1", "/etc/NetworkManager/conf.d", "context-pool-and-connection-ownership-v1")
+		strings.Join(hypervisorPackages, ","), substrate.ImagePrefix, substrate.Prefix, strings.Join(serviceUnits, ","), "provider-and-machine-bridge-use-v1", "vlan-refusal-v1", "nm-trunk-legs-v1", "routing-table-v1", "nm-unfrozen-connections-v1", "routing-ruleset-file-v1", "nm-carrier-policy-v1", "/etc/NetworkManager/conf.d", "context-pool-and-connection-ownership-v1", "nm-connection-shape-drift-v1", "nm-pending-redefinition-v1")
 }
 
 const exactDiskSizePolicy = "exact-whole-gib-disk-size-v1"

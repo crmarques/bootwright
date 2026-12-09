@@ -145,6 +145,11 @@ func (s Service) abandonExit(contextName string, floor stagedFloor, plan reconci
 		if !resolved || !offers {
 			return ""
 		}
+		if hosted, offers := capability.(HostedAbandonment); offers {
+			if host, guest, err := hosted.AbandonHost(block); err != nil || guest && (host == "" || methods[host] != Abandon) {
+				return ""
+			}
+		}
 		at := slices.IndexFunc(loci.Loci(block), func(locus Locus) bool {
 			return !locus.GuardsOthers && slices.Contains(locus.Methods, Abandon) && methods[locus.Machine] == ""
 		})

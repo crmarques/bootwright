@@ -1106,15 +1106,13 @@ refused and the remedy.
 
 ##### Evidence host text
 
-Host text reaches an operator only as a closed cause code with an optional
-bounded detail. Every string member of lifecycle evidence is an enum, a
-validated identifier or `adapterprotocol.HostText`. The decoder refuses an
-enum or identifier outside its set; text outside its bound (160 bytes of
-printable ASCII unless the field declares another) decodes as
-`<withheld: N bytes>`, keeping the cause and the rest of the evidence. Go
-inserts host text into its own sentences only through `HostText.Render()`. A
-KubeVirt provider proof lists failures as `cause` plus `detail`, the cause one
-of a closed list Go and the collection both declare
+Host failures carry a closed cause code and optional bounded detail.
+Lifecycle evidence strings are enums, validated identifiers or
+`adapterprotocol.HostText`. The decoder refuses invalid enums and identifiers.
+Text outside its bound (160 printable ASCII bytes by default) decodes as
+`<withheld: N bytes>`, preserving the other evidence. Go inserts host text
+only through `HostText.Render()`. KubeVirt's provider proof uses `cause`
+and `detail`, with the cause list shared by Go and the collection
 (`TestThePythonCauseTupleIsTheGoCauseListInOrder`);
 `TestEveryEvidenceTypeHoldsNoFreeHostText` refuses a plain string field in every
 registered evidence type except those its pending list still names.
@@ -1584,7 +1582,9 @@ owning spec, which names the check.
   that names a test or does not read the list. The docs checks that list
   production Go source, `TestDocsPackageTableNamesEveryTestOnlyPackage`,
   `TestDiagnosticCodesMatchOutputSpec`, `TestEveryBindingFacetIsAContractRow`,
-  `TestEveryPreparationPublisherDeclaresIt`
+  `TestEveryPreparationPublisherDeclaresIt`,
+  `TestEveryRequirementMatchesTheEdgeCatalog`,
+  `TestTheEdgeCatalogFailsOnAnUnlistedClassAndAnUnwitnessedRow`
   and `TestTheRecordCatalogNamesEveryDurableRecordKind`,
   walk the working tree's sources,
   tracked or not, as a build reads them. So does every other architecture

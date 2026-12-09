@@ -30,7 +30,10 @@ OPTIONAL_NETWORK = {"mtu"}
 OBSERVED_SERVICE = {"enabled", "name", "state"}
 MAX_CONNECTIONS = 64
 MAX_REFUSED = 64
-OBSERVED_CONNECTION = {"active", "answered", "definition", "device", "name", "owned", "present", "role", "zone"}
+OBSERVED_CONNECTION = {"active", "answered", "definition", "device", "name", "observedDevice", "observedParent", "owned", "present",
+                       "role", "zone"}
+CONNECTION_SHAPE = ("drift", "observedVlan")
+DRIFT = ("device", "parent", "vlan")
 CONNECTION_FLAGS = ("active", "answered", "definition", "owned", "present")
 OBSERVED_ROUTING = {"answered", "enabled", "forwarding", "loaded", "name", "owned", "present", "state", "table"}
 ROUTING_FLAGS = ("answered", "enabled", "forwarding", "loaded", "owned", "present")
@@ -158,12 +161,26 @@ def connections_of(observation):
     unfrozen = observation.get("unfrozenConnections")
     if not isinstance(unfrozen, list) or len(unfrozen) > MAX_CONNECTIONS or not all(isinstance(name, str) for name in unfrozen):
         raise ValueError("unfrozen connections")
-    return {"connections": [flagged(entry, OBSERVED_CONNECTION, CONNECTION_FLAGS, "connection evidence") for entry in connections],
+    return {"connections": [connection_evidence(entry) for entry in connections],
             "connectionsAnswered": answered, "networkManager": ready, "unfrozenConnections": list(unfrozen)}
 
 
+def connection_evidence(entry):
+    """One trunk or leg record: its flags, its strings, the sorted shape it drifted in and the VLAN it holds."""
+    if not isinstance(entry, dict):
+        raise ValueError("connection evidence")
+    drift, vlan = entry.get("drift"), entry.get("observedVlan")
+    if (not isinstance(drift, list) or not all(isinstance(item, str) and item in DRIFT for item in drift)
+            or drift != sorted(set(drift)) or isinstance(vlan, bool) or not isinstance(vlan, int)):
+        raise ValueError("connection evidence")
+    found = flagged({key: value for key, value in entry.items() if key not in CONNECTION_SHAPE}, OBSERVED_CONNECTION,
+                    CONNECTION_FLAGS, "connection evidence")
+    return dict(found, drift=list(drift), observedVlan=vlan)
+
+
 def connection_realized(entry):
-    return entry["answered"] and entry["present"] and entry["owned"] and entry["active"] and entry["definition"] and entry["zone"] == "trusted"
+    return (entry["answered"] and entry["present"] and entry["owned"] and entry["active"] and entry["definition"] and not entry["drift"]
+            and entry["zone"] == "trusted")
 
 
 def connections_realized(evidence):

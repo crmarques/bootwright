@@ -62,7 +62,7 @@ func (s Service) effectLocations(plan reconciliation.Plan, phases removalPhases)
 		if !own {
 			continue
 		}
-		if coverage := phases.covers[block.ID]; coverage != "" {
+		if coverage := phases.covers[block.ID]; coverage != "" && !abandonedPart(block, link.Machine) {
 			locations.covers[link.Machine] = append(locations.covers[link.Machine], effectCover{block: block.ID, coverage: coverage})
 			waived[link.Machine] = waived[link.Machine] || coverage == reconciliation.CoverageWaived
 		}

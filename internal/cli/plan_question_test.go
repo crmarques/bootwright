@@ -95,3 +95,21 @@ func TestAStagedPreviewNamesTheKeptPower(t *testing.T) {
 		t.Fatalf("the staged preview reads %q, want its kept power", plan.String())
 	}
 }
+
+// B1566: an abandonment names every Machine it leaves in place, the guests an
+// abandoned provider host expanded to among them, before the digest.
+func TestAnAbandonmentQuestionNamesEveryMachineLeftInPlace(t *testing.T) {
+	var prompt bytes.Buffer
+	answer := strings.NewReader("y\n")
+	question := confirm.Question{Kind: confirm.Destroy, Context: "lab", Plan: &confirm.PlanBinding{Digest: "0123456789abcdef", Steps: 3, Attended: true,
+		Abandoned: []string{"Machine/guest-a", "Machine/guest-b", "Machine/hypervisor"}, Remains: 3}}
+	if err := NewConfirmation(func(_ context.Context, p []byte) (int, error) { return answer.Read(p) }, &prompt, func() (bool, error) { return true, nil }).
+		Confirm(context.Background(), question); err != nil {
+		t.Fatal(err)
+	}
+	want := "Confirm destroy for context lab: leaving Machine/guest-a, Machine/guest-b, Machine/hypervisor in place unmanaged with their disks, data and ownership marks, plan " +
+		ShownDigest("0123456789abcdef") + ", 3 steps, 3 Machines keep effects named under Remains? [y/N] "
+	if prompt.String() != want {
+		t.Fatalf("prompt = %q, want %q", prompt.String(), want)
+	}
+}

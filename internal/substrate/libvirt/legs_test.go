@@ -168,7 +168,7 @@ func TestAnOwnedConnectionAloneIsAPartialRealization(t *testing.T) {
 		e.Networks = []NetworkEvidence{{Answered: true, Managed: true, Name: request.Networks[0].Name}}
 		for index := range e.Connections {
 			if e.Connections[index].Role == roleLeg {
-				e.Connections[index] = ConnectionEvidence{Answered: true, Name: e.Connections[index].Name, Role: roleLeg, Device: e.Connections[index].Device}
+				e.Connections[index] = unheld(e.Connections[index])
 			}
 		}
 	}
@@ -194,7 +194,7 @@ func TestAnOwnedConnectionAloneIsAPartialRealization(t *testing.T) {
 		e.CarrierPolicy = CarrierPolicyEvidence{Answered: true}
 		e.Absent, e.Postcondition, e.Networks = true, true, []NetworkEvidence{{Answered: true, Managed: true, Name: request.Networks[0].Name}}
 		for index := range e.Connections {
-			e.Connections[index] = ConnectionEvidence{Answered: true, Name: e.Connections[index].Name, Role: e.Connections[index].Role, Device: e.Connections[index].Device}
+			e.Connections[index] = unheld(e.Connections[index])
 		}
 	})
 	if err := ValidateHostAbsence(gone, evidenceDigest); err != nil {
@@ -268,4 +268,9 @@ func TestTaggedHostEvidenceMatchesItsGolden(t *testing.T) {
 	if err := ValidateHostPresence(canonical, request, evidenceDigest); err != nil {
 		t.Fatalf("presence refused its golden: %v", diagnostics.Of(err))
 	}
+}
+
+func unheld(held ConnectionEvidence) ConnectionEvidence {
+	return ConnectionEvidence{Answered: true, Name: held.Name, Role: held.Role, Device: held.Device, Drift: []string{},
+		ObservedDevice: held.ObservedDevice, ObservedParent: held.ObservedParent, ObservedVLAN: held.ObservedVLAN}
 }

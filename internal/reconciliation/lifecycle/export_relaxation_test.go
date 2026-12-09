@@ -23,6 +23,14 @@ func (p plannedCapability) Loci(block reconciliation.Block) []Locus {
 	return loci.Loci(block)
 }
 
+func (p plannedCapability) AbandonHost(block reconciliation.Block) (string, bool, error) {
+	hosted, ok := p.Capability.(HostedAbandonment)
+	if !ok {
+		return "", false, nil
+	}
+	return hosted.AbandonHost(block)
+}
+
 func (p plannedCapability) Relax(ctx context.Context, block reconciliation.Block, method, machine string) (Removal, error) {
 	loci, ok := p.Capability.(RemovalLoci)
 	if !ok {

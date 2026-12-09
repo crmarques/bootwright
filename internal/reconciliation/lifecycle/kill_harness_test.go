@@ -202,6 +202,9 @@ type killHost struct {
 	// abandonable names the blocks whose removal an operator may abandon,
 	// leaving what the host holds of them in place.
 	abandonable map[string]bool
+	// hostedOn names, by block, the Machine that hosts it, whose abandonment
+	// abandons it too.
+	hostedOn map[string]string
 	// declared names the blocks whose removal declares no action of its own,
 	// so the engine settles it and leaves the host's state in place.
 	declared map[string]bool
@@ -234,7 +237,7 @@ func (h *killHost) clone(workspace *testWorkspace) *killHost {
 		realized: maps.Clone(h.realized), rejected: maps.Clone(h.rejected),
 		effects: maps.Clone(h.effects), attempts: maps.Clone(h.attempts), failures: maps.Clone(h.failures),
 		lost: maps.Clone(h.lost), partial: maps.Clone(h.partial), foreign: maps.Clone(h.foreign), silent: maps.Clone(h.silent), online: maps.Clone(h.online), runsOn: h.runsOn, preStop: maps.Clone(h.preStop),
-		claims: h.claims, marks: maps.Clone(h.marks), keptOnline: h.keptOnline, local: h.local, abandonable: h.abandonable, declared: h.declared, powered: maps.Clone(h.powered),
+		claims: h.claims, marks: maps.Clone(h.marks), keptOnline: h.keptOnline, local: h.local, abandonable: h.abandonable, hostedOn: h.hostedOn, declared: h.declared, powered: maps.Clone(h.powered),
 		expiries: maps.Clone(h.expiries),
 	}
 }
@@ -1261,6 +1264,9 @@ type killJourney struct {
 	// --authorize abandon= and erase= relaxations, by Machine.
 	keepGoing   bool
 	relaxations map[string]string
+	// continued is the relaxations its plan froze, which a retry names when
+	// they differ from the run's, such as the guests a provider host expands to.
+	continued map[string]string
 	// authorizations are the destroy's other --authorize tokens, and rebinds
 	// the Secrets each apply names with --authorize rebind=.
 	authorizations []string
@@ -1843,7 +1849,7 @@ func killEvaluate(ctx context.Context, journey killJourney, mode killMode, rig *
 	}
 	for retry := 0; mode != killModeExit && retry <= journey.bound; retry++ {
 		if retry != 0 {
-			_ = journey.invoke(ctx, service, journey.retry)
+			_ = journey.retrying().invoke(ctx, service, journey.retry)
 			outcome.failures = append(outcome.failures, killInvariants(snapshot, pristine)...)
 			state = killStateOf(snapshot.workspace, snapshot.binder, snapshot.host)
 		}
@@ -2037,7 +2043,14 @@ func killInvokeStep(ctx context.Context, service Service, step killStep) error {
 // retries reports whether the step is the journey's own retry: its verb at its
 // floor, keeping going and relaxing as it does.
 func (s killStep) retries(journey killJourney) bool {
-	return s.verb == journey.retry && s.floor == journey.floor && s.keepGoing == journey.keepGoing && maps.Equal(s.relaxations, journey.relaxations)
+	return s.verb == journey.retry && s.floor == journey.floor && s.keepGoing == journey.keepGoing && maps.Equal(s.relaxations, journey.retrying().relaxations)
+}
+
+func (j killJourney) retrying() killJourney {
+	if j.continued != nil {
+		j.relaxations = j.continued
+	}
+	return j
 }
 
 // killStep is one apply or destroy a status step names, as its flags ask.

@@ -90,3 +90,14 @@ def test_ipv6_and_mtu_survive_definition_and_observation():
     root.find("./ip").set("family", "ipv6")
     root.find("./mtu").set("size", "1500")
     assert not carries_definition(root, network, IDENTITY)
+
+
+# A network an abandoned provider host left keeps its name, UUID and creating
+# apply; a recreated context under the same name moves only the ownership ID,
+# and that alone makes the leftover foreign.
+def test_a_leftover_network_of_another_ownership_id_is_foreign():
+    leftover = ElementTree.fromstring(render())
+    recreated = dict(IDENTITY, ownershipId="ctx-" + "e" * 32)
+    assert has_network_owner(leftover, NETWORK["name"], UUID, IDENTITY, CREATOR)
+    assert not has_network_owner(leftover, NETWORK["name"], UUID, recreated, CREATOR)
+    assert not carries_definition(leftover, NETWORK, recreated)

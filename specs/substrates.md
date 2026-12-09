@@ -623,32 +623,7 @@ leg's address under the existing rules. An addressless leg instead has
 Observation checks live addresses and routes as well as the profile; an
 unanswered read proves no postcondition. Its CIDR still owns the same prefix
 reservation and participates in host collision and isolation checks.
-Each connection's `connection.uuid` is
-`uuid`, derived as a domain's is: the version-8 UUID of the SHA-256 of
-`bootwright.substrate.libvirt.connection-v1`, NUL, the context, NUL, the
-connection name. `nmcli` can neither set nor show a profile's user data, so
-each connection is the keyfile
-`/etc/NetworkManager/system-connections/<name>.nmconnection`, a regular root
-file of mode `0600` written atomically (a hidden `.bootwright-` staging name in
-that directory, synced, then renamed) and loaded with `nmcli connection load
-<path>`. It holds, in order, the groups and keys `[connection]` `id=<name>`,
-`uuid=<uuid>`, `type=bridge` or `type=vlan`, `interface-name=<bridge>` or
-`<device>`, `autoconnect=true`, `zone=trusted`; for a trunk `[bridge]`
-`mac-address=<mac in uppercase>`, `stp=false`, `vlan-filtering=false` and
-`[ipv4]` `method=disabled`; for a leg `[vlan]` `id=<vlan>`, `parent=<trunk>`
-and `[ipv4]` `address1=<address>`, `method=manual`, `never-default=true`, or,
-for an addressless leg, `[ipv4]` `method=disabled`; then
-`[ipv6]` `method=disabled`; and `[user]` with exactly the four keys, sorted,
-`bootwright.io.context` (the context), `bootwright.io.network` (a leg's Network,
-a trunk's bridge), `bootwright.io.provider` (the provider) and
-`bootwright.io.role` (`trunk` or `leg`); each line is `key=value`, each group
-ends with an empty line. A connection is this context's only when the profile
-holding its UUID has its name, type and interface name, `nmcli` reports its
-keyfile as the profile's `FILENAME`, and that keyfile, read without following
-links, is a regular root file of mode `0600` with one link whose
-`[connection]` `id`, `uuid` and `type` are the frozen ones and whose `[user]`
-group is exactly the four keys with their frozen values; any other profile of
-its name or UUID is foreign. NetworkManager binds both to
+NetworkManager binds both to
 firewalld's trusted zone when it activates them, a runtime binding like the
 one libvirt makes for its bridges; firewalld's configuration is never changed.
 The trunk carries the guest VLAN tags of each of its legs and of each leg's
@@ -661,136 +636,9 @@ on that trunk in that VLAN; isolation between the trunk's guests is the guests'
 own configuration, and only the host side of each leg is judged by the
 [routing table](#routing-table).
 
-An empty trunk has no carrier before any guest attaches. Static VLAN legs must
-still activate autonomously after host boot, including their IPv4 addresses
-and trusted-zone bindings. For providers with legs the block owns
-`/etc/NetworkManager/conf.d/90-bootwright-<context>-<provider>-vlan-carrier.conf`,
-a single-link regular root file of mode `0644`, under root-owned directories
-not writable by group or others, read without following links. Its first line
-is `# Bootwright owned VLAN carrier policy: context=<context> provider=<provider>`.
-For each frozen leg, in device-name order, an empty line precedes
-`[device-bootwright-<uuid>]`, `match-device=interface-name:=<device>` and
-`ignore-carrier=yes`, each newline terminated. It contains no trunk or wildcard
-match and changes no operator-owned file. Ownership requires this exact
-canonical grammar and owner; a foreign or unread path refuses before any
-provider mutation, including pruning when no legs remain.
-
-After the routing table is loaded and before connection activation, the block
-atomically publishes this file with the second-line comment
-`# Bootwright carrier reload: apply`, syncs it, and runs
-`nmcli general reload conf` against an active NetworkManager. This is a
-daemon-wide configuration reload: it can also accept pending trusted operator
-configuration, including device settings for other interfaces. It neither
-reloads connection profiles nor deliberately reapplies an unrelated connection.
-The operator owns that ambient configuration. A successful reload removes the
-pending comment by atomic publication; a failure leaves it owned and pending,
-so replay repeats the reload even if the desired device settings already match.
-When NetworkManager is positively stopped, its next start reads the file.
-
-Pruning removes stale profiles and devices before the carrier policy loses their
-matches. Removing the last leg or destroying the provider first proves the
-owned links and profiles gone, then atomically writes an owner-marked empty
-policy with `# Bootwright carrier reload: remove`, reloads configuration, and
-unlinks and syncs the file. Failure preserves the tombstone for replay. No
-policy and no legs is an unchanged no-op, including without NetworkManager.
-An observation reports `carrierPolicy` with exactly `answered`, `definition`,
-`name`, `owned` and `present`; the name is the derived filename above. Presence
-needs its canonical final definition and the live connection/address/zone
-proofs. A pending comment never satisfies the completed definition. Absence
-needs an answered read with no file or ownership; an owned file alone is a
-partial realization. Native acceptance includes boot with an empty trunk and
-positive absence after final removal.
-
 Not yet met: VLAN filtering per tap, which
 would admit only the declared tags on each Machine NIC; tracked as
 [B1303](milestones/backlog.md#b1303).
-
-### Connection lifecycle and evidence
-
-The [trunks and VLAN legs](#trunks-and-vlan-legs) are held, pruned, removed
-and proved as follows.
-
-A connection the request does not freeze is still this context's when its
-keyfile `/etc/NetworkManager/system-connections/<name>.nmconnection`, read as
-above, has a `[user]` group of exactly the four keys naming this context and
-provider, and its `[connection]` `id`, `uuid` and `type` and its device are the
-ones the same derivation gives that name and role: a trunk named
-`bootwright-<context>-<provider>-trunk-<network>` of type `bridge` whose
-`interface-name` is `<network>`, or a leg named `bootwright-<context>-<network>`
-of type `vlan` whose `interface-name` is `<vlan.parent>.<vlan.id>`; the profile
-holding its UUID, if any, must have its name, type, keyfile and interface name.
-Such a connection, the leg of a Network the provider no longer declares or the
-trunk of its last one, is deleted as below by the apply and by the removal, so
-it never stays up outside the table the apply rewrites
-(`test_a_dropped_network_leaves_no_leg_up_once_the_apply_prunes_it`).
-
-A provider with a leg requires `NetworkManager.service` active and
-`/usr/bin/nmcli` present; the host block proves both and never installs,
-enables or starts them, and their absence refuses before any effect, as
-firewall readiness does. Before any effect on apply each of these refuses
-`runner.task-failed`, naming it: a profile of a frozen connection's
-name with another UUID; a profile of its UUID this context does not own; any
-other profile whose `connection.interface-name` is the trunk or a leg device; a
-link of the trunk's or a leg device's name that no owned active connection
-holds; a route that the [managed-network route rules](#provider-host-realization) refuse for a leg's
-prefix, read with the leg device as its bridge; a file at a frozen keyfile path
-that is not this connection's keyfile; a profile holding the UUID of an owned
-connection the request no longer freezes that does not have its name, type,
-keyfile and interface name; and an `nmcli` read that does not answer. Before
-any effect on destroy, only an `nmcli` read that does not answer, a profile
-holding a frozen or owned UUID that is not this context's, and a file at a
-frozen keyfile path that is not this connection's keyfile, whose absence the
-removal could never prove, refuse
-(`test_a_removal_refuses_a_foreign_keyfile_at_a_frozen_path_before_any_effect`);
-the removal deletes only what this context owns, so another profile of a frozen
-name or device leaves it unaffected. The apply first deletes each owned
-connection the request no longer freezes, legs before trunks, refusing while a
-domain is plugged into such a trunk, and proves each profile, keyfile and
-device gone; it reads NetworkManager for that only while such a keyfile exists,
-so a provider without a leg on a host without one reads nothing. The apply writes the keyfile of an absent connection or of an owned one
-whose definition differs and loads it, then activates it with `nmcli -w 60
-connection up uuid <uuid>`, and activates one that is down the same way; a
-trunk whose definition differs while a domain is plugged into it refuses as a
-network restart does. `nmcli` only reads, loads, activates and deletes. The
-apply runs, in order, the removal of each owned connection the request no
-longer freezes, the VLAN refusal unit, the routing unit, each trunk, its legs
-(read again once the trunks are up), the libvirt networks and the pool.
-The removal refuses as above or while a domain is plugged into a trunk, then
-removes the legs, the trunks, frozen or no longer frozen (each with `nmcli
--w 60 connection delete uuid <uuid>` and its keyfile, proving every profile,
-keyfile and device gone), the libvirt networks, the pool, the firewall
-barrier, the routing unit and the VLAN refusal unit, so in apply and removal
-order isolation is never absent while a leg exists; boot is the exception
-([B1304](milestones/backlog.md#b1304)).
-
-Presence evidence requires `connectionsAnswered` true and
-`unfrozenConnections` empty and, with a leg, `networkManager` true and
-`connections[]` covering exactly the frozen
-trunks and legs, each answered, present, owned, carrying its frozen definition,
-active and in zone `trusted`
-(`TestHostPresenceRequiresEveryOwnedConnection`). `connectionsAnswered` is
-whether every NetworkManager read of the observation answered, and
-`unfrozenConnections` names each owned connection the request no longer
-freezes; an observation that fails reports each frozen connection unanswered
-and `connectionsAnswered` false, never an empty `connections[]` that reads as
-absent (`test_a_failed_observation_reports_every_frozen_connection_unanswered`). `networkManager` is whether
-`NetworkManager.service` is active and `/usr/bin/nmcli` present. Each
-`connections[]` entry is `{name, role, device, answered, present, owned,
-active, definition, zone}`, one per frozen trunk and leg: whether `nmcli`
-answered for its profile, whether a profile holding its UUID exists, whether
-it is owned as above, whether it is active on its device, whether its keyfile
-carries every value above and `nmcli` reports each of its properties as above
-(no gateway on a leg), and the zone NetworkManager reports for it. A host with
-neither the `NetworkManager.service` unit nor `/usr/bin/nmcli` holds no
-profile, which answers each as absent. Removal evidence requires
-`connectionsAnswered` true, `unfrozenConnections` empty and each entry answered
-and neither present, owned nor active; positive no effect of a removal requires
-`connectionsAnswered` and each entry present, owned and active; an owned
-connection present without the whole, or one the request no longer freezes,
-is a positive partial realization, and one present without this context's
-ownership is foreign and stays unknown
-(`TestAnOwnedConnectionAloneIsAPartialRealization`,
-`TestAnOwnedConnectionNoLongerFrozenRefusesPresenceAndAbsence`).
 
 ### Routing table
 
@@ -991,6 +839,187 @@ removal took nothing back while the unit is owned and enabled; and a table or
 unit of the name without this provider's ownership is foreign
 (`TestTheRoutingTableIsProvedOwnedLoadedAndForwarding`).
 
+## Provider host connections
+
+The [trunks and VLAN legs](#trunks-and-vlan-legs) are NetworkManager
+connections whose ownership and lifecycle follow.
+
+### Connection keyfiles and ownership
+
+Each connection's `connection.uuid` is
+`uuid`: the version-8 UUID of the SHA-256 of
+`bootwright.substrate.libvirt.connection-v1`, NUL, the context, NUL, the
+context's ownership ID, NUL, the connection name. `nmcli` can neither set nor show a profile's user data:
+`nm-settings-nmcli(5)` lists no `user` setting, which only `nm-settings-dbus(5)`
+defines, so a native write would need a D-Bus client in the host's Python. So
+each connection is the keyfile
+`/etc/NetworkManager/system-connections/<name>.nmconnection`, a regular root
+file of mode `0600` written atomically (a hidden `.bootwright-` staging name in
+that directory, synced, then renamed) and loaded with `nmcli connection load
+<path>`. It holds, in order, the groups and keys `[connection]` `id=<name>`,
+`uuid=<uuid>`, `type=bridge` or `type=vlan`, `interface-name=<bridge>` or
+`<device>`, `autoconnect=true`, `zone=trusted`; for a trunk `[bridge]`
+`mac-address=<mac in uppercase>`, `stp=false`, `vlan-filtering=false` and
+`[ipv4]` `method=disabled`; for a leg `[vlan]` `id=<vlan>`, `parent=<trunk>`
+and `[ipv4]` `address1=<address>`, `method=manual`, `never-default=true`, or,
+for an addressless leg, `[ipv4]` `method=disabled`; then
+`[ipv6]` `method=disabled`; and `[user]` with exactly the five keys, sorted,
+`bootwright.io.context` (the context), `bootwright.io.network` (a leg's Network,
+a trunk's bridge), `bootwright.io.ownership-id` (the context's ownership ID),
+`bootwright.io.provider` (the provider) and `bootwright.io.role` (`trunk` or
+`leg`); each line is `key=value`, each group ends with an empty line. A
+connection is this context's only when the profile holding its UUID has its
+name and type, `nmcli` reports its keyfile as the profile's `FILENAME`, and
+that keyfile, read without following links, is a regular root file of mode
+`0600` with one link whose `[connection]` `id`, `uuid` and `type` are the
+frozen ones and whose `[user]` group is exactly the five keys with their frozen
+values; any other profile of its name or UUID is foreign. Device, VLAN and
+parent are shape: a proved connection whose device, `vlan.id` or `vlan.parent`
+differs from the frozen one is owned and drifted, its evidence naming each
+(`drift`) beside `observedDevice`, `observedVlan` and `observedParent`; a
+shape NetworkManager could not hold proves nothing. The apply
+redefines it in place after the guest check on the observed device and proves
+the old device gone
+(`test_a_changed_vlan_redefines_its_own_leg_after_the_guest_check`). Before
+redefining, it publishes the old device's name to the hidden file
+`.bootwright-pending-<uuid>` in that directory, and every later apply proves
+that device gone again and removes the file only once one does; a destroy
+removes it with the keyfile
+(`test_a_redefined_leg_whose_old_device_remains_refuses`). Removing the old
+device drops any address held on it, so the apply plan of a provider with a
+leg names that, not only `diff --observe`
+(`TestTheApplyPlanNamesTheAddressARedefinedLegDrops`).
+
+An empty trunk has no carrier before any guest attaches. Static VLAN legs must
+still activate autonomously after host boot, including their IPv4 addresses
+and trusted-zone bindings. For providers with legs the block owns
+`/etc/NetworkManager/conf.d/90-bootwright-<context>-<provider>-vlan-carrier.conf`,
+a single-link regular root file of mode `0644`, under root-owned directories
+not writable by group or others, read without following links. Its first line
+is `# Bootwright owned VLAN carrier policy: context=<context> provider=<provider>`.
+For each frozen leg, in device-name order, an empty line precedes
+`[device-bootwright-<uuid>]`, `match-device=interface-name:=<device>` and
+`ignore-carrier=yes`, each newline terminated. It contains no trunk or wildcard
+match and changes no operator-owned file. Ownership requires this exact
+canonical grammar and owner; a foreign or unread path refuses before any
+provider mutation, including pruning when no legs remain.
+
+After the routing table is loaded and before connection activation, the block
+atomically publishes this file with the second-line comment
+`# Bootwright carrier reload: apply`, syncs it, and runs
+`nmcli general reload conf` against an active NetworkManager. This is a
+daemon-wide configuration reload: it can also accept pending trusted operator
+configuration, including device settings for other interfaces. It neither
+reloads connection profiles nor deliberately reapplies an unrelated connection.
+The operator owns that ambient configuration. A successful reload removes the
+pending comment by atomic publication; a failure leaves it owned and pending,
+so replay repeats the reload even if the desired device settings already match.
+When NetworkManager is positively stopped, its next start reads the file.
+
+Pruning removes stale profiles and devices before the carrier policy loses their
+matches. Removing the last leg or destroying the provider first proves the
+owned links and profiles gone, then atomically writes an owner-marked empty
+policy with `# Bootwright carrier reload: remove`, reloads configuration, and
+unlinks and syncs the file. Failure preserves the tombstone for replay. No
+policy and no legs is an unchanged no-op, including without NetworkManager.
+An observation reports `carrierPolicy` with exactly `answered`, `definition`,
+`name`, `owned` and `present`; the name is the derived filename above. Presence
+needs its canonical final definition and the live connection/address/zone
+proofs. A pending comment never satisfies the completed definition. Absence
+needs an answered read with no file or ownership; an owned file alone is a
+partial realization. Native acceptance includes boot with an empty trunk and
+positive absence after final removal.
+
+### Connection lifecycle and evidence
+
+The [trunks and VLAN legs](#trunks-and-vlan-legs) are held, pruned, removed
+and proved as follows.
+
+A connection the request does not freeze is still this context's when its
+keyfile `/etc/NetworkManager/system-connections/<name>.nmconnection`, read as
+above, has a `[user]` group of exactly the five keys naming this context,
+ownership ID and provider, and its `[connection]` `id`, `uuid` and `type` are
+the ones the same derivation gives that name and role: a trunk named
+`bootwright-<context>-<provider>-trunk-<network>` of type `bridge`, or a leg
+named `bootwright-<context>-<network>` of type `vlan`, whatever device, VLAN or
+parent it names; the profile holding its UUID, if any, must have its name,
+type and keyfile, and report the keyfile's `interface-name`. Such a connection,
+the leg of a Network the provider no longer declares or the trunk of its last
+one, even with a hand-changed device, is deleted as below by the apply and by
+the removal after the guest check on its observed device, so
+it never stays up outside the table the apply rewrites
+(`test_a_dropped_network_leaves_no_leg_up_once_the_apply_prunes_it`,
+`test_a_dropped_leg_whose_device_changed_by_hand_is_pruned_after_the_guest_check_on_it`).
+
+A provider with a leg requires `NetworkManager.service` active and
+`/usr/bin/nmcli` present; the host block proves both and never installs,
+enables or starts them, and their absence refuses before any effect, as
+firewall readiness does. Before any effect on apply each of these refuses
+`runner.task-failed`, naming it: a profile of a frozen connection's
+name with another UUID; a profile of its UUID this context does not own; any
+other profile whose `connection.interface-name` is the trunk or a leg device; a
+link of the trunk's or a leg device's name that no owned active connection
+holds; a route that the [managed-network route rules](#provider-host-realization) refuse for a leg's
+prefix, read with the leg device as its bridge; a file at a frozen keyfile path
+that is not this connection's keyfile; a profile holding the UUID of an owned
+connection the request no longer freezes that does not have its name, type,
+keyfile and interface name; and an `nmcli` read that does not answer. Before
+any effect on destroy, only an `nmcli` read that does not answer, a profile
+holding a frozen or owned UUID that is not this context's, and a file at a
+frozen keyfile path that is not this connection's keyfile, whose absence the
+removal could never prove, refuse
+(`test_a_removal_refuses_a_foreign_keyfile_at_a_frozen_path_before_any_effect`);
+the removal deletes only what this context owns, so another profile of a frozen
+name or device leaves it unaffected. The apply first deletes each owned
+connection the request no longer freezes, legs before trunks, refusing while a
+domain is plugged into such a trunk or into the device such a leg holds, and
+proves each profile, keyfile and device gone; it reads NetworkManager for that only while such a keyfile exists,
+so a provider without a leg on a host without one reads nothing. The apply writes the keyfile of an absent connection or of an owned one
+whose definition differs and loads it, then activates it with `nmcli -w 60
+connection up uuid <uuid>`, and activates one that is down the same way; a
+trunk whose definition differs while a domain is plugged into it refuses as a
+network restart does. `nmcli` only reads, loads, activates and deletes. The
+apply runs, in order, the removal of each owned connection the request no
+longer freezes, the VLAN refusal unit, the routing unit, each trunk, its legs
+(read again once the trunks are up), the libvirt networks and the pool.
+The removal refuses as above or while a domain is plugged into a trunk or a
+leg's observed device, then
+removes the legs, the trunks, frozen or no longer frozen (each with `nmcli
+-w 60 connection delete uuid <uuid>` and its keyfile, proving every profile,
+keyfile and device gone), the libvirt networks, the pool, the firewall
+barrier, the routing unit and the VLAN refusal unit, so in apply and removal
+order isolation is never absent while a leg exists; boot is the exception
+([B1304](milestones/backlog.md#b1304)).
+
+Presence evidence requires `connectionsAnswered` true and
+`unfrozenConnections` empty and, with a leg, `networkManager` true and
+`connections[]` covering exactly the frozen
+trunks and legs, each answered, present, owned, without drift, carrying its
+frozen definition, active and in zone `trusted`
+(`TestHostPresenceRequiresEveryOwnedConnection`). `connectionsAnswered` is
+whether every NetworkManager read of the observation answered, and
+`unfrozenConnections` names each owned connection the request no longer
+freezes; an observation that fails reports each frozen connection unanswered
+and `connectionsAnswered` false, never an empty `connections[]` that reads as
+absent (`test_a_failed_observation_reports_every_frozen_connection_unanswered`). `networkManager` is whether
+`NetworkManager.service` is active and `/usr/bin/nmcli` present. Each
+`connections[]` entry is `{name, role, device, answered, present, owned,
+active, definition, zone}`, one per frozen trunk and leg: whether `nmcli`
+answered for its profile, whether a profile holding its UUID exists, whether
+it is owned as above, whether it is active on its device, whether its keyfile
+carries every value above and `nmcli` reports each of its properties as above
+(no gateway on a leg), and the zone NetworkManager reports for it. A host with
+neither the `NetworkManager.service` unit nor `/usr/bin/nmcli` holds no
+profile, which answers each as absent. Removal evidence requires
+`connectionsAnswered` true, `unfrozenConnections` empty and each entry answered
+and neither present, owned nor active; positive no effect of a removal requires
+`connectionsAnswered` and each entry present, owned and active; an owned
+connection present without the whole, or one the request no longer freezes,
+is a positive partial realization, and one present without this context's
+ownership is foreign and stays unknown
+(`TestAnOwnedConnectionAloneIsAPartialRealization`,
+`TestAnOwnedConnectionNoLongerFrozenRefusesPresenceAndAbsence`).
+
 ## Refusing routes left behind
 
 The removal of a [VLAN refusal unit](#provider-host-realization) deletes by its
@@ -1019,17 +1048,20 @@ Silence leaves the state unknown.
 
 | Implementation | Role | Registered power | Quiescence | Removal | Data loss | Root reset | Claim keys | Containment | Capacity admission | Abandon loci |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `machine-libvirt-v1` | realizes-machine | emulated management controller | native observation | delete | data-loss | machine-libvirt-root-reset-v1 | bmc, libvirt-domain, path, socket, unit | none | libvirt capacity | none |
-| `machine-kubevirt-v1` | realizes-machine | VirtualMachine on its host cluster | native observation | delete | data-loss | machine-kubevirt-root-reset-v1 | kubevirt-vm | hostClusterRef only | none | none |
-| `machine-vsphere-v1` | realizes-machine | VM on its vCenter | native observation | delete | data-loss | machine-vsphere-root-reset-v1 | none | none | none | none |
+| `machine-libvirt-v1` | realizes-machine | emulated management controller | native observation | delete | data-loss | machine-libvirt-root-reset-v1 | bmc, libvirt-domain, path, socket, unit | none | libvirt capacity | remote provider host only |
+| `machine-kubevirt-v1` | realizes-machine | VirtualMachine on its host cluster | native observation | delete | data-loss | machine-kubevirt-root-reset-v1 | kubevirt-vm | hostClusterRef only | none | present |
+| `machine-vsphere-v1` | realizes-machine | VM on its vCenter | native observation | delete | data-loss | machine-vsphere-root-reset-v1 | none | none | none | present |
 | `machine-baremetal-v1` | realizes-machine | BMC | start power | release | none | none | bmc, bmc-mac, bmc-system | none | none | none |
 
 `TestMachineArmTableMatchesPorts` checks this table against the bound
 implementations and their recorded-request fixtures. KubeVirt's reset
 requires an external kubeconfig and an ordinary root volume. Hosted and
-template-backed Machines have no reset through that arm. A realizing step has
-no abandon locus of its own. Abandon loci belong to eligible steps on its
-host. A new arm follows the [implementation touch set](architecture.md#adding-an-implementation-of-an-existing-capability).
+template-backed Machines have no reset through that arm. A libvirt, KubeVirt or
+vSphere realizing step offers the [abandonment](state-reconciliation.md#abandoned-removal)
+of its own Machine, a libvirt guest's only on a remote provider host and
+beside it, so the controller-hosted example offers none; a bare
+metal step offers none, and other abandon loci belong to eligible steps on the
+Machine's host. A new arm follows the [implementation touch set](architecture.md#adding-an-implementation-of-an-existing-capability).
 
 ## Machine realization
 

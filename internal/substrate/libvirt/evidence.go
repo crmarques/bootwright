@@ -905,6 +905,9 @@ func decodeHostEvidence(data []byte, digest string) (HostEvidence, error) {
 	if evidence.Request != digest {
 		return HostEvidence{}, libvirtEvidenceMismatch.Fail("the provider host evidence names another request", "")
 	}
+	if err := validConnectionShapes(evidence.Connections); err != nil {
+		return HostEvidence{}, err
+	}
 	return evidence, nil
 }
 

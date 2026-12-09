@@ -20,8 +20,13 @@ func (a killAbandoner) Loci(block reconciliation.Block) []Locus {
 	return machineLocus(block, a.abandonable[block.ID], Abandon)
 }
 
+func (a killAbandoner) AbandonHost(block reconciliation.Block) (string, bool, error) {
+	return a.hostedOn[block.ID], a.hostedOn[block.ID] != "", nil
+}
+
 func (killAbandoner) Relax(_ context.Context, block reconciliation.Block, _, _ string) (Removal, error) {
-	return Removal{Description: "leave " + block.Object + " in place", Impacts: []string{"abandon-" + block.Object}}, nil
+	return Removal{Description: "leave " + block.Object + " in place", Impacts: []string{"abandon-" + block.Object},
+		Effects: []reconciliation.LocatedEffect{reconciliation.LeftEffect(reconciliation.EffectData, reconciliation.RootOf(block.Object), "the abandoned Machine and its data")}}, nil
 }
 
 // killFlowJourneys are the journeys whose flows take their own branch through
@@ -53,6 +58,15 @@ func killFlowJourneys() []killJourney {
 			t.Fatal("a destroy over the unproved c completed without abandoning it")
 		}
 	}
+	hostLost := func(ctx context.Context, t *testing.T, rig *killRig) {
+		t.Helper()
+		rig.host.abandonable, rig.host.hostedOn = map[string]bool{"a": true, "b": true}, map[string]string{"b": "a"}
+		rig.harness.reconfigure(func(c *TestConfig) { c.Capabilities = killResolverOf(rig.host) })
+		if err := killInvoke(ctx, rig.harness.service, reconciliation.Apply); err != nil {
+			t.Fatalf("the apply a hosted abandonment starts from failed: %v", err)
+		}
+		rig.host.silent["a"], rig.host.silent["b"] = true, true
+	}
 	paused := func(ctx context.Context, t *testing.T, rig *killRig) {
 		t.Helper()
 		rig.host.definitions = []reconciliation.BlockDefinition{
@@ -69,6 +83,10 @@ func killFlowJourneys() []killJourney {
 	return []killJourney{
 		{name: "keep-going", bound: killBoundKeepGoing, start: refusing, run: reconciliation.Destroy, retry: reconciliation.Destroy, finish: reconciliation.Destroy, keepGoing: true, fails: true},
 		{name: "abandon", bound: killBoundDestroy, start: unproved, run: reconciliation.Destroy, retry: reconciliation.Destroy, relaxations: map[string]string{"c": Abandon}},
+		// The lost host also produced access. Its data stays, but withdrawing
+		// that access from custody still requires its own consent.
+		{name: "hosted-abandon", bound: killBoundDestroy, start: hostLost, run: reconciliation.Destroy, retry: reconciliation.Destroy,
+			authorizations: []string{reconciliation.AuthorizationDataLoss}, relaxations: map[string]string{"a": Abandon}, continued: map[string]string{"a": Abandon, "b": Abandon}},
 		{name: "lost-link", bound: killBoundLostOnce, start: lostLink, run: reconciliation.Apply, retry: reconciliation.Apply, finish: reconciliation.Apply, fails: true},
 		{name: "paused-continuation", bound: killBoundContinuation, start: paused, run: reconciliation.Apply, retry: reconciliation.Apply},
 	}

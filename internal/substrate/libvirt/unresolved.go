@@ -3,7 +3,6 @@ package libvirt
 import (
 	"encoding/json"
 
-	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/substrate"
@@ -104,8 +103,4 @@ func machineRemains(observed MachineEvidence) bool {
 		}
 	}
 	return false
-}
-
-func (HostCapability) FieldCoverage() []lifecycle.FieldCoverage {
-	return lifecycle.AuthoredFieldCoverage(api.InfraProvider, lifecycle.AuthoredFieldCoverage(api.Network)...)
 }

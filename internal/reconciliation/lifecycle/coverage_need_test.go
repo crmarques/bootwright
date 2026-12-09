@@ -352,3 +352,67 @@ func (c needingStep) Facts(block reconciliation.Block) (Facts, error) { return d
 func (m poweredMachine) Facts(block reconciliation.Block) (Facts, error) {
 	return realizedFacts(m.abandoningInstallation.Facts(block))
 }
+
+// abandoningRealization also offers the abandonment of the Machine's own
+// realizing step, as a lost virtual Machine's does.
+type abandoningRealization struct{ poweredMachine }
+
+func (a abandoningRealization) Loci(block reconciliation.Block) []Locus {
+	return append(a.poweredMachine.Loci(block), machineLocus(block, block.ID == "machine", Abandon)...)
+}
+
+func (a abandoningRealization) Relax(ctx context.Context, block reconciliation.Block, method, machine string) (Removal, error) {
+	if method == Abandon && block.ID == "machine" {
+		return Removal{Description: "leave " + block.ID + " in place", Impacts: []string{"abandon " + block.ID}, Effects: keptEffects("the Machine, left in place")}, nil
+	}
+	return a.poweredMachine.Relax(ctx, block, method, machine)
+}
+
+// rootedStep places its storage on the root of the Machine it runs on.
+type rootedStep struct{ needingStep }
+
+func (s rootedStep) Removal(ctx context.Context, block reconciliation.Block) (Removal, error) {
+	removal, err := s.needingStep.Removal(ctx, block)
+	if block.ID == "storage" {
+		removal.Effects = append(removal.Effects, reconciliation.LocatedEffect{Class: reconciliation.EffectData, Location: reconciliation.RootOf("rhel-01"), Object: "the storage data"})
+	}
+	return removal, err
+}
+
+// An abandoned realizing step deletes nothing, so an effect a step that
+// retires with it left on its Machine is named retained by the abandonment,
+// never leaving with a deletion that does not happen.
+func TestNoEffectLeavesWithAnAbandonedRealization(t *testing.T) {
+	t.Parallel()
+	applied, err := reconciliation.NewPlan(reconciliation.Apply, hostedDefinitions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, need := range []string{reconciliation.NeedHostReleased, reconciliation.NeedRootGone} {
+		c := &retiringTestCapability{onlineTestCapability: &onlineTestCapability{testCapability: &testCapability{}}, hosts: map[string][]string{"storage": {"rhel-01"}}}
+		covers, needs := reconciliation.CoverageDeleted, need
+		resolver := coverageResolver(c, &covers, &needs)
+		machine := CapabilityBinding{Kind: "Machine", Implementation: "artifact-server-nginx-v1"}
+		resolver[machine] = abandoningRealization{poweredMachine{resolver[machine].(abandoningInstallation)}}
+		resolver[CapabilityBinding{Kind: "ArtifactServer", Implementation: "artifact-server-nginx-v1"}] = rootedStep{needingStep{c, &needs}}
+		families := familyResolver{boundResolver: resolver, families: map[CapabilityBinding]string{machine: reconciliation.ManagedMachineFamily}}
+		preview, err := RemovalPreview(context.Background(), families, applied, map[string]string{"rhel-01": Abandon})
+		if err != nil {
+			t.Fatalf("%s: %v", need, diagnostics.Of(err))
+		}
+		storage, _ := preview.Plan.Block("storage")
+		stated := false
+		for _, effect := range storage.Inverse.Effects {
+			if effect.Object != "the storage data" {
+				continue
+			}
+			stated = true
+			if effect.Disposition.Kind != reconciliation.DispositionRetained || effect.Disposition.Reason != reconciliation.RetainedAbandonment {
+				t.Fatalf("%s: the storage data froze %s, want it retained by the abandonment", need, effect.Line())
+			}
+		}
+		if !stated {
+			t.Fatalf("%s: the storage step froze %+v", need, storage.Inverse.Effects)
+		}
+	}
+}

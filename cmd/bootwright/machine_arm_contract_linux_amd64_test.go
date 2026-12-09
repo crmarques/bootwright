@@ -118,7 +118,12 @@ func machineArmContract(t *testing.T, resolver capabilityResolver, runner *contr
 		t.Fatalf("%s disposition conflicts with its contract: deletes %t, releases %t", block.ID, deletes, releases)
 	}
 	loci, _ := bound.(lifecycle.RemovalLoci)
-	abandons := loci != nil && len(loci.Loci(block)) != 0
+	abandons := armCell(loci != nil && len(loci.Loci(block)) != 0, "present", "none")
+	if hosted, offers := bound.(lifecycle.HostedAbandonment); offers && abandons == "none" {
+		if host, guest, err := hosted.AbandonHost(block); err == nil && guest && host == "" {
+			abandons = "remote provider host only"
+		}
+	}
 	allocations, err := libvirt.CapacityAllocations(example.state.Effective(), example.apply.Context.Name)
 	if err != nil {
 		t.Fatal(err)
@@ -135,7 +140,7 @@ func machineArmContract(t *testing.T, resolver capabilityResolver, runner *contr
 		armCell(deletes, "delete", "release"),
 		armCell(slices.Contains(reconciliation.ConsumedBy(removal.Effects), reconciliation.AuthorizationDataLoss), "data-loss", "none"),
 		armCell(contract.Has(capability.RootReset), contract.RootReset.Implementation, "none"), claimKeys,
-		armContainment(t, bound, block, request.Arm), capacityAdmission, armCell(abandons, "present", "none"),
+		armContainment(t, bound, block, request.Arm), capacityAdmission, abandons,
 	}
 }
 

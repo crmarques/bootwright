@@ -937,6 +937,27 @@ func TestAConflictingLeafReadsAsAppliedWithANote(t *testing.T) {
 	}
 }
 
+func TestAProjectedLegVLANAndTrunkReadAsTheNetworksObservedSpec(t *testing.T) {
+	t.Parallel()
+	declared := api.NewCatalog([]api.Object{api.NewObject(api.Network, "ceph-public", api.Value{}, api.MapValue(
+		field("libvirt", api.MapValue(text("bridge", "br-lab"), text("providerRef", "lab"))), field("vlan", api.IntegerValue("111"))))})
+	coverage := []FieldCoverage{{Kind: api.Network, Path: "spec.vlan", Class: CoverageObserved}, {Kind: api.Network, Path: "spec.libvirt.bridge", Class: CoverageObserved}}
+	projection := Projection{Kind: api.Network, Name: "ceph-public", Observed: api.MapValue(
+		field("libvirt", api.MapValue(text("bridge", "br-old"))), field("vlan", api.IntegerValue("110")))}
+	if err := admissible(coverage, nil, declared, projection); err != nil {
+		t.Fatalf("admissible = %v", err)
+	}
+	read := diffRead{applied: diffSide{authored: declared, effective: declared}, context: ContextIdentity{Name: "lab"}}
+	side := read.projectedSide(api.Network, "ceph-public", RealSide{Source: sideObserved, State: sidePresent}, []fragment{{block: "infraprovider-lab", projection: projection}})
+	if side.Object == nil {
+		t.Fatalf("real %+v", side)
+	}
+	spec := side.Object.Spec()
+	if spec.Get("vlan").Text() != "110" || spec.Get("libvirt", "bridge").Text() != "br-old" || spec.Get("libvirt", "providerRef").Text() != "lab" {
+		t.Fatalf("observed spec %+v", spec)
+	}
+}
+
 func TestAnUnreadableAppliedRevisionReadsObservedUnknownWithARemedy(t *testing.T) {
 	t.Parallel()
 	read := diffRead{appliedReason: "the applied revision is gone", context: ContextIdentity{Name: "lab"}}

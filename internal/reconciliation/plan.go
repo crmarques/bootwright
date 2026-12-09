@@ -1061,8 +1061,9 @@ func ValidSegment(value string) bool {
 
 func validRelaxed(definition BlockDefinition) error {
 	relaxed := definition.Inverse.Relaxed
-	if len(relaxed) > MaxImpacts || !slices.IsSortedFunc(relaxed, CompareRelaxed) || definition.Relaxation != "" && len(relaxed) != 0 {
-		return planError("lifecycle block relaxed parts must be bounded, ordered and only on a block not relaxed whole")
+	elsewhere := len(relaxed) == 1 && relaxed[0].Method == definition.Relaxation
+	if len(relaxed) > MaxImpacts || !slices.IsSortedFunc(relaxed, CompareRelaxed) || definition.Relaxation != "" && len(relaxed) != 0 && !elsewhere {
+		return planError("lifecycle block relaxed parts must be bounded, ordered and only on a block not relaxed whole, unless one part names the Machine whose relaxation holds the whole block")
 	}
 	for index, locus := range relaxed {
 		if !ValidSegment(locus.Machine) || !KnownRelaxedMethod(locus.Method) || index != 0 && CompareRelaxed(relaxed[index-1], locus) == 0 {

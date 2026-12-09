@@ -326,14 +326,21 @@ type Locus struct {
 	Machine      string
 	Methods      []string
 	GuardsOthers bool
+	Whole        bool
 }
 
-// RemovalLoci opts in only a part whose effect lives on the host of the
-// Machine its locus names, and whose next apply refuses, never adopts, what a
+// RemovalLoci opts in only a part whose effect lives on the Machine its locus
+// names or on its host, and whose next apply refuses, never adopts, what a
 // relaxed part leaves there.
 type RemovalLoci interface {
 	Loci(reconciliation.Block) []Locus
 	Relax(ctx context.Context, block reconciliation.Block, method, machine string) (Removal, error)
+}
+
+// HostedAbandonment names a guest's provider host, or none for the controller;
+// a guest is abandoned only beside that host.
+type HostedAbandonment interface {
+	AbandonHost(reconciliation.Block) (host string, guest bool, err error)
 }
 
 func offeredRelaxations(capability Capability, block reconciliation.Block) (bool, bool) {

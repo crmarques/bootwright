@@ -104,7 +104,7 @@ evidence-schema:
   volumes[].present bool
 capability-contract:
   Machine role=realizes-machine
-  Machine faces=start-power,root-reset,deletion
+  Machine faces=start-power,root-reset,deletion,relax
   Machine probes-quiescence=true
   Machine root-reset=machine-kubevirt-root-reset-v1@b869502b1bab82e7cb43a06653737842a846ee187f94d754d119eac8bef8cd7c
   Machine entry-power=off

@@ -7,7 +7,9 @@ removes the controller and undefines the domain, and right before it deletes
 the disk directory, and refuses with nothing more deleted when the domain
 runs, a domain of another name took its UUID, or the hypervisor does not
 answer. A refusal while the controller is only stopped starts it again, so the
-machine stop the refusal names can run.
+machine stop the refusal names can run. A disk attached, missing or changed
+outside the apply is custody drift, which refuses the removal before any
+effect; a definition that drifted alone does not.
 """
 
 from __future__ import annotations
@@ -152,3 +154,21 @@ def test_a_removal_refused_for_a_renamed_domain_is_admitted_once_it_is_stopped_a
 
     effects, refused, _message = removal([observation("shut off")] * 2 + [observation("absent")] * 2)
     assert refused is None and "/usr/bin/virsh undefine --tpm" in effects and "delete " + DIRECTORY in effects
+
+
+def test_a_domain_with_changed_disk_custody_refuses_its_removal_before_any_effect():
+    effects, refused, _message = removal([dict(observation("shut off"), custodyDrift=True)])
+    assert refused == "Refuse to remove a domain with changed disk custody" and effects == []
+
+
+def test_disk_custody_changed_before_the_undefine_refuses_with_the_disks_and_domain_kept():
+    effects, refused, message = removal([observation("shut off"), dict(observation("shut off"), custodyDrift=True)])
+    assert refused == "Stop after publishing the libvirt Machine refusal", (refused, message)
+    assert effects == ["/usr/bin/systemctl stop", "/usr/bin/systemctl start"], effects
+
+
+def test_a_domain_whose_definition_alone_drifted_is_removed():
+    drifted = dict(observation("shut off"), custodyDrift=False, definition={"memoryBytes": 1 << 30, "vcpu": 1})
+    effects, refused, _message = removal([drifted] * 2 + [observation("absent")] * 2)
+    assert refused is None
+    assert "/usr/bin/virsh undefine --tpm" in effects and "delete " + DIRECTORY in effects

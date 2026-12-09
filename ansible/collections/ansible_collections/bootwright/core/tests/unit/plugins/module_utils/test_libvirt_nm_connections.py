@@ -108,7 +108,11 @@ def test_owned_vlan_legs_persist_carrier_independent_boot_policy(host, tmp_path,
 
 
 class NetworkManager:
-    """A host whose NetworkManager loads keyfiles by path, activates them and creates their software devices."""
+    """A host whose NetworkManager loads keyfiles by path, activates them and creates their software devices.
+
+    A loaded profile stays active on the device it was activated on until it
+    is activated again, which moves it to the device it now names.
+    """
 
     def __init__(self, root, net):
         self.root, self.net = root, net
@@ -122,7 +126,7 @@ class NetworkManager:
 
     def profile(self, name, uuid, kind, device, filename="", active=False, properties=None):
         self.profiles[uuid] = {"name": name, "uuid": uuid, "type": kind, "interface": device, "filename": filename,
-                               "active": active, "properties": dict(properties or {})}
+                               "active": active, "on": device if active else "", "properties": dict(properties or {})}
 
     def load(self, path):
         groups = nm.parse_keyfile(open(path, "rb").read())
@@ -135,12 +139,13 @@ class NetworkManager:
         previous = self.profiles.get(connection["uuid"], {})
         self.profile(connection["id"], connection["uuid"], connection["type"], connection.get("interface-name", ""), path,
                      previous.get("active", False), properties)
+        self.profiles[connection["uuid"]]["on"] = previous.get("on", "")
 
     def listing(self):
         def escaped(value):
             return value.replace("\\", "\\\\").replace(":", "\\:")
         return "".join("%s\n" % ":".join(escaped(value) for value in (
-            profile["name"], profile["uuid"], profile["type"], profile["interface"] if profile["active"] else "",
+            profile["name"], profile["uuid"], profile["type"], profile["on"] if profile["active"] else "",
             "yes" if profile["active"] else "no", profile["filename"])) for profile in self.profiles.values())
 
     def run(self, argv, **kwargs):
@@ -175,15 +180,18 @@ class NetworkManager:
             return 0, "", ""
         if words[2:4] == ["connection", "up"]:
             profile = self.profiles[words[-1]]
-            profile["active"] = True
+            held = self.net / profile["on"] if profile["active"] and profile["on"] else None
+            if held is not None and profile["on"] != profile["interface"] and held.exists() and profile["on"] not in self.sticky:
+                held.rmdir()
+            profile["active"], profile["on"] = True, profile["interface"]
             (self.net / profile["interface"]).mkdir(exist_ok=True)
             return 0, "Connection successfully activated", ""
         if words[2:4] == ["connection", "delete"]:
             profile = self.profiles.pop(words[-1])
             if profile["filename"] and os.path.lexists(profile["filename"]):
                 os.unlink(profile["filename"])
-            if profile["active"] and (self.net / profile["interface"]).exists() and profile["interface"] not in self.sticky:
-                (self.net / profile["interface"]).rmdir()
+            if profile["active"] and (self.net / profile["on"]).exists() and profile["on"] not in self.sticky:
+                (self.net / profile["on"]).rmdir()
             return 0, "", ""
         raise AssertionError(argv)
 
@@ -270,12 +278,13 @@ def test_an_unanswered_addressless_read_proves_nothing(output):
     assert nm.addressless_device(runner, "br-lab") is None
 
 
-def held(name, role, device, **fields):
+def held(name, role, device, vlan=0, parent="", **fields):
     return dict({"name": name, "role": role, "device": device, "answered": True, "present": True, "owned": True,
-                 "active": True, "definition": True, "zone": "trusted"}, **fields)
+                 "active": True, "definition": True, "zone": "trusted", "drift": [], "observedDevice": device,
+                 "observedParent": parent, "observedVlan": vlan}, **fields)
 
 
-HELD = [held(TRUNK, "trunk", "br-lab"), held(PUBLIC, "leg", "br-lab.110"), held(ARBITER, "leg", "br-lab.150")]
+HELD = [held(TRUNK, "trunk", "br-lab"), held(PUBLIC, "leg", "br-lab.110", 110, "br-lab"), held(ARBITER, "leg", "br-lab.150", 150, "br-lab")]
 
 
 def test_apply_publishes_the_trunk_then_the_legs_and_a_replay_changes_nothing(host):
@@ -386,6 +395,147 @@ def test_a_drifted_leg_is_published_again_and_reactivated(host):
     assert manage(host, "present", guests={"br-lab": ["Machine rhel-01"]})
     assert [call[-1] for call in host.effects() if "up" in call] == [UUIDS[PUBLIC]]
     assert path.read_text() == PUBLIC_KEYFILE
+
+
+def with_vlan(request, index, vlan):
+    request = copy.deepcopy(request)
+    leg = request["legs"][index]
+    leg["vlan"], leg["device"] = vlan, "%s.%d" % (leg["trunk"], vlan)
+    return request
+
+
+def carrier_policy():
+    return (Path(nm.CARRIER_CONFIG) / "90-bootwright-lab-host-vlan-carrier.conf").read_text()
+
+
+def hand_moved(host, name, keyfile, old, new):
+    path = host.root / (name + ".nmconnection")
+    path.write_text(keyfile.replace("interface-name=br-lab.%d" % old, "interface-name=br-lab.%d" % new)
+                    .replace("\nid=%d\n" % old, "\nid=%d\n" % new))
+    host.load(str(path))
+    nm.require(host.run, [nm.NMCLI, "-w", nm.WAIT, "connection", "up", "uuid", UUIDS[name]], "activate")
+    return path
+
+
+def test_a_changed_vlan_redefines_its_own_leg_after_the_guest_check(host):
+    manage(host, "present")
+    moved = with_vlan(REQUEST, 0, 111)
+    observed = observe(host, moved)
+    assert observed["connections"][1] == held(PUBLIC, "leg", "br-lab.111", 111, "br-lab", active=False, definition=False,
+                                              drift=["device", "vlan"], observedDevice="br-lab.110", observedVlan=110)
+    assert observed["refusals"] == [] and "br-lab.110" in observed["devices"]
+    host.calls.clear()
+    with pytest.raises(nm.GuestsRefusal, match="device br-lab.110 still carries active domains"):
+        manage(host, "present", moved, guests={"br-lab.110": ["Machine rhel-01"]})
+    assert host.effects() == []
+    with pytest.raises(nm.GuestsRefusal, match="did not answer which domains run on device br-lab.110"):
+        nm.manage(host.run, moved, "present", lambda device: None, lambda networks, ours: host_conflicts(host.run, networks, ours),
+                  str(host.root), os.geteuid(), sleep=lambda seconds: None)
+    assert host.effects() == []
+    assert manage(host, "present", moved)
+    assert [call[-1] for call in host.effects() if "load" in call] == [str(host.root / (PUBLIC + ".nmconnection"))]
+    assert [call[-1] for call in host.effects() if "up" in call] == [UUIDS[PUBLIC]]
+    assert not (host.net / "br-lab.110").exists() and (host.net / "br-lab.111").exists()
+    assert "interface-name:=br-lab.111\n" in carrier_policy() and "interface-name:=br-lab.110\n" not in carrier_policy()
+    assert observe(host, moved)["connections"] == [HELD[0], held(PUBLIC, "leg", "br-lab.111", 111, "br-lab"), HELD[2]]
+    assert not manage(host, "present", moved)
+
+
+def test_a_redefined_leg_whose_old_device_remains_refuses(host):
+    manage(host, "present")
+    host.sticky.add("br-lab.110")
+    moved = with_vlan(REQUEST, 0, 111)
+    with pytest.raises(ValueError, match="device br-lab.110 that connection %s held remains" % PUBLIC):
+        manage(host, "present", moved)
+    with pytest.raises(ValueError, match="device br-lab.110 that connection %s held remains" % PUBLIC):
+        manage(host, "present", moved)
+    host.sticky.discard("br-lab.110")
+    (host.net / "br-lab.110").rmdir()
+    manage(host, "present", moved)
+    assert not manage(host, "present", moved)
+    assert sorted(name for name in os.listdir(host.root) if name.startswith(".")) == []
+    assert manage(host, "absent", moved)
+    assert os.listdir(host.root) == []
+
+
+def test_a_changed_trunk_moves_its_legs_and_retires_the_old_trunk(host):
+    manage(host, "present")
+    moved = copy.deepcopy(REQUEST)
+    trunk = "bootwright-lab-host-trunk-br-lab2"
+    moved["trunks"] = [{"bridge": "br-lab2", "mac": "52:54:00:aa:bb:02", "name": trunk, "uuid": nm.connection_uuid("lab", OWNER, trunk)}]
+    for leg in moved["legs"]:
+        leg["trunk"], leg["device"] = "br-lab2", "br-lab2.%d" % leg["vlan"]
+    observed = observe(host, moved)
+    assert observed["unfrozenConnections"] == [TRUNK]
+    assert [entry["drift"] for entry in observed["connections"]] == [[], ["device", "parent"], ["device", "parent"]]
+    host.calls.clear()
+    with pytest.raises(nm.GuestsRefusal, match="device br-lab still carries active domains"):
+        manage(host, "present", moved, guests={"br-lab": ["Machine rhel-01"]})
+    assert host.effects() == []
+    assert manage(host, "present", moved)
+    assert [call[-1] for call in host.effects() if "delete" in call] == [UUIDS[TRUNK]]
+    assert [call[-1] for call in host.effects() if "up" in call] == [moved["trunks"][0]["uuid"], UUIDS[PUBLIC], UUIDS[ARBITER]]
+    assert sorted(os.listdir(host.net)) == ["br-lab2", "br-lab2.110", "br-lab2.150"]
+    assert all(not entry["drift"] and entry["active"] for entry in observe(host, moved)["connections"])
+    assert manage(host, "absent", moved)
+    assert host.profiles == {} and os.listdir(host.root) == [] and os.listdir(host.net) == []
+
+
+def test_a_hand_changed_leg_device_is_owned_drifted_and_redefined(host):
+    manage(host, "present")
+    path = hand_moved(host, PUBLIC, PUBLIC_KEYFILE, 110, 120)
+    observed = observe(host)
+    assert observed["connections"][1] == held(PUBLIC, "leg", "br-lab.110", 120, "br-lab", active=False, definition=False,
+                                              drift=["device", "vlan"], observedDevice="br-lab.120")
+    assert observed["refusals"] == []
+    host.calls.clear()
+    assert manage(host, "present")
+    assert path.read_text() == PUBLIC_KEYFILE and [call[-1] for call in host.effects() if "up" in call] == [UUIDS[PUBLIC]]
+    assert not (host.net / "br-lab.120").exists() and (host.net / "br-lab.110").exists()
+    assert observe(host)["connections"] == HELD
+
+
+def test_a_dropped_leg_whose_device_changed_by_hand_is_pruned_after_the_guest_check_on_it(host):
+    manage(host, "present")
+    path = hand_moved(host, ARBITER, path_text(host, ARBITER), 150, 151)
+    dropped = without_arbiter()
+    assert observe(host, dropped)["unfrozenConnections"] == [ARBITER]
+    assert "br-lab.151" in observe(host, dropped)["devices"]
+    host.calls.clear()
+    with pytest.raises(nm.GuestsRefusal, match="device br-lab.151 still carries active domains"):
+        manage(host, "pruned", dropped, guests={"br-lab.151": ["Machine rhel-01"]})
+    assert host.effects() == []
+    assert manage(host, "pruned", dropped)
+    assert [call[-1] for call in host.effects()] == [UUIDS[ARBITER]]
+    assert not path.exists() and not (host.net / "br-lab.151").exists() and (host.net / "br-lab.110").exists()
+
+
+def path_text(host, name):
+    return (host.root / (name + ".nmconnection")).read_text()
+
+
+def test_removal_of_a_drifted_leg_refuses_while_a_guest_uses_its_observed_device(host):
+    manage(host, "present")
+    moved = with_vlan(REQUEST, 0, 111)
+    host.calls.clear()
+    with pytest.raises(nm.GuestsRefusal, match="device br-lab.110 still carries active domains"):
+        manage(host, "absent", moved, guests={"br-lab.110": ["Machine rhel-01"]})
+    assert host.effects() == []
+    assert manage(host, "absent", moved)
+    assert host.profiles == {} and os.listdir(host.root) == [] and os.listdir(host.net) == []
+
+
+def test_an_owned_keyfile_naming_a_device_nmcli_cannot_hold_proves_nothing(host):
+    manage(host, "present")
+    path = host.root / (PUBLIC + ".nmconnection")
+    path.write_text(PUBLIC_KEYFILE.replace("parent=br-lab", "parent=../etc"))
+    host.calls.clear()
+    observed = observe(host)
+    assert not observed["connectionsAnswered"] and not observed["connections"][1]["answered"]
+    for state in ("present", "absent"):
+        with pytest.raises(ValueError):
+            manage(host, state)
+    assert host.effects() == [] and path.exists()
 
 
 def test_removal_takes_the_legs_before_the_trunk_and_proves_every_one_gone(host):
@@ -546,7 +696,7 @@ def test_an_unfrozen_keyfile_is_this_providers_only_with_its_full_identity(host)
     path = host.root / (ARBITER + ".nmconnection")
     original = path.read_text()
     for change in (("bootwright.io.provider=host", "bootwright.io.provider=other"), ("uuid=" + UUIDS[ARBITER], "uuid=" + UUIDS[PUBLIC]),
-                   ("interface-name=br-lab.150", "interface-name=br-lab.151"), ("type=vlan", "type=bridge")):
+                   ("bootwright.io.ownership-id=" + OWNER, "bootwright.io.ownership-id=ctx-" + "e" * 32), ("type=vlan", "type=bridge")):
         path.write_text(original.replace(*change))
         assert observe(host, without_arbiter())["unfrozenConnections"] == [], change
     path.write_text(original)
@@ -679,6 +829,6 @@ def test_the_foreign_read_is_bounded_in_one_argv_and_failure_is_unanswered():
 def test_quiet_passes_each_guest_to_the_refusal_by_its_proved_owner():
     guests = ["Machine rhel-01", "domain stray"]
     with pytest.raises(nm.GuestsRefusal) as refusal:
-        nm.quiet({"device": "br-lab"}, guests)
+        nm.quiet("br-lab", guests)
     assert refusal.value.device == "br-lab"
     assert refusal.value.guests == guests

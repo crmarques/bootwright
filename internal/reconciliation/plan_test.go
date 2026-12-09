@@ -327,7 +327,12 @@ func TestOnlyARemovalFreezesAnInverseAndTheDigestCoversIt(t *testing.T) {
 	if encoded, _ := json.Marshal(partly); !strings.Contains(string(encoded), `"relaxed":[{"machine":"tie","method":"abandon"}]`) {
 		t.Fatalf("a relaxed part encodes %s", encoded)
 	}
-	whole := stated(relaxed(part))
+	elsewhere := stated(relaxed(part))
+	elsewhere[0].Relaxation = RelaxAbandon
+	if _, err := NewPlan(Destroy, elsewhere); err != nil {
+		t.Fatalf("a removal refused a whole relaxation held by another Machine: %v", diagnostics.Of(err))
+	}
+	whole := stated(relaxed(RelaxedLocus{Machine: "arbiter", Method: RelaxAbandon}, part))
 	whole[0].Relaxation = RelaxAbandon
 	for name, definitions := range map[string][]BlockDefinition{
 		"unknown method":        stated(relaxed(RelaxedLocus{Machine: "tie", Method: "forget"})),

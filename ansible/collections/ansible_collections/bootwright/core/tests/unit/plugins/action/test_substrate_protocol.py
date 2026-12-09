@@ -812,8 +812,10 @@ def test_a_vlan_refusal_route_list_is_bounded_and_every_entry_a_string():
 
 
 TRUNK_HELD = {"name": "bootwright-lab-host-trunk-br-lab", "role": "trunk", "device": "br-lab", "answered": True, "present": True,
-              "owned": True, "active": True, "definition": True, "zone": "trusted"}
-LEG_HELD = dict(TRUNK_HELD, name="bootwright-lab-ceph-public", role="leg", device="br-lab.110")
+              "owned": True, "active": True, "definition": True, "zone": "trusted", "drift": [], "observedDevice": "br-lab",
+              "observedParent": "", "observedVlan": 0}
+LEG_HELD = dict(TRUNK_HELD, name="bootwright-lab-ceph-public", role="leg", device="br-lab.110", observedDevice="br-lab.110",
+                observedParent="br-lab", observedVlan=110)
 TRUNK_GONE = dict(TRUNK_HELD, present=False, owned=False, active=False, definition=False, zone="")
 LEG_GONE = dict(LEG_HELD, present=False, owned=False, active=False, definition=False, zone="")
 
@@ -835,6 +837,7 @@ def test_the_trunks_and_legs_are_published_as_evidence():
     {"connections": [dict(TRUNK_HELD), dict(LEG_HELD, zone="public")]},
     {"connections": [dict(TRUNK_HELD, owned=False), dict(LEG_HELD)]},
     {"connections": [dict(TRUNK_HELD, answered=False), dict(LEG_HELD)]},
+    {"connections": [dict(TRUNK_HELD), dict(LEG_HELD, drift=["vlan"], observedVlan=111)]},
 ])
 def test_a_trunk_or_leg_that_is_not_held_as_frozen_leaves_the_postcondition_unmet(overrides):
     evidence = substrate_host_protocol.presence(with_legs(**overrides), DIGEST)
@@ -855,6 +858,11 @@ def test_a_removal_proves_every_trunk_and_leg_gone():
 @pytest.mark.parametrize("overrides", [
     {"connections": [dict(TRUNK_HELD, uuid="u")]},
     {"connections": [dict(TRUNK_HELD, active="yes")]},
+    {"connections": [dict(TRUNK_HELD, drift=["mtu"])]},
+    {"connections": [dict(TRUNK_HELD, drift=["vlan", "device"])]},
+    {"connections": [dict(TRUNK_HELD, drift="device")]},
+    {"connections": [dict(TRUNK_HELD, observedVlan=True)]},
+    {"connections": [dict(TRUNK_HELD, observedDevice=None)]},
     {"connections": "none"},
     {"networkManager": "yes"},
 ])

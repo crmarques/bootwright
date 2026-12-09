@@ -99,7 +99,7 @@ evidence-schema:
   stagingDatastoreRef string
 capability-contract:
   Machine role=realizes-machine
-  Machine faces=start-power,root-reset,deletion
+  Machine faces=start-power,root-reset,deletion,relax
   Machine probes-quiescence=true
   Machine root-reset=machine-vsphere-root-reset-v1@42975deec1c502e66227a83cc7348b4f7846af5a0f9344fe61716500e3c5fb4d
   Machine entry-power=off

@@ -74,8 +74,8 @@ func CheckContract(binding CapabilityBinding, bound Capability) error {
 		return refuse("realizes a Machine and must name its root reset or say why it has none")
 	case contract.Has(capability.RootReset) != (contract.RootReset != capability.Identity{}):
 		return refuse("names a root reset contract exactly when it has the root-reset face, and this one does not")
-	case contract.Has(capability.Relax) && contract.Role != capability.PreparesHost && contract.Role != capability.RunsOnHost && contract.Role != capability.Cluster:
-		return refuse("relaxes or abandons only an effect on a Machine's host, which its role does not hold")
+	case contract.Has(capability.Relax) && contract.Role != capability.PreparesHost && contract.Role != capability.RunsOnHost && contract.Role != capability.Cluster && contract.Role != capability.RealizesMachine && contract.Role != capability.InputCarrier:
+		return refuse("relaxes or abandons only an effect on a Machine it realizes or on a Machine's host, which its role does not hold")
 	case contract.Has(capability.Carries) != (contract.Role == capability.InputCarrier) || contract.Has(capability.Carries) != (len(contract.Carried) != 0):
 		return refuse("carries objects exactly when its role is " + string(capability.InputCarrier) + " and it names their kinds, and this one does not")
 	case contract.RetirementNeed != "" && !reconciliation.KnownNeed(contract.RetirementNeed):

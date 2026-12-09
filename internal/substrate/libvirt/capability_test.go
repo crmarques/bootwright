@@ -403,7 +403,8 @@ func hostEvidence(request HostRequest, digest string) json.RawMessage {
 	}
 	connections := []ConnectionEvidence{}
 	for _, connection := range request.connections() {
-		connections = append(connections, ConnectionEvidence{Active: true, Answered: true, Definition: true, Device: connection.device, Name: connection.name,
+		connections = append(connections, ConnectionEvidence{Active: true, Answered: true, Definition: true, Device: connection.device, Drift: []string{},
+			Name: connection.name, ObservedDevice: connection.device, ObservedParent: connection.parent, ObservedVLAN: connection.vlan,
 			Owned: true, Present: true, Role: connection.role, Zone: legZone})
 	}
 	refusal := VLANRefusalEvidence{Name: request.VLANRefusalUnit, Answered: true}

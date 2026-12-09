@@ -1,29 +1,47 @@
 package libvirt
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 )
 
 const (
-	roleTrunk = "trunk"
-	roleLeg   = "leg"
-	legZone   = "trusted"
+	roleTrunk   = "trunk"
+	roleLeg     = "leg"
+	legZone     = "trusted"
+	driftDevice = "device"
+	driftParent = "parent"
+	driftVLAN   = "vlan"
+	maxVLAN     = 4094
 )
 
+var (
+	connectionDevice = regexp.MustCompile(`\A[A-Za-z0-9_.-]{1,15}\z`)
+	connectionBridge = regexp.MustCompile(`\A[A-Za-z0-9_-]{1,15}\z`)
+)
+
+// ConnectionEvidence is one frozen trunk or leg as the host holds it.
 type ConnectionEvidence struct {
-	Active     bool   `json:"active"`
-	Answered   bool   `json:"answered"`
-	Definition bool   `json:"definition"`
-	Device     string `json:"device"`
-	Name       string `json:"name"`
-	Owned      bool   `json:"owned"`
-	Present    bool   `json:"present"`
-	Role       string `json:"role"`
-	Zone       string `json:"zone"`
+	Active         bool     `json:"active"`
+	Answered       bool     `json:"answered"`
+	Definition     bool     `json:"definition"`
+	Device         string   `json:"device"`
+	Drift          []string `json:"drift"`
+	Name           string   `json:"name"`
+	ObservedDevice string   `json:"observedDevice"`
+	ObservedParent string   `json:"observedParent"`
+	ObservedVLAN   int      `json:"observedVlan"`
+	Owned          bool     `json:"owned"`
+	Present        bool     `json:"present"`
+	Role           string   `json:"role"`
+	Zone           string   `json:"zone"`
 }
 
-type frozenConnection struct{ name, role, device string }
+type frozenConnection struct {
+	name, role, device, parent string
+	vlan                       int
+}
 
 func (r HostRequest) connections() []frozenConnection {
 	var frozen []frozenConnection
@@ -31,7 +49,7 @@ func (r HostRequest) connections() []frozenConnection {
 		frozen = append(frozen, frozenConnection{name: trunk.Name, role: roleTrunk, device: trunk.Bridge})
 	}
 	for _, leg := range r.Legs {
-		frozen = append(frozen, frozenConnection{name: leg.Name, role: roleLeg, device: leg.Device})
+		frozen = append(frozen, frozenConnection{name: leg.Name, role: roleLeg, device: leg.Device, parent: leg.Trunk, vlan: leg.VLAN})
 	}
 	slices.SortFunc(frozen, func(x, y frozenConnection) int { return strings.Compare(x.name, y.name) })
 	return frozen
@@ -54,8 +72,48 @@ func pairConnections(observed []ConnectionEvidence, request HostRequest) ([]Conn
 		if !entry.Answered {
 			return nil, libvirtHostSilent.Fail("NetworkManager did not answer for an owned trunk or VLAN leg", connectionRemedy)
 		}
+		if !slices.Equal(entry.Drift, shapeDrift(entry, connection)) {
+			return nil, libvirtEvidenceMismatch.Fail("the provider host evidence names a drift its observed trunk or VLAN leg does not show", "")
+		}
 	}
 	return sorted, nil
+}
+
+func shapeDrift(entry ConnectionEvidence, frozen frozenConnection) []string {
+	drift := []string{}
+	if !entry.Owned || !entry.Present {
+		return drift
+	}
+	if entry.ObservedDevice != frozen.device {
+		drift = append(drift, driftDevice)
+	}
+	if entry.ObservedParent != frozen.parent {
+		drift = append(drift, driftParent)
+	}
+	if entry.ObservedVLAN != frozen.vlan {
+		drift = append(drift, driftVLAN)
+	}
+	return drift
+}
+
+func validConnectionShapes(connections []ConnectionEvidence) error {
+	for _, entry := range connections {
+		known := !slices.ContainsFunc(entry.Drift, func(item string) bool { return item != driftDevice && item != driftParent && item != driftVLAN })
+		ordered := slices.IsSorted(entry.Drift) && len(slices.Compact(slices.Clone(entry.Drift))) == len(entry.Drift)
+		if entry.Drift == nil || !known || !ordered || len(entry.Drift) != 0 && (!entry.Owned || !entry.Present) {
+			return libvirtEvidenceMismatch.Fail("the provider host evidence names a trunk or VLAN leg drift it cannot carry", "")
+		}
+		if !entry.Answered {
+			continue
+		}
+		trunk := entry.Role == roleTrunk && connectionBridge.MatchString(entry.ObservedDevice) && entry.ObservedParent == "" && entry.ObservedVLAN == 0
+		leg := entry.Role == roleLeg && connectionDevice.MatchString(entry.ObservedDevice) && connectionBridge.MatchString(entry.ObservedParent) &&
+			entry.ObservedVLAN >= 1 && entry.ObservedVLAN <= maxVLAN
+		if !trunk && !leg {
+			return libvirtEvidenceMismatch.Fail("the provider host evidence observes a trunk or VLAN leg shape NetworkManager cannot hold", "")
+		}
+	}
+	return nil
 }
 
 func matchConnections(evidence HostEvidence, request HostRequest) error {
@@ -76,6 +134,9 @@ func matchConnections(evidence HostEvidence, request HostRequest) error {
 	for _, entry := range sorted {
 		if !entry.Present || !entry.Owned {
 			return libvirtHostDrifted.Fail("an owned trunk or VLAN leg is not present with this context's ownership", connectionRemedy)
+		}
+		if len(entry.Drift) != 0 {
+			return libvirtHostDrifted.Fail("an owned trunk or VLAN leg holds another "+strings.Join(entry.Drift, ", ")+" than its frozen one", connectionRemedy)
 		}
 		if !entry.Definition {
 			return libvirtHostDrifted.Fail("an owned trunk or VLAN leg does not carry its frozen definition", connectionRemedy)

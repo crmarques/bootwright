@@ -57,7 +57,7 @@
   },
   "machine-kubevirt-v1": {
     "contentDigest": "18df0153a185d1aee0621eee7dd20afa4af7b0cd99dfcc6a1ea9a80de380b0b0",
-    "fingerprint": "6781735f1add05d0f5128ce11971c96894287093f54661a83d309c27f73d025f"
+    "fingerprint": "931ebd358b91dff7b0450b72436fc38b9276f17ed4c0f08a39358fff7cdbbee1"
   },
   "machine-libvirt-root-reset-v1": {
     "contentDigest": "fc3ce0b9933baa9c5753a9548814105b984accf12d1c54517703bb30a1930a0f",
@@ -65,7 +65,7 @@
   },
   "machine-libvirt-v1": {
     "contentDigest": "b4005db552aee2c5e30a8fab2d74eeeefe5a6d3fa0f34e4bda9b90f90f1d4ddf",
-    "fingerprint": "6ecec78a6c0e4da8012d7f82987504db6ba074d5e5db117b29d3b4b55c4d5d7d"
+    "fingerprint": "ba25c05327cb63b5da6402c5dcfe2ca03f35590425e4119d1189f8f8c09b446b"
   },
   "machine-vsphere-root-reset-v1": {
     "contentDigest": "42975deec1c502e66227a83cc7348b4f7846af5a0f9344fe61716500e3c5fb4d",
@@ -73,7 +73,7 @@
   },
   "machine-vsphere-v1": {
     "contentDigest": "37767ea935747835a31560946d689b0894a2f5659ac800160240d52c59804cc1",
-    "fingerprint": "dce37771e5261dd82538bebd0c20e76c81f30e66cf21375ebfe74c2178cc7234"
+    "fingerprint": "ada1cfc0615576ad605c530bafcb44a346faeaff04a9b769f60cb4935d0edd99"
   },
   "mirror-files-v1": {
     "contentDigest": "c5245a2614387ecdfa96c95df2fc10f1c5ebf4ff60ff37656a5d9f263bab2e36",
@@ -180,7 +180,7 @@
     "fingerprint": "70337cf6100a969b65dfd21d6bfac4706b2db60ca88376960ded8cfea68993ac"
   },
   "substrate-host-libvirt-v1": {
-    "contentDigest": "b2fcb01043ccff51d065f7db4bb70d7c097f1b5eb89aae30a061c1c5d602d133",
-    "fingerprint": "33c6abedf8bc1674079895a878b45ade1cffee23166ff8e894661d8822d135f9"
+    "contentDigest": "271092df7ed73a11618eddcadebecd355d5243bbff953e8d767c93263ddd1e49",
+    "fingerprint": "ff6eee7053cb575cb2b13de011e7ddfb2badbcc506f758b61d8534d3bba57429"
   }
 }

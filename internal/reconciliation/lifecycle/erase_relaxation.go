@@ -116,7 +116,7 @@ func frozenLoci(plan reconciliation.Plan) map[string][]string {
 		}
 	}
 	for _, block := range plan.Blocks {
-		if block.Relaxation != "" && block.Relaxation != Unregistered {
+		if block.Relaxation != "" && block.Relaxation != Unregistered && len(relaxedLoci(block)) == 0 {
 			add(block.Object, block.Relaxation)
 		}
 		if block.Inverse != nil {
@@ -225,7 +225,11 @@ func relaxedRemoval(ctx context.Context, capability Capability, block reconcilia
 		}
 	}
 	slices.SortFunc(result.Effects, reconciliation.CompareEffects)
-	if whole := len(declared) == 1 && len(relaxed) == 1 && relaxed[0].Machine == block.Object && relaxed[0].Method != PoweredOff; whole {
+	whole := len(declared) == 1 && len(relaxed) == 1 && (relaxed[0].Machine == block.Object || declared[0].Whole && relaxed[0].Method == Abandon) && relaxed[0].Method != PoweredOff
+	if whole && relaxed[0].Machine != block.Object {
+		return result, blockRelaxation{method: relaxed[0].Method, loci: relaxed}, nil
+	}
+	if whole {
 		return result, blockRelaxation{method: relaxed[0].Method}, nil
 	}
 	return result, blockRelaxation{loci: relaxed}, nil
@@ -333,8 +337,9 @@ func (s engine) refuseInapplicableRelaxations(contextName string, decided operat
 	if decided.verb == reconciliation.Destroy && !decided.noop && !decided.unclaimed && !decided.finalize {
 		held = frozenRelaxations(decided.plan)
 	}
+	guests, _ := abandonedGuests(s.capabilities, decided.plan, methods)
 	for _, machine := range slices.Sorted(maps.Keys(methods)) {
-		if held[machine] == methods[machine] || slices.Contains(finalized[machine], methods[machine]) {
+		if held[machine] == methods[machine] || slices.Contains(finalized[machine], methods[machine]) || slices.ContainsFunc(slices.Collect(maps.Keys(guests)), func(guest string) bool { return guests[guest] == machine && held[guest] == Abandon }) {
 			continue
 		}
 		others := maps.Clone(methods)

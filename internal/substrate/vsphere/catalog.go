@@ -35,7 +35,9 @@ var historyUnread = diagnostics.Stop{Code: "vsphere.machine-history-unread", Lev
 	Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat, Meaning: "vCenter did not list, within one bounded read, the creation events and tasks of the Machine's folder and template since its apply recorded its intent, so neither the VM's absence nor its ownership is proved",
 	Remedy: "grant the principal System.View and System.Read on the VM folder and template, or wait until fewer tasks run there, then repeat the operation", Exits: []diagnostics.Exit{{Kind: diagnostics.ExitFixTarget}, {Kind: diagnostics.ExitRepeat}}}
 
-func Stops() []diagnostics.Stop { return []diagnostics.Stop{unproved, refused, inFlight, unrecorded, historyUnread} }
+func Stops() []diagnostics.Stop {
+	return []diagnostics.Stop{unproved, refused, inFlight, unrecorded, historyUnread}
+}
 
 func beforeRun(err error) error {
 	found := diagnostics.Of(err)

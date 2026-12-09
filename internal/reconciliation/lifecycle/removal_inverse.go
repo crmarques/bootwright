@@ -350,6 +350,9 @@ func (s Service) refuseUnsafeAbandonment(plan reconciliation.Plan, phases remova
 		if err := s.refuseGuardedAbandonment(plan, phases, machine); err != nil {
 			return err
 		}
+		if err := s.refuseHostedAbandonment(plan, requested, machine); err != nil {
+			return err
+		}
 	}
 	abandoned, gone := map[string]bool{}, map[string]bool{}
 	installed, _ := s.hostRoles(plan)
@@ -398,6 +401,67 @@ func (s Service) refuseGuardedAbandonment(plan reconciliation.Plan, phases remov
 		}
 	}
 	return nil
+}
+
+func (s Service) refuseHostedAbandonment(plan reconciliation.Plan, requested map[string]string, machine string) error {
+	token := "--authorize " + relaxationToken(machine, Abandon)
+	for _, block := range plan.Blocks {
+		hosted, offers := s.capabilityOf(block).(HostedAbandonment)
+		if !offers || block.Object != machine {
+			continue
+		}
+		host, guest, err := hosted.AbandonHost(block)
+		if err != nil {
+			return err
+		}
+		if !guest || host != "" && requested[host] == Abandon {
+			continue
+		}
+		where, remedy := "the controller", "repeat the destroy without "+token+" so the step "+block.ID+" removes the guest"
+		if host != "" {
+			where = "Machine/" + host
+			remedy += ", or delete the context with bootwright context delete --purge --allow-orphans once " + where + " is lost"
+		}
+		return destroyAbandonUnsafe.Fail(
+			token+" names Machine/"+machine+", whose step "+block.ID+" leaves its guest on "+where+", which this destroy still reaches and whose removal then meets a guest it does not own; a guest is left in place only beside its provider host", remedy)
+	}
+	return nil
+}
+
+func abandonedGuests(capabilities CapabilityResolver, plan reconciliation.Plan, methods map[string]string) (map[string]string, error) {
+	guests := map[string]string{}
+	if capabilities == nil || !slices.Contains(slices.Collect(maps.Values(methods)), Abandon) {
+		return guests, nil
+	}
+	for _, block := range plan.Blocks {
+		capability, _ := capabilities.Resolve(block.Kind, block.Implementation)
+		hosted, offers := capability.(HostedAbandonment)
+		if !offers || methods[block.Object] != "" {
+			continue
+		}
+		host, guest, err := hosted.AbandonHost(block)
+		if err != nil {
+			return nil, destroyAbandonUnsafe.Fail(
+				"this destroy cannot read which provider host holds the guest of the step "+block.ID+", so it cannot tell whether an abandoned provider host leaves Machine/"+block.Object+" in place: "+err.Error(),
+				"repeat the destroy without the abandonment of a provider host, naming each Machine to leave in place")
+		}
+		if guest && host != "" && methods[host] == Abandon {
+			guests[block.Object] = host
+		}
+	}
+	return guests, nil
+}
+
+func expandedAbandonment(capabilities CapabilityResolver, plan reconciliation.Plan, methods map[string]string) (map[string]string, error) {
+	guests, err := abandonedGuests(capabilities, plan, methods)
+	if err != nil || len(guests) == 0 {
+		return methods, err
+	}
+	expanded := maps.Clone(methods)
+	for guest := range guests {
+		expanded[guest] = Abandon
+	}
+	return expanded, nil
 }
 
 func (s Service) reachesAbandoned(block reconciliation.Block, machine string, phases removalPhases) bool {

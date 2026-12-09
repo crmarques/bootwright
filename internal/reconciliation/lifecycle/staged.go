@@ -959,6 +959,12 @@ func (s engine) planBinding(decided operationPlan) (*confirm.PlanBinding, error)
 		}
 	}
 	binding.Withdraws = append(binding.Withdraws, decided.plan.Withdraws...)
+	for machine, method := range frozenRelaxations(decided.plan) {
+		if method == Abandon {
+			binding.Abandoned = append(binding.Abandoned, "Machine/"+machine)
+		}
+	}
+	slices.Sort(binding.Abandoned)
 	binding.Releases, binding.Ends = slices.Clone(decided.releases), decided.settles()
 	binding.Attended = decided.widens != nil && len(requiredTokens(decided.plan)) == 0 || attendedRelaxation(s.command.relaxing, decided.plan) || decided.settles() || len(s.command.rollback) != 0
 	return binding, nil

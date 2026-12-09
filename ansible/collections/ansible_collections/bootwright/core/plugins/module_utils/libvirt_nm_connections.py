@@ -10,12 +10,15 @@ nmcli has no property for a profile's user data (its `user` setting carries
 none it can set or show), so each profile is published as a keyfile that
 Bootwright writes atomically and NetworkManager loads by path; nmcli only reads,
 loads, activates and deletes. A profile is this provider's only when its UUID,
-name, type, device and backing file are the frozen ones and its keyfile carries
-each of the four user data keys with the frozen value. A keyfile whose user data
-names this context and provider, but which the request no longer freezes, is
-still this provider's when its name, UUID, type and device are the ones the same
-derivation gives: the apply and the removal delete it, so a dropped Network
-never leaves a leg up outside the routing table.
+name, type and backing file are the frozen ones and its keyfile carries each of
+the five user data keys with the frozen value. Its device, VLAN and parent are
+shape, never ownership: an owned profile whose keyfile or activation names
+other ones is owned and drifted, and the apply redefines that connection alone
+once no domain uses the device it holds. A keyfile whose user data names this
+context, provider and ownership ID, but which the request no longer freezes, is
+still this provider's when its name, UUID and type are the ones the same
+derivation gives, whatever device it names: the apply and the removal delete it,
+so a dropped Network never leaves a leg up outside the routing table.
 """
 
 from __future__ import annotations
@@ -48,6 +51,7 @@ LINK_POLLS = 20
 IDENTIFIER = re.compile(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\Z")
 BRIDGE = re.compile(r"[A-Za-z0-9_-]{1,15}\Z")
 DEVICE = re.compile(r"[A-Za-z0-9_.-]{1,15}\Z")
+VLAN_ID = re.compile(r"[1-9][0-9]{0,3}\Z")
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\Z")
 MAC = re.compile(r"[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}\Z")
 FORWARDS = ("", "none", "nat")
@@ -207,7 +211,7 @@ def leg_connection(context, provider, owner, leg):
     address = leg["address"]
     entry = {
         "name": leg["name"], "uuid": leg["uuid"], "role": "leg", "device": leg["device"], "type": "vlan", "bridge": leg["trunk"],
-        "network": leg["network"], "address": address, "cidr": leg["cidr"], "forward": leg["forward"],
+        "vlan": leg["vlan"], "network": leg["network"], "address": address, "cidr": leg["cidr"], "forward": leg["forward"],
         "sections": [
             ("connection", [("id", leg["name"]), ("uuid", leg["uuid"]), ("type", "vlan"), ("interface-name", leg["device"]),
                             ("autoconnect", "true"), ("zone", ZONE)]),
@@ -333,11 +337,27 @@ def read_path(path, owner):
     return True, parse_keyfile(content)
 
 
+def keyfile_shape(groups, role):
+    """The device, VLAN and parent a keyfile names, checked by grammar alone, or None when one is unreadable.
+
+    A trunk has no VLAN and no parent.
+    """
+    device = groups.get("connection", {}).get("interface-name", "")
+    if role == "trunk":
+        return (device, 0, "") if BRIDGE.match(device) else None
+    vlan = groups.get("vlan", {})
+    number, parent = vlan.get("id", ""), vlan.get("parent", "")
+    if not (DEVICE.match(device) and BRIDGE.match(parent) and VLAN_ID.match(number) and int(number) <= 4094):
+        return None
+    return device, int(number), parent
+
+
 def owned_identity(groups, context, provider, context_id, name):
     """The trunk or leg a keyfile proves this context and provider own under that name, or None.
 
-    Its `[user]` group names this context, ownership ID and provider, and its name, UUID, type and device are the ones the frozen
-    derivation gives a connection of that role.
+    Its `[user]` group is exactly the five keys naming this context, ownership ID and provider, and its name, UUID and type are
+    the ones the frozen derivation gives a connection of that role. Its device, VLAN and parent are its shape: an unreadable
+    one leaves `shape` False, which proves nothing gone.
     """
     if groups is None:
         return None
@@ -345,23 +365,23 @@ def owned_identity(groups, context, provider, context_id, name):
     if (set(user) != USER_KEYS or user["bootwright.io.context"] != context or user["bootwright.io.provider"] != provider
             or user["bootwright.io.ownership-id"] != context_id):
         return None
-    role, network, device = user["bootwright.io.role"], user["bootwright.io.network"], connection.get("interface-name", "")
+    role, network = user["bootwright.io.role"], user["bootwright.io.network"]
     if connection.get("id") != name or connection.get("uuid") != connection_uuid(context, context_id, name):
         return None
     if role == "trunk":
-        valid = (BRIDGE.match(network) and name == "bootwright-%s-%s-trunk-%s" % (context, provider, network)
-                 and connection.get("type") == "bridge" and device == network)
+        valid = BRIDGE.match(network) and name == "bootwright-%s-%s-trunk-%s" % (context, provider, network) and connection.get("type") == "bridge"
         kind = "bridge"
     elif role == "leg":
-        vlan = groups.get("vlan", {})
-        valid = (IDENTIFIER.match(network) and name == "bootwright-%s-%s" % (context, network) and connection.get("type") == "vlan"
-                 and DEVICE.match(device) and BRIDGE.match(vlan.get("parent", "")) and device == "%s.%s" % (vlan.get("parent"), vlan.get("id")))
+        valid = IDENTIFIER.match(network) and name == "bootwright-%s-%s" % (context, network) and connection.get("type") == "vlan"
         kind = "vlan"
     else:
         return None
     if not valid:
         return None
-    return {"name": name, "uuid": connection["uuid"], "role": role, "device": device, "type": kind, "network": network}
+    shape = keyfile_shape(groups, role)
+    device, vlan, parent = shape or ("", 0, "")
+    return {"name": name, "uuid": connection["uuid"], "role": role, "device": device, "type": kind, "network": network,
+            "vlan": vlan, "bridge": parent if role == "leg" else device, "shape": shape is not None}
 
 
 def unfrozen_keyfiles(root, owner, context, provider, context_id, frozen):
@@ -479,10 +499,38 @@ def interface_names(runner, uuids):
     return names if all(uuid in names for uuid in uuids) else None
 
 
+def frozen_shape(entry):
+    """The device, VLAN and parent a wanted connection freezes; a trunk has no VLAN and no parent."""
+    if entry["role"] == "trunk":
+        return entry["device"], 0, ""
+    return entry["device"], entry["vlan"], entry["bridge"]
+
+
+def observed_shape(record, shape, profile):
+    """Record the shape the host holds: the device the profile is active on, else the keyfile's, and its VLAN and parent.
+
+    `on` is the device the profile is active on, empty when it is not. A
+    device outside NetworkManager's grammar proves nothing, so the record
+    is unanswered.
+    """
+    on = profile["device"] if profile is not None and profile["active"] == "yes" else ""
+    device = on or shape[0]
+    record.update(on=on, observedDevice=device, observedVlan=shape[1], observedParent=shape[2])
+    if not DEVICE.match(device):
+        record.update(answered=False, on="", observedDevice="")
+    return record
+
+
 def judge(runner, entry, listing, root, owner):
-    """One wanted connection as the host holds it, and what of it collides."""
+    """One wanted connection as the host holds it, and what of it collides.
+
+    An owned connection whose device, VLAN or parent differs from the frozen
+    ones is owned and drifted: `drift` names each, and the apply redefines it
+    in place once no domain uses its observed device.
+    """
+    frozen = frozen_shape(entry)
     record = dict(entry, answered=True, present=False, owned=False, active=False, definition=False, zone="",
-                  stale=False, collisions=[])
+                  stale=False, collisions=[], drift=[], on="", observedDevice=frozen[0], observedVlan=frozen[1], observedParent=frozen[2])
     path = keyfile_path(root, entry)
     exists, groups = read_keyfile(root, entry, owner)
     record["file"] = exists
@@ -511,13 +559,20 @@ def judge(runner, entry, listing, root, owner):
             entry["uuid"], entry["role"], entry["name"]))
         return record
     record["owned"] = True
-    if profile["active"] == "yes" and profile["device"] != entry["device"]:
-        record["collisions"].append("owned connection %s is active on another interface" % entry["name"])
-    record["active"] = profile["active"] == "yes" and profile["device"] == entry["device"]
+    shape = keyfile_shape(groups, entry["role"])
+    if shape is None:
+        record["answered"] = False
+        record["collisions"].append("the keyfile of owned connection %s names an interface, VLAN or parent NetworkManager cannot hold: "
+                                    "delete that keyfile and repeat" % entry["name"])
+        return record
+    observed_shape(record, shape, profile)
+    observed = (record["observedDevice"], record["observedVlan"], record["observedParent"])
+    record["drift"] = [name for name, index in (("device", 0), ("parent", 2), ("vlan", 1)) if observed[index] != frozen[index]]
+    record["active"] = record["on"] == entry["device"]
     record["definition"] = carries(groups, entry) and all(shown.get(key) == value for key, value in entry["properties"].items())
     if record["active"] and not entry.get("address"):
         empty = addressless_device(runner, entry["device"])
-        record["answered"] = empty is not None
+        record["answered"] = record["answered"] and empty is not None
         record["definition"] = record["definition"] and empty is True
     return record
 
@@ -551,8 +606,17 @@ def addressless_device(runner, device):
 
 
 def judge_unfrozen(runner, entry, listing, root):
-    """One owned keyfile the request no longer freezes as the host holds it, and what of it collides."""
-    record = dict(entry, answered=True, present=False, owned=False, active=False, file=True, collisions=[])
+    """One owned keyfile the request no longer freezes as the host holds it, and what of it collides.
+
+    Its observed device is the one its profile is active on, else the one
+    its keyfile names, which a guest check and the proof of its removal read.
+    """
+    record = dict(entry, answered=entry["shape"], present=False, owned=False, active=False, file=True, collisions=[], drift=[],
+                  on="", observedDevice=entry["device"], observedVlan=entry["vlan"], observedParent=entry["bridge"] if entry["role"] == "leg" else "")
+    if not entry["shape"]:
+        record["collisions"].append("the keyfile of owned connection %s, which the request no longer freezes, names an interface, VLAN "
+                                    "or parent NetworkManager cannot hold: delete that keyfile and repeat" % entry["name"])
+        return record
     held = [profile for profile in listing if profile["uuid"] == entry["uuid"]]
     if not held:
         return record
@@ -568,13 +632,16 @@ def judge_unfrozen(runner, entry, listing, root):
                                     "delete that profile and repeat" % (entry["uuid"], entry["role"], entry["name"]))
         return record
     record["owned"] = True
-    record["active"] = profile["active"] == "yes" and profile["device"] == entry["device"]
+    observed_shape(record, (entry["device"], record["observedVlan"], record["observedParent"]), profile)
+    record["active"] = record["on"] == entry["device"]
     return record
 
 
 def unanswered(entry, **fields):
+    shape = frozen_shape(entry) if "shape" not in entry else (entry["device"], entry["vlan"], entry["bridge"] if entry["role"] == "leg" else "")
     record = dict(entry, answered=False, present=False, owned=False, active=False, definition=False, zone="", stale=False,
-                  file=False, foreign_file=False, collisions=[])
+                  file=False, foreign_file=False, collisions=[], drift=[], on="", observedDevice=shape[0], observedVlan=shape[1],
+                  observedParent=shape[2])
     record.update(fields)
     return record
 
@@ -647,8 +714,17 @@ def inspect(runner, request, root=None, owner=0, reuse=None):
     return seen
 
 
+EVIDENCE = ("name", "role", "device", "answered", "present", "owned", "active", "definition", "zone", "drift", "observedDevice",
+            "observedParent", "observedVlan")
+
+
 def evidence(record):
-    return {key: record[key] for key in ("name", "role", "device", "answered", "present", "owned", "active", "definition", "zone")}
+    return {key: record[key] for key in EVIDENCE}
+
+
+def held_devices(records):
+    """The devices this provider's owned connections are active on, the ones a drifted connection still holds included."""
+    return {record["on"] for record in records if record["owned"] and record["on"]}
 
 
 def refusals(seen, requested):
@@ -695,7 +771,7 @@ def observe(runner, request, root=None, owner=0):
         "connectionsAnswered": seen["answered"],
         "unfrozenConnections": sorted(record["name"] for record in seen["unfrozen"]),
         "refusals": refusals(seen, bool(seen["records"])),
-        "devices": sorted(record["device"] for record in held if record["owned"] and record["active"]),
+        "devices": sorted(held_devices(held)),
         "pseudo": host_networks(seen["records"]),
         "trunks": [{"name": record["name"], "bridge": record["device"], "present": record["present"] or link_present(record["device"]),
                     "drifted": record["owned"] and record["active"] and not record.get("definition", True)}
@@ -726,9 +802,33 @@ def write_keyfile(root, entry):
     atomic_publish.publish(root, os.path.basename(keyfile_path(root, entry)), keyfile(entry), 0o600)
 
 
-def converge(runner, record, root):
-    """Bring one owned connection to its frozen definition and activate it."""
+def pending_name(record):
+    return ".bootwright-pending-" + record["uuid"]
+
+
+def pending_device(root, record):
+    """The device a redefinition left to prove gone, kept until a run proves it."""
+    try:
+        with open(os.path.join(root, pending_name(record)), encoding="ascii") as stream:
+            device = stream.read()
+    except FileNotFoundError:
+        return ""
+    if not DEVICE.fullmatch(device):
+        raise ValueError("the pending redefinition record of connection %s names no device" % record["name"])
+    return device
+
+
+def converge(runner, record, root, frozen, sleep=time.sleep):
+    """Bring one owned connection to its frozen definition and activate it.
+
+    A drifted one is redefined in place, its profile alone, and the device it
+    held, when no frozen connection names it, is proved gone; that device is
+    recorded first, so every later run proves it again until one does.
+    """
     changed = False
+    left = record["observedDevice"] if record["drift"] and record["observedDevice"] not in frozen else pending_device(root, record)
+    if record["drift"] and left:
+        atomic_publish.publish(root, pending_name(record), left.encode("ascii"), 0o600)
     if not record["definition"]:
         write_keyfile(root, record)
         require(runner, [NMCLI, "connection", "load", keyfile_path(root, record)], "load connection " + record["name"])
@@ -736,49 +836,71 @@ def converge(runner, record, root):
     if changed or not record["active"]:
         require(runner, [NMCLI, "-w", WAIT, "connection", "up", "uuid", record["uuid"]], "activate connection " + record["name"])
         changed = True
+    if left and left not in frozen and not links_gone([left], sleep=sleep):
+        raise ValueError("device %s that connection %s held remains after its redefinition; check ip link show and repeat" % (
+            left, record["name"]))
+    if left:
+        os.unlink(os.path.join(root, pending_name(record)))
     return changed
 
 
+def guarded_devices(record):
+    """The devices whose domains a change of this connection could disconnect.
+
+    A trunk carries its guests on its frozen bridge and on any other device
+    it holds; a drifted or unfrozen leg on the device it holds.
+    """
+    if record["role"] == "trunk":
+        return list(dict.fromkeys(device for device in (record["device"], record["observedDevice"]) if device))
+    if record["drift"] or "shape" in record:
+        return [record["observedDevice"]] if record["observedDevice"] else []
+    return []
+
+
 def guard(seen, guests, conflicts):
-    """Refuse before any effect: a collision, a host link or route a connection would take, or a drifted trunk in use."""
+    """Refuse before any effect: a collision, a host link or route a connection would take, or a drifted connection in use."""
     found = refusals(seen, True)
     if found:
         raise ValueError("the trunks and VLAN legs refuse before any change: %s" % "; ".join(found))
-    collided, _shadows, answered = conflicts(host_networks(seen["records"]),
-                                             {record["device"] for record in seen["records"] if record["owned"] and record["active"]})
+    collided, _shadows, answered = conflicts(host_networks(seen["records"]), held_devices(seen["records"]))
     if not answered:
         raise ValueError("the host did not answer ip link show or ip route show table all, so nothing proves a VLAN leg free")
     if collided:
         raise ValueError("a trunk or VLAN leg would collide with the host: %s" % "; ".join(collided))
     for record in seen["records"]:
-        if record["role"] == "trunk" and record["owned"] and record["active"] and not record["definition"]:
-            quiet(record, guests(record["device"]))
+        if record["owned"] and (record["drift"] or record["role"] == "trunk" and record["active"] and not record["definition"]):
+            for device in guarded_devices(record):
+                quiet(device, guests(device))
 
 
 class GuestsRefusal(ValueError):
     def __init__(self, device, guests):
         self.device = device
         self.guests = guests
-        reason = "the hypervisor did not answer which domains run on the trunk" if guests is None else "the trunk still carries active domains"
+        if guests is None:
+            reason = "the hypervisor did not answer which domains run on device %s" % device
+        else:
+            reason = "device %s still carries active domains" % device
         super().__init__(reason)
 
 
-def quiet(record, plugged):
+def quiet(device, plugged):
     if plugged is None or plugged:
-        raise GuestsRefusal(record["device"], plugged)
+        raise GuestsRefusal(device, plugged)
 
 
-def settle(runner, request, guests, conflicts, root, owner):
+def settle(runner, request, guests, conflicts, root, owner, sleep=time.sleep):
     seen = inspect(runner, request, root, owner)
     guard(seen, guests, conflicts)
     changed = reconcile_carrier(runner, request, legs_of(request), owner)
+    frozen = {record["device"] for record in seen["records"]}
     for record in seen["records"]:
         if record["role"] == "trunk":
-            changed = converge(runner, record, root) or changed
+            changed = converge(runner, record, root, frozen, sleep) or changed
     # Reactivating a trunk takes its legs down with it, so the legs are read again.
     for record in inspect(runner, request, root, owner, reuse=seen)["records"]:
         if record["role"] == "leg":
-            changed = converge(runner, record, root) or changed
+            changed = converge(runner, record, root, frozen, sleep) or changed
     after = inspect(runner, request, root, owner, reuse=seen)
     missing = [record["name"] for record in after["records"]
                if not (record["answered"] and record["owned"] and record["active"] and record["definition"] and record["zone"] == ZONE)]
@@ -815,6 +937,8 @@ def delete(runner, records, root):
             if (record["present"] or record.get("stale", True)) and os.path.lexists(path):
                 os.unlink(path)
                 changed = True
+            if os.path.lexists(os.path.join(root, pending_name(record))):
+                os.unlink(os.path.join(root, pending_name(record)))
     return changed
 
 
@@ -834,13 +958,14 @@ def removable(seen, records, what):
 
 
 def remove_all(runner, seen, records, guests, root, what, kept=()):
-    """Remove the given connections once nothing runs on a trunk among them, and prove each profile, keyfile and device gone."""
+    """Remove the given connections once nothing runs on a device they hold, and prove each profile, keyfile and device gone."""
     removable(seen, records, what)
     for record in records:
-        if record["role"] == "trunk" and (record["present"] or link_present(record["device"])):
-            quiet(record, guests(record["device"]))
+        for device in guarded_devices(record):
+            if record["present"] or link_present(device):
+                quiet(device, guests(device))
     changed = delete(runner, records, root)
-    devices = [record["device"] for record in records if record["device"] not in set(kept)]
+    devices = list(dict.fromkeys(record["observedDevice"] for record in records if record["observedDevice"] not in set(kept)))
     return changed, devices
 
 
@@ -900,8 +1025,8 @@ def manage(runner, request, state, guests, conflicts, root=None, owner=0, sleep=
 
     `pruned` removes only the owned connections the request no longer
     freezes; `present` does that first too, then holds the frozen ones;
-    `absent` removes both. `guests(bridge)` names the domains plugged into a
-    trunk, or None when the hypervisor did not answer; `conflicts(networks,
+    `absent` removes both. `guests(device)` names the domains plugged into a
+    trunk or leg device, or None when the hypervisor did not answer; `conflicts(networks,
     ours)` is the host's link and route collision check over the trunks and legs.
     """
     root = CONNECTIONS if root is None else root
@@ -914,4 +1039,4 @@ def manage(runner, request, state, guests, conflicts, root=None, owner=0, sleep=
         return changed
     if not wanted(request):
         return reconcile_carrier(runner, request, [], owner) or changed
-    return settle(runner, request, guests, conflicts, root, owner) or changed
+    return settle(runner, request, guests, conflicts, root, owner, sleep) or changed
