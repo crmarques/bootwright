@@ -36,8 +36,8 @@ func (s engine) presentation(ctx context.Context, decided operationPlan) (PlanRe
 	}
 	result.Plan = digest
 	result.Verb, result.Warnings = string(decided.verb), append(slices.Clone(decided.binding.warnings), s.removalWarnings(decided.removed())...)
-	result.KeepGoing = s.command.keepGoing && decided.verb == reconciliation.Destroy
-	if result.KeepGoing && decided.basis.record.Verb == reconciliation.Apply {
+	result.KeepGoing = s.command.keepGoing
+	if result.KeepGoing && decided.verb == reconciliation.Destroy && decided.basis.record.Verb == reconciliation.Apply {
 		markSourceProofs(result.Steps, decided.basis.blocks, abandonedBlocks(decided.plan))
 	}
 	result.Continuation = !decided.fresh

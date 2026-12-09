@@ -183,7 +183,7 @@ func progressMeter(completed, total int, label string, opts PresentationOptions)
 func (d *display) lifecycleSteps(result lifecycle.PlanResult) {
 	d.custom(func(r *displayRenderer) {
 		previousStage := ""
-		keepGoing := result.KeepGoing && !cleanupPreviewBlocked(result)
+		keepGoing := result.KeepGoing && result.Verb == destroyVerb && !cleanupPreviewBlocked(result)
 		blockedBy := retryDependents(result.Steps)
 		for index, planned := range result.Steps {
 			if planned.Stage != previousStage {

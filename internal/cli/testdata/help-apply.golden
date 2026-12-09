@@ -27,6 +27,7 @@
                      rebind=, rollback=)
       --clusters     Select comma-separated clusters and their prerequisites
       --dry-run      Limit work to the command's dry-run boundary
+      --keep-going   Continue independent apply steps past a failure confined to its target
       --machines     Select comma-separated machines and their prerequisites
       --parallelism  Set the maximum number of running steps (positive integer) · default 16
       --stage        Select comma-separated stages to start (default: all) (values: controller,

@@ -59,8 +59,8 @@ func planCommandOf(verb reconciliation.Verb, asked Command) (command, error) {
 	if (asked.Floor != "" || len(asked.Objects) != 0) && verb != reconciliation.Destroy {
 		return command{}, engineInputInvalid.Fail("only a destroy takes a floor", "repeat the preview with --stage selecting what an apply starts")
 	}
-	if verb != reconciliation.Destroy && (asked.KeepGoing || len(asked.FloorClusters) != 0 || len(asked.Relaxations) != 0 || len(asked.Unregistered) != 0 || len(asked.PoweredOff) != 0) {
-		return command{}, engineInputInvalid.Fail("only a destroy takes --keep-going, --clusters as a floor, --authorize or --unregistered", "repeat the apply without them")
+	if verb != reconciliation.Destroy && (len(asked.FloorClusters) != 0 || len(asked.Relaxations) != 0 || len(asked.Unregistered) != 0 || len(asked.PoweredOff) != 0) {
+		return command{}, engineInputInvalid.Fail("only a destroy takes --clusters as a floor, a removal authorization or --unregistered", "repeat the apply without them")
 	}
 	if fixed.floor, err = floorOfCommand(asked.Floor, asked.FloorClusters, asked.Objects, asked.Relaxations, asked.PoweredOff); err != nil {
 		return command{}, err

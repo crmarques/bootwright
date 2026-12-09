@@ -9,7 +9,7 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
-func TestDestroyKeepGoingDispatchesOnlyForDestroy(t *testing.T) {
+func TestKeepGoingDispatchesForApplyAndDestroy(t *testing.T) {
 	for _, test := range []struct {
 		args []string
 		want bool
@@ -17,24 +17,25 @@ func TestDestroyKeepGoingDispatchesOnlyForDestroy(t *testing.T) {
 		{[]string{"destroy", "--keep-going"}, true},
 		{[]string{"destroy", "--dry-run", "--keep-going"}, true},
 		{[]string{"destroy", "--keep-going=false"}, false},
+		{[]string{"apply", "--keep-going"}, true},
+		{[]string{"apply", "--dry-run", "--keep-going"}, true},
+		{[]string{"apply", "--keep-going=false"}, false},
 	} {
 		_, _, _, record := runRecorded(test.args)
 		var keep bool
 		switch request := record.request.(type) {
 		case lifecycle.DestroyRequest:
 			keep = request.Command.KeepGoing
+		case lifecycle.ApplyRequest:
+			keep = request.Command.KeepGoing
 		case lifecycle.PlanRequest:
-			keep = request.Command.KeepGoing && request.Verb == "destroy" && request.Readiness
+			keep = request.Command.KeepGoing && string(request.Verb) == test.args[0] && request.Readiness
 		default:
 			t.Fatalf("%v dispatched %#v", test.args, request)
 		}
 		if keep != test.want {
 			t.Fatalf("%v dispatched %#v", test.args, record.request)
 		}
-	}
-	code, _, _, record := runRecorded([]string{"apply", "--keep-going"})
-	if code != 2 || record.calls != 0 {
-		t.Fatalf("apply --keep-going: code=%d calls=%d", code, record.calls)
 	}
 }
 

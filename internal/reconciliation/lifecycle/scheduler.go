@@ -176,7 +176,7 @@ func (s Service) ThrottleCapacity(key string) int {
 func (s engine) newScheduler(work invocation, states reconciliation.BlockStates, selection reconciliation.Selection, phases, removalPlanPhases removalPhases) *scheduler {
 	plan := work.plan
 	return &scheduler{
-		keepGoing: s.command.keepGoing && work.operation.Verb == reconciliation.Destroy,
+		keepGoing: s.command.keepGoing && (work.operation.Verb == reconciliation.Apply || work.operation.Verb == reconciliation.Destroy),
 		service:   s, invocation: work, selection: selection, bound: s.concurrency(),
 		states: states, readiness: newReadiness(work.ordered(), states), running: map[string]bool{}, observed: map[string]bool{}, worked: map[string]bool{},
 		unstarted: map[string]bool{}, causedByObservation: map[string]bool{}, announced: map[string]int{},
@@ -537,7 +537,7 @@ func (c *scheduler) settle(finished step) {
 	c.settleWindow(finished)
 	c.warn(finished)
 	if c.keepGoing && c.worked[finished.block] && finished.state == reconciliation.BlockFailed {
-		c.stopAdmission = !localRemovalFailure(finished.err) || !c.fence(finished.block) || c.stopAdmission
+		c.stopAdmission = !confinedTargetFailure(finished.err) || !c.fence(finished.block) || c.stopAdmission
 	}
 	if finished.unstarted {
 		c.unstarted[finished.block] = true
@@ -658,7 +658,7 @@ func environmentFault(err error) (diagnostics.Stop, string, bool) {
 	return diagnostics.Stop{}, "", false
 }
 
-func localRemovalFailure(err error) bool {
+func confinedTargetFailure(err error) bool {
 	failure, ok := err.(*diagnostics.Failure)
 	if !ok || diagnostics.ConfinementOf(err) != diagnostics.ConfinementTarget {
 		return false

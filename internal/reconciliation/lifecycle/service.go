@@ -137,7 +137,7 @@ func (s Service) Plan(ctx context.Context, request PlanRequest) (*PlanResult, er
 	}
 	e := s.serving(fixed)
 	result, err := e.planWithin(ctx, request, nil)
-	if fixed.keepGoing && result != nil && err != nil {
+	if fixed.keepGoing && request.Verb == reconciliation.Destroy && result != nil && err != nil {
 		result.Checks = append(result.Checks, PlanCheck{
 			ID: "destroy-admission", Status: "failed", Summary: "No cleanup would start under the current checks",
 		})
@@ -351,7 +351,7 @@ func (s engine) preview(ctx context.Context, decision decider, view View, previe
 			decided.sites = sitePlan.sites
 		}
 	}
-	if result.KeepGoing {
+	if result.KeepGoing && decided.verb == reconciliation.Destroy {
 		store := s.store(view)
 		if err := previousRemovalFailures(ctx, store, decided.basis, result.Steps); err != nil {
 			return &result, decided, marked.basis, err

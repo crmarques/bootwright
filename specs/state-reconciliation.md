@@ -3939,6 +3939,13 @@ deadline ([process boundary](security.md#process-boundary)); its attempt still
 records `canceled`. Cancellation is never a pause. See [keep-going removal](#keep-going-removal) for the opt-in
 destroy policy.
 
+`apply --keep-going` continues after a recorded failure whose stop
+confines it to its target. It uses the same graph, claim and Machine
+failure domain as [keep-going removal](#keep-going-removal). Initial
+admission and the proof of every unproved effect still precede new work.
+An incomplete invocation reports its recorded steps and retains the
+operation for continuation.
+
 ### Removal ownership
 
 Destroy is planned from the plan its apply froze, not from desired state and

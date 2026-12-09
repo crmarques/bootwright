@@ -185,8 +185,11 @@ func writeLifecycleSteps(text *display, result lifecycle.PlanResult) {
 			}
 		}
 	}
-	if result.KeepGoing {
+	if result.KeepGoing && result.Verb == destroyVerb {
 		writeCleanupPreview(text, result)
+	} else if result.KeepGoing {
+		text.section("Keep going")
+		text.lines([]string{"Independent apply steps can continue after a recorded failure confined to its target."})
 	}
 	if opening := planOpening(&result); opening != "" && (len(result.Steps) != 0 || result.Restores != "") {
 		text.section("")
@@ -434,7 +437,7 @@ func writeLifecycleOperationAs(out io.Writer, result *lifecycle.OperationResult,
 		text.section("")
 		text.lines([]string{settledNote(result)})
 	}
-	if result.KeepGoing && result.Receipt.State != "done" && len(result.Blocks) != 0 {
+	if result.KeepGoing && result.Verb == destroyVerb && result.Receipt.State != "done" && len(result.Blocks) != 0 {
 		writeRemainingCleanup(&text, result)
 	} else if len(result.Blocks) != 0 {
 		text.section("Result")

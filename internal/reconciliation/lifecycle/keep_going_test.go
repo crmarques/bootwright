@@ -32,6 +32,37 @@ var targetLocalRemoval = diagnostics.Stop{
 	Code: "test.removal-local", Cause: diagnostics.CauseTarget, Certainty: diagnostics.CertaintyNone, Confinement: diagnostics.ConfinementTarget,
 }
 
+type refusingApply struct{ *testCapability }
+
+func (r refusingApply) Apply(ctx context.Context, execution Execution) (Result, error) {
+	result, err := r.testCapability.Apply(ctx, execution)
+	if err == nil && execution.Block.ID == "worker-a" {
+		return Result{Outcome: reconciliation.OutcomeFailed}, targetLocalRemoval.Fail("target refused", "")
+	}
+	return result, err
+}
+
+func TestApplyKeepGoingStartsOnlyIndependentWorkAfterAConfinedFailure(t *testing.T) {
+	t.Parallel()
+	for _, keep := range []bool{false, true} {
+		first, peer, other := definition("worker-a"), definition("worker-b"), definition("worker-c")
+		first.Throttle = reconciliation.CephOrchestratorKey("alpha")
+		peer.Throttle = first.Throttle
+		h := scheduled(t, 1, first, peer, other, dependent("dependent", first.ID))
+		h.reconfigure(func(c *TestConfig) { c.Capabilities = testResolver{capability: refusingApply{h.capability}} })
+		asked := ApplyRequest{ContextName: testContextName, Command: Command{KeepGoing: keep}, SkipConfirmation: true}
+		result, err := h.service.Apply(t.Context(), asked)
+		expected := []string{"worker-a"}
+		if keep {
+			expected = append(expected, "worker-c")
+		}
+		if err == nil || result == nil || result.Receipt.State != "failed" || result.KeepGoing != keep ||
+			!slices.Equal(h.capability.applies, expected) || strings.HasSuffix(result.NextCommand, " --keep-going") != keep {
+			t.Fatalf("keep-going %t: result %+v (%v), attempts %v", keep, result, err, h.capability.applies)
+		}
+	}
+}
+
 func TestDestroyKeepGoingContinuesAnIndependentRemovalAndRetriesWhatRemains(t *testing.T) {
 	t.Parallel()
 	h := scheduled(t, 1, definition("provider"), dependent("worker-a", "provider"), dependent("worker-b", "provider"))

@@ -92,7 +92,6 @@ func TestAnApplyRefusesTheCommandFieldsOnlyADestroyTakes(t *testing.T) {
 	for name, asked := range map[string]Command{
 		"floor":        {Floor: string(reconciliation.StageMachines)},
 		"clusters":     {FloorClusters: []string{"a"}},
-		"keep-going":   {KeepGoing: true},
 		"relaxation":   {Relaxations: map[string]string{"rhel-01": "retain"}},
 		"unregistered": {Unregistered: []string{"rhel-02"}},
 	} {
