@@ -209,7 +209,7 @@ func (c Capability) Relax(ctx context.Context, block reconciliation.Block, metho
 	if len(request.SSHSources) != 0 {
 		impacts = append(impacts, "abandon the SSH source admission rules on "+machine+" ("+strings.Join(request.SSHSources, ", ")+"), which keep admitting only those sources")
 	}
-	return lifecycle.Removal{Description: "leave the host firewall of " + machine + " in place, contacting nothing", Impacts: impacts, Consumes: []string{}, Effects: removal.Effects, Reads: true}, nil
+	return lifecycle.Removal{Description: "leave the host firewall of " + machine + " in place, contacting nothing", Impacts: impacts, Effects: removal.Effects, Reads: true}, nil
 }
 
 func (Capability) ProveBinding(_ context.Context, contextName string, block reconciliation.Block, material map[string]secrets.Material) error {

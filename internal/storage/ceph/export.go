@@ -191,12 +191,11 @@ func (c ConsumerCapability) Plan(ctx context.Context, input lifecycle.PlanInput)
 			return plan, err
 		}
 		impacts := append([]string{"create per-consumer Ceph principals for " + obj.Name()}, exportGrant(r.Filesystem, refs.Get("objectGatewayRef").Text())...)
-		consumes := []string{}
 		if input.Verb == reconciliation.Destroy {
 			removal := retiringRemoval(consumerRetiring(r))
-			impacts, consumes = removal.Impacts, removal.Consumes
+			impacts = removal.Impacts
 		}
-		plan.Definitions = append(plan.Definitions, reconciliation.BlockDefinition{ID: ConsumerBlockID(obj.Name()), Description: impacts[0], Stage: reconciliation.StageClusters, Kind: string(api.CephConsumer), Object: obj.Name(), Implementation: ConsumerImplementation, ContentDigest: ConsumerContentDigest(), Request: canonical, Requires: requires, Dependencies: []string{}, Exclusive: exclusiveFor("consumer", Request{Cluster: r.Cluster}), Throttle: ThrottleKey(r.Cluster), Impacts: impacts, Consumes: consumes})
+		plan.Definitions = append(plan.Definitions, reconciliation.BlockDefinition{ID: ConsumerBlockID(obj.Name()), Description: impacts[0], Stage: reconciliation.StageClusters, Kind: string(api.CephConsumer), Object: obj.Name(), Implementation: ConsumerImplementation, ContentDigest: ConsumerContentDigest(), Request: canonical, Requires: requires, Dependencies: []string{}, Exclusive: exclusiveFor("consumer", Request{Cluster: r.Cluster}), Throttle: ThrottleKey(r.Cluster), Impacts: impacts})
 		plan.Secrets = append(plan.Secrets, r.HostSecretRefs...)
 	}
 	slices.Sort(plan.Secrets)

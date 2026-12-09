@@ -1204,6 +1204,61 @@ func TestRemovalRefusesBeforeAnyEffectOnAnUnknownEntryProof(t *testing.T) {
 	}
 }
 
+func TestARegistryDestroyNamesItsMissingDataLossAuthorization(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	const registryInput = `apiVersion: bootwright.io/v1alpha1
+kind: Registry
+metadata:
+  name: lab-registry
+spec:
+  management: managed
+  machineRef: controller
+  implementation: distribution
+  port: 5000
+  credentialsRef: lab-registry-credentials
+  tls:
+    secretRef: artifact-server-tls
+  endpoints:
+    - name: ip
+      addressRef: ip
+---
+apiVersion: bootwright.io/v1alpha1
+kind: Secret
+metadata:
+  name: lab-registry-credentials
+spec:
+  type: usernamePassword
+  source:
+    generated:
+      username: mirror
+`
+	roots := walkInputRoots(t, "lab-services")
+	sources := corpusSources(t, "lab-services")
+	sources.Files = append(sources.Files, desiredstate.NewSourceFile(filepath.Join(roots[0], "registry.yaml"), []byte(registryInput)))
+	engine := newWalkEngine(t, "lab-services-registry", sources, roots)
+	engine.applyWhole()
+
+	plan, err := engine.service.Plan(ctx, lifecycle.PlanRequest{ContextName: engine.name, Verb: reconciliation.Destroy})
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	index := slices.IndexFunc(plan.Steps, func(step lifecycle.PlanStep) bool { return step.Kind == "Registry" })
+	if index < 0 || !slices.Equal(plan.Steps[index].Consumes, []string{reconciliation.AuthorizationDataLoss}) {
+		t.Fatalf("the preview names no data-loss authorization for the Registry: %+v", plan.Steps)
+	}
+	_, err = engine.service.Destroy(ctx, lifecycle.DestroyRequest{ContextName: engine.name, SkipConfirmation: true})
+	reported := diagnostics.Of(err)
+	if len(reported) != 1 || reported[0].Code != "authorize.missing" || !strings.Contains(reported[0].Message, plan.Steps[index].Description) {
+		t.Fatalf("unauthorized Registry removal = %+v", reported)
+	}
+	if slices.ContainsFunc(engine.runner.drained(), func(entry walkEntry) bool {
+		return entry.sent != nil && entry.sent.Operation != lifecycle.ObserveOperation
+	}) {
+		t.Fatal("the unauthorized removal ran an effect")
+	}
+}
+
 // A destroy whose deferred Machine reads an unknown power answer at the
 // online boundary takes the online removals back, then stops there: the
 // online stop step starts and reads the deferred Machines' power, and that

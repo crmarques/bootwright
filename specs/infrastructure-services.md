@@ -960,8 +960,11 @@ services' are.
 **Retention.** What clients push is kept across every apply and observation,
 because nothing but the destroy removes the content root, as an
 ArtifactServer's `persistent` retention keeps its published content. The
-destroy removes the content root with everything stored in it; a later apply
-starts an empty registry, and its consumers fill it again.
+destroy removes the content root with everything stored in it, which is data
+the frozen input cannot reproduce, so it consumes `data-loss`
+([the data-loss criterion](state-reconciliation.md#the-data-loss-criterion));
+a later apply starts an empty registry, and its consumers fill it again. The
+network services' and the ArtifactServer's removals consume nothing.
 
 **TLS.** The serving certificate is proved exactly as an
 [ArtifactServer's](#managed-artifact-serving) HTTPS one, by the same checks

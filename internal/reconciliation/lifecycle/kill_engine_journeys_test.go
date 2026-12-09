@@ -252,7 +252,7 @@ func killEngineJourneys() []killJourney {
 
 		{name: "additive-edges-kept-frozen", bound: killBoundFreshApply, start: reordered, run: reconciliation.Apply, retry: reconciliation.Apply},
 		{name: "erase-relaxation", bound: killBoundDestroy, start: erasing, run: reconciliation.Destroy, retry: reconciliation.Destroy,
-			relaxations: map[string]string{killErased: EraseRetain}, authorizations: []string{reconciliation.AuthorizationDataLoss}},
+			relaxations: map[string]string{killErased: EraseRetain}},
 		{name: "rebind-continuation", bound: killBoundContinuation, start: rotated, run: reconciliation.Apply, retry: reconciliation.Apply, rebinds: []string{killCredential}},
 	}
 }

@@ -120,7 +120,11 @@ func (*fleetMachines) Plan(context.Context, lifecycle.PlanInput) (lifecycle.Capa
 }
 
 func (m *fleetMachines) Removal(_ context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
-	return lifecycle.Removal{Description: "remove Machine " + block.Object, Impacts: []string{"remove-machine " + block.Object}, Consumes: append([]string{}, m.consumes...)}, nil
+	removal := lifecycle.Removal{Description: "remove Machine " + block.Object, Impacts: []string{"remove-machine " + block.Object}}
+	if slices.Contains(m.consumes, reconciliation.AuthorizationDataLoss) {
+		removal.Effects = []reconciliation.LocatedEffect{reconciliation.RemovedEffect(reconciliation.EffectData, reconciliation.RootOf(block.Object), "the disks of Machine/"+block.Object)}
+	}
+	return removal, nil
 }
 
 func (*fleetMachines) Apply(_ context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {

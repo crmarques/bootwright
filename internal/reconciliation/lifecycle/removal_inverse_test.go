@@ -452,7 +452,7 @@ func TestAReplacedRemovalsWaivedAttemptLetsTheReplacementTakeNothingBack(t *test
 	recorded.attemptsDecide, recorded.relaxes = true, true
 	recorded.refuse = map[string]error{"service": partialErase.Fail("the withdrawal did not complete", partialErase.Remedy)}
 	_, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: testContextName, SkipConfirmation: true,
-		Command: Command{Relaxations: map[string]string{"service": EraseRetain}}, Authorizations: []string{reconciliation.AuthorizationDataLoss}})
+		Command: Command{Relaxations: map[string]string{"service": EraseRetain}}})
 	if firstCode(err) != partialErase.Code {
 		t.Fatalf("the waived removal = %v (%v), want %s", diagnostics.Of(err), err, partialErase.Code)
 	}

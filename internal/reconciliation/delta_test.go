@@ -300,7 +300,7 @@ func TestCompareIncludesTheKeptRootsABlockBlanks(t *testing.T) {
 		step := definition("alpha")
 		step.Impacts = []string{"blank one kept root"}
 		step.Consumes = []string{AuthorizationDataLoss}
-		step.Inverse = &Inverse{KeptHosts: []string{"one", "two"}, Blanks: []string{machine}}
+		step.Inverse = &Inverse{KeptHosts: []string{"one", "two"}, Blanks: []string{machine}, Effects: []LocatedEffect{BlankedRoot(machine)}}
 		plan, err := NewPlan(Destroy, []BlockDefinition{step})
 		if err != nil {
 			t.Fatal(err)

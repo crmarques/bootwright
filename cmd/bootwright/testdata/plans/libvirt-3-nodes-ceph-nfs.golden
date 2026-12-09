@@ -318,7 +318,6 @@ block gate-managed
   impact stop Machine/rhel-03 and prove it powered off
 block ceph-nfs-export-docs
   CephNFSExport/docs storage-ceph-core-v1 stage clusters request 6bfdb5e2cd24d6e9
-  consumes data-loss
   depends gate-managed
   impact retire Ceph NFS export docs with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -332,7 +331,6 @@ block ceph-nfs-export-docs
   on-released leaves
 block ceph-service-ceph-lab-crash
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 5ca920bdd22afc8d
-  consumes data-loss
   depends gate-managed
   impact retire Ceph service crash of ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -352,8 +350,9 @@ block proxy-lab-proxy
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the content root of lab-proxy with everything stored in it" removed
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-proxy" retained shared-host-software
-  effect data controller "the service unit, listeners and content root of lab-proxy" removed
+  effect configuration controller "the service unit and listeners of lab-proxy" removed
   effect regenerable-content controller "the pulled image docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029 of lab-proxy" retained shared-host-software
   inverted 0
   on-kept refuses
@@ -361,7 +360,6 @@ block proxy-lab-proxy
   kept-reason it states no removal of its own on a Machine that stays
 block ceph-service-ceph-lab-nfs-shares
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 0b22f250589eb6e7
-  consumes data-loss
   depends ceph-nfs-export-docs
   impact retire Ceph service nfs.shares of ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -373,7 +371,6 @@ block ceph-service-ceph-lab-nfs-shares
   on-released leaves
 block ceph-subvolume-docs
   CephSubvolume/docs storage-ceph-core-v1 stage clusters request b816c76692755490
-  consumes data-loss
   depends ceph-nfs-export-docs
   impact retire Ceph subvolume docs with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -386,7 +383,6 @@ block ceph-subvolume-docs
   on-released leaves
 block ceph-filesystem-files
   CephFilesystem/files storage-ceph-core-v1 stage clusters request 0185d50149e62939
-  consumes data-loss
   depends ceph-subvolume-docs
   impact retire Ceph filesystem files with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -400,7 +396,6 @@ block ceph-filesystem-files
 block ceph-settings-ceph-lab
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request e1338ecb3b5dff09
   exclusive ceph-mgr/ceph-lab
-  consumes data-loss
   depends ceph-service-ceph-lab-crash ceph-service-ceph-lab-nfs-shares
   impact retire Ceph settings ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -412,7 +407,6 @@ block ceph-settings-ceph-lab
   on-released leaves
 block ceph-pool-cephfs-data
   CephPool/cephfs-data storage-ceph-core-v1 stage clusters request b2c374d284680bd3
-  consumes data-loss
   depends ceph-filesystem-files
   impact retire Ceph pool cephfs-data with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -425,7 +419,6 @@ block ceph-pool-cephfs-data
   on-released leaves
 block ceph-pool-cephfs-metadata
   CephPool/cephfs-metadata storage-ceph-core-v1 stage clusters request 55e1597a5d8fdfb3
-  consumes data-loss
   depends ceph-filesystem-files
   impact retire Ceph pool cephfs-metadata with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -439,7 +432,6 @@ block ceph-pool-cephfs-metadata
 block ceph-cluster-ceph-lab
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request dd4693a1b67f9385
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
-  consumes data-loss
   depends ceph-filesystem-files ceph-nfs-export-docs ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-service-ceph-lab-crash ceph-service-ceph-lab-nfs-shares ceph-settings-ceph-lab ceph-subvolume-docs
   impact retire Ceph cluster ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -549,8 +541,9 @@ block dns-lab-dns
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the content root of lab-dns with everything stored in it" removed
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-dns" retained shared-host-software
-  effect data controller "the service unit, listeners and content root of lab-dns" removed
+  effect configuration controller "the service unit and listeners of lab-dns" removed
   effect regenerable-content controller "the pulled image docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641 of lab-dns" retained shared-host-software
   on-kept refuses
   on-released leaves
@@ -633,8 +626,9 @@ block ntp-lab-ntp
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the content root of lab-ntp with everything stored in it" removed
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-ntp" retained shared-host-software
-  effect data controller "the service unit, listeners and content root of lab-ntp" removed
+  effect configuration controller "the service unit and listeners of lab-ntp" removed
   effect regenerable-content controller "the pulled image docker.io/dockurr/chrony@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025 of lab-ntp" retained shared-host-software
   on-kept refuses
   on-released leaves
@@ -659,7 +653,8 @@ block artifact-server-lab-artifacts
   group remove-configuration machines controller
   group verify-absence machines controller
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-artifacts" retained shared-host-software
-  effect data controller "the service unit, listeners and content root of lab-artifacts" removed
+  effect configuration controller "the service unit and listeners of lab-artifacts" removed
+  effect regenerable-content controller "the content root of lab-artifacts with everything stored in it" removed
   effect regenerable-content controller "the pulled image registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56 of lab-artifacts" retained shared-host-software
   on-kept refuses
   on-released leaves

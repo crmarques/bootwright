@@ -249,7 +249,7 @@ func TestRegisteringRemovalNamesItsUnregistrationFirst(t *testing.T) {
 		!slices.Equal(removal.Groups[0].Machines, []string{"rhel-01"}) {
 		t.Fatalf("registering removal groups = %+v", removal.Groups)
 	}
-	if !slices.Contains(removal.Impacts, "unregister-subscription rhel-01") || !slices.IsSorted(removal.Impacts) || len(removal.Consumes) != 0 ||
+	if !slices.Contains(removal.Impacts, "unregister-subscription rhel-01") || !slices.IsSorted(removal.Impacts) || len(reconciliation.ConsumedBy(removal.Effects)) != 0 ||
 		removal.Description != "unregister rhel-01 from its subscription service and remove its installer media" {
 		t.Fatalf("registering removal = %+v", removal)
 	}

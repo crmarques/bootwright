@@ -281,3 +281,22 @@ func TestARegistryFreezesTheSELinuxLevelItsUnitDerives(t *testing.T) {
 		}
 	}
 }
+
+// What clients pushed is data the frozen input cannot reproduce, so the
+// Registry's removal names its content root and asks data-loss.
+func TestARegistryRemovalAsksDataLossForWhatClientsPushed(t *testing.T) {
+	capability := managedservice.NewCapability(Definition(secretmaterial.BcryptPasswordFile), &scriptedRunner{}).WithClock(fixedClock{})
+	block, _ := frozen(t, capability, catalog("usernamePassword"))
+	removal, err := capability.Removal(context.Background(), block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if consumed := reconciliation.ConsumedBy(removal.Effects); !slices.Equal(consumed, []string{reconciliation.AuthorizationDataLoss}) {
+		t.Fatalf("the Registry's removal consumes %v, effects %+v", consumed, removal.Effects)
+	}
+	if !slices.ContainsFunc(removal.Effects, func(effect reconciliation.LocatedEffect) bool {
+		return effect.Class == reconciliation.EffectData && strings.Contains(effect.Object, "content root of mirror")
+	}) {
+		t.Fatalf("the Registry's removal names no content root: %+v", removal.Effects)
+	}
+}

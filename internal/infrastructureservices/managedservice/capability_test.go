@@ -59,7 +59,7 @@ func catalogOf(objects ...api.Object) api.Catalog { return api.NewCatalog(object
 func testDefinition() Definition {
 	return Definition{
 		Kind: api.Proxy, Implementation: "proxy-squid-v1", Selects: "squid", Version: RequestVersion,
-		Slug: "proxy", Variable: Variable, Purpose: "proxy egress",
+		Slug: "proxy", Variable: Variable, Purpose: "proxy egress", ContentClass: reconciliation.EffectConfiguration,
 		Image: "registry.example.test/squid@sha256:" + strings.Repeat("a", 64),
 		Extend: func(catalog api.Catalog, _ api.Value, request *Request) error {
 			request.Clients = Clients(catalog)

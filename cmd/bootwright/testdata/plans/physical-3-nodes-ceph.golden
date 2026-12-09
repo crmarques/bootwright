@@ -321,14 +321,13 @@ block ceph-client-rbd-canary
   leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   needs root-gone
   effect credential service/ceph/ceph-lab "custody ceph-client-rbd-canary/client" leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
-  effect data service/ceph/ceph-lab "Ceph client rbd-canary" leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
+  effect handed-out-credential service/ceph/ceph-lab "Ceph client rbd-canary" leaves-with physical-erase-metal-01 physical-erase-metal-02 physical-erase-metal-03
   influence metal-01 metal-02 metal-03
   inverted 0
   on-kept online
   on-released erase
 block ceph-policy-ssd-hosts
   CephPlacementPolicy/ssd-hosts storage-ceph-core-v1 stage clusters request da9c6d543a47a174
-  consumes data-loss
   depends gate-managed
   impact retire Ceph policy ssd-hosts with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -342,7 +341,6 @@ block ceph-policy-ssd-hosts
   on-released erase
 block ceph-rbd-rbd-disk
   CephRBDImage/rbd-disk storage-ceph-core-v1 stage clusters request cf9127403b8c5ac2
-  consumes data-loss
   depends gate-managed
   impact retire Ceph rbd rbd-disk with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -356,7 +354,6 @@ block ceph-rbd-rbd-disk
   on-released erase
 block ceph-service-ceph-lab-crash
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 935d822549972189
-  consumes data-loss
   depends gate-managed
   impact retire Ceph service crash of ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -369,7 +366,6 @@ block ceph-service-ceph-lab-crash
   on-released erase
 block ceph-subvolume-docs
   CephSubvolume/docs storage-ceph-core-v1 stage clusters request c91192e8b5a54cef
-  consumes data-loss
   depends gate-managed
   impact retire Ceph subvolume docs with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -383,7 +379,6 @@ block ceph-subvolume-docs
   on-released erase
 block ceph-filesystem-files
   CephFilesystem/files storage-ceph-core-v1 stage clusters request 46e887bb1dd33406
-  consumes data-loss
   depends ceph-subvolume-docs
   impact retire Ceph filesystem files with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -396,7 +391,6 @@ block ceph-filesystem-files
   on-released erase
 block ceph-pool-rbd-data
   CephPool/rbd-data storage-ceph-core-v1 stage clusters request 02aad8f93eb34d32
-  consumes data-loss
   depends ceph-client-rbd-canary ceph-rbd-rbd-disk
   impact retire Ceph pool rbd-data with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -409,7 +403,6 @@ block ceph-pool-rbd-data
   on-released erase
 block ceph-pool-cephfs-data
   CephPool/cephfs-data storage-ceph-core-v1 stage clusters request 8e1acf28e6a07507
-  consumes data-loss
   depends ceph-filesystem-files
   impact retire Ceph pool cephfs-data with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -422,7 +415,6 @@ block ceph-pool-cephfs-data
   on-released erase
 block ceph-pool-cephfs-metadata
   CephPool/cephfs-metadata storage-ceph-core-v1 stage clusters request 059235ad2f84698b
-  consumes data-loss
   depends ceph-filesystem-files
   impact retire Ceph pool cephfs-metadata with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -436,7 +428,6 @@ block ceph-pool-cephfs-metadata
 block ceph-cluster-ceph-lab
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 3f87aae5d578fc6d
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
-  consumes data-loss
   depends ceph-client-rbd-canary ceph-filesystem-files ceph-policy-ssd-hosts ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-pool-rbd-data ceph-rbd-rbd-disk ceph-service-ceph-lab-crash ceph-subvolume-docs
   impact retire Ceph cluster ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -623,7 +614,8 @@ block artifact-server-lab-artifacts
   group remove-configuration machines controller
   group verify-absence machines controller
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-artifacts" retained shared-host-software
-  effect data controller "the service unit, listeners and content root of lab-artifacts" removed
+  effect configuration controller "the service unit and listeners of lab-artifacts" removed
+  effect regenerable-content controller "the content root of lab-artifacts with everything stored in it" removed
   effect regenerable-content controller "the pulled image registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56 of lab-artifacts" retained shared-host-software
   on-kept refuses
   on-released leaves
@@ -644,8 +636,9 @@ block dns-lab-dns
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the content root of lab-dns with everything stored in it" removed
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-dns" retained shared-host-software
-  effect data controller "the service unit, listeners and content root of lab-dns" removed
+  effect configuration controller "the service unit and listeners of lab-dns" removed
   effect regenerable-content controller "the pulled image docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641 of lab-dns" retained shared-host-software
   on-kept refuses
   on-released leaves
@@ -659,8 +652,9 @@ block ntp-lab-ntp
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the content root of lab-ntp with everything stored in it" removed
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-ntp" retained shared-host-software
-  effect data controller "the service unit, listeners and content root of lab-ntp" removed
+  effect configuration controller "the service unit and listeners of lab-ntp" removed
   effect regenerable-content controller "the pulled image docker.io/dockurr/chrony@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025 of lab-ntp" retained shared-host-software
   on-kept refuses
   on-released leaves

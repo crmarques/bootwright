@@ -94,15 +94,15 @@ func TestANamespaceReceiptConsumesDataLossAndNamesEverythingInIt(t *testing.T) {
 		{Kind: "place", Place: &co.PlacementEntry{SecretPlacement: co.SecretPlacement{Namespace: "operator", Name: "pull"}}},
 	}}
 	removal := OnlineRemoval(program, "cluster/c", "add-on p", "delete", nil)
-	if !removal.Reads || len(removal.Consumes) != 1 || removal.Consumes[0] != reconciliation.AuthorizationDataLoss {
-		t.Fatalf("a namespace removal consumes %v", removal.Consumes)
+	if consumed := reconciliation.ConsumedBy(removal.Effects); !removal.Reads || len(consumed) != 1 || consumed[0] != reconciliation.AuthorizationDataLoss {
+		t.Fatalf("a namespace removal consumes %v", consumed)
 	}
 	if !strings.Contains(strings.Join(removal.Impacts, "\n"), "delete namespace operator and everything in it") {
 		t.Fatalf("impacts %v do not name the namespace's contents", removal.Impacts)
 	}
 	program.Steps = program.Steps[1:]
-	if removal := OnlineRemoval(program, "cluster/c", "add-on p", "delete", nil); len(removal.Consumes) != 0 {
-		t.Fatalf("a removal of no namespace consumes %v", removal.Consumes)
+	if consumed := reconciliation.ConsumedBy(OnlineRemoval(program, "cluster/c", "add-on p", "delete", nil).Effects); len(consumed) != 0 {
+		t.Fatalf("a removal of no namespace consumes %v", consumed)
 	}
 }
 

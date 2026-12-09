@@ -31,7 +31,7 @@ type consumingHost struct {
 
 func (h *consumingHost) Removal(ctx context.Context, block reconciliation.Block) (Removal, error) {
 	removal, err := h.killHost.Removal(ctx, block)
-	removal.Consumes = dataLoss()
+	removal.Effects = append(removal.Effects, dataLossOf(block, dataLoss())...)
 	return removal, err
 }
 
@@ -57,6 +57,7 @@ func consumingRig(t *testing.T) *killRig {
 	definitions := killDefinitions()
 	for index := range definitions {
 		definitions[index].Consumes = dataLoss()
+		definitions[index] = applying(definitions[index])
 	}
 	h := newPlannedHarness(t, definitions)
 	host := newKillHost(definitions)

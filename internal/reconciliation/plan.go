@@ -130,10 +130,12 @@ type BlockDefinition struct {
 	// Two blocks that name one key never run at the same time, even when the
 	// graph would allow it, because the graph orders what one block needs from
 	// another and not what two of them would write to at once.
-	Exclusive      []string        `json:"exclusive,omitempty"`
-	Throttle       string          `json:"throttle,omitempty"`
-	Impacts        []string        `json:"impacts"`
-	Consumes       []string        `json:"consumes"`
+	Exclusive []string `json:"exclusive,omitempty"`
+	Throttle  string   `json:"throttle,omitempty"`
+	Impacts   []string `json:"impacts"`
+	Consumes  []string `json:"consumes"`
+	// Applies supplies the effects from which admission derives Consumes.
+	Applies        []LocatedEffect `json:"-"`
 	Groups         []Group         `json:"groups"`
 	Relaxation     string          `json:"relaxation,omitempty"`
 	Hosts          *[]ApplyHost    `json:"hosts,omitempty"`
@@ -327,6 +329,9 @@ func NewPlan(verb Verb, definitions []BlockDefinition) (Plan, error) {
 		if IsStopGate(definition) && verb != Destroy {
 			return Plan{}, planError("lifecycle plan stops Machines at a gate of a removal it does not perform")
 		}
+		if verb == Destroy && !slices.Equal(definition.Consumes, ConsumedBy(definition.Inverse.effects())) {
+			return Plan{}, planError("lifecycle removal block " + quoted(definition.ID) + " consumes other authorizations than its effects decide")
+		}
 		if !IsStopGate(definition) {
 			requestBytes += len(definition.Request)
 		}
@@ -399,12 +404,8 @@ func deliberate(definition BlockDefinition) BlockDefinition {
 	return definition
 }
 
-// Inverse plans removal from an apply: every edge turns around, so a block
-// waits on its own dependents because what it provided stays in use until they
-// are gone. Reversing the order alone would not do it, because the executor
-// starts blocks whose dependencies are done and would take a provider first.
-// The result is built through NewPlan so a removal is ordered by the one
-// canonical rule every plan obeys and can be rebuilt from its own record.
+// Inverse reverses dependency edges so each provider waits until its consumers
+// are gone. NewPlan applies the canonical order to the resulting removal.
 func (p Plan) Inverse() (Plan, error) {
 	for _, block := range p.Blocks {
 		if len(block.Prerequisites) != 0 {
@@ -421,6 +422,7 @@ func (p Plan) Inverse() (Plan, error) {
 	for _, block := range p.Blocks {
 		definition := clone(block.BlockDefinition)
 		definition.Dependencies, definition.Hosts, definition.ProofWindow = dependents[block.ID], nil, nil
+		definition.Consumes = ConsumedBy(definition.Inverse.effects())
 		definitions = append(definitions, definition)
 	}
 	return NewPlan(Destroy, definitions)
@@ -579,7 +581,7 @@ func ResolveRequirementsBeside(definitions []BlockDefinition, external func(Obje
 		}
 		slices.Sort(dependencies)
 		definition.Dependencies = slices.Compact(dependencies)
-		definition.Requires, definition.Family, definition.Provides = nil, "", nil
+		definition.Requires, definition.Family, definition.Provides, definition.Applies = nil, "", nil, nil
 		if window := definition.ProofWindow; window != nil && window.Consumer != (ObjectRef{}) {
 			consumers := realized[ObjectRef{Kind: window.Consumer.Kind, Object: window.Consumer.Object, Family: window.Consumer.Family}]
 			if len(consumers) != 1 {
@@ -966,8 +968,10 @@ func validateInverse(definition BlockDefinition) error {
 	if !uniqueSorted(inverse.Blanks) || slices.ContainsFunc(inverse.Blanks, func(machine string) bool { return !slices.Contains(inverse.KeptHosts, machine) }) {
 		return planError("lifecycle block blanks the root disk of a Machine it does not keep, or out of order")
 	}
-	if len(inverse.Blanks) != 0 && !slices.Contains(definition.Consumes, AuthorizationDataLoss) {
-		return planError("lifecycle block blanks a root disk without consuming data-loss")
+	if slices.ContainsFunc(inverse.Blanks, func(machine string) bool {
+		return !slices.ContainsFunc(inverse.Effects, func(effect LocatedEffect) bool { return effect.Equal(BlankedRoot(machine)) })
+	}) {
+		return planError("lifecycle block blanks a root disk without the overwrite effect that names its loss")
 	}
 	if inverse.Unread && inverse.Basis != "" {
 		return planError("lifecycle block settled by declaration states no check of its own that reads nothing")
@@ -1098,7 +1102,7 @@ func uniqueSorted(values []string) bool {
 }
 
 func clone(definition BlockDefinition) BlockDefinition {
-	definition.Requires, definition.Family, definition.Provides = nil, "", nil
+	definition.Requires, definition.Family, definition.Provides, definition.Applies = nil, "", nil, nil
 	definition.Dependencies = slices.Clone(definition.Dependencies)
 	definition.Prerequisites = slices.Clone(definition.Prerequisites)
 	definition.Exclusive = slices.Clone(definition.Exclusive)

@@ -141,7 +141,7 @@ func TestTheRetainedFootprintListMatchesItsGolden(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			lines := []string{"reads: " + strconv.FormatBool(removal.Reads), "description: " + removal.Description, "consumes: " + strings.Join(removal.Consumes, ", ")}
+			lines := []string{"reads: " + strconv.FormatBool(removal.Reads), "description: " + removal.Description, "consumes: " + strings.Join(reconciliation.ConsumedBy(removal.Effects), ", ")}
 			for _, impact := range removal.Impacts {
 				lines = append(lines, "impact: "+impact)
 			}

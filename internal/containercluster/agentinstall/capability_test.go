@@ -195,7 +195,7 @@ func TestMediaDestroyPlanDescribesOnlyRemoval(t *testing.T) {
 	if err != nil {
 		t.Fatalf("removal: %v", err)
 	}
-	if removal.Description != definition.Description || len(removal.Consumes) != 0 {
+	if removal.Description != definition.Description || len(reconciliation.ConsumedBy(removal.Effects)) != 0 {
 		t.Fatalf("removal = %+v", removal)
 	}
 	if len(block.Impacts) != len(removal.Impacts) {

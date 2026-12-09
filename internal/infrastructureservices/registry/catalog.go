@@ -8,6 +8,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/infrastructureservices/artifactserver"
 	"github.com/crmarques/bootwright/internal/infrastructureservices/managedservice"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
 const Implementation = "registry-distribution-v1"
@@ -31,6 +32,7 @@ func Definition(passwordFile PasswordFile) managedservice.Definition {
 		Selects:        "distribution",
 		Version:        managedservice.RequestVersion,
 		Slug:           "registry",
+		ContentClass:   reconciliation.EffectData,
 		Variable:       managedservice.Variable,
 		Purpose:        "serve container images",
 		Subject:        "registry",

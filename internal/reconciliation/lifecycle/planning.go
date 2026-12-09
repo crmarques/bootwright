@@ -234,6 +234,11 @@ func (s Service) bindPlannedClaims(catalog api.Catalog, plan reconciliation.Plan
 
 func admitDefinitions(definitions []reconciliation.BlockDefinition, state *compilation.State, bound CapabilityBinding, contributed []reconciliation.BlockDefinition, gated bool, members map[string][]string, roots map[string]bool, targeted bool) ([]reconciliation.BlockDefinition, error) {
 	for _, definition := range contributed {
+		consumes, err := derivedConsumes(bound, definition)
+		if err != nil {
+			return nil, err
+		}
+		definition.Consumes, definition.Applies = consumes, nil
 		if gated && len(definition.Consumes) != 0 {
 			return nil, planCapabilityDefect.Fail("a preparation cannot authorize gated destructive effects", "prepare only controller, media and inventory prerequisites")
 		}
@@ -436,4 +441,16 @@ func ControllerMachine(catalog api.Catalog) (string, error) {
 		return "", planEnvironmentInvalid.Fail("the Environment declares no controller Machine", "set spec.controller.machineRef")
 	}
 	return name, nil
+}
+
+func derivedConsumes(bound CapabilityBinding, definition reconciliation.BlockDefinition) ([]string, error) {
+	if len(definition.Consumes) != 0 {
+		return nil, planCapabilityDefect.Fail("the "+bound.Implementation+" capability set the authorization of the block "+definition.ID+" by hand; the engine derives it from the effects the block's apply declares", "")
+	}
+	for _, effect := range definition.Applies {
+		if !effect.ValidClaim() || effect.Disposition.Kind != reconciliation.DispositionRemoved {
+			return nil, planCapabilityDefect.Fail("the "+bound.Implementation+" capability declared for the block "+definition.ID+" an apply effect outside the closed classes and location grammar, or one it does not perform", "")
+		}
+	}
+	return reconciliation.ConsumedBy(definition.Applies), nil
 }

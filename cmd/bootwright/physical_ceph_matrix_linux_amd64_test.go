@@ -81,7 +81,7 @@ func TestPhysicalCephMatrixPreservesCanonicalPlans(t *testing.T) {
 					}
 					install, ok := plan.Block(installation.BlockID(host.Machine))
 					removal, err := physicalerase.New(nil).Removal(context.Background(), erase)
-					if !ok || err != nil || !slices.Contains(install.Consumes, "data-loss") || !slices.Contains(removal.Consumes, "data-loss") || len(erase.Consumes) != 0 {
+					if !ok || err != nil || !slices.Contains(install.Consumes, "data-loss") || !slices.Contains(reconciliation.ConsumedBy(removal.Effects), "data-loss") || len(erase.Consumes) != 0 {
 						t.Fatal("physical installation or erase lost data-loss authorization", host.Machine)
 					}
 					for _, device := range host.Devices {

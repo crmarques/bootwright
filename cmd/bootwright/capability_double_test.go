@@ -110,7 +110,7 @@ func (d contractDouble) Removal(_ context.Context, block reconciliation.Block) (
 	if err != nil {
 		return lifecycle.Removal{}, err
 	}
-	return lifecycle.Removal{Description: definition.Description, Impacts: definition.Impacts, Consumes: definition.Consumes, Groups: definition.Groups, Reads: true}, nil
+	return lifecycle.Removal{Description: definition.Description, Impacts: definition.Impacts, Groups: definition.Groups, Reads: true}, nil
 }
 
 func (d contractDouble) invoke(ctx context.Context, execution lifecycle.Execution, operation string) (lifecycle.RunResult, error) {

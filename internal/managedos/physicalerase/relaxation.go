@@ -65,7 +65,7 @@ func (c Capability) Relax(_ context.Context, block reconciliation.Block, method,
 
 func eraseRemoval(request EraseRequest, relaxation string) lifecycle.Removal {
 	machine := request.Source.Identity.Object
-	removal := lifecycle.Removal{Reads: true, Description: eraseDescription + machine, Impacts: removalImpacts(request, relaxation), Consumes: []string{reconciliation.AuthorizationDataLoss}}
+	removal := lifecycle.Removal{Reads: true, Description: eraseDescription + machine, Impacts: removalImpacts(request, relaxation)}
 	removal.Effects = eraseEffects(request, relaxation)
 	switch relaxation {
 	case lifecycle.EraseRetain:

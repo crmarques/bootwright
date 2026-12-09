@@ -499,8 +499,8 @@ func TestADeclaredClearReachesTheRequestKickstartAndPlan(t *testing.T) {
 	if err != nil || len(plan.Definitions) != 1 {
 		t.Fatal("physical plan", err)
 	}
-	if !slices.Contains(plan.Definitions[0].Impacts, "clear-disk metal-01 0x5000000000000001") || !slices.Contains(plan.Definitions[0].Consumes, reconciliation.AuthorizationDataLoss) {
-		t.Fatalf("the plan shows %v consuming %v", plan.Definitions[0].Impacts, plan.Definitions[0].Consumes)
+	if !slices.Contains(plan.Definitions[0].Impacts, "clear-disk metal-01 0x5000000000000001") || !slices.Contains(reconciliation.ConsumedBy(plan.Definitions[0].Applies), reconciliation.AuthorizationDataLoss) {
+		t.Fatalf("the plan shows %v applying %v", plan.Definitions[0].Impacts, plan.Definitions[0].Applies)
 	}
 }
 

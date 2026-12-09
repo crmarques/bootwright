@@ -915,7 +915,7 @@ func contractRemoval(t *testing.T, row contractRow, capability lifecycle.Capabil
 		findings.record(row, "removal-reads-frozen-block", block.ID+": the removal changed its frozen block")
 	}
 	if removal.Description != planned.Description || !slices.Equal(removal.Impacts, planned.Impacts) ||
-		!slices.Equal(removal.Consumes, planned.Consumes) || !contractGroupsEqual(removal.Groups, planned.Groups) {
+		!contractGroupsEqual(removal.Groups, planned.Groups) {
 		findings.record(row, "removal-reads-frozen-block", fmt.Sprintf("%s: the removal says %+v, destroy planning %+v", block.ID, removal, planned))
 	}
 	malformed := contractCloneBlock(t, block)

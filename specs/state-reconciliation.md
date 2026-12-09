@@ -2307,8 +2307,9 @@ over none rather than an earlier record's. It is read before the attempt
 starts, so a record that cannot be read leaves the block as it was. A
 removal's attempts, every resolution and every quiescence probe receive none.
 
-A definition may also name the authorization tokens its effects *consume*,
-frozen with the plan and covered by its digest; the
+The authorization tokens a block *consumes* are derived from its effects by
+[the data-loss criterion](#the-data-loss-criterion), frozen with the plan and
+covered by its digest; the
 [authorization rules](#confirmation-and-authorization) require exactly the
 union a plan consumes.
 
@@ -4559,7 +4560,8 @@ and updated current contract evidence under the development policy.
 Each capability declares, in `lifecycle.Removal.Effects`, the effects its
 block's apply left, each a `reconciliation.LocatedEffect` built from the
 frozen request: a class (`configuration`, `host-setting`,
-`regenerable-content`, `data`, `credential`, `disk-overwrite`), a location
+`regenerable-content`, `data`, `credential`, `handed-out-credential`,
+`disk-overwrite`), a location
 of the closed grammar `machine/<m>/root`, `machine/<m>/disk/<id>`,
 `machine/<m>/bmc`, `machine/<m>/firmware`, `cluster/<c>`,
 `service/<kind>/<name>`, `controller`, `provider/<host>` or
@@ -6536,6 +6538,39 @@ records prove. An
 enabled `CustomPlaybook` has no authorization bypass; it refuses under the
 [unrealizable-kind rule](#unrealizable-objects).
 
+### The data-loss criterion
+
+A step consumes `data-loss` exactly when its frozen effects say it destroys,
+erases or withdraws access to something that outlives the plan's own creation
+(`reconciliation.ConsumedBy`, `TestConsumedByIsTheOneDataLossCriterion`):
+
+- it removes an effect of class `data` (content the frozen input cannot
+  reproduce, such as what clients pushed into a Registry, a Ceph pool's
+  objects or a withdrawn [custody](#custody-follows-its-effect) entry whose
+  effect stays) or `disk-overwrite` (an erase, a blanked root, a physical
+  installation's root);
+- or it ends a `handed-out-credential`, a credential handed to a holder the
+  plan does not contain (a CephClient's key, a CephObjectUser's S3 keys, a
+  CephConsumer's exported keys), whether it removes it, leaves with another
+  step or another step takes it back (D306).
+
+A retained or absent effect consumes nothing, whatever its reason: a waived
+disk or root, an abandoned or released Machine, an operator-owned host. A
+`data` or `disk-overwrite` effect that leaves with another step consumes
+nothing at this step: the step that performs its loss consumes through its own
+effect. Removing configuration, a host setting, regenerable content or the
+plan's own credential consumes nothing.
+
+The engine derives every step's `consumes` from its effects, for both verbs,
+and no capability sets it. A removal freezes its effects and the consumption
+they decide, and a frozen destroy whose `consumes` differs from what its
+effects decide is invalid (`TestAFrozenDestroyWhoseConsumesDisagreesWithItsEffectsIsInvalid`).
+An apply step declares what its apply performs in
+`reconciliation.BlockDefinition.Applies`, which the plan does not freeze;
+admission derives `consumes` from it and refuses `plan.capability-defect` a
+contributed definition that sets `consumes` by hand
+(`TestACapabilitySettingDataLossByHandIsADefect`).
+
 ### Erase relaxation
 
 An erase relaxation and an [abandonment](#abandoned-removal) are the only
@@ -6551,8 +6586,11 @@ description, impacts and groups, and the block freezes the method as its
 relaxation beside its unchanged identity, request and digests, the
 [exception](#continuation-and-removal) a relaxation is to a removal planning
 nothing of a block.
-A relaxed block still consumes `data-loss`, and for a block an erase
-relaxation changes, that relaxation is one more member of the `data-loss`
+A relaxed block consumes what its relaxed effects decide under
+[the data-loss criterion](#the-data-loss-criterion): `metadataClear` still
+overwrites, so it consumes `data-loss`; `retain` and a waived disk keep their
+data, so they consume nothing (`TestWaivedDisksConsumeNothing`). For a block an
+erase relaxation changes, that relaxation is one more member of the `data-loss`
 digest, so the relaxed removal is reviewed in its plan and bound by its digest
 while every unrelaxed block's digest stays what it was. A token naming a
 Machine that none of the removal's blocks relaxes, which is a Machine that

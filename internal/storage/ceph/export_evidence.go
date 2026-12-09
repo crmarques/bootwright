@@ -282,7 +282,7 @@ func (c ConsumerCapability) Removal(ctx context.Context, block reconciliation.Bl
 }
 
 func consumerRetiring(r ConsumerRequest) cephRetiring {
-	return cephRetiring{subject: "consumer " + r.Name, clusters: []string{r.Cluster}, machines: r.Machines, class: reconciliation.EffectCredential, object: "the Ceph consumer " + r.Name + " and its keys",
+	return cephRetiring{subject: "consumer " + r.Name, clusters: []string{r.Cluster}, machines: r.Machines, class: reconciliation.EffectHandedOut, object: "the Ceph consumer " + r.Name + " and its keys",
 		access:          "the CephX keys of consumer " + r.Name,
 		keptDescription: "take back Ceph consumer " + r.Name + " of " + r.Cluster + " with its cluster's teardown from its kept hosts",
 		keptImpacts:     []string{"take back consumer " + r.Name + " with the cluster", keptWithCluster}}

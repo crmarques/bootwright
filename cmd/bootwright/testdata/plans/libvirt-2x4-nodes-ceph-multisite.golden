@@ -853,7 +853,6 @@ block gate-managed
   impact stop Machine/secondary-04 and prove it powered off
 block ceph-filesystem-primary-files
   CephFilesystem/primary-files storage-ceph-core-v1 stage clusters request ef58957fba65cf02
-  consumes data-loss
   depends gate-managed
   impact retire Ceph filesystem primary-files with the hosts of primary
   throttle ceph/primary
@@ -867,7 +866,6 @@ block ceph-filesystem-primary-files
   on-released leaves
 block ceph-filesystem-secondary-files
   CephFilesystem/secondary-files storage-ceph-core-v1 stage clusters request 63671a9025de6674
-  consumes data-loss
   depends gate-managed
   impact retire Ceph filesystem secondary-files with the hosts of secondary
   throttle ceph/secondary
@@ -882,7 +880,6 @@ block ceph-filesystem-secondary-files
 block ceph-gateway-primary-objects
   CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request 9faf4554098176a8
   exclusive ceph-rgw/primary
-  consumes data-loss
   depends gate-managed
   impact retire Ceph object gateway primary-objects with the hosts of primary
   throttle ceph/primary
@@ -897,7 +894,6 @@ block ceph-gateway-primary-objects
 block ceph-gateway-secondary-objects
   CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 0ba5cd062c8af2ce
   exclusive ceph-rgw/secondary
-  consumes data-loss
   depends gate-managed
   impact retire Ceph object gateway secondary-objects with the hosts of secondary
   throttle ceph/secondary
@@ -912,7 +908,6 @@ block ceph-gateway-secondary-objects
 block ceph-replication-volumes-to-secondary
   CephReplication/volumes-to-secondary storage-ceph-replication-v1 stage clusters request e5446a9a063df4c6
   exclusive ceph-mgr/primary ceph-mgr/secondary ceph/primary ceph/secondary
-  consumes data-loss
   depends gate-managed
   impact retire Ceph RBD replication volumes-to-secondary with the hosts of primary and secondary
   throttle ceph/primary
@@ -928,7 +923,6 @@ block ceph-replication-volumes-to-secondary
   on-released leaves
 block ceph-service-primary-crash
   CephCluster/primary storage-ceph-core-v1 stage clusters request 594be6dc711e9eac
-  consumes data-loss
   depends gate-managed
   impact retire Ceph service crash of primary with the hosts of primary
   throttle ceph/primary
@@ -942,7 +936,6 @@ block ceph-service-primary-crash
 block ceph-service-primary-rbd-mirror
   CephCluster/primary storage-ceph-core-v1 stage clusters request ef7227110fb45991
   exclusive ceph-mgr/primary ceph/primary
-  consumes data-loss
   depends gate-managed
   impact retire Ceph service rbd-mirror of primary with the hosts of primary
   throttle ceph/primary
@@ -955,7 +948,6 @@ block ceph-service-primary-rbd-mirror
   on-released leaves
 block ceph-service-secondary-crash
   CephCluster/secondary storage-ceph-core-v1 stage clusters request 84f12245014baa47
-  consumes data-loss
   depends gate-managed
   impact retire Ceph service crash of secondary with the hosts of secondary
   throttle ceph/secondary
@@ -989,8 +981,9 @@ block proxy-lab-proxy
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the content root of lab-proxy with everything stored in it" removed
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-proxy" retained shared-host-software
-  effect data controller "the service unit, listeners and content root of lab-proxy" removed
+  effect configuration controller "the service unit and listeners of lab-proxy" removed
   effect regenerable-content controller "the pulled image docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029 of lab-proxy" retained shared-host-software
   inverted 0
   on-kept refuses
@@ -998,7 +991,6 @@ block proxy-lab-proxy
   kept-reason it states no removal of its own on a Machine that stays
 block ceph-gateway-primary-objects-pool-buckets-data
   CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request 9b1da7f7cb3d54d3
-  consumes data-loss
   depends ceph-gateway-primary-objects
   impact retire Ceph zone pool primary.rgw.buckets.data of object gateway primary-objects with the hosts of primary
   throttle ceph/primary
@@ -1011,7 +1003,6 @@ block ceph-gateway-primary-objects-pool-buckets-data
   on-released leaves
 block ceph-gateway-primary-objects-pool-buckets-index
   CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request a12c731af4e8b436
-  consumes data-loss
   depends ceph-gateway-primary-objects
   impact retire Ceph zone pool primary.rgw.buckets.index of object gateway primary-objects with the hosts of primary
   throttle ceph/primary
@@ -1024,7 +1015,6 @@ block ceph-gateway-primary-objects-pool-buckets-index
   on-released leaves
 block ceph-gateway-primary-objects-pool-buckets-non-ec
   CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request f92ed533a451f6cb
-  consumes data-loss
   depends ceph-gateway-primary-objects
   impact retire Ceph zone pool primary.rgw.buckets.non-ec of object gateway primary-objects with the hosts of primary
   throttle ceph/primary
@@ -1037,7 +1027,6 @@ block ceph-gateway-primary-objects-pool-buckets-non-ec
   on-released leaves
 block ceph-gateway-primary-objects-pool-control
   CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request b989485094098d9b
-  consumes data-loss
   depends ceph-gateway-primary-objects
   impact retire Ceph zone pool primary.rgw.control of object gateway primary-objects with the hosts of primary
   throttle ceph/primary
@@ -1050,7 +1039,6 @@ block ceph-gateway-primary-objects-pool-control
   on-released leaves
 block ceph-gateway-primary-objects-pool-dedup
   CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request 16a4dc53b9877d56
-  consumes data-loss
   depends ceph-gateway-primary-objects
   impact retire Ceph zone pool primary.rgw.dedup of object gateway primary-objects with the hosts of primary
   throttle ceph/primary
@@ -1063,7 +1051,6 @@ block ceph-gateway-primary-objects-pool-dedup
   on-released leaves
 block ceph-gateway-primary-objects-pool-log
   CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request cfa77dba85f1dc87
-  consumes data-loss
   depends ceph-gateway-primary-objects
   impact retire Ceph zone pool primary.rgw.log of object gateway primary-objects with the hosts of primary
   throttle ceph/primary
@@ -1076,7 +1063,6 @@ block ceph-gateway-primary-objects-pool-log
   on-released leaves
 block ceph-gateway-primary-objects-pool-meta
   CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request 8ec08d733e4b02c2
-  consumes data-loss
   depends ceph-gateway-primary-objects
   impact retire Ceph zone pool primary.rgw.meta of object gateway primary-objects with the hosts of primary
   throttle ceph/primary
@@ -1089,7 +1075,6 @@ block ceph-gateway-primary-objects-pool-meta
   on-released leaves
 block ceph-gateway-primary-objects-pool-otp
   CephObjectGateway/primary-objects storage-ceph-core-v1 stage clusters request 87be96bb300eb76b
-  consumes data-loss
   depends ceph-gateway-primary-objects
   impact retire Ceph zone pool primary.rgw.otp of object gateway primary-objects with the hosts of primary
   throttle ceph/primary
@@ -1102,7 +1087,6 @@ block ceph-gateway-primary-objects-pool-otp
   on-released leaves
 block ceph-gateway-secondary-objects-pool-buckets-data
   CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 0d4e1170ad6a3236
-  consumes data-loss
   depends ceph-gateway-secondary-objects
   impact retire Ceph zone pool secondary.rgw.buckets.data of object gateway secondary-objects with the hosts of secondary
   throttle ceph/secondary
@@ -1115,7 +1099,6 @@ block ceph-gateway-secondary-objects-pool-buckets-data
   on-released leaves
 block ceph-gateway-secondary-objects-pool-buckets-index
   CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 0b3579b40ac97a06
-  consumes data-loss
   depends ceph-gateway-secondary-objects
   impact retire Ceph zone pool secondary.rgw.buckets.index of object gateway secondary-objects with the hosts of secondary
   throttle ceph/secondary
@@ -1128,7 +1111,6 @@ block ceph-gateway-secondary-objects-pool-buckets-index
   on-released leaves
 block ceph-gateway-secondary-objects-pool-buckets-non-ec
   CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 926e6f8859540175
-  consumes data-loss
   depends ceph-gateway-secondary-objects
   impact retire Ceph zone pool secondary.rgw.buckets.non-ec of object gateway secondary-objects with the hosts of secondary
   throttle ceph/secondary
@@ -1141,7 +1123,6 @@ block ceph-gateway-secondary-objects-pool-buckets-non-ec
   on-released leaves
 block ceph-gateway-secondary-objects-pool-control
   CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 0074ce23c71753fd
-  consumes data-loss
   depends ceph-gateway-secondary-objects
   impact retire Ceph zone pool secondary.rgw.control of object gateway secondary-objects with the hosts of secondary
   throttle ceph/secondary
@@ -1154,7 +1135,6 @@ block ceph-gateway-secondary-objects-pool-control
   on-released leaves
 block ceph-gateway-secondary-objects-pool-dedup
   CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 934a1728237a8662
-  consumes data-loss
   depends ceph-gateway-secondary-objects
   impact retire Ceph zone pool secondary.rgw.dedup of object gateway secondary-objects with the hosts of secondary
   throttle ceph/secondary
@@ -1167,7 +1147,6 @@ block ceph-gateway-secondary-objects-pool-dedup
   on-released leaves
 block ceph-gateway-secondary-objects-pool-log
   CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 9fa518ef0875968e
-  consumes data-loss
   depends ceph-gateway-secondary-objects
   impact retire Ceph zone pool secondary.rgw.log of object gateway secondary-objects with the hosts of secondary
   throttle ceph/secondary
@@ -1180,7 +1159,6 @@ block ceph-gateway-secondary-objects-pool-log
   on-released leaves
 block ceph-gateway-secondary-objects-pool-meta
   CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request c0f387ca4ca6dbdc
-  consumes data-loss
   depends ceph-gateway-secondary-objects
   impact retire Ceph zone pool secondary.rgw.meta of object gateway secondary-objects with the hosts of secondary
   throttle ceph/secondary
@@ -1193,7 +1171,6 @@ block ceph-gateway-secondary-objects-pool-meta
   on-released leaves
 block ceph-gateway-secondary-objects-pool-otp
   CephObjectGateway/secondary-objects storage-ceph-core-v1 stage clusters request 3aceec61aed717f0
-  consumes data-loss
   depends ceph-gateway-secondary-objects
   impact retire Ceph zone pool secondary.rgw.otp of object gateway secondary-objects with the hosts of secondary
   throttle ceph/secondary
@@ -1206,7 +1183,6 @@ block ceph-gateway-secondary-objects-pool-otp
   on-released leaves
 block ceph-pool-primary-data
   CephPool/primary-data storage-ceph-core-v1 stage clusters request 580ab4e1ca31ff46
-  consumes data-loss
   depends ceph-filesystem-primary-files
   impact retire Ceph pool primary-data with the hosts of primary
   throttle ceph/primary
@@ -1219,7 +1195,6 @@ block ceph-pool-primary-data
   on-released leaves
 block ceph-pool-primary-metadata
   CephPool/primary-metadata storage-ceph-core-v1 stage clusters request 2636e658c28d00e3
-  consumes data-loss
   depends ceph-filesystem-primary-files
   impact retire Ceph pool primary-metadata with the hosts of primary
   throttle ceph/primary
@@ -1232,7 +1207,6 @@ block ceph-pool-primary-metadata
   on-released leaves
 block ceph-pool-secondary-data
   CephPool/secondary-data storage-ceph-core-v1 stage clusters request e5a63210821ba6c9
-  consumes data-loss
   depends ceph-filesystem-secondary-files
   impact retire Ceph pool secondary-data with the hosts of secondary
   throttle ceph/secondary
@@ -1245,7 +1219,6 @@ block ceph-pool-secondary-data
   on-released leaves
 block ceph-pool-secondary-metadata
   CephPool/secondary-metadata storage-ceph-core-v1 stage clusters request f4cbe363681ea8b4
-  consumes data-loss
   depends ceph-filesystem-secondary-files
   impact retire Ceph pool secondary-metadata with the hosts of secondary
   throttle ceph/secondary
@@ -1258,7 +1231,6 @@ block ceph-pool-secondary-metadata
   on-released leaves
 block ceph-pool-secondary-volumes
   CephPool/secondary-volumes storage-ceph-core-v1 stage clusters request c00a9525c0a26869
-  consumes data-loss
   depends ceph-replication-volumes-to-secondary
   impact retire Ceph pool secondary-volumes with the hosts of secondary
   throttle ceph/secondary
@@ -1271,7 +1243,6 @@ block ceph-pool-secondary-volumes
   on-released leaves
 block ceph-rbd-replicated-disk
   CephRBDImage/replicated-disk storage-ceph-core-v1 stage clusters request e80594fac3cfc012
-  consumes data-loss
   depends ceph-replication-volumes-to-secondary
   impact retire Ceph rbd replicated-disk with the hosts of primary
   throttle ceph/primary
@@ -1285,7 +1256,6 @@ block ceph-rbd-replicated-disk
 block ceph-service-secondary-rbd-mirror
   CephCluster/secondary storage-ceph-core-v1 stage clusters request 7c90ccf120c2f9b2
   exclusive ceph-mgr/secondary ceph/secondary
-  consumes data-loss
   depends ceph-replication-volumes-to-secondary
   impact retire Ceph service rbd-mirror of secondary with the hosts of secondary
   throttle ceph/secondary
@@ -1319,7 +1289,6 @@ block machine-client
 block ceph-cluster-secondary
   CephCluster/secondary storage-ceph-core-v1 stage clusters request 97a3e81fd65fb0ce
   exclusive ceph-mgr/secondary ceph/secondary
-  consumes data-loss
   depends ceph-filesystem-secondary-files ceph-gateway-secondary-objects ceph-gateway-secondary-objects-pool-buckets-data ceph-gateway-secondary-objects-pool-buckets-index ceph-gateway-secondary-objects-pool-buckets-non-ec ceph-gateway-secondary-objects-pool-control ceph-gateway-secondary-objects-pool-dedup ceph-gateway-secondary-objects-pool-log ceph-gateway-secondary-objects-pool-meta ceph-gateway-secondary-objects-pool-otp ceph-pool-secondary-data ceph-pool-secondary-metadata ceph-pool-secondary-volumes ceph-replication-volumes-to-secondary ceph-service-secondary-crash ceph-service-secondary-rbd-mirror
   impact retire Ceph cluster secondary with the hosts of secondary
   throttle ceph/secondary
@@ -1334,7 +1303,6 @@ block ceph-cluster-secondary
   on-released leaves
 block ceph-pool-primary-volumes
   CephPool/primary-volumes storage-ceph-core-v1 stage clusters request a45d2b391854056a
-  consumes data-loss
   depends ceph-rbd-replicated-disk ceph-replication-volumes-to-secondary
   impact retire Ceph pool primary-volumes with the hosts of primary
   throttle ceph/primary
@@ -1348,7 +1316,6 @@ block ceph-pool-primary-volumes
 block ceph-cluster-primary
   CephCluster/primary storage-ceph-core-v1 stage clusters request f3fda663f201a097
   exclusive ceph-mgr/primary ceph/primary
-  consumes data-loss
   depends ceph-filesystem-primary-files ceph-gateway-primary-objects ceph-gateway-primary-objects-pool-buckets-data ceph-gateway-primary-objects-pool-buckets-index ceph-gateway-primary-objects-pool-buckets-non-ec ceph-gateway-primary-objects-pool-control ceph-gateway-primary-objects-pool-dedup ceph-gateway-primary-objects-pool-log ceph-gateway-primary-objects-pool-meta ceph-gateway-primary-objects-pool-otp ceph-pool-primary-data ceph-pool-primary-metadata ceph-pool-primary-volumes ceph-rbd-replicated-disk ceph-replication-volumes-to-secondary ceph-service-primary-crash ceph-service-primary-rbd-mirror
   impact retire Ceph cluster primary with the hosts of primary
   throttle ceph/primary
@@ -1692,8 +1659,9 @@ block dns-lab-dns
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the content root of lab-dns with everything stored in it" removed
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-dns" retained shared-host-software
-  effect data controller "the service unit, listeners and content root of lab-dns" removed
+  effect configuration controller "the service unit and listeners of lab-dns" removed
   effect regenerable-content controller "the pulled image docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641 of lab-dns" retained shared-host-software
   on-kept refuses
   on-released leaves
@@ -1799,8 +1767,9 @@ block ntp-lab-ntp
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the content root of lab-ntp with everything stored in it" removed
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-ntp" retained shared-host-software
-  effect data controller "the service unit, listeners and content root of lab-ntp" removed
+  effect configuration controller "the service unit and listeners of lab-ntp" removed
   effect regenerable-content controller "the pulled image docker.io/dockurr/chrony@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025 of lab-ntp" retained shared-host-software
   on-kept refuses
   on-released leaves
@@ -1825,7 +1794,8 @@ block artifact-server-lab-artifacts
   group remove-configuration machines controller
   group verify-absence machines controller
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-artifacts" retained shared-host-software
-  effect data controller "the service unit, listeners and content root of lab-artifacts" removed
+  effect configuration controller "the service unit and listeners of lab-artifacts" removed
+  effect regenerable-content controller "the content root of lab-artifacts with everything stored in it" removed
   effect regenerable-content controller "the pulled image registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56 of lab-artifacts" retained shared-host-software
   on-kept refuses
   on-released leaves

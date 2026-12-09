@@ -79,7 +79,7 @@ func TestDiscoveryRefinesRenderedDiskPoliciesBeforeInstallation(t *testing.T) {
 	}
 	freshDefs := slices.Clone(raw.Definitions)
 	for _, definition := range installs.Definitions {
-		if !slices.Contains(definition.Consumes, "data-loss") {
+		if !slices.Contains(reconciliation.ConsumedBy(definition.Applies), "data-loss") {
 			t.Fatal("installation lost first-write authorization")
 		}
 		request, err := installation.DecodeRequest(definition.Request)

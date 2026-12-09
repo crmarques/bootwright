@@ -538,7 +538,7 @@ func TestTheReleaseDeclaresNoActionAndRunsNothing(t *testing.T) {
 	capability := New(nil)
 	removal, err := capability.Removal(context.Background(), block)
 	if err != nil || removal.Description != "retain the server behind services, which changes nothing: its claim leaves when the destroy completes" || len(removal.Impacts) != 0 ||
-		len(removal.Groups) != 1 || removal.Groups[0].ID != "release-claim" || !slices.Equal(removal.Groups[0].Machines, []string{"services"}) || len(removal.Consumes) != 0 {
+		len(removal.Groups) != 1 || removal.Groups[0].ID != "release-claim" || !slices.Equal(removal.Groups[0].Machines, []string{"services"}) || len(reconciliation.ConsumedBy(removal.Effects)) != 0 {
 		t.Fatalf("removal = %+v (%v)", removal, err)
 	}
 	if _, err := capability.Removal(context.Background(), reconciliation.Block{}); err == nil {

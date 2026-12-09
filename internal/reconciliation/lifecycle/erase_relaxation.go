@@ -225,14 +225,7 @@ func relaxedRemoval(ctx context.Context, capability Capability, block reconcilia
 		}
 	}
 	slices.SortFunc(result.Effects, reconciliation.CompareEffects)
-	whole := len(declared) == 1 && len(relaxed) == 1 && relaxed[0].Machine == block.Object && relaxed[0].Method != PoweredOff
-	switch method := relaxed[0].Method; {
-	case len(parts) != 0 && parts[0].Method != Abandon:
-		result.Consumes = slices.Compact(slices.Sorted(slices.Values(slices.Concat(removal.Consumes, result.Consumes, []string{reconciliation.AuthorizationDataLoss}))))
-	case whole && method == Abandon:
-		result.Consumes = []string{}
-	}
-	if whole {
+	if whole := len(declared) == 1 && len(relaxed) == 1 && relaxed[0].Machine == block.Object && relaxed[0].Method != PoweredOff; whole {
 		return result, blockRelaxation{method: relaxed[0].Method}, nil
 	}
 	return result, blockRelaxation{loci: relaxed}, nil

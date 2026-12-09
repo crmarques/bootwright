@@ -138,7 +138,7 @@ func enrollmentBlock(request Request, canonical []byte) reconciliation.BlockDefi
 	return reconciliation.BlockDefinition{
 		ID: reconciliation.BlockIdentity("machine-enrollment-", place.Machine), Kind: Kind, Object: place.Machine,
 		Family: machine.EnrollmentFamily, Implementation: Implementation, Request: canonical, ContentDigest: ContentDigest(),
-		Stage: reconciliation.StageInfrastructureServices, Consumes: []string{},
+		Stage:       reconciliation.StageInfrastructureServices,
 		Description: "connect as " + caller + ", create " + place.User + " and verify its passwordless root sudo",
 		Impacts:     []string{"create root-equivalent SSH access for " + place.User},
 		Groups:      []reconciliation.Group{{ID: "enroll", Description: "establish the managed SSH login", Machines: []string{place.Machine}}},
@@ -179,8 +179,8 @@ func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
 
 func removal(request Request) lifecycle.Removal {
 	return lifecycle.Removal{Reads: true, Description: "remove the owned login " + request.Placement.User + " and keep its home data",
-		Impacts: []string{"withdraw the managed SSH and sudo grants"}, Consumes: []string{},
-		Groups: []reconciliation.Group{{ID: "withdraw", Description: "remove and verify the managed SSH login", Machines: []string{request.Placement.Machine}}},
+		Impacts: []string{"withdraw the managed SSH and sudo grants"},
+		Groups:  []reconciliation.Group{{ID: "withdraw", Description: "remove and verify the managed SSH login", Machines: []string{request.Placement.Machine}}},
 		Effects: []reconciliation.LocatedEffect{
 			reconciliation.RemovedEffect(reconciliation.EffectCredential, reconciliation.RootOf(request.Placement.Machine), "the account "+request.Placement.User+" and its managed SSH and sudo grants, deleted with userdel"),
 			reconciliation.RetainedEffect(reconciliation.EffectData, reconciliation.RootOf(request.Placement.Machine), "the home data of "+request.Placement.User+", archived as /home/.bootwright-retired/"+request.Placement.User+"-<the last 16 hex of the login's GECOS mark>", reconciliation.RetainedOperatorHost),
@@ -204,8 +204,7 @@ func (c Capability) Relax(_ context.Context, block reconciliation.Block, method,
 	}
 	place := request.Placement
 	return lifecycle.Removal{Reads: true, Description: "leave the owned login " + place.User + " on " + place.Machine + " in place, contacting nothing",
-		Impacts:  []string{"abandon root-equivalent SSH access for " + place.User},
-		Consumes: []string{},
+		Impacts: []string{"abandon root-equivalent SSH access for " + place.User},
 		Effects: []reconciliation.LocatedEffect{
 			reconciliation.LeftEffect(reconciliation.EffectCredential, reconciliation.RootOf(place.Machine), "the account "+place.User+" and its managed SSH and sudo grants"),
 			reconciliation.LeftEffect(reconciliation.EffectData, reconciliation.RootOf(place.Machine), "the home data of "+place.User),

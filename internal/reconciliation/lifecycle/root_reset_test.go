@@ -176,7 +176,10 @@ func TestAStagedDestroyBlanksTheRootDisksOfVirtualNodesAnInstallationBooted(t *t
 	if !slices.Equal(blanksOf(plan, "install"), []string{"node-1", "node-2"}) || !slices.Equal(keptHostsOf(plan, "install"), []string{"node-1", "node-2"}) || len(blanksOf(plan, "media")) != 0 {
 		t.Fatalf("the removal froze blanks %v over kept hosts %v, and %v for the media", blanksOf(plan, "install"), keptHostsOf(plan, "install"), blanksOf(plan, "media"))
 	}
-	if !slices.Contains(install.Consumes, reconciliation.AuthorizationDataLoss) ||
+	if !slices.Contains(install.Consumes, reconciliation.AuthorizationDataLoss) || install.Inverse == nil ||
+		!slices.ContainsFunc(install.Inverse.Effects, func(effect reconciliation.LocatedEffect) bool {
+			return effect.Equal(reconciliation.BlankedRoot("node-1"))
+		}) ||
 		!slices.Contains(install.Impacts, "blank the root disk of Machine/node-1, erasing the system installed on it") ||
 		!slices.Contains(install.Impacts, "blank the root disk of Machine/node-2, erasing the system installed on it") ||
 		!slices.Contains(install.Impacts, "keep the data disks and TPM state of Machine/node-2 with their contents") {

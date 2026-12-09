@@ -405,11 +405,6 @@ func (c MachineCapability) Plan(ctx context.Context, input lifecycle.PlanInput) 
 			ContentDigest:  digest,
 			Request:        canonical,
 		}
-		// The DataVolumes this block deletes hold what was installed, so its
-		// removal is acknowledged before the plan registers.
-		if input.Verb == reconciliation.Destroy {
-			definition.Consumes = []string{reconciliation.AuthorizationDataLoss}
-		}
 		plan.Definitions = append(plan.Definitions, definition)
 		plan.Secrets = append(plan.Secrets, request.SecretReferences()...)
 	}
@@ -459,7 +454,6 @@ func (c MachineCapability) Removal(_ context.Context, block reconciliation.Block
 	return lifecycle.Removal{
 		Description: machineDescription(reconciliation.Destroy, request),
 		Impacts:     machineImpacts(reconciliation.Destroy, request),
-		Consumes:    []string{reconciliation.AuthorizationDataLoss},
 		Groups:      machineGroups(reconciliation.Destroy, request),
 		Effects: []reconciliation.LocatedEffect{
 			reconciliation.RemovedEffect(reconciliation.EffectData, reconciliation.RootOf(request.Identity.Object), "the virtual machine "+request.Identity.Object+" and its disks"),

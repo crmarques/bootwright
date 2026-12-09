@@ -148,3 +148,19 @@ func TestAStagedCephDiskWaiverListsEachDisk(t *testing.T) {
 		t.Fatalf("the staged question binds %+v", asked.Plan)
 	}
 }
+
+// A waiver keeps the data on its disks, so the step it relaxes consumes what
+// its relaxed effects decide, which for retained Ceph data is nothing: the
+// relaxation never forces data-loss onto a step that destroys nothing.
+func TestWaivedDisksConsumeNothing(t *testing.T) {
+	t.Parallel()
+	h := diskWaiverHarness(t)
+	planned, err := h.service.Plan(t.Context(), PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy, Command: Command{Relaxations: waiving("provider")}})
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	step := planned.Steps[slices.IndexFunc(planned.Steps, func(step PlanStep) bool { return step.ID == "artifact" })]
+	if len(step.Consumes) != 0 {
+		t.Fatalf("the waived step consumes %v", step.Consumes)
+	}
+}

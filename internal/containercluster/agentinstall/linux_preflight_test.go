@@ -183,8 +183,11 @@ func TestPhysicalAgentPlanWaitsForEveryOptedInNodeAfterBuildingMedia(t *testing.
 			t.Fatalf("preflight lacks scoped media ordering: %+v", block)
 		}
 	}
-	if installBlock := plan.Blocks[len(plan.Blocks)-1]; !slices.Equal(installBlock.Consumes, []string{reconciliation.AuthorizationDataLoss}) {
-		t.Fatalf("installation authorizations = %v", installBlock.Consumes)
+	installing := definitions[slices.IndexFunc(definitions, func(definition reconciliation.BlockDefinition) bool {
+		return definition.ID == plan.Blocks[len(plan.Blocks)-1].ID
+	})]
+	if consumed := reconciliation.ConsumedBy(installing.Applies); !slices.Equal(consumed, []string{reconciliation.AuthorizationDataLoss}) {
+		t.Fatalf("installation authorizations = %v", consumed)
 	}
 }
 

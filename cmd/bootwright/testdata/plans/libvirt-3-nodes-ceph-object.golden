@@ -351,7 +351,6 @@ block gate-managed
 block ceph-gateway-objects
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 6b27cdd8fd9e3376
   exclusive ceph-rgw/ceph-lab
-  consumes data-loss
   depends gate-managed
   impact retire Ceph object gateway objects with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -365,7 +364,6 @@ block ceph-gateway-objects
   on-released leaves
 block ceph-service-ceph-lab-crash
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 792d5afc5be504fe
-  consumes data-loss
   depends gate-managed
   impact retire Ceph service crash of ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -385,8 +383,9 @@ block proxy-lab-proxy
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the content root of lab-proxy with everything stored in it" removed
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-proxy" retained shared-host-software
-  effect data controller "the service unit, listeners and content root of lab-proxy" removed
+  effect configuration controller "the service unit and listeners of lab-proxy" removed
   effect regenerable-content controller "the pulled image docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029 of lab-proxy" retained shared-host-software
   inverted 0
   on-kept refuses
@@ -394,7 +393,6 @@ block proxy-lab-proxy
   kept-reason it states no removal of its own on a Machine that stays
 block ceph-gateway-objects-pool-buckets-data
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request b0eb981698ab89fe
-  consumes data-loss
   depends ceph-gateway-objects
   impact retire Ceph zone pool objects.rgw.buckets.data of object gateway objects with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -407,7 +405,6 @@ block ceph-gateway-objects-pool-buckets-data
   on-released leaves
 block ceph-gateway-objects-pool-buckets-index
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 17eae103a0bf1e9f
-  consumes data-loss
   depends ceph-gateway-objects
   impact retire Ceph zone pool objects.rgw.buckets.index of object gateway objects with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -420,7 +417,6 @@ block ceph-gateway-objects-pool-buckets-index
   on-released leaves
 block ceph-gateway-objects-pool-buckets-non-ec
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request f33a601f80b730d0
-  consumes data-loss
   depends ceph-gateway-objects
   impact retire Ceph zone pool objects.rgw.buckets.non-ec of object gateway objects with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -433,7 +429,6 @@ block ceph-gateway-objects-pool-buckets-non-ec
   on-released leaves
 block ceph-gateway-objects-pool-control
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 0e09d1240b0a15e8
-  consumes data-loss
   depends ceph-gateway-objects
   impact retire Ceph zone pool objects.rgw.control of object gateway objects with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -446,7 +441,6 @@ block ceph-gateway-objects-pool-control
   on-released leaves
 block ceph-gateway-objects-pool-dedup
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 45a5de719fe8aa6a
-  consumes data-loss
   depends ceph-gateway-objects
   impact retire Ceph zone pool objects.rgw.dedup of object gateway objects with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -459,7 +453,6 @@ block ceph-gateway-objects-pool-dedup
   on-released leaves
 block ceph-gateway-objects-pool-log
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request b1e6bc9339df504e
-  consumes data-loss
   depends ceph-gateway-objects
   impact retire Ceph zone pool objects.rgw.log of object gateway objects with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -472,7 +465,6 @@ block ceph-gateway-objects-pool-log
   on-released leaves
 block ceph-gateway-objects-pool-meta
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request cef56494922a79c4
-  consumes data-loss
   depends ceph-gateway-objects
   impact retire Ceph zone pool objects.rgw.meta of object gateway objects with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -485,7 +477,6 @@ block ceph-gateway-objects-pool-meta
   on-released leaves
 block ceph-gateway-objects-pool-otp
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request d314a9f5b7232eb3
-  consumes data-loss
   depends ceph-gateway-objects
   impact retire Ceph zone pool objects.rgw.otp of object gateway objects with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -499,7 +490,6 @@ block ceph-gateway-objects-pool-otp
 block ceph-cluster-ceph-lab
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request f3d5bdbf03e361fb
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
-  consumes data-loss
   depends ceph-gateway-objects ceph-gateway-objects-pool-buckets-data ceph-gateway-objects-pool-buckets-index ceph-gateway-objects-pool-buckets-non-ec ceph-gateway-objects-pool-control ceph-gateway-objects-pool-dedup ceph-gateway-objects-pool-log ceph-gateway-objects-pool-meta ceph-gateway-objects-pool-otp ceph-service-ceph-lab-crash
   impact retire Ceph cluster ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -609,8 +599,9 @@ block dns-lab-dns
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the content root of lab-dns with everything stored in it" removed
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-dns" retained shared-host-software
-  effect data controller "the service unit, listeners and content root of lab-dns" removed
+  effect configuration controller "the service unit and listeners of lab-dns" removed
   effect regenerable-content controller "the pulled image docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641 of lab-dns" retained shared-host-software
   on-kept refuses
   on-released leaves
@@ -693,8 +684,9 @@ block ntp-lab-ntp
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the content root of lab-ntp with everything stored in it" removed
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-ntp" retained shared-host-software
-  effect data controller "the service unit, listeners and content root of lab-ntp" removed
+  effect configuration controller "the service unit and listeners of lab-ntp" removed
   effect regenerable-content controller "the pulled image docker.io/dockurr/chrony@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025 of lab-ntp" retained shared-host-software
   on-kept refuses
   on-released leaves
@@ -719,7 +711,8 @@ block artifact-server-lab-artifacts
   group remove-configuration machines controller
   group verify-absence machines controller
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-artifacts" retained shared-host-software
-  effect data controller "the service unit, listeners and content root of lab-artifacts" removed
+  effect configuration controller "the service unit and listeners of lab-artifacts" removed
+  effect regenerable-content controller "the content root of lab-artifacts with everything stored in it" removed
   effect regenerable-content controller "the pulled image registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56 of lab-artifacts" retained shared-host-software
   on-kept refuses
   on-released leaves

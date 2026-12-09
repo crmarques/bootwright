@@ -219,6 +219,9 @@ func TestAPhysicalKeptHostIsTornDownWithoutAnErase(t *testing.T) {
 	}) {
 		t.Fatalf("the physical kept teardown retains %v (%v)", removal.Effects, err)
 	}
+	if consumed := reconciliation.ConsumedBy(removal.Effects); !slices.Equal(consumed, []string{reconciliation.AuthorizationDataLoss}) {
+		t.Fatalf("the kept teardown that zaps the cluster's volumes consumes %v", consumed)
+	}
 }
 
 // The host preparation block's removal on a kept host removes its own records

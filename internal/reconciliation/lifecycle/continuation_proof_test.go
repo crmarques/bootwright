@@ -73,7 +73,7 @@ func refusedContinuations() []refusedContinuation {
 		{
 			name: "an unknown removal another build freezes differently", arrange: unknownRemovalUnder(movedRemoval),
 			steps: []string{}, verb: reconciliation.Destroy,
-			code: "engine.other-build", message: "this executable would remove block alpha differently from its frozen removal",
+			code: "destroy.inverse-moved", message: `the removal plan froze for the step alpha no effects and no basis, and this executable computes the effects data external/alpha "the data of alpha" removed and no basis`,
 		},
 		{
 			name: "a failed apply under a moved closure", arrange: failedApplyUnder(closure),

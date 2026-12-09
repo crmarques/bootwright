@@ -256,14 +256,14 @@ func TestPhysicalEraseOrdersAfterClaimAndBeforeInstallation(t *testing.T) {
 		t.Fatalf("unsafe destroy ordering %v", ids)
 	}
 	removal, err := New(nil).Removal(context.Background(), plan.Blocks[erasure])
-	if err != nil || !slices.Contains(removal.Consumes, reconciliation.AuthorizationDataLoss) {
+	if err != nil || !slices.Contains(reconciliation.ConsumedBy(removal.Effects), reconciliation.AuthorizationDataLoss) {
 		t.Fatal("erase did not require data-loss")
 	}
 	if len(removal.Groups) != len(frozen.Targets) || removal.Groups[0].ID != "erase-1" || removal.Groups[0].Description != "zero and read back "+eraseTargetName(frozen.Targets[0]) {
 		t.Fatalf("erase removal groups %+v, want one per frozen target", removal.Groups)
 	}
 	definition := plan.Blocks[erasure].BlockDefinition
-	definition.Description, definition.Impacts, definition.Groups, definition.Consumes = removal.Description, removal.Impacts, removal.Groups, removal.Consumes
+	definition.Description, definition.Impacts, definition.Groups, definition.Consumes = removal.Description, removal.Impacts, removal.Groups, []string{}
 	definition.Requires, definition.Dependencies, definition.Prerequisites = nil, nil, nil
 	if _, err := reconciliation.NewPlan(reconciliation.Destroy, []reconciliation.BlockDefinition{definition}); err != nil {
 		t.Fatalf("a removal plan of the declared groups is refused: %v", diagnostics.Of(err))
@@ -548,7 +548,7 @@ func TestPhysicalEraseFreezesAnInstallationThatNeverStartedAsNothingToTakeBack(t
 	removal, err := capability.ShapedRemoval(context.Background(), block, reconciliation.Recorded{Answer: reconciliation.RecordedNoAction})
 	if err != nil || len(removal.Effects) == 0 || slices.ContainsFunc(removal.Effects, func(effect reconciliation.LocatedEffect) bool {
 		return effect.Disposition.Kind != reconciliation.DispositionAbsent
-	}) || len(removal.Impacts) != 0 || len(removal.Consumes) != 0 || len(removal.Groups) != 0 {
+	}) || len(removal.Impacts) != 0 || len(reconciliation.ConsumedBy(removal.Effects)) != 0 || len(removal.Groups) != 0 {
 		t.Fatalf("the frozen removal = %+v (%v), want nothing to take back without data-loss", removal, err)
 	}
 	block.Inverse = &reconciliation.Inverse{Recorded: &reconciliation.Recorded{Answer: reconciliation.RecordedNoAction}}

@@ -3186,7 +3186,14 @@ only its frozen identity, clusters and hosts and its own retirement evidence,
 whose bytes the shared dispatch leaves as they were
 (`TestEveryCephDependentShareOneRemovalDispatch`). Each says `retire Ceph
 <subject> with the hosts of <cluster>`, a replication naming both clusters
-joined by `and`, and consumes `data-loss`. Its
+joined by `and`. What it consumes follows
+[the data-loss criterion](state-reconciliation.md#the-data-loss-criterion):
+a CephClient's key, a CephObjectUser's S3 keys and a CephConsumer's exported
+keys are handed out beyond the plan, so their steps always consume
+`data-loss`; a data step consumes it when it removes its data in a kept
+teardown, and leaves with the hosts' removal, which consumes, otherwise; the
+host step consumes it for the FSID state its cleanup removes; the sign-on and
+image steps never do. Its
 [effect](state-reconciliation.md#removal-dispositions) is its object in
 `service/ceph/<cluster>`, which leaves with every step the step leaves with,
 or stays retained when one of them is abandoned or its erase waived;
@@ -3218,8 +3225,8 @@ Removal uses the frozen applied DAG and takes dependents before dependencies.
 Cluster teardown cannot indiscriminately purge foreign services, pools, OSDs,
 credentials or host packages. Every inverse re-proves identity, ownership,
 authorization, dependency integrity and required absence, and has a qualified
-partial-removal and retry contract. Data-bearing deletion explicitly consumes
-its destructive authorization. A foreign dependent or inability to establish
+partial-removal and retry contract. Data-bearing deletion consumes `data-loss`
+by [the data-loss criterion](state-reconciliation.md#the-data-loss-criterion). A foreign dependent or inability to establish
 safe removal refuses without cascading deletion.
 
 A provider cluster-removal command supplies an effect, not the removal proof.

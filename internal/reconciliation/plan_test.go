@@ -219,7 +219,7 @@ func TestOnlyARemovalFreezesAnInverseAndTheDigestCoversIt(t *testing.T) {
 	if encoded, _ := json.Marshal(kept); err != nil || !strings.Contains(string(encoded), `"inverse":{"keptHosts":["node-1","node-2"]}`) {
 		t.Fatalf("a removal complete on kept hosts encodes %s (%v)", encoded, diagnostics.Of(err))
 	}
-	blanked := stated(Inverse{KeptHosts: []string{"node-1", "node-2"}, Blanks: []string{"node-1", "node-2"}}, "remove-unit alpha")
+	blanked := stated(Inverse{KeptHosts: []string{"node-1", "node-2"}, Blanks: []string{"node-1", "node-2"}, Effects: []LocatedEffect{BlankedRoot("node-1"), BlankedRoot("node-2")}}, "remove-unit alpha")
 	blanked[0].Consumes = []string{AuthorizationDataLoss}
 	if blanks, err := NewPlan(Destroy, blanked); err != nil || !slices.Equal(blanks.Blocks[0].Inverse.Blanks, []string{"node-1", "node-2"}) {
 		t.Fatalf("a removal that blanks its kept hosts' root disks froze %+v (%v)", blanks, diagnostics.Of(err))
@@ -358,7 +358,7 @@ func TestACustodyEffectAndItsWithdrawalBindToTheirOwnStep(t *testing.T) {
 	stated := func(effects []LocatedEffect, impacts ...string) []BlockDefinition {
 		alpha, bravo := definition("alpha"), definition("bravo", "alpha")
 		alpha.Impacts = append([]string{}, impacts...)
-		alpha.Consumes = []string{AuthorizationDataLoss}
+		alpha.Consumes = ConsumedBy(effects)
 		alpha.Inverse = &Inverse{LeavesWith: []string{"bravo"}, Effects: effects}
 		return []BlockDefinition{alpha, bravo}
 	}

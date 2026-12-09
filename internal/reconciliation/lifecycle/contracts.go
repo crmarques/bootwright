@@ -563,7 +563,6 @@ type SurvivingConsumer struct {
 type Removal struct {
 	Description   string
 	Impacts       []string
-	Consumes      []string
 	Groups        []reconciliation.Group
 	ReplaySafe    bool
 	Effects       []reconciliation.LocatedEffect

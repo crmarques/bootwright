@@ -64,6 +64,7 @@ type KindPort[R Frozen] struct {
 	// root's slug, which is Reservation.
 	UnitSlug      string
 	ContentDigest string
+	ContentClass  string
 	Steps         [][2]string
 	Requests      func(catalog api.Catalog, controllerMachine string, identity lifecycle.ContextIdentity) ([]R, error)
 	Bound         func(material map[string]secrets.Material, secret, contextName string) error
@@ -218,8 +219,8 @@ func (s Service[R, E]) groups(verb reconciliation.Verb, frame Frame) []reconcili
 	return lifecycle.StepGroups(steps, []string{frame.Placement.Machine})
 }
 
-// Removal reads a frozen block as the removal of the service it installed. It
-// takes back only what it created, so removing it consumes nothing.
+// Removal reads a frozen block as the removal of the service it installed. Its
+// content root is of the kind's content class, which decides its data-loss.
 func (s Service[R, E]) Removal(ctx context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
 	request, err := s.decode(block, "")
 	if err != nil {
@@ -231,7 +232,8 @@ func (s Service[R, E]) Removal(ctx context.Context, block reconciliation.Block) 
 		Impacts:     impacts(reconciliation.Destroy, frame),
 		Groups:      s.groups(reconciliation.Destroy, frame),
 		Effects: []reconciliation.LocatedEffect{
-			reconciliation.RemovedEffect(reconciliation.EffectData, frame.Placement.Location(), "the service unit, listeners and content root of "+block.Object),
+			reconciliation.RemovedEffect(reconciliation.EffectConfiguration, frame.Placement.Location(), "the service unit and listeners of "+block.Object),
+			reconciliation.RemovedEffect(s.port.ContentClass, frame.Placement.Location(), "the content root of "+block.Object+" with everything stored in it"),
 			reconciliation.RetainedEffect(reconciliation.EffectRegenerable, frame.Placement.Location(), PulledImage(frame.Image, block.Object), reconciliation.RetainedSharedSoftware),
 			reconciliation.RetainedEffect(reconciliation.EffectConfiguration, frame.Placement.Location(), "the hosted root "+HostedRoot+" that held the content root of "+block.Object, reconciliation.RetainedSharedSoftware),
 		},

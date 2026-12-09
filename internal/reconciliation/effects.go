@@ -44,6 +44,7 @@ const (
 	EffectRegenerable       = "regenerable-content"
 	EffectData              = "data"
 	EffectCredential        = "credential"
+	EffectHandedOut         = "handed-out-credential"
 	EffectDiskOverwrite     = "disk-overwrite"
 	DispositionRemoved      = "removed"
 	DispositionLeavesWith   = "leaves-with"
@@ -76,7 +77,19 @@ const (
 )
 
 func KnownEffectClass(class string) bool {
-	return slices.Contains([]string{EffectConfiguration, EffectHostSetting, EffectRegenerable, EffectData, EffectCredential, EffectDiskOverwrite}, class)
+	return slices.Contains([]string{EffectConfiguration, EffectHostSetting, EffectRegenerable, EffectData, EffectCredential, EffectHandedOut, EffectDiskOverwrite}, class)
+}
+
+// ConsumedBy derives the authorizations required by the effects.
+func ConsumedBy(effects []LocatedEffect) []string {
+	for _, effect := range effects {
+		switch kind := effect.Disposition.Kind; {
+		case (effect.Class == EffectData || effect.Class == EffectDiskOverwrite) && kind == DispositionRemoved,
+			effect.Class == EffectHandedOut && slices.Contains([]string{DispositionRemoved, DispositionLeavesWith, DispositionTakenBackBy}, kind):
+			return []string{AuthorizationDataLoss}
+		}
+	}
+	return []string{}
 }
 
 func KnownRetainedReason(reason string) bool {
@@ -259,6 +272,13 @@ func validDisposition(definition BlockDefinition, place string, disposition Disp
 	return nil
 }
 
+func (i *Inverse) effects() []LocatedEffect {
+	if i == nil {
+		return nil
+	}
+	return i.Effects
+}
+
 func (i *Inverse) Kept() []string {
 	if i == nil {
 		return nil
@@ -387,4 +407,12 @@ func (p Plan) WithWithdraws(entries []string) (Plan, error) {
 	}
 	p.Withdraws = slices.Clone(entries)
 	return p, nil
+}
+
+func InstalledOver(machine string) LocatedEffect {
+	return RemovedEffect(EffectDiskOverwrite, RootOf(machine), "whatever the root disk of Machine/"+machine+" held before this installation")
+}
+
+func BlankedRoot(machine string) LocatedEffect {
+	return RemovedEffect(EffectDiskOverwrite, RootOf(machine), "the root disk of Machine/"+machine+" and the system installed on it")
 }

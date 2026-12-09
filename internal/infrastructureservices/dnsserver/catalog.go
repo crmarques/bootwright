@@ -7,6 +7,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/infrastructureservices/managedservice"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
 const Implementation = "dns-server-dnsmasq-v1"
@@ -28,6 +29,7 @@ func Definition(gateways GatewayRecords) managedservice.Definition {
 		Selects:        "dnsmasq",
 		Version:        managedservice.RequestVersion,
 		Slug:           "dns",
+		ContentClass:   reconciliation.EffectConfiguration,
 		Variable:       managedservice.Variable,
 		Purpose:        "resolve names",
 		Subject:        "DNS server",

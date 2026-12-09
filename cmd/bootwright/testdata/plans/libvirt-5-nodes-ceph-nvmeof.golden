@@ -454,7 +454,6 @@ block gate-managed
 block ceph-nvmeof-application
   CephNVMeoFSubsystem/application storage-ceph-core-v1 stage clusters request ea4d65d29bab2b3d
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
-  consumes data-loss
   depends gate-managed
   impact retire Ceph NVMe-oF subsystem application with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -468,7 +467,6 @@ block ceph-nvmeof-application
   on-released leaves
 block ceph-service-ceph-lab-crash
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 1e5d0affafd5e992
-  consumes data-loss
   depends gate-managed
   impact retire Ceph service crash of ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -502,8 +500,9 @@ block proxy-lab-proxy
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the content root of lab-proxy with everything stored in it" removed
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-proxy" retained shared-host-software
-  effect data controller "the service unit, listeners and content root of lab-proxy" removed
+  effect configuration controller "the service unit and listeners of lab-proxy" removed
   effect regenerable-content controller "the pulled image docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029 of lab-proxy" retained shared-host-software
   inverted 0
   on-kept refuses
@@ -511,7 +510,6 @@ block proxy-lab-proxy
   kept-reason it states no removal of its own on a Machine that stays
 block ceph-rbd-rbd-disk
   CephRBDImage/rbd-disk storage-ceph-core-v1 stage clusters request 4238ae48f1d2dbd5
-  consumes data-loss
   depends ceph-nvmeof-application
   impact retire Ceph rbd rbd-disk with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -525,7 +523,6 @@ block ceph-rbd-rbd-disk
 block ceph-service-ceph-lab-nvmeof-077c1307b375a958
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 02b49864794d92c8
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
-  consumes data-loss
   depends ceph-nvmeof-application
   impact retire Ceph service nvmeof.nvme-config.primary of ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -558,7 +555,6 @@ block machine-initiator
   kept-reason it states no removal of its own on a Machine that stays
 block ceph-pool-nvme-config
   CephPool/nvme-config storage-ceph-core-v1 stage clusters request 3c70a28f2d57af53
-  consumes data-loss
   depends ceph-service-ceph-lab-nvmeof-077c1307b375a958
   impact retire Ceph pool nvme-config with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -571,7 +567,6 @@ block ceph-pool-nvme-config
   on-released leaves
 block ceph-pool-rbd-data
   CephPool/rbd-data storage-ceph-core-v1 stage clusters request 8e5ef4c6f632f93d
-  consumes data-loss
   depends ceph-rbd-rbd-disk
   impact retire Ceph pool rbd-data with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -585,7 +580,6 @@ block ceph-pool-rbd-data
 block ceph-settings-ceph-lab
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request b8b3f4e3beecf281
   exclusive ceph-mgr/ceph-lab
-  consumes data-loss
   depends ceph-service-ceph-lab-crash ceph-service-ceph-lab-nvmeof-077c1307b375a958
   impact retire Ceph settings ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -598,7 +592,6 @@ block ceph-settings-ceph-lab
 block ceph-cluster-ceph-lab
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 03d51b83d0dc7863
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
-  consumes data-loss
   depends ceph-nvmeof-application ceph-pool-nvme-config ceph-pool-rbd-data ceph-rbd-rbd-disk ceph-service-ceph-lab-crash ceph-service-ceph-lab-nvmeof-077c1307b375a958 ceph-settings-ceph-lab
   impact retire Ceph cluster ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -762,8 +755,9 @@ block dns-lab-dns
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the content root of lab-dns with everything stored in it" removed
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-dns" retained shared-host-software
-  effect data controller "the service unit, listeners and content root of lab-dns" removed
+  effect configuration controller "the service unit and listeners of lab-dns" removed
   effect regenerable-content controller "the pulled image docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641 of lab-dns" retained shared-host-software
   on-kept refuses
   on-released leaves
@@ -892,8 +886,9 @@ block ntp-lab-ntp
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the content root of lab-ntp with everything stored in it" removed
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-ntp" retained shared-host-software
-  effect data controller "the service unit, listeners and content root of lab-ntp" removed
+  effect configuration controller "the service unit and listeners of lab-ntp" removed
   effect regenerable-content controller "the pulled image docker.io/dockurr/chrony@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025 of lab-ntp" retained shared-host-software
   on-kept refuses
   on-released leaves
@@ -918,7 +913,8 @@ block artifact-server-lab-artifacts
   group remove-configuration machines controller
   group verify-absence machines controller
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-artifacts" retained shared-host-software
-  effect data controller "the service unit, listeners and content root of lab-artifacts" removed
+  effect configuration controller "the service unit and listeners of lab-artifacts" removed
+  effect regenerable-content controller "the content root of lab-artifacts with everything stored in it" removed
   effect regenerable-content controller "the pulled image registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56 of lab-artifacts" retained shared-host-software
   on-kept refuses
   on-released leaves

@@ -386,7 +386,7 @@ func (c HostCapability) Plan(ctx context.Context, input lifecycle.PlanInput) (li
 				requires = append(requires, clusterNeed(cluster.Cluster, PhysicalRetirementFamily))
 			}
 			plan.Definitions = append(plan.Definitions, reconciliation.BlockDefinition{ID: HostBlockID(cluster.Cluster, host.Machine), Description: description, Stage: reconciliation.StageClusters,
-				Requires: requires, Dependencies: []string{}, Exclusive: []string{"ceph-host/" + host.Machine}, Impacts: impacts, Consumes: []string{},
+				Requires: requires, Dependencies: []string{}, Exclusive: []string{"ceph-host/" + host.Machine}, Impacts: impacts,
 				Groups: hostGroups(input.Verb, host.Machine, request.Pulls), Kind: string(api.CephCluster), Object: cluster.Cluster, Implementation: HostImplementation, ContentDigest: HostContentDigest(), Request: canonical})
 			if cluster.Security != nil && cluster.Security.FIPS {
 				plan.Secrets = append(plan.Secrets, cluster.ClusterKeyRef)
@@ -432,7 +432,7 @@ func (HostCapability) Removal(ctx context.Context, block reconciliation.Block) (
 		effects = append(effects, reconciliation.RetainedEffect(reconciliation.EffectConfiguration, location, "Bootwright's own Ceph host records of "+r.Cluster.Cluster+" under /var/lib/bootwright/ceph-host", reconciliation.RetainedOperatorHost))
 	}
 	slices.SortFunc(effects, reconciliation.CompareEffects)
-	return lifecycle.Removal{Reads: host.Physical && kept, Description: description, Impacts: impacts, Consumes: []string{}, Effects: effects}, nil
+	return lifecycle.Removal{Reads: host.Physical && kept, Description: description, Impacts: impacts, Effects: effects}, nil
 }
 
 func (c HostCapability) prepare(ctx context.Context, e lifecycle.Execution) (HostRequest, error) {

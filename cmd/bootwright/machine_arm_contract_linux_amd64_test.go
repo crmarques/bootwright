@@ -133,7 +133,7 @@ func machineArmContract(t *testing.T, resolver capabilityResolver, runner *contr
 	return []string{
 		string(contract.Role), substrate.ControllerName(request.Arm), armCell(contract.ProbesQuiescence, "native observation", "start power"),
 		armCell(deletes, "delete", "release"),
-		armCell(slices.Contains(removal.Consumes, reconciliation.AuthorizationDataLoss), "data-loss", "none"),
+		armCell(slices.Contains(reconciliation.ConsumedBy(removal.Effects), reconciliation.AuthorizationDataLoss), "data-loss", "none"),
 		armCell(contract.Has(capability.RootReset), contract.RootReset.Implementation, "none"), claimKeys,
 		armContainment(t, bound, block, request.Arm), capacityAdmission, armCell(abandons, "present", "none"),
 	}

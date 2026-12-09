@@ -52,7 +52,7 @@ func servedFingerprint(data []byte) string {
 func port() managedservice.KindPort[Request] {
 	return managedservice.KindPort[Request]{
 		Kind: Kind, Implementation: Implementation, Variable: "bootwright_artifact_server", Version: RequestVersion, Noun: noun,
-		Purpose: "serve artifacts", Subject: "artifact server", Reservation: serviceSlug, UnitSlug: unitSlug, ContentDigest: ContentDigest(),
+		Purpose: "serve artifacts", Subject: "artifact server", Reservation: serviceSlug, UnitSlug: unitSlug, ContentDigest: ContentDigest(), ContentClass: reconciliation.EffectRegenerable,
 		Steps: [][2]string{
 			{"pull-image", "acquire the pinned server image"},
 			{"publish-configuration", "publish the server configuration and unit"},

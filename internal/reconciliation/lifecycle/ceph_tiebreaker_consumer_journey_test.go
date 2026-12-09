@@ -295,6 +295,9 @@ func TestAStretchClusterWithAProvidedTiebreakerRetiresWithItsConsumerOrReplicati
 		t.Run(name, func(t *testing.T) {
 			journey, runner, machines, dependent := tiebreakerConsumerJourney(t, replication, "")
 			destroy := lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, Authorizations: []string{reconciliation.AuthorizationDataLoss}, SkipConfirmation: true}
+			if replication {
+				destroy.Authorizations = nil
+			}
 			runner.mutex.Lock()
 			runner.removed = false
 			runner.mutex.Unlock()

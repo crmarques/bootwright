@@ -237,7 +237,7 @@ func (c ImageCapability) Plan(ctx context.Context, input lifecycle.PlanInput) (l
 			return plan, err
 		}
 		description, impacts := imageDescription(input.Verb, r.Cluster, r.Image)
-		plan.Definitions = append(plan.Definitions, reconciliation.BlockDefinition{ID: ImageBlockID(r.Cluster), Description: description, Stage: reconciliation.StageClusters, Impacts: impacts, Consumes: []string{},
+		plan.Definitions = append(plan.Definitions, reconciliation.BlockDefinition{ID: ImageBlockID(r.Cluster), Description: description, Stage: reconciliation.StageClusters, Impacts: impacts,
 			Kind: string(api.CephCluster), Object: r.Cluster, Implementation: ImageImplementation, ContentDigest: ImageContentDigest(), Request: canonical})
 		plan.Secrets = append(plan.Secrets, r.RegistryRef)
 		if r.RegistryTrustBundleRef != "" {
@@ -258,7 +258,7 @@ func (ImageCapability) Removal(ctx context.Context, block reconciliation.Block) 
 		return lifecycle.Removal{}, err
 	}
 	description, impacts := imageDescription(reconciliation.Destroy, r.Cluster, r.Image)
-	return lifecycle.Removal{Reads: false, Description: description, Impacts: impacts, Consumes: []string{},
+	return lifecycle.Removal{Reads: false, Description: description, Impacts: impacts,
 		TakesNoAction: true}, nil
 }
 

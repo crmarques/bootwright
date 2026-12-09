@@ -89,12 +89,12 @@ func (c InstallCapability) Plan(ctx context.Context, input lifecycle.PlanInput) 
 			ContentDigest:  digest,
 			Request:        canonical,
 		}
-		// A node the substrate created holds nothing until this installs
-		// something, and its disks are acknowledged when that substrate
-		// destroys them. A physical node already holds whatever it holds, and
-		// this installation is the moment that content is lost.
-		if request.Physical() && input.Verb == reconciliation.Apply {
-			definition.Consumes = []string{reconciliation.AuthorizationDataLoss}
+		// A physical node already holds whatever it holds, and this
+		// installation is the moment that content is lost.
+		for _, node := range request.Nodes {
+			if node.Physical && input.Verb == reconciliation.Apply {
+				definition.Applies = append(definition.Applies, reconciliation.InstalledOver(node.Machine))
+			}
 		}
 		plan.Definitions = append(plan.Definitions, definition)
 		plan.Secrets = append(plan.Secrets, request.SecretReferences()...)

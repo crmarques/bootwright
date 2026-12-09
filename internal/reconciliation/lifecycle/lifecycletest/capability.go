@@ -66,11 +66,17 @@ func (c *Capability) Removal(_ context.Context, block reconciliation.Block) (lif
 	return lifecycle.Removal{
 		Description: "remove " + block.Kind + " " + block.Object,
 		Impacts:     append([]string{"remove-" + block.Object}, c.impacts[block.ID]...),
-		Effects:     append(retained(c.retains[block.ID]), c.effects[block.ID]...),
-		Consumes:    c.consumes[block.ID],
+		Effects:     slices.Concat(retained(c.retains[block.ID]), c.effects[block.ID], lossOf(block, c.consumes[block.ID])),
 		Groups:      []reconciliation.Group{{ID: "remove", Description: "remove it", Machines: []string{block.Object}}},
 		Reads:       true,
 	}, nil
+}
+
+func lossOf(block reconciliation.Block, tokens []string) []reconciliation.LocatedEffect {
+	if !slices.Contains(tokens, reconciliation.AuthorizationDataLoss) {
+		return nil
+	}
+	return []reconciliation.LocatedEffect{reconciliation.RemovedEffect(reconciliation.EffectData, reconciliation.ExternalOf(block.ID), "the data of "+block.Object)}
 }
 
 func (c *Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {

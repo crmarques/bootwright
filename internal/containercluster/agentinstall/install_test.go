@@ -158,8 +158,8 @@ func TestPhysicalInstallationConsumesAuthorizationAndRemovalRetainsDisks(t *test
 		t.Fatalf("virtual consumes %v", virtual.Definitions[0].Consumes)
 	}
 	physical := installPlan(t, physicalCatalog(), reconciliation.Apply)
-	if len(physical.Definitions[0].Consumes) != 1 {
-		t.Fatalf("physical consumes %v", physical.Definitions[0].Consumes)
+	if len(reconciliation.ConsumedBy(physical.Definitions[0].Applies)) != 1 {
+		t.Fatalf("physical consumes %v", physical.Definitions[0].Applies)
 	}
 	for _, catalog := range []api.Catalog{singleNodeCatalog(), physicalCatalog()} {
 		removal := installPlan(t, catalog, reconciliation.Destroy)
@@ -245,7 +245,7 @@ func TestInstallDestroyPlanDescribesOnlyRelease(t *testing.T) {
 	if err != nil {
 		t.Fatalf("removal: %v", err)
 	}
-	if removal.Description != definition.Description || len(removal.Consumes) != 0 {
+	if removal.Description != definition.Description || len(reconciliation.ConsumedBy(removal.Effects)) != 0 {
 		t.Fatalf("removal = %+v", removal)
 	}
 }

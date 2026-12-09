@@ -601,7 +601,7 @@ func TestSMBOnlineRemovalRefusesWithB491(t *testing.T) {
 		t.Fatalf("online removal = %+v / %+v, calls %d", result, observed, runner.calls)
 	}
 	removal, err := capability.Removal(context.Background(), e.Block)
-	if err != nil || removal.Description != "retire Ceph SMB cluster files of smb-files with the hosts of example" || !slices.Equal(removal.Impacts, []string{removal.Description}) || !slices.Equal(removal.Consumes, []string{reconciliation.AuthorizationDataLoss}) {
+	if err != nil || removal.Description != "retire Ceph SMB cluster files of smb-files with the hosts of example" || !slices.Equal(removal.Impacts, []string{removal.Description}) || len(reconciliation.ConsumedBy(removal.Effects)) != 0 {
 		t.Fatalf("removal = %+v (%v)", removal, err)
 	}
 }
@@ -655,8 +655,7 @@ func TestSMBPlanNamesItsSecretsAndSubjects(t *testing.T) {
 	subjects := []string{"SMB cluster files of smb-files", "SMB share docs of smb-docs", "SMB users and groups users of smb-users"}
 	for verb, want := range map[reconciliation.Verb]struct {
 		action, after string
-		consumes      []string
-	}{reconciliation.Apply: {"realize", "", []string{}}, reconciliation.Destroy: {"retire", " with the hosts of example", []string{reconciliation.AuthorizationDataLoss}}} {
+	}{reconciliation.Apply: {"realize", ""}, reconciliation.Destroy: {"retire", " with the hosts of example"}} {
 		input := lifecycle.PlanInput{Verb: verb, Context: lifecycle.ContextIdentity{Name: "synthetic"}, State: compilation.NewState(catalog, catalog, nil), Controller: "controller"}
 		plan, err := NewSMB(nil).Plan(context.Background(), input)
 		if err != nil {
@@ -671,8 +670,8 @@ func TestSMBPlanNamesItsSecretsAndSubjects(t *testing.T) {
 			if !slices.Equal(d.Impacts, []string{d.Description}) {
 				t.Fatalf("%s: %s impacts %v, described %q", verb, d.ID, d.Impacts, d.Description)
 			}
-			if d.Consumes == nil || !slices.Equal(d.Consumes, want.consumes) {
-				t.Fatalf("%s: %s consumes %v, want %v", verb, d.ID, d.Consumes, want.consumes)
+			if len(d.Consumes) != 0 {
+				t.Fatalf("%s: %s sets consumes %v by hand", verb, d.ID, d.Consumes)
 			}
 		}
 		slices.Sort(descriptions)

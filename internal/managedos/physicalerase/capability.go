@@ -146,7 +146,6 @@ func (c Capability) eraseDefinition(catalog api.Catalog, input lifecycle.PlanInp
 		Exclusive: []string{infrastructureservices.ControllerMediaReservationKey(request.Source.Target.Controller.Endpoint).String()}}
 	if input.Verb == reconciliation.Destroy {
 		definition.Description = eraseDescription + machine.Name()
-		definition.Consumes = []string{reconciliation.AuthorizationDataLoss}
 		definition.Impacts = eraseImpacts(request)
 		definition.Groups = eraseGroups(request)
 	}

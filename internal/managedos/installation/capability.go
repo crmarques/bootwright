@@ -117,13 +117,10 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 			return lifecycle.CapabilityPlan{}, err
 		}
 		definition.Requires = append(definition.Requires, retirement...)
-		// A machine its substrate created holds nothing until this installs
-		// something, and its disks are acknowledged when that substrate
-		// destroys them. A physical machine already holds whatever it holds,
-		// and this installation is the moment that content is lost, so the
-		// acknowledgement belongs to the apply that erases it.
+		// A physical machine already holds whatever it holds, and this
+		// installation is the moment that content is lost.
 		if request.Target.Physical && input.Verb == reconciliation.Apply {
-			definition.Consumes = []string{reconciliation.AuthorizationDataLoss}
+			definition.Applies = []reconciliation.LocatedEffect{reconciliation.InstalledOver(request.Identity.Object)}
 		}
 		if waits {
 			plan.Pending = append(plan.Pending, definition)

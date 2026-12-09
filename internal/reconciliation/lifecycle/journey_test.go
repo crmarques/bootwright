@@ -1293,9 +1293,8 @@ func (c *testCapability) Removal(_ context.Context, block reconciliation.Block) 
 	removal := Removal{
 		Description: "remove " + block.Object,
 		Impacts:     []string{"remove-" + block.Object},
-		Consumes:    c.consumes[block.ID],
 		Groups:      []reconciliation.Group{{ID: "remove", Description: "remove it", Machines: []string{block.Object}}},
-		Effects:     slices.Clone(c.effects[block.ID]),
+		Effects:     slices.Concat(c.effects[block.ID], dataLossOf(block, c.consumes[block.ID])),
 		Reads:       !c.unread[block.ID],
 	}
 	if outputs := c.declaredOutputs(block); len(outputs) != 0 && outputs[0].Location == ownAccess(block.ID) && !c.noAction[block.ID] {
@@ -1359,7 +1358,28 @@ func (c *testCapability) Plan(_ context.Context, input PlanInput) (CapabilityPla
 	if c.planErr != nil {
 		return CapabilityPlan{}, c.planErr
 	}
-	return CapabilityPlan{Definitions: c.definitions, Reservations: c.reservations, SSHReservations: c.sshClaims, Secrets: c.secrets, Warnings: c.warnings}, nil
+	definitions := make([]reconciliation.BlockDefinition, 0, len(c.definitions))
+	for _, definition := range c.definitions {
+		definitions = append(definitions, applying(definition))
+	}
+	return CapabilityPlan{Definitions: definitions, Reservations: c.reservations, SSHReservations: c.sshClaims, Secrets: c.secrets, Warnings: c.warnings}, nil
+}
+
+// applying declares a double's data-loss as the overwrite its apply performs,
+// and dataLossOf as the data its removal removes, so the engine derives it.
+func applying(definition reconciliation.BlockDefinition) reconciliation.BlockDefinition {
+	if slices.Contains(definition.Consumes, reconciliation.AuthorizationDataLoss) {
+		definition.Applies = append(slices.Clone(definition.Applies), reconciliation.RemovedEffect(reconciliation.EffectDiskOverwrite, reconciliation.ExternalOf(definition.ID), "whatever "+definition.Object+" held"))
+	}
+	definition.Consumes = nil
+	return definition
+}
+
+func dataLossOf(block reconciliation.Block, tokens []string) []reconciliation.LocatedEffect {
+	if !slices.Contains(tokens, reconciliation.AuthorizationDataLoss) {
+		return nil
+	}
+	return []reconciliation.LocatedEffect{reconciliation.RemovedEffect(reconciliation.EffectData, reconciliation.ExternalOf(block.ID), "the data of "+block.Object)}
 }
 
 func (c *testCapability) Unsupported(*compilation.State) []Refusal { return c.unsupported }

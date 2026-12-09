@@ -19,7 +19,7 @@ func (m *abandoningPowerMachine) Loci(block reconciliation.Block) []Locus {
 }
 
 func (m *abandoningPowerMachine) Relax(_ context.Context, block reconciliation.Block, _, _ string) (Removal, error) {
-	return Removal{Description: "leave " + block.Object + " in place", Impacts: []string{"abandon-" + block.Object}, Consumes: []string{}}, nil
+	return Removal{Description: "leave " + block.Object + " in place", Impacts: []string{"abandon-" + block.Object}}, nil
 }
 
 // WP6.8: a Machine every part of which the destroy abandons keeps no power

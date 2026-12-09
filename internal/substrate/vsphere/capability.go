@@ -26,12 +26,10 @@ func actions(verb reconciliation.Verb, r Request) lifecycle.Removal {
 	steps := [][2]string{{"create-machine", "create the powered-off VM and its VMDKs"}, {"verify-machine", "verify VM identity, hardware and disk ownership"}}
 	description := "create the vSphere VM " + r.Name + " in " + r.Folder
 	impact := "create-virtual-machine "
-	var consumes []string
 	if verb == reconciliation.Destroy {
 		steps = [][2]string{{"remove-machine", "unregister the stopped VM and remove its recorded VMDKs"}, {"verify-absent", "verify the VM and recorded VMDKs are absent"}}
 		description = "unregister the stopped vSphere VM " + r.Name + " and remove its recorded VMDKs while retaining its VM configuration, NVRAM and logs"
 		impact = "unregister-virtual-machine "
-		consumes = []string{reconciliation.AuthorizationDataLoss}
 	}
 	impacts := []string{impact + r.Folder + "/" + r.Name}
 	var undoings []lifecycle.Undoing
@@ -40,7 +38,7 @@ func actions(verb reconciliation.Verb, r Request) lifecycle.Removal {
 		impacts = append(impacts, append(lifecycle.UndoneImpacts(undoings, nil), "retain-vm-home "+r.Name)...)
 	}
 	slices.Sort(impacts)
-	removal := lifecycle.Removal{Reads: true, Description: description, Impacts: impacts, Groups: lifecycle.StepGroups(steps, []string{r.Identity.Object}), Consumes: consumes}
+	removal := lifecycle.Removal{Reads: true, Description: description, Impacts: impacts, Groups: lifecycle.StepGroups(steps, []string{r.Identity.Object})}
 	if verb == reconciliation.Destroy {
 		removal.Effects = lifecycle.UndoneEffects(undoings)
 		slices.SortFunc(removal.Effects, reconciliation.CompareEffects)
@@ -89,7 +87,7 @@ func (c MachineCapability) Plan(ctx context.Context, input lifecycle.PlanInput) 
 		}
 		a := actions(input.Verb, r)
 		plan.Definitions = append(plan.Definitions, reconciliation.BlockDefinition{ID: r.Identity.Block, Kind: Kind, Object: r.Identity.Object, Family: substrate.MachineFamily, Implementation: Implementation, ContentDigest: ContentDigest(), Request: data, Stage: reconciliation.StageMachines,
-			Description: a.Description, Groups: a.Groups, Impacts: a.Impacts, Consumes: a.Consumes})
+			Description: a.Description, Groups: a.Groups, Impacts: a.Impacts})
 		plan.Secrets = append(plan.Secrets, r.SecretReferences()...)
 	}
 	slices.Sort(plan.Secrets)

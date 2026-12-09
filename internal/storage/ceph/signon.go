@@ -313,7 +313,7 @@ func signOnRemoval(verb reconciliation.Verb, r SignOnRequest) lifecycle.Removal 
 		return retiringRemoval(signOnRetiring(r))
 	}
 	impacts := signOnImpacts(r)
-	return lifecycle.Removal{Description: impacts[0], Impacts: impacts, Consumes: []string{}, Reads: true}
+	return lifecycle.Removal{Description: impacts[0], Impacts: impacts, Reads: true}
 }
 
 func signOnRetiring(r SignOnRequest) cephRetiring {
@@ -389,7 +389,7 @@ func (c SignOnCapability) Plan(ctx context.Context, input lifecycle.PlanInput) (
 		removal := signOnRemoval(input.Verb, r)
 		plan.Definitions = append(plan.Definitions, reconciliation.BlockDefinition{ID: SignOnBlockID(r.Cluster), Description: removal.Description, Stage: reconciliation.StageClusters,
 			Requires: signOnRequires(r, base, cluster), Dependencies: []string{}, Exclusive: exclusiveFor("signon", Request{Cluster: r.Cluster}), Throttle: ThrottleKey(r.Cluster),
-			Impacts: removal.Impacts, Consumes: removal.Consumes, Kind: string(api.CephSignOn), Object: object.Name(), Implementation: SignOnImplementation, ContentDigest: SignOnContentDigest(), Request: canonical})
+			Impacts: removal.Impacts, Kind: string(api.CephSignOn), Object: object.Name(), Implementation: SignOnImplementation, ContentDigest: SignOnContentDigest(), Request: canonical})
 		plan.Secrets = append(plan.Secrets, r.SecretReferences()...)
 	}
 	slices.Sort(plan.Secrets)

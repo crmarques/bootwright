@@ -58,7 +58,7 @@ func (abandoningClaim) Loci(block reconciliation.Block) []Locus {
 }
 
 func (abandoningClaim) Relax(_ context.Context, block reconciliation.Block, _, _ string) (Removal, error) {
-	return Removal{Description: "leave " + block.ID + " in place", Impacts: []string{"abandon " + block.ID}, Effects: keptEffects("the server, left in place"), Consumes: []string{}}, nil
+	return Removal{Description: "leave " + block.ID + " in place", Impacts: []string{"abandon " + block.ID}, Effects: keptEffects("the server, left in place")}, nil
 }
 
 func (c abandoningClaim) Facts(block reconciliation.Block) (Facts, error) {

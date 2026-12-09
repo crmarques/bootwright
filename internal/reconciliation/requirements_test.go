@@ -81,12 +81,11 @@ func TestARequirementNoBlockRealizesRefusesBeforeThePlanExists(t *testing.T) {
 	}
 }
 
-// Only a destroy that removes data an operator cannot recover consumes an
-// authorization, and the token set is closed.
+// The token set a step consumes is closed, unique and ordered.
 func TestConsumedAuthorizationsAreClosedUniqueAndOrdered(t *testing.T) {
 	destructive := definition("destroy-guest")
 	destructive.Consumes = []string{AuthorizationDataLoss}
-	plan, err := NewPlan(Destroy, []BlockDefinition{destructive})
+	plan, err := NewPlan(Apply, []BlockDefinition{destructive})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +101,7 @@ func TestConsumedAuthorizationsAreClosedUniqueAndOrdered(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			refused := definition("destroy-guest")
 			refused.Consumes = tokens
-			if _, err := NewPlan(Destroy, []BlockDefinition{refused}); err == nil {
+			if _, err := NewPlan(Apply, []BlockDefinition{refused}); err == nil {
 				t.Fatalf("%v was accepted", tokens)
 			}
 		})
@@ -112,9 +111,9 @@ func TestConsumedAuthorizationsAreClosedUniqueAndOrdered(t *testing.T) {
 	}
 }
 
-// The inverse of a completed apply carries each block's own authorization, so
-// the destroy an operator confirms is the one the plan froze.
-func TestTheInversePreservesWhatEachBlockConsumes(t *testing.T) {
+// The inverse of a completed apply carries no apply's authorization: a removal
+// consumes only what its own effects decide.
+func TestTheInverseConsumesOnlyWhatItsEffectsDecide(t *testing.T) {
 	destructive := definition("guest")
 	destructive.Consumes = []string{AuthorizationDataLoss}
 	plan, err := NewPlan(Apply, []BlockDefinition{destructive, definition("network")})
@@ -129,7 +128,7 @@ func TestTheInversePreservesWhatEachBlockConsumes(t *testing.T) {
 		t.Fatalf("inverse = %+v", inverse.Blocks)
 	}
 	guest, found := inverse.Block("guest")
-	if !found || !slices.Equal(guest.Consumes, []string{"data-loss"}) {
+	if !found || len(guest.Consumes) != 0 {
 		t.Fatalf("inverse guest = %+v", guest)
 	}
 	network, _ := inverse.Block("network")

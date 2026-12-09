@@ -111,7 +111,7 @@ func (c fill[R, E]) Removal(ctx context.Context, block reconciliation.Block) (li
 	if err != nil {
 		return lifecycle.Removal{}, err
 	}
-	removal := lifecycle.Removal{Description: c.describe(reconciliation.Destroy, request), Impacts: c.impacts(reconciliation.Destroy, request), Consumes: []string{}, Reads: c.takenBack == nil}
+	removal := lifecycle.Removal{Description: c.describe(reconciliation.Destroy, request), Impacts: c.impacts(reconciliation.Destroy, request), Reads: c.takenBack == nil}
 	if c.takenBack != nil {
 		registry, object := c.takenBack(request)
 		removal.Effects = []reconciliation.LocatedEffect{{Class: reconciliation.EffectRegenerable, Location: reconciliation.LocationService + "/" + string(api.Registry) + "/" + registry,

@@ -53,7 +53,7 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 		}
 		plan.Definitions = append(plan.Definitions, reconciliation.BlockDefinition{
 			ID: request.Identity.Block, Description: description(input.Verb, request), Stage: reconciliation.StageInfrastructureServices,
-			Impacts: impacts(input.Verb, request), Groups: groups(input.Verb, request), Consumes: []string{},
+			Impacts: impacts(input.Verb, request), Groups: groups(input.Verb, request),
 			Kind: Kind, Object: request.Identity.Object, Family: Family, Implementation: Implementation, ContentDigest: ContentDigest(), Request: canonical,
 		})
 		plan.Reservations = append(plan.Reservations, infrastructureservices.HostReservation{Context: input.Context.Name, Kind: ClaimKind, Service: request.Identity.Object})
@@ -97,7 +97,7 @@ func (Capability) Removal(ctx context.Context, block reconciliation.Block) (life
 		return lifecycle.Removal{}, err
 	}
 	return lifecycle.Removal{Reads: false, Description: description(reconciliation.Destroy, request), Impacts: impacts(reconciliation.Destroy, request),
-		Groups: groups(reconciliation.Destroy, request), Consumes: []string{},
+		Groups: groups(reconciliation.Destroy, request),
 		Effects: []reconciliation.LocatedEffect{{
 			Class: reconciliation.EffectData, Location: "machine/" + request.Identity.Object + "/root", Object: "the server and everything installed on it",
 			Disposition: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedOperatorHost},

@@ -71,7 +71,7 @@ func (a abandoningInstallation) Relax(ctx context.Context, block reconciliation.
 	if method != Abandon {
 		return a.coveringMachine.Relax(ctx, block, method, machine)
 	}
-	return Removal{Description: "leave " + block.ID + " in place", Impacts: []string{"abandon " + block.ID}, Effects: keptEffects("the installation, left in place"), Consumes: []string{}}, nil
+	return Removal{Description: "leave " + block.ID + " in place", Impacts: []string{"abandon " + block.ID}, Effects: keptEffects("the installation, left in place")}, nil
 }
 
 // poweredMachine is the Machine binding of an installed Machine: bound in
@@ -181,7 +181,7 @@ func TestAReplacementPlansAgainAStepWhoseCoveringEraseFailed(t *testing.T) {
 	h.capability.mutex.Lock()
 	h.capability.executions, h.capability.destroys = nil, nil
 	h.capability.mutex.Unlock()
-	if _, err := destroyRelaxed(h, map[string]string{"rhel-01": EraseRetain}, reconciliation.AuthorizationDataLoss); err != nil {
+	if _, err := destroyRelaxed(h, map[string]string{"rhel-01": EraseRetain}); err != nil {
 		t.Fatalf("the waiving replacement refused: %v", diagnostics.Of(err))
 	}
 	replacement := currentOperation(t, h)

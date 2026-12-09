@@ -142,7 +142,7 @@ func (c ReplicationCapability) Plan(ctx context.Context, input lifecycle.PlanInp
 			return plan, err
 		}
 		removal := replicationRemoval(input.Verb, r)
-		plan.Definitions = append(plan.Definitions, reconciliation.BlockDefinition{ID: ReplicationBlockID(r.Object), Kind: string(api.CephReplication), Object: r.Object, Implementation: ReplicationImplementation, ContentDigest: ReplicationContentDigest(), Request: canonical, Stage: reconciliation.StageClusters, Requires: requirements, Dependencies: dependencies, Exclusive: exclusive, Throttle: ThrottleKey(r.Primary.Cluster), Description: removal.Description, Impacts: removal.Impacts, Consumes: removal.Consumes})
+		plan.Definitions = append(plan.Definitions, reconciliation.BlockDefinition{ID: ReplicationBlockID(r.Object), Kind: string(api.CephReplication), Object: r.Object, Implementation: ReplicationImplementation, ContentDigest: ReplicationContentDigest(), Request: canonical, Stage: reconciliation.StageClusters, Requires: requirements, Dependencies: dependencies, Exclusive: exclusive, Throttle: ThrottleKey(r.Primary.Cluster), Description: removal.Description, Impacts: removal.Impacts})
 	}
 	slices.Sort(plan.Secrets)
 	plan.Secrets = slices.Compact(plan.Secrets)
@@ -153,7 +153,7 @@ func replicationRemoval(verb reconciliation.Verb, r ReplicationRequest) lifecycl
 		return retiringRemoval(replicationRetiring(r))
 	}
 	description := "realize RBD replication " + r.Object + " from " + r.Primary.Cluster + " to " + r.Secondary.Cluster
-	return lifecycle.Removal{Reads: false, Description: description, Impacts: []string{description}, Consumes: []string{}}
+	return lifecycle.Removal{Reads: false, Description: description, Impacts: []string{description}}
 }
 
 func replicationRetiring(r ReplicationRequest) cephRetiring {

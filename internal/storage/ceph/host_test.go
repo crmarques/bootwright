@@ -422,8 +422,8 @@ func TestHostReleaseMakesNoEffectAndItsRemovalContactsNothing(t *testing.T) {
 		t.Fatalf("removal observation %+v %v", observation, err)
 	}
 	removal, err := NewHost(nil).Removal(context.Background(), e.Block)
-	if err != nil || len(removal.Consumes) != 0 {
-		t.Fatalf("host release consumes %v: %v", removal.Consumes, err)
+	if err != nil || len(reconciliation.ConsumedBy(removal.Effects)) != 0 {
+		t.Fatalf("host release consumes %v: %v", reconciliation.ConsumedBy(removal.Effects), err)
 	}
 	if q, err := (HostCapability{}).Quiescent(context.Background(), lifecycle.Probe{}); err != nil || q.State != lifecycle.Quiescent {
 		t.Fatalf("host quiescence %+v %v", q, err)

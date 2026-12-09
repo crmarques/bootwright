@@ -258,6 +258,7 @@ func declaredStepFirst(t *testing.T, engine *walkEngine, plan reconciliation.Pla
 			}
 			inverse.Effects, inverse.Basis = reconciliation.CloneEffects(computed.Inverse.Effects), computed.Inverse.Basis
 			definition.Inverse = &inverse
+			definition.Consumes = reconciliation.ConsumedBy(inverse.Effects)
 		}
 		definitions = append(definitions, definition)
 	}
@@ -291,6 +292,7 @@ func withThisBuildsOrder(t *testing.T, engine *walkEngine, plan reconciliation.P
 		if inverse.Stated() {
 			definition.Inverse = &inverse
 		}
+		definition.Consumes = reconciliation.ConsumedBy(inverse.Effects)
 		definitions = append(definitions, definition)
 	}
 	for _, block := range preview.Plan.Blocks {

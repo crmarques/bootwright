@@ -40,10 +40,15 @@ func (c *relaxingTestCapability) Relax(_ context.Context, block reconciliation.B
 	if err := c.refused[method]; err != nil {
 		return Removal{}, err
 	}
+	effect := reconciliation.RemovedEffect(reconciliation.EffectDiskOverwrite, reconciliation.ExternalOf(block.ID), "the metadata regions of "+block.Object)
+	if method == EraseRetain {
+		effect = reconciliation.RetainedEffect(reconciliation.EffectData, reconciliation.ExternalOf(block.ID), "the data of "+block.Object, reconciliation.RetainedOperatorWaiver)
+	}
 	return Removal{
 		Description: "remove " + block.Object + " relaxed by --authorize erase=" + block.Object + ":" + method,
 		Impacts:     []string{method + "-" + block.Object},
 		Groups:      []reconciliation.Group{{ID: "relaxed", Description: "remove it relaxed", Machines: []string{block.Object}}},
+		Effects:     []reconciliation.LocatedEffect{effect},
 	}, nil
 }
 
@@ -135,7 +140,7 @@ func TestAnErasePreviewShowsTheRelaxedRemovalAndTheDigestThatBindsIt(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	relaxed, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName, Command: Command{Relaxations: map[string]string{"bravo": EraseRetain}}})
+	relaxed, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Destroy, ContextName: testContextName, Command: Command{Relaxations: map[string]string{"bravo": EraseMetadataClear}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,22 +149,22 @@ func TestAnErasePreviewShowsTheRelaxedRemovalAndTheDigestThatBindsIt(t *testing.
 	}
 	index := slices.IndexFunc(relaxed.Steps, func(step PlanStep) bool { return step.ID == "bravo" })
 	step := relaxed.Steps[index]
-	if step.Description != "remove bravo relaxed by --authorize erase=bravo:retain" || !slices.Equal(step.Impacts, []string{"retain-bravo"}) ||
+	if step.Description != "remove bravo relaxed by --authorize erase=bravo:metadataClear" || !slices.Equal(step.Impacts, []string{"metadataClear-bravo"}) ||
 		!slices.Equal(step.Consumes, []string{reconciliation.AuthorizationDataLoss}) {
 		t.Fatalf("the relaxed step is %+v", step)
 	}
 	if previewDigest(t, relaxed) == previewDigest(t, declared) {
 		t.Fatal("the data-loss digest does not cover the relaxation")
 	}
-	result, err := destroyRelaxed(h, map[string]string{"bravo": EraseRetain}, reconciliation.AuthorizationDataLoss+"="+previewDigest(t, declared))
+	result, err := destroyRelaxed(h, map[string]string{"bravo": EraseMetadataClear}, reconciliation.AuthorizationDataLoss+"="+previewDigest(t, declared))
 	refusedAs(t, err, authorizeStale)
 	if result != nil {
 		t.Fatalf("a destroy bound to the declared removal's digest ran relaxed: %v", err)
 	}
-	if _, err := destroyRelaxed(h, map[string]string{"bravo": EraseRetain}, reconciliation.AuthorizationDataLoss+"="+previewDigest(t, relaxed)); err != nil {
+	if _, err := destroyRelaxed(h, map[string]string{"bravo": EraseMetadataClear}, reconciliation.AuthorizationDataLoss+"="+previewDigest(t, relaxed)); err != nil {
 		t.Fatalf("the destroy the preview bound refused: %v", err)
 	}
-	if seen := destroyedRelaxations(h); seen["bravo"] != EraseRetain || seen["alpha"] != "" || seen["charlie"] != "" {
+	if seen := destroyedRelaxations(h); seen["bravo"] != EraseMetadataClear || seen["alpha"] != "" || seen["charlie"] != "" {
 		t.Fatalf("the removal executed relaxations %v", seen)
 	}
 }
@@ -276,10 +281,10 @@ func decisionUnder(t *testing.T, h *harness, verb string, relaxations map[string
 
 func TestAContinuationKeepsExactlyTheRelaxationsItsRemovalFroze(t *testing.T) {
 	t.Parallel()
-	frozen := map[string]string{"bravo": EraseRetain}
+	frozen := map[string]string{"bravo": EraseMetadataClear}
 	h, _ := relaxingHarness(t)
 	removal := unknownRelaxedRemoval(t, h, frozen)
-	if got := relaxationOf(t, currentPlan(t, h), "bravo"); got != EraseRetain {
+	if got := relaxationOf(t, currentPlan(t, h), "bravo"); got != EraseMetadataClear {
 		t.Fatalf("the removal froze the relaxation %q", got)
 	}
 	for name, test := range map[string]struct {
@@ -290,8 +295,8 @@ func TestAContinuationKeepsExactlyTheRelaxationsItsRemovalFroze(t *testing.T) {
 		"the identical set":              {relaxingDestroy, frozen, "continue"},
 		"a preview naming none":          {relaxingPlan, nil, "continue"},
 		"a destroy naming none":          {relaxingDestroy, nil, refuses(authorizeRelaxationChanged)},
-		"a different method":             {relaxingDestroy, map[string]string{"bravo": EraseMetadataClear}, "fresh destroy"},
-		"another Machine besides":        {relaxingDestroy, map[string]string{"bravo": EraseRetain, "alpha": EraseRetain}, "fresh destroy"},
+		"a different method":             {relaxingDestroy, map[string]string{"bravo": EraseRetain}, "fresh destroy"},
+		"another Machine besides":        {relaxingDestroy, map[string]string{"bravo": EraseMetadataClear, "alpha": EraseRetain}, "fresh destroy"},
 		"a preview of the identical set": {relaxingPlan, frozen, "continue"},
 	} {
 		got, err := decisionUnder(t, h, test.command, test.relaxations)
@@ -302,8 +307,8 @@ func TestAContinuationKeepsExactlyTheRelaxationsItsRemovalFroze(t *testing.T) {
 	_, err := destroyRelaxed(h, nil, reconciliation.AuthorizationDataLoss)
 	reported := diagnostics.Of(err)
 	if len(reported) != 1 || reported[0].Code != authorizeRelaxationChanged.Code ||
-		!strings.Contains(reported[0].Message, "continues only under the relaxations its plan froze (erase=bravo:retain)") ||
-		!strings.Contains(reported[0].Remediation, "--authorize erase=bravo:retain") {
+		!strings.Contains(reported[0].Message, "continues only under the relaxations its plan froze (erase=bravo:metadataClear)") ||
+		!strings.Contains(reported[0].Remediation, "--authorize erase=bravo:metadataClear") {
 		t.Fatalf("a continuation without its relaxation refused %+v (%v)", reported, err)
 	}
 	h.capability.observations = []Observation{{Effect: reconciliation.EffectCompleted}}
@@ -313,7 +318,7 @@ func TestAContinuationKeepsExactlyTheRelaxationsItsRemovalFroze(t *testing.T) {
 	if current := currentOperation(t, h); current != removal {
 		t.Fatalf("the exact continuation registered %s in place of %s", current, removal)
 	}
-	if seen := destroyedRelaxations(h); seen["bravo"] != EraseRetain {
+	if seen := destroyedRelaxations(h); seen["bravo"] != EraseMetadataClear {
 		t.Fatalf("the continuation executed relaxations %v", seen)
 	}
 }
@@ -356,15 +361,15 @@ func TestAFreshRemovalInheritsNoRelaxationButNamesTheOneItReplaces(t *testing.T)
 	h, _ := relaxingHarness(t)
 	completeApply(t, h)
 	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeChanged}, {Outcome: reconciliation.OutcomeFailed}}
-	failed, err := destroyRelaxed(h, map[string]string{"bravo": EraseRetain}, reconciliation.AuthorizationDataLoss)
+	failed, err := destroyRelaxed(h, map[string]string{"bravo": EraseMetadataClear}, reconciliation.AuthorizationDataLoss)
 	if err == nil {
 		t.Fatal("a removal whose block failed reported success")
 	}
 	h.capability.outcomes = nil
-	if want := "bootwright destroy --context lab --authorize data-loss=" + DigestPlaceholder + " --authorize erase=bravo:retain"; failed == nil || failed.NextCommand != want {
+	if want := "bootwright destroy --context lab --authorize data-loss=" + DigestPlaceholder + " --authorize erase=bravo:metadataClear"; failed == nil || failed.NextCommand != want {
 		t.Fatalf("the failed removal names %+v, want %q", failed, want)
 	}
-	if got := currentNextCommand(t, h); !strings.Contains(got, "--authorize erase=bravo:retain") {
+	if got := currentNextCommand(t, h); !strings.Contains(got, "--authorize erase=bravo:metadataClear") {
 		t.Fatalf("status names %q for the failed relaxed removal", got)
 	}
 	h.capability.mutex.Lock()
@@ -435,7 +440,7 @@ func TestDestroyAuthorizationRefusesAnotherKeptRootReset(t *testing.T) {
 	removal := func(machine string) reconciliation.Plan {
 		step := destructive("alpha")
 		step.Impacts = []string{"blank one kept root"}
-		step.Inverse = &reconciliation.Inverse{KeptHosts: []string{"one", "two"}, Blanks: []string{machine}}
+		step.Inverse = &reconciliation.Inverse{KeptHosts: []string{"one", "two"}, Blanks: []string{machine}, Effects: []reconciliation.LocatedEffect{reconciliation.BlankedRoot(machine)}}
 		plan, err := reconciliation.NewPlan(reconciliation.Destroy, []reconciliation.BlockDefinition{step})
 		if err != nil {
 			t.Fatal(err)

@@ -197,8 +197,11 @@ func (s Service) removalOf(ctx context.Context, owned reconciliation.Plan, execu
 		// requirement names.
 		definition.Requires = nil
 		definition.Description, definition.Impacts = removal.Description, removal.Impacts
-		definition.Consumes, definition.Groups = removal.Consumes, removal.Groups
-		definition.Inverse = withRelaxed(withOrder(inverseOf(answerOnly(removal.Recorded), nil, inputs.keptHosts[block.ID], inputs.blanks[block.ID], "", "", nil), frozenStep{}, removal.ReplaySafe), relaxation.loci)
+		blanks := inputs.blanks[block.ID]
+		blanking := blankEffects(blanks)
+		definition.Consumes, definition.Groups = reconciliation.ConsumedBy(blanking), removal.Groups
+		draft := inverseOf(answerOnly(removal.Recorded), nil, inputs.keptHosts[block.ID], blanks, "", "", nil)
+		definition.Inverse = withRelaxed(withEffects(withOrder(draft, frozenStep{}, removal.ReplaySafe), blanking, ""), relaxation.loci)
 		definitions = append(definitions, definition)
 	}
 	plan, err := reconciliation.NewPlan(reconciliation.Destroy, definitions)
@@ -259,8 +262,17 @@ func blankedRemoval(removal Removal, machines []string) Removal {
 		removal.Impacts = append(removal.Impacts, "blank the root disk of Machine/"+machine+", erasing the system installed on it",
 			"keep the data disks and TPM state of Machine/"+machine+" with their contents")
 	}
-	removal.Consumes = slices.Compact(slices.Sorted(slices.Values(append(slices.Clone(removal.Consumes), reconciliation.AuthorizationDataLoss))))
+	removal.Effects = slices.Concat(removal.Effects, blankEffects(machines))
+	slices.SortFunc(removal.Effects, reconciliation.CompareEffects)
 	return removal
+}
+
+func blankEffects(machines []string) []reconciliation.LocatedEffect {
+	effects := make([]reconciliation.LocatedEffect, 0, len(machines))
+	for _, machine := range machines {
+		effects = append(effects, reconciliation.BlankedRoot(machine))
+	}
+	return effects
 }
 
 // invertOwned shapes the owned set as a removal. An apply's plan is inverted so
@@ -276,7 +288,7 @@ func invertOwned(owned reconciliation.Plan) (reconciliation.Plan, error) {
 	owned.Blocks = slices.Clone(owned.Blocks)
 	for index, block := range owned.Blocks {
 		identities = append(identities, block.ID)
-		owned.Blocks[index].Inverse = nil
+		owned.Blocks[index].Inverse, owned.Blocks[index].Consumes = nil, nil
 		owned.Blocks[index].Impacts = slices.DeleteFunc(slices.Clone(block.Impacts), func(impact string) bool {
 			_, _, withdraws := exportOfImpact(impact)
 			return withdraws

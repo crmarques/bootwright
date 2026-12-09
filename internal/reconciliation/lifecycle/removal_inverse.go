@@ -148,8 +148,8 @@ func (s Service) freezeInverse(plan reconciliation.Plan, claims map[string]remov
 		definition.Impacts = withPowerImpacts(definition.Impacts, hosts)
 		if withdrawn := s.accessImpacts(block, effects[block.ID], contextName); len(withdrawn) != 0 {
 			definition.Impacts = append(slices.Clone(definition.Impacts), withdrawn...)
-			definition.Consumes = slices.Compact(slices.Sorted(slices.Values(append(slices.Clone(definition.Consumes), reconciliation.AuthorizationDataLoss))))
 		}
+		definition.Consumes = reconciliation.ConsumedBy(effects[block.ID])
 		if unread(claim, bases[block.ID]) {
 			definition.Inverse = withUnread(definition.Inverse)
 		}

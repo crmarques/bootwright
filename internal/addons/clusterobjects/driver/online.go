@@ -48,13 +48,12 @@ func Label(ref co.Ref) string {
 }
 
 func OnlineRemoval(program co.Program, location, subject, description string, retains []reconciliation.LocatedEffect) lifecycle.Removal {
-	impacts, effects, consumes := []string{}, slices.Clone(retains), []string{}
+	impacts, effects := []string{}, slices.Clone(retains)
 	for _, ref := range owned(program) {
 		switch {
 		case ref.Kind == "Namespace" && ref.APIVersion == "v1":
 			impacts = append(impacts, "delete namespace "+ref.Name+" and everything in it, by the uid "+subject+" recorded")
 			effects = append(effects, reconciliation.RemovedEffect(reconciliation.EffectData, location, "namespace "+ref.Name+" and everything in it"))
-			consumes = []string{reconciliation.AuthorizationDataLoss}
 		case ref.Kind == "Secret" && ref.APIVersion == "v1":
 			impacts = append(impacts, "delete "+Label(ref)+" by the uid "+subject+" recorded")
 			effects = append(effects, reconciliation.RemovedEffect(reconciliation.EffectCredential, location, "the Secret "+ref.Namespace+"/"+ref.Name+" "+subject+" placed"))
@@ -65,7 +64,7 @@ func OnlineRemoval(program co.Program, location, subject, description string, re
 	}
 	slices.SortFunc(effects, reconciliation.CompareEffects)
 	effects = slices.CompactFunc(effects, func(a, b reconciliation.LocatedEffect) bool { return reconciliation.CompareEffects(a, b) == 0 })
-	return lifecycle.Removal{Reads: true, Description: description, Impacts: impacts, Consumes: consumes, Effects: effects}
+	return lifecycle.Removal{Reads: true, Description: description, Impacts: impacts, Effects: effects}
 }
 
 func owned(program co.Program) []co.Ref {

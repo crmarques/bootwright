@@ -85,11 +85,11 @@ func TestPhysicalVariantRequestRetainsApplyDataLossAuthorization(t *testing.T) {
 	if err != nil || len(plan.Definitions) != 1 {
 		t.Fatal("physical plan", err)
 	}
-	if !slices.Contains(plan.Definitions[0].Consumes, reconciliation.AuthorizationDataLoss) {
+	if !slices.Equal(reconciliation.ConsumedBy(plan.Definitions[0].Applies), []string{reconciliation.AuthorizationDataLoss}) || len(plan.Definitions[0].Consumes) != 0 {
 		t.Fatal("physical installation lost data-loss authorization")
 	}
 	removal, err := New(nil).Removal(context.Background(), reconciliation.Block{BlockDefinition: plan.Definitions[0]})
-	if err != nil || len(removal.Consumes) != 0 {
+	if err != nil || len(reconciliation.ConsumedBy(removal.Effects)) != 0 {
 		t.Fatal("retaining removal acquired erase authority", err)
 	}
 }

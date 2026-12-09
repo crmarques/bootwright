@@ -50,7 +50,6 @@ func (s Service) selectedRemoval(ctx context.Context, capability Capability, blo
 	if err != nil || !ok {
 		return removal, blockRelaxation{}, err
 	}
-	released.Consumes = removal.Consumes
 	if recorded, records := capability.(RecordedRemoval); records && inputs.recorded != nil {
 		relaxed := block
 		relaxed.Relaxation = Unregistered

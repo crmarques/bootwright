@@ -91,14 +91,14 @@ func TestPlansAProofBlockAndAMachineBlockThatRequiresIt(t *testing.T) {
 	if err != nil || len(host.Definitions) != 1 || host.Definitions[0].Stage != reconciliation.StageSubstrates || !slices.Equal(host.Secrets, []string{"host-kubeconfig"}) {
 		t.Fatalf("host plan = %+v, %v", host, err)
 	}
-	for verb, consumes := range map[reconciliation.Verb][]string{reconciliation.Apply: nil, reconciliation.Destroy: {reconciliation.AuthorizationDataLoss}} {
+	for _, verb := range []reconciliation.Verb{reconciliation.Apply, reconciliation.Destroy} {
 		plan, err := NewMachine(nil).Plan(context.Background(), planInput(labCatalog(), verb))
 		if err != nil || len(plan.Definitions) != 1 {
 			t.Fatalf("machine plan = %+v, %v", plan, err)
 		}
 		definition := plan.Definitions[0]
 		if definition.Stage != reconciliation.StageMachines || !slices.Equal(definition.Requires, []reconciliation.ObjectRef{{Kind: HostKind, Object: "lab-kubevirt", Family: "substrate-host"}}) ||
-			!slices.Equal(definition.Consumes, consumes) || len(plan.Reservations) != 0 || !slices.Equal(plan.Secrets, []string{"host-kubeconfig"}) {
+			len(definition.Consumes) != 0 || len(plan.Reservations) != 0 || !slices.Equal(plan.Secrets, []string{"host-kubeconfig"}) {
 			t.Fatalf("%s definition = %+v", verb, definition)
 		}
 	}

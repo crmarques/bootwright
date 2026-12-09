@@ -626,7 +626,7 @@ block ceph-consumer-fdf-ocp-east
   needs host-released
   survives ceph-dc3-arbiter (removed by ceph-cluster-ceph-shape)
   effect credential service/ceph/ceph-shape "custody ceph-consumer-fdf-ocp-east/external-details" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
-  effect credential service/ceph/ceph-shape "the Ceph consumer fdf-ocp-east and its keys" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
+  effect handed-out-credential service/ceph/ceph-shape "the Ceph consumer fdf-ocp-east and its keys" leaves-with physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   influence ceph-dc1-01 ceph-dc1-02 ceph-dc2-01 ceph-dc2-02 ceph-dc3-arbiter
   check reads nothing
   inverted 0
@@ -634,7 +634,6 @@ block ceph-consumer-fdf-ocp-east
   on-released erase
 block ceph-pool-rbd
   CephPool/rbd storage-ceph-core-v1 stage clusters request b158c7f96c4ab635
-  consumes data-loss
   depends os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc2-01 os-install-ceph-dc2-02
   impact retire Ceph pool rbd with the hosts of ceph-shape
   throttle ceph/ceph-shape
@@ -649,7 +648,6 @@ block ceph-pool-rbd
   on-released erase
 block ceph-signon-ceph-shape
   CephSignOn/ceph-shape-sso storage-ceph-signon-v1 stage clusters request e50fd4ee4afac8a6
-  consumes data-loss
   depends os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc2-01 os-install-ceph-dc2-02
   impact retire Ceph sign-on ceph-shape-sso with the hosts of ceph-shape
   throttle ceph/ceph-shape
@@ -669,7 +667,6 @@ block ceph-signon-ceph-shape
   on-released erase
 block ceph-filesystem-cephfs
   CephFilesystem/cephfs storage-ceph-core-v1 stage clusters request 8c51accf20f3fe32
-  consumes data-loss
   depends ceph-consumer-fdf-ocp-east
   impact retire Ceph filesystem cephfs with the hosts of ceph-shape
   throttle ceph/ceph-shape
@@ -683,7 +680,6 @@ block ceph-filesystem-cephfs
   on-released erase
 block ceph-pool-fdf-ocp-east-rbd
   CephPool/fdf-ocp-east-rbd storage-ceph-core-v1 stage clusters request 2f83bb3bb4cd92db
-  consumes data-loss
   depends ceph-consumer-fdf-ocp-east
   impact retire Ceph pool fdf-ocp-east-rbd with the hosts of ceph-shape
   throttle ceph/ceph-shape
@@ -697,7 +693,6 @@ block ceph-pool-fdf-ocp-east-rbd
   on-released erase
 block ceph-service-ceph-shape-crash
   CephCluster/ceph-shape storage-ceph-core-v1 stage clusters request 32e8d8e07ec053d8
-  consumes data-loss
   depends ceph-consumer-fdf-ocp-east
   impact retire Ceph service crash of ceph-shape with the hosts of ceph-shape
   throttle ceph/ceph-shape
@@ -710,7 +705,6 @@ block ceph-service-ceph-shape-crash
   on-released erase
 block ceph-service-ceph-shape-mgmt-gateway
   CephCluster/ceph-shape storage-ceph-core-v1 stage clusters request 8fb6a67fbcdf987c
-  consumes data-loss
   depends ceph-consumer-fdf-ocp-east ceph-signon-ceph-shape
   impact retire Ceph service mgmt-gateway of ceph-shape with the hosts of ceph-shape
   throttle ceph/ceph-shape
@@ -726,7 +720,6 @@ block ceph-service-ceph-shape-mgmt-gateway
   on-released erase
 block ceph-pool-cephfs-data
   CephPool/cephfs-data storage-ceph-core-v1 stage clusters request 5d7deb08536a9970
-  consumes data-loss
   depends ceph-filesystem-cephfs
   impact retire Ceph pool cephfs-data with the hosts of ceph-shape
   throttle ceph/ceph-shape
@@ -740,7 +733,6 @@ block ceph-pool-cephfs-data
   on-released erase
 block ceph-pool-cephfs-metadata
   CephPool/cephfs-metadata storage-ceph-core-v1 stage clusters request 18eef12918e2caf5
-  consumes data-loss
   depends ceph-filesystem-cephfs
   impact retire Ceph pool cephfs-metadata with the hosts of ceph-shape
   throttle ceph/ceph-shape
@@ -755,7 +747,6 @@ block ceph-pool-cephfs-metadata
 block ceph-service-ceph-shape-monitoring
   CephCluster/ceph-shape storage-ceph-core-v1 stage clusters request 98ea07ed496e2bcb
   exclusive ceph-mgr/ceph-shape
-  consumes data-loss
   depends ceph-consumer-fdf-ocp-east ceph-service-ceph-shape-mgmt-gateway
   impact retire Ceph service monitoring of ceph-shape with the hosts of ceph-shape
   throttle ceph/ceph-shape
@@ -769,7 +760,6 @@ block ceph-service-ceph-shape-monitoring
 block ceph-settings-ceph-shape
   CephCluster/ceph-shape storage-ceph-core-v1 stage clusters request d8dec3f30db8c7a4
   exclusive ceph-mgr/ceph-shape
-  consumes data-loss
   depends ceph-consumer-fdf-ocp-east ceph-service-ceph-shape-crash ceph-service-ceph-shape-mgmt-gateway ceph-service-ceph-shape-monitoring ceph-signon-ceph-shape
   impact retire Ceph settings ceph-shape with the hosts of ceph-shape
   throttle ceph/ceph-shape
@@ -783,7 +773,6 @@ block ceph-settings-ceph-shape
 block ceph-cluster-ceph-shape
   CephCluster/ceph-shape storage-ceph-core-v1 stage clusters request a7a5206cbebcdba3
   exclusive ceph-mgr/ceph-shape ceph/ceph-shape
-  consumes data-loss
   depends ceph-consumer-fdf-ocp-east ceph-filesystem-cephfs ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-pool-fdf-ocp-east-rbd ceph-pool-rbd ceph-service-ceph-shape-crash ceph-service-ceph-shape-mgmt-gateway ceph-service-ceph-shape-monitoring ceph-settings-ceph-shape ceph-signon-ceph-shape
   impact retire Ceph cluster ceph-shape with the hosts of ceph-shape
   impact stop the Ceph managers on ceph-dc1-01
@@ -823,6 +812,7 @@ block gate-retirement-1
 block ceph-host-ceph-shape-ceph-dc1-01
   CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request 261b1744bdfc507c
   exclusive ceph-host/ceph-dc1-01
+  consumes data-loss
   depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east gate-retirement-1
   impact release-host ceph-dc1-01.machines.example.test (packages, image and the Bootwright host runtime and package records retained)
   impact remove-owned-ceph-native-state ceph-dc1-01
@@ -837,6 +827,7 @@ block ceph-host-ceph-shape-ceph-dc1-01
 block ceph-host-ceph-shape-ceph-dc1-02
   CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request 20e832f75433104c
   exclusive ceph-host/ceph-dc1-02
+  consumes data-loss
   depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east gate-retirement-1
   impact release-host ceph-dc1-02.machines.example.test (packages, image and the Bootwright host runtime and package records retained)
   impact remove-owned-ceph-native-state ceph-dc1-02
@@ -851,6 +842,7 @@ block ceph-host-ceph-shape-ceph-dc1-02
 block ceph-host-ceph-shape-ceph-dc2-01
   CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request 537d9a19ba11a6c3
   exclusive ceph-host/ceph-dc2-01
+  consumes data-loss
   depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east gate-retirement-1
   impact release-host ceph-dc2-01.machines.example.test (packages, image and the Bootwright host runtime and package records retained)
   impact remove-owned-ceph-native-state ceph-dc2-01
@@ -865,6 +857,7 @@ block ceph-host-ceph-shape-ceph-dc2-01
 block ceph-host-ceph-shape-ceph-dc2-02
   CephCluster/ceph-shape storage-ceph-host-v1 stage clusters request 44fd9889d1c4da6c
   exclusive ceph-host/ceph-dc2-02
+  consumes data-loss
   depends ceph-cluster-ceph-shape ceph-consumer-fdf-ocp-east gate-retirement-1
   impact release-host ceph-dc2-02.machines.example.test (packages, image and the Bootwright host runtime and package records retained)
   impact remove-owned-ceph-native-state ceph-dc2-02
@@ -1113,7 +1106,8 @@ block artifact-server-artifact-server
   group remove-configuration machines controller
   group verify-absence machines controller
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of artifact-server" retained shared-host-software
-  effect data controller "the service unit, listeners and content root of artifact-server" removed
+  effect configuration controller "the service unit and listeners of artifact-server" removed
+  effect regenerable-content controller "the content root of artifact-server with everything stored in it" removed
   effect regenerable-content controller "the pulled image registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56 of artifact-server" retained shared-host-software
   inverted 8 os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc2-01 os-install-ceph-dc2-02 physical-erase-ceph-dc1-01 physical-erase-ceph-dc1-02 physical-erase-ceph-dc2-01 physical-erase-ceph-dc2-02
   on-kept refuses

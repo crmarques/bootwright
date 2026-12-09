@@ -44,13 +44,13 @@ func installationPlan(t *testing.T, verb reconciliation.Verb) []reconciliation.B
 // the authority the context carries.
 func TestLabBaremetalExamplePlansItsInstallation(t *testing.T) {
 	t.Parallel()
-	for verb, consumes := range map[reconciliation.Verb][]string{reconciliation.Apply: {"data-loss"}, reconciliation.Destroy: nil} {
+	for verb, consumes := range map[reconciliation.Verb][]string{reconciliation.Apply: {"data-loss"}, reconciliation.Destroy: {}} {
 		blocks := installationPlan(t, verb)
 		if len(blocks) != 1 || blocks[0].ID != "os-install-metal-01" {
 			t.Fatalf("%s blocks = %+v", verb, blocks)
 		}
-		if !slices.Equal(blocks[0].Consumes, consumes) {
-			t.Fatalf("%s consumes %v, want %v", verb, blocks[0].Consumes, consumes)
+		if got := reconciliation.ConsumedBy(blocks[0].Applies); !slices.Equal(got, consumes) {
+			t.Fatalf("%s consumes %v, want %v", verb, got, consumes)
 		}
 		if verb != reconciliation.Apply {
 			continue

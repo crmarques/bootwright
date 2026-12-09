@@ -226,7 +226,7 @@ func pinnedTranscript(t *testing.T, kind pinnedKind) []byte {
 	line("plan cancelled: err=%v definitions=%d", err, len(plan.Definitions))
 
 	removal, err := surface.Removal(ctx, block)
-	line("removal: %q impacts=%q consumes=%q err=%s", removal.Description, removal.Impacts, removal.Consumes, failureText(err))
+	line("removal: %q impacts=%q consumes=%q err=%s", removal.Description, removal.Impacts, reconciliation.ConsumedBy(removal.Effects), failureText(err))
 	_, err = surface.Removal(cancelled, block)
 	line("removal cancelled: %v", err)
 	broken := block

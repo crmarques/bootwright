@@ -149,15 +149,14 @@ func TestAPlannedWaiverOfAPhysicalEraseDestroysWithoutBootingTheWorker(t *testin
 	if step.Description != "retain the declared physical disks of "+machine+" without erasing them; power and media state unproved" || !slices.Equal(step.Impacts, []string{
 		"retain-disks " + machine + " (erase waived; data, installed OS and Ceph host state remain where no earlier removal's erase overwrote them)",
 		"unproved-power-and-media " + machine + " (power and media state unproved; an earlier removal's erase worker may still be running)",
-	}) || !slices.Equal(step.Consumes, []string{reconciliation.AuthorizationDataLoss}) {
+	}) || len(step.Consumes) != 0 {
 		t.Fatalf("the waived step is %+v", step)
 	}
-	digest := waiverDigest(t, preview.Authorizations)
-	if digest == waiverDigest(t, declared.Authorizations) {
-		t.Fatal("the data-loss digest does not bind the waiver")
+	if slices.ContainsFunc(preview.Authorizations, func(token string) bool { return strings.HasPrefix(token, reconciliation.AuthorizationDataLoss) }) {
+		t.Fatalf("a waiver that destroys nothing asks %v", preview.Authorizations)
 	}
-	result, err := journey.Service.Destroy(ctx, lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true, Command: lifecycle.Command{Relaxations: relaxations},
-		Authorizations: []string{reconciliation.AuthorizationDataLoss + "=" + digest}})
+	waiverDigest(t, declared.Authorizations)
+	result, err := journey.Service.Destroy(ctx, lifecycle.DestroyRequest{ContextName: lifecycle.JourneyContext, SkipConfirmation: true, Command: lifecycle.Command{Relaxations: relaxations}})
 	if err != nil || result.Receipt.State != string(reconciliation.OperationDone) {
 		t.Fatalf("the waived destroy = %+v (%v)", result, diagnostics.Of(err))
 	}

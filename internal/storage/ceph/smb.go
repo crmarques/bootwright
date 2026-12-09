@@ -161,7 +161,7 @@ func smbRemoval(verb reconciliation.Verb, r SMBRequest) lifecycle.Removal {
 	if verb == reconciliation.Destroy {
 		return retiringRemoval(smbRetiring(r))
 	}
-	return lifecycle.Removal{Description: "realize Ceph " + smbSubject(r), Impacts: []string{"realize Ceph " + smbSubject(r)}, Consumes: []string{}, Reads: true}
+	return lifecycle.Removal{Description: "realize Ceph " + smbSubject(r), Impacts: []string{"realize Ceph " + smbSubject(r)}, Reads: true}
 }
 
 func smbRetiring(r SMBRequest) cephRetiring {
@@ -384,7 +384,7 @@ func smbDefinition(c api.Catalog, object api.Object, input lifecycle.PlanInput) 
 	requires := append(smbRequires(object.Spec(), r.ResourceType), clusterNeed(r.Cluster, RootFacet), clusterNeed(r.Cluster, ImageFamily), clusterNeed(r.Cluster, SettingsFacet))
 	secrets := r.SecretReferences()
 	return reconciliation.BlockDefinition{ID: SMBBlockID(object.Name()), Description: removal.Description, Stage: reconciliation.StageClusters, Requires: requires,
-		Dependencies: []string{}, Exclusive: exclusiveFor("smb", Request{Cluster: r.Cluster}), Throttle: ThrottleKey(r.Cluster), Impacts: removal.Impacts, Consumes: removal.Consumes, Kind: string(api.CephSMBResource), Object: object.Name(),
+		Dependencies: []string{}, Exclusive: exclusiveFor("smb", Request{Cluster: r.Cluster}), Throttle: ThrottleKey(r.Cluster), Impacts: removal.Impacts, Kind: string(api.CephSMBResource), Object: object.Name(),
 		Implementation: SMBImplementation, ContentDigest: SMBContentDigest(), Request: canonical}, secrets, nil
 }
 

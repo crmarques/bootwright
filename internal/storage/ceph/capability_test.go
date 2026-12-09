@@ -166,15 +166,34 @@ func TestIdentityUsesOriginalApplyAcrossRetryRemovalAndRename(t *testing.T) {
 	}
 }
 
-func TestRemovalRequiresOnlineHostsAndDataLoss(t *testing.T) {
+// The cluster's data leaves with its hosts, whose removal consumes its loss;
+// keys handed out beyond the plan always ask, whichever step ends them.
+func TestRemovalRequiresOnlineHostsAndAsksDataLossOnlyForHandedOutKeys(t *testing.T) {
 	capability := New(api.CephCluster, nil)
 	e := executionFor(t, coreRequest())
 	removal, err := capability.Removal(context.Background(), e.Block)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !requiresOnlineRemoval(capability, e.Block) || len(removal.Consumes) != 1 || removal.Consumes[0] != reconciliation.AuthorizationDataLoss {
+	if !requiresOnlineRemoval(capability, e.Block) || len(reconciliation.ConsumedBy(removal.Effects)) != 0 {
 		t.Fatalf("unsafe removal contract: %+v", removal)
+	}
+	for name, handOut := range map[string]func(*Request){
+		"client":      func(r *Request) { r.Action, r.Client = "client", &Client{Name: "object"} },
+		"object-user": func(r *Request) { r.Action, r.ObjectUser = "object-user", &ObjectUser{Name: "object"} },
+	} {
+		r := coreRequest()
+		handOut(&r)
+		if consumed := leavingWithTheHosts(retiringRemoval(coreRetiringOf(r, "object", nil)).Effects); !slices.Equal(consumed, []string{reconciliation.AuthorizationDataLoss}) {
+			t.Errorf("retiring the %s with its hosts consumes %v", name, consumed)
+		}
+	}
+	consumer := retiringRemoval(consumerRetiring(ConsumerRequest{Name: "app", Cluster: "example"}))
+	if consumed := leavingWithTheHosts(consumer.Effects); !slices.Equal(consumed, []string{reconciliation.AuthorizationDataLoss}) {
+		t.Errorf("retiring a consumer's exported keys consumes %v", consumed)
+	}
+	if consumed := leavingWithTheHosts(removal.Effects); len(consumed) != 0 {
+		t.Errorf("the cluster's data leaving with its hosts consumes %v", consumed)
 	}
 }
 
@@ -265,4 +284,14 @@ func TestPolicyBlockRequiresClusterAndPoolRequiresPolicy(t *testing.T) {
 	if found != 2 {
 		t.Fatal("the planned pool does not depend on its policy block, or the policy block depends on more than its cluster block")
 	}
+}
+
+func leavingWithTheHosts(effects []reconciliation.LocatedEffect) []string {
+	left := reconciliation.CloneEffects(effects)
+	for index := range left {
+		if left[index].Disposition.Kind == "" {
+			left[index].Disposition = reconciliation.Disposition{Kind: reconciliation.DispositionLeavesWith, Blocks: []string{"machine-node-1"}}
+		}
+	}
+	return reconciliation.ConsumedBy(left)
 }

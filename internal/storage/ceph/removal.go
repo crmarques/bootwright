@@ -87,7 +87,7 @@ func retiringRemoval(r cephRetiring) lifecycle.Removal {
 	slices.SortFunc(effects, reconciliation.CompareEffects)
 	effects = slices.CompactFunc(effects, func(a, b reconciliation.LocatedEffect) bool { return reconciliation.CompareEffects(a, b) == 0 })
 	impacts := append(append([]string{description}, r.actions...), lifecycle.UndoneImpacts(r.undoings, nil)...)
-	return lifecycle.Removal{Description: description, Impacts: impacts, Consumes: []string{reconciliation.AuthorizationDataLoss}, Effects: effects, Reads: r.reads}
+	return lifecycle.Removal{Description: description, Impacts: impacts, Effects: effects, Reads: r.reads}
 }
 
 func (c cephRemoval) KeptHostsRefusal(block reconciliation.Block, records lifecycle.RemovalRecords, _ lifecycle.HostFate) lifecycle.KeptHostAnswer {
@@ -111,6 +111,13 @@ func (c cephRemoval) KeptHostsRemoval(ctx context.Context, block reconciliation.
 	removal.Effects = slices.DeleteFunc(removal.Effects, func(effect reconciliation.LocatedEffect) bool {
 		return slices.ContainsFunc(r.keptEffects, func(kept reconciliation.LocatedEffect) bool { return kept.Key() == effect.Key() })
 	})
+	for index, effect := range removal.Effects {
+		for _, cluster := range r.clusters {
+			if effect.Equal(reconciliation.LeftEffect(r.class, reconciliation.ServiceOf("ceph", cluster), r.object)) {
+				removal.Effects[index] = reconciliation.RemovedEffect(r.class, effect.Location, effect.Object)
+			}
+		}
+	}
 	removal.Effects = append(removal.Effects, r.keptEffects...)
 	slices.SortFunc(removal.Effects, reconciliation.CompareEffects)
 	return removal, nil

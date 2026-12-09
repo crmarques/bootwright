@@ -289,8 +289,9 @@ func TestOnlyTheMachineDestroyConsumesDataLoss(t *testing.T) {
 	if len(apply.Definitions[0].Consumes) != 0 {
 		t.Fatalf("apply consumes %v", apply.Definitions[0].Consumes)
 	}
-	if !slices.Equal(destroy.Definitions[0].Consumes, []string{reconciliation.AuthorizationDataLoss}) {
-		t.Fatalf("destroy consumes %v", destroy.Definitions[0].Consumes)
+	removal, err := NewMachine(nil).Removal(context.Background(), reconciliation.Block{BlockDefinition: apply.Definitions[0]})
+	if err != nil || len(destroy.Definitions[0].Consumes) != 0 || !slices.Equal(reconciliation.ConsumedBy(removal.Effects), []string{reconciliation.AuthorizationDataLoss}) {
+		t.Fatalf("destroy consumes %v, its removal's effects %+v (%v)", destroy.Definitions[0].Consumes, removal.Effects, err)
 	}
 }
 

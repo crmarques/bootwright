@@ -164,10 +164,9 @@ func (c Capability) definition(verb reconciliation.Verb, object api.Object, requ
 		return reconciliation.BlockDefinition{}, err
 	}
 	impacts := []string{"realize Ceph " + subjectOf(request, object.Name())}
-	consumes := []string{}
 	if verb == reconciliation.Destroy {
 		removal := retiringRemoval(coreRetiringOf(request, object.Name(), nil))
-		impacts, consumes = removal.Impacts, removal.Consumes
+		impacts = removal.Impacts
 	}
 	description := impacts[0]
 	if request.Service != nil && verb == reconciliation.Apply && unitTypes[request.Service.Type].impacts != nil {
@@ -188,7 +187,7 @@ func (c Capability) definition(verb reconciliation.Verb, object api.Object, requ
 		suffix, _ := zonePoolSuffix(request.Pool.Name)
 		id = GatewayPoolBlockID(object.Name(), suffix)
 	}
-	return reconciliation.BlockDefinition{ID: id, Description: description, Stage: reconciliation.StageClusters, Requires: requires, Dependencies: dependencies, Provides: coreProvisions(request), Exclusive: exclusiveFor(request.Action, request), Throttle: ThrottleKey(request.Cluster), Impacts: impacts, Consumes: consumes, Kind: string(c.kind), Object: object.Name(), Implementation: Implementation, ContentDigest: ContentDigest(), Request: canonical}, nil
+	return reconciliation.BlockDefinition{ID: id, Description: description, Stage: reconciliation.StageClusters, Requires: requires, Dependencies: dependencies, Provides: coreProvisions(request), Exclusive: exclusiveFor(request.Action, request), Throttle: ThrottleKey(request.Cluster), Impacts: impacts, Kind: string(c.kind), Object: object.Name(), Implementation: Implementation, ContentDigest: ContentDigest(), Request: canonical}, nil
 }
 
 var serializedFamilies = []string{"cluster", "consumer", "nvmeof", "replication"}
@@ -383,7 +382,11 @@ func coreRetiring(block reconciliation.Block) (cephRetiring, error) {
 func coreRetiringOf(r Request, object string, own map[string][]string) cephRetiring {
 	abandoned := tiebreakerAbandoned(r, own)
 	subject := subjectOf(r, object)
-	retiring := cephRetiring{subject: subject, clusters: []string{r.Cluster}, machines: installedMachines(r), class: reconciliation.EffectData, object: "Ceph " + subject, access: handedOut(r),
+	class := reconciliation.EffectData
+	if r.Client != nil || r.ObjectUser != nil {
+		class = reconciliation.EffectHandedOut
+	}
+	retiring := cephRetiring{subject: subject, clusters: []string{r.Cluster}, machines: installedMachines(r), class: class, object: "Ceph " + subject, access: handedOut(r),
 		keptDescription: "take back Ceph " + subject + " with its cluster's teardown from its kept hosts", keptImpacts: []string{"remove Ceph " + subject}, reads: true, keptReads: r.Action == "cluster"}
 	retiring.pending = func(_ context.Context, e lifecycle.Execution) (bool, error) {
 		if !physicalHosts(r.Hosts) {

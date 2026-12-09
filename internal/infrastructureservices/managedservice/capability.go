@@ -27,10 +27,11 @@ type Definition struct {
 	// Purpose is what an apply makes this service do; Subject is what a
 	// removal takes away. A plan needs both, because a destroy that borrows
 	// the apply's wording reads as though it were installing.
-	Purpose string
-	Subject string
-	Image   string
-	Layout  string
+	Purpose      string
+	Subject      string
+	Image        string
+	Layout       string
+	ContentClass string
 	// Extend adds the kind's own frozen intent to a request whose shared
 	// fields are already derived.
 	Extend       func(catalog api.Catalog, spec api.Value, request *Request) error
@@ -59,7 +60,7 @@ func (d Definition) ContentDigest() string {
 func (d Definition) port() KindPort[Request] {
 	return KindPort[Request]{
 		Kind: string(d.Kind), Implementation: d.Implementation, Variable: d.Variable, Version: d.Version, Noun: noun,
-		Purpose: d.Purpose, Subject: d.Subject, Reservation: d.Slug, ContentDigest: d.ContentDigest(),
+		Purpose: d.Purpose, Subject: d.Subject, Reservation: d.Slug, ContentDigest: d.ContentDigest(), ContentClass: d.ContentClass,
 		Requests: d.requests, Certificate: d.Certificate, Materials: d.materials,
 	}
 }

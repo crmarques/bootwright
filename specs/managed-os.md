@@ -1449,7 +1449,11 @@ this context.
 by its realization and destroyed by its inverse, so `data-loss` is
 acknowledged when they are removed. A physical Machine's disk already holds
 whatever it held, and the `clearpart` this installation performs is the moment
-that content is lost, so the block consumes `data-loss` on **apply**. The
+that content is lost: the block declares its root `disk-overwrite` effect,
+which by [the data-loss criterion](state-reconciliation.md#the-data-loss-criterion)
+consumes `data-loss` on **apply**. A powered-off Machine shows no marker this
+apply can read, so that authorization is the only guard against overwriting a
+foreign installation ([SR14](safety-rules.md#rule-catalog)). The
 installation block's destroy consumes nothing, because removing the published
 media takes back nothing from the machine. The separate opt-in
 [physical erase](#physical-removal) consumes `data-loss` on removal. The

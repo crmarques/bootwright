@@ -557,14 +557,13 @@ block ceph-client-rbd-canary
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
   effect credential service/ceph/ceph-lab "custody ceph-client-rbd-canary/client" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
-  effect data service/ceph/ceph-lab "Ceph client rbd-canary" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  effect handed-out-credential service/ceph/ceph-lab "Ceph client rbd-canary" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   influence rhel-01 rhel-02 rhel-03
   inverted 0
   on-kept online
   on-released leaves
 block ceph-rbd-rbd-disk
   CephRBDImage/rbd-disk storage-ceph-core-v1 stage clusters request faa592897c5beabf
-  consumes data-loss
   depends gate-managed
   impact retire Ceph rbd rbd-disk with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -578,7 +577,6 @@ block ceph-rbd-rbd-disk
   on-released leaves
 block ceph-subvolume-docs
   CephSubvolume/docs storage-ceph-core-v1 stage clusters request a2d2b14b452a93a0
-  consumes data-loss
   depends gate-managed
   impact retire Ceph subvolume docs with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -599,8 +597,9 @@ block proxy-lab-proxy
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the content root of lab-proxy with everything stored in it" removed
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-proxy" retained shared-host-software
-  effect data controller "the service unit, listeners and content root of lab-proxy" removed
+  effect configuration controller "the service unit and listeners of lab-proxy" removed
   effect regenerable-content controller "the pulled image docker.io/ubuntu/squid@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029 of lab-proxy" retained shared-host-software
   inverted 0
   on-kept refuses
@@ -617,7 +616,7 @@ block ceph-consumer-compact-storage
   leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   needs host-released
   effect credential service/ceph/ceph-lab "custody ceph-consumer-compact-storage/external-details" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
-  effect credential service/ceph/ceph-lab "the Ceph consumer compact-storage and its keys" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
+  effect handed-out-credential service/ceph/ceph-lab "the Ceph consumer compact-storage and its keys" leaves-with machine-rhel-01 machine-rhel-02 machine-rhel-03
   power-off compact-01 compact-02 compact-03
   influence rhel-01 rhel-02 rhel-03
   check reads nothing
@@ -647,7 +646,6 @@ block cluster-install-compact
   on-released leaves
 block ceph-filesystem-files
   CephFilesystem/files storage-ceph-core-v1 stage clusters request 25c1ecaf97967310
-  consumes data-loss
   depends ceph-consumer-compact-storage ceph-subvolume-docs
   impact retire Ceph filesystem files with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -661,7 +659,6 @@ block ceph-filesystem-files
 block ceph-gateway-objects
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 39354ac4c53697c7
   exclusive ceph-rgw/ceph-lab
-  consumes data-loss
   depends ceph-consumer-compact-storage
   impact retire Ceph object gateway objects with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -674,7 +671,6 @@ block ceph-gateway-objects
   on-released leaves
 block ceph-pool-rbd-data
   CephPool/rbd-data storage-ceph-core-v1 stage clusters request ee2979c44782df08
-  consumes data-loss
   depends ceph-client-rbd-canary ceph-consumer-compact-storage ceph-rbd-rbd-disk
   impact retire Ceph pool rbd-data with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -687,7 +683,6 @@ block ceph-pool-rbd-data
   on-released leaves
 block ceph-service-ceph-lab-crash
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request bc9e34c84e9f8a69
-  consumes data-loss
   depends ceph-consumer-compact-storage
   impact retire Ceph service crash of ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -700,7 +695,6 @@ block ceph-service-ceph-lab-crash
 block ceph-service-ceph-lab-monitoring
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request f6a18aefb2ac9a86
   exclusive ceph-mgr/ceph-lab
-  consumes data-loss
   depends ceph-consumer-compact-storage
   impact retire Ceph service monitoring of ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -788,7 +782,6 @@ block machine-compact-03
   kept-reason it states no removal of its own on a Machine that stays
 block ceph-gateway-objects-pool-buckets-data
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 318a8a014325d80b
-  consumes data-loss
   depends ceph-consumer-compact-storage ceph-gateway-objects
   impact retire Ceph zone pool objects.rgw.buckets.data of object gateway objects with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -801,7 +794,6 @@ block ceph-gateway-objects-pool-buckets-data
   on-released leaves
 block ceph-gateway-objects-pool-buckets-index
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request d072e23c422a8fff
-  consumes data-loss
   depends ceph-consumer-compact-storage ceph-gateway-objects
   impact retire Ceph zone pool objects.rgw.buckets.index of object gateway objects with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -814,7 +806,6 @@ block ceph-gateway-objects-pool-buckets-index
   on-released leaves
 block ceph-gateway-objects-pool-buckets-non-ec
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 646f51a156248539
-  consumes data-loss
   depends ceph-consumer-compact-storage ceph-gateway-objects
   impact retire Ceph zone pool objects.rgw.buckets.non-ec of object gateway objects with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -827,7 +818,6 @@ block ceph-gateway-objects-pool-buckets-non-ec
   on-released leaves
 block ceph-gateway-objects-pool-control
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request febfa5b97c3de6e4
-  consumes data-loss
   depends ceph-consumer-compact-storage ceph-gateway-objects
   impact retire Ceph zone pool objects.rgw.control of object gateway objects with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -840,7 +830,6 @@ block ceph-gateway-objects-pool-control
   on-released leaves
 block ceph-gateway-objects-pool-dedup
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request d263ff3acbb41047
-  consumes data-loss
   depends ceph-consumer-compact-storage ceph-gateway-objects
   impact retire Ceph zone pool objects.rgw.dedup of object gateway objects with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -853,7 +842,6 @@ block ceph-gateway-objects-pool-dedup
   on-released leaves
 block ceph-gateway-objects-pool-log
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 28d7085657364867
-  consumes data-loss
   depends ceph-consumer-compact-storage ceph-gateway-objects
   impact retire Ceph zone pool objects.rgw.log of object gateway objects with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -866,7 +854,6 @@ block ceph-gateway-objects-pool-log
   on-released leaves
 block ceph-gateway-objects-pool-meta
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 73443afa8ee1f02e
-  consumes data-loss
   depends ceph-consumer-compact-storage ceph-gateway-objects
   impact retire Ceph zone pool objects.rgw.meta of object gateway objects with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -879,7 +866,6 @@ block ceph-gateway-objects-pool-meta
   on-released leaves
 block ceph-gateway-objects-pool-otp
   CephObjectGateway/objects storage-ceph-core-v1 stage clusters request 5a0f37df6db115aa
-  consumes data-loss
   depends ceph-consumer-compact-storage ceph-gateway-objects
   impact retire Ceph zone pool objects.rgw.otp of object gateway objects with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -892,7 +878,6 @@ block ceph-gateway-objects-pool-otp
   on-released leaves
 block ceph-policy-ssd-hosts
   CephPlacementPolicy/ssd-hosts storage-ceph-core-v1 stage clusters request 73de33d1ee03cc23
-  consumes data-loss
   depends ceph-pool-rbd-data
   impact retire Ceph policy ssd-hosts with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -905,7 +890,6 @@ block ceph-policy-ssd-hosts
   on-released leaves
 block ceph-pool-cephfs-data
   CephPool/cephfs-data storage-ceph-core-v1 stage clusters request fd1a5efec098a3d6
-  consumes data-loss
   depends ceph-filesystem-files
   impact retire Ceph pool cephfs-data with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -918,7 +902,6 @@ block ceph-pool-cephfs-data
   on-released leaves
 block ceph-pool-cephfs-metadata
   CephPool/cephfs-metadata storage-ceph-core-v1 stage clusters request ca76fa1c1f9b6d4b
-  consumes data-loss
   depends ceph-filesystem-files
   impact retire Ceph pool cephfs-metadata with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -932,7 +915,6 @@ block ceph-pool-cephfs-metadata
 block ceph-settings-ceph-lab
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request 65bc76729cd525e4
   exclusive ceph-mgr/ceph-lab
-  consumes data-loss
   depends ceph-consumer-compact-storage ceph-service-ceph-lab-crash ceph-service-ceph-lab-monitoring
   impact retire Ceph settings ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -945,7 +927,6 @@ block ceph-settings-ceph-lab
 block ceph-cluster-ceph-lab
   CephCluster/ceph-lab storage-ceph-core-v1 stage clusters request abe7bf3ef61f12f0
   exclusive ceph-mgr/ceph-lab ceph/ceph-lab
-  consumes data-loss
   depends ceph-client-rbd-canary ceph-consumer-compact-storage ceph-filesystem-files ceph-gateway-objects ceph-gateway-objects-pool-buckets-data ceph-gateway-objects-pool-buckets-index ceph-gateway-objects-pool-buckets-non-ec ceph-gateway-objects-pool-control ceph-gateway-objects-pool-dedup ceph-gateway-objects-pool-log ceph-gateway-objects-pool-meta ceph-gateway-objects-pool-otp ceph-policy-ssd-hosts ceph-pool-cephfs-data ceph-pool-cephfs-metadata ceph-pool-rbd-data ceph-rbd-rbd-disk ceph-service-ceph-lab-crash ceph-service-ceph-lab-monitoring ceph-settings-ceph-lab ceph-subvolume-docs
   impact retire Ceph cluster ceph-lab with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -1055,8 +1036,9 @@ block dns-lab-dns
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the content root of lab-dns with everything stored in it" removed
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-dns" retained shared-host-software
-  effect data controller "the service unit, listeners and content root of lab-dns" removed
+  effect configuration controller "the service unit and listeners of lab-dns" removed
   effect regenerable-content controller "the pulled image docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641 of lab-dns" retained shared-host-software
   on-kept refuses
   on-released leaves
@@ -1139,8 +1121,9 @@ block ntp-lab-ntp
   group stop-service machines controller
   group remove-configuration machines controller
   group verify-absence machines controller
+  effect configuration controller "the content root of lab-ntp with everything stored in it" removed
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-ntp" retained shared-host-software
-  effect data controller "the service unit, listeners and content root of lab-ntp" removed
+  effect configuration controller "the service unit and listeners of lab-ntp" removed
   effect regenerable-content controller "the pulled image docker.io/dockurr/chrony@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025 of lab-ntp" retained shared-host-software
   on-kept refuses
   on-released leaves
@@ -1165,7 +1148,8 @@ block artifact-server-lab-artifacts
   group remove-configuration machines controller
   group verify-absence machines controller
   effect configuration controller "the hosted root /var/lib/bootwright-hosted that held the content root of lab-artifacts" retained shared-host-software
-  effect data controller "the service unit, listeners and content root of lab-artifacts" removed
+  effect configuration controller "the service unit and listeners of lab-artifacts" removed
+  effect regenerable-content controller "the content root of lab-artifacts with everything stored in it" removed
   effect regenerable-content controller "the pulled image registry.access.redhat.com/ubi9/nginx-124@sha256:bff0f204cfef8af0b21a2e683a9d1231da98a429d856ee29ebd0e2691d919b56 of lab-artifacts" retained shared-host-software
   on-kept refuses
   on-released leaves

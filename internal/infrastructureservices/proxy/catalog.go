@@ -3,6 +3,7 @@ package proxy
 import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/infrastructureservices/managedservice"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
 // Implementation is the frozen identity of this capability. A plan records it,
@@ -26,6 +27,7 @@ func Definition() managedservice.Definition {
 		Selects:        "squid",
 		Version:        managedservice.RequestVersion,
 		Slug:           "proxy",
+		ContentClass:   reconciliation.EffectConfiguration,
 		Variable:       managedservice.Variable,
 		Purpose:        "proxy egress",
 		Subject:        "proxy",

@@ -122,7 +122,7 @@ func TestAnUncontinuableRemovalNamesTheReplacementsItsMachineStepsAdmit(t *testi
 	t.Parallel()
 	for name, request := range map[string]DestroyRequest{
 		"abandon":      {Command: Command{Relaxations: map[string]string{"bravo": Abandon}}},
-		"erase":        {Command: Command{Relaxations: map[string]string{"bravo": EraseRetain}}, Authorizations: []string{reconciliation.AuthorizationDataLoss}},
+		"erase":        {Command: Command{Relaxations: map[string]string{"bravo": EraseRetain}}},
 		"unregistered": {Command: Command{Unregistered: []string{"bravo"}}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -142,7 +142,7 @@ func TestAnUncontinuableRemovalNamesTheReplacementsItsMachineStepsAdmit(t *testi
 			h.capability.observations = []Observation{{Effect: reconciliation.EffectCompleted}}
 			request.ContextName, request.SkipConfirmation = testContextName, true
 			if _, err := h.service.Destroy(context.Background(), request); err != nil {
-				t.Fatalf("the named replacement refused: %v", err)
+				t.Fatalf("the named replacement refused: %+v (%v)", diagnostics.Of(err), err)
 			}
 			if current := readOperation(t, h, currentOperation(t, h)); current.ID == removal || current.Replaces != removal {
 				t.Fatalf("the destroy registered %s replacing %q, want a replacement of %s", current.ID, current.Replaces, removal)

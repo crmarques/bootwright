@@ -21,7 +21,7 @@ func (a killAbandoner) Loci(block reconciliation.Block) []Locus {
 }
 
 func (killAbandoner) Relax(_ context.Context, block reconciliation.Block, _, _ string) (Removal, error) {
-	return Removal{Description: "leave " + block.Object + " in place", Impacts: []string{"abandon-" + block.Object}, Consumes: []string{reconciliation.AuthorizationDataLoss}}, nil
+	return Removal{Description: "leave " + block.Object + " in place", Impacts: []string{"abandon-" + block.Object}}, nil
 }
 
 // killFlowJourneys are the journeys whose flows take their own branch through

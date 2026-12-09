@@ -3,6 +3,7 @@ package ntpserver
 import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/infrastructureservices/managedservice"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
 const Implementation = "ntp-server-chrony-v1"
@@ -21,6 +22,7 @@ func Definition() managedservice.Definition {
 		Selects:        "chrony",
 		Version:        managedservice.RequestVersion,
 		Slug:           "ntp",
+		ContentClass:   reconciliation.EffectConfiguration,
 		Variable:       managedservice.Variable,
 		Purpose:        "serve time",
 		Subject:        "NTP server",
