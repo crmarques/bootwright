@@ -2,38 +2,8 @@
 # The release is read from quay.io by the digest whose signature verified,
 # which is the digest the cluster pins when it pins one, and pushed to its
 # version's tag in the mirror; the mirror is read at that digest.
-infrastructureservices_mirror_release_source: >-
-  {{ bootwright_mirror_release_request.release.repository ~ '@' ~ infrastructureservices_mirror_release_signed.digest }}
 infrastructureservices_mirror_release_verified_release: >-
   {{ bootwright_mirror_release_request.release | combine({'digest': infrastructureservices_mirror_release_signed.digest}) }}
-infrastructureservices_mirror_release_target: '{{ bootwright_mirror_release_request.mirror.host }}'
-infrastructureservices_mirror_release_scratch: '{{ infrastructureservices_mirror_release_run.path | default("") }}'
-infrastructureservices_mirror_release_client: '{{ infrastructureservices_mirror_release_scratch }}/bin/oc'
-# The lent auth document and anchor live on tmpfs, in the private directory
-# the module's prepare made and returned.
-infrastructureservices_mirror_release_lent: '{{ infrastructureservices_mirror_release_prepared.lent | default("") }}'
-infrastructureservices_mirror_release_auth: '{{ infrastructureservices_mirror_release_lent }}/auth.json'
-infrastructureservices_mirror_release_bypass: >-
-  {{ (bootwright_mirror_release_request.egress.noProxy | default([]))
-     + [bootwright_mirror_release_request.mirror.host | regex_replace('^\[?([^\]]+?)\]?:[0-9]{1,5}$(?!\n)', '\1')] }}
-# The copy reads nothing of the host's own: its home, configuration, cache and
-# runtime directories and its registry auth file are the run's, and it trusts
-# the mirror's anchor beside the system roots alone.
-infrastructureservices_mirror_release_environment:
-  HOME: '{{ infrastructureservices_mirror_release_scratch }}/home'
-  XDG_CONFIG_HOME: '{{ infrastructureservices_mirror_release_scratch }}/config'
-  XDG_CACHE_HOME: '{{ infrastructureservices_mirror_release_scratch }}/cache'
-  XDG_DATA_HOME: '{{ infrastructureservices_mirror_release_scratch }}/data'
-  XDG_RUNTIME_DIR: '{{ infrastructureservices_mirror_release_scratch }}/runtime'
-  DOCKER_CONFIG: '{{ infrastructureservices_mirror_release_scratch }}/config'
-  REGISTRY_AUTH_FILE: '{{ infrastructureservices_mirror_release_auth }}'
-  SSL_CERT_DIR: '{{ infrastructureservices_mirror_release_lent }}/trust:/etc/pki/tls/certs:/etc/ssl/certs'
-  HTTP_PROXY: '{{ bootwright_mirror_release_request.egress.httpProxy | default("") }}'
-  http_proxy: '{{ bootwright_mirror_release_request.egress.httpProxy | default("") }}'
-  HTTPS_PROXY: '{{ bootwright_mirror_release_request.egress.httpsProxy | default("") }}'
-  https_proxy: '{{ bootwright_mirror_release_request.egress.httpsProxy | default("") }}'
-  NO_PROXY: "{{ infrastructureservices_mirror_release_bypass | join(',') }}"
-  no_proxy: "{{ infrastructureservices_mirror_release_bypass | join(',') }}"
 # What the mirror holds after this run: the read back after a copy, else the
 # first read, which found the release whole.
 infrastructureservices_mirror_release_held: >-

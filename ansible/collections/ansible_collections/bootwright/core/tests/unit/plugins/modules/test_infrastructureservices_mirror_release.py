@@ -171,48 +171,65 @@ def private(tmp_path, job="bootwright-scratch-1-1"):
     return str(scratch)
 
 
-def prepared(fetch, scratch, tmp_path, now=None):
-    return mirror_release.prepare(fetch, CLIENT, scratch, AUTH, "anchor", secrets_base=str(tmp_path / "run"), now=now)
+def copied(fetch, scratch, pause=lambda _seconds: None):
+    return mirror_release.copy_release(
+        fetch, CLIENT, scratch, AUTH, "anchor", dict(RELEASE, digest=CLI), MIRROR,
+        {"httpProxy": "", "httpsProxy": "", "noProxy": []}, 120, pause=pause)
 
 
-def test_prepare_lends_only_a_verified_oc_the_auth_document_the_anchor_and_a_private_home(tmp_path):
+@pytest.fixture(autouse=True)
+def copy_custody(tmp_path, monkeypatch):
+    (tmp_path / "run").mkdir(mode=0o700)
+    monkeypatch.setattr(mirror_release.lent_custody, "ROOT", str(tmp_path / "run"))
+    monkeypatch.setattr(mirror_release.bounded_process, "run", lambda *args, **kwargs: mirror_release.bounded_process.Result(0, b"", b""))
+
+
+def test_the_copy_retries_the_same_verified_digest_with_its_auth_lease_held(tmp_path, monkeypatch):
     scratch = private(tmp_path)
-    publisher = Publisher()
-    lent = prepared(publisher.fetch, scratch, tmp_path)
+    publisher, calls, delays = Publisher(), [], []
+    outside = tmp_path / "kept"
+    outside.write_text("kept")
+
+    def run(argv, *, timeout, limit, environment, cwd, umask, pass_fds):
+        calls.append((cwd, pass_fds))
+        assert len(pass_fds) == 1 and os.fstat(pass_fds[0]).st_ino
+        assert os.path.dirname(cwd) == str(tmp_path / "run")
+        assert stat.S_IMODE(os.stat(cwd).st_mode) == 0o700
+        assert sorted(os.listdir(scratch)) == ["oc"]
+        assert stat.S_IMODE(os.stat(argv[0]).st_mode) == 0o700
+        assert argv == [os.path.join(scratch, "oc"), "adm", "release", "mirror", "-a", os.path.join(cwd, "auth.json"),
+                        "--from=" + RELEASE["repository"] + "@" + CLI,
+                        "--to=" + MIRROR + "/" + RELEASE["components"],
+                        "--to-release-image=" + MIRROR + "/" + RELEASE["repository"] + ":" + RELEASE["tag"],
+                        "--insecure=false"]
+        assert 0 < timeout <= 120 and limit > 0 and umask == 0o077
+        assert environment["REGISTRY_AUTH_FILE"] == argv[5]
+        assert environment["SSL_CERT_DIR"].split(":") == [cwd + "/trust", "/etc/pki/tls/certs", "/etc/ssl/certs"]
+        assert environment["NO_PROXY"] == "203.0.113.20"
+        for name in ("HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR", "DOCKER_CONFIG"):
+            assert environment[name].startswith(cwd + "/")
+        assert stat.S_IMODE(os.stat(argv[5]).st_mode) == 0o600
+        with open(argv[5], encoding="utf-8") as auth:
+            assert set(json.load(auth)["auths"]) == {"quay.io", MIRROR}
+        with open(os.path.join(cwd, "trust", "mirror.pem"), encoding="utf-8") as anchor:
+            assert anchor.read() == "anchor"
+        if len(calls) == 1:
+            os.symlink(str(outside), os.path.join(cwd, "home", "link"))
+        return mirror_release.bounded_process.Result(int(len(calls) == 1), b"", b"")
+
+    monkeypatch.setattr(mirror_release.bounded_process, "run", run)
+    copied(publisher.fetch, scratch, pause=delays.append)
     assert publisher.reads == [CLIENT["checksums"], CLIENT["url"]]
-    assert sorted(os.listdir(scratch)) == ["bin", "cache", "config", "data", "home", "runtime"], "no secret on the persistent disk"
-    assert os.path.dirname(lent) == str(tmp_path / "run") and os.path.basename(lent).startswith("bootwright-release-")
-    assert sorted(os.listdir(lent)) == ["auth.json", "trust"] and stat.S_IMODE(os.stat(lent).st_mode) == 0o700
-    assert os.listdir(os.path.join(scratch, "bin")) == ["oc"], "only oc leaves the archive, which is removed"
-    assert stat.S_IMODE(os.stat(os.path.join(scratch, "bin", "oc")).st_mode) == 0o700
-    assert stat.S_IMODE(os.stat(os.path.join(lent, "auth.json")).st_mode) == 0o600
-    assert json.loads(open(os.path.join(lent, "auth.json")).read())["auths"].keys() == {"quay.io", MIRROR}
-    assert open(os.path.join(lent, "trust", "mirror.pem")).read() == "anchor"
-    for name in ("home", "config", "cache", "data", "runtime"):
-        assert stat.S_IMODE(os.stat(os.path.join(scratch, name)).st_mode) == 0o700
+    assert len(calls) == 2 and calls[0] == calls[1] and delays == [mirror_release.COPY_DELAY]
+    assert os.listdir(tmp_path / "run") == [mirror_release.lent_custody.POOL_LOCK]
+    assert outside.read_text() == "kept"
 
 
-def test_prepare_sweeps_what_a_killed_copy_left_once_no_run_can_still_hold_it(tmp_path):
-    scratch = private(tmp_path)
-    old, recent = private(tmp_path, "bootwright-scratch-7-1"), private(tmp_path, "bootwright-scratch-8-1")
-    other = tmp_path / "runs" / "bootwright-scratch-9-1" / "managedos-install"
-    other.mkdir(mode=0o700, parents=True)
-    os.utime(str(other), (1, 1))
-    for path in (old, recent):
-        open(os.path.join(path, "auth.json"), "w").close()
-    stale_lent, fresh_lent = tmp_path / "run" / "bootwright-release-old", tmp_path / "run" / "bootwright-release-new"
-    for path in (stale_lent, fresh_lent):
-        path.mkdir(mode=0o700)
-        (path / "auth.json").write_text(AUTH)
-    now = 10 * 3600 + 100
-    for path in (old, str(stale_lent)):
-        os.utime(path, (100, 100))
-    for path in (recent, str(fresh_lent)):
-        os.utime(path, (now - 60, now - 60))
-    prepared(Publisher().fetch, scratch, tmp_path, now=now)
-    assert not os.path.exists(old) and not os.path.exists(os.path.dirname(old)), "a stale copy's scratch and its emptied job are gone"
-    assert not stale_lent.exists() and fresh_lent.exists(), "only a lent directory older than any run is swept"
-    assert os.path.exists(os.path.join(recent, "auth.json")) and other.exists(), "a live run and another role's scratch stay"
+def test_the_copy_uses_the_declared_proxy_and_bypasses_the_mirror_by_address():
+    egress = {"httpProxy": "", "httpsProxy": "http://proxy.example.test:3128", "noProxy": [".example.test"]}
+    environment = mirror_release.copy_environment("/run/loan", egress, "[2001:db8::20]:5000")
+    assert environment["HTTPS_PROXY"] == environment["https_proxy"] == egress["httpsProxy"]
+    assert environment["NO_PROXY"] == environment["no_proxy"] == ".example.test,2001:db8::20"
 
 
 def test_an_archive_its_publisher_does_not_list_is_never_extracted_or_lent(tmp_path):
@@ -220,12 +237,12 @@ def test_an_archive_its_publisher_does_not_list_is_never_extracted_or_lent(tmp_p
     for listed in (other.encode(), b"", ambiguous.encode()):
         scratch = private(tmp_path / ("x" + str(len(listed))))
         with pytest.raises(mirror_release.Refused) as refused:
-            prepared(Publisher(listed=listed).fetch, scratch, tmp_path / ("x" + str(len(listed))))
+            copied(Publisher(listed=listed).fetch, scratch)
         assert refused.value.reason == "client-digest-mismatch"
         assert os.listdir(scratch) == [] and os.listdir(str(tmp_path / ("x" + str(len(listed))) / "run")) == [], "nothing was lent"
     scratch = private(tmp_path / "unreachable")
     with pytest.raises(mirror_release.Refused) as refused:
-        prepared(Publisher(unreachable=True).fetch, scratch, tmp_path / "unreachable")
+        copied(Publisher(unreachable=True).fetch, scratch)
     assert refused.value.reason == "client-unreachable" and os.listdir(scratch) == [] and os.listdir(str(tmp_path / "unreachable" / "run")) == []
 
 
@@ -261,19 +278,14 @@ class Flaky(Publisher):
         return Broken()
 
 
-def prepared_slowly(publisher, tmp_path, pauses):
-    scratch = private(tmp_path)
-    return scratch, mirror_release.prepare(publisher.fetch, CLIENT, scratch, AUTH, "anchor", secrets_base=str(tmp_path / "run"), pause=pauses.append)
-
-
 @pytest.mark.parametrize("wrapped", [False, True])
 @pytest.mark.parametrize("partial", [0, 7])
 def test_a_client_download_lost_in_transport_is_read_again_into_a_clean_scratch(tmp_path, partial, wrapped):
     publisher, pauses = Flaky(2, ConnectionResetError("reset by peer"), partial, wrapped), []
-    scratch, lent = prepared_slowly(publisher, tmp_path, pauses)
+    scratch = private(tmp_path)
+    copied(publisher.fetch, scratch, pause=pauses.append)
     assert publisher.reads.count(CLIENT["url"]) == 3 and len(pauses) == 2
-    assert sorted(os.listdir(scratch)) == ["bin", "cache", "config", "data", "home", "runtime"]
-    assert os.listdir(os.path.join(scratch, "bin")) == ["oc"] and sorted(os.listdir(lent)) == ["auth.json", "trust"]
+    assert os.listdir(scratch) == ["oc"]
 
 
 def test_a_client_download_lost_in_every_try_refuses_after_three_and_leaves_nothing_behind(tmp_path):
@@ -282,7 +294,7 @@ def test_a_client_download_lost_in_every_try_refuses_after_three_and_leaves_noth
         publisher, pauses = Flaky(10, error, 5), []
         scratch = private(base)
         with pytest.raises(mirror_release.Refused) as refused:
-            mirror_release.prepare(publisher.fetch, CLIENT, scratch, AUTH, "anchor", secrets_base=str(base / "run"), pause=pauses.append)
+            copied(publisher.fetch, scratch, pause=pauses.append)
         assert refused.value.reason == "client-unreachable"
         assert publisher.reads.count(CLIENT["url"]) == 3 and len(pauses) == 2
         assert os.listdir(scratch) == [] and os.listdir(str(base / "run")) == []
@@ -294,7 +306,7 @@ def test_a_client_download_that_is_not_lost_in_transport_is_not_read_again(tmp_p
         publisher, pauses = Flaky(1, error), []
         scratch = private(base)
         with pytest.raises(Exception):
-            mirror_release.prepare(publisher.fetch, CLIENT, scratch, AUTH, "anchor", secrets_base=str(base / "run"), pause=pauses.append)
+            copied(publisher.fetch, scratch, pause=pauses.append)
         assert publisher.reads.count(CLIENT["url"]) == 1 and pauses == [] and os.listdir(scratch) == []
 
 
@@ -302,11 +314,11 @@ def test_a_checksum_mismatch_is_never_read_again(tmp_path):
     publisher, pauses = Publisher(listed=("%s  %s\n" % ("0" * 64, CLIENT["file"])).encode()), []
     scratch = private(tmp_path)
     with pytest.raises(mirror_release.Refused) as refused:
-        mirror_release.prepare(publisher.fetch, CLIENT, scratch, AUTH, "anchor", secrets_base=str(tmp_path / "run"), pause=pauses.append)
+        copied(publisher.fetch, scratch, pause=pauses.append)
     assert refused.value.reason == "client-digest-mismatch" and publisher.reads.count(CLIENT["url"]) == 1 and pauses == []
 
 
-def test_prepare_refuses_a_run_directory_another_user_could_read_or_one_already_used(tmp_path):
+def test_copy_refuses_a_run_directory_another_user_could_read_or_one_already_used(tmp_path):
     shared = tmp_path / "shared"
     shared.mkdir(mode=0o755)
     shared.chmod(0o755)
@@ -315,7 +327,7 @@ def test_prepare_refuses_a_run_directory_another_user_could_read_or_one_already_
     (used / "auth.json").write_text("{}")
     for scratch in (shared, used):
         with pytest.raises(ValueError):
-            mirror_release.prepare(Publisher().fetch, CLIENT, str(scratch), AUTH, "anchor", secrets_base=str(tmp_path))
+            copied(Publisher().fetch, str(scratch))
 
 
 def test_publisher_fetch_selects_the_route_for_the_exact_url():
@@ -337,25 +349,12 @@ def test_publisher_fetch_selects_the_route_for_the_exact_url():
     assert seen == [(None, "192.0.2.8"), (None, "sub.example.test"), (proxy, "example.test"), (proxy, "exact.test")]
 
 
-def test_clean_removes_the_lent_directory_and_empties_the_run_directory_without_following_a_link(tmp_path):
-    scratch = private(tmp_path)
-    lent = prepared(Publisher().fetch, scratch, tmp_path)
-    outside = tmp_path / "outside"
-    outside.mkdir()
-    (outside / "kept").write_text("kept")
-    os.symlink(str(outside), os.path.join(scratch, "home", "link"))
-    mirror_release.clean(scratch, lent, secrets_base=str(tmp_path / "run"))
-    assert os.listdir(scratch) == [] and not os.path.exists(lent) and (outside / "kept").read_text() == "kept"
-    with pytest.raises(ValueError):
-        mirror_release.clean(scratch, str(outside), secrets_base=str(tmp_path / "run"))
-
-
 @pytest.mark.parametrize(("egress", "route"), [
     ({"noProxy": []}, None),
     ({"httpsProxy": "http://proxy.example.test:3128", "noProxy": []}, "http://proxy.example.test:3128"),
     ({"httpsProxy": "http://proxy.example.test:3128", "noProxy": ["mirror.openshift.com"]}, None),
 ])
-def test_prepare_selects_a_route_from_the_egress_go_freezes_without_its_empty_endpoints(tmp_path, monkeypatch, run_module, egress, route):
+def test_copy_selects_a_route_from_the_egress_go_freezes_without_its_empty_endpoints(tmp_path, monkeypatch, run_module, egress, route):
     from types import SimpleNamespace
 
     seen = []
@@ -371,21 +370,18 @@ def test_prepare_selects_a_route_from_the_egress_go_freezes_without_its_empty_en
             seen.append(selected)
             return SimpleNamespace(request=lambda *_args, **_kwargs: SimpleNamespace(status=200, headers={}))
 
-    def prepare(fetch, client, *_args):
+    def copy_release(fetch, client, *_args):
         fetch(client["url"], 4096)
-        return "/run/lent"
 
     reads = tmp_path / "reads"
     reads.mkdir()
     monkeypatch.setattr(mirror_release.controller_files, "Routes", Routes)
-    monkeypatch.setattr(mirror_release, "checked", lambda *_args: None)
-    monkeypatch.setattr(mirror_release, "mirror_reads", lambda *_args: (None, None, str(reads)))
-    monkeypatch.setattr(mirror_release, "prepare", prepare)
+    monkeypatch.setattr(mirror_release, "copy_release", copy_release)
     result = run_module(mirror_release, {
-        "mode": "prepare", "release": RELEASE, "client": CLIENT, "mirror": MIRROR, "egress": egress,
+        "mode": "copy", "release": RELEASE, "client": CLIENT, "mirror": MIRROR, "egress": egress,
         "username": "mirror", "password": "s3cret", "trust": "anchor", "auth": AUTH, "scratch": str(tmp_path / "run"),
     })
-    assert result["lent"] == "/run/lent" and seen == [route]
+    assert result["changed"] is True and seen == [route]
 
 
 def test_a_publisher_body_that_fails_mid_read_refuses_through_the_declared_route():

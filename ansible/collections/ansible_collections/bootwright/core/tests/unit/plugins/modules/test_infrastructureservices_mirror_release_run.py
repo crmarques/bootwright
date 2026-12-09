@@ -1,6 +1,6 @@
 """The infrastructureservices_mirror_release module's main() runs with the mirror and the publisher stubbed, as a task would run it.
 
-The release reads and the copy's preparation are tested in
+The release reads and the copy are tested in
 test_infrastructureservices_mirror_release.py and test_infrastructureservices_mirror_release_copy.py.
 These cases hold the module's part: each mode's required arguments, what reaches
 the helper of its mode, and how an answer or a refusal ends the task.
@@ -16,7 +16,7 @@ from ansible_collections.bootwright.core.plugins.modules import infrastructurese
 
 READ = {"release": {"version": "4.21.0"}, "client": {"name": "oc"}, "mirror": "mirror.example.test:8443", "egress": {"noProxy": []},
         "username": "lent-user", "password": "lent-secret", "trust": "-----BEGIN CERTIFICATE-----\nlent\n"}
-PREPARE = dict(READ, mode="prepare", auth="lent-auth", scratch="/run/lent/scratch")
+COPY = dict(READ, mode="copy", auth="lent-auth", scratch="/run/lent/scratch")
 
 
 @pytest.fixture(name="helpers")
@@ -46,11 +46,9 @@ def stubbed_helpers(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr(module, "mirror_reads", mirror_reads)
     monkeypatch.setattr(module, "held", held)
-    monkeypatch.setattr(module, "checked", lambda release, mirror: state["calls"].append(("checked", release, mirror)))
-    monkeypatch.setattr(module, "publisher_fetch", lambda egress, mirror, timeout: "fetch")
-    monkeypatch.setattr(module, "prepare",
-                        lambda fetch, client, scratch, auth, trust: state["calls"].append(("prepare", fetch, scratch)) or {"oc": "/run/lent/oc"})
-    monkeypatch.setattr(module, "clean", lambda scratch, lent="": state["calls"].append(("clean", scratch, lent)))
+    monkeypatch.setattr(module, "publisher_fetch", lambda egress, routes, timeout: "fetch")
+    monkeypatch.setattr(module, "copy_release",
+                        lambda fetch, client, scratch, *_args: state["calls"].append(("copy", fetch, scratch)))
     return state
 
 
@@ -62,29 +60,26 @@ def test_a_read_reports_what_the_mirror_holds_and_changes_nothing_and_removes_it
     assert not (tmp_path / "trust").exists() and "lent-secret" not in str(result)
 
 
-def test_a_prepare_checks_the_release_then_lends_the_copys_client_and_a_clean_empties_the_run_directory(helpers, run_module):
-    prepared = run_module(module, PREPARE)
-    assert prepared["changed"] is True and prepared["lent"] == {"oc": "/run/lent/oc"}
-    assert [call[0] for call in helpers["calls"]] == ["checked", "prepare"]
-    helpers["calls"].clear()
-    cleaned = run_module(module, {"mode": "clean", "scratch": "/run/lent/scratch", "lent": "/run/lent/oc"})
-    assert cleaned["changed"] is True and helpers["calls"] == [("clean", "/run/lent/scratch", "/run/lent/oc")]
+def test_a_copy_answers_without_exposing_the_lent_directory(helpers, run_module):
+    copied = run_module(module, COPY)
+    assert copied["changed"] is True and "lent" not in copied
+    assert helpers["calls"] == [("copy", "fetch", COPY["scratch"])]
 
 
-def test_a_refusal_names_its_reason_and_a_clean_that_cannot_empty_its_directory_fails_with_one_message(helpers, monkeypatch, run_module):
+def test_a_refusal_names_its_reason(helpers, monkeypatch, run_module):
     helpers["failure"] = module.Refused("release-incomplete", "the mirror holds no such release")
     refused = run_module(module, dict(READ, mode="read"))
     assert refused["failed"] is True and refused["reason"] == "release-incomplete" and refused["msg"] == "the mirror holds no such release"
 
-    def unsafe(scratch, lent=""):
-        raise OSError("not empty")
+    def unsafe(*_args):
+        raise OSError("private detail")
 
-    monkeypatch.setattr(module, "clean", unsafe)
-    failed = run_module(module, {"mode": "clean", "scratch": "/run/lent/scratch"})
-    assert failed["failed"] is True and failed["msg"] == "the release copy's run directory could not be safely emptied"
+    monkeypatch.setattr(module, "copy_release", unsafe)
+    refused = run_module(module, COPY)
+    assert refused["failed"] is True and refused["reason"] == "mirror-unreadable" and "private detail" not in refused["msg"]
 
 
 def test_a_mode_without_its_required_arguments_fails_before_any_helper_runs(helpers, run_module):
-    result = run_module(module, {"mode": "prepare", "release": READ["release"]})
+    result = run_module(module, {"mode": "copy", "release": READ["release"]})
     assert result["failed"] is True and "missing" in result["msg"]
     assert helpers["calls"] == []

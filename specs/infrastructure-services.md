@@ -1254,17 +1254,13 @@ release another hand copied into the mirror is never accepted unverified
 (`TestAResolutionSettlesTheReleaseFillOnlyWithAVerifiedSignature`). Its removal
 takes nothing back, as the image fill's does.
 
-**Release custody.** Release verification reads lend their trust anchor
-through the same leased tmpfs custody as image reads. The copy runs in
-the run's private scratch on the mirror
-host, mode `0700`, with its own `HOME`, XDG directories and `DOCKER_CONFIG`,
-so it reads no registry configuration of the host's own; the lent auth
-document, its `REGISTRY_AUTH_FILE`, and the anchor are in a private `0700`
-directory beneath `/run`, a tmpfs a reboot clears, never on the host's disk.
-Both are emptied and removed in an `always` whatever the copy did, and a copy
-killed before its `always` leaves them only until the next copy on that host
-removes every other run's copy scratch and lent directory older than any run
-lives (`test_prepare_sweeps_what_a_killed_copy_left_once_no_run_can_still_hold_it`).
+**Release custody.** The copy downloads the verified client into private
+executable scratch, removed in an `always`. Its `HOME`, XDG directories,
+`DOCKER_CONFIG`, auth document and anchor live in a leased `0700` directory
+under `/run/bootwright`. The worker inherits the lease and all attempts share
+the frozen copy budget. Release and image reads lend their anchors through
+the same custody. Cleanup or a later lend sweeps directories after their
+leases are free (`test_the_copy_retries_the_same_verified_digest_with_its_auth_lease_held`).
 The controller derives in Go, per attempt, an auth document holding exactly two
 entries: the `quay.io` token of the cluster's pull secret and the Registry's
 credential for its own location. That document alone is lent, written there

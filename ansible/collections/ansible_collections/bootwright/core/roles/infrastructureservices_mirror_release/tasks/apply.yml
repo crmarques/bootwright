@@ -144,12 +144,8 @@
     msg: the image mirror could not be read, so the release copy did not start
   when: infrastructureservices_mirror_release_unreadable | bool
 
-# The copy runs in a private directory this run creates and removes whatever
-# its result, with the release's own oc, checked against its publisher's list,
-# and a private home; the lent two-entry auth document and the mirror's anchor
-# sit in a private directory on tmpfs beside it. Nothing reaches the host's
-# registry configuration, and the copy verifies the mirror's certificate, never
-# passing --insecure. A damaged release the mirror holds is copied over.
+# The copy uses the verified digest and the release's own checked client.
+# Its private configuration, auth file and trust stay under the host-side lease.
 - name: Copy the release into the image mirror
   when: not (infrastructureservices_mirror_release_whole | bool)
   block:
@@ -159,70 +155,33 @@
         scope: mirror-release
       register: infrastructureservices_mirror_release_run
 
-    - name: Prepare the release's own oc and the files lent to it
+    - name: Copy the signed release and its components with the release's own oc
       bootwright.core.infrastructureservices_mirror_release:
-        mode: prepare
-        scratch: '{{ infrastructureservices_mirror_release_scratch }}'
+        mode: copy
+        scratch: '{{ infrastructureservices_mirror_release_run.path }}'
         auth: "{{ lookup('ansible.builtin.file', bootwright_mirror_release_material.releaseAuth, rstrip=false) }}"
-        release: '{{ bootwright_mirror_release_request.release }}'
+        release: '{{ infrastructureservices_mirror_release_verified_release }}'
         client: '{{ bootwright_mirror_release_request.client }}'
         mirror: '{{ bootwright_mirror_release_request.mirror.host }}'
         egress: '{{ bootwright_mirror_release_request.egress }}'
-        username: "{{ lookup('ansible.builtin.file', bootwright_mirror_release_material.imageUsername, rstrip=false) }}"
-        password: "{{ lookup('ansible.builtin.file', bootwright_mirror_release_material.imagePassword, rstrip=false) }}"
         trust: "{{ lookup('ansible.builtin.file', bootwright_mirror_release_material.imageTrust, rstrip=false) }}"
         timeout: '{{ infrastructureservices_mirror_release_read_timeout | int }}'
-      register: infrastructureservices_mirror_release_prepared
-      failed_when: false
-      no_log: true
-
-    - name: Name a client that could not be prepared
-      bootwright.core.infrastructureservices_mirror_release_protocol:
-        phase: refused
-        reason: '{{ infrastructureservices_mirror_release_prepared.reason | default("client-unreachable") }}'
-      when: infrastructureservices_mirror_release_prepared.failed | default(false)
-      no_log: true
-
-    - name: Refuse the copy without a verified client
-      ansible.builtin.fail:
-        msg: the release's oc could not be read and verified, so nothing was copied
-      when: infrastructureservices_mirror_release_prepared.failed | default(false)
-
-    - name: Copy the release and its components with the release's own oc
-      ansible.builtin.command:
-        argv:
-          - '{{ infrastructureservices_mirror_release_client }}'
-          - adm
-          - release
-          - mirror
-          - -a
-          - '{{ infrastructureservices_mirror_release_auth }}'
-          - '--from={{ infrastructureservices_mirror_release_source }}'
-          - '--to={{ infrastructureservices_mirror_release_target }}/{{ bootwright_mirror_release_request.release.components }}'
-          - >-
-            --to-release-image={{ infrastructureservices_mirror_release_target }}/{{ bootwright_mirror_release_request.release.repository
-            }}:{{ bootwright_mirror_release_request.release.tag }}
-          - --insecure=false
-        expand_argument_vars: false
-      environment: '{{ infrastructureservices_mirror_release_environment }}'
+        copy_timeout: '{{ bootwright_mirror_release_request.budgets.itemSeconds | int }}'
       register: infrastructureservices_mirror_release_copied
-      changed_when: infrastructureservices_mirror_release_copied.rc == 0
       failed_when: false
-      until: infrastructureservices_mirror_release_copied.rc | default(-1) == 0
-      retries: 2
-      delay: 30
+      no_log: true
 
     - name: Name a copy that failed
       bootwright.core.infrastructureservices_mirror_release_protocol:
         phase: refused
-        reason: release-unreachable
-      when: infrastructureservices_mirror_release_copied.rc != 0
+        reason: '{{ infrastructureservices_mirror_release_copied.reason | default("release-unreachable") }}'
+      when: not (infrastructureservices_mirror_release_copied.changed | default(false) | bool)
       no_log: true
 
     - name: Refuse the copy after naming why
       ansible.builtin.fail:
         msg: the release's oc could not copy the release into the image mirror
-      when: infrastructureservices_mirror_release_copied.rc != 0
+      when: not (infrastructureservices_mirror_release_copied.changed | default(false) | bool)
 
     - name: Read the release back from the image mirror
       bootwright.core.infrastructureservices_mirror_release:
@@ -257,13 +216,6 @@
         or infrastructureservices_mirror_release_verified.missing | default(1) | int != 0
         or infrastructureservices_mirror_release_verified.components | default([]) | length == 0
   always:
-    - name: Remove the client and everything lent into the private run directory
-      bootwright.core.infrastructureservices_mirror_release:
-        mode: clean
-        scratch: '{{ infrastructureservices_mirror_release_scratch }}'
-        lent: '{{ infrastructureservices_mirror_release_lent }}'
-      when: infrastructureservices_mirror_release_run is succeeded
-
     - name: Remove the private run directory
       bootwright.core.lifecycle_scratch:
         root: '{{ bootwright_run_scratch }}'

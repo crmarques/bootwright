@@ -1,31 +1,27 @@
 #!/usr/bin/python
-"""Read which release an image mirror holds, and prepare the release's own oc to copy one into it."""
+"""Read which release an image mirror holds, or copy it with the release's own oc."""
 
 from __future__ import annotations
 
 DOCUMENTATION = r"""
 module: infrastructureservices_mirror_release
-short_description: Read a release and its components in the image mirror, or prepare the release's oc and its lent files
+short_description: Read or copy an OpenShift release and its components
 version_added: "0.1.0"
 description:
   - With C(mode=read), asks the mirror for the release image by its pinned digest or its version's tag, reads its
     image references from the release's own layers there, and asks the mirror for every component by digest. It
     reports the release's digest, each component and how many the mirror lacks, and copies nothing.
-  - With C(mode=prepare), fills a private run directory the role created with the release's own C(oc), read from its
-    vendor origin through the frozen egress route and checked against the SHA-256 the publisher lists, and a private
-    home, so the role's copy reads no file of the host's own. The lent auth document and the mirror's trust anchor go
-    to a private directory beneath C(/run), a tmpfs a reboot clears, which it returns. It first removes another run's
-    copy scratch and lent directory older than any run lives, which a killed copy left.
-  - With C(mode=clean), removes the lent directory and everything beneath the run directory, which the role then
-    removes itself.
-  - Every credential and anchor reaches only files of the lent directory.
+  - With C(mode=copy), verifies the publisher's client checksum and copies the
+    signed release digest with that client. The copy runs with a private home
+    and leased authentication and trust files on tmpfs.
+  - With C(mode=clean), empties the private signature verification scratch.
 options:
   mode:
-    description: Whether to read what the mirror holds, prepare the copy or remove what it lent.
+    description: Whether to read a release, copy one or clean the verification scratch.
     type: str
     choices:
       - read
-      - prepare
+      - copy
       - clean
     required: true
   release:
@@ -71,18 +67,17 @@ options:
     type: str
     required: false
   auth:
-    description: The lent auth document of the copy, prepare only. Never returned or logged.
+    description: The lent auth document, copy only. Never returned or logged.
     type: str
     required: false
-  lent:
-    description: The private directory on tmpfs prepare returned with the lent auth document and anchor, clean only.
-    type: path
-    required: false
-    default: ""
   scratch:
-    description: The private run directory the role created for the copy, prepare and clean only.
+    description: The private executable run directory the role created for the copy or verification.
     type: path
     required: false
+  copy_timeout:
+    description: Total seconds available to all copy attempts and their delays.
+    type: int
+    default: 14400
   timeout:
     description: The seconds one read may take.
     type: int
@@ -117,10 +112,6 @@ missing:
   description: How many of the release's components the mirror lacks.
   returned: mode read
   type: int
-lent:
-  description: The private directory on tmpfs holding the lent auth document and the anchor.
-  returned: mode prepare
-  type: str
 reason:
   description: The refusal a failure names.
   returned: failure
@@ -136,7 +127,6 @@ import re
 import shutil
 import stat
 import tarfile as tarlib
-import tempfile
 import time
 import zlib
 
@@ -144,7 +134,7 @@ from urllib.error import HTTPError, URLError
 
 from ansible.module_utils.basic import AnsibleModule
 from ansible.module_utils.urls import open_url
-from ansible_collections.bootwright.core.plugins.module_utils import controller_files, host_lock, lent_custody, private_files, transport_faults
+from ansible_collections.bootwright.core.plugins.module_utils import bounded_process, controller_files, host_lock, lent_custody, private_files, transport_faults
 
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}\Z")
 MIRROR = re.compile(r"([a-z0-9]([a-z0-9.-]*[a-z0-9])?|\[[0-9a-f:.]+\]):[0-9]{1,5}\Z")
@@ -160,10 +150,6 @@ MAX_LAYER = 1 << 30
 MAX_EXPANDED = 4 << 30
 MAX_HEADER = 1 << 20
 READ_BUDGET = 30 * 60
-SECRETS_BASE = "/run"
-SECRETS_PREFIX = "bootwright-release-"
-SCRATCH_NAME = re.compile(r"bootwright-scratch-[0-9]+-[0-9]+\Z")
-STALE_SECONDS = 7 * 3600
 HEADERS = (tarlib.GNUTYPE_LONGNAME, tarlib.GNUTYPE_LONGLINK, tarlib.XHDTYPE, tarlib.XGLTYPE, tarlib.SOLARIS_XHDTYPE)
 MAX_REFERENCES = 8 << 20
 MAX_CHECKSUMS = 1 << 20
@@ -173,6 +159,9 @@ CHUNK = 1 << 20
 # The publisher client is read at most this many times, each into the empty run directory, pausing between tries.
 DOWNLOAD_TRIES = 3
 DOWNLOAD_PAUSE = 5
+COPY_ATTEMPTS = 3
+COPY_DELAY = 30
+COPY_BUDGET = 14400
 
 
 class Refused(Exception):
@@ -366,12 +355,20 @@ def private_directory(path):
     return path
 
 
-def scratch_checked(scratch):
-    """The role's run directory, which must be this user's private, empty directory."""
+def scratch_checked(scratch, empty=True):
+    """Require the role's run directory to be private to the effective user."""
     status = os.lstat(scratch)
-    if not stat.S_ISDIR(status.st_mode) or status.st_uid != os.geteuid() or status.st_mode & 0o077 or os.listdir(scratch):
+    if not stat.S_ISDIR(status.st_mode) or status.st_uid != os.geteuid() or status.st_mode & 0o077 or empty and os.listdir(scratch):
         raise ValueError("the run directory is not this user's private, empty directory")
     return scratch
+
+
+def clean_verification(scratch):
+    for entry in os.scandir(scratch_checked(scratch, empty=False)):
+        if entry.is_dir(follow_symlinks=False):
+            shutil.rmtree(entry.path)
+        else:
+            os.unlink(entry.path)
 
 
 def download(fetch, client, scratch):
@@ -395,39 +392,21 @@ def download(fetch, client, scratch):
                 target.write(chunk)
         if digest.hexdigest() != expected:
             raise Refused("client-digest-mismatch", "the client archive's SHA-256 is not the one its publisher lists")
-        with tarlib.open(archive, mode="r:gz") as opened:
-            member = next((entry for entry in opened.getmembers() if entry.name.lstrip("./") == "oc"), None)
-            if member is None or not member.isfile() or member.size > MAX_CLIENT:
-                raise Refused("client-digest-mismatch", "the client archive holds no oc")
-            binary = private_directory(os.path.join(scratch, "bin"))
-            private_files.write(os.path.join(binary, "oc"), opened.extractfile(member).read(), 0o700)
+        with tarlib.open(archive, mode="r|gz") as opened:
+            for member in opened:
+                if member.name not in ("oc", "./oc"):
+                    continue
+                if not member.isfile() or not 0 < member.size <= MAX_CLIENT:
+                    break
+                executable = os.path.join(scratch, "oc")
+                with opened.extractfile(member) as binary:
+                    fd = os.open(executable, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o700)
+                    with os.fdopen(fd, "wb") as target:
+                        shutil.copyfileobj(binary, target, CHUNK)
+                return
+            raise Refused("client-digest-mismatch", "the client archive holds no oc")
     finally:
         os.unlink(archive)
-
-
-def sweep(scratch, secrets_base, now):
-    """Remove what a copy killed before its cleanup left: another run's mirror-release scratch and lent
-    secrets older than any run lives, since a run ends within its deadline."""
-    parent, own = os.path.dirname(os.path.dirname(scratch)), os.path.basename(os.path.dirname(scratch))
-    stale = []
-    for name in os.listdir(parent):
-        if name != own and SCRATCH_NAME.match(name):
-            stale.append((os.path.join(parent, name, "mirror-release"), os.path.join(parent, name)))
-    for name in os.listdir(secrets_base):
-        if name.startswith(SECRETS_PREFIX):
-            stale.append((os.path.join(secrets_base, name), None))
-    for path, holder in stale:
-        try:
-            status = os.lstat(path)
-        except FileNotFoundError:
-            continue
-        if stat.S_ISDIR(status.st_mode) and status.st_uid == os.geteuid() and status.st_mtime < now - STALE_SECONDS:
-            shutil.rmtree(path)
-            if holder is not None:
-                try:
-                    os.rmdir(holder)
-                except OSError:
-                    pass
 
 
 def lost_in_transport(error):
@@ -456,47 +435,72 @@ def download_again(fetch, client, scratch, pause):
             pause(DOWNLOAD_PAUSE)
 
 
-def prepare(fetch, client, scratch, auth, trust, secrets_base=SECRETS_BASE, now=None, pause=time.sleep):
-    """Fill the run directory with the client and a private home, and a private directory on tmpfs
-    with the lent auth document and the anchor; return that directory."""
+def copy_environment(directory, egress, mirror):
+    """Only the frozen route and private directories reach the client."""
+    auth = os.path.join(directory, "auth.json")
+    bypass = ",".join(egress["noProxy"] + [MIRROR.fullmatch(mirror)[1].strip("[]")])
+    return {
+        "HOME": os.path.join(directory, "home"),
+        "XDG_CONFIG_HOME": os.path.join(directory, "config"),
+        "XDG_CACHE_HOME": os.path.join(directory, "cache"),
+        "XDG_DATA_HOME": os.path.join(directory, "data"),
+        "XDG_RUNTIME_DIR": os.path.join(directory, "runtime"),
+        "DOCKER_CONFIG": os.path.join(directory, "config"),
+        "REGISTRY_AUTH_FILE": auth,
+        "SSL_CERT_DIR": os.path.join(directory, "trust") + ":/etc/pki/tls/certs:/etc/ssl/certs",
+        "HTTP_PROXY": egress["httpProxy"], "http_proxy": egress["httpProxy"],
+        "HTTPS_PROXY": egress["httpsProxy"], "https_proxy": egress["httpsProxy"],
+        "NO_PROXY": bypass, "no_proxy": bypass,
+    }
+
+
+def copy_release(fetch, client, scratch, auth, trust, release, mirror, egress, budget, pause=time.sleep):
+    """Copy only the signature-qualified digest, retaining custody through every attempt."""
+    reference = checked(release, mirror)
+    if not DIGEST.fullmatch(reference):
+        raise Refused("release-unreachable", "the release copy requires its verified digest")
+    if not 0 < budget <= COPY_BUDGET:
+        raise ValueError("the release copy budget is outside its bound")
     scratch = scratch_checked(scratch)
-    sweep(scratch, secrets_base, time.time() if now is None else now)
     try:
         download_again(fetch, client, scratch, pause)
     except tarlib.TarError:
         raise Refused("client-digest-mismatch", "the client archive is no readable archive") from None
     except (HTTPError, URLError, OSError):
         raise Refused("client-unreachable", "the release's oc could not be read from its origin") from None
-    for name in ("home", "config", "cache", "data", "runtime"):
-        private_directory(os.path.join(scratch, name))
-    lent = tempfile.mkdtemp(prefix=SECRETS_PREFIX, dir=secrets_base)
-    try:
-        private_files.write(os.path.join(lent, "auth.json"), auth)
-        private_files.write(os.path.join(private_directory(os.path.join(lent, "trust")), "mirror.pem"), trust)
-    except OSError:
-        shutil.rmtree(lent, ignore_errors=True)
-        raise
-    return lent
 
+    def stage(directory):
+        for name in ("home", "config", "cache", "data", "runtime", "trust"):
+            private_directory(os.path.join(directory, name))
+        private_files.write(os.path.join(directory, "auth.json"), auth)
+        private_files.write(os.path.join(directory, "trust", "mirror.pem"), trust)
 
-def clean(scratch, lent="", secrets_base=SECRETS_BASE):
-    """Remove the lent secrets directory and everything beneath the run directory, never following a link out of either."""
-    if lent:
-        if os.path.dirname(lent) != secrets_base or not os.path.basename(lent).startswith(SECRETS_PREFIX):
-            raise ValueError("the lent directory is not one this module creates")
-        status = os.lstat(lent)
-        if not stat.S_ISDIR(status.st_mode) or status.st_uid != os.geteuid():
-            raise ValueError("the lent directory is not this user's directory")
-        shutil.rmtree(lent)
-    status = os.lstat(scratch)
-    if not stat.S_ISDIR(status.st_mode) or status.st_uid != os.geteuid() or status.st_mode & 0o077:
-        raise ValueError("the run directory is not this user's private directory")
-    for name in os.listdir(scratch):
-        path = os.path.join(scratch, name)
-        if stat.S_ISDIR(os.lstat(path).st_mode):
-            shutil.rmtree(path)
-        else:
-            os.unlink(path)
+    with lent_custody.lend(stage) as (directory, descriptor):
+        environment = copy_environment(directory, egress, mirror)
+        argv = [
+            os.path.join(scratch, "oc"), "adm", "release", "mirror", "-a", environment["REGISTRY_AUTH_FILE"],
+            "--from=" + release["repository"] + "@" + reference,
+            "--to=" + mirror + "/" + release["components"],
+            "--to-release-image=" + mirror + "/" + release["repository"] + ":" + release["tag"],
+            "--insecure=false",
+        ]
+        deadline = time.monotonic() + budget
+        for attempt in range(COPY_ATTEMPTS):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            try:
+                result = bounded_process.run(argv, timeout=remaining, limit=8 << 20, environment=environment,
+                                             cwd=directory, umask=0o077, pass_fds=(descriptor,))
+            except bounded_process.Failure:
+                break
+            if result.code == 0:
+                return
+            if attempt + 1 < COPY_ATTEMPTS and deadline - time.monotonic() > COPY_DELAY:
+                pause(COPY_DELAY)
+            else:
+                break
+    raise Refused("release-unreachable", "the release's oc could not copy the release into the image mirror")
 
 
 @contextlib.contextmanager
@@ -583,15 +587,15 @@ EGRESS_OPTIONS = {
 def main():
     secret = {"type": "str", "required": False, "no_log": True}
     module = AnsibleModule(argument_spec={
-        "mode": {"type": "str", "required": True, "choices": ["read", "prepare", "clean"]},
+        "mode": {"type": "str", "required": True, "choices": ["read", "copy", "clean"]},
         "release": {"type": "dict", "required": False}, "client": {"type": "dict", "required": False},
         "mirror": {"type": "str", "required": False}, "egress": {"type": "dict", "required": False, "options": EGRESS_OPTIONS},
         "username": secret, "password": secret, "trust": secret, "auth": secret, "scratch": {"type": "path", "required": False},
-        "lent": {"type": "path", "required": False, "default": ""},
+        "copy_timeout": {"type": "int", "default": COPY_BUDGET},
         "timeout": {"type": "int", "default": 60},
     }, required_if=[
         ("mode", "read", ("release", "client", "mirror", "egress", "username", "password", "trust")),
-        ("mode", "prepare", ("release", "client", "mirror", "egress", "username", "password", "trust", "auth", "scratch")),
+        ("mode", "copy", ("release", "client", "mirror", "egress", "trust", "auth", "scratch")),
         ("mode", "clean", ("scratch",)),
     ], supports_check_mode=True)
     if module.check_mode and module.params["mode"] != "read":
@@ -599,17 +603,17 @@ def main():
     params = module.params
     if params["mode"] == "clean":
         try:
-            clean(params["scratch"], params["lent"])
+            clean_verification(params["scratch"])
         except (ValueError, OSError):
-            module.fail_json(msg="the release copy's run directory could not be safely emptied")
+            module.fail_json(msg="the release verification scratch could not be safely emptied")
         module.exit_json(changed=True)
     try:
-        if params["mode"] == "prepare":
-            checked(params["release"], params["mirror"])
+        if params["mode"] == "copy":
             with controller_files.Routes() as routes:
                 fetch = publisher_fetch(params["egress"], routes, params["timeout"])
-                lent = prepare(fetch, params["client"], params["scratch"], params["auth"], params["trust"])
-            module.exit_json(changed=True, lent=lent)
+                copy_release(fetch, params["client"], params["scratch"], params["auth"], params["trust"],
+                             params["release"], params["mirror"], params["egress"], params["copy_timeout"])
+            module.exit_json(changed=True)
         with mirror_reads(params["username"], params["password"], params["trust"], params["timeout"]) as (get, head):
             digest, components, missing = held(get, head, params["mirror"], params["release"])
     except Refused as refused:

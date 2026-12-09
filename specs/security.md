@@ -208,9 +208,9 @@ A pull secret reaches a mirror host's release copy only as an auth document
 the controller derives in Go for that attempt, holding the pull secret's
 `quay.io` token and the image mirror Registry's credential for its own
 location and nothing else, lent as one file the copy's module writes `0600` in
-a private directory on tmpfs beneath `/run` and passes to `oc -a` with a
-private `HOME`; it is removed in an `always`, a later copy sweeps one a killed
-copy left, and the controller clears the document when the run returns
+a private directory under `/run/bootwright` and passes to `oc -a` with a
+private `HOME`. The child inherits the lease. Cleanup and later lends remove
+directories whose leases are free. The controller clears the document when the run returns
 ([release custody](infrastructure-services.md#mirror-host)).
 
 A managed-OS registration's organization and

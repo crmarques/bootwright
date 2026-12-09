@@ -1,11 +1,4 @@
-"""The release copy runs the release's own oc by the digest whose signature verified, in a private run directory it removes, and publishes what it read back.
-
-The role's defaults are evaluated here as Ansible does, against a request of
-the frozen shape: the copy's arguments name the frozen layout and never
---insecure, its environment points at the run directory alone, the lent auth
-document reaches only the task that writes it there, the directory is removed
-in an always, and the refusals it names are exactly those the protocol admits.
-"""
+"""The role copies the verified digest through the leased worker and publishes its readback."""
 from __future__ import annotations
 
 import pathlib
@@ -19,6 +12,7 @@ from ansible_collections.bootwright.core.tests.unit.role_tasks import LOADER, In
 ROLE = pathlib.Path(__file__).resolve().parents[2] / "roles" / "infrastructureservices_mirror_release"
 DIGEST = "sha256:" + "0123456789abcdef" * 4
 REQUEST = {
+    "budgets": {"itemSeconds": 14400, "overheadSeconds": 900},
     "client": {"checksums": "https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.21.15/sha256sum.txt",
                "file": "openshift-client-linux-4.21.15.tar.gz",
                "url": "https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.21.15/openshift-client-linux-4.21.15.tar.gz"},
@@ -39,7 +33,6 @@ REQUEST = {
 }
 VERIFIED = "sha256:" + "fedcba9876543210" * 4
 SCRATCH = "/var/lib/bootwright-staging/runs/bootwright-scratch-1-1/mirror-release"
-LENT = "/run/bootwright-release-abc"
 
 
 def tasks(name):
@@ -57,7 +50,6 @@ def templar(request, **extra):
     variables = dict(LOADER.load_from_file(str(ROLE / "defaults" / "main.yml"), trusted_as_template=True))
     variables.update(bootwright_mirror_release_request=request, bootwright_mirror_release_digest="0" * 64,
                      infrastructureservices_mirror_release_run={"path": SCRATCH},
-                     infrastructureservices_mirror_release_prepared={"lent": LENT},
                      infrastructureservices_mirror_release_signed={"digest": VERIFIED, "signer": "release"})
     variables.update(extra)
     return Templar(loader=LOADER, variables=variables)
@@ -72,67 +64,43 @@ def copy_block():
 
 
 def copy_task():
-    return next(task for task in walk(tasks("apply")) if "adm" in task.get("ansible.builtin.command", {}).get("argv", []))
+    return next(task for task in walk(tasks("apply")) if task.get("bootwright.core.infrastructureservices_mirror_release", {}).get("mode") == "copy")
 
 
-def test_the_copy_reads_the_digest_whose_signature_verified_and_pushes_the_frozen_layout():
-    argv = copy_task()["ansible.builtin.command"]["argv"]
-    tagged = [rendered(templar(REQUEST), value) for value in argv]
-    assert tagged == [
-        SCRATCH + "/bin/oc", "adm", "release", "mirror", "-a", LENT + "/auth.json",
-        "--from=quay.io/openshift-release-dev/ocp-release@" + VERIFIED,
-        "--to=203.0.113.20:5000/quay.io/openshift-release-dev/ocp-v4.0-art-dev",
-        "--to-release-image=203.0.113.20:5000/quay.io/openshift-release-dev/ocp-release:4.21.15-x86_64",
-        "--insecure=false",
-    ]
+def test_the_copy_passes_only_the_release_digest_whose_signature_verified():
+    arguments = copy_task()["bootwright.core.infrastructureservices_mirror_release"]
+    assert rendered(templar(REQUEST), arguments["release"]) == dict(REQUEST["release"], digest=VERIFIED)
     pinned = templar(dict(REQUEST, release=dict(REQUEST["release"], digest=DIGEST)), infrastructureservices_mirror_release_signed={"digest": DIGEST})
-    assert rendered(pinned, argv[6]) == "--from=quay.io/openshift-release-dev/ocp-release@" + DIGEST
-    assert rendered(templar(REQUEST), "{{ infrastructureservices_mirror_release_verified_release.digest }}") == VERIFIED
-    assert not any("insecure=true" in value or value == "--insecure" for value in tagged)
-    assert copy_task()["ansible.builtin.command"]["expand_argument_vars"] is False
+    assert rendered(pinned, arguments["release"])["digest"] == DIGEST
+    assert rendered(templar(REQUEST), arguments["copy_timeout"]) == 14400
+    assert rendered(templar(REQUEST), arguments["scratch"]) == SCRATCH
 
 
-def test_the_copy_runs_again_after_a_transient_failure_and_the_refusal_task_decides_only_after_the_last_run():
+def test_a_copy_failure_names_one_refusal_before_any_read_back():
     task = copy_task()
-    assert (task["retries"], task["delay"]) == (2, 30)
-    assert task["failed_when"] is False and task["register"] == "infrastructureservices_mirror_release_copied"
-    for result, done in (({"rc": 0}, True), ({"rc": 1}, False), ({"rc": 255}, False), ({"rc": -9}, False), ({"msg": "no result code"}, False),
-                         ({"rc": None}, False)):
-        values = templar(REQUEST, infrastructureservices_mirror_release_copied=result)
-        assert rendered(values, "{{ %s }}" % task["until"]) is done, result
     block = copy_block()["block"]
-    after = block[block.index(task) + 1:]
-    refusals = [entry for entry in after if "infrastructureservices_mirror_release_copied.rc != 0" in str(entry.get("when"))]
-    assert len(refusals) == 2 and all("retries" not in entry and "until" not in entry for entry in after)
+    refused, failed, read_back, *_ = block[block.index(task) + 1:]
+    assert task["failed_when"] is False and task["no_log"] is True
+    assert refused["when"] == failed["when"]
+    assert read_back["bootwright.core.infrastructureservices_mirror_release"]["mode"] == "read"
+    for result, should_refuse in (({"changed": True}, False), ({"changed": False}, True), ({}, True)):
+        values = templar(REQUEST, infrastructureservices_mirror_release_copied=result)
+        assert rendered(values, "{{ %s }}" % refused["when"]) is should_refuse
 
 
-def test_the_copy_reads_no_file_of_the_hosts_own_and_trusts_the_anchor_beside_the_system_roots():
-    environment = rendered(templar(REQUEST), copy_task()["environment"])
-    for name in ("HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR", "DOCKER_CONFIG"):
-        assert environment[name].startswith(SCRATCH + "/"), name
-    assert environment["REGISTRY_AUTH_FILE"] == LENT + "/auth.json", "the auth document lives on tmpfs alone"
-    assert environment["SSL_CERT_DIR"].split(":") == [LENT + "/trust", "/etc/pki/tls/certs", "/etc/ssl/certs"]
-    assert environment["HTTPS_PROXY"] == environment["https_proxy"] == "http://proxy.example.test:3128"
-    assert environment["NO_PROXY"].split(",") == [".example.test", "203.0.113.20"]
-    bracketed = rendered(templar(dict(REQUEST, mirror=dict(REQUEST["mirror"], host="[2001:db8::20]:5000"))), copy_task()["environment"])
-    assert bracketed["no_proxy"].split(",") == [".example.test", "2001:db8::20"]
-
-
-def test_the_run_directory_is_emptied_and_removed_in_an_always_whatever_the_copy_did():
+def test_the_executable_run_directory_is_removed_in_always():
     block = copy_block()
     assert block["block"][0]["bootwright.core.lifecycle_scratch"] == {"root": "{{ bootwright_run_scratch }}", "scope": "mirror-release"}
-    emptied, removed = block["always"]
-    cleaned = {"mode": "clean", "scratch": "{{ infrastructureservices_mirror_release_scratch }}", "lent": "{{ infrastructureservices_mirror_release_lent }}"}
-    assert emptied["bootwright.core.infrastructureservices_mirror_release"] == cleaned
+    removed, = block["always"]
     assert removed["bootwright.core.lifecycle_scratch"]["state"] == "absent"
-    assert emptied["when"] == removed["when"] == "infrastructureservices_mirror_release_run is succeeded"
+    assert removed["when"] == "infrastructureservices_mirror_release_run is succeeded"
     assert copy_task() in block["block"]
 
 
 def test_the_auth_document_reaches_only_the_task_that_writes_it_into_the_run_directory():
     lent = [task for name in ("apply", "observe") for task in walk(tasks(name)) if "block" not in task and "releaseAuth" in str(task)]
     assert len(lent) == 1 and lent[0].get("no_log") is True
-    assert lent[0]["bootwright.core.infrastructureservices_mirror_release"]["mode"] == "prepare"
+    assert lent[0]["bootwright.core.infrastructureservices_mirror_release"]["mode"] == "copy"
     for name in ("apply", "observe"):
         for task in walk(tasks(name)):
             arguments = task.get("bootwright.core.infrastructureservices_mirror_release")
@@ -149,9 +117,9 @@ def test_every_refusal_the_role_names_is_one_the_protocol_admits():
     values = templar(REQUEST)
     named = set()
     for reason in reasons:
-        for result in ({}, {"reason": "release-digest-mismatch"}, {"reason": "client-digest-mismatch"}, {"reason": "signature-identity"}):
+        for result in ({}, {"reason": "release-digest-mismatch"}, {"reason": "client-digest-mismatch"}, {"reason": "signature-identity"}, {"reason": "client-unreachable"}):
             values.available_variables = dict(values.available_variables, infrastructureservices_mirror_release_found=result,
-                                              infrastructureservices_mirror_release_prepared=result, infrastructureservices_mirror_release_verified=result,
+                                              infrastructureservices_mirror_release_copied=result, infrastructureservices_mirror_release_verified=result,
                                               infrastructureservices_mirror_release_signed=result)
             named.add(rendered(values, reason))
     assert named <= set(protocol.REFUSALS)
@@ -239,7 +207,7 @@ def test_every_release_is_verified_before_the_mirror_is_read_or_written():
 
 
 def applied(signed, found=None):
-    """Run apply.yml as a host would, with each module answered here, recording every protocol record and the copy's argv."""
+    """Run apply.yml as a host would, with each module answered here, recording each protocol record and the copy's release."""
     variables = dict(LOADER.load_from_file(str(ROLE / "defaults" / "main.yml"), trusted_as_template=True))
     variables.update(bootwright_mirror_release_request=REQUEST, bootwright_mirror_release_digest="0" * 64, bootwright_run_scratch="/run/scratch",
                      bootwright_mirror_release_values={"creator": "c"}, bootwright_mirror_release_material={})
@@ -256,13 +224,16 @@ def applied(signed, found=None):
         if module == "bootwright.core.infrastructureservices_mirror_release_signature":
             return signed
         if module == "bootwright.core.infrastructureservices_mirror_release":
-            whole = {"digest": VERIFIED, "components": [{"name": "cli", "digest": VERIFIED}], "missing": 0}
-            read = whole if any("mirror" in argv for argv in copied) else found or {"digest": "", "components": [], "missing": 0}
-            return {"read": read, "prepare": {"lent": LENT}}.get(arguments["mode"], {})
+            if arguments["mode"] == "clean":
+                return {"changed": True}
+            if arguments["mode"] == "copy":
+                copied.append(values.template(arguments["release"]))
+                return {"changed": True}
+            if copied:
+                return {"digest": VERIFIED, "components": [{"name": "cli", "digest": VERIFIED}], "missing": 0}
+            return found or {"digest": "", "components": [], "missing": 0}
         if module == "ansible.builtin.command":
-            argv = [values.template(value) for value in arguments["argv"]]
-            copied.append(argv)
-            return {"rc": 0, "changed": "mirror" in argv}
+            return {"rc": 0, "changed": False}
         return {} if module else None
 
     interpreter = Interpreter(ROLE, variables, execute, omit=lambda task: "ansible.builtin.assert" in task)
@@ -280,16 +251,15 @@ def test_a_release_whose_signature_does_not_verify_refuses_before_the_mirror_is_
     ran = [name for name, outcome in trace if outcome == "ran"]
     assert "Refuse a release whose signatures did not verify" in [name for name, _outcome in trace]
     assert "Remove the verification's private run directory" in ran
-    assert "Read which part of the release the image mirror holds" not in ran and "Prepare the release's own oc and the files lent to it" not in ran
-    assert all("mirror" not in argv for argv in copied), "the copy ran after a refused verification"
+    assert "Read which part of the release the image mirror holds" not in ran and "Copy the signed release and its components with the release's own oc" not in ran
+    assert not copied, "the copy ran after a refused verification"
     assert not any(record.get("phase") == "completed" for record in published)
 
 
 def test_a_verified_release_is_copied_by_the_digest_that_verified_and_publishes_that_signature():
     trace, published, copied = applied({"digest": VERIFIED, "signer": "release"})
-    mirrored = [argv for argv in copied if "mirror" in argv]
-    assert len(mirrored) == 1 and "--from=quay.io/openshift-release-dev/ocp-release@" + VERIFIED in mirrored[0]
+    assert copied == [dict(REQUEST["release"], digest=VERIFIED)]
     names = [name for name, outcome in trace if outcome == "ran"]
-    assert names.index("Verify the release with its declared signers") < names.index("Copy the release and its components with the release's own oc")
+    assert names.index("Verify the release with its declared signers") < names.index("Copy the signed release and its components with the release's own oc")
     completion = next(record for record in published if record.get("phase") == "completed")
     assert completion["signature"] == {"digest": VERIFIED, "signer": "release"} and completion["release"]["digest"] == VERIFIED
