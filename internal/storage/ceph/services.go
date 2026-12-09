@@ -23,7 +23,7 @@ func projectServices(r *Request, cluster api.Object) error {
 	slices.SortStableFunc(services, func(left, right api.Value) int {
 		return cmp.Or(cmp.Compare(rank(left), rank(right)), strings.Compare(cephcluster.NativeServiceName(left), cephcluster.NativeServiceName(right)))
 	})
-	allocated := map[string]bool{}
+	allocated := map[string]map[string]bool{}
 	for _, svc := range services {
 		t := svc.Get("service_type").Text()
 		if slices.Contains(delegatedFamilies, t) || slices.Contains(MonitoringTypes, t) || slices.Contains(GatewayTypes, t) || slices.Contains(MirrorTypes, t) {
@@ -42,8 +42,7 @@ func projectServices(r *Request, cluster api.Object) error {
 				return cephUnsupportedService.Fail("a native service option has not been qualified for core execution", "use only service_type, service_id, placement and the supported spec")
 			}
 		}
-		names, _ := cephcluster.ResolveServicePlacement(cluster, svc)
-		hosts, err := serviceHosts(cluster, svc)
+		names, hosts, err := resolvedServiceHosts(cluster, svc)
 		if err != nil {
 			return err
 		}
@@ -74,12 +73,14 @@ func projectServices(r *Request, cluster api.Object) error {
 				projected.Spec.WALDevices = &nativeDevices{Paths: nativePaths(svc.Get("spec", "wal_devices", "paths"))}
 			}
 			for _, host := range hosts {
+				if allocated[host] == nil {
+					allocated[host] = map[string]bool{}
+				}
 				for _, path := range osdPaths(projected.Spec, false) {
-					key := host + "\x00" + path
-					if allocated[key] {
+					if allocated[host][path] {
 						return failure("api.invariant", "OSD services select overlapping data, DB or WAL devices", "select distinct explicit devices for each service on a host")
 					}
-					allocated[key] = true
+					allocated[host][path] = true
 				}
 			}
 		default:
@@ -99,6 +100,7 @@ func projectServices(r *Request, cluster api.Object) error {
 		return cephUnsupportedService.Fail(fmt.Sprintf("CephCluster %s declares %d MON, MGR, OSD and MDS services, past the %d one services call submits", cluster.Name(), len(r.Services), maxCoreServices),
 			fmt.Sprintf("list a host's disks in one OSD service of CephCluster %s instead of one service per disk", cluster.Name()))
 	}
+	selectDevices(r, allocated)
 	return nil
 }
 
@@ -107,14 +109,19 @@ const maxCoreServices = 128
 var delegatedFamilies = []string{"rgw", "ingress", "nfs", "nvmeof"}
 
 func serviceHosts(cluster api.Object, svc api.Value) ([]string, error) {
+	_, hosts, err := resolvedServiceHosts(cluster, svc)
+	return hosts, err
+}
+
+func resolvedServiceHosts(cluster api.Object, svc api.Value) ([]string, []string, error) {
 	for _, host := range svc.Get("placement", "hosts").Items() {
 		if strings.ContainsAny(host.Text(), ":=") || host.Get("network").Text() != "" || host.Get("name").Text() != "" {
-			return nil, cephUnsupportedService.Fail("native service "+cephcluster.NativeServiceName(svc)+" placement.hosts carries an unrealized network or daemon name", "use bare native hostnames or a label in spec.services placement.hosts")
+			return nil, nil, cephUnsupportedService.Fail("native service "+cephcluster.NativeServiceName(svc)+" placement.hosts carries an unrealized network or daemon name", "use bare native hostnames or a label in spec.services placement.hosts")
 		}
 	}
 	names, issues := cephcluster.ResolveServicePlacement(cluster, svc)
 	if len(issues) != 0 {
-		return nil, failure("api.invariant", "native service placement could not be resolved", "correct the service placement")
+		return nil, nil, failure("api.invariant", "native service placement could not be resolved", "correct the service placement")
 	}
 	hosts := []string{}
 	for _, n := range names {
@@ -124,7 +131,7 @@ func serviceHosts(cluster api.Object, svc api.Value) ([]string, error) {
 			}
 		}
 	}
-	return hosts, nil
+	return names, hosts, nil
 }
 
 func serviceFamily(cluster api.Object, svc api.Value) string {

@@ -472,7 +472,6 @@ func baseRequestForContext(c api.Catalog, cluster api.Object, identity substrate
 		return Request{}, err
 	}
 
-	selectDevices(&r)
 	if err := singleHostProfile(r); err != nil {
 		return Request{}, err
 	}
@@ -614,22 +613,7 @@ func bindEnrollmentAddress(r *Request, spec, node api.Value, cluster, m api.Obje
 
 // selectDevices narrows destructive custody to the disks selected by native
 // OSD documents. Other declared data disks never enter the Ceph envelope.
-func selectDevices(r *Request) {
-	selected := map[string]map[string]bool{}
-	for _, raw := range r.Services {
-		svc, err := reconciliation.DecodeEvidence[nativeService](raw, 60*1024, "Ceph native service")
-		if err != nil || svc.ServiceType != "osd" || svc.Spec == nil {
-			continue
-		}
-		for _, host := range svc.Placement.Hosts {
-			if selected[host] == nil {
-				selected[host] = map[string]bool{}
-			}
-			for _, path := range osdPaths(svc.Spec, false) {
-				selected[host][path] = true
-			}
-		}
-	}
+func selectDevices(r *Request, selected map[string]map[string]bool) {
 	for i := range r.Hosts {
 		devices := []Device{}
 		for _, d := range r.Hosts[i].Devices {

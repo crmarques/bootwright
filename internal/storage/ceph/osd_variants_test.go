@@ -28,7 +28,6 @@ func TestOSDVariantsRequestGolden(t *testing.T) {
 	if err := projectServices(&r, cluster); err != nil {
 		t.Fatal(err)
 	}
-	selectDevices(&r)
 	if len(r.Hosts[0].Devices) != 3 || len(dataDeviceSet(r)) != 3 {
 		t.Fatal("DB/WAL custody changed the OSD count")
 	}
