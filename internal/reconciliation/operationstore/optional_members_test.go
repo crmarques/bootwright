@@ -56,6 +56,7 @@ var optionalRecordMembers = map[string]string{
 
 	"Plan.preparation":                                   "No explicit preparation scope.",
 	"Plan.withdraws":                                     "No custodied entry outside the frozen producers is withdrawn.",
+	"Plan.blocks[].declaredStage":                        "The effective stage is the declared stage.",
 	"Plan.blocks[].prerequisites":                        "No prerequisite block.",
 	"Plan.blocks[].clusterOwners":                        "No cluster owner.",
 	"Plan.blocks[].exclusive":                            "No exclusive resource.",

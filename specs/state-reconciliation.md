@@ -1480,6 +1480,7 @@ of the exact registration in the same directory.
 | `.blocks[].id` | required | the block identity |
 | `.blocks[].description` | required | its single-line description |
 | `.blocks[].stage` | required | the stage it belongs to |
+| `.blocks[].declaredStage` | optional | the declared stage when prerequisites raise the effective stage |
 | `.blocks[].dependencies` | required; `[]` when empty | the block identities it waits for; a removal's list is its frozen order |
 | `.blocks[].prerequisites` | optional: absent means none | predecessor blocks it waits for, never counted by scheduling |
 | `.blocks[].clusterOwners` | optional: absent means no cluster owns it | at most two owning clusters |
