@@ -41,10 +41,14 @@ var literalDeadlineLedger = []string{
 	"internal/substrate/kubevirt/start_power.go",
 }
 
-// uncappedBoundAllowed names the only function that may return a bound no
-// family ceiling holds: owner decision D235(3) derives the Agent install's
-// deadline from its frozen budgets and never caps it.
-var uncappedBoundAllowed = []string{"internal/containercluster/agentinstall.InstallRequest.Bound"}
+// These request families have no aggregate ceiling, but still derive a
+// positive deadline from frozen work (D235(3) and B1183).
+var uncappedBoundAllowed = []string{
+	"internal/containercluster/agentinstall.InstallRequest.Bound",
+	"internal/storage/ceph.clusterBound",
+	"internal/storage/ceph.coreBound",
+	"internal/storage/ceph.nvmeofBound",
+}
 
 // deadlineEngine is the engine and its runner, which set a run's deadline from
 // the bound its capability derives.
@@ -268,7 +272,7 @@ func (c deadlineCheck) derived(value ast.Expr) bool {
 // TestNoCapabilityPassesALiteralDeadline holds every capability to the run
 // deadline rule: a deadline is its frozen request's derived bound, never a
 // literal or a code constant, outside the families the ledger still names;
-// and only the Agent install returns a bound no family ceiling holds.
+// only the listed functions derive bounds without aggregate ceilings.
 func TestNoCapabilityPassesALiteralDeadline(t *testing.T) {
 	tree, err := newSourceTree(filepath.Join("..", ".."))
 	if err != nil {
@@ -285,7 +289,7 @@ func TestNoCapabilityPassesALiteralDeadline(t *testing.T) {
 			t.Errorf("%s derives every deadline now; remove it from literalDeadlineLedger", path)
 		}
 	}
-	t.Run("only the Agent install is uncapped", func(t *testing.T) {
+	t.Run("only approved workload bounds omit an aggregate ceiling", func(t *testing.T) {
 		if !slices.Equal(facts.uncapped, uncappedBoundAllowed) {
 			t.Fatalf("uncapped bounds come from %v, want only %v", facts.uncapped, uncappedBoundAllowed)
 		}

@@ -60,8 +60,7 @@ type Options struct {
 	HistoryHolds   []HistoryHold
 	RunStopped     func(context.Context, operationstore.Operation, reconciliation.Block, int) (bool, string)
 	AdapterStopped func(contextName, block string) (bool, string)
-	// TrimHistoryReservations runs inside the context transaction after the
-	// compacted operation directories are gone, before a fresh claim or bind.
+	// TrimHistoryReservations runs after compaction cleanup, before claim or bind.
 	TrimHistoryReservations func(context.Context, Transaction) error
 }
 
@@ -265,15 +264,9 @@ func (s engine) previewReadiness(ctx context.Context, view View, decided operati
 	return nil
 }
 
-// preview takes the decision of the verb it previews, through the path that
-// verb takes, so it refuses exactly where that verb refuses and otherwise shows
-// the plan the verb then presents. Where a finalization is due it decides as
-// the verb does once that finalization is done, without performing it. It
-// stops at the decision: it allocates no identity and writes nothing. It also
-// returns that decision and the durable state it was read from, before any
-// finalization it previews.
-func (s engine) preview(ctx context.Context, decision decider, view View, previewed reconciliation.Verb, selection reconciliation.Selection) (*PlanResult, operationPlan, basis, error) {
-	verb := previewed
+// preview decides as the verb would, including a pending finalization.
+// It returns that decision and its durable basis without making a write.
+func (s engine) preview(ctx context.Context, decision decider, view View, verb reconciliation.Verb, selection reconciliation.Selection) (*PlanResult, operationPlan, basis, error) {
 	decided, err := decision.decide(ctx, view, verb, selection)
 	if err != nil {
 		return nil, operationPlan{}, basis{}, err
@@ -343,16 +336,8 @@ func (s engine) preview(ctx context.Context, decision decider, view View, previe
 		}
 		result.Receipt = Receipt{Operation: decided.operation.ID, Verb: "plan", State: "preview", Next: nextAction(decided.operation, decided.plan, decided.states)}
 	}
-	result.Context, result.Bound = view.Identity(), s.concurrency()
-	result.InputDigest = decided.basis.input
-	if result.InputDigest == "" {
-		result.InputDigest = inputDigest(view)
-	}
-	if !finalizes {
-		result.ReviewDigest, err = s.reviewDigest(result.Context, result.InputDigest, result.Plan, decided)
-		if err != nil {
-			return nil, operationPlan{}, basis{}, err
-		}
+	if err := s.identifyPreview(view, decided, finalizes, &result); err != nil {
+		return nil, operationPlan{}, basis{}, err
 	}
 	if len(result.Steps) != 0 && (decided.sites == nil || result.Finalizes) {
 		sitePlan := decided
@@ -378,6 +363,20 @@ func (s engine) preview(ctx context.Context, decision decider, view View, previe
 		}
 	}
 	return &result, decided, marked.basis, nil
+}
+
+func (s engine) identifyPreview(view View, decided operationPlan, finalizes bool, result *PlanResult) error {
+	result.Context, result.Bound = view.Identity(), s.concurrency()
+	result.InputDigest = decided.basis.input
+	if result.InputDigest == "" {
+		result.InputDigest = inputDigest(view)
+	}
+	if finalizes {
+		return nil
+	}
+	var err error
+	result.ReviewDigest, err = s.reviewDigest(result.Context, result.InputDigest, result.Plan, decided)
+	return err
 }
 
 func destroyPreviewSelection(name string, selection reconciliation.Selection) error {

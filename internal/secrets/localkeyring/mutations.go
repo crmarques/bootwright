@@ -365,9 +365,6 @@ func (s *session) TrimCompactedReservations(ctx context.Context) (bool, error) {
 	if err := s.usable(ctx, true); err != nil {
 		return false, err
 	}
-	// The index holds the versions used by current values, bindings and
-	// produced entries. A delayed collector can still release a binding by
-	// its ID after compaction, so every binding ID stays reserved.
 	versions := make(map[string]bool, len(s.index.Versions))
 	for _, version := range s.index.Versions {
 		versions[version.ID] = true

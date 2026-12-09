@@ -146,8 +146,7 @@ func (s engine) converge(ctx context.Context, work invocation, phases removalPha
 	return boundary, err
 }
 
-// unstartedBranches names pending roots left by the default apply stop.
-// The report uses the same graph and resource fences as keep-going.
+// Use the same graph and resource fences for reporting as for keep-going.
 func (c *scheduler) unstartedBranches() []string {
 	if c.operation.Verb != reconciliation.Apply || c.keepGoing || c.boundary.faulted() ||
 		len(c.unstarted) != 0 || c.anyState(unproved) {

@@ -140,6 +140,7 @@ var killPointRegistry = map[string]string{
 	"localkeyring/mutations.go:session.Rebind":                                `^publish secret binding#`,
 	"localkeyring/mutations.go:session.Reselect":                              "TestReselectKeepsEveryPinnedVersionAcrossAnInterruptedPublication",
 	"localkeyring/mutations.go:session.Release":                               `^release secret binding#`,
+	"localkeyring/mutations.go:session.TrimCompactedReservations":             "TestAnInterruptedReservationTrimKeepsTheEarlierStore",
 	"localkeyring/mutations.go:session.Rotate":                                contextCheckpoints,
 	"localkeyring/mutations.go:session.commitSeals":                           contextCheckpoints,
 	"localkeyring/mutations.go:session.publish":                               contextCheckpoints,

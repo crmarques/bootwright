@@ -22,7 +22,6 @@ import (
 // listed must hold none.
 var lifecycleSeamExceptions = map[string]int{
 	"controller_precursor_test.go": 1,
-	"keep_going_test.go":           1,
 	"key_roles_test.go":            1,
 	"registered_power_test.go":     1,
 	"scheduler_liveness_test.go":   1,

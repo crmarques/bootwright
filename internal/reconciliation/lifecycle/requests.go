@@ -231,10 +231,8 @@ type PlanResult struct {
 	Widens       *Widening
 	// Plan is the digest of the plan presented, printed last and named by its confirmation.
 	Plan string
-	// InputDigest identifies the selected input bytes the dry run read.
-	InputDigest string
-	// ReviewDigest binds the presented work to one context and decision.
-	ReviewDigest string
+	// InputDigest and ReviewDigest identify the selected bytes and reviewed work.
+	InputDigest, ReviewDigest string
 	// Finalizes marks a preview whose verb only completes the operation's
 	// interrupted finalization and then settles, running no block.
 	Finalizes bool
@@ -308,8 +306,7 @@ type BlockFailure struct {
 
 type OperationResult struct {
 	KeepGoing bool
-	// UnstartedBranches names independent pending roots after a confined
-	// failure stops default apply admission.
+	// UnstartedBranches names the pending roots default apply left after a failure.
 	UnstartedBranches []string
 	RetiringWithHosts []string
 	Context           ContextIdentity

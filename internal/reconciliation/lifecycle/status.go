@@ -120,9 +120,7 @@ func (s engine) readStatusSnapshot(ctx context.Context, name string, request Sta
 	return read, err
 }
 
-// statusMoved validates the current basis after the keyring and readiness
-// reads. When an earlier operation read failed, only a moved index proves
-// that the error may have come from reading an operation just compacted away.
+// After a failed operation read, only a moved index can explain the failure.
 func (s Service) statusMoved(ctx context.Context, name string, read statusRead, indexOnly bool) (bool, error) {
 	var moved bool
 	err := s.workspace.ReadLifecycle(ctx, name, func(view View) error {
@@ -142,7 +140,6 @@ func (s Service) statusMoved(ctx context.Context, name string, read statusRead, 
 		}
 		moved, err = s.basisMoved(ctx, store, read.basis)
 		if err != nil && ctx.Err() == nil {
-			// A second change can retire the operation during the basis read.
 			if current, indexErr := store.Index(ctx); indexErr == nil && current.Current != read.basis.operation {
 				moved = true
 				return nil
@@ -260,8 +257,8 @@ func settlement(state string) int {
 	return 0
 }
 
-func (s engine) status(ctx context.Context, view View, read *statusRead) (*StatusResult, *api.Catalog, error) {
-	result := &StatusResult{
+func newStatusResult(view View) *StatusResult {
+	return &StatusResult{
 		Context:         view.Identity(),
 		Clusters:        []ClusterSummary{},
 		StorageClusters: []ClusterSummary{},
@@ -270,6 +267,10 @@ func (s engine) status(ctx context.Context, view View, read *statusRead) (*Statu
 		Readiness:       []ReadinessGap{},
 		Contradictions:  []string{},
 	}
+}
+
+func (s engine) status(ctx context.Context, view View, read *statusRead) (*StatusResult, *api.Catalog, error) {
+	result := newStatusResult(view)
 	selected, uncompiled, damaged, err := s.desiredStatus(ctx, view, result)
 	if err != nil {
 		return nil, nil, err

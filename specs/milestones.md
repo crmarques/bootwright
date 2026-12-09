@@ -20,12 +20,10 @@ Milestones own delivery status. See the [command catalog](../internal/cli/catalo
 | [M8](milestones/m8.md) | OKD, upstream services and Ceph | M2–M4 as applicable | not started | qualify upstream artifacts |
 | [M9](milestones/m9.md) | OpenShift, OKD and Ceph on vSphere | M1f; M2, M3 or M8 per workload | not started | X133 |
 
-- **Next:** agents take an [active slice](#active-slices)'s open work or an
-  explicit request; the operator takes operator gates and open session clauses.
+- Agents take open [slice work](#active-slices) or explicit requests.
+  The operator takes gates and open session clauses.
 
 ## Active slices
-
-Slices with an item `in progress`.
 
 | Slice | Milestone | Authorized by | State |
 | --- | --- | --- | --- |

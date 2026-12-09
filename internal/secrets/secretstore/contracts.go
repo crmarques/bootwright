@@ -91,8 +91,6 @@ type StoreSession interface {
 	Close() error
 }
 
-// ReservationTrimmer retires version IDs absent from authenticated store metadata
-// after lifecycle proves that the complete prior operation lineage is gone.
 type ReservationTrimmer interface {
 	TrimCompactedReservations(context.Context) (bool, error)
 }

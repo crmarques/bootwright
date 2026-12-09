@@ -20,9 +20,7 @@ func ValidReviewDigest(value string) bool {
 	return err == nil
 }
 
-// reviewDigest identifies the effects presented by one invocation and the
-// context and recorded progress they depend on. Plan.Digest remains the
-// identity of the frozen plan in the operation store.
+// Unlike the frozen plan digest, this also covers context, progress and scope.
 func (s engine) reviewDigest(identity ContextIdentity, input, plan string, decided operationPlan) (string, error) {
 	if decided.finalize || decided.noop || decided.unclaimed || plan == "" {
 		return "", nil
@@ -97,8 +95,7 @@ func (read *reviewedInput) check(verb reconciliation.Verb, next func(View) error
 	}
 }
 
-// reviewAdmission re-proves the durable basis in the read-only part of
-// admission, before the workspace can reclaim abandoned scratch.
+// Re-prove the durable basis before admission can reclaim scratch.
 func (s engine) reviewAdmission(ctx context.Context, decided operationPlan, next func(View) error) func(View) error {
 	if decided.review == nil {
 		return next

@@ -52,12 +52,11 @@ type Target struct {
 type Facts struct {
 	Available                        Quantities
 	CPUKnown, MemoryKnown, DiskKnown bool
-	// MemoryLimit bounds available memory after reusable resident credit.
-	MemoryLimit  *int64
-	DiskIdentity string
-	Reason       string
-	Reusable     map[string]Quantities
-	Unproved     map[string]string
+	MemoryLimit                      *int64
+	DiskIdentity                     string
+	Reason                           string
+	Reusable                         map[string]Quantities
+	Unproved                         map[string]string
 }
 type Observer interface {
 	Observe(context.Context, Target) (Facts, error)

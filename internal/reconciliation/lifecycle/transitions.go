@@ -75,8 +75,7 @@ type transitionRule struct {
 	matches func(reconciliation.Verb, standing) bool
 }
 
-// The first matching rule decides the base transition. Its caller checks the
-// record, authorizations and scope before admitting that transition.
+// First match decides the transition; its caller checks admission.
 var transitionRules = [...]transitionRule{
 	{"empty-destroy", transitionSettle, func(requested reconciliation.Verb, held standing) bool {
 		return !held.held && requested == reconciliation.Destroy

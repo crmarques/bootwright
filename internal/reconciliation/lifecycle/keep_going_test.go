@@ -166,7 +166,6 @@ func TestKeepGoingSettlesQueuedFailuresBeforeAdmittingAnotherBlock(t *testing.T)
 	run := windowScheduler(t, reconciliation.BlockStates{
 		"first": reconciliation.BlockPending, "peer": reconciliation.BlockPending, "other": reconciliation.BlockPending,
 	}, first, peer, other)
-	run.service.capabilities = testResolver{}
 	run.bound, run.keepGoing = 2, true
 	run.running["first"], run.running["other"] = true, true
 	run.worked["first"], run.worked["other"] = true, true
@@ -335,9 +334,9 @@ func TestDeferredEnrollmentProtectsItsNativePowerTarget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := Service{capabilities: testResolver{capability: machineCapability{&testCapability{}}, bindings: []CapabilityBinding{
+	service := NewForTest(TestConfig{Capabilities: testResolver{capability: machineCapability{&testCapability{}}, bindings: []CapabilityBinding{
 		{Kind: machineBlock.Kind, Implementation: machineBlock.Implementation},
-	}}}
+	}}})
 	held := heldRemovalBlocks(plan, map[string]error{"enrollment": machine.EnrollmentSudoTTYRefused("node", "operator")})
 	block, _ := plan.Block(gate.ID)
 	stops, _, err := service.gateMembers(invocation{plan: plan, gates: gateEntry{held: held}}, block, func(string) bool { return false })

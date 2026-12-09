@@ -143,7 +143,6 @@ func Recorded(e Execution) bool { return e.Attempt != 0 || e.Resolution != 0 }
 func ReadOnlyRun(e Execution) bool { return e.ReadOnly || e.Attempt == 0 || e.Resolution != 0 }
 
 // MaxDeadline applies only to families that declare this ceiling.
-// The runner uses each request's derived deadline.
 const MaxDeadline = 6 * time.Hour
 
 type Termination struct {

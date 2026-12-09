@@ -3,12 +3,14 @@ package preflightlocal
 import (
 	"context"
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/storage/preflight"
+	"github.com/crmarques/bootwright/internal/substrate"
 )
 
 func TestForeignDomainCPUReservationsExcludeOnlyExactProjectedOwners(t *testing.T) {
@@ -84,5 +86,67 @@ func TestUnreadReasonNamesTheInventoryOnlyWhenItIsTheOnlyUnreadFact(t *testing.T
 	}
 	if got := unreadReason(preflight.Facts{CPUKnown: true, MemoryKnown: true, DiskKnown: true}, ""); got != "" {
 		t.Fatal(got)
+	}
+}
+
+func TestMarkedDomainCapacityUsesTheLargerLiveOrConfiguredBudget(t *testing.T) {
+	domain := func(unit, value string) string {
+		return `<domain><name>guest</name><uuid>test-uuid</uuid><vcpu>4</vcpu><memory unit="` + unit + `">` + value +
+			`</memory><metadata><owner xmlns="` + substrate.OwnershipNamespace + `"/></metadata></domain>`
+	}
+	domains := map[string]domainXML{}
+	for _, record := range []string{domain("MiB", "512"), `<domstatus>` + domain("GiB", "1") + `</domstatus>`} {
+		if err := mergeDomain(domains, []byte(record)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		name   string
+		wanted []preflight.Allocation
+		budget preflight.Quantities
+	}{
+		{"all reservations", nil, preflight.Quantities{CPU: 4, Memory: 1 << 30}},
+		{"only uncredited memory", []preflight.Allocation{{Domain: "guest", UUID: "test-uuid", Quantities: preflight.Quantities{Memory: 512 << 20}}}, preflight.Quantities{Memory: 512 << 20}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := foreignBudget(domains, tc.wanted)
+			if err != nil || got != tc.budget {
+				t.Fatalf("foreign budget = %+v (%v), want %+v", got, err, tc.budget)
+			}
+		})
+	}
+	for _, record := range []string{domain("unsupported", "512"), domain("GiB", "9223372036854775807")} {
+		if _, err := inventoryDomain([]byte(record)); err == nil {
+			t.Fatal("unproved memory of a marked domain was admitted")
+		}
+	}
+	unmarked := domainFile("guest", "test-uuid", "4")
+	if err := mergeDomain(domains, []byte(unmarked)); err == nil {
+		t.Fatal("an incomplete live record retained the marked configured budget as proof")
+	}
+}
+
+func TestDomainCapacityRefusesInvalidOrOverflowingReservations(t *testing.T) {
+	for _, allocation := range []preflight.Allocation{{UUID: "test"}, {Domain: "guest"}, {Domain: "guest", UUID: "test", Quantities: preflight.Quantities{Memory: -1}}} {
+		if _, err := foreignBudget(nil, []preflight.Allocation{allocation}); err == nil {
+			t.Fatalf("invalid projection admitted: %+v", allocation)
+		}
+	}
+	domains := map[string]domainXML{
+		"a": {Name: "one", UUID: "a", VCPU: math.MaxInt64},
+		"b": {Name: "two", UUID: "b", VCPU: 1},
+	}
+	if _, err := foreignBudget(domains, nil); err == nil {
+		t.Fatal("overflowing CPU reservations were admitted")
+	}
+}
+
+func TestDomainCapacityRequiresAProvedTotalMemory(t *testing.T) {
+	for _, info := range []string{"MemAvailable: 2048 kB", "MemTotal: 1024 kB\nMemAvailable: 2048 kB"} {
+		facts := preflight.Facts{MemoryKnown: true, Available: preflight.Quantities{Memory: 2048 << 10}}
+		observeDomainBudget(&facts, []byte(info), preflight.Quantities{Memory: 64 << 10})
+		if facts.MemoryKnown || facts.MemoryLimit != nil {
+			t.Fatalf("an unproved limit yielded %+v", facts)
+		}
 	}
 }

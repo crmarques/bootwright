@@ -111,8 +111,6 @@ func parseCPUCount(out []byte) (int64, bool) {
 
 type remoteRun func(bound int, argv ...string) ([]byte, int, error)
 
-// Walk through directory descriptors, then give stat the retained descriptor.
-// Only FileNotFoundError permits using the nearest existing ancestor.
 const remoteWriteProbe = `import os
 import stat
 import subprocess

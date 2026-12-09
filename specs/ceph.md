@@ -1172,23 +1172,18 @@ ends the attempt.
 The CephCluster's cluster block, the verifiedTunnel apply that bootstraps,
 enrolls and deploys the cluster, covers every host count in
 `spec.topology.nodes` that the selected native tools accept (D130), within
-the deadline bound below. The [host floor](api/ceph.md#host-floor) bounds the
-count from below. The deadline below is the only host bound: no fixed host count is added to it.
-Every Ceph block that runs an adapter is held to the engine's
-[run deadline](state-reconciliation.md#run-deadlines) rule: its capability
-offers each planned block's bound, derived from its frozen request, and the
-engine refuses a plan whose bound is past `lifecycle.MaxDeadline` with
-`plan.deadline-exceeded`, before operation registration and secret custody.
-A host count whose cluster deadline passes the run ceiling is such a plan: the
-refusal names the cluster block, its deadline, its hosts at one 660 s native
-call each, and the ceiling. Nothing is clamped, and Ceph adds no host bound of
-its own.
+the [host floor](api/ceph.md#host-floor) and the native request and service
+limits. Under the engine's [run deadline](state-reconciliation.md#run-deadlines)
+rule, the capability offers a deadline derived from each block's frozen
+request. Cluster, size-dependent core and NVMe-oF work use the full derived
+deadline even past six hours. Each native call still has its own bound.
+Host and service-unit calls retain their family ceilings.
 
 The cluster block's deadline is at least the sum of the ceilings of the longest
 call sequence its run can make: every 660 s native call, the 1860 s bootstrap
-call and both 900 s readiness waits, plus 60 s. The run ceiling therefore never
-ends a run that every per-call bound admits, and in particular never after the
-first services call, the point from which an interrupted apply refuses
+call and both 900 s readiness waits, plus 60 s. The run deadline therefore
+allows the full per-call sequence. An interruption after the first services
+call still refuses
 `partial-cluster`. The worst case is computed from the frozen request alone:
 its `budgets` and its hosts. Every Ceph request freezes the seconds its
 deadline derives from as `budgets`: the 660 s native call, the 1860 s
@@ -1262,13 +1257,11 @@ Physical hosts may therefore select their distinct devices in separate
 OSD specifications without multiplying bounded remote calls.
 A stretch cluster's deadline adds its two activation calls and one more
 readiness wait, the one before activation: 2 × 660 s + 900 s. Seven stretch
-hosts, the reference profile, need 21120 s, the most the ceiling fits, and
-eight would need 21780 s; past seven, planning refuses a stretch cluster with
-`plan.deadline-exceeded`.
+hosts, the reference profile, need 21120 s, and eight need 21780 s.
 Three hosts need 19 calls and 16260 s; six hosts need 22 calls and 18240 s,
 including P1's physical shape with twelve host-specific OSD specifications;
-seven need 23 calls and 18900 s; eleven need 27 calls and 21540 s, the most
-the 21600 s ceiling fits, and twelve would need 22200 s. The services call's
+seven need 23 calls and 18900 s; eleven need 27 calls and 21540 s, and
+twelve need 28 calls and 22200 s. The services call's
 documents do not enter the formula, so a host-specific OSD specification per
 selected disk keeps it. Neither does a host's device count: each per-host call
 proves, binds or prepares all of its host's selected disks, so more disks lengthen

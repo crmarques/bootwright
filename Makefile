@@ -306,9 +306,10 @@ RACE_PACKAGES = ./internal/machine/account/... ./internal/reconciliation/... ./i
 	./internal/workspace/selectionfs
 
 RACE_TIMEOUT = 55m
-RACE_GROUP ?= all
+RACE_GROUP = all
 RACE_GROUP_all = $(RACE_PACKAGES)
 RACE_GROUP_cli = ./cmd/bootwright/...
+RACE_GROUP_cli-proofs = $(RACE_GROUP_cli)
 RACE_GROUP_lifecycle = ./internal/reconciliation/...
 RACE_GROUP_other = $(filter-out $(RACE_GROUP_cli) $(RACE_GROUP_lifecycle),$(RACE_PACKAGES))
 RACE_SELECTION = $(strip $(RACE_GROUP_$(RACE_GROUP)))
@@ -316,6 +317,14 @@ RACE_SELECTION = $(strip $(RACE_GROUP_$(RACE_GROUP)))
 # The 50-cycle, 256-block scale case runs in test and cover. The race suite
 # exercises the same compaction loop with the 50-cycle small-plan case.
 RACE_SCALE_TEST = ^TestFiftyApplyAndDestroyCyclesStayWithinTheOperationBounds$$
+
+# The CLI corpus and adapter contracts can run on a second hosted worker.
+# The ordinary CLI group skips exactly the tests the proof group selects.
+RACE_CLI_PROOFS = ^(Test.*Corpus.*|TestEveryCapabilityHonoursTheCapabilityContract)$$
+RACE_FLAGS_cli = -skip '$(RACE_CLI_PROOFS)'
+RACE_FLAGS_cli-proofs = -run '$(RACE_CLI_PROOFS)'
+RACE_FLAGS_lifecycle = -skip '$(RACE_SCALE_TEST)'
+RACE_FLAGS_all = $(RACE_FLAGS_lifecycle)
 
 # The removal walk over every input it walks, the heavy ones included; make
 # check runs only its fast subset, and the race detector none of it.
@@ -326,7 +335,7 @@ walk: wheels
 
 race: wheels
 	$(if $(RACE_SELECTION),,$(error Unknown race group $(RACE_GROUP)))
-	$(GO) test -race -timeout $(RACE_TIMEOUT) -skip '$(RACE_SCALE_TEST)' $(RACE_SELECTION)
+	$(GO) test -race -timeout $(RACE_TIMEOUT) $(RACE_FLAGS_$(RACE_GROUP)) $(RACE_SELECTION)
 
 # Fix-pack qualification: the candidate continues what a baseline checkout's
 # build registered. It runs outside the gate, since it builds a second tree,

@@ -35,7 +35,7 @@ func windowScheduler(t *testing.T, states map[string]reconciliation.BlockState, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	return NewForTest(TestConfig{Options: Options{Concurrency: 4}}).schedulerOver(nil, nil, approved{}, nil, operationstore.Operation{}, plan, states, nil, reconciliation.Selection{})
+	return NewForTest(TestConfig{Options: Options{Concurrency: 4}, Capabilities: testResolver{}}).schedulerOver(nil, nil, approved{}, nil, operationstore.Operation{}, plan, states, nil, reconciliation.Selection{})
 }
 
 // D12c-F01: east's preflight and its installation hold east's claims as one

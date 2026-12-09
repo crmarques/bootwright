@@ -216,8 +216,7 @@ func (s Service) HoldsHistoryInArea(ctx context.Context, selected secretstore.Co
 	return len(snapshot.Bindings) != 0 || len(snapshot.Produced) != 0, err
 }
 
-// TrimCompactedReservationsInArea uses the area the lifecycle transaction
-// already holds. The caller must have proved history compaction and cleanup.
+// TrimCompactedReservationsInArea requires proved compaction and cleanup.
 func (s Service) TrimCompactedReservationsInArea(ctx context.Context, selected secretstore.Context, area secretstore.Area) error {
 	if err := ctx.Err(); err != nil {
 		return err
