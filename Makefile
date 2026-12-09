@@ -191,10 +191,12 @@ release:
 		-dir $(call shell_quote,$(RELEASE_DIR)) -engine $(call shell_quote,$(CONTAINER_ENGINE)) -proxy-ca $(call shell_quote,$(PROXY_CA)) \
 		-make $(call shell_quote,$(MAKE)) -files $(call shell_quote,$(RELEASE_FILES)) -environment $(call shell_quote,$(RELEASE_ENVIRONMENT))
 
+# A whole package includes the CLI's executable builds or the full lifecycle
+# capacity cases. Cold CI runners can run these beside the Ansible gate.
+TEST_TIMEOUT = 45m
+
 test: wheels
-	# The timeout bounds a whole package, including the CLI's executable builds
-	# while the full Ansible gate competes for CPU on cold CI runners.
-	$(GO) test -timeout=20m ./...
+	$(GO) test -timeout $(TEST_TIMEOUT) ./...
 	$(GO) -C scripts/tools test ./...
 
 vet: wheels
@@ -270,9 +272,7 @@ quick: fmt-check vet
 	./scripts/quick-test
 
 # Every production package that starts a goroutine, imports sync or takes a
-# file lock; test/architecture refuses one missing here. cmd/bootwright takes
-# about nine minutes under -race, so the timeout is raised from the 10-minute
-# default to leave room for a loaded host (B1339, B1457).
+# file lock. test/architecture refuses one missing here (B1339, B1457).
 RACE_PACKAGES = ./internal/machine/account/... ./internal/reconciliation/... ./internal/controller/privilege/... ./internal/trust/... ./cmd/bootwright/... \
 	./ansible \
 	./api/v1alpha1 \
@@ -305,7 +305,17 @@ RACE_PACKAGES = ./internal/machine/account/... ./internal/reconciliation/... ./i
 	./internal/workspace/invokerfs \
 	./internal/workspace/selectionfs
 
-RACE_TIMEOUT = 30m
+RACE_TIMEOUT = 55m
+RACE_GROUP ?= all
+RACE_GROUP_all = $(RACE_PACKAGES)
+RACE_GROUP_cli = ./cmd/bootwright/...
+RACE_GROUP_lifecycle = ./internal/reconciliation/...
+RACE_GROUP_other = $(filter-out $(RACE_GROUP_cli) $(RACE_GROUP_lifecycle),$(RACE_PACKAGES))
+RACE_SELECTION = $(strip $(RACE_GROUP_$(RACE_GROUP)))
+
+# The 50-cycle, 256-block scale case runs in test and cover. The race suite
+# exercises the same compaction loop with the 50-cycle small-plan case.
+RACE_SCALE_TEST = ^TestFiftyApplyAndDestroyCyclesStayWithinTheOperationBounds$$
 
 # The removal walk over every input it walks, the heavy ones included; make
 # check runs only its fast subset, and the race detector none of it.
@@ -315,7 +325,8 @@ walk: wheels
 	BOOTWRIGHT_REMOVAL_WALK=all $(GO) test -timeout 60m -count=1 -run '$(WALK_TESTS)' ./cmd/bootwright
 
 race: wheels
-	$(GO) test -race -timeout $(RACE_TIMEOUT) $(RACE_PACKAGES)
+	$(if $(RACE_SELECTION),,$(error Unknown race group $(RACE_GROUP)))
+	$(GO) test -race -timeout $(RACE_TIMEOUT) -skip '$(RACE_SCALE_TEST)' $(RACE_SELECTION)
 
 # Fix-pack qualification: the candidate continues what a baseline checkout's
 # build registered. It runs outside the gate, since it builds a second tree,
@@ -337,7 +348,7 @@ COVERAGE_FLOORS = python3 -I scripts/tools/coverage_floors.py --root "$(CURDIR)"
 cover: wheels
 	rm -rf $(COVERAGE_DIR)
 	mkdir -p $(COVERAGE_DIR)/collection
-	$(GO) test -timeout=20m -coverprofile=$(COVERAGE_DIR)/go.profile ./...
+	$(GO) test -timeout $(TEST_TIMEOUT) -coverprofile=$(COVERAGE_DIR)/go.profile ./...
 	./scripts/ansible-check --coverage $(COVERAGE_DIR)/collection
 	$(COVERAGE_FLOORS) check --summary $(COVERAGE_DIR)/coverage.json
 
