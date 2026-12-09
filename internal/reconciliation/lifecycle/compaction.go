@@ -32,6 +32,35 @@ func (s engine) compact(ctx context.Context, tx Transaction, store OperationStor
 	return store.Compact(ctx, operationstore.Compaction{Through: current.operation.ID, Lingering: lingering})
 }
 
+// trimHistoryReservations runs only over a verified compacted history with no
+// remaining operation directories. A crash before this point keeps every
+// reservation. A fresh apply can finish trimming after Reclaim removes residue.
+func (s engine) trimHistoryReservations(ctx context.Context, tx Transaction, store OperationStore) {
+	trim := s.options.TrimHistoryReservations
+	if trim == nil || holdsReservation(tx) || !readsAs(tx, reconciliation.PristineEvidence()) {
+		return
+	}
+	index, err := store.Index(ctx)
+	if err != nil || index.Current != "" || index.Update != "" || index.Summary == "" {
+		return
+	}
+	if _, found, err := store.Summary(ctx); err != nil || !found {
+		return
+	}
+	claimed, err := store.Claimed(ctx)
+	if err != nil || len(claimed) != 0 {
+		return
+	}
+	for _, hold := range s.options.HistoryHolds {
+		if holds, err := hold.HoldsHistory(ctx, tx); err != nil || holds {
+			return
+		}
+	}
+	// Keeping extra reservations is safe. Neither outcome changes the
+	// material a later binding reopens, so this housekeeping refuses nothing.
+	_ = trim(ctx, tx)
+}
+
 func lingeringOf(ownership reconciliation.Ownership) ([]operationstore.Lingering, bool) {
 	if ownership.Err() != nil {
 		return nil, true

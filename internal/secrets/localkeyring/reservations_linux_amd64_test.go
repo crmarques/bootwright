@@ -398,3 +398,91 @@ func TestACrashBetweenStageAndRenameKeepsTheEarlierReservations(t *testing.T) {
 		t.Fatalf("reservations after recovery = %v", got)
 	}
 }
+
+func TestCompactionTrimsOnlyUnheldReservations(t *testing.T) {
+	h := newIntegrationStore(t)
+	ctx := t.Context()
+	first := h.putOne("credential", "synthetic-first")
+	held := h.bindOne("credential", "synthetic-first", first)
+	stale := h.bindOne("credential", "synthetic-first", first)
+	latest := h.putOne("credential", "synthetic-second")
+	discarded := h.putOne("discarded", "synthetic-discarded")
+	if err := h.mutate(func(session secretstore.StoreSession) error {
+		_, err := session.Release(ctx, stale.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.mutate(func(session secretstore.StoreSession) error {
+		_, err := session.Delete(ctx, "discarded")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	prior := h.reserved()
+	if !slices.Contains(prior, stale.ID) || !slices.Contains(prior, discarded.ID) {
+		t.Fatalf("the test store does not have both released IDs: %v", prior)
+	}
+	want := []string{first.ID, latest.ID, held.ID}
+	slices.Sort(want)
+	for _, expected := range []bool{true, false} {
+		if err := h.mutate(func(session secretstore.StoreSession) error {
+			changed, err := session.(secretstore.ReservationTrimmer).TrimCompactedReservations(ctx)
+			if err == nil && changed != expected {
+				t.Fatalf("trim published = %t, want %t", changed, expected)
+			}
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if got := h.reserved(); !slices.Equal(got, want) {
+			t.Fatalf("reservations = %v, want %v", got, want)
+		}
+	}
+	if err := h.view(func(session secretstore.StoreSession) error {
+		items, err := session.Reopen(ctx, held.ID)
+		for _, item := range items {
+			item.Material.Clear()
+		}
+		if err == nil && (len(items) != 1 || items[0].Version.ID != first.ID) {
+			t.Fatal("the held binding no longer opens its original version")
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAnInterruptedReservationTrimKeepsTheEarlierStore(t *testing.T) {
+	h := newIntegrationStore(t)
+	ctx := t.Context()
+	h.putOne("credential", "synthetic-before")
+	held := h.putOne("credential", "synthetic-current")
+	record, prior := h.storeRecord(), h.reserved()
+	killed := &stagedThenKilledArea{root: h.secretsRoot()}
+	err := h.workspace.MutateSecrets(ctx, h.context, func(area secretstore.Area) error {
+		killed.Area = area
+		session, err := h.implementation.Open(ctx, h.context, killed, readTestSelector(t, area), nil)
+		if err != nil {
+			return err
+		}
+		defer session.Close()
+		_, err = session.(secretstore.ReservationTrimmer).TrimCompactedReservations(ctx)
+		return err
+	})
+	if err == nil || killed.staged == "" {
+		t.Fatalf("the staged trim = %v", err)
+	}
+	if !bytes.Equal(h.storeRecord(), record) || !slices.Equal(h.reserved(), prior) {
+		t.Fatal("the interrupted trim changed the durable reservation record")
+	}
+	if err := h.mutate(func(session secretstore.StoreSession) error {
+		_, err := session.(secretstore.ReservationTrimmer).TrimCompactedReservations(ctx)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.reserved(); !slices.Equal(got, []string{held.ID}) {
+		t.Fatalf("reservations after retry = %v", got)
+	}
+}

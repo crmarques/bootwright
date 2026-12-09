@@ -361,6 +361,35 @@ func (s *session) Release(ctx context.Context, bindingID string) (bool, error) {
 	return true, nil
 }
 
+func (s *session) TrimCompactedReservations(ctx context.Context) (bool, error) {
+	if err := s.usable(ctx, true); err != nil {
+		return false, err
+	}
+	// Current values, bindings and produced entries refer only to versions
+	// in the authenticated index. Both lists contribute their held IDs.
+	kept := make([]string, 0, len(s.index.Versions)+len(s.index.Bindings))
+	for _, version := range s.index.Versions {
+		kept = append(kept, version.ID)
+	}
+	for _, binding := range s.index.Bindings {
+		kept = append(kept, binding.ID)
+	}
+	slices.Sort(kept)
+	if slices.Equal(kept, s.index.Reserved) {
+		return false, nil
+	}
+	next := cloneIndex(s.index)
+	next.Reserved = kept
+	key, err := s.key(ctx, next.ActiveKey)
+	if err != nil {
+		return false, err
+	}
+	if err := s.publish(ctx, &next, nil, publicationKey{id: next.ActiveKey, value: key}, nil); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 func (s *session) Rotate(ctx context.Context) (string, error) {
 	if err := s.usable(ctx, true); err != nil {
 		return "", err

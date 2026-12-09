@@ -60,6 +60,9 @@ type Options struct {
 	HistoryHolds   []HistoryHold
 	RunStopped     func(context.Context, operationstore.Operation, reconciliation.Block, int) (bool, string)
 	AdapterStopped func(contextName, block string) (bool, string)
+	// TrimHistoryReservations runs inside the context transaction after the
+	// compacted operation directories are gone, before a fresh claim or bind.
+	TrimHistoryReservations func(context.Context, Transaction) error
 }
 
 // Service holds only the dependencies New fixes; what one invocation asks is its Command.

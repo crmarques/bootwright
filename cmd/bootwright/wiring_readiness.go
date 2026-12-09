@@ -27,6 +27,12 @@ func (h custodyHistoryHold) HoldsHistory(ctx context.Context, tx lifecycle.Trans
 	return held, err
 }
 
+func (h custodyHistoryHold) TrimReservations(ctx context.Context, tx lifecycle.Transaction) error {
+	return tx.Secrets(ctx, func(selected secretstore.Context, area secretstore.Area) error {
+		return h.binder.TrimCompactedReservationsInArea(ctx, selected, area)
+	})
+}
+
 func statusReadiness(secrets secretReadiness, media installation.MediaRecords) lifecycle.Readiness {
 	return func(ctx context.Context, contextName string, catalog api.Catalog) ([]lifecycle.ReadinessGap, error) {
 		gaps := []lifecycle.ReadinessGap{}

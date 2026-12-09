@@ -216,6 +216,24 @@ func (s Service) HoldsHistoryInArea(ctx context.Context, selected secretstore.Co
 	return len(snapshot.Bindings) != 0 || len(snapshot.Produced) != 0, err
 }
 
+// TrimCompactedReservationsInArea uses the area the lifecycle transaction
+// already holds. The caller must have proved history compaction and cleanup.
+func (s Service) TrimCompactedReservationsInArea(ctx context.Context, selected secretstore.Context, area secretstore.Area) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if s.access == nil {
+		return secretstore.Failure("store.implementation", "secret service is not configured")
+	}
+	return s.access.MutateArea(ctx, selected, area, func(session secretstore.StoreSession, _ secretstore.Selection) error {
+		if trimmer, ok := session.(secretstore.ReservationTrimmer); ok {
+			_, err := trimmer.TrimCompactedReservations(ctx)
+			return err
+		}
+		return nil
+	})
+}
+
 func (s Service) inspectLentArea(ctx context.Context, selected secretstore.Context, area secretstore.Area) (secretstore.Snapshot, error) {
 	if err := ctx.Err(); err != nil {
 		return secretstore.Snapshot{}, err

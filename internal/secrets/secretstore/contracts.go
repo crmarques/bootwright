@@ -91,6 +91,12 @@ type StoreSession interface {
 	Close() error
 }
 
+// ReservationTrimmer retires IDs absent from authenticated store metadata
+// after lifecycle proves that the complete prior operation lineage is gone.
+type ReservationTrimmer interface {
+	TrimCompactedReservations(context.Context) (bool, error)
+}
+
 type Rebinder interface {
 	Rebind(ctx context.Context, binding string, replacements []BoundInput) (Binding, error)
 }

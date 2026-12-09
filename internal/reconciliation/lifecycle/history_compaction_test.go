@@ -114,6 +114,35 @@ func TestHistoryAfterACompactionReportsTheSummaryBesideTheOperationsAfterIt(t *t
 	}
 }
 
+func TestReservationTrimFollowsTheCompactionCommitAndDirectoryCleanup(t *testing.T) {
+	t.Parallel()
+	f := newDiffHarness(t, "alpha")
+	calls := 0
+	f.reconfigure(func(c *TestConfig) {
+		c.Options.TrimHistoryReservations = func(ctx context.Context, _ Transaction) error {
+			calls++
+			store := operationstore.New(f.workspace.area, f.workspace.logArea, killClock)
+			index, err := store.Index(ctx)
+			if err != nil || index.Current != "" || index.Update != "" || index.Summary == "" {
+				t.Fatalf("reservation trim ran beside index %+v (%v)", index, err)
+			}
+			if claimed, err := store.Claimed(ctx); err != nil || len(claimed) != 0 {
+				t.Fatalf("reservation trim ran beside operation directories %q (%v)", claimed, err)
+			}
+			return nil
+		}
+	})
+	f.apply(t)
+	if calls != 0 {
+		t.Fatal("an initial apply trimmed reservations without a compaction")
+	}
+	f.destroy(t)
+	f.apply(t)
+	if calls != 1 {
+		t.Fatalf("the compacting apply trimmed reservations %d times", calls)
+	}
+}
+
 // A history hold that holds or cannot answer keeps the history, and the apply
 // registers over the destroy as it does without compaction.
 func TestAHistoryHoldKeepsTheHistory(t *testing.T) {
@@ -144,6 +173,12 @@ func TestCompactionKeepsHistoryWhenSecretBindingsCannotBeListed(t *testing.T) {
 	f.apply(t)
 	destroyID := f.destroy(t)
 	f.binder.bindingsErr = errors.New("custody unreadable")
+	f.reconfigure(func(c *TestConfig) {
+		c.Options.TrimHistoryReservations = func(context.Context, Transaction) error {
+			t.Error("reservation trim ran without a readable bindings inventory")
+			return nil
+		}
+	})
 	applyID := f.apply(t)
 
 	ctx := context.Background()

@@ -153,6 +153,9 @@ func (s engine) protect(ctx context.Context, name string, decided operationPlan,
 				decided.basis = decided.basis.overNoOperation()
 				protected.basis = decided.basis
 			}
+			if decided.basis.operation == "" {
+				s.trimHistoryReservations(ctx, tx, store)
+			}
 		}
 		if err := record.survey(ctx, store); err != nil {
 			return err

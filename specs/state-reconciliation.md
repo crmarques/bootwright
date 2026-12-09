@@ -1273,6 +1273,21 @@ compacts again to the same bytes; one killed after it leaves retired
 directories that no longer read as started, and each later reclaim finishes
 their removal (`TestACompactionKilledAtAnyWriteConvergesOnTheNextRun`).
 
+A fresh apply can trim [Secret identity reservations](secrets.md)
+after the summary index is committed and every retired operation directory
+is gone. Operation registrations, statuses, rebinds, and update moves can
+name Secret bindings, with their versions reachable through keyring metadata.
+Attempt and resolution records in those directories retire with them. The
+retained summary, journal, revisions and log links name operations,
+revisions or authored Secret names and do not reopen a bound identity. The
+keyring keeps every version and binding it still holds. The trim rewrites the
+same authenticated `store.json` under the protecting transaction's exclusive
+lock, before the new claim or binding. A failed or interrupted trim leaves
+the original reservations or the complete trimmed record. A fresh apply over
+the committed summary can retry after reclaim finishes removing residue
+(`TestReservationTrimFollowsTheCompactionCommitAndDirectoryCleanup`,
+`TestAnInterruptedReservationTrimKeepsTheEarlierStore`).
+
 Every read holds the summary to the digest its index names: changed bytes
 refuse `engine.records-damaged`, and a missing summary
 `operations.record-missing`. The [context journal](#context-journal) retains

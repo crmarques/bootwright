@@ -820,11 +820,12 @@ metadata generation. The metadata header is authenticated without storing a
 second full selector inside its ciphertext.
 
 Identity reservations are the metadata's `reserved` member: the sorted, unique
-version and binding IDs the store has ever issued, each a valid `ver-` or
+version and binding IDs the store still reserves, each a valid `ver-` or
 `bind-` ID, at most 32768 (`maxReservations`). They are encrypted and
 authenticated with the rest of the metadata, so they are bound to the store's
 context, backend and generation, and they preserve issued IDs after logical
-removal: a new ID is drawn again while it collides with a reservation. Every
+removal until a proved history compaction. A new ID is drawn again while it
+collides with a reservation. Every
 version and binding the metadata holds is reserved. A publication adds the IDs
 it issues to the record it commits, so a reservation is durable exactly when
 the version or binding is; an uncommitted publication issued nothing anyone
@@ -834,23 +835,19 @@ refuses with `secret.store.corrupt` before any session; a changed ciphertext
 fails authentication, and a record sealed for another context or copied from
 another keyring is refused (`TestATamperedOrMissingReservationRecordRefuses`,
 `TestAForeignReservationRecordRefuses`). A publication that would exceed the
-cap refuses with `secret.store.limit` before any effect, so the cap bounds the
-identities one keyring can ever issue: reservations are never retired and
-rekeying does not reset them. `secret encryption status` reports the reserved
-identities against the cap. The refusal's remedy is the only exit, because a
-keyring cannot be emptied in place: remove what the context owns with
-`bootwright destroy --context <context>`, run
-`bootwright context delete --name <context> --purge` (with `--allow-orphans` to
-abandon what it owns instead) and create the context again, which starts a
-keyring with no reservations
-(`TestAFullReservationRecordRefusesNewIdentitiesBeforeEffects`). Only a
-publication issues identities: one version per secret value written (set,
-generate, renew), one per produced output whose material changes, and one
-binding per fresh operation registration or rebind, so an apply issues about
-one binding plus the versions of the declarations it newly materializes and of
-the produced outputs it captures, and a registration retried after an
-interruption issues another. Only the context's deletion frees them
-([record catalog](contexts.md#durable-records)). The reservations publish with
+cap refuses with `secret.store.limit` before any effect
+(`TestAFullReservationRecordRefusesNewIdentitiesBeforeEffects`).
+`secret encryption status` reports the reserved identities against the cap.
+A publication issues one version per new value or changed produced output
+and one binding per new registration or rebind. Rekeying preserves reservations.
+After [whole-history compaction](state-reconciliation.md#compacting-history-after-a-whole-destroy),
+the same exclusive transaction trims reservations to the IDs held by the
+authenticated version and binding lists. The current and produced entries
+refer to those held versions. An ID released this way could be drawn again
+from the 128-bit random space. An apply can recover this room after completing
+a whole destroy. The keyring's usual removal with the context also frees room.
+`TestCompactionTrimsOnlyUnheldReservations` checks the held references.
+The reservations publish with
 `store.json` under the exclusive lock (staged, synced, renamed, then the
 directory synced); a publication killed between stage and rename leaves the
 earlier record and its reservations in force, and the stage is collected

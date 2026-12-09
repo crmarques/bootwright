@@ -523,7 +523,9 @@ func lifecycleComposition(deps lifecycleDependencies, controller controllerDepen
 	options.HostKeys = deps.HostKeys
 	if binder != nil {
 		options.Readiness = statusReadiness(binder, lifecycleMedia(deps))
-		options.HistoryHolds = []lifecycle.HistoryHold{custodyHistoryHold{binder: binder}}
+		history := custodyHistoryHold{binder: binder}
+		options.HistoryHolds = []lifecycle.HistoryHold{history}
+		options.TrimHistoryReservations = history.TrimReservations
 	}
 	if controller.Lock != nil {
 		options.Lock = lifecycle.RuntimeLock{Digest: controller.Lock.Digest, AnsibleCore: controller.Lock.AnsibleCore}
