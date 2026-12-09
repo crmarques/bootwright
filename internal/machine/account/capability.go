@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -19,13 +21,6 @@ import (
 const (
 	Kind           = string(api.Machine)
 	Implementation = "machine-enrollment-v1"
-)
-
-const (
-	stateCreated = "created"
-	stateFound   = "found"
-	stateRemoved = "removed"
-	stateAbsent  = "absent"
 )
 
 type Request struct {
@@ -250,29 +245,33 @@ func (c Capability) CheckStart(ctx context.Context, p lifecycle.Probe) error {
 }
 
 func (c Capability) Apply(ctx context.Context, e lifecycle.Execution) (lifecycle.Result, error) {
-	return c.effect(ctx, e, "apply", "ready", stateCreated, stateFound)
+	return c.effect(ctx, e, "apply")
 }
 
 func (c Capability) Destroy(ctx context.Context, e lifecycle.Execution) (lifecycle.Result, error) {
-	return c.effect(ctx, e, "destroy", "absent", stateRemoved, stateAbsent)
+	return c.effect(ctx, e, "destroy")
 }
 
-func (c Capability) effect(ctx context.Context, e lifecycle.Execution, mode, want, wrote, found string) (lifecycle.Result, error) {
-	before, err := c.run(ctx, e, "observe", false)
+var effectOutcomes = map[string]struct {
+	outcome reconciliation.Outcome
+	state   State
+}{
+	"created":  {reconciliation.OutcomeChanged, StateCreated},
+	"complete": {reconciliation.OutcomeUnchanged, StateFound},
+	"removed":  {reconciliation.OutcomeChanged, StateRemoved},
+	"absent":   {reconciliation.OutcomeUnchanged, StateAbsent},
+}
+
+func (c Capability) effect(ctx context.Context, e lifecycle.Execution, mode string) (lifecycle.Result, error) {
+	reply, err := c.run(ctx, e, mode, mode == "apply")
 	if err != nil {
 		return lifecycle.Result{Outcome: reconciliation.OutcomeUnknown}, err
 	}
-	observed, err := c.run(ctx, e, mode, mode == "apply")
-	if err != nil {
-		return lifecycle.Result{Outcome: reconciliation.OutcomeUnknown}, err
-	}
-	if observed != want {
+	known, ok := effectOutcomes[reply.State]
+	if !ok || !slices.Contains(workerReplies[mode], reply.State) {
 		return lifecycle.Result{Outcome: reconciliation.OutcomeUnknown}, fmt.Errorf("enrollment postcondition was not proved")
 	}
-	if before == want {
-		return lifecycle.Result{Outcome: reconciliation.OutcomeUnchanged, Evidence: evidence(e, found)}, nil
-	}
-	return lifecycle.Result{Outcome: reconciliation.OutcomeChanged, Evidence: evidence(e, wrote)}, nil
+	return lifecycle.Result{Outcome: known.outcome, Evidence: evidence(e, reply, known.state)}, nil
 }
 
 func (c Capability) Observe(ctx context.Context, e lifecycle.Execution) (lifecycle.Observation, error) {
@@ -288,52 +287,99 @@ func (c Capability) observe(ctx context.Context, e lifecycle.Execution, removal 
 	if !removal && e.ReadOnly && !lifecycle.Recorded(e) {
 		mode = "inspect"
 	}
-	state, err := c.run(ctx, e, mode, !removal)
+	reply, err := c.run(ctx, e, mode, !removal)
 	out := lifecycle.Observation{Effect: reconciliation.EffectUnknown}
-	if err != nil && state != "partial" {
+	if err != nil && reply.State != "partial" {
 		return out, err
 	}
 	switch {
-	case state == "ready" && !removal, state == "absent" && removal:
+	case reply.State == "ready" && !removal, reply.State == "absent" && removal:
 		out.Effect = reconciliation.EffectCompleted
-	case state == "partial":
+	case reply.State == "partial":
 		out.Effect = reconciliation.EffectPartial
 	default:
 		out.Effect = reconciliation.EffectNoEffect
 	}
-	out.Evidence = evidence(e, state)
+	out.Evidence = evidence(e, reply, State(reply.State))
 	return out, nil
 }
 
-func (c Capability) run(ctx context.Context, e lifecycle.Execution, mode string, prove bool) (string, error) {
+func (c Capability) run(ctx context.Context, e lifecycle.Execution, mode string, prove bool) (workerReply, error) {
 	r, err := decode(e.Block)
 	if err != nil {
-		return "", err
+		return workerReply{}, err
 	}
 	if !reconciliation.ValidOperationID(e.ApplyOperation) {
-		return "", refused(r.Placement, "the enrollment owner", "report the refusal as a defect: the lifecycle engine passed no recorded apply operation")
+		return workerReply{}, refused(r.Placement, "the enrollment owner", "report the refusal as a defect: the lifecycle engine passed no recorded apply operation")
 	}
-	state, err := c.Remote.manage(ctx, e.Context, r, EnrollmentMark(e.ApplyOperation, e.Block.RequestDigest), mode, e.Material)
-	if err != nil || state != "ready" || !prove {
-		return state, err
+	reply, err := c.Remote.manage(ctx, e.Context, r, EnrollmentMark(e.ApplyOperation, e.Block.RequestDigest), mode, e.Material)
+	if err != nil || !prove || !slices.Contains([]string{"ready", "created", "complete"}, reply.State) {
+		return reply, err
 	}
 	if err := c.Remote.prove(ctx, e.Context, r, e.Material); err != nil {
-		return "partial", err
+		reply.State = "partial"
+		return reply, err
 	}
-	return state, nil
+	return reply, nil
 }
 
 func EnrollmentMark(applyOperation, requestDigest string) string {
 	return fmt.Sprintf("bootwright-%x", sha256.Sum256([]byte(applyOperation+"\x00"+requestDigest)))
 }
 
-type Evidence struct {
-	Request string `json:"request"`
-	State   string `json:"state"`
+type State string
+
+const (
+	StateCreated State = "created"
+	StateFound   State = "found"
+	StateReady   State = "ready"
+	StatePartial State = "partial"
+	StateRemoved State = "removed"
+	StateAbsent  State = "absent"
+)
+
+var errEvidenceGrammar = errors.New("outside the enrollment evidence grammar")
+
+func (s State) MarshalText() ([]byte, error) { return []byte(s), nil }
+
+func (s *State) UnmarshalText(text []byte) error {
+	if !slices.Contains([]State{StateCreated, StateFound, StateReady, StatePartial, StateRemoved, StateAbsent}, State(text)) {
+		return errEvidenceGrammar
+	}
+	*s = State(text)
+	return nil
 }
 
-func evidence(e lifecycle.Execution, condition string) json.RawMessage {
-	data, _ := json.Marshal(Evidence{e.Block.RequestDigest, condition})
+type Mark string
+
+var markGrammar = regexp.MustCompile(`^bootwright-[0-9a-f]{64}$`)
+
+func (m Mark) MarshalText() ([]byte, error) { return []byte(m), nil }
+
+func (m *Mark) UnmarshalText(text []byte) error {
+	if !markGrammar.Match(text) {
+		return errEvidenceGrammar
+	}
+	*m = Mark(text)
+	return nil
+}
+
+var digestGrammar = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+type Evidence struct {
+	Request string `json:"request"`
+	Mark    Mark   `json:"mark"`
+	UID     int64  `json:"uid,omitempty"`
+	Keys    string `json:"keys"`
+	State   State  `json:"state"`
+}
+
+func evidence(e lifecycle.Execution, reply workerReply, state State) json.RawMessage {
+	recorded := Evidence{Request: e.Block.RequestDigest, Mark: Mark(EnrollmentMark(e.ApplyOperation, e.Block.RequestDigest)), Keys: reply.keys, State: state}
+	if reply.UID != nil {
+		recorded.UID = *reply.UID
+	}
+	data, _ := json.Marshal(recorded)
 	return data
 }
 
@@ -346,11 +392,12 @@ func (Capability) ValidateEvidence(block reconciliation.Block, verb reconciliati
 	if err != nil {
 		return err
 	}
-	states := []string{stateCreated, stateFound, "ready"}
+	states := []State{StateCreated, StateFound, StateReady}
 	if verb == reconciliation.Destroy {
-		states = []string{stateRemoved, stateAbsent}
+		states = []State{StateRemoved, StateAbsent}
 	}
-	if recorded.Request != block.RequestDigest || !slices.Contains(states, recorded.State) {
+	if recorded.Request != block.RequestDigest || !slices.Contains(states, recorded.State) || !digestGrammar.MatchString(recorded.Keys) || !markGrammar.MatchString(string(recorded.Mark)) ||
+		(recorded.State == StateAbsent) != (recorded.UID == 0) || recorded.UID < 0 || recorded.UID >= 1<<32-1 {
 		return refused(request.Placement, "its recorded enrollment evidence", "report the refusal as a defect: the evidence names another request or a state its "+string(verb)+" never records")
 	}
 	return nil

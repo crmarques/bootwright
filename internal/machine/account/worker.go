@@ -1,12 +1,17 @@
 package account
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	_ "embed"
+	"fmt"
+	"math"
 	"slices"
 	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/canonicaljson"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/secrets"
@@ -34,14 +39,40 @@ func (r Remote) HardwareAddresses(ctx context.Context, contextName string, place
 	return addresses, nil
 }
 
-func (r Remote) manage(ctx context.Context, contextName string, request Request, owner, mode string, material map[string]secrets.Material) (string, error) {
+type workerReply struct {
+	State string `json:"state"`
+	UID   *int64 `json:"uid,omitempty"`
+	keys  string
+}
+
+var workerReplies = map[string][]string{
+	"observe": {"ready", "partial", "absent"},
+	"apply":   {"created", "complete"},
+	"destroy": {"removed", "absent"},
+}
+
+func decodeReply(output []byte, mode string) (workerReply, bool) {
+	var reply workerReply
+	data := bytes.TrimSpace(output)
+	if len(data) > 64 || canonicaljson.Decode(data, &reply, canonicaljson.Bare) != nil || !slices.Contains(workerReplies[mode], reply.State) ||
+		(reply.State == "absent") != (reply.UID == nil) || (reply.UID != nil && (*reply.UID < 1 || *reply.UID >= math.MaxUint32)) {
+		return workerReply{}, false
+	}
+	return reply, true
+}
+
+func keysDigest(keys []string) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join(keys, "\n")+"\n")))
+}
+
+func (r Remote) manage(ctx context.Context, contextName string, request Request, owner, mode string, material map[string]secrets.Material) (workerReply, error) {
 	workerMode := mode
 	if mode == "inspect" {
 		workerMode = "observe"
 	}
 	keys, err := publicKeys(request, material)
 	if err != nil {
-		return "", err
+		return workerReply{}, err
 	}
 	command := func(mode string) []string {
 		return append([]string{"/usr/bin/timeout", "--kill-after=5s", "55s", "/usr/bin/python3", "-I", "-c",
@@ -59,14 +90,14 @@ func (r Remote) manage(ctx context.Context, contextName string, request Request,
 		output, err = r.bootstrap(ctx, contextName, request.Placement, request.Bootstrap, material, true, args, probe)
 	}
 	if err != nil {
-		return "", err
+		return workerReply{}, err
 	}
-	state := strings.TrimSpace(string(output))
-	switch state {
-	case "ready", "absent", "partial":
-		return state, nil
+	reply, ok := decodeReply(output, workerMode)
+	if !ok {
+		return workerReply{}, refused(request.Placement, "the account state", "verify the remote administrator and retry")
 	}
-	return "", refused(request.Placement, "the account state", "verify the remote administrator and retry")
+	reply.keys = keysDigest(keys)
+	return reply, nil
 }
 
 func (r Remote) prove(ctx context.Context, contextName string, request Request, material map[string]secrets.Material) error {

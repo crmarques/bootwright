@@ -830,11 +830,14 @@ recorded, for the next continuation to resolve under
 enrollment's observation reads the account ready, partial or absent, so it
 records no evidence that can stay unknown; a reading it cannot make is its
 failure.
-Apply and destroy read the account first and still run their strict effect;
-the step records `unchanged` when the account was already complete (apply) or
-absent (destroy), else `changed`. The receipt's state names `created` or
-`found` (apply), `removed` or `absent` (destroy). The mark stays the ownership
-proof, and no receipt is read back.
+The enrollment program reports `created` or `complete` on apply and
+`removed` or `absent` on destroy. It includes the UID of an account it finds,
+creates, or removes. The step records `changed` for `created` or `removed`
+and `unchanged` for `complete` or `absent`. An unreadable reply leaves the
+outcome unknown. The receipt holds the request digest, the ownership mark,
+the account's UID when present, the SHA-256 digest of the authorized keys
+Bootwright sent, and the state `created` or `found` on apply or `removed` or
+`absent` on destroy. The ownership check reads the mark on the account.
 Apply reads the hardware through the pinned bootstrap login without sudo
 and holds the host claim before creating the account. When bootstrap sudo
 requires a terminal, Bootwright proves a read-only check through a remote

@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -73,6 +75,13 @@ func (f *sshFixture) Run(ctx context.Context, session machine.Session, in io.Rea
 		request.input = string(input)
 	}
 	f.received = append(f.received, request)
+	if line, raw := strings.CutPrefix(result, "raw "); raw {
+		_, err := io.WriteString(out, line)
+		return 0, err
+	}
+	if reply, known := fixtureReplies[result]; known {
+		result = reply + "\n"
+	}
 	if line, reported := strings.CutPrefix(result, "report "); reported {
 		_, err := io.WriteString(out, line+"\n")
 		return 3, err
@@ -108,6 +117,11 @@ func (f *sshFixture) Run(ctx context.Context, session machine.Session, in io.Rea
 	}
 	_, err := io.WriteString(out, result)
 	return 0, err
+}
+
+var fixtureReplies = map[string]string{
+	"ready": `{"state":"ready","uid":1001}`, "partial": `{"state":"partial","uid":1001}`, "absent": `{"state":"absent"}`,
+	"created": `{"state":"created","uid":1001}`, "complete": `{"state":"complete","uid":1001}`, "removed": `{"state":"removed","uid":1001}`,
 }
 
 func (*sshFixture) IdentityFile(_ context.Context, path string) (string, error) { return path, nil }
@@ -169,7 +183,7 @@ func TestTheStartAccountNamesOnlyAnAccountTakenAtRunTime(t *testing.T) {
 }
 
 func TestEnrollmentUsesSeparateCredentialsAndProvesAHandoff(t *testing.T) {
-	capability, execution, ssh, prompts := enrollmentFixture(t, "absent", "[]", "absent", "ready", "bootwright", "0")
+	capability, execution, ssh, prompts := enrollmentFixture(t, "absent", "[]", "created", "bootwright", "0")
 	ctx, release := BeginInvocation(context.Background())
 	defer release()
 
@@ -194,17 +208,16 @@ func TestEnrollmentUsesSeparateCredentialsAndProvesAHandoff(t *testing.T) {
 		t.Fatal(err)
 	}
 	result, err := capability.Apply(ctx, execution)
-	if err != nil || result.Outcome != reconciliation.OutcomeChanged || len(ssh.received) != 6 {
+	if err != nil || result.Outcome != reconciliation.OutcomeChanged || len(ssh.received) != 5 {
 		t.Fatalf("outcome=%s connections=%d err=%v", result.Outcome, len(ssh.received), err)
 	}
 	if !slices.Equal(*prompts, []string{"SSH password for operator on Machine/node: ", "Sudo password for operator on Machine/node (Enter reuses the SSH password): "}) {
 		t.Fatalf("prompts %q", *prompts)
 	}
-	check, claim, before, enrollment, login, sudo := ssh.received[0], ssh.received[1], ssh.received[2], ssh.received[3], ssh.received[4], ssh.received[5]
+	check, claim, enrollment, login, sudo := ssh.received[0], ssh.received[1], ssh.received[2], ssh.received[3], ssh.received[4]
 	if !slices.Contains(check.command, "observe") || slices.Contains(check.command, "apply") ||
 		!slices.Contains(check.command, sudoExecutable) || check.password != "fixture-login" || check.input != "fixture-sudo\n" ||
 		claim.user != "operator" || claim.input != "" || claim.command[0] != "/usr/bin/python3" ||
-		!slices.Contains(before.command, "observe") || before.user != "operator" || before.password != "fixture-login" || before.input != "fixture-sudo\n" ||
 		!slices.Contains(enrollment.command, "apply") || enrollment.user != "operator" || enrollment.password != "fixture-login" || enrollment.input != "fixture-sudo\n" || !slices.Contains(enrollment.command, sudoExecutable) ||
 		login.user != "bootwright" || sudo.user != "bootwright" || login.kind != machine.IdentityKey || sudo.kind != machine.IdentityKey ||
 		login.password != "" || sudo.input != "" {
@@ -244,7 +257,7 @@ func TestHardwareRecoveryCanCollectOnlyTheSSHPasswordBeforeProgress(t *testing.T
 }
 
 func TestEnrollmentLeavesSudoRefusalUnknown(t *testing.T) {
-	capability, execution, _, _ := enrollmentFixture(t, "absent", "ready", "bootwright", "refuse")
+	capability, execution, _, _ := enrollmentFixture(t, "absent", "created", "bootwright", "refuse")
 	ctx, release := BeginInvocation(context.Background())
 	defer release()
 	result, err := capability.Apply(ctx, execution)
@@ -256,7 +269,7 @@ func TestEnrollmentLeavesSudoRefusalUnknown(t *testing.T) {
 func TestEnrollmentExplainsRemoteSudoTTYRefusal(t *testing.T) {
 	ctx, release := BeginInvocation(context.Background())
 	defer release()
-	capability, execution, _, _ := enrollmentFixture(t, "tty-refused", "no-tty", "absent", "ready", "bootwright", "tty-refused")
+	capability, execution, _, _ := enrollmentFixture(t, "tty-refused", "no-tty", "absent", "created", "bootwright", "tty-refused")
 	check := func(err error, account string) {
 		t.Helper()
 		stops := diagnostics.Of(err)
@@ -574,13 +587,9 @@ func TestDestroyStartAsksTheWithdrawalPasswordsWithoutConnecting(t *testing.T) {
 func TestEnrollmentProvesTerminalSudoBeforeChangingTheAccount(t *testing.T) {
 	for _, effect := range []string{"apply", "destroy"} {
 		t.Run(effect, func(t *testing.T) {
-			want := "ready"
+			responses, effectAt := []string{"tty-refused", "absent", "created", "bootwright", "0"}, 2
 			if effect == "destroy" {
-				want = "absent"
-			}
-			responses, effectAt := []string{"tty-refused", "absent", "absent", want, "bootwright", "0"}, 3
-			if effect == "destroy" {
-				responses, effectAt = []string{"tty-refused", "ready", want}, 2
+				responses = []string{"tty-refused", "ready", "removed"}
 			}
 			capability, execution, ssh, prompts := enrollmentFixture(t, responses...)
 			ctx, release := BeginInvocation(t.Context())
@@ -634,7 +643,7 @@ func TestTerminalSudoPasswordRequiresReadinessAndTheSudoPrompt(t *testing.T) {
 }
 
 func TestEnrollmentUsesTheSamePromptsForTwoMachineChecksAndEffects(t *testing.T) {
-	capability, first, ssh, prompts := enrollmentFixture(t, "absent", "absent", "absent", "ready", "bootwright", "0", "absent", "ready", "bootwright", "0")
+	capability, first, ssh, prompts := enrollmentFixture(t, "absent", "absent", "created", "bootwright", "0", "created", "bootwright", "0")
 	ctx, release := BeginInvocation(t.Context())
 	defer release()
 	request, err := decode(first.Block)
@@ -665,10 +674,10 @@ func TestEnrollmentUsesTheSamePromptsForTwoMachineChecksAndEffects(t *testing.T)
 			t.Fatalf("enrollment did not complete: %v", err)
 		}
 	}
-	if len(*prompts) != 2 || len(ssh.received) != 10 {
+	if len(*prompts) != 2 || len(ssh.received) != 8 {
 		t.Fatalf("prompts = %d, connections = %d", len(*prompts), len(ssh.received))
 	}
-	for _, i := range []int{0, 1, 2, 3, 6, 7} {
+	for _, i := range []int{0, 1, 2, 5} {
 		request := ssh.received[i]
 		if request.password != "fixture-login" || request.input != "fixture-sudo\n" {
 			t.Fatal("the bootstrap session received the wrong SSH or sudo password")
@@ -742,7 +751,7 @@ func TestEnrollmentTerminalFailureAfterReadinessLeavesRemovalUnknown(t *testing.
 	}
 }
 
-func enrollmentState(t *testing.T, result lifecycle.Result) string {
+func enrollmentState(t *testing.T, result lifecycle.Result) State {
 	t.Helper()
 	var recorded Evidence
 	if err := json.Unmarshal(result.Evidence, &recorded); err != nil {
@@ -751,27 +760,46 @@ func enrollmentState(t *testing.T, result lifecycle.Result) string {
 	return recorded.State
 }
 
+func fixtureKeysDigest(t *testing.T, execution lifecycle.Execution) string {
+	t.Helper()
+	public, _ := execution.Material["admin-key"].Part(secrets.PublicKeyPart)
+	return fmt.Sprintf("%x", sha256.Sum256(append(bytes.TrimSpace(public), '\n')))
+}
+
 func TestEnrollmentRecordsUnchangedOverACompleteAccount(t *testing.T) {
-	capability, execution, ssh, _ := enrollmentFixture(t, "ready", "ready", "bootwright", "0")
+	capability, execution, ssh, _ := enrollmentFixture(t, "ready", "complete", "bootwright", "0")
 	ctx, release := BeginInvocation(t.Context())
 	defer release()
+	probe := lifecycle.Probe{Context: execution.Context, ApplyOperation: execution.ApplyOperation, Block: execution.Block, Material: execution.Material}
+	if err := capability.CheckStart(ctx, probe); err != nil {
+		t.Fatal(err)
+	}
 	result, err := capability.Apply(ctx, execution)
-	if err != nil || result.Outcome != reconciliation.OutcomeUnchanged || enrollmentState(t, result) != "found" {
+	if err != nil || result.Outcome != reconciliation.OutcomeUnchanged || enrollmentState(t, result) != StateFound {
 		t.Fatalf("outcome=%s state=%s err=%v", result.Outcome, result.Evidence, err)
 	}
-	if len(ssh.received) != 4 || !slices.Contains(ssh.received[0].command, "observe") || !slices.Contains(ssh.received[1].command, "apply") {
-		t.Fatal("the apply did not read the account before the effect and still run the strict effect")
+	if len(ssh.received) != 4 || !slices.Contains(ssh.received[1].command, "apply") {
+		t.Fatal("the apply read the account again before its strict effect")
+	}
+	var recorded Evidence
+	if err := json.Unmarshal(result.Evidence, &recorded); err != nil {
+		t.Fatal(err)
+	}
+	want := Evidence{Request: execution.Block.RequestDigest, Mark: Mark(EnrollmentMark(execution.ApplyOperation, execution.Block.RequestDigest)),
+		UID: 1001, Keys: fixtureKeysDigest(t, execution), State: StateFound}
+	if recorded != want {
+		t.Fatalf("evidence %+v, want %+v", recorded, want)
 	}
 }
 
 func TestEnrollmentRecordsChangedWhenItCreatesTheAccount(t *testing.T) {
 	for _, before := range []string{"absent", "partial"} {
 		t.Run(before, func(t *testing.T) {
-			capability, execution, _, _ := enrollmentFixture(t, before, "ready", "bootwright", "0")
+			capability, execution, _, _ := enrollmentFixture(t, before, "created", "bootwright", "0")
 			ctx, release := BeginInvocation(t.Context())
 			defer release()
 			result, err := capability.Apply(ctx, execution)
-			if err != nil || result.Outcome != reconciliation.OutcomeChanged || enrollmentState(t, result) != "created" {
+			if err != nil || result.Outcome != reconciliation.OutcomeChanged || enrollmentState(t, result) != StateCreated {
 				t.Fatalf("outcome=%s state=%s err=%v", result.Outcome, result.Evidence, err)
 			}
 		})
@@ -780,16 +808,16 @@ func TestEnrollmentRecordsChangedWhenItCreatesTheAccount(t *testing.T) {
 
 func TestEnrollmentWithdrawalRecordsRemovedOrAbsent(t *testing.T) {
 	for _, c := range []struct {
-		before  string
-		outcome reconciliation.Outcome
-		state   string
+		before, reply string
+		outcome       reconciliation.Outcome
+		state         State
 	}{
-		{"ready", reconciliation.OutcomeChanged, "removed"},
-		{"partial", reconciliation.OutcomeChanged, "removed"},
-		{"absent", reconciliation.OutcomeUnchanged, "absent"},
+		{"ready", "removed", reconciliation.OutcomeChanged, StateRemoved},
+		{"partial", "removed", reconciliation.OutcomeChanged, StateRemoved},
+		{"absent", "absent", reconciliation.OutcomeUnchanged, StateAbsent},
 	} {
 		t.Run(c.before, func(t *testing.T) {
-			capability, execution, ssh, _ := enrollmentFixture(t, c.before, "absent")
+			capability, execution, ssh, _ := enrollmentFixture(t, c.before, c.reply)
 			ctx, release := BeginInvocation(t.Context())
 			defer release()
 			result, err := capability.Destroy(ctx, execution)
@@ -812,21 +840,81 @@ func TestAFoundReadyAccountStillRunsTheStrictApply(t *testing.T) {
 	}
 }
 
-func TestAFailedReadBeforeTheEffectLeavesTheOutcomeUnknown(t *testing.T) {
-	capability, execution, ssh, _ := enrollmentFixture(t, "refuse")
-	ctx, release := BeginInvocation(t.Context())
-	defer release()
-	for _, effect := range []func(context.Context, lifecycle.Execution) (lifecycle.Result, error){capability.Apply, capability.Destroy} {
-		result, err := effect(ctx, execution)
-		if err == nil || result.Outcome != reconciliation.OutcomeUnknown || len(ssh.received) != 1 {
-			t.Fatalf("outcome=%s connections=%d err=%v", result.Outcome, len(ssh.received), err)
+func TestAnUnreadableWorkerReplyLeavesTheOutcomeUnknown(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		destroy   bool
+		responses []string
+	}{
+		{"bare word", false, []string{"absent", "raw ready\n"}},
+		{"removal reply to an apply", false, []string{"absent", "removed"}},
+		{"creation reply to a destroy", true, []string{"absent", "created"}},
+		{"partial reply to a destroy", true, []string{"absent", "partial"}},
+		{"refused sudo", false, []string{"refuse"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			capability, execution, ssh, _ := enrollmentFixture(t, c.responses...)
+			ctx, release := BeginInvocation(t.Context())
+			defer release()
+			effect := capability.Apply
+			if c.destroy {
+				effect = capability.Destroy
+			}
+			result, err := effect(ctx, execution)
+			if err == nil || result.Outcome != reconciliation.OutcomeUnknown || result.Evidence != nil || len(ssh.received) != len(c.responses) {
+				t.Fatalf("outcome=%s connections=%d err=%v", result.Outcome, len(ssh.received), err)
+			}
+		})
+	}
+}
+
+func TestTheEnrollmentWorkerReplyIsClosed(t *testing.T) {
+	for mode, accepted := range map[string][]string{
+		"observe": {`{"state":"ready","uid":1001}`, `{"state":"partial","uid":1000}`, `{"state":"absent"}`, "{\"state\":\"absent\"}\r\n"},
+		"apply":   {`{"state":"created","uid":1001}`, `{"state":"complete","uid":4294967294}`},
+		"destroy": {`{"state":"removed","uid":1001}`, `{"state":"absent"}`},
+	} {
+		for _, reply := range accepted {
+			if _, ok := decodeReply([]byte(reply), mode); !ok {
+				t.Errorf("%s refused %q", mode, reply)
+			}
 		}
-		ssh.received, ssh.results = nil, []string{"refuse"}
+	}
+	for _, c := range []struct{ mode, reply string }{
+		{"observe", "ready"},
+		{"observe", ""},
+		{"observe", "null"},
+		{"observe", `{"state":"ready"}`},
+		{"observe", `{"state":"ready","uid":0}`},
+		{"observe", `{"state":"ready","uid":-5}`},
+		{"observe", `{"state":"ready","uid":1.5}`},
+		{"observe", `{"state":"ready","uid":4294967295}`},
+		{"observe", `{"state":"ready","uid":"1001"}`},
+		{"observe", `{"state":"absent","uid":1001}`},
+		{"observe", `{"state":"ready","uid":1001,"extra":1}`},
+		{"observe", `{"uid":1001,"state":"ready"}`},
+		{"observe", `{"STATE":"ready","uid":1001}`},
+		{"observe", `{"state":"ready","state":"ready","uid":1001}`},
+		{"observe", `{"state": "ready","uid":1001}`},
+		{"observe", `{"state":"ready","uid":1001}{"state":"absent"}`},
+		{"observe", `{"state":"ready\u001b[31m","uid":1001}`},
+		{"observe", `{"state":"created","uid":1001}`},
+		{"observe", `{"state":"` + strings.Repeat("a", 200) + `","uid":1001}`},
+		{"apply", `{"state":"ready","uid":1001}`},
+		{"apply", `{"state":"absent"}`},
+		{"apply", `{"state":"removed","uid":1001}`},
+		{"destroy", `{"state":"complete","uid":1001}`},
+		{"destroy", `{"state":"partial","uid":1001}`},
+		{"inspect", `{"state":"ready","uid":1001}`},
+	} {
+		if reply, ok := decodeReply([]byte(c.reply), c.mode); ok {
+			t.Errorf("%s accepted %q as %+v", c.mode, c.reply, reply)
+		}
 	}
 }
 
 func TestALostEnrollmentReplyResolvesDoneAndARetryRecordsUnchanged(t *testing.T) {
-	capability, execution, _, _ := enrollmentFixture(t, "absent", "ssh-dropped", "ready", "bootwright", "0", "ready", "ready", "bootwright", "0")
+	capability, execution, _, _ := enrollmentFixture(t, "absent", "ssh-dropped", "ready", "bootwright", "0", "complete", "bootwright", "0")
 	ctx, release := BeginInvocation(t.Context())
 	defer release()
 	lost, err := capability.Apply(ctx, execution)
@@ -838,16 +926,16 @@ func TestALostEnrollmentReplyResolvesDoneAndARetryRecordsUnchanged(t *testing.T)
 		t.Fatalf("observation=%+v err=%v", observation, err)
 	}
 	retry, err := capability.Apply(ctx, execution)
-	if err != nil || retry.Outcome != reconciliation.OutcomeUnchanged || enrollmentState(t, retry) != "found" {
+	if err != nil || retry.Outcome != reconciliation.OutcomeUnchanged || enrollmentState(t, retry) != StateFound {
 		t.Fatalf("retry outcome=%s state=%s err=%v", retry.Outcome, retry.Evidence, err)
 	}
 }
 
 func TestTheEnrollmentValidatesItsOwnEvidence(t *testing.T) {
-	ctx, release := BeginInvocation(t.Context())
-	defer release()
 	written := func(verb reconciliation.Verb, responses ...string) (Capability, reconciliation.Block, json.RawMessage) {
 		capability, execution, _, _ := enrollmentFixture(t, responses...)
+		ctx, release := BeginInvocation(t.Context())
+		defer release()
 		var data json.RawMessage
 		var err error
 		switch {
@@ -883,10 +971,10 @@ func TestTheEnrollmentValidatesItsOwnEvidence(t *testing.T) {
 		verb      reconciliation.Verb
 		responses []string
 	}{
-		{reconciliation.Apply, []string{"ready", "ready", "bootwright", "0"}},
-		{reconciliation.Apply, []string{"absent", "ready", "bootwright", "0"}},
+		{reconciliation.Apply, []string{"ready", "complete", "bootwright", "0"}},
+		{reconciliation.Apply, []string{"absent", "created", "bootwright", "0"}},
 		{reconciliation.Apply, []string{"ready", "bootwright", "0"}},
-		{reconciliation.Destroy, []string{"ready", "absent"}},
+		{reconciliation.Destroy, []string{"ready", "removed"}},
 		{reconciliation.Destroy, []string{"absent", "absent"}},
 		{reconciliation.Destroy, []string{"absent"}},
 	} {
@@ -904,22 +992,66 @@ func TestTheEnrollmentValidatesItsOwnEvidence(t *testing.T) {
 		}
 		foreign := block
 		foreign.RequestDigest = strings.Repeat("b", 64)
+		altered := func(change func(*Evidence)) func() error {
+			return func() error {
+				copied := recorded
+				change(&copied)
+				data, err := json.Marshal(copied)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return capability.ValidateEvidence(block, c.verb, data)
+			}
+		}
 		for name, refused := range map[string]func() error{
-			"undecodable": func() error { return capability.ValidateEvidence(block, c.verb, json.RawMessage("[")) },
+			"oversized mark":    altered(func(e *Evidence) { e.Mark += Mark(strings.Repeat("a", 2000)) }),
+			"foreign mark":      altered(func(e *Evidence) { e.Mark = "bootwright-" + Mark(strings.Repeat("A", 64)) }),
+			"plain mark":        altered(func(e *Evidence) { e.Mark = "Service account" }),
+			"missing mark":      altered(func(e *Evidence) { e.Mark = "" }),
+			"control state":     altered(func(e *Evidence) { e.State = "absent\x1b[31m" }),
+			"missing keys":      altered(func(e *Evidence) { e.Keys = "" }),
+			"keys not a digest": altered(func(e *Evidence) { e.Keys = "ssh-ed25519 AAAA" }),
+			"upper-case keys":   altered(func(e *Evidence) { e.Keys = strings.ToUpper(e.Keys) }),
+			"uid on absence":    altered(func(e *Evidence) { e.UID = 1001; e.State = StateAbsent }),
+			"absent uid": altered(func(e *Evidence) {
+				e.UID = 0
+				if e.State == StateAbsent {
+					e.State = StateRemoved
+				}
+			}),
+			"negative uid": altered(func(e *Evidence) { e.UID = -1 }),
+			"undecodable":  func() error { return capability.ValidateEvidence(block, c.verb, json.RawMessage("[")) },
 			"unknown member": func() error {
 				return capability.ValidateEvidence(block, c.verb, append(data[:len(data)-1:len(data)-1], `,"extra":1}`...))
 			},
 			"other request": func() error { return capability.ValidateEvidence(foreign, c.verb, data) },
 			"other verb":    func() error { return capability.ValidateEvidence(block, other, data) },
-			"unknown state": func() error {
-				changed, _ := json.Marshal(Evidence{recorded.Request, "partial"})
-				return capability.ValidateEvidence(block, c.verb, changed)
-			},
-			"nil": func() error { return capability.ValidateEvidence(block, c.verb, nil) },
+			"unknown state": altered(func(e *Evidence) { e.State = StatePartial }),
+			"nil":           func() error { return capability.ValidateEvidence(block, c.verb, nil) },
 		} {
 			if refused() == nil {
 				t.Fatalf("%s %v: %s evidence accepted", c.verb, c.responses, name)
 			}
 		}
+	}
+}
+
+func TestTheEnrollmentEvidenceHoldsNoSecret(t *testing.T) {
+	capability, execution, _, _ := enrollmentFixture(t, "absent", "created", "bootwright", "0")
+	ctx, release := BeginInvocation(t.Context())
+	defer release()
+	result, err := capability.Apply(ctx, execution)
+	if err != nil || result.Outcome != reconciliation.OutcomeChanged {
+		t.Fatalf("outcome=%s err=%v", result.Outcome, err)
+	}
+	public, _ := execution.Material["admin-key"].Part(secrets.PublicKeyPart)
+	fields := strings.Fields(string(public))
+	for _, secret := range []string{"private-key-fixture", "fixture-login", "fixture-sudo", fields[1], "ssh-ed25519"} {
+		if strings.Contains(string(result.Evidence), secret) {
+			t.Fatalf("the evidence %s carries %q", result.Evidence, secret)
+		}
+	}
+	if !strings.Contains(string(result.Evidence), fixtureKeysDigest(t, execution)) {
+		t.Fatalf("the evidence %s lacks the keys digest", result.Evidence)
 	}
 }

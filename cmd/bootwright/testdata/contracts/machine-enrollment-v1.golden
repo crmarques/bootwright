@@ -1,12 +1,12 @@
 implementation: machine-enrollment-v1
-content-digest: d2d05546a2cd3beed5bcef4f258d7d2663300763af60ad8fee7dddf5a7f3d362
+content-digest: 248b132c680c1a47735bee0a6e21068332dc26e3c14d4618a8c578c55c7e7dc6
 request-version: machine-enrollment-v1
 automation-formats: none
 mark-formats: none
 proof-ids: none
 fixed-places: none
 effect-pins:
-  f9159e0bf029b020f917fa5e3e1fa4315cd58ecbef348356ca6828c75f6c9e84
+  d1f4f63b7edfd133243c2bb56435301724840f92e8ab3f239a0121aa8d91b95a
 request-identity:
   placement.machine
   placement.user
@@ -32,7 +32,10 @@ request-schema:
   version string
 evidence-schema:
   request string
-  state string
+  mark text account.Mark
+  uid int64 omitempty
+  keys string
+  state text account.State
 capability-contract:
   Machine role=prepares-host
   Machine faces=relax,controller-independence

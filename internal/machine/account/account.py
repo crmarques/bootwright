@@ -5,6 +5,7 @@ from __future__ import annotations
 import ctypes
 import errno
 import fcntl
+import json
 import os
 import pwd
 import re
@@ -13,11 +14,24 @@ import subprocess
 import sys
 
 step = "request"
+changed = False
 
 
 def at(name):
     global step
     step = name
+
+
+def changing():
+    global changed
+    changed = True
+
+
+def reply(state, entry=None):
+    answer = {"state": state}
+    if entry is not None:
+        answer["uid"] = entry.pw_uid
+    return json.dumps(answer, sort_keys=True, separators=(",", ":"))
 
 
 def execute(*args):
@@ -67,6 +81,7 @@ def publish(name, expected, parent, owner, group, mode):
         linkat = ctypes.CDLL(None, use_errno=True).linkat
         if linkat(stream.fileno(), b"", parent, os.fsencode(name), 0x1000) != 0:
             raise OSError(ctypes.get_errno(), "grant publication failed")
+        changing()
     os.fsync(parent)
 
 
@@ -103,6 +118,7 @@ def owned_directory(mode, name, entry, parent=None):
     if mode == "apply":
         try:
             os.mkdir(name, 0o700, dir_fd=parent)
+            changing()
         except FileExistsError:
             pass
     try:
@@ -113,6 +129,7 @@ def owned_directory(mode, name, entry, parent=None):
         attributes = os.fstat(fd)
         if mode == "apply" and attributes.st_uid == 0 and not os.listdir(fd):
             os.fchown(fd, entry.pw_uid, entry.pw_gid)
+            changing()
             attributes = os.fstat(fd)
         if mode != "apply" and attributes.st_uid == 0 and not os.listdir(fd):
             os.close(fd)
@@ -219,12 +236,13 @@ def reconcile(mode, user, mark, keys, parent):
             at("keys")
             if os.path.lexists(home + "/.ssh/authorized_keys"):
                 raise ValueError("exists")
-            return "absent"
+            return reply("absent")
         at("home")
         if os.path.lexists(home):
             raise ValueError("exists")
         at("useradd")
         execute("/usr/sbin/useradd", "-M", "-U", "-p", "!", "-d", home, "-s", "/bin/bash", "-c", mark, "--", user)
+        changing()
         at("account")
         entry = login(user, mark, home)
         if entry is None:
@@ -233,7 +251,7 @@ def reconcile(mode, user, mark, keys, parent):
     if mode == "apply":
         at("rule-publish")
         publish(name, rule, parent, 0, 0, 0o440)
-        return "ready"
+        return reply("created" if changed else "complete", entry)
     if mode == "destroy":
         if actual is not None:
             at("rule")
@@ -246,8 +264,8 @@ def reconcile(mode, user, mark, keys, parent):
         at("removal")
         if login(user, mark, home) is not None or os.path.lexists(home) or content(name, parent, (0,)) is not None:
             raise ValueError("unproved")
-        return "absent"
-    return "ready" if ready and actual is not None else "partial"
+        return reply("removed", entry)
+    return reply("ready" if ready and actual is not None else "partial", entry)
 
 
 def main(argv):

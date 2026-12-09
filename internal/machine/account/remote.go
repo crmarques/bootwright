@@ -115,12 +115,10 @@ func (r Remote) bootstrapSudo(ctx context.Context, contextName string, session m
 	if err != nil || !observing {
 		return output, err
 	}
-	switch string(bytes.TrimSpace(output)) {
-	case "ready", "absent", "partial":
-		scope.rememberTerminal(target, session.ForceTTY)
-	default:
+	if _, ok := decodeReply(output, "observe"); !ok {
 		return output, nil
 	}
+	scope.rememberTerminal(target, session.ForceTTY)
 	if len(probe) == 0 {
 		return output, nil
 	}

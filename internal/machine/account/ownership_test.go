@@ -164,7 +164,7 @@ func TestTheEnrollmentProgramRemovesOnlyALoginItOwnsInOrder(t *testing.T) {
 		"regular": "ok", "absent": "None", "fifo": "unsafe", "links": "unsafe", "writable": "unsafe", "large": "oversized", "limit": "unsafe",
 		"stranger": "foreign", "open directory": "foreign",
 		"exposed": "exposed", "private": "ok",
-		"removed":      order + ",absent",
+		"removed":      order + `,{"state":"removed","uid":1001}`,
 		"account kept": order + ",unproved",
 		"grant kept":   order + ",unproved",
 		"home kept":    order + ",unproved",
@@ -216,5 +216,106 @@ for actual in (expected + b"ssh-ed25519 CCCC\n", b"ssh-ed25519 BBBB\nssh-ed25519
 	command := exec.CommandContext(t.Context(), "/usr/bin/python3", "-I", "-c", harness, worker, t.TempDir())
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("key ownership harness failed: %v\n%s", err, output)
+	}
+}
+
+const replyHarness = `
+import json, os, pwd, sys, types
+ns = {"__name__": "worker"}
+exec(sys.argv[1], ns)
+work = sys.argv[2]
+me, group = os.getuid(), os.getgid()
+mark = "bootwright-" + "a" * 64
+home = "/home/svc-" + "a" * 16
+rule = b"Defaults:svc !requiretty\nsvc ALL=(root) NOPASSWD: ALL\n"
+real = {name: ns[name] for name in ("owned_directory", "publish", "content")}
+out = {}
+
+def entry(uid=1001, gid=1001):
+    return pwd.struct_passwd(("svc", "x", uid, gid, mark, home, "/bin/bash"))
+
+def run(mode, present=True, rule_present=True, grants_write=False, keys_ready=True):
+    calls = []
+    state = {"present": present, "rule": rule_present}
+    ns["changed"] = False
+    ns["login"] = lambda user, given, directory: entry() if state["present"] else None
+    ns["content"] = lambda name, parent, owner: rule if state["rule"] else None
+    def grants(mode, found, expected, directory):
+        calls.append("keys " + mode)
+        if grants_write:
+            ns["changing"]()
+        return keys_ready
+    def publish(name, expected, parent, owner, group, mode):
+        calls.append("publish")
+        if not state["rule"]:
+            state["rule"] = True
+            ns["changing"]()
+    def execute(*args):
+        calls.append(os.path.basename(args[0]))
+        state["present"] = os.path.basename(args[0]) == "useradd"
+    ns["grants"], ns["publish"], ns["execute"] = grants, publish, execute
+    os.path.lexists = lambda path: False
+    calls.append(ns["reconcile"](mode, "svc", mark, b"key\n", None))
+    return ",".join(calls)
+
+class Library:
+    def linkat(self, fd, empty, parent, name, flags):
+        os.link("/proc/self/fd/%d" % fd, name, dst_dir_fd=parent, follow_symlinks=True)
+        return 0
+
+def tracked(call):
+    ns["changed"] = False
+    call()
+    return str(ns["changed"])
+
+out["fresh"] = run("apply", present=False, rule_present=False)
+out["complete"] = run("apply")
+out["keys repaired"] = run("apply", grants_write=True)
+out["rule restored"] = run("apply", rule_present=False)
+out["ready"] = run("observe")
+out["partial"] = run("observe", keys_ready=False)
+out["unowned"] = run("observe", present=False, rule_present=False)
+out["gone"] = run("destroy", present=False, rule_present=False)
+ns.update(real)
+ns["ctypes"] = types.SimpleNamespace(CDLL=lambda *args, **options: Library(), get_errno=lambda: 0)
+parent = os.open(work, os.O_RDONLY | os.O_DIRECTORY)
+mine = entry(me, group)
+out["directory"] = ",".join(tracked(lambda: os.close(ns["owned_directory"]("apply", "made", mine, parent))) for _ in range(2))
+out["grant"] = ",".join(tracked(lambda: ns["publish"]("grant", b"key\n", parent, me, group, 0o600)) for _ in range(2))
+print(json.dumps(out))
+`
+
+func TestTheEnrollmentProgramRepliesWhatItDid(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("the harness builds files this account owns, which root cannot tell from a foreign owner")
+	}
+	command := exec.CommandContext(t.Context(), "/usr/bin/python3", "-I", "-c", replyHarness, worker, t.TempDir())
+	var stdout, stderr bytes.Buffer
+	command.Stdout, command.Stderr = &stdout, &stderr
+	if err := command.Run(); err != nil {
+		t.Fatalf("harness failed: %v\n%s", err, stderr.String())
+	}
+	got := map[string]string{}
+	if err := json.Unmarshal(stdout.Bytes(), &got); err != nil {
+		t.Fatalf("harness reported %q: %v", stdout.String(), err)
+	}
+	want := map[string]string{
+		"fresh":         `useradd,keys apply,publish,{"state":"created","uid":1001}`,
+		"complete":      `keys apply,publish,{"state":"complete","uid":1001}`,
+		"keys repaired": `keys apply,publish,{"state":"created","uid":1001}`,
+		"rule restored": `keys apply,publish,{"state":"created","uid":1001}`,
+		"ready":         `keys observe,{"state":"ready","uid":1001}`,
+		"partial":       `keys observe,{"state":"partial","uid":1001}`,
+		"unowned":       `{"state":"absent"}`,
+		"gone":          `{"state":"absent"}`,
+		"directory":     "True,False",
+		"grant":         "True,False",
+	}
+	if !maps.Equal(got, want) {
+		for name, expected := range want {
+			if got[name] != expected {
+				t.Errorf("%s: got %q, want %q", name, got[name], expected)
+			}
+		}
 	}
 }
