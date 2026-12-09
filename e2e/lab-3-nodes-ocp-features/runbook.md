@@ -47,6 +47,17 @@ A drill counts only when its read-back names its target block ([Journey row](../
 
 Contract deviations open at this build: none.
 
+## Facts
+
+Count these names in the [Journey row](../../docs/acceptance.md#journey-row)
+when the managed proxy's pinned image proves the corresponding observable.
+
+| Fact | Implied by | Item |
+| --- | --- | --- |
+| `proxy-denies-manager` | The running Squid service denies a request for its manager interface. | [B442](../../specs/milestones/backlog.md#b442) |
+| `proxy-denies-local-destinations` | The running Squid service denies requests for loopback, unspecified and link-local destinations. | [B442](../../specs/milestones/backlog.md#b442) |
+| `proxy-honors-shutdown-lifetime` | The managed Squid service finishes a stop within the bound its active `shutdown_lifetime` sets. | [B442](../../specs/milestones/backlog.md#b442) |
+
 ## Inputs
 
 | `--set` | Default | Effect | Needs |

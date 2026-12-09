@@ -42,6 +42,13 @@ when the run proves the corresponding observable.
 | `package-tree-one-byte-response` | The managed listener responds with HTTP 206 to the tree's single-byte range request. | [B433](../../specs/milestones/backlog.md#b433) |
 | `setup-classified-warning-retained` | The retained setup output contains the classified action-plugin warning observed in the run. | [B433](../../specs/milestones/backlog.md#b433) |
 | `rhel-openssh-config-include` | A RHEL 9 controller's OpenSSH client completes pinned SSH with the generated `-F` configuration and its crypto-policy include. | [B433](../../specs/milestones/backlog.md#b433) |
+| `dnf-tree-cancelled` | The controller supervisor ends a live Ansible package transaction on interrupt, and the private trace confirms that both the playbook process and its DNF descendants exited. | [B442](../../specs/milestones/backlog.md#b442) |
+| `managed-dns-foreign-listener-refused` | An existing foreign DNS listener stays bound and the lifecycle runner reports `service.foreign-listener` for managed DNS. | [B442](../../specs/milestones/backlog.md#b442) |
+| `managed-ntp-foreign-listener-refused` | An existing foreign NTP listener stays bound and the lifecycle runner reports `service.foreign-listener` for managed NTP. | [B442](../../specs/milestones/backlog.md#b442) |
+| `managed-proxy-foreign-listener-refused` | An existing foreign proxy listener stays bound and the lifecycle runner reports `service.foreign-listener` for the managed proxy. | [B442](../../specs/milestones/backlog.md#b442) |
+
+Count the B442 cancellation fact only when the interruption reaches an
+active package transaction. Count each listener fact from its own refusal.
 
 ## Prepare
 

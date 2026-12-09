@@ -890,15 +890,20 @@ allowlist empty of them.
 X24 proved these only in-tree: Squid's `shutdown_lifetime` and its denial of
 the manager and of loopback, unspecified and link-local destinations on the
 pinned image; the controller supervisor's termination path through a live
-`ansible-playbook` and `dnf` tree; the foreign-listener refusal from a live
-ansible-core run through to the runner's named refusal, for each kind; and
-every capability plugin's real evidence under the decoder's strict rules (no
-case-variant members, nesting of at most 16) (found in X24). The adapter
+`ansible-playbook` and `dnf` tree; and the foreign-listener refusal from a live
+ansible-core run through to the runner's named refusal, for each kind. The adapter
 protocol, the managed-service apply and destroy and the no-failed-unit
 postcondition are [B19](delivered.md#x93--the-owner-run-of-2026-10-14)'s, [B20](delivered.md#x93--the-owner-run-of-2026-10-14)'s and
-[B270](delivered.md#x93--the-owner-run-of-2026-10-14)'s own host gates. **Exit evidence:** each observed on a
-host, recorded in the [acceptance ledger](../../docs/acceptance.md) with the
-build commit, or withdrawn by the owner.
+[B270](delivered.md#x93--the-owner-run-of-2026-10-14)'s own host gates.
+The check of every plugin's real evidence under the strict decoder rules
+(no case-variant members, nesting of at most 16) is tracked in [B443](#b443).
+**Exit evidence:** record the observed facts from
+[lab-rhel](../../e2e/lab-rhel/runbook.md#facts) and
+[lab-3-nodes-ocp-features](../../e2e/lab-3-nodes-ocp-features/runbook.md#facts)
+in an accepted [Journey row](../../docs/acceptance.md#journey-row) with the
+build commit. Add a Journey fact for any remaining listener kind when a
+case exercises it. Each host observation remains owed until accepted or
+withdrawn by the owner.
 
 ### B443
 
