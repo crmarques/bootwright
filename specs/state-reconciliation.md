@@ -1822,6 +1822,38 @@ scope, authorizations, record integrity and recovered effects.
 | `repeat-completed` | `settle` | The requested verb matches the completed operation. |
 | `start-other-verb` | `fresh` | The requested verb differs from the completed operation. |
 
+### Base transition matrix
+
+An incomplete operation has pending blocks unless the standing says its
+blocks settled. An unknown operation with pending blocks has an unproved
+block. The admitted transitions for staged destruction and restoring apply
+also depend on the scope and retained-ownership checks above.
+
+| Standing | Apply rule | Destroy rule |
+| --- | --- | --- |
+| empty | `empty-start` | `empty-destroy` |
+| apply running | `unfinished-continuation` | `replace-with-removal` |
+| apply paused | `unfinished-continuation` | `replace-with-removal` |
+| apply failed | `unfinished-continuation` | `replace-with-removal` |
+| apply unknown | `unfinished-unproved` | `replace-with-removal` |
+| apply done | `repeat-completed` | `start-other-verb` |
+| apply done, additive | `add-to-apply` | `start-other-verb` |
+| apply running, blocks settled | `finish-settled-blocks` | `replace-with-removal` |
+| apply unknown, blocks settled | `finish-settled-blocks` | `replace-with-removal` |
+| apply failed, blocks settled | `finish-settled-blocks` | `replace-with-removal` |
+| destroy running | `unfinished-other-verb` | `unfinished-continuation` |
+| destroy paused | `unfinished-other-verb` | `unfinished-continuation` |
+| destroy failed | `unfinished-other-verb` | `replace-with-removal` |
+| destroy unknown | `unfinished-other-verb` | `unfinished-unproved` |
+| destroy done | `start-other-verb` | `repeat-completed` |
+| destroy running, blocks settled | `unfinished-other-verb` | `finish-settled-blocks` |
+| destroy unknown, blocks settled | `unfinished-other-verb` | `finish-settled-blocks` |
+| destroy failed, blocks settled | `unfinished-other-verb` | `finish-settled-blocks` |
+| destroy done, pending blocks | `inconsistent-finished-removal` | `inconsistent-finished-removal` |
+| destroy done, finalization owed | `finish-settled-blocks` | `finish-settled-blocks` |
+
+Held by `TestTransitionTablesMatchSpec`.
+
 ## Recorded attempt and resolution outcomes
 
 ### Attempt outcomes

@@ -110,12 +110,16 @@ var transitionRules = [...]transitionRule{
 }
 
 func classify(requested reconciliation.Verb, held standing) transitionKind {
+	return matchingTransition(requested, held).kind
+}
+
+func matchingTransition(requested reconciliation.Verb, held standing) transitionRule {
 	for _, rule := range transitionRules {
 		if rule.matches(requested, held) {
-			return rule.kind
+			return rule
 		}
 	}
-	return transitionRefuse
+	return transitionRule{kind: transitionRefuse}
 }
 
 func replaces(verb reconciliation.Verb, state reconciliation.OperationState) bool {

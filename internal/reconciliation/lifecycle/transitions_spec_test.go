@@ -43,6 +43,7 @@ func TestTransitionTablesMatchSpec(t *testing.T) {
 	for name, check := range map[string]func(*testing.T, []string){
 		"state machine":              checkStateMachine,
 		"base transition rules":      checkTransitionRules,
+		"base transition matrix":     checkBaseTransitionMatrix,
 		"attempt outcomes":           checkAttemptOutcomes,
 		"outcome join":               checkOutcomeJoin,
 		"resolution outcomes":        checkResolutionOutcomes,
@@ -63,6 +64,55 @@ func checkTransitionRules(t *testing.T, lines []string) {
 	for i, rule := range transitionRules {
 		if rows[i][0] != "`"+rule.id+"`" || rows[i][1] != "`"+string(rule.kind)+"`" {
 			t.Errorf("rule %d is %s → %s in Go and %s → %s in the spec", i+1, rule.id, rule.kind, rows[i][0], rows[i][1])
+		}
+	}
+}
+
+func checkBaseTransitionMatrix(t *testing.T, lines []string) {
+	rows := specTable(t, lines, "### Base transition matrix", "Standing", "Apply rule", "Destroy rule")
+	standings := map[string]standing{"empty": {}}
+	for _, verb := range []reconciliation.Verb{reconciliation.Apply, reconciliation.Destroy} {
+		for _, state := range declaredValues(t, "OperationState") {
+			pending := state != string(reconciliation.OperationDone)
+			standings[string(verb)+" "+state] = standing{
+				held: true, verb: verb, state: reconciliation.OperationState(state),
+				pending: pending, unknown: state == string(reconciliation.OperationUnknown),
+			}
+		}
+	}
+	standings["apply done, additive"] = standing{held: true, verb: reconciliation.Apply, state: reconciliation.OperationDone, additive: true}
+	standings["destroy done, pending blocks"] = standing{held: true, verb: reconciliation.Destroy, state: reconciliation.OperationDone, pending: true}
+	standings["destroy done, finalization owed"] = standing{held: true, verb: reconciliation.Destroy, state: reconciliation.OperationDone, finalizing: true}
+	for _, verb := range []reconciliation.Verb{reconciliation.Apply, reconciliation.Destroy} {
+		for _, state := range []reconciliation.OperationState{reconciliation.OperationRunning, reconciliation.OperationUnknown, reconciliation.OperationFailed} {
+			standings[string(verb)+" "+string(state)+", blocks settled"] = standing{held: true, verb: verb, state: state}
+		}
+	}
+	seen, rules := map[string]bool{}, map[string]bool{}
+	for _, row := range rows {
+		name := row[0]
+		facts, ok := standings[name]
+		if !ok {
+			t.Errorf("undeclared standing %q", name)
+			continue
+		}
+		cover(t, seen, name)
+		for column, verb := range []reconciliation.Verb{reconciliation.Apply, reconciliation.Destroy} {
+			rule := matchingTransition(verb, facts)
+			if want := specCode(t, row[column+1]); rule.id != want {
+				t.Errorf("%s on %s selected %q, want %q", verb, name, rule.id, want)
+			}
+			rules[rule.id] = true
+		}
+	}
+	for name := range standings {
+		if !seen[name] {
+			t.Errorf("missing standing %q", name)
+		}
+	}
+	for _, rule := range transitionRules {
+		if !rules[rule.id] {
+			t.Errorf("transition rule %q has no reachable matrix cell", rule.id)
 		}
 	}
 }
@@ -1152,6 +1202,7 @@ func checkEveryTableRead(t *testing.T, lines []string) {
 	read := map[string][]string{
 		"## State machine":               {"Durable state"},
 		"### Base transition rules":      {"Rule"},
+		"### Base transition matrix":     {"Standing"},
 		"### Attempt outcomes":           {"Adapter outcome", "Returned outcome"},
 		"### Resolution outcomes":        {"Observation proves", "Removal's check proves, after an apply observation that did not prove completion"},
 		"### Block transitions":          {"Block state"},
