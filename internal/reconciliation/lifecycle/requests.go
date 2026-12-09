@@ -148,6 +148,7 @@ type PlanStep struct {
 	Object         string
 	Site           string
 	Stage          string
+	DeclaredStage  string
 	Impacts        []string
 	State          string
 	Selection      string

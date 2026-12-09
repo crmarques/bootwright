@@ -83,7 +83,7 @@ func (s Service) preStopRemoval(plan reconciliation.Plan, boundary *removalPhase
 		for _, dependency := range block.Dependencies {
 			after[block.ID] = after[block.ID] || after[dependency]
 		}
-		if block.Stage != reconciliation.StageMachines || !after[block.ID] || boundary.preStop[block.ID] || boundary.machines[block.ID] {
+		if block.HomeStage() != reconciliation.StageMachines || !after[block.ID] || boundary.preStop[block.ID] || boundary.machines[block.ID] {
 			continue
 		}
 		capability, _ := s.capabilities.Resolve(block.Kind, block.Implementation)
@@ -207,7 +207,7 @@ func (s Service) deferral(plan reconciliation.Plan, retired map[string]bool) rem
 		for _, dependency := range block.Dependencies {
 			after[block.ID] = after[block.ID] || after[dependency]
 		}
-		if block.Stage == reconciliation.StageMachines && after[block.ID] && !boundary.effects[block.ID] {
+		if block.HomeStage() == reconciliation.StageMachines && after[block.ID] && !boundary.effects[block.ID] {
 			capability, _ := s.capabilities.Resolve(block.Kind, block.Implementation)
 			if contractOf(capability).ProbesQuiescence {
 				boundary.machines[block.ID] = true

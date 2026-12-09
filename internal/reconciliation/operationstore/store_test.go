@@ -154,12 +154,14 @@ func TestExecutionContractMetadataRefusesBeforePublication(t *testing.T) {
 func TestARemovalThatBlanksRecordsItsResetContract(t *testing.T) {
 	definition := testPlan(t, "alpha").Blocks[0].BlockDefinition
 	definition.Impacts, definition.Consumes = []string{"blank the root disk of Machine/node-1"}, []string{reconciliation.AuthorizationDataLoss}
-	definition.Inverse = &reconciliation.Inverse{KeptHosts: []string{"node-1"}, Blanks: []string{"node-1"}}
+	definition.Inverse = &reconciliation.Inverse{KeptHosts: []string{"node-1"}, Blanks: []string{"node-1"},
+		Effects: []reconciliation.LocatedEffect{reconciliation.BlankedRoot("node-1")}}
 	blanking, err := reconciliation.NewPlan(reconciliation.Destroy, []reconciliation.BlockDefinition{definition})
 	if err != nil {
 		t.Fatal(err)
 	}
 	definition.Inverse = &reconciliation.Inverse{KeptHosts: []string{"node-1"}}
+	definition.Consumes = nil
 	keeping, err := reconciliation.NewPlan(reconciliation.Destroy, []reconciliation.BlockDefinition{definition})
 	if err != nil {
 		t.Fatal(err)
@@ -1769,7 +1771,8 @@ func TestAdmissionKeepsTheReservedBytesFree(t *testing.T) {
 		t.Fatal(err)
 	}
 	claimLine := line - int64(envelope)
-	area.files["filled/output"] = make([]byte, claimLine+1)
+	area.files["filled/output"] = []byte{}
+	area.fileSizes = map[string]int64{"filled/output": claimLine + 1}
 	if _, err := store.Index(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -1782,11 +1785,11 @@ func TestAdmissionKeepsTheReservedBytesFree(t *testing.T) {
 	if areadouble.IsDirectory(area.files, area.directories, operation.ID) {
 		t.Fatal("the refused claim created its directory")
 	}
-	area.files["filled/output"] = area.files["filled/output"][:claimLine]
+	area.fileSizes["filled/output"] = claimLine
 	if err := store.Claim(ctx, operation.ID, plan); err != nil {
 		t.Fatalf("the claim at the line refused: %v", err)
 	}
-	area.files["filled/output"] = make([]byte, line)
+	area.fileSizes["filled/output"] = line
 	if err := registerFixture(store, ctx, operation, plan); !refusedAs(err, "operations.retention-full") {
 		t.Fatalf("an apply registration consumed room set aside for removal: %+v", diagnostics.Of(err))
 	}
@@ -1798,12 +1801,12 @@ func TestAdmissionKeepsTheReservedBytesFree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	applyIndex, err := encode(Index{Version: 1, Current: operation.ID}, MaxIndexBytes)
+	applyIndex, err := encode(Index{Version: IndexVersion, Current: operation.ID, Executable: operation.Executable, SchemaDigest: storeSchemaDigest()}, MaxIndexBytes)
 	if err != nil {
 		t.Fatal(err)
 	}
 	needed := len(applyPlanBytes) + len(applyRecords.registration) + applyRecords.statusLimit() + len(applyIndex)
-	area.files["filled/output"] = area.files["filled/output"][:line-int64(needed)]
+	area.fileSizes["filled/output"] = line - int64(needed)
 	if err := registerFixture(store, ctx, operation, plan); err != nil {
 		t.Fatalf("the apply at the line did not register: %v", err)
 	}
@@ -1830,11 +1833,12 @@ func TestAdmissionKeepsTheReservedBytesFree(t *testing.T) {
 	if AdmissionBytes(removalPlan, registration) != int64(registration) {
 		t.Fatalf("a removal needs %d bytes, want %d", AdmissionBytes(removalPlan, registration), registration)
 	}
-	held := int64(0)
-	for _, data := range area.files {
-		held += int64(len(data))
+	_, held, err := area.Usage(ctx)
+	if err != nil {
+		t.Fatal(err)
 	}
-	area.files["filled/records"] = make([]byte, MaxBytes-held-int64(registration)+1)
+	area.files["filled/records"] = []byte{}
+	area.fileSizes["filled/records"] = MaxBytes - held - int64(registration) + 1
 	err = registerFixture(store, ctx, removal, removalPlan)
 	if refused := diagnostics.Of(err); len(refused) != 1 || refused[0].Code != "operations.retention-full" ||
 		!strings.Contains(refused[0].Message, fmt.Sprintf("holds %d of its %d bytes, and this removal needs %d more for the records its registration writes", MaxBytes-int64(registration)+1, MaxBytes, registration)) {
@@ -1843,7 +1847,7 @@ func TestAdmissionKeepsTheReservedBytesFree(t *testing.T) {
 	if areadouble.IsDirectory(area.files, area.directories, removal.ID) {
 		t.Fatal("the refused removal created its directory")
 	}
-	area.files["filled/records"] = area.files["filled/records"][1:]
+	area.fileSizes["filled/records"]--
 	if err := registerFixture(store, ctx, removal, removalPlan); err != nil {
 		t.Fatalf("the removal with its registration free did not register: %v", err)
 	}

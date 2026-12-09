@@ -76,7 +76,7 @@ func (s Service) restOf(ctx context.Context, store OperationStore, name string, 
 	case unfinished != "":
 		holds.Finish = contextCommand(name, string(reconciliation.Apply))
 	case !operationstore.UpdatesRide(current):
-		holds.Finish = contextCommand(name, string(current.Verb))
+		holds.Finish = contextCommand(name, string(current.Verb), invocationFlags(floorOf(current.Stage), reconciliation.Selection{}, authorizingUnfixed(plan))...)
 	}
 	holds.AtRest = holds.Finish == "" && !holds.Registering
 	search.targets = map[string][]string{}

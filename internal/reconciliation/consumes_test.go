@@ -35,8 +35,8 @@ func TestConsumedByIsTheOneDataLossCriterion(t *testing.T) {
 		"one loss among kept effects":    {[]LocatedEffect{left(EffectConfiguration, DispositionRemoved), left(EffectData, DispositionRemoved)}, true},
 	} {
 		got := ConsumedBy(tc.effects)
-		if want := []string{}; tc.want {
-			want = []string{AuthorizationDataLoss}
+		if tc.want {
+			want := []string{AuthorizationDataLoss}
 			if !slices.Equal(got, want) {
 				t.Errorf("%s consumes %v, want %v", name, got, want)
 			}

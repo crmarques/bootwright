@@ -520,75 +520,80 @@ def ledger_operation(params, guest):
     return released(params)
 
 
-def execute(params, guest=None):
-    guest = guest if guest is not None else worker.Guest(preserve_runtime=True)
-    restrictions = params.get("restrictions") or []
-    if not worker.valid_mark(params["mark"]) or not worker.valid_services(params["services"]) or not worker.valid_restrictions(restrictions, params["mark"]):
-        raise ValueError("invalid host firewall request")
-    stamped = ledgered(params)
-    if params["operation"] in ("record", "packages", "release", "read"):
-        if stamped is None:
-            raise ValueError("invalid host firewall request")
-        try:
-            return ledger_operation(stamped, guest)
-        except worker.Refused as refused:
-            return dict(worker.refusal(refused), changed=False)
-        except provided_ledger.Refused as refused:
-            return {"changed": False, "ok": False, "reason": refused.reason, "detail": refused.detail or ""}
-    operation, remote = params["operation"], bool(params["ssh_port"])
-    reading_packages = params.get("read_packages", False)
-    if reading_packages and (operation != "inspect" or params["services"] or restrictions or params.get("ssh_sources")):
+def firewall_payload(params, restrictions, remote):
+    operation = params["operation"]
+    sources = params.get("ssh_sources", [])
+    if params.get("read_packages", False) and (operation != "inspect" or params["services"] or restrictions or sources):
         raise ValueError("a firewall package observation belongs to daemon preparation")
     if operation == "confirm" and not remote:
         raise ValueError("a confirmation runs only over a remote placement")
     payload = {"operation": operation, "mark": params["mark"], "services": params["services"]}
     if restrictions:
         payload["restrictions"] = restrictions
-    sources = params.get("ssh_sources", [])
     if sources:
         if not worker.valid_ssh_sources(sources):
             raise ValueError("invalid SSH source prefixes")
         payload["sshSources"] = sources
         if operation == "apply" and remote:
             payload["confirm"] = True
+    return payload
+
+
+def converge_firewall(guest, params, stamped, payload, remote):
+    operation = params["operation"]
+    reading_packages = params.get("read_packages", False)
+    changed, started = False, False
+    packages = None
+    if reading_packages or stamped is not None and operation == "apply":
+        packages = managedos_firewall_packages.installed(guest.run)
+        if not reading_packages and len(packages) != len(managedos_firewall_packages.PACKAGES):
+            raise worker.failed("package-proof")
+    if operation == "apply":
+        for service in params["services"]:
+            if guest.ownership(service["name"], params["mark"])[0] == "foreign":
+                raise worker.Refused("host-firewall-foreign", detail=service["name"])
+        worker.restriction_owned(guest, payload)
+        changed, started = prepare(guest, params)
+    held = operation == "confirm" and params["firewalld_armed"]
+    if held:
+        hold_start(guest)
+    if operation == "confirm" and not (payload.get("sshSources") and params["ssh_pending"]):
+        payload = dict(payload, operation="inspect")
     try:
-        changed, started = False, False
-        packages = None
-        if reading_packages or stamped is not None and operation == "apply":
-            packages = managedos_firewall_packages.installed(guest.run)
-            if not reading_packages and len(packages) != len(managedos_firewall_packages.PACKAGES):
-                raise worker.failed("package-proof")
-        if operation == "apply":
-            for service in params["services"]:
-                if guest.ownership(service["name"], params["mark"])[0] == "foreign":
-                    raise worker.Refused("host-firewall-foreign", detail=service["name"])
-            worker.restriction_owned(guest, payload)
-            changed, started = prepare(guest, params)
-        held = operation == "confirm" and params["firewalld_armed"]
-        if held:
-            hold_start(guest)
-        if operation == "confirm" and not (sources and params["ssh_pending"]):
-            payload = dict(payload, operation="inspect")
-        try:
-            result = worker.converge(guest, payload, remote=remote)
-        except worker.Refused:
-            if started or held:
-                withdraw_armed(guest)
-            raise
-        if held:
-            keep_start(guest)
-        ready = enabled(guest)
-        evidence = {"services": result["services"]}
-        if packages is not None:
-            evidence["packages"] = packages
-        for key in ("sshPolicy", "restrictions"):
-            if key in result:
-                evidence[key] = result[key]
-        armed = {"firewalld": started, "ssh": result.get("sshPolicy") == "pending"}
-        answer = {"changed": changed or result["changed"] or operation == "confirm", "ok": True, "ready": ready, "evidence": evidence, "armed": armed}
-        if stamped is not None and operation in ("apply", "confirm"):
-            answer["recorded"] = settle(guest, stamped) if not started else True
-        return answer
+        result = worker.converge(guest, payload, remote=remote)
+    except worker.Refused:
+        if started or held:
+            withdraw_armed(guest)
+        raise
+    if held:
+        keep_start(guest)
+    ready = enabled(guest)
+    evidence = {"services": result["services"]}
+    for key in ("sshPolicy", "restrictions"):
+        if key in result:
+            evidence[key] = result[key]
+    if packages is not None:
+        evidence["packages"] = packages
+    armed = {"firewalld": started, "ssh": result.get("sshPolicy") == "pending"}
+    answer = {"changed": changed or result["changed"] or operation == "confirm", "ok": True, "ready": ready, "evidence": evidence, "armed": armed}
+    if stamped is not None and operation in ("apply", "confirm"):
+        answer["recorded"] = settle(guest, stamped) if not started else True
+    return answer
+
+
+def execute(params, guest=None):
+    guest = guest if guest is not None else worker.Guest(preserve_runtime=True)
+    restrictions = params.get("restrictions") or []
+    if not worker.valid_mark(params["mark"]) or not worker.valid_services(params["services"]) or not worker.valid_restrictions(restrictions, params["mark"]):
+        raise ValueError("invalid host firewall request")
+    stamped = ledgered(params)
+    try:
+        if params["operation"] in ("record", "packages", "release", "read"):
+            if stamped is None:
+                raise ValueError("invalid host firewall request")
+            return ledger_operation(stamped, guest)
+        remote = bool(params["ssh_port"])
+        return converge_firewall(guest, params, stamped, firewall_payload(params, restrictions, remote), remote)
     except worker.Refused as refused:
         return dict(worker.refusal(refused), changed=False)
     except provided_ledger.Refused as refused:

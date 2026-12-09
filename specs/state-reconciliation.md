@@ -2626,10 +2626,10 @@ naming its block's kind of platform work:
 | `clusters` | Container and storage cluster installation. |
 | `add-ons` | Add-on instances bound to a cluster, and the cluster configuration they enable. |
 
-The capability that plans a block owns its stage, and its page names the blocks
-it places in each stage. Stages are not strata: a
-block depends on blocks, never on a stage, so a `substrates` block may wait on
-an `add-ons` block when an add-on enables the cluster hosting a provider.
+The capability declares each block's stage. The engine freezes its effective
+stage at the latest of its declared stage and its prerequisites' effective
+stages. A provider that needs an add-on runs in the add-ons stage. The preview
+shows where a raised step came from. A saved plan keeps its frozen stages.
 
 The `controller` stage is the one exception, owned by the engine.
 A first apply may bind the context to this host when it registers any work.

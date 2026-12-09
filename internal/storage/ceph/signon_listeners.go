@@ -162,12 +162,6 @@ func signOnRestrictionsValid(listeners []machine.ListenerRestriction, machines [
 	return true
 }
 
-type SignOnFirewallProofs interface {
-	Planned(reconciliation.Block, machine.ListenerRestriction) bool
-	Ready(lifecycle.BlockEvidence, machine.ListenerRestriction) bool
-	DeclinesDashboard(context.Context, string) bool
-}
-
 func (c SignOnCapability) requireFirewall(ctx context.Context, e lifecycle.Execution, request SignOnRequest) error {
 	proofs := provedFor(e)
 	for _, listener := range request.Restrictions {

@@ -392,7 +392,7 @@ func steps(plan reconciliation.Plan, states reconciliation.BlockStates) []PlanSt
 		slices.Sort(after)
 		step := PlanStep{
 			ID: block.ID, Description: block.Description, Implementation: block.Implementation, Kind: block.Kind, Object: block.Object, Stage: string(block.Stage),
-			Impacts: slices.Clone(block.Impacts), State: state,
+			DeclaredStage: string(block.DeclaredStage), Impacts: slices.Clone(block.Impacts), State: state,
 			After: after, Wave: schedule.Waves[block.ID] + 1, Consumes: slices.Clone(block.Consumes),
 		}
 		if block.ProofWindow != nil && plan.Verb == reconciliation.Apply {

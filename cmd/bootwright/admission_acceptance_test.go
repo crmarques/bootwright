@@ -57,6 +57,8 @@ func examplePath(t *testing.T, name string) string {
 	return path
 }
 
+const refusedExample = "multidc-platform"
+
 var trackedExamples struct {
 	once        sync.Once
 	directories map[string]string

@@ -1,7 +1,6 @@
 package vsphere
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -10,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/crmarques/bootwright/internal/canonicaljson"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
@@ -109,7 +109,7 @@ func (c MachineCapability) rootDisk(ctx context.Context, reset lifecycle.RootRes
 		return reconciliation.OutcomeUnknown, reconciliation.EffectUnknown, err
 	}
 	if reset.Recorded != nil {
-		if !bytes.Equal(reset.Recorded, receipt) {
+		if canonicaljson.Prove(reset.Recorded, after, canonicaljson.Bare) != nil {
 			return reconciliation.OutcomeUnknown, reconciliation.EffectUnknown, refused.Fail("the root VMDK of Machine/"+r.Identity.Object+" is not the one this staged destroy recorded after its reset", "")
 		}
 		return reconciliation.OutcomeUnchanged, effect, nil

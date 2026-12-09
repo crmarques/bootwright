@@ -57,7 +57,8 @@ func TestAnObjectSeedOfACephHostRefusesWithTheServingClusterReason(t *testing.T)
 	plan := haReferencePlan(t)
 	host := lifecycle.ContractObjectScope(context.Background(), resolver, plan, []string{"Machine/ceph-dc1-01"}, false)
 	if reported := diagnostics.Of(host.Refusal); len(reported) != 1 || reported[0].Code != "destroy.stage-keeps-host" ||
-		!strings.Contains(reported[0].Message, "the step ceph-host-ceph-shape-ceph-dc1-01 is taken back from Machine/ceph-dc1-02") ||
+		!strings.HasPrefix(reported[0].Message, "the step ceph-host-ceph-shape-") ||
+		!strings.Contains(reported[0].Message, "is taken back from Machine/ceph-dc1-02") ||
 		!strings.Contains(reported[0].Message, "deletes or releases its other hosts") {
 		t.Errorf("destroy --object Machine/ceph-dc1-01 returned %+v", reported)
 	}

@@ -207,6 +207,7 @@ func TestEveryOptionalContextRecordMemberIsClassified(t *testing.T) {
 		"Context record.detachOnDelete":    "The deletion uses the ordinary verified directory purge.",
 		"Context record.selectionSequence": "The context has no recorded selection head.",
 		"Context record.selectionDigest":   "The context has no recorded selection head.",
+		"Context record.selectionBase":     "The selection history begins at its first receipt.",
 		"Media record.release.family":      "The entry does not declare a distribution family.",
 		"Media record.release.version":     "The entry does not declare a release version.",
 		"Media record.release.arch":        "The entry does not declare an architecture.",

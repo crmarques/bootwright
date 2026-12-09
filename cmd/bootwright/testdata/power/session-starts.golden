@@ -99,6 +99,7 @@ env-ha-shape os-firewall-prepare-ceph-dc3-arbiter ceph-dc3-arbiter online
 env-ha-shape os-firewall-controller controller online
 env-ha-shape os-firewall-prepare-controller controller online
 lab-physical+agent-preflight os-disk-discovery-physical-01 physical-01 pre-stop
+lab-rhel+remote-provider substrate-host-remote-libvirt hypervisor online
 lab-rhel+remote-provider os-firewall-prepare-hypervisor hypervisor online
 lab-sno-installed-mirror-host+registry os-firewall-controller controller online
 lab-sno-installed-mirror-host+registry os-firewall-prepare-controller controller online

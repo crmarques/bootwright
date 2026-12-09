@@ -23,7 +23,7 @@ func renewalPlan(t *testing.T) reconciliation.Plan {
 	}
 	preflight, install := definition("preflight"), definition("install")
 	preflight.ProofWindow = &reconciliation.ProofWindow{Dependent: "install", LifetimeSeconds: 3600}
-	install.Dependencies, install.Exclusive = []string{"preflight"}, []string{"bmc-media"}
+	install.Dependencies, install.Exclusive = []string{"preflight"}, []string{"bmc-media:bmc.example.test:443"}
 	plan, err := reconciliation.NewPlan(reconciliation.Apply, []reconciliation.BlockDefinition{preflight, install})
 	if err != nil {
 		t.Fatalf("planning: %v", diagnostics.Of(err))

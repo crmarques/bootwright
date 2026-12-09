@@ -40,7 +40,7 @@
         "preflight"
       ],
       "exclusive": [
-        "bmc-media"
+        "bmc-media:bmc.example.test:443"
       ],
       "impacts": [
         "boot install"

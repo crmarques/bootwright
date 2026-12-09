@@ -64,6 +64,43 @@ func TestStageNamesAreClosedAndCanonical(t *testing.T) {
 	}
 }
 
+func TestFreshApplyRaisesStagesThroughTheResolvedGraph(t *testing.T) {
+	declared := []BlockDefinition{
+		staged("clients", StageController, "mirror"),
+		staged("service", StageInfrastructureServices, "clients", "provider"),
+		staged("provider", StageSubstrates, "host-addon"),
+		staged("host-addon", StageAddOns),
+		staged("mirror", StageInfrastructureServices, "mirror-host"),
+		staged("mirror-host", StageMachines),
+	}
+	fresh, err := NewApplyPlan(declared)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []struct {
+		id        string
+		effective Stage
+		home      Stage
+	}{
+		{"provider", StageAddOns, StageSubstrates},
+		{"service", StageAddOns, StageInfrastructureServices},
+		{"mirror", StageMachines, StageInfrastructureServices},
+		{"clients", StageController, StageController},
+	} {
+		got, _ := fresh.Block(want.id)
+		if got.Stage != want.effective || got.HomeStage() != want.home {
+			t.Errorf("%s has stage %s and home %s, want %s and %s", want.id, got.Stage, got.HomeStage(), want.effective, want.home)
+		}
+	}
+	legacy, err := NewPlan(Apply, declared)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if provider, _ := legacy.Block("provider"); provider.Stage != StageSubstrates || provider.DeclaredStage != "" {
+		t.Fatalf("reconstructing a frozen plan moved the provider to %s", provider.Stage)
+	}
+}
+
 func TestPlanRefusesABlockWithoutARecognizedStage(t *testing.T) {
 	for name, stage := range map[string]Stage{"absent": "", "invented": "storage"} {
 		t.Run(name, func(t *testing.T) {

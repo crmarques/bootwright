@@ -140,6 +140,8 @@ type BlockDefinition struct {
 	ID          string `json:"id"`
 	Description string `json:"description"`
 	Stage       Stage  `json:"stage"`
+	// DeclaredStage identifies the capability's stage when prerequisites raise it.
+	DeclaredStage Stage `json:"declaredStage,omitempty"`
 	// Requires resolves into Dependencies before the plan freezes, so a frozen
 	// block carries only the block identities it waits for.
 	Requires      []ObjectRef `json:"-"`
@@ -322,6 +324,16 @@ type Plan struct {
 
 // NewPlan orders definitions deterministically and freezes canonical requests.
 func NewPlan(verb Verb, definitions []BlockDefinition) (Plan, error) {
+	return newPlan(verb, definitions, false)
+}
+
+// NewApplyPlan freezes the effective stages of a freshly resolved graph.
+// Reconstructing a stored plan uses NewPlan and preserves its frozen stages.
+func NewApplyPlan(definitions []BlockDefinition) (Plan, error) {
+	return newPlan(Apply, definitions, true)
+}
+
+func newPlan(verb Verb, definitions []BlockDefinition, effectiveStages bool) (Plan, error) {
 	if verb != Apply && verb != Destroy && verb != Update {
 		return Plan{}, planError("lifecycle plan verb is not recognized")
 	}
@@ -371,6 +383,9 @@ func NewPlan(verb Verb, definitions []BlockDefinition) (Plan, error) {
 	ordered, err := order(resolved)
 	if err != nil {
 		return Plan{}, err
+	}
+	if effectiveStages {
+		raiseApplyStages(ordered)
 	}
 	blocks := make([]Block, 0, len(ordered))
 	for _, definition := range ordered {
@@ -819,7 +834,7 @@ func validClusterOwners(owners []string) bool {
 	return len(owners) <= 2 && uniqueSorted(owners) && !slices.ContainsFunc(owners, func(name string) bool { return !ValidSegment(name) })
 }
 
-func validateDefinition(definition BlockDefinition) error {
+func validateBlockIdentity(definition BlockDefinition) error {
 	if !ValidSegment(definition.ID) {
 		return planError("lifecycle block identity is not a safe segment")
 	}
@@ -829,11 +844,22 @@ func validateDefinition(definition BlockDefinition) error {
 	if !ValidStage(definition.Stage) {
 		return planError("lifecycle block requires a recognized stage")
 	}
+	if declared := definition.DeclaredStage; declared != "" &&
+		(!ValidStage(declared) || declared == StageController || declared.AtOrAbove(definition.Stage)) {
+		return planError("lifecycle block's declared stage must precede its effective stage")
+	}
 	if definition.Kind == "" || definition.Object == "" || definition.Implementation == "" {
 		return planError("lifecycle block requires its kind, object and implementation identity")
 	}
 	if !validDigest(definition.ContentDigest) {
 		return planError("lifecycle block requires its implementation content digest")
+	}
+	return nil
+}
+
+func validateDefinition(definition BlockDefinition) error {
+	if err := validateBlockIdentity(definition); err != nil {
+		return err
 	}
 	if len(definition.Dependencies) > MaxBlocks {
 		return planError("lifecycle block exceeds its dependency limit")

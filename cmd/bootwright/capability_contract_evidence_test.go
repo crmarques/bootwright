@@ -4,10 +4,10 @@ package main
 
 import (
 	"encoding/json"
-	"github.com/crmarques/bootwright/internal/adapterprotocol"
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/internal/controller/clients"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"

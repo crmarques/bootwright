@@ -203,6 +203,9 @@ func (d *display) lifecycleSteps(result lifecycle.PlanResult) {
 			}
 			marker := planStateMarker(state, r.options.ASCII)
 			detail := styleMuted(" · "+escapeDisplayLine(state), r.options)
+			if planned.DeclaredStage != "" {
+				detail += styleMuted(" · raised from "+escapeDisplayLine(lifecycleStageTitle(planned.DeclaredStage)), r.options)
+			}
 			if keepGoing && state != "done" {
 				detail += styleMuted(" · "+cleanupPreviewAction(planned), r.options)
 			} else if selected := selectionMarker(planned); selected != "" {

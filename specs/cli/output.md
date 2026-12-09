@@ -445,7 +445,8 @@ frozen blocks in plan order, each with `id`, `description`, `kind`, `object`,
 `stage`, `impacts`, `state`, `selection`, `waitsOn`, `after` (the places of the
 steps it waits for), `wave` (the earliest round it can start in, counted from
 one) and `consumes` (the authorizations its consequence needs). Executed
-steps carry the recorded block state. Preview fields `selection` and
+steps carry the recorded block state. A raised stage adds `declaredStage`.
+Preview fields `selection` and
 `waitsOn` are empty in executed results, where `blocks[].waitsFor` shows
 runtime waits. A removal step with a frozen phase carries `phase` as
 `pre-stop`, `online` or `deferred-stop`. Its plan row says when that

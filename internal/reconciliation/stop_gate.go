@@ -60,7 +60,7 @@ func stopGateImpacts(machines []string) []string {
 }
 
 func stopsAMachine(definition BlockDefinition) bool {
-	return !IsStopGate(definition) && (definition.Kind == string(api.Machine) || definition.Stage == StageMachines)
+	return !IsStopGate(definition) && (definition.Kind == string(api.Machine) || definition.HomeStage() == StageMachines)
 }
 
 func StopGateBound(plan Plan) int {
@@ -89,7 +89,7 @@ func validateStopGates(known map[string]BlockDefinition) error {
 		if !IsStopGate(gate) {
 			continue
 		}
-		if gate.ID != StopGatePrefix+gate.Object || gate.Implementation != StopGateEngine || gate.ContentDigest != StopGateContentDigest || gate.Stage != StageMachines ||
+		if gate.ID != StopGatePrefix+gate.Object || gate.Implementation != StopGateEngine || gate.ContentDigest != StopGateContentDigest || gate.Stage != StageMachines || gate.DeclaredStage != "" ||
 			gate.Inverse != nil || len(gate.Consumes) != 0 || gate.Relaxation != "" || len(gate.Prerequisites) != 0 || gate.Description != stopGateDescription(gate.Object) ||
 			len(gate.Exclusive) != 0 || gate.Throttle != "" || len(gate.ClusterOwners) != 0 || len(gate.Groups) != 0 || gate.ProofWindow != nil {
 			return planError("lifecycle stop gate " + gate.ID + " is not an engine stop gate")

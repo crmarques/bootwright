@@ -20,6 +20,7 @@ import (
 type memoryArea struct {
 	mutex       sync.Mutex
 	files       map[string][]byte
+	fileSizes   map[string]int64
 	directories map[string]bool
 	fail        map[string]error
 	reads       int
@@ -83,6 +84,9 @@ func (a *memoryArea) Usage(ctx context.Context) (int, int64, error) {
 		return 0, 0, err
 	}
 	entries, bytes := areadouble.Usage(a.files, a.directories)
+	for target, size := range a.fileSizes {
+		bytes += size - int64(len(a.files[target]))
+	}
 	return entries, bytes, nil
 }
 
@@ -96,7 +100,13 @@ func (a *memoryArea) Entries(ctx context.Context, target string) ([]Entry, error
 		return nil, err
 	}
 	a.listings++
-	return areadouble.Entries[Entry](a.files, a.directories, target), nil
+	entries := areadouble.Entries[Entry](a.files, a.directories, target)
+	for i := range entries {
+		if size, found := a.fileSizes[path.Join(target, entries[i].Name)]; found {
+			entries[i].Size = size
+		}
+	}
+	return entries, nil
 }
 
 func (a *memoryArea) EnsureDirectory(ctx context.Context, target string) error {

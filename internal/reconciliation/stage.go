@@ -46,6 +46,34 @@ func (s Stage) AtOrAbove(floor Stage) bool {
 	return slices.Index(Stages(), s) >= slices.Index(Stages(), floor)
 }
 
+func (d BlockDefinition) HomeStage() Stage {
+	if d.DeclaredStage != "" {
+		return d.DeclaredStage
+	}
+	return d.Stage
+}
+
+// raiseApplyStages walks dependency order. Controller steps keep their own
+// stage so selecting it can still admit their prerequisite closure.
+func raiseApplyStages(ordered []BlockDefinition) {
+	effective := make(map[string]Stage, len(ordered))
+	for i := range ordered {
+		block := &ordered[i]
+		if block.Stage != StageController {
+			home := block.HomeStage()
+			for _, dependency := range block.Dependencies {
+				if stage := effective[dependency]; stage.AtOrAbove(block.Stage) {
+					block.Stage = stage
+				}
+			}
+			if block.Stage != home {
+				block.DeclaredStage = home
+			}
+		}
+		effective[block.ID] = block.Stage
+	}
+}
+
 // StageSelection is the set of stages an invocation may start. An empty
 // selection admits every stage, which is what an omitted flag means.
 type StageSelection []Stage
@@ -116,7 +144,7 @@ func (s Selection) Targeted() bool { return len(s.Clusters) != 0 || len(s.Machin
 func (s Selection) Empty() bool { return len(s.Stages) == 0 && s.Until == "" && !s.Targeted() }
 
 func ClusterOwners(plan Plan, block Block) []string {
-	if plan.Preparation == nil && block.Kind == string(api.Machine) && block.Stage != StageClusters {
+	if plan.Preparation == nil && block.Kind == string(api.Machine) && block.HomeStage() != StageClusters {
 		return nil
 	}
 	if api.IsClusterKind(api.Kind(block.Kind)) && len(block.ClusterOwners) == 0 {

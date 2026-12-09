@@ -378,8 +378,14 @@ func hostEffects(request HostRequest) []reconciliation.LocatedEffect {
 	return effects
 }
 
-func (HostCapability) Facts(reconciliation.Block) (lifecycle.Facts, error) {
-	return lifecycle.Facts{OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval)}, nil
+func (HostCapability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
+	facts := lifecycle.Facts{OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval)}
+	request, err := DecodeHostRequest(block.Request)
+	if err != nil || request.Placement.Local() {
+		return facts, err
+	}
+	facts.OnlineRemoval = true
+	return facts.Of(lifecycle.RunsOn, request.Placement.Machine), nil
 }
 
 func (c HostCapability) Apply(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {

@@ -7,6 +7,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/storage/cephcluster"
@@ -15,6 +16,12 @@ import (
 
 type Runner interface {
 	Run(context.Context, lifecycle.RunRequest) (lifecycle.RunResult, error)
+}
+
+type SignOnFirewallProofs interface {
+	Planned(reconciliation.Block, machine.ListenerRestriction) bool
+	Ready(lifecycle.BlockEvidence, machine.ListenerRestriction) bool
+	DeclinesDashboard(context.Context, string) bool
 }
 
 const (

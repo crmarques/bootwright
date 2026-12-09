@@ -99,10 +99,7 @@ func lineDiff(want, got string) string {
 
 // admissibleGoldenSuffix names the golden of an example's admissible
 // projection beside the example's own, for an example admission refuses whole.
-const (
-	refusedExample         = "multidc-platform"
-	admissibleGoldenSuffix = "-admissible"
-)
+const admissibleGoldenSuffix = "-admissible"
 
 // An example is the declaration an operator starts from, so the effective
 // state render effective prints for it is contract: normalization, defaults

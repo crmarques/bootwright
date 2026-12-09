@@ -30,6 +30,7 @@ func contextDependencies() []contextEdge {
 		{"acquisition", "containercluster", "the list names a cluster's release repositories, mirrors and managed release copies through the installer's published selection"},
 		{"acquisition", "controller", "the list names the controller's host packages and client downloads through the controller's published selection and client request"},
 		{"acquisition", "infrastructureservices", "the list names each managed service's image and the managed mirrors' fill sets through Infrastructure services' published selection"},
+		{"acquisition", "machine", "the list uses the Machine firewall declaration and its native package names"},
 		{"acquisition", "storage", "the list names a managed Ceph cluster's images and package repository through storage's published defaults"},
 		{"acquisition", "substrate", "the list names the emulated BMC image a libvirt provider's Machines pull through the arm's published pulls"},
 		{"addons", "controller", "cluster-object runs consume the controller evidence and host egress the controller publishes (applicationDependencies)"},

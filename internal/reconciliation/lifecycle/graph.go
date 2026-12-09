@@ -149,7 +149,7 @@ func (s Service) freezeTracedGraph(definitions []reconciliation.BlockDefinition,
 	if definitions, err = s.pendingClosure(definitions, shapes); err != nil {
 		return reconciliation.Plan{}, nil, err
 	}
-	plan, err := reconciliation.NewPlan(reconciliation.Apply, definitions)
+	plan, err := reconciliation.NewApplyPlan(definitions)
 	if err != nil {
 		return reconciliation.Plan{}, nil, err
 	}

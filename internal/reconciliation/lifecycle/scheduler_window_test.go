@@ -128,9 +128,9 @@ func TestGroupAdmissionWaitsForTheInstallsOtherDependencies(t *testing.T) {
 // and the installation follows with no stall.
 func TestThreePreflightsOfOneClusterStartTogetherThenTheInstallWithNoStall(t *testing.T) {
 	t.Parallel()
-	h := scheduled(t, 4, keyed(windowed("preflight-one", "install"), "bmc:one"), keyed(windowed("preflight-two", "install"), "bmc-two"),
-		keyed(windowed("preflight-three", "install"), "bmc-three"),
-		keyed(dependent("install", "preflight-one", "preflight-three", "preflight-two"), "bmc:one", "bmc-three", "bmc-two"))
+	h := scheduled(t, 4, keyed(windowed("preflight-one", "install"), "bmc:one"), keyed(windowed("preflight-two", "install"), "bmc:two"),
+		keyed(windowed("preflight-three", "install"), "bmc:three"),
+		keyed(dependent("install", "preflight-one", "preflight-three", "preflight-two"), "bmc:one", "bmc:three", "bmc:two"))
 	watch := newOverlap(4)
 	t.Cleanup(watch.open)
 	h.capability.hold, h.capability.released = watch.enter, watch.leave
@@ -283,7 +283,7 @@ func TestContinuationsReserveInFrozenOrder(t *testing.T) {
 	done, failed := reconciliation.BlockDone, reconciliation.BlockFailed
 	for range 64 {
 		c := windowScheduler(t, map[string]reconciliation.BlockState{"preflight-a": done, "preflight-b": done, "install-a": failed, "install-b": failed},
-			keyed(windowed("preflight-a", "install-a"), "bmc:a"), keyed(windowed("preflight-b", "install-b"), "bmc-b"),
+			keyed(windowed("preflight-a", "install-a"), "bmc:a"), keyed(windowed("preflight-b", "install-b"), "bmc:b"),
 			keyed(dependent("install-a", "preflight-a"), "bmc-media:shared"), keyed(dependent("install-b", "preflight-b"), "bmc-media:shared"))
 		c.reserveContinuations()
 		if !c.spanOpen("install-a") || c.spanOpen("install-b") {
@@ -297,7 +297,7 @@ func TestContinuationsReserveInFrozenOrder(t *testing.T) {
 func TestAnExpiryRenewsTheWholeGroup(t *testing.T) {
 	t.Parallel()
 	plan, err := reconciliation.NewPlan(reconciliation.Apply, []reconciliation.BlockDefinition{keyed(windowed("preflight-one", "install"), "bmc:one"),
-		keyed(windowed("preflight-two", "install"), "bmc-two"), keyed(dependent("install", "preflight-one", "preflight-two"), "bmc:one", "bmc-two")})
+		keyed(windowed("preflight-two", "install"), "bmc:two"), keyed(dependent("install", "preflight-one", "preflight-two"), "bmc:one", "bmc:two")})
 	if err != nil {
 		t.Fatal(err)
 	}
