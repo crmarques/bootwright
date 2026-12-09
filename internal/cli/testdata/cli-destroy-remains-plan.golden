@@ -36,8 +36,9 @@
                      sanitized); the server and everything installed on it (released, left as
                      it is)
 
-    Concurrency  6 waves, widest 1 step
-    Plan digest  5d21f0c9b151
+    Concurrency            6 waves, widest 1 step
+    Selected input digest  d9922de4eea2
+    Plan digest            5d21f0c9b151
 operation: none
 verb: plan
 state: preview

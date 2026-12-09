@@ -129,6 +129,7 @@ type planPresentation struct {
 	AuthorizationSteps  []int                   `json:"authorizationSteps,omitempty"`
 	Authorizations      []string                `json:"authorizations,omitempty"`
 	Remains             []remainsPresentation   `json:"remains,omitempty"`
+	InputDigest         string                  `json:"inputDigest,omitempty"`
 	Plan                string                  `json:"plan,omitempty"`
 	Receipt             receiptPresentation     `json:"receipt"`
 }
@@ -148,6 +149,7 @@ func displayPlan(result *lifecycle.PlanResult) planPresentation {
 	shown.Clusters, shown.Machines = displayLines(result.Clusters), displayLines(result.Machines)
 	shown.Later, shown.Blocked, shown.Excluded = result.Later, result.Blocked, result.Excluded
 	shown.AuthorizationSteps = slices.Clone(result.AuthorizationSteps)
+	shown.InputDigest = escapeDisplayLine(result.InputDigest)
 	shown.AddsTo, shown.TakesBack, shown.Scope = escapeDisplayLine(result.AddsTo), displayLines(result.TakesBack), displayScope(result.Scope)
 	shown.Restores, shown.PowersOn, shown.StartsKeptOn, shown.Remains = escapeDisplayLine(result.Restores), displayLines(result.PowersOn), displayLines(result.StartsKeptOn), displayRemains(result.Remains)
 	shown.Releases = displayLines(result.Releases)

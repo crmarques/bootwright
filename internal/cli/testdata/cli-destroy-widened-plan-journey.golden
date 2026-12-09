@@ -17,13 +17,15 @@
   Remains after this destroy
     controller  the installed system of rhel-01 (outlives this context)
 
-    Concurrency  2 waves, widest 1 step
-    Floor        substrates and every stage built on it
-    Keeps        artifact-server-lab-artifacts
-    Restore      the next apply restores the 2 steps this takes back over the 1 it keeps, whose
-                 frozen values change only once a destroy takes them back
-    Requires     --authorize data-loss=59954088308c8007 (step 1)
-    Plan digest  0c499d639ed5
+    Concurrency            2 waves, widest 1 step
+    Floor                  substrates and every stage built on it
+    Keeps                  artifact-server-lab-artifacts
+    Restore                the next apply restores the 2 steps this takes back over the 1 it
+                           keeps, whose frozen values change only once a destroy takes them
+                           back
+    Requires               --authorize data-loss=59954088308c8007 (step 1)
+    Selected input digest  d9922de4eea2
+    Plan digest            0c499d639ed5
 operation: none
 verb: plan
 state: preview

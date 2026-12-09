@@ -15,8 +15,9 @@
     ○ 3. install the add-on gitops on ocp-01 · pending
     ○ 4. install the add-on logging on ocp-01 · pending
 
-    Concurrency  4 waves, widest 1 step
-    Plan digest  b4f9282c2449
+    Concurrency            4 waves, widest 1 step
+    Selected input digest  d9922de4eea2
+    Plan digest            b4f9282c2449
 operation: none
 verb: plan
 state: preview

@@ -56,9 +56,12 @@ func TestDestroySiteLabelsReadTheFrozenApplyRevision(t *testing.T) {
 			t.Fatalf("entry power used %v after %d compilations, want the already-compiled frozen site", got, calls)
 		}
 		engine := h.service.serving(command{})
-		_, previewed, _, err := engine.preview(ctx, engine.decider(nil), view, reconciliation.Destroy, reconciliation.Selection{})
+		result, previewed, _, err := engine.preview(ctx, engine.decider(nil), view, reconciliation.Destroy, reconciliation.Selection{})
 		if err != nil || previewed.sites["node"] != "original-site" || calls != 3 {
 			t.Fatalf("preview readiness received %v after %d compilations, %v", previewed.sites, calls, err)
+		}
+		if result.InputDigest != digestOf(h.workspace.inputs) || result.InputDigest == digestOf(frozen) || result.Plan == "" {
+			t.Fatalf("preview plan and selected input digests = %q and %q", result.Plan, result.InputDigest)
 		}
 		marked := operationPlan{
 			verb: reconciliation.Apply, finalize: true,

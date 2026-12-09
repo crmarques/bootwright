@@ -270,6 +270,9 @@ func planClosing(result lifecycle.PlanResult) []field {
 	if required := requiredAuthorizations(result.Steps, result.Authorizations, result.AuthorizationSteps); required != "" && !result.Finalizes {
 		closing = append(closing, field{Label: "Requires", Value: required})
 	}
+	if result.InputDigest != "" {
+		closing = append(closing, field{Label: "Selected input digest", Value: ShownDigest(result.InputDigest)})
+	}
 	if result.Plan != "" {
 		closing = append(closing, field{Label: "Plan digest", Value: ShownDigest(result.Plan)})
 	}
@@ -391,6 +394,9 @@ func writeLifecyclePlan(out io.Writer, result *lifecycle.PlanResult) error {
 	text.lines([]string{"Preview only; no changes have been made."})
 	if result.Settled {
 		text.lines([]string{"Nothing to do."})
+		if result.InputDigest != "" {
+			text.fields(field{Label: "Selected input digest", Value: ShownDigest(result.InputDigest)})
+		}
 		if err := text.writeTo(out); err != nil {
 			return err
 		}

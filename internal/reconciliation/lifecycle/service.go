@@ -201,7 +201,7 @@ func (s engine) planWithin(ctx context.Context, request PlanRequest, scope *reco
 	err = s.workspace.ReadLifecycle(ctx, name, func(view View) error {
 		// Read the same snapshot again before making an observation. A concurrent
 		// invocation can move the context while the binding is inspected.
-		if view.Identity() != result.Context || decided.basis.input != "" && inputDigest(view) != decided.basis.input {
+		if view.Identity() != result.Context || inputDigest(view) != result.InputDigest {
 			return engineInputMoved.Fail("the input changed before preview checks", "repeat the dry run for this context")
 		}
 		refuse := func(latest basis) error { return s.contextChanged(decided, read, latest) }
@@ -306,6 +306,9 @@ func (s engine) preview(ctx context.Context, decision decider, view View, previe
 	switch {
 	case finalizes && decided.noop || guardedFinalization:
 		result = planPreview(marked.plan, marked.plan, marked.states, reconciliation.Selection{}, s.ThrottleCapacity)
+		if result.Plan, err = marked.plan.Digest(); err != nil {
+			return nil, operationPlan{}, basis{}, err
+		}
 		result.Verb, result.Continuation, result.Finalizes = string(verb), true, true
 		result.Receipt = Receipt{Operation: marked.operation.ID, Verb: "plan", State: "preview", Next: string(verb)}
 		if !guardedFinalization {
@@ -337,6 +340,10 @@ func (s engine) preview(ctx context.Context, decision decider, view View, previe
 		result.Receipt = Receipt{Operation: decided.operation.ID, Verb: "plan", State: "preview", Next: nextAction(decided.operation, decided.plan, decided.states)}
 	}
 	result.Context, result.Bound = view.Identity(), s.concurrency()
+	result.InputDigest = decided.basis.input
+	if result.InputDigest == "" {
+		result.InputDigest = inputDigest(view)
+	}
 	if len(result.Steps) != 0 && (decided.sites == nil || result.Finalizes) {
 		sitePlan := decided
 		if result.Finalizes {

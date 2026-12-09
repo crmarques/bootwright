@@ -20,13 +20,15 @@
   Remains after this destroy
     controller  the installed system of rhel-01 (outlives this context)
 
-    Concurrency  4 waves, widest 1 step
-    Floor        machines and every stage built on it
-    Keeps        artifact-server-lab-artifacts, substrate-host-lab-libvirt
-    Restore      the next apply restores the 4 steps this takes back over the 2 it keeps, whose
-                 frozen values change only once a destroy takes them back
-    Requires     --authorize data-loss=0a0c6ea89e9f38eb (step 4)
-    Plan digest  3f28c6f8eaa6
+    Concurrency            4 waves, widest 1 step
+    Floor                  machines and every stage built on it
+    Keeps                  artifact-server-lab-artifacts, substrate-host-lab-libvirt
+    Restore                the next apply restores the 4 steps this takes back over the 2 it
+                           keeps, whose frozen values change only once a destroy takes them
+                           back
+    Requires               --authorize data-loss=0a0c6ea89e9f38eb (step 4)
+    Selected input digest  d9922de4eea2
+    Plan digest            3f28c6f8eaa6
 operation: none
 verb: plan
 state: preview

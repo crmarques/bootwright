@@ -209,7 +209,12 @@ func TestHumanAndJSONResultsHoldTheSameFacts(t *testing.T) {
 		Context: context, Verb: "destroy", Steps: []lifecycle.PlanStep{step},
 		Machines: []string{"parity-selected-machine"}, PowerOff: []string{"parity-entry-power"},
 		PowerOffAfterOnline: []string{"parity-online-power"},
+		InputDigest:         strings.Repeat("0123456789abcdef", 4),
 		Receipt:             lifecycle.Receipt{Operation: "parity-plan-record", Verb: "plan", State: "preview", Next: "destroy"},
+	}
+	if shown := displayPlan(plan); shown.InputDigest != plan.InputDigest ||
+		!strings.Contains(string(renderJourney(t, "plan", plan)), ShownDigest(plan.InputDigest)) {
+		t.Fatalf("preview did not show the selected input digest %q in both formats", plan.InputDigest)
 	}
 	operation := &lifecycle.OperationResult{
 		Context: context, Verb: "destroy", Blocks: []lifecycle.BlockResult{block},

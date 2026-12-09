@@ -354,7 +354,7 @@ pin nested shapes.
 
 | Command | Result kind | Required members | Optional members |
 | --- | --- | --- | --- |
-| `apply`, `destroy`, `machine discover`, `machine enroll` | `LifecyclePlan` | `context`, `verb`, `steps`, `stages`, `waves`, `widest`, `bound`, `startable`, `deferred`, `continuation`, `finalizes`, `powerOff`, `powerOffAfterOnline`, `receipt` | `keepGoing`, `checks`, `clusters`, `machines`, `until`, `later`, `blocked`, `excluded`, `settled`, `addsTo`, `restores`, `releases`, `takesBack`, `powersOn`, `updates`, `scope`, `widens`, `anotherBuild`, `startsKeptOn`, `authorizationSteps`, `authorizations`, `remains`, `plan` |
+| `apply`, `destroy`, `machine discover`, `machine enroll` | `LifecyclePlan` | `context`, `verb`, `steps`, `stages`, `waves`, `widest`, `bound`, `startable`, `deferred`, `continuation`, `finalizes`, `powerOff`, `powerOffAfterOnline`, `receipt` | `keepGoing`, `checks`, `clusters`, `machines`, `until`, `later`, `blocked`, `excluded`, `settled`, `addsTo`, `restores`, `releases`, `takesBack`, `powersOn`, `updates`, `scope`, `widens`, `anotherBuild`, `startsKeptOn`, `authorizationSteps`, `authorizations`, `remains`, `inputDigest`, `plan` |
 | `apply`, `destroy`, `machine enroll` | `LifecycleOperation` | `context`, `verb`, `steps`, `blocks`, `settled`, `recovered`, `nextCommand`, `receipt` | `keepGoing`, `remaining`, `unstartedBranches`, `retiringWithHosts`, `remainingSteps`, `scope`, `remains` |
 | `catalog add-ons info` | `AddOnInfo` | `package` |  |
 | `catalog add-ons list` | `AddOns` | `addOns` |  |
@@ -538,7 +538,10 @@ decides. The human view lists these under `Updates first`. `powerOff`,
 `Bootwright starts and stops again` and `Bootwright starts and keeps on`; `anotherBuild` carries
 `registeredBy` and the `steps` places this build runs; `authorizations`, present
 when the plan consumes one, lists each required token bound to the digest of
-its steps, as `data-loss=<digest>`; `plan` is the digest of the plan shown,
+its steps, as `data-loss=<digest>`. `inputDigest` is the digest of the
+selected input bytes read by the dry run and appears in text as
+`Selected input digest`. A continuation still uses its frozen plan.
+`plan` is the digest of the plan shown,
 whose first 12 hex characters close the human plan as `Plan digest` and are
 the digest its [confirmation](../cli.md#ordinary-confirmation) names; `settled` says the result
 performed no work and `recovered` names what it first completed; and `nextCommand` holds
