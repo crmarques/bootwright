@@ -188,6 +188,9 @@ func TestRestoreAndAdditionShareOneReachTable(t *testing.T) {
 	}
 	addition := restore
 	addition.restores, addition.running = "", nil
+	if targets, err := service.powerTargets(addition); err != nil || len(targets) != 0 {
+		t.Fatalf("adding the add-on and sign-on without an off row proves off %+v (%v)", targets, err)
+	}
 	lines, err := service.powersOn(addition)
 	if err != nil || !slices.Equal(lines, []string{"Machine/ceph-1 for addon", "Machine/node-a for addon", "Machine/node-b for addon"}) {
 		t.Fatalf("the addition shows %v (%v)", lines, err)

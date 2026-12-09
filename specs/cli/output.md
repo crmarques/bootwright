@@ -1191,7 +1191,7 @@ widens the unfinished staged destroy <id> from the <floor> stage to the whole
 context`, or `to the <floor> stage`, beside `widens`, a staged destroy's closes with a
 `Restore` field counting the steps the next apply restores, and a `destroy`
 of a lineage closes with `Takes back  <id>, then <id>` beside `takesBack`,
-and an apply with `Starts and stops again  Machine/<m> for <step>` beside `powersOn`. Every
+and an apply with `Bootwright starts and stops again  Machine/<m> for <step>` beside `powersOn`. Every
 presentation of a plan that consumes an authorization closes with a `Requires`
 field naming each token the invocation requires, bound to the digest of
 the steps that consume it, and those steps, as

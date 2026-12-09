@@ -229,7 +229,7 @@ func writeLifecycleSteps(text *display, result lifecycle.PlanResult) {
 		closing = append(closing, field{Label: "Takes back", Value: strings.Join(result.TakesBack, ", then ")})
 	}
 	for _, line := range result.PowersOn {
-		closing = append(closing, field{Label: "Starts and stops again", Value: line})
+		closing = append(closing, field{Label: "Bootwright starts and stops again", Value: line})
 	}
 	if scope := result.Scope; scope != nil {
 		closing = append(closing, seedField(scope))

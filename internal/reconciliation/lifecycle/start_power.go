@@ -406,12 +406,21 @@ func (s Service) powerTargets(decided operationPlan) ([]reconciliation.Block, er
 		plan = decided.plan
 	}
 	var blocks []reconciliation.Block
+	needOff := decided.verb == reconciliation.Destroy
 	off := offNeeds(plan)
+	if decided.verb == reconciliation.Apply && decided.predecessor != "" && decided.restores == "" && decided.plan.Preparation == nil {
+		var err error
+		off, err = addedOffNeeds(decided.plan)
+		if err != nil {
+			return nil, err
+		}
+		needOff = true
+	}
 	for _, block := range plan.Blocks {
 		if err := s.misLinked(block); err != nil {
 			return nil, err
 		}
-		if link, _ := s.ownHost(block); s.realizes(block) && (decided.verb != reconciliation.Destroy || off[link.Machine]) {
+		if link, _ := s.ownHost(block); s.realizes(block) && (!needOff || off[link.Machine]) {
 			blocks = append(blocks, block)
 		}
 	}
@@ -428,6 +437,22 @@ func (s Service) powerTargets(decided operationPlan) ([]reconciliation.Block, er
 		}
 	}
 	return blocks, nil
+}
+
+func addedOffNeeds(added reconciliation.Plan) (map[string]bool, error) {
+	off := map[string]bool{}
+	for _, block := range added.Blocks {
+		column, err := frozenColumn(block)
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range column {
+			if row.Power == reconciliation.PowerOff {
+				off[row.Machine] = true
+			}
+		}
+	}
+	return off, nil
 }
 
 type reachNeed struct {

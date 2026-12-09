@@ -43,8 +43,14 @@ func TestAnAdditiveApplysStartPowerPresentsAStagedRebindOfAKeptMachine(t *testin
 			return err
 		}
 		decided.fresh, decided.noop, decided.predecessor, decided.lineagePlan = true, false, restoring.ID, merged
+		added := reachBlock("added", "ArtifactServer", "artifact-server-nginx-v1", "added", reconciliation.StageInfrastructureServices, nil)
+		added.Hosts = &[]reconciliation.ApplyHost{{Machine: "node-a", Power: reconciliation.PowerOff}}
+		decided.plan.Blocks = []reconciliation.Block{added}
 		if decided.entry, err = h.service.serving(command{}).entryTargets(ctx, view, decided); err != nil {
 			return err
+		}
+		if len(decided.entry) != 1 || decided.entry[0].Object != "node-a" {
+			t.Fatalf("the additive off proof targets %+v, want node-a", decided.entry)
 		}
 		prove, err := h.service.serving(command{}).prepareStart(ctx, view, decided, decided.basis)
 		if err != nil || prove == nil {

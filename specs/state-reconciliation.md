@@ -5969,8 +5969,10 @@ no inert-update proof reads it. The kept-host proof reads
 [power session](#power-session)'s start set and `powersOn` read `on` rows,
 and a step's own `power-on` and `power-off` impacts name only Machines its
 column needs `off`, which it boots itself
-(`TestEveryApplyPowerImpactIsTheStepsOwnBoot`); the fresh apply's entry set stays every realizing
-Machine step. A frozen apply block without a column refuses
+(`TestEveryApplyPowerImpactIsTheStepsOwnBoot`). A first apply's entry set
+includes every realizing Machine step. An additive apply proves off only the
+Machines whose added blocks freeze an `off` row, so adding a step that only
+needs hosts running requires no outage. A frozen apply block without a column refuses
 `engine.other-build`. An `on` and an `off` need on one Machine that the
 apply order puts neither way refuses the apply, or the merged
 continuation, before registration with `plan.power-conflict`; two `on`
