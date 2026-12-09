@@ -89,7 +89,8 @@ func TestGeneratedIntegrations(t *testing.T) {
 						want  []string
 					}{
 						{"commands", []string{"c"}, []string{"catalog", "cluster", "completion", "context"}},
-						{"check flag", []string{"context", "init", "--ch"}, []string{"--check"}},
+						{"context init preview flag", []string{"context", "init", "--dry"}, []string{"--dry-run"}},
+						{"install verification flag", []string{"install", "--ver"}, []string{"--verify"}},
 						{"lifecycle preview flag", []string{"apply", "--dry"}, []string{"--dry-run"}},
 						{"catalog commands", []string{"catalog", ""}, []string{"add-ons", "artifact", "media", "schema"}},
 						{"nested commands", []string{"cluster", "k"}, []string{"keyring", "kubeconfig", "kubectl"}},
