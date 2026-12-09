@@ -30,6 +30,7 @@ def source_bundle():
             "ceph_pull_broker": '"""Fixed fixture."""\n',
             "held_directory": '"""Fixed fixture."""\n', "registry_auth": '"""Fixed fixture."""\n', "private_files": '"""Fixed fixture."""\n',
             "atomic_publish": '"""Fixed fixture."""\n', "host_lock": '"""Fixed fixture."""\n', "file_identity": '"""Fixed fixture."""\n',
+            "managedos_host_selinux": '"""Fixed fixture."""\n',
             "ceph_tunnel": '"""Fixed fixture."""\n', "ceph_tunnel_staging": '"""Fixed fixture."""\n', "ceph_tunnel_custody": '"""Fixed fixture."""\n',
             "ceph_native_observe": '"""Fixed fixture."""\n', "ceph_native_stretch": '"""Fixed fixture."""\n', "ceph_native_resources": '"""Fixed fixture."""\n',
             "ceph_native_kept": '"""Fixed fixture."""\n',
@@ -69,6 +70,7 @@ def test_specialization_registry_ships_in_the_closed_bundle_after_diagnostics():
     assert names.index("native_specializations") == names.index("native_diagnostics") + 1
     assert names.index("physical_machine_identity") < names.index("physical_erase_worker") < names.index("ceph_host_runtime")
     assert names.index("bounded_process") < names.index("physical_erase_worker")
+    assert names.index("atomic_publish") < names.index("managedos_host_selinux") < names.index("ceph_native")
     for shared in ("canonical_json", "bounded_process"):
         assert all(names.index(shared) < names.index(user) for user in ("ceph_tunnel_staging", "ceph_tunnel_custody", "ceph_native"))
     sources = ceph_transport.Transport.native_sources()

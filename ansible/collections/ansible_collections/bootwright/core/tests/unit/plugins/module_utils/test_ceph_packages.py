@@ -169,6 +169,12 @@ def boundary(package_request, monkeypatch):
         return {"changed": True, "planDigest": plan["digest"], "afterSHA256": plan["afterSHA256"]}
 
     monkeypatch.setattr(native_apply, "apply", apply)
+
+    def vendor(request, host, grant, frozen, binding, durable, acquire, scratch):
+        assert frozen == plan and "complete.json" not in journal.records and state["inventorySHA256"] == plan["afterSHA256"]
+        events.append("preflight")
+
+    monkeypatch.setattr(packages, "vendor_preflight", vendor)
     return SimpleNamespace(plan=plan, journal=journal, acquisition=acquisition, state=state, events=events, proofs=proofs)
 
 
@@ -251,7 +257,7 @@ def test_frozen_complete_closure_and_publisher_checks_precede_eula_transaction(p
     first = prepare(package_request, boundary)
     assert first == {"changed": True, "ready": True, "planDigest": boundary.plan["digest"]}
     assert boundary.journal.writes == ["decision.json", "verified.json", "complete.json"]
-    assert boundary.events[-1] == "transaction"
+    assert boundary.events[-2:] == ["transaction", "preflight"]
     replay = prepare(package_request, boundary)
     assert replay == dict(first, changed=False)
     assert boundary.acquisition.calls == ["metadata", "payloads"]
@@ -358,6 +364,109 @@ def test_an_unsupported_release_prevents_even_package_acquisition(package_reques
     assert boundary.acquisition.calls == [] and boundary.journal.writes == []
 
 
+def test_a_refused_vendor_preflight_leaves_the_decision_incomplete_and_reruns_on_the_next_apply(package_request, boundary, monkeypatch):
+    def refused(*args):
+        boundary.events.append("preflight")
+        raise ceph_native.Refusal("preflight-state")
+
+    monkeypatch.setattr(packages, "vendor_preflight", refused)
+    with pytest.raises(ceph_native.Refusal, match="^preflight-state$"):
+        prepare(package_request, boundary)
+    assert "complete.json" not in boundary.journal.records and boundary.events[-2:] == ["transaction", "preflight"]
+    monkeypatch.setattr(packages, "vendor_preflight", lambda *args: boundary.events.append("preflight"))
+    assert prepare(package_request, boundary)["ready"] is True
+    assert boundary.events.count("transaction") == 1 and boundary.events.count("preflight") == 2
+    assert "complete.json" in boundary.journal.records
+
+
+class Preflight:
+    """Records what the package step hands the vendor preflight; every effect-bearing step is replaced."""
+
+    def __init__(self, monkeypatch, signers):
+        self.seen = {}
+        self.signers = signers
+        monkeypatch.setattr(native_signatures, "declared_keys", self.declared)
+        monkeypatch.setattr(packages, "require_installed_signers", lambda query, fingerprints, key_file: self.record("keys", fingerprints))
+        monkeypatch.setattr(packages.ceph_preflight, "prove_tool", lambda query, archives, coordinate: self.record(
+            "tool", (archives, coordinate)) or ({}, "ansible-core-0:2.14.18-1.el9.x86_64", {}, "d" * 64))
+        monkeypatch.setattr(packages.ceph_preflight, "project_tool", lambda scratch, trees: {"cephadm-preflight.yml": "d" * 64})
+        monkeypatch.setattr(packages.ceph_preflight, "admit", lambda tree, coordinate, tool: {"firewallSwitch": True})
+        monkeypatch.setattr(packages.ceph_preflight, "variables", lambda preflight, admitted, coordinate, digest: self.record("request", preflight))
+        monkeypatch.setattr(packages.ceph_preflight, "host_facts", lambda platform_os: {"selinux": ("enforcing", "targeted", "1")})
+        monkeypatch.setattr(ceph_native, "prove_selinux", lambda entry: self.record("selinux", entry))
+        monkeypatch.setattr(packages.ceph_preflight, "require_preconditions", lambda facts, admitted, owner: self.record("owner", owner))
+        monkeypatch.setattr(packages.ceph_preflight, "prepare", self.prepare)
+
+    def declared(self, grant, role):
+        native_signatures.role_blocks(grant, role)
+        self.seen.setdefault("roles", []).append(role)
+        return {fingerprint: SimpleNamespace(raw_key=key) for fingerprint, key in self.signers[role].items()}
+
+    def record(self, name, value):
+        self.seen[name] = value
+
+    def prepare(self, journal, row, run, preconditions):
+        preconditions()
+        self.record("row", row)
+        return {"changed": False}
+
+
+def test_the_vendor_preflight_takes_only_frozen_inputs_and_declared_signers(package_request, monkeypatch, tmp_path):
+    block = b"-----BEGIN PGP PUBLIC KEY BLOCK-----\nx\n-----END PGP PUBLIC KEY BLOCK-----\n"
+    declared = {"ceph": {"A" * 40: block}, "platform": {"B" * 40: block, "C" * 40: block}}
+    preflight = Preflight(monkeypatch, declared)
+    package_request["hosts"][0]["selinux"] = "managed"
+    package_request["services"][2]["spec"]["encrypted"] = True
+    plan = plan_fixture()
+    grant = dict(packages.transaction_request(package_request), plan=plan, payloads=Acquisition().payloads(str(tmp_path), plan))
+    packages.vendor_preflight(package_request, "node-1", grant, plan, "e" * 64, Journal(), Acquisition(), str(tmp_path))
+    signers = ["A" * 40, "B" * 40, "C" * 40]
+    assert preflight.seen["tool"] == ({packages.nevra(p): grant["payloads"][p["source"]["id"]] for p in plan["packages"]}, "5.0.3-1")
+    assert preflight.seen["owner"] == "managed" and preflight.seen["keys"] == signers
+    assert preflight.seen["roles"] == ["ceph", "platform"]
+    assert preflight.seen["selinux"] == package_request["hosts"][0]
+    assert preflight.seen["request"]["signers"] == signers and "cryptsetup" in preflight.seen["request"]["packages"]
+    assert preflight.seen["row"]["planDigest"] == plan["digest"] and preflight.seen["row"]["ansible"] == "ansible-core-0:2.14.18-1.el9.x86_64"
+
+
+def test_the_preflight_requires_the_full_fingerprint_of_every_selected_key(monkeypatch):
+    import sys
+    import types
+
+    class Info:
+        def __init__(self, fingerprint):
+            self.fingerprint = fingerprint.lower()
+    crypto = types.ModuleType("dnf.crypto")
+    key_sets = {b"keys": ["A" * 32 + "B" * 8, "C" * 40], b"selected": ["A" * 32 + "B" * 8], b"other": ["B" * 40]}
+    crypto.rawkey2infos = lambda stream: [Info(fingerprint) for fingerprint in key_sets[stream.read()]]
+    dnf = types.ModuleType("dnf")
+    dnf.crypto = crypto
+    monkeypatch.setitem(sys.modules, "dnf", dnf)
+    monkeypatch.setitem(sys.modules, "dnf.crypto", crypto)
+
+    def read(arguments):
+        assert arguments == ["-qa", "--qf", "%{DESCRIPTION}\\n", "gpg-pubkey"]
+        return b"keys"
+
+    packages.require_installed_signers(read, ["A" * 32 + "B" * 8], b"selected")
+    with pytest.raises(ceph_native.Refusal, match="^preflight-keys$"):
+        packages.require_installed_signers(read, ["B" * 40], b"other")
+    with pytest.raises(ceph_native.Refusal, match="^package-signature$"):
+        packages.require_installed_signers(read, ["A" * 32 + "B" * 8], b"other")
+
+
+def test_without_declared_signers_or_a_frozen_selinux_owner_the_preflight_refuses_before_any_effect(package_request, monkeypatch):
+    preflight = Preflight(monkeypatch, {"ceph": {"A" * 40: b"-----BEGIN PGP PUBLIC KEY BLOCK-----\n"}})
+    plan = plan_fixture()
+    package_request["hosts"][0].pop("selinux", None)
+    with pytest.raises(ceph_native.Refusal, match="^request$"):
+        packages.vendor_preflight(package_request, "node-1", {"platform": {"os": "rhel"}}, plan, "e" * 64, Journal(), Acquisition(), "/x")
+    package_request["hosts"][0]["selinux"] = "external"
+    with pytest.raises(ceph_native.NativeFailure, match="^package-signature$"):
+        packages.vendor_preflight(package_request, "node-1", {"platform": {"os": "rhel"}}, plan, "e" * 64, Journal(), Acquisition(), "/x")
+    assert preflight.seen == {}
+
+
 def test_license_acceptance_is_yes_scoped_and_never_inferred_from_environment(monkeypatch):
     monkeypatch.setenv("ACCEPT_EULA", "operator-value")
     with pytest.raises(ceph_native.Refusal):
@@ -375,6 +484,9 @@ def test_shared_resolver_ceph_policy_has_only_exact_provider_roots():
     assert native_resolution.selected_roots(grant) == [("ceph", "cephadm", "20.2.1-405.el9cp"), ("ceph", "ceph-common", "20.2.1-405.el9cp"),
                                                        ("ansible", "cephadm-ansible", "5.0.3-1"), ("license", "ibm-storage-ceph-license", "latest"),
                                                        ("broker", "openssl", "latest"), ("runtime", "podman", "latest"),
+                                                       ("preflight", "chrony", "latest"), ("preflight", "firewalld", "latest"),
+                                                       ("preflight", "lvm2", "latest"), ("preflight", "python3-pyyaml", "latest"),
+                                                       ("preflight", "sos", "latest"),
                                                        ("inherited-policy", "crypto-policies", "latest"),
                                                        ("inherited-policy", "crypto-policies-scripts", "latest")]
     for change in (dict(policy="unknown"), dict(versions={"ceph": "latest", "license": "latest"}),
@@ -973,12 +1085,12 @@ def inherited_boundary(package_request, boundary, monkeypatch):
 def test_ordinary_transaction_adds_authenticated_inherited_policy_roots_before_transaction(package_request, inherited_boundary):
     b = inherited_boundary
     result = prepare(package_request, b)
-    assert result["ready"] and b.events == ["payload-integrity", "publisher-verification", "transaction", "policy-installed"]
+    assert result["ready"] and b.events == ["payload-integrity", "publisher-verification", "transaction", "policy-installed", "preflight"]
     assert b.journal.writes == ["decision.json", "verified.json", "complete.json"]
     assert packages.transaction_request(baseline())["versions"] == {
         "ceph": "20.2.1-405.el9cp", "ansible": "5.0.3-1", "license": "latest", "inheritedPolicy": "latest"}
-    assert [p["name"] for p in b.plan["packages"] if p["signer"] == native_resolution.PLATFORM_SIGNER] == [
-        "openssl", "podman", "crypto-policies", "crypto-policies-scripts"]
+    assert {p["name"] for p in b.plan["packages"] if p["signer"] == native_resolution.PLATFORM_SIGNER} == {
+        "openssl", "podman", "chrony", "firewalld", "lvm2", "python3-pyyaml", "sos", "crypto-policies", "crypto-policies-scripts"}
     again = prepare(package_request, b)
     assert again == dict(result, changed=False) and b.events.count("transaction") == 1
     assert b.events.count("policy-installed") == 2

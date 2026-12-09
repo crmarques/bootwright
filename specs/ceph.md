@@ -294,12 +294,31 @@ the value leaves with the cluster
 ([D219](milestones/backlog.md#d219)). Held by
 `test_a_bound_already_at_or_above_the_floor_is_never_written_or_lowered` and
 `test_a_running_mon_that_never_holds_the_bound_refuses_before_acceptance`.
-Before provider host preparation, read-only checks prove it will neither
-install packages through ambient repositories outside that frozen decision nor
-enable or start a time service. Only then may the selected native host check
-run. A refusal leaves no bootstrap attempt. Bootstrap retains its own
-container-engine initialization; a separate prerequisite-check process cannot
-initialize that invocation's state.
+The frozen closure carries the vendor preflight's packages, YAML reader and
+signed Ansible and Python RPMs. Existing runtime providers keep their exact
+versions. After installing the closure and before completing the decision,
+the package step runs the pinned `cephadm-preflight.yml`
+([B1370](milestones/m2.md#b1370)). It verifies and copies the tool, the two
+collections, `ansible-playbook` and the Python runtime files against signed RPMs.
+The private mount namespace binds the vendor and collection copies read-only
+at their package paths. Ansible uses only those collections and empty ambient
+plugin directories. Isolated Python skips site initialization and imports the
+copied code. The installed OS supplies its interpreter, standard library and
+native tools. Bootwright sets the launcher controls and variables the pinned
+tool reads.
+
+Under the inherited host-packages lock, the worker reads the attempt, re-proves
+firewalld and managed or external SELinux, and checks the selected keys' full
+fingerprints in the host's RPM keyring. It clears earlier repository residue
+and records the package inventory and host settings before the run. The
+namespace exposes only the run's local repository of verified RPMs. Package
+manager plugins and weak dependencies are disabled. An independent watchdog
+bounds the run after the worker dies. Recovery removes the local repository.
+Preflight leaves RPM key custody with the package transaction. On success,
+inventory equals the frozen after inventory, added packages belong to the
+closure, removals have replacements, and time service, firewall, SELinux and
+registries configuration are unchanged. Any other result retains the attempt
+and refuses before bootstrap. Bootstrap initializes its own container engine.
 After the closure verifies in a scratch keyring, the host's RPM database gains
 every declared key of each role the decision names, never a key file of the
 host or a downloaded one, before the transaction checks them.

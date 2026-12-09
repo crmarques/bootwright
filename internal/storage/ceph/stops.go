@@ -106,6 +106,9 @@ var (
 	cephCreationBusy = diagnostics.Stop{Code: "ceph.creation-busy", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyNone,
 		Confinement: diagnostics.ConfinementNone, Cause: diagnostics.CauseConcurrency, Recovery: diagnostics.RecoveryWait,
 		Meaning: "another Bootwright worker holds the bootstrap host's creation lock for this Ceph resource, so the block changed nothing", Remedy: "apply again once the other command finishes"}
+	cephHostPackagesBusy = diagnostics.Stop{Code: "ceph.host-packages-busy", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyUnproved,
+		Cause: diagnostics.CauseConcurrency, Recovery: diagnostics.RecoveryWait,
+		Meaning: "the Ceph preflight could not acquire the host's package lock within its wait", Remedy: "apply again once the current preflight finishes"}
 	cephReadinessTimeout = diagnostics.Stop{Code: "ceph.readiness-timeout", Level: diagnostics.LevelAdapterRun, Certainty: diagnostics.CertaintyUnproved,
 		Cause: diagnostics.CauseDeadline, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the cluster did not reach readiness within the bound of its wait, which may run a remedy inside its window, so the block's effect is unproved",
@@ -177,7 +180,7 @@ var stops = []diagnostics.Stop{
 	cephRequestInvalid, cephUnconfigured, cephRecordsMissing, cephSignOnSuspensionDamaged, cephEvidenceMismatch, cephProofMismatch, cephOtherBuild, cephHostKeyInvalid, cephDisksShared, cephFipsUnproved,
 	cephUnsupportedRelease, cephLicenseUnaccepted, cephImageInvalid, cephUnsupportedProfile, cephUnsupportedTopology, cephUnsupportedService, cephUnsupportedDisk, cephUnsupportedPool,
 	cephPackageSourceUnsupported, cephBudgetExceeded, cephRetirementRefused, cephHostsSurvive, cephSecretInvalid, cephStretchIntent, cephSSHPolicyExcluded, cephSSHPolicyUnreadable,
-	cephDeviceRefused, cephUnqualified, cephForeign, cephDrifted, cephPrerequisite, cephPreconditionUnmet, cephCreationBusy, cephReadinessTimeout, cephNotReady, cephOSDUnproved, cephCryptsetupMissing, cephadmPayloadBound, cephPackageSourceMoved, cephPackageUnproved, cephBoundaryUnproved, cephPartialCluster, cephEnrollmentBudget,
+	cephDeviceRefused, cephUnqualified, cephForeign, cephDrifted, cephPrerequisite, cephPreconditionUnmet, cephCreationBusy, cephHostPackagesBusy, cephReadinessTimeout, cephNotReady, cephOSDUnproved, cephCryptsetupMissing, cephadmPayloadBound, cephPackageSourceMoved, cephPackageUnproved, cephBoundaryUnproved, cephPartialCluster, cephEnrollmentBudget,
 	cephConsumerIncomplete, cephUnproved, cephResultInvalid, cephEvidenceUnproved, cephTiebreakerUnproved, cephSignOnUnaddable, cephSignOnFirewallUnmanaged, cephSignOnBypassOpen,
 }
 

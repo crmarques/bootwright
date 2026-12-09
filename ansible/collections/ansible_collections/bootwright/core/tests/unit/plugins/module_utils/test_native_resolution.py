@@ -232,7 +232,7 @@ def rpm_package(name, repoid, version="2", release="1", requires=(), recommends=
     value = package(name, version, release, "noarch")
     value.repoid, value.location = repoid, "Packages/" + name + ".rpm"
     value.chksum, value.downloadsize = (8, bytes(range(32))), 64
-    value.requires, value.recommends = set(requires), set(recommends)
+    value.requires, value.regular_requires, value.recommends = set(requires), list(requires), set(recommends)
     return value
 
 
@@ -246,11 +246,13 @@ def providers():
     return [
         rpm_package("cephadm", IBM, "20.2.1", "405.el9cp", requires=("ibm-storage-ceph-license", "lvm2", "python3"), recommends=("podman",)),
         rpm_package("ceph-common", IBM, "20.2.1", "405.el9cp"),
-        rpm_package("cephadm-ansible", IBM, "5.0.3", "1.el9cp"),
+        rpm_package("cephadm-ansible", IBM, "5.0.3", "1.el9cp", requires=native.PREFLIGHT_RUNTIME[:3]),
         rpm_package("ibm-storage-ceph-license", IBM, "9.1", "1.el9cp"),
         rpm_package("lvm2", BASEOS), rpm_package("python3", BASEOS),
         rpm_package("podman", APPSTREAM, "5.6.0", "1.el9_8", requires=("conmon",)), rpm_package("conmon", APPSTREAM),
-    ]
+        rpm_package("python3-dnf", BASEOS, requires=("python3-libdnf",)), rpm_package("python3-libdnf", BASEOS),
+        rpm_package("python3-libdnf", BASEOS, version="3"),
+    ] + [rpm_package(name, BASEOS) for name in ("chrony", "firewalld", "python3-pyyaml", "sos", *native.PREFLIGHT_RUNTIME[:3])]
 
 
 def repository(identifier, base=None, signer=None):
@@ -266,15 +268,32 @@ def solve(available, repositories, plan=None):
     import sys
     import types
 
+    installed = [rpm_package("python3-dnf", "@System", requires=("python3-libdnf",)), rpm_package("python3-libdnf", "@System")]
+
     class Conf(SimpleNamespace):
         def __init__(self):
             super().__init__(substitutions={})
+
+    class Query(tuple):
+        def installed(self):
+            return self.filter(repoid="@System")
+
+        def available(self):
+            return Query(pkg for pkg in self if pkg.repoid != "@System")
+
+        def filter(self, **fields):
+            if "pkg" in fields:
+                return Query(pkg for pkg in self if pkg in fields["pkg"])
+            if "provides" in fields:
+                return Query(pkg for pkg in self if pkg.name in fields["provides"])
+            return Query(pkg for pkg in self if all(getattr(pkg, key) == value for key, value in fields.items()))
 
     class Base:
         def __init__(self, conf):
             self.conf, self.marked, self.transaction = conf, [], None
             self.repos = SimpleNamespace(add=lambda repo: None)
-            self.sack = SimpleNamespace(query=lambda: SimpleNamespace(installed=lambda: []))
+            self.available = available
+            self.sack = SimpleNamespace(query=lambda: Query(self.available + installed))
 
         def fill_sack(self, **kwargs):
             pass
@@ -283,7 +302,9 @@ def solve(available, repositories, plan=None):
             pass
 
         def add_remote_rpms(self, paths, strict):
-            return [copy.copy(candidate) for candidate in available]
+            records = [{key: record[key] for key in native.identity(available[0])} for record in plan["packages"]]
+            self.available = [copy.copy(candidate) for candidate in available if native.identity(candidate) in records]
+            return self.available
 
         def package_install(self, chosen, strict):
             self.marked.append(chosen)
@@ -292,11 +313,12 @@ def solve(available, repositories, plan=None):
             closure, pending = {}, list(self.marked)
             while pending:
                 chosen = pending.pop()
-                if chosen.name in closure:
+                if chosen.name in closure or native.identity(chosen) in [native.identity(pkg) for pkg in installed]:
                     continue
                 closure[chosen.name] = chosen
                 wanted = chosen.requires | (chosen.recommends if self.conf.install_weak_deps else set())
-                pending.extend(candidate for candidate in available if candidate.name in wanted)
+                pending.extend(candidate for candidate in self.available if candidate.name in wanted
+                               and candidate.name not in {pkg.name for pkg in installed})
             self.transaction = SimpleNamespace(install_set=list(closure.values()), remove_set=[])
 
     def subject(value):
@@ -336,6 +358,9 @@ class WeakDependencySolve(unittest.TestCase):
         self.assertIn({"key": "runtime", "requested": "latest", "package": native.identity(podman)}, plan["roots"])
         record = next(value for value in plan["packages"] if value["name"] == "podman")
         self.assertEqual(record["source"]["url"], "https://tree.example.test/rhel-appstream/Packages/podman.rpm")
+        runtime = {value["name"]: value["version"] for value in plan["packages"] if value["name"] in ("python3-dnf", "python3-libdnf")}
+        self.assertEqual(runtime, {"python3-dnf": "2", "python3-libdnf": "2"})
+        self.assertTrue(set(runtime).isdisjoint(installed))
 
 
 class RootBinding(unittest.TestCase):

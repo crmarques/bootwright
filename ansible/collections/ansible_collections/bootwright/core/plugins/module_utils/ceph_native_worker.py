@@ -28,7 +28,7 @@ if globals().get("__package__"):
 
 PREFIX = "ansible_collections.bootwright.core.plugins.module_utils"
 MODULES = ("native_diagnostics", "native_specializations", "canonical_json", "bounded_process", "tls_trust",
-           "private_files", "registry_auth", "held_directory", "atomic_publish", "host_lock", "file_identity",
+           "private_files", "registry_auth", "held_directory", "atomic_publish", "host_lock", "file_identity", "managedos_host_selinux",
            "ceph_tunnel", "ceph_tunnel_staging", "ceph_native_observe", "ceph_native", "ceph_tunnel_custody", "ceph_monitoring_template",
            "ceph_native_resources", "ceph_native_stretch", "ceph_native_nfs", "ceph_native_nvmeof", "ceph_native_observability", "ceph_signon_native",
            "ceph_native_units",

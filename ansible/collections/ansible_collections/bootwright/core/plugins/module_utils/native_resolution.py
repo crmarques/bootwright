@@ -145,8 +145,11 @@ def selected_roots(request):
     roots.append(("broker", "openssl", "latest"))
     # cephadm only recommends its container runtime, and this solve installs no weak dependency.
     roots.append(("runtime", "podman", "latest"))
+    # The vendor preflight's own package list and its admission's YAML reader come from the same frozen closure.
+    roots.extend(("preflight", name, "latest") for name in ("chrony", "firewalld", "lvm2", "python3-pyyaml", "sos"))
     if "nfsGanesha" in versions:
         roots.append(("nfsGanesha", "nfs-ganesha", versions["nfsGanesha"]))
+        roots.append(("preflight", "rpcbind", "latest"))
     if "inheritedPolicy" in versions:
         roots.extend(("inherited-policy", name, versions["inheritedPolicy"]) for name in ("crypto-policies", "crypto-policies-scripts"))
     return roots
@@ -165,6 +168,7 @@ def root_binding(key):
         "nfsGanesha": (CEPH_SIGNER, IBM_CEPH_ROLES),
         "broker": (PLATFORM_SIGNER, RHEL_ROLES),
         "runtime": (PLATFORM_SIGNER, RHEL_ROLES),
+        "preflight": (PLATFORM_SIGNER, RHEL_ROLES),
         "inherited-policy": (PLATFORM_SIGNER, RHEL_ROLES),
     }.get(key, (None, frozenset()))
 
@@ -356,8 +360,9 @@ def package_record(package, request):
     return value
 
 
-def assemble(request, before, roots, inbound, outbound, compare, solver_version):
-    packages, root_values = {}, []
+def assemble(request, before, roots, inbound, outbound, compare, solver_version, runtime=()):
+    packages = {record["source"]["id"]: record for record in runtime}
+    root_values = []
     root_names = {}
     explicit_ceph_roots = set()
     for key, requested, package in roots:
@@ -451,6 +456,56 @@ def authored_candidates(base, name, requested, *, unversioned=False):
             if package.name == name]
 
 
+PREFLIGHT_RUNTIME = ("ansible-core", "ansible-collection-ansible-posix", "ansible-collection-community-general", "python3-dnf")
+PYTHON_PACKAGE = re.compile(r"python3(?:\.[0-9]+)?-")
+
+
+def runtime_packages(sack, inbound, outbound):
+    """Project the native post-transaction providers of the preflight's Python dependencies."""
+    removed = {canonical(value) for value in outbound}
+    selected = {canonical(identity(pkg)): pkg for pkg in sack.query().installed() if canonical(identity(pkg)) not in removed}
+    selected.update((canonical(identity(pkg)), pkg) for pkg in inbound)
+    selected_query = sack.query().filter(pkg=list(selected.values()))
+    pending = []
+    for name in PREFLIGHT_RUNTIME:
+        candidates = [pkg for pkg in selected.values() if pkg.name == name and pkg.arch in ("x86_64", "noarch")]
+        if len(candidates) != 1:
+            raise ValueError("native preflight runtime package is missing or ambiguous")
+        pending.extend(candidates)
+    runtime = {}
+    while pending:
+        pkg = pending.pop()
+        key = canonical(identity(pkg))
+        if key in runtime:
+            continue
+        runtime[key] = pkg
+        if len(runtime) > MAX_PACKAGES:
+            raise ValueError("native preflight runtime limit")
+        requires = list(pkg.requires)
+        if requires:
+            pending.extend(peer for peer in selected_query.filter(provides=requires) if PYTHON_PACKAGE.match(peer.name))
+    return [runtime[key] for key in sorted(runtime)]
+
+
+def runtime_records(sack, request, inbound, outbound):
+    """Keep exact authenticated RPMs for the runtime even when the transaction already held them."""
+    available = sack.query().available()
+    records = []
+    for pkg in runtime_packages(sack, inbound, outbound):
+        candidates = available.filter(name=pkg.name, epoch=pkg.epoch, version=pkg.version, release=pkg.release, arch=pkg.arch)
+        candidates = sorted(candidates, key=lambda peer: peer.repoid)
+        peers = [package_record(peer, request) for peer in candidates]
+        if not peers or any(peer["source"]["sha256"] != peers[0]["source"]["sha256"] for peer in peers):
+            raise ValueError("native preflight runtime RPM is missing or ambiguous")
+        for candidate, record in zip(candidates, peers):
+            if request.get("plan") is None:
+                bind_root("preflight", record, (), candidate.repoid)
+            else:
+                bind_root("preflight", record, request["plan"]["repositories"])
+        records.append(peers[0])
+    return records
+
+
 def solve4(request, scratch, local_sources=None, return_transaction=False):
     import dnf
     import rpm
@@ -483,7 +538,7 @@ def solve4(request, scratch, local_sources=None, return_transaction=False):
         if local is None:
             # Let DNF interpret the exact authored subject, including malformed
             # versions. A fixed package name prevents option/command injection.
-            candidates = authored_candidates(base, name, requested, unversioned=key in ("license", "inherited-policy", "broker", "runtime"))
+            candidates = authored_candidates(base, name, requested, unversioned=key in ("license", "inherited-policy", "broker", "runtime", "preflight"))
         else:
             candidates = [pkg for pkg in local if pkg.name == name]
         package, peers = choose(candidates, "latest", compare)
@@ -504,14 +559,18 @@ def solve4(request, scratch, local_sources=None, return_transaction=False):
         for package in local:
             base.package_install(package, strict=True)
     base.resolve(allow_erasing=False)
+    inbound = list(base.transaction.install_set)
+    outbound = [identity(pkg) for pkg in base.transaction.remove_set]
+    runtime = runtime_records(base.sack, request, inbound, outbound) if request.get("policy") == "ceph-package-transaction-v1" else ()
     plan = assemble(
         request,
         before,
         roots,
-        list(base.transaction.install_set),
-        [identity(pkg) for pkg in base.transaction.remove_set],
+        inbound,
+        outbound,
         compare,
         dnf.__version__,
+        runtime,
     )
     return (plan, base, base.transaction) if return_transaction else plan
 

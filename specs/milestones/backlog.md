@@ -10212,6 +10212,25 @@ low-level helper. Neither proves that the mutation cannot hit a replacement.
 This narrows X1077 under [D306](#d306) and leaves the remaining inverse work in
 [B491](m2.md#b491). See the [online removal design](../deferred/ceph-online-removal.md).
 
+### D308
+
+**owner** (2026-12-08), answering the Ceph host-preparation questions of WP8.43
+with each recommendation: Ceph host prerequisite preparation runs the frozen
+cephadm-ansible `cephadm-preflight.yml`, so [B1370](m2.md#b1370) is delivered
+as written. This supersedes the clause "cephadm-ansible is dropped" that
+[D306](#d306) accepted for WP8.43 and confirms [D261](#d261)'s delegation. The
+tool's custom origin points at a Bootwright-published local repository of the
+frozen, signature-verified closure, falling back to a Bootwright install with
+the tool's package tasks as no-ops only if the frozen tool lacks a usable
+custom origin. The tool runs on each host with a local connection from the
+frozen, verified package. Bootwright's time step runs first, so the tool's
+chronyd task is a no-op. The repository file is removed after the run.
+`cephadm.ansible.packageVersion` stays cluster-wide. Two principles govern:
+prefer the vendor tool's option over a Bootwright effect, and take trusted
+signers only from user-declared input, never from a constant. X1162 tracks
+this Ceph part of WP8.43 with WP8.44. The owning contract is
+[frozen release and trust](../ceph.md#frozen-release-and-trust).
+
 ### D312
 
 **owner** (2026-12-08), answering question P2 of the audit 010 Window B

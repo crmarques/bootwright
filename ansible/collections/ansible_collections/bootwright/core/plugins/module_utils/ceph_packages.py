@@ -15,7 +15,8 @@ import stat
 import tempfile
 
 from ansible_collections.bootwright.core.plugins.module_utils import (
-    ceph_crypto_policy, ceph_native, ceph_package_sources, native_apply, native_resolution, native_signatures,
+    canonical_json, ceph_crypto_policy, ceph_local_repository, ceph_native, ceph_package_sources, ceph_preflight, ceph_prerequisites, native_apply,
+    native_resolution, native_signatures,
 )
 
 ROOT = "/var/lib/bootwright/ceph-packages"
@@ -154,6 +155,9 @@ class Journal:
     def write(self, name, value):
         self.markers.write(name, value)
 
+    def refresh(self, name, previous, value):
+        self.markers.refresh(name, previous, value)
+
 
 def platform_failure(error):
     cause = "os-release ID " + repr(error.os_id) + " has no supported native package database"
@@ -245,6 +249,104 @@ def installed_headers(plan, expected):
     return True
 
 
+def declared_signers(grant, plan):
+    """Publish the very keys that native signature verification admits for the frozen plan's signer roles."""
+    with phase("package-signature"):
+        return {role: {fingerprint: key.raw_key for fingerprint, key in native_signatures.declared_keys(grant, role).items()}
+                for role in native_signatures.plan_roles(plan)}
+
+
+def key_fingerprints(data):
+    """Read fingerprints from OpenPGP data through the same native library as DNF."""
+    import dnf.crypto
+
+    with tempfile.TemporaryFile() as stream:
+        stream.write(data)
+        stream.seek(0)
+        return {info.fingerprint.upper() for info in dnf.crypto.rawkey2infos(stream)}
+
+
+def require_installed_signers(query, fingerprints, key_file):
+    """Prove the selected key material and its presence in the shared host RPM keyring before the vendor run."""
+    expected = set(fingerprints)
+    ceph_native.require(key_fingerprints(key_file) == expected, "package-signature")
+    installed = key_fingerprints(query(["-qa", "--qf", "%{DESCRIPTION}\\n", "gpg-pubkey"]))
+    if not expected <= installed:
+        raise ceph_native.NativeFailure("preflight-keys", "Ceph package signers", "restore the frozen transaction's trusted RPM keys before retrying")
+
+
+def preflight_query(arguments, limit=16 << 20):
+    code, output = ceph_native.bounded_command(["/usr/bin/rpm", *arguments], timeout=120, limit=limit)
+    ceph_native.require(code == 0, "preflight-unsupported")
+    return output
+
+
+def nevra(value):
+    return "{name}-{epoch}:{version}-{release}.{architecture}".format(**value)
+
+
+def identity(value):
+    name, unused, rest = value.rpartition("-")
+    name, unused, epoch_version = name.rpartition("-")
+    epoch, unused, version = epoch_version.partition(":")
+    release, unused, architecture = rest.rpartition(".")
+    return {"name": name, "epoch": int(epoch), "version": version, "release": release, "architecture": architecture}
+
+
+def preflight_conditions(request, host):
+    """The prerequisite table conditions the frozen request selects for this host."""
+    conditions = {"nfsGanesha"} if "nfsGaneshaPackageVersion" in request else set()
+    if any(service.get("service_type") == "osd" and host in service.get("placement", {}).get("hosts", [])
+           and service.get("spec", {}).get("encrypted") is True for service in request.get("services", [])):
+        conditions.add("encryptedOSD")
+    return conditions
+
+
+def vendor_preflight(request, host, grant, plan, binding, durable, acquire, scratch):
+    """The vendor preflight after the frozen closure is installed and before the decision completes (B1370): every input is
+    derived from the frozen request and decision, the tool is proved before any effect, and the run's own state machine holds
+    the host-packages lock. The local repository serves exactly the verified closure the decision installed."""
+    entry = next(item for item in request["hosts"] if item["name"] == host)
+    selinux = ceph_preflight.selinux_owner(entry)
+    fingerprints, key_file = ceph_preflight.signer_material(declared_signers(grant, plan))
+    preflight = ceph_preflight.validate_request({"playbook": ceph_preflight.PLAYBOOK, "origin": ceph_preflight.ORIGIN, "upgrade": False,
+                                                 "packages": ceph_prerequisites.preflight_packages(preflight_conditions(request, host)),
+                                                 "signers": fingerprints})
+    coordinate = request["ansiblePackageVersion"]
+    archives = {nevra(package): grant["payloads"][package["source"]["id"]] for package in plan["packages"]}
+    trees, ansible, runtime, executable = ceph_preflight.prove_tool(preflight_query, archives, coordinate)
+    run_scratch = tempfile.mkdtemp(prefix="preflight-", dir=scratch)
+    tool = ceph_preflight.project_tool(run_scratch, trees)
+    admitted = ceph_preflight.admit(ceph_preflight.Tree(os.path.join(run_scratch, "vendor")), coordinate, tool)
+    values = ceph_preflight.variables(preflight, admitted, coordinate, plan["digest"])
+
+    def facts():
+        ceph_native.prove_selinux(entry)
+        return ceph_preflight.host_facts(grant["platform"]["os"])
+
+    def preconditions():
+        ceph_preflight.require_preconditions(facts(), admitted, selinux)
+        require_installed_signers(preflight_query, fingerprints, key_file)
+
+    repository = ceph_preflight.repository_path(plan["digest"])
+
+    def publish():
+        if "repositories" not in grant:
+            grant["repositories"] = acquire.repositories(scratch)
+        ceph_local_repository.publish(repository, plan["digest"], plan["packages"], grant["repositories"], grant["payloads"], key_file)
+
+    def launcher(lock):
+        ceph_preflight.launch(host, run_scratch, values, lock, runtime, executable)
+
+    run = ceph_preflight.Run(lambda: [nevra(value) for value in native_resolution.inspect(grant, scratch)["inventory"]],
+                             lambda after: native_resolution.inventory_digest([identity(value) for value in after]) == plan["afterSHA256"],
+                             sorted(nevra(package) for package in plan["packages"]), facts, ceph_preflight.sweep, publish, launcher,
+                             lambda: ceph_preflight.remove_repository(repository), selinux, "ceph/" + request["cluster"] + "/" + host)
+    row = {"binding": binding, "planDigest": plan["digest"], "ansible": ansible,
+           "toolSHA256": hashlib.sha256(canonical_json.canonical(tool)).hexdigest()}
+    return ceph_preflight.prepare(durable, row, run, preconditions=preconditions)
+
+
 def prepare(request, host, certificate, *, trust=None, acquisition=None, journal=None):
     source = ceph_package_sources.source_for(request, host)
     ceph_native.require(ceph_native.supported_transport(request), "unsupported-release")
@@ -297,6 +399,7 @@ def prepare(request, host, certificate, *, trust=None, acquisition=None, journal
         if before["inventorySHA256"] == plan["afterSHA256"] and before["rootsReady"] is True:
             ceph_native.require(installed_headers(plan, authentication["headers"]) and integrity(grant, scratch, plan), "package-drift")
             prove_inherited_policy(authentication, plan, request, host, source, binding)
+            vendor_preflight(request, host, grant, plan, binding, durable, acquire, scratch)
             durable.write("complete.json", completion)
             return {"changed": bool(plan["actions"]), "planDigest": plan["digest"], "ready": True}
         ceph_native.require(before["inventorySHA256"] == plan["beforeSHA256"] and bool(plan["actions"]), "package-drift")
@@ -307,6 +410,7 @@ def prepare(request, host, certificate, *, trust=None, acquisition=None, journal
         ceph_native.require(result["planDigest"] == plan["digest"] and result["afterSHA256"] == plan["afterSHA256"], "packages")
         ceph_native.require(installed_headers(plan, authentication["headers"]), "package-artifact")
         prove_inherited_policy(authentication, plan, request, host, source, binding)
+        vendor_preflight(request, host, grant, plan, binding, durable, acquire, scratch)
         durable.write("complete.json", completion)
         return {"changed": result["changed"], "planDigest": plan["digest"], "ready": True}
 

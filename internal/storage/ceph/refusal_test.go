@@ -54,7 +54,13 @@ func TestRetainedRootResidueNamesDestroyAsTheRemedy(t *testing.T) {
 }
 
 func TestAPackageRefusalReachesTheOperatorWithWhatToCheck(t *testing.T) {
-	for reason, want := range map[string]string{"package-license": "Entitlement.spec.license.accept", "package-signature": "publisher keys", "package-resolution": "IBM Ceph repository", "package-transaction": "dnf log", "package-acquisition": "network path"} {
+	for reason, want := range map[string]string{
+		"package-license": "Entitlement.spec.license.accept", "package-signature": "publisher keys", "package-resolution": "IBM Ceph repository",
+		"package-transaction": "dnf log", "package-acquisition": "network path", "ceph-host-packages-busy": "current preflight finishes",
+		"preflight-host": "supported RHEL package tooling", "preflight-unsupported": "frozen package decision",
+		"preflight-firewall": "enable and start firewalld", "preflight-keys": "declared publisher keys",
+		"preflight-repository": "repository path", "preflight-failed": "native error", "preflight-state": "retained preflight attempt",
+	} {
 		t.Run(reason, func(t *testing.T) {
 			e, _, proofs := hostExecution(t, "node-1")
 			_, err := NewHost(&refusingRunner{reason: reason}).WithProofs(proofs).Apply(context.Background(), e)
