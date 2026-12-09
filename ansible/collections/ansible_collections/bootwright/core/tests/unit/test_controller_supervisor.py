@@ -3,6 +3,7 @@
 Either supervisor ends its whole tree when it is terminated. The seams stand in
 for prctl, /proc and signal delivery, so the decisions hold without privilege;
 real runs prove main() arms the parent-death signal in lifecycle mode only.
+The real runs use the controller Python and its Linux pidfd support.
 """
 
 from __future__ import annotations
