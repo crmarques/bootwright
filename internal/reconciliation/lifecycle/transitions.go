@@ -38,6 +38,10 @@ func standingOf(operation operationstore.Operation, frozen reconciliation.Plan, 
 	}
 }
 
+func (held standing) missingRemovalRecords() bool {
+	return held.verb == reconciliation.Destroy && held.state == reconciliation.OperationDone && held.pending
+}
+
 // decidedState takes a running block no live invocation holds as unknown, so it resolves first.
 func decidedState(operation operationstore.Operation, frozen reconciliation.Plan, states reconciliation.BlockStates) reconciliation.OperationState {
 	unprovedStates := maps.Clone(states)
@@ -98,7 +102,7 @@ var transitionRules = [...]transitionRule{
 		return held.state != reconciliation.OperationDone
 	}},
 	{"inconsistent-finished-removal", transitionRefuse, func(_ reconciliation.Verb, held standing) bool {
-		return held.verb == reconciliation.Destroy && held.pending
+		return held.missingRemovalRecords()
 	}},
 	{"add-to-apply", transitionAdd, func(requested reconciliation.Verb, held standing) bool {
 		return held.verb == reconciliation.Apply && requested == reconciliation.Apply && held.additive

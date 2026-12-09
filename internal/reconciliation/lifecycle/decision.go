@@ -295,6 +295,11 @@ func (d decider) decideOver(ctx context.Context, view View, store decisionRecord
 
 func (d decider) decideBy(ctx context.Context, view View, store decisionRecords, verb reconciliation.Verb, selection reconciliation.Selection, read facts) (operationPlan, error) {
 	operation, frozen, states, attempts := read.operation, read.frozen, read.states, read.attempts
+	if read.held.missingRemovalRecords() {
+		return operationPlan{}, destroyRecordsMissing.Fail(
+			"the completed destroy "+operation.ID+" records no block completion for these blocks, so nothing proves their effects removed: "+strings.Join(unfinishedBlocks(frozen, states), ", "),
+			deletionExit(view))
+	}
 	if decided, handled, err := d.decideStaged(ctx, view, store, verb, selection, operation, frozen, states, attempts); handled {
 		return decided, err
 	}
@@ -325,12 +330,7 @@ func (d decider) decideBy(ctx context.Context, view View, store decisionRecords,
 	case transitionReplaceRemoval:
 		return d.supersede(ctx, view, store, operation, frozen, states, attempts)
 	case transitionRefuse:
-		if operation.State != reconciliation.OperationDone {
-			return operationPlan{}, d.refuseOver(ctx, view, operation, frozen, states)
-		}
-		return operationPlan{}, destroyRecordsMissing.Fail(
-			"the completed destroy "+operation.ID+" records no block completion for these blocks, so nothing proves their effects removed: "+strings.Join(unfinishedBlocks(frozen, states), ", "),
-			deletionExit(view))
+		return operationPlan{}, d.refuseOver(ctx, view, operation, frozen, states)
 	case transitionSettle:
 		if operation.Verb == reconciliation.Apply {
 			decided, err := d.settleApply(ctx, view, read, refused)

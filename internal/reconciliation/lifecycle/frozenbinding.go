@@ -256,10 +256,10 @@ func frozenReopenOf(ctx context.Context, store OperationStore, capabilities Capa
 	if err != nil {
 		return frozenReopen{}, err
 	}
-	if trimmed(operation) {
+	held := standingOf(operation, plan, states)
+	if trimmed(operation) && !held.pending {
 		return trimmedReopen(ctx, store, operation, plan, states)
 	}
-	held := standingOf(operation, plan, states)
 	own := classify(operation.Verb, held)
 	if operation.Verb == reconciliation.Destroy && (own == transitionSettle || own == transitionRefuse || !held.pending) {
 		return frozenReopen{}, nil

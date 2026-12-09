@@ -412,12 +412,15 @@ func (s engine) lifecycleSummary(ctx context.Context, view View, store Operation
 	if summary.Logs == nil {
 		summary.Logs = []string{}
 	}
-	if owed, err := finalizationOwed(ctx, view, store, operation); err != nil {
-		return nil, err
-	} else if owed {
-		summary.Finalization = FinalizationOwed
+	pending := pendingRemains(plan, states)
+	if !pending {
+		if owed, err := finalizationOwed(ctx, view, store, operation); err != nil {
+			return nil, err
+		} else if owed {
+			summary.Finalization = FinalizationOwed
+		}
 	}
-	if trimmed(operation) && !pendingRemains(plan, states) {
+	if trimmed(operation) && !pending {
 		verdict, err := s.decider(nil).restorable(ctx, view, store, operation)
 		if err != nil {
 			return nil, err
@@ -480,17 +483,18 @@ func bindingsHeld(ctx context.Context, view View, store recordReader, operation 
 
 func (s engine) handoffHeld(ctx context.Context, view View, store OperationStore, operation operationstore.Operation, frozen, applied reconciliation.Plan, states reconciliation.BlockStates) (handoffHeld, error) {
 	var held handoffHeld
-	owed, err := finalizationOwed(ctx, view, store, operation)
-	if err != nil {
-		return held, err
-	}
-	if owed {
-		held.finish = planCommand(view.Identity().Name, frozen, invocationFlags(frozenFloor(operation), reconciliation.Selection{}, frozenRelaxationFlags(frozen))...)
+	if !pendingRemains(frozen, states) {
+		if owed, err := finalizationOwed(ctx, view, store, operation); err != nil {
+			return held, err
+		} else if owed {
+			held.finish = planCommand(view.Identity().Name, frozen, invocationFlags(frozenFloor(operation), reconciliation.Selection{}, frozenRelaxationFlags(frozen))...)
+		}
 	}
 	if operation.Verb != reconciliation.Apply || operation.State != reconciliation.OperationDone {
 		return held, nil
 	}
-	held.signOns, err = signOnStates(ctx, store, s.capabilities, operation, applied, states)
+	signOns, err := signOnStates(ctx, store, s.capabilities, operation, applied, states)
+	held.signOns = signOns
 	return held, err
 }
 
@@ -563,12 +567,12 @@ func (s engine) offered(ctx context.Context, view View, store OperationStore, op
 			return nil, err
 		}
 		unfinished := len(held) != 0
-		owed, err := finalizationOwed(ctx, view, store, operation)
-		if err != nil {
-			return nil, err
-		}
-		if owed && !unfinished {
-			return []string{planCommand(view.Identity().Name, frozen, invocationFlags(frozenFloor(operation), reconciliation.Selection{}, frozenRelaxationFlags(frozen))...)}, nil
+		if !unfinished {
+			if owed, err := finalizationOwed(ctx, view, store, operation); err != nil {
+				return nil, err
+			} else if owed {
+				return []string{planCommand(view.Identity().Name, frozen, invocationFlags(frozenFloor(operation), reconciliation.Selection{}, frozenRelaxationFlags(frozen))...)}, nil
+			}
 		}
 		if operation.Verb == reconciliation.Apply && operation.LogFault && inputDrift(view, operation) == "" && !unfinished {
 			return []string{contextCommand(view.Identity().Name, string(reconciliation.Apply))}, nil

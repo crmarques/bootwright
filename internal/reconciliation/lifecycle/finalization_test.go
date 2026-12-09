@@ -321,6 +321,31 @@ func interruptOnceDone(t *testing.T, service *Service) context.Context {
 	return ctx
 }
 
+func TestACompletedStagedDestroyWithMissingRecordsOffersNoFinalization(t *testing.T) {
+	t.Parallel()
+	h := newPlannedHarness(t, chainedDefinitions())
+	completeApply(t, h)
+	stagedDestroy(t, h, reconciliation.StageClusters)
+	h.workspace.evidence = evidenceBytes(t, reconciliation.Destroy, reconciliation.OperationRunning)
+	status, err := h.service.Status(context.Background(), StatusRequest{ContextName: testContextName})
+	if err != nil || status == nil || status.Lifecycle == nil || status.Lifecycle.Finalization != FinalizationOwed {
+		t.Fatalf("the staged destroy should owe finalization: %+v (%v)", status, err)
+	}
+	lose(h, path.Join(currentOperation(t, h), "blocks", "charlie")+"/")
+	status, err = h.service.Status(context.Background(), StatusRequest{ContextName: testContextName})
+	if err != nil || status == nil || status.Lifecycle == nil || status.Lifecycle.Finalization != "" || status.Lifecycle.Next != "delete-context" {
+		t.Fatalf("an unproved staged destroy should offer no finalization: %+v (%v)", status, err)
+	}
+	if !slices.Equal(status.NextSteps, []string{"bootwright context delete --name lab --purge --allow-orphans"}) {
+		t.Fatalf("status offers %v for the staged destroy with missing records", status.NextSteps)
+	}
+	for _, reason := range status.Handoff.Reasons {
+		if strings.Contains(reason, "finalization is owed") {
+			t.Fatalf("status promises the refused finalization: %q", reason)
+		}
+	}
+}
+
 // A destroy interrupted once its removal's record reads done still releases
 // what that removal owned, its reservations and Secret bindings, and publishes
 // pristine evidence, whether it ran the removal or finalized one an earlier
