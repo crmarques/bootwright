@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -246,34 +247,9 @@ func operationPlaybook() map[string]string {
 		hostfirewall.FirewallImplementation + "/apply":                     "managedos/firewall_apply.yml",
 		hostfirewall.FirewallImplementation + "/observe":                   "managedos/firewall_observe.yml",
 		hostfirewall.FirewallImplementation + "/destroy":                   "managedos/firewall_destroy.yml",
-		ceph.Implementation + "/prepare_credentials":                       "storage/admin_prepare_credentials.yml",
-		ceph.Implementation + "/update_credentials":                        "storage/admin_update_credentials.yml",
-		ceph.Implementation + "/apply":                                     "storage/core_apply.yml",
-		ceph.Implementation + "/observe":                                   "storage/core_observe.yml",
-		ceph.Implementation + "/destroy":                                   "storage/core_destroy.yml",
-		ceph.Implementation + "/update":                                    "storage/core_update.yml",
-		ceph.Implementation + "/observe_update":                            "storage/core_observe_update.yml",
-		ceph.ImageImplementation + "/apply":                                "storage/image_apply.yml",
-		ceph.ImageImplementation + "/observe":                              "storage/image_observe.yml",
-		ceph.HostImplementation + "/apply":                                 "storage/host_apply.yml",
-		ceph.HostImplementation + "/observe":                               "storage/host_observe.yml",
-		ceph.HostImplementation + "/destroy":                               "storage/host_destroy.yml",
-		ceph.ReplicationImplementation + "/apply":                          "storage/replication_apply.yml",
-		ceph.ReplicationImplementation + "/observe":                        "storage/replication_observe.yml",
-		ceph.ReplicationImplementation + "/destroy":                        "storage/replication_destroy.yml",
-		ceph.SMBImplementation + "/apply":                                  "storage/smb_apply.yml",
-		ceph.SMBImplementation + "/observe":                                "storage/smb_observe.yml",
-		ceph.SMBImplementation + "/destroy":                                "storage/smb_destroy.yml",
-		ceph.SignOnImplementation + "/apply":                               "storage/core_apply.yml",
-		ceph.SignOnImplementation + "/observe":                             "storage/core_observe.yml",
-		ceph.SignOnImplementation + "/destroy":                             "storage/core_destroy.yml",
-		ceph.SignOnImplementation + "/suspend_prepare":                     "storage/signon_suspend_prepare.yml",
-		ceph.SignOnImplementation + "/suspend":                             "storage/signon_suspend.yml",
-		ceph.SignOnImplementation + "/resume":                              "storage/signon_resume.yml",
 	}
 	bindMachineAndMirrorPlaybooks(bindings)
-	bindings[ceph.ConsumerImplementation+"/apply"] = "storage/export_apply.yml"
-	bindings[ceph.ConsumerImplementation+"/observe"] = "storage/export_observe.yml"
+	maps.Copy(bindings, storagePlaybooks())
 	for prefix, definition := range map[string]managedservice.Definition{
 		"proxy": proxy.Definition(), "dns_server": dnsServerDefinition(), "ntp_server": ntpserver.Definition(), "registry": registryDefinition(),
 	} {
@@ -282,6 +258,37 @@ func operationPlaybook() map[string]string {
 		}
 	}
 	return bindings
+}
+
+func storagePlaybooks() map[string]string {
+	return map[string]string{
+		ceph.Implementation + "/prepare_credentials":   "storage/admin_prepare_credentials.yml",
+		ceph.Implementation + "/update_credentials":    "storage/admin_update_credentials.yml",
+		ceph.Implementation + "/apply":                 "storage/core_apply.yml",
+		ceph.Implementation + "/observe":               "storage/core_observe.yml",
+		ceph.Implementation + "/destroy":               "storage/core_destroy.yml",
+		ceph.Implementation + "/update":                "storage/core_update.yml",
+		ceph.Implementation + "/observe_update":        "storage/core_observe_update.yml",
+		ceph.ImageImplementation + "/apply":            "storage/image_apply.yml",
+		ceph.ImageImplementation + "/observe":          "storage/image_observe.yml",
+		ceph.HostImplementation + "/apply":             "storage/host_apply.yml",
+		ceph.HostImplementation + "/observe":           "storage/host_observe.yml",
+		ceph.HostImplementation + "/destroy":           "storage/host_destroy.yml",
+		ceph.ReplicationImplementation + "/apply":      "storage/replication_apply.yml",
+		ceph.ReplicationImplementation + "/observe":    "storage/replication_observe.yml",
+		ceph.ReplicationImplementation + "/destroy":    "storage/replication_destroy.yml",
+		ceph.SMBImplementation + "/apply":              "storage/smb_apply.yml",
+		ceph.SMBImplementation + "/observe":            "storage/smb_observe.yml",
+		ceph.SMBImplementation + "/destroy":            "storage/smb_destroy.yml",
+		ceph.SignOnImplementation + "/apply":           "storage/core_apply.yml",
+		ceph.SignOnImplementation + "/observe":         "storage/core_observe.yml",
+		ceph.SignOnImplementation + "/destroy":         "storage/core_destroy.yml",
+		ceph.SignOnImplementation + "/suspend_prepare": "storage/signon_suspend_prepare.yml",
+		ceph.SignOnImplementation + "/suspend":         "storage/signon_suspend.yml",
+		ceph.SignOnImplementation + "/resume":          "storage/signon_resume.yml",
+		ceph.ConsumerImplementation + "/apply":         "storage/export_apply.yml",
+		ceph.ConsumerImplementation + "/observe":       "storage/export_observe.yml",
+	}
 }
 
 func bindMachineAndMirrorPlaybooks(bindings map[string]string) {

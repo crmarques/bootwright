@@ -8,7 +8,6 @@ const (
 	SELinuxExternal = "external"
 )
 
-// SELinuxManagement resolves who owns the Machine's SELinux state.
 func SELinuxManagement(machine api.Object, catalog api.Catalog) string {
 	switch authored := machine.Spec().Get("selinux", "management").Text(); authored {
 	case SELinuxManaged, SELinuxExternal:

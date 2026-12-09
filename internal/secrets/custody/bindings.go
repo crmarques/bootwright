@@ -300,10 +300,7 @@ func clearBound(result []secretstore.BoundMaterial) {
 	}
 }
 
-// Bindings names every binding a context's store holds, in identity order, so
-// a consumer can release the ones no record of its own names. It is a read that
-// unlocks nothing: it reveals no material and no version, and a store that was
-// never initialized holds none.
+// Bindings lists binding identities from metadata without unlocking the keyring.
 func (s Service) Bindings(ctx context.Context, request BindingsRequest) ([]string, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err

@@ -66,8 +66,7 @@ type SecretStoreImplementation interface {
 	Open(context.Context, Context, Area, Selector, SessionMaterial) (StoreSession, error)
 }
 
-// StoreSession implements one selected backend. Its read methods perform no
-// writes; mutation methods atomically publish one complete semantic transition.
+// StoreSession has read-only queries and atomic mutations within a selected backend.
 type StoreSession interface {
 	Inspect(context.Context) (Snapshot, error)
 	Verify(context.Context) error
@@ -96,9 +95,7 @@ type Rebinder interface {
 	Rebind(ctx context.Context, binding string, replacements []BoundInput) (Binding, error)
 }
 
-// Reselector makes current again the first retained version of name among
-// candidates whose material equals material, comparing inside the session and
-// returning no bytes; it reports false and publishes nothing when none does.
+// Reselector makes the first matching retained version current by comparing material within the session.
 type Reselector interface {
 	Reselect(ctx context.Context, name string, candidates []string, material secrets.Material) (bool, error)
 }

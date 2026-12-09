@@ -80,9 +80,7 @@ func mergedSteps(left, right map[string][]string) map[string][]string {
 	return merged
 }
 
-// heldWrite is how bindings hold a Secret: strict when a binding is unnamed or
-// unclassified, so only a take-back frees it; leafless names the holder steps
-// that cannot update it in place, and pinned the versions presented to holders.
+// heldWrite describes the bindings that constrain changes to a Secret.
 type heldWrite struct {
 	holder   string
 	strict   bool
@@ -134,10 +132,8 @@ func (h holdIndex) holding(snapshot secretstore.Snapshot, name string) (heldWrit
 	return write, held
 }
 
-// refuseWrite admits a new version of a held Secret only when every holder
-// updates it in place over a lineage at rest. leafless false defers a
-// leafless holder to the check that reads the candidate, which a reselect of
-// the version every live holder pins admits.
+// refuseWrite requires a lineage at rest. A false leafless defers the update
+// check until the candidate can be compared with held versions.
 func (h holdIndex) refuseWrite(snapshot secretstore.Snapshot, contextName, name string, leafless bool) error {
 	write, held := h.holding(snapshot, name)
 	switch {

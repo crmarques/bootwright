@@ -19,13 +19,8 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation/operationstore"
 )
 
-// recordingContext is the boundary an outcome is recorded under. Every
-// operation-store write refuses a cancelled context, so an interrupt that
-// recorded nothing would leave the block durably running: unproved, so no
-// later operation continues past, removes or deletes it until an observation
-// resolves it, although the attempt had proved its outcome. What the attempt
-// proved is written whether or not the invocation that performed it was
-// interrupted.
+// recordingContext lets a canceled attempt publish its proved outcome.
+// A missing outcome leaves the block running until observation resolves it.
 func recordingContext(ctx context.Context) context.Context { return context.WithoutCancel(ctx) }
 
 // attempt runs one block: it allocates and records the attempt before the
@@ -57,12 +52,8 @@ func (s engine) runAttempt(ctx context.Context, run invocation, block reconcilia
 	tx, store, boundary, operation, plan := run.tx, run.store, run.boundary, run.operation, run.plan
 	capability, ok := s.capabilities.Resolve(block.Kind, block.Implementation)
 	if !ok {
-		return "", false, engineOtherBuild.Fail(
-			"this executable does not offer the implementation this block froze",
-			"")
+		return "", false, engineOtherBuild.Fail("this executable does not offer the implementation this block froze", "")
 	}
-	// What the attempt relies on is read before it starts, so a record that
-	// cannot be read leaves the block exactly as it was.
 	proved, err := provedDependencies(ctx, store, operation, plan, block)
 	if err != nil {
 		return "", false, err

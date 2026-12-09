@@ -73,10 +73,8 @@ func (s Service) DiscardProduced(ctx context.Context, selected secretstore.Conte
 	return discarded, err
 }
 
-// Holds reports, through the lent area, whether custody holds the produced
-// entry of block and name, proved or not. A store never initialized holds
-// none. It reads the entry's material only to prove the entry readable, and
-// clears it at once.
+// Holds proves whether the lent area holds a readable entry, clearing
+// material immediately. Presence includes unproved entries.
 func (s Service) Holds(ctx context.Context, selected secretstore.Context, area secretstore.Area, block, name string) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
@@ -97,9 +95,7 @@ func (s Service) Holds(ctx context.Context, selected secretstore.Context, area s
 	return held, err
 }
 
-// ReadProduced reads one produced entry under the store's shared lock. An
-// entry that does not exist, including in a store never initialized, reports
-// false and no material; an entry kept unproved says so.
+// ReadProduced reads a produced entry and its proof state under the shared lock.
 func (s Service) ReadProduced(ctx context.Context, request ReadProducedRequest) (secretstore.ProducedMaterial, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return secretstore.ProducedMaterial{}, false, err
@@ -184,8 +180,7 @@ func (s Service) ProducedAvailable(ctx context.Context, request ReadProducedRequ
 	return found, err
 }
 
-// HeldProduced names every produced entry custody holds for a context, from
-// metadata alone: it neither unlocks the store nor reads material.
+// HeldProduced lists entry identities from metadata without unlocking the keyring.
 func (s Service) HeldProduced(ctx context.Context, request ReadProducedRequest) ([]secretstore.Produced, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -209,8 +204,7 @@ func (s Service) HeldProduced(ctx context.Context, request ReadProducedRequest) 
 	return held, err
 }
 
-// HeldProducedInArea names, through the lent area, every produced entry
-// custody holds, from metadata alone.
+// HeldProducedInArea lists produced entries in the lent area's metadata.
 func (s Service) HeldProducedInArea(ctx context.Context, selected secretstore.Context, area secretstore.Area) ([]secretstore.Produced, error) {
 	snapshot, err := s.inspectLentArea(ctx, selected, area)
 	return snapshot.Produced, err

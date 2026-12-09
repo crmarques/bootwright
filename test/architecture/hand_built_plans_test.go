@@ -40,7 +40,7 @@ var handBuiltPlans = map[string]int{
 	"cmd/bootwright/example_physical_ceph_linux_amd64_test.go":    1,
 	"cmd/bootwright/example_pools_linux_amd64_test.go":            1,
 	"cmd/bootwright/example_services_linux_amd64_test.go":         1,
-	"cmd/bootwright/external_target_linux_amd64_test.go":          4,
+	"cmd/bootwright/external_target_linux_amd64_test.go":          3,
 	"cmd/bootwright/host_key_evidence_test.go":                    1,
 	"cmd/bootwright/ingress_fixtures_linux_amd64_test.go":         2,
 	"cmd/bootwright/lab_baremetal_delivery_test.go":               3,

@@ -370,7 +370,6 @@ func (s *session) release() {
 	}
 }
 
-// left keeps an unstopped adapter unreaped, so its group ID stays its own.
 func (s *session) left(exit leaderExit) {
 	s.gone, s.exitSeen, s.leader = nil, true, exit.end()
 	if exit.known && exit.failed() && !s.ended {

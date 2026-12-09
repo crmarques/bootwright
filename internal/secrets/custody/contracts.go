@@ -34,10 +34,7 @@ type HoldReader interface {
 	SecretHolds(context.Context, string) (Holds, error)
 }
 
-// Holds names what the lifecycle holds. AtRest reports a completed apply or
-// done staged destroy with no unfinished update; otherwise Finish names the
-// command that finishes it. Exits maps a Secret to the smallest take-back of
-// its holder steps that cannot update it in place.
+// Holds reports lineage state and the smallest take-back for each Secret.
 type Holds struct {
 	Bindings    []Hold
 	Registering bool
@@ -46,9 +43,7 @@ type Holds struct {
 	Exits       map[string]string
 }
 
-// Hold is one binding's hold. Presenting lists effect Secrets presented by
-// this binding to live holders. Unleafed maps those Secrets to the holders
-// that do not declare an update leaf.
+// Hold identifies live effect Secrets and their holders without an update leaf.
 type Hold struct {
 	Binding    string
 	Operation  string

@@ -137,11 +137,10 @@ func (r ObjectRef) Names(other ObjectRef) bool {
 // requirements into dependencies, orders the definitions and freezes them as
 // blocks; a capability never chooses plan order.
 type BlockDefinition struct {
-	ID          string `json:"id"`
-	Description string `json:"description"`
-	Stage       Stage  `json:"stage"`
-	// DeclaredStage identifies the capability's stage when prerequisites raise it.
-	DeclaredStage Stage `json:"declaredStage,omitempty"`
+	ID            string `json:"id"`
+	Description   string `json:"description"`
+	Stage         Stage  `json:"stage"`
+	DeclaredStage Stage  `json:"declaredStage,omitempty"`
 	// Requires resolves into Dependencies before the plan freezes, so a frozen
 	// block carries only the block identities it waits for.
 	Requires      []ObjectRef `json:"-"`
@@ -154,11 +153,10 @@ type BlockDefinition struct {
 	// Two blocks that name one key never run at the same time, even when the
 	// graph would allow it, because the graph orders what one block needs from
 	// another and not what two of them would write to at once.
-	Exclusive []string `json:"exclusive,omitempty"`
-	Throttle  string   `json:"throttle,omitempty"`
-	Impacts   []string `json:"impacts"`
-	Consumes  []string `json:"consumes"`
-	// Applies supplies the effects from which admission derives Consumes.
+	Exclusive      []string        `json:"exclusive,omitempty"`
+	Throttle       string          `json:"throttle,omitempty"`
+	Impacts        []string        `json:"impacts"`
+	Consumes       []string        `json:"consumes"`
 	Applies        []LocatedEffect `json:"-"`
 	Groups         []Group         `json:"groups"`
 	Relaxation     string          `json:"relaxation,omitempty"`
@@ -328,7 +326,6 @@ func NewPlan(verb Verb, definitions []BlockDefinition) (Plan, error) {
 }
 
 // NewApplyPlan freezes the effective stages of a freshly resolved graph.
-// Reconstructing a stored plan uses NewPlan and preserves its frozen stages.
 func NewApplyPlan(definitions []BlockDefinition) (Plan, error) {
 	return newPlan(Apply, definitions, true)
 }

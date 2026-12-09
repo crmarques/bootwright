@@ -54,9 +54,8 @@ func (r Request) bound(operation string) lifecycle.Bound {
 	b := r.Budgets
 	work := time.Duration(b.ObserveSeconds+b.MarginSeconds) * time.Second
 	if operation == "apply" {
-		// Ansible's reboot action waits once for a changed boot ID and again
-		// for the test command, with the full reboot window for each.
-		work = time.Duration(b.PrepareSeconds+2*b.RebootSeconds+b.ProveSeconds+b.MarginSeconds) * time.Second
+		rebootAndTest := 2 * b.RebootSeconds
+		work = time.Duration(b.PrepareSeconds+rebootAndTest+b.ProveSeconds+b.MarginSeconds) * time.Second
 	}
 	return lifecycle.Bound{Work: work, Ceiling: lifecycle.MaxDeadline}
 }

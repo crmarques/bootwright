@@ -338,13 +338,7 @@ func requestFor(catalog api.Catalog, cluster api.Object, controllerMachine strin
 	if err != nil {
 		return empty(err)
 	}
-	needs.ArtifactServers = sortedUnique(needs.ArtifactServers)
-	needs.DNSServers, needs.NTPServers = sortedUnique(needs.DNSServers), sortedUnique(needs.NTPServers)
-	slices.SortFunc(needs.Machines, func(a, b reconciliation.ObjectRef) int {
-		return cmp.Or(strings.Compare(a.Object, b.Object), strings.Compare(a.Family, b.Family))
-	})
-	needs.Machines = slices.Compact(needs.Machines)
-	needs.ErasingMachines = sortedUnique(needs.ErasingMachines)
+	needs.sortUnique()
 	mediaRequest := MediaRequest{
 		AgentConfig: agent, Budgets: mediaBudgets, DeliveryKind: delivery, Identity: identity(MediaBlockID(name)), Image: image,
 		InstallConfig: install, Manifests: manifests, Placement: placement, PullSecretRef: pullSecret,
@@ -374,12 +368,21 @@ func requestFor(catalog api.Catalog, cluster api.Object, controllerMachine strin
 	if installRequest.PortTools, err = portTools(catalog, nodes); err != nil {
 		return empty(err)
 	}
-
 	if len(installRequest.Endpoints) == 0 {
 		return empty(refusalAt("api.required", "$.spec.install.endpoints", "the cluster resolves no endpoint address for its controller to reach",
 			"declare spec.install.endpoints on "+cluster.Identity()))
 	}
 	return mediaRequest, installRequest, needs, nil
+}
+
+func (needs *Requirements) sortUnique() {
+	needs.ArtifactServers = sortedUnique(needs.ArtifactServers)
+	needs.DNSServers, needs.NTPServers = sortedUnique(needs.DNSServers), sortedUnique(needs.NTPServers)
+	slices.SortFunc(needs.Machines, func(a, b reconciliation.ObjectRef) int {
+		return cmp.Or(strings.Compare(a.Object, b.Object), strings.Compare(a.Family, b.Family))
+	})
+	needs.Machines = slices.Compact(needs.Machines)
+	needs.ErasingMachines = sortedUnique(needs.ErasingMachines)
 }
 
 // projectMediaFeatures freezes optional installation features and their dependencies.
