@@ -30,6 +30,7 @@ def variables(kubeconfig, oc, evidence):
         "bootwright_cluster_network_request": {
             "version": "cluster-network-request-v1",
             "budgetSeconds": 300,
+            "overheadSeconds": 600,
             "cluster": "example",
             "placement": {"machine": "target", "connection": "local"},
             "producedInputs": [],

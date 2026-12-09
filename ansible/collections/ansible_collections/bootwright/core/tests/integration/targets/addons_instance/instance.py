@@ -43,6 +43,7 @@ def variables(kubeconfig, oc, evidence):
             "version": "addon-instance-request-v1",
             "binding": "example",
             "budgetSeconds": 300,
+            "overheadSeconds": 600,
             "cluster": "example",
             "descriptor": "example",
             "package": "example",

@@ -132,3 +132,13 @@ def test_an_effect_plugin_refuses_arguments_it_does_not_know_before_it_acts(name
     assert result.get("failed") is True and result.get("msg"), result
     assert result.get("_ansible_no_log") is True
     assert acted == [] and records == []
+
+
+def test_the_published_release_carries_the_record_state_and_its_settings(monkeypatch):
+    settings = [{"key": "firewalld.enabled", "class": "unit", "prior": False, "current": True}]
+    _module, answer, records = running("managedos_firewall_protocol", {
+        "phase": "completed", "outcome": "unchanged", "digest": "5" * 64, "services": [], "removed": True,
+        "ledger": "released", "settings": settings}, monkeypatch)
+    assert answer == {"changed": False}
+    evidence = records[0][0]["evidence"]
+    assert evidence["ledger"] == "released" and evidence["settings"] == settings and evidence["postcondition"] is True

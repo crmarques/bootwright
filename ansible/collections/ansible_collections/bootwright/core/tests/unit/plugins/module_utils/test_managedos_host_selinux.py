@@ -177,7 +177,7 @@ def test_a_kill_at_any_step_never_leaves_an_enforcing_configuration_owing_a_rela
     machine = Machine(tmp_path, config=DISABLED, runtime="disabled", cmdline="ro selinux=0", args="ro selinux=0")
     host = machine.host()
     if failing == "config":
-        monkeypatch.setattr(host, "write_file", lambda *args: (_ for _ in ()).throw(Refused("selinux-unavailable", "config")))
+        monkeypatch.setattr(host, "write_file", lambda *args: (item for item in ()).throw(Refused("selinux-unavailable", "config")))
     elif failing == "record-update":
         original = host.update_record
 
@@ -207,9 +207,9 @@ def test_a_kill_before_the_relabel_is_scheduled_never_relabels_under_another_pol
     machine = Machine(tmp_path, config=b"SELINUX=enforcing\nSELINUXTYPE=mls\n", runtime="enforcing", args="ro enforcing=0")
     host = machine.host()
     if failing == "config":
-        monkeypatch.setattr(host, "write_file", lambda *args: (_ for _ in ()).throw(Refused("selinux-unavailable", "config")))
+        monkeypatch.setattr(host, "write_file", lambda *args: (item for item in ()).throw(Refused("selinux-unavailable", "config")))
     elif failing == "record-update":
-        monkeypatch.setattr(host, "update_record", lambda record, **changes: (_ for _ in ()).throw(Refused("selinux-unavailable", "record")))
+        monkeypatch.setattr(host, "update_record", lambda record, **changes: (item for item in ()).throw(Refused("selinux-unavailable", "record")))
     else:
         machine.failing.add(failing)
     with pytest.raises(Refused):

@@ -18,7 +18,6 @@ import yaml
 
 from ansible_collections.bootwright.core.plugins.module_utils import managedos_firewall_worker as worker
 from ansible_collections.bootwright.core.plugins.modules import managedos_host_firewall as module
-from ansible_collections.bootwright.core.tests.unit.plugins.action.test_every_action_runs import running as publishing
 
 SYSTEMCTL = "/usr/bin/systemctl"
 RPM = "/usr/bin/rpm"
@@ -188,13 +187,3 @@ def test_the_role_records_before_it_installs_and_only_for_the_daemon_preparation
     assert module.execute(params("packages"), guest=Host()) == {"changed": True, "ok": True, "recorded": True}
     refusals = yaml.safe_load((ROLE / "defaults" / "main.yml").read_text())["managedos_host_firewall_refusals"]
     assert {"firewall-record-foreign", "firewall-record-busy", "firewall-record-unknown"} <= set(refusals)
-
-
-def test_the_published_release_carries_the_record_state_and_its_settings(monkeypatch):
-    settings = [{"key": "firewalld.enabled", "class": "unit", "prior": False, "current": True}]
-    _module, answer, records = publishing("managedos_firewall_protocol", {
-        "phase": "completed", "outcome": "unchanged", "digest": DIGEST, "services": [], "removed": True,
-        "ledger": "released", "settings": settings}, monkeypatch)
-    assert answer == {"changed": False}
-    evidence = records[0][0]["evidence"]
-    assert evidence["ledger"] == "released" and evidence["settings"] == settings and evidence["postcondition"] is True

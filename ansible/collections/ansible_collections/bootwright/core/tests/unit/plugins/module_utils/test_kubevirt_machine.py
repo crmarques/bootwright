@@ -5,7 +5,6 @@ from __future__ import annotations
 import base64
 import copy
 import json
-import re
 
 import pytest
 from ansible.module_utils.common.yaml import yaml_load

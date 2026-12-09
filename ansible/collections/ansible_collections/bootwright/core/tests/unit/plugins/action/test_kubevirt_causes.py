@@ -71,6 +71,12 @@ def ambiguous():
     return put(CLASSES, {"items": [marked, dict(marked, metadata={"name": "y", "annotations": {arm.DEFAULT_VIRT: "true"}})]})
 
 
+def unread_network():
+    api = derived_host()
+    api.unanswered.add(CUDN)
+    return run(api, networks=[DERIVED])[0]
+
+
 SCENARIOS = {
     "read-unanswered": (lambda: silent(CDI), "/apis/cdi.kubevirt.io/v1beta1/cdiconfigs/config"),
     "read-refused": (lambda: answering(CDI, 400), "HTTP 400 " + CDI),
@@ -98,16 +104,10 @@ SCENARIOS = {
     "attachment-not-localnet": (lambda: derived(topology="layer2"), "storage guests/storage-net type ovn-k8s-cni-overlay"),
     "attachment-ipam-enabled": (lambda: derived(subnets="10.0.0.0/24"), "storage guests/storage-net type ovn-k8s-cni-overlay"),
     "attachment-not-bridge": (lambda: bridge(config(type="macvlan")), "lab-guests guests/guest-l2 type macvlan"),
-    "network-unread": (lambda: unread_network(), "storage storage-net"),
+    "network-unread": (unread_network, "storage storage-net"),
     "network-absent": (lambda: derived(remove=CUDN), "storage storage-net"),
     "network-not-created": (lambda: derived(CUDN, {"status": {"conditions": [{"type": "NetworkCreated", "status": "False"}]}}), "storage storage-net False"),
 }
-
-
-def unread_network():
-    api = derived_host()
-    api.unanswered.add(CUDN)
-    return run(api, networks=[DERIVED])[0]
 
 
 @pytest.mark.parametrize("cause", sorted(SCENARIOS))

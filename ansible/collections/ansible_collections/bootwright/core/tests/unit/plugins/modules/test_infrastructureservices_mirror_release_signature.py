@@ -108,6 +108,22 @@ def simple(name="legacy"):
     return {"name": name, "type": "signedBy", "keyData": openpgp_key()}
 
 
+def test_the_module_main_returns_the_verified_digest_and_signer(run_module, monkeypatch, scratch, tmp_path):
+    skopeo = Skopeo()
+    verify = module.verify
+
+    def without_host_drop_ins(run, fetch, release, signed, run_directory, egress):
+        return verify(run, fetch, release, signed, run_directory, egress, drop_ins=str(tmp_path / "no-drop-ins"))
+
+    monkeypatch.setattr(module, "verify", without_host_drop_ins)
+    monkeypatch.setattr(module, "skopeo_runner", skopeo)
+    result = run_module(module, {"release": RELEASE, "signature": signature(sigstore()),
+                                 "egress": EGRESS, "scratch": scratch})
+    assert result["changed"] is False
+    assert result["digest"] == DIGEST and result["signer"] == "release"
+    assert len(skopeo.calls) == 2
+
+
 def test_a_sigstore_signature_of_a_declared_key_verifies_under_a_policy_naming_that_key_and_the_versions_tag(scratch):
     signer = sigstore()
     skopeo = Skopeo()
