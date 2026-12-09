@@ -89,6 +89,7 @@ func AdmissionBytes(plan reconciliation.Plan, registration int) int64 {
 type Index struct {
 	Version      int        `json:"version"`
 	Current      string     `json:"current"`
+	Update       string     `json:"update,omitempty"`
 	Summary      string     `json:"summary,omitempty"`
 	Executable   Executable `json:"executable"`
 	SchemaDigest string     `json:"schemaDigest"`
@@ -198,6 +199,7 @@ type Operation struct {
 	Restores             string                        `json:"restores,omitempty"`
 	Bindings             []string                      `json:"bindings"`
 	Rebound              map[string]string             `json:"rebound,omitempty"`
+	Update               *UpdateMember                 `json:"update,omitempty"`
 	State                reconciliation.OperationState `json:"state"`
 	LogFault             bool                          `json:"logFault"`
 	Created              string                        `json:"created"`
@@ -461,6 +463,9 @@ func validateIndex(index Index) error {
 	if !validExecutable(index.Executable) || !validDigest(index.SchemaDigest) {
 		return recordError("lifecycle index has no valid writer and schema stamp")
 	}
+	if index.Update != "" && (index.Current == "" || !reconciliation.ValidOperationID(index.Update) || index.Update == index.Current) {
+		return recordError("lifecycle index names an invalid update")
+	}
 	return nil
 }
 
@@ -486,8 +491,11 @@ func validateOperation(operation Operation) error {
 	if !reconciliation.ValidContextOwnershipID(operation.OwnershipID) {
 		return recordError("lifecycle operation context ownership identity is invalid")
 	}
-	if operation.Verb != reconciliation.Apply && operation.Verb != reconciliation.Destroy {
+	if operation.Verb != reconciliation.Apply && operation.Verb != reconciliation.Destroy && operation.Verb != reconciliation.Update {
 		return recordError("lifecycle operation verb is invalid")
+	}
+	if err := validateUpdate(operation); err != nil {
+		return err
 	}
 	if !reconciliation.ValidOperationState(operation.State) {
 		return recordError("lifecycle operation state is invalid")

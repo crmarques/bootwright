@@ -1,0 +1,32 @@
+{
+  "verb": "update",
+  "blocks": [
+    {
+      "id": "server-lab",
+      "description": "serve artifacts for lab",
+      "stage": "infrastructure-services",
+      "dependencies": [],
+      "impacts": [
+        "create-container-unit lab"
+      ],
+      "consumes": [],
+      "groups": [
+        {
+          "id": "start-service",
+          "description": "start the service",
+          "machines": [
+            "controller"
+          ]
+        }
+      ],
+      "kind": "ArtifactServer",
+      "object": "lab",
+      "implementation": "artifact-server-nginx-v1",
+      "contentDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "request": {
+        "name": "lab"
+      },
+      "requestDigest": "3de9e0e72c29b8efe28cf27ea601b18bc96b29af7f7916fedbe2060bda665772"
+    }
+  ]
+}

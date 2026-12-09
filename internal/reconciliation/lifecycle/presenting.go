@@ -81,7 +81,7 @@ func (l lineage) presenting() presenting {
 		presents.steps[holding.Block.ID] = created
 	}
 	for _, member := range l {
-		presents = presents.replaced(member.operation.Rebound)
+		presents = presents.replaced(member.operation.Rebound).moved(member.updates)
 	}
 	return presents
 }
@@ -125,7 +125,11 @@ func (l lineage) rebound(binding string) string {
 
 func appliedPresenting(ctx context.Context, store recordReader, applied operationstore.Operation) (presenting, error) {
 	if applied.Predecessor == "" {
-		return presenting{lineage: firstBinding(applied.Bindings)}, nil
+		held, err := singleLineage(ctx, store, lineageMember{operation: applied})
+		if err != nil {
+			return presenting{}, err
+		}
+		return presenting{lineage: firstBinding(applied.Bindings)}.moved(held[0].updates), nil
 	}
 	held, err := appliedLineage(ctx, store, applied)
 	if err != nil {
@@ -257,6 +261,7 @@ func (t operationPlan) recorded(own ...string) []string {
 type stepMaterial struct {
 	opened       map[string]map[string]secrets.Material
 	steps        map[string]string
+	pinned       map[string]string
 	base         string
 	capabilities CapabilityResolver
 }

@@ -2471,13 +2471,42 @@ was started after every file was written; the round answers counts only, never
 a path or byte, and readiness waits on `mount@rgw.<id>` until the placement
 count proves.
 
+The Ceph core's `SecretLeaves` port declares the LDAP bind password, optional
+directory CA bundle and STS key of each gateway that places them. An
+[update member](state-reconciliation.md#update-member) uses the current
+version of each leaf and a keyed SHA-256 HMAC of its pinned version, with one
+fresh key per attempt. The key, digests and material stay out of argv,
+evidence and records. Removal reads none of the three leaves.
+
+The worker proves the cluster, gateway records and owned service before
+comparing the stored service's authentication leaves against the current
+and pinned values. An unrecognized value refuses `object-auth-credential`,
+and a missing leaf refuses `foreign-service`. A pinned service is replaced
+with the frozen document and its current leaves through `ceph orch apply
+-i -` on stdin, then read back. Before an STS update redeploys, it waits for
+the configuration database to report the current key at the owned service
+section. A foreign value, mask or daemon override refuses.
+
+When the service changed or its daemons still hold an earlier value,
+`gateway_redeploy` asks cephadm to redeploy the service and waits up to 480
+seconds for every placed RGW daemon to run in a new container. Readiness
+proves every LDAP mount, including the bind password and optional CA file
+by keyed digests, and reads the STS key from the configuration database and
+each running RGW daemon. The read-only observation reports `completed`
+when those reads prove the current values and the gateway is ready,
+`pinned` when the stored service and every placed daemon still prove the
+pinned values, and `partial` while they differ. An interrupted update with
+an already current service resumes at redeployment or readiness as those
+proofs require. Bootwright does not bind to the directory to test the new
+password.
+
 A gateway with [`authentication.sts`](ceph-resources.md#cephobjectgateway-authentication)
 carries in its request the Secret reference of its key and the name and
 `issuerURL` of each OIDCProvider it lists, and its rgw document carries
 `rgw_s3_auth_use_sts: "true"` but never `rgw_sts_key`: the worker places
 `bootwright-bound:/spec/config/rgw_sts_key` in the normalized document and in
-the inputs, attempt and completion records, and splices the key, bound to
-`gateway_service` only, into the one apply stream. Readback compares the stored
+the inputs, attempt and completion records, and splices the key into the
+service document only when it applies or updates that document. Readback compares the stored
 key with the held one, or in observation requires 16 letters and digits, by
 `hmac`, and refuses `object-auth-credential` otherwise; the key is never
 compared with `==`, never recorded and never in a refusal, and every native

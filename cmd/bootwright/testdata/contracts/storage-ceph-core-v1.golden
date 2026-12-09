@@ -438,7 +438,7 @@ evidence-schema:
   version string
 capability-contract:
   CephClient role=cluster
-  CephClient faces=relax
+  CephClient faces=relax,secret-update
   CephClient retirement-need=host-released
   CephClient carries-removal-preparation=true
   CephClient kept-hosts=storage-ceph-kept-teardown-v1@7ab128ed4efad8b35b94b508bfcf8af64eab65aaa6f20cb57112c1b69c31d672
@@ -446,7 +446,7 @@ capability-contract:
   CephClient preparation=stated
   CephClient outputs=client identity=evidence borrowable=false reveal="cluster keyring" reveal-flag="client"
   CephCluster role=cluster
-  CephCluster faces=relax
+  CephCluster faces=relax,secret-update
   CephCluster retirement-need=host-released
   CephCluster carries-removal-preparation=true
   CephCluster kept-hosts=storage-ceph-kept-teardown-v1@7ab128ed4efad8b35b94b508bfcf8af64eab65aaa6f20cb57112c1b69c31d672
@@ -460,7 +460,7 @@ capability-contract:
   CephCluster outputs=monitoring identity=evidence borrowable=false reveal="cluster info --secrets" reveal-flag=""
   CephCluster outputs=prometheus-update identity=evidence borrowable=false reveal="" reveal-flag=""
   CephFilesystem role=cluster
-  CephFilesystem faces=relax
+  CephFilesystem faces=relax,secret-update
   CephFilesystem retirement-need=host-released
   CephFilesystem carries-removal-preparation=true
   CephFilesystem kept-hosts=storage-ceph-kept-teardown-v1@7ab128ed4efad8b35b94b508bfcf8af64eab65aaa6f20cb57112c1b69c31d672
@@ -469,35 +469,35 @@ capability-contract:
   CephFilesystem convergible=filesystem.activeCount,filesystem.standbyCountWanted,filesystem.standbyReplay reason=stated
   CephFilesystem convergible=filesystem.groups[].mode,filesystem.groups[].uid,filesystem.groups[].gid,filesystem.groups[].pool,filesystem.groups[].sizeBytes reason=stated
   CephNFSExport role=cluster
-  CephNFSExport faces=relax
+  CephNFSExport faces=relax,secret-update
   CephNFSExport retirement-need=host-released
   CephNFSExport carries-removal-preparation=true
   CephNFSExport kept-hosts=storage-ceph-kept-teardown-v1@7ab128ed4efad8b35b94b508bfcf8af64eab65aaa6f20cb57112c1b69c31d672
   CephNFSExport entry-power=running
   CephNFSExport preparation=stated
   CephNVMeoFSubsystem role=cluster
-  CephNVMeoFSubsystem faces=relax
+  CephNVMeoFSubsystem faces=relax,secret-update
   CephNVMeoFSubsystem retirement-need=host-released
   CephNVMeoFSubsystem carries-removal-preparation=true
   CephNVMeoFSubsystem kept-hosts=storage-ceph-kept-teardown-v1@7ab128ed4efad8b35b94b508bfcf8af64eab65aaa6f20cb57112c1b69c31d672
   CephNVMeoFSubsystem entry-power=running
   CephNVMeoFSubsystem preparation=stated
   CephObjectBucket role=cluster
-  CephObjectBucket faces=relax
+  CephObjectBucket faces=relax,secret-update
   CephObjectBucket retirement-need=host-released
   CephObjectBucket carries-removal-preparation=true
   CephObjectBucket kept-hosts=storage-ceph-kept-teardown-v1@7ab128ed4efad8b35b94b508bfcf8af64eab65aaa6f20cb57112c1b69c31d672
   CephObjectBucket entry-power=running
   CephObjectBucket preparation=stated
   CephObjectGateway role=cluster
-  CephObjectGateway faces=relax
+  CephObjectGateway faces=relax,secret-update
   CephObjectGateway retirement-need=host-released
   CephObjectGateway carries-removal-preparation=true
   CephObjectGateway kept-hosts=storage-ceph-kept-teardown-v1@7ab128ed4efad8b35b94b508bfcf8af64eab65aaa6f20cb57112c1b69c31d672
   CephObjectGateway entry-power=running
   CephObjectGateway preparation=stated
   CephObjectUser role=cluster
-  CephObjectUser faces=relax
+  CephObjectUser faces=relax,secret-update
   CephObjectUser retirement-need=host-released
   CephObjectUser carries-removal-preparation=true
   CephObjectUser kept-hosts=storage-ceph-kept-teardown-v1@7ab128ed4efad8b35b94b508bfcf8af64eab65aaa6f20cb57112c1b69c31d672
@@ -505,28 +505,28 @@ capability-contract:
   CephObjectUser preparation=stated
   CephObjectUser outputs=object-user identity=evidence borrowable=false reveal="cluster info" reveal-flag="object-user"
   CephPlacementPolicy role=cluster
-  CephPlacementPolicy faces=relax
+  CephPlacementPolicy faces=relax,secret-update
   CephPlacementPolicy retirement-need=host-released
   CephPlacementPolicy carries-removal-preparation=true
   CephPlacementPolicy kept-hosts=storage-ceph-kept-teardown-v1@7ab128ed4efad8b35b94b508bfcf8af64eab65aaa6f20cb57112c1b69c31d672
   CephPlacementPolicy entry-power=running
   CephPlacementPolicy preparation=stated
   CephPool role=cluster
-  CephPool faces=relax
+  CephPool faces=relax,secret-update
   CephPool retirement-need=host-released
   CephPool carries-removal-preparation=true
   CephPool kept-hosts=storage-ceph-kept-teardown-v1@7ab128ed4efad8b35b94b508bfcf8af64eab65aaa6f20cb57112c1b69c31d672
   CephPool entry-power=running
   CephPool preparation=stated
   CephRBDImage role=cluster
-  CephRBDImage faces=relax
+  CephRBDImage faces=relax,secret-update
   CephRBDImage retirement-need=host-released
   CephRBDImage carries-removal-preparation=true
   CephRBDImage kept-hosts=storage-ceph-kept-teardown-v1@7ab128ed4efad8b35b94b508bfcf8af64eab65aaa6f20cb57112c1b69c31d672
   CephRBDImage entry-power=running
   CephRBDImage preparation=stated
   CephSubvolume role=cluster
-  CephSubvolume faces=relax
+  CephSubvolume faces=relax,secret-update
   CephSubvolume retirement-need=host-released
   CephSubvolume carries-removal-preparation=true
   CephSubvolume kept-hosts=storage-ceph-kept-teardown-v1@7ab128ed4efad8b35b94b508bfcf8af64eab65aaa6f20cb57112c1b69c31d672

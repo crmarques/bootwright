@@ -551,3 +551,7 @@ func TestTheFrozenStorageBlocksListEveryPlanOfTheLineage(t *testing.T) {
 		t.Fatalf("frozen = %v, want the root's storage blocks and the addition's", frozen)
 	}
 }
+
+func (s *sourceStore) Index(context.Context) (operationstore.Index, error) {
+	return operationstore.Index{Version: operationstore.IndexVersion}, nil
+}

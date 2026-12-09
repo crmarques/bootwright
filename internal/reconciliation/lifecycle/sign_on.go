@@ -305,7 +305,7 @@ func (s SignOnService) signOnBasis(ctx context.Context, view View, store Operati
 func readSuspension(ctx context.Context, store recordReader, owner string, block reconciliation.Block) (*operationstore.Suspension, error) {
 	records, ok := store.(suspensionReader)
 	if !ok {
-		return nil, nil
+		return nil, engineRequestDefect.Fail("the operation store cannot read the sign-on suspension record of block "+block.ID, "")
 	}
 	record, found, err := records.ReadSuspension(ctx, owner, block.ID)
 	if err != nil {

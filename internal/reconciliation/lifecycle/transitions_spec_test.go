@@ -471,13 +471,14 @@ var admittedApply = map[string][]string{
 	"continue":    {"apply running", "apply failed", "apply paused", "apply unknown", "restoring apply running, paused, unknown or failed"},
 	"finalize":    {"apply failed, every block `done`"},
 	"refuse":      nil,
+	"update":      {"apply done", "staged destroy done (trimmed)"},
 }
 
 // TestApplyAdmitsOnlyItsFiveScenarios holds every apply decision the state
 // machine declares to a fresh apply, a continuation or finalization of the
 // same apply, a settle, an add, a restore, or a refusal, each in its own rows.
 // A new scenario edits this test, the row and the code together.
-var claimScenarios = map[changeClaim][]string{claimAdd: {"add"}, claimInert: {"settle"}, claimRecreate: {"restore"}, claimKeepFrozen: {"add", "restore"}, claimMergedEdges: {"continue"}, claimTakenBack: {"restore"}}
+var claimScenarios = map[changeClaim][]string{claimAdd: {"add"}, claimInert: {"settle"}, claimRecreate: {"restore"}, claimKeepFrozen: {"add", "restore"}, claimMergedEdges: {"continue"}, claimTakenBack: {"restore"}, claimUpdate: {"update"}}
 
 func TestApplyAdmitsOnlyItsFiveScenarios(t *testing.T) {
 	t.Parallel()

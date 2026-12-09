@@ -34,6 +34,7 @@ type operationRegistration struct {
 	DeferredSourceProofs []string            `json:"deferredSourceProofs,omitempty"`
 	Predecessor          string              `json:"predecessor,omitempty"`
 	Restores             string              `json:"restores,omitempty"`
+	Update               *UpdateMember       `json:"update,omitempty"`
 	Created              string              `json:"created"`
 }
 
@@ -55,7 +56,7 @@ func registrationOf(op Operation) operationRegistration {
 		Revision: op.Revision, PlanDigest: op.PlanDigest, AutomationDigest: op.AutomationDigest,
 		Contracts: op.Contracts, Executable: op.Executable, Closure: op.Closure,
 		PreviousPublished: op.PreviousPublished, Invocation: op.Invocation, Source: op.Source, Replaces: op.Replaces,
-		Stage: op.Stage, DeferredSourceProofs: op.DeferredSourceProofs, Predecessor: op.Predecessor, Restores: op.Restores, Created: op.Created,
+		Stage: op.Stage, DeferredSourceProofs: op.DeferredSourceProofs, Predecessor: op.Predecessor, Restores: op.Restores, Update: op.Update, Created: op.Created,
 	}
 }
 
@@ -81,7 +82,7 @@ func (r operationRegistration) join(status operationStatus) Operation {
 		Version: r.Version, ID: r.ID, Verb: r.Verb, Context: r.Context, OwnershipID: r.OwnershipID, Revision: r.Revision,
 		PlanDigest: r.PlanDigest, AutomationDigest: r.AutomationDigest, Contracts: r.Contracts, Executable: r.Executable, Closure: r.Closure,
 		PreviousPublished: r.PreviousPublished, Invocation: r.Invocation, Source: r.Source, Replaces: r.Replaces, Stage: r.Stage,
-		DeferredSourceProofs: r.DeferredSourceProofs, Predecessor: r.Predecessor, Restores: r.Restores, Created: r.Created,
+		DeferredSourceProofs: r.DeferredSourceProofs, Predecessor: r.Predecessor, Restores: r.Restores, Update: r.Update, Created: r.Created,
 		Bindings: status.Bindings, Rebound: status.Rebound, State: status.State, LogFault: status.LogFault, Updated: status.Updated,
 	}
 }

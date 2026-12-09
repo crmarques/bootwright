@@ -313,6 +313,7 @@ func automationFormats() map[string]automationFormat {
 		ceph.TiebreakerEvidenceVersion:    {class: formatMirrored},
 		ceph.KeptTeardownVersion:          {class: formatMirrored},
 		ceph.ManagersEvidenceVersion:      {class: formatMirrored},
+		ceph.GatewayUpdateEvidenceVersion: {class: formatMirrored},
 		ceph.SignOnSuspensionVersion:      {class: formatMirrored},
 		ceph.HostReadingVersion:           {class: formatMirrored},
 		ceph.PackageVersion:               {class: formatMirrored},

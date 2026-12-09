@@ -401,6 +401,142 @@ destroy's dependencies are already held to its frozen removal order, which
 refuses `destroy.inverse-moved` first.
 The claims, the warning and the overlay are computed and never stored.
 
+### Update member
+
+An update member places a Secret's new version in the live steps that hold
+it as [effect material](secrets.md#effect-material-under-a-live-binding),
+in place, without taking them back. It is an operation of verb `update` that
+rides the operation the index names current, a completed apply or a done
+[staged destroy](#staged-destroy), as a side member: the index never names it
+`current`, and no apply names it `predecessor` or `restores`. Every decision
+this page describes therefore reads the current operation, its frozen plan and
+its lineage exactly as it would without the member, and a trimmed context
+stays trimmed and restorable
+(`TestAnUpdateOverATrimmedContextLeavesItTrimmedAndRestorable`).
+
+The index's `update` names the latest member, and each member names the one
+before it as `prior`. `RegisterUpdate` admits a member only while it rides
+the current operation and follows the latest member, compared under the
+exclusive lock, so two members never fork the chain and none rides a head
+that moved (`TestRegisterUpdateRefusesAMovedHeadOrTip`). A fresh apply with no
+predecessor starts a new ownership epoch. Earlier updates stay in history
+until compaction, but only affect the lineage they rode
+(`TestAFreshApplyKeepsOldUpdatesOutsideItsLineage`).
+Compaction includes completed updates in the checked side chain and refuses
+to prune incomplete updates it cannot settle
+(`TestCompactionIncludesTheCheckedUpdateSideChain`).
+
+A member records one move per step: the binding presenting the step when it
+registered (`from`) and the binding it issued (`to`), which is `from` with
+only the step's updated Secrets pinned to their current versions. Its frozen
+plan holds a copy of each step's frozen block, ordered among themselves as
+the lineage orders them. A step's presenting binding moves to `to` once the
+member's block record of that step reads `done`, and only for the
+incarnation that presented `from`. The presenting fold applies, for each
+lineage member in order, its rebinds and then the moves of the update
+members riding it, so a later rebind of a moved binding reaches the step
+(`TestTwoHoldersOfOneBindingMoveIndependently`,
+`TestAMovedStepFollowsALaterAccessRebind`). Each binding a member issued is
+held as its step's effect material from the moment it registers
+(`TestAMovedBindingIsHeldAsEffectMaterial`), and every read of the bindings a
+lineage holds, a restore's and a status read's included, names it, so it is
+released with the lineage
+(`TestEveryLineageBindingReadNamesTheUpdateBindings`,
+`TestALineageHoldsTheBindingsOfAnUpdateRidingItsHead`,
+`TestARestoreAndAStatusReadFoldTheUpdateMoves`).
+
+One update runs at a time: `RegisterUpdate` refuses while a member riding
+the current operation has a step not `done`, and an apply decision or a
+Secret rebind refuses
+[`engine.update-unfinished`](cli/stops.md#secret-updates), naming
+it, because the fold reads moves in record order and completion from block
+records. A destroy is not held back
+(`TestAnUnfinishedUpdateHoldsBackEveryLaterMember`).
+
+#### Planning and running held Secret updates
+
+Nothing stores what is pending. A step has a pending update of a Secret when
+it is live and done, its capability classes the Secret as effect material,
+the binding presenting it pins a version that is no longer current, and either
+custody would hold that version (a `caBundle` and a produced version never
+are) or the capability declares the Secret a leaf it updates in place through
+`SecretLeafUpdater` (`internal/reconciliation/lifecycle/contracts.go`). A
+declared leaf must be effect material of its block, and the port is a face of
+the capability's contract. A pending pair without a leaf refuses
+[`apply.update-unleafed`](cli/stops.md#secret-updates) before anything is
+issued or run
+(`TestAHolderWhoseBuildDropsItsLeafRefusesThePlanBeforeAnyEffect`,
+`TestRenewingANeverHeldSecretPlansNoUpdateAndRefusesNothing`).
+
+An update step's `Execution.Material` lends its declared leaves at the version
+its move pins (`to`), and its `Execution.Pinned` lends the same leaves, and
+nothing else, at the version the move's `from` pins, so the capability can tell
+a stored old value from a foreign one; a capability that also implements
+`SecretUpdateReader` is lent the Secret parts its ownership re-proof reads
+(`TestASharedSecretIsUpdatedThroughTwoHoldersInDAGOrder`,
+`TestAnUpdateIsLentItsReproofReadsButPinsOnlyItsLeaves`).
+
+An apply, its dry run included, plans updates first. The dry run lists them
+under `updates` and registers nothing. The apply re-derives them under the
+exclusive lock, issues one binding per presenting binding and set of Secrets,
+checks the member's plan through the change admission (each step's block
+claimed `update`, which no other flow claims), and registers the member; a
+pending set or head that moved since it planned refuses
+[`engine.update-moved`](cli/stops.md#secret-updates) and releases what it
+issued (`TestAPendingLeafIsPlannedFirstAndRegisteredBesideTheHead`,
+`TestAdmitChangeClaimsUpdateBlocksOnlyAsUpdate`). No apply registers while an
+update is pending or unfinished: its registration re-derives them under the
+exclusive lock (`TestAnApplyRegistersNothingOnceAHeldSecretMovedAfterItPlanned`).
+
+The apply then presents the update's own plan, each holder in the order it
+runs, under `Updates first`, and asks a question of its own kind
+(`update-secrets`) naming the held Secrets and that plan's digest, unless
+confirmation is skipped; continuing an unfinished member asks nothing
+(`TestAnUpdateIsPresentedAndConfirmedOnItsOwnBeforeItRegisters`). It runs the
+member before it decides anything else; only a done
+member lets it go on, and an apply over an unfinished member continues that
+member first; a build whose capability for a step declares no
+`SecretLeafUpdater` refuses `engine.other-build` before it records anything,
+leaving the step pending. A preview over an unfinished member reports
+`engine.update-unfinished`. Each step runs through the ordinary attempt record: `Update`
+places the leaves lent from the step's new binding, and a lost reply leaves the
+step unknown, which the next run resolves with `ObserveUpdate`. A completed
+observation finishes the step, an unperformed or partial one runs `Update`
+again, forward only; nothing returns to the old version. A step's binding moves
+only once its step is recorded done
+(`TestASharedSecretIsUpdatedThroughTwoHoldersInDAGOrder`,
+`TestALostUpdateReplyIsResolvedByObservationAndContinuesForward`,
+`TestTheBindingMovesOnlyWhenTheUpdateStepIsRecordedDone`). A registration that
+lands reclaims every claim that holds nothing and releases what an earlier,
+interrupted registration issued, over a completed apply or a done staged
+destroy alike, keeping every binding the ridden lineage and a staged destroy's
+source name (`TestAnUpdateOverAStagedDestroyCollectsOnlyUnnamedBindings`), so a
+kill at any of the member's writes
+converges on the next apply (`TestAJourneyKilledAtAnyWriteLeavesAUsableStoreAndConvergesOnRetry`,
+journey `secret-update`).
+
+A destroy is not held back by an unfinished member. It first resolves the
+member's unknown steps with `ObserveUpdate` only, never `Update`, and each
+holder presents what the fold gives it: the new version where its step is
+done, the pinned one otherwise. A step still not done refuses
+[`destroy.update-unresolved`](cli/stops.md#secret-updates) only when the
+capability's `RemovalLeaves` reads one of its Secrets
+(`TestADestroyWithAPendingUpdatePresentsEachHolderItsPinnedVersion`,
+`TestADestroyRefusesAnUnresolvedUpdateOnlyWhenRemovalReadsTheLeaf`). A destroy
+that read an unfinished member settles it and then decides again, so a step its
+observation proved done presents the new version
+(`TestADestroyDecidesFromTheUpdateItsObservationSettled`). Every decision also
+reads the update tip and its step records, and its re-proof refuses
+`engine.plan-moved` when an update registered or advanced since
+(`TestATransitionDecidedBeforeAnUpdateRegisteredRefusesAtItsReproof`). A holder
+whose capability cannot name or classify its Secrets refuses
+`engine.request-defect`, naming its block, before any update registers
+(`TestAHolderWhoseSecretsCannotBeClassifiedRefusesTheUpdate`). Once the
+destroy registers, the member no longer rides the head and is never
+continued; its done moves still fold, and the next apply derives a fresh member
+for the holders still pending
+(`TestAnUpdateLeftBehindByADestroyIsRederivedForSurvivors`).
+
 ### Adding an apply scenario
 
 A scenario beyond those the [lifecycle unit](#lifecycle-unit) lists needs its
@@ -1244,6 +1380,7 @@ member, fails the test.
 | --- | --- | --- |
 | `.version` | required | the index version |
 | `.current` | required; empty means no current operation | the one operation the index names, see [operation records](#operation-records) |
+| `.update` | optional: absent means no retained update | the latest [update member](#update-member), the tip of the chain its `.update.prior` links; never the current operation |
 | `.summary` | optional: absent means no compaction ran | the SHA-256 of the [history summary](#history-summary) every read is held to |
 | `.executable` | required | the build that last published the index |
 | `.executable.version` | required | the executable version |
@@ -1264,7 +1401,7 @@ publishes it exclusively before the index can name it, and never replaces it.
 | --- | --- | --- |
 | `.version` | required | the record version |
 | `.id` | required | the operation identity |
-| `.verb` | required | `apply` or `destroy` |
+| `.verb` | required | `apply`, `destroy` or `update` |
 | `.context` | required | the context the operation registered under |
 | `.ownershipId` | required | the registry owner of the operation, verified against the held context before using the record |
 | `.revision` | required | the content address of the desired input revision it froze; the [context store](contexts.md#frozen-input-and-provenance) verifies the bytes against it before any read |
@@ -1296,6 +1433,14 @@ publishes it exclusively before the index can name it, and never replaces it.
 | `.deferredSourceProofs` | optional: absent means no proof is deferred | the source steps whose proof a keep-going destroy deferred, see [keep-going removal](#keep-going-removal) |
 | `.predecessor` | optional: absent means no completed apply is extended | the completed apply an [additive apply](#additive-apply) adds to |
 | `.restores` | optional: absent means no staged destroy is restored | the staged destroy a [restoring apply](#restoring-apply) restores |
+| `.update` | optional: absent means an apply or a destroy; an update carries it | the side link of an [update member](#update-member) |
+| `.update.over` | required | the operation the index named current when it registered: a completed apply or a done staged destroy |
+| `.update.prior` | optional: absent means the first retained update | the update the index named before it |
+| `.update.moves` | required | one move per step, ordered by step |
+| `.update.moves[].step` | required | the holder step it updates in place |
+| `.update.moves[].from` | required | the binding presenting the step when it registered |
+| `.update.moves[].to` | required | the binding it issued: `from` with only its Secrets pinned to their current versions |
+| `.update.moves[].secrets` | required | the ordered leaves it re-pinned |
 | `.created` | required | the canonical UTC registration time |
 
 ### Operation status
@@ -1329,7 +1474,7 @@ of the exact registration in the same directory.
 | `.preparation.targets` | required | the resources it selected |
 | `.withdraws` | optional: absent means none; a destroy only | each custodied `<block>/<output>` entry a whole destroy froze that no step of it produces, sorted, which its completion withdraws ([custody follows its effect](#custody-follows-its-effect)) |
 | `.preparation.preparePrerequisites` | required | whether it prepared the prerequisites too |
-| `.verb` | required | `apply` or `destroy` |
+| `.verb` | required | `apply`, `destroy` or `update` |
 | `.blocks` | required | the blocks, in the plan's one canonical order |
 | `.blocks[].id` | required | the block identity |
 | `.blocks[].description` | required | its single-line description |
@@ -3016,7 +3161,7 @@ link its role gives, and the guard keeps realizes-machine to the
 | Kept hosts | `KeptHostAnswerer`, `KeptHostRemoval`, `DiskRereading` | A step of a [staged destroy](#staged-destroy) that reaches a kept Machine states its removal there, offline or online; its record answer, `admitted` or `refused`, is read only where its kept mode asks and only narrows it. | staged destroy |
 | Removal settlement | `RecordedRemoval`, `RemovalLoci`, `RemovalUnregisterer`, `NothingLive`, `Keeper` | A removal states what it decides from records, what it carries, relaxes or abandons, and what custody it hands over first. | removal attempts and resolution |
 | Produced output | `ProducedInputConsumer`, `ServiceConsumer`, `SignOnSuspender`, `ToolLocator`, `ProvedClientReader` | A contract declares each output once with its identity mode, whether other blocks may borrow it and its reveal command; a block's facts name the outputs it produces, each at the location of the effect it opens ([custody follows its effect](#custody-follows-its-effect)); a block names the [produced material](#produced-material-custody) it reads and the [service kinds](#consumer-edges) it keeps using. | custody and attempts |
-| Material | `SecretReferencer`, `SecretClassifier`, `KeyRoleReferencer`, `ApplyOnlyMaterial`, `AdminCredentialUpdater`, the binding proof | A block names every Secret it reads; one that reads material only in its apply is reopened leniently afterwards. A capability whose block names a Secret proves its bound material on bind and rebind, or declares why it checks none ([bound material proof](secrets.md#bound-material-proof)). | binding, reopening, rebind |
+| Material | `SecretReferencer`, `SecretClassifier`, `KeyRoleReferencer`, `ApplyOnlyMaterial`, `AdminCredentialUpdater`, `SecretLeafUpdater`, `SecretUpdateReader`, `ProofLessor`, the binding proof | A block names every Secret it reads; one that reads material only in its apply is reopened leniently afterwards. A capability that updates a held leaf in place declares the leaves and what its re-proof reads ([update member](#update-member)). A capability whose block names a Secret proves its bound material on bind and rebind, or declares why it checks none ([bound material proof](secrets.md#bound-material-proof)). | binding, reopening, rebind, update |
 | Admission and explanation | `UnsupportedReporter`, `DeltaAdmitter`, `AdditionAnswerer`, the start checks and prompts | A capability refuses what it cannot realize before registration and explains each unknown it records through the port's `Unresolved` with a closed cause, or declares with its spec section that it records none. | admission, resolution, status |
 | Inspection | `Projector`, `Discoverer`, `Carrier`, `AddonObjectInventory` | Each binding classifies its fields through the required `FieldCoverage` method. It projects observed fields and carries objects it realizes without a block. An add-on binding also reads [owned object identities](add-ons.md#gitops-handoff-evidence) from its apply completion evidence. | diff and status |
 
@@ -4133,7 +4278,7 @@ remedy.
 | Binding reopen | after confirmation, before the exclusive lock; the preview only checks the listing | each Secret binding the removal presents ([bindings of a removal](#bindings-of-a-removal)) | [`engine.binding-lost`](cli/stops.md#decisions) |
 | Surviving consumers | under the exclusive lock at the start of every invocation, continuation included, and again in each quiescence proof; in a `--keep-going` preview | the survivors each removal phase froze, [consumer edges](#consumer-edges) of both kinds included | [`destroy.consumer-survives`](cli/stops.md#execution-and-removal) |
 | Kept power targets | every invocation of a staged destroy, under the exclusive lock, before the proofs below ([Kept power targets](#staged-destroy)) | `stage.keptPower` and each Machine's power through its holder's records | [`destroy.in-use`](cli/stops.md#execution-and-removal), [`destroy.kept-host-stopped`](cli/stops.md#staged-destroy-decisions) |
-| Re-proof under the lock | under the exclusive lock, before the proofs below; a continuation at its registration ([re-proof under the lock](#re-proof-under-the-lock)) | the index, the operation, the frozen plan digest and block states | [`engine.plan-moved`](cli/stops.md#decisions) |
+| Re-proof under the lock | under the exclusive lock, before the proofs below; a continuation at its registration ([re-proof under the lock](#re-proof-under-the-lock)) | the index, the operation, the frozen plan digest and block states | [`engine.plan-moved`](cli/stops.md#secret-updates) |
 | Unproved-effects proof | under the exclusive lock, before registration, for a fresh destroy or a widening, and for a continuation whose record defers source proofs ([resolving an unknown outcome](#resolving-an-unknown-outcome), [keep-going removal](#keep-going-removal)) | each unproved block of the lineage, observed read-only | [`destroy.unproved-effects`](cli/stops.md#execution-and-removal) |
 | Start access | under the exclusive lock after the proof above, for every invocation, continuation included | first access to each Machine an unfinished inverse connects to, but an abandoned one or one whose source proof is deferred | [`destroy.access-unproved`](cli/stops.md#execution-and-removal) |
 | Quiescence | under the exclusive lock after start access, for a fresh destroy or a widening, and again during the run at the online and pre-stop boundaries ([quiescence before removal](#quiescence-before-removal)) | each capability's live quiescence probe | [`destroy.in-use`](cli/stops.md#execution-and-removal) or the capability's own stop |
@@ -6764,7 +6909,17 @@ token:
   capability, as an access credential it presents only to authenticate. A
   step that names it for any other reason, or whose capability reads no
   access credential, rests on the bound version as effect material and refuses
-  the rebind, naming the step.
+  the rebind, naming the step. The one exception is a step of a continued
+  `apply` (not a destroy) whose own block record is pending with no registered
+  attempt: the step never started, so nothing rests on the bound version and
+  it takes the effect material rebound too, such as a corrected activation key
+  for a registration step still pending behind an earlier step that failed
+  (`TestARebindIsAdmittedForEffectMaterialNoStartedEffectUsed`). A step with
+  any registered attempt still refuses, naming the step, even when its native
+  side refused the key: a failed attempt's records do not prove that no
+  effect rests on the version it read
+  (`TestARebindIsRefusedForEffectMaterialAStartedAttemptUsed`); the block
+  records are those of the plan's basis, which the exclusive lock re-proves.
 
 Each capability reads the class from the
 [classes its block's Secrets carry](secrets.md#immutable-binding-and-contexts),

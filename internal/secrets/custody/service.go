@@ -58,16 +58,15 @@ func (s Service) Set(ctx context.Context, request SetRequest) (*MutationResult, 
 			if err != nil {
 				return err
 			}
-			if err := refuseHeld(held, snapshot, selected.Name, d.Name); err != nil {
+			if err := held.refuseWrite(snapshot, selected.Name, d.Name, false); err != nil {
 				return err
 			}
-			previous, exists := currentVersion(snapshot, request.Name)
 			material, err := s.material.Acquire(ctx, d, input)
 			if err != nil {
 				return acquisitionRefusal(err, selected.Name, d)
 			}
 			defer material.Clear()
-			return store(ctx, session, d, previous, exists, material, result)
+			return storeHeld(ctx, session, snapshot, held, selected.Name, d, material, result)
 		})
 	}
 	if err != nil {
@@ -91,7 +90,7 @@ func (s Service) setConfirmed(ctx context.Context, selected secretstore.Context,
 			return err
 		}
 		seen, existed = currentVersion(snapshot, d.Name)
-		return refuseHeld(held, snapshot, selected.Name, d.Name)
+		return held.refuseWrite(snapshot, selected.Name, d.Name, false)
 	})
 	if err != nil {
 		return err
@@ -110,7 +109,7 @@ func (s Service) setConfirmed(ctx context.Context, selected secretstore.Context,
 		if exists != existed || (exists && previous.ID != seen.ID) {
 			return changedMeanwhile(selected.Name, d.Name, "written")
 		}
-		if err := refuseHeld(held, snapshot, selected.Name, d.Name); err != nil {
+		if err := held.refuseWrite(snapshot, selected.Name, d.Name, false); err != nil {
 			return err
 		}
 		material, err := s.material.Acquire(ctx, d, input)
@@ -118,7 +117,7 @@ func (s Service) setConfirmed(ctx context.Context, selected secretstore.Context,
 			return acquisitionRefusal(err, selected.Name, d)
 		}
 		defer material.Clear()
-		return store(ctx, session, d, previous, exists, material, result)
+		return storeHeld(ctx, session, snapshot, held, selected.Name, d, material, result)
 	})
 }
 
@@ -144,7 +143,7 @@ func (s Service) setFromStdin(ctx context.Context, selected secretstore.Context,
 			return err
 		}
 		_, existed = currentVersion(snapshot, d.Name)
-		if err := refuseHeld(held, snapshot, selected.Name, d.Name); err != nil {
+		if err := held.refuseWrite(snapshot, selected.Name, d.Name, false); err != nil {
 			return err
 		}
 		if existed && !yes {
@@ -165,32 +164,106 @@ func (s Service) setFromStdin(ctx context.Context, selected secretstore.Context,
 		if err != nil {
 			return err
 		}
-		if err := refuseHeld(held, snapshot, selected.Name, d.Name); err != nil {
+		if err := held.refuseWrite(snapshot, selected.Name, d.Name, false); err != nil {
 			return err
 		}
-		previous, exists := currentVersion(snapshot, d.Name)
-		if exists && !existed && !yes {
+		if _, exists := currentVersion(snapshot, d.Name); exists && !existed && !yes {
 			return secrets.Refusal("store.conflict", "Secret "+d.Name+" was stored by another command while its value was read; nothing was written", selected.Name, d.Name,
 				"review it with "+secrets.Command(selected.Name, "check")+", then repeat the command with --yes to replace it")
 		}
-		return store(ctx, session, d, previous, exists, material, result)
+		return storeHeld(ctx, session, snapshot, held, selected.Name, d, material, result)
 	})
 }
 
-// store writes acquired material as the Secret's new current version, unless
-// its current version holds equal material for this declaration.
-func store(ctx context.Context, session secretstore.StoreSession, d secrets.Declaration, previous secretstore.Version, exists bool, material secrets.Material, result *MutationResult) error {
-	if exists && previous.Declaration.Fingerprint == d.Fingerprint {
-		old, err := session.Read(ctx, previous.ID)
-		if err != nil {
+// storeHeld writes acquired material over the holds. A leafless holder admits
+// only material equal to the version every presenting binding pins, which
+// becomes current again with no new version, leaving no holder to update.
+func storeHeld(ctx context.Context, session secretstore.StoreSession, snapshot secretstore.Snapshot, held holdIndex, contextName string, d secrets.Declaration, material secrets.Material, result *MutationResult) error {
+	previous, exists := currentVersion(snapshot, d.Name)
+	write, isHeld := held.holding(snapshot, d.Name)
+	if !isHeld || len(write.leafless) == 0 {
+		return store(ctx, session, d, previous, exists, material, pinnedVersions(snapshot, d, nil), result)
+	}
+	if candidates := pinnedVersions(snapshot, d, write.pinned); len(write.pinned) == 1 && len(candidates) == 1 {
+		if exists && candidates[0] == previous.ID {
+			if equal, err := equalCurrent(ctx, session, d, previous, material); err != nil || equal {
+				result.Unchanged = min(1, boolCount(equal))
+				return err
+			}
+		} else if done, err := reselect(ctx, session, d, candidates, material, result); err != nil || done {
 			return err
 		}
-		equal := equalMaterial(old, material)
-		old.Clear()
-		if equal {
-			result.Unchanged = 1
-			return nil
+	}
+	return held.leaflessRefusal(contextName, d.Name, write)
+}
+
+func boolCount(value bool) int {
+	if value {
+		return 1
+	}
+	return 0
+}
+
+// pinnedVersions lists the retained versions of a Secret some binding pins,
+// other than its current one and under its current declaration, among within
+// when within is given.
+func pinnedVersions(snapshot secretstore.Snapshot, d secrets.Declaration, within []string) []string {
+	current, _ := currentVersion(snapshot, d.Name)
+	var pinned []string
+	for _, version := range snapshot.Versions {
+		if version.Declaration.Name != d.Name || version.Declaration.Source == "produced" || version.Declaration.Fingerprint != d.Fingerprint ||
+			within != nil && !slices.Contains(within, version.ID) {
+			continue
 		}
+		if slices.ContainsFunc(snapshot.Bindings, func(binding secretstore.Binding) bool { return slices.Contains(binding.Versions, version.ID) }) {
+			pinned = append(pinned, version.ID)
+		}
+	}
+	if within != nil && slices.Contains(within, current.ID) && !slices.Contains(pinned, current.ID) && current.Declaration.Fingerprint == d.Fingerprint {
+		pinned = append(pinned, current.ID)
+	}
+	return slices.DeleteFunc(pinned, func(id string) bool { return within == nil && id == current.ID })
+}
+
+func equalCurrent(ctx context.Context, session secretstore.StoreSession, d secrets.Declaration, previous secretstore.Version, material secrets.Material) (bool, error) {
+	if previous.Declaration.Fingerprint != d.Fingerprint {
+		return false, nil
+	}
+	old, err := session.Read(ctx, previous.ID)
+	if err != nil {
+		return false, err
+	}
+	defer old.Clear()
+	return equalMaterial(old, material), nil
+}
+
+// reselect makes current again a pinned version whose material equals the
+// candidate, comparing inside the session, with no new version.
+func reselect(ctx context.Context, session secretstore.StoreSession, d secrets.Declaration, candidates []string, material secrets.Material, result *MutationResult) (bool, error) {
+	reselector, ok := session.(secretstore.Reselector)
+	if !ok || len(candidates) == 0 {
+		return false, nil
+	}
+	done, err := reselector.Reselect(ctx, d.Name, candidates, material)
+	if done && err == nil {
+		result.Changed = 1
+	}
+	return done, err
+}
+
+// store writes acquired material as the Secret's new current version, unless
+// its current version holds equal material for this declaration, or a version
+// a binding pins does, which becomes current again.
+func store(ctx context.Context, session secretstore.StoreSession, d secrets.Declaration, previous secretstore.Version, exists bool, material secrets.Material, pinned []string, result *MutationResult) error {
+	if exists {
+		equal, err := equalCurrent(ctx, session, d, previous, material)
+		if err != nil || equal {
+			result.Unchanged = boolCount(equal)
+			return err
+		}
+	}
+	if done, err := reselect(ctx, session, d, pinned, material, result); err != nil || done {
+		return err
 	}
 	_, err := session.PutBatch(ctx, []secretstore.Put{{Declaration: d, Material: material}})
 	if err == nil {
@@ -271,7 +344,7 @@ func (s Service) Generate(ctx context.Context, request GenerateRequest) (*Mutati
 				result.UnchangedNames = append(result.UnchangedNames, d.Name)
 				continue
 			}
-			if _, refused := held.holder(snapshot, d.Name); refused {
+			if held.refuseWrite(snapshot, selected.Name, d.Name, true) != nil {
 				result.UnchangedNames = append(result.UnchangedNames, d.Name)
 				continue
 			}

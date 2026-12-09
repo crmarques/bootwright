@@ -117,6 +117,9 @@ func (s engine) runAttempt(ctx context.Context, run invocation, block reconcilia
 			return s.removeBlanking(inner, run, capability, execution)
 		}
 		execution.Warn = warnings.collect
+		if operation.Verb == reconciliation.Update {
+			return updateLeaves(inner, capability, execution)
+		}
 		return s.applyAdmitted(inner, plan, capability, execution, operation)
 	})
 	runErr = stageReading(runErr, block, operation.Verb, tx.Identity().Name)
@@ -478,7 +481,7 @@ func (s engine) resolveUnknown(ctx context.Context, run invocation, block reconc
 		explanation = unexplained
 		var observation Observation
 		_, runErr := s.invoke(ctx, run, target, invokeRecords{applyProved: applyProved, preparations: preparations, log: log, attempt: attemptNumber, resolution: number, relaxations: reading.relaxations()}, position, total, func(inner context.Context, execution Execution) (Result, error) {
-			observe := capability.Observe
+			observe := observerFor(capability, as)
 			if as == reconciliation.Destroy {
 				observe = s.removalObserver(run, capability)
 				execution.RetiredWithHosts = reading.retired[target.ID]
@@ -684,29 +687,7 @@ func (s engine) invoke(ctx context.Context, run invocation, block reconciliation
 		}
 	}()
 	err = s.withPython(ctx, run.approved, func(launch prerequisites.PythonLaunch) error {
-		// Only a block the plan froze into the controller stage receives that
-		// stage's publication boundary. The stage is declared domain
-		// vocabulary, so no implementation identity is read here.
-		var stage *ControllerStage
-		if block.Stage == reconciliation.StageController {
-			stage = &ControllerStage{
-				Setup:              view,
-				ClientArea:         tx.ClientArea,
-				SealClientArea:     tx.SealClientArea,
-				RetireToolAreas:    tx.RetireToolAreas,
-				RetainDependencies: tx.RetainDependencies,
-				Prepare: func(inner context.Context, preparation prerequisites.StagePreparation) error {
-					if resolution != 0 {
-						return engineRequestDefect.Fail("an observation may not authorize a host effect", "")
-					}
-					encoded, err := json.Marshal(preparation)
-					if err != nil {
-						return engineRequestDefect.Fail("the attempt before-state cannot be canonically represented", "")
-					}
-					return store.RecordPreparation(inner, operation.ID, block.ID, attempt, encoded)
-				},
-			}
-		}
+		stage := controllerStage(run, block, attempt, resolution)
 		// Only an apply's own attempt names its continuation: a destroy's next command depends on what the whole run settles.
 		continuation := ""
 		var prepare func(context.Context, json.RawMessage) error
@@ -724,15 +705,18 @@ func (s engine) invoke(ctx context.Context, run invocation, block reconciliation
 			}
 		}
 		owner, ownerErr := ownerID(ctx, store, operation, block.ID)
-		lent, lendErr := run.material.lendBound(block, ConsumeAttempt)
-		if err := cmp.Or(ownerErr, lendErr); err != nil {
+		lent, lendErr := run.material.lendBound(block, consumerOf(operation.Verb))
+		pinned, pinErr := run.material.lendPinned(block, operation.Verb)
+		defer clear(pinned)
+		if err := cmp.Or(ownerErr, lendErr, pinErr); err != nil {
+			clear(lent)
 			return err
 		}
 		defer clear(lent)
 		execution := Execution{
 			Operation: operation.ID, Context: tx.Identity().Name, Incarnation: tx.Identity().Incarnation, Continuation: continuation, Attempt: attempt, Resolution: resolution, Block: block,
 			ApplyOperation: owner, ApplyProved: records.applyProved, ApplyPreparations: clonedPreparations(records.preparations), Prepare: prepare, Released: s.released(run, block),
-			Launch: launch, Material: lent, Proved: records.proved, Relaxations: records.relaxations,
+			Launch: launch, Material: lent, Pinned: pinned, Proved: records.proved, Relaxations: records.relaxations,
 			LocateTool: func(inner context.Context, tool evidence.InstalledTool) (string, error) {
 				return s.locateTool(inner, store, view, tx.Identity().Name, operation, plan, tool)
 			},
@@ -758,6 +742,31 @@ func (s engine) invoke(ctx context.Context, run invocation, block reconciliation
 		return callErr
 	})
 	return result, err
+}
+
+// controllerStage gives a controller-stage block its boundary, by declared stage alone.
+func controllerStage(run invocation, block reconciliation.Block, attempt, resolution int) *ControllerStage {
+	if block.Stage != reconciliation.StageController {
+		return nil
+	}
+	tx, store, operation := run.tx, run.store, run.operation
+	return &ControllerStage{
+		Setup:              tx.Controller(),
+		ClientArea:         tx.ClientArea,
+		SealClientArea:     tx.SealClientArea,
+		RetireToolAreas:    tx.RetireToolAreas,
+		RetainDependencies: tx.RetainDependencies,
+		Prepare: func(inner context.Context, preparation prerequisites.StagePreparation) error {
+			if resolution != 0 {
+				return engineRequestDefect.Fail("an observation may not authorize a host effect", "")
+			}
+			encoded, err := json.Marshal(preparation)
+			if err != nil {
+				return engineRequestDefect.Fail("the attempt before-state cannot be canonically represented", "")
+			}
+			return store.RecordPreparation(inner, operation.ID, block.ID, attempt, encoded)
+		},
+	}
 }
 
 func (s engine) callBlock(ctx context.Context, run invocation, execution Execution, call func(context.Context, Execution) (Result, error)) (Result, error) {
@@ -995,8 +1004,10 @@ func (s engine) finish(ctx context.Context, tx Transaction, store OperationStore
 		if err := tx.ReleaseReservations(ctx); err != nil {
 			return result, err
 		}
-	} else if err := s.publishImpliedEvidence(ctx, tx, operation.ID, operation.Verb, next); err != nil {
-		return result, err
+	} else if operation.Verb != reconciliation.Update {
+		if err := s.publishImpliedEvidence(ctx, tx, operation.ID, operation.Verb, next); err != nil {
+			return result, err
+		}
 	}
 	name := tx.Identity().Name
 	command := s.nextCommand(name, current, plan, states, selection)

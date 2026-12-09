@@ -319,6 +319,16 @@ class Transport:
         except UnicodeError:
             raise ceph_native.Refusal("material") from None
 
+    def gateway_update_material(self):
+        """Read current authentication material and keyed digests of the pinned parts from private runner files."""
+        auth = set(ceph_native_object.auth_variables(self.request["gateway"]).values())
+        names = sorted(auth | {name + "Pinned" for name in auth} | {ceph_native_object.UPDATE_KEY})
+        ceph_native.require(isinstance(self.material, dict) and all(name in self.material for name in names), "material")
+        try:
+            return {name: ceph_native.read_regular(self.material[name], private=True).decode("utf-8") for name in names}
+        except UnicodeError:
+            raise ceph_native.Refusal("material") from None
+
     def unit_material(self, phase="unit"):
         """A service unit's bound leaves that a phase holds, of those its bindings name, read from the runner's private files."""
         names = sorted(ceph_native_units.material_names(self.request, phase))

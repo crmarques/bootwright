@@ -974,6 +974,14 @@ argument_specs:
     short_description: Remove a frozen Ceph resource only with proved quiescence.
     options: *request
 
+  update:
+    short_description: Place a held LDAP bind password's current version in a frozen Ceph object gateway and prove every daemon runs with it.
+    options: *request
+
+  observe_update:
+    short_description: Read whether a frozen Ceph object gateway's LDAP bind password update completed, without mutation.
+    options: *request
+
   signon_suspend_prepare:
     short_description: Read a frozen Ceph sign-on's dependent daemons before its suspension changes anything.
     options: *request

@@ -706,3 +706,12 @@ func TestRestoreLeavesRoomForItsStagedRemovalWithinTheLineageBound(t *testing.T)
 		t.Fatalf("restoring read %d operations, want %d", reader.reads, operationstore.MaxOperations)
 	}
 }
+
+// Index reads an empty index: the chain's doubles record no update member.
+func (c *chainReader) Index(context.Context) (operationstore.Index, error) {
+	return operationstore.Index{Version: operationstore.IndexVersion}, nil
+}
+
+func (r historyHeadReader) Index(context.Context) (operationstore.Index, error) {
+	return operationstore.Index{Version: operationstore.IndexVersion}, nil
+}

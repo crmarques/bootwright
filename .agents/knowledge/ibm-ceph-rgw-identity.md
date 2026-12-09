@@ -80,6 +80,43 @@ Providers and roles exist only through the IAM API (`CreateOpenIDConnectProvider
 needs thumbprints; radosgw-admin has no oidc-provider command), and IBM 9.9.1
 deprecates tenant-level OIDC in favour of accounts.
 
+## Re-delivering a changed leaf
+
+Read in the upstream v20.2.2 sources on 2026-12-08 for in-place leaf rotation
+([B1839](../../specs/milestones/backlog.md#b1839)); nothing here is live-proved.
+Re-applying an rgw spec whose only change is `custom_configs` content or
+`spec.config` neither redeploys nor reconfigures its daemons:
+`CephadmServe._check_daemons` (`cephadm/serve.py`) reconfigures only when
+`_calc_daemon_deps` changes, and `RgwService.get_dependencies` returns only the
+SSL certificate hash; the extra-argument, monmap and `extra_ceph_conf` triggers
+do not cover it either, and the upstream `doc/cephadm/services/index.rst` says
+to run `ceph orch redeploy <service-name>`. `ceph orch redeploy rgw.<id>`
+schedules a redeploy of every daemon of the service; `_create_daemon` injects
+the stored spec's `custom_config_files` and the host's `deploy_daemon` rewrites
+them (`_write_custom_conf_files`, rename into place) and restarts the unit. A
+reconfig rewrites the files but restarts no Ceph daemon (`cephadm.py`
+`ceph_daemons()` guard), and a renamed file is a new inode that a single-file
+bind mount of a running container does not see (inferred, unverified), so only
+a redeploy puts a new bind password or CA bundle in front of RGW.
+
+`spec.config` reaches the configuration database without a redeploy:
+`_apply_service_config` runs `config set` at `client.rgw.<id>` for each option
+whose stored value differs, overwriting it, on a later serve pass. A running
+RGW still keeps its old `rgw_sts_key`: the option is a string without the
+`runtime` flag, so `Option::can_update_at_runtime()` is false and
+`md_config_t::_set_val` refuses the changed mon value with `-EPERM` once
+threads started (`set_mon_vals` then ignores it), even though `rgw_sts.cc` and
+`rgw_rest_s3.cc` read `cct->_conf->rgw_sts_key` on each use. A new STS key
+therefore also needs a redeploy.
+
+The proof that a daemon was redeployed after a write is its `started` time
+(the container start) in `ceph orch ps --format json`, with a changed
+`container_id` and a `last_refresh` after the redeploy; `created` never moves,
+and `cephadm ls` emits `deployed` and `configured` while the manager reads
+`last_deployed` and `last_configured`, so those two are likely absent
+(unproved). Daemon events (`Deployed ...`) are in-memory, at most five per
+daemon, and weaker proof.
+
 ## Live rows owed
 
 The owner's B1833 gate records: the mount round passing on SELinux-enforcing

@@ -137,7 +137,7 @@
   },
   "storage-ceph-core-v1": {
     "contentDigest": "09af30089de7b53b872f7ffc61ab9d977f5a7b78def4e52eb3b04995d0da0c33",
-    "fingerprint": "f64bce73454f0fdf6d056e1e47732c16fcef49c37e58d870287d326d82aa3c23"
+    "fingerprint": "309b2e0ba6434b29dbded4a62bd7e69100318edf6110e95cf88ce4105da75935"
   },
   "storage-ceph-host-kept-release-v1": {
     "contentDigest": "84513c593ac4137c1ac6fe782a824646090b8e4a9277e90ada84ff8c4e3d5043",

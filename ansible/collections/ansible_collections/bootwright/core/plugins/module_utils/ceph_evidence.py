@@ -24,6 +24,8 @@ TIEBREAKER_EVIDENCE = "ceph-tiebreaker-evidence-v1"
 
 
 TIEBREAKER_MEMBERS = frozenset(("version", "request", "owner", "fsid", "host", "removed", "attempted"))
+# A gateway's LDAP bind password update evidence (ceph_core.update_gateway); its Go caller decodes the same closed members.
+GATEWAY_UPDATE_EVIDENCE = "ceph-gateway-update-evidence-v1"
 MANAGERS_EVIDENCE = "ceph-managers-evidence-v1"
 MANAGERS_MEMBERS = frozenset(("version", "request", "owner", "fsid", "stopped"))
 KEPT_EVIDENCE = "ceph-kept-teardown-evidence-v1"

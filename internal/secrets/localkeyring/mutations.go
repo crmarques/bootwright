@@ -101,6 +101,42 @@ func (s *session) PutBatch(ctx context.Context, puts []secretstore.Put) ([]secre
 	return results, nil
 }
 
+func (s *session) Reselect(ctx context.Context, name string, candidates []string, material secrets.Material) (bool, error) {
+	if err := s.usable(ctx, true); err != nil {
+		return false, err
+	}
+	if s.context.Mode != "ready" {
+		return false, secretstore.Failure("store.conflict", "secret publication requires a ready context")
+	}
+	if !validName(name) {
+		return false, secretstore.Failure("declaration", "secret name is invalid")
+	}
+	current, _ := currentID(s.index, name)
+	for _, id := range candidates {
+		version, found := findVersion(s.index, id)
+		if !found || id == current || version.Declaration.Name != name || version.Declaration.Source == "produced" {
+			continue
+		}
+		equal, err := s.equalVersion(ctx, version, material)
+		if err != nil {
+			return false, err
+		}
+		if !equal {
+			continue
+		}
+		next := cloneIndex(s.index)
+		setCurrent(&next, name, id)
+		collectVersions(&next)
+		canonicalizeIndex(&next)
+		key, err := s.key(ctx, next.ActiveKey)
+		if err != nil {
+			return false, err
+		}
+		return true, s.publish(ctx, &next, nil, publicationKey{id: next.ActiveKey, value: key}, nil)
+	}
+	return false, nil
+}
+
 func (s *session) Delete(ctx context.Context, name string) (bool, error) {
 	if err := s.usable(ctx, true); err != nil {
 		return false, err

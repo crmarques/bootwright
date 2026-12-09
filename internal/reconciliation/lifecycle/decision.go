@@ -78,11 +78,54 @@ func (d decider) decide(ctx context.Context, view View, verb reconciliation.Verb
 		return operationPlan{}, engineRequestDefect.Fail("a decision was asked for no verb; only apply and destroy decide", "")
 	}
 	d.selection = selection
+	d.operations = indexReadOnce(d.operations)
+	if verb == reconciliation.Apply {
+		if err := refuseUnfinishedUpdate(ctx, d.store(view), view.Identity().Name, "no apply"); err != nil {
+			return operationPlan{}, err
+		}
+	}
 	decided, err := d.decideFrom(ctx, view, verb, selection)
+	if err == nil {
+		decided.basis.update, err = readUpdateRecords(ctx, d.store(view))
+	}
 	decided.basis.context = view.Identity().Name
 	decided, err = d.withPhases(ctx, d.store(view), decided, err)
 	decided, err = d.withEntry(ctx, view, decided, err)
 	return decided, err
+}
+
+type onceIndex struct {
+	read  bool
+	index operationstore.Index
+	err   error
+}
+
+type indexOnceStore struct {
+	OperationStore
+	once *onceIndex
+}
+
+func indexReadOnce(factory OperationStoreFactory) OperationStoreFactory {
+	once := &onceIndex{}
+	return func(records, logs operationstore.Area) OperationStore {
+		return indexOnceStore{OperationStore: factory(records, logs), once: once}
+	}
+}
+
+func (s indexOnceStore) ReadSuspension(ctx context.Context, owner, block string) (operationstore.Suspension, bool, error) {
+	records, ok := s.OperationStore.(suspensionReader)
+	if !ok {
+		return operationstore.Suspension{}, false, engineRequestDefect.Fail("the operation store cannot read the sign-on suspension record of block "+block, "")
+	}
+	return records.ReadSuspension(ctx, owner, block)
+}
+
+func (s indexOnceStore) Index(ctx context.Context) (operationstore.Index, error) {
+	if !s.once.read {
+		s.once.index, s.once.err = s.OperationStore.Index(ctx)
+		s.once.read = true
+	}
+	return s.once.index, s.once.err
 }
 
 func (d decider) withEntry(ctx context.Context, view View, decided operationPlan, err error) (operationPlan, error) {

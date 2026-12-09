@@ -7,6 +7,11 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
+type UpdateReader interface {
+	LineageReader
+	BlockStates(context.Context, string, reconciliation.Plan) (reconciliation.BlockStates, error)
+}
+
 // LineageReader reads the frozen operation and plan.
 type LineageReader interface {
 	ReadOperation(context.Context, string) (Operation, error)

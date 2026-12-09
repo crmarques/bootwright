@@ -9,7 +9,9 @@ import (
 
 type retiringOnNode struct{ *testCapability }
 
-func (c retiringOnNode) Facts(block reconciliation.Block) (Facts, error) { return doubleFacts(c, block) }
+func (c retiringOnNode) Facts(block reconciliation.Block) (Facts, error) {
+	return doubleFacts(c, block)
+}
 
 func (c retiringOnNode) onlineRetirementHosts(block reconciliation.Block) ([]string, error) {
 	if block.ID == "retire" {

@@ -118,6 +118,7 @@ type planPresentation struct {
 	Releases            []string                `json:"releases,omitempty"`
 	TakesBack           []string                `json:"takesBack,omitempty"`
 	PowersOn            []string                `json:"powersOn,omitempty"`
+	Updates             []updatePresentation    `json:"updates,omitempty"`
 	Scope               *scopePresentation      `json:"scope,omitempty"`
 	Widens              *wideningPresentation   `json:"widens,omitempty"`
 	AnotherBuild        *planBuildPresentation  `json:"anotherBuild,omitempty"`
@@ -133,6 +134,11 @@ type planPresentation struct {
 
 func (planPresentation) resultKind() string { return "LifecyclePlan" }
 
+type updatePresentation struct {
+	Step    string   `json:"step"`
+	Secrets []string `json:"secrets"`
+}
+
 func displayPlan(result *lifecycle.PlanResult) planPresentation {
 	shown := planPresentation{KeepGoing: result.KeepGoing, Context: resultContext{Name: escapeDisplayLine(result.Context.Name), Mode: escapeDisplayLine(result.Context.Mode)}, Verb: escapeDisplayLine(result.Verb), Steps: displayPlanSteps(result.Steps), Stages: displayLines(result.Stages), Until: escapeDisplayLine(result.Until), Waves: result.Waves, Widest: result.Widest, Bound: result.Bound, Startable: result.Startable, Deferred: result.Deferred, Continuation: result.Continuation, Finalizes: result.Finalizes, Settled: result.Settled, PowerOff: displayLines(result.PowerOff), PowerOffAfterOnline: displayLines(result.PowerOffAfterOnline), Authorizations: displayLines(result.Authorizations), Plan: escapeDisplayLine(result.Plan), Receipt: displayReceipt(result.Receipt)}
 	for _, check := range result.Checks {
@@ -144,6 +150,9 @@ func displayPlan(result *lifecycle.PlanResult) planPresentation {
 	shown.AddsTo, shown.TakesBack, shown.Scope = escapeDisplayLine(result.AddsTo), displayLines(result.TakesBack), displayScope(result.Scope)
 	shown.Restores, shown.PowersOn, shown.StartsKeptOn, shown.Remains = escapeDisplayLine(result.Restores), displayLines(result.PowersOn), displayLines(result.StartsKeptOn), displayRemains(result.Remains)
 	shown.Releases = displayLines(result.Releases)
+	for _, update := range result.Updates {
+		shown.Updates = append(shown.Updates, updatePresentation{Step: escapeDisplayLine(update.Step), Secrets: displayLines(update.Secrets)})
+	}
 	if w := result.Widens; w != nil {
 		shown.Widens = &wideningPresentation{Operation: escapeDisplayLine(w.Operation), From: escapeDisplayLine(w.From), FromClusters: displayLines(w.FromClusters)}
 		if len(w.FromObjects) != 0 {

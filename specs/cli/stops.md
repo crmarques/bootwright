@@ -284,6 +284,18 @@ decision and its plan before any effect.
 | `destroy.stage-other-cluster` | operation | none | input | - | fix-then-repeat | a step of a cluster a staged destroy does not name depends on what it takes back, so nothing was registered | repeat naming the clusters the message names, or destroy without --clusters |
 | `destroy.stage-changed` | operation | none | input | - | fix-then-repeat | a later floor than an unfinished staged destroy froze, clusters that do not cover the ones it froze, or any floor over an unfinished whole destroy, would narrow it, so nothing was registered | finish it with the command the message names, or review and take back the whole context with the commands it names |
 
+### Secret updates
+
+An [update member](../state-reconciliation.md#update-member) places a held
+Secret's new version in the steps that hold it.
+
+| Code | Level | Certainty | Cause | Fault | Recovery | Meaning | Remedy |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `engine.update-unfinished` | operation | none | input | - | other-verb | an update that places a held Secret's new version is unfinished, so no apply decision or Secret rebind started before it | run apply, which finishes the update first, then repeat the command |
+| `engine.update-moved` | operation | none | concurrency | - | repeat | the context's operation, its updates or a held Secret's current version changed after an apply planned the update of a held Secret, so nothing was registered | repeat the apply, which plans the update again |
+| `apply.update-unleafed` | operation | none | build | - | other-verb | a step holds a Secret at a version that is no longer current, and its capability declares no way to place the current one in it, so nothing ran | take back the step with destroy, which releases the version it holds, then apply |
+| `destroy.update-unresolved` | operation | none | input | - | other-verb | an update step whose outcome is unresolved holds a Secret its removal reads, so the destroy did not start | run apply, which continues the update forward, then repeat the destroy |
+
 ## Engine plan stops
 
 The lifecycle engine's refusals of a plan, a preparation or an authorization

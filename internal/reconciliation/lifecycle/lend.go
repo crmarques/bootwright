@@ -23,11 +23,12 @@ const (
 	ConsumeSignOn          MaterialConsumer = "sign-on"
 	ConsumeAdminCredential MaterialConsumer = "admin credential"
 	ConsumeReadiness       MaterialConsumer = "readiness re-proof"
+	ConsumeUpdate          MaterialConsumer = "update"
 )
 
 var MaterialConsumers = []MaterialConsumer{
 	ConsumeAttempt, ConsumeStartCheck, ConsumeBindingProof, ConsumeQuiescence, ConsumeStartPower,
-	ConsumeKeptPower, ConsumeRegisteredPower, ConsumeDiffObservation, ConsumeRootReset, ConsumeSignOn, ConsumeAdminCredential, ConsumeReadiness,
+	ConsumeKeptPower, ConsumeRegisteredPower, ConsumeDiffObservation, ConsumeRootReset, ConsumeSignOn, ConsumeAdminCredential, ConsumeReadiness, ConsumeUpdate,
 }
 
 // lendDeclaration is each Secret a consumer reads with its parts; nil lends every part.
@@ -54,6 +55,32 @@ func declaredLends(capability Capability, block reconciliation.Block, consumer M
 		}
 		for _, reference := range references {
 			declared[reference] = nil
+		}
+		return declared, nil
+	}
+	if consumer == ConsumeUpdate {
+		updater, updates := capability.(SecretLeafUpdater)
+		if !updates {
+			return nil, lendUndeclared.Fail("the capability of block "+block.ID+" updates no Secret in place, so it declares nothing an update reads", "")
+		}
+		leaves, err := updater.SecretLeaves(block)
+		if err != nil {
+			return nil, lendUndeclared.Fail("the capability of block "+block.ID+" cannot name the Secrets its update reads", "")
+		}
+		reader, reads := capability.(SecretUpdateReader)
+		if reads {
+			parts, err := reader.UpdateReads(block)
+			if err != nil {
+				return nil, lendUndeclared.Fail("the capability of block "+block.ID+" cannot name the Secrets its update re-proof reads", "")
+			}
+			for name, named := range parts {
+				if name != "" && len(named) != 0 {
+					declared[name] = slices.Clone(named)
+				}
+			}
+		}
+		for _, leaf := range leaves {
+			declared[leaf] = nil
 		}
 		return declared, nil
 	}
@@ -110,11 +137,15 @@ func (m stepMaterial) lendBound(block reconciliation.Block, consumer MaterialCon
 }
 
 func (m stepMaterial) lendFrom(binding string, block reconciliation.Block, consumer MaterialConsumer) (map[string]secrets.Material, error) {
+	return LentMaterial(m.resolve(block), block, consumer, m.opened[binding])
+}
+
+func (m stepMaterial) resolve(block reconciliation.Block) Capability {
 	var capability Capability
 	if m.capabilities != nil {
 		capability, _ = m.capabilities.Resolve(block.Kind, block.Implementation)
 	}
-	return LentMaterial(capability, block, consumer, m.opened[binding])
+	return capability
 }
 
 // lendHostKey lends the host-key qualifier only the value of the known_hosts Secret its claim names.
@@ -132,6 +163,32 @@ func (m stepMaterial) lendMachinePins(binding string, pins []machineHostPin, see
 		return false, nil
 	}
 	return true, seen.compare(pins, func(pin machineHostPin) ([]byte, bool) { return bound[pin.ref].Part(pin.keyPart()) })
+}
+
+func (m stepMaterial) lendPinned(block reconciliation.Block, verb reconciliation.Verb) (map[string]secrets.Material, error) {
+	binding, routed := m.pinned[block.ID]
+	if verb != reconciliation.Update || !routed {
+		return nil, nil
+	}
+	lent, err := m.lendFrom(binding, block, ConsumeUpdate)
+	if err != nil {
+		return nil, err
+	}
+	updater, updates := m.resolve(block).(SecretLeafUpdater)
+	var leaves []string
+	if updates {
+		leaves, err = updater.SecretLeaves(block)
+	}
+	if !updates || err != nil {
+		clear(lent)
+		return nil, lendUndeclared.Fail("the capability of block "+block.ID+" cannot name the Secrets its update reads", "")
+	}
+	for name := range lent {
+		if !slices.Contains(leaves, name) {
+			delete(lent, name)
+		}
+	}
+	return lent, nil
 }
 
 func (m stepMaterial) presents(block string) string {

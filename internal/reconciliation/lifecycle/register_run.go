@@ -25,6 +25,11 @@ func (s engine) register(ctx context.Context, tx Transaction, store OperationSto
 	fail := func(err error) (operationstore.Operation, reconciliation.Plan, *operationstore.Log, error) {
 		return operationstore.Operation{}, reconciliation.Plan{}, nil, err
 	}
+	if decided.verb == reconciliation.Apply {
+		if err := s.refusePendingUpdate(ctx, tx, store); err != nil {
+			return fail(err)
+		}
+	}
 	if !decided.fresh {
 		operation, plan, log, err := s.resume(ctx, tx, store, decided, record, located)
 		if err != nil {

@@ -274,10 +274,13 @@ value. Both are stored in cephadm's service specification, which `ceph orch ls
 --export` and the dashboard's service API show to Ceph administrators, as the
 plan's impact lines say; use a least-privilege bind account
 ([Q154](milestones/m2.md#identity-program-open-decisions)). The block is the
-gateway's frozen input: adding, changing or removing `authentication`, or
-changing the server's values or Secrets, on a completed gateway is an input
-change, a destroy and a fresh apply, and so is rotating the bind password or
-bundle ([B1839](milestones/backlog.md#b1839)).
+gateway's frozen input. Changing the authentication method, its server's
+settings, or which Secrets it references requires a destroy and a fresh
+apply. A new version of the referenced bind password or directory CA
+bundle is placed by an
+[update member](state-reconciliation.md#update-member) through cephadm's
+re-apply and redeploy
+([object gateway authentication](ceph.md#object-gateway-authentication)).
 
 `authentication.sts` lets RGW answer `AssumeRoleWithWebIdentity` with
 temporary S3 credentials for a web identity token an OpenID Connect provider
@@ -305,8 +308,10 @@ its exact bytes, so store it without a final newline); a generated Secret
 refuses at admission, because a generated token is base64url of at least 22
 characters. The key is stored in cephadm's service specification and in the
 configuration database, readable by every Ceph administrator
-([Q154](milestones/m2.md#identity-program-open-decisions)), and rotating it is
-an input change, a destroy and a fresh apply ([B1839](milestones/backlog.md#b1839)).
+([Q154](milestones/m2.md#identity-program-open-decisions)). An
+[update member](state-reconciliation.md#update-member) places a new
+version of that Secret. Tokens issued under the earlier key stop working
+as daemons adopt the new key. Clients must request fresh credentials.
 
 Admission refuses an `authentication` that declares no method, and one whose
 terminating service does not terminate TLS (`ssl: true` on the rgw service, or

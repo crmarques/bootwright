@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"path"
 	"slices"
 	"strings"
@@ -30,7 +31,15 @@ func rotatedHarness(t *testing.T, access []string) (*harness, *[]string) {
 	h.binder.versionMaterial = map[string]secrets.Material{"ver-1": password("first"), "ver-2": password("second")}
 	completeApply(t, h)
 	h.binder.versions["bmc"] = "ver-2"
-	return h, presentedTo(h)
+	seen := &[]string{}
+	h.capability.presenting = func(execution Execution) bool {
+		if execution.Block.ID != "alpha" {
+			return true
+		}
+		*seen = append(*seen, presented(execution))
+		return presented(execution) == "second"
+	}
+	return h, seen
 }
 
 // presentedTo makes the controller accept only the second password, and
@@ -373,5 +382,76 @@ func TestARemovalsRebindIsIssuedOnlyAfterItsAdmission(t *testing.T) {
 	if last.Receipt.Admission.Verb != "destroy" || !slices.Contains(last.Receipt.Admission.Authorization, operationstore.JournalAuthorization{Kind: "rebind", Target: "bmc"}) ||
 		last.Receipt.Outcome != operationstore.InvocationSucceeded || len(last.Operations) == 0 {
 		t.Fatalf("the rebinding removal's admission reads %+v", last)
+	}
+}
+
+// unstartedHarness fails gate, the step alpha waits for, so alpha, which reads
+// the activation key bmc as effect material, records no attempt, and then
+// rotates bmc as an operator who staged the right key leaves it.
+func unstartedHarness(t *testing.T) (*harness, *[]string) {
+	t.Helper()
+	alpha := waiting("alpha", "gate")
+	alpha.Request = json.RawMessage(`{"credentialsRef":"bmc","name":"alpha"}`)
+	h := newPlannedHarness(t, []reconciliation.BlockDefinition{definition("gate"), alpha})
+	h.capability.secrets = []string{"bmc"}
+	h.binder.material = map[string]secrets.Material{"bmc": password("first")}
+	h.binder.versions = map[string]string{"bmc": "ver-1"}
+	h.binder.versionMaterial = map[string]secrets.Material{"ver-1": password("first"), "ver-2": password("second")}
+	h.capability.errorFor = map[string]error{"gate": errors.New("the gate failed")}
+	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err == nil {
+		t.Fatal("an apply whose gate failed completed")
+	}
+	h.capability.errorFor = nil
+	h.binder.versions["bmc"] = "ver-2"
+	seen := &[]string{}
+	h.capability.presenting = func(execution Execution) bool {
+		if execution.Block.ID != "alpha" {
+			return true
+		}
+		*seen = append(*seen, presented(execution))
+		return presented(execution) == "second"
+	}
+	return h, seen
+}
+
+func TestARebindIsAdmittedForEffectMaterialNoStartedEffectUsed(t *testing.T) {
+	t.Parallel()
+	h, seen := unstartedHarness(t)
+	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, Authorizations: []string{RebindAuthorization + "bmc"}, SkipConfirmation: true}); err != nil {
+		t.Fatal(err)
+	}
+	operation, states := durableOperation(t, h)
+	if operation.State != reconciliation.OperationDone || states["alpha"] != reconciliation.BlockDone {
+		t.Fatalf("the continued apply = %s with %v", operation.State, states)
+	}
+	if !slices.Equal(*seen, []string{"second"}) || h.binder.pins[operation.Bindings[0]]["bmc"] != "ver-2" {
+		t.Fatalf("alpha was presented %q under %v pinned %v, want only the staged key at ver-2", *seen, operation.Bindings, h.binder.pins)
+	}
+}
+
+func TestARebindIsRefusedForEffectMaterialAStartedAttemptUsed(t *testing.T) {
+	t.Parallel()
+	alpha := definition("alpha")
+	alpha.Request = json.RawMessage(`{"credentialsRef":"bmc","name":"alpha"}`)
+	h := newPlannedHarness(t, []reconciliation.BlockDefinition{alpha})
+	h.capability.secrets = []string{"bmc"}
+	h.binder.material = map[string]secrets.Material{"bmc": password("first")}
+	h.binder.versions = map[string]string{"bmc": "ver-1"}
+	h.binder.versionMaterial = map[string]secrets.Material{"ver-1": password("first"), "ver-2": password("second")}
+	presentedTo(h)
+	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err == nil {
+		t.Fatal("an apply presenting a refused key completed")
+	}
+	h.binder.versions["bmc"] = "ver-2"
+	before, _ := durableOperation(t, h)
+	executions := len(h.capability.executions)
+	_, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, Authorizations: []string{RebindAuthorization + "bmc"}, SkipConfirmation: true})
+	reported := diagnostics.Of(err)
+	if len(reported) == 0 || reported[0].Code != "authorize.rebind-invalid" || !strings.Contains(reported[0].Message, "(serve alpha) rest on the version its operation bound") {
+		t.Fatalf("refusal = %+v (%v), want one naming the started step", reported, err)
+	}
+	after, _ := durableOperation(t, h)
+	if len(h.binder.rebinds) != 0 || len(h.capability.executions) != executions || after.ID != before.ID {
+		t.Fatalf("the refusal rebound %v, ran %d executions or moved %s to %s", h.binder.rebinds, len(h.capability.executions)-executions, before.ID, after.ID)
 	}
 }

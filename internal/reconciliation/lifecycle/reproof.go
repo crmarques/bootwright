@@ -71,6 +71,11 @@ func (s Service) verifyBasis(ctx context.Context, store recordReader, planned ba
 		return fail(err)
 	}
 	current := basis{operation: index.Current}
+	if planned.update != nil {
+		if current.update, err = readUpdateRecords(ctx, store); err != nil {
+			return fail(err)
+		}
+	}
 	if current.operation == "" {
 		if planned.operation != "" {
 			return fail(refuse(current))
@@ -121,6 +126,8 @@ func recordsMoved(planned, current basis) (string, bool) {
 		return " with a different frozen plan", true
 	case !reflect.DeepEqual(current.record, planned.record):
 		return " with a different operation record", true
+	case planned.update != nil && current.update != nil && !planned.update.equal(*current.update):
+		return " with an update of a held Secret recorded since it was read", true
 	}
 	return "", false
 }

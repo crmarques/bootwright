@@ -37,6 +37,8 @@ func (Capability) ValidateEvidence(block reconciliation.Block, verb reconciliati
 		return err
 	}
 	switch verb {
+	case reconciliation.Update:
+		return validGatewayUpdate(block, r, evidence)
 	case reconciliation.Apply:
 		e, err := decodeEvidence(evidence)
 		if err != nil || e.Version != EvidenceVersion || block.RequestDigest == "" || e.Request != block.RequestDigest || e.Action != r.Action {

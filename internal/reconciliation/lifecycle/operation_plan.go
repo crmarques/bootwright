@@ -109,6 +109,7 @@ type basis struct {
 	// context names the context the decision read, so a refusal that finds
 	// this basis moved names the command that decides again in that context.
 	context string
+	update  *updateRecords
 }
 
 // describe names the operation a basis holds and that operation's state, in

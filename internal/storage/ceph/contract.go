@@ -9,7 +9,7 @@ import (
 )
 
 func (c Capability) Contract() capability.Contract {
-	contract := capability.Contract{Role: capability.Cluster, Faces: []capability.Face{capability.Relax}, RetirementNeed: reconciliation.NeedHostReleased, CarriesRemovalPreparation: true, KeptHosts: keptTeardown(), EntryPower: capability.EntryRunning,
+	contract := capability.Contract{Role: capability.Cluster, Faces: []capability.Face{capability.Relax, capability.SecretUpdate}, RetirementNeed: reconciliation.NeedHostReleased, CarriesRemovalPreparation: true, KeptHosts: keptTeardown(), EntryPower: capability.EntryRunning,
 		Preparation: "its manager retirement records the managers it stopped before it powers their hosts off, which no later read can prove (specs/state-reconciliation.md#operation-records)"}
 	contract.Outputs = coreContractOutputs(c.kind)
 	switch c.kind {

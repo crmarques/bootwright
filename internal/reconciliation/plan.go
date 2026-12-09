@@ -34,6 +34,7 @@ type Verb string
 const (
 	Apply   Verb = "apply"
 	Destroy Verb = "destroy"
+	Update  Verb = "update"
 )
 
 // Group is one presentation step a capability performs across one or more
@@ -300,7 +301,7 @@ type Plan struct {
 
 // NewPlan orders definitions deterministically and freezes canonical requests.
 func NewPlan(verb Verb, definitions []BlockDefinition) (Plan, error) {
-	if verb != Apply && verb != Destroy {
+	if verb != Apply && verb != Destroy && verb != Update {
 		return Plan{}, planError("lifecycle plan verb is not recognized")
 	}
 	gates := 0

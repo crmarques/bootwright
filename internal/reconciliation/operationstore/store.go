@@ -134,6 +134,9 @@ func (s *Store) Register(ctx context.Context, operation Operation, plan reconcil
 		return Operation{}, defectError("lifecycle registration has no matching context ownership identity")
 	}
 	operation.OwnershipID = owner
+	if operation.Verb == reconciliation.Update {
+		return Operation{}, defectError("an update registers only beside the current operation")
+	}
 	retainedIndex, err := s.Index(ctx)
 	if err != nil {
 		return Operation{}, err
@@ -744,7 +747,7 @@ func (s *Store) eachIdle(ctx context.Context, visit func(idleDirectory) error) e
 	var linked map[string]bool
 	proved := false
 	for _, id := range claimed {
-		if id == index.Current || !reconciliation.ValidOperationID(id) {
+		if id == index.Current || id == index.Update || !reconciliation.ValidOperationID(id) {
 			continue
 		}
 		children, empty, err := s.holdsNothing(ctx, id)
@@ -754,7 +757,7 @@ func (s *Store) eachIdle(ctx context.Context, visit func(idleDirectory) error) e
 		idle := idleDirectory{id: id, children: children}
 		if !empty {
 			if !proved {
-				if linked, err = s.linkedFrom(ctx, index.Current); err != nil {
+				if linked, err = s.linkedFrom(ctx, index.Current, index.Update); err != nil {
 					return err
 				}
 				proved = true
@@ -775,11 +778,13 @@ func (s *Store) eachIdle(ctx context.Context, visit func(idleDirectory) error) e
 }
 
 // linkedFrom names the operations reached from current, or nothing when one cannot be read.
-func (s *Store) linkedFrom(ctx context.Context, current string) (map[string]bool, error) {
+func (s *Store) linkedFrom(ctx context.Context, roots ...string) (map[string]bool, error) {
 	linked := map[string]bool{}
 	pending := []string{}
-	if current != "" {
-		pending = append(pending, current)
+	for _, root := range roots {
+		if root != "" {
+			pending = append(pending, root)
+		}
 	}
 	for len(pending) != 0 {
 		id := pending[0]
@@ -796,7 +801,11 @@ func (s *Store) linkedFrom(ctx context.Context, current string) (map[string]bool
 		if !found || decodeUnder(data, MaxOperationBytes, &registration, s.running) != nil {
 			return nil, nil
 		}
-		for _, link := range []string{registration.PreviousPublished, registration.Predecessor, registration.Restores, registration.Source, registration.Replaces} {
+		links := []string{registration.PreviousPublished, registration.Predecessor, registration.Restores, registration.Source, registration.Replaces}
+		if registration.Update != nil {
+			links = append(links, registration.Update.Over, registration.Update.Prior)
+		}
+		for _, link := range links {
 			if link == "" {
 				continue
 			}

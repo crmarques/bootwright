@@ -97,6 +97,14 @@ func (b *binder) ReadProducedInArea(context.Context, secretstore.Context, secret
 	return secretstore.ProducedMaterial{}, false, nil
 }
 
+func (b *binder) Pins(context.Context, custody.PinsRequest) (custody.Pins, error) {
+	return custody.Pins{}, nil
+}
+
+func (b *binder) PinsInArea(context.Context, secretstore.Context, secretstore.Area) (custody.Pins, error) {
+	return custody.Pins{}, nil
+}
+
 func (b *binder) ReadProduced(context.Context, custody.ReadProducedRequest) (secretstore.ProducedMaterial, bool, error) {
 	return secretstore.ProducedMaterial{}, false, nil
 }

@@ -40,6 +40,7 @@ const (
 	AdminCredentials Kind = "admin-credentials"
 	ResumeSignOn     Kind = "resume-sign-on"
 	SuspendSignOn    Kind = "suspend-sign-on"
+	UpdateSecrets    Kind = "update-secrets"
 )
 
 // Question is everything one confirmation asks. Context is the context the

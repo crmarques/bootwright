@@ -1654,6 +1654,49 @@ type testBinder struct {
 	rebinds         []custody.RebindRequest
 	// binds lists every bind request in order.
 	binds []custody.BindRequest
+	// declared is each tracked Secret's type and source, as a pin read sees them.
+	declared map[string]secrets.VersionDeclaration
+}
+
+// Pins models a material-free read of what each live binding pins and what is current.
+func (b *testBinder) Pins(context.Context, custody.PinsRequest) (custody.Pins, error) {
+	pins := custody.Pins{Bindings: map[string]map[string]string{}, Current: map[string]secretstore.Version{}, Versions: map[string]secrets.VersionDeclaration{}}
+	declaration := func(name string) secrets.VersionDeclaration {
+		declared := b.declared[name]
+		declared.Name = name
+		return declared
+	}
+	for binding, pinned := range b.pins {
+		if slices.Contains(b.released, binding) {
+			continue
+		}
+		pins.Bindings[binding] = maps.Clone(pinned)
+		for name, version := range pinned {
+			pins.Versions[version] = declaration(name)
+		}
+	}
+	for name, version := range b.versions {
+		pins.Versions[version] = declaration(name)
+		pins.Current[name] = secretstore.Version{ID: version, Declaration: declaration(name)}
+	}
+	return pins, nil
+}
+
+// PrepareRebind models the store's rebind inside a lent area.
+func (b *testBinder) PrepareRebind(_ context.Context, request custody.RebindRequest) (custody.ScopedRebind, error) {
+	return func(ctx context.Context, _ secretstore.Context, area secretstore.Area) (secretstore.Binding, error) {
+		if err := lendLent(area); err != nil {
+			return secretstore.Binding{}, err
+		}
+		return b.Rebind(ctx, request)
+	}, nil
+}
+
+func (b *testBinder) PinsInArea(ctx context.Context, _ secretstore.Context, area secretstore.Area) (custody.Pins, error) {
+	if err := lendLent(area); err != nil {
+		return custody.Pins{}, err
+	}
+	return b.Pins(ctx, custody.PinsRequest{})
 }
 
 // pinCurrent pins binding to the versions of names current now.

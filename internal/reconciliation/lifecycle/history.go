@@ -125,6 +125,9 @@ func (s Service) history(ctx context.Context, identity ContextIdentity, selectio
 	reader := historyReader{store: store, context: identity.Name, result: history,
 		visits: map[string]operationstore.Operation{}, open: map[string]bool{}}
 	walkErr := reader.visit(ctx, index.Current, "")
+	if walkErr == nil {
+		walkErr = reader.visit(ctx, index.Update, reconciliation.Update)
+	}
 	latest, err := store.Index(ctx)
 	if err != nil {
 		return nil, err
@@ -172,6 +175,9 @@ func journalVerbOf(journalled string, verb reconciliation.Verb) bool {
 	if verb == reconciliation.Destroy {
 		return journalled == string(reconciliation.Destroy)
 	}
+	if verb == reconciliation.Update && journalled == string(reconciliation.Destroy) {
+		return true
+	}
 	return journalled == "apply" || journalled == "prepare"
 }
 
@@ -217,6 +223,11 @@ func (r *historyReader) visit(ctx context.Context, id string, verb reconciliatio
 		{operation.Replaces, reconciliation.Destroy},
 	} {
 		if err := r.visit(ctx, link.id, link.verb); err != nil {
+			return err
+		}
+	}
+	if update := operation.Update; update != nil {
+		if err := r.visit(ctx, update.Prior, reconciliation.Update); err != nil {
 			return err
 		}
 	}

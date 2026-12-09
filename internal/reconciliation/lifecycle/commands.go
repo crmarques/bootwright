@@ -22,7 +22,11 @@ func (e Execution) ContextCommand(verb string, flags ...string) string {
 
 func planCommand(contextName string, plan reconciliation.Plan, flags ...string) string {
 	if plan.Preparation == nil || plan.Preparation.Command == string(reconciliation.Apply) {
-		return contextCommand(contextName, string(plan.Verb), flags...)
+		verb := plan.Verb
+		if verb == reconciliation.Update {
+			verb = reconciliation.Apply
+		}
+		return contextCommand(contextName, string(verb), flags...)
 	}
 	return preparationScopeCommand(contextName, *plan.Preparation, flags...)
 }

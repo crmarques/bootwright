@@ -20,6 +20,7 @@ options:
     description:
       - The fixed lifecycle operation.
       - C(suspend_prepare), C(suspend) and C(resume) run only a CephSignOn's oauth2-proxy unit.
+      - C(update) and C(observe_update) place and read a CephObjectGateway's held LDAP bind password.
     type: str
     choices:
       - apply
@@ -28,6 +29,8 @@ options:
       - suspend_prepare
       - suspend
       - resume
+      - update
+      - observe_update
     required: true
   digest:
     description: Digest of the frozen lifecycle request.
@@ -101,7 +104,8 @@ def main():
     module = AnsibleModule(
         argument_spec={
             "request": {"type": "dict", "required": True},
-            "operation": {"type": "str", "required": True, "choices": ["apply", "observe", "destroy", "suspend_prepare", "suspend", "resume"]},
+            "operation": {"type": "str", "required": True,
+                          "choices": ["apply", "observe", "destroy", "suspend_prepare", "suspend", "resume", "update", "observe_update"]},
             "digest": {"type": "str", "required": True},
             "material": {"type": "dict", "required": True, "no_log": True},
             "values": {"type": "dict", "default": {}},
@@ -109,7 +113,7 @@ def main():
         },
         supports_check_mode=True,
     )
-    if module.check_mode and module.params["operation"] != "observe":
+    if module.check_mode and module.params["operation"] not in ("observe", "observe_update"):
         module.fail_json(msg="check mode permits only Ceph cluster observation")
     params = module.params
     try:

@@ -165,8 +165,21 @@ func (s engine) planWithin(ctx context.Context, request PlanRequest, scope *reco
 	var read basis
 	decision := s.decider(scope)
 	err = s.workspace.ReadLifecycle(ctx, name, func(view View) error {
+		var updates updateBasis
+		if request.Verb == reconciliation.Apply {
+			var err error
+			if updates, err = s.derivePending(ctx, name, s.store(view)); err != nil {
+				return err
+			}
+			if err := updates.unleafed(name); updates.unfinished == "" && err != nil {
+				return err
+			}
+		}
 		var err error
 		result, decided, read, err = s.preview(ctx, decision, view, request.Verb, selection)
+		if result != nil && updates.unfinished == "" {
+			result.Updates = updates.planned()
+		}
 		return err
 	})
 	if err != nil {

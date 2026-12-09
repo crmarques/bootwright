@@ -29,10 +29,11 @@ const (
 	ControllerIndependence Face = "controller-independence"
 	RecordProves           Face = "record-proves"
 	Carries                Face = "carries"
+	SecretUpdate           Face = "secret-update"
 )
 
 func Faces() []Face {
-	return []Face{StartPower, RootReset, Deletion, Release, Relax, ControllerIndependence, RecordProves, Carries}
+	return []Face{StartPower, RootReset, Deletion, Release, Relax, ControllerIndependence, RecordProves, Carries, SecretUpdate}
 }
 
 type EntryPower string

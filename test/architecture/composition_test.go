@@ -65,6 +65,8 @@ func applicationValues() packageSymbols {
 		// is a value over a lent journal area, JournalTicket its admission proof,
 		// CommandJournal one command's attribution a context step admits.
 		"internal/reconciliation/operationstore": {"Journal": true, "JournalTicket": true, "CommandJournal": true, "Log": true, "AdapterOutput": true, "InvocationOutcome": true, "OutputRef": true},
+		// Pins is a material-free read result of what bindings pin.
+		"internal/secrets/custody": {"Pins": true},
 	}
 }
 

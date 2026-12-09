@@ -225,6 +225,7 @@ type PlanResult struct {
 	Releases     []string
 	TakesBack    []string
 	PowersOn     []string
+	Updates      []PlannedUpdate
 	Scope        *StagedScope
 	Widens       *Widening
 	// Plan is the digest of the plan presented, printed last and named by its confirmation.

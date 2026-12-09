@@ -559,22 +559,25 @@ refuses a capability that does neither:
 
 ### Effect material under a live binding
 
-While a binding that no completed removal released pins any version of an
-effect-material Secret, nothing replaces the Secret's current version, because
-no command reveals a version other than the current one
-([D160](milestones/backlog.md#d160)) and the
-current one is then the only copy the operator can read. `secret generate --renew` or
-a stale regeneration naming the Secret, a `secret set` replacement and a
-`secret delete` of it refuse with `secret.held` and write nothing,
-before any prompt or input read and again under the lease. The administrator credential update is the
-one writer of a held Secret: inside one lease it writes a new current version in
-one store session, rebinds to it in a second and then names the new binding in
-the operation record; until that record names it, the replaced binding still
-pins the earlier version, so the Secret stays held in both windows and the
-update's repeat converges. The refusal names the Secret and the
-operation holding it, and its remedy takes the context back with
-`bootwright destroy --context <context>`, which releases the binding. An
-unnamed generation skips such a Secret and reports it unchanged.
+While a binding that no completed removal released pins a version of
+an effect-material Secret, `secret delete` refuses with `secret.held`. The
+operator can only read the current version
+([D160](milestones/backlog.md#d160)). At rest, `secret set` and
+`secret generate --renew` can stage a new current version when every live
+holder declares a leaf it can place through an
+[update member](state-reconciliation.md#update-member). The next apply
+places that version in each holder in graph order. An unfinished operation
+blocks replacement and names its continuation. A holder without a leaf
+blocks replacement and names the smallest available take-back. If every
+holder still pins the same previous version, storing its bytes again selects
+that version without creating another and clears the pending update. An
+unnamed generation skips a Secret that cannot renew. The command checks
+custody again under the write lease.
+
+The administrator credential update writes its new current version in one
+store session and rebinds to it in a second session under the same lease.
+Until the operation record names the new binding, the replaced binding
+keeps the earlier version pinned. Repeating the update converges.
 
 The lifecycle names the holds: each binding that the current operation, and
 the lineage it applies or takes back, names; and, under the binding of the

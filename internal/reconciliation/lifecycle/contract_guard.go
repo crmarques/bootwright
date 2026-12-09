@@ -25,6 +25,7 @@ func ContractFaces() []ContractFace {
 		{capability.ControllerIndependence, "ControllerIndependent", func(c Capability) bool { _, has := c.(ControllerIndependent); return has }},
 		{capability.RecordProves, "NothingLive", func(c Capability) bool { _, has := c.(NothingLive); return has }},
 		{capability.Carries, "Carrier", func(c Capability) bool { _, has := c.(Carrier); return has }},
+		{capability.SecretUpdate, "SecretLeafUpdater", func(c Capability) bool { _, has := c.(SecretLeafUpdater); return has }},
 	}
 }
 

@@ -90,7 +90,7 @@ func questionOf(asked confirm.Question) (confirmation, error) {
 	scope := escapeDisplayLine(asked.Context)
 	in := objects + " in context " + scope
 	switch asked.Kind {
-	case confirm.Apply, confirm.Destroy:
+	case confirm.Apply, confirm.Destroy, confirm.UpdateSecrets:
 		return lifecycleQuestion(asked), nil
 	case confirm.Install:
 		return confirmation{code: "controller.install", label: "install", review: "the plan",
@@ -189,6 +189,9 @@ func questionOf(asked confirm.Question) (confirmation, error) {
 // printed last and what it does, so the answer is bound to that plan whatever
 // order the plan and the prompt reach the terminal in.
 func lifecycleQuestion(asked confirm.Question) confirmation {
+	if asked.Kind == confirm.UpdateSecrets {
+		return updateQuestion(asked)
+	}
 	verb, scope := string(asked.Kind), escapeDisplayLine(asked.Context)
 	asking := confirmation{stop: commandUnconfirmed, label: verb, review: "the plan", scope: asked.Context}
 	plan := asked.Plan
@@ -247,6 +250,19 @@ func lifecycleQuestion(asked confirm.Question) confirmation {
 		parts = append(parts, strconv.Itoa(plan.Remains)+" Machines keep effects named under Remains")
 	}
 	asking.prompt = "Confirm " + action + " for context " + scope + ": " + strings.Join(parts, ", ") + "? [y/N] "
+	return asking
+}
+
+// updateQuestion names the held Secrets and the update plan, never the apply's.
+func updateQuestion(asked confirm.Question) confirmation {
+	asking := confirmation{stop: commandUnconfirmed, label: "update", review: "the updates", scope: asked.Context}
+	plan := ""
+	if asked.Plan != nil {
+		asking.attended = asked.Plan.Attended
+		plan = ": plan " + escapeDisplayLine(ShownDigest(asked.Plan.Digest)) + ", " + strconv.Itoa(asked.Plan.Steps) + " update steps"
+	}
+	asking.prompt = "Confirm placing the current version of held secret " + escapeDisplayLine(strings.Join(asked.Objects, ", ")) +
+		" in context " + escapeDisplayLine(asked.Context) + " before the apply" + plan + "? [y/N] "
 	return asking
 }
 

@@ -49,6 +49,10 @@ func trustFile(e lifecycle.Execution, ref, name, variable string) ([]lifecycle.M
 // boundMaterial builds only protected, per-run files. Registry passwords and
 // private keys never become canonical requests, command arguments or evidence.
 func boundMaterial(e lifecycle.Execution, r Request, operation string, readers DependencyProofs) (lifecycle.Execution, []lifecycle.MaterialFile, func(), error) {
+	return boundMaterialWith(e, r, operation, readers, nil)
+}
+
+func boundMaterialWith(e lifecycle.Execution, r Request, operation string, readers DependencyProofs, keys KeySource) (lifecycle.Execution, []lifecycle.MaterialFile, func(), error) {
 	cleanup := func() {}
 	if len(r.Hosts) == 0 {
 		return e, nil, cleanup, cephRequestInvalid.Fail("Ceph has no frozen hosts", "")
@@ -95,6 +99,16 @@ func boundMaterial(e lifecycle.Execution, r Request, operation string, readers D
 		cleanup()
 		return e, nil, func() {}, err
 	}
+	if updateOperationOf(operation) {
+		digests, clearDigests, err := pinnedLeafDigests(e, r, bound, keys)
+		if err != nil {
+			cleanup()
+			return e, nil, func() {}, err
+		}
+		clearAccess := cleanup
+		cleanup = func() { clearDigests(); clearAccess() }
+		gateway = append(gateway, digests...)
+	}
 	unit, err := unitMaterial(e, r, operation)
 	if err != nil {
 		cleanup()
@@ -132,7 +146,7 @@ func unitMaterial(e lifecycle.Execution, r Request, operation string) ([]lifecyc
 }
 
 func gatewayMaterial(e lifecycle.Execution, r Request, operation string) ([]lifecycle.MaterialFile, error) {
-	secret, key := "", operation == "apply"
+	secret, key := "", operation == "apply" || operation == updateOperation
 	if r.Action == "gateway" {
 		secret = gatewayTLSSecret(r.Gateway)
 	}
@@ -146,16 +160,8 @@ func gatewayMaterial(e lifecycle.Execution, r Request, operation string) ([]life
 	if secret != "" && key {
 		files = append(files, lifecycle.MaterialFile{Name: "gateway-key", Secret: secret, Part: secrets.PrivateKeyPart, Variable: "gatewayKey"})
 	}
-	if r.Action == "gateway" && operation == "apply" && r.Gateway != nil && r.Gateway.Authentication != nil {
-		if ldap := r.Gateway.Authentication.LDAP; ldap != nil {
-			files = append(files, lifecycle.MaterialFile{Name: "rgw-ldap-bind-password", Secret: ldap.BindSecretRef, Part: secrets.ValuePart, Variable: "rgwLDAPBindPassword"})
-			if ldap.TrustSecretRef != "" {
-				files = append(files, lifecycle.MaterialFile{Name: "rgw-ldap-ca-bundle", Secret: ldap.TrustSecretRef, Part: secrets.CertificatePart, Variable: "rgwLDAPCABundle"})
-			}
-		}
-		if sts := r.Gateway.Authentication.STS; sts != nil {
-			files = append(files, lifecycle.MaterialFile{Name: "rgw-sts-key", Secret: sts.KeySecretRef, Part: secrets.ValuePart, Variable: "rgwSTSKey"})
-		}
+	if operation == "apply" || updateOperationOf(operation) {
+		files = append(files, gatewayAuthFiles(r)...)
 	}
 	if len(files) == 0 {
 		return nil, nil
@@ -168,6 +174,23 @@ func gatewayMaterial(e lifecycle.Execution, r Request, operation string) ([]life
 		clear(value)
 	}
 	return files, nil
+}
+
+func gatewayAuthFiles(r Request) []lifecycle.MaterialFile {
+	if r.Action != "gateway" || r.Gateway == nil || r.Gateway.Authentication == nil {
+		return nil
+	}
+	var files []lifecycle.MaterialFile
+	if ldap := r.Gateway.Authentication.LDAP; ldap != nil {
+		files = append(files, lifecycle.MaterialFile{Name: "rgw-ldap-bind-password", Secret: ldap.BindSecretRef, Part: secrets.ValuePart, Variable: "rgwLDAPBindPassword"})
+		if ldap.TrustSecretRef != "" {
+			files = append(files, lifecycle.MaterialFile{Name: "rgw-ldap-ca-bundle", Secret: ldap.TrustSecretRef, Part: secrets.CertificatePart, Variable: "rgwLDAPCABundle"})
+		}
+	}
+	if sts := r.Gateway.Authentication.STS; sts != nil {
+		files = append(files, lifecycle.MaterialFile{Name: "rgw-sts-key", Secret: sts.KeySecretRef, Part: secrets.ValuePart, Variable: "rgwSTSKey"})
+	}
+	return files
 }
 
 const UnrecordedReading = "unrecorded"
@@ -210,7 +233,7 @@ func (c Capability) invokeFor(ctx context.Context, e lifecycle.Execution, operat
 	if err != nil {
 		return lifecycle.RunResult{}, err
 	}
-	execution, files, cleanup, err := boundMaterial(e, r, operation, c.proofs)
+	execution, files, cleanup, err := boundMaterialWith(e, r, operation, c.proofs, c.keys)
 	if err != nil {
 		return lifecycle.RunResult{}, err
 	}
@@ -461,7 +484,7 @@ func adapterRefusals() map[string]error {
 	out["nfs-pool-foreign"] = cephForeign.Fail("a Ceph pool named .nfs exists that this operation's NFS services did not create, or it is not the pool they recorded", "find the .nfs pool with ceph osd pool ls detail; if nothing uses it, remove it outside Bootwright and apply again, or take back what this context owns with bootwright destroy --context <context>, then apply; Bootwright never adopts a .nfs pool it did not create")
 	out["object-realm-foreign"] = cephForeign.Fail("the cluster holds RGW configuration this operation did not create: a .rgw.root pool without this operation's claim, or a realm, zone group or zone of the CephObjectGateway's names without its creation record, or one it created that is gone or changed", "find what the native error names with ceph osd pool ls and radosgw-admin realm list, zonegroup list and zone list; for a foreign name, rename spec.realm, spec.zoneGroup or spec.zone of the CephObjectGateway, or remove the foreign configuration outside Bootwright, then apply again; when the native error says one this operation created is gone or changed, take back what this context owns with bootwright destroy --context <context>, then apply; Bootwright never adopts RGW configuration it did not create")
 	out["object-zone-pools"] = cephDrifted.Fail("the zone a CephObjectGateway created names a pool Bootwright did not plan, or its default placement does not hold the pools the gateway froze", "inspect the zone with radosgw-admin zone get --rgw-realm <realm> --rgw-zone <zone>; the native error names the pool; take back what this context owns with bootwright destroy --context <context>, then apply; Bootwright creates every zone pool before RGW starts and never lets RGW create a pool it did not plan")
-	out["object-auth-credential"] = cephDrifted.Fail("the stored rgw service of a CephObjectGateway holds an LDAP bind password, CA bundle or STS key other than the one its Secret holds", "find the service the native error names with ceph orch ls --export; Bootwright never replaces a credential of a deployed gateway service: store the deployed value again in the Secret the LDAPServer's spec.bindPasswordRef or spec.trustBundleRef or the gateway's spec.authentication.sts.keyRef names with bootwright secret set, or take back what this context owns with bootwright destroy --context <context>, then apply")
+	out["object-auth-credential"] = cephDrifted.Fail("the stored rgw service of a CephObjectGateway holds an LDAP bind password, CA bundle or STS key other than the one its Secret holds", "find the service the native error names with ceph orch ls --export; Bootwright replaces a stored credential only when it is the version this context applied, and only the LDAP bind password: store the deployed value again in the Secret the LDAPServer's spec.bindPasswordRef or spec.trustBundleRef or the gateway's spec.authentication.sts.keyRef names with bootwright secret set, or take back what this context owns with bootwright destroy --context <context>, then apply")
 	out["object-auth-config"] = cephDrifted.Fail("an RGW option a CephObjectGateway's authentication sets differs from its frozen value: the configuration database held it for the gateway's daemons before this operation's first attempt, holds it at another section or mask, or a running rgw daemon's sign-in order no longer holds its local users, or sts while the gateway trusts web identities", "find the option the native error names with ceph config dump and ceph config show client.rgw.<daemon>; remove a foreign entry with ceph config rm, or set rgw_s3_auth_order back so it holds local and, with STS, sts, outside Bootwright, then apply again; or take back what this context owns with bootwright destroy --context <context>, then apply")
 	out["object-endpoint-certificate"] = cephDrifted.Fail("a TLS service of a CephObjectGateway holds a certificate or private key other than the one its bound Secret holds", "find the service the native error names with ceph orch ls; Bootwright never replaces the certificate of a deployed gateway service: store the deployed certificate and key in the Secret again with bootwright secret set --name <secret> --certificate-file <path> --private-key-file <path>, or take back what this context owns with bootwright destroy --context <context>, then apply")
 	out["object-user-foreign"] = cephForeign.Fail("an RGW user of the CephObjectUser's ID exists in its CephObjectGateway's realm that this operation did not create, or the user this operation created is gone", "find the user the native error names with radosgw-admin user list --rgw-realm <realm> on the bootstrap host; for a user this operation did not create, rename the CephObjectUser or remove the foreign user outside Bootwright, then apply again; when the native error says the user this operation created is gone, take back what this context owns with bootwright destroy --context <context>, then apply; Bootwright never adopts an RGW user it did not create")

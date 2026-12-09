@@ -272,7 +272,7 @@ func frozenReopenOf(ctx context.Context, store OperationStore, capabilities Capa
 			return frozenReopen{}, err
 		}
 		presents = folded.presenting()
-	case operation.Verb == reconciliation.Apply && operation.Predecessor != "":
+	case operation.Verb == reconciliation.Apply:
 		if presents, err = appliedPresenting(ctx, store, operation); err != nil {
 			return frozenReopen{}, err
 		}

@@ -192,6 +192,7 @@ func writeLifecycleSteps(text *display, result lifecycle.PlanResult) {
 		text.section("")
 		text.lines([]string{opening})
 	}
+	writePlannedUpdates(text, result.Updates)
 	if len(result.Steps) == 0 {
 		text.section("Plan")
 		text.lines([]string{"no blocks"})
@@ -599,4 +600,14 @@ func powerFields(result lifecycle.PlanResult, selected bool) []field {
 		fields = append(fields, field{Label: "Bootwright starts and keeps on", Value: strings.Join(result.StartsKeptOn, ", ")})
 	}
 	return fields
+}
+
+func writePlannedUpdates(text *display, updates []lifecycle.PlannedUpdate) {
+	if len(updates) == 0 {
+		return
+	}
+	text.section("Updates first")
+	for _, update := range updates {
+		text.lines([]string{"step " + escapeDisplayLine(update.Step) + " places the current version of " + escapeDisplayLine(strings.Join(update.Secrets, ", "))})
+	}
 }

@@ -53,7 +53,18 @@ from ansible_collections.bootwright.core.plugins.module_utils.ceph_native_observ
 )
 
 APPLY_PHASES = ("gateway_zone", "gateway_placement", "gateway_service")
-PHASES = frozenset(APPLY_PHASES + ("ingress_firewall", "vip_holder", "gateway_auth_mounts"))
+UPDATE_PHASES = ("gateway_update", "gateway_redeploy")
+UPDATE_READ_PHASES = ("gateway_update_read", "gateway_update_mounts")
+PHASES = frozenset(APPLY_PHASES + UPDATE_PHASES + UPDATE_READ_PHASES + ("ingress_firewall", "vip_holder", "gateway_auth_mounts"))
+# The update of a held LDAP bind password: the per-attempt key the controller drew, the pinned version's and the current version's keyed
+# digests; no other version of the leaf than the current one ever reaches a worker.
+UPDATE_KEY = "rgwUpdateKey"
+BIND_VARIABLE = "rgwLDAPBindPassword"
+CA_VARIABLE = "rgwLDAPCABundle"
+STS_VARIABLE = "rgwSTSKey"
+KEYED = re.compile(r"[0-9a-f]{64}\Z")
+REDEPLOY_WAIT = 480
+REDEPLOY_INTERVAL = 5
 RADOSGW_ADMIN = "/usr/bin/radosgw-admin"
 RGW_ROOT = ".rgw.root"
 ROOT_CLAIM = journal_key("rgw-root", "owner")
@@ -548,11 +559,11 @@ def auth_variables(gateway):
     ldap = authentication.get("ldap")
     leaves = {}
     if ldap is not None:
-        leaves["/custom_configs/0/content"] = "rgwLDAPBindPassword"
+        leaves["/custom_configs/0/content"] = BIND_VARIABLE
         if "trustSecretRef" in ldap:
-            leaves["/custom_configs/2/content"] = "rgwLDAPCABundle"
+            leaves["/custom_configs/2/content"] = CA_VARIABLE
     if "sts" in authentication:
-        leaves[STS_KEY_PATH] = "rgwSTSKey"
+        leaves[STS_KEY_PATH] = STS_VARIABLE
     return leaves
 
 
@@ -578,9 +589,22 @@ def material(request, phase, private):
     if request["gateway"]["bindings"]:
         expected = {"gateway_service": {"gatewayCertificate", "gatewayKey"}, "observe": {"gatewayCertificate"},
                     "destroy": {"gatewayCertificate"}}.get(phase, set())
-    if phase == "gateway_service":
-        expected = expected | set(auth_variables(request["gateway"]).values())
-    require(set(private) == expected, "material")
+    if request["gateway"]["bindings"]:
+        expected = expected | {"gateway_update": {"gatewayCertificate", "gatewayKey"}, "gateway_update_read": {"gatewayCertificate"}}.get(phase, set())
+    auth = set(auth_variables(request["gateway"]).values())
+    if phase in ("gateway_service", "gateway_update", "gateway_update_read"):
+        expected |= auth
+    digests = set()
+    if phase in ("gateway_update", "gateway_update_read"):
+        require(bool(auth), "material")
+        digests = {UPDATE_KEY} | {name + "Pinned" for name in auth}
+    if phase == "gateway_update_mounts":
+        mounted = auth & {BIND_VARIABLE, CA_VARIABLE}
+        require(bool(mounted), "material")
+        digests = {UPDATE_KEY} | {name + version for name in mounted for version in ("Current", "Pinned")}
+    require(set(private) == expected | digests, "material")
+    for name in digests:
+        require(isinstance(private[name], str) and KEYED.fullmatch(private[name]) is not None, "material")
     if "rgwLDAPBindPassword" in private:
         require(bind_password(private["rgwLDAPBindPassword"]), "material")
     if "rgwSTSKey" in private:
@@ -1153,20 +1177,33 @@ class ObjectWorker(ceph_native_units.UnitWorker):
         """Read-only, on one rgw host once the gateway reads ready: this host's running rgw containers of the gateway's service, each
         attributed by the daemon directory its ceph.conf mount names, and how many of them prove every derived file mounted. No path or byte
         is returned."""
+        daemons = proved = 0
+        for inspected, daemon in self.rgw_containers():
+            daemons += 1
+            proved += mount_proved(self.request["fsid"], inspected, daemon, self.auth_mounts())
+        return {"changed": False, "daemons": daemons, "proved": proved}
+
+    def auth_mounts(self, bind=None):
+        """Each derived file's size bound and expected content: ldap.conf's frozen bytes, and the bind file's only when a check is given."""
+        ldap = self.gateway()["authentication"]["ldap"]
+        expected = {LDAP_BIND: (MAX_BIND, bind), LDAP_CONF: (MAX_OPTION, ldap_conf("trustSecretRef" in ldap).encode("ascii"))}
+        if "trustSecretRef" in ldap:
+            expected[LDAP_CA] = (MAX_CERTIFICATE, None)
+        return expected
+
+    def rgw_containers(self):
+        """This host's running rgw containers of the gateway's service with LDAP authentication, each with the daemon its ceph.conf mount
+        names."""
         document = self.gateway()["documents"][0]
         ldap = self.gateway().get("authentication", {}).get("ldap")
         require(ldap is not None and self.host["name"] in document["placement"]["hosts"])
         fsid = self.request["fsid"]
-        expected = {LDAP_BIND: (MAX_BIND, None), LDAP_CONF: (MAX_OPTION, ldap_conf("trustSecretRef" in ldap).encode("ascii"))}
-        if "trustSecretRef" in ldap:
-            expected[LDAP_CA] = (MAX_CERTIFICATE, None)
         daemon_id = re.compile(re.escape(document["service_id"]) + r"\." + re.escape(self.host["name"].split(".")[0]) + r"\.[a-z]{6}")
         config = re.compile(re.escape(ceph_native_observability.DATA_ROOT + "/" + fsid + "/rgw.") + r"([A-Za-z0-9][A-Za-z0-9_.-]{0,250})/config")
         prefix = "ceph-" + fsid + "-rgw"
         rows = self.command([ceph_native_units.PODMAN, "ps", "--all", "--format", "json", "--filter", "name=^" + prefix + "[.-]"],
                             timeout=ceph_native_units.SSO_TIMEOUT)
         require(isinstance(rows, list) and len(rows) <= MAX_RGW_CONTAINERS and all(isinstance(row, dict) for row in rows), "native-output")
-        daemons = proved = 0
         for row in rows:
             identifier = row.get("Id")
             if row.get("State") != "running":
@@ -1177,9 +1214,154 @@ class ObjectWorker(ceph_native_units.UnitWorker):
             sources = [config.fullmatch(source) for target, source in proxy_container(inspected[0])[3] if target == "/etc/ceph/ceph.conf"]
             if len(sources) != 1 or sources[0] is None or daemon_id.fullmatch(sources[0].group(1)) is None:
                 continue
+            yield inspected[0], sources[0].group(1)
+
+    def gateway_update_mounts(self):
+        """Count running RGW daemons with all LDAP files at current or pinned content. Only the counts leave the worker."""
+        key, fsid = self.tls[UPDATE_KEY], self.request["fsid"]
+
+        def holds(variable, version):
+            return lambda value: hmac.compare_digest(keyed(key, value), self.tls[variable + version])
+
+        def expected(version):
+            files = self.auth_mounts(holds(BIND_VARIABLE, version))
+            if LDAP_CA in files:
+                files[LDAP_CA] = (MAX_CERTIFICATE, holds(CA_VARIABLE, version))
+            return files
+
+        current_files, pinned_files = expected("Current"), expected("Pinned")
+        daemons = current = pinned = 0
+        for inspected, daemon in self.rgw_containers():
             daemons += 1
-            proved += mount_proved(fsid, inspected[0], sources[0].group(1), expected)
-        return {"changed": False, "daemons": daemons, "proved": proved}
+            current += mount_proved(fsid, inspected, daemon, current_files)
+            pinned += mount_proved(fsid, inspected, daemon, pinned_files)
+        return {"changed": False, "daemons": daemons, "current": current, "pinned": pinned}
+
+    def update_value(self, variable, value):
+        """Classify one readback against the current value and the pinned value's keyed digest."""
+        if not isinstance(value, str) or not value:
+            return set()
+        actual = value.encode("utf-8", "surrogatepass")
+        current = self.tls[variable].encode("utf-8", "surrogatepass")
+        states = set()
+        if hmac.compare_digest(actual, current):
+            states.add("current")
+        if hmac.compare_digest(keyed(self.tls[UPDATE_KEY], actual), self.tls[variable + "Pinned"]):
+            states.add("pinned")
+        return states
+
+    def stored_auth(self):
+        """Prove the owned, frozen service and every bound authentication leaf before any change. A service write is one document."""
+        ids = self.proved_records()
+        self.zone(ids)
+        values = self.unit_inputs()
+        require(values is not None, "ownership")
+        name = self.unit_names()[0]
+        stored = self.manager_retry(self.unit_specs)
+        require(isinstance(stored.get(name), dict), "foreign-service")
+        retained = stored[name]
+        states = {"current", "pinned"}
+        for path, variable in self.auth_leaves().items():
+            present, value = ceph_native_units.leaf(retained, path)
+            require(present and isinstance(value, str) and value, "foreign-service")
+            states &= self.update_value(variable, value)
+            if not states:
+                raise NativeFailure("object-auth-credential", self.native_coordinate(), name + " " + path)
+            retained = with_leaf(retained, path, self.tls[variable])
+        observed = self.tls_specs(dict(stored, **{name: retained}))
+        self.unit_records(values, observed, self.recovery_scope())
+        require(self.markers.read(journal_key("service", "complete", name)) is not None and observed.get(name) == values[0], "foreign-service")
+        return "current" if "current" in states else "pinned", values
+
+    def update_sts_config(self):
+        """Read the STS config only at the owned service section. A foreign value, override, or mask blocks the update."""
+        rows = [row for row in self.auth_entries() if row["name"] == STS_KEY]
+        if not rows:
+            return set()
+        row = rows[0]
+        states = self.update_value(STS_VARIABLE, row.get("value"))
+        if (len(rows) != 1 or row["section"] != self.auth_section() or row.get("mask") or not states
+                or any(field in row for field in ("location_type", "location_value", "device_class"))):
+            raise NativeFailure("object-auth-config", self.native_coordinate(), STS_KEY + " at " + row["section"])
+        return states
+
+    def update_sts_runtime(self):
+        """Read the running RGW keys and the stored config. The built-in default is pending; any other unproved value is drift."""
+        if STS_VARIABLE not in self.tls:
+            return "both"
+        states = self.manager_retry(self.update_sts_config)
+        daemons = self.manager_retry(self.rgw_daemons)
+        running = [daemon for daemon, (unused_id, unused_start, up) in daemons.items() if up]
+        for daemon in running:
+            who = "client.rgw." + daemon
+            value = self.manager_retry(self.daemon_option, who, STS_KEY)
+            observed = self.update_value(STS_VARIABLE, value)
+            if not observed and value not in (None, "sts"):
+                raise NativeFailure("object-auth-config", self.native_coordinate(), STS_KEY + " at " + who)
+            states &= observed
+        if len(running) != ceph_native_observability.placed_count(self.gateway()["documents"][0]) or not states:
+            return "partial"
+        if len(states) == 2:
+            return "both"
+        return states.pop()
+
+    def gateway_update_read(self):
+        """Prove the stored service and, if it binds STS, which key the configuration and running daemons use."""
+        state, unused = self.stored_auth()
+        return {"changed": False, "stored": state, "runtime": self.update_sts_runtime()}
+
+    def gateway_update(self):
+        """Apply exactly the owned RGW document through stdin, then wait for the current STS config before any redeploy."""
+        state, values = self.stored_auth()
+        restart = self.update_sts_runtime() not in ("both", "current")
+        changed = state == "pinned"
+        if changed:
+            data = canonical(self.splice(values[0])) + b"\n"
+            self.manager_declare(self.tunnel_effect, "orch", "apply", "-i", "-", data=data, json_result=False)
+            state, unused = self.stored_auth()
+            require(state == "current", "not-ready")
+        if STS_VARIABLE in self.tls:
+            deadline = min(self.phase_deadline(), self.clock() + REDEPLOY_WAIT)
+            while "current" not in self.manager_retry(self.update_sts_config):
+                if self.clock() >= deadline:
+                    raise NativeFailure("native-timeout", self.native_coordinate(), STS_KEY + " at " + self.auth_section())
+                self.pause(REDEPLOY_INTERVAL)
+        return {"changed": changed, "restart": restart}
+
+    def rgw_daemons(self):
+        """The gateway's rgw daemons as the orchestrator reports them after a refresh: (container ID, start time, running) by daemon ID."""
+        name = self.unit_names()[0]
+        rows = self.ceph("orch", "ps", "--service_name", name, "--refresh")
+        require(isinstance(rows, list) and all(isinstance(row, dict) for row in rows), "native-output")
+        daemons = {}
+        for row in rows:
+            if row.get("service_name") != name or row.get("daemon_type") != "rgw":
+                continue
+            daemon, container = row.get("daemon_id"), row.get("container_id")
+            require(isinstance(daemon, str) and named(daemon) and daemon not in daemons, "native-output")
+            daemons[daemon] = (container if isinstance(container, str) and container else None, started_ns(row.get("started")),
+                               type(row.get("status")) is int and row["status"] == 1)
+        return daemons
+
+    def gateway_redeploy(self):
+        """cephadm's own redeploy of every rgw daemon of the gateway, which rewrites its custom config files from the stored service and
+        restarts it, then a bounded wait until every placed daemon runs in a new container started later than its previous one; a timeout
+        fails the attempt and the next run redeploys again."""
+        self.proved_records()
+        name, count = self.unit_names()[0], ceph_native_observability.placed_count(self.gateway()["documents"][0])
+        before = self.manager_retry(self.rgw_daemons)
+        self.manager_declare(self.tunnel_effect, "orch", "redeploy", name, json_result=False)
+        deadline = min(self.phase_deadline(), self.clock() + REDEPLOY_WAIT)
+        while True:
+            after = self.manager_retry(self.rgw_daemons)
+            running = [daemon for daemon, (container, started, up) in after.items() if up and container is not None and started is not None]
+            replaced = [daemon for daemon in running if daemon not in before
+                        or after[daemon][0] != before[daemon][0] and (before[daemon][1] is None or after[daemon][1] > before[daemon][1])]
+            if len(replaced) == len(running) == count:
+                return {"changed": True}
+            if self.clock() >= deadline:
+                raise NativeFailure("native-timeout", self.native_coordinate(), "%s redeploy: %d of %d daemons replaced" % (name, len(replaced), count))
+            self.pause(REDEPLOY_INTERVAL)
 
     def unfinished(self, evidence):
         if self.request["action"] != "gateway":
@@ -1361,6 +1543,29 @@ def keyring_label(fsid, daemon):
             os.close(descriptor)
 
 
+def with_leaf(document, path, value):
+    """A copy of the document with one leaf replaced; never recorded."""
+    copied = json.loads(canonical(document))
+    parts = path.split("/")[1:]
+    target = copied
+    for part in parts[:-1]:
+        unused, target = ceph_native_units.step(target, part)
+    target[int(parts[-1]) if isinstance(target, list) else parts[-1]] = value
+    return copied
+
+
+def held_content(value, content):
+    """Whether a mounted file holds what its proof expects: anything, exactly the frozen bytes, or what a keyed comparison accepts."""
+    if content is None:
+        return True
+    return content(value) if callable(content) else value == content
+
+
+def keyed(key, value):
+    """The keyed digest of one leaf version under the attempt's key, compared in constant time and never returned."""
+    return hmac.new(bytes.fromhex(key), value if isinstance(value, bytes) else value.encode("utf-8", "surrogatepass"), hashlib.sha256).hexdigest()
+
+
 def mount_proved(fsid, inspected, daemon, expected):
     """Whether one running rgw container mounts each derived file from cephadm's custom config directory of its daemon, each owned by the
     ceph user with mode 0600 and the keyring's SELinux label, ldap.conf holding exactly its frozen bytes, and started after every file was
@@ -1375,7 +1580,7 @@ def mount_proved(fsid, inspected, daemon, expected):
     for destination, (limit, content) in expected.items():
         sources = [source for target, source in mounts if target == destination]
         found = mounted_file(fsid, sources[0], limit) if sources == [directory + destination.rsplit("/", 1)[1]] else None
-        if found is None or found[1] > started or found[2] != label or content is not None and found[0] != content:
+        if found is None or found[1] > started or found[2] != label or not held_content(found[0], content):
             return False
     return True
 

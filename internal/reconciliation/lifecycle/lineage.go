@@ -17,6 +17,7 @@ type lineageMember struct {
 	holds     map[string]bool
 	takenBack []string
 	whole     bool
+	updates   []operationstore.LineageUpdate
 }
 
 type lineage []lineageMember
@@ -41,7 +42,7 @@ func lineageOf(ctx context.Context, store recordReader, head lineageMember) (lin
 		}
 		chain = append(chain, member)
 	}
-	return append(chain, head), nil
+	return withUpdates(ctx, store, append(chain, head))
 }
 
 func (l lineage) applies() lineage {
@@ -258,6 +259,7 @@ func (l lineage) bindings() []string {
 	var held []string
 	for _, member := range l {
 		held = joinBindings(held, member.operation.Bindings...)
+		held = joinBindings(held, member.updateBindings()...)
 	}
 	return held
 }
@@ -302,6 +304,13 @@ func (l lineage) removalLending(plan reconciliation.Plan, stage *operationstore.
 func ownerID(ctx context.Context, store recordReader, operation operationstore.Operation, block string) (string, error) {
 	if operation.Verb == reconciliation.Apply {
 		return ownerIn(ctx, store, operation, block)
+	}
+	if operation.Update != nil {
+		over, err := store.ReadOperation(ctx, operation.Update.Over)
+		if err != nil {
+			return "", err
+		}
+		return ownerID(ctx, store, over, block)
 	}
 	if operation.Source == "" {
 		return "", nil
@@ -391,7 +400,11 @@ func lineageBindings(ctx context.Context, store recordReader, id string) ([]stri
 		return nil, err
 	}
 	if head.Predecessor == "" {
-		return nil, nil
+		held, err := singleLineage(ctx, store, lineageMember{operation: head})
+		if err != nil {
+			return nil, err
+		}
+		return held[0].updateBindings(), nil
 	}
 	plan, err := store.ReadPlan(ctx, id)
 	if err != nil {
@@ -419,7 +432,7 @@ func ownedLineage(ctx context.Context, store recordReader, current lineageMember
 	case operation.Verb == reconciliation.Destroy && operation.Source != "":
 		return removalLineage(ctx, store, current)
 	}
-	return lineage{current}, nil
+	return singleLineage(ctx, store, current)
 }
 
 // ReadInventory gives an abandonment preview of indexed ownership and compacted abandonments.
@@ -634,7 +647,7 @@ func removalLineage(ctx context.Context, store recordReader, current lineageMemb
 			}
 		}
 	}
-	return append(held, removals...), nil
+	return withUpdates(ctx, store, append(held, removals...))
 }
 
 func statedLineage(ctx context.Context, store recordReader, source string) (lineage, error) {

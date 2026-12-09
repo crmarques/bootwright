@@ -354,7 +354,7 @@ pin nested shapes.
 
 | Command | Result kind | Required members | Optional members |
 | --- | --- | --- | --- |
-| `apply`, `destroy`, `machine discover`, `machine enroll` | `LifecyclePlan` | `context`, `verb`, `steps`, `stages`, `waves`, `widest`, `bound`, `startable`, `deferred`, `continuation`, `finalizes`, `powerOff`, `powerOffAfterOnline`, `receipt` | `keepGoing`, `checks`, `clusters`, `machines`, `until`, `later`, `blocked`, `excluded`, `settled`, `addsTo`, `restores`, `releases`, `takesBack`, `powersOn`, `scope`, `widens`, `anotherBuild`, `startsKeptOn`, `authorizationSteps`, `authorizations`, `remains`, `plan` |
+| `apply`, `destroy`, `machine discover`, `machine enroll` | `LifecyclePlan` | `context`, `verb`, `steps`, `stages`, `waves`, `widest`, `bound`, `startable`, `deferred`, `continuation`, `finalizes`, `powerOff`, `powerOffAfterOnline`, `receipt` | `keepGoing`, `checks`, `clusters`, `machines`, `until`, `later`, `blocked`, `excluded`, `settled`, `addsTo`, `restores`, `releases`, `takesBack`, `powersOn`, `updates`, `scope`, `widens`, `anotherBuild`, `startsKeptOn`, `authorizationSteps`, `authorizations`, `remains`, `plan` |
 | `apply`, `destroy`, `machine enroll` | `LifecycleOperation` | `context`, `verb`, `steps`, `blocks`, `settled`, `recovered`, `nextCommand`, `receipt` | `keepGoing`, `remaining`, `retiringWithHosts`, `remainingSteps`, `scope`, `remains` |
 | `catalog add-ons info` | `AddOnInfo` | `package` |  |
 | `catalog add-ons list` | `AddOns` | `addOns` |  |
@@ -526,7 +526,9 @@ only completes its finalization; `addsTo` names the apply an
 restores, `releases` the taken-back steps it drops for good, `widens` the `operation` and `from` floor, or `fromObjects`, of the unfinished staged destroy a
 `destroy` [widens](../state-reconciliation.md#staged-destroy), and `takesBack` lists, oldest first, the applies a `destroy` takes back when that
 apply has predecessors, and `powersOn` the kept Machines an apply over a
-lineage, fresh or continued, starts and stops again for its unfinished steps, each omitted otherwise; `powerOff`,
+lineage, fresh or continued, starts and stops again for its unfinished steps, each omitted otherwise. `updates` names the `step` and `secrets` of each
+[update](../state-reconciliation.md#update-member) the apply places before it
+decides. The human view lists these under `Updates first`. `powerOff`,
 `powerOffAfterOnline` and `startsKeptOn` name the Machines of `Power off before running`,
 `Bootwright starts and stops again` and `Bootwright starts and keeps on`; `anotherBuild` carries
 `registeredBy` and the `steps` places this build runs; `authorizations`, present

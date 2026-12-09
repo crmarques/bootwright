@@ -27,6 +27,11 @@ type removalScope struct {
 func removalOver(ctx context.Context, store recordReader, applied operationstore.Operation, frozen, started reconciliation.Plan) (removalScope, error) {
 	scope := removalScope{contracts: applied.Contracts, owned: started, started: len(started.Blocks), presents: presenting{lineage: firstBinding(applied.Bindings)}, release: applied.Bindings, records: recordsFrom(store, applied)}
 	if applied.Predecessor == "" {
+		held, err := singleLineage(ctx, store, lineageMember{operation: applied, plan: frozen})
+		if err != nil {
+			return removalScope{}, err
+		}
+		scope.presents, scope.release = scope.presents.moved(held[0].updates), joinBindings(slices.Clone(applied.Bindings), held[0].updateBindings()...)
 		return scope, nil
 	}
 	held, err := lineageOf(ctx, store, lineageMember{operation: applied, plan: frozen})
@@ -83,7 +88,7 @@ func replacementOf(ctx context.Context, store recordReader, removal operationsto
 
 func (l lineage) released() []string {
 	if len(l) == 1 {
-		return l[0].operation.Bindings
+		return joinBindings(slices.Clone(l[0].operation.Bindings), l[0].updateBindings()...)
 	}
 	return l.bindings()
 }

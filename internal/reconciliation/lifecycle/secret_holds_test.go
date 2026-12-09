@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -70,5 +71,42 @@ func TestSecretHoldsCoverEffectMaterialAlone(t *testing.T) {
 				t.Fatalf("holds = %+v, want %v alone", holds, tc.held)
 			}
 		})
+	}
+}
+
+// The holds of a lineage at rest name each presenting step whose capability
+// declares no leaf for a Secret it holds, and the smallest take-back that
+// frees it; an unfinished update leaves the lineage not at rest and names the
+// apply that finishes it.
+func TestSecretHoldsNameLeaflessStepsAndTheTakeBackThatFreesThem(t *testing.T) {
+	t.Parallel()
+	alpha, bravo := definition("alpha"), definition("bravo")
+	alpha.Request = json.RawMessage(`{"name":"alpha","tlsRef":"` + updatedSecret + `"}`)
+	bravo.Dependencies = []string{"alpha"}
+	bravo.Request = json.RawMessage(`{"name":"bravo","tlsRef":"` + updatedSecret + `"}`)
+	h := newPlannedHarness(t, []reconciliation.BlockDefinition{alpha, bravo})
+	h.capability.secrets = []string{updatedSecret}
+	trackVersions(h)
+	script := &leafScript{outcome: map[string]reconciliation.Outcome{"alpha": reconciliation.OutcomeUnknown}}
+	withScript(h, map[string][]string{"alpha": {updatedSecret}}, script)
+	completeApply(t, h)
+	holds, err := h.service.SecretHolds(context.Background(), testContextName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var leafless []string
+	for _, hold := range holds.Bindings {
+		leafless = append(leafless, hold.Unleafed[updatedSecret]...)
+	}
+	if !holds.AtRest || holds.Finish != "" || !slices.Equal(leafless, []string{"bravo"}) || !strings.Contains(holds.Exits[updatedSecret], "--object ArtifactServer/bravo") {
+		t.Fatalf("holds at rest = %+v, want bravo leafless with a take-back", holds)
+	}
+	withScript(h, map[string][]string{"alpha": {updatedSecret}, "bravo": {updatedSecret}}, script)
+	h.binder.versions[updatedSecret] = "ver-2"
+	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: testContextName, SkipConfirmation: true}); err == nil {
+		t.Fatal("the apply over a lost update reply succeeded")
+	}
+	if holds, err = h.service.SecretHolds(context.Background(), testContextName); err != nil || holds.AtRest || holds.Finish != "bootwright apply --context "+testContextName {
+		t.Fatalf("holds over an unfinished update = %+v (%v), want the apply that finishes it", holds, err)
 	}
 }

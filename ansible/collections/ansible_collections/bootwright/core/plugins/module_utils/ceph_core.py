@@ -87,6 +87,8 @@ MANAGER_STOP_ROUNDS = 3
 KEPT_RETIREMENT = "kept"
 # A sign-on's suspension operations (specs/cli/cluster-sign-on.md), and the selector of a suspended sign-on's observation.
 SIGNON_OPERATIONS = ("suspend_prepare", "suspend", "resume")
+# A held LDAP bind password's in-place update of an object gateway and its read-only observation (specs/ceph.md#object-gateway).
+UPDATE_OPERATIONS = ("update", "observe_update")
 SIGNON_SUSPENDED = "suspended"
 MAX_PREPARATION = 12288
 CLUSTER_REASONS = (
@@ -888,7 +890,9 @@ def execute(request, operation, request_digest, transport, outputs=None, *, now=
     suspended sign-on, run only on its own oauth2-proxy unit."""
     run_end = None if deadline is None else now() + deadline - RUN_MARGIN
     ceph_native.validate(request)
-    ceph_native.require(operation in ("apply", "observe", "destroy") + SIGNON_OPERATIONS)
+    ceph_native.require(operation in ("apply", "observe", "destroy") + SIGNON_OPERATIONS + UPDATE_OPERATIONS)
+    ceph_native.require(operation not in UPDATE_OPERATIONS or request["action"] == "gateway" and retirement is None and reading is None
+                        and shared is None and not outputs and not skipped, "request")
     if operation in SIGNON_OPERATIONS or signon is not None or baseline is not None:
         ceph_native.require(ceph_evidence.signon(request) and retirement is None and reading is None and shared is None and deadline is None
                             and not outputs and ceph_native.digest(request_digest), "request")
@@ -904,7 +908,7 @@ def execute(request, operation, request_digest, transport, outputs=None, *, now=
     if shared is not None and shared.get("specializations"):
         with transport.applied_lock:
             transport.applied.update(shared["specializations"])
-    if operation != "observe":
+    if operation not in ("observe", "observe_update"):
         ceph_native.require(ceph_native.supported_transport(request), "unsupported-release")
     if retirement == MANAGERS_RETIREMENT:
         return execute_managers(request, operation, request_digest, transport, outputs, skipped)
@@ -1205,6 +1209,90 @@ class GatewayMounts:
         if proved == daemons == ceph_native_observability.placed_count(document):
             return []
         return ["mount@" + ceph_native_units.service_name(document)]
+
+
+class GatewayUpdateMounts:
+    """Prove the placed RGW daemons mount the current LDAP files through keyed comparisons on each host."""
+
+    def __init__(self, request, transport, digests):
+        self.request, self.transport, self.digests = request, transport, digests
+
+    def counts(self, timeout):
+        """(daemons, current, pinned) over every rgw host in one concurrent round."""
+        hosts = {host["name"]: host for host in self.request["hosts"]}
+        document = self.request["gateway"]["documents"][0]
+        daemons = current = pinned = 0
+        for result in host_round(self.transport, [hosts[name] for name in document["placement"]["hosts"]], "gateway_update_mounts", self.digests,
+                                 timeout=timeout):
+            ceph_native.require(isinstance(result, dict) and set(result) == {"changed", "daemons", "current", "pinned"} and result["changed"] is False
+                                and all(type(result[name]) is int for name in ("daemons", "current", "pinned"))
+                                and 0 <= result["current"] <= result["daemons"] and 0 <= result["pinned"] <= result["daemons"], "evidence")
+            daemons, current, pinned = daemons + result["daemons"], current + result["current"], pinned + result["pinned"]
+        return daemons, current, pinned
+
+    def current(self, timeout):
+        daemons, current, unused = self.counts(timeout)
+        return current == daemons == ceph_native_observability.placed_count(self.request["gateway"]["documents"][0])
+
+    def __call__(self, deadline, now):
+        remaining = deadline - now()
+        if remaining <= 0:
+            return None
+        return [] if self.current(min(MOUNT_CALL, remaining)) else ["mount@" + ceph_native_units.service_name(self.request["gateway"]["documents"][0])]
+
+
+def update_evidence(request, request_digest, state):
+    """The closed evidence of a gateway authentication update, without material or digests."""
+    return {"version": ceph_evidence.GATEWAY_UPDATE_EVIDENCE, "request": request_digest, "owner": request["owner"], "fsid": request["fsid"],
+            "gateway": request["gateway"]["name"], "state": state,
+            "daemons": ceph_native_observability.placed_count(request["gateway"]["documents"][0])}
+
+
+def update_gateway(request, operation, request_digest, transport, bootstrap, seen, *, now, pause):
+    """Reapply only the proved owned service and redeploy as needed. Observation uses the same proofs without effects."""
+    authentication = request["gateway"].get("authentication", {})
+    ceph_native.require(bool(authentication), "request")
+    held = transport.gateway_update_material()
+    key = ceph_native_object.UPDATE_KEY
+    mounts = None
+    if "ldap" in authentication:
+        digests = {key: held[key]}
+        for variable in (ceph_native_object.BIND_VARIABLE, ceph_native_object.CA_VARIABLE):
+            if variable in held:
+                digests[variable + "Pinned"] = held[variable + "Pinned"]
+                digests[variable + "Current"] = ceph_native_object.keyed(held[key], held[variable])
+        mounts = GatewayUpdateMounts(request, transport, digests)
+    count = ceph_native_observability.placed_count(request["gateway"]["documents"][0])
+    def read_update():
+        tls = transport.gateway_material(False) if request["gateway"]["bindings"] else {}
+        read = transport.call(bootstrap, "gateway_update_read", dict(tls, **held))
+        ceph_native.require(isinstance(read, dict) and set(read) == {"changed", "stored", "runtime"} and read["changed"] is False
+                            and read["stored"] in ("current", "pinned") and read["runtime"] in ("both", "current", "pinned", "partial"), "evidence")
+        return read
+
+    if operation == "observe_update":
+        read = read_update()
+        daemons, current, pinned = mounts.counts(MOUNT_CALL) if mounts is not None else (count, count, count)
+        state = "partial"
+        if read["stored"] == "current" and read["runtime"] in ("both", "current") and current == daemons == count:
+            state = "completed" if observe_unit(request, request_digest, bootstrap, transport, private=seen)["ready"] else "partial"
+        elif read["stored"] == "pinned" and read["runtime"] in ("both", "pinned") and pinned == daemons == count:
+            state = "pinned"
+        return {"changed": False, "evidence": update_evidence(request, request_digest, state)}
+    tls = transport.gateway_material(True) if request["gateway"]["bindings"] else {}
+    written = transport.call(bootstrap, "gateway_update", dict(tls, **held))
+    ceph_native.require(isinstance(written, dict) and set(written) == {"changed", "restart"}
+                        and type(written["changed"]) is bool and type(written["restart"]) is bool, "evidence")
+    redeploy = written["changed"] or written["restart"] or (mounts is not None and not mounts.current(MOUNT_CALL))
+    if redeploy:
+        redeployed = transport.call(bootstrap, "gateway_redeploy")
+        ceph_native.require(redeployed == {"changed": True}, "evidence")
+    observation = wait_unit(request, request_digest, bootstrap, transport, now, pause, private=seen, routes=mounts)
+    ceph_native.require(observation["ready"], "not-ready")
+    if "sts" in authentication:
+        read = read_update()
+        ceph_native.require(read["stored"] == "current" and read["runtime"] in ("current", "both"), "not-ready")
+    return {"changed": written["changed"] or redeploy, "evidence": update_evidence(request, request_digest, "completed")}
 
 
 def wait_unit(request, request_digest, bootstrap, transport, now, pause, *, private=None, remedy=None, routes=None, authorization=None):
@@ -1724,6 +1812,8 @@ def execute_gateway(request, operation, request_digest, transport, bootstrap, *,
     host first, then zone, placement and its services. With TLS the certificate reaches every observation and removal, and the private key only
     the service apply."""
     seen = transport.gateway_material(False) if request["gateway"]["bindings"] else None
+    if operation in UPDATE_OPERATIONS:
+        return update_gateway(request, operation, request_digest, transport, bootstrap, seen, now=now, pause=pause)
     authenticated = "authentication" in request["gateway"]
     changed, pending = False, []
     if operation == "apply":

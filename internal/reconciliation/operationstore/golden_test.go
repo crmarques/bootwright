@@ -322,6 +322,38 @@ func TestOperationRecordsMatchTheirGoldens(t *testing.T) {
 		t.Fatalf("the finished operation read back as %+v (%v)", stored, err)
 	}
 
+	// An update rides the completed apply: it moves one step to the binding it
+	// issued and becomes the tip of the update chain beside the current apply.
+	updated, err := reconciliation.NewPlan(reconciliation.Update, definitions(apply)[:1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	member := testOperation(t, updated)
+	member.ID, member.Bindings = "op-"+strings.Repeat("ef", 16), []string{"bind-" + strings.Repeat("ef", 16)}
+	member.Update = &UpdateMember{Over: applied.ID, Moves: []UpdateMove{{Step: updated.Blocks[0].ID, From: applied.Bindings[0], To: member.Bindings[0], Secrets: []string{"ldap-bind"}}}}
+	if err := store.RegisterUpdate(ctx, member, updated); err != nil {
+		t.Fatalf("registering the update: %v", diagnostics.Of(err))
+	}
+	member.OwnershipID, member.PreviousPublished = applied.OwnershipID, applied.ID
+	member.Invocation = invocationFrom(ctx)
+	published("operation-update", path.Join(member.ID, "operation.json"))
+	published("status-update", path.Join(member.ID, "status.json"))
+	if stored, err := fresh().ReadOperation(ctx, member.ID); err != nil || !reflect.DeepEqual(stored, member) {
+		t.Fatalf("the update read back as %+v (%v)", stored, err)
+	}
+	published("plan-update", path.Join(member.ID, "plan.json"))
+	readPlan(member.ID, member.PlanDigest)
+	finishUpdate(t, store, member, updated)
+	next := member
+	next.ID, next.Bindings = "op-"+strings.Repeat("fe", 16), []string{"bind-" + strings.Repeat("fe", 16)}
+	next.Update = &UpdateMember{Over: applied.ID, Prior: member.ID, Moves: []UpdateMove{{Step: updated.Blocks[0].ID, From: member.Bindings[0], To: next.Bindings[0], Secrets: []string{"ldap-bind"}}}}
+	if err := store.RegisterUpdate(ctx, next, updated); err != nil {
+		t.Fatalf("registering the next update: %v", diagnostics.Of(err))
+	}
+	published("index-update", indexPath)
+	published("operation-update-next", path.Join(next.ID, "operation.json"))
+	published("status-update-next", path.Join(next.ID, "status.json"))
+
 	// The removal of that apply plans the inverse, names the apply as its source
 	// and reopens the binding the apply made. Its blocks state every member of
 	// their inverse between them.

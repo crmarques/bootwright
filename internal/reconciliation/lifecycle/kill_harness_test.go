@@ -759,7 +759,7 @@ func killCloneBinder(b *testBinder) *testBinder {
 		bound: slices.Clone(b.bound), released: slices.Clone(b.released), issued: b.issued, material: material,
 		bindErr: b.bindErr, releaseErr: b.releaseErr, bindingsErr: b.bindingsErr,
 		produced: maps.Clone(b.produced), unproved: maps.Clone(b.unproved), identities: maps.Clone(b.identities), journal: slices.Clone(b.journal), produceErr: b.produceErr, withdrawErr: b.withdrawErr,
-		versions: maps.Clone(b.versions), pins: pins, versionMaterial: b.versionMaterial, rebinds: slices.Clone(b.rebinds),
+		versions: maps.Clone(b.versions), pins: pins, versionMaterial: b.versionMaterial, rebinds: slices.Clone(b.rebinds), declared: b.declared,
 	}
 }
 
@@ -1201,7 +1201,7 @@ func killUnrecordedEffects(snapshot *killSnapshot) []string {
 		}
 	}
 	var failures []string
-	for _, verb := range []reconciliation.Verb{reconciliation.Apply, reconciliation.Destroy} {
+	for _, verb := range []reconciliation.Verb{reconciliation.Apply, reconciliation.Destroy, reconciliation.Update} {
 		for _, definition := range snapshot.host.definitions {
 			effects, recorded := snapshot.host.effectCount(verb, definition.ID), attempts[string(verb)+" "+definition.ID]
 			if effects > recorded {
@@ -1517,7 +1517,7 @@ func killJourneys() []killJourney {
 		{name: "automatic-preparation-installation", bound: killBoundFreshApply, start: automatic, run: reconciliation.Apply, retry: reconciliation.Apply},
 		{name: "automatic-preparation-removal", bound: killBoundSupersede, start: automatic, run: reconciliation.Apply, retry: reconciliation.Destroy, finish: reconciliation.Destroy},
 		{name: "preparation-installation", bound: killBoundFreshApply, start: prepared, run: reconciliation.Apply, retry: reconciliation.Apply},
-	}, slices.Concat(killFlowJourneys(), killEngineJourneys())...)
+	}, slices.Concat(killFlowJourneys(), killEngineJourneys(), killUpdateJourneys())...)
 }
 
 // killProofRenewal is every write of a proof-window renewal, in order: the

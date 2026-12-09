@@ -79,12 +79,12 @@ func (s engine) mutate(ctx context.Context, verb reconciliation.Verb, contextNam
 	if err != nil {
 		return nil, err
 	}
-	// A settle can release only bindings listed before it read pristine evidence.
-	var stranded []string
-	if verb == reconciliation.Destroy {
-		stranded = s.held(ctx, name)
+	if verb == reconciliation.Apply {
+		if updates, err := s.updateFirst(ctx, name, skipConfirmation); err != nil || updates != nil {
+			return updates, err
+		}
 	}
-	decided, identity, err := s.decideShared(ctx, name, verb, selection, scope)
+	decided, identity, stranded, err := s.decideSettled(ctx, name, verb, selection, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -162,6 +162,25 @@ func (s engine) mutate(ctx context.Context, verb reconciliation.Verb, contextNam
 		}
 	}
 	return s.execute(ctx, name, decided, check)
+}
+
+// decideSettled decides a destroy again once it settled an unfinished update.
+func (s engine) decideSettled(ctx context.Context, name string, verb reconciliation.Verb, selection reconciliation.Selection, scope *reconciliation.PreparationScope) (operationPlan, ContextIdentity, []string, error) {
+	// A settle can release only bindings listed before it read pristine evidence.
+	var stranded []string
+	if verb == reconciliation.Destroy {
+		stranded = s.held(ctx, name)
+	}
+	decided, identity, err := s.decideShared(ctx, name, verb, selection, scope)
+	if err != nil || verb != reconciliation.Destroy || decided.basis.update == nil || decided.basis.update.unfinished == "" {
+		return decided, identity, stranded, err
+	}
+	if err := s.settleUpdateBeforeDestroy(ctx, name); err != nil {
+		return operationPlan{}, ContextIdentity{}, nil, err
+	}
+	stranded = s.held(ctx, name)
+	decided, identity, err = s.decideShared(ctx, name, verb, selection, scope)
+	return decided, identity, stranded, err
 }
 
 func (s engine) confirmStart(ctx context.Context, identity ContextIdentity, decided operationPlan, skipConfirmation bool) error {

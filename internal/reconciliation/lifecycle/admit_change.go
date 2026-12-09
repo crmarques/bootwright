@@ -17,6 +17,7 @@ const (
 	changeRestoring    changeFlow = "restoring"
 	changePrepared     changeFlow = "prepared"
 	changeContinuation changeFlow = "continuation"
+	changeUpdate       changeFlow = "update"
 )
 
 type changeClaim string
@@ -28,9 +29,10 @@ const (
 	claimKeepFrozen  changeClaim = "keep-frozen"
 	claimMergedEdges changeClaim = "merged-edges"
 	claimTakenBack   changeClaim = "taken-back"
+	claimUpdate      changeClaim = "update"
 )
 
-var changeClaims = []changeClaim{claimAdd, claimInert, claimRecreate, claimKeepFrozen, claimMergedEdges, claimTakenBack}
+var changeClaims = []changeClaim{claimAdd, claimInert, claimRecreate, claimKeepFrozen, claimMergedEdges, claimTakenBack, claimUpdate}
 
 type changeOwnership struct {
 	states     reconciliation.BlockStates
@@ -61,6 +63,10 @@ func (a changeAdmission) claimsAny(claim changeClaim) bool {
 func admitChange(lineage reconciliation.Plan, owned changeOwnership, fresh reconciliation.Plan, fields desiredstate.FieldDelta, flow changeFlow) changeAdmission {
 	admission := changeAdmission{claims: map[string]changeClaim{}}
 	for _, change := range reconciliation.Compare(lineage, fresh) {
+		if flow == changeUpdate {
+			admission.update(change)
+			continue
+		}
 		if change.Change == reconciliation.Same {
 			continue
 		}
@@ -146,6 +152,18 @@ func withoutColumns(plan reconciliation.Plan) reconciliation.Plan {
 		plan.Blocks[index].Hosts = nil
 	}
 	return plan
+}
+
+func (a *changeAdmission) update(change reconciliation.BlockChange) {
+	placesOnly := change.Change == reconciliation.Changed && !change.Request &&
+		!slices.ContainsFunc(change.Edges, func(edge reconciliation.EdgeChange) bool { return len(edge.Added) != 0 })
+	switch {
+	case change.Change == reconciliation.Removed:
+	case change.Change == reconciliation.Same || placesOnly:
+		a.claims[change.Block] = claimUpdate
+	default:
+		a.unclaimed = append(a.unclaimed, change)
+	}
 }
 
 func (a changeAdmission) released() []string {

@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "id": "op-fefefefefefefefefefefefefefefefe",
+  "verb": "update",
+  "context": "example",
+  "ownershipId": "ctx-cccccccccccccccccccccccccccccccc",
+  "revision": "rev-efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef",
+  "planDigest": "73798cdfda6279b15dc7b074a78fbc0dd97af0192980280c7203d9ad07f91ed7",
+  "automationDigest": "2222222222222222222222222222222222222222222222222222222222222222",
+  "contracts": {
+    "artifact-server-nginx-v1": "4444444444444444444444444444444444444444444444444444444444444444"
+  },
+  "executable": {
+    "version": "devel",
+    "commit": "abcdef1",
+    "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "modified": false
+  },
+  "closure": {
+    "digest": "3333333333333333333333333333333333333333333333333333333333333333",
+    "python": "3.14",
+    "ansible": "2.21.4"
+  },
+  "previousPublished": "op-abababababababababababababababab",
+  "invocation": 1,
+  "source": "",
+  "update": {
+    "over": "op-abababababababababababababababab",
+    "prior": "op-efefefefefefefefefefefefefefefef",
+    "moves": [
+      {
+        "step": "server-lab",
+        "from": "bind-efefefefefefefefefefefefefefefef",
+        "to": "bind-fefefefefefefefefefefefefefefefe",
+        "secrets": [
+          "ldap-bind"
+        ]
+      }
+    ]
+  },
+  "created": "2026-09-11T12:00:00Z"
+}

@@ -115,13 +115,13 @@ func TestTwoBlocksWithDifferentSecretsNeverSeeEachOthers(t *testing.T) {
 	for block, want := range map[string]string{"alpha": "alpha-key", "beta": "beta-key"} {
 		for _, consumer := range MaterialConsumers {
 			lent, err := material.lendBound(lendBlock(block), consumer)
-			if err != nil && consumer != ConsumeRootReset {
+			if err != nil && consumer != ConsumeRootReset && consumer != ConsumeUpdate {
 				t.Fatal(err)
 			}
 			got := slices.Sorted(maps.Keys(lent))
-			if consumer == ConsumeRootReset {
+			if consumer == ConsumeRootReset || consumer == ConsumeUpdate {
 				if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != "lend.undeclared" || len(got) != 0 {
-					t.Errorf("%s's %s was lent %v (%v) by a capability that resets no root disk", block, consumer, got, err)
+					t.Errorf("%s's %s was lent %v (%v) by a capability that declares no such read", block, consumer, got, err)
 				}
 				continue
 			}
@@ -363,5 +363,44 @@ func TestTheFitnessTestRefusesAnAliasedReflectImport(t *testing.T) {
 		if uses := reflection(t, path); len(uses) == 0 {
 			t.Errorf("the %s import of reflect passed the fitness test", name)
 		}
+	}
+}
+
+// updatingDouble updates one leaf in place and re-proves ownership with an access key.
+type updatingDouble struct {
+	lendingDouble
+	leaves []string
+	reads  map[string][]secrets.Part
+}
+
+func (d updatingDouble) SecretLeaves(reconciliation.Block) ([]string, error)  { return d.leaves, nil }
+func (d updatingDouble) RemovalLeaves(reconciliation.Block) ([]string, error) { return nil, nil }
+func (d updatingDouble) Update(context.Context, Execution) (Result, error)    { return Result{}, nil }
+func (d updatingDouble) ObserveUpdate(context.Context, Execution) (Observation, error) {
+	return Observation{}, nil
+}
+func (d updatingDouble) UpdateReads(reconciliation.Block) (map[string][]secrets.Part, error) {
+	return d.reads, nil
+}
+
+// An update is lent its leaves whole and only the declared parts of what its
+// re-proof reads, while the pinned version it compares lends the leaves alone.
+func TestAnUpdateIsLentItsReproofReadsButPinsOnlyItsLeaves(t *testing.T) {
+	t.Parallel()
+	double := updatingDouble{lendingDouble: lendingDouble{references: map[string][]string{"node": {"bind", "access", "other"}}},
+		leaves: []string{"bind"}, reads: map[string][]secrets.Part{"access": {secrets.PrivateKeyPart}}}
+	bound := map[string]secrets.Material{"bind": servingPair(), "access": servingPair(), "other": servingPair()}
+	material := lendingMaterial(double, bound)
+	lent, err := material.lendBound(lendBlock("node"), ConsumeUpdate)
+	if err != nil || !slices.Equal(slices.Sorted(maps.Keys(lent)), []string{"access", "bind"}) {
+		t.Fatalf("the update was lent %v (%v), want only access and bind", slices.Sorted(maps.Keys(lent)), err)
+	}
+	if got := lent["access"].Parts(); !slices.Equal(got, []secrets.Part{secrets.PrivateKeyPart}) {
+		t.Fatalf("the re-proof read was lent the parts %v, want only its private key", got)
+	}
+	material.pinned = map[string]string{"node": "bind-1"}
+	pinned, err := material.lendPinned(lendBlock("node"), reconciliation.Update)
+	if err != nil || !slices.Equal(slices.Sorted(maps.Keys(pinned)), []string{"bind"}) {
+		t.Fatalf("the pinned version lent %v (%v), want only the leaf", slices.Sorted(maps.Keys(pinned)), err)
 	}
 }

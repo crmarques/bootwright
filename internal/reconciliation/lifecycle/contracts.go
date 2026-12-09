@@ -151,6 +151,19 @@ type SecretBinder interface {
 	ReadProducedInArea(context.Context, secretstore.Context, secretstore.Area, string, string) (secretstore.ProducedMaterial, bool, error)
 	ReadProduced(context.Context, custody.ReadProducedRequest) (secretstore.ProducedMaterial, bool, error)
 	Rebind(context.Context, custody.RebindRequest) (secretstore.Binding, error)
+	Pins(context.Context, custody.PinsRequest) (custody.Pins, error)
+	PinsInArea(context.Context, secretstore.Context, secretstore.Area) (custody.Pins, error)
+}
+
+type SecretLeafUpdater interface {
+	SecretLeaves(reconciliation.Block) ([]string, error)
+	Update(context.Context, Execution) (Result, error)
+	ObserveUpdate(context.Context, Execution) (Observation, error)
+	RemovalLeaves(reconciliation.Block) ([]string, error)
+}
+
+type SecretUpdateReader interface {
+	UpdateReads(reconciliation.Block) (map[string][]secrets.Part, error)
 }
 
 type SecretClassifier interface {
@@ -786,6 +799,7 @@ type OperationStore interface {
 	// Started reports whether an operation directory lists a block record.
 	Started(context.Context, string) (bool, error)
 	Register(context.Context, operationstore.Operation, reconciliation.Plan) (operationstore.Operation, error)
+	RegisterUpdate(context.Context, operationstore.Operation, reconciliation.Plan) error
 	ReadOperation(context.Context, string) (operationstore.Operation, error)
 	ReadIndexedOperation(context.Context, []byte) (operationstore.Operation, error)
 	ReadPlan(context.Context, string) (reconciliation.Plan, error)
@@ -981,6 +995,7 @@ type Execution struct {
 	Block        reconciliation.Block
 	Launch       prerequisites.PythonLaunch
 	Material     map[string]secrets.Material
+	Pinned       map[string]secrets.Material
 	// Proved is what each block this apply attempt's block depends on durably
 	// proved in this operation, read from the record that settled it, its
 	// last attempt or that attempt's last resolution, and handed over unread.

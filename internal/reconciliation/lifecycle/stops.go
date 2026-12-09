@@ -544,6 +544,22 @@ var (
 		Cause: diagnostics.CauseRecords, Recovery: diagnostics.RecoveryOtherVerb,
 		Meaning: "the context's sign-on suspension record is unreadable or names another block or request, so nothing ran", Remedy: "run bootwright destroy --context <context>, which takes back the Ceph cluster with its data and leaves the damaged record with its operation, then apply again",
 		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitDestroy}}}
+	engineUpdateUnfinished = diagnostics.Stop{Code: "engine.update-unfinished", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
+		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryOtherVerb,
+		Meaning: "an update that places a held Secret's new version is unfinished, so no apply decision or Secret rebind started before it", Remedy: "run apply, which finishes the update first, then repeat the command",
+		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitRun, Verb: "apply"}}}
+	engineUpdateMoved = diagnostics.Stop{Code: "engine.update-moved", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
+		Cause: diagnostics.CauseConcurrency, Recovery: diagnostics.RecoveryRepeat,
+		Meaning: "the context's operation, its updates or a held Secret's current version changed after an apply planned the update of a held Secret, so nothing was registered", Remedy: "repeat the apply, which plans the update again",
+		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitRepeat}}}
+	destroyUpdateUnresolved = diagnostics.Stop{Code: "destroy.update-unresolved", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
+		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryOtherVerb,
+		Meaning: "an update step whose outcome is unresolved holds a Secret its removal reads, so the destroy did not start", Remedy: "run apply, which continues the update forward, then repeat the destroy",
+		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitRun, Verb: "apply"}}}
+	applyUpdateUnleafed = diagnostics.Stop{Code: "apply.update-unleafed", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
+		Cause: diagnostics.CauseBuild, Recovery: diagnostics.RecoveryOtherVerb,
+		Meaning: "a step holds a Secret at a version that is no longer current, and its capability declares no way to place the current one in it, so nothing ran", Remedy: "take back the step with destroy, which releases the version it holds, then apply",
+		Variable: true, Exits: []diagnostics.Exit{{Kind: diagnostics.ExitDestroy}}}
 	engineSignOnMoved = diagnostics.Stop{Code: "engine.sign-on-moved", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseConcurrency, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "the context's operation, input or sign-on suspension changed while a suspend or resume was decided, so nothing ran", Remedy: "repeat the command against the current context",
@@ -567,7 +583,7 @@ var stops = []diagnostics.Stop{engineRecordsFull, engineRecordsReadOnly, engineR
 	engineRuntimeUnprepared, engineClientNotInstalled, engineWiringMissing, engineLogUnmaintained, engineProducedNameInvalid,
 	planControllerOrder, planRemovalUnavailable, planReservationKeyTooLong, planHostKeyUnreadable, planSocketConflict, planTemplateValue, planObjectUnsupported,
 	planConsumerOutlivesDestroy, planAccessOutlivesDestroy, destroyKeepUnreadable, destroyAbandonUnsafe, destroyMachinesLeftRunning, enginePowerUndeclared, powerLeftOn, powerIntentTakenOver, cephUnhealthy, cephUnready, libvirtNetworkShadowed, controllerOutdatedClient,
-	engineSignOnUnapplied, engineSignOnClusterUnknown, engineSignOnExternal, engineSignOnAbsent, engineSignOnSuspensionDamaged, engineSignOnMoved}
+	engineSignOnUnapplied, engineSignOnClusterUnknown, engineSignOnExternal, engineSignOnAbsent, engineSignOnSuspensionDamaged, engineSignOnMoved, engineUpdateUnfinished, engineUpdateMoved, applyUpdateUnleafed, destroyUpdateUnresolved}
 
 var relayedWarnings = []string{cephUnhealthy.Code, cephUnready.Code, libvirtNetworkShadowed.Code, "kubevirt.access-unrevoked", OutputRedactedWarning}
 

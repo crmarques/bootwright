@@ -246,6 +246,8 @@ func operationPlaybook() map[string]string {
 		ceph.Implementation + "/apply":                                     "storage/core_apply.yml",
 		ceph.Implementation + "/observe":                                   "storage/core_observe.yml",
 		ceph.Implementation + "/destroy":                                   "storage/core_destroy.yml",
+		ceph.Implementation + "/update":                                    "storage/core_update.yml",
+		ceph.Implementation + "/observe_update":                            "storage/core_observe_update.yml",
 		ceph.ImageImplementation + "/apply":                                "storage/image_apply.yml",
 		ceph.ImageImplementation + "/observe":                              "storage/image_observe.yml",
 		ceph.HostImplementation + "/apply":                                 "storage/host_apply.yml",
@@ -393,7 +395,7 @@ func buildCapabilitiesWith(clock systemClock, controller controllerDependencies,
 		capability: agentinstall.NewInstall(runner).WithPasswordHash(material.BcryptPassword).WithIdentities(provedIdentities{}).WithHostAccess(kubevirt.NewLender(runner)).WithLinuxPreflight(diskdiscovery.ProveAgentRoot),
 	}}
 	for _, kind := range []api.Kind{api.CephCluster, api.CephPlacementPolicy, api.CephPool, api.CephRBDImage, api.CephFilesystem, api.CephSubvolume, api.CephClient, api.CephObjectGateway, api.CephObjectUser, api.CephObjectBucket, api.CephNFSExport, api.CephNVMeoFSubsystem} {
-		resolver = append(resolver, boundCapability{kind: string(kind), implementation: ceph.Implementation, family: ceph.CoreFamily, capability: ceph.New(kind, runner).WithProofs(cephDependencyProofs{})})
+		resolver = append(resolver, boundCapability{kind: string(kind), implementation: ceph.Implementation, family: ceph.CoreFamily, capability: ceph.New(kind, runner).WithProofs(cephDependencyProofs{}).WithKeys(rand.Read)})
 	}
 	resolver = append(resolver, boundCapability{kind: string(api.CephCluster), implementation: ceph.ImageImplementation, family: ceph.ImageFamily, capability: ceph.NewImage(runner).WithRoute(clients.ProvedEgress)})
 	resolver = append(resolver, boundCapability{kind: string(api.CephConsumer), implementation: ceph.ConsumerImplementation, family: ceph.ConsumerFamily, capability: ceph.NewConsumer(runner).WithProofs(cephDependencyProofs{})})

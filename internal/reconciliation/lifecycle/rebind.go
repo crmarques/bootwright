@@ -47,6 +47,11 @@ func (s Service) admitRebinds(ctx context.Context, name string, decided operatio
 		return decided, nil
 	}
 	without := "repeat the same command without --authorize " + RebindAuthorization
+	if err := s.workspace.ReadLifecycle(ctx, name, func(view View) error {
+		return refuseUnfinishedUpdate(ctx, s.store(view), name, "no Secret rebind")
+	}); err != nil {
+		return operationPlan{}, err
+	}
 	if len(s.ledger(decided, "").Strict) == 0 {
 		return operationPlan{}, authorizeRebindInvalid.Fail(
 			"this "+string(decided.verb)+" reopens no Secret binding, so no Secret is rebound", without+rebinds[0])
@@ -171,7 +176,7 @@ func stepName(decided operationPlan, block reconciliation.Block) string {
 	return "kept step " + block.ID + " (" + block.Description + ")"
 }
 
-// presentedOnly admits only an access credential of each target and kept step whose binding it replaces.
+// presentedOnly admits only an access credential of each target and kept step whose binding it replaces, or effect material of a step that never started.
 func (s Service) presentedOnly(decided operationPlan, targets []reconciliation.Block, secret, remedy string) ([]string, error) {
 	var presented, refused, bindings []string
 	for _, block := range targets {
@@ -181,7 +186,7 @@ func (s Service) presentedOnly(decided operationPlan, targets []reconciliation.B
 		case err != nil:
 			return nil, err
 		case !used:
-		case access:
+		case access, decided.unstarted(block.ID):
 			presented = append(presented, step)
 			bindings = joinBindings(bindings, decided.presenter(block.ID))
 		default:
@@ -216,6 +221,15 @@ func (s Service) presentedOnly(decided operationPlan, targets []reconciliation.B
 	}
 	slices.Sort(bindings)
 	return bindings, nil
+}
+
+func (t operationPlan) unstarted(id string) bool {
+	if t.fresh || t.verb == reconciliation.Destroy || t.basis.operation == "" || t.basis.operation != t.operation.ID {
+		return false
+	}
+	attempts, recorded := t.basis.attempts[id]
+	_, planned := t.plan.Block(id)
+	return planned && recorded && attempts == 0 && t.basis.blocks.Of(id) == reconciliation.BlockPending
 }
 
 func (s Service) accessOnly(block reconciliation.Block, step, secret, remedy string) (bool, bool, error) {

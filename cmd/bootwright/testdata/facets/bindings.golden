@@ -216,7 +216,9 @@ binding CephCluster storage-ceph-core-v1 storage-core
   RemovalLoci
   RetainedRootRelease
   SecretClassifier
+  SecretLeafUpdater
   SecretReferencer
+  SecretUpdateReader
   SurvivorCleanup
   UnsupportedReporter
   bindingProver
@@ -235,7 +237,9 @@ binding CephPlacementPolicy storage-ceph-core-v1 storage-core
   RemovalLoci
   RetainedRootRelease
   SecretClassifier
+  SecretLeafUpdater
   SecretReferencer
+  SecretUpdateReader
   SurvivorCleanup
   UnsupportedReporter
   bindingProver
@@ -254,7 +258,9 @@ binding CephPool storage-ceph-core-v1 storage-core
   RemovalLoci
   RetainedRootRelease
   SecretClassifier
+  SecretLeafUpdater
   SecretReferencer
+  SecretUpdateReader
   SurvivorCleanup
   UnsupportedReporter
   bindingProver
@@ -273,7 +279,9 @@ binding CephRBDImage storage-ceph-core-v1 storage-core
   RemovalLoci
   RetainedRootRelease
   SecretClassifier
+  SecretLeafUpdater
   SecretReferencer
+  SecretUpdateReader
   SurvivorCleanup
   UnsupportedReporter
   bindingProver
@@ -292,7 +300,9 @@ binding CephFilesystem storage-ceph-core-v1 storage-core
   RemovalLoci
   RetainedRootRelease
   SecretClassifier
+  SecretLeafUpdater
   SecretReferencer
+  SecretUpdateReader
   SurvivorCleanup
   UnsupportedReporter
   bindingProver
@@ -311,7 +321,9 @@ binding CephSubvolume storage-ceph-core-v1 storage-core
   RemovalLoci
   RetainedRootRelease
   SecretClassifier
+  SecretLeafUpdater
   SecretReferencer
+  SecretUpdateReader
   SurvivorCleanup
   UnsupportedReporter
   bindingProver
@@ -330,7 +342,9 @@ binding CephClient storage-ceph-core-v1 storage-core
   RemovalLoci
   RetainedRootRelease
   SecretClassifier
+  SecretLeafUpdater
   SecretReferencer
+  SecretUpdateReader
   SurvivorCleanup
   UnsupportedReporter
   bindingProver
@@ -349,7 +363,9 @@ binding CephObjectGateway storage-ceph-core-v1 storage-core
   RemovalLoci
   RetainedRootRelease
   SecretClassifier
+  SecretLeafUpdater
   SecretReferencer
+  SecretUpdateReader
   SurvivorCleanup
   UnsupportedReporter
   bindingProver
@@ -368,7 +384,9 @@ binding CephObjectUser storage-ceph-core-v1 storage-core
   RemovalLoci
   RetainedRootRelease
   SecretClassifier
+  SecretLeafUpdater
   SecretReferencer
+  SecretUpdateReader
   SurvivorCleanup
   UnsupportedReporter
   bindingProver
@@ -387,7 +405,9 @@ binding CephObjectBucket storage-ceph-core-v1 storage-core
   RemovalLoci
   RetainedRootRelease
   SecretClassifier
+  SecretLeafUpdater
   SecretReferencer
+  SecretUpdateReader
   SurvivorCleanup
   UnsupportedReporter
   bindingProver
@@ -406,7 +426,9 @@ binding CephNFSExport storage-ceph-core-v1 storage-core
   RemovalLoci
   RetainedRootRelease
   SecretClassifier
+  SecretLeafUpdater
   SecretReferencer
+  SecretUpdateReader
   SurvivorCleanup
   UnsupportedReporter
   bindingProver
@@ -425,7 +447,9 @@ binding CephNVMeoFSubsystem storage-ceph-core-v1 storage-core
   RemovalLoci
   RetainedRootRelease
   SecretClassifier
+  SecretLeafUpdater
   SecretReferencer
+  SecretUpdateReader
   SurvivorCleanup
   UnsupportedReporter
   bindingProver

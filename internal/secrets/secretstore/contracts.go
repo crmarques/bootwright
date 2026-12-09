@@ -96,6 +96,13 @@ type Rebinder interface {
 	Rebind(ctx context.Context, binding string, replacements []BoundInput) (Binding, error)
 }
 
+// Reselector makes current again the first retained version of name among
+// candidates whose material equals material, comparing inside the session and
+// returning no bytes; it reports false and publishes nothing when none does.
+type Reselector interface {
+	Reselect(ctx context.Context, name string, candidates []string, material secrets.Material) (bool, error)
+}
+
 type ImplementationResolver interface {
 	Types() []string
 	Select(string) (SecretStoreImplementation, error)

@@ -18,6 +18,7 @@ type Capability struct {
 	kind   api.Kind
 	runner Runner
 	proofs DependencyProofs
+	keys   KeySource
 }
 
 func New(kind api.Kind, runner Runner) Capability { return Capability{kind: kind, runner: runner} }

@@ -168,7 +168,7 @@ func (s *Store) Compact(ctx context.Context, compaction Compaction) (bool, error
 	if err := s.writeSummary(ctx, digest, data); err != nil {
 		return false, err
 	}
-	index.Current, index.Summary = "", digest
+	index.Current, index.Update, index.Summary = "", "", digest
 	if s.running != nil {
 		index.Executable = *s.running
 	}
@@ -192,7 +192,7 @@ func (s *Store) summarize(ctx context.Context, index Index, compaction Compactio
 	if through.Verb != reconciliation.Destroy || through.State != reconciliation.OperationDone || through.Stage != nil || through.LogFault {
 		return HistorySummary{}, true, nil
 	}
-	linked, err := s.linkedFrom(ctx, index.Current)
+	linked, err := s.linkedFrom(ctx, index.Current, index.Update)
 	if err != nil || linked == nil {
 		return HistorySummary{}, true, err
 	}
@@ -210,6 +210,9 @@ func (s *Store) summarize(ctx context.Context, index Index, compaction Compactio
 		operation, err := s.ReadOperation(ctx, id)
 		if err != nil {
 			return HistorySummary{}, false, err
+		}
+		if operation.Verb == reconciliation.Update && (operation.State != reconciliation.OperationDone || operation.LogFault) {
+			return HistorySummary{}, true, nil
 		}
 		suspended, err := s.area.Entries(ctx, path.Join(id, suspensionsDirectory))
 		if err != nil || len(suspended) != 0 {
