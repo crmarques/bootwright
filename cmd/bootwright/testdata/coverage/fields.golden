@@ -355,11 +355,17 @@ InfraProvider/substrate-host-libvirt-v1 Network metadata.labels unobserved label
 InfraProvider/substrate-host-libvirt-v1 Network spec.description inert by API schema
 InfraProvider/substrate-host-libvirt-v1 Network spec.ipv4 unobserved projector not built
 InfraProvider/substrate-host-libvirt-v1 Network spec.ipv6 unobserved projector not built
-InfraProvider/substrate-host-libvirt-v1 Network spec.libvirt unobserved projector not built
+InfraProvider/substrate-host-libvirt-v1 Network spec.libvirt.bridge observed
+InfraProvider/substrate-host-libvirt-v1 Network spec.libvirt.forward unobserved projector not built
+InfraProvider/substrate-host-libvirt-v1 Network spec.libvirt.hostAddress unobserved projector not built
+InfraProvider/substrate-host-libvirt-v1 Network spec.libvirt.hostAddressing unobserved projector not built
+InfraProvider/substrate-host-libvirt-v1 Network spec.libvirt.providerRef unobserved projector not built
+InfraProvider/substrate-host-libvirt-v1 Network spec.libvirt.routedNetworkRefs unobserved projector not built
+InfraProvider/substrate-host-libvirt-v1 Network spec.libvirt.taggedNetworkRefs unobserved projector not built
 InfraProvider/substrate-host-libvirt-v1 Network spec.mtu unobserved projector not built
 InfraProvider/substrate-host-libvirt-v1 Network spec.provided unobserved projector not built
 InfraProvider/substrate-host-libvirt-v1 Network spec.sites unobserved projector not built
-InfraProvider/substrate-host-libvirt-v1 Network spec.vlan unobserved projector not built
+InfraProvider/substrate-host-libvirt-v1 Network spec.vlan observed
 Machine/machine-baremetal-v1 InfraProvider metadata.labels unobserved labels come from desired state
 Machine/machine-baremetal-v1 InfraProvider spec.baremetal unobserved projector not built
 Machine/machine-baremetal-v1 InfraProvider spec.kubevirt.hostClusterRef unobserved projector not built
@@ -724,6 +730,7 @@ Machine/os-host-selinux-v1 Machine spec.hardware.bmc.credentialsRef unobserved p
 Machine/os-host-selinux-v1 Machine spec.hardware.bmc.tls unobserved projector not built
 Machine/os-host-selinux-v1 Machine spec.hardware.bmc.virtualMedia unobserved projector not built
 Machine/os-host-selinux-v1 Machine spec.hardware.dataDisks unobserved projector not built
+Machine/os-host-selinux-v1 Machine spec.hardware.eraseImageRef unobserved projector not built
 Machine/os-host-selinux-v1 Machine spec.hardware.firmware unobserved projector not built
 Machine/os-host-selinux-v1 Machine spec.hardware.nics[].macAddress unobserved projector not built
 Machine/os-host-selinux-v1 Machine spec.hardware.nics[].name unobserved projector not built

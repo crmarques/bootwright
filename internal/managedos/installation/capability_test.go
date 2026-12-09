@@ -46,11 +46,16 @@ func execution(t *testing.T, digest string) (lifecycle.Execution, Request) {
 }
 
 func completeEvidence(request Request, digest, marker string) json.RawMessage {
+	update := completedUpdate(request)
+	observedRelease := request.ExpectedRelease
+	if update.Release != "" {
+		observedRelease = string(update.Release)
+	}
 	data, _ := json.Marshal(Evidence{
 		Address: NewAddressText(request.Address), HostKey: NewGuestText("ssh-ed25519 AAAAHOST"), Image: true, Marker: NewGuestText(marker),
 		Postcondition: true, Power: "On", Reachable: true, Request: Digest(digest), Tree: request.Tree != nil,
 		TreeIdentity: Digest(treeIdentity(request)), Network: true, NetworkReading: NetworkCompared, NetworkReboot: true, NetworkDifferences: []NetworkDifference{},
-		Update: completedUpdate(request), SELinux: request.Requires.SELinux, OS: OSEvidence{ID: "rhel", VersionID: OSToken(request.ExpectedRelease)},
+		Update: update, SELinux: request.Requires.SELinux, OS: OSEvidence{ID: "rhel", VersionID: OSToken(observedRelease)},
 	})
 	return data
 }
@@ -61,8 +66,12 @@ func completedUpdate(request Request) UpdateEvidence {
 	if request.Update == nil {
 		return UpdateEvidence{State: updateNone}
 	}
+	release := request.ExpectedRelease
+	if request.Update.Policy == "toLatest" {
+		release += ".0"
+	}
 	return UpdateEvidence{Kernel: "5.14.0-611.5.1.el9_7.x86_64", Packages: 212, Pin: UpdatePin(updatePins(request)[0]), Rebooted: true,
-		Release: ReleaseVersion(request.ExpectedRelease), State: updateComplete, Transaction: 3}
+		Release: ReleaseVersion(release), State: updateComplete, Transaction: 3}
 }
 
 // treeIdentity is the identity a tree extracted from the request's frozen

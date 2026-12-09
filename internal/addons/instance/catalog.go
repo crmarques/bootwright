@@ -3,8 +3,8 @@ package instance
 import (
 	"github.com/crmarques/bootwright/internal/addons"
 	"github.com/crmarques/bootwright/internal/addons/clusterobjects"
-	"github.com/crmarques/bootwright/internal/addons/packages"
 	"github.com/crmarques/bootwright/internal/addons/clusterobjects/driver"
+	"github.com/crmarques/bootwright/internal/addons/packages"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 

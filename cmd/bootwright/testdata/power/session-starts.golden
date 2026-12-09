@@ -95,7 +95,13 @@ env-ha-shape os-firewall-ceph-dc2-01 ceph-dc2-01 online
 env-ha-shape os-firewall-ceph-dc2-02 ceph-dc2-02 online
 env-ha-shape os-firewall-ceph-dc2-03 ceph-dc2-03 online
 env-ha-shape os-firewall-ceph-dc3-arbiter ceph-dc3-arbiter online
+env-ha-shape os-firewall-prepare-ceph-dc3-arbiter ceph-dc3-arbiter online
 env-ha-shape os-firewall-controller controller online
+env-ha-shape os-firewall-prepare-controller controller online
+lab-physical+agent-preflight os-disk-discovery-physical-01 physical-01 pre-stop
+lab-rhel+remote-provider os-firewall-prepare-hypervisor hypervisor online
+lab-sno-installed-mirror-host+registry os-firewall-controller controller online
+lab-sno-installed-mirror-host+registry os-firewall-prepare-controller controller online
 libvirt-3-nodes-ceph-object+bucket ceph-host-ceph-lab-rhel-01 rhel-01 kept-online
 libvirt-3-nodes-ceph-object+bucket ceph-host-ceph-lab-rhel-02 rhel-02 kept-online
 libvirt-3-nodes-ceph-object+bucket ceph-host-ceph-lab-rhel-03 rhel-03 kept-online
@@ -116,4 +122,6 @@ physical-tiebreaker-signon os-firewall-ceph-dc1-02 ceph-dc1-02 online
 physical-tiebreaker-signon os-firewall-ceph-dc2-01 ceph-dc2-01 online
 physical-tiebreaker-signon os-firewall-ceph-dc2-02 ceph-dc2-02 online
 physical-tiebreaker-signon os-firewall-ceph-dc3-arbiter ceph-dc3-arbiter online
+physical-tiebreaker-signon os-firewall-prepare-ceph-dc3-arbiter ceph-dc3-arbiter online
 physical-tiebreaker-signon os-firewall-controller controller online
+physical-tiebreaker-signon os-firewall-prepare-controller controller online

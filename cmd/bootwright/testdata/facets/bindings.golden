@@ -1,9 +1,11 @@
 binding OpenShiftClusterNetwork cluster-network-v1 cluster-network
   AdditionAnswerer
   Bounded
+  ClientToolConsumer
   Hosts
   KeptHostAnswerer
   KeptHostRemoval
+  NeedDeclarer
   ProducedInputConsumer
   SecretClassifier
   SecretReferencer
@@ -15,11 +17,13 @@ binding ClusterAddonBinding addon-instance-v1 addon-instance
   AddonObjectInventory
   ApplyOnlyMaterial
   Bounded
+  ClientToolConsumer
   DeltaAdmitter
   HostedConsumer
   Hosts
   KeptHostAnswerer
   KeptHostRemoval
+  NeedDeclarer
   ProducedInputConsumer
   SecretClassifier
   SecretReferencer
@@ -30,6 +34,7 @@ binding ClusterAddonBinding addon-instance-v1 addon-instance
 binding Environment controller-prerequisites controller-prerequisites
   AdditionAnswerer
   Hosts
+  NeedDeclarer
   ProvedClientReader
   SecretClassifier
   SecretReferencer
@@ -39,10 +44,13 @@ binding Machine machine-libvirt-v1 substrate-machine
   AdditionAnswerer
   ControllerPrecursor
   HostCoverage
+  HostedAbandonment
   Hosts
   MachineDeletion
   MachineStartPower
+  NeedDeclarer
   Projector
+  RemovalLoci
   RootDiskReset
   SecretClassifier
   SecretReferencer
@@ -57,6 +65,8 @@ binding Machine machine-vsphere-v1 substrate-machine
   Hosts
   MachineDeletion
   MachineStartPower
+  NeedDeclarer
+  RemovalLoci
   RootDiskReset
   SecretClassifier
   SecretReferencer
@@ -68,19 +78,23 @@ binding Machine machine-baremetal-v1 substrate-machine
   Hosts
   MachineRelease
   MachineStartPower
+  NeedDeclarer
   ProvingClaimer
   SecretClassifier
   SecretReferencer
   bindingProver
 binding Machine machine-kubevirt-v1 substrate-machine
   AdditionAnswerer
+  ClientToolConsumer
   HostCoverage
   Hosts
   MachineDeletion
   MachineStartPower
+  NeedDeclarer
   PowerContainment
   ProducedInputConsumer
   ProvingClaimer
+  RemovalLoci
   RootDiskReset
   SecretClassifier
   SecretReferencer
@@ -90,6 +104,7 @@ binding Machine machine-kubevirt-v1 substrate-machine
 binding InfraProvider substrate-host-kubevirt-v1 substrate-host
   AdditionAnswerer
   Hosts
+  NeedDeclarer
   ProducedInputConsumer
   SecretClassifier
   SecretReferencer
@@ -99,6 +114,7 @@ binding MachineInstallProfile os-package-tree-v1 os-package-tree
   AdditionAnswerer
   ControllerPrecursor
   Hosts
+  NeedDeclarer
   SecretClassifier
   SecretReferencer
   bindingProver
@@ -106,6 +122,7 @@ binding Machine physical-erase-v1 physical-erase
   AdditionAnswerer
   HostCoverage
   Hosts
+  NeedDeclarer
   NothingLive
   RecordedRemoval
   RemovalLoci
@@ -120,6 +137,7 @@ binding Machine os-install-anaconda-v1 os-install
   ControllerPrecursor
   Hosts
   KeyRoleReferencer
+  NeedDeclarer
   Projector
   RecordedRemoval
   RemovalUnregisterer
@@ -132,39 +150,57 @@ binding Machine os-install-anaconda-v1 os-install
   carries-removal-preparation=true
 binding Machine os-provided-update-v1 os-provided-update
   AdditionAnswerer
+  Adopter
   Hosts
+  NeedDeclarer
+  RemovalLoci
   SecretClassifier
   SecretReferencer
   bindingProver
 binding Machine os-provided-hostname-v1 os-provided-hostname
   AdditionAnswerer
+  Adopter
+  ControllerPrecursor
   Hosts
+  NeedDeclarer
+  RemovalLoci
   SecretClassifier
   SecretReferencer
   bindingProver
 binding Machine os-provided-registration-v1 os-provided-registration
   AdditionAnswerer
+  Adopter
+  ControllerPrecursor
   Hosts
+  NeedDeclarer
+  RemovalLoci
   SecretClassifier
   SecretReferencer
   bindingProver
 binding Machine os-provided-time-v1 os-provided-time
   AdditionAnswerer
+  Adopter
   Hosts
+  NeedDeclarer
+  RemovalLoci
   SecretClassifier
   SecretReferencer
   ServiceConsumer
   bindingProver
 binding Machine os-host-selinux-v1 os-selinux
   AdditionAnswerer
+  Bounded
   Hosts
+  NeedDeclarer
   SecretClassifier
   SecretReferencer
   bindingProver
 binding Machine os-host-firewall-v1 os-host-firewall
   AdditionAnswerer
+  Adopter
   ControllerPrecursor
   Hosts
+  NeedDeclarer
   RemovalLoci
   SecretClassifier
   SecretReferencer
@@ -176,6 +212,9 @@ binding InfraProvider substrate-host-libvirt-v1 substrate-host
   Carrier
   ControllerPrecursor
   Hosts
+  NeedDeclarer
+  Projector
+  RemovalLoci
   SecretClassifier
   SecretReferencer
   SharedClaimer
@@ -184,11 +223,13 @@ binding InfraProvider substrate-host-libvirt-v1 substrate-host
 binding OpenShiftCluster cluster-media-agent-v1 cluster-media
   AdditionAnswerer
   Bounded
+  ClientToolConsumer
   Hosts
   Keeper
   KeptHostAnswerer
   KeptHostRemoval
   KeyRoleReferencer
+  NeedDeclarer
   SecretClassifier
   SecretReferencer
   UnsupportedReporter
@@ -197,9 +238,11 @@ binding OpenShiftCluster cluster-install-agent-v1 cluster-install
   AdditionAnswerer
   AdminCredentialUpdater
   Bounded
+  ClientToolConsumer
   Hosts
   KeptHostAnswerer
   KeptHostRemoval
+  NeedDeclarer
   ProducedInputConsumer
   Projector
   SecretClassifier
@@ -216,6 +259,7 @@ binding CephCluster storage-ceph-core-v1 storage-core
   KeptHostAnswerer
   KeptHostRemoval
   KeyRoleReferencer
+  NeedDeclarer
   Projector
   RemovalLoci
   RetainedRootRelease
@@ -238,6 +282,7 @@ binding CephPlacementPolicy storage-ceph-core-v1 storage-core
   KeptHostAnswerer
   KeptHostRemoval
   KeyRoleReferencer
+  NeedDeclarer
   Projector
   RemovalLoci
   RetainedRootRelease
@@ -260,6 +305,7 @@ binding CephPool storage-ceph-core-v1 storage-core
   KeptHostAnswerer
   KeptHostRemoval
   KeyRoleReferencer
+  NeedDeclarer
   Projector
   RemovalLoci
   RetainedRootRelease
@@ -282,6 +328,7 @@ binding CephRBDImage storage-ceph-core-v1 storage-core
   KeptHostAnswerer
   KeptHostRemoval
   KeyRoleReferencer
+  NeedDeclarer
   Projector
   RemovalLoci
   RetainedRootRelease
@@ -304,6 +351,7 @@ binding CephFilesystem storage-ceph-core-v1 storage-core
   KeptHostAnswerer
   KeptHostRemoval
   KeyRoleReferencer
+  NeedDeclarer
   Projector
   RemovalLoci
   RetainedRootRelease
@@ -326,6 +374,7 @@ binding CephSubvolume storage-ceph-core-v1 storage-core
   KeptHostAnswerer
   KeptHostRemoval
   KeyRoleReferencer
+  NeedDeclarer
   Projector
   RemovalLoci
   RetainedRootRelease
@@ -348,6 +397,7 @@ binding CephClient storage-ceph-core-v1 storage-core
   KeptHostAnswerer
   KeptHostRemoval
   KeyRoleReferencer
+  NeedDeclarer
   Projector
   RemovalLoci
   RetainedRootRelease
@@ -370,6 +420,7 @@ binding CephObjectGateway storage-ceph-core-v1 storage-core
   KeptHostAnswerer
   KeptHostRemoval
   KeyRoleReferencer
+  NeedDeclarer
   Projector
   RemovalLoci
   RetainedRootRelease
@@ -392,6 +443,7 @@ binding CephObjectUser storage-ceph-core-v1 storage-core
   KeptHostAnswerer
   KeptHostRemoval
   KeyRoleReferencer
+  NeedDeclarer
   Projector
   RemovalLoci
   RetainedRootRelease
@@ -414,6 +466,7 @@ binding CephObjectBucket storage-ceph-core-v1 storage-core
   KeptHostAnswerer
   KeptHostRemoval
   KeyRoleReferencer
+  NeedDeclarer
   Projector
   RemovalLoci
   RetainedRootRelease
@@ -436,6 +489,7 @@ binding CephNFSExport storage-ceph-core-v1 storage-core
   KeptHostAnswerer
   KeptHostRemoval
   KeyRoleReferencer
+  NeedDeclarer
   Projector
   RemovalLoci
   RetainedRootRelease
@@ -458,6 +512,7 @@ binding CephNVMeoFSubsystem storage-ceph-core-v1 storage-core
   KeptHostAnswerer
   KeptHostRemoval
   KeyRoleReferencer
+  NeedDeclarer
   Projector
   RemovalLoci
   RetainedRootRelease
@@ -475,6 +530,7 @@ binding CephCluster storage-ceph-image-v1 storage-image
   AdditionAnswerer
   Bounded
   Hosts
+  NeedDeclarer
   NothingLive
   SecretClassifier
   SecretReferencer
@@ -484,6 +540,7 @@ binding CephConsumer ceph-export-v1 storage-consumer
   Hosts
   KeptHostAnswerer
   KeptHostRemoval
+  NeedDeclarer
   SecretClassifier
   SecretReferencer
   bindingProver
@@ -496,6 +553,7 @@ binding CephCluster storage-ceph-host-v1 storage-host
   KeptHostAnswerer
   KeptHostRemoval
   KeyRoleReferencer
+  NeedDeclarer
   RetainedRootRelease
   SecretClassifier
   SecretReferencer
@@ -507,6 +565,7 @@ binding CephCluster storage-ceph-physical-retirement-v1 storage-physical-retirem
   AdditionAnswerer
   HostRetirement
   Hosts
+  NeedDeclarer
   NothingLive
   RemovalLoci
   RemovalPrerequisites
@@ -518,6 +577,7 @@ binding CephSMBResource storage-ceph-smb-v1 storage-smb
   Hosts
   KeptHostAnswerer
   KeptHostRemoval
+  NeedDeclarer
   SecretClassifier
   SecretReferencer
   retirement-need=host-released
@@ -530,6 +590,7 @@ binding CephSignOn storage-ceph-signon-v1 storage-signon
   Hosts
   KeptHostAnswerer
   KeptHostRemoval
+  NeedDeclarer
   SecretClassifier
   SecretReferencer
   SignOnSuspender
@@ -542,6 +603,7 @@ binding CephReplication storage-ceph-replication-v1 storage-replication
   Hosts
   KeptHostAnswerer
   KeptHostRemoval
+  NeedDeclarer
   SecretClassifier
   SecretReferencer
   retirement-need=host-released
@@ -550,6 +612,7 @@ binding Proxy proxy-squid-v1 managed-service
   AdditionAnswerer
   ControllerPrecursor
   Hosts
+  NeedDeclarer
   Projector
   SecretClassifier
   SecretReferencer
@@ -560,6 +623,7 @@ binding DNSServer dns-server-dnsmasq-v1 managed-service
   AdditionAnswerer
   ControllerPrecursor
   Hosts
+  NeedDeclarer
   Projector
   SecretClassifier
   SecretReferencer
@@ -570,6 +634,7 @@ binding NTPServer ntp-server-chrony-v1 managed-service
   AdditionAnswerer
   ControllerPrecursor
   Hosts
+  NeedDeclarer
   Projector
   SecretClassifier
   SecretReferencer
@@ -580,6 +645,7 @@ binding Registry registry-distribution-v1 managed-service
   AdditionAnswerer
   ControllerPrecursor
   Hosts
+  NeedDeclarer
   Projector
   SecretClassifier
   SecretReferencer
@@ -590,6 +656,7 @@ binding ArtifactServer artifact-server-nginx-v1 managed-service
   AdditionAnswerer
   ControllerPrecursor
   Hosts
+  NeedDeclarer
   Projector
   SecretClassifier
   SecretReferencer
@@ -601,15 +668,17 @@ binding ArtifactServer mirror-files-v1 mirror-fill
   Bounded
   ControllerPrecursor
   Hosts
+  NeedDeclarer
   SecretClassifier
   SecretReferencer
   SharedClaimer
   bindingProver
 binding Machine machine-hardware-v1 machine-hardware
   AdditionAnswerer
-  ControllerIndependent
+  ControllerPackageConsumer
   ControllerPrecursor
   Hosts
+  NeedDeclarer
   ProvingClaimer
   SecretClassifier
   SecretReferencer
@@ -619,6 +688,7 @@ binding Registry mirror-images-v1 mirror-fill
   AdditionAnswerer
   Bounded
   Hosts
+  NeedDeclarer
   SecretClassifier
   SecretReferencer
   bindingProver
@@ -626,14 +696,16 @@ binding OpenShiftCluster mirror-release-v1 mirror-fill
   AdditionAnswerer
   Bounded
   Hosts
+  NeedDeclarer
   SecretClassifier
   SecretReferencer
   bindingProver
 binding Machine machine-enrollment-v1 machine-enrollment
   AdditionAnswerer
-  ControllerIndependent
+  ControllerPackageConsumer
   ControllerPrecursor
   Hosts
+  NeedDeclarer
   RemovalLoci
   SecretClassifier
   SecretReferencer
@@ -647,6 +719,7 @@ binding Machine os-disk-discovery-v1 os-disk-discovery
   AdditionAnswerer
   DiskRereading
   Hosts
+  NeedDeclarer
   RecordedRemoval
   SecretClassifier
   SecretReferencer

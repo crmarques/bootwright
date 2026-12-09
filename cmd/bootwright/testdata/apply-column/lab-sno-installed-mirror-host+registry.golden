@@ -1,0 +1,58 @@
+# placement and reach
+block controller-prerequisites entry running
+block os-firewall-prepare-controller entry running
+  placement controller
+  reach controller
+block substrate-host-lab-libvirt entry running
+  placement controller
+  reach controller
+block machine-mirror entry off
+  placement mirror
+  reach mirror
+block os-firewall-controller entry running
+  placement controller
+  reach controller
+block artifact-server-lab-artifacts entry running
+  placement controller
+  reach controller
+block dns-lab-dns entry running
+  placement controller
+  reach controller
+block ntp-lab-ntp entry running
+  placement controller
+  reach controller
+block os-package-tree-rhel-9-8-mirror entry running
+block os-install-mirror entry off
+  placement mirror
+  reach mirror
+block artifact-server-mirror-artifacts entry running
+  placement mirror
+  reach mirror
+block registry-mirror-registry entry running
+  placement mirror
+  reach mirror
+block mirror-files-lab-sno-installed-mirror-host entry running
+  placement mirror
+  reach mirror
+block mirror-images-lab-sno-installed-mirror-host entry running
+  placement mirror
+  reach mirror
+block mirror-release-sno entry running
+  placement mirror
+  reach mirror
+block controller-mirrored-clients entry running
+  placement controller
+  reach controller
+block machine-sno-01 entry off
+  placement sno-01
+  reach sno-01
+block proxy-lab-proxy entry running
+  placement controller
+  reach controller
+block registry-bridge-registry entry running
+  placement controller
+  reach controller
+block cluster-media-sno entry off
+block cluster-install-sno entry off
+  placement sno-01
+  reach sno-01

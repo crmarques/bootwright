@@ -5,9 +5,6 @@ block machine-hardware-mirror entry running
   placement mirror
   reach mirror
 block substrate-host-lab-libvirt entry running
-block os-hostname-mirror entry running
-  placement mirror
-  reach mirror
 block os-package-tree-rhel-9-8 entry running
 block registry-mirror-registry entry running
   placement mirror

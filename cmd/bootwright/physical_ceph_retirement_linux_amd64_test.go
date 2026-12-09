@@ -296,7 +296,7 @@ func TestAWaivedCephDiskLetsAPhysicalClusterRetireOnReachableHosts(t *testing.T)
 	}
 	host := request.Hosts[slices.IndexFunc(request.Hosts, func(host ceph.PhysicalRetirementHost) bool { return host.Machine == "metal-01" })]
 	if block.Inverse == nil || !slices.Equal(block.Inverse.Relaxed, []reconciliation.RelaxedLocus{{Machine: "metal-01", Method: lifecycle.EraseRetain}}) ||
-		!slices.Contains(block.Consumes, reconciliation.AuthorizationDataLoss) || len(host.Devices) == 0 {
+		len(block.Consumes) != 0 || len(host.Devices) == 0 {
 		t.Fatalf("the physical retirement froze %+v, consumes %v", block.Inverse, block.Consumes)
 	}
 	for _, device := range host.Devices {

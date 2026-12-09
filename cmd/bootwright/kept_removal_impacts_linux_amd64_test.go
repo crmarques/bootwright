@@ -31,6 +31,9 @@ func TestEveryKeptHostRemovalFreezesIntoAValidPlan(t *testing.T) {
 			}
 			definition := block.BlockDefinition
 			definition.Dependencies, definition.Prerequisites, definition.Exclusive, definition.Hosts = nil, nil, nil, nil
+			// This synthetic plan checks description bounds. The engine
+			// derives removal authorizations from its separately frozen effects.
+			definition.Consumes = nil
 			definition.Description, definition.Impacts = removal.Description, removal.Impacts
 			if _, err := reconciliation.NewPlan(reconciliation.Destroy, []reconciliation.BlockDefinition{definition}); err != nil {
 				t.Errorf("%s: the kept-host removal of %s does not freeze: %v %v", input.name, block.ID, diagnostics.Of(err), removal.Impacts)

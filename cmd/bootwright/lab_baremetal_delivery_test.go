@@ -12,6 +12,7 @@ import (
 
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -55,7 +56,7 @@ func TestLabBaremetalExamplePlansItsInstallation(t *testing.T) {
 		if verb != reconciliation.Apply {
 			continue
 		}
-		for _, required := range []reconciliation.ObjectRef{{Kind: "Machine", Object: "metal-01", Family: substrate.MachineFamily}, {Kind: "ArtifactServer", Object: "lab-artifacts", Family: reconciliation.EveryBlock}} {
+		for _, required := range []reconciliation.ObjectRef{{Kind: "Machine", Object: "metal-01", Family: substrate.MachineFamily}, {Kind: "ArtifactServer", Object: "lab-artifacts", Family: infrastructureservices.ManagedServiceFamily}} {
 			if !slices.Contains(blocks[0].Requires, required) {
 				t.Fatalf("the installation requires %+v, not %+v", blocks[0].Requires, required)
 			}

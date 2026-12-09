@@ -1,23 +1,20 @@
 # placement and reach
 block controller-prerequisites entry running
+block artifact-server-lab-artifacts entry running
 block machine-hardware-mirror entry running
   placement mirror
   reach mirror
+block substrate-host-lab-libvirt entry running
 block artifact-server-mirror-artifacts entry running
-  placement mirror
-  reach mirror
-block mirror-files-lab-sno-release-mirror entry running
-block controller-mirrored-clients entry running
-block artifact-server-lab-artifacts entry running
-block os-hostname-mirror entry running
   placement mirror
   reach mirror
 block registry-mirror-registry entry running
   placement mirror
   reach mirror
-block substrate-host-lab-libvirt entry running
+block mirror-files-lab-sno-release-mirror entry running
 block mirror-images-lab-sno-release-mirror entry running
 block mirror-release-sno entry running
+block controller-mirrored-clients entry running
 block dns-lab-dns entry running
 block machine-sno-01 entry off
   placement sno-01

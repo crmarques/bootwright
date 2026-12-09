@@ -72,9 +72,6 @@ block ceph-settings-ceph-lab entry running
 block ceph-client-rbd-canary entry running
   placement rhel-01 rhel-02 rhel-03
   reach rhel-01 rhel-02 rhel-03
-block ceph-gateway-objects entry running
-  placement rhel-01 rhel-02 rhel-03
-  reach rhel-01 rhel-02 rhel-03
 block ceph-rbd-rbd-disk entry running
   placement rhel-01 rhel-02 rhel-03
   reach rhel-01 rhel-02 rhel-03
@@ -82,5 +79,8 @@ block ceph-service-ceph-lab-crash entry running
   placement rhel-01 rhel-02 rhel-03
   reach rhel-01 rhel-02 rhel-03
 block ceph-service-ceph-lab-monitoring entry running
+  placement rhel-01 rhel-02 rhel-03
+  reach rhel-01 rhel-02 rhel-03
+block ceph-gateway-objects entry running
   placement rhel-01 rhel-02 rhel-03
   reach rhel-01 rhel-02 rhel-03

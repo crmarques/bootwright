@@ -73,8 +73,12 @@ func TestAClusterNodesEraseBootsItsPinnedImageOnTheBootNetworkOfItsDeclaredNetwo
 	if !strings.Contains(request.Publication.Path, "/private/os-erase/machines/"+definition.Object+"/") || !strings.HasPrefix(request.Publication.URL, "https://") {
 		t.Fatalf("publication = %+v", request.Publication)
 	}
-	if request.Root.Disposition != RootErased || !slices.Contains(definition.Consumes, reconciliation.AuthorizationDataLoss) {
-		t.Fatalf("root = %+v, consumes %v", request.Root, definition.Consumes)
+	removal, err := New(nil).Removal(context.Background(), reconciliation.Block{BlockDefinition: definition})
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	if consumes := reconciliation.ConsumedBy(removal.Effects); request.Root.Disposition != RootErased || !slices.Equal(consumes, []string{reconciliation.AuthorizationDataLoss}) {
+		t.Fatalf("root = %+v, consumes %v", request.Root, consumes)
 	}
 	if !slices.ContainsFunc(definition.Requires, func(ref reconciliation.ObjectRef) bool { return ref.Kind == "ArtifactServer" }) {
 		t.Fatalf("requires = %+v", definition.Requires)
@@ -159,11 +163,11 @@ func TestAClusterNodeWhoseInstallNeverInsertedMediaFreezesNothingToErase(t *test
 		started  bool
 		reads    bool
 	}{
-		"a pre-boot refusal":                      {original(reconciliation.BlockFailed, []string{"preboot.hardware-mismatch"}, "", false), false, false},
-		"a refused registration, twice":           {original(reconciliation.BlockFailed, []string{"openshift.registration", "openshift.registration"}, "", false), false, false},
-		"an attempt stopped before its boot":      {original(reconciliation.BlockUnknown, []string{""}, unhanded, false), false, true},
-		"a recorded boot":                         {original(reconciliation.BlockFailed, []string{"preboot.hardware-mismatch"}, "", true), true, false},
-		"a completed install":                     {original(reconciliation.BlockDone, []string{""}, unhanded, false), true, false},
+		"a pre-boot refusal":                        {original(reconciliation.BlockFailed, []string{"preboot.hardware-mismatch"}, "", false), false, false},
+		"a refused registration, twice":             {original(reconciliation.BlockFailed, []string{"openshift.registration", "openshift.registration"}, "", false), false, false},
+		"an attempt stopped before its boot":        {original(reconciliation.BlockUnknown, []string{""}, unhanded, false), false, true},
+		"a recorded boot":                           {original(reconciliation.BlockFailed, []string{"preboot.hardware-mismatch"}, "", true), true, false},
+		"a completed install":                       {original(reconciliation.BlockDone, []string{""}, unhanded, false), true, false},
 		"evidence that a node may have been handed": {original(reconciliation.BlockFailed, []string{""}, handed, false), true, true},
 	} {
 		read = nil

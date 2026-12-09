@@ -2,6 +2,7 @@ package main
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -11,6 +12,7 @@ import (
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/managedos/hostfirewall"
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
 func TestTheMirrorHostPlansRegistryBeforeTimeAndAfterHostname(t *testing.T) {
@@ -43,6 +45,17 @@ func TestTheMirrorHostPlansRegistryBeforeTimeAndAfterHostname(t *testing.T) {
 		t.Fatalf("mirror time sources = %+v", time)
 	}
 	const registry = "registry-mirror-registry"
+	var traced bool
+	for _, edge := range planned.Origins {
+		if edge.Block == registry && edge.Dependency == "os-hostname-mirror" {
+			traced = slices.ContainsFunc(edge.Origins, func(origin string) bool {
+				return strings.HasPrefix(origin, lifecycle.OriginHostReadiness+" ")
+			})
+		}
+	}
+	if !traced {
+		t.Error("the hostname edge has no host readiness origin")
+	}
 	for id, prerequisite := range map[string]string{
 		registry:         "os-hostname-mirror",
 		"ntp-lab-ntp":    registry,

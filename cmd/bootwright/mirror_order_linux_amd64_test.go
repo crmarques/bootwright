@@ -382,21 +382,22 @@ func TestAnInstalledMirrorHostPlansThroughTheLifecycleService(t *testing.T) {
 }
 
 // A cluster under a managed image mirror installs from the release the mirror
-// host copies: the copy waits for the Registry and both controller blocks,
-// never precedes the controller stage, and the cluster's image build waits for
-// it, its installation after that build, through this build's own
-// capabilities and the engine's ordering, with no cycle.
+// host copies. Its worker fetches the publisher's own client, so it waits
+// for the Registry and the controller prerequisites. The cluster's image
+// build waits for that release and installation follows the image build.
 func TestAClusterUnderAManagedImageMirrorWaitsForItsReleaseCopy(t *testing.T) {
 	t.Parallel()
 	const name = "lab-sno-release-mirror"
 	_, waits := mirrorOrder(t, name, exampleDirectory(t, name))
 	const registry, release = "registry-mirror-registry", "mirror-release-sno"
-	for _, want := range []string{registry, "controller-prerequisites", "controller-mirrored-clients"} {
+	for _, want := range []string{registry, "controller-prerequisites"} {
 		if !slices.Contains(waits[release], want) {
 			t.Fatalf("the release copy waits %v, not for %s", waits[release], want)
 		}
 	}
-	if slices.Contains(waits[release], "mirror-images-"+name) || slices.Contains(waits[release], "cluster-media-sno") {
+	if unwanted := []string{"controller-mirrored-clients", "mirror-images-" + name, "cluster-media-sno"}; slices.ContainsFunc(unwanted, func(block string) bool {
+		return slices.Contains(waits[release], block)
+	}) {
 		t.Fatalf("the release copy waits for %v", waits[release])
 	}
 	if !slices.Contains(waits["cluster-media-sno"], release) || !slices.Contains(waits["cluster-install-sno"], "cluster-media-sno") {

@@ -34,21 +34,24 @@ block os-install-rhel-04 entry off
 block ceph-host-ceph-lab-rhel-03 entry running
   placement rhel-03
   reach rhel-03
-block ceph-host-ceph-lab-rhel-04 entry running
-  placement rhel-04
-  reach rhel-04
 block os-firewall-rhel-01 entry running
   placement rhel-01
   reach rhel-01
 block os-firewall-rhel-02 entry running
   placement rhel-02
   reach rhel-02
+block os-firewall-rhel-04 entry running
+  placement rhel-04
+  reach rhel-04
 block ceph-host-ceph-lab-rhel-01 entry running
   placement rhel-01
   reach rhel-01
 block ceph-host-ceph-lab-rhel-02 entry running
   placement rhel-02
   reach rhel-02
+block ceph-host-ceph-lab-rhel-04 entry running
+  placement rhel-04
+  reach rhel-04
 block ceph-cluster-ceph-lab entry running
   placement rhel-01 rhel-02 rhel-03 rhel-04
   reach rhel-01 rhel-02 rhel-03 rhel-04

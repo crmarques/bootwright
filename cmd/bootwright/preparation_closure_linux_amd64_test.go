@@ -17,11 +17,9 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
-// A managed artifact mirror's fill and the clients mirrored from it are in
-// the closure of a discovery that waits for the mirror's server, so the
-// preparation fills the mirror before it boots inventory; it runs no
-// installation and nothing of the cluster.
-func TestThePreparationHoldsTheMirrorFillItsDiscoveryWaitsFor(t *testing.T) {
+// Inventory boots local media served on the managed artifact host. The
+// selected discovery needs that publisher and its own block.
+func TestThePreparationHoldsThePublisherOfItsLocalDiscoveryMedia(t *testing.T) {
 	t.Parallel()
 	state := preparationInputs(t)["lab-physical+managed-mirror-discovery"]
 	resolver, options, identity, scope := automaticPreparation(t, "lab-physical+managed-mirror-discovery", state)
@@ -32,13 +30,14 @@ func TestThePreparationHoldsTheMirrorFillItsDiscoveryWaitsFor(t *testing.T) {
 	if err != nil {
 		t.Fatal(diagnostics.Of(err))
 	}
-	for _, id := range []string{"mirror-files-lab-physical", "controller-mirrored-clients", "os-disk-discovery-metal-discovery"} {
+	for _, id := range []string{"artifact-server-lab-artifacts", "os-disk-discovery-metal-discovery"} {
 		if _, found := prepared.Plan.Block(id); !found {
 			t.Errorf("the preparation does not hold %s", id)
 		}
 	}
 	for _, block := range prepared.Plan.Blocks {
-		if strings.HasPrefix(block.ID, "os-install-") || strings.HasPrefix(block.ID, "cluster-") || block.Object == "physical-01" {
+		if strings.HasPrefix(block.ID, "os-install-") || strings.HasPrefix(block.ID, "cluster-") || block.Object == "physical-01" ||
+			block.ID == "mirror-files-lab-physical" || block.ID == "controller-mirrored-clients" {
 			t.Errorf("the preparation runs %s", block.ID)
 		}
 	}

@@ -39,7 +39,7 @@ func TestTheEnginePassesStillJoinFamilies(t *testing.T) {
 			}
 		}
 	}
-	for _, origin := range []string{lifecycle.OriginEnrollment, lifecycle.OriginProvidedWait, lifecycle.OriginHostReadiness, lifecycle.OriginProducedInput, lifecycle.OriginController} {
+	for _, origin := range []string{lifecycle.OriginEnrollment, lifecycle.OriginProvidedWait, lifecycle.OriginProducedInput, lifecycle.OriginController} {
 		if !joined[origin] {
 			t.Errorf("no pinned graph holds an edge of %s between two families", origin)
 		}

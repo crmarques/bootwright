@@ -179,7 +179,9 @@ func priorForwarding(cluster api.Object) bool {
 }
 
 func restated(interfaces []api.Value, name string) bool {
-	return slices.ContainsFunc(interfaces, func(entry api.Value) bool { return entry.Get("name").Text() == name && entry.Get("state").Text() == "up" })
+	return slices.ContainsFunc(interfaces, func(entry api.Value) bool {
+		return entry.Get("name").Text() == name && entry.Get("state").Text() == "up"
+	})
 }
 
 func declaredInterface(native api.Value, name string) (api.Value, bool) {

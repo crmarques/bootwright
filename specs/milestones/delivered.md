@@ -20094,7 +20094,7 @@ step waits for`; `test(environment): admit the exit each omitted-root edge names
 set aside a cluster only for pending identities alone`. **Limitation:** each capability still
 filters its own preparation scope; the per-closure install is the plan's later package WP7.8.
 **Exit evidence:** `TestEveryPreparationIsAnAncestorClosedPartOfTheFullPlan`,
-`TestThePreparationHoldsTheMirrorFillItsDiscoveryWaitsFor`,
+`TestThePreparationHoldsThePublisherOfItsLocalDiscoveryMedia`,
 `TestAPreparationClosureHoldingAnInstallOrDataLossRefusesBeforeRegistration` and the selection rows
 15 to 18, each failing before the change.
 
