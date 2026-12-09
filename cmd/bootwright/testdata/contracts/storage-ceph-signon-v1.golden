@@ -1,5 +1,5 @@
 implementation: storage-ceph-signon-v1
-content-digest: c0fca87d147262ff047a6762a604dab3ce3bd9ebb65550bc935bda5705f6f64b
+content-digest: b95a9a3e67a06c103dd8aaedb1f561a758a014e5abbefa5747e389312a115983
 request-version: ceph-signon-v1
 automation-formats: none
 mark-formats: none
@@ -9,6 +9,7 @@ effect-pins:
   storage-ceph-physical-retirement-v1
   oidc-claim-allowlist-verified-argv
   disjoint-ceph-journal-keys-v1
+  registry-login-refreshed-before-native-pull-v1
 request-identity:
   cluster
   object
@@ -37,6 +38,7 @@ request-schema:
   provider.issuerURL string
   provider.name string
   provider.trustBundle bool
+  registryRef string
   version string
 evidence-schema:
   action string

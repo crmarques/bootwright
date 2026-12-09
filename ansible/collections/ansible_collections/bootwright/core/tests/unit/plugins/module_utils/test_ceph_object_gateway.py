@@ -710,11 +710,22 @@ def observation(request, ready, daemons=(), resource=None):
 
 
 class Transport:
+    """A recording gateway transport; registry refreshes are kept apart in `refreshes`, and every phase in order in `sequence`."""
+
     def __init__(self, request, ready_after=1, observed=None):
         self.request, self.calls, self.ready_after = request, [], ready_after
         self.observed = dict(observed or {})
+        self.refreshes, self.sequence = [], []
+
+    @staticmethod
+    def registry_material():
+        return {"registryJSON": "protected-registry-material"}
 
     def call(self, host, phase, private=None, *, timeout=None):
+        self.sequence.append(phase)
+        if phase == "registry_refresh":
+            self.refreshes.append((host["name"], private))
+            return {"changed": False}
         assert private is None
         self.calls.append((host["name"], phase))
         if phase == "observe":
@@ -1156,8 +1167,11 @@ def test_execute_gateway_passes_bound_material_per_phase(monkeypatch):
     result = ceph_core.execute(request, "apply", "d" * 64, transport, now=lambda: 0, pause=lambda seconds: None)
     assert result["evidence"]["endpoint"] == {"certificateSHA256": LEAF_SHA256, "reachable": True}
     certificate = ["gatewayCertificate"]
-    assert transport.private == [("prerequisites", []), ("gateway_zone", []), ("gateway_placement", []),
-                                 ("gateway_service", ["gatewayCertificate", "gatewayKey"]), ("observe", certificate), ("observe", certificate)]
+    hosts = len(request["hosts"])
+    assert transport.private == [("prerequisites", [])] + [("registry_refresh", ["registryJSON"])] * hosts + [
+        ("gateway_zone", []), ("gateway_placement", []), ("gateway_service", ["gatewayCertificate", "gatewayKey"]),
+        ("observe", certificate), ("observe", certificate)]
+    assert sorted(name for name, unused in transport.refreshes) == sorted(host["name"] for host in request["hosts"])
     assert len([call for call in transport.calls if call[1] != "observe"]) == 4
     transport = TLSTransport(request)
     ceph_core.execute(request, "observe", "d" * 64, transport)

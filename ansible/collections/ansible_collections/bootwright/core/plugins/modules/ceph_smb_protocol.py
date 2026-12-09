@@ -41,6 +41,7 @@ options:
       - smb-module-disabled
       - ssh-policy-host-excluded
       - ssh-policy-unavailable
+      - registry-busy
   evidence:
     description: Closed non-sensitive SMB resource evidence.
     type: dict

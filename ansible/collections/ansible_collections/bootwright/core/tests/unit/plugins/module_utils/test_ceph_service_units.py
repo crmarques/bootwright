@@ -715,11 +715,22 @@ def observation(request, ready, daemons=()):
 
 
 class Transport:
+    """A recording unit transport; registry refreshes are kept apart in `refreshes`, and every phase in order in `sequence`."""
+
     def __init__(self, request, ready_after=1, blocking=(), observed=None):
         self.request, self.calls, self.ready_after, self.blocking = request, [], ready_after, list(blocking)
         self.observed = dict(observed or {})
+        self.refreshes, self.sequence = [], []
+
+    @staticmethod
+    def registry_material():
+        return {"registryJSON": "protected-registry-material"}
 
     def call(self, host, phase, timeout=None):
+        self.sequence.append(phase)
+        if phase == "registry_refresh":
+            self.refreshes.append((host["name"], timeout))
+            return {"changed": False}
         self.calls.append((host["name"], phase))
         if phase == "observe":
             assert timeout is None or 0 < timeout <= 660

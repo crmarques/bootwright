@@ -395,6 +395,14 @@ class Transport:
                             and ceph_native.digest(result["planDigest"]), "packages")
         return result
 
+    def registry_material(self):
+        """Only the registry login this run bound, for a refresh round: never the cluster key a unit or SMB block does not hold."""
+        ceph_native.require(isinstance(self.material, dict) and "registryJSON" in self.material, "material")
+        try:
+            return {"registryJSON": ceph_native.read_regular(self.material["registryJSON"], private=True).decode("utf-8")}
+        except UnicodeError:
+            raise ceph_native.Refusal("material") from None
+
     def bootstrap_material(self):
         result = {}
         for name in ("clusterPrivateKey", "clusterPublicKey", "registryJSON", "knownHosts"):

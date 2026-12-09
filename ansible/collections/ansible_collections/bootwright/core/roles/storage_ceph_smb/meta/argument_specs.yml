@@ -39,6 +39,9 @@ argument_specs:
           object:
             type: str
             required: true
+          registryRef:
+            type: str
+            required: true
           resourceType:
             type: str
             required: true

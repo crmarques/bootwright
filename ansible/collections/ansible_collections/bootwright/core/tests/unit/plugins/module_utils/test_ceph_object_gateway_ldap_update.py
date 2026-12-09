@@ -303,6 +303,7 @@ class UpdateTransport(gateway.Transport):
             index = min((sum(call[1] == phase for call in self.calls) - 1) // len(gateway.HOSTS), len(self.rounds) - 1)
             return self.rounds[index][host["name"]]
         if phase in ("gateway_update", "gateway_update_read", "gateway_redeploy"):
+            self.sequence.append(phase)
             self.calls.append((host["name"], phase))
             self.private[phase] = private
             if phase == "gateway_redeploy" and "sts" in self.request["gateway"]["authentication"]:
@@ -310,7 +311,7 @@ class UpdateTransport(gateway.Transport):
             return {"gateway_update": {"changed": self.write, "restart": self.restart},
                     "gateway_update_read": {"changed": False, "stored": self.stored, "runtime": self.runtime},
                     "gateway_redeploy": {"changed": True}}[phase]
-        return super().call(host, phase, None, timeout=timeout)
+        return super().call(host, phase, private if phase == "registry_refresh" else None, timeout=timeout)
 
     def gateway_material(self, key):
         return {"gatewayCertificate": gateway.CERT, "gatewayKey": gateway.KEY} if key else {"gatewayCertificate": gateway.CERT}
@@ -323,6 +324,19 @@ class UpdateTransport(gateway.Transport):
 def mounted(current=(), pinned=()):
     return {host: {"changed": False, "daemons": int(host in ("node-1", "node-2")), "current": int(host in current), "pinned": int(host in pinned)}
             for host in gateway.HOSTS}
+
+
+def test_gateway_refreshes_registry_before_any_authentication_update():
+    request = ldap.ldap_request()
+    transport = UpdateTransport(request, rounds=(mounted(current=("node-1", "node-2")),))
+    applied = ceph_core.execute(request, "update", "d" * 64, transport, now=lambda: 0, pause=lambda seconds: None)
+    assert applied["evidence"]["state"] == "completed"
+    assert sorted(transport.refreshes) == [(host, transport.registry_material()) for host in sorted(gateway.HOSTS)]
+    first_update = transport.sequence.index("gateway_update")
+    assert transport.sequence[:first_update].count("registry_refresh") == len(gateway.HOSTS)
+    checked = UpdateTransport(request, stored="current", rounds=(mounted(current=("node-1", "node-2")),))
+    assert ceph_core.execute(request, "observe_update", "d" * 64, checked)["evidence"]["state"] == "completed"
+    assert not checked.refreshes
 
 
 def test_ca_only_update_proves_the_new_mounted_bundle(tmp_path, host_root):

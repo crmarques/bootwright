@@ -42,6 +42,7 @@ METRICS_KEY = "mgr/cephadm/container_image_samba_metrics"
 JOIN_SECRET = "JOIN-PASSWORD-SENTINEL"
 USER_SECRETS = ["USER-PASSWORD-SENTINEL-0", "USER-PASSWORD-SENTINEL-1"]
 NATIVE_SENTINEL = "NATIVE-MESSAGE-SENTINEL"
+REGISTRY_LOGIN = '{"url":"registry.example.test","username":"synthetic-user","password":"REGISTRY-PASSWORD-SENTINEL"}'
 TYPES = sorted(ceph_smb_native.TYPES)
 
 
@@ -69,7 +70,7 @@ def request(resource_type, transport="verifiedTunnel", **served):
     """One completed request of a resource type, as the Go SMB capability completes it."""
     base = {"cluster": "example", "controller": "controller", "machines": ["machine-1", "machine-2", "machine-3"],
             "object": "smb-" + resource_type.split(".")[-1], "resourceType": resource_type, "scope": scope(transport), "version": "ceph-smb-v1",
-            "bindings": [], "hostSecretRefs": ["fleet-key"]}
+            "bindings": [], "hostSecretRefs": ["fleet-key"], "registryRef": "registry-key"}
     if resource_type == "ceph.smb.cluster":
         native = {"resource_type": resource_type, "cluster_id": "files", "auth_mode": "user", "placement": {"count": 2, "hosts": ["node-2", "node-1"]},
                   "user_group_settings": [{"ref": "users"}]}
@@ -859,17 +860,30 @@ def observation(value, ready, blocking=(), directory=False, daemons=None):
 
 
 class Remote:
-    """A recording transport: `smb_apply` answers changed, each `smb_observe` the next scripted observation (the last repeats)."""
+    """A recording transport: `smb_apply` answers changed, each `smb_observe` the next scripted observation (the last repeats). Registry
+    refreshes are recorded apart, in `refreshes`, and every phase in order in `sequence`."""
 
-    def __init__(self, value, observations, applied=None):
+    def __init__(self, value, observations, applied=None, refreshed=False):
         self.value, self.observations, self.calls, self.reads = value, list(observations), [], 0
         self.applied = {"changed": True} if applied is None else applied
+        self.refreshed, self.refreshes, self.sequence = refreshed, [], []
 
     def smb_material(self):
         self.reads += 1
         return private_of(self.value)
 
+    @staticmethod
+    def registry_material():
+        return {"registryJSON": REGISTRY_LOGIN}
+
+    def prepare_round(self):
+        self.sequence.append("prepare_round")
+
     def smb(self, host, phase, value, private=None, *, timeout=660):
+        self.sequence.append(phase)
+        if phase == "smb_registry_refresh":
+            self.refreshes.append((host["name"], copy.deepcopy(private)))
+            return {"changed": self.refreshed}
         self.calls.append((host["name"], phase, copy.deepcopy(private), timeout))
         if phase == "smb_apply":
             return copy.deepcopy(self.applied)
@@ -890,8 +904,8 @@ class Clock:
 
 def material_files(directory, values):
     """The runner's protected material files: the SSH pair, then one password file per binding, each holding its value."""
-    paths = {}
-    for name, data in [("sshKey", "PRIVATE-KEY-SENTINEL"), ("knownHosts", "192.0.2.1 ssh-ed25519 PUBLIC")] + list(values.items()):
+    paths, known = {}, "".join("192.0.2." + str(index) + " ssh-ed25519 PUBLIC\n" for index in (1, 2, 3))
+    for name, data in [("sshKey", "PRIVATE-KEY-SENTINEL"), ("knownHosts", known)] + list(values.items()):
         path = directory / name
         path.write_text(data, encoding="utf-8")
         path.chmod(0o600)
@@ -906,6 +920,8 @@ def answering(calls):
         payload = json.loads(data)["payload"]
         if payload["phase"] == "smb_apply":
             return 0, b'{"ok":true,"result":{"changed":true}}'
+        if payload["phase"] == "smb_registry_refresh":
+            return 0, b'{"ok":true,"result":{"changed":false}}'
         observed = observation(payload["request"], True, daemons=[])
         return 0, json.dumps({"ok": True, "result": observed}).encode()
     return run
@@ -914,13 +930,18 @@ def answering(calls):
 def test_smb_transport_puts_secrets_only_on_stdin(tmp_path):
     value = request("ceph.smb.join.auth")
     calls = []
-    material = material_files(tmp_path, {"smbSecret0": JOIN_SECRET})
+    material = material_files(tmp_path, {"smbSecret0": JOIN_SECRET, "registryJSON": REGISTRY_LOGIN})
     transport = ceph_transport.Transport(value["scope"], material, run=answering(calls), scope=True, smb_secrets=1)
     result = ceph_core.execute_smb(copy.deepcopy(value), "apply", DIGEST, transport)
     assert result["changed"] is True and result["evidence"]["ready"] is True and JOIN_SECRET not in repr(result)
+    refreshes = calls[:3]
+    assert sorted(json.loads(data)["payload"]["host"] for unused, data, unused in refreshes) == ["node-1", "node-2", "node-3"]
+    assert all(json.loads(data)["payload"]["private"] == {"registryJSON": REGISTRY_LOGIN} for unused, data, unused in refreshes)
+    assert all(JOIN_SECRET.encode() not in data for unused, data, unused in refreshes)
+    del calls[:3]
     assert [json.loads(data)["payload"]["phase"] for unused, data, unused in calls] == ["smb_apply", "smb_observe"]
     for argv, data, unused in calls:
-        assert JOIN_SECRET not in " ".join(argv) and "PRIVATE-KEY-SENTINEL" not in " ".join(argv)
+        assert JOIN_SECRET not in " ".join(argv) and "PRIVATE-KEY-SENTINEL" not in " ".join(argv) and "REGISTRY-PASSWORD-SENTINEL" not in " ".join(argv)
     assert json.loads(calls[0][1])["payload"]["private"] == {"smbSecret0": JOIN_SECRET}
     assert json.loads(calls[1][1])["payload"]["private"] == {} and JOIN_SECRET.encode() not in calls[1][1]
     unbound = ceph_transport.Transport(value["scope"], material, run=answering(calls), scope=True)
@@ -1009,6 +1030,40 @@ def test_an_smb_observation_outside_its_closed_shape_refuses_evidence(change):
         ceph_core.execute_smb(copy.deepcopy(value), "observe", DIGEST, remote)
 
 
+@pytest.mark.parametrize("kind", TYPES)
+@pytest.mark.parametrize("refreshed", [False, True])
+def test_an_smb_apply_writes_its_bound_registry_login_on_every_scope_host_before_the_manager_can_deploy(kind, refreshed):
+    value, clock = request(kind), Clock()
+    remote = Remote(value, [observation(value, True)], applied={"changed": False}, refreshed=refreshed)
+    result = ceph_core.execute_smb(copy.deepcopy(value), "apply", DIGEST, remote, now=clock.now, pause=clock.pause)
+    hosts = [host["name"] for host in value["scope"]["hosts"]]
+    assert sorted(host for host, unused in remote.refreshes) == hosts
+    assert all(private == {"registryJSON": REGISTRY_LOGIN} for unused, private in remote.refreshes)
+    assert remote.sequence[:len(hosts) + 1] == ["prepare_round"] + ["smb_registry_refresh"] * len(hosts)
+    assert remote.sequence.index("smb_apply") == len(hosts) + 1 and result["changed"] is refreshed
+    observed = Remote(value, [observation(value, True)])
+    ceph_core.execute_smb(copy.deepcopy(value), "observe", DIGEST, observed)
+    assert observed.refreshes == []
+
+
+def test_the_smb_registry_refresh_runs_on_any_scope_host_with_only_the_registry_login(monkeypatch):
+    value = request("ceph.smb.share")
+    seen = []
+
+    def refresh(self, private):
+        seen.append((self.host["name"], private))
+        return {"changed": False}
+
+    monkeypatch.setattr(ceph_smb_native.SMBWorker, "registry_refresh", refresh)
+    monkeypatch.setattr(ceph_native, "supported_transport", lambda request: True)
+    for host in value["scope"]["hosts"]:
+        envelope = {"request": copy.deepcopy(value), "host": host["name"], "phase": "smb_registry_refresh", "private": {"registryJSON": REGISTRY_LOGIN}}
+        assert ceph_smb_native.dispatch(envelope) == {"changed": False}
+    assert seen == [(host["name"], {"registryJSON": REGISTRY_LOGIN}) for host in value["scope"]["hosts"]]
+    with pytest.raises(ceph_native.Refusal, match="^request$"):
+        ceph_smb_native.dispatch({"request": copy.deepcopy(value), "host": "node-2", "phase": "smb_apply", "private": {}})
+
+
 def test_observe_runs_one_observation_without_material():
     value = request("ceph.smb.usersgroups")
     remote = Remote(value, [observation(value, True, daemons=[])])
@@ -1071,7 +1126,8 @@ def test_the_module_lends_each_bound_password_file_only_to_an_apply(monkeypatch,
 
 def material(value, operation, directory):
     """The material names the Go capability binds, each a path whose name carries the sentinel and which does not exist."""
-    names = ["sshKey", "knownHosts"] + (["smbSecret" + str(index) for index in range(len(value["bindings"]))] if operation == "apply" else [])
+    bound = ["registryJSON"] + ["smbSecret" + str(index) for index in range(len(value["bindings"]))]
+    names = ["sshKey", "knownHosts"] + (bound if operation == "apply" else [])
     return {name: os.path.join(str(directory), SENTINEL + "-" + name) for name in names}
 
 

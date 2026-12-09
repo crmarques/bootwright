@@ -8,10 +8,10 @@ content os-host-firewall-v1 8550f82a2e2370513d4e35e0e14d2f2cc4965d910599abd0243d
 content os-install-anaconda-v1 ab3242bfb04f9656d6a799f705723211364a48eece078ee7ef1f5b05ccf7a156
 content os-package-tree-v1 2bdbc2346d0d746df757d5a85498ff85d1c9784542bd23e3853a96b79521aefb
 content proxy-squid-v1 29cbb70943bba6258ea03791c83528c24c496202c5a58079739ae45d74c0aac1
-content storage-ceph-core-v1 09af30089de7b53b872f7ffc61ab9d977f5a7b78def4e52eb3b04995d0da0c33
+content storage-ceph-core-v1 5e17a310bb05647490a584fbc8ac526bf63cbd232dbb1caffc421dd3c883cb2e
 content storage-ceph-host-v1 3ab7d435f2a9c3dbc87435104f92c999b67237cb5f093e03dbb8469ae63275ce
 content storage-ceph-image-v1 f0822b3d0eb59977829abbed7248c391a51d33a21602d3cbba5e3035d50b62d8
-content storage-ceph-smb-v1 5f4e569a1ae79a747213fa29eefc8e924a1624c90b37a3c814d443c818782c11
+content storage-ceph-smb-v1 424324b2aee4ae0665e49da87f94f0e4f5552205ea7df34df5b3d8f4a44ef8be
 content substrate-host-libvirt-v1 787948e15656716418a279e670fb292eb4d91b1e20e17ddad9b64f564b9391ed
 # apply
 block controller-prerequisites
@@ -623,7 +623,7 @@ block ceph-service-ceph-lab-nfs-shares
   host rhel-05 on placed
   host rhel-06 on placed
 block ceph-smb-files-users
-  storage-smb CephSMBResource/files-users storage-ceph-smb-v1 stage clusters request d470c5ccffdad3e0
+  storage-smb CephSMBResource/files-users storage-ceph-smb-v1 stage clusters request 48f603a04acec6f4
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab ceph-settings-ceph-lab controller-prerequisites
   impact realize Ceph SMB users and groups files of files-users
   throttle ceph/ceph-lab
@@ -659,7 +659,7 @@ block ceph-object-user-services-canary
   host rhel-05 on placed
   host rhel-06 on placed
 block ceph-smb-files-smb
-  storage-smb CephSMBResource/files-smb storage-ceph-smb-v1 stage clusters request 689fcc35049a66a8
+  storage-smb CephSMBResource/files-smb storage-ceph-smb-v1 stage clusters request 496c50b845b32ce5
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab ceph-settings-ceph-lab ceph-smb-files-users controller-prerequisites
   impact realize Ceph SMB cluster files of files-smb
   throttle ceph/ceph-lab
@@ -743,7 +743,7 @@ block ceph-object-bucket-services-canary-bucket
   host rhel-05 on placed
   host rhel-06 on placed
 block ceph-smb-smb-archive
-  storage-smb CephSMBResource/smb-archive storage-ceph-smb-v1 stage clusters request b45e308f19a07849
+  storage-smb CephSMBResource/smb-archive storage-ceph-smb-v1 stage clusters request 7e328f7a7d54a400
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab ceph-settings-ceph-lab ceph-smb-files-smb ceph-subvolume-smb-archive controller-prerequisites
   impact realize Ceph SMB share archive of smb-archive
   throttle ceph/ceph-lab
@@ -755,7 +755,7 @@ block ceph-smb-smb-archive
   host rhel-05 on placed
   host rhel-06 on placed
 block ceph-smb-smb-documents
-  storage-smb CephSMBResource/smb-documents storage-ceph-smb-v1 stage clusters request 5a6789fa0193355e
+  storage-smb CephSMBResource/smb-documents storage-ceph-smb-v1 stage clusters request 81f6884ba5237b2d
   depends ceph-cluster-ceph-lab ceph-image-ceph-lab ceph-settings-ceph-lab ceph-smb-files-smb ceph-subvolume-smb-documents controller-prerequisites
   impact realize Ceph SMB share documents of smb-documents
   throttle ceph/ceph-lab
@@ -767,7 +767,7 @@ block ceph-smb-smb-documents
   host rhel-05 on placed
   host rhel-06 on placed
 block ceph-smb-smb-files-root
-  storage-smb CephSMBResource/smb-files-root storage-ceph-smb-v1 stage clusters request 87c06011073b28a3
+  storage-smb CephSMBResource/smb-files-root storage-ceph-smb-v1 stage clusters request 4ccbcda4790677cd
   depends ceph-cluster-ceph-lab ceph-filesystem-files ceph-image-ceph-lab ceph-settings-ceph-lab ceph-smb-files-smb controller-prerequisites
   impact realize Ceph SMB share files-root of smb-files-root
   throttle ceph/ceph-lab
@@ -856,7 +856,7 @@ block ceph-service-ceph-lab-nfs-shares
   on-kept online
   on-released leaves
 block ceph-smb-smb-archive
-  CephSMBResource/smb-archive storage-ceph-smb-v1 stage clusters request b45e308f19a07849
+  CephSMBResource/smb-archive storage-ceph-smb-v1 stage clusters request 7e328f7a7d54a400
   depends gate-managed
   impact retire Ceph SMB share archive of smb-archive with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -869,7 +869,7 @@ block ceph-smb-smb-archive
   on-kept online
   on-released leaves
 block ceph-smb-smb-documents
-  CephSMBResource/smb-documents storage-ceph-smb-v1 stage clusters request 5a6789fa0193355e
+  CephSMBResource/smb-documents storage-ceph-smb-v1 stage clusters request 81f6884ba5237b2d
   depends gate-managed
   impact retire Ceph SMB share documents of smb-documents with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -882,7 +882,7 @@ block ceph-smb-smb-documents
   on-kept online
   on-released leaves
 block ceph-smb-smb-files-root
-  CephSMBResource/smb-files-root storage-ceph-smb-v1 stage clusters request 87c06011073b28a3
+  CephSMBResource/smb-files-root storage-ceph-smb-v1 stage clusters request 4ccbcda4790677cd
   depends gate-managed
   impact retire Ceph SMB share files-root of smb-files-root with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -953,7 +953,7 @@ block ceph-object-user-services-canary
   on-kept online
   on-released leaves
 block ceph-smb-files-smb
-  CephSMBResource/files-smb storage-ceph-smb-v1 stage clusters request 689fcc35049a66a8
+  CephSMBResource/files-smb storage-ceph-smb-v1 stage clusters request 496c50b845b32ce5
   depends ceph-smb-smb-archive ceph-smb-smb-documents ceph-smb-smb-files-root
   impact retire Ceph SMB cluster files of files-smb with the hosts of ceph-lab
   throttle ceph/ceph-lab
@@ -1047,7 +1047,7 @@ block ceph-gateway-objects
   on-kept online
   on-released leaves
 block ceph-smb-files-users
-  CephSMBResource/files-users storage-ceph-smb-v1 stage clusters request d470c5ccffdad3e0
+  CephSMBResource/files-users storage-ceph-smb-v1 stage clusters request 48f603a04acec6f4
   depends ceph-smb-files-smb
   impact retire Ceph SMB users and groups files of files-users with the hosts of ceph-lab
   throttle ceph/ceph-lab

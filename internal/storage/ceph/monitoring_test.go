@@ -232,7 +232,7 @@ func TestMonitoringUnitDeadline(t *testing.T) {
 		if err != nil || !slices.Equal(unitTypesOf(units), []string{"crash", "monitoring"}) || len(units[1].Hosts) != hosts {
 			t.Fatalf("%d hosts plan units %+v (%v)", hosts, units, err)
 		}
-		for operation, want := range map[string]time.Duration{"apply": 2280 * time.Second, "observe": 720 * time.Second, "destroy": 1380 * time.Second} {
+		for operation, want := range map[string]time.Duration{"apply": 2940 * time.Second, "observe": 720 * time.Second, "destroy": 1380 * time.Second} {
 			if got, err := cephDeadline(units[1], operation); err != nil || got != want {
 				t.Fatalf("with %d hosts the monitoring %s deadline is %v (%v), want %v", hosts, operation, got, err, want)
 			}

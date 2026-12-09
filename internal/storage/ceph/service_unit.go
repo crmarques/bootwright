@@ -131,7 +131,7 @@ func unitDeadline(r Request, operation string) (time.Duration, error) {
 		}
 		seconds := observation + 20 + 60
 		if operation == "apply" {
-			seconds += 2*nativeCall + readinessWait
+			seconds += 3*nativeCall + readinessWait
 		}
 		return time.Duration(seconds) * time.Second, nil
 	}
@@ -139,6 +139,9 @@ func unitDeadline(r Request, operation string) (time.Duration, error) {
 		return 0, cephOtherBuild.Fail("the management gateway of CephCluster "+r.Cluster+" froze an oauth2-proxy, which this build realizes as a CephSignOn", "destroy it with the build that applied it, then apply with this build")
 	}
 	budget := map[string]unitBudget{"apply": t.apply, "observe": t.observe, "destroy": t.destroy}[operation]
+	if operation == "apply" {
+		budget.calls += registryRefreshCalls
+	}
 	return time.Duration(budget.calls*nativeCall+budget.waits*readinessWait+60) * time.Second, nil
 }
 

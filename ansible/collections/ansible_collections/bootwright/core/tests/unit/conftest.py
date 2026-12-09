@@ -33,7 +33,15 @@ def ceph_creation_locks(monkeypatch, tmp_path):
     from ansible_collections.bootwright.core.plugins.module_utils import host_lock
 
     exclusive = host_lock.exclusive
-    monkeypatch.setattr(host_lock, "exclusive", lambda name, holder: exclusive(name, holder, root=str(tmp_path / "locks")))
+    monkeypatch.setattr(host_lock, "exclusive", lambda name, holder, **options: exclusive(name, holder, **dict(options, root=str(tmp_path / "locks"))))
+
+
+@pytest.fixture(autouse=True)
+def ceph_registry_locks(monkeypatch, tmp_path):
+    """Every test takes the real Ceph registry custody lock in a fixture-owned directory, never the host's /run/bootwright."""
+    from ansible_collections.bootwright.core.plugins.module_utils import ceph_native_registry
+
+    monkeypatch.setattr(ceph_native_registry, "LOCK_ROOT", str(tmp_path / "registry-locks"))
 
 
 def pytest_configure(config):

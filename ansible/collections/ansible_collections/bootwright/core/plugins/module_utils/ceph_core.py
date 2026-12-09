@@ -117,7 +117,7 @@ CLUSTER_REASONS = (
     "stretch-intent", "stretch-interrupted", "stretch-location", "stretch-weight", "stretch-rule", "stretch-foreign", "stretch-pools",
     "stretch-drift", "tiebreaker-foreign", "tiebreaker-unreachable", "managers-running", "device-not-empty", "foreign-osd",
     "osd-partial", "osd-clear-failed", "osd-clear-unproved", "osd-orphan-booted", "osd-orphan-unproved", "osd-class-drift",
-    "kept-foreign-client", "kept-user-data", "kept-unread", "kept-no-store",
+    "kept-foreign-client", "kept-user-data", "kept-unread", "kept-no-store", "registry-busy",
 )
 # The refusals an administrator login's module may publish, each one its Go caller names (loginRefusals in internal/storage/ceph).
 ADMIN_REASONS = (
@@ -128,11 +128,20 @@ ADMIN_REASONS = (
 SMB_REASONS = (
     "request", "artifact", "ownership", "evidence", "material", "transport", "remote-refusal", "adapter-exception", "native-command",
     "native-timeout", "native-output", "unknown", "foreign-cluster", "foreign-image", "foreign-service", "smb-identity", "smb-result",
-    "smb-unavailable", "smb-directory", "smb-module-disabled", "ssh-policy-host-excluded", "ssh-policy-unavailable",
+    "smb-unavailable", "smb-directory", "smb-module-disabled", "ssh-policy-host-excluded", "ssh-policy-unavailable", "registry-busy",
 )
 
 
 READINESS_TIMEOUT_REASON = "readiness-timeout"
+# The native pull route table (specs/ceph.md#native-pull-route): each procedure's apply phases that make cephadm deploy a daemon on a
+# host, whose missing image podman then pulls with the retained authfile. Before the first of them, the procedure writes the login its
+# run bound into every request host's authfile (authorize_hosts for a cluster that bootstraps or resumes, refresh_round otherwise).
+NATIVE_PULL_PHASES = {
+    "cluster": ("cache", "enroll", "license", "osd_prepare", "services", "stretch_locate", "stretch_enable"),
+    "service": ("unit", "signon_resume_unit"),
+    "gateway": ("gateway_service", "gateway_update", "gateway_redeploy"),
+    "smb": ("smb_apply",),
+}
 
 
 class ReadinessRefusal(ceph_native.Refusal):
@@ -592,6 +601,23 @@ def host_round(transport, hosts, phase, private=None, *, timeout=None):
         return [call.result() for call in calls]
 
 
+def refresh_round(transport, hosts, call=None):
+    """One parallel round that writes the login this run bound into each host's retained authfile, before the block's first native pull.
+    A host whose authorization never published an authfile answers unchanged: its own authorization writes the bound login."""
+    private = transport.registry_material()
+    if call is None:
+        results = host_round(transport, hosts, "registry_refresh", private)
+    else:
+        transport.prepare_round()
+        with concurrent.futures.ThreadPoolExecutor(max_workers=len(hosts)) as executor:
+            calls = [executor.submit(call, host, private) for host in hosts]
+            concurrent.futures.wait(calls)
+            results = [future.result() for future in calls]
+    for value in results:
+        ceph_native.require(isinstance(value, dict) and set(value) == {"changed"} and type(value["changed"]) is bool, "evidence")
+    return any(value["changed"] for value in results)
+
+
 def enroll_hosts(request, bootstrap, transport):
     changed = False
     for unused in request["hosts"]:
@@ -969,6 +995,8 @@ def execute_cluster(request, operation, request_digest, transport, bootstrap, ou
         if not before["ready"]:
             if stage != "complete":
                 changed = apply_tunnel_cluster(request, bootstrap, transport, state, preparations) or changed
+            else:
+                changed = refresh_round(transport, request["hosts"]) or changed
             if "stretch" in request:
                 changed = activate_stretch(request, request_digest, bootstrap, transport, now, pause, run_end) or changed
     elif operation == "destroy":
@@ -1279,6 +1307,7 @@ def update_gateway(request, operation, request_digest, transport, bootstrap, see
         elif read["stored"] == "pinned" and read["runtime"] in ("both", "pinned") and pinned == daemons == count:
             state = "pinned"
         return {"changed": False, "evidence": update_evidence(request, request_digest, state)}
+    refreshed = refresh_round(transport, request["hosts"])
     tls = transport.gateway_material(True) if request["gateway"]["bindings"] else {}
     written = transport.call(bootstrap, "gateway_update", dict(tls, **held))
     ceph_native.require(isinstance(written, dict) and set(written) == {"changed", "restart"}
@@ -1292,7 +1321,7 @@ def update_gateway(request, operation, request_digest, transport, bootstrap, see
     if "sts" in authentication:
         read = read_update()
         ceph_native.require(read["stored"] == "current" and read["runtime"] in ("current", "both"), "not-ready")
-    return {"changed": written["changed"] or redeploy, "evidence": update_evidence(request, request_digest, "completed")}
+    return {"changed": written["changed"] or redeploy or refreshed, "evidence": update_evidence(request, request_digest, "completed")}
 
 
 def wait_unit(request, request_digest, bootstrap, transport, now, pause, *, private=None, remedy=None, routes=None, authorization=None):
@@ -1478,8 +1507,10 @@ def execute_signon(request, request_digest, transport, bootstrap, bound, seen, *
     """A sign-on's apply after its preparation proof: issuer discovery on every proxy host before any effect, its one unit stream, the
     rendered-configuration proof on every proxy host, the gateway route proof on every gateway host, the one single sign-on write, then
     its readiness wait, which proves the gateway enforces sign-on and renders the corrections; a wait that ends still unenforced refuses
-    sign-on-unenforced. A resume runs the same phases, its stream admitting the document its suspension removed."""
+    sign-on-unenforced. A resume runs the same phases, its stream admitting the document its suspension removed. The registry refresh
+    round follows discovery, so an unreachable issuer stops before any host changes."""
     authorization = signon_discovery(request, transport)
+    refreshed = refresh_round(transport, request["hosts"])
     restricted = "extra_entrypoint_args" in ceph_signon_native.document_of(request["service"])
     try:
         produced = transport.call(bootstrap, "signon_resume_unit" if resume else "unit", bound)
@@ -1496,7 +1527,7 @@ def execute_signon(request, request_digest, transport, bootstrap, bound, seen, *
         raise
     routes = SignOnRoutes(request, bootstrap, transport)
     routes.prove(now, pause)
-    changed = sso_enable(bootstrap, transport, now() + SSO_WINDOW, now, pause) or produced["changed"]
+    changed = sso_enable(bootstrap, transport, now() + SSO_WINDOW, now, pause) or produced["changed"] or refreshed
     try:
         observation = wait_unit(request, request_digest, bootstrap, transport, now, pause, private=seen, routes=routes, authorization=authorization)
         ceph_native.require(observation["ready"], "not-ready")
@@ -1730,6 +1761,8 @@ def execute_unit(request, operation, request_digest, transport, bootstrap, *, no
         if ceph_evidence.signon(request):
             changed, observation = execute_signon(request, request_digest, transport, bootstrap, bound, seen, now=now, pause=pause, resume=resume)
             return observed({"changed": changed, "evidence": recorded(observation, transport, request_digest, request)}, operation, pending)
+        if request["action"] in NATIVE_PULL_PHASES:
+            changed = refresh_round(transport, request["hosts"])
         for phase in phases:
             produced = transport.call(bootstrap, phase, bound) if bound and phase == "unit" else transport.call(bootstrap, phase)
             ceph_native.require(isinstance(produced, dict) and set(produced) == {"changed"} and type(produced["changed"]) is bool, "evidence")
@@ -1819,6 +1852,7 @@ def execute_gateway(request, operation, request_digest, transport, bootstrap, *,
     if operation == "apply":
         transport.call(bootstrap, "prerequisites")
         ingress_firewall(request, transport, ingress_fronts(request))
+        changed = refresh_round(transport, request["hosts"])
         for phase in ceph_native_object.APPLY_PHASES:
             private = None
             if phase == "gateway_service" and (seen or authenticated):
@@ -2150,6 +2184,7 @@ def execute_smb(request, operation, request_digest, transport, *, now=time.monot
     ceph_native.require(bootstrap is not None, "request")
     if operation == "observe":
         return {"changed": False, "evidence": observe_smb(request, request_digest, bootstrap, transport)[0]}
+    refreshed = refresh_round(transport, scope["hosts"], lambda host, login: transport.smb(host, "smb_registry_refresh", request, login))
     private = transport.smb_material() if request["bindings"] else {}
     produced = transport.smb(bootstrap, "smb_apply", request, private)
     ceph_native.require(isinstance(produced, dict) and set(produced) == {"changed"} and type(produced["changed"]) is bool, "evidence")
@@ -2158,4 +2193,4 @@ def execute_smb(request, operation, request_digest, transport, *, now=time.monot
     else:
         observation = observe_smb(request, request_digest, bootstrap, transport)[0]
         ceph_native.require(observation["ready"], "smb-result")
-    return {"changed": produced["changed"], "evidence": observation}
+    return {"changed": produced["changed"] or refreshed, "evidence": observation}

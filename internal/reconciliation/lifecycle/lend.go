@@ -24,11 +24,12 @@ const (
 	ConsumeAdminCredential MaterialConsumer = "admin credential"
 	ConsumeReadiness       MaterialConsumer = "readiness re-proof"
 	ConsumeUpdate          MaterialConsumer = "update"
+	ConsumeUpdateObserve   MaterialConsumer = "update observation"
 )
 
 var MaterialConsumers = []MaterialConsumer{
 	ConsumeAttempt, ConsumeStartCheck, ConsumeBindingProof, ConsumeQuiescence, ConsumeStartPower,
-	ConsumeKeptPower, ConsumeRegisteredPower, ConsumeDiffObservation, ConsumeRootReset, ConsumeSignOn, ConsumeAdminCredential, ConsumeReadiness, ConsumeUpdate,
+	ConsumeKeptPower, ConsumeRegisteredPower, ConsumeDiffObservation, ConsumeRootReset, ConsumeSignOn, ConsumeAdminCredential, ConsumeReadiness, ConsumeUpdate, ConsumeUpdateObserve,
 }
 
 // lendDeclaration is each Secret a consumer reads with its parts; nil lends every part.
@@ -58,7 +59,7 @@ func declaredLends(capability Capability, block reconciliation.Block, consumer M
 		}
 		return declared, nil
 	}
-	if consumer == ConsumeUpdate {
+	if consumer == ConsumeUpdate || consumer == ConsumeUpdateObserve {
 		updater, updates := capability.(SecretLeafUpdater)
 		if !updates {
 			return nil, lendUndeclared.Fail("the capability of block "+block.ID+" updates no Secret in place, so it declares nothing an update reads", "")
@@ -69,7 +70,7 @@ func declaredLends(capability Capability, block reconciliation.Block, consumer M
 		}
 		reader, reads := capability.(SecretUpdateReader)
 		if reads {
-			parts, err := reader.UpdateReads(block)
+			parts, err := reader.UpdateReads(block, consumer == ConsumeUpdate)
 			if err != nil {
 				return nil, lendUndeclared.Fail("the capability of block "+block.ID+" cannot name the Secrets its update re-proof reads", "")
 			}
@@ -170,7 +171,7 @@ func (m stepMaterial) lendPinned(block reconciliation.Block, verb reconciliation
 	if verb != reconciliation.Update || !routed {
 		return nil, nil
 	}
-	lent, err := m.lendFrom(binding, block, ConsumeUpdate)
+	lent, err := m.lendFrom(binding, block, ConsumeUpdateObserve)
 	if err != nil {
 		return nil, err
 	}

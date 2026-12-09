@@ -217,13 +217,16 @@ class Calls:
     def gateway_material(self, key):
         return self.transport.gateway_material(key)
 
+    def registry_material(self):
+        return self.transport.registry_material()
+
     def call(self, host, phase, private=None, *, timeout=None):
         if phase == "ingress_firewall":
             self.timeouts.append(timeout)
             if host["name"] == self.refuse:
                 self.calls.append((host["name"], phase))
                 raise ceph_native.RemoteRefusal("native-refusal:ingress-firewall@" + host["name"])
-        if private is None:
+        if private is None or phase == "registry_refresh":
             return self.transport.call(host, phase, timeout=timeout)
         return self.transport.call(host, phase, private, timeout=timeout)
 

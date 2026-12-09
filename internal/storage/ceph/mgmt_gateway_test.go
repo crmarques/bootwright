@@ -299,7 +299,7 @@ func TestGatewayUnitDeadline(t *testing.T) {
 		if err != nil || !slices.Equal(unitTypesOf(units), []string{"crash", "mgmt-gateway"}) || len(units[1].Hosts) != hosts {
 			t.Fatalf("%d hosts plan units %+v (%v)", hosts, units, err)
 		}
-		for operation, want := range map[string]time.Duration{"apply": 3600 * time.Second, "observe": 1380 * time.Second, "destroy": 1380 * time.Second} {
+		for operation, want := range map[string]time.Duration{"apply": 4260 * time.Second, "observe": 1380 * time.Second, "destroy": 1380 * time.Second} {
 			if got, err := cephDeadline(units[1], operation); err != nil || got != want {
 				t.Fatalf("with %d hosts the gateway %s deadline is %v (%v), want %v", hosts, operation, got, err, want)
 			}
@@ -317,7 +317,7 @@ func TestGrafanaFrontingGatewayKeepsItsDeadlineAndStatesTheRouteImpact(t *testin
 	unit.Monitoring = slices.DeleteFunc(slices.Clone(unit.Monitoring), func(service string) bool { return service == "grafana" })
 	unfronted.Service = &unit
 	for _, request := range []*Request{&fronting, &unfronted} {
-		if got, err := cephDeadline(*request, "apply"); err != nil || got != time.Duration(4*nativeCall+readinessWait+60)*time.Second {
+		if got, err := cephDeadline(*request, "apply"); err != nil || got != time.Duration((4+registryRefreshCalls)*nativeCall+readinessWait+60)*time.Second {
 			t.Fatalf("the gateway fronting %v applies within %v (%v)", request.Service.Monitoring, got, err)
 		}
 	}

@@ -579,7 +579,7 @@ func gatewayRequest(c api.Catalog, cluster, gateway api.Object, base Request) (R
 }
 
 func gatewayDeadline(r Request, operation string) (time.Duration, error) {
-	budget := map[string]unitBudget{"apply": {calls: 5, waits: 1}, "observe": {calls: 1}, "destroy": {calls: 2}, updateOperation: {calls: 4, waits: 1}, observeUpdateOperation: {calls: 2}}[operation]
+	budget := map[string]unitBudget{"apply": {calls: 5 + registryRefreshCalls, waits: 1}, "observe": {calls: 1}, "destroy": {calls: 2}, updateOperation: {calls: 4 + registryRefreshCalls, waits: 1}, observeUpdateOperation: {calls: 2}}[operation]
 	if r.Gateway != nil && r.Gateway.Authentication != nil && operation != "destroy" {
 		budget.calls += map[string]int{"apply": 2, "observe": 1, updateOperation: 2, observeUpdateOperation: 1}[operation]
 		if operation == updateOperation && r.Gateway.Authentication.STS != nil {

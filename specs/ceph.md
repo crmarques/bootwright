@@ -1399,6 +1399,54 @@ the engine environment defaults, and the setting changes the container
 proxy-variable forwarding default. Authorization and proof refuse a competing
 Bootwright Ceph route, including on a host with a direct selection.
 
+### Native pull route table
+
+A deploy pulls a missing image with the login in each host's retained
+`/etc/ceph/podman-auth.json`. Each block whose apply makes cephadm deploy a
+daemon writes the login its run bound into that file on every host of its
+request, in one parallel round before its first listed phase, as the
+[access-credential rebind](state-reconciliation.md#access-credential-rebind)
+states. The table is `NATIVE_PULL_PHASES` in `ceph_core.py`;
+`test_every_native_deploy_runs_in_a_phase_of_the_native_pull_route_table`
+holds every deploying native call to a row of it.
+
+| Block | Phases that can pull | What pulls | Refresh round |
+| --- | --- | --- | --- |
+| CephCluster | `cache`, `enroll`, `license`, `osd_prepare`, `services`, `stretch_locate`, `stretch_enable` | `cephadm pull` for license acceptance; host enrollment and every declared service's deploy | after the authorization round; before stretch activation when the cluster is already bootstrapped |
+| service unit, CephSignOn | `unit`, `signon_resume_unit` | the unit's `orch apply` deploy | after the preparation proof and ingress firewall check |
+| CephObjectGateway | `gateway_service` | the RGW and ingress `orch apply` deploy | after the preparation proof and ingress firewall check |
+| CephObjectGateway authentication update | `gateway_update`, `gateway_redeploy` | service re-application or daemon redeploy | before either effect; the update observation lends no registry login |
+| CephSMBResource | `smb_apply` | the SMB manager's samba deploy | before `smb_apply`, on every host of the cluster scope |
+
+No other block refreshes: pools, policies, clients, RBD images, filesystems,
+subvolumes, settings, NFS exports, NVMe-oF subsystems, object users and
+buckets, replication and every observation and removal deploy no daemon; a
+host block's pulls go through the [registry broker](#registry-broker) with its own
+login. A dashboard MGR redeploy restarts a daemon in place with the image its
+host holds, and a monitoring login update re-applies an unchanged Grafana
+placement, so neither pulls. Each block that refreshes lends the registry login
+on apply alone, and only that member, never the cluster key, to its refresh
+round; an SMB or sign-on request freezes the cluster's `registryRef` and its
+preparation refuses `ceph.proof-mismatch` when the cluster's creation proof
+names another.
+
+Every read and write of the retained file and its custody records on a host
+holds one host lock per cluster, `ceph-registry-<digest>.lock` under
+`/run/bootwright`, named from the cluster's owner and FSID digest, so
+concurrent blocks of one cluster never interleave a rotation. A block that
+waits past 60 seconds for it refuses `registry-busy`
+(`ceph.not-ready`); applying again repeats the refresh, which the rotation
+already made rewrites nothing.
+
+This file custody is a justified exception, recorded in
+[D309](milestones/backlog.md#d309), to letting cephadm do what it offers.
+cephadm's own registry login stores the password in the manager's
+configuration store (`mgr/cephadm/registry_credentials`), readable by any
+cluster administrator, and runs `podman login -p <password>` on every host,
+putting the password in each host's process arguments. Bootwright therefore
+writes the root-only authfile itself, and a stored native registry credential
+refuses.
+
 ## Call Home route
 
 IBM's `call_home_agent` manager module sends each scheduled and

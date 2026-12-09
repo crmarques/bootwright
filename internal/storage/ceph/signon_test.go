@@ -149,7 +149,7 @@ func TestTheClusterDelegatesTheSignOnsProxyAndTheGatewayCarriesNone(t *testing.T
 	}
 	r := frozenGoldenRequest()
 	r.Action, r.Service = "service", &unit
-	if got, err := cephDeadline(r, "apply"); err != nil || got != 3600*time.Second {
+	if got, err := cephDeadline(r, "apply"); err != nil || got != 4260*time.Second {
 		t.Fatalf("the gateway apply deadline is %v (%v)", got, err)
 	}
 }
@@ -196,7 +196,7 @@ func signOnRefused(t *testing.T, state *compilation.State, reason, remedy string
 }
 
 func TestSignOnDeadline(t *testing.T) {
-	for operation, want := range map[string]time.Duration{"apply": 5580 * time.Second, "observe": 1380 * time.Second} {
+	for operation, want := range map[string]time.Duration{"apply": 6240 * time.Second, "observe": 1380 * time.Second} {
 		if got, err := signOnDeadline(operation); err != nil || got != want {
 			t.Fatalf("the sign-on %s deadline is %v (%v), want %v", operation, got, err, want)
 		}
@@ -379,14 +379,14 @@ func TestSignOnApplyLendsItsLeavesAndProvesSignOn(t *testing.T) {
 	if err != nil || got.Outcome != reconciliation.OutcomeChanged {
 		t.Fatalf("a ready sign-on applies as %+v (%+v)", got, diagnostics.Of(err))
 	}
-	if runner.request.Implementation != SignOnImplementation || runner.request.Variable != "bootwright_ceph" || runner.request.Deadline != 5580*time.Second {
+	if runner.request.Implementation != SignOnImplementation || runner.request.Variable != "bootwright_ceph" || runner.request.Deadline != 6240*time.Second {
 		t.Fatalf("the sign-on runs %s %s %v", runner.request.Implementation, runner.request.Variable, runner.request.Deadline)
 	}
 	variables := []string{}
 	for _, file := range runner.request.Materials {
 		variables = append(variables, file.Variable)
 	}
-	if !slices.Equal(variables, []string{"sshKey", "knownHosts", "oauth2ProxyCABundle", "oauth2ProxyClientSecret", "oauth2ProxyCookieSecret", "oauth2ProxyCertificate", "oauth2ProxyKey"}) {
+	if !slices.Equal(variables, []string{"sshKey", "knownHosts", "oauth2ProxyCABundle", "oauth2ProxyClientSecret", "oauth2ProxyCookieSecret", "oauth2ProxyCertificate", "oauth2ProxyKey", "registryJSON"}) {
 		t.Fatalf("the sign-on apply lends %q", variables)
 	}
 	for name, change := range map[string]func(*Evidence){
@@ -473,4 +473,29 @@ func TestSignOnRequestDecodeRefusesInconsistentRequests(t *testing.T) {
 			t.Fatalf("a request with %s decodes", name)
 		}
 	}
+}
+
+func TestSignOnFreezesItsClusterRegistryLoginAndLendsItOnApplyAlone(t *testing.T) {
+	r, e := signOnRun(t, "apply-original")
+	if r.RegistryRef != "registry" || !slices.Contains(r.SecretReferences(), "registry") {
+		t.Fatalf("the sign-on froze registry %q and references %v", r.RegistryRef, r.SecretReferences())
+	}
+	classes, err := NewSignOn(nil).SecretClasses(e.Block)
+	if err != nil || classes["registry"] != secrets.AccessCredential {
+		t.Fatalf("the registry login is classed %q (%v)", classes["registry"], diagnostics.Of(err))
+	}
+	_, unit, err := NewSignOn(nil).prepare(context.Background(), e)
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	runner := &recordingRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: signOnReady(t, e, unit, nil)}}
+	if _, err := NewSignOn(runner).Observe(context.Background(), e); err != nil || slices.Contains(lentVariables(runner.request), "registryJSON") {
+		t.Fatalf("an observation lends %q (%v)", lentVariables(runner.request), diagnostics.Of(err))
+	}
+	r.RegistryRef = "other-registry"
+	if e.Block.Request, err = r.Canonical(); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = NewSignOn(nil).prepare(context.Background(), e)
+	refusedStop(t, err, cephProofMismatch, "CephSignOn ceph-sso froze another Machine set, host keys or registry login than the creation proof of CephCluster example", "delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine")
 }

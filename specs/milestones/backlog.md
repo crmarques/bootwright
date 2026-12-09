@@ -10231,6 +10231,18 @@ signers only from user-declared input, never from a constant. X1162 tracks
 this Ceph part of WP8.43 with WP8.44. The owning contract is
 [frozen release and trust](../ceph.md#frozen-release-and-trust).
 
+### D309
+
+**owner** (2026-12-08), on the native-tool review of audit 010 WP8.28
+([B1735](m2.md#b1735)): keep the per-host root-only registry authfile that
+Bootwright refreshes under the cluster's host lock, and do not switch to
+`ceph cephadm registry-login`. It is a justified exception to the native-tool
+first principle. cephadm's registry login stores the password in the manager's
+configuration store (`mgr/cephadm/registry_credentials`), readable by cluster
+administrators, and passes it with `-p` on the `podman login` command line of
+every host. The rule lives in the
+[native pull route table](../ceph.md#native-pull-route-table).
+
 ### D312
 
 **owner** (2026-12-08), answering question P2 of the audit 010 Window B

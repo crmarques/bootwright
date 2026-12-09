@@ -50,6 +50,7 @@
     ]
   },
   "object": "smb-files",
+  "registryRef": "registry",
   "resourceType": "ceph.smb.cluster",
   "service": {
     "clustered": true,

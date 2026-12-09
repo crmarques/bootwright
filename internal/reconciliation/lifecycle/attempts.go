@@ -705,7 +705,7 @@ func (s engine) invoke(ctx context.Context, run invocation, block reconciliation
 			}
 		}
 		owner, ownerErr := ownerID(ctx, store, operation, block.ID)
-		lent, lendErr := run.material.lendBound(block, consumerOf(operation.Verb))
+		lent, lendErr := run.material.lendBound(block, consumerOf(operation.Verb, resolution != 0))
 		pinned, pinErr := run.material.lendPinned(block, operation.Verb)
 		defer clear(pinned)
 		if err := cmp.Or(ownerErr, lendErr, pinErr); err != nil {

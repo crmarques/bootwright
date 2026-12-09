@@ -94,6 +94,14 @@ func boundMaterialWith(e lifecycle.Execution, r Request, operation string, reade
 		clear(registry)
 		files = append(files, lifecycle.MaterialFile{Name: "cluster-private", Secret: r.ClusterKeyRef, Part: secrets.PrivateKeyPart, Variable: "clusterPrivateKey"}, lifecycle.MaterialFile{Name: "cluster-public", Secret: r.ClusterKeyRef, Part: secrets.PublicKeyPart, Variable: "clusterPublicKey"}, lifecycle.MaterialFile{Name: "registry", Secret: registryMaterial, Part: secrets.ValuePart, Variable: "registryJSON"})
 	}
+	if operation == updateOperation {
+		login, err := lendRegistry(e, boundExecution, r.RegistryRef, r.Registry)
+		if err != nil {
+			cleanup()
+			return e, nil, func() {}, err
+		}
+		files = append(files, login)
+	}
 	gateway, err := gatewayMaterial(e, r, operation)
 	if err != nil {
 		cleanup()
@@ -116,6 +124,15 @@ func boundMaterialWith(e lifecycle.Execution, r Request, operation string, reade
 	}
 	e.Material = bound
 	return e, append(append(files, gateway...), unit...), cleanup, nil
+}
+
+func lendRegistry(e, bound lifecycle.Execution, ref, registry string) (lifecycle.MaterialFile, error) {
+	login, err := imageRegistryMaterial(e, ref, registry)
+	if err != nil {
+		return lifecycle.MaterialFile{}, err
+	}
+	bound.Material[registryMaterial] = login
+	return lifecycle.MaterialFile{Name: "registry", Secret: registryMaterial, Part: secrets.ValuePart, Variable: "registryJSON"}, nil
 }
 
 func unitMaterial(e lifecycle.Execution, r Request, operation string) ([]lifecycle.MaterialFile, error) {
@@ -462,6 +479,7 @@ func adapterRefusals() map[string]error {
 	out["dashboard-tls-identity"] = cephDrifted.Fail("the Ceph dashboard TLS pair or its retained custody is not the one this operation created", "inspect the retained dashboard TLS custody and native global and per-manager certificates; Bootwright never adopts or resets foreign material, changed material or missing completed material")
 	out["fips-policy"] = cephFipsUnproved.Fail("a Ceph host no longer proves the installed FIPS kernel and inherited crypto policy", "restore the installed FIPS policy; Bootwright never changes crypto policy")
 	out["foreign-client"] = foreignClientRefusal("<name>")
+	out["registry-busy"] = cephNotReady.Fail("another run held the Ceph cluster's retained registry login on a host past the bound while this block waited to refresh or prove it", "apply again once the other run on that host has finished")
 	out["cephx-policy"] = cephUnqualified.Fail("native Ceph keys do not prove the declared aes256k CephX key type", "the selected native artifacts mint another key type: remove spec.security.cephx.keyType to use the build's default, or select artifacts that mint aes256k keys; inspect the native error and retain the operation for recovery or destroy")
 	out["service-credential-foreign"] = cephForeign.Fail("a Ceph service a service-unit block applied stores a credential other than the one its bound Secret holds", "find the service and leaf the native error names with ceph orch ls --export; Bootwright never replaces a credential of a deployed service: store the deployed value again in the Secret that the service's spec.serviceBindings entry binds to that leaf with bootwright secret set, or take back what this context owns with bootwright destroy --context <context>, then apply")
 	out["monitoring-login-unsupported"] = cephUnqualified.Fail("a Prometheus or Alertmanager login that cephadm holds behind the management gateway is not one Bootwright retains: each user and password is 1 to 128 visible ASCII characters other than &, < and >", "the native error names the service and whether its user or password differs, never the value; reset that service's login with ceph orch prometheus set-credentials <user> <password> or ceph orch alertmanager set-credentials <user> <password> to visible ASCII characters other than &, < and >, then apply again")

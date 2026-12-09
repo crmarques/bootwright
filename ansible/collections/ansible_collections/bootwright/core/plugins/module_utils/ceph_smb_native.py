@@ -35,11 +35,12 @@ EVIDENCE_VERSION = "ceph-smb-evidence-v1"
 # Each SMB manager resource type with the native member naming its identity.
 TYPES = {"ceph.smb.cluster": "cluster_id", "ceph.smb.share": "share_id", "ceph.smb.join.auth": "auth_id", "ceph.smb.usersgroups": "users_groups_id"}
 SERVED = ("ceph.smb.cluster", "ceph.smb.share")
-REQUIRED = frozenset(("bindings", "cluster", "controller", "hostSecretRefs", "id", "machines", "native", "object", "resourceType", "scope", "version"))
+REQUIRED = frozenset(("bindings", "cluster", "controller", "hostSecretRefs", "id", "machines", "native", "object", "registryRef", "resourceType", "scope",
+                      "version"))
 OPTIONAL = frozenset(("clusterIDs", "images", "service"))
 USER_PASSWORD = re.compile(r"/values/users/(?:0|[1-9][0-9]{0,3})/password\Z")
 IMAGE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9./:_-]+@sha256:[0-9a-f]{64}\Z")
-PHASES = frozenset(("smb_apply", "smb_observe"))
+PHASES = frozenset(("smb_apply", "smb_observe", "smb_registry_refresh"))
 MASK = "*" * 16
 SMB_PORT = 445
 PENDING = re.compile(r"(?:smb|vip)@smb\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,16}[a-zA-Z0-9])?\Z")
@@ -120,7 +121,8 @@ def validate(value):
         scope = ceph_native.validate_scope(value["scope"])
     except Refusal:
         raise Refusal("request") from None
-    require(scope["cluster"] == value["cluster"] and value["hostSecretRefs"] == ceph_native.host_secret_refs(scope["hosts"]))
+    require(scope["cluster"] == value["cluster"] and value["hostSecretRefs"] == ceph_native.host_secret_refs(scope["hosts"])
+            and value["registryRef"] == scope["registryRef"])
     validate_bindings(value)
     validate_service(value, scope)
     return value
@@ -152,6 +154,11 @@ def dispatch(envelope):
     phase, private = envelope["phase"], envelope["private"]
     require(phase in PHASES and isinstance(private, dict))
     request = validate(envelope["request"])
+    if phase == "smb_registry_refresh":
+        # Before the manager deploys a share's daemons on any scope host, each host's retained authfile holds the login this run bound.
+        worker = SMBWorker(request, envelope["host"])
+        require(ceph_native.supported_transport(worker.request))
+        return worker.registry_refresh(private)
     require(envelope["host"] == request["scope"]["bootstrap"])
     worker = SMBWorker(request, envelope["host"])
     worker.horizon = worker.clock() + ceph_native.MANAGER_HORIZON

@@ -177,13 +177,17 @@ func TestSMBServiceClusteredFollowsClusteringAndCount(t *testing.T) {
 
 func TestSMBPrepareRefusesAnotherMachineSet(t *testing.T) {
 	r, _ := smbShareRun(t)
-	for name, machines := range map[string][]string{"a dropped node": {"node-1", "node-2"}, "an added node": {"node-1", "node-2", "node-3", "node-4"}} {
+	for name, change := range map[string]func(*SMBRequest){
+		"a dropped node":         func(r *SMBRequest) { r.Machines = []string{"node-1", "node-2"} },
+		"an added node":          func(r *SMBRequest) { r.Machines = []string{"node-1", "node-2", "node-3", "node-4"} },
+		"another registry login": func(r *SMBRequest) { r.RegistryRef = "other-registry" },
+	} {
 		t.Run(name, func(t *testing.T) {
 			changed := r
-			changed.Machines = machines
+			change(&changed)
 			runner := &recordingRunner{}
 			got, err := NewSMB(runner).Apply(context.Background(), smbExecution(t, changed, "pw"))
-			refusedStop(t, err, cephProofMismatch, "CephSMBResource smb-docs froze another Machine set or host keys than the creation proof of CephCluster example", "delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine")
+			refusedStop(t, err, cephProofMismatch, "CephSMBResource smb-docs froze another Machine set, host keys or registry login than the creation proof of CephCluster example", "delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine")
 			if got.Outcome != reconciliation.OutcomeFailed || runner.calls != 0 {
 				t.Fatalf("apply = %+v, calls %d", got, runner.calls)
 			}

@@ -52,8 +52,8 @@ func TestCephBlocksReportTheSecretsTheirRequestsReference(t *testing.T) {
 		"image":                             {NewImage(nil).SecretReferences, imageBlock(t, "example", PinnedRepository+":"+PinnedTag), []string{"registry"}},
 		"export":                            {NewConsumer(nil).SecretReferences, reconciliation.Block{BlockDefinition: export}, []string{"fleet-key"}},
 		"export with a gateway certificate": {NewConsumer(nil).SecretReferences, frozenCeph(t, securedExport), []string{"fleet-key", "gateway-tls"}},
-		"SMB users":                         {NewSMB(nil).SecretReferences, frozenCeph(t, builtSMB(t, catalog, base, "smb-users")), []string{"alice-password", "bob-password", "fleet-key"}},
-		"SMB share":                         {NewSMB(nil).SecretReferences, frozenCeph(t, builtSMB(t, catalog, base, "smb-docs")), []string{"fleet-key"}},
+		"SMB users":                         {NewSMB(nil).SecretReferences, frozenCeph(t, builtSMB(t, catalog, base, "smb-users")), []string{"alice-password", "bob-password", "fleet-key", "registry"}},
+		"SMB share":                         {NewSMB(nil).SecretReferences, frozenCeph(t, builtSMB(t, catalog, base, "smb-docs")), []string{"fleet-key", "registry"}},
 		"replication":                       {NewReplication(nil).SecretReferences, replication, []string{"fleet-key"}},
 		"physical retirement":               {NewPhysicalRetirement().SecretReferences, retirement.Block, nil},
 	} {

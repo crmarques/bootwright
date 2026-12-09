@@ -6946,20 +6946,25 @@ owns is proved as before.
 
 A rebound credential that an effect also keeps
 [native-side](secrets.md#native-side-retention) reaches that copy before the
-endpoint reads it. A Ceph cluster block's continuation that rebinds the
-registry login writes it into the retained `/etc/ceph/podman-auth.json` of
-each host an earlier attempt authorized, in a round after the authorization
-round and before the first native pull. The rewrite replaces the file by a new
-inode under the file's own custody proof, recorded before its rename and after
-it, so an interrupted rewrite finishes on the next attempt or removal and leaves
-no second credential file. `test_a_rebound_registry_login_is_written_again_into_the_retained_authfile`
-and `test_a_resumed_cluster_writes_its_bound_registry_login_on_every_authorized_host_before_any_native_pull`
+endpoint reads it. Every Ceph block whose apply has a row in the
+[native pull route table](ceph.md#native-pull-route-table) writes the registry
+login its binding holds into the retained `/etc/ceph/podman-auth.json` of each
+host of its request, in one round before its first listed phase: a cluster
+block in the round after its authorization round, or before stretch activation
+when it resumes a cluster that is already bootstrapped; a service unit,
+sign-on, object gateway or SMB block after its preparation proof. A host whose
+authorization published no authfile is skipped, and gets the bound login from
+that authorization. The rewrite replaces the file by a new inode under the
+file's own custody proof, recorded before its rename and after it, so an
+interrupted rewrite finishes on the next refresh from any block, or on removal,
+and leaves no second credential file. Those blocks therefore reference the
+registry Secret, so a continuation whose remaining steps include one admits its
+rebind. `test_a_rebound_registry_login_is_written_again_into_the_retained_authfile`,
+`test_a_resumed_cluster_writes_its_bound_registry_login_on_every_authorized_host_before_any_native_pull`,
+`test_a_resumed_unit_or_gateway_writes_its_bound_registry_login_on_every_request_host_before_its_first_native_pull`,
+`test_an_smb_apply_writes_its_bound_registry_login_on_every_scope_host_before_the_manager_can_deploy`
+and `test_every_native_deploy_runs_in_a_phase_of_the_native_pull_route_table`
 hold it.
-
-Not yet met: a service, object gateway or NVMe-oF block that a continuation
-runs after its cluster block completed writes no authfile again, so the
-manager's pulls for it on each host present the login that host's
-authorization retained; tracked as [B1735](milestones/m2.md#b1735).
 
 ### Remains after this destroy
 

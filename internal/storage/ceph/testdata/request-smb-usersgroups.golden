@@ -36,6 +36,7 @@
     }
   },
   "object": "smb-users",
+  "registryRef": "registry",
   "resourceType": "ceph.smb.usersgroups",
   "version": "ceph-smb-v1"
 }

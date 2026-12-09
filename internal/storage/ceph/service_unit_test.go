@@ -100,7 +100,7 @@ func TestServiceUnitDeadlineIndependentOfHostCount(t *testing.T) {
 		if err != nil || !slices.Equal(unitTypesOf(units), []string{"crash", "nfs"}) || len(units[1].Hosts) != hosts {
 			t.Fatalf("%d hosts plan units %+v (%v)", hosts, units, err)
 		}
-		for operation, want := range map[string]time.Duration{"apply": 2940 * time.Second, "observe": 720 * time.Second, "destroy": 1380 * time.Second} {
+		for operation, want := range map[string]time.Duration{"apply": 3600 * time.Second, "observe": 720 * time.Second, "destroy": 1380 * time.Second} {
 			if got, err := cephDeadline(units[1], operation); err != nil || got != want {
 				t.Fatalf("with %d hosts the unit %s deadline is %v (%v), want %v", hosts, operation, got, err, want)
 			}
@@ -326,7 +326,7 @@ func TestRBDMirrorUnitDeadlineAndIdentity(t *testing.T) {
 		if err != nil || !slices.Equal(unitTypesOf(units), []string{"crash", "rbd-mirror"}) {
 			t.Fatalf("%d hosts plan units %+v (%v)", hosts, units, err)
 		}
-		for operation, want := range map[string]time.Duration{"apply": 2280 * time.Second, "observe": 720 * time.Second, "destroy": 1380 * time.Second} {
+		for operation, want := range map[string]time.Duration{"apply": 2940 * time.Second, "observe": 720 * time.Second, "destroy": 1380 * time.Second} {
 			if got, err := cephDeadline(units[1], operation); err != nil || got != want {
 				t.Fatalf("with %d hosts the rbd-mirror %s deadline is %v (%v), want %v", hosts, operation, got, err, want)
 			}
@@ -446,7 +446,7 @@ func TestCrashUnitDeadlineAndIdentity(t *testing.T) {
 		if err != nil || len(units) != 1 || len(crashUnitOf(t, units).Hosts) != hosts {
 			t.Fatalf("%d hosts plan units %+v (%v)", hosts, units, err)
 		}
-		for operation, want := range map[string]time.Duration{"apply": 2280 * time.Second, "observe": 720 * time.Second, "destroy": 1380 * time.Second} {
+		for operation, want := range map[string]time.Duration{"apply": 2940 * time.Second, "observe": 720 * time.Second, "destroy": 1380 * time.Second} {
 			if got, err := cephDeadline(units[0], operation); err != nil || got != want {
 				t.Fatalf("with %d hosts the crash %s deadline is %v (%v), want %v", hosts, operation, got, err, want)
 			}

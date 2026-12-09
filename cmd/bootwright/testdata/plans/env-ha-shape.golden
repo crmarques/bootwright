@@ -16,11 +16,11 @@ content os-provided-registration-v1 0fb5f78ccca444bb834fcbd3c07325852fc5b6ae4c53
 content os-provided-time-v1 4819cd4506a2a6d5428fc494fce756c4e69e3e7b20851101de6e2d6e5fe1b5e8
 content os-provided-update-v1 654a3b72b7795159ca7f77a9a6d7e303f0c7be08b98b4cc1b27a3050fa8e234f
 content physical-erase-v1 28b54602c342664cec589e414e963b07f36d01a014bc7431798939a33826fa9e
-content storage-ceph-core-v1 09af30089de7b53b872f7ffc61ab9d977f5a7b78def4e52eb3b04995d0da0c33
+content storage-ceph-core-v1 5e17a310bb05647490a584fbc8ac526bf63cbd232dbb1caffc421dd3c883cb2e
 content storage-ceph-host-v1 3ab7d435f2a9c3dbc87435104f92c999b67237cb5f093e03dbb8469ae63275ce
 content storage-ceph-image-v1 f0822b3d0eb59977829abbed7248c391a51d33a21602d3cbba5e3035d50b62d8
 content storage-ceph-physical-retirement-v1 ae17123d1a8ca9d6479c714b8bc88b4393f7392033ef0ed24a1cc0655a54d93c
-content storage-ceph-signon-v1 c0fca87d147262ff047a6762a604dab3ce3bd9ebb65550bc935bda5705f6f64b
+content storage-ceph-signon-v1 b95a9a3e67a06c103dd8aaedb1f561a758a014e5abbefa5747e389312a115983
 # apply
 block controller-prerequisites
   controller-prerequisites Environment/env-ha-shape controller-prerequisites stage controller request 367b05bc8b59d57f
@@ -957,7 +957,7 @@ block ceph-consumer-fdf-ocp-west
   host ceph-dc2-03 on placed
   host ceph-dc3-arbiter none placed
 block ceph-signon-ceph-shape
-  storage-signon CephSignOn/ceph-shape-sso storage-ceph-signon-v1 stage clusters request 6deacb48cd3fbab3
+  storage-signon CephSignOn/ceph-shape-sso storage-ceph-signon-v1 stage clusters request 475980fe6b1541a6
   depends ceph-cluster-ceph-shape ceph-image-ceph-shape ceph-service-ceph-shape-mgmt-gateway ceph-settings-ceph-shape controller-mirrored-clients controller-prerequisites
   impact realize Ceph sign-on ceph-shape-sso of ceph-shape
   impact the management gateway signs users in through oauth2-proxy and OIDCProvider ceph-oidc
@@ -1218,7 +1218,7 @@ block ceph-pool-rbd
   on-kept online
   on-released erase
 block ceph-signon-ceph-shape
-  CephSignOn/ceph-shape-sso storage-ceph-signon-v1 stage clusters request 6deacb48cd3fbab3
+  CephSignOn/ceph-shape-sso storage-ceph-signon-v1 stage clusters request 475980fe6b1541a6
   depends os-install-ceph-dc1-01 os-install-ceph-dc1-02 os-install-ceph-dc1-03 os-install-ceph-dc2-01 os-install-ceph-dc2-02 os-install-ceph-dc2-03
   impact retire Ceph sign-on ceph-shape-sso with the hosts of ceph-shape
   throttle ceph/ceph-shape

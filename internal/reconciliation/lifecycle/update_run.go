@@ -154,8 +154,11 @@ func (s engine) everyStepUpdates(plan reconciliation.Plan) error {
 	return nil
 }
 
-func consumerOf(verb reconciliation.Verb) MaterialConsumer {
+func consumerOf(verb reconciliation.Verb, observing bool) MaterialConsumer {
 	if verb == reconciliation.Update {
+		if observing {
+			return ConsumeUpdateObserve
+		}
 		return ConsumeUpdate
 	}
 	return ConsumeAttempt

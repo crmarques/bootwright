@@ -163,7 +163,7 @@ type SecretLeafUpdater interface {
 }
 
 type SecretUpdateReader interface {
-	UpdateReads(reconciliation.Block) (map[string][]secrets.Part, error)
+	UpdateReads(block reconciliation.Block, effect bool) (map[string][]secrets.Part, error)
 }
 
 type SecretClassifier interface {

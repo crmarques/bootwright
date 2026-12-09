@@ -136,8 +136,8 @@
     "fingerprint": "c8e8912fe55580a7e5912a37d675b248d25fc3e93d5762d22cb2b37de5aeae0d"
   },
   "storage-ceph-core-v1": {
-    "contentDigest": "09af30089de7b53b872f7ffc61ab9d977f5a7b78def4e52eb3b04995d0da0c33",
-    "fingerprint": "309b2e0ba6434b29dbded4a62bd7e69100318edf6110e95cf88ce4105da75935"
+    "contentDigest": "5e17a310bb05647490a584fbc8ac526bf63cbd232dbb1caffc421dd3c883cb2e",
+    "fingerprint": "581e08c38822c6b8a77e2329e950b00ce21202ced69b47b6e72b7ebbedc80647"
   },
   "storage-ceph-host-kept-release-v1": {
     "contentDigest": "84513c593ac4137c1ac6fe782a824646090b8e4a9277e90ada84ff8c4e3d5043",
@@ -164,12 +164,12 @@
     "fingerprint": "952626ee9a64310f6653a0d0b2aa4052d765a9002ff6c1f5ab4c0716bcdb7325"
   },
   "storage-ceph-signon-v1": {
-    "contentDigest": "c0fca87d147262ff047a6762a604dab3ce3bd9ebb65550bc935bda5705f6f64b",
-    "fingerprint": "6cf026343a37ffce3678acad989f8c0a1813455809292c654d357c5ac5c502fc"
+    "contentDigest": "b95a9a3e67a06c103dd8aaedb1f561a758a014e5abbefa5747e389312a115983",
+    "fingerprint": "ceda4662db66f1d044f8d1260d56642a5690e5e04e7b0401a97b4de4cf5ccb92"
   },
   "storage-ceph-smb-v1": {
-    "contentDigest": "5f4e569a1ae79a747213fa29eefc8e924a1624c90b37a3c814d443c818782c11",
-    "fingerprint": "db1e3fef705b2b331d9de549d4038a169a070529848648384806038d29ff9655"
+    "contentDigest": "424324b2aee4ae0665e49da87f94f0e4f5552205ea7df34df5b3d8f4a44ef8be",
+    "fingerprint": "c77a2a12e5d01e6f9fdea4e487488f2671206dde99d749de30fbf24b2739607c"
   },
   "substrate-host-kubevirt-v1": {
     "contentDigest": "5d7f46edc8c92e966ba020609300d771fab58af9940daaaed931f41b7d11330e",

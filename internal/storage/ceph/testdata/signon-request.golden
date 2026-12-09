@@ -74,5 +74,6 @@
     "name": "corp-sso",
     "trustBundle": true
   },
+  "registryRef": "registry",
   "version": "ceph-signon-v1"
 }

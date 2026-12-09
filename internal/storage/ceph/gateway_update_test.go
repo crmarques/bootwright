@@ -93,7 +93,7 @@ func TestTheGatewayLeafIsLentOnlyToItsUpdate(t *testing.T) {
 	common := []string{"knownHosts", "sshKey"}
 	want := map[string][]string{
 		"apply":                {"clusterPrivateKey", "clusterPublicKey", "gatewayCertificate", "gatewayKey", "registryJSON", "rgwLDAPBindPassword", "rgwLDAPCABundle"},
-		updateOperation:        {"gatewayCertificate", "gatewayKey", "rgwLDAPBindPassword", "rgwLDAPBindPasswordPinned", "rgwLDAPCABundle", "rgwLDAPCABundlePinned", "rgwUpdateKey"},
+		updateOperation:        {"gatewayCertificate", "gatewayKey", "registryJSON", "rgwLDAPBindPassword", "rgwLDAPBindPasswordPinned", "rgwLDAPCABundle", "rgwLDAPCABundlePinned", "rgwUpdateKey"},
 		observeUpdateOperation: {"gatewayCertificate", "rgwLDAPBindPassword", "rgwLDAPBindPasswordPinned", "rgwLDAPCABundle", "rgwLDAPCABundlePinned", "rgwUpdateKey"},
 		"observe":              {"gatewayCertificate"},
 		"destroy":              {"gatewayCertificate"},
@@ -147,22 +147,34 @@ func TestTheGatewayLeafIsLentOnlyToItsUpdate(t *testing.T) {
 }
 
 // The update is lent its leaf whole and only the parts its ownership re-proof
-// and its re-applied document read; never the cluster key or the registry.
+// and its re-applied document read. Only the effect reads the registry login.
 func TestTheGatewayUpdateReadsOnlyWhatItsReproofReads(t *testing.T) {
 	block := ldapGatewayBlock(t)
 	r := gatewayOf(t, block.BlockDefinition)
 	bound := map[string]secrets.Material{}
 	for _, name := range r.SecretReferences() {
-		bound[name] = secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte("v"), secrets.PrivateKeyPart: []byte("k"), secrets.PublicKeyPart: []byte("p"), secrets.CertificatePart: []byte("c"), secrets.PasswordPart: []byte("s")})
+		bound[name] = secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte("v"), secrets.PrivateKeyPart: []byte("k"), secrets.PublicKeyPart: []byte("p"), secrets.CertificatePart: []byte("c"), secrets.PasswordPart: []byte("s"), secrets.UsernamePart: []byte("u")})
 	}
-	lent, err := lifecycle.LentMaterial(New(api.CephObjectGateway, nil), block, lifecycle.ConsumeUpdate, bound)
+	capability := New(api.CephObjectGateway, nil)
+	lent, err := lifecycle.LentMaterial(capability, block, lifecycle.ConsumeUpdate, bound)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, refused := range []string{r.ClusterKeyRef, r.RegistryRef} {
-		if _, lends := lent[refused]; lends {
-			t.Fatalf("the update is lent %s", refused)
-		}
+	if _, lends := lent[r.ClusterKeyRef]; lends {
+		t.Fatal("the update is lent the cluster key")
+	}
+	if parts := lent[r.RegistryRef].Parts(); !slices.Equal(parts, []secrets.Part{secrets.PasswordPart, secrets.UsernamePart}) {
+		t.Fatalf("the registry login is lent the parts %v", parts)
+	}
+	observed, err := lifecycle.LentMaterial(capability, block, lifecycle.ConsumeUpdateObserve, bound)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, lends := observed[r.RegistryRef]; lends {
+		t.Fatal("the update observation is lent the registry login")
+	}
+	if parts := observed[gatewayTLSSecret(r.Gateway)].Parts(); !slices.Equal(parts, []secrets.Part{secrets.CertificatePart}) {
+		t.Fatalf("update observation receives TLS parts %v, want only the certificate", parts)
 	}
 	if parts := lent["directory-bind"].Parts(); len(parts) != len(bound["directory-bind"].Parts()) {
 		t.Fatalf("the leaf is lent the parts %v", parts)
@@ -232,7 +244,7 @@ func TestAnUpdateRecordHoldsOnlyCompletedEvidenceOfItsGateway(t *testing.T) {
 
 func TestGatewayUpdateDeadlineCoversItsRedeployAndReadiness(t *testing.T) {
 	ldap := gatewayOf(t, ldapGatewayBlock(t).BlockDefinition)
-	for operation, seconds := range map[string]int{updateOperation: 6*nativeCall + readinessWait + 60, observeUpdateOperation: 3*nativeCall + 60} {
+	for operation, seconds := range map[string]int{updateOperation: (6+registryRefreshCalls)*nativeCall + readinessWait + 60, observeUpdateOperation: 3*nativeCall + 60} {
 		if deadline, err := gatewayDeadline(ldap, operation); err != nil || int(deadline.Seconds()) != seconds {
 			t.Fatalf("%s runs within %s (%v), want %ds", operation, deadline, err, seconds)
 		}

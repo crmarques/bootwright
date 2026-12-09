@@ -23,6 +23,7 @@ func smbRefusals() map[string]error {
 		"foreign-service": cephForeign.Fail("an SMB cluster or smb service exists on the Ceph cluster that no CephSMBResource of this cluster declares, or a daemon of a declared smb service runs on a host outside its placement",
 			"find it with ceph smb cluster ls, ceph orch ls --service_type smb and ceph orch ps --daemon_type smb; remove it outside Bootwright, then apply again with the same input; Bootwright never adopts an SMB cluster, service or daemon it did not create"),
 		"foreign-image": adapterRefusals()["foreign-image"],
+		"registry-busy": adapterRefusals()["registry-busy"],
 	}
 	maps.Copy(out, boundaryRefusals("the Ceph SMB adapter", "inspect the retained operation evidence before continuing"))
 	maps.Copy(out, sshPolicyRefusals())

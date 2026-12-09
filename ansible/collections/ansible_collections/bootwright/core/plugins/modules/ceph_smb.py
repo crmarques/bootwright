@@ -74,7 +74,7 @@ def admitted(params):
     ceph_native.require(ceph_native.digest(params["digest"]))
     expected = {"sshKey", "knownHosts"}
     if params["operation"] == "apply":
-        expected |= {"smbSecret" + str(index) for index in range(len(request["bindings"]))}
+        expected |= {"registryJSON"} | {"smbSecret" + str(index) for index in range(len(request["bindings"]))}
     material = params["material"]
     ceph_native.require(isinstance(material, dict) and set(material) == expected, "material")
     return request

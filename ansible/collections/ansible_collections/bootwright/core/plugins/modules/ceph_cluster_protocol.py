@@ -169,6 +169,7 @@ options:
       - kept-user-data
       - kept-unread
       - kept-no-store
+      - registry-busy
       - device-serial-absent
       - device-serial-ambiguous
       - device-serial-mismatch

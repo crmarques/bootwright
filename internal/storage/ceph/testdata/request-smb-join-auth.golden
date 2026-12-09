@@ -24,6 +24,7 @@
     "resource_type": "ceph.smb.join.auth"
   },
   "object": "smb-join",
+  "registryRef": "registry",
   "resourceType": "ceph.smb.join.auth",
   "version": "ceph-smb-v1"
 }

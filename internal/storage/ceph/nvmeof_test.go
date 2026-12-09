@@ -250,7 +250,7 @@ func TestNVMeOFServiceObservationBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := Request{Action: "service", Service: &units[0]}
-	for operation, want := range map[string]time.Duration{"apply": 3120 * time.Second, "observe": 900 * time.Second, "destroy": 900 * time.Second} {
+	for operation, want := range map[string]time.Duration{"apply": 3780 * time.Second, "observe": 900 * time.Second, "destroy": 900 * time.Second} {
 		if got, err := cephDeadline(r, operation); err != nil || got != want {
 			t.Fatalf("%s got %s want %s: %v", operation, got, want, err)
 		}

@@ -29,7 +29,7 @@ const (
 )
 
 func SignOnContentDigest() string {
-	return reconciliation.ContentDigestOf(SignOnImplementation, SignOnVersion, EvidenceVersion, SignOnSuspensionVersion, PhysicalRetirementImplementation, SignOnAccessRule, "disjoint-ceph-journal-keys-v1")
+	return reconciliation.ContentDigestOf(SignOnImplementation, SignOnVersion, EvidenceVersion, SignOnSuspensionVersion, PhysicalRetirementImplementation, SignOnAccessRule, "disjoint-ceph-journal-keys-v1", RegistryRefreshRule)
 }
 
 func SignOnBlockID(cluster string) string {
@@ -72,6 +72,7 @@ type SignOnRequest struct {
 	Machines       []string         `json:"machines"`
 	Object         string           `json:"object"`
 	Provider       SignOnProvider   `json:"provider"`
+	RegistryRef    string           `json:"registryRef"`
 	Version        string           `json:"version"`
 }
 
@@ -141,7 +142,7 @@ var signOnLeaves = map[string]monitoringLeaf{
 func (r SignOnRequest) Canonical() ([]byte, error) { return reconciliation.Freeze(r, "Ceph sign-on") }
 
 func (r SignOnRequest) SecretReferences() []string {
-	references := slices.Clone(r.HostSecretRefs)
+	references := append(slices.Clone(r.HostSecretRefs), r.RegistryRef)
 	for _, binding := range r.Bindings {
 		references = append(references, binding.SecretRef)
 	}
@@ -176,7 +177,7 @@ func (r SignOnRequest) document() (unitDocument, oauth2ProxySpec, bool) {
 }
 
 func (r SignOnRequest) consistent() bool {
-	if r.Cluster == "" || r.Controller == "" || r.Image == "" || !reconciliation.ValidSegment(r.Object) || !strictlySorted(r.Machines) || !strictlySorted(r.HostSecretRefs) ||
+	if r.Cluster == "" || r.Controller == "" || r.Image == "" || r.RegistryRef == "" || !reconciliation.ValidSegment(r.Object) || !strictlySorted(r.Machines) || !strictlySorted(r.HostSecretRefs) ||
 		r.Provider.Name == "" || !strings.HasPrefix(r.Provider.IssuerURL, "https://") || !strictlySorted(r.Gateway.Hosts) || r.Gateway.Port < 1 || r.Gateway.Port > 65535 || r.Gateway.Count < 1 || r.Gateway.Count > int64(len(r.Gateway.Hosts)) {
 		return false
 	}
@@ -263,7 +264,7 @@ func signOnRequest(c api.Catalog, object api.Object, base Request, controller st
 	}
 	bundle := provider.Spec().Get("trustBundleRef").Text()
 	r := SignOnRequest{Version: SignOnVersion, Object: object.Name(), Cluster: base.Cluster, Controller: controller, Image: base.Auxiliary[at].Image,
-		HostSecretRefs: hostSecretRefs(base.Hosts), Machines: requestMachines(base), Bindings: []ServiceBinding{},
+		HostSecretRefs: hostSecretRefs(base.Hosts), Machines: requestMachines(base), RegistryRef: base.RegistryRef, Bindings: []ServiceBinding{},
 		Provider: SignOnProvider{IssuerURL: provider.Spec().Get("issuerURL").Text(), Name: provider.Name(), TrustBundle: bundle != ""}}
 	document, _, err := signOnDocument(cluster, object, r.Provider.IssuerURL, r.Provider.TrustBundle)
 	if err != nil {
@@ -458,8 +459,8 @@ func (c SignOnCapability) prepare(ctx context.Context, e lifecycle.Execution) (S
 	if err != nil {
 		return SignOnRequest{}, Request{}, err
 	}
-	if !slices.Equal(r.Machines, scope.Machines) || !slices.Equal(r.HostSecretRefs, hostSecretRefs(scope.Scope.Hosts)) {
-		return SignOnRequest{}, Request{}, cephProofMismatch.Fail("CephSignOn "+r.Object+" froze another Machine set or host keys than the creation proof of CephCluster "+r.Cluster, "")
+	if !slices.Equal(r.Machines, scope.Machines) || !slices.Equal(r.HostSecretRefs, hostSecretRefs(scope.Scope.Hosts)) || r.RegistryRef != scope.Scope.RegistryRef {
+		return SignOnRequest{}, Request{}, cephProofMismatch.Fail("CephSignOn "+r.Object+" froze another Machine set, host keys or registry login than the creation proof of CephCluster "+r.Cluster, "")
 	}
 	authored := slices.IndexFunc(scope.Authored, func(a AuxiliaryReference) bool { return a.Name == signOnImage })
 	completed := slices.IndexFunc(scope.Scope.Auxiliary, func(a AuxiliaryReference) bool { return a.Name == signOnImage })
@@ -488,7 +489,7 @@ func signOnDeadline(operation string) (time.Duration, error) {
 	calls, waits := 0, 0
 	switch operation {
 	case "apply", "resume":
-		calls, waits = 7, 1
+		calls, waits = 7+registryRefreshCalls, 1
 	case "observe":
 		calls = 2
 	case "suspend_prepare":
@@ -514,7 +515,16 @@ func signOnMaterial(e lifecycle.Execution, unit Request, operation string, reade
 	if err != nil {
 		return e, nil, cleanup, err
 	}
-	return bound, append([]lifecycle.MaterialFile{fleetKeyFile(unit.Hosts[0].SSHKeyRef), knownFile}, leaves...), clearKnown, nil
+	files := append([]lifecycle.MaterialFile{fleetKeyFile(unit.Hosts[0].SSHKeyRef), knownFile}, leaves...)
+	if operation != "apply" {
+		return bound, files, clearKnown, nil
+	}
+	login, err := lendRegistry(e, bound, unit.RegistryRef, unit.Registry)
+	if err != nil {
+		clearKnown()
+		return e, nil, cleanup, err
+	}
+	return bound, append(files, login), func() { clearKnown(); bound.Material[registryMaterial].Clear() }, nil
 }
 
 func (c SignOnCapability) run(ctx context.Context, e lifecycle.Execution, operation string, unit Request) (lifecycle.RunResult, error) {
@@ -655,7 +665,7 @@ func (SignOnCapability) SecretClasses(block reconciliation.Block) (secrets.Class
 	if err != nil {
 		return nil, err
 	}
-	classes := secrets.Classes{}.Add(secrets.EffectMaterial, r.HostSecretRefs...)
+	classes := secrets.Classes{}.Add(secrets.EffectMaterial, r.HostSecretRefs...).Add(secrets.AccessCredential, r.RegistryRef)
 	for _, binding := range r.Bindings {
 		class := secrets.EffectMaterial
 		if binding.Path == signOnCABundle {

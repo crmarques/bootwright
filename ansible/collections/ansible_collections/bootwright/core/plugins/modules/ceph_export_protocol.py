@@ -149,6 +149,7 @@ options:
       - kept-user-data
       - kept-unread
       - kept-no-store
+      - registry-busy
       - gateway-dns
       - export-absent
       - export-incomplete

@@ -115,11 +115,11 @@ func TestTwoBlocksWithDifferentSecretsNeverSeeEachOthers(t *testing.T) {
 	for block, want := range map[string]string{"alpha": "alpha-key", "beta": "beta-key"} {
 		for _, consumer := range MaterialConsumers {
 			lent, err := material.lendBound(lendBlock(block), consumer)
-			if err != nil && consumer != ConsumeRootReset && consumer != ConsumeUpdate {
+			if err != nil && consumer != ConsumeRootReset && consumer != ConsumeUpdate && consumer != ConsumeUpdateObserve {
 				t.Fatal(err)
 			}
 			got := slices.Sorted(maps.Keys(lent))
-			if consumer == ConsumeRootReset || consumer == ConsumeUpdate {
+			if consumer == ConsumeRootReset || consumer == ConsumeUpdate || consumer == ConsumeUpdateObserve {
 				if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != "lend.undeclared" || len(got) != 0 {
 					t.Errorf("%s's %s was lent %v (%v) by a capability that declares no such read", block, consumer, got, err)
 				}
@@ -379,7 +379,7 @@ func (d updatingDouble) Update(context.Context, Execution) (Result, error)    { 
 func (d updatingDouble) ObserveUpdate(context.Context, Execution) (Observation, error) {
 	return Observation{}, nil
 }
-func (d updatingDouble) UpdateReads(reconciliation.Block) (map[string][]secrets.Part, error) {
+func (d updatingDouble) UpdateReads(reconciliation.Block, bool) (map[string][]secrets.Part, error) {
 	return d.reads, nil
 }
 

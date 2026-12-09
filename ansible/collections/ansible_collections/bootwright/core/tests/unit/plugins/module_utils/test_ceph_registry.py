@@ -13,12 +13,13 @@ import json
 import os
 import pathlib
 import stat
+import threading
 import time
 from types import SimpleNamespace
 
 import pytest
 
-from ansible_collections.bootwright.core.plugins.module_utils import ceph_native
+from ansible_collections.bootwright.core.plugins.module_utils import ceph_native, ceph_native_registry, host_lock
 
 
 @pytest.fixture
@@ -91,6 +92,8 @@ def registry(cluster_request, tmp_path, monkeypatch):
     monkeypatch.setattr(ceph_native.os, "fstat", lambda fd: simulated_owner(original_fstat(fd)))
     monkeypatch.setattr(ceph_native.os, "stat", stat_file)
     monkeypatch.setattr(ceph_native.os, "fchown", lambda fd, uid, gid: ceph_native.require(uid == gid == 0))
+    # The simulated root owns every inode, the custody lock's included.
+    monkeypatch.setattr(ceph_native.os, "geteuid", lambda: 0)
     markers = Markers()
 
     def forbidden(*args, **kwargs):
@@ -781,6 +784,52 @@ def test_a_rebound_registry_login_is_written_again_into_the_retained_authfile(re
     assert native.refresh_registry(rotated_login(native, "third-password")) and "registry~rotated~2.json" in native.markers.records
     teardown(native)
     assert native.remove_registry() and list(directory.iterdir()) == []
+
+
+def test_registry_custody_waits_for_another_run_on_the_host_then_refuses_registry_busy(registry, monkeypatch):
+    native, directory, material = registry
+    native.prepare_registry(material)
+    lock = ceph_native_registry.lock_name(native.registry_intent())
+    assert host_lock.NAME.fullmatch(lock) and lock.startswith("ceph-registry-")
+    monkeypatch.setattr(ceph_native_registry, "LOCK_WAIT", 0.2)
+    rebound = rotated_login(native)
+    writes = list(native.markers.writes)
+    with host_lock.exclusive(lock, "another run", root=ceph_native_registry.LOCK_ROOT):
+        for call in (native.prove_registry, lambda: native.refresh_registry(rebound), lambda: native.prepare_registry(material), native.remove_registry):
+            with pytest.raises(ceph_native.Refusal, match="^registry-busy$"):
+                call()
+    assert native.markers.writes == writes and (directory / ceph_native.REGISTRY_NAME).read_bytes() == material
+    assert native.refresh_registry(rebound) and not native.registry_held
+    assert host_lock.probe(lock, root=ceph_native_registry.LOCK_ROOT) == "free"
+
+
+def test_two_runs_refreshing_one_hosts_authfile_rotate_it_once(registry):
+    native, directory, material = registry
+    native.prepare_registry(material)
+    rebound = rotated_login(native)
+    other = ceph_native.Worker(native.request, native.host["name"], run=native.run, markers=native.markers)
+    order, inside = [], threading.Event()
+    rotate = ceph_native_registry.Registry.rotate
+
+    def slow(self, *args):
+        order.append(("rotate", threading.current_thread().name))
+        inside.set()
+        time.sleep(0.2)
+        return rotate(self, *args)
+
+    results = {}
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(ceph_native_registry.Registry, "rotate", slow)
+        first = threading.Thread(target=lambda: results.update(first=native.refresh_registry(rebound)), name="first")
+        first.start()
+        assert inside.wait(5)
+        second = threading.Thread(target=lambda: results.update(second=other.refresh_registry(rebound)), name="second")
+        second.start()
+        first.join(5)
+        second.join(5)
+    assert results == {"first": True, "second": False} and order == [("rotate", "first")]
+    assert (directory / ceph_native.REGISTRY_NAME).read_bytes() == rebound
+    assert sorted(name for name in native.markers.records if "rotat" in name) == ["registry~rotated~1.json", "registry~rotating~1.json"]
 
 
 def test_a_refresh_before_any_published_authfile_writes_nothing(registry):

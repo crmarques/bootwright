@@ -24,7 +24,7 @@ const (
 )
 
 func SMBContentDigest() string {
-	return reconciliation.ContentDigestOf(SMBImplementation, SMBVersion, SMBEvidenceVersion, PhysicalRetirementImplementation, "disjoint-ceph-journal-keys-v1")
+	return reconciliation.ContentDigestOf(SMBImplementation, SMBVersion, SMBEvidenceVersion, PhysicalRetirementImplementation, "disjoint-ceph-journal-keys-v1", RegistryRefreshRule)
 }
 
 func SMBBlockID(object string) string { return reconciliation.BlockIdentity("ceph-smb-", object) }
@@ -56,6 +56,7 @@ type SMBRequest struct {
 	Machines       []string        `json:"machines"`
 	Native         json.RawMessage `json:"native"`
 	Object         string          `json:"object"`
+	RegistryRef    string          `json:"registryRef"`
 	ResourceType   string          `json:"resourceType"`
 	Scope          json.RawMessage `json:"scope,omitempty"`
 	Service        *SMBService     `json:"service,omitempty"`
@@ -71,7 +72,7 @@ var smbUserPassword = regexp.MustCompile(`\A/values/users/(?:0|[1-9][0-9]{0,3})/
 func (r SMBRequest) Canonical() ([]byte, error) { return reconciliation.Freeze(r, "Ceph SMB") }
 
 func (r SMBRequest) SecretReferences() []string {
-	references := slices.Clone(r.HostSecretRefs)
+	references := append(slices.Clone(r.HostSecretRefs), r.RegistryRef)
 	for _, binding := range r.Bindings {
 		references = append(references, binding.SecretRef)
 	}
@@ -112,7 +113,7 @@ func (r SMBRequest) nativeLeaf(name string) string {
 
 func (r SMBRequest) consistent() bool {
 	leaf, known := smbIdentityLeaves[r.ResourceType]
-	if !known || r.Cluster == "" || r.Controller == "" || r.Object == "" || r.ID == "" || len(r.Scope) != 0 || !reconciliation.ValidSegment(r.Object) ||
+	if !known || r.Cluster == "" || r.Controller == "" || r.Object == "" || r.ID == "" || r.RegistryRef == "" || len(r.Scope) != 0 || !reconciliation.ValidSegment(r.Object) ||
 		!strictlySorted(r.Machines) || !strictlySorted(r.HostSecretRefs) || r.Bindings == nil || canonicaljson.ProveObject(r.Native) != nil || r.nativeLeaf("resource_type") != r.ResourceType || r.nativeLeaf(leaf) != r.ID {
 		return false
 	}
@@ -283,7 +284,7 @@ func smbRequest(c api.Catalog, object api.Object, base Request, controller strin
 	rt := spec.Get("native", "resource_type").Text()
 	cluster, _ := c.Find(api.CephCluster, base.Cluster)
 	r := SMBRequest{Version: SMBVersion, Object: object.Name(), Cluster: base.Cluster, Controller: controller, ResourceType: rt, ID: spec.Get("native", smbIdentityLeaves[rt]).Text(),
-		HostSecretRefs: hostSecretRefs(base.Hosts), Machines: requestMachines(base), Bindings: []SMBBinding{}}
+		HostSecretRefs: hostSecretRefs(base.Hosts), Machines: requestMachines(base), RegistryRef: base.RegistryRef, Bindings: []SMBBinding{}}
 	native, err := smbNative(c, cluster, object)
 	if err != nil {
 		return SMBRequest{}, err
@@ -428,8 +429,8 @@ func (c SMBCapability) prepare(ctx context.Context, e lifecycle.Execution) (SMBR
 	if err != nil {
 		return SMBRequest{}, ProvedClusterScope{}, err
 	}
-	if !slices.Equal(r.Machines, scope.Machines) || !slices.Equal(r.HostSecretRefs, hostSecretRefs(scope.Scope.Hosts)) {
-		return SMBRequest{}, ProvedClusterScope{}, cephProofMismatch.Fail("CephSMBResource "+r.Object+" froze another Machine set or host keys than the creation proof of CephCluster "+r.Cluster, "")
+	if !slices.Equal(r.Machines, scope.Machines) || !slices.Equal(r.HostSecretRefs, hostSecretRefs(scope.Scope.Hosts)) || r.RegistryRef != scope.Scope.RegistryRef {
+		return SMBRequest{}, ProvedClusterScope{}, cephProofMismatch.Fail("CephSMBResource "+r.Object+" froze another Machine set, host keys or registry login than the creation proof of CephCluster "+r.Cluster, "")
 	}
 	if r.Service != nil && len(r.Images) == 0 {
 		return SMBRequest{}, ProvedClusterScope{}, cephRecordsMissing.Fail("CephSMBResource "+r.Object+" froze no samba image", "")
@@ -455,9 +456,9 @@ func smbDeadline(r SMBRequest, operation string) (time.Duration, error) {
 	calls, waits := 0, 0
 	switch operation {
 	case "apply":
-		calls = 3
+		calls = 3 + registryRefreshCalls
 		if r.ResourceType == api.SMBShare {
-			calls, waits = 4, 1
+			calls, waits = 4+registryRefreshCalls, 1
 		}
 	case "observe":
 		calls = 1
@@ -487,6 +488,14 @@ func (c SMBCapability) run(ctx context.Context, e lifecycle.Execution, operation
 		return lifecycle.RunResult{}, err
 	}
 	defer cleanup()
+	if operation == "apply" {
+		login, err := lendRegistry(e, execution, r.RegistryRef, scope.Scope.Registry)
+		if err != nil {
+			return lifecycle.RunResult{}, err
+		}
+		defer execution.Material[registryMaterial].Clear()
+		files = append(files, login)
+	}
 	return c.runner.Run(ctx, lifecycle.RunFor(execution, lifecycle.Invocation{Implementation: SMBImplementation, Operation: operation, Variable: "bootwright_ceph_smb", Canonical: canonical,
 		Placement: machine.Placement{Connection: machine.ConnectionLocal, Machine: r.Controller}, Materials: files, Refusals: smbRefusals(), NativeErrors: true, Deadline: deadline}))
 }

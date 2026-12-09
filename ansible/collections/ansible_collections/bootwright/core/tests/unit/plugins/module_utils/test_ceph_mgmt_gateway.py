@@ -402,8 +402,9 @@ def test_execute_unit_checks_the_bound_digest(monkeypatch):
     result = ceph_core.execute(request, "apply", "d" * 64, transport, now=lambda: 0, pause=lambda seconds: None)
     assert result["evidence"]["ready"] is True and result["evidence"]["endpoint"] == served
     cert, both = ["mgmtGatewayCertificate"], sorted(MATERIAL)
-    assert transport.private == [("prerequisites", []), ("ingress_firewall", []), ("ingress_firewall", []), ("unit", both), ("observe", cert),
-                                 ("observe", cert), ("vip_holder", []), ("grafana_route", [])]
+    refreshed = [("registry_refresh", ["registryJSON"])] * len(request["hosts"])
+    assert transport.private == [("prerequisites", []), ("ingress_firewall", []), ("ingress_firewall", [])] + refreshed + [
+        ("unit", both), ("observe", cert), ("observe", cert), ("vip_holder", []), ("grafana_route", [])]
     removed = {"exists": False, "ready": False, "removed": True, "partial": False, "daemons": [], "endpoint": {"certificateSHA256": "", "reachable": False}}
     transport = MaterialTransport(request, served)
     transport.observed.update(removed)

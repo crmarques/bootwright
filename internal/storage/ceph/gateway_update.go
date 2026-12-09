@@ -61,7 +61,7 @@ func (Capability) RemovalLeaves(reconciliation.Block) ([]string, error) {
 	return nil, nil
 }
 
-func (Capability) UpdateReads(block reconciliation.Block) (map[string][]secrets.Part, error) {
+func (Capability) UpdateReads(block reconciliation.Block, effect bool) (map[string][]secrets.Part, error) {
 	r, err := DecodeRequest(block.Request)
 	if err != nil || len(updatedLeaves(r)) == 0 {
 		return nil, err
@@ -72,7 +72,12 @@ func (Capability) UpdateReads(block reconciliation.Block) (map[string][]secrets.
 		reads[host.HostKeyRef] = []secrets.Part{secrets.PublicKeyPart}
 		reads[host.KnownHostsRef] = []secrets.Part{secrets.ValuePart}
 	}
-	reads[gatewayTLSSecret(r.Gateway)] = []secrets.Part{secrets.CertificatePart, secrets.PrivateKeyPart}
+	tls := gatewayTLSSecret(r.Gateway)
+	reads[tls] = []secrets.Part{secrets.CertificatePart}
+	if effect {
+		reads[tls] = append(reads[tls], secrets.PrivateKeyPart)
+		reads[r.RegistryRef] = []secrets.Part{secrets.UsernamePart, secrets.PasswordPart}
+	}
 	delete(reads, "")
 	return reads, nil
 }

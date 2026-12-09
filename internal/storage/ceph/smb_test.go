@@ -421,6 +421,7 @@ func TestSMBRequestCarriesDescriptorsNeverSecretBytes(t *testing.T) {
 				index := string(rune('0' + i))
 				want = append(want, lifecycle.MaterialFile{Name: "smb-secret-" + index, Secret: b.SecretRef, Part: secrets.ValuePart, Variable: "smbSecret" + index})
 			}
+			want = append(want, lifecycle.MaterialFile{Name: "registry", Secret: registryMaterial, Part: secrets.ValuePart, Variable: "registryJSON"})
 			if got := runner.request.Materials; !slices.Equal(got, want) {
 				t.Fatalf("material files %+v, want %+v", got, want)
 			}
@@ -457,7 +458,7 @@ func TestSMBContentDigestMovesWithItsContract(t *testing.T) {
 	if SMBImplementation != "storage-ceph-smb-v1" || SMBVersion != "ceph-smb-v1" || SMBEvidenceVersion != "ceph-smb-evidence-v1" || SMBManagerModule != "smb" {
 		t.Fatalf("the SMB contract is %s %s %s %s", SMBImplementation, SMBVersion, SMBEvidenceVersion, SMBManagerModule)
 	}
-	d := sha256.Sum256([]byte("storage-ceph-smb-v1\x00ceph-smb-v1\x00ceph-smb-evidence-v1\x00storage-ceph-physical-retirement-v1\x00disjoint-ceph-journal-keys-v1"))
+	d := sha256.Sum256([]byte("storage-ceph-smb-v1\x00ceph-smb-v1\x00ceph-smb-evidence-v1\x00storage-ceph-physical-retirement-v1\x00disjoint-ceph-journal-keys-v1\x00registry-login-refreshed-before-native-pull-v1"))
 	if SMBContentDigest() != hex.EncodeToString(d[:]) {
 		t.Fatalf("the SMB content digest is %s", SMBContentDigest())
 	}
@@ -661,7 +662,7 @@ func TestSMBPlanNamesItsSecretsAndSubjects(t *testing.T) {
 		if err != nil {
 			t.Fatal(diagnostics.Of(err))
 		}
-		if want := []string{"alice-password", "bob-password", "fleet-key"}; !slices.Equal(plan.Secrets, want) {
+		if want := []string{"alice-password", "bob-password", "fleet-key", "registry"}; !slices.Equal(plan.Secrets, want) {
 			t.Fatalf("%s: the SMB plan binds %v, want %v", verb, plan.Secrets, want)
 		}
 		descriptions := []string{}
@@ -693,12 +694,12 @@ func TestSMBPlanBindsEveryHostKeySecret(t *testing.T) {
 		}
 	}
 	catalog := api.NewCatalog(objects)
-	want := []string{"alice-password", "bob-password", "fleet-key"}
+	want := []string{"alice-password", "bob-password", "fleet-key", "registry"}
 	for _, h := range smbBase(t, catalog).Hosts {
 		want = append(want, h.Machine+"-host-key")
 	}
 	slices.Sort(want)
-	if len(want) != 6 {
+	if len(want) != 7 {
 		t.Fatalf("the cluster binds %v", want)
 	}
 	plan, err := NewSMB(nil).Plan(context.Background(), lifecycle.PlanInput{Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: "synthetic"}, State: compilation.NewState(catalog, catalog, nil), Controller: "controller"})
@@ -713,7 +714,7 @@ func TestSMBPlanBindsEveryHostKeySecret(t *testing.T) {
 func TestSMBDeadline(t *testing.T) {
 	catalog := smbGraph(t)
 	base := sambaBase(t, catalog)
-	for name, want := range map[string][2]time.Duration{"smb-users": {2040 * time.Second, 720 * time.Second}, "smb-files": {2040 * time.Second, 720 * time.Second}, "smb-docs": {3600 * time.Second, 1380 * time.Second}} {
+	for name, want := range map[string][2]time.Duration{"smb-users": {2700 * time.Second, 720 * time.Second}, "smb-files": {2700 * time.Second, 720 * time.Second}, "smb-docs": {4260 * time.Second, 1380 * time.Second}} {
 		r := builtSMB(t, catalog, base, name)
 		apply, err := smbDeadline(r, "apply")
 		observe, observeErr := smbDeadline(r, "observe")

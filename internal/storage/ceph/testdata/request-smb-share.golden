@@ -37,6 +37,7 @@
     "share_id": "docs"
   },
   "object": "smb-docs",
+  "registryRef": "registry",
   "resourceType": "ceph.smb.share",
   "service": {
     "clustered": true,

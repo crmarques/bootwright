@@ -844,7 +844,8 @@ def test_execute_unit_passes_bound_material_to_its_apply_phase_only(monkeypatch)
     transport = MaterialTransport(request, ready_after=2)
     result = ceph_core.execute(request, "apply", "d" * 64, transport, now=lambda: 0, pause=lambda seconds: None)
     assert result["evidence"]["ready"] is True and [row["service"] for row in result["evidence"]["daemons"]] == ["grafana", "ceph-exporter"]
-    assert transport.private == [("prerequisites", []), ("unit", sorted(MATERIAL)), ("observe", []), ("observe", [])]
+    refreshed = [("registry_refresh", ["registryJSON"])] * len(request["hosts"])
+    assert transport.private == [("prerequisites", [])] + refreshed + [("unit", sorted(MATERIAL)), ("observe", []), ("observe", [])]
     for operation, observed in (("observe", {}), ("destroy", {"exists": False, "ready": False, "removed": True, "partial": False, "daemons": []})):
         transport = MaterialTransport(request)
         transport.observed.update(observed)

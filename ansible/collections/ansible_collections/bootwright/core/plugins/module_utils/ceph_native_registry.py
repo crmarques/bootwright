@@ -6,12 +6,14 @@ from __future__ import annotations
 # pylint: disable=unidiomatic-typecheck
 
 import contextlib
+import functools
 import hashlib
 import ipaddress
 import os
 import re
 import stat
 
+from ansible_collections.bootwright.core.plugins.module_utils import host_lock
 from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import (
     REGISTRY_FILE, REGISTRY_NAME, Refusal, canonical, publish_regular, registry_authority, registry_directory, registry_exists, registry_metadata,
     registry_metadata_record, registry_pending_metadata, registry_proxy, registry_read, registry_scope, require,
@@ -148,6 +150,43 @@ def route_present(request, recorded, remove=False):
 
 
 ROTATION_LIMIT = 64
+LOCK_ROOT = host_lock.ROOT
+LOCK_WAIT = 60.0
+
+
+def lock_name(intent):
+    """One host lock per cluster's registry custody, named from the intent anchor's owner and fsid digest."""
+    return "ceph-registry-" + intent["anchor"].rsplit("-", 1)[1][:32] + ".lock"
+
+
+@contextlib.contextmanager
+def custody(worker, intent):
+    """Hold the cluster's registry lock on this host for every read and write of its retained authfile and its custody records.
+
+    Concurrent blocks of one cluster refresh, prepare, prove and remove the one authfile; each waits up to LOCK_WAIT for the lock, then
+    refuses registry-busy. A worker already holding it, as a refresh that proves its result does, takes it again without waiting."""
+    if getattr(worker, "registry_held", False):
+        yield
+        return
+    with contextlib.ExitStack() as stack:
+        try:
+            stack.enter_context(host_lock.exclusive(lock_name(intent), "ceph registry " + intent["host"], wait=LOCK_WAIT, root=LOCK_ROOT))
+        except (host_lock.Busy, host_lock.Unsafe):
+            raise Refusal("registry-busy") from None
+        worker.registry_held = True
+        try:
+            yield
+        finally:
+            worker.registry_held = False
+
+
+def held(method):
+    """Run a custody method under the cluster's registry lock."""
+    @functools.wraps(method)
+    def locked(self, *args, **kwargs):
+        with custody(self.worker, self.registry_intent()):
+            return method(self, *args, **kwargs)
+    return locked
 
 
 def custody_record(value, intent, pending=False):
@@ -281,6 +320,7 @@ class Registry:
                 "host": self.worker.host["name"], "registry": registry_authority(self.worker.request), "path": REGISTRY_FILE,
                 "anchor": ".bootwright-registry-" + token}
 
+    @held
     def registry_preflight(self, wanted):
         """No mutation or adoption before foreign account and file checks pass."""
         require(self.worker.markers.owned(), "ownership")
@@ -309,6 +349,7 @@ class Registry:
                 require(final is not None and registry_pending_metadata(final[0]) == pending["metadata"] and final[1] == wanted, "registry-ownership")
         return intent, pending, ready
 
+    @held
     def prepare_registry(self, wanted):
         """Publish the credential using a named inode proof and anonymous contents."""
         intent, pending, ready = self.worker.registry_preflight(wanted)
@@ -332,6 +373,7 @@ class Registry:
         self.worker.prove_registry(wanted)
         return True
 
+    @held
     def prove_registry(self, wanted=None):
         require(self.worker.markers.owned(), "ownership")
         intent = self.worker.registry_intent()
@@ -350,6 +392,7 @@ class Registry:
             require(wanted is None or item[1] == wanted, "registry-ownership")
         self.prove_route()
 
+    @held
     def refresh_registry(self, wanted):
         """Write the bound registry login into the retained authfile again when a rebind changed it, before any native pull reads it.
 
@@ -458,6 +501,7 @@ class Registry:
         require(isinstance(keys, list) and len(keys) <= 4096 and all(isinstance(key, str) and len(key) <= 4096 for key in keys), "native-output")
         require(len(set(keys)) == len(keys) and "mgr/cephadm/registry_credentials" not in keys, "registry-credentials-present")
 
+    @held
     def remove_registry(self):
         """Internal inverse remains unreachable from the closed destroy phase."""
         proof = {"version": "ceph-native-teardown-v1", "owner": self.worker.request["owner"], "fsid": self.worker.request["fsid"],

@@ -21,7 +21,7 @@ import yaml
 from ansible_collections.bootwright.core.tests.unit.ceph_goldens import IMAGES_SECONDS
 from ansible_collections.bootwright.core.plugins.module_utils import (
     ceph_core, ceph_evidence, ceph_transport, ceph_host_runtime, ceph_host_worker, ceph_native, ceph_native_resources, ceph_native_worker, ceph_pull_broker,
-    ceph_registry_discovery,
+    ceph_native_object, ceph_native_units, ceph_registry_discovery, ceph_smb_native,
     ceph_tunnel_staging,
 )
 from ansible_collections.bootwright.core.plugins.module_utils import native_diagnostics, native_specializations
@@ -686,7 +686,7 @@ def test_private_input_is_opened_without_links_and_not_in_argv(core_request, tmp
                                             "native_diagnostics",
                                             "canonical_json", "bounded_process", "tls_trust", "ceph_monitoring_template",
                                             "native_specializations", "ceph_pull_broker", "held_directory", "registry_auth", "private_files", "atomic_publish",
-                                            "host_lock", "file_identity",
+                                            "host_lock", "file_identity", "managedos_host_selinux",
                                             "ceph_native_nfs", "ceph_native_nvmeof", "ceph_native_observability",
                                             "ceph_signon_native", "ceph_native_units", "ceph_native_object", "ceph_smb_native", "ceph_replication_native",
                                             "ceph_export_dns", "ceph_export_native",
@@ -1973,6 +1973,10 @@ class ReadinessTransport:
         return {"clusterPublicKey": "owned-cluster-public-key", "clusterPrivateKey": "owned-private-key", "knownHosts": "owned-host-keys",
                 "registryJSON": "protected-registry-material"}
 
+    @staticmethod
+    def registry_material():
+        return {"registryJSON": "protected-registry-material"}
+
     def call(self, host, phase, private=None, *, timeout=None, devices=None, service=None):
         del private
         self.calls.append((host["name"], phase, timeout))
@@ -2108,6 +2112,79 @@ def test_a_resumed_cluster_writes_its_bound_registry_login_on_every_authorized_h
     assert not [phase for unused, phase in calls if phase in ("claim", "authorize", "bootstrap")]
     assert [material for unused, phase, material in private_calls if phase == "registry_refresh"] == [
         {"registryJSON": "protected-registry-material"}] * 3
+
+
+# Each native call that makes cephadm deploy a daemon, whose missing image podman pulls with the retained authfile, by module and enclosing
+# function, with the procedure and table phase it runs in. The exempt sites deploy nothing new: a mgr redeploy in place reuses the image its
+# host already holds, and a monitoring login update re-applies an unchanged Grafana placement, which cephadm redeploys nowhere.
+NATIVE_DEPLOYS = {
+    ("ceph_native", "Worker.enroll"): ("cluster", "enroll"),
+    ("ceph_native", "Worker.services"): ("cluster", "services"),
+    ("ceph_native_object", "ObjectWorker.gateway_service"): ("gateway", "gateway_service"),
+    ("ceph_native_object", "ObjectWorker.gateway_update"): ("gateway", "gateway_update"),
+    ("ceph_native_object", "ObjectWorker.gateway_redeploy"): ("gateway", "gateway_redeploy"),
+    ("ceph_native_units", "UnitWorker.apply_documents"): ("service", "unit"),
+    ("ceph_smb_native", "SMBWorker.apply_resource.declare"): ("smb", "smb_apply"),
+}
+EXEMPT_DEPLOYS = {("ceph_native_dashboard", "Dashboard.dashboard_schedule_redeploy"), ("ceph_native_dashboard", "Dashboard.dashboard_redeploy_next"),
+                  ("ceph_monitoring_logins_native", "LoginWorker.grafana_spec")}
+DEPLOY_VERBS = {("orch", "apply"), ("smb", "apply"), ("orch", "redeploy"), ("daemon", "redeploy")}
+
+
+def deploy_sites():
+    """Every (module, enclosing function) whose call names a deploy verb in its positional string arguments."""
+    import ast
+    sites = set()
+    for path in sorted(Path(ceph_core.__file__).parent.glob("*.py")):
+        def visit(node, names, module=path.stem):
+            for child in ast.iter_child_nodes(node):
+                inner = names + [child.name] if isinstance(child, (ast.FunctionDef, ast.ClassDef)) else names
+                if isinstance(child, ast.Call):
+                    words = [arg.value for arg in child.args if isinstance(arg, ast.Constant) and isinstance(arg.value, str)]
+                    if any(tuple(words[i:i + 2]) in DEPLOY_VERBS for i in range(len(words))):
+                        sites.add((module, ".".join(names)))
+                visit(child, inner)
+        visit(ast.parse(path.read_text(encoding="utf-8")), [])
+    return sites
+
+
+def test_every_native_deploy_runs_in_a_phase_of_the_native_pull_route_table():
+    assert deploy_sites() == set(NATIVE_DEPLOYS) | EXEMPT_DEPLOYS
+    for procedure, phase in NATIVE_DEPLOYS.values():
+        assert phase in ceph_core.NATIVE_PULL_PHASES[procedure]
+    assert set(ceph_core.NATIVE_PULL_PHASES) == {procedure for procedure, unused in NATIVE_DEPLOYS.values()}
+    assert set(ceph_core.NATIVE_PULL_PHASES["service"]) <= ceph_native_units.PHASES
+    assert set(ceph_core.NATIVE_PULL_PHASES["gateway"]) <= set(ceph_native_object.APPLY_PHASES + ceph_native_object.UPDATE_PHASES)
+    assert set(ceph_core.NATIVE_PULL_PHASES["smb"]) <= ceph_smb_native.PHASES
+    assert set(ceph_core.NATIVE_PULL_PHASES["cluster"]) <= ceph_native.CORE_PHASES
+
+
+@pytest.mark.parametrize("procedure", ["service", "gateway"])
+def test_a_resumed_unit_or_gateway_writes_its_bound_registry_login_on_every_request_host_before_its_first_native_pull(procedure):
+    request, fake = ((service_units.unit_request("direct"), service_units.Transport) if procedure == "service"
+                     else (object_gateway.gateway_request(), object_gateway.Transport))
+    transport = fake(request)
+    assert ceph_core.execute(request, "apply", "d" * 64, transport, now=lambda: 0, pause=lambda seconds: None)["evidence"]["ready"]
+    hosts = [host["name"] for host in request["hosts"]]
+    assert sorted(host for host, unused in transport.refreshes) == hosts
+    assert all(private == {"registryJSON": "protected-registry-material"} for unused, private in transport.refreshes)
+    first = min(transport.sequence.index(phase) for phase in ceph_core.NATIVE_PULL_PHASES[procedure] if phase in transport.sequence)
+    assert transport.sequence[:first].count("registry_refresh") == len(hosts)
+    for operation in ("observe", "destroy"):
+        quiet = fake(request, observed={"exists": False, "ready": False, "removed": True, "partial": False, "daemons": []} if operation == "destroy" else None)
+        if procedure == "gateway" and operation == "destroy":
+            quiet.observed["resource"] = {"id": "", "path": ""}
+        ceph_core.execute(request, operation, "d" * 64, quiet, now=lambda: 0, pause=lambda seconds: None)
+        assert quiet.refreshes == []
+
+
+def test_a_refresh_round_refuses_an_answer_outside_its_closed_shape():
+    request = service_units.unit_request("direct")
+    for answer in ({}, {"changed": 1}, {"changed": False, "extra": True}, ["changed"]):
+        transport = service_units.Transport(request)
+        transport.call = lambda host, phase, private=None, answer=answer: answer
+        with pytest.raises(ceph_native.Refusal, match="^evidence$"):
+            ceph_core.refresh_round(transport, request["hosts"])
 
 
 @pytest.mark.parametrize("failure,reason", [("unknown", "native-command"), ("malformed", "evidence"), ("unowned", "not-ready"), ("slow", "not-ready")])

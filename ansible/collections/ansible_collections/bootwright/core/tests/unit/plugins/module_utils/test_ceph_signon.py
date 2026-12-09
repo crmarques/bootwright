@@ -892,7 +892,7 @@ class SSOTransport(units.Transport):
         return super().call(host, phase, timeout=timeout)
 
 
-def phases_of(transport, skip=("observe", "vip_holder")):
+def phases_of(transport, skip=("observe", "vip_holder", "registry_refresh")):
     return [(name, phase) for name, phase, unused in transport.private if phase not in skip]
 
 
@@ -922,6 +922,12 @@ def test_a_sign_on_apply_runs_discovery_then_the_unit_then_the_proofs_then_the_o
     assert ("node-1", "sso", []) in transport.private and ("node-1", "signon_routes", []) in transport.private
     assert [phase for unused, phase, unused_private in transport.private[-5:]].count("observe") >= 1
     assert "grafana_route" not in [phase for unused, phase in phases]
+    ordered = [phase for unused, phase, unused_private in transport.private]
+    refreshed = [index for index, phase in enumerate(ordered) if phase == "registry_refresh"]
+    assert len(refreshed) == len(request["hosts"]) and max(i for i, p in enumerate(ordered) if p == "signon_discovery") < min(refreshed)
+    assert max(refreshed) < ordered.index("unit")
+    assert sorted(name for name, unused in transport.refreshes) == sorted(host["name"] for host in request["hosts"])
+    assert all(private == ["registryJSON"] for unused, phase, private in transport.private if phase == "registry_refresh")
 
 
 def test_a_sign_on_apply_stops_before_any_effect_when_a_proxy_host_cannot_read_the_issuer():

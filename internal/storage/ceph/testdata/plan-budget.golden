@@ -83,7 +83,7 @@
         "observe": 6000
       },
       {
-        "apply": 2280,
+        "apply": 2940,
         "destroy": 1380,
         "id": "ceph-service-example-crash",
         "implementation": "storage-ceph-core-v1",
@@ -204,7 +204,7 @@
         "observe": 8640
       },
       {
-        "apply": 2280,
+        "apply": 2940,
         "destroy": 1380,
         "id": "ceph-service-example-crash",
         "implementation": "storage-ceph-core-v1",

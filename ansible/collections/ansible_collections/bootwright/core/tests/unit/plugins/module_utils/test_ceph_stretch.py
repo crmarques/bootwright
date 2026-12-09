@@ -518,6 +518,10 @@ def test_the_cluster_block_activates_stretch_after_services_and_before_readiness
     assert "observe" in phases[:locate] and "observe" in phases[enable:dashboard]
     if stage == "complete":
         assert not {"bootstrap", "enroll", "services", "claim", "authorize"} & set(phases)
+        # A complete cluster that is not ready writes the login its run bound into every host's authfile before stretch activation.
+        refreshed = [index for index, phase in enumerate(phases) if phase == "registry_refresh"]
+        assert sorted(host for host, phase, unused in transport.calls if phase == "registry_refresh") == sorted(h["name"] for h in value["hosts"])
+        assert refreshed and max(refreshed) < locate
     else:
         assert phases.index("services") < locate
 

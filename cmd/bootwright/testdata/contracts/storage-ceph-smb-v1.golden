@@ -1,5 +1,5 @@
 implementation: storage-ceph-smb-v1
-content-digest: 5f4e569a1ae79a747213fa29eefc8e924a1624c90b37a3c814d443c818782c11
+content-digest: 424324b2aee4ae0665e49da87f94f0e4f5552205ea7df34df5b3d8f4a44ef8be
 request-version: ceph-smb-v1
 automation-formats: none
 mark-formats: bootwright-owner
@@ -8,6 +8,7 @@ fixed-places: /var/lib/bootwright/ceph
 effect-pins:
   storage-ceph-physical-retirement-v1
   disjoint-ceph-journal-keys-v1
+  registry-login-refreshed-before-native-pull-v1
 request-identity:
   cluster
   object
@@ -31,6 +32,7 @@ request-schema:
   machines []string
   native opaque
   object string
+  registryRef string
   resourceType string
   scope opaque omitempty
   service *struct ceph.SMBService omitempty

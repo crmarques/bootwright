@@ -162,6 +162,7 @@ SMB = {
     "machines": ["machine-1"],
     "native": {"cephfs": {"subvolume": "docs", "volume": "files"}, "cluster_id": "files", "resource_type": "ceph.smb.share", "share_id": "docs"},
     "object": "smb-docs",
+    "registryRef": "registry",
     "resourceType": "ceph.smb.share",
     "scope": HOST["cluster"],
     "service": {"clustered": False, "hosts": ["node-1"], "name": "smb.files"},

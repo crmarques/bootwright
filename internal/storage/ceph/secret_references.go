@@ -132,7 +132,7 @@ func (SMBCapability) SecretClasses(block reconciliation.Block) (secrets.Classes,
 	if err != nil {
 		return nil, err
 	}
-	classes := secrets.Classes{}.Add(secrets.EffectMaterial, r.HostSecretRefs...)
+	classes := secrets.Classes{}.Add(secrets.EffectMaterial, r.HostSecretRefs...).Add(secrets.AccessCredential, r.RegistryRef)
 	for _, binding := range r.Bindings {
 		classes.Add(secrets.EffectMaterial, binding.SecretRef)
 	}
