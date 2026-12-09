@@ -158,3 +158,20 @@ func TestASkippedSecretsDirectoryHoldingYAMLIsReportedUnread(t *testing.T) {
 		t.Fatalf("skipped secrets directories = %v and %d files, want %v and the Environment", got.SkippedSecrets, len(got.Files), want)
 	}
 }
+
+func TestSingleFileReadRefusesCanceledOrInvalidAcquisition(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	path := filepath.Join(t.TempDir(), "missing.yaml")
+	if data, err := (Reader{}).ReadFile(ctx, path, 64); data != nil || !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled read = %q, %v", data, err)
+	}
+	for _, limit := range []int{0, desiredstate.MaxFileBytes + 1} {
+		if data, err := (Reader{}).ReadFile(t.Context(), path, limit); data != nil || err == nil {
+			t.Fatalf("invalid bound %d read %q (%v)", limit, data, err)
+		}
+	}
+	if data, err := (Reader{}).ReadFile(t.Context(), path, 64); data != nil || err == nil {
+		t.Fatalf("missing file read %q (%v)", data, err)
+	}
+}

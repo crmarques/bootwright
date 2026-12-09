@@ -1,6 +1,7 @@
 package driver
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -129,5 +130,37 @@ func TestARevertWhoseTargetLeftEndsInItsNamedStop(t *testing.T) {
 	}
 	if _, err := DecodeEvidence(evidence(nil, []co.Ref{{APIVersion: "nmstate.io/v1", Kind: "Node; rm", Name: "x"}}), "digest", evidenceVersion); err == nil {
 		t.Fatal("evidence naming an unsafe retriggered object was admitted")
+	}
+}
+
+func TestRemovalReportsOnlyWhatTheFrozenReceiptsProve(t *testing.T) {
+	created := co.Receipt{Ref: namespace, UID: "uid", DesiredDigest: "d", Disposition: "created", Basis: co.Created}
+	execution := lifecycle.Execution{Block: reconciliation.Block{RequestDigest: "digest"}, PreviousEvidence: receiptEvidence(t, created)}
+	result := func(postcondition bool, gone ...co.Ref) lifecycle.RunResult {
+		return lifecycle.RunResult{Outcome: reconciliation.OutcomeChanged, Evidence: encoded(t, Evidence{
+			Evidence:      co.Evidence{Receipts: []co.Receipt{}, OLM: []co.OLMFacts{}, Dependents: []co.DependentFacts{}, Checks: []co.CheckResult{}, Observations: []co.ObjectObservation{}},
+			Postcondition: postcondition, Removed: gone, Retired: true, Request: "digest", Version: evidenceVersion,
+		})}
+	}
+	settled := result(true, namespace)
+	if removed, err := Destroyed(execution, settled, nil, evidenceVersion); err != nil || removed.Outcome != reconciliation.OutcomeChanged {
+		t.Fatalf("proved removal = %+v (%v)", removed, err)
+	}
+	for _, run := range []lifecycle.RunResult{result(false), {Outcome: reconciliation.OutcomeUnknown, Evidence: settled.Evidence}} {
+		removed, err := Destroyed(execution, run, nil, evidenceVersion)
+		if removed.Outcome != reconciliation.OutcomeUnknown || err == nil {
+			t.Fatalf("unproved removal = %+v (%v)", removed, err)
+		}
+	}
+	if seen, err := RemovalObserved(execution, settled, nil, evidenceVersion); err != nil || seen.Effect != reconciliation.EffectCompleted {
+		t.Fatalf("proved observation = %+v (%v)", seen, err)
+	}
+	cause := errors.New("adapter unavailable")
+	if seen, err := RemovalObserved(execution, settled, cause, evidenceVersion); !errors.Is(err, cause) || seen.Effect != reconciliation.EffectUnknown {
+		t.Fatalf("unavailable observation = %+v (%v)", seen, err)
+	}
+	execution.PreviousEvidence = []byte(`{}`)
+	if seen, err := RemovalObserved(execution, settled, nil, evidenceVersion); err != nil || seen.Effect != reconciliation.EffectUnknown {
+		t.Fatalf("unreadable apply proof yielded %+v (%v)", seen, err)
 	}
 }

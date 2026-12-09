@@ -506,3 +506,31 @@ func TestTheControllerRowsDistinguishControllerWorkFromBlockers(t *testing.T) {
 		})
 	}
 }
+
+func TestPreviewRefusalDistinguishesUnknownAndFailedChecks(t *testing.T) {
+	for _, tc := range []struct {
+		name, code string
+		statuses   []string
+	}{
+		{name: "no blocking checks", statuses: []string{capacity.Passed, capacity.Pending}},
+		{name: "unverified", statuses: []string{capacity.Unknown}, code: "preflight.unknown"},
+		{name: "blocked", statuses: []string{capacity.Unknown, capacity.Failed}, code: "preflight.failed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var checks []capacity.Check
+			for _, status := range tc.statuses {
+				checks = append(checks, capacity.Check{Status: status})
+			}
+			got := diagnostics.Of(PreviewRefusal("example", checks))
+			if tc.code == "" {
+				if len(got) != 0 {
+					t.Fatalf("passed or deferred checks refused: %v", got)
+				}
+				return
+			}
+			if len(got) != 1 || got[0].Code != tc.code || !strings.Contains(got[0].Remediation, "apply --dry-run --context example") {
+				t.Fatalf("diagnostics = %+v, want %s and the reviewed retry", got, tc.code)
+			}
+		})
+	}
+}

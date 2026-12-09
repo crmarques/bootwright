@@ -2,6 +2,7 @@ package inventory
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/machine/diskselection"
@@ -76,5 +77,23 @@ func TestLiveDiskCheckComparesBootAndDeviceSequenceAcrossSnapshots(t *testing.T)
 				t.Fatalf("report %+v, err %v, calls %d", report, err, calls)
 			}
 		})
+	}
+}
+
+func TestLiveDiskCheckNeverReturnsAPartialReportAfterAScanFailure(t *testing.T) {
+	for _, failRead := range []int{1, 2} {
+		calls := 0
+		cause := errors.New("inventory unavailable")
+		want := DiskCheckRequest{WWN: "0x5000000000000001", SizeBytes: 8192}
+		report, err := CheckDisk(t.Context(), want, func(context.Context, bool) (DiskSnapshot, error) {
+			calls++
+			if calls == failRead {
+				return DiskSnapshot{}, cause
+			}
+			return DiskSnapshot{Complete: true, Boot: "boot"}, nil
+		})
+		if report != nil || !errors.Is(err, cause) || calls != failRead {
+			t.Fatalf("failure on scan %d: report = %+v, err = %v, calls = %d", failRead, report, err, calls)
+		}
 	}
 }

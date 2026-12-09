@@ -155,3 +155,19 @@ func TestAManagedArtifactMirrorNotYetFilledIsPending(t *testing.T) {
 		}
 	}
 }
+
+func TestTheArtifactMirrorRequiresAProvedSizeEvenWhenItAnswers(t *testing.T) {
+	for _, tc := range []struct {
+		code int
+		next string
+	}{
+		{200, "Content-Length"},
+		{206, "Content-Length"},
+		{503, "verified HTTPS"},
+	} {
+		check := mirrorFileCheck(mirrorFile("example tool", "tool", tc.code, -1, ""), "example")
+		if check.Status != capacity.Unknown || !strings.Contains(check.Next, tc.next) {
+			t.Fatalf("HTTP %d without a proved size gave %+v", tc.code, check)
+		}
+	}
+}

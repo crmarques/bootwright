@@ -370,3 +370,29 @@ func TestCompareSeparatesRequestFromEdgeChanges(t *testing.T) {
 		t.Fatal("an added block reads as an edge change")
 	}
 }
+
+func TestMergedEdgesAddsOnlyPendingDependenciesAndReportsCycles(t *testing.T) {
+	a, b, c := definition("a"), definition("b"), definition("c")
+	a.Dependencies = []string{"b"}
+	frozen := deltaPlan(t, a, b, c)
+	a.Dependencies = []string{"c"}
+	b.Dependencies = []string{"a"}
+	fresh := deltaPlan(t, a, b, c)
+	cyclic, cycle := MergedEdges(frozen, fresh, func(string) bool { return true })
+	if !slices.Contains(cycle, "a") || !slices.Contains(cycle, "b") || slices.Contains(cycle, "c") {
+		t.Fatalf("cycle = %v, want only the mutually dependent blocks", cycle)
+	}
+	if block, _ := cyclic.Block("a"); !slices.Equal(block.Dependencies, []string{"b", "c"}) {
+		t.Fatalf("merged dependencies = %v, want both frozen and fresh edges", block.Dependencies)
+	}
+	settled, cycle := MergedEdges(frozen, fresh, func(id string) bool { return id != "b" })
+	if len(cycle) != 0 {
+		t.Fatalf("settled block acquired a new dependency: %v", cycle)
+	}
+	if block, _ := settled.Block("b"); len(block.Dependencies) != 0 {
+		t.Fatalf("settled dependencies = %v", block.Dependencies)
+	}
+	if block, _ := frozen.Block("a"); !slices.Equal(block.Dependencies, []string{"b"}) {
+		t.Fatalf("changed the frozen plan's dependencies: %v", block.Dependencies)
+	}
+}

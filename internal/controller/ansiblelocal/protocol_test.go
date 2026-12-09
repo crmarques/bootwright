@@ -17,10 +17,15 @@ func TestAPreparationCarriesExactlyItsAddedSources(t *testing.T) {
 		preparation string
 		valid       bool
 	}{
-		"tools":              {`{"addedSources":["tool-one"]}`, true},
-		"no added sources":   {`{}`, false},
-		"a native inventory": {`{"addedSources":[],"inventorySHA256":"` + sha + `"}`, false},
-		"sources not a list": {`{"addedSources":"tool-one"}`, false},
+		"tools":                {`{"addedSources":["tool-one"]}`, true},
+		"no added sources":     {`{}`, false},
+		"a native inventory":   {`{"addedSources":[],"inventorySHA256":"` + sha + `"}`, false},
+		"sources not a list":   {`{"addedSources":"tool-one"}`, false},
+		"duplicate key":        {`{"addedSources":[],"addedSources":["tool-one"]}`, false},
+		"case-folded key":      {`{"addedSources":[],"AddedSources":["tool-one"]}`, false},
+		"trailing record":      {`{"addedSources":[]} {}`, false},
+		"unterminated sources": {`{"addedSources":["tool-one"`, false},
+		"nested sources":       {`{"addedSources":` + strings.Repeat("[", 20) + "0" + strings.Repeat("]", 20) + "}", false},
 	} {
 		record := adapterprotocol.Record{Phase: "prepared", Preparation: json.RawMessage(check.preparation)}
 		if err := preparationShape(record); (err == nil) != check.valid {

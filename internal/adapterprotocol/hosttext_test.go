@@ -148,3 +148,34 @@ func TestThePythonMirrorsDeclareTheSameBounds(t *testing.T) {
 		}
 	}
 }
+
+func TestTypedHostTextUsesTheBoundsOfItsField(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		limit    int
+		makeText func(string) boundedHostText
+	}{
+		{"address", 128, func(s string) boundedHostText { return NewAddressText(s) }},
+		{"image", 512, func(s string) boundedHostText { return NewImageText(s) }},
+		{"name", 253, func(s string) boundedHostText { return NewNameText(s) }},
+		{"path", 4096, func(s string) boundedHostText { return NewPathText(s) }},
+		{"value", 200, func(s string) boundedHostText { return NewValueText(s) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			exact := strings.Repeat("a", tc.limit)
+			if got := tc.makeText(exact); !IsHostText(got) || got.Withheld() || !got.Equal(exact) {
+				t.Fatalf("text at its bound was not kept")
+			}
+			for _, raw := range []string{exact + "b", "café", "a\nb"} {
+				if got := tc.makeText(raw); !got.Withheld() || got.Equal(raw) {
+					t.Fatalf("unsafe or oversized text of %d bytes was kept", len(raw))
+				}
+			}
+		})
+	}
+}
+
+type boundedHostText interface {
+	Withheld() bool
+	Equal(string) bool
+}
