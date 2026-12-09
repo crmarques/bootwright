@@ -7,6 +7,8 @@
       - bootwright_provided_time_request.servers | length > 0
       - bootwright_provided_time_request.servers | length <= 256
       - bootwright_provided_time_digest is match('^[0-9a-f]{64}$(?!\n)')
+      - bootwright_provided_time_values.ledgerOwnership is match('^ctx-[0-9a-f]{32}$(?!\n)')
+      - bootwright_provided_time_values.ledgerOperation is match('^op-[0-9a-f]{32}$(?!\n)')
     quiet: true
   no_log: true
 
@@ -17,6 +19,12 @@
 - name: Converge chrony onto the declared servers and prove the clock
   bootwright.core.managedos_provided_time:
     operation: apply
+    stamp:
+      context: '{{ bootwright_provided_time_values.ledgerContext }}'
+      ownership: '{{ bootwright_provided_time_values.ledgerOwnership }}'
+      operation: '{{ bootwright_provided_time_values.ledgerOperation }}'
+    block: '{{ bootwright_provided_time_request.identity.block }}'
+    rollback: "{{ bootwright_provided_time_values.ledgerRollback == 'true' }}"
     request: '{{ bootwright_provided_time_digest }}'
     servers: '{{ bootwright_provided_time_request.servers }}'
   register: managedos_provided_time_applied

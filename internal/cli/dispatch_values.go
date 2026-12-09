@@ -89,10 +89,16 @@ func (v *requestValues) singleFile() string {
 	return files[0]
 }
 
+func (v *requestValues) rollbacks() []string {
+	machines, err := lifecycle.ParseRollbacks(v.authorizeTokens())
+	v.recordFirstError(err)
+	return machines
+}
+
 func (v *requestValues) authorizations() []string {
 	var tokens []string
 	for _, token := range v.authorizeTokens() {
-		if !lifecycle.IsRelaxationAuthorization(token) {
+		if !lifecycle.IsRelaxationAuthorization(token) && !lifecycle.IsRollbackAuthorization(token) {
 			tokens = append(tokens, token)
 		}
 	}

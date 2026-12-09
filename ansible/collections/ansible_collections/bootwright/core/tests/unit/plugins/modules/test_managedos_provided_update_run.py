@@ -6,14 +6,15 @@ import os
 
 from ansible_collections.bootwright.core.plugins.modules import managedos_provided_update as module
 
+STAMP = {"context": "lab", "ownership": "ctx-" + "0" * 32, "operation": "op-" + "1" * 32}
 INPUT = {"operation": "apply", "owner": "1" * 64, "request": "2" * 64, "release": "9.8", "policy": "toRelease",
-         "repositories": ["snapshot-appstream", "snapshot-baseos"]}
+         "repositories": ["snapshot-appstream", "snapshot-baseos"], "stamp": STAMP, "block": "os-update-witness"}
 
 
 def test_the_module_passes_the_frozen_request(monkeypatch, run_module):
     seen = []
 
-    def update(*args, pin, tree_ca):
+    def update(*args, pin, tree_ca, **kwargs):
         seen.append((*args, pin, tree_ca))
         return {"changed": True, "state": "upgraded", "packages": 3, "transaction": 42, "rebooted": False}
 
@@ -59,7 +60,7 @@ def test_native_refusals_are_closed_and_unexpected_errors_are_hidden(monkeypatch
 def test_an_update_to_the_latest_passes_its_major_and_policy_to_the_worker(monkeypatch, run_module):
     seen = []
 
-    def update(*args, pin, tree_ca):
+    def update(*args, pin, tree_ca, **kwargs):
         seen.append((*args, pin, tree_ca))
         return {"changed": False, "state": "complete", "packages": 0, "transaction": 0, "rebooted": False,
                 "release": "9.9", "target": "9.9"}

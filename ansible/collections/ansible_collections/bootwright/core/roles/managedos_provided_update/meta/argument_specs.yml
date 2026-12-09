@@ -75,7 +75,29 @@ argument_specs:
           owner:
             type: str
             required: true
+          ledgerContext:
+            type: str
+            required: true
+          ledgerOwnership:
+            type: str
+            required: true
+          ledgerOperation:
+            type: str
+            required: true
+          ledgerRollback:
+            type: str
+            required: true
+          ledgerDestroy:
+            type: str
+            required: true
+          ledgerRelease:
+            type: str
+            required: true
 
   observe:
     short_description: Read a provided RHEL host's update receipt.
+    options: *request
+
+  destroy:
+    short_description: Mark a provided host's update record released for a destroy, or read it for a removal's observation, and report its prior values.
     options: *request

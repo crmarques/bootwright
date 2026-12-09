@@ -83,10 +83,11 @@ secret. It returns the claims with `username` `admin`. With `protocol` set to
 
 Decision: the gateway's dashboard location clears the client's `Cookie`
 header, so only the gateway's `X-Access-Token` reaches the dashboard
-([record](version-specializations.md#ceph-gateway-sign-on-headers)). The
-direct port stays exposed while sign-on is on; its answer is the owner's
-([B1829](../../specs/milestones/m2.md#b1829), Q153). Both facts are worth
-reporting to IBM.
+([record](version-specializations.md#ceph-gateway-sign-on-headers)).
+For clusters that can hold sign-on, the managed firewall limits the direct
+dashboard port to the gateway and declared Ceph clients.
+[Ceph](../../specs/ceph.md#dashboard-and-monitoring-listener-sources) owns
+that rule. The native behavior remains relevant to IBM.
 
 ## Client-chosen Grafana role
 

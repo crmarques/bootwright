@@ -80,9 +80,14 @@ func Inspect(catalog api.Catalog, cluster api.Object, frozen []reconciliation.Bl
 		return Inspection{}, reason
 	}
 	access, gated := GatewayAccessOf(cluster.Name(), frozen)
-	dashboard, reason := inspectDashboard(cluster, evidence, access, gated)
-	if reason != "" {
-		return Inspection{}, reason
+	var dashboard DashboardInspection
+	if signOnCapable(cluster) {
+		dashboard = inspectRestrictedDashboard(cluster.Name(), access, proofs)
+	} else {
+		dashboard, reason = inspectDashboard(cluster, evidence, access, gated)
+		if reason != "" {
+			return Inspection{}, reason
+		}
 	}
 	return Inspection{FSID: evidence.FSID, Image: image, Monitors: monitors, Dashboard: dashboard, Monitoring: access.Monitoring, Specializations: clusterSpecializations(cluster.Name(), evidence, proofs)}, ""
 }
@@ -103,6 +108,19 @@ func clusterSpecializations(cluster string, evidence Evidence, proofs []lifecycl
 	}
 	slices.Sort(ids)
 	return slices.Compact(ids)
+}
+
+func inspectRestrictedDashboard(cluster string, access GatewayAccess, proofs []lifecycle.BlockEvidence) DashboardInspection {
+	result := DashboardInspection{Status: DashboardUnproved, User: DashboardUser, URLs: []DashboardURL{},
+		Reason: "the apply did not prove the management gateway serving the restricted dashboard"}
+	if access.URL == "" {
+		return result
+	}
+	result.URLs = append(result.URLs, DashboardURL{Host: "mgmt-gateway", URL: access.URL, Role: DashboardGateway})
+	if pin, err := gatewayCertificate(proofs, cluster); err == nil {
+		result.Status, result.Reason, result.CertificateSHA256 = DashboardReady, "", pin
+	}
+	return result
 }
 
 func inspectDashboard(cluster api.Object, evidence Evidence, access GatewayAccess, gated bool) (DashboardInspection, string) {

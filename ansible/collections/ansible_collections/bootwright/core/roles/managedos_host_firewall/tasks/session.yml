@@ -30,6 +30,7 @@
     policy_host_key_algorithms: '{{ managedos_host_firewall_session.policy_host_key_algorithms }}'
     mark: '{{ bootwright_os_firewall_values.mark }}'
     services: '{{ managedos_host_firewall_services }}'
+    restrictions: '{{ managedos_host_firewall_restrictions }}'
     ssh_sources: '{{ bootwright_os_firewall_request.sshSources | default([]) }}'
     timeout: '{{ bootwright_os_firewall_request.budgets.session | int }}'
   register: managedos_host_firewall_answer
@@ -71,6 +72,7 @@
     managedos_host_firewall_cause: >-
       {{ ' (' ~ managedos_host_firewall_answer.cause ~ ')'
          if managedos_host_firewall_answer.cause | default('') in
-         ['tooling', 'reload', 'zone', 'write', 'address', 'timeout', 'session', 'host-key', 'exit', 'answer', 'unreachable', 'authentication']
+         ['tooling', 'reload', 'zone', 'write', 'address', 'restriction', 'policies', 'ssh-port',
+           'timeout', 'session', 'host-key', 'exit', 'answer', 'unreachable', 'authentication']
          else '' }}
   when: not (managedos_host_firewall_answer.ok | default(false) | bool)

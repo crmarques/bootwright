@@ -3,6 +3,7 @@ package providedregistration
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +11,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/machine"
+	"github.com/crmarques/bootwright/internal/managedos/providedledger"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
@@ -145,32 +147,55 @@ func TestRegistrationRefusalsNameTheMachineTheSatelliteAndTheBundle(t *testing.T
 	}
 }
 
-func TestRegistrationRemovalRetainsTheHostWithoutRunningAnAdapter(t *testing.T) {
-	execution := registrationExecution(t)
-	capability := New(runnerFunc(func(context.Context, lifecycle.RunRequest) (lifecycle.RunResult, error) {
-		t.Fatal("removal reached the registration adapter")
-		return lifecycle.RunResult{}, nil
-	}))
-	removal, err := capability.Removal(t.Context(), execution.Block)
-	if err != nil || !removal.TakesNoAction || len(removal.Impacts) != 0 || len(removal.Effects) == 0 {
+func TestProvidedLedgerRemovalEffectsEqualTheDeclaredSettings(t *testing.T) {
+	removal, err := New(nil).Removal(t.Context(), registrationExecution(t).Block)
+	if err != nil || removal.TakesNoAction || !removal.Reads || len(removal.Effects) != len(settings)+2 ||
+		removal.Description != "retain the Satellite registration of witness and release its provided-host record" {
 		t.Fatalf("the removal declares %+v, %v", removal, err)
+	}
+	for _, setting := range settings {
+		if !slices.ContainsFunc(removal.Effects, func(effect reconciliation.LocatedEffect) bool { return effect.Object == setting.Shown }) {
+			t.Fatalf("the removal omits %q: %+v", setting.Key, removal.Effects)
+		}
 	}
 	for _, effect := range removal.Effects {
 		if effect.Location != "machine/witness/root" || effect.Disposition.Reason != reconciliation.RetainedOperatorHost {
 			t.Fatalf("the removal declares the effect %+v", effect)
 		}
 	}
-	if result, err := capability.Destroy(t.Context(), execution); result.Outcome != reconciliation.OutcomeFailed || len(diagnostics.Of(err)) != 1 || diagnostics.Of(err)[0].Code != "engine.request-defect" {
-		t.Fatalf("destroy of a declared removal = %+v, %v", result, err)
-	}
-	if observation, err := capability.ObserveRemoval(t.Context(), execution); observation.Effect != reconciliation.EffectUnknown || len(diagnostics.Of(err)) != 1 || diagnostics.Of(err)[0].Code != "engine.request-defect" {
-		t.Fatalf("removal observation of a declared removal = %+v, %v", observation, err)
-	}
-	if removal.Description != "retain the Satellite registration of witness" {
-		t.Fatalf("removal = %+v, %v", removal, err)
-	}
-	if quiet, err := capability.Quiescent(t.Context(), lifecycle.Probe{}); err != nil || quiet.State != lifecycle.Quiescent {
-		t.Fatalf("quiescence = %+v, %v", quiet, err)
+}
+
+func TestRegistrationDestroyAcceptsOnlyAReleaseWithoutAConsumer(t *testing.T) {
+	execution := registrationExecution(t)
+	execution.Operation = "op-fedcba9876543210fedcba9876543210"
+	for name, test := range map[string]struct {
+		evidence Evidence
+		ok       bool
+	}{
+		"released": {Evidence{State: "released", Postcondition: true, Version: EvidenceVersion,
+			Settings: []providedledger.Reported{{Key: "server.hostname", Class: "setting", Prior: json.RawMessage(`"subscription.rhsm.redhat.com"`), Current: json.RawMessage(`"satellite.example.test"`)}}}, true},
+		"absent":            {Evidence{State: "absent", Postcondition: true, Version: EvidenceVersion}, true},
+		"a consumer":        {Evidence{State: "released", Consumer: "11111111-2222-3333-4444-555555555555", Postcondition: true, Version: EvidenceVersion}, false},
+		"an apply state":    {Evidence{State: "converged", Postcondition: true, Version: EvidenceVersion}, false},
+		"an undeclared key": {Evidence{State: "released", Postcondition: true, Version: EvidenceVersion, Settings: []providedledger.Reported{{Key: "password", Class: "setting", Prior: json.RawMessage(`null`), Current: json.RawMessage(`null`)}}}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			capability := New(runnerFunc(func(_ context.Context, r lifecycle.RunRequest) (lifecycle.RunResult, error) {
+				if r.Operation != "destroy" || r.MaterialValues["ledgerDestroy"] != execution.Operation {
+					t.Fatalf("destroy ran %q", r.Operation)
+				}
+				test.evidence.Request = r.Digest
+				data, err := json.Marshal(test.evidence)
+				return lifecycle.RunResult{Outcome: reconciliation.OutcomeChanged, Evidence: data}, err
+			}))
+			result, err := capability.Destroy(t.Context(), execution)
+			if (err == nil) != test.ok || (result.Outcome == reconciliation.OutcomeChanged) != test.ok {
+				t.Fatalf("destroy = %+v, %v", result, err)
+			}
+			if test.ok && capability.ValidateEvidence(execution.Block, reconciliation.Destroy, result.Evidence) != nil {
+				t.Fatalf("the release evidence is refused")
+			}
+		})
 	}
 }
 
@@ -222,6 +247,6 @@ func registrationExecution(t *testing.T) lifecycle.Execution {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return lifecycle.Execution{ApplyOperation: "op-0123456789abcdef0123456789abcdef",
+	return lifecycle.Execution{ApplyOperation: "op-0123456789abcdef0123456789abcdef", Context: "lab", OwnershipID: "ctx-0123456789abcdef0123456789abcdef",
 		Block: reconciliation.Block{BlockDefinition: definition, RequestDigest: digest}}
 }

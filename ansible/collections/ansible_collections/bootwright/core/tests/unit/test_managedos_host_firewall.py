@@ -8,6 +8,7 @@ are rendered with Ansible's controller, which ansible-test does not offer to uni
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import io
 import json
@@ -562,9 +563,12 @@ def test_the_session_is_the_pinned_guest_argv_and_only_the_operation_mark_and_se
 
 
 def test_the_worker_source_runs_alone_with_only_the_standard_library():
-    source = module.worker_source()
-    compile(source, "worker", "exec")
-    imports = {line.split()[1].split(".")[0] for line in source.splitlines() if line.startswith(("import ", "from "))}
+    imports = set()
+    for node in ast.walk(ast.parse(module.worker_source(), filename="worker")):
+        if isinstance(node, ast.Import):
+            imports.update(alias.name.partition(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            imports.add(node.module.partition(".")[0])
     assert imports <= {"__future__", "fcntl", "hashlib", "ipaddress", "json", "os", "re", "stat", "subprocess", "sys", "tempfile"}, imports
 
 
@@ -797,7 +801,8 @@ def test_a_refusal_this_publication_does_not_name_is_never_published(reason, mon
 def test_the_protocol_names_its_phases_and_refusals():
     assert protocol.CAPABILITY.phases == ("loaded", "group", "refused", "completed")
     assert protocol.CAPABILITY.refusals == ("host-firewall-foreign", "host-firewall-no-interface", "host-firewall-inactive",
-                                            "host-firewall-failed") and protocol.CAPABILITY.detail is True
+                                            "host-firewall-failed", "firewall-record-foreign", "firewall-record-busy",
+                                            "firewall-record-unknown") and protocol.CAPABILITY.detail is True
 
 
 DEFAULTS = LOADER.load_from_file(str(ROLE / "defaults" / "main.yml"), trusted_as_template=True)
@@ -886,8 +891,8 @@ def test_the_argument_specification_declares_the_same_request_for_every_entry_po
     options = declared["apply"]["options"]
     assert all(declared[name]["options"] == options for name in declared)
     request = options["bootwright_os_firewall_request"]["options"]
-    assert sorted(request) == ["address", "budgets", "direct", "fleetKeyRef", "identity", "placement", "preparation", "services",
-                               "sshSources", "user", "version"]
+    assert sorted(request) == ["address", "budgets", "direct", "fleetKeyRef", "identity", "placement", "preparation", "restrictions",
+                               "services", "sshSources", "user", "version"]
     assert request["sshSources"] == {"type": "list", "elements": "str", "required": False}
     assert request["budgets"]["required"] is True and request["budgets"]["options"] == {
         "inspection": {"type": "int", "required": True}, "session": {"type": "int", "required": True}}
@@ -944,7 +949,7 @@ def test_the_module_call_pins_the_frozen_connection_and_hands_it_only_the_frozen
     assert task["failed_when"] is False and task["no_log"] is True
     arguments = task[key]
     assert set(arguments) == {"operation", "address", "user", "identity", "ssh_config", "known_hosts", "host_key_algorithms",
-                              "policy_host_key_algorithms", "mark", "services", "ssh_sources", "timeout"}
+                              "policy_host_key_algorithms", "mark", "services", "restrictions", "ssh_sources", "timeout"}
     scratch = "/var/tmp/bootwright-scratch-1-1/managedos-firewall"
     opened = role_tasks.guest_session(flattened(tasks(name)), key)[0][role_tasks.GUEST_SESSION]
     assert render(opened["directory"]) == scratch and render(opened["address"]) == "192.0.2.10"

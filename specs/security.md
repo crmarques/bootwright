@@ -832,18 +832,28 @@ restrictions on each reachable interface. The
 [operator guide](../docs/operator-guide.md#network-exposure) owns the firewall
 procedure and ports by source.
 
+Each listener names its exposure (`machine.Exposure`). A `host-control`
+listener controls its host. An `auth-bypass` listener bypasses its front end's
+authentication. A `bearer-token` listener serves any token holder. A `service`
+listener authenticates clients or serves public content.
+
+A listener declares up to 64 sorted, canonical, nonzero-length source
+prefixes. An open `service` instead names its `machine.OpenReason`:
+`public-content`, `boot-clients`, `any-object-client` or `operator-access`.
+Planning requires exactly one of sources and an allowed open reason
+(`TestARequirementWithNeitherSourcesNorOpenRefuses`,
+`TestOpenOutsideTheServiceClassRefuses`). The host firewall
+[enforces auth-bypass sources](managed-os.md#listener-source-restrictions).
+
+Not yet met: every publisher names its real exposure class and sources.
+Publishers still awaiting that migration use `service` with `operator-access`;
+tracked as
+[B1773](milestones/m1.md#b1773).
+
 Not yet met: a listener serves only its declared consumers, and a privileged
 listener or one carrying cleartext credentials binds loopback or a host-only
 address unless the operator explicitly places it on a trusted network;
 tracked as [B1773](milestones/m1.md#b1773).
-
-Not yet met: on every shape, while a CephSignOn is on, a client that reaches a
-Ceph manager host's dashboard port 8443 acts as the dashboard admin with a
-forged token, and the prometheus manager module (9283), Prometheus,
-Alertmanager and Grafana serve it with their local logins off; a managed
-firewall's grants choose interfaces, not clients, so Bootwright restricts none
-of these ports ([gateway sign-on headers](ceph.md#gateway-sign-on-headers));
-tracked as [B1829](milestones/m2.md#b1829).
 
 | Listener | Clients | Transport and authentication | Privilege | Client restriction |
 | --- | --- | --- | --- | --- |
@@ -852,6 +862,7 @@ tracked as [B1829](milestones/m2.md#b1829).
 | Managed NTPServer | Selected graph's Machine addresses, network CIDRs and loopback | NTP over UDP; no client credential | Root container with host networking, without host clock adjustment | Chrony source ACL derived from the graph |
 | Managed ArtifactServer | BMCs fetching virtual media, installers fetching packages or private material, and controller probes | Authored HTTP or HTTPS; HTTPS verifies the declared serving certificate; private URL is a capability | Root container master with application-user workers and host networking | Bind address and operator firewall; private subtree needs its token |
 | Managed Registry | Machines and clusters pulling images, the controller and whoever fills it | HTTPS alone with the declared serving certificate; basic authentication against a bcrypt password file derived from the declared `usernamePassword` Secret, for every push and pull | Root container with host networking | Bind address and operator firewall; every request needs the credential |
+| Ceph dashboard and monitoring with sign-on capability | Gateway and declared Ceph clients | HTTPS through the gateway for browsers | Dashboard administration and monitoring | Managed firewall [restricts source prefixes](ceph.md#dashboard-and-monitoring-listener-sources) before sign-on |
 | Emulated BMC | Controller/provider-host clients | Verified HTTPS with basic authentication and the provider's bound serving certificate | Root container with host networking, SELinux label disabled and access to the libvirt socket | Lab examples bind loopback; any other bind is an address the operator declares |
 | Libvirt guest display | Root, the emulator's account (`qemu`) and members of the `qemu` group on the provider host, and any client allowed to manage `qemu:///system`, which is root-equivalent | VNC on a UNIX socket in libvirt's per-domain private directory; no TCP listener and no VNC password | The guest's emulator process; every guest's QEMU runs as `qemu`, so isolation between guests rests on their sVirt labels | No other local account and no network client can open the socket |
 

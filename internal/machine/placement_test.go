@@ -60,7 +60,8 @@ func TestDedicatedLifecycleLoginPreservesSessionAccess(t *testing.T) {
 	if issues := validatePlacementHost(unused, api.NewCatalog([]api.Object{unused})); len(issues) != 1 {
 		t.Fatalf("validation accepted an unused lifecycle login: %v", issues)
 	}
-	if issues := validatePlacementHost(normalized, api.NewCatalog([]api.Object{normalized})); len(issues) != 0 {
+	named := normalized.WithSpec(normalized.Spec().WithPath(m(), "os", "provided", "hostname"))
+	if issues := validatePlacementHost(named, api.NewCatalog([]api.Object{named})); len(issues) != 0 {
 		t.Fatalf("validation refused a lifecycle login that sets the hostname: %v", issues)
 	}
 	if got, ok := LifecyclePlacement(normalized, placementCatalog(normalized)); !ok || got != place {

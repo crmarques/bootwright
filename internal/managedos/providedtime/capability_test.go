@@ -3,6 +3,7 @@ package providedtime
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +11,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/machine"
+	"github.com/crmarques/bootwright/internal/managedos/providedledger"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
@@ -79,25 +81,91 @@ func TestTimeObservationNamesItsEffect(t *testing.T) {
 	}
 }
 
-func TestTimeRemovalRetainsTheHostWithoutRunningAnAdapter(t *testing.T) {
-	capability := New(runnerFunc(func(context.Context, lifecycle.RunRequest) (lifecycle.RunResult, error) {
-		t.Fatal("removal reached the time adapter")
-		return lifecycle.RunResult{}, nil
-	}))
-	removal, err := capability.Removal(t.Context(), timeExecution(t).Block)
-	if err != nil || !removal.TakesNoAction || len(removal.Impacts) != 0 || len(removal.Effects) == 0 {
+func TestProvidedLedgerRemovalEffectsEqualTheDeclaredSettings(t *testing.T) {
+	removal, err := New(nil).Removal(t.Context(), timeExecution(t).Block)
+	if err != nil || removal.TakesNoAction || !removal.Reads || len(removal.Effects) != len(settings)+1 {
 		t.Fatalf("the removal declares %+v, %v", removal, err)
+	}
+	for _, setting := range settings {
+		if !slices.ContainsFunc(removal.Effects, func(effect reconciliation.LocatedEffect) bool { return effect.Object == setting.Shown }) {
+			t.Fatalf("the removal omits %q: %+v", setting.Key, removal.Effects)
+		}
 	}
 	for _, effect := range removal.Effects {
 		if effect.Location != "machine/witness/root" || effect.Disposition.Reason != reconciliation.RetainedOperatorHost {
 			t.Fatalf("the removal declares the effect %+v", effect)
 		}
 	}
-	if result, err := capability.Destroy(t.Context(), timeExecution(t)); result.Outcome != reconciliation.OutcomeFailed || len(diagnostics.Of(err)) != 1 || diagnostics.Of(err)[0].Code != "engine.request-defect" {
-		t.Fatalf("destroy of a declared removal = %+v, %v", result, err)
+}
+
+func TestTimeDestroyReleasesTheRecordAndReportsItsValues(t *testing.T) {
+	execution := timeExecution(t)
+	execution.Operation = "op-fedcba9876543210fedcba9876543210"
+	released := Evidence{Servers: servers, State: "released", Postcondition: true, Version: EvidenceVersion,
+		Settings: []providedledger.Reported{{Key: "chrony", Class: "package", Prior: json.RawMessage(`false`), Current: json.RawMessage(`true`)}}}
+	var asked lifecycle.RunRequest
+	capability := New(runnerFunc(func(_ context.Context, r lifecycle.RunRequest) (lifecycle.RunResult, error) {
+		asked = r
+		released.Request = r.Digest
+		data, err := json.Marshal(released)
+		return lifecycle.RunResult{Outcome: reconciliation.OutcomeChanged, Evidence: data}, err
+	}))
+	result, err := capability.Destroy(t.Context(), execution)
+	if err != nil || result.Outcome != reconciliation.OutcomeChanged || asked.Operation != "destroy" || asked.MaterialValues["ledgerRelease"] != "release" {
+		t.Fatalf("destroy = %+v, %v, asked %q", result, err, asked.Operation)
 	}
-	if observation, err := capability.ObserveRemoval(t.Context(), timeExecution(t)); observation.Effect != reconciliation.EffectUnknown || len(diagnostics.Of(err)) != 1 || diagnostics.Of(err)[0].Code != "engine.request-defect" {
-		t.Fatalf("removal observation of a declared removal = %+v, %v", observation, err)
+	if err := capability.ValidateEvidence(execution.Block, reconciliation.Destroy, result.Evidence); err != nil {
+		t.Fatalf("the release evidence is refused: %v", err)
+	}
+	for _, unsafe := range []Evidence{
+		{Servers: servers, State: "complete", Postcondition: true, Version: EvidenceVersion},
+		{Servers: servers, State: "released", Postcondition: true, Version: EvidenceVersion,
+			Settings: []providedledger.Reported{{Key: "/etc/shadow", Class: "file", Prior: json.RawMessage(`null`), Current: json.RawMessage(`null`)}}},
+		{Servers: servers, State: "released", Postcondition: true, Version: EvidenceVersion,
+			Settings: []providedledger.Reported{{Key: "chrony", Class: "package", Prior: json.RawMessage(`{"restore":"x"}`), Current: json.RawMessage(`true`)}}},
+	} {
+		unsafe.Request = execution.Block.RequestDigest
+		data, _ := json.Marshal(unsafe)
+		if capability.ValidateEvidence(execution.Block, reconciliation.Destroy, data) == nil {
+			t.Fatalf("release evidence %+v was accepted", unsafe)
+		}
+	}
+	values := asked.MaterialValues
+	if values["ledgerOwnership"] != execution.OwnershipID || values["ledgerOperation"] != execution.ApplyOperation ||
+		values["ledgerDestroy"] != execution.Operation || values["ledgerRollback"] != "false" {
+		t.Fatalf("the release values = %v", values)
+	}
+}
+
+func TestTimeDestroyAcceptsAnAbsentRecordOnlyWhenItsApplyRecordedNone(t *testing.T) {
+	absent := Evidence{Servers: servers, State: "absent", Postcondition: true, Version: EvidenceVersion, Settings: []providedledger.Reported{}}
+	for previous, refused := range map[string]bool{`{"recorded":false}`: false, ``: false, `{"recorded":true}`: true} {
+		execution := timeExecution(t)
+		execution.Operation = "op-fedcba9876543210fedcba9876543210"
+		execution.PreviousEvidence = json.RawMessage(previous)
+		result, err := answering(t, absent, reconciliation.OutcomeChanged).Destroy(t.Context(), execution)
+		if (err != nil) != refused || !refused && result.Outcome != reconciliation.OutcomeChanged {
+			t.Fatalf("destroy after %s = %+v, %v", previous, result, err)
+		}
+		if refused && !strings.Contains(diagnostics.Of(err)[0].Message, providedledger.Directory+"/"+providedledger.RecordName(execution.ApplyOperation, execution.Block.ID)) {
+			t.Fatalf("the refusal names no record: %v", err)
+		}
+	}
+}
+
+func TestTheStampIsOutsideTheFrozenRequest(t *testing.T) {
+	plain, adopting := timeExecution(t), timeExecution(t)
+	adopting.Rollback = []string{"witness"}
+	var asked []lifecycle.RunRequest
+	capability := New(runnerFunc(func(_ context.Context, r lifecycle.RunRequest) (lifecycle.RunResult, error) {
+		asked = append(asked, r)
+		return lifecycle.RunResult{}, nil
+	}))
+	_, _ = capability.Apply(t.Context(), plain)
+	_, _ = capability.Apply(t.Context(), adopting)
+	if len(asked) != 2 || asked[0].Digest != asked[1].Digest || string(asked[0].Canonical) != string(asked[1].Canonical) ||
+		asked[0].MaterialValues["ledgerRollback"] != "false" || asked[1].MaterialValues["ledgerRollback"] != "true" {
+		t.Fatalf("the rollback token moved the frozen request or did not reach the worker: %+v", asked)
 	}
 }
 
@@ -107,8 +175,8 @@ func TestTimeRefusalsNameTheMachineTheServersAndTheRemedy(t *testing.T) {
 		t.Fatal(err)
 	}
 	refused := refusals(request)
-	if len(refused) != 5 {
-		t.Fatalf("refusals = %v, want the five tokens", refused)
+	if len(refused) != 8 {
+		t.Fatalf("refusals = %v, want the eight tokens", refused)
 	}
 	for reason, err := range refused {
 		got := diagnostics.Of(err)
@@ -192,7 +260,7 @@ func timeExecution(t *testing.T) lifecycle.Execution {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return lifecycle.Execution{ApplyOperation: "op-0123456789abcdef0123456789abcdef",
+	return lifecycle.Execution{ApplyOperation: "op-0123456789abcdef0123456789abcdef", Context: "lab", OwnershipID: "ctx-0123456789abcdef0123456789abcdef",
 		Block: reconciliation.Block{BlockDefinition: definition, RequestDigest: digest}}
 }
 
@@ -210,4 +278,20 @@ func TestEveryCapabilityDeadlineCoversItsFrozenBudgets(t *testing.T) {
 	}))
 	_, _ = capability.Apply(t.Context(), execution)
 	_, _ = capability.Observe(t.Context(), execution)
+}
+
+func TestTimeRemovalObservationOnlyReadsTheRecord(t *testing.T) {
+	execution := timeExecution(t)
+	for state, want := range map[string]reconciliation.EffectState{"held": reconciliation.EffectNoEffect, "released": reconciliation.EffectCompleted, "absent": reconciliation.EffectCompleted, "complete": reconciliation.EffectUnknown} {
+		capability := New(runnerFunc(func(_ context.Context, r lifecycle.RunRequest) (lifecycle.RunResult, error) {
+			if r.Operation != "observe" || r.MaterialValues["ledgerRelease"] != "inspect" || r.MaterialValues["ledgerDestroy"] != "" {
+				t.Fatalf("a removal observation asked %q with %v", r.Operation, r.MaterialValues)
+			}
+			data, err := json.Marshal(Evidence{Servers: servers, State: state, Postcondition: true, Request: r.Digest, Version: EvidenceVersion})
+			return lifecycle.RunResult{Outcome: reconciliation.OutcomeUnchanged, Evidence: data}, err
+		}))
+		if observation, _ := capability.ObserveRemoval(t.Context(), execution); observation.Effect != want {
+			t.Fatalf("a removal observation of a %s record = %q, want %q", state, observation.Effect, want)
+		}
+	}
 }

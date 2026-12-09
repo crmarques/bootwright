@@ -231,12 +231,16 @@ func operationPlaybook() map[string]string {
 		physicalerase.EraseImplementation + "/observe":                     "managedos/erase_observe.yml",
 		providedupdate.Implementation + "/apply":                           "managedos/provided_update_apply.yml",
 		providedupdate.Implementation + "/observe":                         "managedos/provided_update_observe.yml",
+		providedupdate.Implementation + "/destroy":                         "managedos/provided_update_destroy.yml",
 		providedhostname.Implementation + "/apply":                         "managedos/provided_hostname_apply.yml",
 		providedhostname.Implementation + "/observe":                       "managedos/provided_hostname_observe.yml",
+		providedhostname.Implementation + "/destroy":                       "managedos/provided_hostname_destroy.yml",
 		providedregistration.Implementation + "/apply":                     "managedos/provided_registration_apply.yml",
 		providedregistration.Implementation + "/observe":                   "managedos/provided_registration_observe.yml",
+		providedregistration.Implementation + "/destroy":                   "managedos/provided_registration_destroy.yml",
 		providedtime.Implementation + "/apply":                             "managedos/provided_time_apply.yml",
 		providedtime.Implementation + "/observe":                           "managedos/provided_time_observe.yml",
+		providedtime.Implementation + "/destroy":                           "managedos/provided_time_destroy.yml",
 		hostselinux.Implementation + "/apply":                              "managedos/host_selinux_apply.yml",
 		hostselinux.Implementation + "/observe":                            "managedos/host_selinux_observe.yml",
 		hostfirewall.FirewallImplementation + "/apply":                     "managedos/firewall_apply.yml",
@@ -404,7 +408,7 @@ func buildCapabilitiesWith(clock systemClock, controller controllerDependencies,
 	resolver = append(resolver, boundCapability{kind: string(api.CephCluster), implementation: ceph.PhysicalRetirementImplementation, family: ceph.PhysicalRetirementFamily,
 		capability: ceph.NewPhysicalRetirement().WithProofs(cephDependencyProofs{}).WithErasureProofs(physicalCephEraseProof).WithUninstalledProofs(physicalerase.PhysicalEraseUnstarted)})
 	resolver = append(resolver, boundCapability{kind: string(api.CephSMBResource), implementation: ceph.SMBImplementation, family: ceph.SMBFamily, capability: ceph.NewSMB(runner).WithProofs(cephDependencyProofs{})})
-	resolver = append(resolver, boundCapability{kind: string(api.CephSignOn), implementation: ceph.SignOnImplementation, family: ceph.SignOnFamily, capability: ceph.NewSignOn(runner).WithProofs(cephDependencyProofs{})})
+	resolver = append(resolver, boundCapability{kind: string(api.CephSignOn), implementation: ceph.SignOnImplementation, family: ceph.SignOnFamily, capability: ceph.NewSignOn(runner).WithProofs(cephDependencyProofs{}).WithFirewallProofs(cephSignOnFirewallProofs{})})
 	resolver = append(resolver, boundCapability{kind: string(api.CephReplication), implementation: ceph.ReplicationImplementation, family: ceph.ReplicationFamily, capability: ceph.NewReplication(runner).WithProofs(cephDependencyProofs{})})
 	for _, definition := range managedServiceDefinitions() {
 		resolver = append(resolver, boundCapability{
@@ -489,8 +493,11 @@ func lifecycleComposition(deps lifecycleDependencies, controller controllerDepen
 	runner := ansiblerunner.New(operationPlaybook(), controller.Stager).AdmitReadOnly(readOnlyOperations()...)
 	bindings := buildCapabilitiesWith(clock, controller, runner, lifecycleMedia(deps), deps.Enrollment)
 	for index, binding := range bindings {
-		if binding.implementation == mirrorfill.FilesImplementation {
+		switch binding.implementation {
+		case mirrorfill.FilesImplementation:
 			bindings[index].capability = mirrorfill.NewFiles(runner, acquisitionTools().MirrorFiles, deps.Artifacts).WithInstalledHostKeys(installation.ProvedHostKey)
+		case ceph.SignOnImplementation:
+			bindings[index].capability = ceph.NewSignOn(runner).WithProofs(cephDependencyProofs{}).WithFirewallProofs(cephSignOnFirewallProofs{probe: deps.VIPProbe})
 		}
 	}
 	var capabilities lifecycle.CapabilityResolver = bindings

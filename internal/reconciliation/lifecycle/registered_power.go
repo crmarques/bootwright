@@ -122,7 +122,7 @@ func (s Service) stopContained(ctx context.Context, run invocation, base Executi
 		return engineRecordsDamaged.Fail("the original apply does not identify Machine/"+block.Object, "")
 	}
 	owner := member.operation.ID
-	execution := Execution{Operation: base.Operation, Context: base.Context, Incarnation: base.Incarnation, Attempt: base.Attempt, Block: block,
+	execution := Execution{Operation: base.Operation, Context: base.Context, OwnershipID: base.OwnershipID, Incarnation: base.Incarnation, Attempt: base.Attempt, Block: block,
 		ApplyOperation: owner, Launch: base.Launch, Log: base.Log, Output: base.Output}
 	if execution.Material, err = run.material.lendBound(block, ConsumeRegisteredPower); err != nil {
 		return err

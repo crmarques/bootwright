@@ -194,7 +194,7 @@ func (s Service) rootReset(ctx context.Context, run invocation, execution Execut
 		clear(lent)
 		return RootReset{}, err
 	}
-	machine := Execution{ApplyOperation: owner, Context: execution.Context, Block: original, ApplyProved: deps, PreviousEvidence: previous, Launch: execution.Launch, Material: lent,
+	machine := Execution{ApplyOperation: owner, Context: execution.Context, OwnershipID: execution.OwnershipID, Block: original, ApplyProved: deps, PreviousEvidence: previous, Launch: execution.Launch, Material: lent,
 		Attempt: execution.Attempt, Resolution: execution.Resolution, Log: execution.Log}
 	store, removal, step := run.store, run.operation.ID, execution.Block.ID
 	return RootReset{Execution: machine, Removal: removal, Step: step, Recorded: recorded, Record: func(ctx context.Context, evidence json.RawMessage) error {

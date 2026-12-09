@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	machineref "github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/managedos/installation"
+	"github.com/crmarques/bootwright/internal/managedos/providedledger"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -38,15 +40,24 @@ type FirewallServiceEvidence struct {
 	State       string               `json:"state"`
 }
 
+type FirewallRestrictionEvidence struct {
+	Name  string `json:"name"`
+	State string `json:"state"`
+}
+
 type FirewallEvidence struct {
-	Absent        bool                      `json:"absent"`
-	Postcondition bool                      `json:"postcondition"`
-	Ready         bool                      `json:"ready"`
-	Request       string                    `json:"request"`
-	Retired       bool                      `json:"retired,omitempty"`
-	Services      []FirewallServiceEvidence `json:"services"`
-	SSHPolicy     string                    `json:"sshPolicy,omitempty"`
-	Version       string                    `json:"version"`
+	Absent        bool                          `json:"absent"`
+	Ledger        string                        `json:"ledger,omitempty"`
+	Postcondition bool                          `json:"postcondition"`
+	Ready         bool                          `json:"ready"`
+	Recorded      *bool                         `json:"recorded,omitempty"`
+	Request       string                        `json:"request"`
+	Restrictions  []FirewallRestrictionEvidence `json:"restrictions,omitempty"`
+	Retired       bool                          `json:"retired,omitempty"`
+	Services      []FirewallServiceEvidence     `json:"services"`
+	Settings      []providedledger.Reported     `json:"settings,omitempty"`
+	SSHPolicy     string                        `json:"sshPolicy,omitempty"`
+	Version       string                        `json:"version"`
 }
 
 type Capability struct {
@@ -100,6 +111,9 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 				requires = FirewallProviderRequirements(catalog, request)
 			}
 			provides = firewallProvisions(request, len(requires) == 0)
+		}
+		if len(request.Restrictions) != 0 {
+			provides = append(provides, reconciliation.Provision{Kind: installation.Kind, Object: request.Identity.Object, Name: machineref.FirewallListenerRestrictions, Unique: true})
 		}
 		plan.Definitions = append(plan.Definitions, reconciliation.BlockDefinition{
 			ID: request.Identity.Block, Description: firewallDescription(input.Verb, request), Stage: stage,
@@ -167,22 +181,17 @@ func (Capability) Removal(ctx context.Context, block reconciliation.Block) (life
 	if err != nil {
 		return lifecycle.Removal{}, err
 	}
-	removal := lifecycle.Removal{Description: firewallDescription(reconciliation.Destroy, request), Impacts: firewallImpacts(reconciliation.Destroy, request), Reads: true}
 	if request.Preparation {
-		removal.Effects = []reconciliation.LocatedEffect{{
-			Class: reconciliation.EffectHostSetting, Location: "machine/" + request.Identity.Object + "/root", Object: "the firewalld package and its running daemon",
-			Disposition: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedSharedSoftware},
-		}}
-		removal.TakesNoAction = true
-	} else {
-		removal.Effects = []reconciliation.LocatedEffect{reconciliation.RemovedEffect(reconciliation.EffectHostSetting, reconciliation.RootOf(request.Identity.Object), "the firewall rules this context opened")}
+		return preparationRemoval(request), nil
 	}
+	removal := lifecycle.Removal{Description: firewallDescription(reconciliation.Destroy, request), Impacts: firewallImpacts(reconciliation.Destroy, request), Reads: true}
+	removal.Effects = []reconciliation.LocatedEffect{reconciliation.RemovedEffect(reconciliation.EffectHostSetting, reconciliation.RootOf(request.Identity.Object), "the firewall rules this context opened")}
 	return removal, nil
 }
 
 func (Capability) Loci(block reconciliation.Block) []lifecycle.Locus {
 	request, err := DecodeFirewallRequest(block.Request)
-	if err != nil || !request.Direct || request.Preparation || request.Placement.Local() {
+	if err != nil || !request.Direct || request.Placement.Local() {
 		return nil
 	}
 	return []lifecycle.Locus{{Machine: request.Identity.Object, Methods: []string{lifecycle.Abandon}}}
@@ -205,7 +214,14 @@ func (c Capability) Relax(ctx context.Context, block reconciliation.Block, metho
 			removal.Effects[index].Disposition = reconciliation.Disposition{}
 		}
 	}
+	if request.Preparation {
+		impacts := []string{"leave the provided-host firewall record on " + machine + " unreleased; a later apply needs --authorize rollback=" + machine}
+		return lifecycle.Removal{Description: "leave the firewalld daemon of " + machine + " and its record in place, contacting nothing", Impacts: impacts, Effects: removal.Effects, Reads: true}, nil
+	}
 	impacts := []string{"abandon the managed firewall services on " + machine + "; the next apply refuses them as another operation's (firewall.foreign-service)"}
+	for _, restriction := range request.Restrictions {
+		impacts = append(impacts, "abandon the firewalld policy "+restriction.Name+" on "+machine+", which keeps dropping every source but "+strings.Join(restriction.Sources, ", ")+" for "+restriction.Publisher)
+	}
 	if len(request.SSHSources) != 0 {
 		impacts = append(impacts, "abandon the SSH source admission rules on "+machine+" ("+strings.Join(request.SSHSources, ", ")+"), which keep admitting only those sources")
 	}
@@ -241,7 +257,7 @@ func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
 	if err != nil {
 		return lifecycle.Facts{OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval), Bound: true, OnlineRemoval: true}.Of(lifecycle.Prepares, block.Object), err
 	}
-	return lifecycle.Facts{OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval), Hosts: lifecycle.LinkHosts(lifecycle.RunsOn, []string{request.Identity.Object}), Bound: true, OnlineRemoval: !request.Preparation}.Of(lifecycle.Prepares, block.Object), nil
+	return lifecycle.Facts{OnKept: lifecycle.RefusedWhileKept(lifecycle.NoKeptRemoval), Hosts: lifecycle.LinkHosts(lifecycle.RunsOn, []string{request.Identity.Object}), Bound: true, OnlineRemoval: true}.Of(lifecycle.Prepares, block.Object), nil
 }
 
 func (Capability) Quiescent(ctx context.Context, probe lifecycle.Probe) (lifecycle.Quiescence, error) {
@@ -263,7 +279,7 @@ func (c Capability) Destroy(ctx context.Context, execution lifecycle.Execution) 
 		return lifecycle.Result{Outcome: reconciliation.OutcomeCanceled}, err
 	}
 	if preparation(execution) {
-		return lifecycle.Result{Outcome: reconciliation.OutcomeFailed}, lifecycle.DeclaredRemovalDefect(execution.Block)
+		return c.releasePreparation(ctx, execution)
 	}
 	if execution.RetiredWithHosts {
 		evidence, err := retiredFirewall(execution)
@@ -291,7 +307,7 @@ func (c Capability) ObserveRemoval(ctx context.Context, execution lifecycle.Exec
 		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, err
 	}
 	if preparation(execution) {
-		return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, lifecycle.DeclaredRemovalDefect(execution.Block)
+		return c.observePreparationRemoval(ctx, execution)
 	}
 	if execution.RetiredWithHosts {
 		evidence, err := retiredFirewall(execution)
@@ -323,12 +339,16 @@ func retiredFirewall(execution lifecycle.Execution) (json.RawMessage, error) {
 	for _, service := range request.Services {
 		services = append(services, FirewallServiceEvidence{Name: service.Name, State: firewallAbsent, Memberships: []FirewallMembership{}})
 	}
-	return json.Marshal(FirewallEvidence{Ready: true, Absent: true, Postcondition: true, Request: execution.Block.RequestDigest, Retired: true, Services: services, Version: FirewallEvidenceVersion})
+	var restrictions []FirewallRestrictionEvidence
+	for _, restriction := range request.Restrictions {
+		restrictions = append(restrictions, FirewallRestrictionEvidence{Name: restriction.Name, State: firewallAbsent})
+	}
+	return json.Marshal(FirewallEvidence{Ready: true, Absent: true, Postcondition: true, Request: execution.Block.RequestDigest, Retired: true, Services: services, Restrictions: restrictions, Version: FirewallEvidenceVersion})
 }
 
 func (c Capability) mutate(ctx context.Context, execution lifecycle.Execution, operation string) (lifecycle.Result, error) {
 	removal := operation == "destroy"
-	result, request, digests, err := c.run(ctx, execution, operation, removal)
+	result, request, digests, err := c.run(ctx, execution, operation, removal, "")
 	if err != nil {
 		return lifecycle.Result{Outcome: lifecycle.AttemptOutcome(err)}, err
 	}
@@ -342,7 +362,7 @@ func (c Capability) mutate(ctx context.Context, execution lifecycle.Execution, o
 
 func (c Capability) observe(ctx context.Context, execution lifecycle.Execution, removal bool) (lifecycle.Observation, error) {
 	observation := lifecycle.Observation{Effect: reconciliation.EffectUnknown}
-	result, request, digests, err := c.run(ctx, execution, "observe", removal)
+	result, request, digests, err := c.run(ctx, execution, "observe", removal, "")
 	if err != nil {
 		return observation, err
 	}
@@ -358,7 +378,7 @@ func (c Capability) observe(ctx context.Context, execution lifecycle.Execution, 
 	return observation, nil
 }
 
-func (c Capability) run(ctx context.Context, execution lifecycle.Execution, operation string, removal bool) (lifecycle.RunResult, FirewallRequest, map[string]string, error) {
+func (c Capability) run(ctx context.Context, execution lifecycle.Execution, operation string, removal bool, ledger string) (lifecycle.RunResult, FirewallRequest, map[string]string, error) {
 	if err := ctx.Err(); err != nil {
 		return lifecycle.RunResult{}, FirewallRequest{}, nil, err
 	}
@@ -391,11 +411,20 @@ func (c Capability) run(ctx context.Context, execution lifecycle.Execution, oper
 	if err != nil {
 		return lifecycle.RunResult{}, request, nil, err
 	}
+	restrictions, err := restrictionContents(request, mark)
+	if err != nil {
+		return lifecycle.RunResult{}, request, nil, err
+	}
 	canonical, err := request.Canonical()
 	if err != nil {
 		return lifecycle.RunResult{}, request, nil, err
 	}
-	values["mark"], values["services"] = mark, services
+	values["mark"], values["services"], values["restrictions"] = mark, services, restrictions
+	if request.Preparation {
+		if values, err = providedledger.Values(execution, request.Identity.Object, ledger, values); err != nil {
+			return lifecycle.RunResult{}, request, nil, firewallRequestInvalid.Fail("the firewall preparation of Machine/"+request.Identity.Object+": "+err.Error(), "")
+		}
+	}
 	result, err := c.runner.Run(ctx, lifecycle.RunFor(execution, lifecycle.Invocation{
 		Implementation: FirewallImplementation, Operation: operation, Variable: firewallVariable, Canonical: canonical, Placement: request.Placement,
 		Materials: materials,
@@ -427,6 +456,25 @@ func firewallContents(request FirewallRequest, mark string) (string, map[string]
 	return string(data), digests, nil
 }
 
+func restrictionContents(request FirewallRequest, mark string) (string, error) {
+	type content struct {
+		IPv4   string `json:"ipv4"`
+		IPv6   string `json:"ipv6"`
+		Name   string `json:"name"`
+		Policy string `json:"policy"`
+	}
+	contents := make([]content, 0, len(request.Restrictions))
+	for _, restriction := range request.Restrictions {
+		contents = append(contents, content{IPv4: FirewallIPSetContent(restriction, 4, mark), IPv6: FirewallIPSetContent(restriction, 6, mark),
+			Name: restriction.Name, Policy: FirewallPolicyContent(restriction, mark)})
+	}
+	data, err := json.Marshal(contents)
+	if err != nil {
+		return "", firewallRequestInvalid.Fail("the host firewall source restrictions cannot be encoded", "")
+	}
+	return string(data), nil
+}
+
 func decodeFirewallEvidence(data []byte, digest string) (FirewallEvidence, error) {
 	evidence, err := reconciliation.DecodeEvidence[FirewallEvidence](data, installation.MaxEvidenceBytes, "host firewall")
 	if err != nil {
@@ -445,7 +493,8 @@ func (Capability) ValidateEvidence(block reconciliation.Block, verb reconciliati
 	}
 	mismatch := firewallEvidenceMismatch.Fail("the host firewall evidence of Machine/"+request.Identity.Object+" names another request or version", "")
 	if verb == reconciliation.Destroy && request.Preparation {
-		if len(data) != 0 {
+		evidence, err := decodeFirewallEvidence(data, block.RequestDigest)
+		if err != nil || !validPreparationRelease(evidence) {
 			return mismatch
 		}
 		return nil
@@ -469,8 +518,13 @@ func settledFirewall(evidence FirewallEvidence, request FirewallRequest, verb re
 	case len(request.SSHSources) != 0:
 		policy = "ready"
 	}
-	if evidence.SSHPolicy != policy || len(evidence.Services) != len(request.Services) {
+	if evidence.SSHPolicy != policy || len(evidence.Services) != len(request.Services) || len(evidence.Restrictions) != len(request.Restrictions) {
 		return false
+	}
+	for index, restriction := range evidence.Restrictions {
+		if restriction.Name != request.Restrictions[index].Name || removal && restriction.State != firewallAbsent || !removal && restriction.State != "ready" {
+			return false
+		}
 	}
 	if removal && !request.Direct && !(evidence.Absent && evidence.Postcondition) ||
 		!removal && !(evidence.Ready && !evidence.Absent && evidence.Postcondition) {
@@ -527,7 +581,12 @@ func readFirewall(evidence FirewallEvidence, request FirewallRequest, digests ma
 	} else if evidence.SSHPolicy != "" {
 		return unknown(lifecycle.UnknownContradictory, "it reports an SSH source admission policy this block froze none of")
 	}
-	if len(request.Services) == 0 && len(request.SSHSources) == 0 {
+	restricted, absent, cause := readRestrictions(request.Restrictions, evidence.Restrictions)
+	if cause != nil {
+		return reconciliation.EffectUnknown, cause
+	}
+	complete, clean = complete && restricted, clean && absent
+	if len(request.Services) == 0 && len(request.SSHSources) == 0 && len(request.Restrictions) == 0 {
 		return reconciliation.EffectCompleted, nil
 	}
 	for index, service := range evidence.Services {
@@ -568,6 +627,31 @@ func readFirewall(evidence FirewallEvidence, request FirewallRequest, digests ma
 	return reconciliation.EffectPartial, nil
 }
 
+func readRestrictions(expected []FirewallRestriction, observed []FirewallRestrictionEvidence) (complete, clean bool, cause *unreadable) {
+	complete, clean = true, true
+	if len(observed) != len(expected) {
+		return false, false, &unreadable{kind: lifecycle.UnknownUnanswered, detail: "it answered for " + strconv.Itoa(len(observed)) + " of the " + strconv.Itoa(len(expected)) + " source restrictions this block froze"}
+	}
+	for index, restriction := range observed {
+		if restriction.Name != expected[index].Name {
+			return false, false, &unreadable{kind: lifecycle.UnknownContradictory, detail: "it answers for the source restriction " + restriction.Name + " where this block froze " + expected[index].Name}
+		}
+		switch restriction.State {
+		case "ready":
+			clean = false
+		case firewallAbsent:
+			complete = false
+		case "foreign":
+			return false, false, &unreadable{kind: lifecycle.UnknownForeign, detail: "the listener source restriction " + restriction.Name + " is one this context did not write"}
+		case "pending", "drifted":
+			complete, clean = false, false
+		default:
+			return false, false, &unreadable{kind: lifecycle.UnknownContradictory, detail: "it reports the source restriction " + restriction.Name + " in the state " + strconv.Quote(restriction.State)}
+		}
+	}
+	return complete, clean, nil
+}
+
 func validMemberships(memberships []FirewallMembership) bool {
 	for index, membership := range memberships {
 		if membership.Zone == "" || index > 0 && strings.Compare(memberships[index-1].Zone+"\x00"+memberships[index-1].Interface, membership.Zone+"\x00"+membership.Interface) >= 0 {
@@ -585,6 +669,9 @@ func firewallRefusals(contextName string, request FirewallRequest, removal bool)
 	service := func(render func(service FirewallService) error) error {
 		return lifecycle.DetailRefusal{Render: func(detail string) error {
 			at := slices.IndexFunc(request.Services, func(service FirewallService) bool { return service.Name == detail })
+			if restriction := slices.IndexFunc(request.Restrictions, func(r FirewallRestriction) bool { return r.Name == detail }); restriction >= 0 {
+				return render(FirewallService{Name: detail, Networks: []string{"its sources"}, Publisher: request.Restrictions[restriction].Publisher})
+			}
 			if at < 0 {
 				return render(FirewallService{Name: "unknown", Networks: []string{"its required networks"}})
 			}
@@ -596,8 +683,18 @@ func firewallRefusals(contextName string, request FirewallRequest, removal bool)
 		verb = "destroy"
 	}
 	again := "then run bootwright " + verb + " --context " + contextName + " again"
-	return map[string]error{
+	refusals := map[string]error{}
+	if request.Preparation {
+		refusals = providedledger.Refusals("firewall", request.Identity.Object, func(message, remedy string) error {
+			return refused(firewallRecordRefused, message, remedy)
+		})
+	}
+	maps.Copy(refusals, map[string]error{
 		"host-firewall-foreign": service(func(s FirewallService) error {
+			if strings.HasPrefix(s.Name, restrictionPrefix) {
+				return refused(firewallForeignService, machine+" holds a firewalld policy or ipset "+s.Name+" this context did not write, so its firewall was left unchanged",
+					"remove "+FirewallPolicyRoot+"/"+s.Name+".xml and "+FirewallIPSetRoot+"/"+s.Name+"-4.xml and -6.xml from "+machine+" after confirming nothing else uses them, "+again)
+			}
 			return refused(firewallForeignService, machine+" holds a firewalld service "+s.Name+" this context did not write, so its firewall was left unchanged",
 				"remove /etc/firewalld/services/"+s.Name+".xml and its zone memberships from "+machine+" after confirming nothing else uses it, "+again)
 		}),
@@ -609,15 +706,27 @@ func firewallRefusals(contextName string, request FirewallRequest, removal bool)
 			"start firewalld on "+machine+" with systemctl enable --now firewalld, "+again),
 		"host-firewall-failed": lifecycle.DetailRefusal{Render: func(detail string) error {
 			cause := installation.DetailOr(detail, func(value string) bool {
-				return slices.Contains([]string{"tooling", "reload", "zone", "write", "address", "runtime-drift", "enable", "ssh-admission"}, value)
+				return slices.Contains([]string{"tooling", "reload", "zone", "write", "address", "runtime-drift", "enable", "ssh-admission", "restriction", "policies", "ssh-port"}, value)
 			})
+			switch cause {
+			case "policies":
+				return refused(firewallChangeRefused, "firewalld on "+machine+" does not support policies, which its listener source restrictions need",
+					"update firewalld on "+machine+" to a release with policy objects, "+again)
+			case "ssh-port":
+				return refused(firewallChangeRefused, "a listener source restriction on "+machine+" names a port sshd listens on, which Bootwright never restricts this way",
+					"move sshd or the restricted listener to another port on "+machine+", "+again)
+			case "restriction":
+				return refused(firewallChangeRefused, "firewalld on "+machine+" did not load its listener source restrictions as written",
+					"read the firewalld journal on "+machine+" for the policy and ipset errors, correct them, "+again)
+			}
 			if cause == "ssh-admission" && len(request.SSHSources) != 0 {
 				return refused(firewallChangeRefused, "SSH source admission on "+machine+" could not be proved",
 					"verify the connected peer is in spec.firewall.ssh.allowedSources and check the system sshd listeners and the SSH ingress unit journal on "+machine+", "+again)
 			}
 			return refused(firewallChangeRefused, "firewalld refused a change on "+machine+": "+cause, "read the firewalld journal on "+machine+", correct it, "+again)
 		}},
-	}
+	})
+	return refusals
 }
 
 func (Capability) PrecedesController(reconciliation.BlockDefinition) bool { return true }

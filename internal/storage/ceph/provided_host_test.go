@@ -26,7 +26,7 @@ const tieAddress = "198.51.100.10"
 // identity; the Environment's fleet key is the one Ceph dials it with.
 func tiebreakerCatalog(change func(machine, cluster api.Value) (api.Value, api.Value)) (api.Catalog, api.Object) {
 	objects := packageCatalogOf(4).Objects()
-	tie := requestMap("os", requestMap("provided", api.MapValue()),
+	tie := requestMap("os", requestMap("provided", requestMap("hostname", api.MapValue())),
 		"network", requestMap("addresses", api.ListValue(requestMap("name", "ip", "address", tieAddress))),
 		"access", requestMap("ssh", requestMap("addressRef", "ip", "user", "operator", "knownHostsRef", "tie-known-hosts", "auth", requestMap("operatorIdentity", api.MapValue()))))
 	objects = append(objects, api.NewObject(api.Environment, "environment", api.Value{}, requestMap("remoteMachinesAccessKey", requestMap("keyRef", "fleet-key"))),
@@ -490,5 +490,17 @@ func TestSELinuxRefusalNamesTheMachineAndItsManagement(t *testing.T) {
 	if len(external) != 1 || len(managed) != 1 || !strings.Contains(external[0].Message, "Machine/witness") ||
 		!strings.Contains(external[0].Remediation, "spec.selinux.management to managed") || !strings.Contains(managed[0].Remediation, "apply again") {
 		t.Fatalf("external = %+v, managed = %+v", external, managed)
+	}
+}
+
+func TestAProvidedCephNodeWithoutTheHostnameFieldRefusesAndNamesIt(t *testing.T) {
+	catalog, cluster := tiebreakerCatalog(func(m, c api.Value) (api.Value, api.Value) {
+		return m.WithPath(api.MapValue(), "os", "provided"), c
+	})
+	_, err := boundTiebreaker(catalog, cluster)
+	found := diagnostics.Of(err)
+	if len(found) != 1 || found[0].Code != "ceph.unsupported-topology" || !strings.Contains(found[0].Message, "Machine/tie") ||
+		!strings.Contains(found[0].Remediation, "hostname: {} under spec.os.provided of Machine/tie") {
+		t.Fatalf("a provided tiebreaker without spec.os.provided.hostname bound with %+v", found)
 	}
 }

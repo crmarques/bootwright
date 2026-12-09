@@ -24,6 +24,16 @@ membership is any zone listing a service permanently or at runtime, and a
 service is covered only when every selected zone lists it in both. inspect reads
 and changes nothing.
 
+A listener source restriction is one firewalld policy under /etc/firewalld/policies
+and its IPv4 and IPv6 ipsets under /etc/firewalld/ipsets, each file owned exactly
+as a service file is. apply refuses a foreign file, a name firewalld already
+knows from elsewhere, a daemon without policies or a restricted port sshd
+listens on before it changes anything, writes each missing or different file,
+reloads, and proves through firewalld's own client that the runtime policy and
+ipsets equal the permanent ones and carry the mark. remove deletes only owned
+files and reloads while firewalld still holds any of them. Each restriction
+reads ready, pending (files written, not loaded), drifted or absent.
+
 Every command is a fixed argv run without a shell, and every token read from its
 output is checked against a closed character set. The answer is one line of JSON
 carrying closed reasons and the evidence of each service, never command output.
@@ -44,6 +54,9 @@ import sys
 import tempfile
 
 SERVICES_DIRECTORY = "/etc/firewalld/services"
+POLICIES_DIRECTORY = "/etc/firewalld/policies"
+IPSETS_DIRECTORY = "/etc/firewalld/ipsets"
+PYTHON = "/usr/bin/python3"
 FIREWALL_CMD = "/usr/bin/firewall-cmd"
 IP = "/usr/sbin/ip"
 ENVIRONMENT = {"PATH": "/usr/bin:/usr/sbin", "LC_ALL": "C"}
@@ -61,11 +74,17 @@ MAX_MARK = 256
 OPERATIONS = ("apply", "inspect", "remove", "confirm")
 STATES = ("owned", "absent", "foreign")
 REASONS = ("host-firewall-foreign", "host-firewall-no-interface", "host-firewall-inactive", "host-firewall-failed", "transport")
-CAUSES = {"host-firewall-failed": ("tooling", "reload", "zone", "write", "address", "runtime-drift", "enable", "ssh-admission")}
+CAUSES = {"host-firewall-failed": ("tooling", "reload", "zone", "write", "address", "runtime-drift", "enable", "ssh-admission",
+                                   "restriction", "policies", "ssh-port")}
 DETAILED = ("host-firewall-foreign", "host-firewall-no-interface")
 KEYS = frozenset(("operation", "mark", "services"))
 SERVICE_KEYS = frozenset(("name", "networks", "content"))
 ENTRY_KEYS = frozenset(("covered", "digest", "memberships", "name", "state"))
+RESTRICTION_KEYS = frozenset(("name", "policy", "ipv4", "ipv6"))
+RESTRICTION_STATES = ("absent", "drifted", "foreign", "ready", "pending")
+RESTRICTION = re.compile(r"bw-[0-9a-f]{12}")
+RESTRICTED_PORT = re.compile(r'<port port="([0-9]{1,5})" protocol="tcp"/>')
+MAX_RESTRICTIONS = 64
 NAME = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 INTERFACE = re.compile(r"[A-Za-z0-9_.:@-]{1,15}")
 ZONE = re.compile(r"[A-Za-z0-9_-]{1,17}")
@@ -77,7 +96,7 @@ NOT_LISTED = (1, 101)
 # The system Python and firewalld's own client library read every native
 # registry in one bounded process, avoiding hundreds of firewall-cmd launches.
 REGISTRY_COMPARISON = r"""
-def registries_equal(client, owned):
+def registries_equal(client, services, ipsets=()):
     config = client.config()
     descriptors = (
         ("listServices", "getServiceSettings", "getServiceNames", "getServiceByName"),
@@ -88,7 +107,7 @@ def registries_equal(client, owned):
     for listing, setting, names, by_name in descriptors:
         runtime = set(getattr(client, listing)())
         permanent = set(getattr(config, names)())
-        excluded = set(owned) if listing == "listServices" else set()
+        excluded = set({"listServices": services, "getIPSets": ipsets}.get(listing, ()))
         runtime, permanent = runtime - excluded, permanent - excluded
         if len(runtime | permanent) > 4096 or runtime != permanent:
             return False
@@ -98,6 +117,68 @@ def registries_equal(client, owned):
             if live != saved:
                 return False
     return True
+"""
+
+
+# Whether each owned restriction is loaded: its policy and both ipsets exist at
+# runtime and in the permanent configuration, equal there and carry the mark.
+RESTRICTION_COMPARISON = r"""
+from firewall.client import FirewallClientIPSetSettings, FirewallClientPolicySettings
+from firewall.core.io.ipset import ipset_reader
+from firewall.core.io.policy import policy_reader
+
+
+def normal(value):
+    if isinstance(value, dict):
+        return tuple((key, normal(item)) for key, item in sorted(value.items()))
+    if isinstance(value, (list, tuple)):
+        return tuple(normal(item) for item in value)
+    return value
+
+
+def comparable(settings):
+    items = settings.items() if isinstance(settings, dict) else enumerate(settings)
+    return sorted((key, sorted(map(normal, value), key=repr) if isinstance(value, list) else normal(value)) for key, value in items)
+
+
+def matches_files(settings, name, policy_dir, ipset_dir):
+    policy = FirewallClientPolicySettings(policy_reader(name + ".xml", policy_dir).export_config_dict())
+    sets = [
+        FirewallClientIPSetSettings(ipset_reader(name + suffix + ".xml", ipset_dir).export_config())
+        for suffix in ("-4", "-6")
+    ]
+    return all(comparable(current.settings) == comparable(wanted.settings) for current, wanted in zip(settings, [policy] + sets))
+
+
+def loaded_pair(name, runtime, permanent, read_runtime, read_permanent):
+    return (
+        read_runtime(name) if name in runtime else None,
+        read_permanent(name).getSettings() if name in permanent else None,
+    )
+
+
+def restriction_states(client, mark, policy_dir, ipset_dir, checks):
+    config = client.config()
+    policies, saved_policies = set(client.getPolicies()), set(config.getPolicyNames())
+    ipsets, saved_ipsets = set(client.getIPSets()), set(config.getIPSetNames())
+    states = []
+    for name, verify in checks:
+        policy = loaded_pair(name, policies, saved_policies, client.getPolicySettings, config.getPolicyByName)
+        sets = [loaded_pair(name + suffix, ipsets, saved_ipsets, client.getIPSetSettings, config.getIPSetByName)
+                for suffix in ("-4", "-6")]
+        pairs = [policy] + sets
+        held = [settings for pair in pairs for settings in pair if settings is not None]
+        if not held:
+            states.append("absent")
+        elif any(settings.getDescription() != mark for settings in held):
+            states.append("foreign")
+        elif len(held) != 6 or not all(comparable(live.settings) == comparable(saved.settings) for live, saved in pairs):
+            states.append("owned")
+        elif verify and not matches_files([saved for _live, saved in pairs], name, policy_dir, ipset_dir):
+            states.append("owned")
+        else:
+            states.append("loaded")
+    return states
 """
 
 
@@ -200,6 +281,29 @@ def valid_entry(value):
     return type(value["covered"]) is bool and valid_memberships(value["memberships"])  # pylint: disable=unidiomatic-typecheck
 
 
+def valid_restriction(value, mark):
+    """A restriction as Go rendered it: its derived name and three marked files."""
+    if not isinstance(value, dict) or set(value) != RESTRICTION_KEYS or not isinstance(value["name"], str) or not RESTRICTION.fullmatch(value["name"]):
+        return False
+    marked = "<description>" + mark + "</description>"
+    return all(valid_content(value[key]) and marked in value[key] for key in ("policy", "ipv4", "ipv6"))
+
+
+def valid_restrictions(value, mark):
+    return (isinstance(value, list) and len(value) <= MAX_RESTRICTIONS and all(valid_restriction(item, mark) for item in value)
+            and len({item["name"] for item in value}) == len(value))
+
+
+def valid_restriction_evidence(value, names=None):
+    """The restriction states of a result: one closed state per restriction, in request order when the names are given."""
+    if not isinstance(value, list) or len(value) > MAX_RESTRICTIONS:
+        return False
+    if not all(isinstance(item, dict) and set(item) == {"name", "state"} and isinstance(item["name"], str) and RESTRICTION.fullmatch(item["name"])
+               and item["state"] in RESTRICTION_STATES for item in value):
+        return False
+    return names is None or [item["name"] for item in value] == list(names)
+
+
 def valid_evidence(value, names=None):
     """The evidence list of a result: one valid entry per service, in request order when the names are given."""
     if not isinstance(value, list) or not 0 <= len(value) <= MAX_SERVICES or not all(valid_entry(item) for item in value):
@@ -248,9 +352,14 @@ def token(data, pattern):
 class Guest:
     """The installed machine's firewall; every dependency is injectable."""
 
-    def __init__(self, run=run_command, directory=SERVICES_DIRECTORY, owner=0, preserve_runtime=False):
+    def __init__(self, run=run_command, directory=SERVICES_DIRECTORY, owner=0, preserve_runtime=False,  # pylint: disable=too-many-arguments
+                 policies=POLICIES_DIRECTORY, ipsets=IPSETS_DIRECTORY):
+        self.policies = policies
+        self.ipsets = ipsets
         self.preserve_runtime = preserve_runtime
-        self.owned_names = set()
+        self.owned_services = set()
+        self.owned_policies = set()
+        self.owned_ipsets = set()
         self.snapshots = {True: None, False: None}
         self.per_zone = {True: False, False: False}
         self.run = run
@@ -402,12 +511,12 @@ class Guest:
             return False
         raise failed("tooling")
 
-    def path(self, name):
-        return os.path.join(self.directory, name + ".xml")
+    def path(self, name, directory=None):
+        return os.path.join(directory or self.directory, name + ".xml")
 
-    def ownership(self, name, mark):
-        """(state, file bytes or None) of a service file; anything but a root-owned regular file holding the mark is foreign."""
-        path = self.path(name)
+    def ownership(self, name, mark, directory=None):
+        """(state, file bytes or None) of a service, policy or ipset file; anything but a root-owned regular file holding the mark is foreign."""
+        path = self.path(name, directory)
         try:
             status = os.lstat(path)
         except FileNotFoundError:
@@ -432,19 +541,20 @@ class Guest:
         marked = b"<description>" + mark.encode("ascii") + b"</description>" in data
         return ("owned" if marked else "foreign"), data
 
-    def sync_directory(self):
-        descriptor = os.open(self.directory, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    def sync_directory(self, directory=None):
+        descriptor = os.open(directory or self.directory, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
         try:
             os.fsync(descriptor)
         finally:
             os.close(descriptor)
 
-    def write(self, name, content):
-        """Publish a service file atomically and durably."""
-        temporary = os.path.join(self.directory, "." + name + ".xml.tmp")
+    def write(self, name, content, directory=None):
+        """Publish a service, policy or ipset file atomically and durably."""
+        directory = directory or self.directory
+        temporary = os.path.join(directory, "." + name + ".xml.tmp")
         data = content.encode("ascii")
         try:
-            os.makedirs(self.directory, 0o755, exist_ok=True)
+            os.makedirs(directory, 0o755, exist_ok=True)
             try:
                 os.unlink(temporary)
             except FileNotFoundError:
@@ -458,15 +568,15 @@ class Guest:
                 os.fsync(descriptor)
             finally:
                 os.close(descriptor)
-            os.replace(temporary, self.path(name))
-            self.sync_directory()
+            os.replace(temporary, self.path(name, directory))
+            self.sync_directory(directory)
         except OSError:
             raise failed("write") from None
 
-    def delete(self, name):
+    def delete(self, name, directory=None):
         try:
-            os.unlink(self.path(name))
-            self.sync_directory()
+            os.unlink(self.path(name, directory))
+            self.sync_directory(directory)
         except FileNotFoundError:
             pass
         except OSError:
@@ -487,7 +597,7 @@ class Guest:
             code, output = self.command(*arguments)
             if code != 0:
                 raise failed("tooling")
-            snapshots.append(zone_snapshot(output, self.owned_names))
+            snapshots.append(zone_snapshot(output, self.owned_services))
         if snapshots[0] != snapshots[1]:
             raise failed("runtime-drift")
         for arguments in (["--direct", "--get-all-rules"], ["--direct", "--get-all-passthroughs"], ["--direct", "--get-all-chains"], ["--list-all-policies"]):
@@ -496,15 +606,20 @@ class Guest:
                 code, output = self.command(*((["--permanent"] if permanent else []) + arguments))
                 if code != 0:
                     raise failed("tooling")
+                if arguments == ["--list-all-policies"]:
+                    output = without_sections(output, self.owned_policies)
                 values.append(zone_snapshot(output, set()))
             if values[0] != values[1]:
                 raise failed("runtime-drift")
         self.require_registries_safe()
 
     def require_registries_safe(self):
-        source = REGISTRY_COMPARISON + ("\nimport sys\nfrom firewall.client import FirewallClient\n"
-                                        "print('same' if registries_equal(FirewallClient(), sys.argv[1:]) else 'different')\n")
-        code, output = self.run(["/usr/bin/python3", "-I", "-c", source] + sorted(self.owned_names))
+        source = REGISTRY_COMPARISON + (
+            "\nimport sys\nfrom firewall.client import FirewallClient\n"
+            "split = sys.argv.index('--ipsets')\n"
+            "print('same' if registries_equal(FirewallClient(), sys.argv[1:split], sys.argv[split + 1:]) else 'different')\n"
+        )
+        code, output = self.run([PYTHON, "-I", "-c", source] + sorted(self.owned_services) + ["--ipsets"] + sorted(self.owned_ipsets))
         if code != 0:
             raise failed("tooling")
         if output != b"same\n":
@@ -539,6 +654,8 @@ class Guest:
                 "name": name, "state": state}
 
     def evidence(self, payload):
+        if not payload["services"]:
+            return []
         found = self.addresses()
         zones, live = self.zones(), self.zones(permanent=False)
         return [self.entry(service, payload["mark"], found, zones, live) for service in payload["services"]]
@@ -562,6 +679,8 @@ class Guest:
                    for service, (_state, _data, zones) in zip(payload["services"], planned) for zone in zones)
 
     def listed_at_runtime(self, payload):
+        if not payload["services"]:
+            return False
         live = self.zones(permanent=False)
         return any(self.lists(zone, service["name"], False) for service in payload["services"] for zone in live)
 
@@ -596,6 +715,17 @@ def zone_services(output):
     if any(services is None for services in zones.values()):
         raise failed("tooling")
     return zones
+
+
+def without_sections(output, owned):
+    """A listing without the sections of owned objects: a header line naming one and its indented lines."""
+    kept, skipping = [], False
+    for line in output.split(b"\n"):
+        if line and not line[:1].isspace():
+            skipping = line.split(b" ", 1)[0].decode("ascii", "replace") in owned
+        if not skipping:
+            kept.append(line)
+    return b"\n".join(kept)
 
 
 def zone_snapshot(output, owned):
@@ -1018,6 +1148,130 @@ def ssh_policy(guest, payload):
     return "ready", True
 
 
+def restriction_files(guest, restriction):
+    """(directory, name, wanted content) of a restriction's policy and its IPv4 and IPv6 ipsets."""
+    name = restriction["name"]
+    return ((guest.policies, name, restriction["policy"]), (guest.ipsets, name + "-4", restriction["ipv4"]),
+            (guest.ipsets, name + "-6", restriction["ipv6"]))
+
+
+def restriction_runtime(guest, payload, verify=()):
+    """{name: loaded, absent, foreign or owned} of every restriction, through firewalld's own client."""
+    names = [restriction["name"] for restriction in payload.get("restrictions", [])]
+    if not names:
+        return {}
+    checks = [name + ":" + ("verify" if name in verify else "owner") for name in names]
+    source = RESTRICTION_COMPARISON + (
+        "\nimport sys\nfrom firewall.client import FirewallClient\n"
+        "checks = [(check.split(':')[0], check.endswith(':verify')) for check in sys.argv[4:]]\n"
+        "states = restriction_states(FirewallClient(), *sys.argv[1:4], checks)\n"
+        "print('\\n'.join(name + ' ' + state for (name, _verify), state in zip(checks, states)))\n"
+    )
+    code, output = guest.run([PYTHON, "-I", "-c", source, payload["mark"], guest.policies, guest.ipsets] + checks)
+    if code != 0:
+        raise failed("tooling")
+    try:
+        rows = [line.split(" ") for line in output.decode("ascii").splitlines()]
+    except UnicodeError:
+        raise failed("tooling") from None
+    if [row[0] for row in rows] != names or not all(len(row) == 2 and row[1] in ("loaded", "absent", "foreign", "owned") for row in rows):
+        raise failed("tooling")
+    return dict(rows)
+
+
+def restriction_states(guest, payload):
+    """Report the native state of each restriction against its frozen files."""
+    files = {}
+    for restriction in payload.get("restrictions", []):
+        found = [guest.ownership(name, payload["mark"], directory) for directory, name, _content in restriction_files(guest, restriction)]
+        wanted = [content.encode("ascii") for _directory, _name, content in restriction_files(guest, restriction)]
+        if any(state == "foreign" for state, _data in found):
+            files[restriction["name"]] = "foreign"
+        elif all(state == "absent" for state, _data in found):
+            files[restriction["name"]] = "absent"
+        elif all(state == "owned" and data == want for (state, data), want in zip(found, wanted)):
+            files[restriction["name"]] = "exact"
+        else:
+            files[restriction["name"]] = "drifted"
+    runtime = restriction_runtime(guest, payload, {name for name, state in files.items() if state == "exact"})
+    return [{"name": name, "state": restriction_state(state, runtime[name])} for name, state in files.items()]
+
+
+def restriction_state(files, native):
+    if "foreign" in (files, native):
+        return "foreign"
+    if files == "exact":
+        return "ready" if native == "loaded" else "pending"
+    if files == native == "absent":
+        return "absent"
+    return "drifted"
+
+
+def restriction_owned(guest, payload, native=None):
+    """Every restriction file's (directory, name, content, bytes); a foreign file or native definition refuses."""
+    planned = []
+    for restriction in payload.get("restrictions", []):
+        if native is not None and native[restriction["name"]] == "foreign":
+            raise Refused("host-firewall-foreign", detail=restriction["name"])
+        for directory, name, content in restriction_files(guest, restriction):
+            state, data = guest.ownership(name, payload["mark"], directory)
+            if state == "foreign":
+                raise Refused("host-firewall-foreign", detail=restriction["name"])
+            planned.append((directory, name, content, data))
+    return planned
+
+
+def sshd_ports(guest):
+    code, data = guest.run([SSHD, "-T"])
+    ports = {int(match) for match in re.findall(rb"^port ([0-9]{1,5})$", data, flags=re.MULTILINE)}
+    if code or not ports:
+        raise failed("ssh-port")
+    return ports
+
+
+def restriction_targets(guest, payload):
+    """Before any change: the daemon supports policies, no file is foreign and no restricted port is one sshd listens on."""
+    if not payload.get("restrictions"):
+        return []
+    if guest.command("--get-policies")[0] != 0:
+        raise failed("policies")
+    planned = restriction_owned(guest, payload, restriction_runtime(guest, payload))
+    restricted = {int(port) for restriction in payload["restrictions"] for port in RESTRICTED_PORT.findall(restriction["policy"])}
+    if restricted & sshd_ports(guest):
+        raise failed("ssh-port")
+    return planned
+
+
+def write_restrictions(guest, planned):
+    changed = False
+    for directory, name, content, data in planned:
+        if data != content.encode("ascii"):
+            guest.write(name, content, directory)
+            changed = True
+    return changed
+
+
+def delete_restrictions(guest, planned):
+    changed = False
+    for directory, name, _content, data in planned:
+        if data is not None:
+            guest.delete(name, directory)
+            changed = True
+    return changed
+
+
+def name_reload_exemptions(guest, payload):
+    guest.owned_services = {service["name"] for service in payload["services"]}
+    guest.owned_policies = {restriction["name"] for restriction in payload.get("restrictions", [])}
+    guest.owned_ipsets = {name + family for name in guest.owned_policies for family in ("-4", "-6")}
+
+
+def with_restrictions(guest, payload, result):
+    if "restrictions" in payload:
+        result["restrictions"] = restriction_states(guest, payload)
+    return result
+
+
 def converge(guest, payload, remote=True):
     if "sshSources" not in payload:
         return HANDLERS[payload["operation"]](guest, payload)
@@ -1045,21 +1299,25 @@ def converge(guest, payload, remote=True):
 
 
 def converge_ssh(guest, payload):
-    result = HANDLERS[payload["operation"]](guest, payload) if payload["services"] else {"services": [], "changed": False}
+    result = (HANDLERS[payload["operation"]](guest, payload) if payload["services"] or payload.get("restrictions")
+              else {"services": [], "changed": False})
     state, changed = ssh_policy(guest, payload)
     return dict(result, sshPolicy=state, changed=result["changed"] or changed)
 
 
 def apply_operation(guest, payload):
     guest.require_running()
-    guest.owned_names = {service["name"] for service in payload["services"]}
-    planned = guest.targets(payload, guest.addresses())
+    name_reload_exemptions(guest, payload)
+    planned = guest.targets(payload, guest.addresses()) if payload["services"] else []
+    restricted = restriction_targets(guest, payload)
     changed = False
     for service, (state, data, _zones) in zip(payload["services"], planned):
         if state == "absent" or data != service["content"].encode("ascii"):
             guest.write(service["name"], service["content"])
             changed = True
-    if changed or not guest.known([service["name"] for service in payload["services"]]):
+    changed = write_restrictions(guest, restricted) or changed
+    loaded = all(item["state"] == "ready" for item in restriction_states(guest, payload))
+    if changed or not loaded or not guest.known([service["name"] for service in payload["services"]]):
         guest.reload()
         changed = True
     missing = [(zone, service["name"]) for service, (_state, _data, zones) in zip(payload["services"], planned)
@@ -1071,19 +1329,24 @@ def apply_operation(guest, payload):
     if added or guest.missing_at_runtime(payload, planned):
         guest.reload()
         reloaded = True
-    return {"changed": changed or added or reloaded, "services": guest.evidence(payload)}
+    result = with_restrictions(guest, payload, {"changed": changed or added or reloaded, "services": guest.evidence(payload)})
+    if any(item["state"] != "ready" for item in result.get("restrictions", [])):
+        raise failed("restriction")
+    return result
 
 
 def remove_operation(guest, payload):
     guest.require_running()
-    guest.owned_names = {service["name"] for service in payload["services"]}
+    name_reload_exemptions(guest, payload)
     states = []
     for service in payload["services"]:
         state, _data = guest.ownership(service["name"], payload["mark"])
         if state == "foreign":
             raise Refused("host-firewall-foreign", detail=service["name"])
         states.append(state)
-    zones = guest.zones()
+    native = restriction_runtime(guest, payload)
+    restricted = restriction_owned(guest, payload, native)
+    zones = guest.zones() if payload["services"] else []
     listed = {service["name"]: [zone for zone in zones if guest.lists(zone, service["name"], True)]
               for service, state in zip(payload["services"], states) if state == "owned"}
     changed = False
@@ -1094,15 +1357,17 @@ def remove_operation(guest, payload):
             guest.alter(zone, service["name"], "remove")
         guest.delete(service["name"])
         changed = True
-    if changed or guest.listed_at_runtime(payload):
+    changed = delete_restrictions(guest, restricted) or changed
+    held = any(state != "absent" for state in native.values())
+    if changed or held or guest.listed_at_runtime(payload):
         guest.reload()
         changed = True
-    return {"changed": changed, "services": guest.evidence(payload)}
+    return with_restrictions(guest, payload, {"changed": changed, "services": guest.evidence(payload)})
 
 
 def inspect_operation(guest, payload):
     guest.require_running()
-    return {"changed": False, "services": guest.evidence(payload)}
+    return with_restrictions(guest, payload, {"changed": False, "services": guest.evidence(payload)})
 
 
 HANDLERS = {"apply": apply_operation, "inspect": inspect_operation, "remove": remove_operation, "confirm": inspect_operation}
@@ -1116,7 +1381,7 @@ def parse_request(data):
         payload = json.loads(data.decode("utf-8"))
     except (ValueError, UnicodeError):
         raise Refused("transport") from None
-    if not isinstance(payload, dict) or not KEYS <= set(payload) <= KEYS | {"sshSources", "confirm"} or payload["operation"] not in OPERATIONS:
+    if not isinstance(payload, dict) or not KEYS <= set(payload) <= KEYS | {"sshSources", "confirm", "restrictions"} or payload["operation"] not in OPERATIONS:
         raise Refused("transport")
     # Only an installed host's apply arms a withdrawal, and only its fresh session confirms it.
     if "confirm" in payload and (payload["confirm"] is not True or payload["operation"] != "apply" or "sshSources" not in payload):
@@ -1126,6 +1391,8 @@ def parse_request(data):
     if not valid_mark(payload["mark"]) or not valid_services(payload["services"]):
         raise Refused("transport")
     if "sshSources" in payload and not valid_ssh_sources(payload["sshSources"]):
+        raise Refused("transport")
+    if "restrictions" in payload and not valid_restrictions(payload["restrictions"], payload["mark"]):
         raise Refused("transport")
     if len({service["name"] for service in payload["services"]}) != len(payload["services"]):
         raise Refused("transport")

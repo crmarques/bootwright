@@ -5,7 +5,8 @@ metadata:
 
 spec:
   os:
-    provided: {}
+    provided:
+      hostname: {}
 
   network:
     addresses:

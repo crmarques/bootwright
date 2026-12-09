@@ -12,6 +12,18 @@ description:
   - Refuses a reload that would discard unrelated runtime configuration.
   - Before starting firewalld locally, proves that every zone a connected
     interface uses admits every port a running sshd listens on.
+  - On a remote placement, starts firewalld and loads an SSH source policy only under a timer that withdraws them; confirm,
+    run from a fresh session, stops the timer, proves the withdrawal never ran, confirms the SSH source policy and only
+    then enables firewalld; otherwise the timer puts the found state back.
+  - A refusal after this operation started firewalld, or of a confirmation that held its start, stops firewalld itself
+    before it answers.
+  - With C(restrictions), apply writes each listener source restriction's marked firewalld policy and ipsets after the same
+    ownership proof as a service, refuses one that names a port sshd listens on, reloads and reads them back from firewalld;
+    remove deletes only marked files; a firewalld policy of that drop shape off the SSH ports never blocks a local or remote start.
+  - For the daemon preparation, record writes the provided-host ledger record of family firewall (the firewalld and
+    nftables packages and firewalld's enablement and activity found) before the first change, and an apply, or the
+    confirmation of a remote start, settles it with the values it left. release marks the record released and reports
+    those values without changing a setting; read reports the record without writing it.
 options:
   operation:
     description: The selected operation.
@@ -21,6 +33,10 @@ options:
       - apply
       - inspect
       - remove
+      - confirm
+      - record
+      - release
+      - read
   mark:
     description: The frozen operation's ownership mark.
     type: str
@@ -30,6 +46,11 @@ options:
     type: list
     elements: dict
     required: true
+  restrictions:
+    description: The listener source restrictions, each with its C(name) and the exact bytes of its C(policy) and C(ipv4) and C(ipv6) ipsets.
+    type: list
+    elements: dict
+    default: []
   ssh_address:
     description: The address of this placement's SSH connection, empty for local execution.
     type: str
@@ -43,6 +64,33 @@ options:
     description: The SSH port which must remain admitted before starting a remote firewall.
     type: int
     default: 0
+  firewalld_armed:
+    description: For confirm, whether the apply started firewalld under its withdrawal timer.
+    type: bool
+    default: false
+  ssh_pending:
+    description: For confirm, whether the apply loaded the SSH source policy under its withdrawal timer.
+    type: bool
+    default: false
+  stamp:
+    description: For the daemon preparation, the context name, ownership identity and original apply operation its provided-host record carries.
+    type: dict
+  block:
+    description: For the daemon preparation, the block its provided-host record is keyed by.
+    type: str
+    default: ''
+  request:
+    description: For the daemon preparation, the frozen request digest its provided-host record names.
+    type: str
+    default: ''
+  rollback:
+    description: For record, whether the operator's rollback authorization adopts another apply's record or moves an unreadable one aside.
+    type: bool
+    default: false
+  destroy:
+    description: For release, the destroy operation that releases the record.
+    type: str
+    default: ''
 author:
   - Bootwright contributors (@crmarques)
 """
@@ -62,8 +110,12 @@ ready:
   description: Whether firewalld is enabled and answering.
   returned: on success
   type: bool
+armed:
+  description: For apply, whether firewalld started and whether the SSH source policy loaded under a withdrawal timer a confirm must stop.
+  returned: on success
+  type: dict
 evidence:
-  description: The shared worker's bounded service evidence.
+  description: The shared worker's bounded service evidence and, with restrictions, each restriction's state.
   returned: on success
   type: dict
 reason:
@@ -78,21 +130,47 @@ detail:
   description: The service name of an ownership or interface refusal.
   returned: on refusal
   type: str
+recorded:
+  description: For the daemon preparation, whether the host holds this apply's provided-host record.
+  returned: on record, apply and confirm of the daemon preparation
+  type: bool
+state:
+  description: For release and read, whether the record is released, held or absent.
+  returned: on release and read
+  type: str
+settings:
+  description: For release and read, the record's settings with the values found before the first change and the values left.
+  returned: on release and read
+  type: list
 """
 
 import re
 
 from ansible.module_utils.basic import AnsibleModule
+from ansible_collections.bootwright.core.plugins.module_utils import host_lock, provided_ledger
 from ansible_collections.bootwright.core.plugins.module_utils import managedos_firewall_worker as worker
 
 SYSTEMCTL = "/usr/bin/systemctl"
 OFFLINE = "/usr/bin/firewall-offline-cmd"
 NMCLI = "/usr/bin/nmcli"
 SSHD = "/usr/sbin/sshd"
+FIREWALLD = "firewalld.service"
+START_WITHDRAW = "bw-firewalld-start-withdraw"
+START_TIMER = START_WITHDRAW + ".timer"
+START_SERVICE = START_WITHDRAW + ".service"
+RPM = "/usr/bin/rpm"
+LEDGER_PACKAGES = ("firewalld", "nftables")
+LEDGER_DIRECTORY = provided_ledger.DIRECTORY
+LOCK_ROOT = host_lock.ROOT
+LEDGER_OWNER = 0
 ZONE_HEADER = re.compile(worker.ZONE.pattern + r"(?: \((?:default|active)(?:, (?:default|active))?\))?")
 
 
-def harmless_offline_policy(guest, name):
+RESTRICTION_RULE = re.compile(r'rule family="ipv[46]" source NOT ipset="bw-[0-9a-f]{12}-[46]" port port="([0-9]{1,5})" protocol="(?:tcp|udp)" drop')
+
+
+def harmless_offline_policy(guest, name, ports=()):
+    """A policy that cannot override an SSH grant: empty, IPv6 ICMP accepts, or source restrictions that drop no SSH port."""
     if not worker.ZONE.fullmatch(name):
         return False
     code, output = guest.run([OFFLINE, "--info-policy=" + name])
@@ -104,6 +182,9 @@ def harmless_offline_policy(guest, name):
     for line in output.decode("ascii").splitlines()[1:]:
         stripped = line.strip()
         if stripped.startswith("rule "):
+            restricted = RESTRICTION_RULE.fullmatch(stripped)
+            if restricted and int(restricted[1]) not in ports:
+                continue
             if not re.fullmatch(r'rule family="ipv6" icmp-type name="[a-z0-9-]+" accept', stripped):
                 return False
             continue
@@ -116,7 +197,7 @@ def harmless_offline_policy(guest, name):
                     ("services", "ports", "protocols", "forward-ports", "source-ports", "icmp-blocks", "rich rules")))
 
 
-def offline_ssh_shape(guest, carrying, interfaces):
+def offline_ssh_shape(guest, carrying, interfaces, ports=(22,)):
     """A source anywhere, an SSH interface bound to another zone, or a rich rule where SSH arrives overrides a grant."""
     code, output = guest.run([OFFLINE, "--list-all-zones"])
     if code != 0:
@@ -156,7 +237,7 @@ def offline_ssh_shape(guest, carrying, interfaces):
     if code != 0:
         raise worker.failed("ssh-admission")
     names = output.decode("ascii").split()
-    if len(names) > 64 or not all(harmless_offline_policy(guest, name) for name in names):
+    if len(names) > 64 or not all(harmless_offline_policy(guest, name, ports) for name in names):
         raise worker.failed("ssh-admission")
 
 
@@ -222,7 +303,7 @@ def ssh_admitted(guest, address, port):
     if not complete:
         raise worker.failed("ssh-admission")
     zone = zone_of(guest, interfaces[0])
-    offline_ssh_shape(guest, {zone}, {interfaces[0]})
+    offline_ssh_shape(guest, {zone}, {interfaces[0]}, (port,))
     if not admits(guest, zone, port):
         raise worker.failed("ssh-admission")
 
@@ -263,72 +344,244 @@ def local_ssh_admitted(guest):
     if not devices:
         raise worker.failed("ssh-admission")
     zones = {zone_of(guest, device) for device in devices}
-    offline_ssh_shape(guest, zones, set(devices))
+    offline_ssh_shape(guest, zones, set(devices), ports)
     for zone in sorted(zones):
         if not all(admits(guest, zone, port) for port in ports):
             raise worker.failed("ssh-admission")
 
 
-def prepare(guest, params):
+def withdraw_start(guest):
+    """Before a remote apply, put back a firewalld start no fresh session confirmed, then clear its timer."""
+    if guest.run([SYSTEMCTL, "is-active", START_TIMER])[0] == 0 and guest.run([SYSTEMCTL, "stop", FIREWALLD])[0] != 0:
+        raise worker.failed("enable")
+    guest.run([SYSTEMCTL, "stop", START_TIMER, START_SERVICE])
+    guest.run([SYSTEMCTL, "reset-failed", START_TIMER, START_SERVICE])
+
+
+def arm_start(guest):
+    """Start firewalld without enabling it, after a timer that stops it again unless a fresh session confirms the start."""
+    code, _output = guest.run([worker.SYSTEMD_RUN, "--unit=" + START_WITHDRAW, "--collect", "--on-active=" + str(worker.WITHDRAW_SECONDS),
+                               "--timer-property=AccuracySec=1s", SYSTEMCTL, "stop", FIREWALLD])
+    if code != 0:
+        raise worker.failed("enable")
+    if guest.run([SYSTEMCTL, "start", FIREWALLD])[0] != 0:
+        if guest.run([SYSTEMCTL, "stop", FIREWALLD])[0] == 0:
+            guest.run([SYSTEMCTL, "stop", START_TIMER])
+        raise worker.failed("enable")
+
+
+def running(guest):
     code, output = guest.command("--state")
-    running = code == 0 and output.strip() == b"running"
-    enabled_code, enabled_output = guest.run([SYSTEMCTL, "is-enabled", "firewalld.service"])
-    enabled = enabled_code == 0 and enabled_output.strip() == b"enabled"
-    if not running:
+    return code == 0 and output.strip() == b"running"
+
+
+def enabled(guest):
+    code, output = guest.run([SYSTEMCTL, "is-enabled", FIREWALLD])
+    return code == 0 and output.strip() == b"enabled"
+
+
+def hold_start(guest):
+    """From a fresh session: stop the withdrawal and prove it never ran and firewalld still runs; else stop firewalld first.
+
+    Enabling waits for the SSH confirmation, so a confirmation that refuses leaves nothing enabled."""
+    guest.run([SYSTEMCTL, "stop", START_TIMER, START_SERVICE])
+    code, started = guest.run([SYSTEMCTL, "show", "--property=ExecMainStartTimestampMonotonic", START_SERVICE])
+    if (guest.run([SYSTEMCTL, "is-active", START_TIMER])[0] == 0 or code != 0
+            or started.strip() != b"ExecMainStartTimestampMonotonic=0" or not running(guest)):
+        guest.run([SYSTEMCTL, "stop", FIREWALLD])
+        raise worker.failed("ssh-admission")
+
+
+def keep_start(guest):
+    """After the SSH confirmation: enable firewalld and prove it runs enabled; else stop it and undo this enablement."""
+    before = enabled(guest)
+    if guest.run([SYSTEMCTL, "enable", FIREWALLD])[0] == 0 and running(guest) and enabled(guest):
+        return
+    guest.run([SYSTEMCTL, "stop", FIREWALLD])
+    if not before:
+        guest.run([SYSTEMCTL, "disable", FIREWALLD])
+    raise worker.failed("enable")
+
+
+def withdraw_armed(guest):
+    """Put back a start this apply armed, inline, before a refusal: stop firewalld, and only then its withdrawal timer."""
+    if guest.run([SYSTEMCTL, "stop", FIREWALLD])[0] == 0:
+        guest.run([SYSTEMCTL, "stop", START_TIMER, START_SERVICE])
+
+
+def prepare(guest, params):
+    """Start and enable firewalld when it is not; a remote start runs armed and returns True as its second value."""
+    remote = bool(params["ssh_port"])
+    if remote:
+        withdraw_start(guest)
+    active, kept = running(guest), enabled(guest)
+    if not active:
         for unit in ("nftables.service", "iptables.service", "ip6tables.service", "ufw.service"):
             state, _output = guest.run([SYSTEMCTL, "is-active", unit])
             if state == 0:
                 raise worker.failed("enable")
-    changed = not running or not enabled
-    if changed and params["ssh_port"]:
+    changed = not active or not kept
+    if changed and remote:
         ssh_admitted(guest, params["ssh_address"], params["ssh_port"])
     elif changed:
         local_ssh_admitted(guest)
+    if changed and remote and not active:
+        arm_start(guest)
+        return True, True
     if changed:
-        code, _output = guest.run([SYSTEMCTL, "enable", "--now", "firewalld.service"])
+        code, _output = guest.run([SYSTEMCTL, "enable", "--now", FIREWALLD])
         if code != 0:
             raise worker.failed("enable")
-    return changed
+    return changed, False
+
+
+def found(guest):
+    """The daemon state the record keeps: each package, and firewalld's enablement and activity, read without firewall-cmd."""
+    settings = {name: ("package", guest.run([RPM, "-q", name])[0] == 0) for name in LEDGER_PACKAGES}
+    settings["firewalld.enabled"] = ("unit", enabled(guest))
+    settings["firewalld.active"] = ("unit", guest.run([SYSTEMCTL, "is-active", FIREWALLD])[0] == 0)
+    return settings
+
+
+def ledger_of(params):
+    return provided_ledger.Ledger("firewall", params["stamp"], params["block"], params["request"], params["rollback"],
+                                  LEDGER_DIRECTORY, LOCK_ROOT, LEDGER_OWNER)
+
+
+def record(guest, params):
+    """Before the package install: write the record of the state found when this preparation would change it."""
+    with ledger_of(params) as ledger:
+        settings = found(guest)
+        if ledger.own is None and (not all(value for _kind, value in settings.values()) or ledger.foreign):
+            ledger.begin(settings, {})
+        return ledger.own is not None
+
+
+def settle(guest, params):
+    """After the daemon is kept: mark an outstanding record applied with the values this preparation left."""
+    with ledger_of(params) as ledger:
+        if ledger.own is not None and ledger.own["state"] == "pending":
+            ledger.settle({key: value for key, (_kind, value) in found(guest).items()})
+        return ledger.own is not None
+
+
+def released(params):
+    """Release, or with no destroy only read, the record; no setting on the host changes."""
+    try:
+        answer = provided_ledger.release("firewall", params["stamp"], params["block"], params["destroy"],
+                                         LEDGER_DIRECTORY, LOCK_ROOT, LEDGER_OWNER)
+    except ValueError:
+        raise ValueError("invalid host firewall request") from None
+    state = "released" if answer["released"] else "held" if answer["held"] else "absent"
+    return {"changed": False, "ok": True, "state": state, "settings": answer["settings"]}
+
+
+def ledgered(params):
+    """The daemon preparation of a provided host keeps a record: it carries a stamp and a block, and no service."""
+    stamp = params.get("stamp")
+    if stamp is None:
+        return None
+    if not isinstance(stamp, dict) or params["services"] or params.get("ssh_sources") or params.get("restrictions"):
+        raise ValueError("invalid host firewall request")
+    try:
+        stamped = provided_ledger.stamp_of(stamp.get("context"), stamp.get("ownership"), stamp.get("operation"))
+    except ValueError:
+        raise ValueError("invalid host firewall request") from None
+    if not isinstance(params["block"], str) or not provided_ledger.BLOCK.fullmatch(params["block"]):
+        raise ValueError("invalid host firewall request")
+    return dict(params, stamp=stamped)
+
+
+def ledger_operation(params, guest):
+    operation = params["operation"]
+    if operation == "record":
+        return {"changed": False, "ok": True, "recorded": record(guest, params)}
+    if (operation == "release") != bool(params["destroy"]):
+        raise ValueError("invalid host firewall request")
+    return released(params)
 
 
 def execute(params, guest=None):
     guest = guest if guest is not None else worker.Guest(preserve_runtime=True)
-    if not worker.valid_mark(params["mark"]) or not worker.valid_services(params["services"]):
+    restrictions = params.get("restrictions") or []
+    if not worker.valid_mark(params["mark"]) or not worker.valid_services(params["services"]) or not worker.valid_restrictions(restrictions, params["mark"]):
         raise ValueError("invalid host firewall request")
-    payload = {"operation": params["operation"], "mark": params["mark"], "services": params["services"]}
+    stamped = ledgered(params)
+    if params["operation"] in ("record", "release", "read"):
+        if stamped is None:
+            raise ValueError("invalid host firewall request")
+        try:
+            return ledger_operation(stamped, guest)
+        except provided_ledger.Refused as refused:
+            return {"changed": False, "ok": False, "reason": refused.reason, "detail": refused.detail or ""}
+    operation, remote = params["operation"], bool(params["ssh_port"])
+    if operation == "confirm" and not remote:
+        raise ValueError("a confirmation runs only over a remote placement")
+    payload = {"operation": operation, "mark": params["mark"], "services": params["services"]}
+    if restrictions:
+        payload["restrictions"] = restrictions
     sources = params.get("ssh_sources", [])
     if sources:
         if not worker.valid_ssh_sources(sources):
             raise ValueError("invalid SSH source prefixes")
         payload["sshSources"] = sources
+        if operation == "apply" and remote:
+            payload["confirm"] = True
     try:
-        changed = False
-        if params["operation"] == "apply":
+        changed, started = False, False
+        if operation == "apply":
             for service in params["services"]:
                 if guest.ownership(service["name"], params["mark"])[0] == "foreign":
                     raise worker.Refused("host-firewall-foreign", detail=service["name"])
-            changed = prepare(guest, params)
-        result = worker.converge(guest, payload, remote=bool(params["ssh_port"]))
-        code, output = guest.run([SYSTEMCTL, "is-enabled", "firewalld.service"])
-        ready = code == 0 and output.strip() == b"enabled"
+            worker.restriction_owned(guest, payload)
+            changed, started = prepare(guest, params)
+        held = operation == "confirm" and params["firewalld_armed"]
+        if held:
+            hold_start(guest)
+        if operation == "confirm" and not (sources and params["ssh_pending"]):
+            payload = dict(payload, operation="inspect")
+        try:
+            result = worker.converge(guest, payload, remote=remote)
+        except worker.Refused:
+            if started or held:
+                withdraw_armed(guest)
+            raise
+        if held:
+            keep_start(guest)
+        ready = enabled(guest)
         evidence = {"services": result["services"]}
-        if "sshPolicy" in result:
-            evidence["sshPolicy"] = result["sshPolicy"]
-        return {"changed": changed or result["changed"], "ok": True, "ready": ready, "evidence": evidence}
+        for key in ("sshPolicy", "restrictions"):
+            if key in result:
+                evidence[key] = result[key]
+        armed = {"firewalld": started, "ssh": result.get("sshPolicy") == "pending"}
+        answer = {"changed": changed or result["changed"] or operation == "confirm", "ok": True, "ready": ready, "evidence": evidence, "armed": armed}
+        if stamped is not None and operation in ("apply", "confirm"):
+            answer["recorded"] = settle(guest, stamped) if not started else True
+        return answer
     except worker.Refused as refused:
         return dict(worker.refusal(refused), changed=False)
+    except provided_ledger.Refused as refused:
+        return {"changed": False, "ok": False, "reason": refused.reason, "detail": refused.detail or ""}
 
 
 def main():
     module = AnsibleModule(argument_spec={
-        "operation": {"type": "str", "required": True, "choices": ["apply", "inspect", "remove"]},
+        "operation": {"type": "str", "required": True, "choices": ["apply", "inspect", "remove", "confirm", "record", "release", "read"]},
         "mark": {"type": "str", "required": True},
         "services": {"type": "list", "elements": "dict", "required": True},
+        "restrictions": {"type": "list", "elements": "dict", "default": []},
         "ssh_address": {"type": "str", "default": ""},
         "ssh_port": {"type": "int", "default": 0},
         "ssh_sources": {"type": "list", "elements": "str", "default": []},
+        "firewalld_armed": {"type": "bool", "default": False},
+        "ssh_pending": {"type": "bool", "default": False},
+        "stamp": {"type": "dict"},
+        "block": {"type": "str", "default": ""},
+        "request": {"type": "str", "default": ""},
+        "rollback": {"type": "bool", "default": False},
+        "destroy": {"type": "str", "default": ""},
     }, supports_check_mode=True)
-    if module.check_mode and module.params["operation"] != "inspect":
+    if module.check_mode and module.params["operation"] not in ("inspect", "read"):
         module.fail_json(msg="check mode permits only host firewall inspection")
     try:
         result = execute(module.params)

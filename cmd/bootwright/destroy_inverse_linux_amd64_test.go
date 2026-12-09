@@ -201,7 +201,7 @@ func TestARemovalThatActsNeverDeclaresNoAction(t *testing.T) {
 			t.Errorf("no corpus input plans %s, so its row holds nothing", implementation)
 		}
 	}
-	for _, implementation := range []string{"machine-baremetal-v1", "machine-hardware-v1", "storage-ceph-image-v1", "os-provided-time-v1", "os-provided-update-v1", "os-provided-registration-v1", "os-provided-hostname-v1", "os-host-firewall-v1", "os-host-selinux-v1"} {
+	for _, implementation := range []string{"machine-baremetal-v1", "machine-hardware-v1", "storage-ceph-image-v1", "os-host-firewall-v1", "os-host-selinux-v1"} {
 		if !declared[implementation] {
 			t.Errorf("no corpus block of %s declares no action", implementation)
 		}

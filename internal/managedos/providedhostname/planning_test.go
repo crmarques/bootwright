@@ -59,7 +59,7 @@ func TestProvidedHostnameDestroyRetainsTheHostname(t *testing.T) {
 	if err != nil || len(plan.Definitions) != 1 {
 		t.Fatalf("plan = %+v, %v, want one hostname block", plan, err)
 	}
-	if definition := plan.Definitions[0]; definition.Description != "retain the hostname of witness" || len(definition.Impacts) != 0 {
+	if definition := plan.Definitions[0]; definition.Description != "retain the hostname of witness and release its provided-host record" || len(definition.Impacts) != 0 {
 		t.Fatalf("destroy definition = %q %v", definition.Description, definition.Impacts)
 	}
 }
@@ -90,10 +90,12 @@ func TestProvidedHostnameDoesNotPlanWithoutAnFQDNOrDuringPreparation(t *testing.
 	preparation.Preparation = &reconciliation.PreparationScope{Kind: machine.EnrollmentFamily, Targets: []string{"witness"}}
 	controller := providedHostnameInput(reconciliation.Apply, true)
 	controller.Controller = "witness"
+	optedOut := providedHostnameInputWith(reconciliation.Apply, true, false)
 	for name, input := range map[string]lifecycle.PlanInput{
 		"enrollment preparation": preparation,
 		"controller Machine":     controller,
 		"no fqdn":                providedHostnameInput(reconciliation.Apply, false),
+		"no opt-in":              optedOut,
 	} {
 		t.Run(name, func(t *testing.T) {
 			plan, err := New(nil).Plan(t.Context(), input)
@@ -105,6 +107,10 @@ func TestProvidedHostnameDoesNotPlanWithoutAnFQDNOrDuringPreparation(t *testing.
 }
 
 func providedHostnameInput(verb reconciliation.Verb, fqdn bool) lifecycle.PlanInput {
+	return providedHostnameInputWith(verb, fqdn, true)
+}
+
+func providedHostnameInputWith(verb reconciliation.Verb, fqdn, requested bool) lifecycle.PlanInput {
 	field := func(name string, value api.Value) api.FieldValue {
 		return api.FieldValue{Name: name, Value: value}
 	}
@@ -115,8 +121,12 @@ func providedHostnameInput(verb reconciliation.Verb, fqdn bool) lifecycle.PlanIn
 	if fqdn {
 		addresses = append(addresses, api.MapValue(text("name", "fqdn"), text("address", "witness.example.test")))
 	}
+	provided := api.MapValue()
+	if requested {
+		provided = api.MapValue(field("hostname", api.MapValue()))
+	}
 	spec := api.MapValue(
-		field("os", api.MapValue(field("provided", api.MapValue()))),
+		field("os", api.MapValue(field("provided", provided))),
 		field("network", api.MapValue(field("addresses", api.ListValue(addresses...)))),
 		field("access", api.MapValue(
 			field("ssh", api.MapValue(text("addressRef", "ssh"), field("port", api.IntegerValue("2222")),

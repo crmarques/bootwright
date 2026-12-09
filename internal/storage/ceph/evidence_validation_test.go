@@ -185,7 +185,7 @@ func writtenEvidences(t *testing.T) map[string]writtenEvidence {
 	if err != nil {
 		t.Fatal(diagnostics.Of(err))
 	}
-	signOn := NewSignOn(&recordingRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: signOnReady(t, signOnExecution, unit, nil)}})
+	signOn := newTestSignOn(&recordingRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: signOnReady(t, signOnExecution, unit, nil)}})
 	result, err = signOn.Apply(ctx, signOnExecution)
 	out["sign-on apply"] = applied(t, "sign-on apply", signOn, signOnExecution.Block, result, err)
 	observation, err = signOn.Observe(ctx, signOnExecution)

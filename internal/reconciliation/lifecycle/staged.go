@@ -960,7 +960,7 @@ func (s engine) planBinding(decided operationPlan) (*confirm.PlanBinding, error)
 	}
 	binding.Withdraws = append(binding.Withdraws, decided.plan.Withdraws...)
 	binding.Releases, binding.Ends = slices.Clone(decided.releases), decided.settles()
-	binding.Attended = decided.widens != nil && len(requiredTokens(decided.plan)) == 0 || attendedRelaxation(s.command.relaxing, decided.plan) || decided.settles()
+	binding.Attended = decided.widens != nil && len(requiredTokens(decided.plan)) == 0 || attendedRelaxation(s.command.relaxing, decided.plan) || decided.settles() || len(s.command.rollback) != 0
 	return binding, nil
 }
 

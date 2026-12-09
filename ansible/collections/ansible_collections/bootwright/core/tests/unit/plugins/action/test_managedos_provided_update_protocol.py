@@ -10,7 +10,7 @@ DIGEST = "c" * 64
 
 def arguments(state, packages, rebooted, observed=False):
     return {"phase": "completed", "outcome": "unchanged", "digest": DIGEST, "release": "9.8",
-            "observed": observed, "answer": {"ok": True, "state": state, "packages": packages, "rebooted": rebooted}}
+            "observed": observed, "answer": {"ok": True, "state": state, "packages": packages, "rebooted": rebooted, "recorded": True}}
 
 
 def test_completion_requires_a_new_boot_when_packages_changed(monkeypatch):
@@ -19,7 +19,7 @@ def test_completion_requires_a_new_boot_when_packages_changed(monkeypatch):
     (record, acknowledged), = records
     assert not acknowledged
     assert record["evidence"] == {"version": "provided-os-update-evidence-v1", "request": DIGEST, "release": "9.8",
-                                  "postcondition": True, "state": "complete", "packages": 3, "rebooted": True}
+                                  "postcondition": True, "state": "complete", "packages": 3, "rebooted": True, "recorded": True}
 
 
 def test_observation_can_prove_partial_convergence(monkeypatch):
@@ -54,7 +54,7 @@ def test_mutation_never_publishes_invalid_or_incomplete_evidence(invalid, monkey
 
 
 def latest(state, packages, rebooted, release="9.9", target="9.9", observed=False, **answer):
-    value = {"ok": True, "state": state, "packages": packages, "rebooted": rebooted, "release": release, **answer}
+    value = {"ok": True, "state": state, "packages": packages, "rebooted": rebooted, "release": release, "recorded": True, **answer}
     if target is not None:
         value["target"] = target
     return {"phase": "completed", "outcome": "unchanged", "digest": DIGEST, "release": "9", "policy": "toLatest",
@@ -65,7 +65,7 @@ def test_an_update_to_the_latest_publishes_the_realized_release_and_its_target(m
     _module, answer, records = running(PLUGIN, latest("complete", 3, True, release="9.10"), monkeypatch)
     assert answer == {"changed": False}
     assert records[0][0]["evidence"] == {"version": "provided-os-update-evidence-v1", "request": DIGEST, "release": "9.10",
-                                         "target": "9.9", "postcondition": True, "state": "complete", "packages": 3, "rebooted": True}
+                                         "target": "9.9", "postcondition": True, "state": "complete", "packages": 3, "rebooted": True, "recorded": True}
 
 
 def test_an_observed_update_to_the_latest_before_its_transaction_publishes_no_target(monkeypatch):
@@ -107,4 +107,4 @@ def test_the_other_policies_publish_the_request_release_whatever_the_answer_name
         request["answer"] = dict(request["answer"], release="9.9", target="9.9")
         _module, _answer, records = running(PLUGIN, request, monkeypatch)
         assert records[0][0]["evidence"] == {"version": "provided-os-update-evidence-v1", "request": DIGEST, "release": "9.8",
-                                             "postcondition": True, "state": "complete", "packages": 3, "rebooted": True}
+                                             "postcondition": True, "state": "complete", "packages": 3, "rebooted": True, "recorded": True}

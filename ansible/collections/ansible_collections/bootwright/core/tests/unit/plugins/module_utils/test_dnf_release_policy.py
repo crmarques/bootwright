@@ -328,3 +328,39 @@ def test_the_frozen_tree_selection_is_closed():
                    {"profile": "other"}, {"publicationPath": tree["publicationPath"].replace("ctx-" + "c" * 32, "ctx-" + "e" * 32)},
                    {"extra": "x"}, {"url": "https://h/a b/os/trees/rhel-9-8-dvd/ctx-cccccccccccccccccccccccccccccccc/tree"}):
         assert not native.valid_tree(dict(tree, **change))
+
+
+def test_withdraw_requires_the_owned_plugin_before_removing_a_list(tmp_path, monkeypatch):
+    data = listing(IDENTITY, KERNEL)
+    directory, _tree = published(monkeypatch, tmp_path, data)
+    plugin_file, list_file = directory / native.PLUGIN, directory / plugin.LIST
+    list_file.write_bytes(data)
+    with pytest.raises(Refused) as error:
+        native.withdraw(DNF)
+    assert (error.value.reason, error.value.cause) == ("update-package-policy", "foreign")
+    assert list_file.read_bytes() == data
+
+    plugin_file.write_bytes(inspect.getsource(plugin).encode())
+    list_file.write_bytes(b"foreign")
+    with pytest.raises(Refused) as error:
+        native.withdraw(DNF)
+    assert error.value.reason == "update-package-policy"
+    assert plugin_file.exists() and list_file.read_bytes() == b"foreign"
+
+    list_file.write_bytes(data)
+    unlink = os.unlink
+
+    def interrupted(name, **kwargs):
+        if name == native.PLUGIN:
+            raise OSError("interrupted before removing ownership mark")
+        return unlink(name, **kwargs)
+
+    monkeypatch.setattr(native.os, "unlink", interrupted)
+    with pytest.raises(Refused):
+        native.withdraw(DNF)
+    assert plugin_file.exists() and not list_file.exists()
+
+    monkeypatch.setattr(native.os, "unlink", unlink)
+    native.withdraw(DNF)
+    native.withdraw(DNF)
+    assert not plugin_file.exists() and not list_file.exists()

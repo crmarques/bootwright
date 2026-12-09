@@ -54,7 +54,7 @@ func subscribedRequest(t *testing.T, catalog api.Catalog, edit func(*Request)) (
 			if object.Kind() == api.Machine && slices.ContainsFunc(r.Hosts, func(host Host) bool {
 				return host.Machine == object.Name() && host.Provided
 			}) {
-				objects[i] = object.WithSpec(object.Spec().WithPath(requestMap("provided", api.MapValue()), "os"))
+				objects[i] = object.WithSpec(object.Spec().WithPath(requestMap("provided", requestMap("hostname", api.MapValue())), "os"))
 			}
 		}
 		catalog = api.NewCatalog(objects)

@@ -1,0 +1,45 @@
+---
+# A removal's observation reads the daemon preparation's provided-host record
+# without its lock and writes nothing.
+- name: Read the daemon preparation's provided-host record without writing it
+  bootwright.core.managedos_host_firewall:
+    operation: read
+    mark: '{{ bootwright_os_firewall_values.mark }}'
+    services: '{{ managedos_host_firewall_services }}'
+    stamp:
+      context: '{{ bootwright_os_firewall_values.ledgerContext }}'
+      ownership: '{{ bootwright_os_firewall_values.ledgerOwnership }}'
+      operation: '{{ bootwright_os_firewall_values.ledgerOperation }}'
+    block: '{{ bootwright_os_firewall_request.identity.block }}'
+    request: '{{ bootwright_os_firewall_digest }}'
+  register: managedos_host_firewall_released
+  failed_when: false
+  timeout: 90
+  no_log: true
+
+- name: Publish a bounded provided-host record refusal
+  bootwright.core.managedos_firewall_protocol:
+    phase: refused
+    reason: '{{ managedos_host_firewall_released.reason }}'
+    detail: "{{ managedos_host_firewall_released.detail | default('') }}"
+  when:
+    - not (managedos_host_firewall_released.ok | default(false) | bool)
+    - managedos_host_firewall_released.reason | default('') in managedos_host_firewall_refusals
+  no_log: true
+
+- name: Refuse a provided-host record which did not answer
+  ansible.builtin.fail:
+    msg: 'The provided host firewall record did not answer with bounded evidence'
+  when: not (managedos_host_firewall_released.ok | default(false) | bool)
+
+- name: Publish the read provided-host record
+  bootwright.core.managedos_firewall_protocol:
+    phase: completed
+    digest: '{{ bootwright_os_firewall_digest }}'
+    services: []
+    removed: true
+    ledger: '{{ managedos_host_firewall_released.state }}'
+    settings: '{{ managedos_host_firewall_released.settings }}'
+    outcome: unchanged
+    observed: true
+  no_log: true

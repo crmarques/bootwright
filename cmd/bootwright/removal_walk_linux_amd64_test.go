@@ -42,6 +42,7 @@ import (
 	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/managedos/providedhostname"
 	"github.com/crmarques/bootwright/internal/managedos/providedtime"
+	"github.com/crmarques/bootwright/internal/managedos/providedupdate"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/ansiblerunner"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -156,6 +157,21 @@ func walkFirewall(t *testing.T, execution lifecycle.Execution) hostfirewall.Fire
 // walkAbsenceOf builds a removal's absence where a contract row's absence
 // fixture names its own example's objects.
 var walkAbsenceOf = map[string]func(*testing.T, lifecycle.Execution) map[string]any{
+	providedtime.Implementation: func(t *testing.T, execution lifecycle.Execution) map[string]any {
+		fields := map[string]any{"postcondition": true, "changed": false, "state": "released", "version": providedtime.EvidenceVersion}
+		walkRequestFields("servers")(t, execution, fields)
+		return fields
+	},
+	providedhostname.Implementation: func(t *testing.T, execution lifecycle.Execution) map[string]any {
+		fields := map[string]any{"postcondition": true, "changed": false, "state": "released", "version": providedhostname.EvidenceVersion}
+		walkRequestFields("hostname")(t, execution, fields)
+		return fields
+	},
+	providedupdate.Implementation: func(t *testing.T, execution lifecycle.Execution) map[string]any {
+		fields := map[string]any{"postcondition": true, "packages": 0, "rebooted": false, "state": "released", "version": providedupdate.EvidenceVersion}
+		walkRequestFields("release")(t, execution, fields)
+		return fields
+	},
 	ceph.HostImplementation: func(t *testing.T, execution lifecycle.Execution) map[string]any {
 		fields := contractCephHostAbsence(t, execution)
 		request, err := ceph.DecodeHostRequest(execution.Block.Request)

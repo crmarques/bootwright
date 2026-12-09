@@ -11,6 +11,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
@@ -34,6 +35,12 @@ func signOnFreePlan(t *testing.T, catalog api.Catalog) reconciliation.Plan {
 		}
 		definitions = append(definitions, plan.Definitions...)
 	}
+	cluster, _ := catalog.Find(api.CephCluster, "example")
+	restrictions, err := signOnRestrictions(catalog, cluster)
+	if err != nil {
+		t.Fatal(err)
+	}
+	definitions = append(definitions, signOnFirewallDefinitions(t, restrictions)...)
 	seen := map[reconciliation.ObjectRef]bool{}
 	for _, definition := range slices.Clone(definitions) {
 		for _, ref := range definition.Requires {
@@ -124,11 +131,12 @@ func TestAnAddedSignOnIsAdmittedOnlyBesideAnInstalledGatewayAndItsFrozenImage(t 
 		"a gateway not installed":   {lineage: without(ServiceUnitBlockID("example", ServiceUnit{Type: "mgmt-gateway"})), block: added, message: "installed no management gateway"},
 		"an image block without it": {lineage: reconciliation.Plan{Verb: lineage.Verb, Blocks: imageless}, block: added, message: "froze no container_image_oauth2_proxy"},
 		"no image block":            {lineage: without(ImageBlockID("example")), block: added, message: "froze no container_image_oauth2_proxy"},
+		"no firewall block":         {lineage: without(machine.FirewallBlockID("node-1")), block: added, message: "lacks the frozen source restriction"},
 		"a sign-on in the lineage":  {lineage: withSignOn, block: added, message: "already holds a sign-on"},
 		"another kind under its id": {lineage: lineage, block: func() reconciliation.Block { b := added; b.Kind = string(api.CephCluster); return b }(), message: "cannot read"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			err := (SignOnCapability{}).AdmitAdded(test.lineage, test.block)
+			err := newTestSignOn(nil).AdmitAdded(test.lineage, test.block)
 			if test.message == "" {
 				if err != nil {
 					t.Fatalf("the addition refused %v", diagnostics.Of(err))

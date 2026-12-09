@@ -34,7 +34,33 @@ argument_specs:
           knownHosts:
             type: str
             required: true
+      bootwright_provided_time_values:
+        type: dict
+        required: true
+        options:
+          ledgerContext:
+            type: str
+            required: true
+          ledgerOwnership:
+            type: str
+            required: true
+          ledgerOperation:
+            type: str
+            required: true
+          ledgerRollback:
+            type: str
+            required: true
+          ledgerDestroy:
+            type: str
+            required: true
+          ledgerRelease:
+            type: str
+            required: true
 
   observe:
     short_description: Read the chrony configuration and clock of a provided RHEL host.
+    options: *request
+
+  destroy:
+    short_description: Mark a provided host's time record released for a destroy, or read it for a removal's observation, and report its prior values.
     options: *request

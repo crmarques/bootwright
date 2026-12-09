@@ -11,6 +11,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
@@ -80,6 +81,9 @@ func signOnDefinition(t *testing.T, catalog api.Catalog) reconciliation.BlockDef
 func TestSignOnPlansItsOwnBlockAfterTheGateway(t *testing.T) {
 	definition := signOnDefinition(t, signOnCatalog(t, true))
 	wantRequires := []reconciliation.ObjectRef{clusterNeed("example", RootFacet), clusterNeed("example", ImageFamily), clusterNeed("example", UnitFacet(ServiceUnit{Type: "mgmt-gateway"})), clusterNeed("example", SettingsFacet)}
+	for _, host := range []string{"node-1", "node-2", "node-3"} {
+		wantRequires = append(wantRequires, reconciliation.ObjectRef{Kind: string(api.Machine), Object: host, Family: machine.FirewallListenerRestrictions})
+	}
 	if definition.ID != "ceph-signon-example" || definition.Kind != string(api.CephSignOn) || definition.Object != "ceph-sso" || definition.Implementation != SignOnImplementation ||
 		definition.ContentDigest != SignOnContentDigest() || definition.Stage != reconciliation.StageClusters || !slices.Equal(definition.Requires, wantRequires) || len(definition.Dependencies) != 0 || len(definition.Exclusive) != 0 {
 		t.Fatalf("the sign-on block is %+v", definition)
@@ -268,6 +272,9 @@ func signOnRun(t *testing.T, applying string) (SignOnRequest, lifecycle.Executio
 	clusterProof := coreClusterProof(t, core, nil)
 	clusterProof.Operation = "apply-original"
 	proofs := []lifecycle.BlockEvidence{clusterProof, auxiliaryProof(t, core.Image, signOnAuxiliary(), sambaDigests()...), signOnGatewayProof(t, "apply-original", true)}
+	for _, definition := range signOnFirewallDefinitions(t, r.Restrictions) {
+		proofs = append(proofs, lifecycle.BlockEvidence{Block: reconciliation.Block{BlockDefinition: definition}, Verb: reconciliation.Apply, State: reconciliation.BlockDone})
+	}
 	e := lifecycle.Execution{ApplyOperation: applying, Operation: applying, Context: "example", Block: reconciliation.Block{BlockDefinition: definition, RequestDigest: digest}, ApplyProved: proofs}
 	e = withMaterial(e, core)
 	for _, b := range r.Bindings {
@@ -375,7 +382,7 @@ func TestSignOnApplyLendsItsLeavesAndProvesSignOn(t *testing.T) {
 		t.Fatal(diagnostics.Of(err))
 	}
 	runner := &recordingRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: signOnReady(t, e, unit, nil)}}
-	got, err := NewSignOn(runner).Apply(context.Background(), e)
+	got, err := newTestSignOn(runner).Apply(context.Background(), e)
 	if err != nil || got.Outcome != reconciliation.OutcomeChanged {
 		t.Fatalf("a ready sign-on applies as %+v (%+v)", got, diagnostics.Of(err))
 	}
@@ -396,12 +403,12 @@ func TestSignOnApplyLendsItsLeavesAndProvesSignOn(t *testing.T) {
 		"another certificate": func(e *Evidence) { e.Endpoint.CertificateSHA256 = strings.Repeat("d", 64) },
 	} {
 		runner := &recordingRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: signOnReady(t, e, unit, change)}}
-		if _, err := NewSignOn(runner).Apply(context.Background(), e); err == nil {
+		if _, err := newTestSignOn(runner).Apply(context.Background(), e); err == nil {
 			t.Fatalf("a sign-on with %s applies", name)
 		}
 	}
 	observer := &recordingRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: signOnReady(t, e, unit, nil)}}
-	observation, err := NewSignOn(observer).Observe(context.Background(), e)
+	observation, err := newTestSignOn(observer).Observe(context.Background(), e)
 	if err != nil || observation.Effect != reconciliation.EffectCompleted || len(observer.request.Materials) != 2 || observer.request.Deadline != 1380*time.Second {
 		t.Fatalf("the sign-on observes %+v (%+v), lending %+v", observation, diagnostics.Of(err), observer.request.Materials)
 	}
@@ -489,7 +496,7 @@ func TestSignOnFreezesItsClusterRegistryLoginAndLendsItOnApplyAlone(t *testing.T
 		t.Fatal(diagnostics.Of(err))
 	}
 	runner := &recordingRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: signOnReady(t, e, unit, nil)}}
-	if _, err := NewSignOn(runner).Observe(context.Background(), e); err != nil || slices.Contains(lentVariables(runner.request), "registryJSON") {
+	if _, err := newTestSignOn(runner).Observe(context.Background(), e); err != nil || slices.Contains(lentVariables(runner.request), "registryJSON") {
 		t.Fatalf("an observation lends %q (%v)", lentVariables(runner.request), diagnostics.Of(err))
 	}
 	r.RegistryRef = "other-registry"
@@ -498,4 +505,85 @@ func TestSignOnFreezesItsClusterRegistryLoginAndLendsItOnApplyAlone(t *testing.T
 	}
 	_, _, err = NewSignOn(nil).prepare(context.Background(), e)
 	refusedStop(t, err, cephProofMismatch, "CephSignOn ceph-sso froze another Machine set, host keys or registry login than the creation proof of CephCluster example", "delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine")
+}
+
+type testSignOnFirewall struct {
+	admitsDashboard bool
+}
+
+type testSignOnFirewallRequest struct {
+	Listeners []machine.ListenerRestriction `json:"listeners"`
+}
+
+func (testSignOnFirewall) Planned(block reconciliation.Block, expected machine.ListenerRestriction) bool {
+	var frozen testSignOnFirewallRequest
+	err := json.Unmarshal(block.Request, &frozen)
+	return err == nil && slices.ContainsFunc(frozen.Listeners, func(listener machine.ListenerRestriction) bool {
+		return listener.Machine == expected.Machine && listener.Publisher == expected.Publisher &&
+			listener.Port == expected.Port && slices.Equal(listener.Sources, expected.Sources)
+	})
+}
+
+func (f testSignOnFirewall) Ready(proof lifecycle.BlockEvidence, expected machine.ListenerRestriction) bool {
+	return proof.Verb == reconciliation.Apply && proof.State == reconciliation.BlockDone && f.Planned(proof.Block, expected)
+}
+
+func (f testSignOnFirewall) DeclinesDashboard(context.Context, string) bool {
+	return !f.admitsDashboard
+}
+
+func newTestSignOn(runner Runner) SignOnCapability {
+	return NewSignOn(runner).WithFirewallProofs(testSignOnFirewall{})
+}
+
+func signOnFirewallDefinitions(t *testing.T, listeners []machine.ListenerRestriction) []reconciliation.BlockDefinition {
+	t.Helper()
+	definitions := []reconciliation.BlockDefinition{}
+	for len(listeners) != 0 {
+		name := listeners[0].Machine
+		count := 1
+		for count < len(listeners) && listeners[count].Machine == name {
+			count++
+		}
+		data, err := json.Marshal(testSignOnFirewallRequest{Listeners: listeners[:count]})
+		if err != nil {
+			t.Fatal(err)
+		}
+		definitions = append(definitions, reconciliation.BlockDefinition{ID: machine.FirewallBlockID(name), Kind: "SyntheticFirewall", Object: name,
+			Stage: reconciliation.StageMachines, Description: "synthetic firewall for " + name, Implementation: "synthetic",
+			Provides:      []reconciliation.Provision{{Kind: string(api.Machine), Object: name, Name: machine.FirewallListenerRestrictions}},
+			ContentDigest: strings.Repeat("f", 64), Request: data})
+		listeners = listeners[count:]
+	}
+	return definitions
+}
+
+func TestSignOnRefusesBeforeEnablingWhenARestrictionHasNoReadyProof(t *testing.T) {
+	_, execution := signOnRun(t, "applying")
+	execution.ApplyProved = slices.DeleteFunc(execution.ApplyProved, func(proof lifecycle.BlockEvidence) bool {
+		return proof.Block.ID == machine.FirewallBlockID("node-2")
+	})
+	runner := &recordingRunner{}
+	_, err := newTestSignOn(runner).Apply(context.Background(), execution)
+	reported := diagnostics.Of(err)
+	if runner.calls != 0 || len(reported) != 1 || !strings.Contains(reported[0].Message, "did not prove the source restriction") {
+		t.Fatalf("missing firewall proof reached the runner: %v, %d calls", reported, runner.calls)
+	}
+}
+
+func TestSignOnRefusesWhenItsNegativeDashboardProbeConnects(t *testing.T) {
+	request, execution := signOnRun(t, "applying")
+	request.NegativeTargets = []string{"192.0.2.1"}
+	raw, err := request.Canonical()
+	if err != nil {
+		t.Fatal(err)
+	}
+	execution.Block.Request = raw
+	runner := &recordingRunner{}
+	_, err = NewSignOn(runner).WithFirewallProofs(testSignOnFirewall{admitsDashboard: true}).Apply(context.Background(), execution)
+	reported := diagnostics.Of(err)
+	if runner.calls != 0 || len(reported) != 1 || reported[0].Code != "ceph.sign-on-firewall-unproved" ||
+		!strings.Contains(reported[0].Message, "could not prove that the controller is excluded") {
+		t.Fatalf("connected negative proof reached the runner: %v, %d calls", reported, runner.calls)
+	}
 }

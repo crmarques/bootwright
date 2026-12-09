@@ -19,6 +19,7 @@ import re
 import secrets
 import stat
 
+from ansible_collections.bootwright.core.plugins.module_utils import host_lock, provided_ledger
 from ansible_collections.bootwright.core.plugins.module_utils import managedos_release_index as release_index
 from ansible_collections.bootwright.core.plugins.module_utils import managedos_update_worker as shared
 from ansible_collections.bootwright.core.plugins.module_utils import managedos_rhsm_worker as rhsm
@@ -42,7 +43,7 @@ from subscription_manager.cli_command.release import ReleaseCommand
 sys.exit(ReleaseCommand().main([sys.argv[1]]))
 """
 COMMENT = "bootwright-provided-update:"
-STATES = ("absent", "pending", "upgraded", "complete")
+STATES = ("absent", "pending", "upgraded", "complete", "released", "held")
 POLICIES = ("withinRelease", "toRelease", "toLatest")
 RELEASEVER = "/etc/dnf/vars/releasever"
 UNSET = "unset"
@@ -52,6 +53,7 @@ REFUSALS = (
     "update-repository-missing", "update-repository-drift",
     "update-pin-unavailable", "update-pin-unproved", "update-package-index", "update-package-policy",
     "update-foreign", "update-unavailable", "update-failed", "update-reboot",
+    "update-record-foreign", "update-record-busy", "update-record-unknown",
 )
 DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
 
@@ -207,14 +209,35 @@ def releasever_paths(dnf):
     return sorted({RELEASEVER, *(os.path.join(directory, "releasever") for directory in directories)})
 
 
-def prove_no_release_policy(dnf):
-    """A hosted-DVD release policy left on the host bounds the packages to one minor; it is never removed."""
+def release_policy_present(dnf):
+    """Whether a hosted-DVD release policy plugin or its list stands in any plugin directory DNF reads."""
     names = (release_index.PLUGIN, release_index.plugin.LIST)
     with dnf.Base() as base:
         base.conf.read()
         directories = {dnf.const.PLUGINPATH, *base.conf.pluginpath}
-    if any(os.path.lexists(os.path.join(directory, name)) for directory in directories for name in names):
-        raise shared.Refused("update-package-policy", "present")
+    return any(os.path.lexists(os.path.join(directory, name)) for directory in directories for name in names)
+
+
+def recorded_policy(ledger):
+    """Whether the ledger names a present release policy as Bootwright's own: a released apply left it, or this block found it so.
+
+    Only then does a toLatest apply remove it; any other present policy bounds the packages to one minor and refuses."""
+    if ledger is None:
+        return False
+    records = [entry[1] for entry in ledger.history] + ([ledger.own] if ledger.own is not None else [])
+    for record in records:
+        for item in record["settings"]:
+            if item["key"] == "dnf-release-policy" and (item["current"] if record["state"] == "released" else item["found"]) == "present":
+                return True
+    return False
+
+
+def found_lock():
+    """The sticky release before the first change, recorded as found; a host that does not answer records unknown."""
+    try:
+        return read_lock()
+    except shared.Refused:
+        return "unknown"
 
 
 def sync_parent(path, parent):
@@ -295,7 +318,7 @@ def valid_receipt(value, digest, major=None):
     """A receipt of this request; major is the declared major of a toLatest request, whose receipt may carry a target."""
     return (isinstance(value, dict) and set(value) - {"pin", "index", "target"} == {"request", "boot", "fips", "state", "packages", "transaction"}
             and value["request"] == digest and isinstance(value["boot"], str) and bool(BOOT.fullmatch(value["boot"]))
-            and value["fips"] in ("0", "1") and value["state"] in STATES[1:]
+            and value["fips"] in ("0", "1") and value["state"] in STATES[1:4]
             and valid_pin_record(value, major) and valid_target(value, major)
             and all(type(value[key]) is int and 0 <= value[key] <= 2147483647  # pylint: disable=unidiomatic-typecheck
                     for key in ("packages", "transaction"))
@@ -569,8 +592,9 @@ class Update:
     """Coordinate the receipt, exact transaction and boot proof."""
 
     def __init__(self, receipt, owner, release, policy, repositories=(), pin=False, dnf=shared.load_dnf, tree=None,
-                 hawkey=None):
+                 hawkey=None, ledger=None):
         self.receipt = receipt
+        self.ledger = ledger
         self.owner = owner
         self.release = release
         self.policy = policy
@@ -594,12 +618,30 @@ class Update:
         return prove_release(self.release)
 
     def admit_latest(self):
-        """Before any change, refuse what bounds the packages to a minor: a DVD policy, a releasever file or a release lock."""
-        prove_no_release_policy(self.dnf())
+        """Before any change, refuse what bounds the packages to a minor: a DVD policy, a releasever file or a release lock.
+
+        A release policy an earlier Bootwright apply left, as the ledger records it, is removed after this block's record."""
+        present = release_policy_present(self.dnf())
+        if present and not recorded_policy(self.ledger):
+            raise shared.Refused("update-package-policy", "present")
         for path in releasever_paths(self.dnf()):
             prove_releasever(self.release, path)
         if not self.pin and read_lock() not in ("", self.release):
             raise shared.Refused("update-pin-unproved", "locked")
+        if present:
+            self.begin()
+            release_index.withdraw(self.dnf())
+
+    def begin(self):
+        """Write the block's ledger record before its first change: the release lock and the release policy it found."""
+        if self.ledger is not None and self.ledger.own is None:
+            policy = "present" if release_policy_present(self.dnf()) else None
+            self.ledger.begin({"release-lock": ("setting", found_lock()), "dnf-release-policy": ("file", policy)}, {})
+
+    def settle(self):
+        if self.ledger is not None and self.ledger.own is not None and self.ledger.own["state"] == "pending":
+            policy = "present" if release_policy_present(self.dnf()) else None
+            self.ledger.settle({"release-lock": found_lock(), "dnf-release-policy": policy})
 
     def finish(self, record, changed):
         found = self.proved_release(record)
@@ -610,6 +652,8 @@ class Update:
         if record["state"] == "upgraded" and boot_id() != record["boot"]:
             record = dict(record, state="complete")
             self.receipt.write(record)
+        if record["state"] == "complete":
+            self.settle()
         return result(record, changed, pin, found if self.latest else None)
 
     def prove_recorded_pin(self, record):
@@ -674,6 +718,7 @@ class Update:
         installed = self.starting_release()
         if self.latest:
             self.admit_latest()
+        self.begin()
         if record is None:
             record = {"request": self.receipt.digest, "state": "pending", "boot": boot_id(),
                       "fips": fips_mode(), "transaction": 0, "packages": 0}
@@ -766,7 +811,48 @@ def valid_request(operation, owner, digest, release, policy, repositories):
             and len(set(repositories)) == len(repositories) and os.geteuid() == 0)
 
 
-def execute(operation, owner, digest, release, policy, repositories=(), pin=None, root=ROOT, tree_ca=None):
+def stamp_of(stamp):
+    try:
+        return provided_ledger.stamp_of(stamp.get("context"), stamp.get("ownership"), stamp.get("operation")) if isinstance(stamp, dict) else None
+    except ValueError:
+        return None
+
+
+@contextlib.contextmanager
+def ledger_of(operation, stamp, block, digest, rollback, ledger_directory, lock_root, owner):
+    """The update family's ledger for an apply or its completion, held for the whole step; an observation takes none."""
+    if operation == "observe":
+        yield None
+        return
+    try:
+        with provided_ledger.Ledger("update", stamp, block, digest, rollback, ledger_directory, lock_root, owner) as ledger:
+            yield ledger
+    except provided_ledger.Refused as refused:
+        raise shared.Refused(refused.reason, detail=refused.detail) from None
+
+
+def release_record(stamp, block, destroy, ledger_directory=provided_ledger.DIRECTORY, lock_root=host_lock.ROOT, owner=0):
+    try:
+        answer = provided_ledger.release("update", stamp, block, destroy, ledger_directory, lock_root, owner)
+    except provided_ledger.Refused as refused:
+        raise shared.Refused(refused.reason, detail=refused.detail) from None
+    except ValueError:
+        raise shared.Refused("update-failed", "authority") from None
+    return {"changed": False, "state": "released" if answer["released"] else "held" if answer["held"] else "absent", "packages": 0, "transaction": 0,
+            "rebooted": False, "settings": answer["settings"]}
+
+
+def execute(operation, owner, digest, release_name, policy, repositories=(), pin=None, root=ROOT, tree_ca=None, *, stamp=None, block="",
+            rollback=False, destroy="", ledger_directory=provided_ledger.DIRECTORY, lock_root=host_lock.ROOT, ledger_owner=0):
+    stamp = stamp_of(stamp)
+    keyed = isinstance(block, str) and provided_ledger.BLOCK.fullmatch(block) and isinstance(rollback, bool)
+    if stamp is None or not keyed:
+        raise shared.Refused("update-failed", "authority")
+    if operation in ("release", "inspect") and os.geteuid() == 0:
+        if (operation == "release") != bool(destroy):
+            raise shared.Refused("update-failed", "authority")
+        return release_record(stamp, block, destroy, ledger_directory, lock_root, ledger_owner)
+    release = release_name
     if not valid_request(operation, owner, digest, release, policy, repositories):
         raise shared.Refused("update-failed", "authority")
     if policy == "toLatest" and pin not in (None, {"subscriptionManager": {}}):
@@ -774,7 +860,8 @@ def execute(operation, owner, digest, release, policy, repositories=(), pin=None
     tree = tree_pin(pin, release, None)
     if tree is None and tree_ca is not None or tree is not None and (tree_ca is None) == (operation == "apply"):
         raise shared.Refused("update-failed", "authority")
-    with directory(root, operation != "observe") as descriptor:
+    held = ledger_of(operation, stamp, block, digest, rollback, ledger_directory, lock_root, ledger_owner)
+    with directory(root, operation != "observe") as descriptor, held as ledger:
         receipt = Receipt(descriptor, owner, digest, release if policy == "toLatest" else None)
         current = receipt.read()
         held = UNSET if policy == "toLatest" else release
@@ -783,8 +870,9 @@ def execute(operation, owner, digest, release, policy, repositories=(), pin=None
         with tree_certificate(root, descriptor, owner, tree_ca) as certificate:
             if tree:
                 tree.certificate = certificate
-            update = Update(receipt, owner, release, policy, tuple(repositories), pin == {"subscriptionManager": {}}, tree=tree)
-            return run(update, operation, current)
+            update = Update(receipt, owner, release, policy, tuple(repositories), pin == {"subscriptionManager": {}}, tree=tree, ledger=ledger)
+            answer = run(update, operation, current)
+            return dict(answer, recorded=ledger is None or ledger.own is not None)
 
 
 def run(update, operation, current):

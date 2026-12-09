@@ -2,10 +2,12 @@ package ceph
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	machineref "github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/storage/cephcluster"
 )
 
@@ -21,7 +23,8 @@ func requirementsOf(t *testing.T, catalog api.Catalog) []HostPortRequirement {
 func onHosts(publisher string, networks []string, ports []HostPort, machines ...string) []HostPortRequirement {
 	out := []HostPortRequirement{}
 	for _, machine := range machines {
-		out = append(out, HostPortRequirement{Machine: machine, Publisher: publisher, Networks: networks, Protocols: []string{"vrrp"}, Ports: ports})
+		out = append(out, HostPortRequirement{Machine: machine, Publisher: publisher, Networks: networks, Protocols: []string{"vrrp"}, Ports: ports,
+			Exposure: machineref.ExposureService, Open: machineref.OpenOperatorAccess})
 	}
 	return out
 }
@@ -123,4 +126,60 @@ func TestMergedRequirementsAreSortedWithoutDuplicates(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("merged %+v", got)
 	}
+}
+
+func TestACapableCephClusterPublishesBypassListenersOnTheirOwnHosts(t *testing.T) {
+	catalog := bypassCatalog("managed")
+	objects := catalog.Objects()
+	for i, object := range objects {
+		switch {
+		case object.Kind() == api.Machine && object.Name() == "node-2":
+			addresses := append(object.Spec().Get("network", "addresses").Items(),
+				requestMap("name", "second", "address", "2001:db8::22"))
+			objects[i] = object.WithSpec(object.Spec().WithPath(api.ListValue(addresses...), "network", "addresses"))
+		case object.Kind() == api.CephCluster:
+			services := object.Spec().Get("services").Items()
+			for j, service := range services {
+				hosts := map[string][]string{
+					"mgr": {"node-1"}, "prometheus": {"node-2"}, "grafana": {"node-3"},
+				}[service.Get("service_type").Text()]
+				if len(hosts) != 0 {
+					services[j] = service.WithPath(requestMap("hosts", api.StringList(hosts...)), "placement")
+				}
+			}
+			objects[i] = object.WithSpec(object.Spec().WithPath(api.ListValue(services...), "services"))
+		}
+	}
+	got := requirementsOf(t, api.NewCatalog(objects))
+	if withSignOn := requirementsOf(t, api.NewCatalog(append(objects, signOnObject()))); !reflect.DeepEqual(withSignOn, got) {
+		t.Fatal("declaring a sign-on changed the listeners")
+	}
+	byMachine := map[string][]int{}
+	for _, requirement := range got {
+		if requirement.Exposure != machineref.ExposureAuthBypass {
+			continue
+		}
+		if !slices.Contains(requirement.Sources, "2001:db8::22/128") || !slices.Contains(requirement.Sources, "192.0.2.60/32") {
+			t.Errorf("%s did not include every gateway address and its VIP: %v", requirement.Publisher, requirement.Sources)
+		}
+		for _, port := range requirement.Ports {
+			if port.Transport != "tcp" {
+				t.Errorf("listener transport = %q", port.Transport)
+			}
+			byMachine[requirement.Machine] = append(byMachine[requirement.Machine], port.Number)
+		}
+	}
+	for _, ports := range byMachine {
+		slices.Sort(ports)
+	}
+	want := map[string][]int{"node-1": {8443, 9283}, "node-2": {9095}, "node-3": {3100}}
+	if !reflect.DeepEqual(byMachine, want) {
+		t.Fatalf("auth-bypass ports = %v, want %v", byMachine, want)
+	}
+}
+
+func bypassCatalog(management string, objects ...api.Object) api.Catalog {
+	services := append(signOnServices(), auxiliaryService("prometheus", "", api.Value{}), auxiliaryService("grafana", "", requestMap("port", 3100)))
+	catalog := delegatedCatalog(services, nil, append([]api.Object{signOnProvider(true)}, objects...)...)
+	return withFirewalls(withAuthoredImages(catalog, "keepalived", "nginx", "oauth2_proxy", "prometheus", "grafana"), management)
 }

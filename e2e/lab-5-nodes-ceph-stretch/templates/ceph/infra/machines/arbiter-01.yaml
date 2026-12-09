@@ -2,7 +2,9 @@
 # context installed, so this context installs nothing here. Ceph dials it as the cluster SSH user
 # with this context's fleet key, whose public half the operator authorizes
 # on the host, and verifies the host key the arbiter-known-hosts Secret pins.
-# The operatorIdentity arm serves operator sessions only.
+# The operatorIdentity arm serves operator sessions only. Its lifecycle
+# login, under the arbiter-lifecycle-key the operator also authorizes, sets
+# the hostname the Ceph tiebreaker requires (hostname: {}).
 apiVersion: bootwright.io/v1alpha1
 kind: Machine
 metadata:
@@ -12,7 +14,8 @@ spec:
   site: {{ .Values.sites.tiebreaker }}
 
   os:
-    provided: {}
+    provided:
+      hostname: {}
 
   network:
     addresses:
@@ -31,5 +34,11 @@ spec:
 
       auth:
         operatorIdentity: {}
+
+    lifecycle:
+      user: bootwright
+      privateKeyRef: arbiter-lifecycle-key
+      knownHostsRef: arbiter-known-hosts
+      privilege: sudo
 
     rootLogin: keep

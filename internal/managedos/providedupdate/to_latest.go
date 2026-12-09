@@ -51,8 +51,8 @@ func latestRefusals(request Request) map[string]error {
 	})
 	result["update-package-policy"] = closed("update-package-policy", map[string]func() error{
 		detailPresent: func() error {
-			return plain(updateRefused, "a Bootwright hosted DVD release policy is still installed, which holds the host to one minor and keeps it from updating to "+newest,
-				"remove the bootwright_release_policy.* files from the native DNF plugin directory of "+request.Identity.Object+", which Bootwright never removes, then repeat apply")
+			return plain(updateRefused, "a hosted DVD release policy that no released Bootwright record names is installed, which holds the host to one minor and keeps it from updating to "+newest,
+				"remove the bootwright_release_policy.* files from the native DNF plugin directory of "+request.Identity.Object+", or finish the destroy of the apply that pinned it so its record is released, then repeat apply")
 		},
 	})
 	return result

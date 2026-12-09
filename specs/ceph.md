@@ -2772,6 +2772,17 @@ Its apply, in order:
 
 #### Sign-on readiness
 
+Before enabling or resuming sign-on, its frozen firewall dependencies must
+each prove the exact listener restriction ready. If every declared controller
+address is outside the sources, the plan also freezes the manager addresses
+to probe from the controller. A successful connection, missing route or probe
+error refuses `ceph.sign-on-firewall-unproved` before sign-on changes
+(`TestSignOnRefusesBeforeEnablingWhenARestrictionHasNoReadyProof`,
+`TestSignOnRefusesWhenItsNegativeDashboardProbeConnects`). A timeout, reset or
+refused connection supplements the firewall read-back. When the controller
+is an allowed client or its source cannot be determined from declarations,
+the firewall read-back supplies the proof.
+
 Readiness needs the placed `oauth2-proxy` daemons running on their frozen
 image, each one seen running by cephadm's last refresh at least 30 s after it
 started (cephadm's own clock, so it did not exit on discovery), the option true,
@@ -2828,6 +2839,11 @@ dashboard's single sign-on setting to whole-cluster retirement. A sign-on
 added after its cluster's apply is a [sign-on addition](#sign-on-addition).
 
 ### Sign-on addition
+
+The addition freezes the original firewall blocks as prerequisites. It refuses
+`ceph.sign-on-unaddable` if the lineage lacks any matching source restriction.
+The original firewall requests remain byte-identical
+(`TestASignOnAddedToTheObservabilityExampleAddsOnlyItsBlock`).
 
 A cluster that declares a `mgmt-gateway` and sets `spec.images.oauth2_proxy`
 delegates `oauth2-proxy` on every one of its hosts in its core request,
@@ -2967,28 +2983,32 @@ compared with comments dropped and whitespace collapsed; a location that nests
 a block, names `include` or `satisfy`, or holds a `#` inside quotes is never
 proved.
 
-While the bypass below stands, an apply plan of a CephSignOn refuses
-`ceph.sign-on-firewall-unmanaged` before registration while a Machine serving
-one of the listeners below has a firewall Bootwright does not manage, naming
-the Machines and the exits: enable the firewall in an installed Machine's
-install profile (`customizations.security.firewall.enabled: true`,
-`TestASignOnOnAnInstalledMachineWhoseProfileEnablesTheFirewallIsAdmitted`),
-set `spec.firewall.management: managed` on a provided one, or remove the
-CephSignOn (`TestASignOnOnAnOperatorOwnedFirewallRefusesAndBothExitsAreAdmitted`).
-Otherwise it shows, for each Machine serving the dashboard (8443), the prometheus manager module (9283),
-Prometheus, Alertmanager or Grafana, a `ceph.sign-on-bypass-open` warning that
-names each such port, open to every client in its firewall zone, and
-`bootwright cluster sign-on suspend` as the exit that closes the bypass on an
-applied cluster at the cost of single sign-on; the warning is never stored
-(`TestASignOnPlanPrintsEveryBypassablePortOfEachServingMachineAndStoresNone`).
+### Dashboard and monitoring listener sources
 
-Not yet met: while sign-on is on, any client that reaches port 8443 of a
-manager host acts as the dashboard admin without signing in (an upstream
-defect), since the gateway's corrections cannot reach a request that bypasses
-the gateway, and the prometheus manager module (9283), Prometheus, Alertmanager
-and Grafana answer it with their local logins off; Bootwright restricts none
-of these ports, so keep them reachable only from the management gateway hosts;
-tracked as [B1829](milestones/m2.md#b1829).
+A managed cluster that declares both a management gateway and
+`spec.images.oauth2_proxy` publishes
+[auth-bypass listeners](security.md#listener-exposure) whether or not a
+CephSignOn names it. The dashboard uses the manager placement. The Prometheus
+manager module uses that placement when Prometheus is declared. Prometheus,
+Alertmanager and Grafana use their own placements and declared or default
+listener ports
+(`TestACapableCephClusterPublishesBypassListenersOnTheirOwnHosts`). Browser
+clients enter through the management gateway.
+
+Sources are the declared addresses of the serving hosts, the gateway hosts
+and its virtual IP, and the bootstrap host. A CephConsumer adds the Machines in
+its frozen cluster request to the Prometheus manager module's sources. The
+plan derives host prefixes from declared addresses. Every serving Machine
+needs a [managed firewall](managed-os.md#listener-source-restrictions).
+`host-firewall.listener-unenforceable` names the Machine, publisher, ports
+and input remedies before registration
+(`TestAnAuthBypassListenerOnAnExternalFirewallRefusesBeforeRegistration`).
+
+The cluster and its sign-on depend on those firewall blocks, so the
+restrictions are in effect before the sign-on starts and remain until the
+cluster retires. Suspending sign-on keeps the restrictions. This closes the
+direct browser route through which the native dashboard could bypass the
+gateway's authentication.
 
 ## Monitoring scrape templates
 

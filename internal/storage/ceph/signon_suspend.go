@@ -150,6 +150,9 @@ func (c SignOnCapability) ResumeSignOn(ctx context.Context, e lifecycle.Executio
 	if err != nil {
 		return lifecycle.SignOnProof{}, err
 	}
+	if err := c.requireFirewall(ctx, e, r); err != nil {
+		return lifecycle.SignOnProof{}, errors.Join(err, lifecycle.ErrSignOnUnchanged)
+	}
 	result, err := c.runLending(ctx, e, "resume", "apply", r, unit, nil)
 	if err != nil {
 		if refusedBeforeEffect(err) {

@@ -17,6 +17,7 @@ type Command struct {
 	Relaxations   map[string]string
 	Unregistered  []string
 	PoweredOff    []string
+	Rollback      []string
 }
 
 type command struct {
@@ -24,6 +25,7 @@ type command struct {
 	concurrency int
 	floor       stagedFloor
 	relaxing    eraseRelaxing
+	rollback    []string
 	preparation explicitPreparation
 	// Only the installation phase following this invocation's completed preparation inherits admission.
 	completedPreparation string
@@ -67,6 +69,10 @@ func planCommandOf(verb reconciliation.Verb, asked Command) (command, error) {
 		return command{}, err
 	}
 	fixed.relaxing = relaxingOf(relaxingPlan, asked.Relaxations, asked.Unregistered, asked.PoweredOff)
+	if len(asked.Rollback) != 0 && verb != reconciliation.Apply {
+		return command{}, engineInputInvalid.Fail("only an apply takes --authorize rollback=<machine>", "repeat without it")
+	}
+	fixed.rollback = slices.Sorted(slices.Values(asked.Rollback))
 	return fixed, nil
 }
 
@@ -76,6 +82,9 @@ func destroyCommandOf(asked Command) (command, error) {
 		return command{}, err
 	}
 	fixed.relaxing = relaxingOf(relaxingDestroy, asked.Relaxations, asked.Unregistered, asked.PoweredOff)
+	if len(asked.Rollback) != 0 {
+		return command{}, engineInputInvalid.Fail("only an apply takes --authorize rollback=<machine>", "repeat the destroy without it")
+	}
 	if fixed.floor, err = floorOfCommand(asked.Floor, asked.FloorClusters, asked.Objects, asked.Relaxations, asked.PoweredOff); err != nil {
 		return command{}, err
 	}

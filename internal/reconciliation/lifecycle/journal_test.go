@@ -130,12 +130,12 @@ func TestEveryJournalAdmissionDrawsADistinctNonce(t *testing.T) {
 
 func TestJournalAuthorizationProjectsKindsAndTargetsWithoutValues(t *testing.T) {
 	t.Parallel()
-	got := journalAuthorization([]string{"data-loss=0000000000000000"}, []string{"disk-pin"}, eraseRelaxing{
+	got := journalAuthorization([]string{"data-loss=0000000000000000"}, []string{"disk-pin"}, []string{"node-four", "node-four"}, eraseRelaxing{
 		methods:    map[string]string{"node-one": Abandon, "node-two": EraseRetain},
 		poweredOff: map[string]bool{"node-three": true},
 	})
 	want := []operationstore.JournalAuthorization{
-		{Kind: "data-loss"}, {Kind: "rebind", Target: "disk-pin"}, {Kind: "abandon", Target: "node-one"},
+		{Kind: "data-loss"}, {Kind: "rebind", Target: "disk-pin"}, {Kind: "rollback", Target: "node-four"}, {Kind: "abandon", Target: "node-one"},
 		{Kind: "erase", Target: "node-two"}, {Kind: "powered-off", Target: "node-three"},
 	}
 	if !slices.Equal(got, want) {

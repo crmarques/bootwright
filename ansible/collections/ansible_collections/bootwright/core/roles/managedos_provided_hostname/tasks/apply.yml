@@ -8,6 +8,8 @@
       - bootwright_provided_hostname_request.hostname | length <= 253
       - bootwright_provided_hostname_request.hostname is match('(?i)^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?([.][a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$(?!\n)')
       - bootwright_provided_hostname_digest is match('^[0-9a-f]{64}$(?!\n)')
+      - bootwright_provided_hostname_values.ledgerOwnership is match('^ctx-[0-9a-f]{32}$(?!\n)')
+      - bootwright_provided_hostname_values.ledgerOperation is match('^op-[0-9a-f]{32}$(?!\n)')
     quiet: true
   no_log: true
 
@@ -18,6 +20,12 @@
 - name: Set and prove the static and kernel hostname
   bootwright.core.managedos_provided_hostname:
     operation: apply
+    stamp:
+      context: '{{ bootwright_provided_hostname_values.ledgerContext }}'
+      ownership: '{{ bootwright_provided_hostname_values.ledgerOwnership }}'
+      operation: '{{ bootwright_provided_hostname_values.ledgerOperation }}'
+    block: '{{ bootwright_provided_hostname_request.identity.block }}'
+    rollback: "{{ bootwright_provided_hostname_values.ledgerRollback == 'true' }}"
     request: '{{ bootwright_provided_hostname_digest }}'
     hostname: '{{ bootwright_provided_hostname_request.hostname }}'
   register: managedos_provided_hostname_applied

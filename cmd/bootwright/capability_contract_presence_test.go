@@ -687,8 +687,8 @@ func contractKubeVirtMachineAbsence(t *testing.T, execution lifecycle.Execution)
 // its cluster's creation proof and its management gateway's apply proof.
 var contractSignOnCompletes = []string{".action", ".ansiblePackageVersion", ".auxiliary", ".bindings", ".bootstrap", ".callHome", ".cephadm", ".clusterKeyRef",
 	".clusterNetworks", ".clusterSSHTransport", ".clusterSSHUser", ".config", ".delegated", ".document", ".fsid", ".gateway", ".hosts", ".hostSecretRefs", ".image",
-	".machines", ".monIP", ".object", ".owner", ".packageRepository", ".provider", ".publicNetworks", ".registry", ".registryRef", ".release",
-	".service", ".services", ".version"}
+	".machines", ".monIP", ".negativeTargets", ".object", ".owner", ".packageRepository", ".provider", ".publicNetworks", ".registry", ".registryRef", ".release",
+	".restrictions", ".service", ".services", ".version"}
 
 // contractSignOnCompleted holds the unit request a sign-on crosses to the one
 // its cluster's creation proof and its management gateway's apply proof

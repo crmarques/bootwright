@@ -49,7 +49,33 @@ argument_specs:
           satelliteCA:
             type: str
             required: true
+      bootwright_provided_registration_values:
+        type: dict
+        required: true
+        options:
+          ledgerContext:
+            type: str
+            required: true
+          ledgerOwnership:
+            type: str
+            required: true
+          ledgerOperation:
+            type: str
+            required: true
+          ledgerRollback:
+            type: str
+            required: true
+          ledgerDestroy:
+            type: str
+            required: true
+          ledgerRelease:
+            type: str
+            required: true
 
   observe:
     short_description: Read a provided RHEL host's Satellite registration.
+    options: *request
+
+  destroy:
+    short_description: Mark a provided host's registration record released for a destroy, or read it for a removal's observation, and report its prior values.
     options: *request

@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from ansible_collections.bootwright.core.plugins.modules import managedos_provided_time as module
 
-INPUT = {"operation": "apply", "request": "2" * 64, "servers": ["192.0.2.123", "ntp.example.test"]}
+STAMP = {"context": "lab", "ownership": "ctx-" + "0" * 32, "operation": "op-" + "1" * 32}
+INPUT = {"operation": "apply", "request": "2" * 64, "servers": ["192.0.2.123", "ntp.example.test"], "stamp": STAMP, "block": "os-time-witness"}
 
 
 def test_the_module_passes_the_frozen_request(monkeypatch, run_module):
@@ -17,7 +18,7 @@ def test_the_module_passes_the_frozen_request(monkeypatch, run_module):
     monkeypatch.setattr(module.worker, "execute", execute)
     result = run_module(module, INPUT)
 
-    assert seen == [("apply", INPUT["request"], INPUT["servers"])]
+    assert seen == [("apply", INPUT["request"], INPUT["servers"], STAMP, "os-time-witness", False, "")]
     assert result["ok"] and result["changed"] and result["state"] == "complete"
 
 

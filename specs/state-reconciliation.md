@@ -3193,7 +3193,7 @@ link its role gives, and the guard keeps realizes-machine to the
 | Run deadline | `Bounded` | A block's run deadline is its frozen request's derived bound, refused at plan time past its family's ceiling ([run deadlines](#run-deadlines)). | planning |
 | Removal phase | `RemovalPrerequisites` | Through the port's facts, a removal opts into the [online or pre-stop order](#online-and-pre-stop-removal-order) only for its own blocks. | removal phases |
 | Kept hosts | `KeptHostAnswerer`, `KeptHostRemoval`, `DiskRereading` | A step of a [staged destroy](#staged-destroy) that reaches a kept Machine states its removal there, offline or online; its record answer, `admitted` or `refused`, is read only where its kept mode asks and only narrows it. | staged destroy |
-| Removal settlement | `RecordedRemoval`, `RemovalLoci`, `RemovalUnregisterer`, `NothingLive`, `Keeper` | A removal states what it decides from records, what it carries, relaxes or abandons, and what custody it hands over first. | removal attempts and resolution |
+| Removal settlement | `RecordedRemoval`, `RemovalLoci`, `RemovalUnregisterer`, `NothingLive`, `Keeper`, `Adopter` | A removal states what it decides from records, what it carries, relaxes or abandons, and what custody it hands over first; a step that keeps a [provided-host record](managed-os.md#provided-host-records) names the Machines an `apply --authorize rollback=<machine>` may adopt it on. | removal attempts and resolution; apply authorization |
 | Produced output | `ProducedInputConsumer`, `ServiceConsumer`, `SignOnSuspender`, `ToolLocator`, `ProvedClientReader` | A contract declares each output once with its identity mode, whether other blocks may borrow it and its reveal command; a block's facts name the outputs it produces, each at the location of the effect it opens ([custody follows its effect](#custody-follows-its-effect)); a block names the [produced material](#produced-material-custody) it reads and the [service kinds](#consumer-edges) it keeps using. | custody and attempts |
 | Material | `SecretReferencer`, `SecretClassifier`, `KeyRoleReferencer`, `ApplyOnlyMaterial`, `AdminCredentialUpdater`, `SecretLeafUpdater`, `SecretUpdateReader`, `ProofLessor`, the binding proof | A block names every Secret it reads; one that reads material only in its apply is reopened leniently afterwards. A capability that updates a held leaf in place declares the leaves and what its re-proof reads ([update member](#update-member)). A capability whose block names a Secret proves its bound material on bind and rebind, or declares why it checks none ([bound material proof](secrets.md#bound-material-proof)). | binding, reopening, rebind, update |
 | Admission and explanation | `UnsupportedReporter`, `DeltaAdmitter`, `AdditionAnswerer`, the start checks and prompts | A capability refuses what it cannot realize before registration and explains each unknown it records through the port's `Unresolved` with a closed cause, or declares with its spec section that it records none. | admission, resolution, status |
@@ -3308,6 +3308,7 @@ reviewed golden difference.
 | --- | --- | --- |
 | `storage-core` `CephCluster` | `CephCluster` from `storage-host` | the cluster's host blocks, which prepare its nodes first |
 | `storage-core` `CephCluster` | `Machine` from `every-block` | `spec.topology.nodes[].machineRef` |
+| `storage-core` `CephCluster` | `Machine` from `host-firewall-listener-restrictions` | the serving Machines of a cluster's [restricted listeners](ceph.md#dashboard-and-monitoring-listener-sources) |
 | `storage-core` `CephCluster` | `Machine` from `machine-hardware` | each provided node Machine other than the controller, reached over SSH |
 | `storage-core` `CephPool` | `CephPlacementPolicy` from `storage-core` | `spec.placementPolicyRef` |
 | `storage-core` `CephRBDImage` | `CephPool` from `storage-core` | `spec.poolRef`, `spec.dataPoolRef` |
@@ -3351,6 +3352,7 @@ reviewed golden difference.
 | `storage-signon` `CephSignOn` | `CephCluster` from `ceph-root` | `spec.clusterRef` |
 | `storage-signon` `CephSignOn` | `CephCluster` from `storage-image` | its cluster's container image |
 | `storage-signon` `CephSignOn` | `CephCluster` from `ceph-unit/mgmt-gateway` | its cluster's management gateway unit |
+| `storage-signon` `CephSignOn` | `Machine` from `host-firewall-listener-restrictions` | each Machine serving a restricted listener of its cluster |
 | `storage-signon` `CephSignOn` | `CephCluster` from `ceph-settings` | its cluster's settings, when it declares any |
 
 ### Unrealized targets

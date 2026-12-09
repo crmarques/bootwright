@@ -186,6 +186,19 @@ cluster's cephadm expects. Then hand `arbiter-01` over to `CTX_CEPH`
    ./bin/bootwright machine exec --context "$CTX_ARB" --name arbiter-01 -- grep -c -F -f /dev/stdin .ssh/authorized_keys < "$RUN_DIR/fleet.key"
    ```
 
+3. Authorize `CTX_CEPH`'s lifecycle key the same way, so its lifecycle login
+   can set the tiebreaker's hostname
+   ([provided hostname](../../specs/managed-os.md#provided-hostname)). These
+   commands write their own files, so step 2's `fleet.pub` and `fleet.key`
+   stay as they were; the last command must print `1`:
+
+   ```sh
+   ./bin/bootwright secret show --context "$CTX_CEPH" --name arbiter-lifecycle-key --part public-key > "$RUN_DIR/lifecycle.pub"
+   ./bin/bootwright machine exec --context "$CTX_ARB" --name arbiter-01 -- sh -c 'cat >> ~/.ssh/authorized_keys' < "$RUN_DIR/lifecycle.pub"
+   cut -d' ' -f2 "$RUN_DIR/lifecycle.pub" > "$RUN_DIR/lifecycle.key"
+   ./bin/bootwright machine exec --context "$CTX_ARB" --name arbiter-01 -- grep -c -F -f /dev/stdin .ssh/authorized_keys < "$RUN_DIR/lifecycle.key"
+   ```
+
 Build the ceph context by stage. The machines stage is also B488's
 continuation drill: press Ctrl-C once while the installations run, inspect,
 and repeat the same apply until it completes:

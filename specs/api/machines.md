@@ -369,7 +369,7 @@ own refusal.
 | `spec.hardware.nics[].segmentRef` | string | no | the provider's sole segment | A segment of the provider; refused without `providerRef`. |
 | `spec.hardware.rootDisk` | object | no | — | The root disk's identity, selector and hints, and its removal action; [root disk](#root-disk). |
 | `spec.hardware.dataDisks` | array | no | — | Data disks acted on at installation or removal; [data disks and disk actions](#data-disks-and-disk-actions). |
-| `spec.os.provided` | object | union | — | The OS-ready arm. Use `provided: {}` or opt into [provided OS updates](#provided-os-updates), a [provided registration](#provided-registration) and [provided time synchronization](#provided-time-synchronization). |
+| `spec.os.provided` | object | union | — | OS-ready. Use `provided: {}` or opt into [updates](#provided-os-updates), [registration](#provided-registration), [time synchronization](#provided-time-synchronization) and [hostname](#provided-hostname). |
 | `spec.os.install.profileRef` | string | with `install` | — | Global `MachineInstallProfile`; the Bootwright-installed arm. |
 | `spec.os.install.ntp` | array of selections | no | install-profile selections | NTPServer selections for a Bootwright-installed Machine; `[]` clears profile selections. |
 | `spec.os.install.hostKeyRef` | string | conditional | — | `sshKeyPair` `Secret` delivered as the installed SSH host key; required on bare metal, vSphere and any Machine that selects a [template snapshot](#template-snapshot-reference), optional on libvirt ([completion channel](../managed-os.md#delivered-identity-off-the-hypervisor)), forbidden on other installation paths. Unique per Machine and no other credential. Effect material. |
@@ -389,9 +389,7 @@ OS lifecycle:
 
 - `provided: {}` is OS-ready. `os.install`, `os.clusterInstalled`, and network
   configuration are absent; `network.addresses` may declare contacts. Access
-  is operator-authored or defaults to SSH operator identity. Apply sets a
-  remote provided Machine's hostname to its `fqdn` address when it has pinned
-  lifecycle SSH ([provided hostname](../managed-os.md#provided-hostname)).
+  is operator-authored or defaults to SSH operator identity.
 - `install` is Bootwright-installed. Its required `profileRef` references a
   `MachineInstallProfile`; the Machine must not author `access`, and effective
   access is derived.
@@ -507,6 +505,12 @@ The Machine requires pinned lifecycle SSH, as
 [provided OS updates](#provided-os-updates) do, and is not the controller. See
 [provided time synchronization](../managed-os.md#provided-time-synchronization)
 for the effect and its refusals.
+
+### Provided hostname
+
+`spec.os.provided.hostname: {}` sets the host's name to its `fqdn` address;
+otherwise the host keeps its name. See
+[provided hostname](../managed-os.md#provided-hostname).
 
 ### Hardware and substrate
 
@@ -733,8 +737,8 @@ its default; no Bootwright operation changes the host's root login.
 A remote provided Machine that hosts managed
 infrastructure or a provider, manages its own firewall, requests
 [provided OS updates](#provided-os-updates), a [provided registration](#provided-registration)
-or [provided time synchronization](#provided-time-synchronization), or has an `fqdn` address
-([provided hostname](../managed-os.md#provided-hostname)) may declare `access.lifecycle`. The record is atomic and requires the four fields below. An optional
+or [provided time synchronization](#provided-time-synchronization), or opts into a
+[provided hostname](#provided-hostname) may declare `access.lifecycle`. The record is atomic and requires the four fields below. An optional
 [bootstrap](#managed-lifecycle-enrollment) record enrolls the lifecycle login. It shares the effective `ssh.addressRef`
 and `ssh.port`. Sessions continue to use the account and credential in
 `access.ssh`.

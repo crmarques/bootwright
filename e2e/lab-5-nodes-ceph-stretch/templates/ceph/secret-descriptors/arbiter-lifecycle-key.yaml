@@ -1,0 +1,14 @@
+# The key this context's lifecycle steps dial arbiter-01 with, to set its
+# hostname (runbook.md, hand-over step 2 authorizes its public half).
+apiVersion: bootwright.io/v1alpha1
+kind: Secret
+metadata:
+  name: arbiter-lifecycle-key
+
+spec:
+  type: sshKeyPair
+
+  source:
+    generated:
+      keyType: ed25519
+      comment: arbiter-lifecycle-key

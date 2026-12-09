@@ -991,6 +991,7 @@ type Execution struct {
 	ApplyOperation string
 	// Context scopes diagnostics and adapter jobs to this operation's context; it is not frozen.
 	Context     string
+	OwnershipID string
 	Incarnation string
 	// Continuation is the exact command that continues this apply, bound to
 	// its context and carrying every token its frozen plan consumes; empty
@@ -1055,6 +1056,7 @@ type Execution struct {
 	// Released: the operator stated on this destroy that what this block's pre-stop inverse removes from its Machine's guest was removed outside Bootwright.
 	Released bool
 	SignOn   string
+	Rollback []string
 }
 
 // ReportWarning reports one warning through the execution's Warn, when it collects any.
@@ -1269,4 +1271,8 @@ func (e ProofExpired) Unwrap() error { return e.Refusal }
 
 type HistoryHold interface {
 	HoldsHistory(context.Context, Transaction) (bool, error)
+}
+
+type Adopter interface {
+	Adopts(block reconciliation.Block) []string
 }

@@ -11,7 +11,7 @@ SERVERS = ["192.0.2.123", "ntp.example.test"]
 
 def arguments(state, changed=False, observed=False, answered=None):
     answer = {"ok": True, "state": state, "changed": changed, "servers": SERVERS if answered is None else answered,
-              "postcondition": state == "complete"}
+              "postcondition": state == "complete", "recorded": True}
     return {"phase": "completed", "outcome": "unchanged", "digest": DIGEST, "servers": SERVERS, "observed": observed, "answer": answer}
 
 
@@ -22,7 +22,7 @@ def test_completion_publishes_the_proved_clock(changed, monkeypatch):
     (record, acknowledged), = records
     assert not acknowledged
     assert record["evidence"] == {"version": "provided-os-time-evidence-v1", "request": DIGEST, "servers": SERVERS,
-                                  "state": "complete", "postcondition": True, "changed": changed}
+                                  "state": "complete", "postcondition": True, "changed": changed, "recorded": True}
 
 
 @pytest.mark.parametrize("state", ["absent", "partial"])
@@ -41,6 +41,7 @@ def test_observation_can_report_an_unproved_clock(state, monkeypatch):
     arguments("absent", True, observed=True),
     arguments("complete", True, observed=True),
     arguments("surprise"),
+    dict(arguments("complete"), answer={key: value for key, value in arguments("complete")["answer"].items() if key != "recorded"}),
     dict(arguments("complete"), digest="short"),
     dict(arguments("complete"), answer=dict(arguments("complete")["answer"], postcondition=False)),
     dict(arguments("partial", observed=True), answer=dict(arguments("partial")["answer"], postcondition=True)),

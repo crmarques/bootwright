@@ -123,7 +123,7 @@ func TestPackageTreePinBindsTheOriginalPublicationBeforeItsAdapterRuns(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	execution := lifecycle.Execution{ApplyOperation: "op-0123456789abcdef0123456789abcdef",
+	execution := lifecycle.Execution{ApplyOperation: "op-0123456789abcdef0123456789abcdef", Context: "lab", OwnershipID: "ctx-0123456789abcdef0123456789abcdef",
 		Block: reconciliation.Block{BlockDefinition: definition, RequestDigest: digest}}
 	for name, tc := range map[string]struct {
 		proof TreeProof

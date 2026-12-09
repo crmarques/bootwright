@@ -82,7 +82,9 @@ func TestProvidedUpdateToLatestWithItsPinNamesTheClearedLockAndRetainsNone(t *te
 		t.Fatalf("definition = %q %v", block.Description, block.Impacts)
 	}
 	removal, err := capability.Removal(t.Context(), block)
-	if err != nil || len(removal.Effects) != 1 || removal.Effects[0].Object != "the installed updates, the DNF plugin and its receipts" {
+	if err != nil || !slices.ContainsFunc(removal.Effects, func(effect reconciliation.LocatedEffect) bool {
+		return effect.Object == "the installed updates and their receipts"
+	}) {
 		t.Fatalf("removal = %+v, %v", removal, err)
 	}
 }
@@ -147,7 +149,7 @@ func TestProvidedUpdateToLatestCompletesOnTheRealizedMinor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	execution := lifecycle.Execution{ApplyOperation: "op-0123456789abcdef0123456789abcdef",
+	execution := lifecycle.Execution{ApplyOperation: "op-0123456789abcdef0123456789abcdef", Context: "lab", OwnershipID: "ctx-0123456789abcdef0123456789abcdef",
 		Block: reconciliation.Block{BlockDefinition: definition, RequestDigest: digest}}
 	for _, test := range []struct {
 		name     string
@@ -221,7 +223,7 @@ func TestProvidedUpdateToLatestRefusesALockedHostWithItsRemedy(t *testing.T) {
 		t.Fatalf("releasever refusal = %+v", releasever)
 	}
 	present := detailedRefusal("update-package-policy", "present")
-	if !strings.Contains(present.Message, "hosted DVD release policy is still installed") || !strings.Contains(present.Remediation, "bootwright_release_policy.*") {
+	if !strings.Contains(present.Message, "hosted DVD release policy that no released Bootwright record names is installed") || !strings.Contains(present.Remediation, "bootwright_release_policy.*") {
 		t.Fatalf("present refusal = %+v", present)
 	}
 	const unproved = "Machine/witness: the Subscription Manager release lock could not be proved clear for an update to the newest release of RHEL 9; check subscription-manager release --show and the host's subscription service before retrying"

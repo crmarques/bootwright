@@ -12,8 +12,15 @@ from ansible_collections.bootwright.core.plugins.module_utils.managedos_update_w
 
 OWNER = "1" * 64
 DIGEST = "2" * 64
+STAMP = {"context": "lab", "ownership": "ctx-" + "1" * 32, "operation": "op-" + "a" * 32}
+BLOCK = "os-update-machine-01"
 BOOT = "11223344-5566-7788-99aa-bbccddeeff00"
 SECOND_BOOT = "11223344-5566-7788-99aa-bbccddeeff11"
+
+
+def ledger_of(root):
+    return {"stamp": dict(STAMP), "block": BLOCK, "ledger_directory": str(root) + "-provided", "lock_root": str(root) + "-locks",
+            "ledger_owner": os.getuid()}
 
 
 def package(name, version, release="1.el9_8"):
@@ -467,7 +474,7 @@ class RootView:
 def test_receipt_namespace_is_read_only_until_apply_and_locked_across_owners(tmp_path, monkeypatch):
     monkeypatch.setattr(update, "os", RootView())
     root = tmp_path / "bootwright"
-    assert update.execute("observe", OWNER, DIGEST, "9.8", "withinRelease", root=root)["state"] == "absent"
+    assert update.execute("observe", OWNER, DIGEST, "9.8", "withinRelease", root=root, **ledger_of(root))["state"] == "absent"
     assert not root.exists()
 
     pending = {"request": DIGEST, "boot": BOOT, "fips": "0", "state": "pending", "transaction": 0, "packages": 0}
@@ -478,10 +485,10 @@ def test_receipt_namespace_is_read_only_until_apply_and_locked_across_owners(tmp
         receipt.write(pending)
         assert receipt.read() == pending
         with pytest.raises(Refused) as error:
-            update.execute("observe", other, DIGEST, "9.8", "withinRelease", root=root)
+            update.execute("observe", other, DIGEST, "9.8", "withinRelease", root=root, **ledger_of(root))
         assert error.value.cause == "busy"
 
-    assert update.execute("observe", other, DIGEST, "9.8", "withinRelease", root=root)["state"] == "absent"
+    assert update.execute("observe", other, DIGEST, "9.8", "withinRelease", root=root, **ledger_of(root))["state"] == "absent"
     owned_file, = (root / update.DIRECTORY).iterdir()
     assert owned_file.name == OWNER + ".json"
     assert owned_file.stat().st_mode & 0o777 == 0o600
@@ -497,7 +504,7 @@ def test_foreign_receipts_are_never_replaced(tmp_path, monkeypatch):
     outside.write_bytes(b"another effect")
     owned_file.symlink_to(outside)
     with pytest.raises(Refused) as error:
-        update.execute("apply", OWNER, DIGEST, "9.8", "withinRelease", root=root)
+        update.execute("apply", OWNER, DIGEST, "9.8", "withinRelease", root=root, **ledger_of(root))
     assert error.value.reason == "update-foreign"
     assert outside.read_bytes() == b"another effect"
 
@@ -506,14 +513,14 @@ def test_foreign_receipts_are_never_replaced(tmp_path, monkeypatch):
     for mode in (0o644, 0o600):
         owned_file.chmod(mode)
         with pytest.raises(Refused) as error:
-            update.execute("apply", OWNER, DIGEST, "9.8", "withinRelease", root=root)
+            update.execute("apply", OWNER, DIGEST, "9.8", "withinRelease", root=root, **ledger_of(root))
         assert error.value.reason == "update-foreign"
         assert owned_file.read_bytes() == b"not a receipt"
 
     owned_file.unlink()
     (root / update.DIRECTORY).chmod(0o744)
     with pytest.raises(Refused) as error:
-        update.execute("observe", OWNER, DIGEST, "9.8", "withinRelease", root=root)
+        update.execute("observe", OWNER, DIGEST, "9.8", "withinRelease", root=root, **ledger_of(root))
     assert error.value.reason == "update-foreign"
 
 
@@ -627,7 +634,7 @@ def test_the_dvd_certificate_is_lent_to_apply_alone_and_removed_after(tmp_path, 
     for operation, ca, frozen in (("apply", None, pin), ("observe", CA, pin), ("apply", CA, None),
                                   ("apply", CA, {"subscriptionManager": {}}), ("apply", CA, {"packageTree": dict(TREE, url="http://h/os/x/tree")})):
         with pytest.raises(Refused) as error:
-            update.execute(operation, OWNER, DIGEST, "9.8", "toRelease", pin=frozen, root=root, tree_ca=ca)
+            update.execute(operation, OWNER, DIGEST, "9.8", "toRelease", pin=frozen, root=root, **ledger_of(root), tree_ca=ca)
         assert (error.value.reason, error.value.cause) == ("update-failed", "authority")
     seen = []
 
@@ -637,11 +644,11 @@ def test_the_dvd_certificate_is_lent_to_apply_alone_and_removed_after(tmp_path, 
         return {"state": "absent"}
 
     monkeypatch.setattr(update, "run", run)
-    update.execute("apply", OWNER, DIGEST, "9.8", "toRelease", pin=pin, root=root, tree_ca=CA)
+    update.execute("apply", OWNER, DIGEST, "9.8", "toRelease", pin=pin, root=root, **ledger_of(root), tree_ca=CA)
     assert seen == [(str(root / update.DIRECTORY / (OWNER + ".tree-ca.pem")), 0o600, CA)]
     assert sorted(path.name for path in (root / update.DIRECTORY).iterdir()) == []
     with pytest.raises(Refused) as error:
-        update.execute("apply", OWNER, DIGEST, "9.8", "toRelease", pin=pin, root=root, tree_ca="not a certificate")
+        update.execute("apply", OWNER, DIGEST, "9.8", "toRelease", pin=pin, root=root, **ledger_of(root), tree_ca="not a certificate")
     assert (error.value.reason, error.value.cause) == ("update-package-index", "certificate")
 
 
@@ -796,7 +803,7 @@ class Host:
         monkeypatch.setattr(update, "fips_mode", lambda: "0")
         monkeypatch.setattr(update, "history", lambda owner, dnf: self.history)
         monkeypatch.setattr(update, "upgrade", self.upgrade)
-        monkeypatch.setattr(update, "prove_no_release_policy", lambda dnf: None)
+        monkeypatch.setattr(update, "release_policy_present", lambda dnf: False)
         monkeypatch.setattr(update, "releasever_paths", lambda dnf: [update.RELEASEVER])
         monkeypatch.setattr(update, "prove_releasever", lambda major, path: None)
         monkeypatch.setattr(update, "read_lock", lambda: self.lock)
@@ -974,28 +981,27 @@ def test_every_variable_directory_dnf_reads_is_checked_for_a_releasever():
 
 
 @pytest.mark.parametrize("name", ["bootwright_release_policy.json", "bootwright_release_policy.py"])
-def test_a_present_dvd_release_policy_refuses_the_update_and_is_never_removed(tmp_path, name):
+def test_a_present_dvd_release_policy_is_found_in_every_plugin_directory_and_never_removed_by_reading(tmp_path, name):
     native, other = tmp_path / "native", tmp_path / "other"
     native.mkdir()
     other.mkdir()
     dnf = SimpleNamespace(const=SimpleNamespace(PLUGINPATH=str(native)),
                           Base=lambda: nullcontext(SimpleNamespace(conf=SimpleNamespace(read=lambda: None, pluginpath=[str(other)]))))
-    update.prove_no_release_policy(dnf)
+    assert update.release_policy_present(dnf) is False
     for directory in (native, other):
         policy = directory / name
         policy.write_text("owned")
-        with pytest.raises(Refused) as error:
-            update.prove_no_release_policy(dnf)
-        assert (error.value.reason, error.value.cause) == ("update-package-policy", "present")
-        assert policy.read_text() == "owned"
+        assert update.release_policy_present(dnf) is True and policy.read_text() == "owned"
         policy.unlink()
 
 
 def test_an_update_to_the_latest_refuses_what_bounds_the_packages_before_any_change(monkeypatch):
     host = Host().install(monkeypatch)
-    for name, refusal in (("prove_no_release_policy", ("update-package-policy", "present")),
+    for name, refusal in (("release_policy_present", ("update-package-policy", "present")),
                           ("prove_releasever", ("update-pin-unproved", "releasever"))):
-        def stop(*args, refusal=refusal):
+        def stop(*args, refusal=refusal, name=name):
+            if name == "release_policy_present":
+                return True
             raise Refused(*refusal)
 
         monkeypatch.setattr(update, name, stop)
@@ -1114,7 +1120,7 @@ def test_a_receipt_of_another_policy_refuses_a_target(tmp_path, monkeypatch):
         update.Receipt(descriptor, OWNER, DIGEST).write(dict(PENDING, target="9.9"))
     for policy, release in (("withinRelease", "9.8"), ("toRelease", "9.8")):
         with pytest.raises(Refused) as error:
-            update.execute("observe", OWNER, DIGEST, release, policy, root=root)
+            update.execute("observe", OWNER, DIGEST, release, policy, root=root, **ledger_of(root))
         assert error.value.reason == "update-foreign"
 
 
@@ -1124,14 +1130,14 @@ def test_a_latest_request_names_a_major_and_at_most_the_subscription_manager_pin
     root = tmp_path / "bootwright"
     for release, policy in (("9.8", "toLatest"), ("9", "toRelease"), ("9", "withinRelease"), ("9.", "toLatest"), ("09", "toLatest")):
         with pytest.raises(Refused) as error:
-            update.execute("observe", OWNER, DIGEST, release, policy, root=root)
+            update.execute("observe", OWNER, DIGEST, release, policy, root=root, **ledger_of(root))
         assert (error.value.reason, error.value.cause) == ("update-failed", "authority")
     with pytest.raises(Refused) as error:
-        update.execute("apply", OWNER, DIGEST, "9", "toLatest", pin={"packageTree": TREE}, root=root, tree_ca=CA)
+        update.execute("apply", OWNER, DIGEST, "9", "toLatest", pin={"packageTree": TREE}, root=root, **ledger_of(root), tree_ca=CA)
     assert (error.value.reason, error.value.cause) == ("update-failed", "authority")
     assert not root.exists()
-    assert update.execute("observe", OWNER, DIGEST, "9", "toLatest", root=root)["release"] == "9.8"
-    assert update.execute("observe", OWNER, DIGEST, "9", "toLatest", pin={"subscriptionManager": {}}, root=root)["state"] == "absent"
+    assert update.execute("observe", OWNER, DIGEST, "9", "toLatest", root=root, **ledger_of(root))["release"] == "9.8"
+    assert update.execute("observe", OWNER, DIGEST, "9", "toLatest", pin={"subscriptionManager": {}}, root=root, **ledger_of(root))["state"] == "absent"
 
 
 def test_a_pin_recorded_for_the_latest_is_the_cleared_lock_and_never_a_release(tmp_path, monkeypatch):
@@ -1140,9 +1146,9 @@ def test_a_pin_recorded_for_the_latest_is_the_cleared_lock_and_never_a_release(t
     root = tmp_path / "bootwright"
     with update.directory(root, True) as descriptor:
         update.Receipt(descriptor, OWNER, DIGEST, MAJOR).write(dict(PENDING, pin="unset"))
-    assert update.execute("observe", OWNER, DIGEST, "9", "toLatest", pin={"subscriptionManager": {}}, root=root)["state"] == "pending"
+    assert update.execute("observe", OWNER, DIGEST, "9", "toLatest", pin={"subscriptionManager": {}}, root=root, **ledger_of(root))["state"] == "pending"
     with pytest.raises(Refused) as error:
-        update.execute("observe", OWNER, DIGEST, "9", "toLatest", root=root)
+        update.execute("observe", OWNER, DIGEST, "9", "toLatest", root=root, **ledger_of(root))
     assert (error.value.reason, error.value.cause) == ("update-pin-unproved", "receipt")
 
 
@@ -1155,3 +1161,43 @@ def test_the_answers_of_the_other_policies_name_neither_a_release_nor_a_target(m
         monkeypatch.setattr(update, "history", lambda owner, dnf: (31, 3))
         answer = update.Update(Receipt(), OWNER, "9.8", policy, dnf=lambda: None).observe(complete)
         assert answer == {"changed": False, "state": "complete", "packages": 3, "transaction": 31, "rebooted": True}
+
+
+def ledger_at(tmp_path, stamp, monkeypatch):
+    user = os.getuid()
+    monkeypatch.setattr(update.host_lock, "owned_private", lambda info, kind: kind(info.st_mode) and info.st_uid == user and not info.st_mode & 0o077)
+    return update.provided_ledger.Ledger("update", stamp, BLOCK, DIGEST, False, str(tmp_path / "provided"), str(tmp_path / "locks"), user)
+
+
+def test_pin_destroy_tolatest_replaces_the_released_policy_plugin(tmp_path, monkeypatch):
+    host = Host().install(monkeypatch)
+    present = {"policy": True}
+    withdrawn = []
+    monkeypatch.setattr(update, "release_policy_present", lambda dnf: present["policy"])
+    monkeypatch.setattr(update.release_index, "withdraw", lambda dnf: withdrawn.append(True) or present.update(policy=False))
+    pinned = dict(STAMP, operation="op-" + "b" * 32)
+    with ledger_at(tmp_path, pinned, monkeypatch) as ledger:
+        ledger.begin({"release-lock": ("setting", ""), "dnf-release-policy": ("file", None)}, {})
+        ledger.settle({"release-lock": "9.8", "dnf-release-policy": "present"})
+    update.provided_ledger.release("update", pinned, BLOCK, "op-" + "d" * 32, str(tmp_path / "provided"), str(tmp_path / "locks"), os.getuid())
+    receipt = Receipt()
+    with ledger_at(tmp_path, STAMP, monkeypatch) as ledger:
+        machine = update.Update(receipt, OWNER, MAJOR, "toLatest", dnf=lambda: None, ledger=ledger)
+        answer = machine.apply(None)
+        own = ledger.own
+    policy = next(item for item in own["settings"] if item["key"] == "dnf-release-policy")
+    assert withdrawn == [True] and answer["state"] == "upgraded" and host.upgraded
+    assert policy["prior"] is None and policy["found"] == "present" and own["state"] == "pending"
+    assert os.listdir(tmp_path / "provided") == ["%s-%s.json" % (STAMP["operation"], BLOCK)]
+
+
+def test_a_present_policy_no_record_names_still_refuses_before_any_change(tmp_path, monkeypatch):
+    host = Host().install(monkeypatch)
+    monkeypatch.setattr(update, "release_policy_present", lambda dnf: True)
+    monkeypatch.setattr(update.release_index, "withdraw", lambda dnf: pytest.fail("a foreign policy was removed"))
+    receipt = Receipt()
+    with ledger_at(tmp_path, STAMP, monkeypatch) as ledger:
+        with pytest.raises(Refused) as error:
+            update.Update(receipt, OWNER, MAJOR, "toLatest", dnf=lambda: None, ledger=ledger).apply(None)
+        assert ledger.own is None
+    assert (error.value.reason, error.value.cause) == ("update-package-policy", "present") and receipt.writes == [] and host.upgraded == []

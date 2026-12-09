@@ -14,6 +14,11 @@ from ansible_collections.bootwright.core.plugins.module_utils.managedos_rhsm_wor
 
 SM = worker.SUBSCRIPTION_MANAGER
 DIGEST = "3" * 64
+OPERATION = "op-" + "a" * 32
+DESTROY = "op-" + "d" * 32
+BLOCK = "os-registration-machine-01"
+STAMP = {"context": "lab", "ownership": "ctx-" + "1" * 32, "operation": OPERATION}
+FOREIGN = {"context": "other", "ownership": "ctx-" + "2" * 32, "operation": "op-" + "b" * 32}
 CONSUMER = "11111111-2222-4333-8444-555555555555"
 BUNDLE = "-----BEGIN CERTIFICATE-----\nQUJDREVGRw==\n-----END CERTIFICATE-----\n"
 OTHER_BUNDLE = "-----BEGIN CERTIFICATE-----\nSElKS0xNTg==\n-----END CERTIFICATE-----\n"
@@ -47,7 +52,8 @@ class Manager:
         self.written = repo
         self.identity, self.repos, self.config, self.refresh = identity, repos, config, refresh
         self.directory = str(tmp_path / "bootwright")
-        self.record = os.path.join(self.directory, "provided-registration.json")
+        self.record = os.path.join(self.directory, "%s-%s.json" % (OPERATION, BLOCK))
+        self.locks = str(tmp_path / "locks")
         self.runs, self.captures = [], []
         self.flush()
         if repo is not None:
@@ -58,7 +64,7 @@ class Manager:
         self.guest = worker.Guest(cert=self.cert, owner=os.getuid(), run=self.run, identity=lambda path: CONSUMER,
                                   ca=self.ca, ca_directory=self.ca_directory, group=os.getgid())
         self.host = registration.Host(self.guest, capture=self.capture, conf=self.conf, repo=self.repo,
-                                      record=self.record, directory=self.directory)
+                                      directory=self.directory, lock_root=self.locks)
 
     def write(self, path, text):
         with open(path, "w", encoding="ascii") as handle:
@@ -102,11 +108,14 @@ class Manager:
             self.write(self.repo, good_repo())
         return None if code is None else (code, output or "")
 
-    def apply(self, bundle=BUNDLE):
-        return registration.execute("apply", DIGEST, HOSTNAME, ROOT, bundle, self.host)
+    def apply(self, bundle=BUNDLE, stamp=None, rollback=False):
+        return registration.execute("apply", DIGEST, HOSTNAME, ROOT, bundle, dict(stamp or STAMP), BLOCK, rollback, DESTROY, self.host)
 
     def observe(self, bundle=BUNDLE):
-        return registration.execute("observe", DIGEST, HOSTNAME, ROOT, bundle, self.host)
+        return registration.execute("observe", DIGEST, HOSTNAME, ROOT, bundle, dict(STAMP), BLOCK, False, DESTROY, self.host)
+
+    def release(self):
+        return registration.execute("release", DIGEST, HOSTNAME, ROOT, BUNDLE, dict(STAMP), BLOCK, False, DESTROY, self.host)
 
     def snapshot(self):
         files = [self.conf, self.repo, self.ca, self.record]
@@ -115,6 +124,9 @@ class Manager:
     def recorded(self):
         with open(self.record, encoding="utf-8") as handle:
             return json.load(handle)
+
+    def restore(self):
+        return self.recorded()["restore"]
 
 
 class Crash(BaseException):
@@ -135,6 +147,8 @@ def crash_after_config(manager):
 
 @pytest.fixture(autouse=True)
 def root(monkeypatch):
+    user = os.getuid()
+    monkeypatch.setattr(registration.host_lock, "owned_private", lambda info, kind: kind(info.st_mode) and info.st_uid == user and not info.st_mode & 0o077)
     monkeypatch.setattr(os, "geteuid", lambda: 0)
 
 
@@ -145,7 +159,7 @@ def test_a_host_without_a_consumer_certificate_refuses_before_changing_anything(
         manager.apply()
     assert error.value.reason == "registration-absent"
     assert manager.runs == [] and manager.captures == [] and manager.snapshot() == before
-    assert manager.observe() == {"changed": False, "consumer": "", "state": "absent", "postcondition": False}
+    assert manager.observe() == {"changed": False, "consumer": "", "state": "absent", "postcondition": False, "recorded": False}
 
 
 def test_a_converged_host_runs_no_config_and_reports_unchanged(tmp_path):
@@ -153,16 +167,16 @@ def test_a_converged_host_runs_no_config_and_reports_unchanged(tmp_path):
     manager.register()
     manager.settings = declared(manager.ca)
     manager.flush()
-    assert manager.apply() == {"changed": False, "consumer": CONSUMER, "state": "unchanged", "postcondition": True}
+    assert manager.apply() == {"changed": False, "consumer": CONSUMER, "state": "unchanged", "postcondition": True, "recorded": False}
     assert manager.runs == []
     assert [call[0] for call in manager.captures] == [[SM, "identity"], [SM, "refresh"], [SM, "repos", "--list-enabled"]]
-    assert manager.observe() == {"changed": False, "consumer": CONSUMER, "state": "converged", "postcondition": True}
+    assert manager.observe() == {"changed": False, "consumer": CONSUMER, "state": "converged", "postcondition": True, "recorded": False}
 
 
 def test_convergence_points_the_host_at_the_satellite_with_one_config_call(tmp_path):
     manager = Manager(tmp_path)
     manager.register()
-    assert manager.apply() == {"changed": True, "consumer": CONSUMER, "state": "converged", "postcondition": True}
+    assert manager.apply() == {"changed": True, "consumer": CONSUMER, "state": "converged", "postcondition": True, "recorded": True}
     assert manager.runs == [([SM, "config", "--server.hostname=" + HOSTNAME, "--server.port=443", "--server.prefix=/rhsm",
                               "--server.insecure=0", "--rhsm.baseurl=" + ROOT, "--rhsm.repo_ca_cert=" + manager.ca], worker.CONFIG_CEILING)]
     assert manager.read(manager.ca) == BUNDLE and oct(os.stat(manager.ca).st_mode & 0o777) == "0o644"
@@ -244,7 +258,7 @@ def test_an_unreadable_consumer_certificate_is_foreign(tmp_path):
     with pytest.raises(Refused) as error:
         manager.apply()
     assert error.value.reason == "registration-foreign" and manager.runs == []
-    assert manager.observe() == {"changed": False, "consumer": "", "state": "diverged", "postcondition": False}
+    assert manager.observe() == {"changed": False, "consumer": "", "state": "diverged", "postcondition": False, "recorded": False}
 
 
 @pytest.mark.parametrize("refresh, repos, cause", [
@@ -305,7 +319,7 @@ def test_an_observation_changes_nothing(tmp_path):
     manager = Manager(tmp_path, repo=good_repo("https://other.example.test/pulp/content"), ca=OTHER_BUNDLE)
     manager.register()
     before = manager.snapshot()
-    assert manager.observe() == {"changed": False, "consumer": CONSUMER, "state": "diverged", "postcondition": False}
+    assert manager.observe() == {"changed": False, "consumer": CONSUMER, "state": "diverged", "postcondition": False, "recorded": False}
     assert manager.runs == [] and manager.captures == [] and manager.snapshot() == before
 
 
@@ -332,7 +346,7 @@ def test_an_invalid_satellite_refuses_before_any_read(tmp_path, hostname, root_u
     manager = Manager(tmp_path)
     manager.register()
     with pytest.raises(Refused) as error:
-        registration.execute("apply", DIGEST, hostname, root_url, BUNDLE, manager.host)
+        registration.execute("apply", DIGEST, hostname, root_url, BUNDLE, dict(STAMP), BLOCK, False, DESTROY, manager.host)
     assert error.value.reason == "registration-unavailable" and manager.runs == []
 
 
@@ -340,7 +354,7 @@ def test_only_root_with_a_digest_and_a_known_operation_may_run(tmp_path, monkeyp
     manager = Manager(tmp_path)
     for operation, digest in (("register", DIGEST), ("apply", "short"), ("apply", None), ("clean", DIGEST)):
         with pytest.raises(Refused) as error:
-            registration.execute(operation, digest, HOSTNAME, ROOT, BUNDLE, manager.host)
+            registration.execute(operation, digest, HOSTNAME, ROOT, BUNDLE, dict(STAMP), BLOCK, False, DESTROY, manager.host)
         assert error.value.reason == "registration-unavailable" and error.value.cause == "authority"
     monkeypatch.setattr(os, "geteuid", lambda: 1000)
     with pytest.raises(Refused):
@@ -396,8 +410,9 @@ def test_the_prior_settings_and_ca_are_recorded_root_only_before_any_change(tmp_
     crash_after_config(manager)
     assert manager.settings == declared(manager.ca) and manager.read(manager.ca) == BUNDLE
     assert oct(os.stat(manager.record).st_mode & 0o777) == "0o600"
-    assert manager.recorded() == {"request": DIGEST, "settings": OLD, "ca": base64.b64encode(OTHER_BUNDLE.encode()).decode()}
-    assert not os.path.exists(os.path.join(manager.directory, ".provided-registration.json.tmp"))
+    assert manager.restore() == {"settings": OLD, "ca": base64.b64encode(OTHER_BUNDLE.encode()).decode()}
+    assert manager.recorded()["state"] == "pending" and manager.recorded()["stamp"] == STAMP
+    assert not [name for name in os.listdir(manager.directory) if name.startswith(".")]
 
 
 def test_an_absent_setting_and_an_absent_ca_are_recorded_as_absent(tmp_path):
@@ -405,7 +420,7 @@ def test_an_absent_setting_and_an_absent_ca_are_recorded_as_absent(tmp_path):
     manager = Manager(tmp_path, settings=settings)
     manager.register()
     crash_after_config(manager)
-    assert manager.recorded() == {"request": DIGEST, "settings": dict(settings, **{"server.prefix": None}), "ca": None}
+    assert manager.restore() == {"settings": dict(settings, **{"server.prefix": None}), "ca": None}
 
 
 def test_an_outstanding_record_makes_an_observation_partial(tmp_path):
@@ -413,9 +428,9 @@ def test_an_outstanding_record_makes_an_observation_partial(tmp_path):
     manager.register()
     crash_after_config(manager)
     manager.write(manager.repo, good_repo())
-    assert manager.observe() == {"changed": False, "consumer": CONSUMER, "state": "diverged", "postcondition": False}
+    assert manager.observe() == {"changed": False, "consumer": CONSUMER, "state": "diverged", "postcondition": False, "recorded": True}
     manager.guest.identity = lambda path: None
-    assert manager.observe() == {"changed": False, "consumer": "", "state": "diverged", "postcondition": False}
+    assert manager.observe() == {"changed": False, "consumer": "", "state": "diverged", "postcondition": False, "recorded": True}
 
 
 def test_an_apply_after_a_crash_proves_the_consumer_and_then_removes_the_record(tmp_path):
@@ -423,9 +438,9 @@ def test_an_apply_after_a_crash_proves_the_consumer_and_then_removes_the_record(
     manager.register()
     crash_after_config(manager)
     runs = len(manager.runs)
-    assert manager.apply() == {"changed": True, "consumer": CONSUMER, "state": "converged", "postcondition": True}
+    assert manager.apply() == {"changed": True, "consumer": CONSUMER, "state": "converged", "postcondition": True, "recorded": True}
     assert len(manager.runs) == runs and [call[0][1] for call in manager.captures] == ["identity", "refresh", "repos"]
-    assert not os.path.exists(manager.record) and manager.observe()["state"] == "converged"
+    assert manager.recorded()["state"] == "applied" and manager.observe()["state"] == "converged"
 
 
 def test_an_apply_after_a_crash_restores_the_recorded_host_when_the_proof_fails(tmp_path):
@@ -436,7 +451,7 @@ def test_an_apply_after_a_crash_restores_the_recorded_host_when_the_proof_fails(
     with pytest.raises(Refused) as error:
         manager.apply()
     assert error.value.reason == "registration-foreign" and error.value.detail == ""
-    assert manager.settings == OLD and not os.path.exists(manager.ca) and not os.path.exists(manager.record)
+    assert manager.settings == OLD and not os.path.exists(manager.ca) and manager.recorded()["state"] == "pending"
     assert manager.runs[-1] == ([SM, "config"] + ["--%s=%s" % item for item in OLD.items()], worker.CONFIG_CEILING)
 
 
@@ -450,7 +465,7 @@ def test_an_outstanding_record_is_the_rollback_target_and_is_never_rerecorded(tm
     manager.identity = (1, "certificate verify failed")
     with pytest.raises(Refused):
         manager.apply()
-    assert manager.settings == OLD and manager.read(manager.ca) == OTHER_BUNDLE and not os.path.exists(manager.record)
+    assert manager.settings == OLD and manager.read(manager.ca) == OTHER_BUNDLE and manager.recorded()["restore"] == first["restore"]
 
 
 def test_a_ca_this_run_created_is_unlinked_when_the_proof_fails(tmp_path):
@@ -458,7 +473,7 @@ def test_a_ca_this_run_created_is_unlinked_when_the_proof_fails(tmp_path):
     manager.register()
     with pytest.raises(Refused):
         manager.apply()
-    assert not os.path.exists(manager.ca) and not os.path.exists(manager.record) and manager.settings == OLD
+    assert not os.path.exists(manager.ca) and manager.recorded()["state"] == "pending" and manager.settings == OLD
 
 
 def test_a_failed_restore_keeps_the_record_for_the_next_apply(tmp_path):
@@ -466,28 +481,25 @@ def test_a_failed_restore_keeps_the_record_for_the_next_apply(tmp_path):
     manager.register()
     with pytest.raises(Refused) as error:
         manager.apply()
-    assert error.value.detail == "settings-not-restored" and manager.recorded()["settings"] == OLD
+    assert error.value.detail == "settings-not-restored" and manager.restore()["settings"] == OLD
     assert manager.observe()["state"] == "diverged"
 
 
 @pytest.mark.parametrize("content", [
     b"", b"not json", b"[]", json.dumps({"request": DIGEST, "settings": OLD}).encode(),
     json.dumps({"request": "short", "settings": OLD, "ca": None}).encode(),
-    json.dumps({"request": DIGEST, "settings": {"server.hostname": "a"}, "ca": None}).encode(),
-    json.dumps({"request": DIGEST, "settings": dict(OLD, **{"server.port": 443}), "ca": None}).encode(),
-    json.dumps({"request": DIGEST, "settings": OLD, "ca": "not base64!"}).encode(),
 ])
 def test_an_unreadable_record_refuses_with_no_change(tmp_path, content):
     manager = Manager(tmp_path)
     manager.register()
-    os.makedirs(manager.directory)
+    os.makedirs(manager.directory, 0o700)
     with open(manager.record, "wb") as handle:
         handle.write(content)
     os.chmod(manager.record, 0o600)
     before = manager.snapshot()
     with pytest.raises(Refused) as error:
         manager.apply()
-    assert error.value.reason == "registration-unavailable" and manager.runs == [] and manager.captures == []
+    assert error.value.reason == "registration-record-unknown" and manager.runs == [] and manager.captures == []
     assert manager.snapshot() == before and manager.observe()["state"] == "unknown"
 
 
@@ -499,7 +511,7 @@ def test_a_record_others_can_read_refuses(tmp_path):
     runs = len(manager.runs)
     with pytest.raises(Refused) as error:
         manager.apply()
-    assert error.value.reason == "registration-unavailable" and len(manager.runs) == runs
+    assert error.value.reason == "registration-record-unknown" and len(manager.runs) == runs
 
 
 @pytest.mark.parametrize("kind, found", [("link", "file:link"), ("directory", "file:not-regular"), ("oversized", "file:too-large"),
@@ -528,11 +540,11 @@ def test_a_prior_ca_with_another_mode_is_recorded_raw_and_restored_byte_for_byte
     manager.register()
     with pytest.raises(Refused):
         manager.apply()
-    assert manager.read(manager.ca) == OTHER_BUNDLE and not os.path.exists(manager.record)
+    assert manager.read(manager.ca) == OTHER_BUNDLE and manager.recorded()["state"] == "pending"
 
 
 def unreadable_record(manager):
-    os.makedirs(manager.directory, exist_ok=True)
+    os.makedirs(manager.directory, 0o700, exist_ok=True)
     manager.write(manager.record, "{")
     os.chmod(manager.record, 0o600)
     return manager.record
@@ -558,4 +570,36 @@ def test_each_read_the_host_does_not_answer_is_unknown(tmp_path, fault):
     assert manager.observe()["state"] == "converged"
     path = fault(manager)
     assert path == manager.record or not os.access(path, os.R_OK)
-    assert manager.observe() == {"changed": False, "consumer": "", "state": "unknown", "postcondition": False}
+    assert manager.observe() == {"changed": False, "consumer": "", "state": "unknown", "postcondition": False, "recorded": True}
+
+
+def test_success_keeps_the_record_applied_and_release_reports_the_prior_settings(tmp_path):
+    manager = Manager(tmp_path, repo=good_repo())
+    manager.register()
+    manager.apply()
+    record = manager.recorded()
+    hostname = next(item for item in record["settings"] if item["key"] == "server.hostname")
+    assert record["state"] == "applied" and hostname["prior"] == OLD["server.hostname"] and hostname["current"] == HOSTNAME
+    runs = len(manager.runs)
+    released = manager.release()
+    assert released == manager.release() and released["state"] == "released" and len(manager.runs) == runs
+    assert manager.recorded()["state"] == "released" and manager.recorded()["released"] == DESTROY
+    assert {"key": "server.hostname", "class": "setting", "prior": OLD["server.hostname"], "current": HOSTNAME} in released["settings"]
+    assert "restore" not in json.dumps(released) and manager.settings == declared(manager.ca)
+
+
+def test_a_foreign_record_refuses_before_any_change_and_the_token_adopts_it(tmp_path):
+    other = Manager(tmp_path, repo=good_repo())
+    other.register()
+    other.host.capture = lambda argv, timeout: (item for item in ()).throw(Crash())
+    with pytest.raises(Crash):
+        registration.execute("apply", DIGEST, HOSTNAME, ROOT, BUNDLE, dict(FOREIGN), BLOCK, False, DESTROY, other.host)
+    manager = Manager(tmp_path, repo=good_repo(), settings=declared(other.ca))
+    manager.register()
+    with pytest.raises(Refused) as error:
+        manager.apply()
+    assert error.value.reason == "registration-record-foreign" and error.value.detail.startswith("other/") and manager.runs == []
+    assert manager.apply(rollback=True)["postcondition"] is True
+    record = manager.recorded()
+    assert record["adopted"] == [FOREIGN] and record["restore"]["settings"] == OLD and record["state"] == "applied"
+    assert os.listdir(manager.directory) == [os.path.basename(manager.record)]

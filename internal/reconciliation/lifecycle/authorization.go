@@ -31,6 +31,9 @@ func (s engine) authorized(name string, decided operationPlan, authorizations []
 	if err := s.refuseUnattendedRelaxation(name, decided.plan, unattended); err != nil {
 		return err
 	}
+	if err := s.refuseRollbacks(name, decided.plan, unattended); err != nil {
+		return err
+	}
 	return s.acknowledgedReleases(name, decided)
 }
 

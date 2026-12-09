@@ -156,6 +156,29 @@ def read_tree(dnf, hawkey, url, certificate, release):
         return package_list(package_rows(packages, hawkey.CHKSUM_SHA256), release)
 
 
+def withdraw(dnf):
+    """Withdraw the package list before the plugin that proves ownership, so a retry can finish a partial withdrawal."""
+    try:
+        with trusted_directory(native_path(dnf)) as directory:
+            fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            source = read_optional(directory, PLUGIN)
+            data = read_optional(directory, plugin.LIST)
+            if source is None and data is None:
+                return
+            if source is None or not owned(source):
+                raise Refused("update-package-policy", "foreign")
+            if data is not None:
+                plugin.parse_list(data, os.uname().machine)
+                os.unlink(plugin.LIST, dir_fd=directory)
+                os.fsync(directory)
+            os.unlink(PLUGIN, dir_fd=directory)
+            os.fsync(directory)
+    except Refused:
+        raise
+    except (OSError, ValueError, RecursionError, dnf.exceptions.Error):
+        raise Refused("update-package-policy", "install") from None
+
+
 class PackageTree:
     """Bind the hosted DVD's package set to the installed plugin and its live solver."""
 

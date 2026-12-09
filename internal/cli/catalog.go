@@ -290,6 +290,13 @@ func authorizationFlag() flagSpec {
 	return flag
 }
 
+func applyAuthorizationFlag() flagSpec {
+	flag := authorizationFlag()
+	flag.enum = append(flag.enum, lifecycle.RollbackAuthorization)
+	flag.help += ", or adopt the provided-host records another apply left on one Machine, after a terminal confirmation (rollback=<machine>)"
+	return flag
+}
+
 func destroyAuthorizationFlag() flagSpec {
 	flag := authorizationFlag()
 	flag.enum = append(flag.enum, "erase=", "abandon=", "powered-off=")

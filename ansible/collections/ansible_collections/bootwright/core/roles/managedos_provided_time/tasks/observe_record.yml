@@ -1,0 +1,30 @@
+---
+- name: Read the block's provided-host record without writing it
+  bootwright.core.managedos_provided_time:
+    operation: inspect
+    stamp:
+      context: '{{ bootwright_provided_time_values.ledgerContext }}'
+      ownership: '{{ bootwright_provided_time_values.ledgerOwnership }}'
+      operation: '{{ bootwright_provided_time_values.ledgerOperation }}'
+    block: '{{ bootwright_provided_time_request.identity.block }}'
+    request: '{{ bootwright_provided_time_digest }}'
+    servers: '{{ bootwright_provided_time_request.servers }}'
+  register: managedos_provided_time_released
+  failed_when: false
+  timeout: 90
+  no_log: true
+
+- name: Resolve a bounded record-read refusal
+  ansible.builtin.import_tasks: refused.yml
+  vars:
+    managedos_provided_time_answer: '{{ managedos_provided_time_released }}'
+
+- name: Publish the read provided-host record
+  bootwright.core.managedos_provided_time_protocol:
+    phase: completed
+    digest: '{{ bootwright_provided_time_digest }}'
+    servers: '{{ bootwright_provided_time_request.servers }}'
+    answer: '{{ managedos_provided_time_released }}'
+    released: true
+    outcome: unchanged
+  no_log: true

@@ -140,7 +140,9 @@ def test_the_role_passes_public_values_beside_its_material_files(role, task, mod
      {"controllerUser": "/private/user", "controllerPassword": "/private/password"},
      {"operation": "op-example", "block": "machine-node", "registered": "", "pinned": "{}", "intents": "[]"}),
     ("managedos_provided_update", ("apply", "observe"), "provided_update",
-     {"identity": "/private/identity", "knownHosts": "/private/known-hosts"}, {"owner": "op-example"}),
+     {"identity": "/private/identity", "knownHosts": "/private/known-hosts"},
+     {"owner": "op-example", "ledgerContext": "lab", "ledgerOwnership": "ctx-" + "0" * 32, "ledgerOperation": "op-" + "1" * 32,
+      "ledgerRollback": "false", "ledgerDestroy": "", "ledgerRelease": ""}),
     ("infra_managed_service", ("artifact_server_apply", "artifact_server_observe", "artifact_server_destroy"), "artifact_server",
      {"certificate": "/private/certificate", "privateKey": "/private/key"}, {"fingerprint": "a" * 64, "creator": "op-" + "d" * 32}),
 ])

@@ -198,11 +198,11 @@ func (s engine) configureJournal(decided operationPlan, tokens, rebinds []string
 		j.admission.Scope = operationstore.JournalScope{Floor: floor.stage, Clusters: slices.Clone(floor.clusters)}
 	}
 	if j.admission.Phase == "" {
-		j.admission.Authorization = journalAuthorization(tokens, rebinds, s.command.relaxing)
+		j.admission.Authorization = journalAuthorization(tokens, rebinds, s.command.rollback, s.command.relaxing)
 	}
 }
 
-func journalAuthorization(tokens, rebinds []string, relaxing eraseRelaxing) []operationstore.JournalAuthorization {
+func journalAuthorization(tokens, rebinds, rollbacks []string, relaxing eraseRelaxing) []operationstore.JournalAuthorization {
 	var out []operationstore.JournalAuthorization
 	add := func(kind, target string) {
 		out = append(out, operationstore.JournalAuthorization{Kind: kind, Target: target})
@@ -216,6 +216,9 @@ func journalAuthorization(tokens, rebinds []string, relaxing eraseRelaxing) []op
 	}
 	for _, name := range slices.Compact(slices.Sorted(slices.Values(rebinds))) {
 		add("rebind", name)
+	}
+	for _, name := range slices.Compact(slices.Sorted(slices.Values(rollbacks))) {
+		add("rollback", name)
 	}
 	for _, name := range slices.Sorted(maps.Keys(relaxing.methods)) {
 		kind := "erase"

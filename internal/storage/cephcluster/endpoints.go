@@ -25,7 +25,37 @@ func (a *admission) sharedServiceIdentities(cluster api.Object) {
 	}
 }
 
-const MgmtGatewayInternalPort = 29443
+const (
+	MgmtGatewayInternalPort = 29443
+	DashboardListenerPort   = 8443
+	PrometheusModulePort    = 9283
+	prometheusPort          = 9095
+	alertmanagerPort        = 9093
+	grafanaPort             = 3000
+)
+
+var managerDashboardHosts = declaredHosts("mgr")
+var prometheusModuleHosts = declaredHosts("mgr", "prometheus")
+
+func DashboardListenerHosts(cluster api.Object) []string {
+	return managerDashboardHosts(newPlacements(cluster))
+}
+
+func PrometheusModuleHosts(cluster api.Object) []string {
+	return prometheusModuleHosts(newPlacements(cluster))
+}
+
+func MonitoringListenerPort(service api.Value) int {
+	fallback := map[string]int64{"prometheus": prometheusPort, "alertmanager": alertmanagerPort, "grafana": grafanaPort}[textOf(service, "service_type")]
+	if fallback == 0 {
+		return 0
+	}
+	port, ok := listenerPort(service.Get("spec"), "port", fallback)
+	if !ok || port < 1 || port > 65535 {
+		return 0
+	}
+	return int(port)
+}
 
 type listener struct {
 	field   string
@@ -48,9 +78,9 @@ var reservedListeners = []reservedListener{
 	{label: "the Ceph monitors (3300 and 6789)", ranges: [][2]int64{{3300, 3300}, {6789, 6789}}, hosts: topologyNodeNames},
 	{label: "the Ceph messenger range 6800-7568 of OSD, MGR and MDS daemons", ranges: [][2]int64{{6800, 7568}}, hosts: topologyNodeNames},
 	{label: "ceph-exporter (9926)", ranges: [][2]int64{{9926, 9926}}, hosts: undeclaredExporterHosts},
-	{label: "the MGR dashboard (8443)", ranges: [][2]int64{{8443, 8443}}, hosts: declaredHosts("mgr")},
+	{label: "the MGR dashboard (8443)", ranges: [][2]int64{{DashboardListenerPort, DashboardListenerPort}}, hosts: managerDashboardHosts},
 	{label: "cephadm service discovery (8765)", ranges: [][2]int64{{8765, 8765}}, hosts: declaredHosts("mgr")},
-	{label: "the prometheus manager module (9283)", ranges: [][2]int64{{9283, 9283}}, hosts: declaredHosts("mgr", "prometheus")},
+	{label: "the prometheus manager module (9283)", ranges: [][2]int64{{PrometheusModulePort, PrometheusModulePort}}, hosts: prometheusModuleHosts},
 	{label: "the management gateway internal listener (" + strconv.Itoa(MgmtGatewayInternalPort) + ")", ranges: [][2]int64{{MgmtGatewayInternalPort, MgmtGatewayInternalPort}}, hosts: declaredHosts("mgmt-gateway")},
 }
 
@@ -59,9 +89,9 @@ var nativeListeners = map[string]listenerSource{
 	"nfs":           nfsListeners,
 	"nvmeof":        nvmeofListeners,
 	"ingress":       ingressListeners,
-	"prometheus":    portListener(9095, true),
+	"prometheus":    portListener(prometheusPort, true),
 	"alertmanager":  alertmanagerListeners,
-	"grafana":       portListener(3000, true),
+	"grafana":       portListener(grafanaPort, true),
 	"node-exporter": portListener(9100, false),
 	"ceph-exporter": portListener(9926, false),
 	"snmp-gateway":  portListener(9464, false),
@@ -222,7 +252,7 @@ func labelledListener(placed *placements, service api.Value, field string, index
 }
 
 func alertmanagerListeners(placed *placements, catalog api.Catalog, service api.Value, field string, index int) []listener {
-	out := portListener(9093, false)(placed, catalog, service, field, index)
+	out := portListener(alertmanagerPort, false)(placed, catalog, service, field, index)
 	return append(out, labelledListener(placed, service, field, index, 9094, "the Alertmanager cluster listener (9094)"))
 }
 

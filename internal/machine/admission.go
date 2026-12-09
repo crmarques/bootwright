@@ -307,6 +307,7 @@ func Validate(o api.Object, c api.Catalog) []api.Issue {
 	issues = api.AppendIssues(issues, validateProvidedUpdate(o, c)...)
 	issues = api.AppendIssues(issues, validateProvidedRegistration(o, c)...)
 	issues = api.AppendIssues(issues, validateProvidedTime(o, c)...)
+	issues = api.AppendIssues(issues, validateProvidedHostname(o, c)...)
 	issues = api.AppendIssues(issues, validatePlacementHost(o, c)...)
 	issues = api.AppendIssues(issues, validateHostKey(o, c)...)
 	return api.AppendIssues(issues, validateBMC(substrate.MachineBMC(o), s.Has("hardware", "providerRef") && !found)...)

@@ -1,10 +1,10 @@
 implementation: os-provided-time-v1
 content-digest: 4819cd4506a2a6d5428fc494fce756c4e69e3e7b20851101de6e2d6e5fe1b5e8
 request-version: provided-os-time-request-v1
-automation-formats: none
+automation-formats: provided-ledger-v1
 mark-formats: none
 proof-ids: none
-fixed-places: none
+fixed-places: /etc/bootwright/provided
 effect-pins:
   chrony-servers-record-restore-ntp-synchronized-proof-v1
 request-identity:
@@ -32,10 +32,17 @@ request-schema:
 evidence-schema:
   changed bool
   postcondition bool
+  recorded *bool omitempty
   request string
   servers []string
+  settings []struct providedledger.Reported omitempty
+  settings[].key string
+  settings[].class string
+  settings[].prior opaque
+  settings[].current opaque
   state string
   version string
 capability-contract:
   Machine role=prepares-host
+  Machine faces=relax
   Machine entry-power=running

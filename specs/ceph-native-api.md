@@ -769,8 +769,10 @@ that does not hold it refuses `selinux-not-enforcing`, whose native error names
 the Machine, the first part that does not hold and the host's `selinux`
 management; its remedy for an `external` host names the setting to make, and
 for a `managed` one the apply that converges it.
-Apply sets a provided Machine's hostname first
-([provided hostname](managed-os.md#provided-hostname)), and synchronizes its
+Apply sets a provided Machine's hostname when it opts in. A provided
+tiebreaker without `spec.os.provided.hostname` refuses
+`unsupported-topology` at plan, naming the Machine
+([provided hostname](managed-os.md#provided-hostname)). Apply synchronizes its
 clock first when it declares `spec.os.provided.ntp`
 ([provided time synchronization](managed-os.md#provided-time-synchronization)).
 The generated native HostSpec is visible as non-secret plan intent. A raw

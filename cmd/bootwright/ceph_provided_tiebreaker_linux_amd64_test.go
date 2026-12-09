@@ -16,7 +16,7 @@ import (
 	"github.com/crmarques/bootwright/internal/storage/ceph"
 )
 
-const witnessAccess = "  access:\n    ssh:\n      addressRef: ip\n      user: bootwright\n      knownHostsRef: witness-known-hosts\n\n      auth:\n        operatorIdentity: {}\n"
+const witnessAccess = "  access:\n    ssh:\n      addressRef: ip\n      user: bootwright\n      knownHostsRef: witness-known-hosts\n\n      auth:\n        operatorIdentity: {}\n\n    lifecycle:\n      user: bootwright\n      privateKeyRef: witness-lifecycle-key\n      knownHostsRef: witness-known-hosts\n      privilege: sudo\n"
 
 // tiebreakerSources is the three-node libvirt example stretched over two data
 // sites of two installed hosts each, with a provided MON-only witness at a
@@ -49,8 +49,9 @@ func tiebreakerSources(t *testing.T, access string) desiredstate.Sources {
 	for machine, site := range map[string]string{"rhel-01": "site-a", "rhel-02": "site-a", "rhel-03": "site-b", "rhel-04": "site-b"} {
 		edit("infra/machines/"+machine+".yaml", "spec:\n  hardware:\n", "spec:\n  site: "+site+"\n\n  hardware:\n")
 	}
-	add("infra/machines/witness.yaml", "apiVersion: bootwright.io/v1alpha1\nkind: Machine\nmetadata:\n  name: witness\n\nspec:\n  site: site-c\n\n  os:\n    provided: {}\n\n"+
+	add("infra/machines/witness.yaml", "apiVersion: bootwright.io/v1alpha1\nkind: Machine\nmetadata:\n  name: witness\n\nspec:\n  site: site-c\n\n  os:\n    provided:\n      hostname: {}\n\n"+
 		"  network:\n    addresses:\n      - name: fqdn\n        address: witness.lab.example.test\n\n      - name: ip\n        address: 198.51.100.20\n\n"+access)
+	add("secret-descriptors/witness-lifecycle-key.yaml", "apiVersion: bootwright.io/v1alpha1\nkind: Secret\nmetadata:\n  name: witness-lifecycle-key\n\nspec:\n  type: sshKeyPair\n\n  source:\n    generated:\n      keyType: ed25519\n")
 	add("secret-descriptors/witness-known-hosts.yaml", "apiVersion: bootwright.io/v1alpha1\nkind: Secret\nmetadata:\n  name: witness-known-hosts\n\nspec:\n  type: opaque\n\n  source:\n    contextStore: {}\n")
 	for _, pool := range []string{"pool", "cephfs-data-pool", "cephfs-metadata-pool"} {
 		edit("storage/"+pool+".yaml", "    size: 2\n", "    size: 4\n")

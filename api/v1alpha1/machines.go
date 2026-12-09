@@ -99,7 +99,7 @@ func machineSchema() *Shape {
 			field("subscriptionManager", record()),
 			field("packageTree", record(required("profileRef", ref(MachineInstallProfile)))),
 		)),
-	))), field("subscription", record(required("entitlementRef", ref(Entitlement)))), field("ntp", serverSelections(NTPServer)))
+	))), field("subscription", record(required("entitlementRef", ref(Entitlement)))), field("ntp", serverSelections(NTPServer)), field("hostname", record()))
 	os := choice(field("provided", provided), field("install", record(required("profileRef", ref(MachineInstallProfile)), field("hostKeyRef", secret("sshKeyPair")), field("ntp", serverSelections(NTPServer)))), field("clusterInstalled", record()))
 	source := choice(field("ip", ip()), field("cidr", cidr()), field("machine", record(
 		required("machineRef", ref(Machine)),

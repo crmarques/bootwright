@@ -112,7 +112,7 @@ func TestProvidedTimeDestroyRetainsTheTimeConfiguration(t *testing.T) {
 	if err != nil || len(plan.Definitions) != 1 {
 		t.Fatalf("plan = %+v, %v, want one time block", plan, err)
 	}
-	if definition := plan.Definitions[0]; definition.Description != "retain the time synchronization of witness" || len(definition.Impacts) != 0 {
+	if definition := plan.Definitions[0]; definition.Description != "retain the time synchronization of witness and release its provided-host record" || len(definition.Impacts) != 0 {
 		t.Fatalf("destroy definition = %q %v", definition.Description, definition.Impacts)
 	}
 }

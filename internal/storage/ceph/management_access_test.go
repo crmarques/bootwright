@@ -121,3 +121,19 @@ func TestInspectDashboardLeadsWithTheManagementGateway(t *testing.T) {
 		t.Fatalf("another cluster's gateway led the dashboard %+v", got.Dashboard)
 	}
 }
+
+func TestInspectASignOnCapableClusterOffersOnlyItsGateway(t *testing.T) {
+	catalog, cluster := inspectedCluster()
+	cluster = cluster.WithSpec(cluster.Spec().WithPath(api.MapValue(api.FieldValue{Name: "oauth2_proxy", Value: api.StringValue("pinned-image")}), "images").
+		WithPath(api.ListValue(mgmtGateway(requestMap("port", 9443))), "services"))
+	frozen := []reconciliation.Block{managementBlock(t, "mgr.storage.lab.test", "grafana")}
+	known := signOnGatewayProof(t, "apply", true)
+	known.Object = cluster.Name()
+	known.Block.Object, known.Block.ID = cluster.Name(), ServiceUnitBlockID(cluster.Name(), ServiceUnit{Type: "mgmt-gateway"})
+	proofs := append(provedPair(t), known)
+	got, reason := Inspect(catalog, cluster, frozen, proofs)
+	if reason != "" || got.Dashboard.Status != DashboardReady || got.Dashboard.CertificateSHA256 != signOnPin ||
+		len(got.Dashboard.URLs) != 1 || got.Dashboard.URLs[0].Role != DashboardGateway {
+		t.Fatalf("restricted dashboard: %+v (%s)", got.Dashboard, reason)
+	}
+}

@@ -1,18 +1,64 @@
 ---
+# The daemon preparation keeps a provided-host record of family firewall: the
+# state it found is written before the package install, its first change.
+- name: Record the firewall daemon state found before the first change
+  bootwright.core.managedos_host_firewall:
+    operation: record
+    mark: '{{ bootwright_os_firewall_values.mark }}'
+    services: '{{ managedos_host_firewall_services }}'
+    stamp:
+      context: '{{ bootwright_os_firewall_values.ledgerContext }}'
+      ownership: '{{ bootwright_os_firewall_values.ledgerOwnership }}'
+      operation: '{{ bootwright_os_firewall_values.ledgerOperation }}'
+    block: '{{ bootwright_os_firewall_request.identity.block }}'
+    request: '{{ bootwright_os_firewall_digest }}'
+    rollback: "{{ bootwright_os_firewall_values.ledgerRollback == 'true' }}"
+  register: managedos_host_firewall_recorded
+  when: bootwright_os_firewall_request.preparation
+  failed_when: false
+  no_log: true
+
+- name: Publish a bounded provided-host record refusal
+  bootwright.core.managedos_firewall_protocol:
+    phase: refused
+    reason: '{{ managedos_host_firewall_recorded.reason }}'
+    detail: "{{ managedos_host_firewall_recorded.detail | default('') }}"
+  when:
+    - bootwright_os_firewall_request.preparation
+    - not (managedos_host_firewall_recorded.ok | default(false) | bool)
+    - managedos_host_firewall_recorded.reason | default('') in managedos_host_firewall_refusals
+  no_log: true
+
+- name: Refuse a provided-host record which did not answer
+  ansible.builtin.fail:
+    msg: 'The provided host firewall record did not answer with bounded evidence'
+  when:
+    - bootwright_os_firewall_request.preparation
+    - not (managedos_host_firewall_recorded.ok | default(false) | bool)
+
 - name: Install the explicitly selected firewall implementation
   ansible.builtin.package:
-    name: "{{ ['firewalld', 'nftables'] if bootwright_os_firewall_request.sshSources | default([]) else ['firewalld'] }}"
+    name:
+      - firewalld
+      - nftables
     state: present
   register: managedos_host_firewall_packages
+  when: bootwright_os_firewall_request.preparation
 
 - name: Converge the provided host firewall
   bootwright.core.managedos_host_firewall:
     operation: apply
     mark: '{{ bootwright_os_firewall_values.mark }}'
     services: '{{ managedos_host_firewall_services }}'
+    restrictions: '{{ managedos_host_firewall_restrictions }}'
     ssh_sources: '{{ bootwright_os_firewall_request.sshSources | default([]) }}'
     ssh_address: "{{ bootwright_os_firewall_request.placement.address | default('') }}"
     ssh_port: '{{ bootwright_os_firewall_request.placement.port | default(0) }}'
+    stamp: >-
+      {{ {'context': bootwright_os_firewall_values.ledgerContext, 'ownership': bootwright_os_firewall_values.ledgerOwnership,
+          'operation': bootwright_os_firewall_values.ledgerOperation} if bootwright_os_firewall_request.preparation else omit }}
+    block: "{{ bootwright_os_firewall_request.identity.block if bootwright_os_firewall_request.preparation else omit }}"
+    request: "{{ bootwright_os_firewall_digest if bootwright_os_firewall_request.preparation else omit }}"
   register: managedos_host_firewall_answer
   failed_when: false
   no_log: true
@@ -23,7 +69,7 @@
     reason: '{{ managedos_host_firewall_answer.reason }}'
     detail: >-
       {{ managedos_host_firewall_answer.detail | default('')
-         if managedos_host_firewall_answer.reason in ['host-firewall-foreign', 'host-firewall-no-interface']
+         if managedos_host_firewall_answer.reason in ['host-firewall-foreign', 'host-firewall-no-interface'] or managedos_host_firewall_answer.reason.startswith('firewall-record-')
          else managedos_host_firewall_answer.cause | default('') }}
   when:
     - not (managedos_host_firewall_answer.ok | default(false) | bool)
@@ -35,12 +81,78 @@
     msg: 'The explicitly managed host firewall did not answer with bounded evidence'
   when: not (managedos_host_firewall_answer.ok | default(false) | bool)
 
+- name: Close the session that applied, so the confirmation opens a fresh one through the loaded policy
+  ansible.builtin.meta: reset_connection
+
+- name: Confirm the armed firewall start and SSH source policy from the fresh session
+  bootwright.core.managedos_host_firewall:
+    operation: confirm
+    mark: '{{ bootwright_os_firewall_values.mark }}'
+    services: '{{ managedos_host_firewall_services }}'
+    restrictions: '{{ managedos_host_firewall_restrictions }}'
+    ssh_sources: '{{ bootwright_os_firewall_request.sshSources | default([]) }}'
+    ssh_address: "{{ bootwright_os_firewall_request.placement.address | default('') }}"
+    ssh_port: '{{ bootwright_os_firewall_request.placement.port | default(0) }}'
+    firewalld_armed: '{{ managedos_host_firewall_answer.armed.firewalld }}'
+    ssh_pending: '{{ managedos_host_firewall_answer.armed.ssh }}'
+    stamp: >-
+      {{ {'context': bootwright_os_firewall_values.ledgerContext, 'ownership': bootwright_os_firewall_values.ledgerOwnership,
+          'operation': bootwright_os_firewall_values.ledgerOperation} if bootwright_os_firewall_request.preparation else omit }}
+    block: "{{ bootwright_os_firewall_request.identity.block if bootwright_os_firewall_request.preparation else omit }}"
+    request: "{{ bootwright_os_firewall_digest if bootwright_os_firewall_request.preparation else omit }}"
+  register: managedos_host_firewall_confirmed
+  when: managedos_host_firewall_answer.armed.firewalld or managedos_host_firewall_answer.armed.ssh
+  failed_when: false
+  ignore_unreachable: true
+  timeout: 60
+  no_log: true
+
+# A confirmation that answered a refusal withdrew what it held before answering.
+- name: Publish the refusal of a confirmation that withdrew the change
+  bootwright.core.managedos_firewall_protocol:
+    phase: refused
+    reason: '{{ managedos_host_firewall_confirmed.reason }}'
+    detail: >-
+      {{ managedos_host_firewall_confirmed.detail | default('')
+         if managedos_host_firewall_confirmed.reason in ['host-firewall-foreign', 'host-firewall-no-interface'] or managedos_host_firewall_confirmed.reason.startswith('firewall-record-')
+         else managedos_host_firewall_confirmed.cause | default('') }}
+  when:
+    - managedos_host_firewall_confirmed is not skipped
+    - not (managedos_host_firewall_confirmed.ok | default(false) | bool)
+    - managedos_host_firewall_confirmed.reason | default('') in managedos_host_firewall_refusals
+  no_log: true
+
+# A confirmation that did not answer proves nothing: the timers should put the
+# found state back, but only the next apply's withdrawal settles it, so the run
+# publishes no refusal and its outcome stays unknown.
+- name: Wait out the withdrawal of a change no fresh session answered for
+  ansible.builtin.pause:
+    seconds: '{{ managedos_host_firewall_withdraw_seconds }}'
+  when:
+    - managedos_host_firewall_confirmed is not skipped
+    - managedos_host_firewall_confirmed.reason | default('') not in managedos_host_firewall_refusals
+
+- name: Refuse a firewall change no fresh session confirmed
+  ansible.builtin.fail:
+    msg: >-
+      {{ 'A fresh session refused to confirm the provided host firewall change and withdrew it'
+         if managedos_host_firewall_confirmed.reason | default('') in managedos_host_firewall_refusals
+         else 'A fresh session did not answer for the provided host firewall change; its outcome is unknown until the next apply settles it' }}
+  when:
+    - managedos_host_firewall_confirmed is not skipped
+    - not (managedos_host_firewall_confirmed.ok | default(false) | bool)
+
 - name: Publish bounded provided host firewall evidence
   bootwright.core.managedos_firewall_protocol:
     phase: completed
     digest: '{{ bootwright_os_firewall_digest }}'
     services: '{{ managedos_host_firewall_answer.evidence.services }}'
-    ssh_policy: "{{ managedos_host_firewall_answer.evidence.sshPolicy | default('') }}"
-    ready: '{{ managedos_host_firewall_answer.ready }}'
+    restrictions: "{{ managedos_host_firewall_answer.evidence.restrictions | default([]) }}"
+    ssh_policy: >-
+      {{ (managedos_host_firewall_confirmed.evidence | default(managedos_host_firewall_answer.evidence)).sshPolicy | default('') }}
+    ready: '{{ managedos_host_firewall_confirmed.ready | default(managedos_host_firewall_answer.ready) }}'
     outcome: "{{ 'changed' if managedos_host_firewall_answer.changed or managedos_host_firewall_packages.changed else 'unchanged' }}"
+    recorded: >-
+      {{ managedos_host_firewall_confirmed.recorded | default(managedos_host_firewall_answer.recorded)
+         if bootwright_os_firewall_request.preparation else omit }}
   no_log: true

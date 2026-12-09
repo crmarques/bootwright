@@ -132,7 +132,7 @@ func packageRoles() map[string]packageRole {
 		"containercluster/installation", "containercluster/preflight",
 		"controller/clients", "controller/prerequisites", "controller/firewall", "desiredstate/compilation",
 		"environment/access", "environment/clusterpreflight", "environment/inspection", "environment/preflight",
-		"machine/access", "machine/sessionpolicy", "machine/account", "machine/hardware", "machine/inventory", "machine/power", "managedos/media", "managedos/installation", "managedos/hostfirewall", "managedos/hostselinux", "managedos/physicalerase", "managedos/diskdiscovery", "managedos/providedupdate", "managedos/providedhostname", "managedos/providedregistration", "managedos/providedtime",
+		"machine/access", "machine/sessionpolicy", "machine/account", "machine/hardware", "machine/inventory", "machine/power", "managedos/media", "managedos/installation", "managedos/hostfirewall", "managedos/hostselinux", "managedos/physicalerase", "managedos/diskdiscovery", "managedos/providedupdate", "managedos/providedledger", "managedos/providedhostname", "managedos/providedregistration", "managedos/providedtime",
 		"nativeartifacts/rendering", "reconciliation/lifecycle",
 		"secrets/custody", "secrets/encryption", "storage/preflight", "storage/rendering", "storage/ceph",
 		"substrate/baremetal", "substrate/vsphere", "substrate/kubevirt", "substrate/libvirt", "trust/enrollment", "workspace/catalogpurge", "workspace/contexts",
@@ -189,12 +189,13 @@ func applicationDependencies() map[string][]string {
 		// A provided update pinned to a hosted DVD lends that tree to its host
 		// through ArtifactServer's published selection and endpoint rules, as
 		// Ceph's package sources do.
-		"internal/managedos/providedupdate":              {"internal/reconciliation/lifecycle", "internal/infrastructureservices/artifactserver"},
-		"internal/managedos/providedhostname":            {"internal/reconciliation/lifecycle"},
-		"internal/managedos/providedregistration":        {"internal/reconciliation/lifecycle"},
-		"internal/managedos/providedtime":                {"internal/reconciliation/lifecycle"},
+		"internal/managedos/providedupdate":              {"internal/reconciliation/lifecycle", "internal/infrastructureservices/artifactserver", "internal/managedos/providedledger"},
+		"internal/managedos/providedledger":              {"internal/reconciliation/lifecycle"},
+		"internal/managedos/providedhostname":            {"internal/reconciliation/lifecycle", "internal/managedos/providedledger"},
+		"internal/managedos/providedregistration":        {"internal/reconciliation/lifecycle", "internal/managedos/providedledger"},
+		"internal/managedos/providedtime":                {"internal/reconciliation/lifecycle", "internal/managedos/providedledger"},
+		"internal/managedos/hostfirewall":                {"internal/reconciliation/lifecycle", "internal/managedos/installation", "internal/managedos/providedledger"},
 		"internal/managedos/hostselinux":                 {"internal/reconciliation/lifecycle"},
-		"internal/managedos/hostfirewall":                {"internal/reconciliation/lifecycle", "internal/managedos/installation"},
 		"internal/managedos/physicalerase":               {"internal/reconciliation/lifecycle", "internal/managedos/installation"},
 		"internal/managedos/diskdiscovery":               {"internal/reconciliation/lifecycle", "internal/managedos/installation", "internal/managedos/physicalerase"},
 		"internal/managedos/installfixtures":             {"internal/desiredstate/compilation", "internal/reconciliation/lifecycle"},

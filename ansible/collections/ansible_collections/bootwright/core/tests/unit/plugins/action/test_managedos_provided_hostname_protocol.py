@@ -11,7 +11,7 @@ NAME = "witness.example.test"
 
 def arguments(state, changed, observed=False, hostname=NAME):
     return {"phase": "completed", "outcome": "unchanged", "digest": DIGEST, "hostname": NAME, "observed": observed,
-            "answer": {"ok": True, "state": state, "changed": changed, "hostname": hostname}}
+            "answer": {"ok": True, "state": state, "changed": changed, "hostname": hostname, "recorded": True}}
 
 
 def test_completion_publishes_the_proved_hostname(monkeypatch):
@@ -20,7 +20,7 @@ def test_completion_publishes_the_proved_hostname(monkeypatch):
     (record, acknowledged), = records
     assert not acknowledged
     assert record["evidence"] == {"version": "provided-os-hostname-evidence-v1", "request": DIGEST, "hostname": NAME,
-                                  "state": "complete", "postcondition": True, "changed": True}
+                                  "state": "complete", "postcondition": True, "changed": True, "recorded": True}
 
 
 def test_observation_can_report_a_different_hostname(monkeypatch):
@@ -49,3 +49,18 @@ def test_a_refusal_names_only_a_closed_reason(monkeypatch):
     assert answer.get("failed") is not True and len(records) == 1
     _module, answer, records = running(PLUGIN, {"phase": "refused", "reason": "update-failed"}, monkeypatch)
     assert answer["failed"] is True and records == []
+
+
+def test_a_release_publishes_the_record_and_its_prior_names(monkeypatch):
+    settings = [{"key": "static-hostname", "class": "setting", "prior": "localhost", "current": NAME}]
+    released = dict(arguments("released", False), released=True)
+    released["answer"] = dict(released["answer"], settings=settings)
+    _module, _answer, records = running(PLUGIN, released, monkeypatch)
+    assert records[0][0]["evidence"] == {"version": "provided-os-hostname-evidence-v1", "request": DIGEST, "hostname": NAME,
+                                         "state": "released", "postcondition": True, "changed": False, "settings": settings}
+
+
+@pytest.mark.parametrize("state", ["released", "held"])
+def test_a_record_state_never_publishes_outside_a_release(state, monkeypatch):
+    _module, _answer, records = running(PLUGIN, arguments(state, False, observed=True), monkeypatch)
+    assert not any("evidence" in record for record, _acknowledged in records)

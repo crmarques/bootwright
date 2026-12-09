@@ -36,6 +36,10 @@ argument_specs:
           preparation:
             type: bool
             required: true
+          restrictions:
+            type: list
+            elements: dict
+            required: false
           services:
             type: list
             elements: dict

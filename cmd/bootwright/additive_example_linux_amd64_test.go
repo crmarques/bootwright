@@ -13,6 +13,7 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/desiredstate/inputfs"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/managedos/hostfirewall"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/storage/ceph"
@@ -167,11 +168,64 @@ func TestASignOnAddedToTheObservabilityExampleAddsOnlyItsBlock(t *testing.T) {
 	if err := capability.(lifecycle.DeltaAdmitter).AdmitAdded(root, added.Blocks[0]); err != nil {
 		t.Fatalf("the storage capability refuses the sign-on: %v", diagnostics.Of(err))
 	}
+	firewalls := 0
+	for _, id := range added.Blocks[0].Prerequisites {
+		old, held := root.Block(id)
+		if !held || old.Implementation != hostfirewall.FirewallImplementation {
+			continue
+		}
+		firewalls++
+		current, ok := fresh.Block(id)
+		if !ok || current.RequestDigest != old.RequestDigest {
+			t.Fatalf("adding sign-on changed a frozen firewall %s", id)
+		}
+		missing := root
+		missing.Blocks = slices.DeleteFunc(slices.Clone(root.Blocks), func(block reconciliation.Block) bool { return block.ID == id })
+		if err := capability.(lifecycle.DeltaAdmitter).AdmitAdded(missing, added.Blocks[0]); err == nil {
+			t.Fatalf("adding sign-on with missing firewall %s was admitted", id)
+		}
+	}
+	if firewalls == 0 {
+		t.Fatal("adding sign-on held no firewall prerequisites")
+	}
 	if scoped, ok := capability.(lifecycle.ApplyOnlyMaterial); !ok || !scoped.ReadsMaterialOnlyInApply(added.Blocks[0]) {
 		t.Fatal("the sign-on does not state that it reads bound material only in its own apply")
 	}
 	objects := []lifecycle.AddedObject{{Kind: "CephSignOn", Name: "ceph-lab-sso"}, {Kind: "OIDCProvider", Name: "qualification-idp"}}
 	if answerer, ok := capability.(lifecycle.AdditionAnswerer); !ok || !reflect.DeepEqual(answerer.Addition(added.Blocks[0]).Objects, objects) {
 		t.Fatal("the sign-on does not claim its object and the provider it names")
+	}
+}
+
+func TestTheRemovalPlanLiftsTheRestrictionAfterCephSignOnAndTheCluster(t *testing.T) {
+	const name = "libvirt-4-nodes-ceph-observability"
+	apply, resolver := exampleApplyPlan(t, exampleDirectory(t, name), name)
+	signOn, _ := apply.Block(ceph.SignOnBlockID("ceph-lab"))
+	preview, err := lifecycle.RemovalPreview(context.Background(), resolver, apply, nil)
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	order := map[string]int{}
+	for index, block := range preview.Plan.Blocks {
+		order[block.ID] = index
+	}
+	cluster, clusterHeld := order[ceph.ClusterBlockID("ceph-lab")]
+	signOnOrder, signOnHeld := order[signOn.ID]
+	if !clusterHeld || !signOnHeld || signOnOrder >= cluster {
+		t.Fatalf("the retirement order is %d for sign-on, %d for Ceph", signOnOrder, cluster)
+	}
+	firewalls := 0
+	for _, id := range signOn.Dependencies {
+		block, _ := apply.Block(id)
+		if block.Implementation != hostfirewall.FirewallImplementation {
+			continue
+		}
+		firewalls++
+		if index, held := order[id]; !held || index <= cluster {
+			t.Errorf("the restriction %s retires at %d before Ceph at %d", id, index, cluster)
+		}
+	}
+	if firewalls == 0 {
+		t.Fatal("sign-on did not freeze any listener firewalls")
 	}
 }

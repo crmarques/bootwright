@@ -9,6 +9,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/machine"
+	"github.com/crmarques/bootwright/internal/managedos/providedledger"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
@@ -72,26 +73,35 @@ func TestHostnameObservationNamesItsEffect(t *testing.T) {
 	}
 }
 
-func TestHostnameRemovalRetainsTheHostWithoutRunningAnAdapter(t *testing.T) {
+func TestHostnameDestroyReleasesTheRecordAndReadsItForAnObservation(t *testing.T) {
 	execution := hostnameExecution(t)
-	capability := New(runnerFunc(func(context.Context, lifecycle.RunRequest) (lifecycle.RunResult, error) {
-		t.Fatal("removal reached the hostname adapter")
-		return lifecycle.RunResult{}, nil
+	execution.Operation = "op-fedcba9876543210fedcba9876543210"
+	prior := []providedledger.Reported{
+		{Key: "kernel-hostname", Class: providedledger.ClassSetting, Prior: json.RawMessage(`"localhost"`), Current: json.RawMessage(`"witness.example.test"`)},
+		{Key: "static-hostname", Class: providedledger.ClassSetting, Prior: json.RawMessage(`"localhost"`), Current: json.RawMessage(`"witness.example.test"`)},
+	}
+	var seen []map[string]string
+	capability := New(runnerFunc(func(_ context.Context, r lifecycle.RunRequest) (lifecycle.RunResult, error) {
+		seen = append(seen, r.MaterialValues)
+		evidence := Evidence{Hostname: "witness.example.test", State: "released", Postcondition: true, Settings: prior, Version: EvidenceVersion, Request: r.Digest}
+		data, err := json.Marshal(evidence)
+		return lifecycle.RunResult{Outcome: reconciliation.OutcomeUnchanged, Evidence: data}, err
 	}))
 	removal, err := capability.Removal(t.Context(), execution.Block)
-	if err != nil || !removal.TakesNoAction || len(removal.Impacts) != 0 || len(removal.Effects) == 0 {
+	if err != nil || removal.TakesNoAction || !removal.Reads || len(removal.Effects) != len(settings)+1 {
 		t.Fatalf("the removal declares %+v, %v", removal, err)
 	}
-	for _, effect := range removal.Effects {
-		if effect.Location != "machine/witness/root" || effect.Disposition.Reason != reconciliation.RetainedOperatorHost {
-			t.Fatalf("the removal declares the effect %+v", effect)
-		}
+	result, err := capability.Destroy(t.Context(), execution)
+	if err != nil || result.Outcome != reconciliation.OutcomeChanged || capability.ValidateEvidence(execution.Block, reconciliation.Destroy, result.Evidence) != nil {
+		t.Fatalf("destroy = %+v, %v", result, err)
 	}
-	if result, err := capability.Destroy(t.Context(), execution); result.Outcome != reconciliation.OutcomeFailed || len(diagnostics.Of(err)) != 1 || diagnostics.Of(err)[0].Code != "engine.request-defect" {
-		t.Fatalf("destroy of a declared removal = %+v, %v", result, err)
+	observation, err := capability.ObserveRemoval(t.Context(), execution)
+	if err != nil || observation.Effect != reconciliation.EffectCompleted {
+		t.Fatalf("removal observation = %+v, %v", observation, err)
 	}
-	if observation, err := capability.ObserveRemoval(t.Context(), execution); observation.Effect != reconciliation.EffectUnknown || len(diagnostics.Of(err)) != 1 || diagnostics.Of(err)[0].Code != "engine.request-defect" {
-		t.Fatalf("removal observation of a declared removal = %+v, %v", observation, err)
+	if len(seen) != 2 || seen[0]["ledgerRelease"] != "release" || seen[0]["ledgerDestroy"] != execution.Operation ||
+		seen[1]["ledgerRelease"] != "inspect" || seen[1]["ledgerDestroy"] != "" {
+		t.Fatalf("the runs carried %v", seen)
 	}
 }
 
@@ -101,8 +111,8 @@ func TestHostnameRefusalsNameTheMachineAndTheHostname(t *testing.T) {
 		t.Fatal(err)
 	}
 	refused := refusals(request)
-	if len(refused) != 2 {
-		t.Fatalf("refusals = %v, want hostname-write and hostname-unproved", refused)
+	if len(refused) != 5 {
+		t.Fatalf("refusals = %v, want hostname-write, hostname-unproved and the three record refusals", refused)
 	}
 	for reason, err := range refused {
 		got := diagnostics.Of(err)
@@ -131,7 +141,7 @@ func hostnameExecution(t *testing.T) lifecycle.Execution {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return lifecycle.Execution{ApplyOperation: "op-0123456789abcdef0123456789abcdef",
+	return lifecycle.Execution{ApplyOperation: "op-0123456789abcdef0123456789abcdef", Context: "example", OwnershipID: "ctx-0123456789abcdef0123456789abcdef",
 		Block: reconciliation.Block{BlockDefinition: definition, RequestDigest: digest}}
 }
 

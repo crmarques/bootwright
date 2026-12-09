@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/machine"
+	"github.com/crmarques/bootwright/internal/managedos/providedledger"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -27,15 +29,27 @@ func New(runner Runner) Capability { return Capability{runner: runner} }
 func (c Capability) WithTreeProofs(trees TreeProofs) Capability { c.trees = trees; return c }
 
 type Evidence struct {
-	Packages      int    `json:"packages"`
-	PinnedRelease string `json:"pinnedRelease,omitempty"`
-	Postcondition bool   `json:"postcondition"`
-	Rebooted      bool   `json:"rebooted"`
-	Release       string `json:"release"`
-	Request       string `json:"request"`
-	State         string `json:"state"`
-	Target        string `json:"target,omitempty"`
-	Version       string `json:"version"`
+	Packages      int                       `json:"packages"`
+	PinnedRelease string                    `json:"pinnedRelease,omitempty"`
+	Postcondition bool                      `json:"postcondition"`
+	Recorded      *bool                     `json:"recorded,omitempty"`
+	Rebooted      bool                      `json:"rebooted"`
+	Release       string                    `json:"release"`
+	Request       string                    `json:"request"`
+	Settings      []providedledger.Reported `json:"settings,omitempty"`
+	State         string                    `json:"state"`
+	Target        string                    `json:"target,omitempty"`
+	Version       string                    `json:"version"`
+}
+
+var settings = []providedledger.Setting{
+	{Key: "dnf-release-policy", Class: providedledger.ClassFile, Shown: "the hosted-DVD DNF release policy plugin and its package list"},
+	{Key: "release-lock", Class: providedledger.ClassSetting, Shown: "the Subscription Manager release lock"},
+}
+
+func validReleasedRecord(request Request, evidence Evidence, ledger string) bool {
+	return (evidence.State == "released" || evidence.State == "absent") && evidence.Release == request.Release && evidence.Packages == 0 && !evidence.Rebooted &&
+		providedledger.Settled(ledger, evidence.State, evidence.Postcondition) && evidence.Target == "" && evidence.PinnedRelease == "" && providedledger.ValidReported(evidence.Settings, settings)
 }
 
 func (Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecycle.CapabilityPlan, error) {
@@ -122,7 +136,7 @@ func (Capability) SecretClasses(block reconciliation.Block) (secrets.Classes, er
 }
 
 func (c Capability) Apply(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
-	result, state, err := c.run(ctx, execution, "apply", 45*time.Minute)
+	result, state, err := c.run(ctx, execution, "apply", "", 45*time.Minute)
 	if err != nil {
 		return lifecycle.Result{Outcome: lifecycle.AttemptOutcome(err)}, err
 	}
@@ -133,11 +147,11 @@ func (c Capability) Apply(ctx context.Context, execution lifecycle.Execution) (l
 }
 
 func (c Capability) Observe(ctx context.Context, execution lifecycle.Execution) (lifecycle.Observation, error) {
-	result, state, err := c.run(ctx, execution, "observe", 2*time.Minute)
+	result, state, err := c.run(ctx, execution, "observe", "", 2*time.Minute)
 	return lifecycle.Observation{Effect: state, Outcome: reconciliation.OutcomeUnchanged, Evidence: result.Evidence}, err
 }
 
-func (c Capability) run(ctx context.Context, execution lifecycle.Execution, operation string, deadline time.Duration) (lifecycle.RunResult, reconciliation.EffectState, error) {
+func (c Capability) run(ctx context.Context, execution lifecycle.Execution, operation, ledger string, deadline time.Duration) (lifecycle.RunResult, reconciliation.EffectState, error) {
 	unknown := reconciliation.EffectUnknown
 	request, err := decodeBlock(execution.Block)
 	if err != nil {
@@ -151,16 +165,34 @@ func (c Capability) run(ctx context.Context, execution lifecycle.Execution, oper
 		return lifecycle.RunResult{}, unknown, err
 	}
 	owner := reconciliation.ContentDigestOf(request.Version, request.Identity.Context, request.Identity.Block, execution.ApplyOperation)
+	values, err := providedledger.Values(execution, request.Identity.Object, ledger, map[string]string{"owner": owner})
+	if err != nil {
+		return lifecycle.RunResult{}, unknown, requestInvalid.Fail("provided OS update of Machine/"+request.Identity.Object+": "+err.Error(), "")
+	}
 	result, err := c.runner.Run(ctx, lifecycle.RunFor(execution, lifecycle.Invocation{
 		Implementation: Implementation, Operation: operation, Variable: "bootwright_provided_update",
 		Canonical: execution.Block.Request, Placement: request.Placement, Deadline: deadline, Materials: materials,
-		Values: map[string]string{"owner": owner}, Refusals: refusals(request),
+		Values: values, Refusals: refusals(request),
 	}))
 	if err != nil {
 		return result, unknown, err
 	}
-	evidence, err := reconciliation.DecodeEvidence[Evidence](result.Evidence, 4096, "provided OS update")
-	if err != nil || evidence.Version != EvidenceVersion || evidence.Request != execution.Block.RequestDigest ||
+	evidence, err := reconciliation.DecodeEvidence[Evidence](result.Evidence, providedledger.MaxEvidence, "provided OS update")
+	recorded := providedledger.Recorded[Evidence](execution.PreviousEvidence)
+	if effect, removal := providedledger.Released(ledger, evidence.State, recorded); err == nil && removal {
+		held := evidence.State == "held" && providedledger.ValidReported(evidence.Settings, settings) && evidence.Postcondition
+		if evidence.Version != EvidenceVersion || evidence.Request != execution.Block.RequestDigest || !validReleasedRecord(request, evidence, ledger) && !held {
+			return result, unknown, nil
+		}
+		if providedledger.Missing(ledger, evidence.State, recorded) {
+			return result, unknown, providedledger.MissingRecord("update", request.Identity.Object, execution, updateRefused.Fail)
+		}
+		if ledger == providedledger.ReleaseOperation && effect == reconciliation.EffectCompleted {
+			providedledger.Report(ctx, execution, request.Identity.Object, evidence.Settings)
+		}
+		return result, effect, nil
+	}
+	if err != nil || evidence.Version != EvidenceVersion || evidence.Request != execution.Block.RequestDigest || evidence.Settings != nil ||
 		!validReleaseEvidence(request, evidence) || evidence.Packages < 0 || !validPinEvidence(request, evidence) {
 		return result, unknown, nil
 	}
@@ -217,10 +249,12 @@ func validPinEvidence(request Request, evidence Evidence) bool {
 }
 
 func refusals(request Request) map[string]error {
+	ledger := providedledger.Refusals("update", request.Identity.Object, updateRefused.Fail)
 	if request.Policy == PolicyToLatest {
-		return latestRefusals(request)
+		maps.Copy(ledger, latestRefusals(request))
+		return ledger
 	}
-	result := make(map[string]error)
+	result := ledger
 	major, _, _ := strings.Cut(request.Release, ".")
 	mismatch := "the installed system must already run RHEL " + request.Release +
 		"; set spec.os.provided.updates.policy to toRelease to update it from an earlier RHEL " + major + " minor release"
@@ -256,14 +290,36 @@ func (Capability) Removal(ctx context.Context, block reconciliation.Block) (life
 	if err != nil {
 		return lifecycle.Removal{}, err
 	}
-	return lifecycle.Removal{Reads: false, Description: retentionDescription(request.Identity.Object), Effects: effects(request), TakesNoAction: true}, nil
+	return lifecycle.Removal{Reads: true, Description: retentionDescription(request.Identity.Object), Effects: effects(request)}, nil
+}
+
+func (Capability) Adopts(block reconciliation.Block) []string {
+	return []string{block.Object}
+}
+
+func (Capability) Loci(block reconciliation.Block) []lifecycle.Locus {
+	return []lifecycle.Locus{{Machine: block.Object, Methods: []string{lifecycle.Abandon}}}
+}
+
+func (c Capability) Relax(ctx context.Context, block reconciliation.Block, method, machine string) (lifecycle.Removal, error) {
+	if !lifecycle.OffersRelaxation(c, block, machine, method) {
+		return lifecycle.Removal{}, requestInvalid.Fail("the update of Machine/"+block.Object+" offers no "+method+" relaxation for Machine/"+machine, "")
+	}
+	removal, err := c.Removal(ctx, block)
+	if err != nil {
+		return lifecycle.Removal{}, err
+	}
+	impacts := []string{"leave the provided-host update record on " + machine + " unreleased; a later apply needs --authorize rollback=" + machine}
+	return lifecycle.Removal{Description: "leave the updates of " + machine + " and their record in place, contacting nothing", Impacts: impacts, Effects: removal.Effects, Reads: true}, nil
 }
 
 func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
 	return lifecycle.Facts{OnKept: lifecycle.KeptAs(reconciliation.OnKeptUntouched)}.Of(lifecycle.Prepares, block.Object), nil
 }
 
-func retentionDescription(machine string) string { return "retain the installed updates on " + machine }
+func retentionDescription(machine string) string {
+	return "retain the installed updates on " + machine + " and release its provided-host record"
+}
 
 func (Capability) Quiescent(ctx context.Context, _ lifecycle.Probe) (lifecycle.Quiescence, error) {
 	if err := ctx.Err(); err != nil {
@@ -272,12 +328,20 @@ func (Capability) Quiescent(ctx context.Context, _ lifecycle.Probe) (lifecycle.Q
 	return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "removal retains the Machine and its installed packages"}, nil
 }
 
-func (Capability) Destroy(_ context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
-	return lifecycle.Result{Outcome: reconciliation.OutcomeFailed}, lifecycle.DeclaredRemovalDefect(execution.Block)
+func (c Capability) Destroy(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
+	result, state, err := c.run(ctx, execution, "destroy", providedledger.ReleaseOperation, 3*time.Minute)
+	if err != nil {
+		return lifecycle.Result{Outcome: lifecycle.AttemptOutcome(err)}, err
+	}
+	if state != reconciliation.EffectCompleted {
+		return lifecycle.Result{Outcome: reconciliation.OutcomeUnknown}, updateUnproved.Fail("Machine/"+execution.Block.Object+" did not prove its provided-host record released", "")
+	}
+	return lifecycle.Result{Outcome: reconciliation.OutcomeChanged, Evidence: result.Evidence}, nil
 }
 
-func (Capability) ObserveRemoval(_ context.Context, execution lifecycle.Execution) (lifecycle.Observation, error) {
-	return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, lifecycle.DeclaredRemovalDefect(execution.Block)
+func (c Capability) ObserveRemoval(ctx context.Context, execution lifecycle.Execution) (lifecycle.Observation, error) {
+	result, state, err := c.run(ctx, execution, "observe", providedledger.InspectOperation, 2*time.Minute)
+	return lifecycle.Observation{Effect: state, Outcome: reconciliation.OutcomeChanged, Evidence: result.Evidence}, err
 }
 
 func (Capability) Unresolved(verb reconciliation.Verb, block reconciliation.Block, data json.RawMessage, _ []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
@@ -302,7 +366,11 @@ func (Capability) ValidateEvidence(block reconciliation.Block, verb reconciliati
 	}
 	mismatch := updateUnproved.Fail("Machine/"+block.Object+" holds update evidence that does not match its request", "")
 	if verb != reconciliation.Apply {
-		if len(data) != 0 {
+		if len(data) == 0 {
+			return nil
+		}
+		evidence, err := reconciliation.DecodeEvidence[Evidence](data, providedledger.MaxEvidence, "provided OS update")
+		if err != nil || evidence.Version != EvidenceVersion || evidence.Request != block.RequestDigest || !validReleasedRecord(request, evidence, providedledger.ReleaseOperation) {
 			return mismatch
 		}
 		return nil
@@ -322,7 +390,7 @@ func (Capability) Hosts(block reconciliation.Block) ([]capability.HostUse, error
 
 func effects(request Request) []reconciliation.LocatedEffect {
 	root := "machine/" + request.Identity.Object + "/root"
-	effects := []reconciliation.LocatedEffect{{Class: reconciliation.EffectData, Location: root, Object: "the installed updates, the DNF plugin and its receipts", Disposition: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedOperatorHost}}}
+	effects := append(providedledger.Effects(request.Identity.Object, settings), reconciliation.LocatedEffect{Class: reconciliation.EffectData, Location: root, Object: "the installed updates and their receipts", Disposition: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedOperatorHost}})
 	if request.Pin != nil && request.Policy != PolicyToLatest {
 		effects = append(effects, reconciliation.LocatedEffect{Class: reconciliation.EffectHostSetting, Location: root, Object: "the persistent RHEL release lock in /etc/dnf/vars", Disposition: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedOperatorHost}})
 	}
@@ -336,4 +404,8 @@ func (Capability) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
 
 func (Capability) FieldCoverage() []lifecycle.FieldCoverage {
 	return lifecycle.AuthoredFieldCoverage(api.Machine)
+}
+
+func (e Evidence) RecordedFlag() *bool {
+	return e.Recorded
 }

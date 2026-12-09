@@ -157,18 +157,14 @@ var (
 		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryRepeat,
 		Meaning: "a provided stretch tiebreaker Machine did not prove its Ceph footprint, its transport boundary or its removal", Remedy: "repeat the operation, which observes the tiebreaker before anything else starts; a destroy may leave a lost tiebreaker's footprint in place with --authorize abandon=<machine>",
 		Exits: []diagnostics.Exit{{Kind: diagnostics.ExitRepeat}, {Kind: diagnostics.ExitAbandon}}}
-	cephSignOnFirewallUnmanaged = diagnostics.Stop{Code: "ceph.sign-on-firewall-unmanaged", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
-		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
-		Meaning: "a CephSignOn would leave the dashboard sign-on bypass open on a Ceph Machine whose firewall the operator manages, so the plan refused it before registration",
-		Remedy:  "set customizations.security.firewall.enabled: true in the install profile of each named installed Machine, set spec.firewall.management: managed on each named provided Machine, or remove the CephSignOn"}
-	cephSignOnBypassOpen = diagnostics.Stop{Code: "ceph.sign-on-bypass-open", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
-		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryOtherVerb,
-		Meaning: "a warning: while sign-on is on, a Ceph Machine serves the dashboard and the monitoring services to every client in its firewall zone without sign-on, and Bootwright restricts none of their ports yet",
-		Remedy:  "close the bypass on an applied cluster with bootwright cluster sign-on suspend --context <context> --name <cluster>, at the cost of single sign-on"}
+	cephSignOnFirewallUnproved = diagnostics.Stop{Code: "ceph.sign-on-firewall-unproved", Level: diagnostics.LevelBlock, Certainty: diagnostics.CertaintyUnproved,
+		Cause: diagnostics.CauseTarget, Recovery: diagnostics.RecoveryFixThenRepeat,
+		Meaning: "the Ceph sign-on lacks a ready managed firewall restriction or could not confirm that a manager dashboard listener excludes the controller",
+		Remedy:  "verify the managed firewall restrictions and repeat the sign-on command"}
 	cephSignOnUnaddable = diagnostics.Stop{Code: "ceph.sign-on-unaddable", Level: diagnostics.LevelOperation, Certainty: diagnostics.CertaintyNone,
 		Cause: diagnostics.CauseInput, Recovery: diagnostics.RecoveryChangeInput,
-		Meaning: "a CephSignOn added to a completed apply names a cluster that apply did not install with a management gateway and an oauth2-proxy image, or one whose lineage already holds a sign-on, so nothing was added",
-		Remedy:  "declare it on a cluster that apply installed with a mgmt-gateway service and spec.images.oauth2_proxy, or take the apply back and apply again"}
+		Meaning: "a CephSignOn added to a completed apply names a cluster that apply did not install with a management gateway, an oauth2-proxy image and matching listener restrictions, or one whose lineage already holds a sign-on, so nothing was added",
+		Remedy:  "declare it on a cluster that apply installed with a mgmt-gateway service, spec.images.oauth2_proxy and managed listener firewalls, or take the apply back and apply again"}
 )
 
 const partialClusterRemedy = "if cephadm was still converging the cluster's services, wait until it has finished, then apply again, which passes once it observes the cluster ready with every host stage complete; if that apply refuses partial-cluster again, waiting cannot clear it, so take back the cluster with its hosts with bootwright destroy --context <context>, then apply; a staged destroy that keeps the hosts refuses while the cluster step is unknown"
@@ -178,7 +174,7 @@ var stops = []diagnostics.Stop{
 	cephUnsupportedRelease, cephLicenseUnaccepted, cephImageInvalid, cephUnsupportedProfile, cephUnsupportedTopology, cephUnsupportedService, cephUnsupportedDisk, cephUnsupportedPool,
 	cephPackageSourceUnsupported, cephRetirementRefused, cephHostsSurvive, cephSecretInvalid, cephStretchIntent, cephSSHPolicyExcluded, cephSSHPolicyUnreadable,
 	cephDeviceRefused, cephUnqualified, cephForeign, cephDrifted, cephPrerequisite, cephPreconditionUnmet, cephCreationBusy, cephHostPackagesBusy, cephReadinessTimeout, cephNotReady, cephOSDUnproved, cephCryptsetupMissing, cephadmPayloadBound, cephPackageSourceMoved, cephPackageUnproved, cephBoundaryUnproved, cephPartialCluster, cephEnrollmentBudget,
-	cephConsumerIncomplete, cephUnproved, cephResultInvalid, cephEvidenceUnproved, cephTiebreakerUnproved, cephSignOnUnaddable, cephSignOnFirewallUnmanaged, cephSignOnBypassOpen,
+	cephConsumerIncomplete, cephUnproved, cephResultInvalid, cephEvidenceUnproved, cephTiebreakerUnproved, cephSignOnUnaddable, cephSignOnFirewallUnproved,
 }
 
 func Stops() []diagnostics.Stop { return slices.Clone(stops) }

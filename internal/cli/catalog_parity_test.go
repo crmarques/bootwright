@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/reconciliation"
+	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
 )
 
@@ -19,6 +20,7 @@ func TestCLIVocabulariesMatchOwners(t *testing.T) {
 		t.Fatalf("stage enum %v differs from owner %v", stageFlag().enum, stages)
 	}
 	if !slices.Equal(authorizationFlag().enum, []string{reconciliation.AuthorizationDataLoss, reconciliation.AuthorizationDataLoss + "=", "rebind="}) ||
+		!slices.Equal(applyAuthorizationFlag().enum, []string{reconciliation.AuthorizationDataLoss, reconciliation.AuthorizationDataLoss + "=", "rebind=", lifecycle.RollbackAuthorization}) ||
 		!slices.Equal(destroyAuthorizationFlag().enum, []string{reconciliation.AuthorizationDataLoss, reconciliation.AuthorizationDataLoss + "=", "rebind=", "erase=", "abandon=", "powered-off="}) {
 		t.Fatal("authorization vocabulary differs from owner")
 	}

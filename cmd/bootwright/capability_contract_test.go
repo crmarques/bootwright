@@ -18,6 +18,7 @@ import (
 	"maps"
 	"math/big"
 	"net"
+	"net/netip"
 	"os"
 	"reflect"
 	"regexp"
@@ -32,6 +33,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/containercluster/agentinstall"
+	"github.com/crmarques/bootwright/internal/containercluster/vipprobe"
 	"github.com/crmarques/bootwright/internal/controller/clients"
 	"github.com/crmarques/bootwright/internal/controller/evidence"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
@@ -45,6 +47,7 @@ import (
 	"github.com/crmarques/bootwright/internal/infrastructureservices/ntpserver"
 	"github.com/crmarques/bootwright/internal/infrastructureservices/proxy"
 	"github.com/crmarques/bootwright/internal/infrastructureservices/registry"
+	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/machine/account"
 	"github.com/crmarques/bootwright/internal/machine/hardware"
 	"github.com/crmarques/bootwright/internal/managedos/diskdiscovery"
@@ -62,6 +65,7 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle/lifecycletest"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/storage/ceph"
+	"github.com/crmarques/bootwright/internal/storage/cephcluster"
 	"github.com/crmarques/bootwright/internal/substrate/baremetal"
 	"github.com/crmarques/bootwright/internal/substrate/kubevirt"
 	"github.com/crmarques/bootwright/internal/substrate/libvirt"
@@ -335,28 +339,32 @@ func contractRows() []contractRow {
 		{kind: installation.Kind, implementation: installation.Implementation, example: "lab-rhel", quiescenceDerivedBy: "an installed Machine no longer reads the installer content, and its Machine is proved stopped (specs/managed-os.md#quiescence-and-cancellation)", presence: contractInstallationPresence, retains: true,
 			noEffect: map[string]any{"power": "Off"}, drift: map[string]any{"reachable": false}},
 		{kind: installation.Kind, implementation: providedupdate.Implementation, example: "lab-rhel+provided-update", quiescenceDerivedBy: "removal retains the Machine and its installed packages (specs/managed-os.md#provided-os-updates)",
-			retains: true, retirementOnly: true, presence: contractProvidedUpdatePresence,
-			absence:  map[string]any{"version": providedupdate.EvidenceVersion, "state": "retained"},
+			retains: true, presence: contractProvidedUpdatePresence,
+			absence:  map[string]any{"absent": nil, "version": providedupdate.EvidenceVersion, "state": "released", "release": "9.8", "packages": 0, "rebooted": false, "postcondition": true},
 			noEffect: map[string]any{"version": providedupdate.EvidenceVersion, "state": "absent", "release": "9.8"},
-			declared: "specs/managed-os.md, Provided OS updates: removal retains the Machine and its packages without contacting it",
+			reads:    map[string]reconciliation.EffectState{"observe-removal-reads-presence": reconciliation.EffectUnknown, "observe-removal-reads-partial": reconciliation.EffectUnknown},
+			readsWhy: "specs/managed-os.md, Provided-host records: a removal observation reads only the record, released, held or absent, so a host answer proves nothing",
 			drift:    map[string]any{"release": "9.9"}},
 		{kind: installation.Kind, implementation: providedhostname.Implementation, example: "lab-rhel+provided-hostname", quiescenceDerivedBy: "removal retains the Machine and its hostname (specs/managed-os.md#provided-hostname)",
-			retains: true, retirementOnly: true, indivisible: true, presence: contractProvidedHostnamePresence,
-			absence:  map[string]any{"version": providedhostname.EvidenceVersion, "state": "retained"},
+			retains: true, indivisible: true, presence: contractProvidedHostnamePresence,
+			absence:  map[string]any{"absent": nil, "version": providedhostname.EvidenceVersion, "state": "released", "hostname": "witness.example.test", "postcondition": true, "changed": false},
 			noEffect: map[string]any{"version": providedhostname.EvidenceVersion, "state": "absent", "hostname": "witness.example.test"},
-			declared: "specs/managed-os.md, Provided hostname: removal retains the Machine and its hostname without contacting it",
+			reads:    map[string]reconciliation.EffectState{"observe-removal-reads-presence": reconciliation.EffectUnknown, "observe-removal-reads-partial": reconciliation.EffectUnknown},
+			readsWhy: "specs/managed-os.md, Provided-host records: a removal observation reads only the record, released, held or absent, so a host answer proves nothing",
 			drift:    map[string]any{"hostname": "other.example.test"}},
 		{kind: installation.Kind, implementation: providedregistration.Implementation, example: "lab-rhel+provided-registration", quiescenceDerivedBy: "removal retains the Machine, its registration and its configuration (specs/managed-os.md#provided-registration)",
-			retains: true, retirementOnly: true, presence: contractProvidedRegistrationPresence,
-			absence:  map[string]any{"version": providedregistration.EvidenceVersion, "state": "retained"},
+			retains: true, presence: contractProvidedRegistrationPresence,
+			absence:  map[string]any{"absent": nil, "version": providedregistration.EvidenceVersion, "state": "released", "consumer": "", "postcondition": true},
 			noEffect: map[string]any{"version": providedregistration.EvidenceVersion, "state": "absent", "consumer": ""},
-			declared: "specs/managed-os.md, Provided registration: removal retains the Machine, its registration and its configuration without contacting it",
+			reads:    map[string]reconciliation.EffectState{"observe-removal-reads-presence": reconciliation.EffectUnknown, "observe-removal-reads-partial": reconciliation.EffectUnknown},
+			readsWhy: "specs/managed-os.md, Provided-host records: a removal observation reads only the record, released, held or absent, so a host answer proves nothing",
 			drift:    map[string]any{"state": "registered"}},
 		{kind: installation.Kind, implementation: providedtime.Implementation, example: "lab-rhel+provided-time", quiescenceDerivedBy: "removal retains the Machine's time configuration (specs/managed-os.md#provided-time-synchronization)",
-			retains: true, retirementOnly: true, presence: contractProvidedTimePresence,
-			absence:  map[string]any{"version": providedtime.EvidenceVersion, "state": "retained", "servers": []string{"192.0.2.1"}},
+			retains: true, presence: contractProvidedTimePresence,
+			absence:  map[string]any{"absent": nil, "version": providedtime.EvidenceVersion, "state": "released", "servers": []string{"192.0.2.1"}, "postcondition": true, "changed": false},
 			noEffect: map[string]any{"version": providedtime.EvidenceVersion, "state": "absent", "servers": []string{"192.0.2.1"}},
-			declared: "specs/managed-os.md, Provided time synchronization: removal retains the Machine's time configuration without contacting it",
+			reads:    map[string]reconciliation.EffectState{"observe-removal-reads-presence": reconciliation.EffectUnknown, "observe-removal-reads-partial": reconciliation.EffectUnknown},
+			readsWhy: "specs/managed-os.md, Provided-host records: a removal observation reads only the record, released, held or absent, so a host answer proves nothing",
 			drift:    map[string]any{"servers": []string{"192.0.2.2"}}},
 		{kind: installation.Kind, implementation: hostselinux.Implementation, example: "lab-rhel+selinux", quiescenceDerivedBy: "removal retains the Machine's SELinux state (specs/managed-os.md#host-selinux)",
 			retains: true, retirementOnly: true, presence: contractHostSELinuxPresence,
@@ -986,6 +994,7 @@ func contractExecutionOf(t *testing.T, row contractRow, example contractExample,
 	t.Helper()
 	execution := lifecycle.Execution{
 		Operation: contractApplyOperation, ApplyOperation: contractApplyOperation, ApplyRegistered: "2026-01-01T00:00:00Z", Attempt: 1, Block: block,
+		Context: contractContextOf(block), OwnershipID: "ctx-0123456789abcdef0123456789abcdef",
 		LendProduced: func(context.Context, lifecycle.ProducedInput) (secrets.Material, error) {
 			return secrets.NewMaterial(map[secrets.Part][]byte{secrets.ValuePart: []byte("private-test-material")}), nil
 		},
@@ -1650,6 +1659,18 @@ func contractNoEffect(t *testing.T, row contractRow, execution lifecycle.Executi
 		t.Fatal(err)
 	}
 	return data
+}
+
+// contractContextOf is the context a frozen request names, as the attempt that
+// runs it would carry.
+func contractContextOf(block reconciliation.Block) string {
+	var request struct {
+		Identity struct {
+			Context string `json:"context"`
+		} `json:"identity"`
+	}
+	_ = json.Unmarshal(block.Request, &request)
+	return request.Identity.Context
 }
 
 // contractAbsence is absence evidence for one request digest: removal proved,
@@ -2528,10 +2549,18 @@ func contractTreePresence(t *testing.T, execution lifecycle.Execution) map[strin
 }
 
 func contractHostPorts(catalog api.Catalog) ([]hostfirewall.HostPortRequirement, error) {
-	var found []hostfirewall.HostPortRequirement
+	published, err := hostPortRequirements(catalog)
+	if err != nil {
+		return nil, err
+	}
+	// The contract resolver still owes the real typed restriction whenever a
+	// recorded sign-on plan requires it. The ordinary grant below is synthetic.
+	found := slices.DeleteFunc(published, func(requirement hostfirewall.HostPortRequirement) bool {
+		return requirement.Exposure != machine.ExposureAuthBypass
+	})
 	for _, machine := range installation.InstalledMachines(catalog) {
 		if hostfirewall.RealizesHostPorts(catalog, machine.Name()) {
-			found = append(found, hostfirewall.HostPortRequirement{Machine: machine.Name(), Publisher: "contract-ingress", Networks: []string{"198.51.100.60/32"},
+			found = append(found, hostfirewall.HostPortRequirement{Machine: machine.Name(), Publisher: "contract-ingress", Networks: []string{"198.51.100.60/32"}, Exposure: "service", Open: "operator-access",
 				Protocols: []string{"vrrp"}, Ports: []hostfirewall.HostPort{{Number: 443, Transport: "tcp"}}})
 		}
 	}
@@ -2540,11 +2569,28 @@ func contractHostPorts(catalog api.Catalog) ([]hostfirewall.HostPortRequirement,
 
 func withContractHostPorts(resolver capabilityResolver, runner capabilityRunner) capabilityResolver {
 	for index, bound := range resolver {
-		if bound.implementation == hostfirewall.FirewallImplementation {
+		switch bound.implementation {
+		case hostfirewall.FirewallImplementation:
 			resolver[index].capability = hostfirewall.New(runner).WithHostPorts(contractHostPorts)
+		case ceph.SignOnImplementation:
+			resolver[index].capability = ceph.NewSignOn(runner).WithProofs(cephDependencyProofs{}).
+				WithFirewallProofs(cephSignOnFirewallProofs{probe: contractDashboardProbe{}})
 		}
 	}
 	return resolver
+}
+
+type contractDashboardProbe struct{}
+
+func (contractDashboardProbe) Reach(_ context.Context, address netip.Addr, ports []int) (vipprobe.Answer, vipprobe.Flow, error) {
+	if !address.IsValid() || !slices.Equal(ports, []int{cephcluster.DashboardListenerPort}) {
+		return vipprobe.ProbeError, vipprobe.Flow{}, errors.New("the contract probed something other than a dashboard listener")
+	}
+	return vipprobe.Silent, vipprobe.Flow{}, nil
+}
+
+func (contractDashboardProbe) Neighbour(vipprobe.Flow) (net.HardwareAddr, bool, error) {
+	return nil, false, nil
 }
 
 func contractHostSELinuxPresence(_ *testing.T, _ lifecycle.Execution) map[string]any {

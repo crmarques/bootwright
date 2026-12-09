@@ -97,13 +97,13 @@ func TestTheFirewallValidatesItsOwnEvidence(t *testing.T) {
 
 	preparation := preparationFirewallBlock(t)
 	prepared := FirewallEvidence{Ready: true, Request: preparation.RequestDigest, Version: FirewallEvidenceVersion, Postcondition: true, Services: []FirewallServiceEvidence{}}
-	preparationExecution := lifecycle.Execution{Context: testContext, ApplyOperation: firewallApplyOp, Block: preparation}
+	preparationExecution := lifecycle.Execution{Context: testContext, OwnershipID: preparationOwnership, ApplyOperation: firewallApplyOp, Block: preparation}
 	preparedResult, err := New(&fakeRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: mustJSON(t, prepared)}}).Apply(ctx, preparationExecution)
 	if err != nil {
 		t.Fatalf("preparation apply = %+v, %v", preparedResult, diagnostics.Of(err))
 	}
 	keep("preparation apply", preparation, reconciliation.Apply, preparedResult.Evidence)
-	keep("preparation declared removal", preparation, reconciliation.Destroy, nil)
+	keep("preparation record release", preparation, reconciliation.Destroy, releasedEvidence(t, preparation, "released"))
 
 	for _, record := range written {
 		if err := New(nil).ValidateEvidence(record.block, record.verb, record.data); err != nil {
@@ -130,6 +130,7 @@ func TestTheFirewallValidatesItsOwnEvidence(t *testing.T) {
 		{"no apply evidence", block, reconciliation.Apply, nil},
 		{"no removal evidence", block, reconciliation.Destroy, nil},
 		{"preparation removal evidence", preparation, reconciliation.Destroy, preparedResult.Evidence},
+		{"no preparation release evidence", preparation, reconciliation.Destroy, nil},
 	} {
 		if got := diagnostics.Of(New(nil).ValidateEvidence(test.block, test.verb, test.data)); len(got) != 1 || got[0].Code != firewallEvidenceMismatch.Code {
 			t.Errorf("%s: validation = %+v, want %s", test.name, got, firewallEvidenceMismatch.Code)

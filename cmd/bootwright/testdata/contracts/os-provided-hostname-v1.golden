@@ -33,9 +33,16 @@ evidence-schema:
   changed bool
   hostname string
   postcondition bool
+  recorded *bool omitempty
   request string
+  settings []struct providedledger.Reported omitempty
+  settings[].key string
+  settings[].class string
+  settings[].prior opaque
+  settings[].current opaque
   state string
   version string
 capability-contract:
   Machine role=prepares-host
+  Machine faces=relax
   Machine entry-power=running

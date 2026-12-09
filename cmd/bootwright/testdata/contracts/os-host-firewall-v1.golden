@@ -1,5 +1,5 @@
 implementation: os-host-firewall-v1
-content-digest: 8550f82a2e2370513d4e35e0e14d2f2cc4965d910599abd0243df00126361efd
+content-digest: 3d7f4423c3a8974923fd3744cd2cdc2f91e4c7c06bd55f21ff25154eeb3e6774
 request-version: os-host-firewall-v1
 automation-formats: none
 mark-formats: none
@@ -12,11 +12,18 @@ effect-pins:
   e04c153c9c84d6a73bfb3f05e09e0e7b4f4104332ee1d318cc4b3021570dc1a5
   power-cycled-guest-removal
   nftables-systemd-ssh-ingress
+  /etc/firewalld/policies
+  /etc/firewalld/ipsets
+  bw-4364b7ac4553
+  c1504db91028633a21a508e5034c0f8cf705b8c355335aab973c95ab624c5266
+  4ef78ab91cc7e1edd3e9f30d791e563c0486f841335ec9cf99bdd6439eb08d83
+  firewalld-policy-source-restriction
 request-identity:
   identity.context
   identity.object
   identity.block
   services[].name
+  restrictions[].name
   address
   placement.machine
 request-schema:
@@ -40,6 +47,13 @@ request-schema:
   placement.privilege string omitempty
   placement.user string omitempty
   preparation bool
+  restrictions []struct hostfirewall.FirewallRestriction omitempty
+  restrictions[].name string
+  restrictions[].ports []struct hostfirewall.FirewallPort
+  restrictions[].ports[].number int
+  restrictions[].ports[].transport string
+  restrictions[].publisher string
+  restrictions[].sources []string
   services []struct hostfirewall.FirewallService
   services[].addresses []string omitempty
   services[].name string
@@ -54,9 +68,14 @@ request-schema:
   version string
 evidence-schema:
   absent bool
+  ledger string omitempty
   postcondition bool
   ready bool
+  recorded *bool omitempty
   request string
+  restrictions []struct hostfirewall.FirewallRestrictionEvidence omitempty
+  restrictions[].name string
+  restrictions[].state string
   retired bool omitempty
   services []struct hostfirewall.FirewallServiceEvidence
   services[].covered bool
@@ -66,6 +85,11 @@ evidence-schema:
   services[].memberships[].zone string
   services[].name string
   services[].state string
+  settings []struct providedledger.Reported omitempty
+  settings[].key string
+  settings[].class string
+  settings[].prior opaque
+  settings[].current opaque
   sshPolicy string omitempty
   version string
 capability-contract:

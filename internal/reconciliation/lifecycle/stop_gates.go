@@ -220,7 +220,7 @@ func (s engine) resolveGate(ctx context.Context, run invocation, block reconcili
 
 func (s Service) gateExecution(ctx context.Context, run invocation, block reconciliation.Block, attempt, resolution int, launch prerequisites.PythonLaunch, log *operationstore.Log) Execution {
 	return Execution{
-		Operation: run.operation.ID, Context: run.tx.Identity().Name, Incarnation: run.tx.Identity().Incarnation, Attempt: attempt, Resolution: resolution, Block: block, Launch: launch,
+		Operation: run.operation.ID, Context: run.tx.Identity().Name, OwnershipID: run.tx.Identity().OwnershipID, Incarnation: run.tx.Identity().Incarnation, Attempt: attempt, Resolution: resolution, Block: block, Launch: launch,
 		Log: func(inner context.Context, record operationstore.LogRecord) error {
 			return run.boundary.append(inner, log, record)
 		},

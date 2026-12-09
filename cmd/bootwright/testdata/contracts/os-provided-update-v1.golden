@@ -1,10 +1,10 @@
 implementation: os-provided-update-v1
 content-digest: 654a3b72b7795159ca7f77a9a6d7e303f0c7be08b98b4cc1b27a3050fa8e234f
 request-version: provided-os-update-request-v1
-automation-formats: none
+automation-formats: provided-ledger-v1
 mark-formats: bootwright-owned:, bootwright-provided-update:, bootwright-tree-
 proof-ids: none
-fixed-places: /etc/bootwright/provided-updates, bootwright-tree-appstream, bootwright-tree-baseos, bootwright_release_policy
+fixed-places: /etc/bootwright/provided, /etc/bootwright/provided-updates, bootwright-tree-appstream, bootwright-tree-baseos, bootwright_release_policy
 effect-pins:
   release-lock-or-dvd-package-policy-selected-repositories-newest-release-rhel-transaction-and-reboot-proof-v1
   owned-tree-publication
@@ -44,12 +44,19 @@ evidence-schema:
   packages int
   pinnedRelease string omitempty
   postcondition bool
+  recorded *bool omitempty
   rebooted bool
   release string
   request string
+  settings []struct providedledger.Reported omitempty
+  settings[].key string
+  settings[].class string
+  settings[].prior opaque
+  settings[].current opaque
   state string
   target string omitempty
   version string
 capability-contract:
   Machine role=prepares-host
+  Machine faces=relax
   Machine entry-power=running

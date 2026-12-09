@@ -8,6 +8,11 @@ import (
 
 	"github.com/crmarques/bootwright/internal/machine/account"
 	"github.com/crmarques/bootwright/internal/managedos/hostfirewall"
+	"github.com/crmarques/bootwright/internal/managedos/providedhostname"
+	"github.com/crmarques/bootwright/internal/managedos/providedledger"
+	"github.com/crmarques/bootwright/internal/managedos/providedregistration"
+	"github.com/crmarques/bootwright/internal/managedos/providedtime"
+	"github.com/crmarques/bootwright/internal/managedos/providedupdate"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/storage/ceph"
@@ -27,10 +32,20 @@ var reapplyMarks = map[string]func(reconciliation.Block, string) (string, error)
 		request, err := hostfirewall.DecodeFirewallRequest(block.Request)
 		return hostfirewall.FirewallMark(request.Identity.Context, request.Identity.Block, operation), err
 	},
+	providedtime.Implementation:         providedRecord,
+	providedregistration.Implementation: providedRecord,
+	providedupdate.Implementation:       providedRecord,
+	providedhostname.Implementation:     providedRecord,
 	ceph.Implementation: func(block reconciliation.Block, operation string) (string, error) {
 		request, err := ceph.DecodeRequest(block.Request)
 		return ceph.FSIDFor(operation, request.Cluster), err
 	},
+}
+
+// providedRecord is the provided-host record a provided step keys by its
+// original apply: another apply's unreleased record refuses as foreign.
+func providedRecord(block reconciliation.Block, operation string) (string, error) {
+	return providedledger.RecordName(operation, block.ID), nil
 }
 
 // WP6.8 section 9.8 exit test, OD35's admission gate: every step part an

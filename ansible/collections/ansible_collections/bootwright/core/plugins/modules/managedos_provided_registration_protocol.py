@@ -18,6 +18,9 @@ options:
   answer:
     description: The bounded registration evidence.
     type: dict
+  released:
+    description: Whether the answer is the release of the block's provided-host record for a destroy.
+    type: bool
   reason:
     description: Closed protocol refusal.
     type: str

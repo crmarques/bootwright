@@ -2608,22 +2608,94 @@ combination of blocks in
 ## Provided host removal
 
 A provided Machine's operating system is never Bootwright's: the host outlives
-every context, and no record holds what it was before the apply. Each provided
-block's removal therefore retains its effect on the host instead of guessing a
-before-state: the hostname, the registration with its CA and repository files,
-the time synchronization with any chrony package it installed, the
-[host SELinux](#host-selinux) enforcing the targeted policy, the updates
-with their release lock or package policy and receipts, and the firewalld a
+every context. Destroy retains the hostname, registration files, time
+synchronization and chrony packages, [SELinux](#host-selinux) enforcing the
+targeted policy, updates with their release lock or package policy and
+receipts, and the firewalld a
 [firewall preparation](#host-firewall-requirements) installed and started.
 Each of these removals declares its effects at `machine/<m>/root`, retained
-for `operator-owned-host`, and declares no action of its own: the engine
-settles the step by declaration, runs no adapter and lends it no SSH
-material ([Removal dispositions](state-reconciliation.md#removal-dispositions)).
+for `operator-owned-host`. The time, registration, update, hostname and
+firewall preparation removals also
+release their [provided-host record](#provided-host-records) over the pinned
+placement, the only write destroy makes on the host, and report the recorded
+prior and current values in a `provided.kept` warning; an unreachable host
+offers `abandon=<machine>`, which leaves the record unreleased
+([abandoned removal](state-reconciliation.md#abandoned-removal)). The other
+provided removals declare no action: the engine settles them by declaration,
+runs no adapter and lends them no SSH material
+([Removal dispositions](state-reconciliation.md#removal-dispositions)).
 A provided Ceph tiebreaker also keeps its record directories through a whole
 destroy ([its removal](ceph.md#a-provided-tiebreakers-removal)), which a kept
 host's teardown removes, and its frozen retains sentence names a Machine
 removal or erase a provided Machine never has. What stays is the host owner's
 to remove.
+
+### Provided-host records
+
+The time, registration, update, hostname and firewall preparation steps of a
+provided Machine keep one
+record per original apply and block, `/etc/bootwright/provided/<operation>-<block>.json`,
+root-only 0600 canonical JSON published through a staged rename and synced
+with its directory, which is root-only 0700 and created at the first record.
+A record carries its family, the stamp of the apply that wrote it (context
+name, context `ownershipId`, original apply operation), the block, the request
+digest, a generation, its state (`pending`, `applied` or `released`), each
+declared setting with its class (`setting`, `package`, `unit`, `file` or
+`access`), the value found before Bootwright's first change and the value it
+left, the restore bytes the step needs on failure, and the stamps of any
+records it adopted. A value longer than 256 bytes is kept as its SHA-256; a
+found name the record cannot hold as text (a control byte, or longer than
+256 bytes) is kept escaped and cut to 256 bytes, never as null.
+Each family's settings are a closed list its module and its Go table both
+name, and its removal's retained effects are generated from that list:
+
+| Family | Settings |
+| --- | --- |
+| `time` | `chrony` (package), `chrony.conf` (file), `chronyd.enabled`, `chronyd.active` (unit) |
+| `registration` | `server.hostname`, `server.port`, `server.prefix`, `server.insecure`, `rhsm.baseurl`, `rhsm.repo_ca_cert` (setting), `repo-ca-file` (file) |
+| `update` | `release-lock` (setting), `dnf-release-policy` (file) |
+| `hostname` | `kernel-hostname`, `static-hostname` (setting) |
+| `firewall` | `firewalld`, `nftables` (package), `firewalld.enabled`, `firewalld.active` (unit) |
+
+A step takes the family's lock `provided-<family>.lock` under `/run/bootwright` before it reads a record; a
+held lock refuses `<family>-record-busy`, naming the holder, with or without
+`rollback=`. It then classifies every record of its family on the host:
+
+- **Own**: the same context `ownershipId`, original apply operation and
+  block; a renamed context keeps its records. A changed request digest
+  updates the own record's digest rather than making it foreign. The step
+  resumes it: an outstanding `pending` record is the rollback target
+  whatever changed since, and is never recorded again.
+- **History**: a released record. The step carries its oldest prior values
+  into its own record and removes it, so a later apply never reads the
+  values a destroy left as the host's own.
+- **Foreign**: any other unreleased record. The step refuses
+  `<family>-record-foreign` before any change, naming its stamp.
+- **Unreadable**: a record that does not parse, is not root-only 0600 or
+  does not match its name. The step refuses `<family>-record-unknown`.
+
+The step writes its own `pending` record before its first change, keeps it
+`applied` after success and leaves it `pending` after a restore. A step that
+would change nothing writes none. `apply --authorize rollback=<machine>`,
+confirmed in a terminal, lets the steps on that Machine adopt the first
+foreign record's found values and restore bytes as their own rollback target
+and remove it, and move an unreadable record aside under the hidden name
+`.aside-<operation>-<block>-<n>.json`, never deleted. An unreadable record
+names no family, so the step moves it only while it also holds every other
+family's lock, taken without waiting; a held one refuses
+`<family>-record-busy`. Each apply and observation evidence states
+`recorded`: whether the host holds this apply's record (an unreadable read
+counts as recorded). Destroy, under the same lock, marks its own record
+`released`, changes no setting and returns each setting's key, class, prior
+and current value, never the restore bytes; a host without the record reports
+it absent. Destroy accepts that absence only when the apply's evidence says
+it wrote none, or the apply left no evidence; otherwise it refuses with the
+family's refused stop naming the Machine and the missing record path, and
+`--authorize abandon=<machine>` leaves the host as it is. A removal's
+observation reads the record without the lock and writes nothing: a released
+record, or an absent one the apply never wrote, proves the removal; an
+unreleased one proves it did not run. The record is the
+destroy's only write on the host, and the host owner removes the directory.
 
 ## Provided OS updates
 
@@ -2755,9 +2827,12 @@ transaction and the boot ID before updating. After a package change, the
 worker waits for the pinned host to return, proves a new boot ID, and proves
 the declared release and existing FIPS state. An interrupted apply observes
 the receipt and DNF history before resuming. An already completed apply runs
-no new update. Destroy retains the provided Machine, updated packages and
-update receipt. The update block's removal retains any configured release
-lock, none under `toLatest`, and has no inverse host effect.
+no new update. Before its first change it also writes its
+[provided-host record](#provided-host-records) with the release lock it found
+and whether a hosted-DVD release policy was present. Destroy retains the
+provided Machine, updated packages and update receipt, retains any configured
+release lock, none under `toLatest`, and releases the record
+([provided host removal](#provided-host-removal)).
 
 Each original apply owns its own receipt, in one of three states: `pending`,
 written before the transaction or lock change; `upgraded`, once the transaction is recorded;
@@ -2845,8 +2920,13 @@ publishes no SHA-256 checksums offers no exact build. A DNF run with
 `--disableplugin` or another installroot, and PackageKit or `microdnf`,
 which load no DNF plugin, bypass the policy.
 
-Removing the pin from desired state, or the block, leaves the policy in
-place, as it leaves an RHSM lock. To lift it, remove
+Removing the pin or its block leaves the policy in place, as it leaves an
+RHSM lock. A later `toLatest` apply can withdraw a released policy that the
+ledger names. Under the plugin directory lock, it requires the owned plugin
+and checks the package list if present. It removes the list first, keeping
+the plugin's ownership mark available for a retry
+(`test_withdraw_requires_the_owned_plugin_before_removing_a_list`).
+To lift the policy by hand, remove
 `bootwright_release_policy.py` and `bootwright_release_policy.json` from the
 directory `python3 -c 'import dnf.const; print(dnf.const.PLUGINPATH)'` names
 on the host.
@@ -2869,7 +2949,7 @@ Under `toLatest` every reason's message names `the newest release of RHEL
 | `osupdate.pin-source-unsupported`, at plan | A `packageTree` pin whose DVD is no media store image, or whose artifact server has no unique HTTPS endpoint at the selected address or no `spec.tls.secretRef` | Correct the profile or its artifact server as the message says. |
 | `osupdate.pin-source-changed` | The original apply's hosted DVD publication is not the frozen image at the frozen path | Restore the frozen publication, or take the context back and apply it again. |
 | `update-package-index` | The hosted DVD's metadata, with detail `metadata@<repository id>`, a checksum (`checksum`, `ambiguous`), its `redhat-release` (`release`), the lent certificate (`certificate`) or the host's release key (`release-key`) | Restore the host's HTTPS route to the artifact server and its signing key, or publish the DVD of the declared minor, and repeat apply. |
-| `update-package-policy` | The DNF release policy is foreign (`foreign`), cannot be published (`install`), did not load (`not-loaded`) or does not read back (`read-back`); under `toLatest` a Bootwright policy is still installed (`present`) | Enable DNF plugins, remove a foreign or shadowing `bootwright_release_policy`, and repeat apply; under `toLatest` remove the `bootwright_release_policy.*` files from the native DNF plugin directory of the Machine, which Bootwright never removes. |
+| `update-package-policy` | The DNF release policy is foreign (`foreign`), cannot be published (`install`), did not load (`not-loaded`) or does not read back (`read-back`); under `toLatest` a Bootwright policy is still installed (`present`) | Enable DNF plugins, remove a foreign or shadowing `bootwright_release_policy`, and repeat apply; under `toLatest` remove the `bootwright_release_policy.*` files that no released record names from the native DNF plugin directory of the Machine. |
 | `update-release-drift` | A release drift in the transaction; under `toLatest` a transaction installing a `redhat-release` other than its target | Enable reachable repositories serving the declared minor and repeat apply. |
 | `update-unavailable` | A repository whose metadata or packages the host cannot read, with the detail `metadata@<repository id>` or `download`, or the host-wide update lock held by another apply, with the detail `busy` | Restore the host's route to its repositories, or wait for the other apply, and repeat apply. |
 | `update-foreign` | A receipt directory or file the update cannot attribute to this apply | Inspect the receipt under `/etc/bootwright/provided-updates` on the host and correct its owner, mode or content by hand, because Bootwright never replaces a receipt it cannot attribute, and repeat apply. |
@@ -2912,7 +2992,13 @@ the host to one minor, and never modifies any of it:
 
 - A Bootwright hosted-DVD release policy, the plugin or the list
   `bootwright_release_policy.*` in a DNF plugin directory, refuses
-  `update-package-policy` with the detail `present`.
+  `update-package-policy` with the detail `present`, unless a released
+  record of the `update` family, or the apply's own record, names the policy
+  `present`: that policy is one an earlier pinned apply installed and its
+  destroy released, and the update withdraws it from the native plugin
+  directory under that directory's lock after writing its own record, the
+  setting key `dnf-release-policy` replacing it
+  (`test_pin_destroy_tolatest_replaces_the_released_policy_plugin`).
 - A `releasever` file in `/etc/dnf/vars` or any other directory of DNF's
   `varsdir`, when present and not exactly the major, not a regular file or
   unreadable, refuses `update-pin-unproved` with the detail `releasever`
@@ -2974,7 +3060,8 @@ Worker: `test_an_update_to_the_latest_moves_an_earlier_minor_to_the_newest_offer
 `test_a_release_lock_is_read_only_from_a_registered_host_with_subscription_manager`,
 `test_a_releasever_variable_that_is_not_the_major_refuses_and_is_never_changed`,
 `test_a_releasever_that_is_not_a_regular_file_refuses`,
-`test_a_present_dvd_release_policy_refuses_the_update_and_is_never_removed`,
+`test_a_present_dvd_release_policy_is_found_in_every_plugin_directory_and_never_removed_by_reading`,
+`test_a_present_policy_no_record_names_still_refuses_before_any_change`,
 `test_an_update_to_the_latest_refuses_what_bounds_the_packages_before_any_change`,
 `test_a_receipt_with_a_target_resumes_that_target_after_a_stop_before_the_transaction`,
 `test_a_receipt_with_a_target_and_a_finished_transaction_resumes_without_running_again`,
@@ -3005,21 +3092,27 @@ never keeps its bootstrap profile's hosted DVD.
 
 ### Selection
 
-Every provided Machine (`spec.os.provided`) that is not the Environment's
-controller Machine, has an effective `fqdn` address (authored, or derived as
-`<name>.<domain>` by [normalization](api/machines.md#addresses-and-access)) and
-has pinned lifecycle SSH (`machine.PlacementFor` succeeds) has its hostname set
-during apply (`machine.ProvidedHostname`,
-`TestProvidedHostnameSelectsARemotePinnedProvidedMachineWithAnFQDN`). No
-authored field selects it: the effective `fqdn` address is the
-hostname. A provided Machine without an effective `fqdn` address or without pinned
-lifecycle SSH is skipped without a block. A Bootwright-installed Machine is out
-of scope: its kickstart already sets `--hostname` to the same address. The
-controller Machine keeps its own hostname.
+A provided Machine opts in with
+[`spec.os.provided.hostname: {}`](api/machines.md#provided-hostname); without
+it Bootwright never renames the host. An opted-in Machine that is not the
+Environment's controller Machine, has an effective `fqdn` address (authored, or
+derived as `<name>.<domain>` by
+[normalization](api/machines.md#addresses-and-access)) and has pinned lifecycle
+SSH (`machine.PlacementFor` succeeds) has its hostname set during apply
+(`machine.ProvidedHostname`,
+`TestProvidedHostnameSelectsARemotePinnedProvidedMachineWithAnFQDN`); the
+effective `fqdn` address is the hostname. An opt-in on the controller, without
+an `fqdn` address or without pinned lifecycle SSH refuses at plan
+(`TestTheControllerRefusesAProvidedHostnameOptIn`). A Bootwright-installed
+Machine is out of scope: its kickstart already sets `--hostname` to the same
+address.
 
 cephadm admits a host only under its kernel hostname, and the storage
 preflight's `host.identity` probe compares that hostname with the Machine's
-`fqdn`. Setting it in apply makes both agree before a Ceph block reads the host
+`fqdn`. A provided Ceph stretch tiebreaker without the opt-in refuses at plan
+and names its Machine
+(`TestAProvidedCephNodeWithoutTheHostnameFieldRefusesAndNamesIt`), so no host
+is renamed silently. Setting it in apply makes both agree before a Ceph block reads the host
 ([hostname refusal](ceph-native-api.md#hosts-placement-and-crush)); the
 preflight reports a mismatch on a Machine whose hostname apply will set as
 pending, not as a failure.
@@ -3035,13 +3128,15 @@ does not.
 
 The worker runs as root through the pinned placement. It reads the kernel
 nodename and the static hostname (`hostnamectl --static`). When both equal the
-declared name, it changes nothing. Otherwise it runs
+declared name, it changes nothing. Otherwise it writes both names it found to
+the block's [provided-host record](#provided-host-records) (family
+`hostname`, settings `kernel-hostname` and `static-hostname`), runs
 `hostnamectl set-hostname <fqdn>` and reads both names again; the apply
-completes only when both equal the declared name. The write is idempotent and
-observable, so it keeps no receipt or marker on the host. An observation reads
-both names and never writes: both equal reports the hostname set, otherwise it
-reports the effect absent. Destroy retains the provided Machine and its
-hostname; the block's removal has no inverse host effect.
+completes only when both equal the declared name, and only then settles the
+record. An observation reads both names and never writes: both equal reports
+the hostname set, otherwise it reports the effect absent. Destroy keeps the
+new name, releases the record and reports the prior names in the
+`provided.kept` warning; a lost Machine leaves through `abandon=`.
 
 Bootwright never re-registers a provided Machine, so Satellite keeps the
 display name it registered the host under until the owner runs
@@ -3051,7 +3146,9 @@ display name it registered the host under until the owner runs
 
 | Input or observation | Remedy |
 | --- | --- |
-| No effective `fqdn` address, no pinned lifecycle SSH, or the controller Machine | No block is planned; declare an `fqdn` address and pinned lifecycle SSH on a remote provided Machine to have its hostname set. |
+| No `spec.os.provided.hostname` | No block is planned; the host keeps its name. |
+| The opt-in on the controller Machine, without an `fqdn` address or without pinned lifecycle SSH | Refuses at `$.spec.os.provided.hostname` at plan; remove the record, or declare the `fqdn` address and pinned lifecycle SSH on a remote provided Machine. |
+| `hostname-record-foreign`, `hostname-record-busy`, `hostname-record-unknown` | As for every [provided-host record](#provided-host-records). |
 | `hostname-write`: `hostnamectl set-hostname` failed | Check that the lifecycle login can run `hostnamectl` as root and that the host's hostname policy permits a change, then repeat apply. |
 | `hostname-unproved`: after the write the kernel or static hostname still differs, such as when cloud-init or a configuration-management agent rewrites it | Stop what rewrites the hostname, or configure it to keep the declared `fqdn`, then repeat apply. |
 
@@ -3091,14 +3188,10 @@ The worker runs as root on the pinned host:
 2. When the CA file `/etc/rhsm/ca/bootwright-satellite.pem` does not hold
    the bundle or `rhsm.conf` does not name the declared settings, it first
    records the six settings it is about to change, each as read or absent,
-   and the CA file's prior bytes or its absence, naming the request digest
-   for the operator alone, in the root-only `/etc/bootwright/provided-registration.json`, written
-   0600 through a staged rename and synced with its directory. A prior CA
+   and the CA file's prior bytes or its absence, in its
+   [provided-host record](#provided-host-records). A prior CA
    file that is a link, not a regular file or larger than a bundle, refuses
-   `registration-trust-path`, and a record that cannot be read refuses
-   `registration-unavailable`, each before any change. A record an earlier apply left outstanding is the rollback
-   target, whatever changed on the host since, and is never recorded
-   again. It then publishes the bundle there
+   `registration-trust-path` before any change. It then publishes the bundle there
    under the [registration](#registration) rules and runs the same
    `subscription-manager config` an installation runs.
 3. It proves the consumer against the declared Satellite with
@@ -3108,7 +3201,7 @@ The worker runs as root on the pinned host:
    `subscription-manager config` again with the recorded settings and
    restores the CA file's recorded bytes, or unlinks it through its
    directory when it was absent, so the host keeps the registration it
-   had; the record goes once both are restored. It refuses
+   had; the record stays `pending`. It refuses
    `registration-trust` when the Satellite's certificate did not verify
    against the bundle, `registration-foreign` when the Satellite does not
    know the consumer, and `registration-unavailable` otherwise.
@@ -3118,14 +3211,14 @@ The worker runs as root on the pinned host:
    one that fails or times out refuses `registration-unavailable`. Every
    base URL in the file must begin with the content root and `/`; a file
    that holds no repository or another root refuses
-   `registration-content-root`. Only then does it remove the record.
+   `registration-content-root`. Only then does it mark the record `applied`.
 
 It reports `converged` when it changed the CA or the configuration or
 settled an outstanding record, and `unchanged` otherwise. It never
 registers, unregisters, runs `subscription-manager clean` or `--force`, or
 changes the release or the enabled repositories. An observation reads the
 record, the certificate, the CA file, `rhsm.conf` and `redhat.repo` without
-changing them: an outstanding record reads `diverged`, a
+changing them: an own `pending` record reads `diverged`, a
 partial effect when the certificate names a consumer and an unknown one
 otherwise; an unreadable record, or a `rhsm.conf` or `redhat.repo` it cannot
 read, reads `unknown`, an unknown effect
@@ -3135,7 +3228,8 @@ completion, a registered one that is not converged a
 partial effect the next apply converges, and one without a consumer
 certificate no effect. Destroy
 retains the registration and its configuration, which name the declared
-Satellite; the block's removal has no host effect.
+Satellite, and releases the record
+([provided host removal](#provided-host-removal)).
 
 ### Registration refusals
 
@@ -3145,7 +3239,8 @@ Satellite; the block's removal has no host effect.
 | `registration-foreign` | Register the Machine with the declared Satellite, or name the Entitlement of the Satellite it is registered with, and repeat apply. |
 | `registration-trust` | Set the Entitlement's CA bundle Secret to the CA that signs the Satellite's certificate, and repeat apply. |
 | `registration-trust-path` | Restore `/etc/rhsm/ca` as a root-owned directory writable by root alone, with no link or other non-regular file at `bootwright-satellite.pem`, and repeat apply. |
-| `registration-unavailable` | Restore the Machine's route to the Satellite and its subscription tooling, or, when the record `/etc/bootwright/provided-registration.json` is unreadable, restore its settings by hand and remove it, and repeat apply. |
+| `registration-unavailable` | Restore the Machine's route to the Satellite and its subscription tooling, and repeat apply; the record keeps the settings a failed apply restores. |
+| `registration-record-foreign`, `registration-record-busy`, `registration-record-unknown` | Finish the destroy of the apply the record names, wait for the named holder, or apply again with `--authorize rollback=<machine>` ([provided-host records](#provided-host-records)). |
 | `registration-content-root` | Make the Satellite serve the host's repositories beneath the declared `contentBaseURL`, or correct it, and repeat apply. |
 
 ## Provided time synchronization
@@ -3192,12 +3287,10 @@ The worker runs as root on the pinned host:
    is a link, not a regular file, or larger than 64 KiB refuses
    `time-config` before any change.
 4. When the file differs, `chronyd` is not both enabled and active, or a
-   record is outstanding, it first records the file's prior bytes, mode, owner and SELinux label or its
-   absence, and whether `chronyd` was enabled and active, naming the request
-   digest for the operator alone, in the root-only
-   `/etc/bootwright/provided-time.json`, written 0600 through a staged rename
-   and synced with its directory. A record an earlier apply left outstanding
-   is the rollback target and is never recorded again. It then writes the
+   own record is `pending`, it first records the file's prior bytes, mode, owner and SELinux label or its
+   absence, whether `chrony` was installed, and whether `chronyd` was enabled
+   and active, in its [provided-host record](#provided-host-records),
+   before it installs `chrony`. It then writes the
    desired file through a staged rename that keeps the prior mode, owner and
    label, runs `systemctl enable chronyd` and restarts `chronyd`.
 5. It proves the clock: `timedatectl show --property=NTPSynchronized --value`
@@ -3206,16 +3299,16 @@ The worker runs as root on the pinned host:
    desired waits the same bound and changes nothing. When the bound passes
    while a record exists, this run's or an outstanding one, it restores the
    recorded file and the recorded enablement and activity of `chronyd`,
-   removes the record and refuses `time-unproved`, naming each source of
+   keeps the record `pending` and refuses `time-unproved`, naming each source of
    `chronyc -n sources` with its mode, state and reachability; a host without
-   a record refuses the same without a restore. A failed command, an unreadable record or a failed
-   restore refuses `time-unavailable` and keeps the record. Success removes
-   the record.
+   a record refuses the same without a restore. A failed command or a failed
+   restore refuses `time-unavailable` and keeps the record. Success marks
+   the record `applied`.
 
 It reports `converged` when it changed the file or the service or settled an
 outstanding record, and `unchanged` otherwise. An observation reads the
 record, the file, `chronyd`'s state and `NTPSynchronized` without changing
-them: an outstanding record reads a partial effect, the desired file with
+them: an own `pending` record reads a partial effect, the desired file with
 `chronyd` enabled, active and synchronized proves completion, the desired
 file otherwise a partial effect the next apply converges, and any other file,
 a link or a file that is not regular included, no effect. A read the host does
@@ -3223,7 +3316,8 @@ not answer, of the record, the file, `chronyd`'s state or `NTPSynchronized`,
 reads `unknown`, an unknown effect
 ([resolution outcomes](state-reconciliation.md#resolution-outcomes)), and the
 `time-unavailable` remedy restores it by hand. Destroy retains the configuration,
-which names the declared servers; the block's removal has no host effect. A
+which names the declared servers, and releases the record
+([provided host removal](#provided-host-removal)). A
 destroy that removes a managed `NTPServer` this Machine still uses names it
 under the [consumer-edge rule](state-reconciliation.md#consumer-edges).
 
@@ -3239,7 +3333,8 @@ any Ceph block runs.
 | `time-package` | Enable a repository that provides `chrony` on the Machine, or install it, and repeat apply. |
 | `time-config` | Replace `/etc/chrony.conf` with a regular file of at most 64 KiB, and repeat apply. |
 | `time-unproved` | Make the declared servers reachable from the Machine on UDP port 123, or name servers it can reach in `spec.os.provided.ntp`, and repeat apply; the host keeps the configuration it had. |
-| `time-unavailable` | Restore `chronyd` and the Machine's route to its tools, or, when the record `/etc/bootwright/provided-time.json` is unreadable or outstanding, restore `/etc/chrony.conf` and `chronyd` from it by hand and remove it, and repeat apply. |
+| `time-unavailable` | Restore `chronyd` and the Machine's route to its tools, and repeat apply; the record keeps the before-state a failed apply restores. |
+| `time-record-foreign`, `time-record-busy`, `time-record-unknown` | Finish the destroy of the apply the record names, wait for the named holder, or apply again with `--authorize rollback=<machine>` ([provided-host records](#provided-host-records)). |
 
 ## Host SELinux
 
@@ -3495,8 +3590,9 @@ installed Machine requires that enabled install profile. It cannot manage a
 Machine whose OS a downstream installer owns.
 
 Capabilities publish requirements through a neutral port which composition
-binds: the Machine, publishing block, TCP/UDP ports and IP protocols, and
-one interface selector. Ceph ingress selects by its virtual address and
+binds: the Machine, publishing block, TCP/UDP ports and IP protocols, one
+interface selector, and the listener's
+[exposure class with its sources or open reason](security.md#listener-exposure). Ceph ingress selects by its virtual address and
 fallback networks. Managed infrastructure services and emulated BMCs select
 by their exact listener addresses; a hostname must resolve to one address
 assigned to exactly one interface. Loopback listeners need no grant. Network
@@ -3531,8 +3627,23 @@ chain, under a timer of `WITHDRAW_SECONDS` that restores the earlier chain, and
 a fresh pinned session checks its own peer, stops that timer and publishes the
 file and unit. Without that confirmation apply waits until the timer has
 restored the earlier chain, then refuses, so access returns to what it was.
-Provided-host apply opens no fresh session. `test_managedos_firewall_ssh.py`
-holds the peer check, the withdrawal and the confirmation. Observation checks the
+Provided-host apply over a remote placement confirms the same way: it loads
+the SSH source policy under that timer, and when firewalld is not running it
+starts it, without enabling it, under a timer `bw-firewalld-start-withdraw`
+that stops it again; the timer is armed immediately before that start. A
+refusal after the start stops firewalld itself before it answers. The role then
+closes its session, and a confirm run over a fresh pinned session stops the
+start timer, proves that its withdrawal never ran and that firewalld still
+runs, confirms and publishes the SSH source policy, and only then enables
+firewalld and proves it both runs and is enabled. A confirmation that refuses
+at any of these steps stops firewalld itself, and undoes its own enablement,
+before it answers, so a refusal never leaves firewalld enabled. A confirmation
+that does not answer waits `WITHDRAW_SECONDS` plus `WITHDRAW_MARGIN` and
+leaves the outcome unknown: the run publishes no refusal, and the next apply
+first stops a firewalld start no session confirmed. A local placement has no session to cut
+off and keeps its local listener check. `test_managedos_firewall_ssh.py` and
+`test_managedos_host_firewall_confirm.py` hold the peer check, the withdrawal
+and the confirmation. Observation checks the
 persistent files, startup enablement and actual kernel chain. Removal deletes
 only this operation's owned filter and startup files.
 
@@ -3541,8 +3652,12 @@ only this operation's owned filter and startup files.
 `hostfirewall.FirewallImplementation`, family `os-host-firewall`, realizes
 a daemon-preparation block per explicitly managed provided host, including
 one with no listener, and a grant block `os-firewall-<machine>` per host
-holding requirements or an SSH source policy. Each publisher
-becomes one owned firewalld service with exactly its protocols and ports.
+holding requirements or an SSH source policy. Each publisher of an open
+listener becomes one owned firewalld service with exactly its protocols and
+ports; an `auth-bypass` publisher becomes a
+[listener source restriction](#listener-source-restrictions) instead. Planning
+refuses sources on a listener of another class, which this build does not
+restrict.
 The request freezes its worker session's timeout as `budgets.session`, from
 the constant its run deadline is derived from, and an observation's session as
 `budgets.inspection`.
@@ -3570,12 +3685,89 @@ else the default zone. Before starting locally,
 where an operator may still be logged in over SSH, it proves every port a
 running sshd listens on (`sshd -T`) admitted in the zone of every connected
 interface. A source in any zone, a direct rule or passthrough, or a policy
-other than one that only accepts ICMPv6 can override that admission and
-refuses, as does another zone that binds an interface carrying SSH. A rich rule refuses only in a zone that carries the proved SSH
+other than one that only accepts ICMPv6 or is a
+[listener source restriction](#listener-source-restrictions) dropping no proved
+SSH port can override that admission and refuses, as does another zone that binds an interface carrying SSH. A rich rule refuses only in a zone that carries the proved SSH
 traffic, so one in an unused zone, such as the `nm-shared` zone RHEL 9
 ships, does not.
-Ambiguous or unproved access refuses `host-firewall-failed` with detail `ssh-admission`. Destroy retains the shared package and daemon enablement.
+Ambiguous or unproved access refuses `host-firewall-failed` with detail `ssh-admission`.
+The daemon preparation keeps a [provided-host record](#provided-host-records)
+of family `firewall`: before its package install, its first change, it records
+whether the `firewalld` and `nftables` packages were installed and whether
+firewalld was enabled and active, and it settles the record once the apply, or
+the fresh-session confirmation of a remote start, proves the daemon kept. It
+installs both packages, so a grant block's SSH source policy finds `nftables`.
+Destroy retains the packages and the daemon's enablement, releases the record
+and reports the found and left values; the refusals of the record name
+`firewall.record-refused`.
 Preflight, plan and observation never prepare a daemon or change a rule.
+
+### Listener source restrictions
+
+A requirement of exposure `auth-bypass` becomes a listener source restriction
+of its grant block, never a firewalld service grant: the listener's own
+software opens its port, and the restriction only drops every client outside
+its sources. A restriction holds the publisher, its TCP and UDP ports and its
+sources with every prefix inside another removed, because firewalld refuses
+overlapping ipset entries. Planning refuses a restriction of TCP port 22, more
+than 64 restrictions, ports or sources, a source of zero length and an
+`auth-bypass` listener on a Machine whose firewall Bootwright does not manage
+(`TestARestrictionOfAnSSHPortOrBeyondItsBoundsRefuses`,
+`TestAnAuthBypassListenerOnAnUnmanagedFirewallRefuses`). A Machine whose only
+requirement is a restriction gets its grant block
+(`TestAnAuthBypassListenerBecomesARestrictionAndNoGrant`).
+
+firewalld realizes the restriction itself; Bootwright adds no nftables table,
+chain or unit. Its name is `bw-` and the first 12 hexadecimal digits of the
+SHA-256 of `<context>/<publisher>` (`hostfirewall.FirewallRestrictionName`),
+which fits every firewalld release's policy and ipset name bound. Go renders
+three files with the ownership mark in their `description`
+(`TestTheRestrictionRendersOnePolicyAndTwoIPSets`):
+
+- `/etc/firewalld/policies/<name>.xml`, a policy of `priority="-100"` and
+  `target="CONTINUE"` from ingress zone `ANY` to egress zone `HOST`, with one
+  rich rule per port and address family that drops the port's traffic from
+  every source outside the family's ipset (`source ... invert="True"`);
+- `/etc/firewalld/ipsets/<name>-4.xml` and `<name>-6.xml`, `hash:net` ipsets of
+  family `inet` and `inet6` holding the sources of that family. An empty IPv6
+  set drops all IPv6 traffic to those ports.
+
+Loopback needs no source: firewalld accepts it before any policy.
+
+The native-tool review chose firewalld over an owned nftables chain for four
+reasons. Ordering: firewalld evaluates a negative-priority policy before any
+zone's rules, so the drop precedes the `--add-port` accept a listener's own
+tooling, such as cephadm, adds. Durability: the permanent configuration
+survives a reload and a reboot and loads with firewalld before any zone accept
+exists. No lock-out: firewalld accepts loopback and established traffic before
+policies, and no restriction ever names an SSH port, which Go refuses for TCP
+port 22 and the worker for every port `sshd -T` reports. Proof: firewalld's own
+client reads the runtime and permanent policy and ipsets back. The trade-off is
+that a stopped firewalld lifts the restriction; the `host-firewall-inactive`
+inspection reports that.
+
+Apply on either path first proves that the daemon supports policies
+(`firewall-cmd --get-policies` succeeds), that no restriction file is foreign
+and every existing native definition of the policy and ipsets carries the
+ownership mark in both registries. It proves that no restricted TCP port
+is one `sshd -T` reports. When any proof fails, it refuses
+before any change. It then writes each missing or different file atomically,
+reloads while firewalld has not loaded every restriction, and reads each back
+through firewalld's client: the runtime and permanent policy and ipsets
+each match the frozen files as firewalld parses them and carry the mark. A restriction that does not read back
+refuses `host-firewall-failed` with detail `restriction`. Removal deletes only
+marked files and reloads while firewalld holds only matching native
+definitions. A removal that ended before its reload completes on retry
+using their marks. Inspection writes nothing.
+`test_managedos_firewall_restriction.py` holds the worker's rules.
+
+The evidence lists, per restriction in request order, its name and state:
+`ready` (files as frozen and loaded), `pending` (files as frozen, not loaded),
+`foreign` (a file or native definition held by another owner), `drifted`
+(partial files or native state), or `absent` (no file and nothing loaded).
+An apply completes with every restriction `ready`, and a removal completes
+with every one `absent`. `pending` and `drifted` are partial. A foreign
+restriction, unrecognized state or missing entry is unknown (`TestARestrictionIsCompleteOnlyWhenTheHostReadsItBackReady`).
 
 ### Firewall requests and removal
 
@@ -3607,8 +3799,9 @@ runs at most once and uses what remains of the frozen budget.
 
 A provided host's reload compares complete runtime and permanent zones,
 policies, direct rules and chains, and service, ICMP, helper and IP-set
-definitions first, excluding only this block's service grants
-and interface bindings which firewalld preserves across reload. A difference
+definitions first, excluding only this block's service grants, its
+restriction policies and ipsets, and interface bindings which firewalld
+preserves across reload. A difference
 refuses `host-firewall-failed` with detail `runtime-drift`; it never overwrites
 permanent configuration with runtime state. A retry completes owned partial
 work after the operator resolves that difference.
@@ -3688,14 +3881,21 @@ with no frozen sources, is unknown.
 | `host-firewall-no-interface` | `firewall.no-interface` | `Machine/<machine> has no interface whose network holds <networks>, which firewalld service <service> admits traffic on` | `give Machine/<machine> the declared listener address or required network in its network configuration, then run bootwright <verb> --context <context> again` |
 | `host-firewall-inactive` | `firewall.inactive` | `firewalld is not running on Machine/<machine>, whose install profile enables it` | `start firewalld on Machine/<machine> with systemctl enable --now firewalld, then run bootwright <verb> --context <context> again` |
 | `host-firewall-failed` | `firewall.change-refused` | `firewalld refused a change on Machine/<machine>: <detail>` | `read the firewalld journal on Machine/<machine>, correct it, then run bootwright <verb> --context <context> again` |
+| `host-firewall-foreign` naming a restriction | `firewall.foreign-service` | `Machine/<machine> holds a firewalld policy or ipset <name> this context did not write, so its firewall was left unchanged` | `remove /etc/firewalld/policies/<name>.xml and /etc/firewalld/ipsets/<name>-4.xml and -6.xml from Machine/<machine> after confirming nothing else uses them, then run bootwright <verb> --context <context> again` |
+| `host-firewall-failed`, detail `policies` | `firewall.change-refused` | `firewalld on Machine/<machine> does not support policies, which its listener source restrictions need` | `update firewalld on Machine/<machine> to a release with policy objects, then run bootwright <verb> --context <context> again` |
+| `host-firewall-failed`, detail `ssh-port` | `firewall.change-refused` | `a listener source restriction on Machine/<machine> names a port sshd listens on, which Bootwright never restricts this way` | `move sshd or the restricted listener to another port on Machine/<machine>, then run bootwright <verb> --context <context> again` |
+| `host-firewall-failed`, detail `restriction` | `firewall.change-refused` | `firewalld on Machine/<machine> did not load its listener source restrictions as written` | `read the firewalld journal on Machine/<machine> for the policy and ipset errors, correct them, then run bootwright <verb> --context <context> again` |
 | `host-firewall-failed`, detail `ssh-admission` on a Machine with an SSH source policy | `firewall.change-refused` | `SSH source admission on Machine/<machine> could not be proved` | `verify the connected peer is in spec.firewall.ssh.allowedSources and check the system sshd listeners and the SSH ingress unit journal on Machine/<machine>, then run bootwright <verb> --context <context> again` |
 
 `TestAFirewallRefusalReasonRaisesItsStopCode` holds the stop codes.
 `<networks>` is the requirement's networks joined by ` or is `, `<address>` its
-first, `<verb>` is `destroy` for a removal and `apply` otherwise, and `<detail>` is `tooling`, `reload`, `zone`, `write`, `address`, `runtime-drift`, `enable` or `ssh-admission`, else
-`unknown`. `apply --dry-run` and `destroy --dry-run` report one `host-port` row per requirement and reads no
-host: on a realizing Machine, that the managed OS realizes it before the
-clusters stage; on any other host, the ports and protocols to permit in the
+first, `<verb>` is `destroy` for a removal and `apply` otherwise, and `<detail>` is `tooling`, `reload`, `zone`, `write`, `address`, `runtime-drift`, `enable`, `ssh-admission`,
+`restriction`, `policies` or `ssh-port`, else `unknown`. `apply --dry-run` and
+`destroy --dry-run` report each requirement in a `host-port` row without contacting
+the host. A source restriction lists its allowed prefixes and refuses when
+the Machine lacks a managed firewall. A grant on a realizing Machine names
+when the managed OS applies it. On any other host, the grant lists the ports
+and protocols to permit in the
 zone of the interface on its networks, and on a Bootwright-installed Machine
 whose profile leaves its firewall off, `spec.customizations.security.firewall.enabled:
 true` as the alternative. SMB and CTDB public addresses are not virtual
@@ -3713,9 +3913,8 @@ lists the controller-side records.
 | --- | --- | --- | --- | --- |
 | `/etc/bootwright/update.json` | an installed Machine's [update within release](#update-within-release) | one request digest | it is the continuation cursor of one update, and the request digest is all a later apply of that Machine could resume | another digest refuses `update-foreign` and changes nothing |
 | Receipts under `/etc/bootwright/provided-updates` | a [provided OS update](#provided-os-updates) | one original apply | each apply proves its own transaction and boot, so a receipt destroy retained stays its earlier apply's | a later apply neither reads nor replaces it; one it cannot attribute refuses `update-foreign` |
-| `/etc/bootwright/provided-registration.json` | [provided registration](#provided-registration) | the host | it holds the host's settings before the first change, which only that change saw, so it stays the rollback target until a run that converges or rolls back removes it | any later apply, of any context, adopts an outstanding record as its rollback target; the request digest it names is for the operator alone and no code compares it |
-| `/etc/bootwright/provided-time.json` | [provided time synchronization](#provided-time-synchronization) | the host | as the registration record, for the time configuration and `chronyd` | as the registration record |
-| `/etc/bootwright/host-selinux.json` | [host SELinux](#host-selinux) | the host | as the registration record, for the SELinux configuration, runtime mode, loaded policy and kernel arguments before the first change; Bootwright never restores it. It also holds whether a relabel is owed, decided once from that prior state, and the boot in which `fixfiles -F onboot` scheduled it | as the registration record; an apply that finds it reads the owed relabel from it, never from the current runtime or boot, and clears it only after a later boot loaded targeted and left no `/.autorelabel`; no proof passes while it is owed |
+| Records under `/etc/bootwright/provided` | the provided [time](#provided-time-synchronization), [registration](#provided-registration) [update](#provided-os-updates), [hostname](#provided-hostname) and [firewall preparation](#host-firewall-requirements) steps | one context ownership, original apply, block and request digest | each holds the host's settings before Bootwright's first change, which only that change saw, so it stays the rollback target until destroy releases it | a released one is history its oldest prior values are carried from; any other refuses as foreign until `apply --authorize rollback=<machine>` adopts it ([provided-host records](#provided-host-records)) |
+| `/etc/bootwright/host-selinux.json` | [host SELinux](#host-selinux) | the host | the SELinux configuration, runtime mode, loaded policy and kernel arguments before the first change; Bootwright never restores it. It also holds whether a relabel is owed, decided once from that prior state, and the boot in which `fixfiles -F onboot` scheduled it | an apply that finds it reads the owed relabel from it, never from the current runtime or boot, and clears it only after a later boot loaded targeted and left no `/.autorelabel`; no proof passes while it is owed |
 | `/etc/bootwright/network-marker.json`, mode 0644 | the installation's [network convergence](#network-convergence) | one request digest and boot | it proves this request's network was committed in an earlier boot | an apply settles `unchanged` only over a marker naming its own request from an earlier boot; any other converges the network again |
 | `/etc/bootwright/registration.json` | the installation's [registration](#registration) | one request digest | it names the consumer this installation registered, so the certificate's CN proves the registration its own | a record of another digest proves no ownership of the registration |
 | `/etc/bootwright/root-wwn` | the installation's `%post` for a serial-declared root | one installation | it holds the WWN the proved root reported, which the completion and each observation read | an unread or malformed record leaves `rootWWN` unproved |

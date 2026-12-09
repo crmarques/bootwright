@@ -11,7 +11,7 @@ CONSUMER = "11111111-2222-4333-8444-555555555555"
 
 def arguments(state, postcondition=True, consumer=CONSUMER, observed=False):
     return {"phase": "completed", "outcome": "unchanged", "digest": DIGEST, "observed": observed,
-            "answer": {"ok": True, "state": state, "consumer": consumer, "postcondition": postcondition}}
+            "answer": {"ok": True, "state": state, "consumer": consumer, "postcondition": postcondition, "recorded": True}}
 
 
 @pytest.mark.parametrize("state", ["converged", "unchanged"])
@@ -21,7 +21,7 @@ def test_completion_publishes_a_proved_registration(state, monkeypatch):
     (record, acknowledged), = records
     assert not acknowledged
     assert record["evidence"] == {"version": "provided-os-registration-evidence-v1", "request": DIGEST, "state": state,
-                                  "consumer": CONSUMER, "postcondition": True}
+                                  "consumer": CONSUMER, "postcondition": True, "recorded": True}
 
 
 def test_observation_can_prove_partial_or_absent_registration(monkeypatch):
@@ -35,7 +35,7 @@ def test_an_observation_of_an_outstanding_record_without_a_consumer_publishes_di
     _module, answer, records = running(PLUGIN, arguments("diverged", False, consumer="", observed=True), monkeypatch)
     assert answer == {"changed": False}
     assert records[0][0]["evidence"] == {"version": "provided-os-registration-evidence-v1", "request": DIGEST, "state": "diverged",
-                                         "consumer": "", "postcondition": False}
+                                         "consumer": "", "postcondition": False, "recorded": True}
 
 
 def test_a_mutation_never_publishes_a_registration_that_is_not_proved(monkeypatch):

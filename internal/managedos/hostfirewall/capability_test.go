@@ -39,7 +39,7 @@ func firewallProfile(enabled bool) api.Object {
 }
 
 func ingressRequirement(machine string) HostPortRequirement {
-	return HostPortRequirement{Machine: machine, Publisher: firewallPublish, Networks: []string{firewallVIPCIDR},
+	return HostPortRequirement{Machine: machine, Publisher: firewallPublish, Exposure: machineref.ExposureService, Open: machineref.OpenOperatorAccess, Networks: []string{firewallVIPCIDR},
 		Protocols: []string{"vrrp"}, Ports: []HostPort{{Number: 443, Transport: "tcp"}, {Number: 29443, Transport: "tcp"}}}
 }
 
@@ -595,27 +595,13 @@ func TestExplicitProvidedFirewallPlansWithoutAnInstallationAndRequiresDaemonRead
 	}
 	evidence := FirewallEvidence{Ready: true, Request: block.RequestDigest, Version: FirewallEvidenceVersion, Postcondition: true, Services: []FirewallServiceEvidence{}}
 	runner := &fakeRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: mustJSON(t, evidence)}}
-	execution := lifecycle.Execution{Context: testContext, ApplyOperation: firewallApplyOp, Block: block}
+	execution := lifecycle.Execution{Context: testContext, OwnershipID: preparationOwnership, ApplyOperation: firewallApplyOp, Block: block}
 	result, err := New(runner).Apply(context.Background(), execution)
 	if err != nil || result.Outcome != reconciliation.OutcomeChanged || len(runner.requests) != 1 {
 		t.Fatalf("apply = %+v, %v", result, diagnostics.Of(err))
 	}
-	if runner.requests[0].MaterialValues["hostKey"] != "" {
-		t.Fatal("provided firewall requested an installation proof")
-	}
-	before := len(runner.requests)
-	removal, err := New(runner).Removal(context.Background(), block)
-	if err != nil || !removal.TakesNoAction || len(removal.Impacts) != 0 || len(removal.Effects) != 1 || removal.Effects[0].Disposition.Reason != reconciliation.RetainedSharedSoftware {
-		t.Fatalf("the preparation's removal declares %+v, %v", removal, err)
-	}
-	if removed, err := New(runner).Destroy(context.Background(), execution); removed.Outcome != reconciliation.OutcomeFailed || len(diagnostics.Of(err)) != 1 || diagnostics.Of(err)[0].Code != "engine.request-defect" {
-		t.Fatal(removed, err)
-	}
-	if observed, err := New(runner).ObserveRemoval(context.Background(), execution); observed.Effect != reconciliation.EffectUnknown || len(diagnostics.Of(err)) != 1 || diagnostics.Of(err)[0].Code != "engine.request-defect" {
-		t.Fatal(observed, err)
-	}
-	if len(runner.requests) != before {
-		t.Fatal("retention contacted the host")
+	if runner.requests[0].MaterialValues["hostKey"] != "" || runner.requests[0].MaterialValues["ledgerOwnership"] != preparationOwnership {
+		t.Fatalf("the provided firewall preparation asked %v", runner.requests[0].MaterialValues)
 	}
 	evidence.Ready = false
 	runner.result.Evidence = mustJSON(t, evidence)
@@ -698,8 +684,8 @@ func TestAnUnprovedSSHSourceAdmissionNamesItsOwnMessageAndRemedy(t *testing.T) {
 
 // An abandoned direct firewall takes back nothing: the rules its removal would
 // remove are left for the engine to name kept for the abandonment, and a
-// preparation step, which takes no action, offers no part to abandon.
-func TestAnAbandonedFirewallLeavesItsRulesAndAPreparationOffersNoPart(t *testing.T) {
+// remote preparation step, which releases its record, offers its Machine.
+func TestAnAbandonedFirewallLeavesItsRulesAndAPreparationOffersItsMachine(t *testing.T) {
 	block := firewallBlock(t)
 	request, _ := DecodeFirewallRequest(block.Request)
 	request.Direct = true
@@ -728,8 +714,8 @@ func TestAnAbandonedFirewallLeavesItsRulesAndAPreparationOffersNoPart(t *testing
 	if _, err := DecodeFirewallRequest(block.Request); err != nil {
 		t.Fatal(err)
 	}
-	if loci := New(nil).Loci(block); len(loci) != 0 {
-		t.Fatalf("a preparation firewall, which takes no action, offers %+v", loci)
+	if loci := New(nil).Loci(block); len(loci) != 1 || loci[0].Machine != request.Identity.Object {
+		t.Fatalf("a remote preparation firewall offers %+v", loci)
 	}
 }
 

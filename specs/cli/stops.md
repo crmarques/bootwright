@@ -37,6 +37,7 @@ other, declare `target`:
 - `erase.machine-running`
 - `firewall.foreign-service`
 - `firewall.inactive`
+- `firewall.record-refused`
 
 `TestEveryCatalogedStopIsComposedAndExplained` compares this list with the
 declared stops.
@@ -326,7 +327,7 @@ The lifecycle engine's refusals of a plan, a preparation or an authorization
 | `prepare.refused` | operation | none | input | - | fix-then-repeat | a preparation cannot start or advance over the context's current operation or input | finish or take back the current operation, or restore the input the preparation recorded |
 | `prepare.unsupported` | operation | none | build | - | none | this executable registers no preparation for the requested owner | use a build that registers the preparation |
 | `authorize.relaxation-changed` | operation | none | input | - | fix-then-repeat | an operation continues only under the relaxations its plan froze, and the invocation names others | continue it naming the relaxations its plan froze, or replace it with a fresh destroy |
-| `authorize.relaxation-unattended` | operation | none | input | - | authorize | an unattended destroy names a relaxation only an operator's confirmation accepts (abandon=, powered-off=, or erase=<machine>:retain waiving a Ceph disk no declared erase covers), so nothing was registered | run the destroy in a terminal without --yes and confirm the plan |
+| `authorize.relaxation-unattended` | operation | none | input | - | authorize | an unattended destroy or apply names a relaxation only an operator's confirmation accepts (abandon=, powered-off=, erase=<machine>:retain waiving a Ceph disk no declared erase covers, or rollback= adopting another apply's provided-host records), so nothing was registered | run the command in a terminal without --yes and confirm the plan |
 | `destroy.abandon-unsafe` | operation | none | input | - | fix-then-repeat | an abandonment names a Machine with a guarding part or a declared erase, or whose root disk this destroy keeps while steps that cannot be abandoned still take back what they placed on it, so nothing was registered | repeat the destroy without that abandonment once the Machine can boot |
 | `diff.basis-moving` | context | none | concurrency | - | repeat | a warning: the context's records moved twice while a records-only diff read them, so the comparison may join two of their states | repeat the diff once the running operation settles |
 | `diff.context-moved` | context | none | concurrency | - | repeat | the context changed while diff read it | repeat the diff |
@@ -621,10 +622,12 @@ The host firewall capability's stops (`internal/managedos/hostfirewall`).
 | `firewall.records-missing` | block | none | records | - | abandon-context | the host firewall block names no apply its evidence came from | delete the context with bootwright context delete --name <context> --purge, adding --allow-orphans unless its evidence is pristine |
 | `firewall.evidence-mismatch` | block | possible | records | - | repeat | the host firewall evidence names another request or version than the block froze | repeat the operation, which observes the firewall again |
 | `firewall.unproved` | block | unproved | target | - | repeat | the host firewall adapter ended without proving its postcondition | repeat the operation, which observes the firewall before anything else starts |
+| `host-firewall.listener-unenforceable` | operation | none | input | - | change-input | the plan needs to restrict a listener to its declared clients on a Machine whose firewall Bootwright does not manage, so nothing was registered | enable the Machine's managed firewall or remove the input that publishes the restricted listener |
 | `firewall.foreign-service` | adapter-run | none | target | - | fix-then-repeat | the Machine holds a firewalld service of the same name this context did not write, so its firewall was left unchanged | remove the foreign firewalld service, then run the command again |
 | `firewall.no-interface` | adapter-run | none | input | - | change-input | the Machine has no interface on a network a firewalld service admits traffic on, so its firewall was left unchanged | give the Machine the declared listener address or required network, then run the command again |
 | `firewall.inactive` | adapter-run | none | target | - | fix-then-repeat | firewalld is not running on a Machine whose install profile enables it, so its firewall was left unchanged | start firewalld on the Machine, then run the command again |
 | `firewall.change-refused` | adapter-run | possible | target | - | fix-then-repeat | firewalld refused a change on the Machine partway through its apply or removal | read the firewalld journal on the Machine, or for SSH admission its SSH ingress unit journal, correct it, then run the command again |
+| `firewall.record-refused` | adapter-run | none | target | - | fix-then-repeat | the provided-host record of a firewall preparation belongs to another apply, is held by another step, is unreadable, or is missing at destroy, so nothing changed | follow the message's remedy: finish or adopt the other apply's record with --authorize rollback=<machine>, wait for the holder, or abandon the Machine, then run the command again |
 
 ## Provided OS update stops
 
@@ -780,9 +783,8 @@ The Ceph storage capability's stops (`internal/storage/ceph`).
 | `ceph.result-invalid` | block | unproved | defect | - | repeat | a Ceph adapter returned an outcome or a value it never produces | repeat the operation, which observes the Ceph state before anything else starts |
 | `ceph.evidence-unproved` | block | unproved | target | - | repeat | the evidence of a Ceph block does not prove the ownership and resource scope the block froze | repeat the operation, which observes the Ceph state before anything else starts |
 | `ceph.tiebreaker-unproved` | block | unproved | target | - | repeat | a provided stretch tiebreaker Machine did not prove its Ceph footprint, its transport boundary or its removal | repeat the operation, which observes the tiebreaker before anything else starts; a destroy may leave a lost tiebreaker's footprint in place with --authorize abandon=<machine> |
-| `ceph.sign-on-unaddable` | operation | none | input | - | change-input | a CephSignOn added to a completed apply names a cluster that apply did not install with a management gateway and an oauth2-proxy image, or one whose lineage already holds a sign-on, so nothing was added | declare it on a cluster that apply installed with a mgmt-gateway service and spec.images.oauth2_proxy, or take the apply back and apply again |
-| `ceph.sign-on-firewall-unmanaged` | operation | none | input | - | change-input | a CephSignOn would leave the dashboard sign-on bypass open on a Ceph Machine whose firewall the operator manages, so the plan refused it before registration | set customizations.security.firewall.enabled: true in the install profile of each named installed Machine, set spec.firewall.management: managed on each named provided Machine, or remove the CephSignOn |
-| `ceph.sign-on-bypass-open` | operation | none | target | - | other-verb | a warning: while sign-on is on, a Ceph Machine serves the dashboard and the monitoring services to every client in its firewall zone without sign-on, and Bootwright restricts none of their ports yet | close the bypass on an applied cluster with bootwright cluster sign-on suspend --context <context> --name <cluster>, at the cost of single sign-on |
+| `ceph.sign-on-firewall-unproved` | block | unproved | target | - | fix-then-repeat | the Ceph sign-on lacks a ready managed firewall restriction or could not confirm that a manager dashboard listener excludes the controller | verify the managed firewall restrictions and repeat the sign-on command |
+| `ceph.sign-on-unaddable` | operation | none | input | - | change-input | a CephSignOn added to a completed apply names a cluster that apply did not install with a management gateway, an oauth2-proxy image and matching listener restrictions, or one whose lineage already holds a sign-on, so nothing was added | declare it on a cluster that apply installed with a mgmt-gateway service, spec.images.oauth2_proxy and managed listener firewalls, or take the apply back and apply again |
 
 ## Media store stops
 

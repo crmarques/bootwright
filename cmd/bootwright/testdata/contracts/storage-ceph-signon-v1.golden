@@ -1,5 +1,5 @@
 implementation: storage-ceph-signon-v1
-content-digest: b95a9a3e67a06c103dd8aaedb1f561a758a014e5abbefa5747e389312a115983
+content-digest: de3455e952b8ff2c6b6d54fb8a54f638d65bef16c0cd4ef3e795be724529b3b5
 request-version: ceph-signon-v1
 automation-formats: none
 mark-formats: none
@@ -10,6 +10,7 @@ effect-pins:
   oidc-claim-allowlist-verified-argv
   disjoint-ceph-journal-keys-v1
   registry-login-refreshed-before-native-pull-v1
+  frozen-listener-source-restrictions
 request-identity:
   cluster
   object
@@ -38,12 +39,18 @@ request-schema:
   hostSecretRefs []string
   image string
   machines []string
+  negativeTargets []string omitempty
   object string
   provider struct ceph.SignOnProvider
   provider.issuerURL string
   provider.name string
   provider.trustBundle bool
   registryRef string
+  restrictions []struct machine.ListenerRestriction
+  restrictions[].machine string
+  restrictions[].port int
+  restrictions[].publisher string
+  restrictions[].sources []string
   version string
 evidence-schema:
   action string

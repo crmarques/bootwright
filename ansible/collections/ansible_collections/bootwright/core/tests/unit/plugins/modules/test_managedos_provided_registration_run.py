@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from ansible_collections.bootwright.core.plugins.modules import managedos_provided_registration as module
 
+STAMP = {"context": "lab", "ownership": "ctx-" + "0" * 32, "operation": "op-" + "1" * 32}
 INPUT = {"operation": "apply", "request": "2" * 64, "hostname": "satellite.example.test",
-         "content_base_url": "https://satellite.example.test/pulp/content", "ca_bundle": "bundle"}
+         "content_base_url": "https://satellite.example.test/pulp/content", "ca_bundle": "bundle",
+         "stamp": STAMP, "block": "os-registration-witness"}
 CONSUMER = "11111111-2222-4333-8444-555555555555"
 
 
@@ -18,7 +20,7 @@ def test_the_module_passes_the_frozen_request(monkeypatch, run_module):
 
     monkeypatch.setattr(module.registration, "execute", execute)
     result = run_module(module, INPUT)
-    assert seen == [("apply", INPUT["request"], INPUT["hostname"], INPUT["content_base_url"], "bundle")]
+    assert seen == [("apply", INPUT["request"], INPUT["hostname"], INPUT["content_base_url"], "bundle", STAMP, "os-registration-witness", False, "")]
     assert result["ok"] and result["changed"] and result["state"] == "converged" and result["consumer"] == CONSUMER
 
 

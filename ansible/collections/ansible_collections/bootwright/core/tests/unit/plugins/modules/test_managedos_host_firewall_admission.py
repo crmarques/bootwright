@@ -60,7 +60,7 @@ def prepared(host):
 
 def test_a_local_start_proves_every_listening_port_before_it_starts():
     host = Host(sshd="port 22\nport 2222\n", admitted=("22", "2222"))
-    assert prepared(host) is True
+    assert prepared(host) == (True, False)
     assert host.started == [["/usr/bin/systemctl", "enable", "--now", "firewalld.service"]]
 
 
@@ -81,4 +81,4 @@ def test_a_local_start_that_would_lock_out_ssh_refuses_and_starts_nothing(host):
 
 def test_a_local_start_without_a_running_sshd_has_nothing_to_prove():
     host = Host(sshd=None, admitted=())
-    assert prepared(host) is True and host.started
+    assert prepared(host) == (True, False) and host.started

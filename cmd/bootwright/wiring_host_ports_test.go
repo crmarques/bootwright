@@ -11,6 +11,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	machineref "github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/managedos/hostfirewall"
 	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -41,7 +42,8 @@ func TestTheProductionHostPortBindingsCarryEveryCephRequirement(t *testing.T) {
 	for i, requirement := range published {
 		want := hostfirewall.HostPortRequirement{Machine: requirement.Machine, Publisher: requirement.Publisher, Networks: requirement.Networks, Protocols: requirement.Protocols}
 		got := managed[i]
-		if got.Machine != want.Machine || got.Publisher != want.Publisher || !slices.Equal(got.Networks, want.Networks) || !slices.Equal(got.Protocols, want.Protocols) || len(got.Ports) != len(requirement.Ports) {
+		if got.Machine != want.Machine || got.Publisher != want.Publisher || !slices.Equal(got.Networks, want.Networks) || !slices.Equal(got.Protocols, want.Protocols) || len(got.Ports) != len(requirement.Ports) ||
+			got.Exposure != requirement.Exposure || got.Open != requirement.Open || !slices.Equal(got.Sources, requirement.Sources) || !got.Exposure.Valid() {
 			t.Fatalf("managed[%d] = %+v, want %+v", i, got, requirement)
 		}
 		probe := probed[i]
@@ -173,4 +175,27 @@ func TestACephClusterOnAManagedHostWaitsForItsFirewallAndLeavesBeforeIt(t *testi
 
 func hostOf(cluster reconciliation.Block, machine string) bool {
 	return strings.Contains(string(cluster.Request), `"machine":"`+machine+`"`)
+}
+
+func TestAnAuthBypassListenerOnAnExternalFirewallRefusesBeforeRegistration(t *testing.T) {
+	catalog := contractCatalog(t, "lab-rhel+firewall")
+	for _, test := range []struct {
+		name, remedy string
+	}{
+		{"rhel-01", "spec.customizations.security.firewall.enabled: true"},
+		{"controller", "spec.firewall.management: managed"},
+	} {
+		ports := func(api.Catalog) ([]hostfirewall.HostPortRequirement, error) {
+			return []hostfirewall.HostPortRequirement{{Machine: test.name, Publisher: "ceph-dashboard-listener-example-dashboard",
+				Exposure: machineref.ExposureAuthBypass, Sources: []string{"192.0.2.22/32"},
+				Ports: []hostfirewall.HostPort{{Number: 8443, Transport: "tcp"}}}}, nil
+		}
+		_, err := hostPortRow{requirements: ports}.Admit(context.Background(), lifecycle.AdmissionRequest{Catalog: catalog, DryRun: true})
+		got := diagnostics.Of(err)
+		if len(got) != 1 || got[0].Code != "host-firewall.listener-unenforceable" ||
+			!strings.Contains(got[0].Message, "Machine/"+test.name) || !strings.Contains(got[0].Message, "8443/tcp") ||
+			!strings.Contains(got[0].Remediation, test.remedy) || !strings.Contains(got[0].Remediation, "oauth2_proxy") {
+			t.Errorf("Machine/%s: %v", test.name, got)
+		}
+	}
 }

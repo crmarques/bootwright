@@ -1,15 +1,20 @@
 package main
 
 import (
+	"context"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/containercluster/vipprobe"
+	machineref "github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/managedos/hostfirewall"
 	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/storage/ceph"
+	"github.com/crmarques/bootwright/internal/storage/cephcluster"
 	"github.com/crmarques/bootwright/internal/storage/preflight"
 )
 
@@ -30,7 +35,8 @@ func hostPortRequirements(catalog api.Catalog) ([]hostfirewall.HostPortRequireme
 		for _, port := range requirement.Ports {
 			ports = append(ports, hostfirewall.HostPort{Number: port.Number, Transport: port.Transport})
 		}
-		requirements = append(requirements, hostfirewall.HostPortRequirement{Machine: requirement.Machine, Publisher: requirement.Publisher, Networks: slices.Clone(requirement.Networks), Protocols: slices.Clone(requirement.Protocols), Ports: ports})
+		requirements = append(requirements, hostfirewall.HostPortRequirement{Machine: requirement.Machine, Publisher: requirement.Publisher, Networks: slices.Clone(requirement.Networks), Protocols: slices.Clone(requirement.Protocols), Ports: ports,
+			Exposure: requirement.Exposure, Sources: slices.Clone(requirement.Sources), Open: requirement.Open})
 	}
 	services, err := serviceHostPorts(catalog)
 	if err != nil {
@@ -46,6 +52,9 @@ func preflightHostPorts(catalog api.Catalog) ([]preflight.HostPortRequirement, e
 	}
 	requirements := make([]preflight.HostPortRequirement, 0, len(published))
 	for _, requirement := range published {
+		if requirement.Exposure == machineref.ExposureAuthBypass {
+			continue
+		}
 		ports := make([]preflight.HostPort, 0, len(requirement.Ports))
 		for _, port := range requirement.Ports {
 			ports = append(ports, preflight.HostPort{Number: port.Number, Transport: port.Transport})
@@ -67,6 +76,14 @@ func hostPortChecks(catalog api.Catalog, requirements hostfirewall.HostPortRequi
 	for _, requirement := range found {
 		machine := "Machine/" + requirement.Machine
 		admits := hostPortAdmission(requirement)
+		if err := hostfirewall.AdmitListenerRestriction(catalog, requirement); err != nil {
+			return nil, err
+		}
+		if requirement.Exposure == machineref.ExposureAuthBypass {
+			rows = append(rows, lifecycle.PlanCheck{ID: hostPortCheck, Status: hostPortRealized,
+				Summary: machine + " restricts " + admits + " for " + requirement.Publisher + " to " + strings.Join(requirement.Sources, ", ")})
+			continue
+		}
 		networks := hostPortInterface(requirement.Networks)
 		if len(requirement.Addresses) != 0 {
 			networks = "the interface holding " + strings.Join(requirement.Addresses, ", ")
@@ -118,4 +135,18 @@ func hostPortInterface(networks []string) string {
 		named += ", else the interface on " + strings.Join(networks[1:], ", ")
 	}
 	return named
+}
+
+type cephSignOnFirewallProofs struct {
+	hostfirewall.ListenerProofs
+	probe vipprobe.Probe
+}
+
+func (p cephSignOnFirewallProofs) DeclinesDashboard(ctx context.Context, target string) bool {
+	address, err := netip.ParseAddr(target)
+	if err != nil || p.probe == nil {
+		return false
+	}
+	answer, _, err := p.probe.Reach(ctx, address, []int{cephcluster.DashboardListenerPort})
+	return err == nil && answer == vipprobe.Silent
 }

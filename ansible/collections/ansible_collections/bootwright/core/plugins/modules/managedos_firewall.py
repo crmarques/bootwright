@@ -29,6 +29,11 @@ description:
     C(mark) inside its description, or the service has no such interface.
   - C(remove) takes the service out of every permanent zone, deletes an owned
     file and reloads. C(inspect) reads and changes nothing.
+  - With C(restrictions), C(apply) writes each listener source restriction's
+    marked firewalld policy and IPv4 and IPv6 ipsets after the same ownership
+    proof, refuses one that names a port sshd listens on or a firewalld without
+    policies, reloads and reads them back from firewalld; C(remove) deletes only
+    marked files and reloads.
   - With C(ssh_sources), C(apply) loads only the SSH source chain, under a
     timer that puts the earlier chain back, and a second, fresh session
     confirms it from this controller and publishes its file and unit. Without
@@ -41,7 +46,9 @@ description:
     C(detail) names the service and nothing was changed.
   - C(host-firewall-inactive) firewalld is not running.
   - C(host-firewall-failed) a tool, the reload, a zone change, a file write or the
-    machine's addresses failed, C(tooling), C(reload), C(zone), C(write) or C(address).
+    machine's addresses failed, C(tooling), C(reload), C(zone), C(write) or C(address);
+    or a restriction was not read back, firewalld has no policies or names an SSH port,
+    C(restriction), C(policies) or C(ssh-port).
   - C(transport) the session failed.
 options:
   operation:
@@ -111,6 +118,28 @@ options:
         description: The exact bytes of the service file, ASCII starting with an XML declaration, at most 16384 bytes.
         type: str
         required: true
+  restrictions:
+    description: The listener source restrictions, at most 64, in request order.
+    type: list
+    elements: dict
+    default: []
+    suboptions:
+      name:
+        description: The derived restriction name, C(bw-) and 12 hexadecimal digits.
+        type: str
+        required: true
+      policy:
+        description: The exact bytes of its firewalld policy file.
+        type: str
+        required: true
+      ipv4:
+        description: The exact bytes of its IPv4 ipset file.
+        type: str
+        required: true
+      ipv6:
+        description: The exact bytes of its IPv6 ipset file.
+        type: str
+        required: true
   ssh_sources:
     description: Canonical source prefixes for the SSH ingress filter.
     type: list
@@ -176,6 +205,9 @@ cause:
     - answer
     - unreachable
     - ssh-admission
+    - restriction
+    - policies
+    - ssh-port
 detail:
   description: The service name of a foreign or interfaceless service; or fixed text naming a refused session check.
   returned: for host-firewall-foreign, host-firewall-no-interface and a refused session
@@ -189,6 +221,10 @@ evidence:
       description:
         - One entry per requested service in request order, each with C(name), C(state) (C(owned), C(absent) or C(foreign)),
           C(digest) of the file on disk, C(covered), and C(memberships) of C(interface) and C(zone) sorted by zone and interface.
+      type: list
+      elements: dict
+    restrictions:
+      description: With restrictions, one C(name) and C(state) (C(ready), C(pending), C(drifted) or C(absent)) per restriction in request order.
       type: list
       elements: dict
 """
@@ -233,9 +269,12 @@ def check_arguments(params):
         raise ArgumentError("mark is not printable ASCII without markup characters of at most 256 bytes")
     services = params["services"]
     sources = params.get("ssh_sources", [])
+    restrictions = params.get("restrictions") or []
     if sources and not worker.valid_ssh_sources(sources):
         raise ArgumentError("invalid SSH source prefixes")
-    if not isinstance(services, list) or len(services) > worker.MAX_SERVICES or not (services or sources):
+    if not worker.valid_restrictions(restrictions, params["mark"]):
+        raise ArgumentError("a restriction is not a derived name and three marked files")
+    if not isinstance(services, list) or len(services) > worker.MAX_SERVICES or not (services or sources or restrictions):
         raise ArgumentError("services is not from 1 to 64 services")
     for service in services:
         check_service(service)
@@ -254,9 +293,13 @@ def refusal(reason, cause=None, detail=None):
     return outcome
 
 
-def valid_result(operation, names, value):
+def valid_result(operation, names, value, restricted=None):
     keys = {"changed", "services"}
-    if not isinstance(value, dict) or not keys <= set(value) <= keys | {"sshPolicy"}:
+    if not isinstance(value, dict) or not keys <= set(value) <= keys | {"sshPolicy", "restrictions"}:
+        return False
+    if ("restrictions" in value) != (restricted is not None):
+        return False
+    if restricted is not None and not worker.valid_restriction_evidence(value["restrictions"], restricted):
         return False
     if type(value["changed"]) is not bool:  # pylint: disable=unidiomatic-typecheck
         return False
@@ -276,7 +319,7 @@ def valid_refusal(value, names):
     return value["reason"] not in worker.DETAILED
 
 
-def parse_answer(operation, names, stdout):
+def parse_answer(operation, names, stdout, restricted=None):
     """The worker's one closed answer, or None."""
     if not isinstance(stdout, bytes) or b"\n" in stdout.rstrip(b"\n"):
         return None
@@ -287,7 +330,7 @@ def parse_answer(operation, names, stdout):
     if not isinstance(value, dict) or type(value.get("ok")) is not bool:  # pylint: disable=unidiomatic-typecheck
         return None
     if value["ok"]:
-        return value if set(value) == {"ok", "result"} and valid_result(operation, names, value["result"]) else None
+        return value if set(value) == {"ok", "result"} and valid_result(operation, names, value["result"], restricted) else None
     return value if valid_refusal(value, names) else None
 
 
@@ -303,17 +346,18 @@ def transport_refusal(outcome):
     return None
 
 
-def interpret(operation, names, outcome):
+def interpret(operation, names, outcome, restricted=None):
     problem = transport_refusal(outcome)
     if problem is not None:
         return problem
-    value = parse_answer(operation, names, outcome.stdout)
+    value = parse_answer(operation, names, outcome.stdout, restricted)
     if value is None:
         return refusal("transport", "answer")
     if value["ok"]:
         evidence = {"services": value["result"]["services"]}
-        if "sshPolicy" in value["result"]:
-            evidence["sshPolicy"] = value["result"]["sshPolicy"]
+        for key in ("sshPolicy", "restrictions"):
+            if key in value["result"]:
+                evidence[key] = value["result"][key]
         return {"changed": value["result"]["changed"], "evidence": evidence, "ok": True}
     if value["reason"] == "transport":
         return refusal("transport", "answer")
@@ -356,6 +400,9 @@ def execute(params, run=managedos_guest_ssh.run, now=time.monotonic, sleep=time.
     services = [dict({key: value for key, value in service.items() if key != "addresses" or value is not None}, networks=list(service["networks"] or []))
                 for service in params["services"]]
     payload = {"mark": params["mark"], "operation": params["operation"], "services": services}
+    restricted = [restriction["name"] for restriction in params.get("restrictions") or []] or None
+    if restricted:
+        payload["restrictions"] = [dict(restriction) for restriction in params["restrictions"]]
     sources = params.get("ssh_sources", [])
     if sources:
         payload["sshSources"] = sources
@@ -383,7 +430,7 @@ def execute(params, run=managedos_guest_ssh.run, now=time.monotonic, sleep=time.
         if remaining > 0:
             sleep(remaining)
 
-    outcome = interpret(params["operation"], names, run(argv, canonical(payload), timeout))
+    outcome = interpret(params["operation"], names, run(argv, canonical(payload), timeout), restricted)
     if not arming:
         if outcome["ok"] and outcome["evidence"].get("sshPolicy") == "pending":
             return refusal("transport", "answer")
@@ -394,18 +441,18 @@ def execute(params, run=managedos_guest_ssh.run, now=time.monotonic, sleep=time.
         return outcome
     inspection = canonical(dict({key: value for key, value in payload.items() if key != "confirm"}, operation="inspect"))
     if outcome["evidence"].get("sshPolicy") != "pending":
-        verified = interpret("inspect", names, run(argv, inspection, params["timeout"]))
+        verified = interpret("inspect", names, run(argv, inspection, params["timeout"]), restricted)
         if verified["ok"] and verified["evidence"].get("sshPolicy") == "ready":
             return outcome
         return refusal("host-firewall-failed", "ssh-admission")
     confirmation = canonical(dict({key: value for key, value in payload.items() if key != "confirm"}, operation="confirm"))
-    verified = interpret("confirm", names, run(argv, confirmation, min(params["timeout"], worker.WITHDRAW_SECONDS)))
+    verified = interpret("confirm", names, run(argv, confirmation, min(params["timeout"], worker.WITHDRAW_SECONDS)), restricted)
     if not (verified["ok"] and verified["evidence"].get("sshPolicy") == "ready"):
         withdrawn()
         if verified.get("reason") != "transport":
             return refusal("host-firewall-failed", "ssh-admission")
         # The confirmation's answer was lost: only a later reading proves whether it published.
-        verified = interpret("inspect", names, run(argv, inspection, params["timeout"]))
+        verified = interpret("inspect", names, run(argv, inspection, params["timeout"]), restricted)
         if not (verified["ok"] and verified["evidence"].get("sshPolicy") == "ready"):
             return refusal("host-firewall-failed", "ssh-admission")
     outcome["evidence"]["sshPolicy"] = "ready"
@@ -429,6 +476,12 @@ def main():
                 "networks": {"type": "list", "elements": "str", "required": True},
                 "content": {"type": "str", "required": True},
                 "addresses": {"type": "list", "elements": "str"},
+            }},
+            "restrictions": {"type": "list", "elements": "dict", "default": [], "options": {
+                "name": {"type": "str", "required": True},
+                "policy": {"type": "str", "required": True},
+                "ipv4": {"type": "str", "required": True},
+                "ipv6": {"type": "str", "required": True},
             }},
             "ssh_sources": {"type": "list", "elements": "str", "default": []},
             "timeout": {"type": "int", "default": 300},

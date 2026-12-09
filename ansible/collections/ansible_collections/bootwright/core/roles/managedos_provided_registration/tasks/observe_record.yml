@@ -1,0 +1,31 @@
+---
+- name: Read the block's provided-host record without writing it
+  bootwright.core.managedos_provided_registration:
+    operation: inspect
+    stamp:
+      context: '{{ bootwright_provided_registration_values.ledgerContext }}'
+      ownership: '{{ bootwright_provided_registration_values.ledgerOwnership }}'
+      operation: '{{ bootwright_provided_registration_values.ledgerOperation }}'
+    block: '{{ bootwright_provided_registration_request.identity.block }}'
+    request: '{{ bootwright_provided_registration_digest }}'
+    hostname: '{{ bootwright_provided_registration_request.satellite.hostname }}'
+    content_base_url: '{{ bootwright_provided_registration_request.satellite.contentBaseURL }}'
+    ca_bundle: ''
+  register: managedos_provided_registration_released
+  failed_when: false
+  timeout: 90
+  no_log: true
+
+- name: Resolve a bounded record-read refusal
+  ansible.builtin.import_tasks: refused.yml
+  vars:
+    managedos_provided_registration_answer: '{{ managedos_provided_registration_released }}'
+
+- name: Publish the read provided-host record
+  bootwright.core.managedos_provided_registration_protocol:
+    phase: completed
+    digest: '{{ bootwright_provided_registration_digest }}'
+    answer: '{{ managedos_provided_registration_released }}'
+    released: true
+    outcome: unchanged
+  no_log: true

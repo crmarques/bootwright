@@ -102,7 +102,7 @@ func TestSignOnResumeReappliesWithEveryLeafAndProvesSignOn(t *testing.T) {
 		t.Fatal(diagnostics.Of(err))
 	}
 	runner := &recordingRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: signOnReady(t, e, unit, nil)}}
-	proof, err := NewSignOn(runner).ResumeSignOn(context.Background(), e)
+	proof, err := newTestSignOn(runner).ResumeSignOn(context.Background(), e)
 	if err != nil || !proof.Changed || proof.Provider != "corp-sso" {
 		t.Fatalf("the resume proved %+v (%+v)", proof, diagnostics.Of(err))
 	}
@@ -111,7 +111,7 @@ func TestSignOnResumeReappliesWithEveryLeafAndProvesSignOn(t *testing.T) {
 		t.Fatalf("the resume ran %s for %v lending %q", runner.request.Operation, runner.request.Deadline, lentVariables(runner.request))
 	}
 	off := &recordingRunner{result: lifecycle.RunResult{Outcome: "changed", Evidence: signOnReady(t, e, unit, func(e *Evidence) { e.SSO = "" })}}
-	if _, err := NewSignOn(off).ResumeSignOn(context.Background(), e); err == nil {
+	if _, err := newTestSignOn(off).ResumeSignOn(context.Background(), e); err == nil {
 		t.Fatal("a resume that proved no single sign-on was accepted")
 	}
 }
@@ -120,7 +120,7 @@ func TestASuspendedSignOnObservesCompletedAndAnInterruptedOneRunsNothing(t *test
 	_, e := signOnRun(t, "apply-original")
 	e.SignOn = lifecycle.SignOnSuspended
 	runner := &recordingRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: suspensionEvidence(t, e.Block.RequestDigest, signOnSuspended, false, nil)}}
-	observation, err := NewSignOn(runner).Observe(context.Background(), e)
+	observation, err := newTestSignOn(runner).Observe(context.Background(), e)
 	if err != nil || observation.Effect != reconciliation.EffectCompleted {
 		t.Fatalf("a suspended sign-on observes %+v (%+v)", observation, diagnostics.Of(err))
 	}
@@ -130,7 +130,7 @@ func TestASuspendedSignOnObservesCompletedAndAnInterruptedOneRunsNothing(t *test
 	for _, state := range []string{lifecycle.SignOnSuspending, lifecycle.SignOnResuming} {
 		e.SignOn = state
 		runner := &recordingRunner{result: runner.result}
-		if observation, err := NewSignOn(runner).Observe(context.Background(), e); err == nil || observation.Effect != reconciliation.EffectUnknown || runner.calls != 0 {
+		if observation, err := newTestSignOn(runner).Observe(context.Background(), e); err == nil || observation.Effect != reconciliation.EffectUnknown || runner.calls != 0 {
 			t.Fatalf("a %s sign-on observes %+v after %d runs (%v)", state, observation, runner.calls, err)
 		}
 	}
@@ -155,10 +155,10 @@ func (r resumeRefuser) Run(context.Context, lifecycle.RunRequest) (lifecycle.Run
 func TestAResumeTheProviderRefusedBeforeAnyEffectSaysSo(t *testing.T) {
 	_, e := signOnRun(t, "apply-original")
 	unreachable := signOnReasons()["sign-on-provider-unreachable"]
-	if _, err := NewSignOn(resumeRefuser{unreachable}).ResumeSignOn(context.Background(), e); !errors.Is(err, lifecycle.ErrSignOnUnchanged) {
+	if _, err := newTestSignOn(resumeRefuser{unreachable}).ResumeSignOn(context.Background(), e); !errors.Is(err, lifecycle.ErrSignOnUnchanged) {
 		t.Fatalf("an unreachable provider resumes as %v", err)
 	}
-	if _, err := NewSignOn(resumeRefuser{signOnReasons()["sign-on-unenforced"]}).ResumeSignOn(context.Background(), e); err == nil || errors.Is(err, lifecycle.ErrSignOnUnchanged) {
+	if _, err := newTestSignOn(resumeRefuser{signOnReasons()["sign-on-unenforced"]}).ResumeSignOn(context.Background(), e); err == nil || errors.Is(err, lifecycle.ErrSignOnUnchanged) {
 		t.Fatalf("a refusal after effects resumes as %v", err)
 	}
 }

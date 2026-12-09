@@ -58,8 +58,7 @@ func durableRecords() []durableRecord {
 var hostRecords = []string{
 	"`/etc/bootwright/update.json`",
 	"Receipts under `/etc/bootwright/provided-updates`",
-	"`/etc/bootwright/provided-registration.json`",
-	"`/etc/bootwright/provided-time.json`",
+	"Records under `/etc/bootwright/provided`",
 	"`/etc/bootwright/host-selinux.json`",
 	"`/etc/bootwright/network-marker.json`, mode 0644",
 	"`/etc/bootwright/registration.json`",

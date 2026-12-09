@@ -10,6 +10,9 @@
       - bootwright_provided_registration_request.satellite.contentBaseURL | length <= 2048
       - bootwright_provided_registration_request.satellite.contentBaseURL is match('^https://')
       - bootwright_provided_registration_digest is match('^[0-9a-f]{64}$(?!\n)')
+      - bootwright_provided_registration_values.ledgerOwnership is match('^ctx-[0-9a-f]{32}$(?!\n)')
+      - bootwright_provided_registration_values.ledgerOperation is match('^op-[0-9a-f]{32}$(?!\n)')
+      - bootwright_provided_registration_values.ledgerRelease in ['', 'inspect']
     quiet: true
   no_log: true
 
@@ -17,28 +20,10 @@
   bootwright.core.managedos_provided_registration_protocol:
     phase: loaded
 
-- name: Observe the registration of the host
-  bootwright.core.managedos_provided_registration:
-    operation: observe
-    request: '{{ bootwright_provided_registration_digest }}'
-    hostname: '{{ bootwright_provided_registration_request.satellite.hostname }}'
-    content_base_url: '{{ bootwright_provided_registration_request.satellite.contentBaseURL }}'
-    ca_bundle: "{{ lookup('ansible.builtin.file', bootwright_provided_registration_material.satelliteCA, rstrip=false) }}"
-  register: managedos_provided_registration_observed
-  failed_when: false
-  timeout: 90
-  no_log: true
+- name: Read the provided-host record a removal released
+  ansible.builtin.include_tasks: observe_record.yml
+  when: bootwright_provided_registration_values.ledgerRelease == 'inspect'
 
-- name: Resolve a bounded observation refusal
-  ansible.builtin.import_tasks: refused.yml
-  vars:
-    managedos_provided_registration_answer: '{{ managedos_provided_registration_observed }}'
-
-- name: Publish observed provided registration evidence
-  bootwright.core.managedos_provided_registration_protocol:
-    phase: completed
-    digest: '{{ bootwright_provided_registration_digest }}'
-    answer: '{{ managedos_provided_registration_observed }}'
-    observed: true
-    outcome: unchanged
-  no_log: true
+- name: Observe the provided host
+  ansible.builtin.include_tasks: observe_host.yml
+  when: bootwright_provided_registration_values.ledgerRelease != 'inspect'

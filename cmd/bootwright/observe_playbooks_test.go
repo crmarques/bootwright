@@ -94,38 +94,58 @@ func observeAllowlist() map[observeTaskKey]observeAllowance {
 	}
 	const hostname = "managedos_provided_hostname"
 	const hostnameProtocol = observeCollection + "managedos_provided_hostname_protocol"
-	add(hostname, "observe.yml", observeCollection+hostname, "reads the static and kernel hostname without writing it", observeIs("operation", "observe"))
-	add(hostname, "observe.yml", hostnameProtocol, "publishes read-only hostname evidence", func(params, _ map[string]any) bool {
-		return params["phase"] == "loaded" || params["phase"] == "completed" && params["observed"] == true
-	})
 	add(hostname, "observe.yml", "ansible.builtin.assert", "validates the frozen request in memory", read)
+	add(hostname, "observe.yml", hostnameProtocol, "hands the runner its loaded record before either read", observeIs("phase", "loaded"))
+	add(hostname, "observe_host.yml", observeCollection+hostname, "reads the static and kernel hostname without writing it", observeIs("operation", "observe"))
+	add(hostname, "observe_host.yml", hostnameProtocol, "publishes read-only hostname evidence", func(params, _ map[string]any) bool {
+		return params["phase"] == "completed" && params["observed"] == true
+	})
+	add(hostname, "observe_record.yml", observeCollection+hostname, "reads the block's provided-host record without its lock or any write", observeIs("operation", "inspect"))
+	add(hostname, "observe_record.yml", hostnameProtocol, "publishes the read provided-host record", func(params, _ map[string]any) bool {
+		return params["phase"] == "completed" && params["released"] == true
+	})
 	add(hostname, "refused.yml", hostnameProtocol, "publishes a bounded read-only refusal", observeIs("phase", "refused"))
 	add(hostname, "refused.yml", "ansible.builtin.fail", "reports a failed read without touching the host", read)
 	const update = "managedos_provided_update"
 	const updateProtocol = observeCollection + "managedos_provided_update_protocol"
-	add(update, "observe.yml", observeCollection+update, "reads the provided update receipt and OS state", observeIs("operation", "observe"))
-	add(update, "observe.yml", updateProtocol, "publishes read-only update evidence", func(params, _ map[string]any) bool {
-		return params["phase"] == "loaded" || params["phase"] == "completed" && params["observed"] == true
-	})
 	add(update, "observe.yml", "ansible.builtin.assert", "validates the frozen request in memory", read)
+	add(update, "observe.yml", updateProtocol, "hands the runner its loaded record before either read", observeIs("phase", "loaded"))
+	add(update, "observe_host.yml", observeCollection+update, "reads the provided update receipt and OS state", observeIs("operation", "observe"))
+	add(update, "observe_host.yml", updateProtocol, "publishes read-only update evidence", func(params, _ map[string]any) bool {
+		return params["phase"] == "completed" && params["observed"] == true
+	})
+	add(update, "observe_record.yml", observeCollection+update, "reads the block's provided-host record without its lock or any write", observeIs("operation", "inspect"))
+	add(update, "observe_record.yml", updateProtocol, "publishes the read provided-host record", func(params, _ map[string]any) bool {
+		return params["phase"] == "completed" && params["released"] == true
+	})
 	add(update, "refused.yml", updateProtocol, "publishes a bounded read-only refusal", observeIs("phase", "refused"))
 	add(update, "refused.yml", "ansible.builtin.fail", "reports a failed read without touching the host", read)
 	const registration = "managedos_provided_registration"
 	const registrationProtocol = observeCollection + "managedos_provided_registration_protocol"
-	add(registration, "observe.yml", observeCollection+registration, "reads the consumer certificate, rhsm.conf, the Satellite CA and redhat.repo", observeIs("operation", "observe"))
-	add(registration, "observe.yml", registrationProtocol, "publishes read-only registration evidence", func(params, _ map[string]any) bool {
-		return params["phase"] == "loaded" || params["phase"] == "completed" && params["observed"] == true
-	})
 	add(registration, "observe.yml", "ansible.builtin.assert", "validates the frozen request in memory", read)
+	add(registration, "observe.yml", registrationProtocol, "hands the runner its loaded record before either read", observeIs("phase", "loaded"))
+	add(registration, "observe_host.yml", observeCollection+registration, "reads the consumer certificate, rhsm.conf, the Satellite CA and redhat.repo", observeIs("operation", "observe"))
+	add(registration, "observe_host.yml", registrationProtocol, "publishes read-only registration evidence", func(params, _ map[string]any) bool {
+		return params["phase"] == "completed" && params["observed"] == true
+	})
+	add(registration, "observe_record.yml", observeCollection+registration, "reads the block's provided-host record without its lock or any write", observeIs("operation", "inspect"))
+	add(registration, "observe_record.yml", registrationProtocol, "publishes the read provided-host record", func(params, _ map[string]any) bool {
+		return params["phase"] == "completed" && params["released"] == true
+	})
 	add(registration, "refused.yml", registrationProtocol, "publishes a bounded read-only refusal", observeIs("phase", "refused"))
 	add(registration, "refused.yml", "ansible.builtin.fail", "reports a failed read without touching the host", read)
 	const timeSync = "managedos_provided_time"
 	const timeProtocol = observeCollection + "managedos_provided_time_protocol"
-	add(timeSync, "observe.yml", observeCollection+timeSync, "reads the rollback record, chrony.conf, chronyd's state and NTPSynchronized without writing them", observeIs("operation", "observe"))
-	add(timeSync, "observe.yml", timeProtocol, "publishes read-only time synchronization evidence", func(params, _ map[string]any) bool {
-		return params["phase"] == "loaded" || params["phase"] == "completed" && params["observed"] == true
-	})
 	add(timeSync, "observe.yml", "ansible.builtin.assert", "validates the frozen request in memory", read)
+	add(timeSync, "observe.yml", timeProtocol, "hands the runner its loaded record before either read", observeIs("phase", "loaded"))
+	add(timeSync, "observe_host.yml", observeCollection+timeSync, "reads the rollback record, chrony.conf, chronyd's state and NTPSynchronized without writing them", observeIs("operation", "observe"))
+	add(timeSync, "observe_host.yml", timeProtocol, "publishes read-only time synchronization evidence", func(params, _ map[string]any) bool {
+		return params["phase"] == "completed" && params["observed"] == true
+	})
+	add(timeSync, "observe_record.yml", observeCollection+timeSync, "reads the block's provided-host record without its lock or any write", observeIs("operation", "inspect"))
+	add(timeSync, "observe_record.yml", timeProtocol, "publishes the read provided-host record", func(params, _ map[string]any) bool {
+		return params["phase"] == "completed" && params["released"] == true
+	})
 	add(timeSync, "refused.yml", timeProtocol, "publishes a bounded read-only refusal", observeIs("phase", "refused"))
 	add(timeSync, "refused.yml", "ansible.builtin.fail", "reports a failed read without touching the host", read)
 	const selinux = "managedos_host_selinux"
@@ -216,6 +236,11 @@ func observeAllowlist() map[observeTaskKey]observeAllowance {
 	}
 	add("managedos_host_firewall", "installed_observe.yml", observeCollection+"managedos_firewall_protocol", "publishes bounded read-only service evidence", read)
 	add("managedos_host_firewall", "provided_observe.yml", observeCollection+"managedos_host_firewall", "runs only the read-only shared host firewall inspection", observeRegistrationInspect)
+	add("managedos_host_firewall", "provided_record.yml", "ansible.builtin.fail", "reports a failed record read without touching the host", read)
+	add("managedos_host_firewall", "provided_record.yml", observeCollection+"managedos_firewall_protocol", "publishes a bounded refusal or the read provided-host record", func(params, _ map[string]any) bool {
+		return params["phase"] == "refused" || params["phase"] == "completed" && params["observed"] == true
+	})
+	add("managedos_host_firewall", "provided_record.yml", observeCollection+"managedos_host_firewall", "reads the daemon preparation's provided-host record without its lock or any write", observeIs("operation", "read"))
 	return allow
 }
 

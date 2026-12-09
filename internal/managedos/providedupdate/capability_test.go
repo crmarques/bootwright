@@ -3,11 +3,11 @@ package providedupdate
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"testing"
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
-	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -45,26 +45,20 @@ func TestUpdateDoesNotCompleteWithoutProvedReboot(t *testing.T) {
 	}
 }
 
-func TestUpdateRemovalRetainsTheHostWithoutRunningAnAdapter(t *testing.T) {
-	execution := updateExecution(t)
-	capability := New(runnerFunc(func(context.Context, lifecycle.RunRequest) (lifecycle.RunResult, error) {
-		t.Fatal("removal reached the update adapter")
-		return lifecycle.RunResult{}, nil
-	}))
-	removal, err := capability.Removal(t.Context(), execution.Block)
-	if err != nil || !removal.TakesNoAction || len(removal.Impacts) != 0 || len(removal.Effects) == 0 {
+func TestProvidedLedgerRemovalEffectsEqualTheDeclaredSettings(t *testing.T) {
+	removal, err := New(nil).Removal(t.Context(), updateExecution(t).Block)
+	if err != nil || removal.TakesNoAction || !removal.Reads || len(removal.Effects) < len(settings)+2 {
 		t.Fatalf("the removal declares %+v, %v", removal, err)
+	}
+	for _, setting := range settings {
+		if !slices.ContainsFunc(removal.Effects, func(effect reconciliation.LocatedEffect) bool { return effect.Object == setting.Shown }) {
+			t.Fatalf("the removal omits %q: %+v", setting.Key, removal.Effects)
+		}
 	}
 	for _, effect := range removal.Effects {
 		if effect.Location != "machine/witness/root" || effect.Disposition.Reason != reconciliation.RetainedOperatorHost {
 			t.Fatalf("the removal declares the effect %+v", effect)
 		}
-	}
-	if result, err := capability.Destroy(t.Context(), execution); result.Outcome != reconciliation.OutcomeFailed || len(diagnostics.Of(err)) != 1 || diagnostics.Of(err)[0].Code != "engine.request-defect" {
-		t.Fatalf("destroy of a declared removal = %+v, %v", result, err)
-	}
-	if observation, err := capability.ObserveRemoval(t.Context(), execution); observation.Effect != reconciliation.EffectUnknown || len(diagnostics.Of(err)) != 1 || diagnostics.Of(err)[0].Code != "engine.request-defect" {
-		t.Fatalf("removal observation of a declared removal = %+v, %v", observation, err)
 	}
 }
 
@@ -84,7 +78,7 @@ func updateExecution(t *testing.T) lifecycle.Execution {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return lifecycle.Execution{ApplyOperation: "op-0123456789abcdef0123456789abcdef",
+	return lifecycle.Execution{ApplyOperation: "op-0123456789abcdef0123456789abcdef", Context: "lab", OwnershipID: "ctx-0123456789abcdef0123456789abcdef",
 		Block: reconciliation.Block{BlockDefinition: definition, RequestDigest: digest}}
 }
 

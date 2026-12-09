@@ -1,10 +1,12 @@
 package providedtime
 
 import (
+	"maps"
 	"regexp"
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/managedos/providedledger"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
@@ -18,7 +20,8 @@ var (
 func refusals(request Request) map[string]error {
 	name, servers := "Machine/"+request.Identity.Object, strings.Join(request.Servers, ", ")
 	refuse := func(stop diagnostics.Stop, message, remedy string) error { return stop.Fail(message, remedy) }
-	return map[string]error{
+	refusals := providedledger.Refusals("time", request.Identity.Object, timeRefused.Fail)
+	maps.Copy(refusals, map[string]error{
 		"time-service-conflict": lifecycle.DetailRefusal{Render: func(detail string) error {
 			unit := "unknown"
 			for _, known := range conflictUnits {
@@ -42,6 +45,7 @@ func refusals(request Request) map[string]error {
 				"make "+servers+" reachable from "+name+" on UDP port 123, or name servers it can reach in spec.os.provided.ntp, and repeat apply; the host keeps the configuration it had")
 		}},
 		"time-unavailable": refuse(timeRefused, name+" could not run chronyd's tools or read, change or restore its chrony configuration",
-			"restore chronyd and the route to its tools on "+name+", or, when /etc/bootwright/provided-time.json is unreadable or outstanding, restore /etc/chrony.conf and chronyd from it by hand and remove it, and repeat apply"),
-	}
+			"restore chronyd and the route to its tools on "+name+", and repeat apply; its record under "+providedledger.Directory+" keeps the before-state the next apply restores on failure"),
+	})
+	return refusals
 }

@@ -49,6 +49,13 @@ KEYWORDS = frozenset({
     "until", "vars", "when",
 })
 
+# The one task that may outlive its own unreachable host: the provided firewall's
+# confirmation, whose fresh session a just-loaded policy may cut off, and whose
+# silence the role reports as unknown rather than failing the play.
+UNREACHABLE_TOLERATED = frozenset({
+    ("managedos_host_firewall/tasks/provided_apply.yml", "Confirm the armed firewall start and SSH source policy from the fresh session"),
+})
+
 ROLE_IMPORTS = ("ansible.builtin.import_role", "ansible.builtin.include_role")
 INCLUDES = ROLE_IMPORTS + ("ansible.builtin.import_tasks", "ansible.builtin.include_tasks")
 
@@ -197,7 +204,7 @@ def load(path):
 
 def action(task):
     """The one action a task runs, or None for a block."""
-    found = [key for key in task if key not in KEYWORDS]
+    found = [key for key in task if key not in KEYWORDS and key != "ignore_unreachable"]
     return found[0] if len(found) == 1 else None
 
 
@@ -379,6 +386,12 @@ def test_every_task_names_one_action_or_is_a_block():
                 problems.append("%s: %r carries %s, which name no single action"
                                 % (label(path), task.get("name"), sorted(set(task) - KEYWORDS)))
     assert not problems, "\n".join(problems)
+
+
+def test_only_the_provided_firewall_confirmation_tolerates_an_unreachable_host():
+    found = {(label(path), task.get("name")) for path in task_files() for task in role_tasks.flatten(load(path))
+             if "ignore_unreachable" in task}
+    assert found == UNREACHABLE_TOLERATED
 
 
 def handoff_problems(where, tasks):

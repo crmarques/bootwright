@@ -7,6 +7,7 @@ from ansible_collections.bootwright.core.plugins.module_utils import adapter_pro
 from ansible_collections.bootwright.core.plugins.module_utils.controller_channel import emit
 from ansible_collections.bootwright.core.plugins.module_utils.managedos_provided_update import REFUSALS, STATES
 from ansible_collections.bootwright.core.plugins.module_utils.managedos_update_worker import MAJOR, RELEASE, of_major, reaches
+from ansible_collections.bootwright.core.plugins.module_utils.provided_ledger import valid_projection
 
 VERSION = "provided-os-update-evidence-v1"
 
@@ -33,7 +34,16 @@ def completion(arguments):
     if not isinstance(answer, dict) or answer.get("ok") is not True or answer.get("state") not in STATES:
         raise ValueError("provided update answer")
     state, packages, rebooted = answer["state"], answer.get("packages"), answer.get("rebooted")
-    if type(packages) is not int or not 0 <= packages <= 2147483647 or type(rebooted) is not bool:  # pylint: disable=unidiomatic-typecheck
+    if arguments.get("released") is True:
+        if state not in ("released", "held", "absent") or packages != 0 or rebooted is not False or not valid_projection(answer.get("settings")):
+            raise ValueError("provided update release")
+        return {"version": VERSION, "request": adapter_protocol.request_digest(arguments.get("digest")), "state": state, "release": release,
+                "packages": 0, "rebooted": False, "postcondition": True, "settings": answer["settings"]}, None
+    if state in ("released", "held"):
+        raise ValueError("provided update answer")
+    recorded = answer.get("recorded")
+    if (type(packages) is not int or not 0 <= packages <= 2147483647  # pylint: disable=unidiomatic-typecheck
+            or type(rebooted) is not bool or type(recorded) is not bool):  # pylint: disable=unidiomatic-typecheck
         raise ValueError("provided update evidence")
     if (rebooted != (state == "complete" and packages > 0)
             or (state in ("absent", "pending") and packages != 0) or (state == "upgraded" and packages == 0)):
@@ -42,7 +52,7 @@ def completion(arguments):
         return None, "the provided host update did not prove completion"
     evidence = {"version": VERSION, "request": adapter_protocol.request_digest(arguments.get("digest")),
                 "state": state, "release": release, "packages": packages, "rebooted": rebooted,
-                "postcondition": state == "complete"}
+                "postcondition": state == "complete", "recorded": recorded}
     if latest:
         evidence["release"], target = realized(release, answer)
         if target is not None:

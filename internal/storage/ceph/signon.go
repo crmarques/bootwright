@@ -28,7 +28,7 @@ const (
 )
 
 func SignOnContentDigest() string {
-	return reconciliation.ContentDigestOf(SignOnImplementation, SignOnVersion, EvidenceVersion, SignOnSuspensionVersion, PhysicalRetirementImplementation, SignOnAccessRule, "disjoint-ceph-journal-keys-v1", RegistryRefreshRule)
+	return reconciliation.ContentDigestOf(SignOnImplementation, SignOnVersion, EvidenceVersion, SignOnSuspensionVersion, PhysicalRetirementImplementation, SignOnAccessRule, "disjoint-ceph-journal-keys-v1", RegistryRefreshRule, "frozen-listener-source-restrictions")
 }
 
 func SignOnBlockID(cluster string) string {
@@ -61,19 +61,21 @@ type SignOnTarget struct {
 }
 
 type SignOnRequest struct {
-	Bindings       []ServiceBinding `json:"bindings"`
-	Budgets        CallBudgets      `json:"budgets"`
-	Cluster        string           `json:"cluster"`
-	Controller     string           `json:"controller"`
-	Document       json.RawMessage  `json:"document"`
-	Gateway        SignOnGateway    `json:"gateway"`
-	HostSecretRefs []string         `json:"hostSecretRefs"`
-	Image          string           `json:"image"`
-	Machines       []string         `json:"machines"`
-	Object         string           `json:"object"`
-	Provider       SignOnProvider   `json:"provider"`
-	RegistryRef    string           `json:"registryRef"`
-	Version        string           `json:"version"`
+	Bindings        []ServiceBinding              `json:"bindings"`
+	Budgets         CallBudgets                   `json:"budgets"`
+	Cluster         string                        `json:"cluster"`
+	Controller      string                        `json:"controller"`
+	Document        json.RawMessage               `json:"document"`
+	Gateway         SignOnGateway                 `json:"gateway"`
+	HostSecretRefs  []string                      `json:"hostSecretRefs"`
+	Image           string                        `json:"image"`
+	Machines        []string                      `json:"machines"`
+	NegativeTargets []string                      `json:"negativeTargets,omitempty"`
+	Object          string                        `json:"object"`
+	Provider        SignOnProvider                `json:"provider"`
+	RegistryRef     string                        `json:"registryRef"`
+	Restrictions    []machine.ListenerRestriction `json:"restrictions"`
+	Version         string                        `json:"version"`
 }
 
 type signOnArgument struct {
@@ -190,7 +192,7 @@ func (r SignOnRequest) consistent() bool {
 	if mounted != r.Provider.TrustBundle || !mounted && len(document.CustomConfigs) != 0 {
 		return false
 	}
-	return r.bindingsConsistent()
+	return r.bindingsConsistent() && signOnRestrictionsValid(r.Restrictions, r.Machines) && signOnTargetsValid(r.NegativeTargets, len(r.Machines))
 }
 
 func (r SignOnRequest) bindingsConsistent() bool {
@@ -266,6 +268,12 @@ func signOnRequest(c api.Catalog, object api.Object, base Request, controller st
 	r := SignOnRequest{Version: SignOnVersion, Budgets: coreBudgets.calls(), Object: object.Name(), Cluster: base.Cluster, Controller: controller, Image: base.Auxiliary[at].Image,
 		HostSecretRefs: hostSecretRefs(base.Hosts), Machines: requestMachines(base), RegistryRef: base.RegistryRef, Bindings: []ServiceBinding{},
 		Provider: SignOnProvider{IssuerURL: provider.Spec().Get("issuerURL").Text(), Name: provider.Name(), TrustBundle: bundle != ""}}
+	var err error
+	r.Restrictions, err = signOnRestrictions(c, cluster)
+	if err != nil {
+		return SignOnRequest{}, err
+	}
+	r.NegativeTargets = negativeSignOnTargets(c, r, base.Hosts)
 	document, _, err := signOnDocument(cluster, object, r.Provider.IssuerURL, r.Provider.TrustBundle)
 	if err != nil {
 		return SignOnRequest{}, err
@@ -286,7 +294,7 @@ func signOnRequest(c api.Catalog, object api.Object, base Request, controller st
 
 const (
 	signOnEnableImpact     = "Bootwright enables the dashboard's OAuth2 single sign-on; local sign-in returns only after bootwright cluster sign-on suspend"
-	signOnPortImpact       = "while sign-on is on, any client that reaches port 8443 of a manager host acts as the dashboard admin without signing in (an upstream defect); keep it reachable only from the management gateway hosts"
+	signOnPortImpact       = "the dashboard and monitoring listeners accept only the management gateway and the declared Ceph clients; browser access goes through the gateway"
 	signOnDelegateImpact   = "cephadm reconfigures the management gateway, Grafana, Prometheus and Alertmanager for single sign-on; their blocks do not change"
 	signOnLoginsImpact     = "while sign-on is on, cephadm turns off Grafana's login form and Prometheus and Alertmanager basic authentication: their local logins gate nothing until bootwright cluster sign-on suspend"
 	signOnRestrictedImpact = "the management gateway requires an allowed value in the OIDC claim for every signed-in user and does not accept JWT bearer sign-in"
@@ -343,14 +351,20 @@ func signOnRequires(r SignOnRequest, base Request, cluster api.Object) []reconci
 }
 
 type SignOnCapability struct {
-	runner Runner
-	proofs DependencyProofs
+	runner   Runner
+	proofs   DependencyProofs
+	firewall SignOnFirewallProofs
 }
 
 func NewSignOn(runner Runner) SignOnCapability { return SignOnCapability{runner: runner} }
 
 func (c SignOnCapability) WithProofs(proofs DependencyProofs) SignOnCapability {
 	c.proofs = proofs
+	return c
+}
+
+func (c SignOnCapability) WithFirewallProofs(proofs SignOnFirewallProofs) SignOnCapability {
+	c.firewall = proofs
 	return c
 }
 
@@ -380,16 +394,9 @@ func (c SignOnCapability) Plan(ctx context.Context, input lifecycle.PlanInput) (
 		if _, err := DecodeSignOnRequest(canonical); err != nil {
 			return plan, err
 		}
-		if input.Verb == reconciliation.Apply {
-			warnings, err := signOnExposure(catalog, cluster, object.Name(), input.Context.Name)
-			if err != nil {
-				return plan, err
-			}
-			plan.Warnings = append(plan.Warnings, warnings...)
-		}
 		removal := signOnRemoval(input.Verb, r)
 		plan.Definitions = append(plan.Definitions, reconciliation.BlockDefinition{ID: SignOnBlockID(r.Cluster), Description: removal.Description, Stage: reconciliation.StageClusters,
-			Requires: signOnRequires(r, base, cluster), Dependencies: []string{}, Exclusive: exclusiveFor("signon", Request{Cluster: r.Cluster}), Throttle: ThrottleKey(r.Cluster),
+			Requires: withSignOnFirewalls(signOnRequires(r, base, cluster), r.Restrictions), Dependencies: []string{}, Exclusive: exclusiveFor("signon", Request{Cluster: r.Cluster}), Throttle: ThrottleKey(r.Cluster),
 			Impacts: removal.Impacts, Kind: string(api.CephSignOn), Object: object.Name(), Implementation: SignOnImplementation, ContentDigest: SignOnContentDigest(), Request: canonical})
 		plan.Secrets = append(plan.Secrets, r.SecretReferences()...)
 	}
@@ -570,11 +577,14 @@ func (c SignOnCapability) runLending(ctx context.Context, e lifecycle.Execution,
 }
 
 func (c SignOnCapability) Apply(ctx context.Context, e lifecycle.Execution) (lifecycle.Result, error) {
-	r, unit, err := c.prepare(ctx, e)
+	request, unit, err := c.prepare(ctx, e)
 	if err != nil {
 		return lifecycle.Result{Outcome: reconciliation.OutcomeFailed}, err
 	}
-	result, err := c.run(ctx, e, "apply", r, unit)
+	if err := c.requireFirewall(ctx, e, request); err != nil {
+		return lifecycle.Result{Outcome: reconciliation.OutcomeFailed}, err
+	}
+	result, err := c.run(ctx, e, "apply", request, unit)
 	if err != nil {
 		return lifecycle.Result{Outcome: lifecycle.AttemptOutcome(err)}, err
 	}
@@ -597,6 +607,9 @@ func (c SignOnCapability) Observe(ctx context.Context, e lifecycle.Execution) (l
 	}
 	if e.SignOn != "" {
 		return c.observeSuspended(ctx, e, unit)
+	}
+	if err := c.requireFirewall(ctx, e, request); err != nil {
+		return unknown, err
 	}
 	result, err := c.run(ctx, e, "observe", request, unit)
 	if err != nil {

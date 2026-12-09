@@ -939,7 +939,7 @@ func (s AdminCredentialService) adminCredentialExecution(ctx context.Context, tx
 	if err != nil {
 		return Execution{}, err
 	}
-	execution := Execution{Context: tx.Identity().Name, Incarnation: tx.Identity().Incarnation, Block: login.block,
+	execution := Execution{Context: tx.Identity().Name, OwnershipID: tx.Identity().OwnershipID, Incarnation: tx.Identity().Incarnation, Block: login.block,
 		ApplyOperation: owner.ID, ApplyRegistered: owner.Created, PreviousEvidence: own, Proved: proved, ApplyProved: proved,
 		Material: lent, Launch: launch,
 		LocateTool: func(inner context.Context, tool evidence.InstalledTool) (string, error) {

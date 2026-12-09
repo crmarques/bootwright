@@ -3,12 +3,14 @@ package providedregistration
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"slices"
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/managedos"
+	"github.com/crmarques/bootwright/internal/managedos/providedledger"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -20,11 +22,23 @@ type Capability struct{ runner Runner }
 func New(runner Runner) Capability { return Capability{runner: runner} }
 
 type Evidence struct {
-	Consumer      string `json:"consumer"`
-	Postcondition bool   `json:"postcondition"`
-	Request       string `json:"request"`
-	State         string `json:"state"`
-	Version       string `json:"version"`
+	Consumer      string                    `json:"consumer"`
+	Postcondition bool                      `json:"postcondition"`
+	Recorded      *bool                     `json:"recorded,omitempty"`
+	Request       string                    `json:"request"`
+	Settings      []providedledger.Reported `json:"settings,omitempty"`
+	State         string                    `json:"state"`
+	Version       string                    `json:"version"`
+}
+
+var settings = []providedledger.Setting{
+	{Key: "repo-ca-file", Class: providedledger.ClassFile, Shown: "the Satellite CA /etc/rhsm/ca/bootwright-satellite.pem"},
+	{Key: "rhsm.baseurl", Class: providedledger.ClassSetting, Shown: "rhsm.baseurl in /etc/rhsm/rhsm.conf"},
+	{Key: "rhsm.repo_ca_cert", Class: providedledger.ClassSetting, Shown: "rhsm.repo_ca_cert in /etc/rhsm/rhsm.conf"},
+	{Key: "server.hostname", Class: providedledger.ClassSetting, Shown: "server.hostname in /etc/rhsm/rhsm.conf"},
+	{Key: "server.insecure", Class: providedledger.ClassSetting, Shown: "server.insecure in /etc/rhsm/rhsm.conf"},
+	{Key: "server.port", Class: providedledger.ClassSetting, Shown: "server.port in /etc/rhsm/rhsm.conf"},
+	{Key: "server.prefix", Class: providedledger.ClassSetting, Shown: "server.prefix in /etc/rhsm/rhsm.conf"},
 }
 
 func (Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecycle.CapabilityPlan, error) {
@@ -117,7 +131,7 @@ func (Capability) SecretClasses(block reconciliation.Block) (secrets.Classes, er
 }
 
 func (c Capability) Apply(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
-	result, state, err := c.run(ctx, execution, "apply", 10*time.Minute)
+	result, state, err := c.run(ctx, execution, "apply", "", 10*time.Minute)
 	if err != nil {
 		return lifecycle.Result{Outcome: lifecycle.AttemptOutcome(err)}, err
 	}
@@ -128,11 +142,11 @@ func (c Capability) Apply(ctx context.Context, execution lifecycle.Execution) (l
 }
 
 func (c Capability) Observe(ctx context.Context, execution lifecycle.Execution) (lifecycle.Observation, error) {
-	result, state, err := c.run(ctx, execution, "observe", 2*time.Minute)
+	result, state, err := c.run(ctx, execution, "observe", "", 2*time.Minute)
 	return lifecycle.Observation{Effect: state, Outcome: reconciliation.OutcomeUnchanged, Evidence: result.Evidence}, err
 }
 
-func (c Capability) run(ctx context.Context, execution lifecycle.Execution, operation string, deadline time.Duration) (lifecycle.RunResult, reconciliation.EffectState, error) {
+func (c Capability) run(ctx context.Context, execution lifecycle.Execution, operation, ledger string, deadline time.Duration) (lifecycle.RunResult, reconciliation.EffectState, error) {
 	unknown := reconciliation.EffectUnknown
 	request, err := decodeBlock(execution.Block)
 	if err != nil {
@@ -141,17 +155,37 @@ func (c Capability) run(ctx context.Context, execution lifecycle.Execution, oper
 	if c.runner == nil || execution.ApplyOperation == "" {
 		return lifecycle.RunResult{}, unknown, requestInvalid.Fail("provided registration requires its adapter and original apply identity", "")
 	}
+	values, err := providedledger.Values(execution, request.Identity.Object, ledger, nil)
+	if err != nil {
+		return lifecycle.RunResult{}, unknown, requestInvalid.Fail("provided registration of Machine/"+request.Identity.Object+": "+err.Error(), "")
+	}
 	result, err := c.runner.Run(ctx, lifecycle.RunFor(execution, lifecycle.Invocation{
 		Implementation: Implementation, Operation: operation, Variable: "bootwright_provided_registration",
 		Canonical: execution.Block.Request, Placement: request.Placement, Deadline: deadline,
 		Materials: []lifecycle.MaterialFile{{Name: "satellite-ca", Secret: request.Satellite.TrustBundleRef, Part: secrets.CertificatePart, Variable: "satelliteCA"}},
-		Refusals:  refusals(request),
+		Values:    values, Refusals: refusals(request),
 	}))
 	if err != nil {
 		return result, unknown, err
 	}
-	evidence, err := reconciliation.DecodeEvidence[Evidence](result.Evidence, 4096, "provided registration")
+	evidence, err := reconciliation.DecodeEvidence[Evidence](result.Evidence, providedledger.MaxEvidence, "provided registration")
 	if err != nil || evidence.Version != EvidenceVersion || evidence.Request != execution.Block.RequestDigest {
+		return result, unknown, nil
+	}
+	recorded := providedledger.Recorded[Evidence](execution.PreviousEvidence)
+	if effect, removal := providedledger.Released(ledger, evidence.State, recorded); removal {
+		if !providedledger.ValidReported(evidence.Settings, settings) || evidence.Consumer != "" || !providedledger.Settled(ledger, evidence.State, evidence.Postcondition) {
+			return result, unknown, nil
+		}
+		if providedledger.Missing(ledger, evidence.State, recorded) {
+			return result, unknown, providedledger.MissingRecord("registration", request.Identity.Object, execution, registrationRefused.Fail)
+		}
+		if ledger == providedledger.ReleaseOperation && effect == reconciliation.EffectCompleted {
+			providedledger.Report(ctx, execution, request.Identity.Object, evidence.Settings)
+		}
+		return result, effect, nil
+	}
+	if evidence.Settings != nil {
 		return result, unknown, nil
 	}
 	switch evidence.State {
@@ -177,7 +211,8 @@ func (c Capability) run(ctx context.Context, execution lifecycle.Execution, oper
 func refusals(request Request) map[string]error {
 	name, hostname, bundle := "Machine/"+request.Identity.Object, request.Satellite.Hostname, "Secret/"+request.Satellite.TrustBundleRef
 	refuse := func(message, remedy string) error { return registrationRefused.Fail(message, remedy) }
-	return map[string]error{
+	ledger := providedledger.Refusals("registration", request.Identity.Object, registrationRefused.Fail)
+	maps.Copy(ledger, map[string]error{
 		"registration-absent": refuse(name+" holds no consumer certificate, and the registration of a provided Machine is its owner's",
 			"register "+name+" with the Satellite "+hostname+", under any of its names, and repeat apply"),
 		"registration-foreign": refuse("the Satellite "+hostname+" does not know the consumer that "+name+" is registered as",
@@ -188,10 +223,15 @@ func refusals(request Request) map[string]error {
 			return refuse("the CA trust path of "+name+" is not safe: "+managedos.TrustPathFinding(detail), managedos.TrustPathRemedy+", and repeat apply")
 		}},
 		"registration-unavailable": refuse(name+" could not prove its consumer to the Satellite "+hostname+" or run its subscription tooling",
-			"restore the route from "+name+" to the Satellite "+hostname+" and its subscription tooling, or, when its record /etc/bootwright/provided-registration.json is unreadable, restore its settings by hand and remove it, and repeat apply"),
+			"restore the route from "+name+" to the Satellite "+hostname+" and its subscription tooling, whose record under "+providedledger.Directory+" keeps the settings a failed apply restores, and repeat apply"),
 		"registration-content-root": refuse("the repositories of "+name+" are not all served beneath the content root "+request.Satellite.ContentBaseURL,
 			"make the Satellite "+hostname+" serve the host's repositories beneath "+request.Satellite.ContentBaseURL+", or correct spec.rhsm.satellite.contentBaseURL on Entitlement/"+request.EntitlementRef+", and repeat apply"),
-	}
+	})
+	return ledger
+}
+
+func validRelease(evidence Evidence) bool {
+	return (evidence.State == "released" || evidence.State == "absent") && evidence.Consumer == "" && evidence.Postcondition && providedledger.ValidReported(evidence.Settings, settings)
 }
 
 func (Capability) Removal(ctx context.Context, block reconciliation.Block) (lifecycle.Removal, error) {
@@ -202,7 +242,27 @@ func (Capability) Removal(ctx context.Context, block reconciliation.Block) (life
 	if err != nil {
 		return lifecycle.Removal{}, err
 	}
-	return lifecycle.Removal{Reads: false, Description: retentionDescription(request.Identity.Object), Effects: effects(request.Identity.Object), TakesNoAction: true}, nil
+	return lifecycle.Removal{Reads: true, Description: retentionDescription(request.Identity.Object), Effects: effects(request.Identity.Object)}, nil
+}
+
+func (Capability) Adopts(block reconciliation.Block) []string {
+	return []string{block.Object}
+}
+
+func (Capability) Loci(block reconciliation.Block) []lifecycle.Locus {
+	return []lifecycle.Locus{{Machine: block.Object, Methods: []string{lifecycle.Abandon}}}
+}
+
+func (c Capability) Relax(ctx context.Context, block reconciliation.Block, method, machine string) (lifecycle.Removal, error) {
+	if !lifecycle.OffersRelaxation(c, block, machine, method) {
+		return lifecycle.Removal{}, requestInvalid.Fail("the Satellite registration of Machine/"+block.Object+" offers no "+method+" relaxation for Machine/"+machine, "")
+	}
+	removal, err := c.Removal(ctx, block)
+	if err != nil {
+		return lifecycle.Removal{}, err
+	}
+	impacts := []string{"leave the provided-host registration record on " + machine + " unreleased; a later apply needs --authorize rollback=" + machine}
+	return lifecycle.Removal{Description: "leave the Satellite registration of " + machine + " and its record in place, contacting nothing", Impacts: impacts, Effects: removal.Effects, Reads: true}, nil
 }
 
 func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
@@ -210,7 +270,7 @@ func (Capability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {
 }
 
 func retentionDescription(machine string) string {
-	return "retain the Satellite registration of " + machine
+	return "retain the Satellite registration of " + machine + " and release its provided-host record"
 }
 
 func (Capability) Quiescent(ctx context.Context, _ lifecycle.Probe) (lifecycle.Quiescence, error) {
@@ -220,12 +280,20 @@ func (Capability) Quiescent(ctx context.Context, _ lifecycle.Probe) (lifecycle.Q
 	return lifecycle.Quiescence{State: lifecycle.Quiescent, Reason: "removal retains the Machine, its registration and its configuration"}, nil
 }
 
-func (Capability) Destroy(_ context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
-	return lifecycle.Result{Outcome: reconciliation.OutcomeFailed}, lifecycle.DeclaredRemovalDefect(execution.Block)
+func (c Capability) Destroy(ctx context.Context, execution lifecycle.Execution) (lifecycle.Result, error) {
+	result, state, err := c.run(ctx, execution, "destroy", providedledger.ReleaseOperation, 3*time.Minute)
+	if err != nil {
+		return lifecycle.Result{Outcome: lifecycle.AttemptOutcome(err)}, err
+	}
+	if state != reconciliation.EffectCompleted {
+		return lifecycle.Result{Outcome: reconciliation.OutcomeUnknown}, registrationUnproved.Fail("Machine/"+execution.Block.Object+" did not prove its provided-host record released", "")
+	}
+	return lifecycle.Result{Outcome: reconciliation.OutcomeChanged, Evidence: result.Evidence}, nil
 }
 
-func (Capability) ObserveRemoval(_ context.Context, execution lifecycle.Execution) (lifecycle.Observation, error) {
-	return lifecycle.Observation{Effect: reconciliation.EffectUnknown}, lifecycle.DeclaredRemovalDefect(execution.Block)
+func (c Capability) ObserveRemoval(ctx context.Context, execution lifecycle.Execution) (lifecycle.Observation, error) {
+	result, state, err := c.run(ctx, execution, "observe", providedledger.InspectOperation, 2*time.Minute)
+	return lifecycle.Observation{Effect: state, Outcome: reconciliation.OutcomeChanged, Evidence: result.Evidence}, err
 }
 
 func (Capability) Unresolved(verb reconciliation.Verb, block reconciliation.Block, data json.RawMessage, _ []lifecycle.OwnedBlock) (lifecycle.Unresolved, bool) {
@@ -249,7 +317,11 @@ func (Capability) ValidateEvidence(block reconciliation.Block, verb reconciliati
 	}
 	mismatch := registrationUnproved.Fail("Machine/"+block.Object+" holds registration evidence that does not match its request", "")
 	if verb != reconciliation.Apply {
-		if len(data) != 0 {
+		if len(data) == 0 {
+			return nil
+		}
+		evidence, err := reconciliation.DecodeEvidence[Evidence](data, providedledger.MaxEvidence, "provided registration")
+		if err != nil || evidence.Version != EvidenceVersion || evidence.Request != block.RequestDigest || !validRelease(evidence) {
 			return mismatch
 		}
 		return nil
@@ -267,11 +339,12 @@ func (Capability) Hosts(block reconciliation.Block) ([]capability.HostUse, error
 }
 
 func effects(machine string) []reconciliation.LocatedEffect {
-	root := "machine/" + machine + "/root"
-	return []reconciliation.LocatedEffect{
-		{Class: reconciliation.EffectConfiguration, Location: root, Object: "the receipt /etc/bootwright/provided-registration.json", Disposition: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedOperatorHost}},
-		{Class: reconciliation.EffectCredential, Location: root, Object: "the Satellite registration, its CA /etc/rhsm/ca/bootwright-satellite.pem and its repository files", Disposition: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedOperatorHost}},
-	}
+	effects := append(providedledger.Effects(machine, settings), reconciliation.LocatedEffect{
+		Class: reconciliation.EffectCredential, Location: reconciliation.RootOf(machine), Object: "the Satellite registration and its repository files",
+		Disposition: reconciliation.Disposition{Kind: reconciliation.DispositionRetained, Reason: reconciliation.RetainedOperatorHost},
+	})
+	slices.SortFunc(effects, reconciliation.CompareEffects)
+	return effects
 }
 
 func (Capability) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
@@ -280,4 +353,8 @@ func (Capability) Addition(reconciliation.Block) lifecycle.AdditionAnswer {
 
 func (Capability) FieldCoverage() []lifecycle.FieldCoverage {
 	return lifecycle.AuthoredFieldCoverage(api.Machine)
+}
+
+func (e Evidence) RecordedFlag() *bool {
+	return e.Recorded
 }

@@ -10,6 +10,8 @@
       - bootwright_provided_registration_request.satellite.contentBaseURL | length <= 2048
       - bootwright_provided_registration_request.satellite.contentBaseURL is match('^https://')
       - bootwright_provided_registration_digest is match('^[0-9a-f]{64}$(?!\n)')
+      - bootwright_provided_registration_values.ledgerOwnership is match('^ctx-[0-9a-f]{32}$(?!\n)')
+      - bootwright_provided_registration_values.ledgerOperation is match('^op-[0-9a-f]{32}$(?!\n)')
     quiet: true
   no_log: true
 
@@ -20,6 +22,12 @@
 - name: Converge the registration onto the declared Satellite
   bootwright.core.managedos_provided_registration:
     operation: apply
+    stamp:
+      context: '{{ bootwright_provided_registration_values.ledgerContext }}'
+      ownership: '{{ bootwright_provided_registration_values.ledgerOwnership }}'
+      operation: '{{ bootwright_provided_registration_values.ledgerOperation }}'
+    block: '{{ bootwright_provided_registration_request.identity.block }}'
+    rollback: "{{ bootwright_provided_registration_values.ledgerRollback == 'true' }}"
     request: '{{ bootwright_provided_registration_digest }}'
     hostname: '{{ bootwright_provided_registration_request.satellite.hostname }}'
     content_base_url: '{{ bootwright_provided_registration_request.satellite.contentBaseURL }}'

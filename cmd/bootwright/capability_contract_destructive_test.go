@@ -46,7 +46,15 @@ func contractFirewallPresence(t *testing.T, execution lifecycle.Execution) map[s
 		services = append(services, map[string]any{"name": service.Name, "state": "owned", "digest": hex.EncodeToString(sum[:]), "covered": true,
 			"memberships": []any{map[string]any{"interface": "eth0", "zone": "public"}}})
 	}
-	return map[string]any{"postcondition": true, "ready": true, "absent": false, "services": services, "version": hostfirewall.FirewallEvidenceVersion}
+	result := map[string]any{"postcondition": true, "ready": true, "absent": false, "services": services, "version": hostfirewall.FirewallEvidenceVersion}
+	if len(request.Restrictions) != 0 {
+		restrictions := make([]any, 0, len(request.Restrictions))
+		for _, restriction := range request.Restrictions {
+			restrictions = append(restrictions, map[string]any{"name": restriction.Name, "state": "ready"})
+		}
+		result["restrictions"] = restrictions
+	}
+	return result
 }
 
 // contractFirewallSetup gives a firewall removal the removal receipt port a

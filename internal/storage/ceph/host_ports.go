@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	machineref "github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/storage/cephcluster"
 )
 
@@ -23,6 +24,9 @@ type HostPortRequirement struct {
 	Networks  []string
 	Protocols []string
 	Ports     []HostPort
+	Exposure  machineref.Exposure
+	Sources   []string
+	Open      machineref.OpenReason
 }
 
 type ingressFront struct {
@@ -36,6 +40,11 @@ func HostPortRequirements(catalog api.Catalog) ([]HostPortRequirement, error) {
 		if cluster.Spec().Get("management").Text() == "external" {
 			continue
 		}
+		restricted, err := signOnListenerRequirements(catalog, cluster)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, restricted...)
 		requests, err := (Capability{kind: api.CephCluster}).objectRequests(catalog, cluster, contextDerivation(""))
 		if err != nil {
 			return nil, err
@@ -158,7 +167,8 @@ func ingressRequirements(r Request, publisher string) []HostPortRequirement {
 		}
 		for _, host := range front.ingress.Placement.Hosts {
 			if machine, found := machines[host]; found {
-				out = append(out, HostPortRequirement{Machine: machine, Publisher: publisher, Networks: slices.Clone(networks), Protocols: []string{"vrrp"}, Ports: slices.Clone(ports)})
+				out = append(out, HostPortRequirement{Machine: machine, Publisher: publisher, Networks: slices.Clone(networks), Protocols: []string{"vrrp"}, Ports: slices.Clone(ports),
+					Exposure: machineref.ExposureService, Open: machineref.OpenOperatorAccess})
 			}
 		}
 	}
@@ -178,7 +188,7 @@ func mergeRequirements(sorted []HostPortRequirement) []HostPortRequirement {
 			out[last].Ports = append(out[last].Ports, requirement.Ports...)
 		} else {
 			out = append(out, HostPortRequirement{Machine: requirement.Machine, Publisher: requirement.Publisher, Networks: slices.Clone(requirement.Networks),
-				Protocols: slices.Clone(requirement.Protocols), Ports: slices.Clone(requirement.Ports)})
+				Protocols: slices.Clone(requirement.Protocols), Ports: slices.Clone(requirement.Ports), Exposure: requirement.Exposure, Sources: slices.Clone(requirement.Sources), Open: requirement.Open})
 		}
 	}
 	for i := range out {

@@ -343,7 +343,7 @@ func TestSignOnObserveHandsRefusedEvidenceToTheEngine(t *testing.T) {
 		"undecodable":        {json.RawMessage(`[`), lifecycle.UnknownUndecodable},
 	} {
 		runner := &recordingRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: test.evidence}}
-		observation, err := NewSignOn(runner).Observe(context.Background(), e)
+		observation, err := newTestSignOn(runner).Observe(context.Background(), e)
 		if err != nil || runner.calls != 1 || observation.Effect != reconciliation.EffectUnknown || string(observation.Evidence) != string(test.evidence) || test.kind == "" && observation.Unknown != nil || test.kind != "" && (observation.Unknown == nil || observation.Unknown.Kind != test.kind) {
 			t.Fatalf("%s: observation %+v (%v) after %d runs", name, observation, err, runner.calls)
 		}
@@ -351,7 +351,7 @@ func TestSignOnObserveHandsRefusedEvidenceToTheEngine(t *testing.T) {
 	e.SignOn = lifecycle.SignOnSuspended
 	refused := suspensionEvidence(t, e.Block.RequestDigest, signOnPrepared, false, nil)
 	runner := &recordingRunner{result: lifecycle.RunResult{Outcome: "unchanged", Evidence: refused}}
-	observation, err := NewSignOn(runner).Observe(context.Background(), e)
+	observation, err := newTestSignOn(runner).Observe(context.Background(), e)
 	if err != nil || observation.Effect != reconciliation.EffectUnknown || string(observation.Evidence) != string(refused) {
 		t.Fatalf("a suspended observation of refused evidence read %+v (%v)", observation, err)
 	}

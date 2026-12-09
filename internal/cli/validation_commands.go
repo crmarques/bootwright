@@ -149,11 +149,14 @@ func validateAuthorizations(command *cobra.Command, erase bool) string {
 	if refusal != "" {
 		return refusal
 	}
-	var relaxing, others []string
+	var relaxing, rollbacks, others []string
 	for _, token := range tokens {
-		if lifecycle.IsRelaxationAuthorization(token) {
+		switch {
+		case lifecycle.IsRollbackAuthorization(token):
+			rollbacks = append(rollbacks, token)
+		case lifecycle.IsRelaxationAuthorization(token):
 			relaxing = append(relaxing, token)
-		} else {
+		default:
 			others = append(others, token)
 		}
 	}
@@ -161,6 +164,12 @@ func validateAuthorizations(command *cobra.Command, erase bool) string {
 		return "--authorize erase=<machine>:<method>, abandon=<machine> and powered-off=<machine> relax a removal and apply only to destroy and destroy --dry-run, not " + command.Name()
 	}
 	if _, err := lifecycle.ParseRelaxations(relaxing); err != nil {
+		return err.Error()
+	}
+	if len(rollbacks) != 0 && erase {
+		return "--authorize rollback=<machine> adopts another apply's provided-host records and applies only to apply, not " + command.Name()
+	}
+	if _, err := lifecycle.ParseRollbacks(rollbacks); err != nil {
 		return err.Error()
 	}
 	if !lifecycle.ValidAuthorizations(others) {

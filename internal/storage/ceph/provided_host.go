@@ -57,6 +57,10 @@ func bindProvidedHost(r *Request, c api.Catalog, m api.Object, node api.Value, t
 		return cephUnsupportedTopology.Fail("Machine/"+m.Name()+" is provided, and a provided Machine joins a Ceph cluster only as its stretch tiebreaker, which runs a MON alone",
 			"select a Bootwright-installed Machine for Ceph host "+name+", or make it spec.topology.stretch.tiebreaker.node")
 	}
+	if !machine.ProvidedHostnameRequested(m) {
+		return cephUnsupportedTopology.Fail("the provided tiebreaker Machine/"+m.Name()+" does not ask Bootwright to set its hostname, and cephadm admits a host only under its own hostname "+name,
+			"add hostname: {} under spec.os.provided of Machine/"+m.Name()+", so Bootwright sets the host's name to its fqdn address")
+	}
 	fleet, declared := machine.FleetKey(c)
 	if !declared {
 		return cephUnsupportedTopology.Fail("the provided tiebreaker Machine/"+m.Name()+" is dialed with the fleet SSH key, and the Environment declares none",

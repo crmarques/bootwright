@@ -1,10 +1,10 @@
 implementation: os-provided-registration-v1
 content-digest: 0fb5f78ccca444bb834fcbd3c07325852fc5b6ae4c5368134f8e7efd403936ce
 request-version: provided-os-registration-request-v1
-automation-formats: none
+automation-formats: provided-ledger-v1
 mark-formats: none
-proof-ids: /etc/bootwright/provided-registration.json
-fixed-places: .bootwright-satellite.pem.tmp, /etc/rhsm/ca/bootwright-satellite.pem
+proof-ids: none
+fixed-places: .bootwright-satellite.pem.tmp, /etc/bootwright/provided, /etc/rhsm/ca/bootwright-satellite.pem
 effect-pins:
   converge-existing-consumer-onto-declared-satellite-v1
 request-identity:
@@ -37,9 +37,16 @@ request-schema:
 evidence-schema:
   consumer string
   postcondition bool
+  recorded *bool omitempty
   request string
+  settings []struct providedledger.Reported omitempty
+  settings[].key string
+  settings[].class string
+  settings[].prior opaque
+  settings[].current opaque
   state string
   version string
 capability-contract:
   Machine role=prepares-host
+  Machine faces=relax
   Machine entry-power=running

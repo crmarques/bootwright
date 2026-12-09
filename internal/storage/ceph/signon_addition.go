@@ -5,13 +5,18 @@ import (
 	"slices"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
+func signOnCapable(cluster api.Object) bool {
+	return cluster.Spec().Get("management").Text() != "external" && cluster.Spec().Get("images").Has(signOnImage) &&
+		slices.ContainsFunc(cluster.Spec().Get("services").Items(), func(svc api.Value) bool { return svc.Get("service_type").Text() == "mgmt-gateway" })
+}
+
 func signOnSlot(cluster api.Object, hosts []string) []DelegatedService {
-	gateway := slices.ContainsFunc(cluster.Spec().Get("services").Items(), func(svc api.Value) bool { return svc.Get("service_type").Text() == "mgmt-gateway" })
-	if !gateway || !cluster.Spec().Get("images").Has(signOnImage) || len(hosts) == 0 {
+	if !signOnCapable(cluster) || len(hosts) == 0 {
 		return nil
 	}
 	return []DelegatedService{{Name: SignOnUnitType, Hosts: slices.Sorted(slices.Values(hosts))}}
@@ -30,7 +35,7 @@ func (SignOnCapability) Addition(block reconciliation.Block) lifecycle.AdditionA
 	return lifecycle.AdditionAnswer{Objects: []lifecycle.AddedObject{{Kind: string(api.CephSignOn), Name: r.Object}, {Kind: string(api.OIDCProvider), Name: r.Provider.Name}}}
 }
 
-func (SignOnCapability) AdmitAdded(lineage reconciliation.Plan, added reconciliation.Block) error {
+func (c SignOnCapability) AdmitAdded(lineage reconciliation.Plan, added reconciliation.Block) error {
 	r, err := DecodeSignOnRequest(added.Request)
 	if err != nil || added.Kind != string(api.CephSignOn) || added.ID != SignOnBlockID(r.Cluster) {
 		return cephRequestInvalid.Fail("the Ceph sign-on "+added.ID+" added to a completed apply froze a request this build cannot read", "")
@@ -66,6 +71,13 @@ func (SignOnCapability) AdmitAdded(lineage reconciliation.Plan, added reconcilia
 		return b.ID == added.ID || b.Kind == string(api.CephSignOn) && (err != nil || other.Cluster == r.Cluster)
 	}) {
 		return cephSignOnUnaddable.Fail("CephSignOn "+r.Object+" cannot be added: the completed apply already holds a sign-on", "keep one CephSignOn per cluster; to change it, take back what this context owns with bootwright destroy --context <context>, then apply")
+	}
+	for _, listener := range r.Restrictions {
+		block, found := lineage.Block(machine.FirewallBlockID(listener.Machine))
+		if !found || c.firewall == nil || !c.firewall.Planned(block, listener) {
+			return cephSignOnUnaddable.Fail("CephSignOn "+r.Object+" cannot be added: the completed apply lacks the frozen source restriction for "+listener.Publisher+" on Machine/"+listener.Machine,
+				"take back what this context owns with bootwright destroy --context <context>, then apply with the managed listener firewalls")
+		}
 	}
 	return nil
 }

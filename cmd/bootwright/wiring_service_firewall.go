@@ -62,7 +62,8 @@ func serviceHostPorts(catalog api.Catalog) ([]hostfirewall.HostPortRequirement, 
 			return
 		}
 		slices.Sort(addresses)
-		requirements = append(requirements, hostfirewall.HostPortRequirement{Machine: host, Publisher: publisher, Addresses: slices.Compact(addresses), Ports: ports})
+		requirements = append(requirements, hostfirewall.HostPortRequirement{Machine: host, Publisher: publisher, Addresses: slices.Compact(addresses), Ports: ports,
+			Exposure: machine.ExposureService, Open: machine.OpenOperatorAccess})
 	}
 	for _, definition := range managedServiceDefinitions() {
 		requests, err := managedservice.NewCapability(definition, nil).Requests(catalog, controller, identity)

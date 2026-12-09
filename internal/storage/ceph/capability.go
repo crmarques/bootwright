@@ -82,6 +82,13 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 			if err != nil {
 				return plan, err
 			}
+			if r.Action == "cluster" && signOnCapable(object) {
+				restrictions, err := signOnRestrictions(catalog, object)
+				if err != nil {
+					return plan, err
+				}
+				definition.Requires = withSignOnFirewalls(definition.Requires, restrictions)
+			}
 			if r.Action == "client" || r.Action == "rbd" || r.Action == "filesystem" {
 				for i, ref := range definition.Requires {
 					if ref.Kind != string(api.CephPool) {
@@ -172,6 +179,9 @@ func (c Capability) definition(verb reconciliation.Verb, object api.Object, requ
 	}
 	if request.Gateway != nil && verb == reconciliation.Apply {
 		impacts = append(impacts, objectGatewayImpacts(*request.Gateway)...)
+	}
+	if request.Action == "cluster" && verb == reconciliation.Apply && signOnCapable(object) {
+		impacts = append(impacts, "restrict direct dashboard and monitoring listeners to the management gateway and declared Ceph clients, even when sign-on is off")
 	}
 	requires, dependencies, err := placement(object, request)
 	if err != nil {

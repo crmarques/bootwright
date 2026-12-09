@@ -60,7 +60,7 @@ func TestProvidedRegistrationDestroyPlansItsRetention(t *testing.T) {
 	input := registrationInput(true)
 	input.Verb = reconciliation.Destroy
 	plan, err := New(nil).Plan(t.Context(), input)
-	if err != nil || len(plan.Definitions) != 1 || plan.Definitions[0].Description != "retain the Satellite registration of witness" || len(plan.Definitions[0].Impacts) != 0 {
+	if err != nil || len(plan.Definitions) != 1 || plan.Definitions[0].Description != "retain the Satellite registration of witness and release its provided-host record" || len(plan.Definitions[0].Impacts) != 0 {
 		t.Fatalf("destroy plan = %+v, %v", plan, err)
 	}
 }

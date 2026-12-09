@@ -304,8 +304,8 @@ func requireObject(t *testing.T, catalog api.Catalog, kind api.Kind, name string
 func TestActualCLIRefusesFutureReferenceFeatures(t *testing.T) {
 	t.Parallel()
 	sources := exampleSources(t)
-	if len(sources.Files) != 108 {
-		t.Fatalf("reference discovery: got %d files, want 108", len(sources.Files))
+	if len(sources.Files) != 109 {
+		t.Fatalf("reference discovery: got %d files, want 109", len(sources.Files))
 	}
 	var out, errOut bytes.Buffer
 	code := run(context.Background(), []string{"validate", "--input-dir", sources.Roots[0], "--output", "json"}, &out, &errOut)
@@ -525,7 +525,7 @@ func TestActualAdmissibleProjectionAdmitsEveryKindButTheRefusedFamilies(t *testi
 			t.Errorf("kind %s has no full-wiring positive admission coverage", kind)
 		}
 	}
-	if report.Counts != (compilation.Counts{FilesSeen: 96, ObjectsDecoded: 136}) {
+	if report.Counts != (compilation.Counts{FilesSeen: 97, ObjectsDecoded: 137}) {
 		t.Errorf("projection counts: %#v", report.Counts)
 	}
 	wantAdvisories := map[diagnosticTuple]bool{}

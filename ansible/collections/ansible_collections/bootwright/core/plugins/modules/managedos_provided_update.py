@@ -10,6 +10,9 @@ version_added: "0.1.0"
 description:
   - Applies or reads the root-owned receipt for one provided host update.
   - Completes a changed transaction only after the host boot ID has changed.
+  - Records the release lock and the hosted-DVD release policy in the block's provided-host record before the first change.
+  - Under C(toLatest) removes a release policy that a released earlier Bootwright apply left, and refuses any other.
+  - Release marks the block's record released for a destroy and reports its prior values without changing any setting.
 options:
   operation:
     description: The receipt operation.
@@ -19,6 +22,8 @@ options:
       - apply
       - complete
       - observe
+      - release
+      - inspect
   owner:
     description: The SHA-256 identity of the original apply.
     type: str
@@ -64,6 +69,22 @@ options:
       - The PEM certificates the hosted DVD's HTTPS server is verified against.
       - Required by C(apply) with a C(packageTree) pin and refused otherwise.
     type: str
+  stamp:
+    description: The context, its ownership identity and the original apply operation that own the block's record.
+    type: dict
+    required: true
+  block:
+    description: The block identity that keys the record.
+    type: str
+    required: true
+  rollback:
+    description: Whether the operator's rollback token adopts foreign records and moves unreadable ones aside.
+    type: bool
+    default: false
+  destroy:
+    description: The destroy operation that releases the record; empty only reads it for a removal's observation and writes nothing.
+    type: str
+    default: ""
 author:
   - Bootwright contributors (@crmarques)
 """
@@ -76,6 +97,11 @@ EXAMPLES = r"""
     request: 123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0
     release: "9.8"
     policy: withinRelease
+    stamp:
+      context: lab
+      ownership: ctx-0123456789abcdef0123456789abcdef
+      operation: op-0123456789abcdef0123456789abcdef
+    block: os-update-machine-01
 """
 
 RETURN = r"""
@@ -111,6 +137,10 @@ target:
   description: With C(toLatest) the release the transaction moves to, once it is recorded.
   returned: on success with C(toLatest) once the transaction is recorded
   type: str
+recorded:
+  description: The host holds this apply's provided-host record, so a destroy that finds none refuses.
+  returned: on apply and observe
+  type: bool
 reason:
   description: A closed refusal reason.
   returned: on refusal
@@ -152,7 +182,8 @@ def execute(params):
     try:
         with quiet_native():
             result = update.execute(params["operation"], params["owner"], params["request"], params["release"], params["policy"],
-                                    params["repositories"], pin=params["pin"], tree_ca=params["tree_ca"])
+                                    params["repositories"], pin=params["pin"], tree_ca=params["tree_ca"], stamp=params["stamp"],
+                                    block=params["block"], rollback=params["rollback"], destroy=params["destroy"])
         return dict(result, ok=True)
     except Refused as refused:
         reason = refused.reason if refused.reason in update.REFUSALS else "update-failed"
@@ -164,7 +195,7 @@ def execute(params):
 def main():
     module = AnsibleModule(
         argument_spec={
-            "operation": {"type": "str", "required": True, "choices": ["apply", "complete", "observe"]},
+            "operation": {"type": "str", "required": True, "choices": ["apply", "complete", "observe", "release", "inspect"]},
             "owner": {"type": "str", "required": True},
             "request": {"type": "str", "required": True},
             "release": {"type": "str", "required": True},
@@ -172,6 +203,10 @@ def main():
             "repositories": {"type": "list", "elements": "str", "default": []},
             "pin": {"type": "dict"},
             "tree_ca": {"type": "str", "no_log": True},
+            "stamp": {"type": "dict", "required": True},
+            "block": {"type": "str", "required": True},
+            "rollback": {"type": "bool", "default": False},
+            "destroy": {"type": "str", "default": ""},
         },
         supports_check_mode=True,
     )
