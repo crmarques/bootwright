@@ -1369,8 +1369,15 @@ through `libvirt.capacityReserve`; no vendor sizing profile or default reserve
 is inferred. An owned allocation receives credit only after exact protected
 domain, process and backing-file proofs. A foreign configured domain,
 including an inactive one, reserves its vCPUs. Memory uses the observed
-available memory plus the proved owned resident memory; disk uses the actual
-backing-filesystem availability plus the unique proved allocations. Pure
+available memory plus the proved owned resident memory, bounded by total
+physical memory after charging the full configured memory of other
+Bootwright-marked domains. Each domain is counted once even when it has both
+persistent and active records. The larger configured value is charged when
+those records differ. The remote inventory proves its roots are directories
+or absent before using their contents. Disk uses backing-filesystem availability plus unique
+proved allocations, and the provider can thin-provision each virtual disk.
+Two applies that both reach admission before either domain exists can read
+the same available capacity. Pure
 planning probes nothing; `apply --dry-run` runs the row when every declared
 libvirt guest sits on the controller's own host, and shows it `deferred` while
 any sits on a remote provider host, started or not, since the observation

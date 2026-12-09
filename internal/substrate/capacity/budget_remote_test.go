@@ -31,14 +31,79 @@ func remoteBudget(answers remoteAnswers) capacity.Budget {
 func completeAnswers() remoteAnswers {
 	return remoteAnswers{
 		"/usr/bin/nproc":             "8\n",
-		"/usr/bin/cat /proc/meminfo": "MemAvailable: 1024 kB\n",
+		"/usr/bin/cat /proc/meminfo": "MemTotal: 2048 kB\nMemAvailable: 1024 kB\n",
 		"/usr/bin/stat --file-system --format=%a %S %i -- /pool":                                   "10 1024 ab\n",
 		"/usr/bin/find /etc/libvirt/qemu /run/libvirt/qemu -maxdepth 1 -type f -name *.xml -print": "",
+		"/usr/bin/stat --format=%f -- /etc/libvirt/qemu /run/libvirt/qemu":                         "41ed\n41ed\n",
 	}
 }
 
 func remoteAllocation() capacity.Allocation {
 	return capacity.Allocation{Machine: "guest", Host: "host", Pool: "/pool", Context: "lab", Domain: "guest", UUID: "u1", Quantities: capacity.Quantities{CPU: 2, Memory: 1 << 20, Disk: 10 << 10}}
+}
+
+func TestASecondContextChargesTheLargerConfiguredMemoryOfAMarkedDomainOnce(t *testing.T) {
+	answers := completeAnswers()
+	answers["/usr/bin/cat /proc/meminfo"] = "MemTotal: 4096 kB\nMemAvailable: 4096 kB\n"
+	const config = "/etc/libvirt/qemu/other.xml"
+	const running = "/run/libvirt/qemu/other.xml"
+	const lookup = "/usr/bin/find /etc/libvirt/qemu /run/libvirt/qemu -maxdepth 1 -type f -name *.xml -print"
+	const tail = "/usr/bin/tail -v -n +1 -- " + config + " " + running
+	const prefix = `<domain><name>other</name><uuid>u2</uuid><vcpu>2</vcpu>`
+	const marker = `<metadata><owner xmlns="https://bootwright.io/substrate/v1"/></metadata>`
+	request := remoteAllocation()
+	request.Quantities.Memory = 2 << 20
+	memory := func() capacity.Check {
+		t.Helper()
+		checks, err := remoteBudget(answers).Check(t.Context(), []capacity.Allocation{request}, nil, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, check := range checks {
+			if check.Capacity.Resource == "memory" {
+				return check
+			}
+		}
+		t.Fatal("missing memory check")
+		return capacity.Check{}
+	}
+	if row := memory(); row.Status != capacity.Passed {
+		t.Fatalf("before the other context creates its domain, memory is %+v", row)
+	}
+	answers[lookup] = config + "\n" + running + "\n"
+	answers[tail] = "==> " + config + " <==\n" + prefix + marker + `<memory unit="MiB">2</memory></domain>` + "\n\n" +
+		"==> " + running + " <==\n" + `<domstatus pid="7">` + prefix + `<memory unit="KiB">3072</memory></domain></domstatus>` + "\n"
+	if row := memory(); row.Status != capacity.Failed || row.Capacity.Available != 1<<20 {
+		t.Fatalf("with the other domain, memory is %+v (%+v)", row, row.Capacity)
+	}
+}
+
+func TestResidentMemoryCreditStaysWithinPhysicalMemory(t *testing.T) {
+	owned := remoteAllocation()
+	owned.Allocated = true
+	fresh := remoteAllocation()
+	fresh.Machine, fresh.Domain, fresh.UUID = "fresh", "fresh", "u2"
+	limit := int64(1 << 20)
+	budget := capacity.Budget{
+		Observer: observeFunc(func(context.Context, capacity.Target) (capacity.Facts, error) {
+			return capacity.Facts{
+				Available: capacity.Quantities{CPU: 8, Memory: limit, Disk: 100 << 10},
+				CPUKnown:  true, MemoryKnown: true, DiskKnown: true, DiskIdentity: "disk", MemoryLimit: &limit,
+				Reusable: map[string]capacity.Quantities{owned.Machine: {Memory: limit}},
+			}, nil
+		}),
+		Reserves: func(capacity.Target) capacity.Reserve { return capacity.Reserve{Configured: true} },
+	}
+	checks := mustCheck(t, budget, []capacity.Allocation{owned, fresh}, nil)
+	for _, check := range checks {
+		if check.Capacity.Resource == "memory" {
+			if check.Status != capacity.Failed || check.Capacity.Available != limit {
+				t.Fatalf("memory with reusable resident credit is %+v (%+v)", check, check.Capacity)
+			}
+			return
+		}
+	}
+	t.Fatal("missing memory check")
 }
 
 func TestRemoteTargetWithCompleteFactsPassesAndAMissingFactStaysUnknown(t *testing.T) {

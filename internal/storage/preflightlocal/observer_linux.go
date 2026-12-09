@@ -37,17 +37,19 @@ func (o Observer) Observe(ctx context.Context, target preflight.Target) (preflig
 	if err := unix.SchedGetaffinity(0, &cpus); err == nil {
 		facts.Available.CPU = int64(cpus.Count())
 		facts.CPUKnown = facts.Available.CPU > 0
-		foreign, err := foreignCPUs(ctx, target.Allocations)
-		if err != nil {
-			facts.CPUKnown = false
-			inventoryFailure = inventoryReason(err)
-		} else {
-			facts.Available.CPU = max(0, facts.Available.CPU-foreign)
-		}
 	}
 	memory, err := readBounded("/proc/meminfo", 64<<10)
 	if err == nil {
 		facts.Available.Memory, facts.MemoryKnown = parseMemory(memory)
+	}
+	if facts.CPUKnown || facts.MemoryKnown {
+		foreign, err := foreignDomains(ctx, target.Allocations)
+		if err != nil {
+			facts.CPUKnown, facts.MemoryKnown = false, false
+			inventoryFailure = inventoryReason(err)
+		} else {
+			observeDomainBudget(&facts, memory, foreign)
+		}
 	}
 	disk, identity, err := availableDisk(target.Pool)
 	if err == nil {
@@ -77,7 +79,7 @@ func unreadReason(facts preflight.Facts, inventoryFailure string) string {
 	if facts.CPUKnown && facts.MemoryKnown && facts.DiskKnown {
 		return ""
 	}
-	if inventoryFailure != "" && facts.MemoryKnown && facts.DiskKnown {
+	if inventoryFailure != "" && facts.DiskKnown {
 		return inventoryFailure
 	}
 	return "one or more bounded local kernel capacity facts could not be read"

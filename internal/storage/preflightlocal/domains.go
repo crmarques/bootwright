@@ -8,15 +8,26 @@ import (
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/storage/preflight"
+	"github.com/crmarques/bootwright/internal/substrate"
 )
 
 const domainProofBound = 1 << 20
 
 type domainXML struct {
-	Name  string `xml:"name"`
-	UUID  string `xml:"uuid"`
-	VCPU  int64  `xml:"vcpu"`
-	Disks []struct {
+	Name   string `xml:"name"`
+	UUID   string `xml:"uuid"`
+	VCPU   int64  `xml:"vcpu"`
+	Memory []struct {
+		Unit string `xml:"unit,attr"`
+		Size string `xml:",chardata"`
+	} `xml:"memory"`
+	Owners []struct {
+		XMLName xml.Name
+	} `xml:"metadata>owner"`
+	configuredMemory int64
+	memoryKnown      bool
+	marked           bool
+	Disks            []struct {
 		Type   string `xml:"type,attr"`
 		Device string `xml:"device,attr"`
 		Source struct {
@@ -73,31 +84,87 @@ func inventoryDomain(data []byte) (domainXML, error) {
 	if domain.Name == "" || domain.UUID == "" || domain.VCPU <= 0 {
 		return domainXML{}, errors.New("libvirt inventory omits domain identity or CPU budget")
 	}
+	if len(domain.Memory) == 1 {
+		domain.configuredMemory, domain.memoryKnown = domainMemory(domain.Memory[0].Size, domain.Memory[0].Unit)
+	}
+	for _, owner := range domain.Owners {
+		domain.marked = domain.marked || owner.XMLName.Space == substrate.OwnershipNamespace
+	}
+	if domain.marked && !domain.memoryKnown {
+		return domainXML{}, errors.New("marked libvirt domain has an unproved configured memory budget")
+	}
 	return domain, nil
 }
-func foreignBudget(domains map[string]domainXML, allocations []preflight.Allocation) (int64, error) {
-	wanted := map[string]string{}
+func domainMemory(size, unit string) (int64, bool) {
+	var multiplier int64
+	switch strings.ToLower(unit) {
+	case "b", "bytes":
+		multiplier = 1
+	case "", "kib":
+		multiplier = 1 << 10
+	case "mib":
+		multiplier = 1 << 20
+	case "gib":
+		multiplier = 1 << 30
+	default:
+		return 0, false
+	}
+	number, err := strconv.ParseInt(strings.TrimSpace(size), 10, 64)
+	if err != nil || number <= 0 || number > math.MaxInt64/multiplier {
+		return 0, false
+	}
+	return number * multiplier, true
+}
+
+func foreignBudget(domains map[string]domainXML, allocations []preflight.Allocation) (preflight.Quantities, error) {
+	wanted := map[string]preflight.Allocation{}
 	for _, allocation := range allocations {
 		if allocation.UUID == "" || allocation.Domain == "" {
-			return 0, errors.New("projected domain identity is missing")
+			return preflight.Quantities{}, errors.New("projected domain identity is missing")
 		}
-		wanted[allocation.UUID] = allocation.Domain
+		if allocation.Quantities.Memory < 0 {
+			return preflight.Quantities{}, errors.New("projected domain memory is invalid")
+		}
+		wanted[allocation.UUID] = allocation
 	}
-	total := int64(0)
+	var total preflight.Quantities
 	for uuid, domain := range domains {
-		if name, found := wanted[uuid]; found {
-			if name != domain.Name {
-				return 0, errors.New("a foreign domain holds the projected UUID")
+		cpus, memory := domain.VCPU, int64(0)
+		if domain.marked {
+			memory = domain.configuredMemory
+		}
+		if allocation, found := wanted[uuid]; found {
+			if allocation.Domain != domain.Name {
+				return preflight.Quantities{}, errors.New("a foreign domain holds the projected UUID")
 			}
-			continue
+			cpus = 0
+			memory = max(0, memory-allocation.Quantities.Memory)
 		}
-		if domain.VCPU <= 0 || total > math.MaxInt64-domain.VCPU {
-			return 0, errors.New("foreign CPU budget is invalid or overflows")
+		if domain.VCPU <= 0 || total.CPU > math.MaxInt64-cpus || total.Memory > math.MaxInt64-memory {
+			return preflight.Quantities{}, errors.New("configured libvirt capacity budget is invalid or overflows")
 		}
-		total += domain.VCPU
+		total.CPU += cpus
+		total.Memory += memory
 	}
 	return total, nil
 }
+
+func observeDomainBudget(facts *preflight.Facts, meminfo []byte, charged preflight.Quantities) {
+	if facts.CPUKnown {
+		facts.Available.CPU = max(0, facts.Available.CPU-charged.CPU)
+	}
+	if !facts.MemoryKnown {
+		return
+	}
+	total, known := parseMemoryKey(meminfo, "MemTotal:")
+	if !known || total < facts.Available.Memory {
+		facts.MemoryKnown = false
+		return
+	}
+	limit := max(0, total-charged.Memory)
+	facts.MemoryLimit = &limit
+}
+
 func mergeDomain(domains map[string]domainXML, data []byte) error {
 	domain, err := inventoryDomain(data)
 	if err != nil {
@@ -108,6 +175,12 @@ func mergeDomain(domains map[string]domainXML, data []byte) error {
 			return errors.New("libvirt inventory contradicts domain identity")
 		}
 		domain.VCPU = max(old.VCPU, domain.VCPU)
+		domain.configuredMemory = max(old.configuredMemory, domain.configuredMemory)
+		domain.marked = old.marked || domain.marked
+		domain.memoryKnown = old.memoryKnown && domain.memoryKnown
+		if domain.marked && !domain.memoryKnown {
+			return errors.New("marked libvirt domain has an unproved configured or active memory budget")
+		}
 	}
 	domains[domain.UUID] = domain
 	return nil

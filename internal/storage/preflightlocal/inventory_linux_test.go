@@ -14,8 +14,8 @@ import (
 func TestForeignDomainCPUReservationsExcludeOnlyExactProjectedOwners(t *testing.T) {
 	domains := map[string]domainXML{"ours": {Name: "owned", UUID: "ours", VCPU: 4}, "foreign": {Name: "another", UUID: "foreign", VCPU: 3}}
 	count, err := foreignBudget(domains, []preflight.Allocation{{Domain: "owned", UUID: "ours"}})
-	if err != nil || count != 3 {
-		t.Fatalf("%d %v", count, err)
+	if err != nil || count != (preflight.Quantities{CPU: 3}) {
+		t.Fatalf("%+v %v", count, err)
 	}
 	if _, err := foreignBudget(domains, []preflight.Allocation{{Domain: "wrong", UUID: "ours"}}); err == nil {
 		t.Fatal("credited foreign UUID holder")
@@ -79,7 +79,7 @@ func TestUnreadReasonNamesTheInventoryOnlyWhenItIsTheOnlyUnreadFact(t *testing.T
 	if got := unreadReason(preflight.Facts{MemoryKnown: true, DiskKnown: true}, inventory); got != inventory {
 		t.Fatal(got)
 	}
-	if got := unreadReason(preflight.Facts{DiskKnown: true}, inventory); !strings.Contains(got, "kernel capacity facts") {
+	if got := unreadReason(preflight.Facts{}, inventory); !strings.Contains(got, "kernel capacity facts") {
 		t.Fatal(got)
 	}
 	if got := unreadReason(preflight.Facts{CPUKnown: true, MemoryKnown: true, DiskKnown: true}, ""); got != "" {

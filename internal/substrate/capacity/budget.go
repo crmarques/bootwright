@@ -307,6 +307,9 @@ func groupObservations(rows []observation) (map[string]observation, map[string]o
 			host.facts.MemoryKnown = host.facts.MemoryKnown && row.facts.MemoryKnown
 			host.facts.Available.CPU = min(host.facts.Available.CPU, row.facts.Available.CPU)
 			host.facts.Available.Memory = min(host.facts.Available.Memory, row.facts.Available.Memory)
+			if limit := row.facts.MemoryLimit; limit != nil && (host.facts.MemoryLimit == nil || *limit < *host.facts.MemoryLimit) {
+				host.facts.MemoryLimit = limit
+			}
 			host.reserve.Configured = host.reserve.Configured && row.reserve.Configured && host.reserve.Quantities.CPU == row.reserve.Quantities.CPU && host.reserve.Quantities.Memory == row.reserve.Quantities.Memory
 		}
 		hostGroups[row.target.Host] = host
@@ -350,6 +353,9 @@ func budgetChecks(hostGroups, diskGroups map[string]observation) ([]Check, error
 			if err != nil {
 				return nil, err
 			}
+		}
+		if limit := row.facts.MemoryLimit; limit != nil {
+			row.facts.Available.Memory = min(row.facts.Available.Memory, *limit)
 		}
 		checks = append(checks, capacityCheck(row.target.Host, "cpu", "logical CPUs", row.required.CPU, row.facts.Available.CPU, row.reserve.Quantities.CPU, row.facts.CPUKnown, row.reserve.Configured, row.facts.Reason, ""), capacityCheck(row.target.Host, "memory", "bytes", row.required.Memory, row.facts.Available.Memory, row.reserve.Quantities.Memory, row.facts.MemoryKnown, row.reserve.Configured, row.facts.Reason, row.unproved.memory))
 	}

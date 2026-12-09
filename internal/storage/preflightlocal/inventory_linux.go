@@ -11,11 +11,11 @@ import (
 	"github.com/crmarques/bootwright/internal/storage/preflight"
 )
 
-func foreignCPUs(ctx context.Context, allocations []preflight.Allocation) (int64, error) {
+func foreignDomains(ctx context.Context, allocations []preflight.Allocation) (preflight.Quantities, error) {
 	domains := map[string]domainXML{}
 	for _, directory := range []string{"/etc/libvirt/qemu", "/run/libvirt/qemu"} {
 		if err := readDomainDirectory(ctx, directory, readRootProof, domains); err != nil {
-			return 0, err
+			return preflight.Quantities{}, err
 		}
 	}
 	return foreignBudget(domains, allocations)

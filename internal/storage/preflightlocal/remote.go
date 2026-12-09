@@ -64,18 +64,19 @@ func observeRemote(ctx context.Context, remote RemoteCommands, target preflight.
 			facts.Available.CPU, facts.CPUKnown = cpus, true
 		}
 	}
-	if out, status, err := run(remoteFactBound, "/usr/bin/cat", "/proc/meminfo"); err == nil && status == 0 {
-		facts.Available.Memory, facts.MemoryKnown = parseMemory(out)
+	meminfo, status, err := run(remoteFactBound, "/usr/bin/cat", "/proc/meminfo")
+	if err == nil && status == 0 {
+		facts.Available.Memory, facts.MemoryKnown = parseMemory(meminfo)
 	}
 	if disk, identity, ok := remoteDisk(ctx, run, target); ok {
 		facts.Available.Disk, facts.DiskIdentity, facts.DiskKnown = disk, "ssh/"+target.Host+"/"+identity, true
 	}
-	if facts.CPUKnown {
-		foreign, err := remoteForeignCPUs(ctx, run, target.Allocations)
+	if facts.CPUKnown || facts.MemoryKnown {
+		foreign, err := remoteForeignDomains(ctx, run, target.Allocations)
 		if err != nil {
-			facts.CPUKnown, inventoryFailed = false, true
+			facts.CPUKnown, facts.MemoryKnown, inventoryFailed = false, false, true
 		} else {
-			facts.Available.CPU = max(0, facts.Available.CPU-foreign)
+			observeDomainBudget(&facts, meminfo, foreign)
 		}
 	}
 	for _, allocation := range target.Allocations {
@@ -87,7 +88,7 @@ func observeRemote(ctx context.Context, remote RemoteCommands, target preflight.
 	case facts.CPUKnown && facts.MemoryKnown && facts.DiskKnown:
 	case !facts.CPUKnown && !facts.MemoryKnown && !facts.DiskKnown && !inventoryFailed:
 		facts.Reason = remoteUnobservable(target.Host)
-	case inventoryFailed && facts.MemoryKnown && facts.DiskKnown:
+	case inventoryFailed && facts.DiskKnown:
 		facts.Reason = remoteInventoryFailure
 	default:
 		facts.Reason = remoteFactsFailure
@@ -152,31 +153,31 @@ func parseFilesystem(out []byte) (int64, string, bool) {
 	return int64(blocks) * size, fields[2], true
 }
 
-func remoteForeignCPUs(ctx context.Context, run remoteRun, allocations []preflight.Allocation) (int64, error) {
+func remoteForeignDomains(ctx context.Context, run remoteRun, allocations []preflight.Allocation) (preflight.Quantities, error) {
 	listing, err := remoteDomainListing(ctx, run)
 	if err != nil {
-		return 0, err
+		return preflight.Quantities{}, err
 	}
 	paths, err := parseDomainListing(listing)
 	if err != nil {
-		return 0, err
+		return preflight.Quantities{}, err
 	}
 	domains := map[string]domainXML{}
 	if len(paths) > 0 {
 		read, status, err := run(remoteDomainReadBound, append([]string{"/usr/bin/tail", "-v", "-n", "+1", "--"}, paths...)...)
 		if err != nil || status != 0 {
-			return 0, errors.New("the domain files did not read")
+			return preflight.Quantities{}, errors.New("the domain files did not read")
 		}
 		files, err := splitTail(read, paths)
 		if err != nil {
-			return 0, err
+			return preflight.Quantities{}, err
 		}
 		for _, data := range files {
 			if err := ctx.Err(); err != nil {
-				return 0, err
+				return preflight.Quantities{}, err
 			}
 			if mergeDomain(domains, data) != nil {
-				return 0, errors.New("a domain file is not a proved domain")
+				return preflight.Quantities{}, errors.New("a domain file is not a proved domain")
 			}
 		}
 	}
@@ -189,6 +190,9 @@ func remoteDomainListing(ctx context.Context, run remoteRun) ([]byte, error) {
 		return nil, errors.New("the domain listing did not complete")
 	}
 	if status == 0 {
+		if !remoteDirectories(run, remoteDomainRoots[:]...) {
+			return nil, errors.New("the libvirt inventory roots are not proved directories")
+		}
 		return listing, nil
 	}
 	var combined []byte
@@ -198,6 +202,9 @@ func remoteDomainListing(ctx context.Context, run remoteRun) ([]byte, error) {
 			return nil, errors.New("the domain listing of " + root + " did not complete")
 		}
 		if status == 0 {
+			if !remoteDirectories(run, root) {
+				return nil, errors.New("the domain inventory root " + root + " is not a proved directory")
+			}
 			combined = append(combined, listing...)
 			continue
 		}
@@ -206,6 +213,23 @@ func remoteDomainListing(ctx context.Context, run remoteRun) ([]byte, error) {
 		}
 	}
 	return combined, nil
+}
+
+func remoteDirectories(run remoteRun, roots ...string) bool {
+	out, status, err := run(remoteFactBound, append([]string{"/usr/bin/stat", "--format=%f", "--"}, roots...)...)
+	text, terminated := strings.CutSuffix(string(out), "\n")
+	lines := strings.Split(text, "\n")
+	if err != nil || status != 0 || !terminated || len(lines) != len(roots) {
+		return false
+	}
+	const directoryType, typeMask = 0x4000, 0xf000
+	for _, line := range lines {
+		mode, err := strconv.ParseUint(line, 16, 16)
+		if err != nil || mode&typeMask != directoryType {
+			return false
+		}
+	}
+	return true
 }
 
 func remoteAbsent(ctx context.Context, run remoteRun, path string) bool {

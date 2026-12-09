@@ -50,6 +50,7 @@ const (
 	nprocCommand   = "/usr/bin/nproc"
 	meminfoCommand = "/usr/bin/cat /proc/meminfo"
 	findCommand    = "/usr/bin/find /etc/libvirt/qemu /run/libvirt/qemu -maxdepth 1 -type f -name *.xml -print"
+	statRoots      = "/usr/bin/stat --format=%f -- /etc/libvirt/qemu /run/libvirt/qemu"
 	tailPrefix     = "/usr/bin/tail -v -n +1 --"
 )
 
@@ -83,6 +84,9 @@ func completeRemote() *fakeRemote {
 		meminfoCommand:          []byte("MemTotal: 4096 kB\nMemAvailable: 2048 kB\n"),
 		statCommand("/var/lib"): []byte("1000 4096 abcdef0123456789\n"),
 		findCommand:             []byte(strings.Join(remotePaths, "\n") + "\n"),
+		statRoots:               []byte("41ed\n41ed\n"),
+		"/usr/bin/stat --format=%f -- /etc/libvirt/qemu":  []byte("41ed\n"),
+		"/usr/bin/stat --format=%f -- /run/libvirt/qemu":  []byte("41ed\n"),
 		tailPrefix + " " + strings.Join(remotePaths, " "): tailOutput(remotePaths, remoteContents),
 	}}
 }
@@ -106,7 +110,7 @@ func TestRemoteObservationRunsFixedCommandsAndParsesEveryFact(t *testing.T) {
 	if facts.DiskIdentity != "ssh/host-1/abcdef0123456789" || len(facts.Reusable) != 0 || len(facts.Unproved) != 0 {
 		t.Fatalf("%+v", facts)
 	}
-	want := []string{nprocCommand, meminfoCommand, statCommand("/var/lib/libvirt/images"), statCommand("/var/lib/libvirt"), statCommand("/var/lib"), findCommand, tailPrefix + " " + strings.Join(remotePaths, " ")}
+	want := []string{nprocCommand, meminfoCommand, statCommand("/var/lib/libvirt/images"), statCommand("/var/lib/libvirt"), statCommand("/var/lib"), findCommand, statRoots, tailPrefix + " " + strings.Join(remotePaths, " ")}
 	if got := remote.argvs(); !slices.Equal(got, want) {
 		t.Fatalf("%q", got)
 	}
@@ -125,7 +129,7 @@ func TestEachRemoteCommandCarriesItsNamedOutputBound(t *testing.T) {
 	if _, err := (Observer{Remote: remote}).Observe(context.Background(), remoteTarget()); err != nil {
 		t.Fatal(err)
 	}
-	want := []int{remoteFactBound, remoteFactBound, remoteFactBound, remoteFactBound, remoteFactBound, remoteListingBound, remoteDomainReadBound}
+	want := []int{remoteFactBound, remoteFactBound, remoteFactBound, remoteFactBound, remoteFactBound, remoteListingBound, remoteFactBound, remoteDomainReadBound}
 	got := make([]int, 0, len(remote.calls))
 	for _, call := range remote.calls {
 		got = append(got, call.bound)
@@ -198,8 +202,8 @@ func TestRemoteProbeFailureLeavesOnlyThatFactUnknown(t *testing.T) {
 		{"cpu", []string{nprocCommand}, false, true, true, remoteFactsFailure},
 		{"memory", []string{meminfoCommand}, true, false, true, remoteFactsFailure},
 		{"disk", []string{statCommand("/var/lib")}, true, true, false, remoteFactsFailure},
-		{"find", []string{findCommand}, false, true, true, remoteInventoryFailure},
-		{"tail", []string{tailPrefix + " " + strings.Join(remotePaths, " ")}, false, true, true, remoteInventoryFailure},
+		{"find", []string{findCommand}, false, false, true, remoteInventoryFailure},
+		{"tail", []string{tailPrefix + " " + strings.Join(remotePaths, " ")}, false, false, true, remoteInventoryFailure},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			remote := completeRemote()
@@ -283,10 +287,20 @@ func TestRemoteDomainInventoryRefusesAnythingItDidNotRequest(t *testing.T) {
 			remote := completeRemote()
 			edit(remote)
 			facts, err := (Observer{Remote: remote}).Observe(context.Background(), remoteTarget())
-			if err != nil || facts.CPUKnown || !facts.MemoryKnown || !facts.DiskKnown || facts.Reason != remoteInventoryFailure {
+			if err != nil || facts.CPUKnown || facts.MemoryKnown || !facts.DiskKnown || facts.Reason != remoteInventoryFailure {
 				t.Fatalf("%+v %v", facts, err)
 			}
 		})
+	}
+}
+
+func TestASymlinkedDomainRootCannotProveAnEmptyInventory(t *testing.T) {
+	remote := completeRemote()
+	remote.answers[findCommand] = []byte{}
+	remote.answers[statRoots] = []byte("41ed\na1ff\n")
+	facts, err := (Observer{Remote: remote}).Observe(t.Context(), remoteTarget())
+	if err != nil || facts.CPUKnown || facts.MemoryKnown || facts.Reason != remoteInventoryFailure {
+		t.Fatalf("symlinked inventory: %+v %v", facts, err)
 	}
 }
 
@@ -307,7 +321,7 @@ func TestRemoteDiskWalkIsBoundedAndNeedsAnAbsoluteCleanPath(t *testing.T) {
 		target := remoteTarget()
 		target.Pool = pool
 		facts, _ := (Observer{Remote: remote}).Observe(context.Background(), target)
-		if facts.DiskKnown || slices.ContainsFunc(remote.argvs(), func(c string) bool { return strings.Contains(c, "/usr/bin/stat") }) {
+		if facts.DiskKnown || slices.ContainsFunc(remote.argvs(), func(c string) bool { return strings.HasPrefix(c, "/usr/bin/stat --file-system ") }) {
 			t.Fatalf("%q: %+v %q", pool, facts, remote.argvs())
 		}
 	}
@@ -316,7 +330,7 @@ func TestRemoteDiskWalkIsBoundedAndNeedsAnAbsoluteCleanPath(t *testing.T) {
 	facts, _ := (Observer{Remote: remote}).Observe(context.Background(), remoteTarget())
 	stats := 0
 	for _, call := range remote.argvs() {
-		if strings.Contains(call, "/usr/bin/stat") {
+		if strings.HasPrefix(call, "/usr/bin/stat --file-system ") {
 			stats++
 		}
 	}
