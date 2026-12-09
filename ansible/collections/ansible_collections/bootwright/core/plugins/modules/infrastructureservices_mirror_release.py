@@ -144,7 +144,7 @@ from urllib.error import HTTPError, URLError
 
 from ansible.module_utils.basic import AnsibleModule
 from ansible.module_utils.urls import open_url
-from ansible_collections.bootwright.core.plugins.module_utils import controller_files, private_files, transport_faults
+from ansible_collections.bootwright.core.plugins.module_utils import controller_files, host_lock, lent_custody, private_files, transport_faults
 
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}\Z")
 MIRROR = re.compile(r"([a-z0-9]([a-z0-9.-]*[a-z0-9])?|\[[0-9a-f:.]+\]):[0-9]{1,5}\Z")
@@ -499,11 +499,11 @@ def clean(scratch, lent="", secrets_base=SECRETS_BASE):
             os.unlink(path)
 
 
-def mirror_reads(username, password, trust, timeout, base):
+@contextlib.contextmanager
+def mirror_reads(username, password, trust, timeout, base=None):
     """A GET and a HEAD of the mirror with the lent credential, verified against the anchor alone."""
-    scratch = tempfile.mkdtemp(prefix="bootwright-release-trust-", dir=base)
-    anchor = os.path.join(scratch, "ca.crt")
-    private_files.write(anchor, trust)
+    def lend_anchor(path):
+        private_files.write(os.path.join(path, "ca.crt"), trust)
 
     def open_mirror(url, accept, method):
         try:
@@ -531,7 +531,9 @@ def mirror_reads(username, password, trust, timeout, base):
             raise Refused("mirror-unreadable", "the image mirror answered %d for a release component" % response.getcode())
         return response.headers.get("docker-content-digest") or ""
 
-    return get, head, scratch
+    with lent_custody.lend(lend_anchor, base) as (scratch, _descriptor):
+        anchor = os.path.join(scratch, "ca.crt")
+        yield get, head
 
 
 class PublisherBody:
@@ -601,7 +603,6 @@ def main():
         except (ValueError, OSError):
             module.fail_json(msg="the release copy's run directory could not be safely emptied")
         module.exit_json(changed=True)
-    get, head, scratch = mirror_reads(params["username"], params["password"], params["trust"], params["timeout"], module.tmpdir)
     try:
         if params["mode"] == "prepare":
             checked(params["release"], params["mirror"])
@@ -609,15 +610,14 @@ def main():
                 fetch = publisher_fetch(params["egress"], routes, params["timeout"])
                 lent = prepare(fetch, params["client"], params["scratch"], params["auth"], params["trust"])
             module.exit_json(changed=True, lent=lent)
-        digest, components, missing = held(get, head, params["mirror"], params["release"])
+        with mirror_reads(params["username"], params["password"], params["trust"], params["timeout"]) as (get, head):
+            digest, components, missing = held(get, head, params["mirror"], params["release"])
     except Refused as refused:
         module.fail_json(msg=str(refused), reason=refused.reason)
     except ValueError as error:
         module.fail_json(msg=str(error))
-    finally:
-        for name in os.listdir(scratch):
-            os.unlink(os.path.join(scratch, name))
-        os.rmdir(scratch)
+    except (host_lock.Busy, host_lock.Unsafe, OSError):
+        module.fail_json(msg="the release mirror's private file custody could not be opened safely", reason="mirror-unreadable")
     module.exit_json(changed=False, digest=digest, components=components, missing=missing)
 
 

@@ -1254,7 +1254,9 @@ release another hand copied into the mirror is never accepted unverified
 (`TestAResolutionSettlesTheReleaseFillOnlyWithAVerifiedSignature`). Its removal
 takes nothing back, as the image fill's does.
 
-**Release custody.** The copy runs in the run's private scratch on the mirror
+**Release custody.** Release verification reads lend their trust anchor
+through the same leased tmpfs custody as image reads. The copy runs in
+the run's private scratch on the mirror
 host, mode `0700`, with its own `HOME`, XDG directories and `DOCKER_CONFIG`,
 so it reads no registry configuration of the host's own; the lent auth
 document, its `REGISTRY_AUTH_FILE`, and the anchor are in a private `0700`

@@ -8,6 +8,8 @@ the helper of its mode, and how an answer or a refusal ends the task.
 
 from __future__ import annotations
 
+import contextlib
+
 import pytest
 
 from ansible_collections.bootwright.core.plugins.modules import infrastructureservices_mirror_release as module
@@ -22,12 +24,18 @@ def stubbed_helpers(tmp_path, monkeypatch):
     """The mirror's reads, the publisher fetch and each mode's helper, recording what they were handed."""
     state = {"calls": [], "held": ("sha256:" + "b" * 64, ["release", "oc"], []), "failure": None}
 
-    def mirror_reads(username, password, trust, timeout, base):
+    @contextlib.contextmanager
+    def mirror_reads(username, password, trust, timeout):
         scratch = tmp_path / "trust"
         scratch.mkdir()
-        (scratch / "ca.crt").write_text("lent", encoding="ascii")
+        anchor = scratch / "ca.crt"
+        anchor.write_text("lent", encoding="ascii")
         state["calls"].append(("reads", username, timeout))
-        return "get", "head", str(scratch)
+        try:
+            yield "get", "head"
+        finally:
+            anchor.unlink()
+            scratch.rmdir()
 
     def held(get, head, mirror, release):
         state["calls"].append(("held", get, head, mirror, release))
@@ -57,7 +65,7 @@ def test_a_read_reports_what_the_mirror_holds_and_changes_nothing_and_removes_it
 def test_a_prepare_checks_the_release_then_lends_the_copys_client_and_a_clean_empties_the_run_directory(helpers, run_module):
     prepared = run_module(module, PREPARE)
     assert prepared["changed"] is True and prepared["lent"] == {"oc": "/run/lent/oc"}
-    assert [call[0] for call in helpers["calls"]] == ["reads", "checked", "prepare"]
+    assert [call[0] for call in helpers["calls"]] == ["checked", "prepare"]
     helpers["calls"].clear()
     cleaned = run_module(module, {"mode": "clean", "scratch": "/run/lent/scratch", "lent": "/run/lent/oc"})
     assert cleaned["changed"] is True and helpers["calls"] == [("clean", "/run/lent/scratch", "/run/lent/oc")]
