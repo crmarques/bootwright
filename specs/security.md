@@ -271,6 +271,13 @@ take.
 | Image and release mirror reads | Registry trust anchor | One bounded read session |
 | Release mirror copy | Publisher token, registry login and trust anchor | One signature-qualified copy and its bounded retries |
 
+Ceph has two registry credential consumers. The
+[invocation-local broker](ceph.md#registry-broker) holds upstream credentials
+for Bootwright's image pulls and lends the native client a local identity.
+[Native Ceph deployments](ceph.md#native-pull-route-table) use the retained
+host login on their declared pull routes. Observation and removal receive no
+refresh lend.
+
 ## Filesystem and artifact safety
 
 The [Secrets runtime contract](secrets.md) qualifies local key custody,

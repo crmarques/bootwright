@@ -1384,6 +1384,11 @@ blocks.
 
 ## Registry broker
 
+Bootwright owns the broker's registry protocol for invocation-local
+image pulls. The broker can confine upstream credentials to the frozen
+authority and keep a delegated delivery URL private. The native client
+receives only the local identity needed to use the broker.
+
 Guest pull credentials enter only the invocation-local
 registry broker over protected stdin. Podman receives an empty authfile and
 an ephemeral mutual-TLS identity; upstream entitlement and bearer credentials
@@ -1462,6 +1467,11 @@ proxy-variable forwarding default. Authorization and proof refuse a competing
 Bootwright Ceph route, including on a host with a direct selection.
 
 ### Native pull route table
+
+Cephadm's own deployments use the manager's native registry login on
+each host. Its retained login is a separate credential handoff from the
+invocation-local broker. The custody records in this section govern the
+retained login's refresh and removal.
 
 A deploy pulls a missing image with the login in each host's retained
 `/etc/ceph/podman-auth.json`. Each block whose apply makes cephadm deploy a
