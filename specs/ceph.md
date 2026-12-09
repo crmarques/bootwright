@@ -1272,21 +1272,19 @@ the 21600 s ceiling fits, and twelve would need 22200 s. The services call's
 documents do not enter the formula, so a host-specific OSD specification per
 selected disk keeps it. Neither does a host's device count: each per-host call
 proves, binds or prepares all of its host's selected disks, so more disks lengthen
-calls, not the call sequence. Ceph's six-hour bound (`lifecycle.MaxDeadline`), per-call budgets, input
-bounds and readiness proofs remain unchanged. A request whose deadline exceeds
-the ceiling refuses at planning with `plan.deadline-exceeded`.
+calls, not the call sequence. The runner uses the full derived deadline for
+the cluster and its size-dependent native calls. Per-call budgets, input
+bounds and readiness proofs still apply.
 
 The budget changes no `partial-cluster` refusal. Observation, destruction,
 child blocks, host blocks and service units keep their deadlines; the ones that
 grow with the host count n take n + 3 calls to observe the cluster, n + 2 to
 destroy it and 2n + 3 to apply a block other than the cluster: 9, 8 and 15
-calls at six hosts, and 14, 13 and 25 (9300 s, 8640 s and 16560 s) at eleven,
-all under the ceiling. A CephFilesystem's apply adds one call per data pool and
-per subvolume group to its 2n + 3 and one more readiness wait when it declares
-a group, so at eleven hosts it fits six data pools without groups, or four
-pools and groups together. One past that refuses at planning with
-`plan.deadline-exceeded`, naming its native calls at 660 s each and the
-ceiling. A CephNVMeoFSubsystem past the ceiling names its namespaces.
+calls at six hosts, and 14, 13 and 25 (9300 s, 8640 s and 16560 s) at eleven.
+A CephFilesystem's apply adds one call per data pool and subvolume group to
+its 2n + 3 and an extra readiness wait when it declares a group. A
+CephNVMeoFSubsystem derives its deadline from its native work for the
+gateways, namespaces, listeners and hosts it declares.
 Every enrollment call admits at least one host within its worker budget, so n
 calls enroll n hosts at any count. The services call submits at most the 128
 specifications the worker admits, and at eleven hosts P1's physical shape with

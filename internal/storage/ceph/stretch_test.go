@@ -107,8 +107,8 @@ func TestAStretchPoolAndZonePoolTakeTheStretchRuleAtFourAndTwo(t *testing.T) {
 }
 
 func TestAStretchClusterDeadlineAddsItsTwoActivationCallsAndOneReadinessWait(t *testing.T) {
-	if applyDeadline(7, true) != 21120*time.Second || applyDeadline(8, true) != 21780*time.Second || largestCluster(coreBudgets, true) != 7 {
-		t.Fatalf("7 hosts take %s, 8 take %s, bound %d", applyDeadline(7, true), applyDeadline(8, true), largestCluster(coreBudgets, true))
+	if applyDeadline(7, true) != 21120*time.Second || applyDeadline(8, true) != 21780*time.Second {
+		t.Fatalf("7 hosts take %s, 8 take %s", applyDeadline(7, true), applyDeadline(8, true))
 	}
 	r := stretchRequest(t)
 	if deadline, err := cephDeadline(r, "apply"); err != nil || deadline != applyDeadline(len(r.Hosts), true) {
@@ -116,7 +116,7 @@ func TestAStretchClusterDeadlineAddsItsTwoActivationCallsAndOneReadinessWait(t *
 	}
 	r.Hosts = slices.Repeat(r.Hosts[:1], 8)
 	bound, err := coreBound(r, "apply")
-	if err != nil || bound.Deadline() != 21780*time.Second || bound.Ceiling != lifecycle.MaxDeadline || bound.Count != 8 || bound.Unit != "Ceph hosts" {
+	if err != nil || bound.Deadline() != 21780*time.Second || !bound.Uncapped || bound.Count != 8 || bound.Unit != "Ceph hosts" {
 		t.Fatalf("eight stretch hosts bound the cluster with %+v (%v)", bound, err)
 	}
 }

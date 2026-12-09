@@ -281,7 +281,9 @@ func TestEveryCephCapabilityBoundsItsFrozenRequest(t *testing.T) {
 			t.Fatal(err)
 		}
 		bound, err := capability.RunBound(reconciliation.BlockDefinition{ID: "block", Request: canonical.Bytes()})
-		if err != nil || bound.Ceiling != lifecycle.MaxDeadline || bound.Deadline() <= 0 || bound.Deadline() > bound.Ceiling || bound.Count < 1 || bound.Unit == "" {
+		uncapped := golden == "request-cluster.golden" || golden == "request-filesystem.golden"
+		if err != nil || bound.Uncapped != uncapped || bound.Deadline() <= 0 || bound.Count < 1 || bound.Unit == "" ||
+			!bound.Uncapped && (bound.Ceiling != lifecycle.MaxDeadline || bound.Deadline() > bound.Ceiling) {
 			t.Errorf("%s bounds its run with %+v (%v)", golden, bound, diagnostics.Of(err))
 		}
 	}

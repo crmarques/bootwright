@@ -294,10 +294,10 @@ func nvmeofBound(r Request, operation string) (lifecycle.Bound, error) {
 		return lifecycle.Bound{}, cephOtherBuild.Fail("CephNVMeoFSubsystem "+r.NVMeOF.Name+" froze budgets this build does not derive", "destroy it with the build that applied it, then apply with this build")
 	}
 	if operation != "apply" {
-		return lifecycle.Bound{Work: seconds(budgets.Observation + r.Budgets.MarginSeconds), Ceiling: lifecycle.MaxDeadline}, nil
+		return lifecycle.Bound{Work: seconds(budgets.Observation + r.Budgets.MarginSeconds), Uncapped: true}, nil
 	}
 	grown := *r.NVMeOF
 	grown.Namespaces = append(slices.Clone(grown.Namespaces), NVMeOFNamespace{})
-	return lifecycle.Bound{Work: seconds(budgets.Apply), Ceiling: lifecycle.MaxDeadline, Count: len(r.NVMeOF.Namespaces), Unit: "namespaces",
+	return lifecycle.Bound{Work: seconds(budgets.Apply), Uncapped: true, Count: len(r.NVMeOF.Namespaces), Unit: "namespaces",
 		Each: seconds(nvmeofBudgets(&grown).Apply - budgets.Apply)}, nil
 }

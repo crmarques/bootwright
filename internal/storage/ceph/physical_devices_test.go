@@ -129,11 +129,11 @@ func TestPhysicalHostsWithManyDisksStillRefuseSharedWWNsAndPartitions(t *testing
 }
 
 func TestPhysicalClusterAtBothBoundsKeepsItsServicesRequestAndEvidenceBounds(t *testing.T) {
-	catalog, cluster := physicalCatalogOf(maxClusterHosts, maxPhysicalDevices)
+	catalog, cluster := physicalCatalogOf(legacyRunCeilingHosts, maxPhysicalDevices)
 	_, err := baseRequest(catalog, cluster, "synthetic")
-	refusedStop(t, err, cephUnsupportedService, fmt.Sprintf("CephCluster example declares %d MON, MGR, OSD and MDS services, past the 128 one services call submits", 2+maxClusterHosts*maxPhysicalDevices),
+	refusedStop(t, err, cephUnsupportedService, fmt.Sprintf("CephCluster example declares %d MON, MGR, OSD and MDS services, past the 128 one services call submits", 2+legacyRunCeilingHosts*maxPhysicalDevices),
 		"list a host's disks in one OSD service of CephCluster example instead of one service per disk")
-	catalog, cluster = physicalCatalogPerHost(maxClusterHosts, maxPhysicalDevices)
+	catalog, cluster = physicalCatalogPerHost(legacyRunCeilingHosts, maxPhysicalDevices)
 	r, err := baseRequest(catalog, cluster, "synthetic")
 	if err != nil {
 		t.Fatal(diagnostics.Of(err))
@@ -148,7 +148,7 @@ func TestPhysicalClusterAtBothBoundsKeepsItsServicesRequestAndEvidenceBounds(t *
 	}
 	retirement := physicalRetirementRequest(catalog, r)
 	frozen, _ := retirement.Canonical()
-	if decoded, err := DecodePhysicalRetirementRequest(frozen); err != nil || len(decoded.Hosts) != maxClusterHosts || len(decoded.Hosts[0].Devices) != maxPhysicalDevices {
+	if decoded, err := DecodePhysicalRetirementRequest(frozen); err != nil || len(decoded.Hosts) != legacyRunCeilingHosts || len(decoded.Hosts[0].Devices) != maxPhysicalDevices {
 		t.Fatalf("the retirement policy at both bounds did not decode: %v", err)
 	}
 	retirement.Hosts[0].Devices = append(retirement.Hosts[0].Devices, Device{Path: "/dev/disk/by-id/wwn-0x7000000000000001", WWN: "0x7000000000000001"})

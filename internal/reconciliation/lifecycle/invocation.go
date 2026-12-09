@@ -142,13 +142,8 @@ func Recorded(e Execution) bool { return e.Attempt != 0 || e.Resolution != 0 }
 // resolution.
 func ReadOnlyRun(e Execution) bool { return e.ReadOnly || e.Attempt == 0 || e.Resolution != 0 }
 
-// MaxDeadline is the longest deadline the families that hold their own budgets
-// to it may derive: add-on instances, cluster networking and Ceph refuse a
-// request past it. The runner honors whatever deadline a request states and
-// clamps none to this, so a cluster or managed-OS installation, whose deadline
-// grows with its nodes or its physical steps, is bounded by its own derivation
-// alone. A budget held here that needs more is one to shorten, not a reason to
-// raise this.
+// MaxDeadline applies only to families that declare this ceiling.
+// The runner uses each request's derived deadline.
 const MaxDeadline = 6 * time.Hour
 
 type Termination struct {

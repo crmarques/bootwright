@@ -147,9 +147,8 @@ func TestNVMeOFExplicitSingleDaemonPerHost(t *testing.T) {
 	}
 }
 
-// An oversized subsystem derives its bound unclamped and names its
-// namespaces, so the engine refuses it at planning past the ceiling.
-func TestAnOversizedNVMeOFSubsystemBoundsPastTheCeilingNamingItsNamespaces(t *testing.T) {
+// A large subsystem derives its exact deadline and counts its namespaces.
+func TestALargeNVMeOFSubsystemBoundsItsNamespaces(t *testing.T) {
 	r, err := planned(t, nvmeCatalog(), api.CephNVMeoFSubsystem, "subsystem")
 	if err != nil {
 		t.Fatal(err)
@@ -159,7 +158,7 @@ func TestAnOversizedNVMeOFSubsystemBoundsPastTheCeilingNamingItsNamespaces(t *te
 	}
 	r.NVMeOF.Budgets = nvmeofBudgets(r.NVMeOF)
 	bound, err := coreBound(r, "apply")
-	if err != nil || bound.Deadline() != time.Duration(r.NVMeOF.Budgets.Apply)*time.Second || bound.Deadline() <= bound.Ceiling || bound.Ceiling != lifecycle.MaxDeadline ||
+	if err != nil || bound.Deadline() != time.Duration(r.NVMeOF.Budgets.Apply)*time.Second || bound.Deadline() <= lifecycle.MaxDeadline || !bound.Uncapped ||
 		bound.Count != 128 || bound.Unit != "namespaces" || bound.Each <= 0 {
 		t.Fatalf("an oversized subsystem bounds its run with %+v (%v)", bound, err)
 	}
@@ -205,7 +204,7 @@ func TestNVMeOFExecutionBound(t *testing.T) {
 	}
 }
 
-func TestNVMeOFExecutionCeilingBoundary(t *testing.T) {
+func TestNVMeOFExecutionBudgetCanExceedSixHours(t *testing.T) {
 	r, err := planned(t, nvmeCatalog(), api.CephNVMeoFSubsystem, "subsystem")
 	if err != nil {
 		t.Fatal(err)
@@ -219,7 +218,7 @@ func TestNVMeOFExecutionCeilingBoundary(t *testing.T) {
 	}
 	r.NVMeOF.Namespaces = append(r.NVMeOF.Namespaces, r.NVMeOF.Namespaces[0])
 	r.NVMeOF.Budgets = nvmeofBudgets(r.NVMeOF)
-	if bound, err := coreBound(r, "apply"); err != nil || bound.Deadline() <= bound.Ceiling || bound.Count != len(r.NVMeOF.Namespaces) {
+	if bound, err := coreBound(r, "apply"); err != nil || bound.Deadline() <= lifecycle.MaxDeadline || !bound.Uncapped || bound.Count != len(r.NVMeOF.Namespaces) {
 		t.Fatalf("the oversized apply bound is %+v (%v)", bound, err)
 	}
 }

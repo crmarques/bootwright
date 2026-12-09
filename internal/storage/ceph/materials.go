@@ -328,7 +328,9 @@ func coreBound(r Request, operation string) (lifecycle.Bound, error) {
 			}
 		}
 	}
-	return calls.bound(nativeCalls, waits), nil
+	bound := calls.bound(nativeCalls, waits)
+	bound.Ceiling, bound.Uncapped = 0, true
+	return bound, nil
 }
 
 func clusterBound(b Budgets, hosts int, stretch bool) lifecycle.Bound {
@@ -338,18 +340,9 @@ func clusterBound(b Budgets, hosts int, stretch bool) lifecycle.Bound {
 	}
 	bound := b.calls().boundWith(nativeCalls, waits, b.BootstrapCallSeconds)
 	bound.Count, bound.Unit = hosts, "Ceph hosts"
+	bound.Ceiling, bound.Uncapped = 0, true
 	return bound
 }
-
-func largestCluster(b Budgets, stretch bool) int {
-	hosts := 0
-	for clusterBound(b, hosts+1, stretch).Deadline() <= lifecycle.MaxDeadline {
-		hosts++
-	}
-	return hosts
-}
-
-var maxClusterHosts = largestCluster(coreBudgets, false)
 
 const (
 	hostImagesBudget = 4285

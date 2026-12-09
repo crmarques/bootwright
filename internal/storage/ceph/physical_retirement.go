@@ -94,7 +94,7 @@ func DecodePhysicalRetirementRequest(data []byte) (PhysicalRetirementRequest, er
 		return r, err
 	}
 	previous := ""
-	if r.Cluster == "" || len(r.Hosts) == 0 || len(r.Hosts) > maxClusterHosts {
+	if r.Cluster == "" || len(r.Hosts) == 0 {
 		return r, physicalPolicyFailure()
 	}
 	for _, host := range r.Hosts {

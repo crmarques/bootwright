@@ -16,9 +16,11 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
+const legacyRunCeilingHosts = 11
+
 func TestClusterHostBoundIsTheLargestDeadlineUnderTheRunCeiling(t *testing.T) {
-	if maxClusterHosts != 11 || clusterApplyDeadline(11) != 21540*time.Second || clusterApplyDeadline(12) != 22200*time.Second || clusterApplyDeadline(12) <= lifecycle.MaxDeadline {
-		t.Fatalf("bound %d: 11 hosts take %s, 12 take %s", maxClusterHosts, clusterApplyDeadline(11), clusterApplyDeadline(12))
+	if clusterApplyDeadline(11) != 21540*time.Second || clusterApplyDeadline(12) != 22200*time.Second || clusterApplyDeadline(12) <= lifecycle.MaxDeadline {
+		t.Fatalf("bound %d: 11 hosts take %s, 12 take %s", legacyRunCeilingHosts, clusterApplyDeadline(11), clusterApplyDeadline(12))
 	}
 }
 
@@ -60,7 +62,7 @@ func TestClusterBudgetAdmitsHostSpecificOSDServicesUpToTheBound(t *testing.T) {
 }
 
 func TestClusterBudgetPlansThreeHostsThroughTheBoundWithOneServiceSubmission(t *testing.T) {
-	for hosts := 3; hosts <= maxClusterHosts; hosts++ {
+	for hosts := 3; hosts <= legacyRunCeilingHosts; hosts++ {
 		catalog := planCatalog(hosts, hosts, nil)
 		request, err := planned(t, catalog, api.CephCluster, "example")
 		if err != nil {
@@ -80,9 +82,7 @@ func TestClusterBudgetPlansThreeHostsThroughTheBoundWithOneServiceSubmission(t *
 	}
 }
 
-// A cluster past the run ceiling plans and derives its bound unclamped; the
-// engine, not Ceph, refuses it at planning, naming its hosts. Its dependent
-// blocks keep their own bounds under the ceiling.
+// A cluster and its children retain their exact derived deadlines past six hours.
 func TestAClusterPastTheCeilingBoundsItsHostsUnclamped(t *testing.T) {
 	for hosts, past := range map[int]bool{11: false, 12: true} {
 		catalog := pinnedCatalogOf(t, hosts, nil)
@@ -101,10 +101,10 @@ func TestAClusterPastTheCeilingBoundsItsHostsUnclamped(t *testing.T) {
 				t.Fatal(err)
 			}
 			bound, err := New(kind, nil).RunBound(reconciliation.BlockDefinition{ID: "block", Request: data})
-			if err != nil || bound.Ceiling != lifecycle.MaxDeadline {
+			if err != nil || !bound.Uncapped {
 				t.Fatalf("%d hosts: %s bound %+v (%v)", hosts, kind, bound, err)
 			}
-			if over := bound.Deadline() > bound.Ceiling; over != (past && kind == api.CephCluster) {
+			if over := bound.Deadline() > lifecycle.MaxDeadline; over != (past && kind == api.CephCluster) {
 				t.Fatalf("%d hosts: %s bounds its run with %s against the %s ceiling", hosts, kind, bound.Deadline(), bound.Ceiling)
 			}
 			if kind == api.CephCluster && (bound.Count != hosts || bound.Unit != "Ceph hosts" || bound.Each != 660*time.Second || bound.Deadline() != clusterApplyDeadline(hosts)) {
@@ -114,10 +114,8 @@ func TestAClusterPastTheCeilingBoundsItsHostsUnclamped(t *testing.T) {
 	}
 }
 
-// A CephFilesystem whose derived deadline is past the ceiling refuses at
-// planning with the engine's stop, which names the native calls that drove
-// it and the ceiling, and registers nothing.
-func TestAFilesystemPastTheCeilingRefusesThePlanNamingItsCountAndCeiling(t *testing.T) {
+// Offline planning admits the full derived filesystem deadline.
+func TestAFilesystemPastSixHoursKeepsItsDerivedDeadline(t *testing.T) {
 	pools := []api.Object{cephfsPool("fs-meta", "cephfsMetadata")}
 	refs := []api.Value{}
 	for _, name := range []string{"fs-data", "fs-data-2", "fs-data-3"} {
@@ -126,38 +124,24 @@ func TestAFilesystemPastTheCeilingRefusesThePlanNamingItsCountAndCeiling(t *test
 	}
 	refs[0] = requestMap("name", "fs-data", "default", true)
 	groups := api.ListValue(requestMap("name", "a"), requestMap("name", "b"))
-	catalog := planCatalog(maxClusterHosts, maxClusterHosts, withMDS, append(pools, filesystemOf("dataPoolRefs", api.ListValue(refs...), "subvolumeGroups", groups))...)
-	objects := catalog.Objects()
-	for i := range objects {
-		if objects[i].Kind() == api.CephCluster {
-			objects[i] = objects[i].WithSpec(objects[i].Spec().WithPath(api.StringValue(PinnedTransport), "cephadm", "clusterSSH", "transport"))
-		}
+	catalog := pinnedCatalogOf(t, legacyRunCeilingHosts, withMDS)
+	objects := append(catalog.Objects(), pools...)
+	objects = append(objects, filesystemOf("dataPoolRefs", api.ListValue(refs...), "subvolumeGroups", groups))
+	catalog = api.NewCatalog(objects)
+	planned := cephPlan(t, catalog)
+	files, found := planned.Block("ceph-filesystem-files")
+	if !found {
+		t.Fatal("the filesystem is absent from the plan")
 	}
-	catalog = api.NewCatalog(append(objects, api.NewObject(api.Environment, "environment", api.Value{}, requestMap("controller", requestMap("machineRef", "controller")))))
-	resolver := filesystemResolver{capability: New(api.CephFilesystem, &recordingRunner{})}
-	_, err := lifecycle.PlanOffline(context.Background(), resolver, lifecycle.Options{}, lifecycle.ContextIdentity{Name: "synthetic"}, compilation.NewState(catalog, catalog, nil), nil)
-	reported := diagnostics.Of(err)
-	if len(reported) != 1 || reported[0].Code != "plan.deadline-exceeded" {
-		t.Fatalf("the plan refused with %+v", reported)
+	frozen, err := DecodeRequest(files.Request)
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, named := range []string{"ceph-filesystem-files", "6h1m0s", "30 native calls at 11m0s each", "6h0m0s ceiling"} {
-		if !strings.Contains(reported[0].Message, named) {
-			t.Errorf("the refusal %q does not name %q", reported[0].Message, named)
-		}
+	bound, err := coreBound(frozen, "apply")
+	if err != nil || bound.Deadline() != 21660*time.Second || !bound.Uncapped {
+		t.Fatalf("the frozen filesystem's worker gets %+v (%v)", bound, err)
 	}
 }
-
-type filesystemResolver struct{ capability Capability }
-
-func (r filesystemResolver) Bindings() []lifecycle.CapabilityBinding {
-	return []lifecycle.CapabilityBinding{{Kind: string(api.CephFilesystem), Implementation: Implementation}}
-}
-
-func (r filesystemResolver) Resolve(kind, implementation string) (lifecycle.Capability, bool) {
-	return r.capability, kind == string(api.CephFilesystem) && implementation == Implementation
-}
-
-func (filesystemResolver) Agree() error { return nil }
 
 func TestClusterBudgetExamples(t *testing.T) {
 	for _, row := range []struct{ hosts, services, seconds int }{{3, 3, 16260}, {6, 4, 18240}, {6, 14, 18240}, {3, 9, 16260}, {7, 3, 18900}, {7, 23, 18900}, {11, 3, 21540}, {11, 35, 21540}} {
@@ -177,7 +161,7 @@ func TestClusterBudgetExamples(t *testing.T) {
 
 func TestAFilesystemDeadlineCountsItsHostsPoolsAndGroupsUnclamped(t *testing.T) {
 	request := packageRequest(t)
-	request.Hosts = slices.Repeat(request.Hosts[:1], maxClusterHosts)
+	request.Hosts = slices.Repeat(request.Hosts[:1], legacyRunCeilingHosts)
 	request.Action = "filesystem"
 	for _, row := range []struct{ pools, groups, seconds int }{{1, 0, 18120}, {6, 0, 21420}, {1, 1, 19680}, {2, 2, 21000}} {
 		request.Filesystem = &Filesystem{Name: "files", DataPools: slices.Repeat([]string{"fs-data"}, row.pools), Groups: slices.Repeat([]FilesystemGroup{{Name: "csi"}}, row.groups)}
@@ -187,7 +171,7 @@ func TestAFilesystemDeadlineCountsItsHostsPoolsAndGroupsUnclamped(t *testing.T) 
 	}
 	request.Filesystem = &Filesystem{Name: "files", DataPools: slices.Repeat([]string{"fs-data"}, 3), Groups: slices.Repeat([]FilesystemGroup{{Name: "csi"}}, 2)}
 	bound, err := coreBound(request, "apply")
-	if err != nil || bound.Deadline() != 21660*time.Second || bound.Count != 30 || bound.Unit != "native calls" || bound.Ceiling != lifecycle.MaxDeadline {
+	if err != nil || bound.Deadline() != 21660*time.Second || bound.Count != 30 || bound.Unit != "native calls" || !bound.Uncapped {
 		t.Fatalf("a filesystem past the ceiling bounds its run with %+v (%v)", bound, err)
 	}
 }
@@ -205,7 +189,7 @@ func TestPlanGoldenAtSevenHostsAndTheBound(t *testing.T) {
 		Hosts  int     `json:"hosts"`
 	}
 	rows := []row{}
-	for _, hosts := range []int{7, maxClusterHosts} {
+	for _, hosts := range []int{7, legacyRunCeilingHosts} {
 		catalog := pinnedCatalogOf(t, hosts, nil)
 		catalog = api.NewCatalog(append(catalog.Objects(), childOf(api.CephPlacementPolicy, "policy", "replicated", requestMap("size", 2))))
 		input := lifecycle.PlanInput{Verb: reconciliation.Apply, Context: lifecycle.ContextIdentity{Name: "synthetic"}, State: compilation.NewState(catalog, catalog, nil), Controller: "controller"}
@@ -297,13 +281,13 @@ func physicalCatalogOf(hosts, disks int) (api.Catalog, api.Object) {
 	return api.NewCatalog(objects), cluster
 }
 
-func TestRequestSizesAtTheBound(t *testing.T) {
-	catalog, cluster := physicalCatalogOf(maxClusterHosts, 3)
+func TestPhysicalRequestSizesPastSixHours(t *testing.T) {
+	catalog, cluster := physicalCatalogOf(legacyRunCeilingHosts+1, 3)
 	r, err := baseRequest(catalog, cluster, "synthetic")
 	if err != nil {
 		t.Fatal(diagnostics.Of(err))
 	}
-	if len(r.Hosts) != maxClusterHosts || len(r.Services) != 2+3*maxClusterHosts {
+	if len(r.Hosts) != legacyRunCeilingHosts+1 || len(r.Services) != 2+3*len(r.Hosts) {
 		t.Fatalf("planned %d hosts and %d services", len(r.Hosts), len(r.Services))
 	}
 	for i := range r.Hosts {
@@ -312,7 +296,7 @@ func TestRequestSizesAtTheBound(t *testing.T) {
 	}
 	data, err := r.Canonical()
 	if err != nil || len(data) > reconciliation.MaxRequestBytes/4 {
-		t.Fatalf("the largest physical cluster request takes %d bytes: %v", len(data), err)
+		t.Fatalf("the physical cluster request takes %d bytes: %v", len(data), err)
 	}
 	t.Logf("the %d-host physical cluster request with %d services takes %d of %d bytes", len(r.Hosts), len(r.Services), len(data), reconciliation.MaxRequestBytes)
 	retirement := physicalRetirementRequest(catalog, r)
@@ -320,16 +304,8 @@ func TestRequestSizesAtTheBound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if decoded, err := DecodePhysicalRetirementRequest(frozen); err != nil || len(decoded.Hosts) != maxClusterHosts {
-		t.Fatalf("the largest physical retirement policy did not decode: %v", err)
-	}
-	retirement.Hosts = append(retirement.Hosts, PhysicalRetirementHost{Machine: "node-99", Name: "node-99", Devices: []Device{}, EraseTargets: []PhysicalEraseTarget{}})
-	frozen, err = retirement.Canonical()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := DecodePhysicalRetirementRequest(frozen); err == nil {
-		t.Fatal("a physical retirement policy past the host bound decoded")
+	if decoded, err := DecodePhysicalRetirementRequest(frozen); err != nil || len(decoded.Hosts) != len(r.Hosts) {
+		t.Fatalf("the physical retirement policy did not decode: %v", err)
 	}
 }
 
@@ -340,7 +316,7 @@ func TestReadyEvidenceAtTheBoundFitsItsDecoder(t *testing.T) {
 	for disk := 0; disk < 7; disk++ {
 		paths = append(paths, fmt.Sprintf("/dev/vd%c", 'b'+disk))
 	}
-	for node := 1; node <= maxClusterHosts; node++ {
+	for node := 1; node <= legacyRunCeilingHosts; node++ {
 		name := fmt.Sprintf("%s-%02d", strings.Repeat("h", 125), node)
 		names = append(names, name)
 		host := Host{Name: name, Machine: name, Address: fmt.Sprintf("192.0.2.%d", node), User: "operator", Port: 22, SSHKeyRef: "fleet-key"}

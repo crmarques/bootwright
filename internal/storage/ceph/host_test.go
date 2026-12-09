@@ -183,16 +183,16 @@ func TestDeadlinesFitTheRunCeilingForThreeAndTheLargestAdmittedCluster(t *testin
 		t.Fatalf("three-host cluster deadline %s: %v", three, err)
 	}
 	maximum := r
-	maximum.Hosts = slices.Repeat(r.Hosts[:1], maxClusterHosts)
+	maximum.Hosts = slices.Repeat(r.Hosts[:1], legacyRunCeilingHosts)
 	bound, err := coreBound(maximum, "apply")
-	if err != nil || bound.Deadline() != 21540*time.Second || bound.Deadline() > bound.Ceiling || maxClusterHosts != 11 {
-		t.Fatalf("the largest admitted cluster (%d hosts) takes %s against %s: %v", maxClusterHosts, bound.Deadline(), bound.Ceiling, err)
+	if err != nil || bound.Deadline() != 21540*time.Second || !bound.Uncapped {
+		t.Fatalf("the %d-host cluster bounds its run with %+v (%v)", legacyRunCeilingHosts, bound, err)
 	}
 	grown := r
-	grown.Hosts = slices.Repeat(r.Hosts[:1], maxClusterHosts+1)
+	grown.Hosts = slices.Repeat(r.Hosts[:1], legacyRunCeilingHosts+1)
 	bound, err = coreBound(grown, "apply")
-	if err != nil || bound.Deadline() <= bound.Ceiling {
-		t.Fatalf("adding one host yields %s against %s: %v", bound.Deadline(), bound.Ceiling, err)
+	if err != nil || bound.Deadline() != 22200*time.Second || !bound.Uncapped {
+		t.Fatalf("adding one host yields %+v (%v)", bound, err)
 	}
 	for operation, want := range map[string]time.Duration{"observe": 9300 * time.Second, "destroy": 8640 * time.Second} {
 		if deadline, err := cephDeadline(maximum, operation); err != nil || deadline != want {
