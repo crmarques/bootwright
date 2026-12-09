@@ -303,10 +303,6 @@ func automationFormats() map[string]automationFormat {
 		"bootwright-pull-broker-v1":                  transient("the pull broker's User-Agent"),
 		"bootwright-contained-public-label-probe-v1": transient("the bytes the label probe writes in its own scratch and reads back"),
 		"bootwright-image-":                          transient("the private directory one image pull is lent its credential and trust anchor in, removed after it"),
-		"bootwright-mirror-":                         transient("the private directory one image mirror fill lends skopeo the mirror's credential and trust anchor in, removed after it"),
-		"bootwright-mirror-trust-":                   transient("the private directory the image mirror's reads are lent its trust anchor in, removed after them"),
-		"bootwright-release-":                        transient("the private tmpfs directory one release copy is lent its auth document and trust anchor in, removed after it or swept by a later copy"),
-		"bootwright-release-trust-":                  transient("the private directory the release copy's reads of the mirror are lent its trust anchor in, removed after them"),
 		"ceph-package-transaction-v1":                transient("the guest package transaction policy ceph_packages.transaction_request builds and the shared resolver reads within one run"),
 
 		"export-prerequisite-monitor-v2": transient("the MON v2 prerequisite refusal token, read from the result channel within one adapter run"),

@@ -665,8 +665,7 @@ func agreeOnPresentation(t *testing.T, row previewRow, c previewCase, current st
 	if preview.Finalizes || len(c.presenter.presented) != presented+1 {
 		t.Fatalf("preview = %+v, the %s presented %d plans", preview, c.verb, len(c.presenter.presented)-presented)
 	}
-	shown, previewed := c.presenter.presented[presented], *preview
-	shown.Context, shown.Receipt, previewed.Context, previewed.Receipt = ContextIdentity{}, Receipt{}, ContextIdentity{}, Receipt{}
+	shown, previewed := comparablePlan(c.presenter.presented[presented]), comparablePlan(*preview)
 	if !reflect.DeepEqual(shown, previewed) {
 		t.Fatalf("the %s presented %+v, the preview showed %+v", c.verb, shown, previewed)
 	}
@@ -934,8 +933,7 @@ func TestAStagePreviewMarksWhatTheNextApplyAdmits(t *testing.T) {
 			if !slices.Equal(worked, tc.admitted) || !slices.Equal(worked, marked) {
 				t.Fatalf("the preview marked %v, the next apply worked %v", marked, h.capability.calls)
 			}
-			shown, previewed := h.presenter.presented[len(h.presenter.presented)-1], *preview
-			shown.Context, shown.Receipt, previewed.Context, previewed.Receipt = ContextIdentity{}, Receipt{}, ContextIdentity{}, Receipt{}
+			shown, previewed := comparablePlan(h.presenter.presented[len(h.presenter.presented)-1]), comparablePlan(*preview)
 			if !reflect.DeepEqual(shown, previewed) {
 				t.Fatalf("the apply presented %+v, the preview showed %+v", shown, previewed)
 			}
@@ -989,6 +987,14 @@ func agreeOnRefusal(t *testing.T, h *harness, code string, previewErr, applyErr 
 	}
 }
 
+// comparablePlan removes the result envelope and the input and review
+// digests printed only by a dry run. The frozen plan digest stays in the check.
+func comparablePlan(plan PlanResult) PlanResult {
+	plan.Context, plan.Receipt = ContextIdentity{}, Receipt{}
+	plan.InputDigest, plan.ReviewDigest = "", ""
+	return plan
+}
+
 // agreeOnPlan proves the apply presented exactly the preview and froze exactly
 // the blocks it showed.
 func agreeOnPlan(t *testing.T, h *harness, preview *PlanResult, result *OperationResult) {
@@ -999,8 +1005,7 @@ func agreeOnPlan(t *testing.T, h *harness, preview *PlanResult, result *Operatio
 	if len(h.presenter.presented) != 1 {
 		t.Fatalf("apply presented %d plans", len(h.presenter.presented))
 	}
-	presented, shown := h.presenter.presented[0], *preview
-	presented.Context, presented.Receipt, shown.Context, shown.Receipt = ContextIdentity{}, Receipt{}, ContextIdentity{}, Receipt{}
+	presented, shown := comparablePlan(h.presenter.presented[0]), comparablePlan(*preview)
 	if !reflect.DeepEqual(presented, shown) {
 		t.Fatalf("apply presented %+v, plan previewed %+v", presented, shown)
 	}
