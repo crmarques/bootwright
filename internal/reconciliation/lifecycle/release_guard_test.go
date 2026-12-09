@@ -23,7 +23,7 @@ func TestARemovalThatWouldStrandAnotherContextsUseRefuses(t *testing.T) {
 	}{
 		"a managed bridge another context's external attachment uses": {
 			infrastructureservices.HostReservation{Context: testContextName, Kind: "substrate-host", Service: "lab", Keys: []string{"bridge:virbr-lab"}},
-			infrastructureservices.HostReservation{Context: "other", Kind: "substrate-host-use", Service: "lab-b", Keys: []string{"bridge-use:virbr-lab"}, Shared: true},
+			infrastructureservices.HostReservation{Context: "other", Kind: "substrate-machine-use", Service: "lab-b", Keys: []string{"bridge-use:virbr-lab"}, Shared: true},
 		},
 		"an emulated BMC another context drives as a physical machine": {
 			infrastructureservices.HostReservation{Context: testContextName, Kind: "substrate-machine-bmc", Service: "rhel-01", Keys: []string{"bmc:192.0.2.1:8000/1"}, Shared: true},
@@ -41,7 +41,7 @@ func TestARemovalThatWouldStrandAnotherContextsUseRefuses(t *testing.T) {
 			_, err := destroy(h)
 			reported := diagnostics.Of(err)
 			if len(reported) != 1 || reported[0].Code != "controller.conflict" || !strings.Contains(reported[0].Message, "context other") ||
-				reported[0].Remediation != "run bootwright destroy --context other first" {
+				!strings.HasPrefix(reported[0].Remediation, "run bootwright destroy --context other ") {
 				t.Fatalf("a stranding removal = %#v", reported)
 			}
 			if current := currentOperation(t, h); current != applied || len(h.capability.destroys) != 0 {
@@ -68,7 +68,7 @@ func TestAClaimMadeAfterTheDestroyRegisteredRefusesTheRemovalsEffect(t *testing.
 	}{
 		"a bridge use": {"InfraProvider", "lab",
 			infrastructureservices.HostReservation{Context: testContextName, Kind: "substrate-host", Service: "lab", Keys: []string{"bridge:virbr-lab"}},
-			infrastructureservices.HostReservation{Context: "other", Kind: "substrate-host-use", Service: "lab-b", Keys: []string{"bridge-use:virbr-lab"}, Shared: true},
+			infrastructureservices.HostReservation{Context: "other", Kind: "substrate-machine-use", Service: "lab-b", Keys: []string{"bridge-use:virbr-lab"}, Shared: true},
 		},
 		"an exclusive bmc key": {"Machine", "rhel-01",
 			infrastructureservices.HostReservation{Context: testContextName, Kind: "substrate-machine-bmc", Service: "rhel-01", Keys: []string{"bmc:192.0.2.1:8000/1"}, Shared: true},
@@ -103,7 +103,7 @@ func TestAClaimMadeAfterTheDestroyRegisteredRefusesTheRemovalsEffect(t *testing.
 			_, err := destroy(h)
 			reported := diagnostics.Of(err)
 			if len(reported) == 0 || reported[0].Code != "controller.conflict" || !strings.Contains(reported[0].Message, "context other") ||
-				reported[0].Remediation != "run bootwright destroy --context other first" {
+				!strings.HasPrefix(reported[0].Remediation, "run bootwright destroy --context other ") {
 				t.Fatalf("a removal stranding a later claim = %#v", reported)
 			}
 			if currentOperation(t, h) == applied || slices.Contains(h.capability.destroys, "guarded") || !slices.Contains(h.capability.destroys, "alpha") {

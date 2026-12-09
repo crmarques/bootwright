@@ -3,7 +3,9 @@ package main
 import (
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/storage/ceph"
 )
 
 func TestLifecycleConcurrencyBound(t *testing.T) {
@@ -15,7 +17,8 @@ func TestLifecycleConcurrencyBound(t *testing.T) {
 	if bound := service.Concurrency(); bound != lifecycle.MaxRunningBlocks {
 		t.Fatalf("composition binds lifecycle concurrency %d, want %d", bound, lifecycle.MaxRunningBlocks)
 	}
-	if throttle := service.Throttle(); throttle != lifecycle.MaxThrottledBlocks || lifecycle.MaxThrottledBlocks != 8 {
-		t.Fatalf("composition binds a lifecycle throttle of %d, want %d", throttle, lifecycle.MaxThrottledBlocks)
+	key := ceph.ThrottleKey("example")
+	if throttle := service.ThrottleCapacity(key); throttle != reconciliation.ThrottleCapacity(key) || throttle != 8 {
+		t.Fatalf("composition binds a lifecycle throttle of %d, want the class capacity 8", throttle)
 	}
 }

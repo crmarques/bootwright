@@ -47,7 +47,7 @@ func cephChild(block reconciliation.Block, cluster string) bool {
 }
 
 func cephExpectedClaims(block reconciliation.Block, cluster string) []string {
-	serialized := []string{"ceph-mgr/" + cluster, "ceph/" + cluster}
+	serialized := []string{"ceph-mgr/" + cluster, "ceph-orchestrator/" + cluster}
 	if block.Kind == string(api.CephConsumer) || block.Kind == string(api.CephNVMeoFSubsystem) {
 		return serialized
 	}
@@ -123,14 +123,14 @@ func TestCephChildrenOfOneClusterStartTogetherUnderTheThrottle(t *testing.T) {
 					claims[key] = block.ID
 				}
 			}
-			admitted := admittedTogether(plan, states, lifecycle.MaxRunningBlocks, lifecycle.MaxThrottledBlocks)
+			admitted := admittedTogether(plan, states, lifecycle.MaxRunningBlocks, reconciliation.ThrottleCapacity(ceph.ThrottleKey(cluster)))
 			holders := 0
 			for _, block := range admitted {
 				if slices.Contains(block.Exclusive, ceph.OrchestratorKey(cluster)) {
 					holders++
 				}
 			}
-			if len(admitted) != min(lifecycle.MaxThrottledBlocks, len(startable)) || holders > 1 || len(admitted) < 2 {
+			if len(admitted) != min(reconciliation.ThrottleCapacity(ceph.ThrottleKey(cluster)), len(startable)) || holders > 1 || len(admitted) < 2 {
 				var ids []string
 				for _, block := range admitted {
 					ids = append(ids, block.ID)

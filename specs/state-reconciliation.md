@@ -2463,6 +2463,39 @@ next action `resolve` until that invocation records its outcome.
 | `paused` | its execution paused: it stopped uncancelled with work left, no block `running`, no log fault and every start recorded |
 | `running` | otherwise |
 
+## Claim catalog
+
+`reconciliation.ClaimCatalog` owns every class of key a block may hold while
+it runs or a context may reserve on a host; this table is held to it, and each
+class's constructor to its row, by `TestTheClaimCatalogTableMatchesTheCode`.
+A class names the resource its key stands for and the families that write it.
+No class serializes installs as such: a claim stands for a resource, never a
+throughput policy. Held by: `TestNoInstallClassExists`.
+
+| Class | Constructor | Resource | Scope | Writers | Throttle capacity | Removal | Lifetime |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `bmc` | `infrastructureservices.ControllerReservationKey` | one physical System behind its BMC | bmc | `os-disk-discovery` | none | kept | block and context reservation |
+| `bmc-media` | `infrastructureservices.ControllerMediaReservationKey` | the virtual media and shared security settings of one BMC origin | bmc | `cluster-install`, `os-disk-discovery`, `os-install`, `physical-erase` | none | kept | block and context reservation |
+| `bridge-use` | `infrastructureservices.BridgeUseReservationKey` | one existing host bridge a libvirt provider host proves present and its Machines attach to | host | `substrate-host`, `substrate-machine` | none | kept | context reservation |
+| `ceph-mgr` | `ceph.ManagerRestartKey` | the manager modules of one Ceph cluster, which a change restarts | cluster | `storage-consumer`, `storage-core`, `storage-replication`, `storage-signon`, `storage-smb` | none | kept | block |
+| `ceph-orchestrator` | `ceph.OrchestratorKey` | the orchestrator of one Ceph cluster | cluster | `storage-consumer`, `storage-core`, `storage-replication` | 8 | kept | block |
+| `ceph-rgw` | `ceph.ObjectRootKey` | the object gateway root of one Ceph cluster | cluster | `storage-core` | none | kept | block |
+| `host-config` | `reconciliation.HostConfigKey` | the host-wide configuration of one Machine: packages, daemons, firewall, time and reboots | host | `os-host-firewall`, `os-provided-hostname`, `os-provided-time`, `os-provided-update`, `os-selinux`, `substrate-host` | none | kept | block |
+| `path` | `infrastructureservices.PathReservationKey` | one published directory on the host that serves it | host | `mirror-fill`, `os-package-tree` | none | kept | block and context reservation |
+| `registry-push` | `reconciliation.RegistryPushKey` | the content pushed into one Registry | registry | `mirror-fill` | none | kept | block |
+| `ssh-ingress` | `infrastructureservices.SSHIngressReservationKey` | the SSH source filter of one host, which is host-global | host | `os-host-firewall` | none | kept | context reservation |
+
+Two blocks of one plan that write one Machine's host configuration or one
+Registry's content, each of a family the class lists as a writer, share the
+class's key, over the whole planning corpus: held by
+`TestEveryClaimWriterHoldsItsClassKeyOverTheCorpus`, which also fails a
+planted second Registry writer without `registry-push`. A `block` key orders
+the blocks of one plan only and is no host reservation, so two contexts
+whose providers share one host both plan and register
+(`TestTwoContextsOnOneLibvirtHostBothPlan`); their `host-config` blocks on
+that host are not yet serialized against each other, which
+[B2463](milestones/backlog.md#b2463) owns.
+
 ## Plan and execution
 
 [Secrets](secrets.md#immutable-binding-and-contexts) owns confidential immutable
@@ -2529,13 +2562,19 @@ A definition may name host resources its block *will not share* while it runs.
 Two blocks that name one resource never run at once, however independent the
 graph says they are: the graph orders what one block needs from another, not
 what two would write at once. The set is
-bounded, unique, ordered and frozen with the plan, and a removal keeps exactly
-the set its apply froze, because what must not run together to create
-something is what must not run together to remove it.
+bounded, unique, ordered and frozen with the plan. A removal keeps each key
+its apply froze whose class's removal column says `kept`, because what must
+not run together to create something is what must not run together to remove
+it, and drops a `dropped` one, which guards only the creating write; it keeps
+the throttle (`TestARemovalKeepsOnlyTheClassesItsRemovalColumnKeeps`). Each resource is a key
+of a [claim class](#claim-catalog), made by that class's constructor; the plan
+refuses before registration a key no class holds. Held by:
+`TestNewPlanRefusesAKeyNoConstructorMade`.
 
 A definition may also name one throttle, frozen with the plan and covered by
-its digest: at most `lifecycle.MaxThrottledBlocks` running blocks name one
-throttle at once.
+its digest: at most its class's throttle capacity of running blocks name one
+throttle at once (`TestThrottleCapacityIsPerClass`). A throttle is a key of a
+claim class with a throttle capacity; the plan refuses any other.
 
 A block's description and impacts state what the planned verb does, never what
 the opposite verb would do. A destroy block lists only the effects it
@@ -2627,11 +2666,11 @@ A block is *ready* when it is `pending` and every dependency is `done`, and
 *startable* when it is ready and admitted. Execution fills the bound from
 startable blocks using [ready-work priority](#ready-work-priority),
 re-evaluating as each settles. A block is admitted, its resolution included,
-only while no running block holds a resource it will not share and fewer than
-`lifecycle.MaxThrottledBlocks` running blocks name its throttle.
+only while no running block holds a resource it will not share and fewer
+running blocks name its throttle than its class's throttle capacity.
 
 The executable defaults to sixteen running blocks (`lifecycle.MaxRunningBlocks`)
-and sets the throttle capacity (`lifecycle.MaxThrottledBlocks`, eight).
+and takes each throttle's capacity from the [claim catalog](#claim-catalog).
 `apply` and `destroy` accept [an invocation-only running-block override](cli/commands.md#command-and-flag-catalog).
 Neither limit enters desired state or frozen plans. Each invocation, including
 continuation, uses its supplied bound or this build's default. Dependencies,

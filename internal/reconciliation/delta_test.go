@@ -344,8 +344,8 @@ func TestCompareSeparatesRequestFromEdgeChanges(t *testing.T) {
 	}{
 		{"a dependency", edit(func(d *BlockDefinition) { d.Dependencies = []string{"b"} }), false, []EdgeChange{{Kind: EdgeDependency, Added: []string{"b"}}}},
 		{"a prerequisite", edit(func(d *BlockDefinition) { d.Prerequisites = []string{"elsewhere"} }), false, []EdgeChange{{Kind: EdgePrerequisite, Added: []string{"elsewhere"}}}},
-		{"an exclusive key", edit(func(d *BlockDefinition) { d.Exclusive = []string{"host:x"} }), false, []EdgeChange{{Kind: EdgeExclusive, Added: []string{"host:x"}}}},
-		{"a throttle", edit(func(d *BlockDefinition) { d.Throttle = "bmc" }), false, []EdgeChange{{Kind: EdgeThrottle, Added: []string{"bmc"}}}},
+		{"an exclusive key", edit(func(d *BlockDefinition) { d.Exclusive = []string{"path:/x"} }), false, []EdgeChange{{Kind: EdgeExclusive, Added: []string{"path:/x"}}}},
+		{"a throttle", edit(func(d *BlockDefinition) { d.Throttle = "ceph-orchestrator/x" }), false, []EdgeChange{{Kind: EdgeThrottle, Added: []string{"ceph-orchestrator/x"}}}},
 		{"a request", edit(func(d *BlockDefinition) { d.Request = json.RawMessage(`{"name":"a","x":1}`) }), true, nil},
 		{"a stage", edit(func(d *BlockDefinition) { d.Stage = StageClusters }), true, nil},
 		{"a request and a dependency", edit(func(d *BlockDefinition) {

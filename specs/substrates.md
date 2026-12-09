@@ -463,12 +463,11 @@ keys, the bound unchanged, with exactly 64 when one trunk carries every leg
 `TestTheManagedNetworkBoundKeepsTheHostReservationWithinItsKeys`,
 `TestTheManagedNetworkBoundWithATrunkKeepsTheHostReservationWithinItsKeys`).
 
-Each provider segment claims the shared key `bridge-use:<name>` for the
-bridge it names, so a bridge another context defines is known to be in
-use; the [`bridge-use` row](infrastructure-services.md#host-reservations) owns
+The provider host, which proves each existing bridge present, and each
+Machine attached to one claim the shared key `bridge-use:<name>`. The [`bridge-use` row](infrastructure-services.md#host-reservations) owns
 the removal refusal, its re-proof and its durable `releasing` mark.
 These keys travel in a shared reservation of their own, which holds at most 64
-keys, so a provider's segments use at most 64 distinct bridges
+keys, so a provider's segments name at most 64 distinct bridges
 (the refusal table's external-bridge row). A `bridge-use:` key an abandoned
 context held is released with that context's deletion (D38), so it strands a
 removal only while the using context exists.

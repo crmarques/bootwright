@@ -480,6 +480,56 @@ func TestAWildcardSocketReservationRefusesEveryAddressAtItsPort(t *testing.T) {
 	}
 }
 
+// One host has one SSH source filter: a second context whose firewall filters
+// SSH sources on a host where another context's filter holds the ssh-ingress
+// key refuses controller.conflict when it reserves, before it registers,
+// naming the holding context and Machine and the field that drops its own
+// claim; it holds nothing afterwards, and a filter on another SSH host is
+// admitted.
+func TestASecondContextsSSHPolicyRefusesBeforeRegistrationNamingTheHolder(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store, record := lifecycleFixture(t)
+	_, sources := fixture(t)
+	publish(t, store, "second", sources)
+	reserveFixture(t, store, record)
+	key := infrastructureservices.SSHIngressReservationKey().String()
+	reserve := func(name, machine, host string) error {
+		return store.MutateLifecycle(ctx, name, func(tx lifecycle.Transaction) error {
+			return tx.Reserve(ctx, []infrastructureservices.HostReservation{{
+				Context: name, Kind: "os-host-firewall", Service: machine, ObjectKind: "Machine", Keys: []string{host + key},
+			}})
+		})
+	}
+	if err := reserve(record.Name, "edge-01", "ssh/192.0.2.9:22/"); err != nil {
+		t.Fatalf("the first SSH filter was refused: %#v", diagnostics.Of(err))
+	}
+	want := diagnostics.Diagnostic{
+		Severity: "error", Code: "controller.conflict",
+		Message: "context " + record.Name + " holds a ssh-ingress reservation on the SSH host 192.0.2.9:22 for Machine/edge-01, which conflicts with " +
+			"the same ssh-ingress reservation that Machine/edge-02 of this context claims",
+		Object:      &diagnostics.ObjectIdentity{APIVersion: "bootwright.io/v1alpha1", Kind: "Machine", Name: "edge-02"},
+		Remediation: "run bootwright destroy --context " + record.Name + " first, or remove spec.firewall.ssh from Machine/edge-02",
+	}
+	if reported := diagnostics.Of(reserve("second", "edge-02", "ssh/192.0.2.9:22/")); len(reported) != 1 || !reflect.DeepEqual(reported[0], want) {
+		t.Fatalf("a second SSH filter on the host = %#v, want %#v", reported, want)
+	}
+	err := store.ReadController(ctx, "", func(view prerequisites.StorageView) error {
+		for _, held := range view.State.Reservations {
+			if held.Context == "second" {
+				t.Fatalf("the refused context holds %+v", held)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reserve("second", "edge-02", "ssh/192.0.2.10:22/"); err != nil {
+		t.Fatalf("an SSH filter on another host was refused: %#v", diagnostics.Of(err))
+	}
+}
+
 // A claim placed over SSH is stored with every key qualified by its SSH host
 // (Q96), so two contexts of one store refuse each other's conflicting claims
 // on one SSH host, an IPv6 host included, and never those on another host or

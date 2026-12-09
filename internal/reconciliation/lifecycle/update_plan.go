@@ -326,7 +326,7 @@ func (s Service) confirmUpdate(ctx context.Context, name string, basis updateBas
 	if s.options.Presenter == nil {
 		return engineRequestDefect.Fail("lifecycle plan presentation is not configured", "")
 	}
-	result := planPreview(plan, plan, nil, reconciliation.Selection{}, s.Throttle())
+	result := planPreview(plan, plan, nil, reconciliation.Selection{}, s.ThrottleCapacity)
 	planned, held := map[string][]string{}, []string{}
 	for _, update := range basis.planned() {
 		planned[update.Step], held = update.Secrets, joinBindings(held, update.Secrets...)

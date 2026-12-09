@@ -27,11 +27,12 @@ func TestEveryLibvirtReservationKeyKeepsItsText(t *testing.T) {
 	if got := host.ReservationKeys(); !slices.Equal(got, want) {
 		t.Errorf("host keys = %q, want %q", got, want)
 	}
-	if got := host.SharedReservationKeys(); !slices.Equal(got, []string{"bridge-use:br-shared"}) {
-		t.Errorf("shared host keys = %q", got)
-	}
 	machine := MachineRequest{Domain: "lab-node-01", Directory: "/var/lib/bootwright/lab-node-01",
-		Controller: Controller{Unit: "bootwright-lab-bmc", Address: "2001:db8::1", Port: 8443}}
+		Controller: Controller{Unit: "bootwright-lab-bmc", Address: "2001:db8::1", Port: 8443},
+		Interfaces: []Interface{{Name: "lab", Bridge: "virbr-lab", Network: "lab-net"}, {Name: "edge", Bridge: "br-shared"}, {Name: "edge-2", Bridge: "br-shared"}}}
+	if got := machine.BridgeUseKeys(); !slices.Equal(got, []string{"bridge-use:br-shared"}) {
+		t.Errorf("machine bridge-use keys = %q", got)
+	}
 	want = []string{"libvirt-domain:lab-node-01", "path:/var/lib/bootwright/lab-node-01", "socket:2001:db8::1:8443", "unit:bootwright-lab-bmc"}
 	if got := machine.ReservationKeys(); !slices.Equal(got, want) {
 		t.Errorf("machine keys = %q, want %q", got, want)

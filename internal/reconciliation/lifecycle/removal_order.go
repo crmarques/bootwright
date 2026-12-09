@@ -33,7 +33,7 @@ func removalGraph(plan reconciliation.Plan) reconciliation.Plan {
 		block.Dependencies = slices.DeleteFunc(slices.Clone(block.Dependencies), func(id string) bool { return strings.HasPrefix(id, reconciliation.StopGatePrefix) && isGate(plan, id) })
 		graph.Blocks = append(graph.Blocks, block)
 	}
-	waves := reconciliation.ScheduleOf(graph, 0).Waves
+	waves := reconciliation.ScheduleOf(graph, nil).Waves
 	slices.SortStableFunc(graph.Blocks, func(a, b reconciliation.Block) int {
 		return cmp.Or(waves[a.ID]-waves[b.ID], strings.Compare(a.ID, b.ID))
 	})

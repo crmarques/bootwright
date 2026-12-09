@@ -1,5 +1,5 @@
 implementation: substrate-host-libvirt-v1
-content-digest: 787948e15656716418a279e670fb292eb4d91b1e20e17ddad9b64f564b9391ed
+content-digest: b2fcb01043ccff51d065f7db4bb70d7c097f1b5eb89aae30a061c1c5d602d133
 request-version: substrate-host-libvirt-v1
 automation-formats: host-packages-attempt-v1, host-setting-prior-v1, https://bootwright.io/substrate/v1, user.bootwright.libvirt-owner
 mark-formats: Bootwright carrier reload, Bootwright owned VLAN carrier, Bootwright owned VLAN refusal, Bootwright owned readiness barrier, Bootwright owned routing, Description=Bootwright managed network firewall, bootwright.io.context, bootwright.io.network, bootwright.io.ownership-id, bootwright.io.provider, bootwright.io.role, bootwright.substrate.libvirt.connection-v1, device-bootwright-, device-bootwright-%s, https://bootwright.io/substrate/v1, user.bootwright.libvirt-owner
@@ -10,7 +10,7 @@ effect-pins:
   /var/lib/libvirt/images/bootwright
   bootwright
   virtqemud.service,virtnetworkd.service,virtstoraged.service
-  bridge-use-claim
+  provider-and-machine-bridge-use-v1
   vlan-refusal-v1
   nm-trunk-legs-v1
   routing-table-v1

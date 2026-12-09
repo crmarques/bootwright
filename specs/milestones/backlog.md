@@ -62,6 +62,7 @@ Alias cell.
 | [B2434](#b2434) | new, 2026-12-08 (WP8.53 review) | enabling | Managed OS | Erase physical disks through each device's native sanitize, keeping the read-back proof | Owner principle "native tool first" (2026-12-08); needs a design and real hardware. |
 | [B2435](#b2435) | new, 2026-12-08 (WP8.53 review) | enabling | Container cluster | The Agent installation records which nodes it handed its image | X1119 proves no node was handed the image only cluster-wide. |
 | [B2436](#b2436) | new, 2026-12-08 (WP8.53 integration) | enabling | Template inputs | The template-inputs sibling chart and its rendered Machines carry the new `spec.hardware.eraseImageRef` of a physical cluster node | The field is required for a bare-metal OpenShift node whose disk erases on removal; the sibling `bootwright-template-inputs` repository owes its update and re-render, which this repository does not edit. |
+| [B2463](#b2463) | new, 2026-12-08 (WP8.39) | enabling | Managed OS and Substrate | Serialize the host-config blocks of different contexts on one host | A host reservation would refuse the second context at registration, yet contexts on one host must both plan; the controller holds no lock across contexts while blocks run, and contexts of two controllers can share one SSH host, so the lock belongs on the host through `host_lock.py`, after B2416. |
 | [B2292](#b2292) | new, 2026-12-04 (X994) | enabling | Substrate | The remote capacity observer proves an existing allocation's reuse credit through one reader interface and each unknown reason names its command | B1099's remaining parts wait for phase 9 or later; X994 delivered only its absent-root part |
 | [B2274](#b2274) | new, 2026-12-04 (X976) | enabling | Workspace and Add-ons | The stored half of the add-on marker leaves the context manifest, the input digest and the constants | Audit 010 WP8.20 owns it, in window B: it removes the manifest marker category, `Sources.Markers`, the `Max*Marker*` constants and the input digest collection, each of which moves stored bytes or digests; a context whose last stored revision holds a marker gets a new input digest on its next admission |
 | [B2221](#b2221) | new, 2026-12-03 (D300) | product | Reconciliation | One deliberately paused partial apply: one declared rule for a never-attempted block beyond an intentional pause (audit 006 follow-up 001 step 5) | The [scenarios page](../deferred/reconciliation-scenarios.md) says a successor over a paused apply needs its own admission decision and exit evidence |
@@ -3722,6 +3723,12 @@ journeys.
 **Owner:** Template inputs. **Kind:** enabling. **Definition:** Candidate. **Outcome:** The sibling template-inputs chart renders `spec.hardware.eraseImageRef` (a checksum-pinned x86_64 RHEL boot image record) on each physical cluster node Machine whose disk declares an `onRemoval` other than `retain`, and its rendered examples are regenerated.
 **Requires:** none; the change is in the sibling repository, not here.
 **Exit evidence:** a sibling chart render of a bare-metal cluster node validates against this repository's Machine admission.
+
+### B2463
+
+**Owner:** Managed OS and Substrate. **Kind:** enabling. **Definition:** Candidate. **Outcome:** The libvirt provider-host, provided-OS and managed firewall blocks of every context take one host-wide lock on the host they configure, so two contexts never change one host's packages, daemons, firewall, time or reboots at once; `host-config/<machine>` still orders the blocks of one plan.
+**Requires:** B2416's host lock call sites through `host_lock.py`; a lock on the controller would miss a second controller reaching the same SSH host.
+**Exit evidence:** a test that two contexts' provider-host blocks on one host never overlap, through the host lock, and a refusal or wait naming the holder.
 
 ## Retired
 

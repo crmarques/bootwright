@@ -203,7 +203,7 @@ func TestKeysQualifiedByOneSSHHostConflictThereAlone(t *testing.T) {
 	}
 	bridges := []HostReservation{
 		{Context: "lab", Kind: "substrate-host", Service: "remote", Keys: []string{host + "bridge:virbr-lab"}},
-		{Context: "alpha", Kind: "substrate-host-use", Service: "near", Keys: []string{other + "bridge-use:virbr-lab"}, Shared: true},
+		{Context: "alpha", Kind: "substrate-machine-use", Service: "near", Keys: []string{other + "bridge-use:virbr-lab"}, Shared: true},
 	}
 	if found := ReleaseConflicts(bridges, "lab"); len(found) != 0 {
 		t.Fatalf("another SSH host's bridge use guarded the release: %+v", found)

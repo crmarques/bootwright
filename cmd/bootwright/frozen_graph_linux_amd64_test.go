@@ -130,14 +130,14 @@ func TestTheFrozenGraphGoldensHoldEveryEnginePass(t *testing.T) {
 		}
 		for _, block := range planned.Plan.Blocks {
 			for _, class := range block.Exclusive {
-				if strings.HasPrefix(class, "provided-os/") {
-					held["exclusive provided-os"] = true
+				if strings.HasPrefix(class, "host-config/") {
+					held["exclusive host-config"] = true
 				}
 			}
 		}
 	}
 	for _, origin := range []string{lifecycle.OriginDeclared, "requires", lifecycle.OriginEnrollment, lifecycle.OriginProvidedWait, lifecycle.OriginHostReadiness,
-		lifecycle.OriginStageTail, lifecycle.OriginProducedInput, lifecycle.OriginController, "exclusive provided-os",
+		lifecycle.OriginStageTail, lifecycle.OriginProducedInput, lifecycle.OriginController, "exclusive host-config",
 		"phase effects", "phase machines", "phase retired", "phase pre-stop", "phase pre-stop machines", "phase stops first"} {
 		if !held[origin] {
 			t.Errorf("no pinned graph holds %s", origin)

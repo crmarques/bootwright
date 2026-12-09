@@ -332,7 +332,7 @@ func (s engine) proveQuiescent(ctx context.Context, store OperationStore, contex
 	err := s.withPython(ctx, approved, func(launch prerequisites.PythonLaunch) error {
 		settled := 0
 		outcomes := fanout.Run(ctx, fanout.Options[reconciliation.Block, Quiescence]{
-			Limit: s.concurrency(), Throttle: s.Throttle(),
+			Limit: s.concurrency(), Capacity: s.ThrottleCapacity,
 			Key: func(block reconciliation.Block) string { return block.Throttle },
 			Settled: func(index int, _ fanout.Outcome[Quiescence]) {
 				settled++

@@ -105,7 +105,7 @@ func TestAContinuationRefusesAFreshExclusiveKey(t *testing.T) {
 	h.reconfigure(func(c *TestConfig) { c.Options.Concurrency = 3 })
 	for index, block := range h.capability.definitions {
 		if block.ID != "alpha" {
-			h.capability.definitions[index].Exclusive = []string{"k"}
+			h.capability.definitions[index].Exclusive = []string{"path:/k"}
 		}
 	}
 	var lock sync.Mutex
@@ -122,7 +122,7 @@ func TestAContinuationRefusesAFreshExclusiveKey(t *testing.T) {
 		delete(inFlight, block)
 		lock.Unlock()
 	}
-	requireEdgesMoved(t, h, "gives the step beta the exclusive key k")
+	requireEdgesMoved(t, h, "gives the step beta the exclusive key path:/k")
 }
 
 // D-A3b-B1: a destroy continuation whose fresh removal differs from its frozen
@@ -135,8 +135,8 @@ func TestADestroyContinuationRefusesAnEdgeOtherThanADependency(t *testing.T) {
 	states := reconciliation.BlockStates{"alpha": reconciliation.BlockDone}
 	frozen := changePlan(t, definition("alpha"), definition("beta"), definition("gamma"))
 	for name, edit := range map[string]func(*reconciliation.BlockDefinition){
-		"an exclusive key": func(block *reconciliation.BlockDefinition) { block.Exclusive = []string{"k"} },
-		"a throttle":       func(block *reconciliation.BlockDefinition) { block.Throttle = "t" },
+		"an exclusive key": func(block *reconciliation.BlockDefinition) { block.Exclusive = []string{"path:/k"} },
+		"a throttle":       func(block *reconciliation.BlockDefinition) { block.Throttle = "ceph-orchestrator/t" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			beta := definition("beta")

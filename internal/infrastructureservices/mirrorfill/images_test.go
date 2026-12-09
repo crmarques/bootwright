@@ -295,3 +295,14 @@ func mustImages(t *testing.T, block reconciliation.Block) ImagesRequest {
 	}
 	return request
 }
+
+func TestTheImageAndReleaseFillsShareTheRegistryPushKey(t *testing.T) {
+	images := plannedImages(t, registryCatalog(), pinnedImages)
+	releases := plannedReleases(t, registryCatalog(), clusterReleases(releaseDigest))
+	want := []string{reconciliation.RegistryPushKey("mirror-registry")}
+	for _, definition := range append(images.Definitions, releases.Definitions[1:]...) {
+		if !slices.Equal(definition.Exclusive, want) {
+			t.Errorf("%s holds %v, want the Registry's push key %v", definition.ID, definition.Exclusive, want)
+		}
+	}
+}

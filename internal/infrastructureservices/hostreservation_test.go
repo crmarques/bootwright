@@ -96,7 +96,7 @@ func TestAConflictNamesTheFirstHolderInStoredOrder(t *testing.T) {
 func TestASharedAndAnExclusiveBMCKeyConflictInEitherOrder(t *testing.T) {
 	physical := HostReservation{Context: "metal", Kind: "substrate-physical", Service: "metal-01", Keys: []string{"bmc:192.0.2.1:8000/1"}}
 	emulated := HostReservation{Context: "lab", Kind: "substrate-machine-bmc", Service: "rhel-01", Keys: []string{"bmc:192.0.2.1:8000/1"}, Shared: true}
-	use := HostReservation{Context: "lab", Kind: "substrate-host-use", Service: "lab", Keys: []string{"bridge-use:virbr-lab"}, Shared: true}
+	use := HostReservation{Context: "lab", Kind: "substrate-machine-use", Service: "lab", Keys: []string{"bridge-use:virbr-lab"}, Shared: true}
 	if found := Conflicts([]HostReservation{physical}, []HostReservation{emulated}); len(found) != 1 || found[0].Held.Context != "metal" {
 		t.Fatalf("a shared bmc key under an exclusive holder = %+v", found)
 	}
@@ -131,7 +131,7 @@ func TestASharedAndAnExclusiveBMCKeyConflictInEitherOrder(t *testing.T) {
 func TestAReleaseConflictsWithAnotherContextsUse(t *testing.T) {
 	managed := HostReservation{Context: "lab", Kind: "substrate-host", Service: "lab", Keys: []string{"bridge:virbr-lab", "libvirt-network:bootwright-lab-lab"}}
 	emulated := HostReservation{Context: "lab", Kind: "substrate-machine-bmc", Service: "rhel-01", Keys: []string{"bmc:192.0.2.1:8000/1"}, Shared: true}
-	use := HostReservation{Context: "other", Kind: "substrate-host-use", Service: "edge", Keys: []string{"bridge-use:virbr-lab"}, Shared: true}
+	use := HostReservation{Context: "other", Kind: "substrate-machine-use", Service: "edge", Keys: []string{"bridge-use:virbr-lab"}, Shared: true}
 	physical := HostReservation{Context: "metal", Kind: "substrate-physical", Service: "metal-01", Keys: []string{"bmc:192.0.2.1:8000/1"}}
 	held := []HostReservation{managed, emulated, use, physical}
 	found := ReleaseConflicts(held, "lab")
@@ -140,7 +140,7 @@ func TestAReleaseConflictsWithAnotherContextsUse(t *testing.T) {
 	}
 	diagnostic := ReleaseDiagnostic(found[0])
 	if diagnostic.Code != "controller.conflict" || diagnostic.Remediation != "run bootwright destroy --context other first" ||
-		diagnostic.Message != "context other still uses bridge virbr-lab that InfraProvider/lab of this context holds, through InfraProvider/edge, so this removal would take it from under that context" {
+		diagnostic.Message != "context other still uses bridge virbr-lab that InfraProvider/lab of this context holds, through Machine/edge, so this removal would take it from under that context" {
 		t.Fatalf("diagnostic = %+v", diagnostic)
 	}
 	if message := ReleaseDiagnostic(found[1]).Message; strings.Contains(message, "192.0.2.1") {
@@ -168,12 +168,12 @@ func TestAReleasingClaimConflictsWithWhatItsReleaseGuards(t *testing.T) {
 		conflict bool
 		standing bool
 	}{
-		"a bridge use":                      {held: bridge, wanted: HostReservation{Kind: "substrate-host-use", Service: "edge", Keys: []string{"bridge-use:virbr-lab"}, Shared: true}, conflict: true},
-		"another bridge's use":              {held: bridge, wanted: HostReservation{Kind: "substrate-host-use", Service: "edge", Keys: []string{"bridge-use:virbr-other"}, Shared: true}},
+		"a bridge use":                      {held: bridge, wanted: HostReservation{Kind: "substrate-machine-use", Service: "edge", Keys: []string{"bridge-use:virbr-lab"}, Shared: true}, conflict: true},
+		"another bridge's use":              {held: bridge, wanted: HostReservation{Kind: "substrate-machine-use", Service: "edge", Keys: []string{"bridge-use:virbr-other"}, Shared: true}},
 		"an exclusive BMC holder":           {held: bmc, wanted: HostReservation{Kind: "substrate-physical", Service: "metal-01", Keys: []string{"bmc:192.0.2.1:8000/node-01"}}, conflict: true, standing: true},
 		"a shared BMC holder":               {held: bmc, wanted: HostReservation{Kind: "substrate-machine-bmc", Service: "node-02", Keys: []string{"bmc:192.0.2.1:8000/node-01"}, Shared: true}},
-		"a bridge use on another SSH host":  {held: HostReservation{Context: "other", Kind: "substrate-host", Service: "lab", Keys: []string{"ssh/192.0.2.9:22/bridge:virbr-lab"}}, wanted: HostReservation{Kind: "substrate-host-use", Service: "edge", Keys: []string{"bridge-use:virbr-lab"}, Shared: true}},
-		"a bridge use on the same SSH host": {held: HostReservation{Context: "other", Kind: "substrate-host", Service: "lab", Keys: []string{"ssh/192.0.2.9:22/bridge:virbr-lab"}}, wanted: HostReservation{Kind: "substrate-host-use", Service: "edge", Keys: []string{"ssh/192.0.2.9:22/bridge-use:virbr-lab"}, Shared: true}, conflict: true},
+		"a bridge use on another SSH host":  {held: HostReservation{Context: "other", Kind: "substrate-host", Service: "lab", Keys: []string{"ssh/192.0.2.9:22/bridge:virbr-lab"}}, wanted: HostReservation{Kind: "substrate-machine-use", Service: "edge", Keys: []string{"bridge-use:virbr-lab"}, Shared: true}},
+		"a bridge use on the same SSH host": {held: HostReservation{Context: "other", Kind: "substrate-host", Service: "lab", Keys: []string{"ssh/192.0.2.9:22/bridge:virbr-lab"}}, wanted: HostReservation{Kind: "substrate-machine-use", Service: "edge", Keys: []string{"ssh/192.0.2.9:22/bridge-use:virbr-lab"}, Shared: true}, conflict: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			wanted := test.wanted
@@ -211,7 +211,7 @@ func TestARemovalReleasesOnlyTheGuardingClaimsOfItsObject(t *testing.T) {
 		"a key that guards no use":  {reservation: HostReservation{Kind: "substrate-host", Service: "lab", Keys: []string{"libvirt-network:lab"}}, kind: "InfraProvider", object: "lab"},
 		"its shared BMC endpoint":   {reservation: HostReservation{Kind: "substrate-machine-bmc", Service: "node-01", Keys: []string{"bmc:192.0.2.1:8000/node-01"}, Shared: true}, kind: "Machine", object: "node-01", releases: true},
 		"an exclusive BMC endpoint": {reservation: HostReservation{Kind: "substrate-physical", Service: "node-01", Keys: []string{"bmc:192.0.2.1:8000/node-01"}}, kind: "Machine", object: "node-01"},
-		"a bridge use":              {reservation: HostReservation{Kind: "substrate-host-use", Service: "lab", Keys: []string{"bridge-use:virbr-lab"}, Shared: true}, kind: "InfraProvider", object: "lab"},
+		"a bridge use":              {reservation: HostReservation{Kind: "substrate-machine-use", Service: "lab", Keys: []string{"bridge-use:virbr-lab"}, Shared: true}, kind: "Machine", object: "lab"},
 		"a whole-context removal":   {reservation: HostReservation{Kind: "substrate-host", Service: "lab", Keys: []string{"bridge:virbr-lab"}}, releases: true},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -243,7 +243,7 @@ func TestAHostKeyQualifiedKeyIsOneHostAcrossSpellings(t *testing.T) {
 	}
 	held := []HostReservation{
 		{Context: "lab", Kind: "substrate-host", Service: "lab", Keys: []string{"ssh/192.0.2.10:22/bridge:virbr-lab", pinned + "bridge:virbr-lab"}},
-		{Context: "other", Kind: "substrate-host-use", Service: "edge", Keys: []string{"ssh/kvm.example.test:22/bridge-use:virbr-lab", pinned + "bridge-use:virbr-lab"}, Shared: true},
+		{Context: "other", Kind: "substrate-machine-use", Service: "edge", Keys: []string{"ssh/kvm.example.test:22/bridge-use:virbr-lab", pinned + "bridge-use:virbr-lab"}, Shared: true},
 	}
 	if found := ReleaseConflicts(held, "lab"); len(found) != 1 || found[0].HeldKey != pinned+"bridge-use:virbr-lab" {
 		t.Fatalf("a release across two spellings = %+v", found)

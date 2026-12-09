@@ -38,18 +38,23 @@ func (HostCapability) SharedClaims(block reconciliation.Block) ([]infrastructure
 	if err != nil {
 		return nil, err
 	}
-	shared := request.SharedReservationKeys()
-	if len(shared) == 0 {
+	use := request.BridgeUseKeys()
+	if len(use) == 0 {
 		return nil, nil
 	}
-	return []infrastructureservices.HostReservation{{Kind: "substrate-host-use", Service: request.Identity.Object, Keys: shared, Shared: true}}, nil
+	return []infrastructureservices.HostReservation{{Kind: "substrate-host-use", Service: request.Identity.Object, Keys: use, Shared: true}}, nil
 }
 
-// SharedClaims is the emulated-BMC claim a frozen machine block plans.
+// SharedClaims is the emulated-BMC claim and the bridge-use claim a frozen
+// machine block plans.
 func (MachineCapability) SharedClaims(block reconciliation.Block) ([]infrastructureservices.HostReservation, error) {
 	request, err := DecodeMachineRequest(block.Request)
 	if err != nil {
 		return nil, err
 	}
-	return []infrastructureservices.HostReservation{{Kind: "substrate-machine-bmc", Service: request.Identity.Object, Keys: request.SharedReservationKeys(), Shared: true}}, nil
+	claims := []infrastructureservices.HostReservation{{Kind: "substrate-machine-bmc", Service: request.Identity.Object, Keys: request.SharedReservationKeys(), Shared: true}}
+	if use := request.BridgeUseKeys(); len(use) != 0 {
+		claims = append(claims, infrastructureservices.HostReservation{Kind: "substrate-machine-use", Service: request.Identity.Object, Keys: use, Shared: true})
+	}
+	return claims, nil
 }

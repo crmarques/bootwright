@@ -71,8 +71,8 @@ func (c ImageFill) requestList(catalog api.Catalog, controllerMachine, contextNa
 func imagesDefinition(verb reconciliation.Verb, request ImagesRequest, canonical []byte) reconciliation.BlockDefinition {
 	return reconciliation.BlockDefinition{
 		ID: ImagesBlockID(request.Identity.Environment), Description: imagesDescription(verb, request), Stage: reconciliation.StageInfrastructureServices,
-		Requires: placedRequires(request.Identity.Registry, request.Placement),
-		Impacts:  imagesImpacts(verb, request), Consumes: []string{},
+		Requires:  placedRequires(request.Identity.Registry, request.Placement),
+		Exclusive: []string{reconciliation.RegistryPushKey(request.Identity.Registry)}, Impacts: imagesImpacts(verb, request), Consumes: []string{},
 		Kind: ImagesKind, Object: request.Identity.Registry, Family: Family, Implementation: ImagesImplementation, ContentDigest: ImagesContentDigest(), Request: canonical,
 	}
 }

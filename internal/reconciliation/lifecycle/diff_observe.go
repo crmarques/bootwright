@@ -163,7 +163,7 @@ func (s engine) inspectAll(ctx context.Context, view RunView, store recordReader
 	}
 	shared := NewSharedReadings()
 	fanout.Run(ctx, fanout.Options[reconciliation.Block, blockReading]{
-		Limit: s.concurrency(), Throttle: s.Throttle(),
+		Limit: s.concurrency(), Capacity: s.ThrottleCapacity,
 		Key: func(block reconciliation.Block) string { return block.Throttle },
 		Settled: func(index int, outcome fanout.Outcome[blockReading]) {
 			if !outcome.Started {

@@ -9,6 +9,7 @@ import (
 type Options[I, O any] struct {
 	Limit    int
 	Throttle int
+	Capacity func(key string) int
 	Key      func(I) string
 	Started  func(index int)
 	Settled  func(index int, outcome Outcome[O])
@@ -38,6 +39,12 @@ type finished[O any] struct {
 func Run[I, O any](ctx context.Context, options Options[I, O], inputs []I, work func(context.Context, I) (O, error)) []Outcome[O] {
 	outcomes := make([]Outcome[O], len(inputs))
 	limit, throttle := max(options.Limit, 1), max(options.Throttle, 1)
+	capacityOf := func(name string) int {
+		if options.Capacity != nil {
+			return max(options.Capacity(name), 1)
+		}
+		return throttle
+	}
 	key := func(index int) string {
 		if options.Key == nil {
 			return ""
@@ -74,7 +81,7 @@ func Run[I, O any](ctx context.Context, options Options[I, O], inputs []I, work 
 		admitted := waiting[:0]
 		for _, index := range waiting {
 			name := key(index)
-			if ctx.Err() != nil || running >= limit || name != "" && held[name] >= throttle {
+			if ctx.Err() != nil || running >= limit || name != "" && held[name] >= capacityOf(name) {
 				admitted = append(admitted, index)
 				continue
 			}

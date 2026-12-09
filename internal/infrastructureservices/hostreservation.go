@@ -200,6 +200,7 @@ var conflictKinds = map[string]api.Kind{
 	"substrate-host-use":    api.InfraProvider,
 	"substrate-machine":     api.Machine,
 	"substrate-machine-bmc": api.Machine,
+	"substrate-machine-use": api.Machine,
 	"substrate-physical":    api.Machine,
 	"machine-hardware":      api.Machine,
 	"os-install":            api.Machine,
@@ -329,6 +330,8 @@ func conflictField(wanted HostReservation, class string) string {
 		return ", or change spec.libvirt.bridge on the managed Network that " + object + " defines"
 	case class == "bmc" && wanted.Kind == "substrate-physical":
 		return ", or change spec.hardware.bmc.address on " + object
+	case class == SSHIngressClass:
+		return ", or remove spec.firewall.ssh from " + object
 	case class == "prefix" && wanted.Kind == "substrate-host":
 		return ", or change spec.ipv4.cidr, spec.ipv6.cidr or spec.libvirt.hostAddress on the managed Network that " + object + " defines"
 	}
@@ -462,6 +465,10 @@ func ReleaseFailure(held []HostReservation, contextName, kind, object string) er
 			continue
 		}
 		diagnostic := ReleaseDiagnostic(conflict)
+		if floor := releasingFloor(held, conflict.Held.Context, conflict.HeldKey); floor != "" {
+			diagnostic.Remediation = "run bootwright destroy --context " + conflict.Held.Context + " --from-stage " + floor +
+				" first, which takes back what holds that use, or bootwright destroy --context " + conflict.Held.Context
+		}
 		if usesBack(held, conflict.Held.Context, contextName) {
 			diagnostic.Remediation = "context " + conflict.Held.Context + " also uses what this context holds, so neither destroy can go first; " +
 				"delete one of the two with bootwright context delete --name " + conflict.Held.Context + " --purge --allow-orphans or bootwright context delete --name " + contextName +
@@ -473,6 +480,19 @@ func ReleaseFailure(held []HostReservation, contextName, kind, object string) er
 		return nil
 	}
 	return &diagnostics.Failure{Diagnostics: found}
+}
+
+var useFloors = []struct{ kind, floor string }{{"substrate-host-use", "substrates"}, {"substrate-machine-use", "machines"}}
+
+func releasingFloor(held []HostReservation, holder, key string) string {
+	for _, use := range useFloors {
+		if slices.ContainsFunc(held, func(theirs HostReservation) bool {
+			return theirs.Context == holder && theirs.Kind == use.kind && slices.Contains(theirs.Keys, key)
+		}) {
+			return use.floor
+		}
+	}
+	return ""
 }
 
 func usesBack(held []HostReservation, other, contextName string) bool {

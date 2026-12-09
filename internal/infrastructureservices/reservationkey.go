@@ -118,9 +118,12 @@ const (
 	PoolClass       = "libvirt-pool"
 	NetworkClass    = "libvirt-network"
 	DomainClass     = "libvirt-domain"
+	SSHIngressClass = "ssh-ingress"
 )
 
 func PathReservationKey(path string) Key { return Key{Class: PathClass, Subject: path} }
+
+func SSHIngressReservationKey() Key { return Key{Class: SSHIngressClass, Subject: "sshd"} }
 
 func UnitReservationKey(unit string) Key { return Key{Class: UnitClass, Subject: unit} }
 

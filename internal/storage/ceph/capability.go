@@ -208,21 +208,13 @@ var serializedUnits = []string{"nvmeof", "rbd-mirror"}
 
 var restartingUnits = []string{"monitoring"}
 
-func OrchestratorKey(cluster string) string {
-	return "ceph/" + cluster
-}
+func OrchestratorKey(cluster string) string { return reconciliation.CephOrchestratorKey(cluster) }
 
-func ManagerRestartKey(cluster string) string {
-	return "ceph-mgr/" + cluster
-}
+func ManagerRestartKey(cluster string) string { return reconciliation.CephManagerKey(cluster) }
 
-func ObjectRootKey(cluster string) string {
-	return "ceph-rgw/" + cluster
-}
+func ObjectRootKey(cluster string) string { return reconciliation.CephObjectRootKey(cluster) }
 
-func ThrottleKey(cluster string) string {
-	return "ceph/" + cluster
-}
+func ThrottleKey(cluster string) string { return reconciliation.CephOrchestratorKey(cluster) }
 
 func exclusiveFor(family string, request Request) []string {
 	serialized := []string{ManagerRestartKey(request.Cluster), OrchestratorKey(request.Cluster)}

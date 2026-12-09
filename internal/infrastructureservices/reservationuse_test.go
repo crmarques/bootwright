@@ -85,7 +85,7 @@ func TestReleaseFailureNamesTheRemovalsAnotherContextStillUses(t *testing.T) {
 	held := []HostReservation{
 		{Context: "lab", Kind: "substrate-host", Service: "remote", Keys: []string{"bridge:virbr-lab"}},
 		{Context: "lab", Kind: "substrate-host", Service: "other", Keys: []string{"bridge:virbr-two"}},
-		{Context: "alpha", Kind: "substrate-host-use", Service: "near", Keys: []string{"bridge-use:virbr-lab", "bridge-use:virbr-two"}, Shared: true},
+		{Context: "alpha", Kind: "substrate-machine-use", Service: "near", Keys: []string{"bridge-use:virbr-lab", "bridge-use:virbr-two"}, Shared: true},
 	}
 	if err := ReleaseFailure(held, "lab", "", ""); err == nil {
 		t.Fatal("no failure for two guarded bridges")
@@ -123,9 +123,9 @@ func TestUnqualifiedSubjectAndHasClassReadOneClassPrefix(t *testing.T) {
 func TestReleaseFailureNamesTheDeletionThatBreaksAUseCycle(t *testing.T) {
 	held := []HostReservation{
 		{Context: "lab", Kind: "substrate-host", Service: "lab-libvirt", Keys: []string{"bridge:virbr-lab"}},
-		{Context: "lab", Kind: "substrate-host-use", Service: "lab-uses", Keys: []string{"bridge-use:virbr-alpha"}, Shared: true},
+		{Context: "lab", Kind: "substrate-machine-use", Service: "lab-uses", Keys: []string{"bridge-use:virbr-alpha"}, Shared: true},
 		{Context: "alpha", Kind: "substrate-host", Service: "alpha-libvirt", Keys: []string{"bridge:virbr-alpha"}},
-		{Context: "alpha", Kind: "substrate-host-use", Service: "alpha-uses", Keys: []string{"bridge-use:virbr-lab"}, Shared: true},
+		{Context: "alpha", Kind: "substrate-machine-use", Service: "alpha-uses", Keys: []string{"bridge-use:virbr-lab"}, Shared: true},
 	}
 	for name, other := range map[string]string{"lab": "alpha", "alpha": "lab"} {
 		reported := diagnostics.Of(ReleaseFailure(held, name, "", ""))
@@ -147,7 +147,36 @@ func TestReleaseFailureNamesTheDeletionThatBreaksAUseCycle(t *testing.T) {
 	if reported := diagnostics.Of(ReleaseFailure(acyclic, "lab", "", "")); len(reported) != 0 {
 		t.Fatalf("lab's release with no use of its bridge reported %+v", reported)
 	}
-	if reported := diagnostics.Of(ReleaseFailure(acyclic, "alpha", "", "")); len(reported) != 1 || reported[0].Remediation != "run bootwright destroy --context lab first" {
+	if reported := diagnostics.Of(ReleaseFailure(acyclic, "alpha", "", "")); len(reported) != 1 || reported[0].Remediation != "run bootwright destroy --context lab --from-stage machines first, which takes back what holds that use, or bootwright destroy --context lab" {
 		t.Fatalf("alpha's release under lab's one-way use reported %+v", reported)
+	}
+}
+
+// A bridge's release refused by another context's use names the holder and the
+// staged destroy that takes the holder back: a provider host's use is released
+// only by the substrates floor, so that floor wins over a Machine's.
+func TestABridgeUseRefusalNamesTheStagedDestroyThatReleasesIt(t *testing.T) {
+	bridge := HostReservation{Context: "lab", Kind: "substrate-host", Service: "lab-libvirt", Keys: []string{"bridge:virbr-lab"}}
+	provider := HostReservation{Context: "other", Kind: "substrate-host-use", Service: "edge-libvirt", Keys: []string{"bridge-use:virbr-lab"}, Shared: true}
+	machine := HostReservation{Context: "other", Kind: "substrate-machine-use", Service: "edge", Keys: []string{"bridge-use:virbr-lab"}, Shared: true}
+	for name, scenario := range map[string]struct {
+		held   []HostReservation
+		holder string
+		floor  string
+	}{
+		"a provider with no attached Machine": {held: []HostReservation{bridge, provider}, holder: "InfraProvider/edge-libvirt", floor: "substrates"},
+		"an attaching Machine alone":          {held: []HostReservation{bridge, machine}, holder: "Machine/edge", floor: "machines"},
+		"a provider and its Machine":          {held: []HostReservation{bridge, provider, machine}, holder: "InfraProvider/edge-libvirt", floor: "substrates"},
+	} {
+		reported := diagnostics.Of(ReleaseFailure(scenario.held, "lab", "", ""))
+		if len(reported) == 0 || !strings.Contains(reported[0].Message, "through "+scenario.holder) {
+			t.Fatalf("%s: reported %+v, want the refusal naming %s", name, reported, scenario.holder)
+		}
+		for _, diagnostic := range reported {
+			want := "run bootwright destroy --context other --from-stage " + scenario.floor + " first, which takes back what holds that use, or bootwright destroy --context other"
+			if diagnostic.Remediation != want {
+				t.Fatalf("%s: remediation = %q, want %q", name, diagnostic.Remediation, want)
+			}
+		}
 	}
 }

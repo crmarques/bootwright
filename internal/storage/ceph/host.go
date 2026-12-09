@@ -394,7 +394,7 @@ func (c HostCapability) Plan(ctx context.Context, input lifecycle.PlanInput) (li
 				requires = append(requires, clusterNeed(cluster.Cluster, PhysicalRetirementFamily))
 			}
 			plan.Definitions = append(plan.Definitions, reconciliation.BlockDefinition{ID: HostBlockID(cluster.Cluster, host.Machine), Description: description, Stage: reconciliation.StageClusters,
-				Requires: requires, Dependencies: []string{}, Exclusive: []string{"ceph-host/" + host.Machine}, Impacts: impacts,
+				Requires: requires, Dependencies: []string{}, Impacts: impacts,
 				Groups: hostGroups(input.Verb, host.Machine, request.Pulls), Kind: string(api.CephCluster), Object: cluster.Cluster, Implementation: HostImplementation, ContentDigest: HostContentDigest(), Request: canonical})
 			if cluster.Security != nil && cluster.Security.FIPS {
 				plan.Secrets = append(plan.Secrets, cluster.ClusterKeyRef)

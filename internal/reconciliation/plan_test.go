@@ -712,7 +712,7 @@ func TestPlanOrderGroupsBlocksByTheWaveTheyCanStartIn(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("plan order = %v, want %v", got, want)
 	}
-	schedule := ScheduleOf(plan, 0)
+	schedule := ScheduleOf(plan, nil)
 	if schedule.Count != 3 || schedule.Widest != 2 {
 		t.Fatalf("schedule = %d waves, widest %d", schedule.Count, schedule.Widest)
 	}
@@ -728,7 +728,7 @@ func TestPlanOrderGroupsBlocksByTheWaveTheyCanStartIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if schedule := ScheduleOf(wide, 0); schedule.Count != 2 || schedule.Widest != 3 {
+	if schedule := ScheduleOf(wide, nil); schedule.Count != 2 || schedule.Widest != 3 {
 		t.Fatalf("schedule = %d waves, widest %d, want 2 and 3", schedule.Count, schedule.Widest)
 	}
 	// A block sits one wave past the deepest block it waits for, never past
@@ -741,7 +741,7 @@ func TestPlanOrderGroupsBlocksByTheWaveTheyCanStartIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if wave := ScheduleOf(deep, 0).Waves["charlie"]; wave != 2 {
+	if wave := ScheduleOf(deep, nil).Waves["charlie"]; wave != 2 {
 		t.Fatalf("deepest dependency wave = %d, want 2", wave)
 	}
 }
@@ -750,15 +750,15 @@ func TestScheduleWidthCountsOnlyWhatClaimsAndThrottlesAdmitTogether(t *testing.T
 	var shared, throttled, mixed []BlockDefinition
 	for _, name := range []string{"alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india", "juliet", "kilo", "lima"} {
 		one := definition(name)
-		one.Exclusive = []string{"ceph/example"}
+		one.Exclusive = []string{"ceph-orchestrator/example"}
 		shared = append(shared, one)
 		two := definition(name)
-		two.Throttle = "ceph/example"
+		two.Throttle = "ceph-orchestrator/example"
 		throttled = append(throttled, two)
 		three := definition(name)
-		three.Throttle = "ceph/example"
+		three.Throttle = "ceph-orchestrator/example"
 		if name < "d" {
-			three.Exclusive = []string{"ceph/example"}
+			three.Exclusive = []string{"ceph-orchestrator/example"}
 		}
 		mixed = append(mixed, three)
 	}
@@ -778,7 +778,7 @@ func TestScheduleWidthCountsOnlyWhatClaimsAndThrottlesAdmitTogether(t *testing.T
 		if err != nil {
 			t.Fatal(err)
 		}
-		if schedule := ScheduleOf(plan, test.throttle); schedule.Count != 1 || schedule.Widest != test.widest {
+		if schedule := ScheduleOf(plan, bounded(test.throttle)); schedule.Count != 1 || schedule.Widest != test.widest {
 			t.Errorf("%s: %d waves, widest %d, want 1 and %d", test.name, schedule.Count, schedule.Widest, test.widest)
 		}
 	}
@@ -998,4 +998,11 @@ func TestOnlyARemovalFreezesWithdrawsAndTheDigestCoversThem(t *testing.T) {
 	if err != nil || before == after {
 		t.Fatalf("the digest %s does not cover the withdrawal (%v)", after, err)
 	}
+}
+
+func bounded(capacity int) func(string) int {
+	if capacity == 0 {
+		return nil
+	}
+	return func(string) int { return capacity }
 }

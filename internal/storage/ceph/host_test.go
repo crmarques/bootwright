@@ -94,7 +94,7 @@ func TestPlanGoldenCarriesHostBlocksTheirDependenciesAndExclusivity(t *testing.T
 		id := HostBlockID("example", machineName)
 		hosts = append(hosts, id)
 		block, ok := blocks[id]
-		if !ok || block.Implementation != HostImplementation || block.Stage != reconciliation.StageClusters || !slices.Equal(block.Exclusive, []string{"ceph-host/" + machineName}) {
+		if !ok || block.Implementation != HostImplementation || block.Stage != reconciliation.StageClusters || len(block.Exclusive) != 0 {
 			t.Fatalf("host block %s: %+v", id, block)
 		}
 		for _, want := range []string{ImageBlockID("example"), "machine-" + machineName, "machineinstallprofile-rhel"} {

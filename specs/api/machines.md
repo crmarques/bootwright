@@ -57,6 +57,11 @@ reference expands to a single host prefix. Author the address visible on the
 target, including the translated source where routing uses NAT. Null, an empty
 list and DNS contacts are invalid.
 
+One host has one SSH source filter, so the list claims the host's
+[`ssh-ingress:sshd`](../infrastructure-services.md#host-reservations)
+reservation: a second context that filters SSH on the same host refuses
+`controller.conflict` at registration, naming the context that holds it.
+
 A provided Machine requires `firewall.management: managed` and its ordinary
 local or pinned lifecycle access. A Bootwright-installed Machine requires the
 `nftables` package in its install profile. The SSH filter applies independently

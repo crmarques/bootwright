@@ -200,7 +200,7 @@ func dependOnProvidedUpdates(definitions []reconciliation.BlockDefinition) []rec
 		switch d.Family {
 		case machine.ProvidedUpdateFamily, machine.ProvidedHostnameFamily, machine.ProvidedTimeFamily, machine.FirewallFamily:
 			if updates[d.Object] || hostnames[d.Object] || times[d.Object] {
-				d.Exclusive = append(d.Exclusive, "provided-os/"+d.Object)
+				d.Exclusive = append(d.Exclusive, reconciliation.HostConfigKey(d.Object))
 				slices.Sort(d.Exclusive)
 				d.Exclusive = slices.Compact(d.Exclusive)
 			}
@@ -255,7 +255,7 @@ func dependOnHostSELinux(definitions []reconciliation.BlockDefinition) []reconci
 	for index := range definitions {
 		d := &definitions[index]
 		if d.Kind == string(api.Machine) && managed[d.Object] && slices.Contains(preparation, d.Family) {
-			d.Exclusive = append(d.Exclusive, "provided-os/"+d.Object)
+			d.Exclusive = append(d.Exclusive, reconciliation.HostConfigKey(d.Object))
 			slices.Sort(d.Exclusive)
 			d.Exclusive = slices.Compact(d.Exclusive)
 		}

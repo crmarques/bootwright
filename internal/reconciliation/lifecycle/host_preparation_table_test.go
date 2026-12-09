@@ -70,10 +70,10 @@ func engineHostPreparation(definitions []reconciliation.BlockDefinition) []recon
 func hostPreparationRowsHold(rows []string) []string {
 	var broken []string
 	for _, row := range []string{
-		"[substrates os-provided-registration os-provided-time] os-provided-time waits os-provided-registration keys provided-os/m",
+		"[substrates os-provided-registration os-provided-time] os-provided-time waits os-provided-registration keys host-config/m",
 		"[substrates os-host-firewall] os-host-firewall waits none keys none",
 		"[machines os-host-firewall] os-host-firewall waits none keys none",
-		"[machines os-provided-update os-host-firewall] os-host-firewall waits none keys provided-os/m",
+		"[machines os-provided-update os-host-firewall] os-host-firewall waits none keys host-config/m",
 		"[machines os-provided-registration os-provided-update] os-provided-registration waits none keys none",
 	} {
 		if !slices.Contains(rows, row) {
@@ -100,7 +100,7 @@ func TestTheHostPreparationTruthTableShowsAPlantedEdgeOrKey(t *testing.T) {
 		"edge": func(d *reconciliation.BlockDefinition) {
 			d.Requires = append(d.Requires, reconciliation.ObjectRef{Kind: string(api.Machine), Object: "m", Family: machine.ProvidedTimeFamily})
 		},
-		"key": func(d *reconciliation.BlockDefinition) { d.Exclusive = append(d.Exclusive, "provided-os/m") },
+		"key": func(d *reconciliation.BlockDefinition) { d.Exclusive = append(d.Exclusive, "host-config/m") },
 	} {
 		planted := hostPreparationTable(func(definitions []reconciliation.BlockDefinition) []reconciliation.BlockDefinition {
 			definitions = engineHostPreparation(definitions)

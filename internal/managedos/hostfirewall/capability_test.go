@@ -11,6 +11,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	machineref "github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/reconciliation"
@@ -733,5 +734,55 @@ func TestAnAbandonedFirewallNamesTheSSHSourceRulesItLeaves(t *testing.T) {
 	removal, err := New(nil).Relax(context.Background(), block, lifecycle.Abandon, request.Identity.Object)
 	if err != nil || !slices.Contains(removal.Impacts, "abandon the SSH source admission rules on "+request.Identity.Object+" (192.0.2.0/24), which keep admitting only those sources") {
 		t.Fatalf("abandon impacts %q (%v)", removal.Impacts, diagnostics.Of(err))
+	}
+}
+
+func TestAnSSHSourceFilterReservesTheHostsSSHIngress(t *testing.T) {
+	policy := field("firewall", api.MapValue(field("ssh", api.MapValue(field("allowedSources", api.ListValue(
+		api.MapValue(text("cidr", "2001:db8:4::/64"))))))))
+	controller, _ := labCatalog().Find(api.Machine, "controller")
+	provided := controller.WithSpec(controller.Spec().WithPath(api.StringValue("managed"), "firewall", "management").
+		WithPath(policy.Value.Get("ssh"), "firewall", "ssh"))
+	plan := firewallPlan(t, api.NewCatalog([]api.Object{provided}), staticPorts())
+	want := infrastructureservices.SSHIngressReservationKey().String()
+	var held []infrastructureservices.HostReservation
+	for _, claim := range plan.Reservations {
+		if slices.Contains(claim.Keys, want) {
+			held = append(held, claim)
+		}
+	}
+	for _, claim := range plan.SSHReservations {
+		if slices.Contains(claim.Reservation.Keys, want) {
+			held = append(held, claim.Reservation)
+		}
+	}
+	if len(held) != 1 || held[0].Context != testContext || held[0].Service != "controller" {
+		t.Fatalf("ssh-ingress claims = %+v in %+v and %+v", held, plan.Reservations, plan.SSHReservations)
+	}
+	other := held[0]
+	other.Context = "other"
+	conflicts := infrastructureservices.Conflicts([]infrastructureservices.HostReservation{other}, held)
+	if len(conflicts) != 1 {
+		t.Fatalf("conflicts = %+v, want the other context's SSH source filter to refuse this one", conflicts)
+	}
+	reported := infrastructureservices.ConflictDiagnostic(conflicts[0])
+	if reported.Code != "controller.conflict" || !strings.Contains(reported.Message, "context other holds") ||
+		!strings.Contains(reported.Remediation, "bootwright destroy --context other") || !strings.Contains(reported.Remediation, "spec.firewall.ssh") {
+		t.Fatalf("diagnostic = %+v", reported)
+	}
+}
+
+func TestAFirewallWithoutSSHSourcesReservesNoSSHIngress(t *testing.T) {
+	plan := firewallPlan(t, labCatalog(firewallProfile(firewallEnabled)), staticPorts(ingressRequirement("controller")))
+	want := infrastructureservices.SSHIngressReservationKey().String()
+	for _, claim := range plan.Reservations {
+		if slices.Contains(claim.Keys, want) {
+			t.Fatalf("reservations = %+v", plan.Reservations)
+		}
+	}
+	for _, claim := range plan.SSHReservations {
+		if slices.Contains(claim.Reservation.Keys, want) {
+			t.Fatalf("ssh reservations = %+v", plan.SSHReservations)
+		}
 	}
 }

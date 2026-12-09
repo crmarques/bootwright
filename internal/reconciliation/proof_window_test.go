@@ -8,7 +8,7 @@ import (
 
 func proofWindowPlan(change func(proof, install, other *BlockDefinition)) ([]BlockDefinition, error) {
 	proof, install, other := definition("preflight"), definition("install", "preflight"), definition("other")
-	install.Exclusive = []string{"bmc-media"}
+	install.Exclusive = []string{"bmc-media:shared"}
 	proof.ProofWindow = &ProofWindow{Dependent: "install", LifetimeSeconds: 3600}
 	if change != nil {
 		change(&proof, &install, &other)
@@ -32,7 +32,7 @@ func TestAProofWindowMustNameADirectDependentHoldingTheSpan(t *testing.T) {
 		"no lifetime":             func(proof, _, _ *BlockDefinition) { proof.ProofWindow.LifetimeSeconds = 0 },
 		"over the lifetime bound": func(proof, _, _ *BlockDefinition) { proof.ProofWindow.LifetimeSeconds = MaxProofLifetimeSeconds + 1 },
 		"a windowed dependent": func(_, install, other *BlockDefinition) {
-			other.Exclusive = []string{"other"}
+			other.Exclusive = []string{"bmc-media:other"}
 			install.ProofWindow = &ProofWindow{Dependent: "other", LifetimeSeconds: 60}
 			other.Dependencies = []string{"install"}
 		},
@@ -59,7 +59,7 @@ func TestOnlyAReadOnlyBlockDeclaresAProofWindow(t *testing.T) {
 
 func TestAProofWindowConsumerResolvesToItsOneBlock(t *testing.T) {
 	proof, install := definition("preflight"), definition("install", "preflight")
-	install.Kind, install.Object, install.Family, install.Exclusive = "OpenShiftCluster", "east", "cluster-install", []string{"bmc-media"}
+	install.Kind, install.Object, install.Family, install.Exclusive = "OpenShiftCluster", "east", "cluster-install", []string{"bmc-media:shared"}
 	proof.ProofWindow = &ProofWindow{Consumer: ObjectRef{Kind: "OpenShiftCluster", Object: "east", Family: "cluster-install"}, LifetimeSeconds: 3600}
 	plan, err := NewPlan(Apply, []BlockDefinition{proof, install})
 	if err != nil {

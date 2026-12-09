@@ -104,6 +104,13 @@ func TestADestroyPlanTheA1BuildFrozeRefusesWithItsRegisteringBuild(t *testing.T)
 		if !block.Inverse.Stated() {
 			plan.Blocks[index].Inverse = nil
 		}
+		// The synthetic cases isolate the missing inverse. The exact case
+		// below still writes the original bytes, including the old claims.
+		for i, key := range block.Exclusive {
+			if host, found := strings.CutPrefix(key, "provided-os/"); found {
+				plan.Blocks[index].Exclusive[i] = reconciliation.HostConfigKey(host)
+			}
+		}
 	}
 	for _, tc := range []struct {
 		name     string

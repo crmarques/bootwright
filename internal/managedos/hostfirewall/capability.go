@@ -12,6 +12,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	machineref "github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/managedos/installation"
 	"github.com/crmarques/bootwright/internal/managedos/providedledger"
@@ -123,13 +124,28 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 			ID: request.Identity.Block, Description: firewallDescription(input.Verb, request), Stage: stage,
 			Requires: requires, Dependencies: dependencies, Provides: provides,
 			Family: FirewallFamily, Kind: installation.Kind, Object: request.Identity.Object, Implementation: FirewallImplementation, ContentDigest: FirewallContentDigest(),
-			Request: canonical, Impacts: firewallImpacts(input.Verb, request),
+			Request: canonical, Impacts: firewallImpacts(input.Verb, request), Exclusive: []string{reconciliation.HostConfigKey(request.Identity.Object)},
 		})
 		plan.Secrets = append(plan.Secrets, request.SecretReferences()...)
+		reserveSSHIngress(&plan, input.Context.Name, request)
 	}
 	slices.Sort(plan.Secrets)
 	plan.Secrets = slices.Compact(plan.Secrets)
 	return plan, nil
+}
+
+func reserveSSHIngress(plan *lifecycle.CapabilityPlan, contextName string, request FirewallRequest) {
+	if len(request.SSHSources) == 0 || request.Preparation {
+		return
+	}
+	claim := infrastructureservices.HostReservation{Context: contextName, Kind: FirewallFamily, Service: request.Identity.Object,
+		ObjectKind: string(api.Machine), Keys: []string{infrastructureservices.SSHIngressReservationKey().String()}}
+	if request.Placement.Local() {
+		plan.Reservations = append(plan.Reservations, claim)
+		return
+	}
+	plan.SSHReservations = append(plan.SSHReservations, lifecycle.SSHReservation{Machine: request.Placement.Machine, Address: request.Placement.Address,
+		Port: request.Placement.Port, KnownHostsRef: request.Placement.KnownHostsRef, Installed: request.Placement.Installed(), Reservation: claim})
 }
 
 func firewallDescription(verb reconciliation.Verb, request FirewallRequest) string {

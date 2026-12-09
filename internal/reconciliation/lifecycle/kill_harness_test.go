@@ -1490,7 +1490,7 @@ func killJourneys() []killJourney {
 		rig.harness.update("rev-2", diffSources("kind: Environment\n# dropped b\n"))
 	}
 	expiring := func(_ context.Context, _ *testing.T, rig *killRig) {
-		a, b, c := definition("a"), keyed(dependent("b", "a"), "bmc-media"), definition("c")
+		a, b, c := definition("a"), keyed(dependent("b", "a"), "bmc-media:shared"), definition("c")
 		a.ProofWindow = &reconciliation.ProofWindow{Dependent: "b", LifetimeSeconds: 3600}
 		rig.host.definitions = []reconciliation.BlockDefinition{a, b, c}
 		rig.host.expiries["b"] = 1

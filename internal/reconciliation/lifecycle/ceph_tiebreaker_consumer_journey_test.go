@@ -186,7 +186,7 @@ func clusterBlocks(t *testing.T, r ceph.Request, hosts []string) []reconciliatio
 	}
 	slices.Sort(dependencies)
 	return append(definitions, reconciliation.BlockDefinition{ID: ceph.ClusterBlockID(r.Cluster), Description: "realize Ceph " + r.Cluster, Stage: reconciliation.StageClusters, Dependencies: dependencies,
-		Exclusive: []string{"ceph/" + r.Cluster}, Impacts: []string{"realize Ceph " + r.Cluster}, Consumes: []string{}, Kind: string(api.CephCluster), Object: r.Cluster,
+		Exclusive: []string{"ceph-orchestrator/" + r.Cluster}, Impacts: []string{"realize Ceph " + r.Cluster}, Consumes: []string{}, Kind: string(api.CephCluster), Object: r.Cluster,
 		Implementation: ceph.Implementation, ContentDigest: ceph.ContentDigest(), Request: canonicalOf(t, r)})
 }
 
@@ -221,13 +221,13 @@ func tiebreakerConsumerJourney(t *testing.T, replication bool, keep string) (*li
 		dependencies := []string{ceph.ClusterBlockID("example"), ceph.ClusterBlockID("secondary"), ceph.ImageBlockID("example"), ceph.ImageBlockID("secondary")}
 		slices.Sort(dependencies)
 		dependent = reconciliation.BlockDefinition{ID: ceph.ReplicationBlockID("replica"), Description: "replicate replica", Stage: reconciliation.StageClusters, Dependencies: dependencies,
-			Exclusive: []string{"ceph/example", "ceph/secondary"}, Impacts: []string{"replicate replica"}, Consumes: []string{}, Kind: string(api.CephReplication), Object: "replica",
+			Exclusive: []string{"ceph-orchestrator/example", "ceph-orchestrator/secondary"}, Impacts: []string{"replicate replica"}, Consumes: []string{}, Kind: string(api.CephReplication), Object: "replica",
 			Implementation: ceph.ReplicationImplementation, ContentDigest: ceph.ReplicationContentDigest(), Request: canonicalOf(t, r)}
 	} else {
 		r := cephGolden[ceph.ConsumerRequest](t, "request-export")
 		r.Machines, r.Provided = []string{"node-1", "node-2", "node-3", "node-4", "tie"}, []string{"tie"}
 		dependent = reconciliation.BlockDefinition{ID: ceph.ConsumerBlockID("consumer"), Description: "create per-consumer Ceph principals for consumer", Stage: reconciliation.StageClusters,
-			Dependencies: []string{ceph.ClusterBlockID("example")}, Exclusive: []string{"ceph/example"}, Impacts: []string{"create per-consumer Ceph principals for consumer"}, Consumes: []string{},
+			Dependencies: []string{ceph.ClusterBlockID("example")}, Exclusive: []string{"ceph-orchestrator/example"}, Impacts: []string{"create per-consumer Ceph principals for consumer"}, Consumes: []string{},
 			Kind: string(api.CephConsumer), Object: "consumer", Implementation: ceph.ConsumerImplementation, ContentDigest: ceph.ConsumerContentDigest(), Request: canonicalOf(t, r)}
 	}
 	definitions = append(definitions, dependent)

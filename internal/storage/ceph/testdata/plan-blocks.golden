@@ -22,7 +22,7 @@
     ],
     "exclusive": [
       "ceph-mgr/example",
-      "ceph/example"
+      "ceph-orchestrator/example"
     ],
     "id": "ceph-cluster-example",
     "implementation": "storage-ceph-core-v1",
@@ -34,9 +34,7 @@
       "machine-node-1",
       "machineinstallprofile-rhel"
     ],
-    "exclusive": [
-      "ceph-host/node-1"
-    ],
+    "exclusive": [],
     "id": "ceph-host-example-node-1",
     "implementation": "storage-ceph-host-v1",
     "stage": "clusters"
@@ -47,9 +45,7 @@
       "machine-node-2",
       "machineinstallprofile-rhel"
     ],
-    "exclusive": [
-      "ceph-host/node-2"
-    ],
+    "exclusive": [],
     "id": "ceph-host-example-node-2",
     "implementation": "storage-ceph-host-v1",
     "stage": "clusters"
@@ -60,9 +56,7 @@
       "machine-node-3",
       "machineinstallprofile-rhel"
     ],
-    "exclusive": [
-      "ceph-host/node-3"
-    ],
+    "exclusive": [],
     "id": "ceph-host-example-node-3",
     "implementation": "storage-ceph-host-v1",
     "stage": "clusters"

@@ -63,7 +63,7 @@ func TestAThrottleBoundsItsHoldersWhileUnthrottledBlocksFillTheBound(t *testing.
 	members := []string{"pool-a", "pool-b", "pool-c", "pool-d", "pool-e", "pool-f"}
 	definitions := []reconciliation.BlockDefinition{definition("host-a"), definition("host-b"), definition("host-c")}
 	for _, member := range members {
-		definitions = append(definitions, throttled(member, "ceph/example"))
+		definitions = append(definitions, throttled(member, "ceph-orchestrator/example"))
 	}
 	h := scheduled(t, 8, definitions...)
 	h.reconfigure(func(c *TestConfig) { c.Options.Throttle = 4 })
@@ -94,9 +94,9 @@ func TestAThrottleBoundsItsHoldersWhileUnthrottledBlocksFillTheBound(t *testing.
 func TestResolutionSkipsAFullThrottleWithoutBlockingOtherObservations(t *testing.T) {
 	t.Parallel()
 	plan, err := reconciliation.NewPlan(reconciliation.Apply, []reconciliation.BlockDefinition{
-		throttled("alpha", "ceph/first", "shared"),
-		throttled("bravo", "ceph/first", "shared"),
-		throttled("charlie", "ceph/second", "other"),
+		throttled("alpha", "ceph-orchestrator/first", "path:/shared"),
+		throttled("bravo", "ceph-orchestrator/first", "path:/shared"),
+		throttled("charlie", "ceph-orchestrator/second", "path:/other"),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -107,7 +107,7 @@ func TestResolutionSkipsAFullThrottleWithoutBlockingOtherObservations(t *testing
 	service := Service{options: Options{Concurrency: 16, Throttle: 1}}
 	run := service.serving(command{}).newScheduler(invocation{plan: plan}, states, reconciliation.Selection{}, removalPhases{}, removalPhases{})
 	run.running["alpha"], run.observed["alpha"] = true, true
-	run.held["shared"], run.throttled["ceph/first"] = "alpha", 1
+	run.held["path:/shared"], run.throttled["ceph-orchestrator/first"] = "alpha", 1
 
 	if next, _, ok := run.next(); !ok || next.ID != "charlie" {
 		t.Fatalf("next observation = %q, want charlie while ceph/first is full", next.ID)
@@ -124,8 +124,8 @@ func TestResolutionSkipsAFullThrottleWithoutBlockingOtherObservations(t *testing
 
 func TestAnExclusiveClaimStillAdmitsOneHolderInsideAThrottle(t *testing.T) {
 	t.Parallel()
-	h := scheduled(t, 8, throttled("settings", "ceph/example", "ceph/example"), throttled("unit-a", "ceph/example", "ceph/example"),
-		throttled("unit-b", "ceph/example", "ceph/example"), throttled("pool-a", "ceph/example"), throttled("pool-b", "ceph/example"))
+	h := scheduled(t, 8, throttled("settings", "ceph-orchestrator/example", "ceph-orchestrator/example"), throttled("unit-a", "ceph-orchestrator/example", "ceph-orchestrator/example"),
+		throttled("unit-b", "ceph-orchestrator/example", "ceph-orchestrator/example"), throttled("pool-a", "ceph-orchestrator/example"), throttled("pool-b", "ceph-orchestrator/example"))
 	h.reconfigure(func(c *TestConfig) { c.Options.Throttle = 3 })
 	watch := watchThrottle(5, "settings", "unit-a", "unit-b", "pool-a", "pool-b")
 	h.capability.hold, h.capability.released = watch.enter, watch.leave
@@ -153,7 +153,7 @@ func TestAnExclusiveClaimStillAdmitsOneHolderInsideAThrottle(t *testing.T) {
 
 func TestAThrottleDrainsOnAFailureAndACancellation(t *testing.T) {
 	t.Parallel()
-	h := scheduled(t, 8, throttled("pool-a", "ceph/example"), throttled("pool-b", "ceph/example"), throttled("pool-c", "ceph/example"))
+	h := scheduled(t, 8, throttled("pool-a", "ceph-orchestrator/example"), throttled("pool-b", "ceph-orchestrator/example"), throttled("pool-c", "ceph-orchestrator/example"))
 	h.reconfigure(func(c *TestConfig) { c.Options.Throttle = 1 })
 	h.capability.errorFor = map[string]error{"pool-a": diagnostics.NewFailure("lifecycle.state", "pool-a could not be served", "")}
 	result, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})

@@ -30,7 +30,7 @@ func TestProvidedUpdateWaitsForEnrollmentAndGatesMachineConsumers(t *testing.T) 
 			t.Errorf("%s dependencies = %v, want %v", definition.ID, definition.Dependencies, want[index])
 		}
 	}
-	if !slices.Equal(got[2].Exclusive, []string{"provided-os/witness"}) || !slices.Equal(got[2].Exclusive, got[3].Exclusive) {
+	if !slices.Equal(got[2].Exclusive, []string{"host-config/witness"}) || !slices.Equal(got[2].Exclusive, got[3].Exclusive) {
 		t.Fatal("the update and firewall must not run together")
 	}
 }
@@ -58,7 +58,7 @@ func TestProvidedHostnameGatesMachineConsumersAndSharesTheHostExclusion(t *testi
 			t.Errorf("%s dependencies = %v, want %v", definition.ID, definition.Dependencies, want[index])
 		}
 	}
-	if !slices.Equal(got[1].Exclusive, []string{"provided-os/witness"}) || !slices.Equal(got[1].Exclusive, got[2].Exclusive) {
+	if !slices.Equal(got[1].Exclusive, []string{"host-config/witness"}) || !slices.Equal(got[1].Exclusive, got[2].Exclusive) {
 		t.Fatal("the hostname and firewall must not run together")
 	}
 	if len(got[3].Exclusive) != 0 || len(got[4].Exclusive) != 0 || len(got[6].Exclusive) != 0 {
@@ -79,7 +79,7 @@ func TestProvidedHostnameAndUpdateOfOneMachineNeverOverlap(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, definition := range got[1:3] {
-		if !slices.Equal(definition.Exclusive, []string{"provided-os/witness"}) {
+		if !slices.Equal(definition.Exclusive, []string{"host-config/witness"}) {
 			t.Errorf("%s exclusive = %v", definition.ID, definition.Exclusive)
 		}
 	}
@@ -178,9 +178,9 @@ func TestProvidedTimeFollowsTheHostnameAndRegistrationAndPrecedesEveryMachineCon
 		if !slices.Equal(definition.Dependencies, want[definition.ID]) {
 			t.Errorf("%s dependencies = %v, want %v", definition.ID, definition.Dependencies, want[definition.ID])
 		}
-		shared := slices.Contains(definition.Exclusive, "provided-os/witness")
+		shared := slices.Contains(definition.Exclusive, "host-config/witness")
 		if wantShared := slices.Contains([]string{"hostname", "time", "update", "firewall"}, definition.ID); shared != wantShared {
-			t.Errorf("%s shares the provided-os exclusion = %v, want %v", definition.ID, shared, wantShared)
+			t.Errorf("%s shares the host-config exclusion = %v, want %v", definition.ID, shared, wantShared)
 		}
 	}
 }
@@ -212,9 +212,9 @@ func TestHostSELinuxFollowsTheProvidedStepsAndGatesMachineConsumers(t *testing.T
 		if !slices.Equal(definition.Dependencies, want[definition.ID]) {
 			t.Errorf("%s dependencies = %v, want %v", definition.ID, definition.Dependencies, want[definition.ID])
 		}
-		shared := slices.Contains(definition.Exclusive, "provided-os/witness")
+		shared := slices.Contains(definition.Exclusive, reconciliation.HostConfigKey("witness"))
 		if wantShared := slices.Contains([]string{"hostname", "time", "update", "selinux", "firewall"}, definition.ID); shared != wantShared {
-			t.Errorf("%s shares the provided-os exclusion = %v, want %v", definition.ID, shared, wantShared)
+			t.Errorf("%s shares the host-config exclusion = %v, want %v", definition.ID, shared, wantShared)
 		}
 	}
 }

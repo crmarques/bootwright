@@ -149,8 +149,8 @@ minutes. `ScheduleOf` measured waves from dependencies alone, so `plan` read
 "widest 12 steps" for a wave that could run one block. The claim now names
 only the blocks that write cluster-wide orchestrator or manager state
 (`exclusiveFor` in `internal/storage/ceph/capability.go`), every Ceph child
-names the throttle `ceph/<cluster>` (the executable capacity
-`lifecycle.MaxThrottledBlocks`), and `ScheduleOf` counts only what claims and
+names the throttle `ceph-orchestrator/<cluster>` (its claim class's
+capacity, eight), and `ScheduleOf` counts only what claims and
 throttles admit together. `TestCephChildrenOfOneClusterStartTogetherUnderTheThrottle`
 holds the compiled examples' DAG to it and fails under the old claim set.
 

@@ -64,7 +64,7 @@ func TestExportRequestGolden(t *testing.T) {
 		if _, err := DecodeConsumerRequest(block.Request); err != nil {
 			t.Fatal(err)
 		}
-		if block.ID != "ceph-consumer-consumer" || block.Implementation != ConsumerImplementation || !slices.Equal(block.Exclusive, []string{"ceph-mgr/example", "ceph/example"}) {
+		if block.ID != "ceph-consumer-consumer" || block.Implementation != ConsumerImplementation || !slices.Equal(block.Exclusive, []string{"ceph-mgr/example", "ceph-orchestrator/example"}) {
 			t.Fatalf("wrong block: %+v", block)
 		}
 	}

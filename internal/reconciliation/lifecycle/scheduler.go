@@ -18,8 +18,6 @@ import (
 // This host capacity limit can be overridden and is never frozen in the plan.
 const MaxRunningBlocks = 16
 
-const MaxThrottledBlocks = 8
-
 // step is one block this invocation put in flight, and what it proved.
 type step struct {
 	block string
@@ -61,7 +59,7 @@ type scheduler struct {
 	held          map[string]string
 	windows       proofWindows
 	throttled     map[string]int
-	throttle      int
+	capacity      func(string) int
 	causes        map[string]error
 	keepGoing     bool
 	stopAdmission bool
@@ -168,9 +166,9 @@ func (s Service) Concurrency() int {
 	return s.options.Concurrency
 }
 
-func (s Service) Throttle() int {
+func (s Service) ThrottleCapacity(key string) int {
 	if s.options.Throttle <= 0 {
-		return MaxThrottledBlocks
+		return reconciliation.ThrottleCapacity(key)
 	}
 	return s.options.Throttle
 }
@@ -182,7 +180,7 @@ func (s engine) newScheduler(work invocation, states reconciliation.BlockStates,
 		service:   s, invocation: work, selection: selection, bound: s.concurrency(),
 		states: states, readiness: newReadiness(work.ordered(), states), running: map[string]bool{}, observed: map[string]bool{}, worked: map[string]bool{},
 		unstarted: map[string]bool{}, causedByObservation: map[string]bool{}, announced: map[string]int{},
-		held: map[string]string{}, windows: newProofWindows(plan), throttled: map[string]int{}, throttle: s.Throttle(), causes: map[string]error{},
+		held: map[string]string{}, windows: newProofWindows(plan), throttled: map[string]int{}, capacity: s.ThrottleCapacity, causes: map[string]error{},
 		results: make(chan step, len(plan.Blocks)),
 		phases:  phases, removalPlanPhases: removalPlanPhases,
 	}
@@ -344,7 +342,7 @@ func (c *scheduler) anyState(is func(reconciliation.BlockState) bool) bool {
 }
 
 func (c *scheduler) throttleAvailable(block reconciliation.Block) bool {
-	return block.Throttle == "" || c.throttled[block.Throttle] < c.throttle
+	return block.Throttle == "" || c.throttled[block.Throttle] < c.capacity(block.Throttle)
 }
 
 func (c *scheduler) fence(id string) bool {

@@ -74,7 +74,7 @@ func releaseDefinition(verb reconciliation.Verb, request ReleaseRequest, canonic
 	return reconciliation.BlockDefinition{
 		ID: ReleaseBlockID(request.Identity.Cluster), Description: releaseDescription(verb, request), Stage: reconciliation.StageInfrastructureServices,
 		Requires:  placedRequires(request.Identity.Registry, request.Placement),
-		Exclusive: []string{"registry-push:" + request.Identity.Registry}, Impacts: releaseImpacts(verb, request), Consumes: []string{},
+		Exclusive: []string{reconciliation.RegistryPushKey(request.Identity.Registry)}, Impacts: releaseImpacts(verb, request), Consumes: []string{},
 		Kind: ReleaseKind, Object: request.Identity.Cluster, Family: Family, Implementation: ReleaseImplementation, ContentDigest: ReleaseContentDigest(), Request: canonical,
 	}
 }

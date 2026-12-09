@@ -45,7 +45,7 @@ func windowScheduler(t *testing.T, states map[string]reconciliation.BlockState, 
 func TestNoOtherInstallStartsBetweenAPreflightAndItsInstallSettle(t *testing.T) {
 	t.Parallel()
 	h := scheduled(t, 4, definition("cluster-media-west"), definition("cluster-media-east"),
-		keyed(windowed("preflight-east", "cluster-install-east", "cluster-media-east"), "bmc-east"),
+		keyed(windowed("preflight-east", "cluster-install-east", "cluster-media-east"), "bmc:east"),
 		keyed(dependent("cluster-install-west", "cluster-media-west"), "bmc-media:shared"),
 		keyed(dependent("cluster-install-east", "preflight-east", "cluster-media-east"), "bmc-media:shared"))
 	h.capability.expiring = map[string][]string{"cluster-install-east": {"preflight-east"}}
@@ -70,8 +70,8 @@ func TestTheSpanHoldsFromTheGroupsStartUntilItsDependentSettles(t *testing.T) {
 	t.Parallel()
 	pending, done := reconciliation.BlockPending, reconciliation.BlockDone
 	c := windowScheduler(t, map[string]reconciliation.BlockState{"preflight-east": pending, "install-east": pending, "install-west": pending},
-		keyed(windowed("preflight-east", "install-east"), "bmc-east"), keyed(dependent("install-east", "preflight-east"), "bmc-media"),
-		keyed(definition("install-west"), "bmc-media"))
+		keyed(windowed("preflight-east", "install-east"), "bmc:east"), keyed(dependent("install-east", "preflight-east"), "bmc-media:shared"),
+		keyed(definition("install-west"), "bmc-media:shared"))
 	west, _ := c.plan.Block("install-west")
 	preflight, _ := c.plan.Block("preflight-east")
 	if !c.free(west) || !c.free(preflight) {
@@ -106,8 +106,8 @@ func reversed(values []string) []string {
 // The group starts only once every other dependency of its dependent is done.
 func TestGroupAdmissionWaitsForTheInstallsOtherDependencies(t *testing.T) {
 	t.Parallel()
-	definitions := []reconciliation.BlockDefinition{definition("media"), keyed(windowed("preflight", "install"), "bmc-one"),
-		keyed(dependent("install", "media", "preflight"), "bmc-media")}
+	definitions := []reconciliation.BlockDefinition{definition("media"), keyed(windowed("preflight", "install"), "bmc:one"),
+		keyed(dependent("install", "media", "preflight"), "bmc-media:shared")}
 	pending := reconciliation.BlockPending
 	c := windowScheduler(t, map[string]reconciliation.BlockState{"media": pending, "preflight": pending, "install": pending}, definitions...)
 	if c.groupAdmits("install") {
@@ -118,7 +118,7 @@ func TestGroupAdmissionWaitsForTheInstallsOtherDependencies(t *testing.T) {
 	if !c.groupAdmits("install") {
 		t.Fatal("the preflight's group waits although every other dependency of its installation is done")
 	}
-	c.held["bmc-media"] = "other"
+	c.held["bmc-media:shared"] = "other"
 	if c.groupAdmits("install") {
 		t.Fatal("the preflight's group starts while another block holds a claim it spans")
 	}
@@ -128,9 +128,9 @@ func TestGroupAdmissionWaitsForTheInstallsOtherDependencies(t *testing.T) {
 // and the installation follows with no stall.
 func TestThreePreflightsOfOneClusterStartTogetherThenTheInstallWithNoStall(t *testing.T) {
 	t.Parallel()
-	h := scheduled(t, 4, keyed(windowed("preflight-one", "install"), "bmc-one"), keyed(windowed("preflight-two", "install"), "bmc-two"),
+	h := scheduled(t, 4, keyed(windowed("preflight-one", "install"), "bmc:one"), keyed(windowed("preflight-two", "install"), "bmc-two"),
 		keyed(windowed("preflight-three", "install"), "bmc-three"),
-		keyed(dependent("install", "preflight-one", "preflight-three", "preflight-two"), "bmc-one", "bmc-three", "bmc-two"))
+		keyed(dependent("install", "preflight-one", "preflight-three", "preflight-two"), "bmc:one", "bmc-three", "bmc-two"))
 	watch := newOverlap(4)
 	t.Cleanup(watch.open)
 	h.capability.hold, h.capability.released = watch.enter, watch.leave
@@ -155,8 +155,8 @@ func TestThreePreflightsOfOneClusterStartTogetherThenTheInstallWithNoStall(t *te
 // before a ready block that the frozen order would start first.
 func TestAContinuationGivesTheInstallTheSpannedClaimsFirst(t *testing.T) {
 	t.Parallel()
-	definitions := []reconciliation.BlockDefinition{keyed(definition("alpha"), "bmc-media"), keyed(windowed("preflight", "install"), "bmc-one"),
-		keyed(dependent("install", "preflight"), "bmc-media")}
+	definitions := []reconciliation.BlockDefinition{keyed(definition("alpha"), "bmc-media:shared"), keyed(windowed("preflight", "install"), "bmc:one"),
+		keyed(dependent("install", "preflight"), "bmc-media:shared")}
 	c := windowScheduler(t, map[string]reconciliation.BlockState{"alpha": reconciliation.BlockPending, "preflight": reconciliation.BlockDone, "install": reconciliation.BlockPending}, definitions...)
 	c.reserveContinuations()
 	next, _, ok := c.next()
@@ -169,7 +169,7 @@ func TestAContinuationGivesTheInstallTheSpannedClaimsFirst(t *testing.T) {
 // with no effect, and its proofs return to pending in the same renewal.
 func TestExpiredUnusedProofsReturnToPendingInOneTransaction(t *testing.T) {
 	t.Parallel()
-	h := scheduled(t, 4, keyed(windowed("preflight", "install"), "bmc-one"), keyed(dependent("install", "preflight"), "bmc-one"))
+	h := scheduled(t, 4, keyed(windowed("preflight", "install"), "bmc:one"), keyed(dependent("install", "preflight"), "bmc:one"))
 	h.capability.expiring = map[string][]string{"install": {"preflight"}}
 	h.capability.expiries = map[string]int{"install": 1}
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
@@ -194,7 +194,7 @@ func TestExpiredUnusedProofsReturnToPendingInOneTransaction(t *testing.T) {
 // renews again under a fresh budget and completes.
 func TestAThirdExpiryInOneInvocationStopsAndANewInvocationRenews(t *testing.T) {
 	t.Parallel()
-	h := scheduled(t, 4, keyed(windowed("preflight", "install"), "bmc-one"), keyed(dependent("install", "preflight"), "bmc-one"))
+	h := scheduled(t, 4, keyed(windowed("preflight", "install"), "bmc:one"), keyed(dependent("install", "preflight"), "bmc:one"))
 	h.capability.expiring = map[string][]string{"install": {"preflight"}}
 	h.capability.expiries = map[string]int{"install": 4}
 	_, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})
@@ -229,7 +229,7 @@ func TestAThirdExpiryInOneInvocationStopsAndANewInvocationRenews(t *testing.T) {
 // no renewal: the attempt fails with the capability's own refusal.
 func TestAnExpiryOutsideTheGroupRenewsNothing(t *testing.T) {
 	t.Parallel()
-	h := scheduled(t, 4, keyed(windowed("preflight", "install"), "bmc-one"), definition("other"), keyed(dependent("install", "preflight"), "bmc-one"))
+	h := scheduled(t, 4, keyed(windowed("preflight", "install"), "bmc:one"), definition("other"), keyed(dependent("install", "preflight"), "bmc:one"))
 	h.capability.expiring = map[string][]string{"install": {"other"}}
 	h.capability.expiries = map[string]int{"install": 1}
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err == nil {
@@ -246,7 +246,7 @@ func TestAnExpiryOutsideTheGroupRenewsNothing(t *testing.T) {
 func TestASpanNeverHoldsBackAnObservation(t *testing.T) {
 	t.Parallel()
 	c := windowScheduler(t, map[string]reconciliation.BlockState{"preflight-a": reconciliation.BlockDone, "install-a": reconciliation.BlockFailed, "install-b": reconciliation.BlockUnknown},
-		keyed(windowed("preflight-a", "install-a"), "bmc-a"), keyed(dependent("install-a", "preflight-a"), "bmc-media"), keyed(definition("install-b"), "bmc-media"))
+		keyed(windowed("preflight-a", "install-a"), "bmc:a"), keyed(dependent("install-a", "preflight-a"), "bmc-media:shared"), keyed(definition("install-b"), "bmc-media:shared"))
 	c.reserveContinuations()
 	next, _, ok := c.next()
 	if !ok || next.ID != "install-b" {
@@ -264,7 +264,7 @@ func TestARetriedProofOpensItsSpanOnlyThroughGroupAdmission(t *testing.T) {
 	t.Parallel()
 	pending := reconciliation.BlockPending
 	c := windowScheduler(t, map[string]reconciliation.BlockState{"media": pending, "preflight": reconciliation.BlockFailed, "install": pending},
-		definition("media"), keyed(windowed("preflight", "install"), "bmc-one"), keyed(dependent("install", "media", "preflight"), "bmc-media"))
+		definition("media"), keyed(windowed("preflight", "install"), "bmc:one"), keyed(dependent("install", "media", "preflight"), "bmc-media:shared"))
 	preflight, _ := c.plan.Block("preflight")
 	if c.free(preflight) {
 		t.Fatal("the failed preflight retries while its installation's media is pending")
@@ -283,8 +283,8 @@ func TestContinuationsReserveInFrozenOrder(t *testing.T) {
 	done, failed := reconciliation.BlockDone, reconciliation.BlockFailed
 	for range 64 {
 		c := windowScheduler(t, map[string]reconciliation.BlockState{"preflight-a": done, "preflight-b": done, "install-a": failed, "install-b": failed},
-			keyed(windowed("preflight-a", "install-a"), "bmc-a"), keyed(windowed("preflight-b", "install-b"), "bmc-b"),
-			keyed(dependent("install-a", "preflight-a"), "bmc-media"), keyed(dependent("install-b", "preflight-b"), "bmc-media"))
+			keyed(windowed("preflight-a", "install-a"), "bmc:a"), keyed(windowed("preflight-b", "install-b"), "bmc-b"),
+			keyed(dependent("install-a", "preflight-a"), "bmc-media:shared"), keyed(dependent("install-b", "preflight-b"), "bmc-media:shared"))
 		c.reserveContinuations()
 		if !c.spanOpen("install-a") || c.spanOpen("install-b") {
 			t.Fatalf("the reservation took spans %v, want install-a's", c.windows.spans)
@@ -296,8 +296,8 @@ func TestContinuationsReserveInFrozenOrder(t *testing.T) {
 // of one dependent never expire one after another.
 func TestAnExpiryRenewsTheWholeGroup(t *testing.T) {
 	t.Parallel()
-	plan, err := reconciliation.NewPlan(reconciliation.Apply, []reconciliation.BlockDefinition{keyed(windowed("preflight-one", "install"), "bmc-one"),
-		keyed(windowed("preflight-two", "install"), "bmc-two"), keyed(dependent("install", "preflight-one", "preflight-two"), "bmc-one", "bmc-two")})
+	plan, err := reconciliation.NewPlan(reconciliation.Apply, []reconciliation.BlockDefinition{keyed(windowed("preflight-one", "install"), "bmc:one"),
+		keyed(windowed("preflight-two", "install"), "bmc-two"), keyed(dependent("install", "preflight-one", "preflight-two"), "bmc:one", "bmc-two")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -314,7 +314,7 @@ func TestAnExpiryRenewsTheWholeGroup(t *testing.T) {
 // without a new observation.
 func TestOnlyARenewedProofSkipsItsObservationHold(t *testing.T) {
 	t.Parallel()
-	plan, err := reconciliation.NewPlan(reconciliation.Apply, []reconciliation.BlockDefinition{windowed("preflight", "install"), keyed(dependent("install", "preflight"), "bmc"), definition("plain")})
+	plan, err := reconciliation.NewPlan(reconciliation.Apply, []reconciliation.BlockDefinition{windowed("preflight", "install"), keyed(dependent("install", "preflight"), "bmc:shared"), definition("plain")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -342,7 +342,7 @@ func TestOnlyARenewedProofSkipsItsObservationHold(t *testing.T) {
 
 func TestAnApplyPreviewNamesEachProofsRenewals(t *testing.T) {
 	t.Parallel()
-	plan, err := reconciliation.NewPlan(reconciliation.Apply, []reconciliation.BlockDefinition{windowed("preflight", "install"), keyed(dependent("install", "preflight"), "bmc")})
+	plan, err := reconciliation.NewPlan(reconciliation.Apply, []reconciliation.BlockDefinition{windowed("preflight", "install"), keyed(dependent("install", "preflight"), "bmc:shared")})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -114,7 +114,7 @@ func TestContinuationCanChangeParallelismWithoutChangingThePlan(t *testing.T) {
 
 func TestParallelismOverrideKeepsThrottleAndExclusiveClaims(t *testing.T) {
 	t.Parallel()
-	h := scheduled(t, 0, throttled("alpha", "group", "shared"), throttled("bravo", "group", "shared"), throttled("charlie", "group"), definition("independent"))
+	h := scheduled(t, 0, throttled("alpha", "ceph-orchestrator/group", "path:/shared"), throttled("bravo", "ceph-orchestrator/group", "path:/shared"), throttled("charlie", "ceph-orchestrator/group"), definition("independent"))
 	h.reconfigure(func(c *TestConfig) { c.Options.Throttle = 2 })
 	watch := watchThrottle(4, "alpha", "bravo", "charlie")
 	t.Cleanup(watch.open)

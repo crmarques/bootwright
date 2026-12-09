@@ -1214,7 +1214,7 @@ func TestObservationsHonorTheClusterThrottle(t *testing.T) {
 	t.Parallel()
 	f := newDiffHarness(t, "alpha", "bravo", "charlie", "delta", "echo", "foxtrot")
 	for i := range f.capability.definitions {
-		f.capability.definitions[i].Throttle = "cluster/shared"
+		f.capability.definitions[i].Throttle = "ceph-orchestrator/shared"
 	}
 	f.apply(t)
 	f.reconfigure(func(c *TestConfig) {
@@ -1245,7 +1245,7 @@ func throttledDiffFixture(t *testing.T, throttled ...string) (diffFixture, *proj
 	f := newDiffHarness(t, "alpha", "bravo", "charlie", "delta")
 	for i := range f.capability.definitions {
 		if slices.Contains(throttled, f.capability.definitions[i].Object) {
-			f.capability.definitions[i].Throttle = "cluster/shared"
+			f.capability.definitions[i].Throttle = "ceph-orchestrator/shared"
 		}
 	}
 	plan, err := reconciliation.NewPlan(reconciliation.Apply, f.capability.definitions)
@@ -1397,7 +1397,7 @@ func TestOneThrottleSlotAndOneObservationAtATimeStillShareOneReading(t *testing.
 	t.Parallel()
 	f := newDiffHarness(t, "alpha", "bravo", "charlie", "delta")
 	for i := range f.capability.definitions {
-		f.capability.definitions[i].Throttle = "ceph/cluster"
+		f.capability.definitions[i].Throttle = "ceph-orchestrator/cluster"
 	}
 	f.apply(t)
 	sharing := &sharingCapability{projectingCapability: &projectingCapability{testCapability: f.capability, answers: map[string]scriptedObservation{}, paths: []FieldCoverage{{Kind: api.ArtifactServer, Path: "spec.image", Class: CoverageObserved}}}}

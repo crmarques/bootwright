@@ -251,11 +251,22 @@ func (r HostRequest) ReservationKeys() []string {
 	return slices.Compact(keys)
 }
 
-func (r HostRequest) SharedReservationKeys() []string {
+func (r HostRequest) BridgeUseKeys() []string {
 	var keys []string
 	for _, network := range r.Networks {
 		if !network.Managed && network.Bridge != "" {
 			keys = append(keys, infrastructureservices.BridgeUseReservationKey(network.Bridge).String())
+		}
+	}
+	slices.Sort(keys)
+	return slices.Compact(keys)
+}
+
+func (r MachineRequest) BridgeUseKeys() []string {
+	var keys []string
+	for _, attached := range r.Interfaces {
+		if attached.Network == "" && attached.Bridge != "" {
+			keys = append(keys, infrastructureservices.BridgeUseReservationKey(attached.Bridge).String())
 		}
 	}
 	slices.Sort(keys)

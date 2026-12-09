@@ -274,7 +274,7 @@ func TestKeepGoingHoldsBackOnlyTheConfinedFailuresDomain(t *testing.T) {
 	t.Parallel()
 	sharing := func(id string) reconciliation.BlockDefinition {
 		value := dependent(id, "provider")
-		value.Exclusive = []string{"shared-pool"}
+		value.Exclusive = []string{"path:/shared-pool"}
 		return value
 	}
 	h := scheduled(t, 1, definition("provider"), sharing("worker-a"), sharing("worker-b"), dependent("worker-c", "provider"))

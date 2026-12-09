@@ -58,7 +58,7 @@ func TestPlanCollectionBounds(t *testing.T) {
 		{"exclusive", MaxExclusive, func(d *BlockDefinition, n int) {
 			d.Exclusive = make([]string, n)
 			for i := range d.Exclusive {
-				d.Exclusive[i] = fmt.Sprintf("resource-%04d", i)
+				d.Exclusive[i] = fmt.Sprintf("path:/resource-%04d", i)
 			}
 		}},
 	} {

@@ -85,8 +85,8 @@ func TestAStopGateStatesNothingItsMembersDoNotDerive(t *testing.T) {
 		"description":    func(g *BlockDefinition) { g.Description = "stop nothing" },
 		"impacts":        func(g *BlockDefinition) { g.Impacts = []string{"delete Machine/a"} },
 		"no impacts":     func(g *BlockDefinition) { g.Impacts = nil },
-		"exclusive key":  func(g *BlockDefinition) { g.Exclusive = []string{"pool"} },
-		"throttle":       func(g *BlockDefinition) { g.Throttle = "bmc" },
+		"exclusive key":  func(g *BlockDefinition) { g.Exclusive = []string{"path:/pool"} },
+		"throttle":       func(g *BlockDefinition) { g.Throttle = "ceph-orchestrator/x" },
 		"cluster owners": func(g *BlockDefinition) { g.ClusterOwners = []string{"service"} },
 		"groups": func(g *BlockDefinition) {
 			g.Groups = []Group{{ID: "x", Description: "a group", Machines: []string{"a"}}}

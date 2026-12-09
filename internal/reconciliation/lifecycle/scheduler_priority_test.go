@@ -116,12 +116,12 @@ func TestReadyChainContinuesWhileAnIndependentRootIsStillRunning(t *testing.T) {
 
 func TestDefaultThrottleAdmitsEightIndependentBlocks(t *testing.T) {
 	t.Parallel()
-	if MaxThrottledBlocks != 8 {
-		t.Fatalf("default cluster throttle = %d, want 8", MaxThrottledBlocks)
+	if capacity := reconciliation.ThrottleCapacity("ceph-orchestrator/example"); capacity != 8 {
+		t.Fatalf("default cluster throttle = %d, want 8", capacity)
 	}
 	var definitions []reconciliation.BlockDefinition
 	for _, id := range []string{"alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india"} {
-		definitions = append(definitions, throttled(id, "cluster/example"))
+		definitions = append(definitions, throttled(id, "ceph-orchestrator/example"))
 	}
 	h := scheduled(t, 0, definitions...)
 	watch := watchThrottle(len(definitions), "alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india")
@@ -200,7 +200,7 @@ func TestChainPriorityShortensABoundedSchedule(t *testing.T) {
 
 func TestReadyPrioritySkipsAChainWhoseClaimOrThrottleIsBusy(t *testing.T) {
 	t.Parallel()
-	root := throttled("zulu", "cluster/example", "shared")
+	root := throttled("zulu", "ceph-orchestrator/example", "path:/shared")
 	child := dependent("tail", "zulu")
 	plan, err := reconciliation.NewPlan(reconciliation.Apply, []reconciliation.BlockDefinition{definition("alpha"), root, child})
 	if err != nil {
@@ -211,9 +211,9 @@ func TestReadyPrioritySkipsAChainWhoseClaimOrThrottleIsBusy(t *testing.T) {
 			states := map[string]reconciliation.BlockState{"alpha": reconciliation.BlockPending, "zulu": reconciliation.BlockPending, "tail": reconciliation.BlockPending}
 			run := Service{}.serving(command{}).newScheduler(invocation{plan: plan}, states, reconciliation.Selection{}, removalPhases{}, removalPhases{})
 			if busy == "claim" {
-				run.held["shared"] = "holder"
+				run.held["path:/shared"] = "holder"
 			} else {
-				run.throttled["cluster/example"] = run.throttle
+				run.throttled["ceph-orchestrator/example"] = run.capacity("ceph-orchestrator/example")
 			}
 			if next, _, ok := run.next(); !ok || next.ID != "alpha" {
 				t.Fatalf("admitted %q beside a blocked chain, want independent alpha", next.ID)

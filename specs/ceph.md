@@ -3696,22 +3696,23 @@ resources for cluster-wide orchestrator/configuration changes, host preparation,
 device allocation and any shared native/package state they touch. Independent
 blocks run concurrently only when those claims and dependency proofs permit it.
 
-Three claims serialize what several Ceph blocks write at once
-(`exclusiveFor` in `internal/storage/ceph/capability.go` owns the table).
+Three claims of the [claim catalog](state-reconciliation.md#claim-catalog)
+serialize what several Ceph blocks write at once (`exclusiveFor` in
+`internal/storage/ceph/capability.go` owns which block holds which).
 `ceph-mgr/<cluster>` is held by the two blocks that restart the active
 manager, the settings block (`mgr module enable`) and the monitoring unit
 (cephadm's derived `prometheus` module), and by every block that also holds
-`ceph/<cluster>`: the cluster block, NVMe-oF subsystems and their unit, the
+`ceph-orchestrator/<cluster>`: the cluster block, NVMe-oF subsystems and their unit, the
 `rbd-mirror` unit, CephConsumers and CephReplications (on both of their
 clusters). `ceph-rgw/<cluster>` is held by gateways and
 RGW-backed NFS exports, which write the cluster's `.rgw.root` and default
 realm. Every other block claims nothing: the other service units, CephFS-backed
 NFS exports, CephSMBResources, placement policies, pools (declared and a
 gateway's zone pools), clients, RBD images, filesystems, subvolumes, object
-users and object buckets. Every Ceph block of a cluster except its image and host blocks
+users and object buckets; a host block claims nothing either. Every Ceph block of a cluster except its image and host blocks
 also names the [throttle](state-reconciliation.md#stages-and-the-pause-boundary)
-`ceph/<cluster>` (a CephReplication names its primary cluster's, the one key a
-block can hold), so at most eight of them run at once whatever the bound,
+`ceph-orchestrator/<cluster>` (a CephReplication names its primary cluster's, the one key a
+block can hold), so at most the class's throttle capacity, eight, of them run at once whatever the bound,
 which keeps the bootstrap host's load and the manager's command queue
 bounded. An unclaimed block runs beside the others because admission gives
 each native name it creates one owning block in the cluster (a pool's native
@@ -3890,7 +3891,7 @@ like every block identity.
 Its daemon count and pinned auxiliary image, native host/group and completed
 gateway initialization are readiness requirements. A
 `ceph-nvmeof-<subsystem>` block (Kind CephNVMeoFSubsystem, exclusive
-`ceph/<cluster>` and `ceph-mgr/<cluster>`) waits on that unit and every declared RBD image provider.
+`ceph-orchestrator/<cluster>` and `ceph-mgr/<cluster>`) waits on that unit and every declared RBD image provider.
 The request freezes group, pool, mTLS mode, gateway/listener endpoints,
 authorized NQNs and each backing image's full identity and shape.
 

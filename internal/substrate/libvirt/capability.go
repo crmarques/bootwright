@@ -70,6 +70,7 @@ func (c HostCapability) Plan(ctx context.Context, input lifecycle.PlanInput) (li
 			Description:    hostDescription(input.Verb, request),
 			Stage:          reconciliation.StageSubstrates,
 			Requires:       append(hardwareRequirements(input.State.Effective(), request.Placement), c.hostRequirements(input.State.Effective(), request.Placement)...),
+			Exclusive:      []string{reconciliation.HostConfigKey(request.Placement.Machine)},
 			Impacts:        hostImpacts(input.Verb, request),
 			Groups:         hostGroups(input.Verb, request),
 			Kind:           HostKind,
@@ -82,9 +83,9 @@ func (c HostCapability) Plan(ctx context.Context, input lifecycle.PlanInput) (li
 		claims := []infrastructureservices.HostReservation{{
 			Context: input.Context.Name, Kind: "substrate-host", Service: request.Identity.Object, Keys: request.ReservationKeys(),
 		}}
-		if shared := request.SharedReservationKeys(); len(shared) != 0 {
+		if use := request.BridgeUseKeys(); len(use) != 0 {
 			claims = append(claims, infrastructureservices.HostReservation{
-				Context: input.Context.Name, Kind: "substrate-host-use", Service: request.Identity.Object, Keys: shared, Shared: true,
+				Context: input.Context.Name, Kind: "substrate-host-use", Service: request.Identity.Object, Keys: use, Shared: true,
 			})
 		}
 		if request.Placement.Local() {
@@ -210,22 +211,30 @@ func (c MachineCapability) Plan(ctx context.Context, input lifecycle.PlanInput) 
 		}
 		plan.Definitions = append(plan.Definitions, definition)
 		plan.Secrets = append(plan.Secrets, request.SecretReferences()...)
-		claim := infrastructureservices.HostReservation{
+		claims := []infrastructureservices.HostReservation{{
 			Context: input.Context.Name, Kind: "substrate-machine", Service: request.Identity.Object, Keys: request.ReservationKeys(),
+		}}
+		if use := request.BridgeUseKeys(); len(use) != 0 {
+			claims = append(claims, infrastructureservices.HostReservation{
+				Context: input.Context.Name, Kind: "substrate-machine-use", Service: request.Identity.Object, Keys: use, Shared: true,
+			})
 		}
-
-		if !request.Placement.Local() {
+		bmc := infrastructureservices.HostReservation{
+			Context: input.Context.Name, Kind: "substrate-machine-bmc", Service: request.Identity.Object,
+			Keys: request.SharedReservationKeys(), Shared: true,
+		}
+		if request.Placement.Local() {
+			plan.Reservations = append(plan.Reservations, claims[0], bmc)
+			plan.Reservations = append(plan.Reservations, claims[1:]...)
+			continue
+		}
+		for _, claim := range claims {
 			plan.SSHReservations = append(plan.SSHReservations, lifecycle.SSHReservation{
 				Machine: request.Placement.Machine, Address: request.Placement.Address, Port: request.Placement.Port,
 				KnownHostsRef: request.Placement.KnownHostsRef, Reservation: claim,
 			})
-		} else {
-			plan.Reservations = append(plan.Reservations, claim)
 		}
-		plan.Reservations = append(plan.Reservations, infrastructureservices.HostReservation{
-			Context: input.Context.Name, Kind: "substrate-machine-bmc", Service: request.Identity.Object,
-			Keys: request.SharedReservationKeys(), Shared: true,
-		})
+		plan.Reservations = append(plan.Reservations, bmc)
 	}
 	slices.Sort(plan.Secrets)
 	plan.Secrets = slices.Compact(plan.Secrets)

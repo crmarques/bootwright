@@ -211,8 +211,8 @@ func TestDifferingBlockIgnoresOnlyPresentationWords(t *testing.T) {
 		{"an implementation", func(d *reconciliation.BlockDefinition) { d.Implementation = "another-artifact-server-v1" }, "a"},
 		{"an object", func(d *reconciliation.BlockDefinition) { d.Object = "other" }, "a"},
 		{"a stage", func(d *reconciliation.BlockDefinition) { d.Stage = reconciliation.StageClusters }, "a"},
-		{"an exclusive claim", func(d *reconciliation.BlockDefinition) { d.Exclusive = []string{"port:80"} }, "a"},
-		{"a throttle", func(d *reconciliation.BlockDefinition) { d.Throttle = "ceph/example" }, "a"},
+		{"an exclusive claim", func(d *reconciliation.BlockDefinition) { d.Exclusive = []string{"path:/srv"} }, "a"},
+		{"a throttle", func(d *reconciliation.BlockDefinition) { d.Throttle = "ceph-orchestrator/example" }, "a"},
 		{"a consumed authorization", func(d *reconciliation.BlockDefinition) { d.Consumes = []string{reconciliation.AuthorizationDataLoss} }, "a"},
 		{"a group id", func(d *reconciliation.BlockDefinition) { d.Groups[0].ID = "other-group" }, "a"},
 		{"a group machine", func(d *reconciliation.BlockDefinition) { d.Groups[0].Machines = []string{"elsewhere"} }, "a"},
@@ -528,11 +528,11 @@ func TestTheTakeBackMirrorsTheSubsetDestroyWouldPlan(t *testing.T) {
 func TestAnotherBuildDestroysAnApplyFrozenWithOtherClaims(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "artifact-server-lab")
-	h.capability.definitions[0].Exclusive = []string{"ceph/example"}
+	h.capability.definitions[0].Exclusive = []string{"ceph-orchestrator/example"}
 	failedApply(t, h)
 	h.reconfigure(func(c *TestConfig) { c.Automation = testAutomation{digest: strings.Repeat("9", 64)} })
 	h.capability.definitions[0].Exclusive = nil
-	h.capability.definitions[0].Throttle = "ceph/example"
+	h.capability.definitions[0].Throttle = "ceph-orchestrator/example"
 	h.capability.outcomes = nil
 	if _, err := h.service.Destroy(context.Background(), DestroyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
 		t.Fatalf("a destroy under a build that releases the claim refused: %+v", diagnostics.Of(err))

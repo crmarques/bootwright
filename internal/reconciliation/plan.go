@@ -445,6 +445,7 @@ func (p Plan) Inverse() (Plan, error) {
 		definition := clone(block.BlockDefinition)
 		definition.Dependencies, definition.Hosts, definition.ProofWindow = dependents[block.ID], nil, nil
 		definition.Consumes = ConsumedBy(definition.Inverse.effects())
+		definition.Exclusive = keptOnRemoval(definition.Exclusive)
 		definitions = append(definitions, definition)
 	}
 	return NewPlan(Destroy, definitions)
@@ -779,7 +780,7 @@ type Schedule struct {
 }
 
 // ScheduleOf measures concurrency over the frozen graph without changing its order.
-func ScheduleOf(plan Plan, throttle int) Schedule {
+func ScheduleOf(plan Plan, capacity func(key string) int) Schedule {
 	known := make(map[string]BlockDefinition, len(plan.Blocks))
 	for _, block := range plan.Blocks {
 		known[block.ID] = block.BlockDefinition
@@ -799,7 +800,7 @@ func ScheduleOf(plan Plan, throttle int) Schedule {
 			held[wave], throttled[wave] = map[string]bool{}, map[string]int{}
 		}
 		if slices.ContainsFunc(block.Exclusive, func(key string) bool { return held[wave][key] }) ||
-			block.Throttle != "" && throttle > 0 && throttled[wave][block.Throttle] >= throttle {
+			block.Throttle != "" && capacity != nil && throttled[wave][block.Throttle] >= capacity(block.Throttle) {
 			continue
 		}
 		for _, key := range block.Exclusive {
@@ -850,6 +851,9 @@ func validateDefinition(definition BlockDefinition) error {
 		if !safeDescription(key) {
 			return planError("lifecycle block exclusive resources must be safe single-line text")
 		}
+	}
+	if err := validClaims(definition); err != nil {
+		return err
 	}
 	if definition.Relaxation != "" && !validRelaxation(definition.Relaxation) {
 		return planError("lifecycle block relaxation must be a bounded letter-only method")

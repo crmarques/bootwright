@@ -300,7 +300,7 @@ func (s engine) preview(ctx context.Context, decision decider, view View, previe
 	var result PlanResult
 	switch {
 	case finalizes && decided.noop || guardedFinalization:
-		result = planPreview(marked.plan, marked.plan, marked.states, reconciliation.Selection{}, s.Throttle())
+		result = planPreview(marked.plan, marked.plan, marked.states, reconciliation.Selection{}, s.ThrottleCapacity)
 		result.Verb, result.Continuation, result.Finalizes = string(verb), true, true
 		result.Receipt = Receipt{Operation: marked.operation.ID, Verb: "plan", State: "preview", Next: string(verb)}
 		if !guardedFinalization {
@@ -309,7 +309,7 @@ func (s engine) preview(ctx context.Context, decision decider, view View, previe
 			}
 		}
 	case decided.noop:
-		result = planPreview(reconciliation.Plan{}, reconciliation.Plan{}, nil, reconciliation.Selection{}, s.Throttle())
+		result = planPreview(reconciliation.Plan{}, reconciliation.Plan{}, nil, reconciliation.Selection{}, s.ThrottleCapacity)
 		result.Verb, result.Settled = string(verb), true
 		operation := decided.operation.ID
 		if operation == "" {
@@ -317,7 +317,7 @@ func (s engine) preview(ctx context.Context, decision decider, view View, previe
 		}
 		result.Receipt = Receipt{Operation: operation, Verb: "plan", State: "preview", Next: "none"}
 	case decided.unclaimed:
-		result = planPreview(reconciliation.Plan{}, reconciliation.Plan{}, nil, reconciliation.Selection{}, s.Throttle())
+		result = planPreview(reconciliation.Plan{}, reconciliation.Plan{}, nil, reconciliation.Selection{}, s.ThrottleCapacity)
 		result.Verb = string(verb)
 		result.Receipt = Receipt{Operation: "none", Verb: "plan", State: "preview", Next: string(verb)}
 	case decided.fresh:
@@ -375,7 +375,7 @@ func destroyPreviewSelection(name string, selection reconciliation.Selection) er
 }
 
 func steps(plan reconciliation.Plan, states reconciliation.BlockStates) []PlanStep {
-	schedule := reconciliation.ScheduleOf(plan, 0)
+	schedule := reconciliation.ScheduleOf(plan, nil)
 	position := make(map[string]int, len(plan.Blocks))
 	for index, block := range plan.Blocks {
 		position[block.ID] = index + 1
@@ -415,8 +415,8 @@ func steps(plan reconciliation.Plan, states reconciliation.BlockStates) []PlanSt
 // deferred behind the first of them, while the failed blocks it retries start
 // beside every ready block that does not wait on one of them. Without a
 // selection the steps carry no marker.
-func planPreview(plan, ordered reconciliation.Plan, states reconciliation.BlockStates, selection reconciliation.Selection, throttle int) PlanResult {
-	schedule := reconciliation.ScheduleOf(ordered, throttle)
+func planPreview(plan, ordered reconciliation.Plan, states reconciliation.BlockStates, selection reconciliation.Selection, capacity func(string) int) PlanResult {
+	schedule := reconciliation.ScheduleOf(ordered, capacity)
 	result := PlanResult{
 		Steps: steps(ordered, states), Stages: selection.Stages.Names(), Until: selection.Until,
 		Clusters: slices.Clone(selection.Clusters), Machines: slices.Clone(selection.Machines),
@@ -437,7 +437,7 @@ func planPreview(plan, ordered reconciliation.Plan, states reconciliation.BlockS
 		return result
 	}
 	effects, blockers := reachableEffects(ordered, states, selection)
-	schedule = reconciliation.ScheduleOf(effectSchedule(ordered, effects), throttle)
+	schedule = reconciliation.ScheduleOf(effectSchedule(ordered, effects), capacity)
 	result.Waves, result.Widest = schedule.Count, schedule.Widest
 	kind, admitted := firstAdmission(ordered, states, selection, nil, nil, nil)
 	holding := ""

@@ -2616,10 +2616,12 @@ NTP service runs before time synchronization
 firewall preparation.
 
 The update, hostname, time synchronization, host SELinux and managed firewall
-blocks of one Machine share the exclusive key `provided-os/<machine>` whenever
-the Machine has an update, hostname, time synchronization or host SELinux
-block, so they never overlap, because the update and the SELinux relabel reboot
-the host (`TestHostSELinuxFollowsTheProvidedStepsAndGatesMachineConsumers`); the registration block holds no exclusive key.
+blocks of one Machine share the exclusive key `host-config/<machine>` from the
+[claim catalog](state-reconciliation.md#claim-catalog). Firewall blocks hold it
+even without a provided OS step, so they cannot overlap a provider changing
+that host's configuration. Registration holds no exclusive key.
+`TestHostSELinuxFollowsTheProvidedStepsAndGatesMachineConsumers` checks the
+exclusion for provided OS steps that reboot the host.
 `dependOnProvidedUpdates` plans the waits, and
 `TestProvidedUpdateWaitsForEnrollmentAndGatesMachineConsumers`,
 `TestProvidedHostnameGatesMachineConsumersAndSharesTheHostExclusion`,

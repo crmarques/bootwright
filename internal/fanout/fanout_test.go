@@ -345,3 +345,25 @@ func TestRunOverNoInputsReturnsNoOutcomes(t *testing.T) {
 		t.Fatalf("outcomes = %v", outcomes)
 	}
 }
+
+func TestRunBoundsEachKeyByItsOwnCapacity(t *testing.T) {
+	var mu sync.Mutex
+	inFlight, peak := map[string]int{}, map[string]int{}
+	keys := []string{"a", "a", "a", "b", "b", "b", "b"}
+	capacity := map[string]int{"a": 1, "b": 3}
+	fanout.Run(t.Context(), fanout.Options[string, int]{Limit: 8, Throttle: 1, Capacity: func(key string) int { return capacity[key] },
+		Key: func(key string) string { return key }}, keys, func(_ context.Context, key string) (int, error) {
+		mu.Lock()
+		inFlight[key]++
+		peak[key] = max(peak[key], inFlight[key])
+		mu.Unlock()
+		time.Sleep(20 * time.Millisecond)
+		mu.Lock()
+		inFlight[key]--
+		mu.Unlock()
+		return 0, nil
+	})
+	if peak["a"] != 1 || peak["b"] != 3 {
+		t.Fatalf("peaks = %v, want each key's own capacity", peak)
+	}
+}

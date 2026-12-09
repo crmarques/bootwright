@@ -277,7 +277,7 @@ func rbdMirrorRequestService() api.Value {
 func TestRBDMirrorUnitTypeRegistered(t *testing.T) {
 	plan := cephPlan(t, settingsCatalog(t, []api.Value{rbdMirrorRequestService()}))
 	unit := blockOf(t, plan, "ceph-service-example-rbd-mirror")
-	if unit.Kind != string(api.CephCluster) || unit.Object != "example" || !slices.Equal(unit.Exclusive, []string{"ceph-mgr/example", "ceph/example"}) || len(unit.Requires) != 0 ||
+	if unit.Kind != string(api.CephCluster) || unit.Object != "example" || !slices.Equal(unit.Exclusive, []string{"ceph-mgr/example", "ceph-orchestrator/example"}) || len(unit.Requires) != 0 ||
 		!slices.Equal(unit.Dependencies, []string{"ceph-cluster-example", "ceph-image-example"}) ||
 		!slices.Equal(unit.Impacts, []string{"realize Ceph service rbd-mirror of example"}) {
 		t.Fatalf("the rbd-mirror block is %+v", unit.BlockDefinition)

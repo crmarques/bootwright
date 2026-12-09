@@ -254,7 +254,7 @@ func fleetJourney(t *testing.T, keeps bool) (*lifecycle.CapabilityJourney, *flee
 
 func fleetCephBlock(id string, kind api.Kind, object string, request json.RawMessage, dependencies ...string) reconciliation.BlockDefinition {
 	slices.Sort(dependencies)
-	return reconciliation.BlockDefinition{ID: id, Description: "realize Ceph " + object, Stage: reconciliation.StageClusters, Dependencies: dependencies, Exclusive: []string{"ceph/example"},
+	return reconciliation.BlockDefinition{ID: id, Description: "realize Ceph " + object, Stage: reconciliation.StageClusters, Dependencies: dependencies, Exclusive: []string{"ceph-orchestrator/example"},
 		Impacts: []string{"realize Ceph " + object}, Consumes: []string{}, Kind: string(kind), Object: object, Implementation: ceph.Implementation, ContentDigest: ceph.ContentDigest(), Request: request}
 }
 

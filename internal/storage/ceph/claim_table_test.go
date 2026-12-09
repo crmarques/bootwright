@@ -6,7 +6,7 @@ import (
 )
 
 func TestEveryCephFamilyClaimsExactlyItsTableEntry(t *testing.T) {
-	serialized := []string{"ceph-mgr/example", "ceph/example"}
+	serialized := []string{"ceph-mgr/example", "ceph-orchestrator/example"}
 	restarting := []string{"ceph-mgr/example"}
 	objectRoot := []string{"ceph-rgw/example"}
 	unit := func(kind string) Request {
@@ -46,7 +46,7 @@ func TestEveryCephFamilyClaimsExactlyItsTableEntry(t *testing.T) {
 			t.Errorf("%s %+v claims %v, want %v", test.family, test.request.Service, got, test.claim)
 		}
 	}
-	if ThrottleKey("example") != "ceph/example" {
+	if ThrottleKey("example") != "ceph-orchestrator/example" {
 		t.Fatalf("throttle key %q", ThrottleKey("example"))
 	}
 }
