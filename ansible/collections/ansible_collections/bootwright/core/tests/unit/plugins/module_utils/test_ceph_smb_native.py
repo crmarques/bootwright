@@ -70,6 +70,7 @@ def request(resource_type, transport="verifiedTunnel", **served):
     """One completed request of a resource type, as the Go SMB capability completes it."""
     base = {"cluster": "example", "controller": "controller", "machines": ["machine-1", "machine-2", "machine-3"],
             "object": "smb-" + resource_type.split(".")[-1], "resourceType": resource_type, "scope": scope(transport), "version": "ceph-smb-v1",
+            "budgets": {"bootstrapCallSeconds": 1860, "marginSeconds": 60, "nativeCallSeconds": 660, "readinessWaitSeconds": 900},
             "bindings": [], "hostSecretRefs": ["fleet-key"], "registryRef": "registry-key"}
     if resource_type == "ceph.smb.cluster":
         native = {"resource_type": resource_type, "cluster_id": "files", "auth_mode": "user", "placement": {"count": 2, "hosts": ["node-2", "node-1"]},

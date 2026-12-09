@@ -170,7 +170,8 @@ def boundary(package_request, monkeypatch):
 
     monkeypatch.setattr(native_apply, "apply", apply)
 
-    def vendor(request, host, grant, frozen, binding, durable, acquire, scratch, deadline):
+    def vendor(request, host, grant, frozen, binding, durable, acquire, scratch, deadline, worker_lease=None):
+        assert worker_lease is None
         assert frozen == plan and "complete.json" not in journal.records and state["inventorySHA256"] == plan["afterSHA256"]
         events.append("preflight")
 
@@ -365,7 +366,7 @@ def test_an_unsupported_release_prevents_even_package_acquisition(package_reques
 
 
 def test_a_refused_vendor_preflight_leaves_the_decision_incomplete_and_reruns_on_the_next_apply(package_request, boundary, monkeypatch):
-    def refused(*args):
+    def refused(*args, **kwargs):
         boundary.events.append("preflight")
         raise ceph_native.Refusal("preflight-state")
 
@@ -373,7 +374,7 @@ def test_a_refused_vendor_preflight_leaves_the_decision_incomplete_and_reruns_on
     with pytest.raises(ceph_native.Refusal, match="^preflight-state$"):
         prepare(package_request, boundary)
     assert "complete.json" not in boundary.journal.records and boundary.events[-2:] == ["transaction", "preflight"]
-    monkeypatch.setattr(packages, "vendor_preflight", lambda *args: boundary.events.append("preflight"))
+    monkeypatch.setattr(packages, "vendor_preflight", lambda *args, **kwargs: boundary.events.append("preflight"))
     assert prepare(package_request, boundary)["ready"] is True
     assert boundary.events.count("transaction") == 1 and boundary.events.count("preflight") == 2
     assert "complete.json" in boundary.journal.records
@@ -595,7 +596,13 @@ def test_vendor_mode_unchanged(package_request, monkeypatch):
         acquisition.stream(url, io.BytesIO(), 7)
     assert [entry[0] for entry in seen] == ["public", "local"]
     called = []
-    monkeypatch.setattr(packages, "prepare", lambda *args, **kwargs: called.append(kwargs) or {})
+
+    def record_prepare(*args, worker_lease, **kwargs):
+        assert stat.S_ISREG(os.fstat(worker_lease).st_mode)
+        called.append(kwargs)
+        return {}
+
+    monkeypatch.setattr(packages, "prepare", record_prepare)
     payload = {"request": dict(package_request, packageRepository=sources.IBM_BASE), "host": "node-1",
                "private": {"certificate": "public-certificate"}}
     packages.entrypoint(payload)

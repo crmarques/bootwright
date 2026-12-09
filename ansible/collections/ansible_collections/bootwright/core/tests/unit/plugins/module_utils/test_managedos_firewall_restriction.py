@@ -306,17 +306,6 @@ def test_a_restriction_policy_blocks_no_firewalld_start_unless_it_drops_an_ssh_p
     assert direct.harmless_offline_policy(offline, NAME, (22,)) is harmless
 
 
-def test_the_published_evidence_proves_a_restriction_only_when_ready_or_absent_on_removal():
-    from ansible_collections.bootwright.core.plugins.action import managedos_firewall_protocol as protocol
-    digest = "0123456789abcdef" * 4
-    for state, removed, proved in (("ready", False, True), ("pending", False, False), ("absent", True, True), ("drifted", True, False)):
-        evidence, _unreached = protocol.completion({"services": [], "digest": digest, "removed": removed, "restrictions": [{"name": NAME, "state": state}]})
-        assert evidence["restrictions"] == [{"name": NAME, "state": state}] and evidence["postcondition"] is proved
-    with pytest.raises(ValueError):
-        protocol.completion({"services": [], "digest": digest, "restrictions": [{"name": NAME, "state": "loaded"}]})
-    assert "restrictions" not in protocol.completion({"services": [], "digest": digest})[0]
-
-
 def test_the_installed_module_accepts_restriction_states_only_for_the_restrictions_it_sent():
     from ansible_collections.bootwright.core.plugins.modules import managedos_firewall as module
     result = {"changed": False, "services": [], "restrictions": [{"name": NAME, "state": "ready"}]}

@@ -142,3 +142,16 @@ def test_the_published_release_carries_the_record_state_and_its_settings(monkeyp
     assert answer == {"changed": False}
     evidence = records[0][0]["evidence"]
     assert evidence["ledger"] == "released" and evidence["settings"] == settings and evidence["postcondition"] is True
+
+
+def test_the_published_evidence_proves_a_restriction_only_when_ready_or_absent_on_removal():
+    from ansible_collections.bootwright.core.plugins.action import managedos_firewall_protocol as protocol
+
+    digest, name = "0123456789abcdef" * 4, "bw-0123456789ab"
+    for state, removed, proved in (("ready", False, True), ("pending", False, False), ("absent", True, True), ("drifted", True, False)):
+        restrictions = [{"name": name, "state": state}]
+        evidence, _unreached = protocol.completion({"services": [], "digest": digest, "removed": removed, "restrictions": restrictions})
+        assert evidence["restrictions"] == restrictions and evidence["postcondition"] is proved
+    with pytest.raises(ValueError):
+        protocol.completion({"services": [], "digest": digest, "restrictions": [{"name": name, "state": "loaded"}]})
+    assert "restrictions" not in protocol.completion({"services": [], "digest": digest})[0]

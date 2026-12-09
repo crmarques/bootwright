@@ -37,7 +37,8 @@ TYPES = {"ceph.smb.cluster": "cluster_id", "ceph.smb.share": "share_id", "ceph.s
 SERVED = ("ceph.smb.cluster", "ceph.smb.share")
 REQUIRED = frozenset(("bindings", "cluster", "controller", "hostSecretRefs", "id", "machines", "native", "object", "registryRef", "resourceType", "scope",
                       "version"))
-OPTIONAL = frozenset(("budgets", "clusterIDs", "images", "service"))
+SERVICE_FIELDS = frozenset(("clusterIDs", "images", "service"))
+OPTIONAL = SERVICE_FIELDS | {"budgets"}
 USER_PASSWORD = re.compile(r"/values/users/(?:0|[1-9][0-9]{0,3})/password\Z")
 IMAGE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9./:_-]+@sha256:[0-9a-f]{64}\Z")
 PHASES = frozenset(("smb_apply", "smb_observe", "smb_registry_refresh"))
@@ -94,9 +95,9 @@ def validate_bindings(value):
 def validate_service(value, scope):
     """A served resource's SMB service, the declared SMB cluster IDs and both samba images beneath the scope registry."""
     if value["resourceType"] not in SERVED:
-        require(not OPTIONAL & set(value))
+        require(not SERVICE_FIELDS & set(value))
         return
-    require(OPTIONAL <= set(value))
+    require(SERVICE_FIELDS <= set(value))
     service, identities, images = value["service"], value["clusterIDs"], value["images"]
     require(isinstance(service, dict) and set(service) == {"clustered", "hosts", "name"} and type(service["clustered"]) is bool)
     require(ascending(service["hosts"]) and ascending(identities))
