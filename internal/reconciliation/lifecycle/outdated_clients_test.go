@@ -27,7 +27,7 @@ func (provedClientReader) ProvedClients(_ reconciliation.Block, proved BlockEvid
 func appliedClientsHarness(t *testing.T, helm string) *harness {
 	t.Helper()
 	h := newPlannedHarness(t, []reconciliation.BlockDefinition{
-		stagedDefinition("controller-prerequisites", reconciliation.StageController),
+		fullControllerDefinition("controller-prerequisites"),
 		stagedDefinition("artifacts", reconciliation.StageInfrastructureServices),
 	})
 	h.reconfigure(func(c *TestConfig) {

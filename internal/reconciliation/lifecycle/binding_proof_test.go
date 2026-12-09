@@ -107,7 +107,7 @@ func (*applyPromptingCapability) ApplyStartCheck(block reconciliation.Block) str
 func TestApplyStartCollectsEveryPromptBeforeItsDescribedChecks(t *testing.T) {
 	t.Parallel()
 	h := newPlannedHarness(t, []reconciliation.BlockDefinition{
-		stagedDefinition("tools", reconciliation.StageController),
+		fullControllerDefinition("tools"),
 		definition("artifact-server-lab"),
 	})
 	progress := &testProgress{}
@@ -177,7 +177,7 @@ func TestApplyStartSkipsPreviewDeclinedApplyAndUnselectedPendingBlocks(t *testin
 	t.Parallel()
 	ctx := context.Background()
 	h := newPlannedHarness(t, []reconciliation.BlockDefinition{
-		stagedDefinition("tools", reconciliation.StageController),
+		fullControllerDefinition("tools"),
 		definition("artifact-server-lab"),
 	})
 	var checked []string

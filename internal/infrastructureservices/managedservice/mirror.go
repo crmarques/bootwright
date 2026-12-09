@@ -141,7 +141,10 @@ func MirrorRequirements(catalog api.Catalog, source *ImageSource) []reconciliati
 	if source == nil || !found || !mirror.Managed {
 		return nil
 	}
-	return []reconciliation.ObjectRef{{Kind: string(api.Registry), Object: mirror.Registry.Name(), Family: reconciliation.EveryBlock}}
+	return []reconciliation.ObjectRef{
+		{Kind: string(api.Registry), Object: mirror.Registry.Name(), Family: infrastructureservices.ManagedServiceFamily},
+		{Kind: string(api.Registry), Object: mirror.Registry.Name(), Family: infrastructureservices.MirrorFillFamily},
+	}
 }
 
 func (s *ImageSource) SecretReferences() []string {

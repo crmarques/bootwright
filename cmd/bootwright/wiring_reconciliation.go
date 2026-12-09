@@ -297,6 +297,11 @@ func bindMachineAndMirrorPlaybooks(bindings map[string]string) {
 	}
 }
 
+var kubevirtHostNeeds = []reconciliation.NeedClass{
+	{Kinds: []string{kubevirt.HostKind}, Target: instance.Kind, Provision: instance.Family, Rule: "non-last instances on that host"},
+	{Kinds: []string{kubevirt.HostKind}, Target: networking.Kind, Provision: networking.Family, Rule: "that host's network block"},
+}
+
 func kubevirtHostRequirements(registry addons.Registry) kubevirt.HostRequirements {
 	return func(catalog api.Catalog, cluster string) ([]reconciliation.ObjectRef, bool) {
 		selected, _ := addons.Instances(catalog, registry)
@@ -352,7 +357,7 @@ func buildCapabilitiesWith(clock systemClock, controller controllerDependencies,
 		kind: instance.Kind, implementation: instance.Implementation, family: instance.Family, capability: instance.New(runner, packages.Builtin(), addonFacts),
 	}, {
 		kind: clients.Kind, implementation: clients.Implementation, family: "controller-prerequisites",
-		capability: clients.New(controller.Tools, controller.StagePackages, controller.Setup, controller.ClientInstaller).WithHostPrerequisites(controllerHostFirewalls),
+		capability: clients.New(controller.Tools, controller.StagePackages, controller.Setup, controller.ClientInstaller).WithHostPrerequisites(controllerHostFirewalls, controllerHostFirewallNeed),
 	}, {
 		kind: libvirt.MachineKind, implementation: libvirt.MachineImplementation, family: substrate.MachineFamily,
 		capability: libvirt.NewMachine(runner),
@@ -366,7 +371,7 @@ func buildCapabilitiesWith(clock systemClock, controller controllerDependencies,
 		capability: kubevirt.NewMachine(runner),
 	}, {
 		kind: kubevirt.HostKind, implementation: kubevirt.HostImplementation, family: substrate.HostFamily,
-		capability: kubevirt.NewHost(runner, kubevirtHostRequirements(packages.Builtin())).WithAuthoredProviders(kubevirtAuthoredProviders(packages.Builtin())),
+		capability: kubevirt.NewHost(runner, kubevirtHostRequirements(packages.Builtin())).WithRequirementClasses(kubevirtHostNeeds...).WithAuthoredProviders(kubevirtAuthoredProviders(packages.Builtin())),
 	}, {
 		kind: installation.TreeKind, implementation: installation.TreeImplementation, family: installation.TreeFamily,
 		capability: installation.NewTree(runner).WithMedia(records),
@@ -391,7 +396,7 @@ func buildCapabilitiesWith(clock systemClock, controller controllerDependencies,
 		capability: hostfirewall.New(runner).WithHostPorts(hostPortRequirements),
 	}, {
 		kind: libvirt.HostKind, implementation: libvirt.HostImplementation, family: substrate.HostFamily,
-		capability: libvirt.NewHost(runner).WithHostPrerequisites(providerHostFirewall),
+		capability: libvirt.NewHost(runner).WithHostPrerequisites(providerHostFirewall, providerHostFirewallNeed),
 	}, {
 		kind: agentinstall.Kind, implementation: agentinstall.MediaImplementation, family: agentinstall.MediaFamily,
 		capability: agentinstall.NewMedia(runner, material.AuthorizedKey).WithIdentities(provedIdentities{}),

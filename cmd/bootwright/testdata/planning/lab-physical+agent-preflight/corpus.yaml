@@ -1,0 +1,3 @@
+base: lab-physical
+omit:
+  - infra/machines/physical-01.yaml

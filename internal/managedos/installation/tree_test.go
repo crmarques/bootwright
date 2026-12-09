@@ -11,6 +11,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
@@ -41,7 +42,7 @@ func TestThreeInstallationsHaveOneSharedPublication(t *testing.T) {
 	if block.Kind != TreeKind || block.Stage != reconciliation.StageMachines || len(block.Exclusive) != 1 {
 		t.Fatalf("publication: %+v", block)
 	}
-	if !slices.Contains(block.Requires, reconciliation.ObjectRef{Kind: "ArtifactServer", Object: "lab-artifacts", Family: reconciliation.EveryBlock}) {
+	if !slices.Contains(block.Requires, reconciliation.ObjectRef{Kind: "ArtifactServer", Object: "lab-artifacts", Family: infrastructureservices.ManagedServiceFamily}) {
 		t.Fatal(block.Requires)
 	}
 	for _, reference := range block.Requires {

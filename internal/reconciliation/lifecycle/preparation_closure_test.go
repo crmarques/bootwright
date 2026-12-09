@@ -256,3 +256,23 @@ func TestAPreparationRefusesANewInstallationAnOwnedStepWaitsFor(t *testing.T) {
 		})
 	}
 }
+
+// A facet need waits on whichever binding of its kind provides the facet, so
+// an unplanned binding of that kind answers it; a family need answers only
+// to its own family's binding.
+func TestAnUnplannedBindingAnswersAFacetNeedOfItsKind(t *testing.T) {
+	t.Parallel()
+	bindings := []CapabilityBinding{{Kind: "CephCluster", Implementation: "core-v1", Family: "storage-core"}, {Kind: "CephCluster", Implementation: "image-v1", Family: "storage-image"}}
+	unplanned := []unplannedBinding{{bound: bindings[0]}}
+	for need, answers := range map[reconciliation.ObjectRef]bool{
+		{Kind: "CephCluster", Object: "c", Family: "ceph-root"}:               true,
+		{Kind: "CephCluster", Object: "c", Family: "storage-core"}:            true,
+		{Kind: "CephCluster", Object: "c", Family: reconciliation.EveryBlock}: true,
+		{Kind: "CephCluster", Object: "c", Family: "storage-image"}:           false,
+		{Kind: "CephConsumer", Object: "c", Family: "ceph-root"}:              false,
+	} {
+		if got := unplannedFor(unplanned, need, bindings) != nil; got != answers {
+			t.Errorf("%+v answered = %t", need, got)
+		}
+	}
+}

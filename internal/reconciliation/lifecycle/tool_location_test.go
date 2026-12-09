@@ -23,6 +23,8 @@ type toolLocator struct {
 	answers *sync.Map
 }
 
+func (toolLocator) ClientTools(reconciliation.Block) []string { return []string{installer.Kind} }
+
 func (toolLocator) LocateTool(_ context.Context, view prerequisites.StorageView, block reconciliation.Block, proved BlockEvidence, tool evidence.InstalledTool) (string, error) {
 	return "/located/" + block.ID + "/" + strconv.FormatBool(view.Prepared) + "/" + string(proved.State) + "/" + string(proved.Evidence) + "/" + tool.Executable, nil
 }
@@ -73,7 +75,7 @@ var locatedFromTheStageProof = "/located/controller-prerequisites/true/done/" + 
 func stagedToolHarness(t *testing.T) (*harness, toolLocator) {
 	t.Helper()
 	h := newPlannedHarness(t, []reconciliation.BlockDefinition{
-		stagedDefinition("controller-prerequisites", reconciliation.StageController),
+		fullControllerDefinition("controller-prerequisites"),
 		stagedDefinition("artifacts", reconciliation.StageInfrastructureServices),
 	})
 	locator := toolLocator{testCapability: h.capability, answers: &sync.Map{}}
@@ -162,7 +164,7 @@ func TestALookupWithoutAnAnsweringControllerStageRefuses(t *testing.T) {
 		"a stage that cannot locate": {
 			harness: func(t *testing.T) *harness {
 				return newPlannedHarness(t, []reconciliation.BlockDefinition{
-					stagedDefinition("controller-prerequisites", reconciliation.StageController),
+					fullControllerDefinition("controller-prerequisites"),
 					stagedDefinition("artifacts", reconciliation.StageInfrastructureServices),
 				})
 			},
@@ -173,6 +175,9 @@ func TestALookupWithoutAnAnsweringControllerStageRefuses(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			h := tc.harness(t)
+			h.reconfigure(func(config *TestConfig) {
+				config.Capabilities = testResolver{capability: declaredToolLookup{h.capability}}
+			})
 			if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
 				t.Fatal(err)
 			}

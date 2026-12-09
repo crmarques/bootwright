@@ -193,7 +193,7 @@ func appendTreePlan(plan *lifecycle.CapabilityPlan, catalog api.Catalog, input l
 	}
 	plan.Definitions = append(plan.Definitions, reconciliation.BlockDefinition{
 		ID: reconciliation.BlockIdentity("os-package-tree-", request.Identity.Profile), Description: treeDescription(input.Verb), Stage: reconciliation.StageMachines,
-		Requires:  []reconciliation.ObjectRef{{Kind: "ArtifactServer", Object: server, Family: reconciliation.EveryBlock}},
+		Requires:  []reconciliation.ObjectRef{{Kind: "ArtifactServer", Object: server, Family: infrastructureservices.ManagedServiceFamily}},
 		Exclusive: []string{infrastructureservices.PathReservationKey(request.Publication.Path).String()}, Kind: TreeKind, Object: request.Identity.Profile,
 		Implementation: TreeImplementation, ContentDigest: TreeContentDigest(), Request: canonical,
 		Impacts: treeImpacts(input.Verb, request),

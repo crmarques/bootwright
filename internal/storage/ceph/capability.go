@@ -89,6 +89,10 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 				}
 				definition.Requires = withSignOnFirewalls(definition.Requires, restrictions)
 			}
+			if r.Service != nil || r.Gateway != nil {
+				cluster, _ := catalog.Find(api.CephCluster, r.Cluster)
+				definition.Requires = append(definition.Requires, ingressNeeds(cluster, r)...)
+			}
 			if r.Action == "client" || r.Action == "rbd" || r.Action == "filesystem" {
 				for i, ref := range definition.Requires {
 					if ref.Kind != string(api.CephPool) {

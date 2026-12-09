@@ -691,7 +691,7 @@ func TestTheHardwareClaimBorrowsTheBootstrapLoginBeforeEnrollment(t *testing.T) 
 	if err := capability.PromptApplyStart(context.Background(), lifecycle.Probe{Block: servicesBlock(t), Context: "lab"}); err != nil || prompted != 1 {
 		t.Fatalf("a claim without bootstrap prompted %d times (%v)", prompted, err)
 	}
-	if !capability.IndependentOfController(block.BlockDefinition) {
+	if capability.NeedsControllerPackages(block) {
 		t.Fatal("the native hardware claim depends on controller stage work")
 	}
 	result, err := capability.Apply(context.Background(), lifecycle.Execution{Block: block, Context: "lab", Attempt: 1})

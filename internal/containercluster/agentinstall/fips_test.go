@@ -5,6 +5,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"slices"
 	"strings"
 	"testing"
 
@@ -35,7 +36,11 @@ func TestFIPSProjectionAndBoundEd25519RefuseBeforeNativeExecution(t *testing.T) 
 	matchesGolden(t, "media-request-fips", canonical, false)
 	execution, _ := mediaExecution(t, testDigest)
 	execution.Block.Request = canonical
+	declared := (MediaCapability{}).ClientTools(execution.Block)
 	execution.LocateTool = func(_ context.Context, tool evidence.InstalledTool) (string, error) {
+		if !slices.Contains(declared, tool.Kind) {
+			t.Fatalf("media looks up %s but declares %v", tool.Kind, declared)
+		}
 		if tool.Kind == "openshift-clients" && tool.Executable == "oc" {
 			return "/synthetic/oc", nil
 		}
@@ -76,13 +81,22 @@ func TestFIPSInstallWaitsResolveTheFIPSExecutable(t *testing.T) {
 	_, request, _ := onlyRequests(t, singleNodeCatalog())
 	request.Tool.Kind = "openshift-install-fips"
 	execution, _ := mediaExecution(t, testDigest)
+	canonical, err := request.Canonical()
+	if err != nil {
+		t.Fatal(err)
+	}
+	execution.Block.Request = canonical
+	declared := (InstallCapability{}).ClientTools(execution.Block)
 	executables := []string{}
 	execution.LocateTool = func(_ context.Context, tool evidence.InstalledTool) (string, error) {
+		if !slices.Contains(declared, tool.Kind) {
+			t.Fatalf("install looks up %s but declares %v", tool.Kind, declared)
+		}
 		executables = append(executables, tool.Executable)
 		return "/synthetic/" + tool.Executable, nil
 	}
 	runner := &fakeRunner{}
-	_, err := NewInstall(runner).run(t.Context(), execution, "apply", request)
+	_, err = NewInstall(runner).run(t.Context(), execution, "apply", request)
 	if err != nil || len(executables) != 2 || executables[0] != "openshift-install-fips" || executables[1] != "oc" || len(runner.requests) != 1 {
 		t.Fatalf("wrong wait tools: %v %v", executables, err)
 	}

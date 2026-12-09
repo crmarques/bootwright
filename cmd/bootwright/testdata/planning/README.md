@@ -37,6 +37,9 @@ example's listing is in `exampleRefusals`.
 | `ceph-object-gateway-pools` | A CephObjectGateway naming its index, data and data-extra CephPools. |
 | `lab-rhel+provided-update-pin` | A provided update pinned to a hosted DVD profile. |
 | `lab-physical+erase` | A bare-metal OpenShift node whose root disk is erased on removal through its `eraseImageRef`, so the cluster's media and installation order after its physical erase. |
+| `lab-physical+agent-preflight` | A physical Agent node whose declared Linux preflight waits for the cluster's discovery media. |
+| `lab-rhel+remote-provider` | A remote libvirt provider that waits for its host's hardware claim and firewall preparation. |
+| `lab-sno-installed-mirror-host+registry` | An installed image mirror and a second Registry that pulls through it and listens on a managed bridge behind a firewall grant. |
 | `lab-baremetal+discovery`, `lab-baremetal+erase`, `lab-rhel+*`, `libvirt-3-nodes-ceph-object+*` | The capability contract suite's inputs, one per binding no example declares. |
 
 `env-ha-shape` declares its Ceph root disks explicitly: a discovered root needs
@@ -44,6 +47,11 @@ a recorded inventory answer, which the corpus does not supply yet, and
 `lab-baremetal+discovery` lists that refusal. It also leaves out the template's
 controller tool source from the artifact catalog, which planning reads from the
 controller's catalog.
+
+The reference-edge tests also plan the disk-discovery fixtures with a synthetic
+inventory so they can check dependencies unavailable in a fresh offline plan.
+The same tests plan a variant of `lab-rhel` with an emulated BMC exposed through
+the controller's managed firewall to check the publisher's exact port grant.
 
 ## Invented values
 

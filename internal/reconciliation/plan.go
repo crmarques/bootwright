@@ -56,6 +56,27 @@ type ObjectRef struct {
 
 const EveryBlock = "every-block"
 
+type NeedClass struct {
+	Kinds     []string
+	Target    string
+	Provision string
+	Fields    []string
+	Rule      string
+}
+
+func (c NeedClass) Declares(kind string, need ObjectRef) bool {
+	return slices.Contains(c.Kinds, kind) && c.Target == need.Kind && c.MatchesProvision(need.Family)
+}
+
+func (c NeedClass) MatchesProvision(provision string) bool {
+	prefix, patterned := strings.CutSuffix(c.Provision, "/*")
+	if !patterned {
+		return c.Provision == provision
+	}
+	name, found := strings.CutPrefix(provision, prefix+"/")
+	return prefix != "" && found && name != "" && !strings.ContainsAny(name, "/*")
+}
+
 type Provision struct {
 	Kind   string
 	Object string
@@ -582,7 +603,7 @@ func ResolveRequirementsBeside(definitions []BlockDefinition, external func(Obje
 		}
 		slices.Sort(dependencies)
 		definition.Dependencies = slices.Compact(dependencies)
-		definition.Requires, definition.Family, definition.Provides, definition.Applies = nil, "", nil, nil
+		definition.Requires, definition.Family, definition.Applies = nil, "", nil
 		if window := definition.ProofWindow; window != nil && window.Consumer != (ObjectRef{}) {
 			consumers := realized[ObjectRef{Kind: window.Consumer.Kind, Object: window.Consumer.Object, Family: window.Consumer.Family}]
 			if len(consumers) != 1 {

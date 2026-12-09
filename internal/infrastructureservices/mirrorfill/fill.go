@@ -34,6 +34,7 @@ type fillCapability interface {
 	Contract() capability.Contract
 	withHostKeys(lifecycle.InstalledHostKey) fillCapability
 	RunBound(reconciliation.BlockDefinition) (lifecycle.Bound, error)
+	NeedClasses() []reconciliation.NeedClass
 }
 
 type fill[R, E any] struct {

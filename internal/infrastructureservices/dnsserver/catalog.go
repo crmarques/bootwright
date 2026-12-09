@@ -34,6 +34,7 @@ func Definition(gateways GatewayRecords) managedservice.Definition {
 		Purpose:        "resolve names",
 		Subject:        "DNS server",
 		Image:          defaultImage,
+		Provisions:     publishedNames,
 		Extend: func(catalog api.Catalog, spec api.Value, request *managedservice.Request) error {
 			request.Records = append(managedservice.MachineRecords(catalog), managedservice.ClusterRecords(catalog)...)
 			records, err := exportRecords(catalog, request.Records, gateways)
@@ -50,6 +51,18 @@ func Definition(gateways GatewayRecords) managedservice.Definition {
 			return nil
 		},
 	}
+}
+
+func publishedNames(request managedservice.Request) []reconciliation.Provision {
+	var provisions []reconciliation.Provision
+	for _, record := range request.Records {
+		if !record.Subtree && len(record.Addresses) != 0 {
+			provisions = append(provisions, reconciliation.Provision{
+				Kind: Kind, Object: request.Identity.Service, Name: infrastructureservices.GatewayNameProvisionPrefix + record.Name,
+			})
+		}
+	}
+	return provisions
 }
 
 func exportRecords(catalog api.Catalog, records []managedservice.Record, gateways GatewayRecords) ([]managedservice.Record, error) {

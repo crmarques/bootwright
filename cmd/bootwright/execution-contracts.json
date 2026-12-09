@@ -45,11 +45,11 @@
   },
   "machine-enrollment-v1": {
     "contentDigest": "248b132c680c1a47735bee0a6e21068332dc26e3c14d4618a8c578c55c7e7dc6",
-    "fingerprint": "a55cc75e915ec40efd56fdae4f625408cfad8af9fff302c5e4aabd06c3f97437"
+    "fingerprint": "04ed46150d09dd39736eafb5d57b0802e2b88ac8a9f196947b172587ddde7d0d"
   },
   "machine-hardware-v1": {
     "contentDigest": "c4e732ece12ed8edb121aa943d55d7d72b1fae18b451fe8fc34eddef652454f1",
-    "fingerprint": "109591e698439f613721b4c0378aae3d601b945e4aa7775f5ab1433efe4657a0"
+    "fingerprint": "fe592df001f79aff2f7eee6e1d0c29a62436a02169775d528c5202314f9bb70a"
   },
   "machine-kubevirt-root-reset-v1": {
     "contentDigest": "b869502b1bab82e7cb43a06653737842a846ee187f94d754d119eac8bef8cd7c",

@@ -3,47 +3,50 @@
 package main
 
 import (
-	"context"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/desiredstate"
-	"github.com/crmarques/bootwright/internal/desiredstate/inputfs"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/storage/ceph"
 )
 
-func TestAnObjectGatewayConsumerBesideAnExternalDNSServerPlans(t *testing.T) {
+const externalDNS = "apiVersion: bootwright.io/v1alpha1\nkind: DNSServer\nmetadata:\n  name: site-dns\n\nspec:\n  management: external\n  address: 198.51.100.53\n"
+
+func TestTheConsumerNeedsOnlyThePublishingDNSServers(t *testing.T) {
 	t.Parallel()
-	root := t.TempDir()
-	copySources(t, exampleDirectory(t, "lab-compact-df"), root)
-	external := "apiVersion: bootwright.io/v1alpha1\nkind: DNSServer\nmetadata:\n  name: site-dns\n\nspec:\n  management: external\n  address: 198.51.100.53\n"
-	if err := os.WriteFile(filepath.Join(root, "infra", "components", "site-dns.yaml"), []byte(external), 0600); err != nil {
-		t.Fatal(err)
-	}
-	sources, err := (inputfs.Reader{}).Read(context.Background(), []string{root})
-	if err != nil {
-		t.Fatal(diagnostics.Of(err))
-	}
+	sources := patchedSources(t, exampleDirectory(t, "lab-compact-df"), "", "", "",
+		map[string]string{"infra/components/site-dns.yaml": externalDNS})
 	state, _ := compileAcceptance(t, sources)
 	definitions := productionDefinitions(t, state, "lab-compact-df")
 	consumer := ceph.ConsumerBlockID("compact-storage")
-	_, err = reconciliation.ResolveRequirements(definitions)
-	if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != "records.plan-invalid" ||
-		reported[0].Message != "lifecycle block "+consumer+" of CephConsumer/compact-storage requires DNSServer/site-dns from its managed-service family through spec.dataFoundation.objectGatewayRef, which no block in this plan realizes" {
-		t.Fatalf("a missing target refuses %+v", reported)
+	index := slices.IndexFunc(definitions, func(block reconciliation.BlockDefinition) bool { return block.ID == consumer })
+	if index < 0 {
+		t.Fatalf("the plan holds no %s", consumer)
+	}
+	request, err := ceph.DecodeConsumerRequest(definitions[index].Request)
+	if err != nil || request.Gateway == nil {
+		t.Fatalf("the consumer has no frozen gateway: %v", err)
+	}
+	var dnsNeeds []reconciliation.ObjectRef
+	for _, need := range definitions[index].Requires {
+		if need.Kind == "DNSServer" {
+			dnsNeeds = append(dnsNeeds, need)
+		}
+	}
+	want := []reconciliation.ObjectRef{{Kind: "DNSServer", Object: "lab-dns", Family: "gateway-name/" + request.Gateway.FQDN, Field: "spec.dataFoundation.objectGatewayRef"}}
+	if !slices.Equal(dnsNeeds, want) {
+		t.Fatalf("the consumer's DNS needs are %v, want %v", dnsNeeds, want)
 	}
 	resolved, outside, err := reconciliation.ResolveRequirementsBeside(definitions, lifecycle.ExternalTargets(state.Effective()))
 	if err != nil {
 		t.Fatal(diagnostics.Of(err))
 	}
-	if !slices.Equal(outside, []reconciliation.ObjectRef{{Kind: "DNSServer", Object: "site-dns"}}) {
-		t.Fatalf("the plan shows %v as external, want only DNSServer/site-dns", outside)
+	if len(outside) != 0 {
+		t.Fatalf("the plan shows %v as external", outside)
 	}
 	ordered, err := lifecycle.DependOnController(buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{}), resolved)
 	if err != nil {
@@ -74,22 +77,28 @@ func TestAnObjectGatewayConsumerBesideAnExternalDNSServerPlans(t *testing.T) {
 	}
 }
 
-func TestAnApplyPreviewNamesTheExternalTargetsNoStepWaitsFor(t *testing.T) {
+func TestTheConsumerWithoutAPublisherFreezesItsGatewayResolutionCheck(t *testing.T) {
 	t.Parallel()
-	sources := exampleDirectory(t, "lab-compact-df")
-	base, err := filepath.Abs(examplePath(t, "lab-compact-df"))
-	if err != nil {
-		t.Fatal(err)
+	sources := patchedSources(t, exampleDirectory(t, "lab-compact-df"), "infra/networkconfigs/lab-guests.yaml",
+		"    - serverRef: lab-dns\n      endpointRef: ip\n", "    - serverRef: lab-dns\n", nil)
+	for index, file := range sources.Files {
+		if strings.HasSuffix(file.Path(), "infra/components/dns.yaml") {
+			sources.Files[index] = desiredstate.NewSourceFile(file.Path(), []byte(strings.Replace(externalDNS, "site-dns", "lab-dns", 1)))
+		}
 	}
-	external := "apiVersion: bootwright.io/v1alpha1\nkind: DNSServer\nmetadata:\n  name: site-dns\n\nspec:\n  management: external\n  address: 198.51.100.53\n"
-	sources.Files = append(sources.Files, desiredstate.NewSourceFile(filepath.Join(base, "infra", "components", "site-dns.yaml"), []byte(external)))
-	services, _ := productionSourcesContext(t, "lab-compact-df", "lab-compact-df", sources)
-	out, errOut := contextRun(t, services, 4, "apply", "--dry-run", "--context", "lab-compact-df")
-	if !strings.Contains(strings.Join(strings.Fields(out), " "), "DNSServer/site-dns, run outside this context; no step waits for them") {
-		t.Fatalf("the preview does not name the external DNSServer:\n%s\n%s", out, errOut)
+	state, _ := compileAcceptance(t, sources)
+	for _, definition := range productionDefinitions(t, state, "lab-compact-df") {
+		if definition.ID != ceph.ConsumerBlockID("compact-storage") {
+			continue
+		}
+		if slices.ContainsFunc(definition.Requires, func(need reconciliation.ObjectRef) bool { return need.Kind == "DNSServer" }) {
+			t.Fatalf("an external DNS server became a consumer need: %v", definition.Requires)
+		}
+		request, err := ceph.DecodeConsumerRequest(definition.Request)
+		if err != nil || request.Gateway == nil || request.Gateway.FQDN == "" || len(request.Gateway.Addresses) == 0 {
+			t.Fatalf("the consumer did not freeze its DNS proof input: %+v (%v)", request.Gateway, err)
+		}
+		return
 	}
-	plain, _ := contextRun(t, services, 4, "apply", "--dry-run", "--context", "lab-compact-df", "--output", "json")
-	if strings.Contains(plain, "site-dns") {
-		t.Fatalf("the structured preview gained the external target:\n%s", plain)
-	}
+	t.Fatal("the consumer has no plan")
 }

@@ -101,6 +101,39 @@ func TestGatewayBlockDependsOnDerivedPoolsAndCluster(t *testing.T) {
 	}
 }
 
+func TestTheObjectGatewayWaitsForTheMonitoringOverride(t *testing.T) {
+	t.Parallel()
+	for _, scenario := range []struct {
+		name                string
+		ingress, monitoring bool
+	}{
+		{"fronted with monitoring", true, true},
+		{"fronted without monitoring", true, false},
+		{"unfronted with monitoring", false, true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			t.Parallel()
+			catalog := planCatalog(3, 3, func(spec api.Value) api.Value {
+				spec = withPairAndHTTPRGW(spec)
+				services := spec.Get("services").Items()
+				if scenario.ingress {
+					services = append(services, rgwIngress())
+					spec = spec.WithPath(api.ListValue(tlsBinding("ingress.rgw.objects", "gateway-tls")), "serviceBindings")
+				}
+				if scenario.monitoring {
+					services = append(services, auxiliaryService("prometheus", "", requestMap()))
+				}
+				return spec.WithPath(api.ListValue(services...), "services")
+			}, objectGateway("objects", "endpoint", requestMap("fqdn", "s3.example.test")))
+			block := gatewayBlock(t, catalog)
+			need := clusterNeed("example", "ingress-override")
+			if found, want := slices.Contains(block.Requires, need), scenario.ingress && scenario.monitoring; found != want {
+				t.Fatalf("the gateway's requirements are %v, presence of %v is %t, want %t", block.Requires, need, found, want)
+			}
+		})
+	}
+}
+
 func TestGatewayDeadlineCoversBoundedPhases(t *testing.T) {
 	for _, hosts := range []int{3, 6, maxClusterHosts} {
 		r := gatewayOf(t, gatewayBlock(t, planCatalog(hosts, hosts, withPairAndHTTPRGW, objectGateway("objects"))))

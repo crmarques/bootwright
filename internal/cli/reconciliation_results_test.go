@@ -68,6 +68,28 @@ func TestPlanResultEndsWithItsReceipt(t *testing.T) {
 	}
 }
 
+func TestAnApplyPreviewNamesTheExternalTargetsNoStepWaitsFor(t *testing.T) {
+	plan := previewResult()
+	plan.External = []string{"DNSServer/site-dns"}
+	record := &dispatchRecord{result: commandResult{lifecyclePlan: plan}}
+	var out, errOut bytes.Buffer
+	app := New(Config{Out: &out, ErrOut: &errOut, Services: dispatchSpies(record)})
+	args := []string{"apply", "--dry-run", "--context", "lab"}
+	if code := app.Run(t.Context(), args); code != 0 || errOut.Len() != 0 {
+		t.Fatalf("the apply preview returned %d: %s", code, errOut.String())
+	}
+	if !strings.Contains(strings.Join(strings.Fields(out.String()), " "), "DNSServer/site-dns, run outside this context; no step waits for them") {
+		t.Fatalf("the preview omits its external target: %s", out.String())
+	}
+	out.Reset()
+	if code := app.Run(t.Context(), append(args, "--output", "json")); code != 0 || errOut.Len() != 0 {
+		t.Fatalf("the JSON preview returned %d: %s", code, errOut.String())
+	}
+	if strings.Contains(out.String(), "site-dns") {
+		t.Fatalf("the structured preview gained the external target: %s", out.String())
+	}
+}
+
 func TestPlanDispatchIsAnExplicitPreviewWithoutMutationOrPrompt(t *testing.T) {
 	record := &dispatchRecord{result: commandResult{lifecyclePlan: previewResult()}}
 	var out, errOut bytes.Buffer

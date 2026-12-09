@@ -216,12 +216,13 @@ func (s Service) inspection(ctx context.Context, view RunView, store recordReade
 		return Execution{}, err
 	}
 	setup := view.Controller()
+	bound, _ := s.capabilities.Resolve(block.Kind, block.Implementation)
 	execution := Execution{
 		Context: view.Identity().Name, OwnershipID: view.Identity().OwnershipID, Incarnation: view.Identity().Incarnation, ApplyOperation: owner.ID, ApplyProved: proved, Block: block,
 		Launch: launch, Material: material, ApplyRegistered: owner.Created, Shared: shared, Projecting: true,
-		LocateTool: func(inner context.Context, tool evidence.InstalledTool) (string, error) {
+		LocateTool: checkedToolLookup(bound, block, func(inner context.Context, tool evidence.InstalledTool) (string, error) {
 			return s.locateTool(inner, store, setup, read.context.Name, read.owning, read.owningPlan, tool)
-		},
+		}),
 	}
 	if block.Stage == reconciliation.StageController {
 		execution.Stage = readOnlyStage(setup)

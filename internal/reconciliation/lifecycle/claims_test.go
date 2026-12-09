@@ -159,3 +159,50 @@ func TestPlanningRefusesAFamilyLessNeedAndACrossFamilyIdentity(t *testing.T) {
 		})
 	}
 }
+
+type declaringCapability struct {
+	*testCapability
+	classes []reconciliation.NeedClass
+}
+
+func (c declaringCapability) NeedClasses() []reconciliation.NeedClass { return c.classes }
+
+// A capability that declares its need classes plans only needs of those
+// classes: one whose provision it does not declare refuses before
+// registration, and the declared one plans.
+func TestPlanningRefusesAnUndeclaredNeedClass(t *testing.T) {
+	t.Parallel()
+	bindings := claimResolver{}.Bindings()
+	declared := []reconciliation.NeedClass{{Kinds: []string{"Machine"}, Target: "Machine", Provision: "substrate-machine"}}
+	for name, test := range map[string]struct {
+		provision string
+		message   string
+	}{
+		"a declared class":    {"substrate-machine", ""},
+		"an undeclared class": {"machine-hardware", "the os-install-v1 capability planned block os-install-v1-node-a of Machine/node-a with a need on Machine/node-a from machine-hardware, a need class the capability does not declare"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			install := claimingCapability("os-install-v1", "node-a")
+			install.definitions[0].Requires = []reconciliation.ObjectRef{{Kind: "Machine", Object: "node-a", Family: test.provision}}
+			h := newHarness(t)
+			h.reconfigure(func(c *TestConfig) {
+				c.Capabilities = claimResolver{
+					bindings[0]: claimingMachine("machine-first-v1", "node-a"),
+					bindings[1]: claimingMachine("machine-second-v1"),
+					bindings[2]: declaringCapability{install, declared},
+				}
+			})
+			_, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true})
+			if test.message == "" {
+				if err != nil {
+					t.Fatalf("a declared need class refused: %v", diagnostics.Of(err))
+				}
+				return
+			}
+			if reported := diagnostics.Of(err); len(reported) != 1 || reported[0].Code != planCapabilityDefect.Code || reported[0].Message != test.message || h.workspace.mutations != 0 {
+				t.Fatalf("%s = %+v, mutations %d", name, reported, h.workspace.mutations)
+			}
+		})
+	}
+}

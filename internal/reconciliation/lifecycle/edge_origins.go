@@ -19,6 +19,7 @@ const (
 	OriginDeclared      = "declared"
 	OriginEnrollment    = "engine:enrollment"
 	OriginProvidedWait  = "engine:provided-wait"
+	OriginHostReadiness = "engine:host-readiness"
 	OriginStageTail     = "engine:stage-tail"
 	OriginProducedInput = "engine:produced-input"
 	OriginController    = "engine:controller"
@@ -88,7 +89,7 @@ func (t *graphTrace) resolved(definitions []reconciliation.BlockDefinition) {
 	for _, definition := range definitions {
 		for index, requirement := range definition.Requires {
 			origin := t.requires[definition.ID][index]
-			if origin == OriginEnrollment || origin == OriginProvidedWait {
+			if origin == OriginEnrollment || origin == OriginProvidedWait || origin == OriginHostReadiness {
 				origin += " (" + requirementOrigin(requirement) + ")"
 			}
 			ids, _ := realized.Providers(requirement)

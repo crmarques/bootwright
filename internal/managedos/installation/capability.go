@@ -168,7 +168,7 @@ func installationRequires(needs Requirements, request Request) []reconciliation.
 func RequiredObjects(needs Requirements) []reconciliation.ObjectRef {
 	references := []reconciliation.ObjectRef{{Kind: "Machine", Object: needs.Machine, Family: reconciliation.EveryBlock}}
 	for _, name := range needs.ArtifactServers {
-		references = append(references, reconciliation.ObjectRef{Kind: "ArtifactServer", Object: name, Family: reconciliation.EveryBlock})
+		references = append(references, reconciliation.ObjectRef{Kind: "ArtifactServer", Object: name, Family: infrastructureservices.ManagedServiceFamily})
 	}
 	for _, name := range needs.DNSServers {
 		references = append(references, reconciliation.ObjectRef{Kind: "DNSServer", Object: name, Family: infrastructureservices.ManagedServiceFamily})

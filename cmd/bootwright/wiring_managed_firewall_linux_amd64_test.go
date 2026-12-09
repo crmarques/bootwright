@@ -133,8 +133,8 @@ func TestManagedBridgeFirewallGrantsWaitForTheProviderButDaemonPreparationDoesNo
 		t.Fatal("no listener grant")
 	}
 	controller, _ := plan.Block(clients.BlockID)
-	if slices.Contains(controller.Dependencies, grant.ID) {
-		t.Fatal("controller waits for a bridge listener grant")
+	if !slices.Contains(controller.Dependencies, preparation.ID) || slices.Contains(controller.Dependencies, grant.ID) {
+		t.Fatalf("controller waits for %v, want firewall preparation without its bridge grant", controller.Dependencies)
 	}
 	waitsForProvider := false
 	for _, dependency := range grant.Dependencies {

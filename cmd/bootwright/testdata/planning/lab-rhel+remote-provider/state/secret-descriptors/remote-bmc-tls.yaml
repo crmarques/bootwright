@@ -1,0 +1,19 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Secret
+metadata:
+  name: remote-bmc-tls
+
+spec:
+  type: tlsCertificate
+
+  source:
+    generated:
+      commonName: 192.0.2.30
+
+      dnsNames:
+        - localhost
+
+      ipAddresses:
+        - 192.0.2.30
+
+      validityDays: 3650

@@ -26,6 +26,7 @@ type HostCapability struct {
 	runner       Runner
 	lender       HostAccess
 	requirements HostRequirements
+	needs        []reconciliation.NeedClass
 	authored     AuthoredProviders
 }
 
@@ -39,6 +40,11 @@ type MachineCapability struct {
 type HostRequirements func(catalog api.Catalog, cluster string) ([]reconciliation.ObjectRef, bool)
 
 type AuthoredProviders func(catalog api.Catalog, cluster string) []string
+
+func (c HostCapability) WithRequirementClasses(classes ...reconciliation.NeedClass) HostCapability {
+	c.needs = classes
+	return c
+}
 
 func (c HostCapability) WithAuthoredProviders(authored AuthoredProviders) HostCapability {
 	c.authored = authored
@@ -725,6 +731,10 @@ func (c MachineCapability) Quiescent(ctx context.Context, probe lifecycle.Probe)
 
 func instanceRunning(phase InstancePhase) bool {
 	return phase != "" && phase != PhaseSucceeded && phase != PhaseFailed
+}
+
+func (MachineCapability) ClientTools(reconciliation.Block) []string {
+	return substrate.ClientsOf(substrate.ArmKubeVirt)
 }
 
 func (MachineCapability) Facts(block reconciliation.Block) (lifecycle.Facts, error) {

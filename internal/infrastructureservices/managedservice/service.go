@@ -68,6 +68,7 @@ type KindPort[R Frozen] struct {
 	ContentClass  string
 	Steps         [][2]string
 	Requests      func(catalog api.Catalog, controllerMachine string, identity lifecycle.ContextIdentity) ([]R, error)
+	Provisions    func(R) []reconciliation.Provision
 	Bound         func(material map[string]secrets.Material, secret, contextName string) error
 	Certificate   Certificate
 	Materials     func(execution lifecycle.Execution, request R, operation string) (lifecycle.Execution, []lifecycle.MaterialFile, error)
@@ -144,7 +145,7 @@ func (s Service[R, E]) Plan(ctx context.Context, input lifecycle.PlanInput) (lif
 			return lifecycle.CapabilityPlan{}, err
 		}
 		frame := request.Frame()
-		plan.Definitions = append(plan.Definitions, reconciliation.BlockDefinition{
+		definition := reconciliation.BlockDefinition{
 			ID:             frame.Identity.Block,
 			Description:    s.describe(input.Verb, frame),
 			Stage:          reconciliation.StageInfrastructureServices,
@@ -157,7 +158,11 @@ func (s Service[R, E]) Plan(ctx context.Context, input lifecycle.PlanInput) (lif
 			Implementation: s.port.Implementation,
 			ContentDigest:  s.port.ContentDigest,
 			Request:        canonical,
-		})
+		}
+		if s.port.Provisions != nil {
+			definition.Provides = s.port.Provisions(request)
+		}
+		plan.Definitions = append(plan.Definitions, definition)
 		for _, reference := range frame.Secrets {
 			if !slices.Contains(plan.Secrets, reference) {
 				plan.Secrets = append(plan.Secrets, reference)

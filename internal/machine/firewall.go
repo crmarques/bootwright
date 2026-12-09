@@ -14,9 +14,16 @@ const (
 	// FirewallDirect also by each direct grant that waits for no bridge provider.
 	FirewallPrepared             = "host-firewall-prepared"
 	FirewallDirect               = "host-firewall-direct"
+	FirewallPortGrantPrefix      = "host-firewall-port-grant/"
 	FirewallListenerRestrictions = "host-firewall-listener-restrictions"
 	MaxSSHSources                = 64
 )
+
+// FirewallGrantAddress reports whether an address is exposed beyond loopback.
+func FirewallGrantAddress(address string) bool {
+	ip, err := netip.ParseAddr(address)
+	return err != nil || !ip.Unmap().IsLoopback()
+}
 
 // ManagesFirewall selects the Machine's host-owned policy.
 func ManagesFirewall(catalog api.Catalog, name string) bool {

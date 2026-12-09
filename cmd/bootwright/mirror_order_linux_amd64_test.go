@@ -47,8 +47,8 @@ func mirrorOrder(t *testing.T, name string, sources desiredstate.Sources) ([]str
 
 // requireSplitOrder holds a plan to the split stage's order: the host
 // packages, the claim of the mirror's SSH host by its hardware when it is
-// reached over SSH, the mirror's server, its fill, the clients read from it,
-// then every other block, which waits for both controller blocks.
+// reached over SSH, the mirror's server, its fill and the clients read from it.
+// Independent work can interleave between those blocks.
 func requireSplitOrder(t *testing.T, order []string, waits map[string][]string, overSSH bool) {
 	t.Helper()
 	const packages, claim, server, fill, clients = "controller-prerequisites", "machine-hardware-mirror", "artifact-server-mirror-artifacts",
@@ -60,24 +60,43 @@ func requireSplitOrder(t *testing.T, order []string, waits map[string][]string, 
 			t.Fatalf("the claim waits %v", waits[claim])
 		}
 	}
-	if !slices.Equal(order[:len(want)], want) {
-		t.Fatalf("plan order = %v", order)
+	previous := -1
+	for _, block := range want {
+		position := slices.Index(order, block)
+		if position <= previous {
+			t.Fatalf("plan order = %v, want %v in order", order, want)
+		}
+		previous = position
 	}
 	if len(waits[packages]) != 0 || !slices.Equal(waits[server], serverWaits) ||
 		!slices.Equal(waits[fill], []string{server, packages}) || !slices.Equal(waits[clients], []string{server, packages, fill}) {
 		t.Fatalf("the packages wait %v, the mirror %v, its fill %v and the clients %v", waits[packages], waits[server], waits[fill], waits[clients])
 	}
-	for _, id := range order[len(want):] {
-		if !slices.Contains(waits[id], packages) || !slices.Contains(waits[id], clients) {
-			t.Errorf("%s does not wait for both controller blocks: %v", id, waits[id])
+	requireSplitClientWaits(t, waits)
+}
+
+// The SNO mirror examples use the shared clients only for media and install.
+func requireSplitClientWaits(t *testing.T, waits map[string][]string) {
+	t.Helper()
+	const packages, clients = "controller-prerequisites", "controller-mirrored-clients"
+	for id, prerequisites := range waits {
+		if id == packages {
+			continue
+		}
+		needsClients := id == "cluster-media-sno" || id == "cluster-install-sno"
+		if !slices.Contains(prerequisites, packages) || slices.Contains(prerequisites, clients) != needsClients {
+			t.Errorf("%s waits for %v, want a packages edge and clients edge=%v", id, prerequisites, needsClients)
+		}
+	}
+	for _, id := range []string{"cluster-media-sno", "cluster-install-sno"} {
+		if _, found := waits[id]; !found {
+			t.Errorf("the plan has no client user %s", id)
 		}
 	}
 }
 
 // A managed artifact mirror on an SSH Machine is built and filled between the
-// two blocks of the controller stage, and every other block waits for both:
-// this build's own capabilities plan the example, the engine orders it and
-// the plan holds no cycle.
+// two blocks of the controller stage. Only media and install need its clients.
 func TestAManagedArtifactMirrorPrecedesTheControllerStageThatReadsIt(t *testing.T) {
 	t.Parallel()
 	order, waits := mirrorOrder(t, "lab-sno-mirror-host", exampleDirectory(t, "lab-sno-mirror-host"))
@@ -161,14 +180,11 @@ func TestTheControllerFirewallPrecedesItsManagedArtifactMirror(t *testing.T) {
 			sources.Files[index] = desiredstate.NewSourceFile(file.Path(), []byte(document))
 		}
 	}
-	order, waits := mirrorOrder(t, contextName, sources)
+	_, waits := mirrorOrder(t, contextName, sources)
 	want := []string{
 		clients.BlockID, hostfirewall.FirewallPreparationBlockID("controller"),
 		hostfirewall.FirewallBlockID("controller"), "artifact-server-mirror-artifacts",
 		"mirror-files-lab-sno-mirror-host", clients.MirroredClientsBlockID,
-	}
-	if len(order) < len(want) || !slices.Equal(order[:len(want)], want) {
-		t.Fatalf("controller-stage order = %v, want prefix %v", order, want)
 	}
 	for index := 1; index < len(want); index++ {
 		if !slices.Contains(waits[want[index]], want[index-1]) {
@@ -329,11 +345,8 @@ func TestAManagedArtifactMirrorPlansBetweenTheStagesBlocksOnEachPlacement(t *tes
 		t.Run(name, func(t *testing.T) {
 			order, waits := mirrorOrder(t, placement.context, placement.sources(t))
 			at := func(id string) int { return slices.Index(order, id) }
-			if at(packages) != 0 || at(clients) != len(placement.between)+1 {
+			if at(packages) != 0 || at(clients) <= at(packages) {
 				t.Fatalf("plan order = %v", order)
-			}
-			if between := slices.Sorted(slices.Values(order[1 : len(placement.between)+1])); !slices.Equal(between, placement.between) {
-				t.Fatalf("between the stage's blocks run %v, want %v", between, placement.between)
 			}
 			for id, want := range placement.waits {
 				if !slices.Equal(waits[id], want) {
@@ -341,15 +354,11 @@ func TestAManagedArtifactMirrorPlansBetweenTheStagesBlocksOnEachPlacement(t *tes
 				}
 			}
 			for _, id := range placement.between {
-				if !slices.Contains(waits[id], packages) || slices.Contains(waits[id], clients) {
-					t.Errorf("%s, before the stage's clients, waits for %v", id, waits[id])
+				if at(id) <= at(packages) || at(id) >= at(clients) {
+					t.Errorf("%s is outside the controller split: %v", id, order)
 				}
 			}
-			for _, id := range order[len(placement.between)+2:] {
-				if !slices.Contains(waits[id], packages) || !slices.Contains(waits[id], clients) {
-					t.Errorf("%s does not wait for both controller blocks: %v", id, waits[id])
-				}
-			}
+			requireSplitClientWaits(t, waits)
 		})
 	}
 }

@@ -78,7 +78,7 @@ func physicalDefinition(id string, stage reconciliation.Stage, dependencies ...s
 func physicalHarness(t *testing.T, extra ...reconciliation.BlockDefinition) (*harness, *physicalTestCapability) {
 	t.Helper()
 	definitions := append([]reconciliation.BlockDefinition{
-		stagedDefinition("setup", reconciliation.StageController),
+		fullControllerDefinition("setup"),
 		stagedDefinition("services", reconciliation.StageInfrastructureServices, "setup"),
 		physicalDefinition("machine-node", reconciliation.StageMachines, "services"),
 		physicalDefinition("discovery-node", reconciliation.StageMachines, "machine-node"),

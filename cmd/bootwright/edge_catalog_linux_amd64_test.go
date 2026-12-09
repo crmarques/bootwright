@@ -5,15 +5,17 @@ package main
 import (
 	"fmt"
 	"maps"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
+	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
+	"github.com/crmarques/bootwright/internal/substrate"
 )
 
 const reconciliationSpec = "../../specs/state-reconciliation.md"
@@ -30,35 +32,28 @@ func (r edgeRow) key() string {
 	return r.family + " " + r.kind + " -> " + r.target + " " + r.targetFamily
 }
 
-var edgeCode = regexp.MustCompile("`([^`]+)`")
-
 func edgeCatalog(t *testing.T) []edgeRow {
 	t.Helper()
-	var rows []edgeRow
-	var tables []map[string]string
-	for _, heading := range []string{"### Machine and service edges", "### Cluster and add-on edges", "### Storage edges"} {
-		tables = append(tables, markdownTable(t, reconciliationSpec, heading, []string{"Block", "Requires", "Named by"})...)
-	}
-	for _, cells := range tables {
-		block, requires := edgeCode.FindAllStringSubmatch(cells["Block"], -1), edgeCode.FindAllStringSubmatch(cells["Requires"], -1)
-		if len(block) < 2 || len(requires) < 1 || len(requires) > 2 {
-			t.Fatalf("edge row %v names no family, kind and target", cells)
-		}
-		row := edgeRow{family: block[0][1], target: requires[0][1]}
-		if len(requires) == 2 {
-			row.targetFamily = requires[1][1]
-		}
-		for _, match := range edgeCode.FindAllStringSubmatch(cells["Named by"], -1) {
-			if strings.HasPrefix(match[1], "spec.") {
-				row.paths = append(row.paths, match[1])
-			}
-		}
-		for _, kind := range block[1:] {
-			row.kind = kind[1]
-			rows = append(rows, row)
-		}
+	edges := declaredReferenceEdges(t)
+	rows := make([]edgeRow, 0, len(edges))
+	for _, edge := range edges {
+		rows = append(rows, edge.edgeRow)
 	}
 	return rows
+}
+
+func declaredEdgeKey(catalog map[string]edgeRow, row edgeRow) string {
+	key := row.key()
+	if _, found := catalog[key]; found {
+		return key
+	}
+	for _, candidate := range catalog {
+		if candidate.family == row.family && candidate.kind == row.kind && candidate.target == row.target &&
+			(reconciliation.NeedClass{Provision: candidate.targetFamily}).MatchesProvision(row.targetFamily) {
+			return candidate.key()
+		}
+	}
+	return key
 }
 
 // edgeTargets reads the names one field path holds on an object: a path
@@ -98,12 +93,41 @@ type plannedExample struct {
 	plan   lifecycle.OfflinePlan
 }
 
+func plannedInput(name string, state *compilation.State, plan lifecycle.OfflinePlan) plannedExample {
+	blocks := make([]familyBlock, 0, len(plan.Definitions))
+	for _, definition := range plan.Definitions {
+		blocks = append(blocks, familyBlock{definition.Family, definition})
+	}
+	return plannedExample{name: name, state: state, blocks: blocks, plan: plan}
+}
+
+func referenceEdgeCorpus(t *testing.T) []plannedExample {
+	t.Helper()
+	corpus := plannedCorpus(t)
+	state, name := emulatedBMCGrantInput(t)
+	plan, err := planOffline(t, state, name)
+	if err != nil {
+		t.Fatalf("%s: no emulated BMC grant plan: %+v", name, diagnostics.Of(err))
+	}
+	corpus = append(corpus, plannedInput(name+" with managed BMC grant", state, plan))
+	inputs := preparationInputs(t)
+	for _, name := range slices.Sorted(maps.Keys(inputs)) {
+		state := inputs[name]
+		_, plan, prepares, err := preparationAndFullPlan(t, name, state)
+		if err != nil || !prepares {
+			t.Fatalf("%s: no completed preparation plan: %v", name, err)
+		}
+		corpus = append(corpus, plannedInput(name+" with completed discovery", state, plan))
+	}
+	return corpus
+}
+
 // TestEveryRequirementMatchesTheEdgeCatalog plans every planning corpus input
 // through this build's composition and holds each capability's requirements to
 // the reference-edge catalog (specs/state-reconciliation.md, Reference edges).
 func TestEveryRequirementMatchesTheEdgeCatalog(t *testing.T) {
 	t.Parallel()
-	for _, violation := range catalogViolations(edgeCatalog(t), plannedCorpus(t)) {
+	for _, violation := range catalogViolations(edgeCatalog(t), referenceEdgeCorpus(t)) {
 		t.Error(violation)
 	}
 }
@@ -124,18 +148,15 @@ func catalogViolations(rows []edgeRow, corpus []plannedExample) []string {
 	used := map[string]bool{}
 	for _, planned := range corpus {
 		name, state, blocks := planned.name, planned.state, planned.blocks
-		realizers := func(kind, object, family string) []string {
-			var ids []string
-			for _, block := range blocks {
-				if block.definition.Kind == kind && block.definition.Object == object && (family == "" || block.family == family) {
-					ids = append(ids, block.definition.ID)
-				}
-			}
-			return ids
+		definitions := make([]reconciliation.BlockDefinition, 0, len(blocks))
+		for _, block := range blocks {
+			definitions = append(definitions, block.definition)
 		}
+		provisions := reconciliation.ProvisionsOf(definitions)
 		for _, block := range blocks {
 			for _, requirement := range block.definition.Requires {
-				key := edgeRow{family: block.family, kind: block.definition.Kind, target: requirement.Kind, targetFamily: requirement.Family}.key()
+				row := edgeRow{family: block.family, kind: block.definition.Kind, target: requirement.Kind, targetFamily: requirement.Family}
+				key := declaredEdgeKey(catalog, row)
 				if _, found := catalog[key]; !found {
 					violations = append(violations, fmt.Sprintf("%s: %s %s/%s requires %s/%s, which no edge catalog row names (%s)", name, block.family, block.definition.Kind, block.definition.Object, requirement.Kind, requirement.Object, key))
 				}
@@ -158,11 +179,11 @@ func catalogViolations(rows []edgeRow, corpus []plannedExample) []string {
 				}
 				for _, path := range row.paths {
 					for _, target := range edgeTargets(object.Spec(), strings.Split(strings.TrimPrefix(path, "spec."), ".")) {
-						ids := realizers(row.target, target, row.targetFamily)
+						ids := edgeRealizers(provisions, row.target, target, row.targetFamily)
 						if target == "" || len(ids) == 0 {
 							continue
 						}
-						if !edgeSatisfied(catalog, family, row, target, ids) {
+						if !edgeSatisfied(catalog, provisions, family, row, path, target, ids) {
 							violations = append(violations, fmt.Sprintf("%s: %s %s/%s omits its %s requirement on %s/%s named by %s", name, row.family, row.kind, object.Name(), row.target, row.target, target, path))
 						}
 					}
@@ -182,7 +203,7 @@ func catalogViolations(rows []edgeRow, corpus []plannedExample) []string {
 // no corpus input witnesses.
 func TestTheEdgeCatalogFailsOnAnUnlistedClassAndAnUnwitnessedRow(t *testing.T) {
 	t.Parallel()
-	rows, corpus := edgeCatalog(t), plannedCorpus(t)
+	rows, corpus := edgeCatalog(t), referenceEdgeCorpus(t)
 	if violations := catalogViolations(rows, corpus); len(violations) != 0 {
 		t.Fatalf("the catalog fails before any plant: %v", violations)
 	}
@@ -202,17 +223,86 @@ func TestTheEdgeCatalogFailsOnAnUnlistedClassAndAnUnwitnessedRow(t *testing.T) {
 	}
 }
 
-func edgeSatisfied(catalog map[string]edgeRow, family []familyBlock, row edgeRow, target string, realizers []string) bool {
+// The omission check reaches rows whose provision is every-block or a facet:
+// dropping a cluster consumer's needs for whole objects, virtual Machines,
+// physical presence or cluster-root facets fails the catalog.
+func TestTheEdgeCatalogFailsOnAnOmittedEveryBlockOrFacetNeed(t *testing.T) {
+	t.Parallel()
+	rows, corpus := edgeCatalog(t), referenceEdgeCorpus(t)
+	for _, test := range []struct{ family, target, provision string }{
+		{"storage-core", "Machine", reconciliation.EveryBlock},
+		{"cluster-install", "Machine", substrate.MachineFamily},
+		{"cluster-install", "Machine", machine.HostPresentPrefix + "*"},
+		{"storage-signon", "CephCluster", "ceph-root"},
+	} {
+		planted, dropped := withoutNeed(corpus, test.family, test.target, test.provision)
+		if dropped == 0 {
+			t.Fatalf("no corpus block of the %s family needs %s from %s", test.family, test.target, test.provision)
+		}
+		if violations := catalogViolations(rows, planted); !slices.ContainsFunc(violations, func(violation string) bool {
+			return strings.Contains(violation, " omits its "+test.target+" requirement on ")
+		}) {
+			t.Errorf("dropping %d %s needs on %s from %s fails nothing: %v", dropped, test.family, test.target, test.provision, violations)
+		}
+	}
+}
+
+func withoutNeed(corpus []plannedExample, family, target, provision string) ([]plannedExample, int) {
+	dropped := 0
+	planted := make([]plannedExample, len(corpus))
+	for index, example := range corpus {
+		example.blocks = slices.Clone(example.blocks)
+		for position, block := range example.blocks {
+			if block.family != family {
+				continue
+			}
+			kept := slices.DeleteFunc(slices.Clone(block.definition.Requires), func(need reconciliation.ObjectRef) bool {
+				return need.Kind == target && (reconciliation.NeedClass{Provision: provision}).MatchesProvision(need.Family)
+			})
+			dropped += len(block.definition.Requires) - len(kept)
+			example.blocks[position].definition.Requires = kept
+		}
+		planted[index] = example
+	}
+	return planted, dropped
+}
+
+func edgeRealizers(provisions reconciliation.Provisions, kind, object, name string) []string {
+	if !strings.HasSuffix(name, "/*") {
+		ids, _ := provisions.Providers(reconciliation.ObjectRef{Kind: kind, Object: object, Family: name})
+		return ids
+	}
+	matches := reconciliation.NeedClass{Provision: name}
+	var ids []string
+	for ref, candidates := range provisions {
+		if ref.Kind == kind && ref.Object == object && matches.MatchesProvision(ref.Family) {
+			ids = append(ids, candidates...)
+		}
+	}
+	slices.Sort(ids)
+	return slices.Compact(ids)
+}
+
+func edgeSatisfied(catalog map[string]edgeRow, provisions reconciliation.Provisions, family []familyBlock, row edgeRow, path, target string, realizers []string) bool {
 	for _, block := range family {
 		if slices.ContainsFunc(block.definition.Requires, func(requirement reconciliation.ObjectRef) bool {
 			if requirement.Kind != row.target || requirement.Object != target {
 				return false
 			}
-			if requirement.Family == row.targetFamily {
+			if (reconciliation.NeedClass{Provision: row.targetFamily}).MatchesProvision(requirement.Family) {
 				return true
 			}
-			_, sibling := catalog[edgeRow{family: row.family, kind: row.kind, target: row.target, targetFamily: requirement.Family}.key()]
-			return row.targetFamily == "" && sibling
+			need := edgeRow{family: row.family, kind: row.kind, target: row.target, targetFamily: requirement.Family}
+			sibling, found := catalog[declaredEdgeKey(catalog, need)]
+			if !found {
+				return false
+			}
+			if row.targetFamily == reconciliation.EveryBlock {
+				return true
+			}
+			other := edgeRealizers(provisions, requirement.Kind, requirement.Object, requirement.Family)
+			return slices.Contains(sibling.paths, path) &&
+				slices.Equal(slices.Sorted(slices.Values(realizers)), slices.Sorted(slices.Values(other)))
 		}) {
 			return true
 		}
@@ -264,7 +354,6 @@ func unorderedReferences() map[string]string {
 	return map[string]string{
 		"Environment spec.mirror.registry.registryRef":                                       "each consumer that pulls through a managed image mirror requires its Registry, so the Environment's selection orders nothing itself (specs/infrastructure-services.md, Mirror host)",
 		"OpenShiftCluster spec.install.registries.mirror.registryRef":                        "a cluster installs through an external registry mirror, which no block realizes, or the managed image mirror, whose release copy its blocks require instead (specs/openshift-clusters.md, Installation features)",
-		"InfraProvider spec.libvirt.machineRef":                                              "the libvirt provider host is an OS-ready Machine (specs/substrates.md), which only its hardware claim precedes when it is reached over SSH, and no example places a provider there",
 		"Environment spec.lifecycle.rescue.artifactServerEndpoint.serverRef":                 "admission refuses a present rescue until a rescue journey exists (specs/api/environment.md, Lifecycle rescue declaration)",
 		"Machine spec.firewall.ssh.allowedSources[].machine.machineRef":                      "only the source Machine's declared numeric address is read, before either Machine exists (specs/api/machines.md, SSH ingress)",
 		"Machine spec.network.inline.dns[].serverRef":                                        "the os-install and physical-erase rows order the dns selections of the Machine's network configuration, inline or through spec.network.configRef",
@@ -428,20 +517,96 @@ func TestTheReferenceFieldRuleRejectsAnUnorderedReference(t *testing.T) {
 	}
 }
 
-// A requirement narrowed to a family satisfies a row that names no family only
-// when the catalog lists that family's own row.
-func TestAFamilyRequirementSatisfiesANoFamilyRowOnlyThroughItsOwnRow(t *testing.T) {
+// A requirement narrowed to a family satisfies an every-block row only when
+// the catalog lists that family's own row.
+func TestAFamilyRequirementSatisfiesAnEveryBlockRowOnlyThroughItsOwnRow(t *testing.T) {
 	t.Parallel()
-	row := edgeRow{family: "storage-core", kind: "CephObjectGateway", target: "CephPool"}
+	row := edgeRow{family: "storage-core", kind: "CephObjectGateway", target: "CephPool", targetFamily: reconciliation.EveryBlock}
 	family := []familyBlock{{family: "storage-core", definition: reconciliation.BlockDefinition{ID: "gateway", Kind: "CephObjectGateway", Object: "objects",
 		Requires: []reconciliation.ObjectRef{{Kind: "CephPool", Object: "index", Family: "planted-family"}}}}}
 	catalog := map[string]edgeRow{row.key(): row}
-	if edgeSatisfied(catalog, family, row, "index", []string{"pool-index"}) {
+	if edgeSatisfied(catalog, nil, family, row, "", "index", []string{"pool-index"}) {
 		t.Error("a requirement of an unlisted family satisfies the row")
 	}
 	sibling := edgeRow{family: row.family, kind: row.kind, target: row.target, targetFamily: "planted-family"}
 	catalog[sibling.key()] = sibling
-	if !edgeSatisfied(catalog, family, row, "index", []string{"pool-index"}) {
+	if !edgeSatisfied(catalog, nil, family, row, "", "index", []string{"pool-index"}) {
 		t.Error("a requirement of a listed sibling family does not satisfy the row")
 	}
+}
+
+// unknownProvisions is each need of the planned corpus whose provision is
+// neither a family some binding names, every-block, nor a provision a block of
+// the same plan declares, so a misspelt or drifted provision fails here.
+func unknownProvisions(families []string, corpus []plannedExample) []string {
+	var unknown []string
+	for _, planned := range corpus {
+		provided := map[string]bool{reconciliation.EveryBlock: true}
+		for _, family := range families {
+			provided[family] = true
+		}
+		for _, block := range planned.blocks {
+			for _, provision := range block.definition.Provides {
+				provided[provision.Name] = true
+			}
+		}
+		for _, block := range planned.blocks {
+			for _, need := range block.definition.Requires {
+				if !provided[need.Family] {
+					unknown = append(unknown, fmt.Sprintf("%s: %s %s/%s needs %s/%s from %s, which no binding names as its family and no block of the plan provides", planned.name, block.family, block.definition.Kind, block.definition.Object, need.Kind, need.Object, need.Family))
+				}
+			}
+		}
+	}
+	return unknown
+}
+
+func boundFamilies(resolver lifecycle.CapabilityResolver) []string {
+	var families []string
+	for _, binding := range resolver.Bindings() {
+		families = append(families, binding.Family)
+	}
+	return families
+}
+
+// TestEveryCorpusNeedNamesABoundFamilyOrAPlannedProvision holds every need of
+// the planned corpus to a family some binding names, every-block or a
+// provision a block of its plan declares; a planted misspelling fails.
+func TestEveryCorpusNeedNamesABoundFamilyOrAPlannedProvision(t *testing.T) {
+	t.Parallel()
+	corpus := plannedCorpus(t)
+	families := boundFamilies(buildCapabilities(systemClock{}, exampleControllerPorts(t), exampleMediaRecords{}))
+	for _, violation := range unknownProvisions(families, corpus) {
+		t.Error(violation)
+	}
+	planted, dropped := withRenamedNeed(corpus, "addon-instance", "storage-consumer", "storage-consumers")
+	if dropped == 0 {
+		t.Fatal("no corpus add-on instance needs a storage consumer")
+	}
+	if violations := unknownProvisions(families, planted); len(violations) != dropped {
+		t.Fatalf("a misspelt provision fails %v", violations)
+	}
+}
+
+func withRenamedNeed(corpus []plannedExample, family, provision, renamed string) ([]plannedExample, int) {
+	renamedCount := 0
+	planted := make([]plannedExample, len(corpus))
+	for index, example := range corpus {
+		example.blocks = slices.Clone(example.blocks)
+		for position, block := range example.blocks {
+			if block.family != family {
+				continue
+			}
+			needs := slices.Clone(block.definition.Requires)
+			for at, need := range needs {
+				if need.Family == provision {
+					needs[at].Family = renamed
+					renamedCount++
+				}
+			}
+			example.blocks[position].definition.Requires = needs
+		}
+		planted[index] = example
+	}
+	return planted, renamedCount
 }

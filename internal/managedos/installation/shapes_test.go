@@ -9,6 +9,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/substrate"
@@ -82,7 +83,7 @@ func TestExternalNameAndTimeServicesAreUsedByTheirDeclaredAddress(t *testing.T) 
 	if len(needs.DNSServers) != 0 || len(needs.NTPServers) != 0 {
 		t.Fatalf("requirements = %+v", needs)
 	}
-	want := []reconciliation.ObjectRef{{Kind: "Machine", Object: "rhel-01", Family: substrate.MachineFamily}, {Kind: "ArtifactServer", Object: "lab-artifacts", Family: reconciliation.EveryBlock}, {Kind: TreeKind, Object: "rhel-9-8", Family: TreeFamily}}
+	want := []reconciliation.ObjectRef{{Kind: "Machine", Object: "rhel-01", Family: substrate.MachineFamily}, {Kind: "ArtifactServer", Object: "lab-artifacts", Family: infrastructureservices.ManagedServiceFamily}, {Kind: TreeKind, Object: "rhel-9-8", Family: TreeFamily}}
 	if requires := planRequires(t, catalog); !slices.Equal(requires, want) {
 		t.Fatalf("requires = %v", requires)
 	}

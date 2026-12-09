@@ -22,7 +22,6 @@ func ContractFaces() []ContractFace {
 		{capability.Deletion, "MachineDeletion", func(c Capability) bool { _, has := c.(MachineDeletion); return has }},
 		{capability.Release, "MachineRelease", func(c Capability) bool { _, has := c.(MachineRelease); return has }},
 		{capability.Relax, "RemovalLoci", func(c Capability) bool { _, has := c.(RemovalLoci); return has }},
-		{capability.ControllerIndependence, "ControllerIndependent", func(c Capability) bool { _, has := c.(ControllerIndependent); return has }},
 		{capability.RecordProves, "NothingLive", func(c Capability) bool { _, has := c.(NothingLive); return has }},
 		{capability.Carries, "Carrier", func(c Capability) bool { _, has := c.(Carrier); return has }},
 		{capability.SecretUpdate, "SecretLeafUpdater", func(c Capability) bool { _, has := c.(SecretLeafUpdater); return has }},
@@ -63,6 +62,8 @@ func CheckContract(binding CapabilityBinding, bound Capability) error {
 	switch {
 	case machine != (binding.Family == reconciliation.ManagedMachineFamily):
 		return refuse("realizes a Machine exactly when it is bound in the " + reconciliation.ManagedMachineFamily + " family, and this one does not")
+	case binding.Family == "":
+		return refuse("names no family")
 	case machine != contract.Has(capability.StartPower):
 		return refuse("reads machine power exactly when its role realizes a Machine, and this one does not")
 	case machine && contract.Has(capability.Deletion) == contract.Has(capability.Release):

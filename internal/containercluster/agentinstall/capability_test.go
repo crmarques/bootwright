@@ -18,6 +18,7 @@ import (
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
@@ -159,7 +160,7 @@ func TestMediaPlanContributesOneBlockPerCluster(t *testing.T) {
 	if definition.Kind != Kind || definition.Object != "sno" || definition.Implementation != MediaImplementation {
 		t.Fatalf("identity = %+v", definition)
 	}
-	if !slices.Equal(definition.Requires, []reconciliation.ObjectRef{{Kind: "ArtifactServer", Object: "lab-artifacts", Family: reconciliation.EveryBlock}}) {
+	if !slices.Equal(definition.Requires, []reconciliation.ObjectRef{{Kind: "ArtifactServer", Object: "lab-artifacts", Family: infrastructureservices.ManagedServiceFamily}}) {
 		t.Fatalf("requires = %+v", definition.Requires)
 	}
 	if len(definition.Consumes) != 0 {

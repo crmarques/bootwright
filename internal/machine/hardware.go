@@ -4,9 +4,28 @@ import (
 	"slices"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
-const HardwareFamily = "machine-hardware"
+const (
+	HardwareFamily    = "machine-hardware"
+	HostPresentPrefix = "host-present/"
+)
+
+func HostPresence(catalog api.Catalog, name, family string) []reconciliation.Provision {
+	host, found := catalog.Find(api.Machine, name)
+	if !found {
+		return nil
+	}
+	publisher := reconciliation.ManagedMachineFamily
+	if api.MachineProvided(host) {
+		publisher = HardwareFamily
+	}
+	if family != publisher {
+		return nil
+	}
+	return []reconciliation.Provision{{Kind: string(api.Machine), Object: name, Name: HostPresentPrefix + name, Unique: true}}
+}
 
 func ProvesHardware(catalog api.Catalog, placement Placement) bool {
 	if placement.Connection != ConnectionSSH {

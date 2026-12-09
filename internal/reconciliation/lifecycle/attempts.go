@@ -713,13 +713,14 @@ func (s engine) invoke(ctx context.Context, run invocation, block reconciliation
 			return err
 		}
 		defer clear(lent)
+		bound, _ := s.capabilities.Resolve(block.Kind, block.Implementation)
 		execution := Execution{
 			Operation: operation.ID, Context: tx.Identity().Name, OwnershipID: tx.Identity().OwnershipID, Incarnation: tx.Identity().Incarnation, Continuation: continuation, Attempt: attempt, Resolution: resolution, Block: block,
 			ApplyOperation: owner, ApplyProved: records.applyProved, ApplyPreparations: clonedPreparations(records.preparations), Prepare: prepare, Released: s.released(run, block),
 			Launch: launch, Material: lent, Pinned: pinned, Proved: records.proved, Relaxations: records.relaxations, Rollback: s.rollbackFor(operation.Verb, resolution),
-			LocateTool: func(inner context.Context, tool evidence.InstalledTool) (string, error) {
+			LocateTool: checkedToolLookup(bound, block, func(inner context.Context, tool evidence.InstalledTool) (string, error) {
 				return s.locateTool(inner, store, view, tx.Identity().Name, operation, plan, tool)
-			},
+			}),
 			Stage: stage,
 			// A failed record latches the boundary, which cancels this run.
 			Log: func(inner context.Context, record operationstore.LogRecord) error {

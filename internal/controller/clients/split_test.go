@@ -8,8 +8,10 @@ import (
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/controller"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
@@ -48,11 +50,24 @@ func TestAManagedArtifactMirrorSplitsTheStageAroundIt(t *testing.T) {
 	if first.ID != BlockID || second.ID != MirroredClientsBlockID || first.Stage != reconciliation.StageController || second.Stage != reconciliation.StageController {
 		t.Fatalf("the stage is %s (%s) then %s (%s)", first.ID, first.Stage, second.ID, second.Stage)
 	}
-	if len(first.Requires) != 0 || !slices.Equal(second.Requires, []reconciliation.ObjectRef{{Kind: string(api.ArtifactServer), Object: "mirror", Family: reconciliation.EveryBlock}}) {
+	wantRequires := []reconciliation.ObjectRef{
+		{Kind: string(api.ArtifactServer), Object: "mirror", Family: infrastructureservices.ManagedServiceFamily},
+		{Kind: string(api.ArtifactServer), Object: "mirror", Family: infrastructureservices.MirrorFillFamily},
+	}
+	if len(first.Requires) != 0 || !slices.Equal(second.Requires, wantRequires) {
 		t.Fatalf("the packages require %v and the clients %v", first.Requires, second.Requires)
 	}
 	if len(first.Dependencies) != 0 || !slices.Equal(second.Dependencies, []string{BlockID}) {
 		t.Fatalf("the packages wait for %v and the clients %v", first.Dependencies, second.Dependencies)
+	}
+	for _, candidate := range []struct {
+		block reconciliation.BlockDefinition
+		name  string
+	}{{first, controller.PackagesProvision}, {second, controller.ClientsProvision}} {
+		want := []reconciliation.Provision{{Kind: Kind, Object: candidate.block.Object, Name: candidate.name, Unique: true}}
+		if !slices.Equal(candidate.block.Provides, want) {
+			t.Fatalf("%s provides %v, want %v", candidate.block.ID, candidate.block.Provides, want)
+		}
 	}
 	packages, err := DecodeRequest(first.Request)
 	if err != nil {
@@ -98,6 +113,13 @@ func TestAStageWithoutAManagedMirrorStaysOneBlock(t *testing.T) {
 			t.Fatalf("%s: plan contributed %d blocks (%v)", name, len(contribution.Definitions), err)
 		}
 		block := contribution.Definitions[0]
+		want := []reconciliation.Provision{
+			{Kind: Kind, Object: block.Object, Name: controller.PackagesProvision, Unique: true},
+			{Kind: Kind, Object: block.Object, Name: controller.ClientsProvision, Unique: true},
+		}
+		if !slices.Equal(block.Provides, want) {
+			t.Fatalf("%s: %s provides %v, want %v", name, block.ID, block.Provides, want)
+		}
 		if block.ID != BlockID || len(block.Requires) != 0 || bytes.Contains(block.Request, []byte(`"part"`)) {
 			t.Fatalf("%s: the stage planned %s requiring %v: %s", name, block.ID, block.Requires, block.Request)
 		}

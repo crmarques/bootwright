@@ -241,11 +241,7 @@ func planCorpus(resolver lifecycle.CapabilityResolver, inputs []planningInput) (
 		if err != nil {
 			continue
 		}
-		blocks := make([]familyBlock, 0, len(frozen.Definitions))
-		for _, definition := range frozen.Definitions {
-			blocks = append(blocks, familyBlock{definition.Family, definition})
-		}
-		planned = append(planned, plannedExample{name: input.name, state: state, blocks: blocks, plan: frozen})
+		planned = append(planned, plannedInput(input.name, state, frozen))
 	}
 	slices.Sort(failures)
 	return planned, failures

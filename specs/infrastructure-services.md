@@ -1270,12 +1270,13 @@ controller, and a pull secret with no `quay.io` token refuses before any run
 is cleared from the controller's memory when the run returns; no record,
 evidence, argument or environment variable holds it.
 
-**Ordering.** The controller stage splits around the mirror: its host
-packages first, then the mirror server's block and the fill, which run no
-controller-installed client, then the stage's clients, which it reads from
-them; every other block waits for both controller blocks
-([stages and the pause boundary](state-reconciliation.md#stages-and-the-pause-boundary),
-`TestASplitControllerStageOrdersTheMirrorBetweenItsBlocks`). The mirror host
+**Ordering.** The controller installs its host packages, starts the mirror
+server, fills it, and then reads its clients. Only blocks that declare client
+tools wait for the mirrored clients
+([stages and the pause boundary](state-reconciliation.md#stages-and-the-pause-boundary)).
+Install, package tree, erase, discovery and cluster media publishing wait for
+their artifact server. The controller's mirrored clients wait for both their
+server and its mirror fill. The mirror host
 may be the controller Machine, where the server and the fill run locally; a
 Machine with `access.local`, or SSH at a controller address, that is not the
 controller Machine refuses. On a Machine Bootwright installs, its

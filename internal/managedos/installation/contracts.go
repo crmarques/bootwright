@@ -51,6 +51,17 @@ type MediaRecords interface {
 // composition binds one from every implementation that has one.
 type RetirementPolicy interface {
 	PhysicalRetirement(catalog api.Catalog, machine string) ([]reconciliation.ObjectRef, error)
+	RetirementNeed() reconciliation.NeedClass
+}
+
+func RetirementNeeds(policies []RetirementPolicy) []reconciliation.NeedClass {
+	classes := make([]reconciliation.NeedClass, 0, len(policies))
+	for _, policy := range policies {
+		class := policy.RetirementNeed()
+		class.Kinds = []string{Kind}
+		classes = append(classes, class)
+	}
+	return classes
 }
 
 func RetirementRequirements(policies []RetirementPolicy, catalog api.Catalog, machine string) ([]reconciliation.ObjectRef, error) {

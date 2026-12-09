@@ -35,6 +35,7 @@ type Definition struct {
 	// Extend adds the kind's own frozen intent to a request whose shared
 	// fields are already derived.
 	Extend       func(catalog api.Catalog, spec api.Value, request *Request) error
+	Provisions   func(Request) []reconciliation.Provision
 	Certificate  Certificate
 	PasswordFile func(username, password []byte) ([]byte, error)
 }
@@ -61,7 +62,7 @@ func (d Definition) port() KindPort[Request] {
 	return KindPort[Request]{
 		Kind: string(d.Kind), Implementation: d.Implementation, Variable: d.Variable, Version: d.Version, Noun: noun,
 		Purpose: d.Purpose, Subject: d.Subject, Reservation: d.Slug, ContentDigest: d.ContentDigest(), ContentClass: d.ContentClass,
-		Requests: d.requests, Certificate: d.Certificate, Materials: d.materials,
+		Requests: d.requests, Provisions: d.Provisions, Certificate: d.Certificate, Materials: d.materials,
 	}
 }
 

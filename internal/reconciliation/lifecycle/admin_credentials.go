@@ -942,9 +942,9 @@ func (s AdminCredentialService) adminCredentialExecution(ctx context.Context, tx
 	execution := Execution{Context: tx.Identity().Name, OwnershipID: tx.Identity().OwnershipID, Incarnation: tx.Identity().Incarnation, Block: login.block,
 		ApplyOperation: owner.ID, ApplyRegistered: owner.Created, PreviousEvidence: own, Proved: proved, ApplyProved: proved,
 		Material: lent, Launch: launch,
-		LocateTool: func(inner context.Context, tool evidence.InstalledTool) (string, error) {
+		LocateTool: checkedToolLookup(capability, login.block, func(inner context.Context, tool evidence.InstalledTool) (string, error) {
 			return s.execution.locateTool(inner, store, tx.Controller(), tx.Identity().Name, basis.operation, basis.plan, tool)
-		},
+		}),
 	}
 	if execution.Material == nil {
 		execution.Material = map[string]secrets.Material{}

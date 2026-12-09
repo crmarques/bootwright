@@ -92,8 +92,7 @@ func ContractFacts(ctx context.Context, capabilities CapabilityResolver, applied
 		fact.Produced = outputNames(outputs)
 		scoped, scopes := capability.(ApplyOnlyMaterial)
 		fact.ApplyOnlyMaterial = scopes && scoped.ReadsMaterialOnlyInApply(block)
-		independent, isIndependent := capability.(ControllerIndependent)
-		fact.ControllerIndependent = isIndependent && independent.IndependentOfController(block.BlockDefinition)
+		fact.ControllerIndependent = !needsControllerPackages(capability, block) && len(clientToolKinds(capability, block)) == 0
 		precursor, precedes := capability.(ControllerPrecursor)
 		fact.ControllerPrecursor = precedes && precursor.PrecedesController(block.BlockDefinition)
 		if removed, found := removal.Block(block.ID); found {

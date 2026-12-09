@@ -21,19 +21,18 @@ func KnownRole(role Role) bool {
 type Face string
 
 const (
-	StartPower             Face = "start-power"
-	RootReset              Face = "root-reset"
-	Deletion               Face = "deletion"
-	Release                Face = "release"
-	Relax                  Face = "relax"
-	ControllerIndependence Face = "controller-independence"
-	RecordProves           Face = "record-proves"
-	Carries                Face = "carries"
-	SecretUpdate           Face = "secret-update"
+	StartPower   Face = "start-power"
+	RootReset    Face = "root-reset"
+	Deletion     Face = "deletion"
+	Release      Face = "release"
+	Relax        Face = "relax"
+	RecordProves Face = "record-proves"
+	Carries      Face = "carries"
+	SecretUpdate Face = "secret-update"
 )
 
 func Faces() []Face {
-	return []Face{StartPower, RootReset, Deletion, Release, Relax, ControllerIndependence, RecordProves, Carries, SecretUpdate}
+	return []Face{StartPower, RootReset, Deletion, Release, Relax, RecordProves, Carries, SecretUpdate}
 }
 
 type EntryPower string

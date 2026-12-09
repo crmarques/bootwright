@@ -157,9 +157,9 @@ func (s Service) observeServing(ctx context.Context, run invocation, proof Block
 		execution := Execution{
 			Context: name, OwnershipID: run.tx.Identity().OwnershipID, Incarnation: run.tx.Identity().Incarnation, ApplyOperation: proof.Operation, ApplyProved: proved, ApplyRegistered: owner.Created,
 			Block: proof.Block, Launch: launch, Material: lent,
-			LocateTool: func(inner context.Context, tool evidence.InstalledTool) (string, error) {
+			LocateTool: checkedToolLookup(capability, proof.Block, func(inner context.Context, tool evidence.InstalledTool) (string, error) {
 				return s.locateTool(inner, run.store, view, name, owner, plan, tool)
-			},
+			}),
 		}
 		if proof.Block.Stage == reconciliation.StageController {
 			execution.Stage = readOnlyStage(view)

@@ -1,0 +1,27 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: hypervisor
+
+spec:
+  firewall:
+    management: managed
+
+  os:
+    provided: {}
+
+  proxy:
+    direct: {}
+
+  network:
+    addresses:
+      - name: ip
+        address: 192.0.2.30
+
+  access:
+    ssh:
+      addressRef: ip
+      knownHostsRef: hypervisor-known-hosts
+
+      auth:
+        privateKeyRef: hypervisor-access-key

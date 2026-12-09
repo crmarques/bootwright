@@ -66,9 +66,9 @@ type Capability struct {
 	ClusterKey func(api.Catalog, string) string
 }
 
-func (Capability) Claimed(api.Catalog) []string                                { return nil }
-func (Capability) PrecedesController(reconciliation.BlockDefinition) bool      { return true }
-func (Capability) IndependentOfController(reconciliation.BlockDefinition) bool { return true }
+func (Capability) Claimed(api.Catalog) []string                           { return nil }
+func (Capability) PrecedesController(reconciliation.BlockDefinition) bool { return true }
+func (Capability) NeedsControllerPackages(reconciliation.Block) bool      { return false }
 
 func WorkerDigest() string { return fmt.Sprintf("%x", sha256.Sum256([]byte(worker))) }
 

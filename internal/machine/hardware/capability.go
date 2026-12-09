@@ -39,7 +39,8 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 	if input.State == nil {
 		return plan, hardwareDesiredStateMissing.Fail("lifecycle planning requires compiled desired state", "")
 	}
-	requests, err := Requests(input.State.Effective(), input.Controller, input.Context.Name)
+	catalog := input.State.Effective()
+	requests, err := Requests(catalog, input.Controller, input.Context.Name)
 	if err != nil {
 		return plan, err
 	}
@@ -53,8 +54,9 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 		}
 		plan.Definitions = append(plan.Definitions, reconciliation.BlockDefinition{
 			ID: request.Identity.Block, Description: description(input.Verb, request), Stage: reconciliation.StageInfrastructureServices,
-			Impacts: impacts(input.Verb, request), Groups: groups(input.Verb, request),
-			Kind: Kind, Object: request.Identity.Object, Family: Family, Implementation: Implementation, ContentDigest: ContentDigest(), Request: canonical,
+			Impacts: impacts(input.Verb, request), Groups: groups(input.Verb, request), Consumes: []string{},
+			Provides: machineref.HostPresence(catalog, request.Identity.Object, Family),
+			Kind:     Kind, Object: request.Identity.Object, Family: Family, Implementation: Implementation, ContentDigest: ContentDigest(), Request: canonical,
 		})
 		plan.Reservations = append(plan.Reservations, infrastructureservices.HostReservation{Context: input.Context.Name, Kind: ClaimKind, Service: request.Identity.Object})
 		plan.Secrets = append(plan.Secrets, request.SecretReferences()...)
@@ -171,9 +173,9 @@ func (Capability) Quiescent(context.Context, lifecycle.Probe) (lifecycle.Quiesce
 
 func (Capability) PrecedesController(reconciliation.BlockDefinition) bool { return true }
 
-func (Capability) IndependentOfController(definition reconciliation.BlockDefinition) bool {
-	request, err := DecodeRequest(definition.Request)
-	return err == nil && request.Bootstrap != nil
+func (Capability) NeedsControllerPackages(block reconciliation.Block) bool {
+	request, err := DecodeRequest(block.Request)
+	return err != nil || request.Bootstrap == nil
 }
 
 func (c Capability) run(ctx context.Context, execution lifecycle.Execution, operation string) (lifecycle.RunResult, Request, error) {

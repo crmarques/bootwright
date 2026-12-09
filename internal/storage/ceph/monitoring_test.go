@@ -470,15 +470,19 @@ func TestNFSIngressWaitsForMonitoringTemplatesWithoutACycle(t *testing.T) {
 	if err != nil || len(nfs) != 1 {
 		t.Fatalf("NFS: %v %v", nfs, err)
 	}
-	deps, err := ingressDependencies(cluster, nfs[0])
-	if err != nil || !slices.Equal(deps, []string{ServiceUnitBlockID(cluster.Name(), monitoring[0])}) {
-		t.Fatalf("NFS dependency: %v %v", deps, err)
+	request := Request{Cluster: cluster.Name(), Service: &nfs[0]}
+	if needs := ingressNeeds(cluster, request); !slices.Equal(needs, []reconciliation.ObjectRef{clusterNeed(cluster.Name(), IngressOverrideFacet)}) {
+		t.Fatalf("NFS requirements: %v", needs)
 	}
-	if deps, err := unitTypes["monitoring"].dependencies(cluster, monitoring[0]); err != nil || len(deps) != 0 {
-		t.Fatalf("monitoring must not depend on ingress: %v %v", deps, err)
+	provider := Request{Cluster: cluster.Name(), Service: &monitoring[0]}
+	if !slices.Contains(coreProvisions(provider), reconciliation.Provision{Kind: string(api.CephCluster), Object: cluster.Name(), Name: IngressOverrideFacet}) {
+		t.Fatal("the monitoring unit does not provide its ingress override")
+	}
+	if needs := ingressNeeds(cluster, provider); len(needs) != 0 {
+		t.Fatalf("monitoring needs its own ingress override: %v", needs)
 	}
 	without := slices.DeleteFunc(slices.Clone(services), func(s api.Value) bool { return slices.Contains(MonitoringTypes, s.Get("service_type").Text()) })
-	if deps, err := ingressDependencies(monitoringCluster(t, without, nil), nfs[0]); err != nil || len(deps) != 0 {
-		t.Fatalf("without monitoring: %v %v", deps, err)
+	if needs := ingressNeeds(monitoringCluster(t, without, nil), request); len(needs) != 0 {
+		t.Fatalf("NFS requirements without monitoring: %v", needs)
 	}
 }

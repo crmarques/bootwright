@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/infrastructureservices"
+	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/capability"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
@@ -36,7 +37,8 @@ func (c MachineCapability) Plan(ctx context.Context, input lifecycle.PlanInput) 
 	if input.State == nil {
 		return lifecycle.CapabilityPlan{}, baremetalRequestInvalid.Fail("lifecycle planning requires compiled desired state", "")
 	}
-	requests, err := Requests(input.State.Effective(), input.Controller, input.Context.Name)
+	catalog := input.State.Effective()
+	requests, err := Requests(catalog, input.Controller, input.Context.Name)
 	if err != nil {
 		return lifecycle.CapabilityPlan{}, err
 	}
@@ -59,6 +61,7 @@ func (c MachineCapability) Plan(ctx context.Context, input lifecycle.PlanInput) 
 			Kind:           Kind,
 			Object:         request.Identity.Object,
 			Family:         substrate.MachineFamily,
+			Provides:       machine.HostPresence(catalog, request.Identity.Object, substrate.MachineFamily),
 			Implementation: Implementation,
 			ContentDigest:  digest,
 			Request:        canonical,

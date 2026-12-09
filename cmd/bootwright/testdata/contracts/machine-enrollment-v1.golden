@@ -38,6 +38,6 @@ evidence-schema:
   state text account.State
 capability-contract:
   Machine role=prepares-host
-  Machine faces=relax,controller-independence
+  Machine faces=relax
   Machine entry-power=running
   Machine records-no-unknown-evidence=stated

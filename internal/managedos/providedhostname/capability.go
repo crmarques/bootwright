@@ -82,6 +82,8 @@ func (Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecycl
 	return plan, nil
 }
 
+func (Capability) PrecedesController(reconciliation.BlockDefinition) bool { return true }
+
 func (Capability) Claimed(catalog api.Catalog) []string {
 	controller, _ := lifecycle.ControllerMachine(catalog)
 	var objects []string

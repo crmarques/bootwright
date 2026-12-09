@@ -54,9 +54,9 @@ type unitType struct {
 var unitTypes = map[string]unitType{
 	"nvmeof":       {units: nvmeofUnits, dependencies: nvmeofDependencies, impacts: noUnitImpacts, apply: unitBudget{calls: 2, waits: 1}, observe: unitBudget{calls: 1}, destroy: unitBudget{calls: 2}},
 	"crash":        {units: crashUnits, dependencies: noUnitDependencies, impacts: noUnitImpacts, apply: unitBudget{calls: 2, waits: 1}, observe: unitBudget{calls: 1}, destroy: unitBudget{calls: 2}},
-	"mgmt-gateway": {units: gatewayUnits, dependencies: gatewayDependencies, impacts: gatewayImpacts, apply: unitBudget{calls: 4, waits: 1}, observe: unitBudget{calls: 2}, destroy: unitBudget{calls: 2}},
+	"mgmt-gateway": {units: gatewayUnits, dependencies: noUnitDependencies, impacts: gatewayImpacts, apply: unitBudget{calls: 4, waits: 1}, observe: unitBudget{calls: 2}, destroy: unitBudget{calls: 2}},
 	"monitoring":   {units: monitoringUnits, dependencies: noUnitDependencies, impacts: monitoringImpacts, apply: unitBudget{calls: 2, waits: 1}, observe: unitBudget{calls: 1}, destroy: unitBudget{calls: 2}},
-	"nfs":          {units: nfsUnits, dependencies: ingressDependencies, impacts: noUnitImpacts, apply: unitBudget{calls: 3, waits: 1}, observe: unitBudget{calls: 1}, destroy: unitBudget{calls: 2}},
+	"nfs":          {units: nfsUnits, dependencies: noUnitDependencies, impacts: noUnitImpacts, apply: unitBudget{calls: 3, waits: 1}, observe: unitBudget{calls: 1}, destroy: unitBudget{calls: 2}},
 	"rbd-mirror":   {units: mirrorUnits, dependencies: noUnitDependencies, impacts: noUnitImpacts, apply: unitBudget{calls: 2, waits: 1}, observe: unitBudget{calls: 1}, destroy: unitBudget{calls: 2}},
 }
 
@@ -670,13 +670,6 @@ func gatewayMonitoring(cluster api.Object) []string {
 	return monitored
 }
 
-func gatewayDependencies(cluster api.Object, _ ServiceUnit) ([]string, error) {
-	if units, err := monitoringUnits(cluster); err == nil && len(units) != 0 {
-		return []string{ServiceUnitBlockID(cluster.Name(), ServiceUnit{Type: "monitoring"})}, nil
-	}
-	return nil, nil
-}
-
 func gatewayImpacts(_ api.Object, unit ServiceUnit) []string {
 	impacts := []string{}
 	if !unitBinds(unit, "mgmt-gateway", "/spec/ssl_cert") {
@@ -701,9 +694,15 @@ func unitFrontsGrafana(unit ServiceUnit) bool {
 	return unit.Type == "mgmt-gateway" && slices.Contains(unit.Monitoring, "grafana")
 }
 
-func ingressDependencies(cluster api.Object, unit ServiceUnit) ([]string, error) {
-	if !slices.ContainsFunc(unitDocuments(Request{Service: &unit}), func(d unitDocument) bool { return d.ServiceType == "ingress" }) {
-		return nil, nil
+func ingressNeeds(cluster api.Object, request Request) []reconciliation.ObjectRef {
+	managementGateway := request.Service != nil && request.Service.Type == "mgmt-gateway"
+	if !managementGateway && !slices.ContainsFunc(unitDocuments(request), func(d unitDocument) bool { return d.ServiceType == "ingress" }) {
+		return nil
 	}
-	return gatewayDependencies(cluster, unit)
+	if slices.ContainsFunc(cluster.Spec().Get("services").Items(), func(service api.Value) bool {
+		return slices.Contains(MonitoringTypes, service.Get("service_type").Text())
+	}) {
+		return []reconciliation.ObjectRef{clusterNeed(cluster.Name(), IngressOverrideFacet)}
+	}
+	return nil
 }

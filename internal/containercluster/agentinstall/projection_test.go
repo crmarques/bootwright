@@ -224,7 +224,7 @@ func TestRequirementsNameEveryServiceTheInstallationUses(t *testing.T) {
 	if len(needs.NTPServers) != 1 || needs.NTPServers[0] != "lab-ntp" {
 		t.Fatalf("ntp servers = %v", needs.NTPServers)
 	}
-	if len(needs.Machines) != 1 || needs.Machines[0] != "sno-01" {
+	if len(needs.Machines) != 1 || needs.Machines[0].Object != "sno-01" {
 		t.Fatalf("machines = %v", needs.Machines)
 	}
 }

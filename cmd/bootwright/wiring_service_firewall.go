@@ -1,7 +1,6 @@
 package main
 
 import (
-	"net/netip"
 	"slices"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -15,26 +14,22 @@ import (
 	"github.com/crmarques/bootwright/internal/substrate/libvirt"
 )
 
+var controllerHostFirewallNeed = reconciliation.NeedClass{Kinds: []string{string(api.Environment)}, Target: string(api.Machine), Provision: machine.FirewallDirect,
+	Rule: "the controller Machine, when its firewall is managed: its preparation and each grant that waits for no bridge provider"}
+
 func controllerHostFirewalls(catalog api.Catalog) ([]reconciliation.ObjectRef, error) {
 	controller, err := lifecycle.ControllerMachine(catalog)
 	if err != nil {
 		return nil, err
 	}
-	requirements, err := hostPortRequirements(catalog)
-	if err != nil {
-		return nil, err
-	}
-	requests, err := hostfirewall.FirewallRequests(catalog, controller, "firewall-requirements", requirements)
-	if err != nil {
-		return nil, err
-	}
-	if slices.ContainsFunc(requests, func(request hostfirewall.FirewallRequest) bool {
-		return request.Identity.Object == controller && request.Direct
-	}) {
+	if machine.ManagesFirewall(catalog, controller) {
 		return []reconciliation.ObjectRef{{Kind: string(api.Machine), Object: controller, Family: machine.FirewallDirect}}, nil
 	}
 	return nil, nil
 }
+
+var providerHostFirewallNeed = reconciliation.NeedClass{Kinds: []string{libvirt.HostKind}, Target: string(api.Machine), Provision: machine.FirewallPrepared,
+	Fields: []string{"spec.libvirt.machineRef"}, Rule: "when that Machine is provided and its firewall is managed"}
 
 func providerHostFirewall(catalog api.Catalog, placement machine.Placement) []reconciliation.ObjectRef {
 	if host, found := catalog.Find(api.Machine, placement.Machine); found && api.MachineProvided(host) && machine.ManagesFirewall(catalog, host.Name()) {
@@ -55,8 +50,7 @@ func serviceHostPorts(catalog api.Catalog) ([]hostfirewall.HostPortRequirement, 
 			return
 		}
 		addresses = slices.DeleteFunc(slices.Clone(addresses), func(address string) bool {
-			parsed, err := netip.ParseAddr(address)
-			return err == nil && parsed.IsLoopback()
+			return !machine.FirewallGrantAddress(address)
 		})
 		if len(addresses) == 0 {
 			return

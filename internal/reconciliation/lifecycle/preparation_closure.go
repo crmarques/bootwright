@@ -25,7 +25,11 @@ func (s Service) preparationClosure(definitions []reconciliation.BlockDefinition
 		graph[index] = definition
 	}
 	graph = dependOnProvidedUpdates(dependOnEnrollment(graph))
-	graph, err := s.dependOnStageTails(graph)
+	graph, err := s.dependOnHostReadiness(graph)
+	if err != nil {
+		return nil, err
+	}
+	graph, err = s.dependOnStageTails(graph)
 	if err != nil {
 		return nil, err
 	}
@@ -34,11 +38,11 @@ func (s Service) preparationClosure(definitions []reconciliation.BlockDefinition
 	}
 	byID := map[string]reconciliation.BlockDefinition{}
 	realized := reconciliation.ProvisionsOf(graph)
-	var controllers []string
+	var controllers []reconciliation.BlockDefinition
 	for _, definition := range graph {
 		byID[definition.ID] = definition
-		if definition.Stage == reconciliation.StageController {
-			controllers = append(controllers, definition.ID)
+		if providesController(definition) {
+			controllers = append(controllers, definition)
 		}
 	}
 	type edge struct{ id, from string }
@@ -67,15 +71,19 @@ func (s Service) preparationClosure(definitions []reconciliation.BlockDefinition
 		for _, requirement := range definition.Requires {
 			ids, found := realized.Providers(requirement)
 			if !found && !external(reconciliation.ObjectRef{Kind: requirement.Kind, Object: requirement.Object}) {
-				if failed := unplannedFor(unplanned, requirement); failed != nil {
+				if failed := unplannedFor(unplanned, requirement, s.capabilities.Bindings()); failed != nil {
 					return nil, unpreparableNeed(scope, definition, requirementOrigin(requirement)+", which cannot be planned before the preparation completes ("+firstMessage(failed.err)+")", retry)
 				}
 			}
 			follow(ids...)
 		}
-		capability, _ := s.capabilities.Resolve(definition.Kind, definition.Implementation)
-		if independent, ok := capability.(ControllerIndependent); definition.Stage != reconciliation.StageController && (!ok || !independent.IndependentOfController(definition)) {
-			follow(controllers...)
+		if !providesController(definition) {
+			capability, _ := s.capabilities.Resolve(definition.Kind, definition.Implementation)
+			for _, provider := range controllers {
+				if needsControllerProvision(capability, definition, provider) {
+					follow(provider.ID)
+				}
+			}
 		}
 	}
 	return slices.DeleteFunc(slices.Clone(definitions), func(definition reconciliation.BlockDefinition) bool { return !kept[definition.ID] }), nil
@@ -94,9 +102,10 @@ func pendingFailure(refusal Refusal) error {
 	return failure
 }
 
-func unplannedFor(unplanned []unplannedBinding, requirement reconciliation.ObjectRef) *unplannedBinding {
+func unplannedFor(unplanned []unplannedBinding, requirement reconciliation.ObjectRef, bindings []CapabilityBinding) *unplannedBinding {
+	facet := !slices.ContainsFunc(bindings, func(bound CapabilityBinding) bool { return bound.family() == requirement.Family })
 	for index, candidate := range unplanned {
-		if candidate.bound.Kind == requirement.Kind && (requirement.Family == "" || requirement.Family == reconciliation.EveryBlock || requirement.Family == candidate.bound.family()) {
+		if candidate.bound.Kind == requirement.Kind && (facet || requirement.Family == reconciliation.EveryBlock || requirement.Family == candidate.bound.family()) {
 			return &unplanned[index]
 		}
 	}

@@ -466,6 +466,18 @@ func (c plannedHost) Plan(context.Context, lifecycle.PlanInput) (lifecycle.Capab
 	return c.plan, nil
 }
 
+func (c plannedHost) NeedClasses() []reconciliation.NeedClass {
+	var classes []reconciliation.NeedClass
+	for _, definition := range c.plan.Definitions {
+		for _, need := range definition.Requires {
+			classes = append(classes, reconciliation.NeedClass{
+				Kinds: []string{definition.Kind}, Target: need.Kind, Provision: need.Family,
+			})
+		}
+	}
+	return classes
+}
+
 func (c plannedHost) SecretReferences(block reconciliation.Block) ([]string, error) {
 	for _, peer := range c.peers {
 		if referencer, ok := peer.Capability.(lifecycle.SecretReferencer); ok && peer.Binding.Kind == block.Kind && peer.Binding.Implementation == block.Implementation {

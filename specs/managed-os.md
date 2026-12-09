@@ -2601,13 +2601,19 @@ other.
 | [Provided time synchronization](#provided-time-synchronization) | the registration, and the hostname when the time synchronization is in the machines stage or a later one |
 | [Provided OS updates](#provided-os-updates) | the registration, and the time synchronization when the update is in the machines stage or a later one |
 | [Host SELinux](#host-selinux) | the update, the hostname, the registration and the time synchronization |
-| The managed firewall and the managed lifecycle enrollment | none of these |
+| Direct firewall preparation | the hardware claim, enrollment, hostname and registration, when planned |
+| Managed lifecycle enrollment | none of these |
 | Any other block that waits for the Machine's hardware claim, such as a Ceph host or an add-on | the update and the registration, and, in the machines stage or a later one, the hostname, the time synchronization and the host SELinux |
 
 Every block that waits for the Machine's hardware claim, and the managed
 firewall, also waits for the Machine's managed lifecycle enrollment. A block
 before the machines stage therefore waits for no hostname and no time
-synchronization.
+synchronization by that stage rule. A listener on a provided Machine waits for
+its declared hostname. The image Registry that supplies the host's selected
+NTP service runs before time synchronization
+(`TestTheMirrorHostPlansRegistryBeforeTimeAndAfterHostname`).
+`TestRegistrationAndClaimPrecedeDirectFirewallPreparation` checks the direct
+firewall preparation.
 
 The update, hostname, time synchronization, host SELinux and managed firewall
 blocks of one Machine share the exclusive key `provided-os/<machine>` whenever
@@ -3695,6 +3701,8 @@ controller-stage block consumes a service placed on that host, such as an
 artifact mirror; otherwise a controller-only selection never contacts that
 host or asks for its credentials. A grant for a provider-created bridge
 waits for that provider instead; the provider waits only for daemon preparation.
+An emulated BMC with a non-loopback address on a managed firewall waits for
+the grant for its own publisher. A loopback listener asks for no port grant.
 The block can precede controller clients, while every ancestor installation
 still proves its own substrate can do so.
 

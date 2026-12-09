@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/controller"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
@@ -14,13 +15,13 @@ import (
 func TestControllerApplyAuthorizesOnlyReachableDestructiveEffects(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	controller := stagedDefinition("tools", reconciliation.StageController)
-	firewall := stagedDefinition("firewall", reconciliation.StageController)
-	controller.Dependencies = []string{firewall.ID}
+	tools := controllerDefinition("tools", controller.ClientsProvision)
+	firewall := controllerDefinition("firewall", controller.PackagesProvision)
+	tools.Dependencies = []string{firewall.ID}
 	install := destructive("install")
 	install.Stage = reconciliation.StageMachines
-	install.Dependencies = []string{controller.ID}
-	h := newPlannedHarness(t, []reconciliation.BlockDefinition{install, controller, firewall})
+	install.Dependencies = []string{tools.ID}
+	h := newPlannedHarness(t, []reconciliation.BlockDefinition{install, tools, firewall})
 	request := ApplyRequest{ContextName: testContextName, Stages: []string{"controller"}, SkipConfirmation: true, Unattended: true}
 	plan, err := h.service.Plan(ctx, PlanRequest{Verb: reconciliation.Apply, ContextName: testContextName, Stages: request.Stages})
 	if err != nil || plan.Startable != 1 || plan.Later != 1 || plan.Excluded != 1 || plan.Waves != 2 || len(plan.Authorizations) != 0 {
@@ -198,7 +199,7 @@ func TestASelectedTargetThePlanHoldsNoBlockForRefusesNamingIt(t *testing.T) {
 func TestAnApplyExcludingAnUnprovedControllerStageNamesTheControllerContinuation(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	tools := stagedDefinition("tools", reconciliation.StageController)
+	tools := fullControllerDefinition("tools")
 	install := destructive("install")
 	install.Stage = reconciliation.StageMachines
 	install.Dependencies = []string{tools.ID}

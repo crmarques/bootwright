@@ -8,6 +8,8 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 )
 
+const GatewayNameProvisionPrefix = "gateway-name/"
+
 func LocalDNSZones(catalog api.Catalog) []string {
 	environments := catalog.OfKind(api.Environment)
 	if len(environments) != 1 {

@@ -115,6 +115,10 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 		if len(request.Restrictions) != 0 {
 			provides = append(provides, reconciliation.Provision{Kind: installation.Kind, Object: request.Identity.Object, Name: machineref.FirewallListenerRestrictions, Unique: true})
 		}
+		for _, service := range request.Services {
+			provides = append(provides, reconciliation.Provision{Kind: installation.Kind, Object: request.Identity.Object,
+				Name: machineref.FirewallPortGrantPrefix + service.Publisher, Unique: true})
+		}
 		plan.Definitions = append(plan.Definitions, reconciliation.BlockDefinition{
 			ID: request.Identity.Block, Description: firewallDescription(input.Verb, request), Stage: stage,
 			Requires: requires, Dependencies: dependencies, Provides: provides,

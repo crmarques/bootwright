@@ -5286,7 +5286,7 @@ func TestUnclaimedKindsRefuseBeforeRegistration(t *testing.T) {
 func TestControllerBlockPrecedesEveryOtherBlock(t *testing.T) {
 	t.Parallel()
 	definitions := append([]reconciliation.BlockDefinition{
-		stagedDefinition("controller-prerequisites", reconciliation.StageController),
+		fullControllerDefinition("controller-prerequisites"),
 	}, nestedDefinitions()...)
 	h := newPlannedHarness(t, definitions)
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
@@ -5302,7 +5302,7 @@ func TestControllerBlockPrecedesEveryOtherBlock(t *testing.T) {
 func TestSelectingALaterStageWaitsForTheControllerBlock(t *testing.T) {
 	t.Parallel()
 	definitions := append([]reconciliation.BlockDefinition{
-		stagedDefinition("controller-prerequisites", reconciliation.StageController),
+		fullControllerDefinition("controller-prerequisites"),
 	}, nestedDefinitions()...)
 	h := newPlannedHarness(t, definitions)
 	_, err := h.service.Apply(context.Background(), ApplyRequest{
@@ -5391,7 +5391,7 @@ func TestFailedBlockReportsItsOwnCauseBesideTheTerminalState(t *testing.T) {
 func TestControllerBlockReceivesItsPublicationBoundary(t *testing.T) {
 	t.Parallel()
 	h := newPlannedHarness(t, []reconciliation.BlockDefinition{
-		stagedDefinition("controller-prerequisites", reconciliation.StageController),
+		fullControllerDefinition("controller-prerequisites"),
 	})
 	if _, err := h.service.Apply(context.Background(), ApplyRequest{ContextName: "lab", SkipConfirmation: true}); err != nil {
 		t.Fatal(err)
@@ -5454,7 +5454,7 @@ func TestOnlyTheControllerBlockReceivesThePublicationBoundary(t *testing.T) {
 func TestObservationCannotAuthorizeAHostEffect(t *testing.T) {
 	t.Parallel()
 	h := newPlannedHarness(t, []reconciliation.BlockDefinition{
-		stagedDefinition("controller-prerequisites", reconciliation.StageController),
+		fullControllerDefinition("controller-prerequisites"),
 	})
 	h.capability.outcomes = []Result{{Outcome: reconciliation.OutcomeUnknown}}
 	h.capability.observations = []Observation{{Effect: reconciliation.EffectCompleted, Evidence: json.RawMessage(`{"ok":true}`)}}

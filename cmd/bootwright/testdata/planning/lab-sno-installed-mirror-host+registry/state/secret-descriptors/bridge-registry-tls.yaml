@@ -1,0 +1,15 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Secret
+metadata:
+  name: bridge-registry-tls
+
+spec:
+  type: tlsCertificate
+
+  source:
+    generated:
+      issuerRef: mirror-ca
+      commonName: bridge-registry.lab.example.test
+
+      ipAddresses:
+        - 198.51.100.1

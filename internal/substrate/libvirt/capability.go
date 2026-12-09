@@ -22,6 +22,7 @@ import (
 type HostCapability struct {
 	runner            Runner
 	hostPrerequisites func(api.Catalog, machineref.Placement) []reconciliation.ObjectRef
+	prerequisiteNeeds []reconciliation.NeedClass
 }
 
 // MachineCapability realizes one virtual machine together with its own
@@ -33,8 +34,8 @@ func NewHost(runner Runner) HostCapability { return HostCapability{runner: runne
 
 func NewMachine(runner Runner) MachineCapability { return MachineCapability{runner: runner} }
 
-func (c HostCapability) WithHostPrerequisites(requirements func(api.Catalog, machineref.Placement) []reconciliation.ObjectRef) HostCapability {
-	c.hostPrerequisites = requirements
+func (c HostCapability) WithHostPrerequisites(requirements func(api.Catalog, machineref.Placement) []reconciliation.ObjectRef, classes ...reconciliation.NeedClass) HostCapability {
+	c.hostPrerequisites, c.prerequisiteNeeds = requirements, classes
 	return c
 }
 
@@ -236,6 +237,10 @@ func (c MachineCapability) Plan(ctx context.Context, input lifecycle.PlanInput) 
 // because that listener cannot open before the bridge exists.
 func machineRequires(catalog api.Catalog, provider string, request MachineRequest) []reconciliation.ObjectRef {
 	requires := append([]reconciliation.ObjectRef{{Kind: HostKind, Object: provider, Family: substrate.HostFamily}}, managedservice.MirrorRequirements(catalog, request.Controller.ImageSource)...)
+	if machineref.ManagesFirewall(catalog, request.Placement.Machine) && machineref.FirewallGrantAddress(request.Controller.Address) {
+		requires = append(requires, reconciliation.ObjectRef{Kind: MachineKind, Object: request.Placement.Machine,
+			Family: machineref.FirewallPortGrantPrefix + request.Identity.Block})
+	}
 	for _, bridged := range substrate.BridgeProviders(catalog, request.Placement.Machine, request.Controller.Address) {
 		if bridged != provider {
 			requires = append(requires, reconciliation.ObjectRef{Kind: HostKind, Object: bridged, Family: substrate.HostFamily})

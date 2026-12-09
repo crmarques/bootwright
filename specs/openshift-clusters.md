@@ -865,15 +865,19 @@ secret. A name that does not resolve, that resolves elsewhere, or that resolves
 to its frozen address and any other fails the block naming each such name, its
 answers and the address it must answer with, and nothing is booted.
 
-Bootwright configures no resolver on the controller: routing each cluster zone
-to the name server that serves it is the operator's prerequisite, as for any
+The install waits for the managed DNSServers in the controller Machine's
+network configuration and uses external resolvers through the host's existing
+configuration (`TestTheInstallWaitsForTheControllersDNSServers`). The operator
+routes each cluster zone to its server, as for any
 [managed network service](infrastructure-services.md#managed-network-services).
-[Preflight](#preflight) proves the route before an apply with the same
-resolution, and the block's proof stays the gate.
+[Preflight](#preflight) proves the route before apply with the same resolution.
 
 **Boot.** Nodes are booted in rounds of the cluster's frozen fan-out, in
 node-name order, each through
 [its own substrate's boot operation](substrates.md#identity-and-power-operations).
+The plan waits for virtual node realization, physical node presence and each
+declared Linux preflight result
+(`TestDroppingTheFamilyLessMachineNeedKeepsThePreflightOrdered`).
 Before anything is presented, each node the boot does not skip is proved
 through its substrate's pre-boot proof, exactly as an OS installation proves
 its target: a machine the substrate created by its BMC answering with

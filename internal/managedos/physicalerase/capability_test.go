@@ -276,6 +276,10 @@ func (p retiringPolicy) PhysicalRetirement(_ api.Catalog, machine string) ([]rec
 	return []reconciliation.ObjectRef{{Kind: "CephCluster", Object: "holds-" + machine, Family: p.family}}, nil
 }
 
+func (p retiringPolicy) RetirementNeed() reconciliation.NeedClass {
+	return reconciliation.NeedClass{Target: "CephCluster", Provision: p.family}
+}
+
 // Installation and erasure wait for the retirement of every policy composition
 // binds, each named by its API object and family, never by a block identity.
 func TestPhysicalInstallationAndEraseWaitForEveryRetirementPolicy(t *testing.T) {

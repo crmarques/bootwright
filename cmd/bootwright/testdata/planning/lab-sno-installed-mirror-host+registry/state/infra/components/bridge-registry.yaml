@@ -1,0 +1,18 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Registry
+metadata:
+  name: bridge-registry
+
+spec:
+  management: managed
+  machineRef: controller
+  implementation: distribution
+  port: 5000
+  credentialsRef: mirror-registry-credentials
+
+  tls:
+    secretRef: bridge-registry-tls
+
+  endpoints:
+    - name: bridge
+      addressRef: bridge

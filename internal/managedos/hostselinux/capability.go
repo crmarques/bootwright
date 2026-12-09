@@ -254,6 +254,11 @@ func (Capability) Hosts(block reconciliation.Block) ([]capability.HostUse, error
 	return []capability.HostUse{{Machine: block.Object, Use: capability.Placed}}, nil
 }
 
+func (Capability) NeedClasses() []reconciliation.NeedClass {
+	return []reconciliation.NeedClass{{Kinds: []string{string(api.Machine)}, Target: string(api.Machine),
+		Provision: machine.HardwareFamily, Rule: "the Machine itself, reached over SSH"}}
+}
+
 func effects(machine string) []reconciliation.LocatedEffect {
 	root := "machine/" + machine + "/root"
 	return []reconciliation.LocatedEffect{

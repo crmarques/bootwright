@@ -26,6 +26,7 @@ import (
 // never uninstalls: what it installs is shared by every context on this host.
 type Capability struct {
 	hostPrerequisites func(api.Catalog) ([]reconciliation.ObjectRef, error)
+	prerequisiteNeeds []reconciliation.NeedClass
 	tools             ToolCatalog
 	packages          HostPackages
 	setup             SetupLock
@@ -37,8 +38,8 @@ func New(tools ToolCatalog, packages HostPackages, setup SetupLock, installer In
 }
 
 // WithHostPrerequisites binds host preparation which must precede client acquisition.
-func (c Capability) WithHostPrerequisites(requirements func(api.Catalog) ([]reconciliation.ObjectRef, error)) Capability {
-	c.hostPrerequisites = requirements
+func (c Capability) WithHostPrerequisites(requirements func(api.Catalog) ([]reconciliation.ObjectRef, error), classes ...reconciliation.NeedClass) Capability {
+	c.hostPrerequisites, c.prerequisiteNeeds = requirements, classes
 	return c
 }
 
@@ -88,8 +89,11 @@ func (c Capability) Plan(ctx context.Context, input lifecycle.PlanInput) (lifecy
 	if input.Preparation != nil {
 		return lifecycle.CapabilityPlan{Definitions: []reconciliation.BlockDefinition{first}, Secrets: packages.secretReferences()}, nil
 	}
-	second, err := stageBlock(input.Verb, selection.EnvironmentName(), MirroredClientsBlockID, clients,
-		append([]reconciliation.ObjectRef{{Kind: string(api.ArtifactServer), Object: mirror.Server.Name(), Family: reconciliation.EveryBlock}}, prerequisites...))
+	mirrorNeeds := []reconciliation.ObjectRef{
+		{Kind: string(api.ArtifactServer), Object: mirror.Server.Name(), Family: infrastructureservices.ManagedServiceFamily},
+		{Kind: string(api.ArtifactServer), Object: mirror.Server.Name(), Family: infrastructureservices.MirrorFillFamily},
+	}
+	second, err := stageBlock(input.Verb, selection.EnvironmentName(), MirroredClientsBlockID, clients, append(mirrorNeeds, prerequisites...))
 	if err != nil {
 		return empty, err
 	}
@@ -102,11 +106,19 @@ func stageBlock(verb reconciliation.Verb, environment, id string, request Reques
 	if err != nil {
 		return reconciliation.BlockDefinition{}, err
 	}
+	var provides []reconciliation.Provision
+	if request.Part != PartMirroredClients {
+		provides = append(provides, reconciliation.Provision{Kind: Kind, Object: environment, Name: controller.PackagesProvision, Unique: true})
+	}
+	if request.Part != PartPrerequisites {
+		provides = append(provides, reconciliation.Provision{Kind: Kind, Object: environment, Name: controller.ClientsProvision, Unique: true})
+	}
 	return reconciliation.BlockDefinition{
 		ID:             id,
 		Description:    description(verb, environment, request),
 		Stage:          reconciliation.StageController,
 		Requires:       requires,
+		Provides:       provides,
 		Impacts:        impacts(verb, request),
 		Groups:         groups(verb, request.Machine),
 		Kind:           Kind,

@@ -112,7 +112,7 @@ func TestPlanRequiresTheMachineAndEveryServiceItUses(t *testing.T) {
 	plan, _ := New(nil).WithMedia(labMedia()).Plan(context.Background(), planInput(reconciliation.Apply))
 	want := []reconciliation.ObjectRef{
 		{Kind: "Machine", Object: "rhel-01", Family: substrate.MachineFamily},
-		{Kind: "ArtifactServer", Object: "lab-artifacts", Family: reconciliation.EveryBlock},
+		{Kind: "ArtifactServer", Object: "lab-artifacts", Family: infrastructureservices.ManagedServiceFamily},
 		{Kind: "DNSServer", Object: "lab-dns", Family: "managed-service"},
 		{Kind: "NTPServer", Object: "lab-ntp", Family: "managed-service"},
 		{Kind: TreeKind, Object: "rhel-9-8", Family: TreeFamily},

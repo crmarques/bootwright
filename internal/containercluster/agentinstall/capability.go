@@ -28,6 +28,14 @@ type MediaCapability struct {
 	identities    Identities
 }
 
+func (MediaCapability) ClientTools(block reconciliation.Block) []string {
+	request, err := DecodeMediaRequest(block.Request)
+	if err != nil {
+		return nil
+	}
+	return []string{request.Tool.Kind, clientTool}
+}
+
 func NewMedia(runner Runner, authorizedKey AuthorizedKey) MediaCapability {
 	return MediaCapability{runner: runner, authorizedKey: authorizedKey}
 }
@@ -95,7 +103,7 @@ func (c MediaCapability) Plan(ctx context.Context, input lifecycle.PlanInput) (l
 func mediaRequires(needs Requirements) []reconciliation.ObjectRef {
 	references := make([]reconciliation.ObjectRef, 0, len(needs.ArtifactServers))
 	for _, name := range needs.ArtifactServers {
-		references = append(references, reconciliation.ObjectRef{Kind: "ArtifactServer", Object: name, Family: reconciliation.EveryBlock})
+		references = append(references, reconciliation.ObjectRef{Kind: "ArtifactServer", Object: name, Family: infrastructureservices.ManagedServiceFamily})
 	}
 	for _, name := range needs.VolumeMachines {
 		references = append(references, reconciliation.ObjectRef{Kind: "Machine", Object: name, Family: substrate.MachineFamily})

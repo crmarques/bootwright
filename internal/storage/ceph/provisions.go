@@ -8,8 +8,9 @@ import (
 )
 
 const (
-	RootFacet     = "ceph-root"
-	SettingsFacet = "ceph-settings"
+	RootFacet            = "ceph-root"
+	SettingsFacet        = "ceph-settings"
+	IngressOverrideFacet = "ingress-override"
 )
 
 func UnitFacet(unit ServiceUnit) string {
@@ -28,6 +29,8 @@ func coreProvisions(request Request) []reconciliation.Provision {
 		return []reconciliation.Provision{{Kind: string(api.CephCluster), Object: request.Cluster, Name: name}}
 	}
 	switch {
+	case request.Service != nil && request.Service.Type == "monitoring":
+		return append(provision(UnitFacet(*request.Service)), provision(IngressOverrideFacet)...)
 	case request.Service != nil:
 		return provision(UnitFacet(*request.Service))
 	case request.Action == "cluster":

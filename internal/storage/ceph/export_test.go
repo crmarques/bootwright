@@ -61,20 +61,33 @@ func TestExportRequestGolden(t *testing.T) {
 			name += "-gateway"
 		}
 		matchesGolden(t, name, block.Request, false)
-		r, err := DecodeConsumerRequest(block.Request)
-		if err != nil {
+		if _, err := DecodeConsumerRequest(block.Request); err != nil {
 			t.Fatal(err)
 		}
 		if block.ID != "ceph-consumer-consumer" || block.Implementation != ConsumerImplementation || !slices.Equal(block.Exclusive, []string{"ceph-mgr/example", "ceph/example"}) {
 			t.Fatalf("wrong block: %+v", block)
 		}
-		for _, ref := range []reconciliation.ObjectRef{{Kind: string(api.CephCluster), Object: r.Cluster, Family: reconciliation.EveryBlock}, {Kind: string(api.CephPool), Object: "block", Family: CoreFamily}, {Kind: string(api.CephFilesystem), Object: "files", Family: CoreFamily}} {
-			if !slices.Contains(block.Requires, ref) {
-				t.Fatalf("missing prerequisite %+v", ref)
-			}
+	}
+}
+
+func TestTheConsumerDependsOnlyOnWhatItReads(t *testing.T) {
+	t.Parallel()
+	for _, gateway := range []bool{false, true} {
+		block := managedExportPlan(t, gateway)
+		want := []reconciliation.ObjectRef{
+			{Kind: string(api.CephCluster), Object: "example", Family: RootFacet, Field: "spec.clusterRef"},
+			{Kind: string(api.CephCluster), Object: "example", Family: ImageFamily, Field: "spec.clusterRef"},
+			{Kind: string(api.CephPool), Object: "block", Family: CoreFamily},
+			{Kind: string(api.CephFilesystem), Object: "files", Family: CoreFamily},
+			clusterNeed("example", UnitFacet(ServiceUnit{Type: "monitoring"})),
 		}
-		if !slices.Contains(block.Requires, clusterNeed("example", UnitFacet(ServiceUnit{Type: "monitoring"}))) {
-			t.Fatal("monitoring not required")
+		if gateway {
+			want = append(want, reconciliation.ObjectRef{
+				Kind: string(api.CephObjectGateway), Object: "objects", Family: CoreFamily, Field: "spec.dataFoundation.objectGatewayRef",
+			})
+		}
+		if !slices.Equal(block.Requires, want) {
+			t.Errorf("gateway %t requires %v, want %v", gateway, block.Requires, want)
 		}
 	}
 }

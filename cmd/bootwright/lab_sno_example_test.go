@@ -146,7 +146,7 @@ func TestLabSNOExampleDerivesItsInstallerInputs(t *testing.T) {
 	if media[0].Image.URL != "https://192.0.2.1:8443/private/clusters/sno" {
 		t.Fatalf("image = %+v", media[0].Image)
 	}
-	if got := needs[0]; len(got.Machines) != 1 || got.Machines[0] != "sno-01" ||
+	if got := needs[0]; len(got.Machines) != 1 || got.Machines[0].Object != "sno-01" ||
 		len(got.ArtifactServers) != 1 || len(got.DNSServers) != 1 || len(got.NTPServers) != 1 {
 		t.Fatalf("requirements = %+v", got)
 	}

@@ -159,7 +159,11 @@ func TestAManagedImageMirrorIsReadAtItsEndpointAndNeverByItsOwnHost(t *testing.T
 	if got != "203.0.113.20:5000/"+origin || source == nil || *source != (ImageSource{Host: "203.0.113.20:5000", CredentialsRef: "mirror-push", CredentialsType: "usernamePassword", TrustBundleRef: "mirror-ca"}) {
 		t.Fatalf("mirrored to %s with %+v", got, source)
 	}
-	if required := MirrorRequirements(catalog, source); !slices.Equal(required, []reconciliation.ObjectRef{{Kind: "Registry", Object: "mirror", Family: reconciliation.EveryBlock}}) {
+	want := []reconciliation.ObjectRef{
+		{Kind: "Registry", Object: "mirror", Family: infrastructureservices.ManagedServiceFamily},
+		{Kind: "Registry", Object: "mirror", Family: infrastructureservices.MirrorFillFamily},
+	}
+	if required := MirrorRequirements(catalog, source); !slices.Equal(required, want) {
 		t.Fatalf("a consumer requires %+v", required)
 	}
 	if got, source := MirroredImage(catalog, origin, ImageConsumer{Identity: "Proxy/egress", Machine: "mirror-host"}); got != origin || source != nil || MirrorRequirements(catalog, source) != nil {

@@ -1,0 +1,16 @@
+# A throwaway key whose private half was destroyed when it was generated, so a
+# live fill of this example refuses until it is replaced: declare the
+# publisher's own public key here, for Red Hat the sigstore release key the
+# OpenShift cluster page of the API reference links.
+apiVersion: bootwright.io/v1alpha1
+kind: TrustedSigner
+metadata:
+  name: release-signer
+
+spec:
+  sigstoreSigned:
+    keyData: |
+      -----BEGIN PUBLIC KEY-----
+      MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEWZLYlFIjXOxHXVNY0ofCIZvpqR5u
+      1UJFBDsIAkkXA8J+yH0Hf5dBJFMRZPKxaEoeWUGVezRW/eJUyh8aCTgYaQ==
+      -----END PUBLIC KEY-----

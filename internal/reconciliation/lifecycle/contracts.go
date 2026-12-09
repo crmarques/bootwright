@@ -654,6 +654,12 @@ type CapabilityBinding struct {
 	Family         string
 }
 
+// NeedDeclarer names every class of need the capability's blocks emit; every
+// production capability is one (TestEveryProductionCapabilityDeclaresItsNeedClasses).
+type NeedDeclarer interface {
+	NeedClasses() []reconciliation.NeedClass
+}
+
 // CapabilityResolver is the immutable set of capabilities this executable
 // offers, in canonical API-kind order. Bindings names what it can realize so
 // the engine neither hard-codes a kind nor discovers one at runtime.
@@ -723,6 +729,10 @@ type Carrier interface {
 
 type NothingLive interface {
 	RecordProves(BlockEvidence) bool
+}
+
+type ClientToolConsumer interface {
+	ClientTools(reconciliation.Block) []string
 }
 
 // ToolLocator is the controller stage capability's answer to every other block
@@ -1199,8 +1209,8 @@ type StageTailConsumer interface {
 	StageTail(reconciliation.BlockDefinition) (reconciliation.ObjectRef, bool, error)
 }
 
-type ControllerIndependent interface {
-	IndependentOfController(reconciliation.BlockDefinition) bool
+type ControllerPackageConsumer interface {
+	NeedsControllerPackages(reconciliation.Block) bool
 }
 
 type ControllerPrecursor interface {

@@ -22,6 +22,8 @@ const (
 
 const InstallFamily = "os-install"
 
+const DiscoveryFamily = "os-disk-discovery"
+
 const TreeFamily = "os-package-tree"
 
 // Placement fixes where one block's effect runs. The local arm needs no

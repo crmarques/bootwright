@@ -468,9 +468,10 @@ families (`TestTheTemplateGrownToSixtyFourCephHostsPlans`). The removal of
 the 110-host plan plans and fits what its apply kept
 (`TestTheLargestAdmittedTemplatePlansAndFitsItsRemovalInLinearReads`).
 
-The graph includes the following dependencies where the desired graph needs
-them; the [reference edges](state-reconciliation.md#reference-edges) catalog
-lists the requirements each storage family emits:
+The [storage family order](#storage-family-order) lists direct edges between
+storage blocks. The [reference edges](state-reconciliation.md#reference-edges)
+catalog lists the requirements each storage family emits. Selected ordering
+and request contracts follow.
 
 - Verified Machine and managed-OS completion, declared host networks, name and
   time services, trusted remote access, package and registry access, and
@@ -484,6 +485,14 @@ lists the requirements each storage family emits:
   per-host preparation precedes its service and OSD effects. Enrollment and
   required MON/MGR placement precede final membership, quorum and topology
   readiness. Seed readiness alone never proves the completed cluster ready.
+- Ceph host preparation needs each physical peer's `host-present/<machine>`
+  provision from the peer's substrate claim. A provided peer reached over SSH
+  provides presence through its hardware claim
+  (`TestACephHostNeedsItsPeersHostPresent`). Preparation also waits for each
+  physical peer's Bootwright OS installation, including any erase policy the
+  installation holds, before needing the peer powered on. Every host's original apply
+  dependency evidence retains the physical presence proofs its worker reads
+  (`TestACephHostsApplyProvedHoldsEveryPhysicalPeerPresence`).
 - OSD inventory, CRUSH topology and any stretch activation precede the placement
   policies and pools that rely on them. Placement and pool protection are
   checked against proved live capacity as well as declared capacity.
@@ -493,15 +502,13 @@ lists the requirements each storage family emits:
 - Every child block of a cluster (its settings block, its service-unit blocks,
   object gateways and their zone pool blocks, placement policies, pools,
   clients, RBD images, filesystems, subvolumes, NFS exports and SMB resources)
-  depends on the cluster block by its block identity, never through the
-  CephCluster API identity that the cluster's image, host, settings and
-  service-unit blocks share; a client still follows its pool through the
-  CephPool it names.
+  depends directly on the cluster block, and a client follows the CephPool it
+  selects.
 - A service-unit block `ceph-service-<cluster>-<type>[-<id>]` (Kind
   CephCluster, claims per [removal and concurrency](#claims-and-throttle)) applies the native documents of
   one unit type (for NFS, one `nfs` service with the ingress that fronts it)
-  and depends on the cluster and image blocks by ID, on the settings block when
-  one is planned, and on any blocks its type names; its deadline is fixed per
+  and depends on the cluster block, its image provision, the settings block
+  when one is planned, and any blocks its type names; its deadline is fixed per
   type and does not grow with the host count, except the `nvmeof` unit's, which
   [NVMe-oF subsystems](#nvme-of-subsystems) derives from its placement. For monitoring, every declared `prometheus`, `alertmanager`,
   `grafana`, `node-exporter`, `ceph-exporter`, `snmp-gateway`, `loki`,
@@ -726,6 +733,43 @@ links each matrix combination that this table refuses.
 The [`clusterSSH.transport` field rule](api/ceph.md) states what omission
 selects and that `validate` refuses `native`, so the transport part of this
 row holds only as a guard behind admission.
+
+## Storage family order
+
+Each row lists direct prerequisites between storage blocks. The [reference edges](state-reconciliation.md#reference-edges)
+hold prerequisites owned by other domains. A removal inverts the apply edges.
+`TestTheStorageFamilyOrderTableMatchesTheFrozenGraphBothWays` compares the rows
+with the frozen planning corpus and a monitored NFS ingress plan.
+
+| Block | Waits for | Why | Condition |
+| --- | --- | --- | --- |
+| `client` | `cluster`, `filesystem`, `image`, `pool`, `subvolume` | Bind client capabilities to the proved cluster and ready targets. | Target edges follow the client references. |
+| `cluster` | `host`, `image` | Bootstrap from prepared hosts using the resolved image. | Every prepared host of the cluster. |
+| `consumer` | `cluster`, `filesystem`, `gateway`, `gateway zone pool`, `image`, `monitoring unit`, `pool` | Mint credentials for the selected resources and publish their connection details. | Gateway and zone pools follow the gateway reference. Monitoring is required when declared. |
+| `crash unit` | `cluster`, `image`, `settings` | Apply crash services with the cluster's native configuration. | The settings step is required when planned. |
+| `filesystem` | `cluster`, `image`, `pool` | Realize the filesystem over its ready metadata and data pools. | Each pool the filesystem names. |
+| `gateway zone pool` | `cluster`, `image` | Realize the backing pool in the gateway's cluster. | Each pool that the gateway derives. |
+| `gateway` | `cluster`, `gateway zone pool`, `image`, `monitoring unit`, `pool`, `settings` | Realize RGW over its ready zone pools and apply the ingress template. | Pool edges follow the zone placement. A fronted gateway needs the monitoring override when declared, and settings when its ingress uses auxiliary images. |
+| `host` | `image`, `physical-retirement` | Prepare the host against the resolved images and physical retirement policy. | Physical retirement is required when the cluster has physical hosts. |
+| `image` | none | Resolve the selected image and auxiliary images before host preparation. | Every managed cluster's image selection. |
+| `mgmt-gateway unit` | `cluster`, `image`, `monitoring unit`, `settings` | Start the management gateway with the declared monitoring services and native settings. | The monitoring and settings steps are required when planned. |
+| `monitoring unit` | `cluster`, `image`, `settings` | Apply the cluster's monitoring templates and native documents. | The settings step is required when planned. |
+| `nfs unit` | `cluster`, `image`, `monitoring unit`, `settings` | Start the NFS service with its native settings and ingress template. | Settings are required when planned. A fronted NFS service needs the monitoring override when declared. |
+| `nfs-export` | `cluster`, `filesystem`, `image`, `nfs unit`, `object-user`, `subvolume` | Export a ready backing resource through the selected NFS service. | The backing reference selects a filesystem, subvolume or object user. |
+| `nvmeof unit` | `cluster`, `image`, `pool`, `settings` | Start the NVMe-oF service with its configuration pool and native settings. | The settings step is required when planned. |
+| `nvmeof` | `cluster`, `image`, `nvmeof unit`, `rbd` | Publish namespaces on the gateway using the selected RBD images. | Each RBD image named by a namespace. |
+| `object-bucket` | `cluster`, `image`, `object-user` | Create the bucket only after its owner is ready. | The bucket's owner reference. |
+| `object-user` | `cluster`, `gateway`, `gateway zone pool`, `image` | Create the user against the realized gateway and its zone. | The user selects the gateway. |
+| `physical-retirement` | none | Record the physical retirement policy before it can govern an erase. | A cluster with physical Machines. |
+| `policy` | `cluster` | Check placement against the proved cluster's live inventory. | Each selected placement policy. |
+| `pool` | `cluster`, `image`, `policy` | Create the pool under the cluster's declared placement. | The policy step is required when the pool names it. |
+| `rbd-mirror unit` | `cluster`, `image` | Start the mirroring service on the proved cluster. | Each declared mirroring unit. |
+| `rbd` | `cluster`, `image`, `pool` | Create the image in a ready pool. | The metadata pool and any separate data pool. |
+| `replication` | `cluster`, `image`, `pool`, `rbd`, `rbd-mirror unit` | Configure mirroring across two proved clusters and their ready pools and images. | The secondary cluster supplies the mirroring unit. |
+| `settings` | `cluster`, `image` | Apply configuration to the proved cluster using its resolved image. | The cluster derives a settings step. |
+| `signon` | `cluster`, `image`, `mgmt-gateway unit`, `settings` | Attach sign-on to the ready management gateway. | The settings step is required when planned. |
+| `smb` | `cluster`, `filesystem`, `image`, `settings`, `smb`, `subvolume` | Configure a service or share over the requested backing and SMB resources. | The resource references select its backing and sibling SMB resources. |
+| `subvolume` | `cluster`, `filesystem`, `image` | Create the subvolume in the ready filesystem. | The subvolume's filesystem reference. |
 
 ## Stretch topology
 
@@ -2140,7 +2184,10 @@ transition.
 A managed [CephConsumer](ceph-resources.md#cephconsumer) is realized by
 its consumer block, which mints the consumer's own principals and produces its
 external-cluster details in custody; it installs nothing on the consuming
-cluster.
+cluster. The consumer waits directly for its cluster's root and image, its
+RBD pool and filesystem, the declared monitoring unit and any named object
+gateway (`TestTheConsumerDependsOnlyOnWhatItReads`). A managed gateway DNS
+publication follows the [attached gateway DNS](ceph-resources.md#attached-gateway-dns) rule.
 
 ### Object users and buckets
 
@@ -3036,9 +3083,12 @@ The general monitoring worker owns a required override at
 The HAProxy override at `mgr/cephadm/services/ingress/haproxy.cfg` has separate
 `monitoring-haproxy-attempt.json` and `monitoring-haproxy-complete.json` records
 under the identical protocol. Both complete before any monitoring service
-apply. An NFS unit with ingress depends on the declared monitoring unit,
-as object and management gateways do; this general dependency has no version
-condition.
+apply. When the cluster declares monitoring, each block with an ingress
+waits for the monitoring unit's `ingress-override` provision
+(`TestNFSIngressWaitsForMonitoringTemplatesWithoutACycle`,
+`TestTheObjectGatewayWaitsForTheMonitoringOverride`). A management gateway
+needs that provision whenever monitoring is declared
+(`TestGatewayUnitDependsOnMonitoringUnit`).
 Before any monitoring service apply, it binds the recovery scope, held image
 ID, native source digests and desired template digest, records the attempt,
 rechecks the native key and sets it through stdin. Exact readback precedes

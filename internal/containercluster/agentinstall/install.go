@@ -109,15 +109,9 @@ func (c InstallCapability) Plan(ctx context.Context, input lifecycle.PlanInput) 
 	return plan, nil
 }
 
-// installRequires names the API objects this block waits for. Every node must
-// be realized before it is booted, and the resolvers the nodes use must answer
-// while they install.
+// installRequires names the node proofs and services the installer reads.
 func installRequires(needs Requirements) []reconciliation.ObjectRef {
-	var references []reconciliation.ObjectRef
-	for _, name := range needs.Machines {
-		references = append(references, reconciliation.ObjectRef{Kind: "Machine", Object: name, Family: reconciliation.EveryBlock})
-	}
-	references = append(references, eraseRequires(needs)...)
+	references := append(slices.Clone(needs.Machines), eraseRequires(needs)...)
 	for _, name := range needs.DNSServers {
 		references = append(references, reconciliation.ObjectRef{Kind: "DNSServer", Object: name, Family: infrastructureservices.ManagedServiceFamily})
 	}
@@ -518,6 +512,18 @@ func (c InstallCapability) prepare(ctx context.Context, execution lifecycle.Exec
 		return InstallRequest{}, err
 	}
 	return request, nil
+}
+
+func (InstallCapability) ClientTools(block reconciliation.Block) []string {
+	request, err := DecodeInstallRequest(block.Request)
+	if err != nil {
+		return nil
+	}
+	tools := []string{request.Tool.Kind, clientTool}
+	for _, tool := range request.PortTools {
+		tools = append(tools, tool.Kind)
+	}
+	return tools
 }
 
 const ocExecutable = "oc"

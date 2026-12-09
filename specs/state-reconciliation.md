@@ -2595,15 +2595,15 @@ The `controller` stage is the one exception, owned by the engine.
 A first apply may bind the context to this host when it registers any work.
 That ownership proof runs even when the selected graph has no controller
 prerequisites, or when an explicit selection excludes the controller stage.
-Once requirements resolve, `lifecycle.DependOnController` chains the
-controller blocks in dependency order. A controller block waits only on blocks
-whose capability precedes the controller (`ControllerPrecursor`), such as an
-[artifact mirror](api/environment.md#artifact-mirror)'s, and, past the
-first, only on one waiting on an earlier controller block; any other
-dependency refuses with [`plan.controller-order`](cli/stops.md#plans-preparations-and-authorizations).
-Every other block depends on each controller block, except that controller
-block's ancestors and a block whose capability is `ControllerIndependent`
-(`TestAPrecursorOfALaterControllerBlockMustWaitForAnEarlierOne`).
+The controller publishes `controller-packages` and `controller-clients` in one
+block or two. `lifecycle.DependOnController` finds their providers by provision
+and orders them by dependency. An upstream dependency must declare
+`ControllerPrecursor`, such as an [artifact mirror](api/environment.md#artifact-mirror),
+and must follow an earlier controller block if there is one. Otherwise the
+plan refuses with [`plan.controller-order`](cli/stops.md#plans-preparations-and-authorizations).
+Other blocks wait for packages by default. Blocks declaring client tools
+also wait for clients. Each block's lookup checks its tool declarations
+(`TestAnUndeclaredClientLookupRefusesBeforeAnyEffect`).
 A context that selects no client or native closure beyond the host baseline
 contributes no controller block, and a plan without one is ordered by its
 capabilities alone.
@@ -3121,8 +3121,8 @@ never frozen into a plan or a content digest
 (`TestEveryBindingContractIsInItsImplementationManifest`,
 `TestAPlantedContractFactMovesTheFingerprint`). The
 composition guard (`Agree` on the resolver, read before every verb) refuses
-`engine.wiring-missing`, naming the binding, when a face and its port's
-methods disagree, when a role that realizes a Machine lacks the start power,
+`engine.wiring-missing`, naming the binding, when the binding names no
+family, when a face and its port's methods disagree, when a role that realizes a Machine lacks the start power,
 one of deletion or release, or a root reset or the reason it has none, when
 any other role has one of them, when relax or abandon sits outside a
 host-bound role, when carries and the input-carrier role and its carried
@@ -3187,7 +3187,7 @@ link its role gives, and the guard keeps realizes-machine to the
 
 | Facet | Ports | Rule | Read by |
 | --- | --- | --- | --- |
-| Graph | block definition fields; `StageTailConsumer`, `ControllerIndependent`, `ControllerPrecursor`, `SharedClaimer` | A block names its waits as requirements, never block identities (a [reference edges](#reference-edges) row), its stage, the host resources it will not share and an optional throttle; host preparation adds the waits of [the table below](#host-preparation-relation). For a Machine the planning input names pendable and whose inventory is missing, an inventory capability returns a pending shape of each block it would plan, with the same identity, stage and requirements and never frozen. | planning, before the graph freezes |
+| Graph | block definition fields; `NeedDeclarer`, `StageTailConsumer`, `ControllerPackageConsumer`, `ClientToolConsumer`, `ControllerPrecursor`, `SharedClaimer` | A block names its waits as requirements, never block identities (a [reference edges](#reference-edges) row), its stage, the host resources it will not share and an optional throttle; host preparation adds the waits of [the table below](#host-preparation-relation). For a Machine the planning input names pendable and whose inventory is missing, an inventory capability returns a pending shape of each block it would plan, with the same identity, stage and requirements and never frozen. | planning, before the graph freezes |
 | Host relations | `Hosts` (every capability), `RetainedRootRelease`, `SurvivorCleanup`, `HostedConsumer`, `HostRetirement` | Through the port's facts and these, a block names the Machines its effects live on and how, the Machines it runs on or is a node of, the object hosting it, whether it powers those Machines itself or needs them [running at entry](#power-before-a-new-apply-or-destroy), the power its removal needs on each and its influence (the [removal power column](#removal-power-column)), what each host must have for it to [retire with its hosts](#retirement-need-and-host-coverage), which surviving hosts its own removal cleans, and whether it retires with them. | removal phases and staged destroy |
 | Machine power | `MachineStartPower`, `PowerContainment`, `MachineDeletion`, `MachineRelease`, `HostCoverage`, `RootDiskReset`, `ProvingClaimer` | A block that realizes its Machine is a [power target](#power-before-a-new-apply-or-destroy), read natively or by its host cluster's containment, whose node Machines its online removal needs `on`; it states whether its removal deletes or releases its host, what it [covers](#retirement-need-and-host-coverage) of it, and what root it resets. | power admission, quiescence, staged destroy |
 | Run deadline | `Bounded` | A block's run deadline is its frozen request's derived bound, refused at plan time past its family's ceiling ([run deadlines](#run-deadlines)). | planning |
@@ -3209,19 +3209,27 @@ staged destroy's kept-host answer from every floor.
 
 ### Host preparation relation
 
-`dependOnEnrollment` and `dependOnProvidedUpdates` add the host-preparation
-waits and exclusive keys that [provided block waits](managed-os.md#provided-block-waits)
-states.
+The Machine domain declares ordered readiness steps with their referenced
+inputs. `dependOnHostReadiness` orders direct firewall preparation and host
+listeners by these steps and the listener's placement. `dependOnEnrollment`
+and `dependOnProvidedUpdates` add the other waits and exclusive keys in
+[provided block waits](managed-os.md#provided-block-waits).
 
 ## Reference edges
 
 Each row is one requirement class a capability family emits: the block (its
 family and block kinds), the API object it requires and the provision it
-waits for, and the reference or rule that names that object. A provision is
+waits for, and the reference or rule that names that object.
+`TestTheReferenceEdgesTablesAreGeneratedFromTheDeclarations` holds the
+tables to the need classes the build composes. A provision is
 the target block's family, a facet a capability declares on the blocks that
 provide it, or `every-block`, which every block of the object provides. A
 requirement resolves only to a block that realizes its target and provides its
-provision, so an external service orders nothing. A reference no row names orders
+provision, so an external service orders nothing; a need whose provision is
+none of these fails `TestEveryCorpusNeedNamesABoundFamilyOrAPlannedProvision`.
+A declaration can end in `/*` to describe facets qualified by one name.
+Each need names a concrete provision.
+A reference no row names orders
 nothing; one that can name a realized object needs its family's own ordering
 or a stated reason (`TestEveryReferenceFieldHasAnEdgeRowOrAReason`).
 
@@ -3231,6 +3239,8 @@ ordering its own blocks, as a storage child after its cluster, is not listed.
 corpus through the engine's own planning entry, the unsupported check
 included: every tracked example and every focused input under
 [cmd/bootwright/testdata/planning](../cmd/bootwright/testdata/planning/README.md).
+It also plans the disk-discovery fixtures with the inventory recorded by
+their automatic preparation.
 It fails on a requirement no row names, when a capability omits one a row's
 field path names on its object while a block realizes the target, and on a row
 no corpus input plans. A focused input witnesses a row no example needs, so a
@@ -3243,117 +3253,135 @@ reviewed golden difference.
 
 | Block | Requires | Named by |
 | --- | --- | --- |
-| `substrate-machine` `Machine` | `InfraProvider` from `substrate-host` | `spec.hardware.providerRef` |
-| `substrate-machine` `Machine` | `Registry` from `every-block` | the managed image mirror its BMC pulls through |
-| `os-install` `Machine` | `Machine` from `substrate-machine` | the Machine itself, realized by its substrate |
-| `os-install` `Machine` | `Machine` from `physical-erase` | the Machine itself, when a disk of `spec.hardware` declares an `onRemoval` other than `retain` |
-| `os-install` `Machine` | `MachineInstallProfile` from `os-package-tree` | `spec.os.install.profileRef`, realized when its package tree is hosted |
-| `os-install` `Machine` | `ArtifactServer` from `every-block` | the install profile's and the Machine's artifact endpoints |
-| `os-install` `Machine` | `DNSServer` from `managed-service` | the `dns` selections of the Machine's network configuration |
-| `os-install` `Machine` | `NTPServer` from `managed-service` | `spec.os.install.ntp[].serverRef` |
-| `os-install` `Machine` | `CephCluster` from `storage-physical-retirement` | a storage cluster whose retirement releases this physical Machine first |
-| `os-host-firewall` `Machine` | `Machine` from `os-install` | the Machine itself, whose installation its services' ports wait for |
-| `physical-erase` `Machine` | `Machine` from `substrate-machine` | the Machine itself |
-| `physical-erase` `Machine` | `ArtifactServer` from `every-block` | the erase image's artifact endpoint: the install profile's, or the cluster's Agent installer's for an `os.clusterInstalled` Machine |
-| `physical-erase` `Machine` | `DNSServer` from `managed-service` | the `dns` selections of the Machine's network configuration |
-| `physical-erase` `Machine` | `NTPServer` from `managed-service` | `spec.os.install.ntp[].serverRef` |
-| `physical-erase` `Machine` | `CephCluster` from `storage-physical-retirement` | a storage cluster whose retirement releases this physical Machine first |
-| `os-package-tree` `MachineInstallProfile` | `ArtifactServer` from `every-block` | `spec.installer.anaconda.packageSource.hostedTree.artifactServerEndpoint.serverRef`, `spec.installer.anaconda.redfishVirtualMedia.artifactServerEndpoint.serverRef` |
-| `controller-prerequisites` `Environment` | `ArtifactServer` from `every-block` | `spec.mirror.artifacts.serverRef` |
+| `controller-prerequisites` `Environment` | `ArtifactServer` from `managed-service` | `spec.mirror.artifacts.serverRef` |
+| `controller-prerequisites` `Environment` | `ArtifactServer` from `mirror-fill` | `spec.mirror.artifacts.serverRef` |
 | `controller-prerequisites` `Environment` | `Machine` from `host-firewall-direct` | the controller Machine, when its firewall is managed: its preparation and each grant that waits for no bridge provider |
-| `managed-service` `ArtifactServer`, `DNSServer`, `NTPServer`, `Proxy` | `InfraProvider` from `substrate-host` | the provider whose libvirt bridge carries the service's address |
-| `managed-service` `ArtifactServer`, `DNSServer`, `NTPServer`, `Proxy`, `Registry` | `Machine` from `os-install` | `spec.machineRef`, if installed |
+| `machine-enrollment` `Machine` | `Machine` from `machine-hardware` | the Machine itself, reached over SSH |
+| `managed-service` `ArtifactServer`, `DNSServer`, `NTPServer`, `Proxy`, `Registry` | `InfraProvider` from `substrate-host` | the provider whose libvirt bridge carries the service's address |
 | `managed-service` `ArtifactServer`, `DNSServer`, `NTPServer`, `Proxy`, `Registry` | `Machine` from `machine-hardware` | `spec.machineRef`, over SSH |
 | `managed-service` `ArtifactServer`, `DNSServer`, `NTPServer`, `Proxy`, `Registry` | `Machine` from `os-host-firewall` | `spec.machineRef`, when that Machine's firewall is managed and the service answers on an address other than loopback |
-| `os-provided-hostname` `Machine` | `Machine` from `machine-hardware` | the Machine itself, reached over SSH |
-| `os-provided-time` `Machine` | `Machine` from `machine-hardware` | the Machine itself, reached over SSH |
-| `os-provided-time` `Machine` | `NTPServer` from `managed-service` | `spec.os.provided.ntp[].serverRef` |
-| `os-selinux` `Machine` | `Machine` from `machine-hardware` | the Machine itself, reached over SSH |
-| `os-provided-registration` `Machine` | `Machine` from `machine-hardware` | the Machine itself, reached over SSH |
-| `os-provided-update` `Machine` | `Machine` from `machine-hardware` | the Machine itself, reached over SSH |
-| `os-provided-update` `Machine` | `MachineInstallProfile` from `os-package-tree` | `spec.os.provided.updates.pin.packageTree.profileRef`, realized when its package tree is hosted |
-| `machine-enrollment` `Machine` | `Machine` from `machine-hardware` | the Machine itself, reached over SSH |
-| `managed-service` `ArtifactServer`, `DNSServer`, `NTPServer`, `Proxy` | `Registry` from `every-block` | the managed image mirror it pulls a public image through |
+| `managed-service` `ArtifactServer`, `DNSServer`, `NTPServer`, `Proxy`, `Registry` | `Machine` from `os-install` | `spec.machineRef`, if installed |
+| `managed-service` `ArtifactServer`, `DNSServer`, `NTPServer`, `Proxy`, `Registry` | `Registry` from `managed-service` | the managed image mirror it pulls a public image through |
+| `managed-service` `ArtifactServer`, `DNSServer`, `NTPServer`, `Proxy`, `Registry` | `Registry` from `mirror-fill` | the managed image mirror it pulls a public image through |
 | `mirror-fill` `ArtifactServer` | `ArtifactServer` from `managed-service` | the mirror it fills |
 | `mirror-fill` `ArtifactServer` | `Machine` from `os-install` | `spec.machineRef`, if installed |
-| `mirror-fill` `Registry`, `OpenShiftCluster` | `Registry` from `managed-service` | the image mirror it fills |
+| `mirror-fill` `OpenShiftCluster`, `Registry` | `Machine` from `os-install` | the image mirror's `spec.machineRef`, if installed |
+| `mirror-fill` `OpenShiftCluster`, `Registry` | `Registry` from `managed-service` | the image mirror it fills |
+| `os-disk-discovery` `Machine` | `ArtifactServer` from `managed-service` | the discovery image's artifact endpoint |
+| `os-disk-discovery` `Machine` | `DNSServer` from `managed-service` | the `dns` selections of the Machine's network configuration |
+| `os-disk-discovery` `Machine` | `Machine` from `substrate-machine` | the Machine itself, realized by its substrate |
+| `os-disk-discovery` `Machine` | `NTPServer` from `managed-service` | `spec.os.install.ntp[].serverRef` |
+| `os-disk-discovery` `Machine` | `OpenShiftCluster` from `cluster-media` | the cluster whose discovery image the agent-installed node boots |
+| `os-host-firewall` `Machine` | `InfraProvider` from `substrate-host` | each provider whose managed bridge carries an address a direct grant opens |
+| `os-host-firewall` `Machine` | `Machine` from `os-install` | the Machine itself, whose installation its services' ports wait for |
+| `os-install` `Machine` | `ArtifactServer` from `managed-service` | the install profile's and the Machine's artifact endpoints |
+| `os-install` `Machine` | `CephCluster` from `storage-physical-retirement` | a storage cluster whose retirement releases this physical Machine first |
+| `os-install` `Machine` | `DNSServer` from `managed-service` | the `dns` selections of the Machine's network configuration |
+| `os-install` `Machine` | `Machine` from `os-disk-discovery` | the Machine itself, when its root disk is discovered before it installs |
+| `os-install` `Machine` | `Machine` from `physical-erase` | the Machine itself, when a disk of `spec.hardware` declares an `onRemoval` other than `retain` |
+| `os-install` `Machine` | `Machine` from `substrate-machine` | the Machine itself, realized by its substrate |
+| `os-install` `Machine` | `MachineInstallProfile` from `os-package-tree` | `spec.os.install.profileRef`, realized when its package tree is hosted |
+| `os-install` `Machine` | `NTPServer` from `managed-service` | `spec.os.install.ntp[].serverRef` |
+| `os-package-tree` `MachineInstallProfile` | `ArtifactServer` from `managed-service` | `spec.installer.anaconda.packageSource.hostedTree.artifactServerEndpoint.serverRef`, `spec.installer.anaconda.redfishVirtualMedia.artifactServerEndpoint.serverRef` |
+| `os-provided-hostname` `Machine` | `Machine` from `machine-hardware` | the Machine itself, reached over SSH |
+| `os-provided-registration` `Machine` | `Machine` from `machine-hardware` | the Machine itself, reached over SSH |
+| `os-provided-time` `Machine` | `Machine` from `machine-hardware` | the Machine itself, reached over SSH |
+| `os-provided-time` `Machine` | `NTPServer` from `managed-service` | `spec.os.provided.ntp[].serverRef` |
+| `os-provided-update` `Machine` | `Machine` from `machine-hardware` | the Machine itself, reached over SSH |
+| `os-provided-update` `Machine` | `MachineInstallProfile` from `os-package-tree` | `spec.os.provided.updates.pin.packageTree.profileRef`, realized when its package tree is hosted |
+| `os-selinux` `Machine` | `Machine` from `machine-hardware` | the Machine itself, reached over SSH |
+| `physical-erase` `Machine` | `ArtifactServer` from `managed-service` | the erase image's artifact endpoint |
+| `physical-erase` `Machine` | `CephCluster` from `storage-physical-retirement` | a storage cluster whose retirement releases this physical Machine first |
+| `physical-erase` `Machine` | `DNSServer` from `managed-service` | the `dns` selections of the Machine's network configuration |
+| `physical-erase` `Machine` | `Machine` from `substrate-machine` | the Machine itself, realized by its substrate |
+| `physical-erase` `Machine` | `NTPServer` from `managed-service` | `spec.os.install.ntp[].serverRef` |
+| `substrate-machine` `Machine` | `InfraProvider` from `substrate-host` | `spec.hardware.providerRef`, and each other provider whose managed bridge carries the emulated BMC's bind address |
+| `substrate-machine` `Machine` | `Machine` from `host-firewall-port-grant/*` | the exact grant for an emulated BMC listener exposed on a managed firewall |
+| `substrate-machine` `Machine` | `Registry` from `managed-service` | the managed image mirror its BMC pulls through |
+| `substrate-machine` `Machine` | `Registry` from `mirror-fill` | the managed image mirror its BMC pulls through |
 
 ### Cluster and add-on edges
 
 | Block | Requires | Named by |
 | --- | --- | --- |
-| `substrate-host` `InfraProvider` | `OpenShiftCluster` from `every-block` | `spec.kubevirt.hostClusterRef` |
-| `substrate-host` `InfraProvider` | `ClusterAddonBinding` from `addon-instance` | non-last instances on that host |
-| `substrate-host` `InfraProvider` | `OpenShiftClusterNetwork` from `cluster-network` | that host's network block |
-| `cluster-media` `OpenShiftCluster` | `ArtifactServer` from `every-block` | `spec.install.agent.redfishVirtualMedia.artifactServerEndpoint.serverRef` |
-| `cluster-media` `OpenShiftCluster` | `Proxy` from `managed-service` | `spec.install.proxy.proxyRef` |
-| `cluster-media` `OpenShiftCluster` | `OpenShiftCluster` from `mirror-fill` | its release copy |
-| `cluster-media` `OpenShiftCluster` | `Machine` from `substrate-machine` | each node Machine whose root device hint names a volume its substrate creates |
-| `cluster-media` `OpenShiftCluster` | `Machine` from `physical-erase` | each bare-metal node Machine with a disk whose `onRemoval` is not `retain` |
-| `cluster-install` `OpenShiftCluster` | `Machine` from `physical-erase` | each bare-metal node Machine with a disk whose `onRemoval` is not `retain` |
-| `cluster-install` `OpenShiftCluster` | `OpenShiftCluster` from `cluster-media` | the cluster's own discovery image |
-| `cluster-install` `OpenShiftCluster` | `Machine` from `every-block` | `spec.nodes[].machineRef` |
-| `cluster-install` `OpenShiftCluster` | `DNSServer` from `managed-service` | the `dns` selections of each node's network configuration |
-| `cluster-install` `OpenShiftCluster` | `NTPServer` from `managed-service` | `spec.install.ntp[].serverRef` |
-| `cluster-install` `OpenShiftCluster` | `Proxy` from `managed-service` | `spec.install.proxy.proxyRef` |
-| `cluster-network` `OpenShiftClusterNetwork` | `OpenShiftCluster` from `every-block` | the cluster whose secondary networks it configures |
-| `cluster-network` `OpenShiftClusterNetwork` | `ClusterAddonBinding` from `addon-instance` | the add-on instance on that cluster that provides `nmstate` |
-| `addon-instance` `ClusterAddonBinding` | `OpenShiftCluster` from `every-block` | the binding's `spec.clusterRef` |
+| `addon-instance` `ClusterAddonBinding` | `CephConsumer` from `storage-consumer` | `spec.packages.fdf.cephConsumerRef` |
 | `addon-instance` `ClusterAddonBinding` | `ClusterAddonBinding` from `addon-instance` | each instance on the same cluster providing a capability the package requires |
-| `addon-instance` `ClusterAddonBinding` | `CephConsumer` from `storage-consumer` | the package's `spec.packages.fdf.cephConsumerRef` |
+| `addon-instance` `ClusterAddonBinding` | `OpenShiftCluster` from `every-block` | `spec.clusterRef` |
+| `cluster-install` `OpenShiftCluster` | `DNSServer` from `managed-service` | the `dns` selections of the controller and each node's network configuration |
+| `cluster-install` `OpenShiftCluster` | `Machine` from `host-present/*` | `spec.nodes[].machineRef`, each physical node's presence proof |
+| `cluster-install` `OpenShiftCluster` | `Machine` from `os-disk-discovery` | the Linux preflight result of each node that declares it |
+| `cluster-install` `OpenShiftCluster` | `Machine` from `physical-erase` | each bare-metal node Machine with a disk whose `onRemoval` is not `retain` |
+| `cluster-install` `OpenShiftCluster` | `Machine` from `substrate-machine` | `spec.nodes[].machineRef`, each virtual node's realized substrate |
+| `cluster-install` `OpenShiftCluster` | `NTPServer` from `managed-service` | `spec.install.ntp[].serverRef` |
+| `cluster-install` `OpenShiftCluster` | `OpenShiftCluster` from `cluster-media` | the cluster's own discovery image |
+| `cluster-install` `OpenShiftCluster` | `Proxy` from `managed-service` | `spec.install.proxy.proxyRef` |
+| `cluster-media` `OpenShiftCluster` | `ArtifactServer` from `managed-service` | `spec.install.agent.redfishVirtualMedia.artifactServerEndpoint.serverRef` |
+| `cluster-media` `OpenShiftCluster` | `Machine` from `physical-erase` | each bare-metal node Machine whose erase policy the media must respect |
+| `cluster-media` `OpenShiftCluster` | `Machine` from `substrate-machine` | each node Machine whose root device hint names a volume its substrate creates |
+| `cluster-media` `OpenShiftCluster` | `OpenShiftCluster` from `mirror-fill` | its release copy |
+| `cluster-media` `OpenShiftCluster` | `Proxy` from `managed-service` | `spec.install.proxy.proxyRef` |
+| `cluster-network` `OpenShiftClusterNetwork` | `ClusterAddonBinding` from `addon-instance` | the add-on instance on that cluster that provides `nmstate` |
+| `cluster-network` `OpenShiftClusterNetwork` | `OpenShiftCluster` from `every-block` | the cluster whose secondary networks it configures |
+| `substrate-host` `InfraProvider` | `ClusterAddonBinding` from `addon-instance` | non-last instances on that host |
+| `substrate-host` `InfraProvider` | `Machine` from `host-firewall-prepared` | `spec.libvirt.machineRef`, when that Machine is provided and its firewall is managed |
+| `substrate-host` `InfraProvider` | `Machine` from `machine-hardware` | `spec.libvirt.machineRef`, when that Machine is provided and reached over SSH |
+| `substrate-host` `InfraProvider` | `OpenShiftCluster` from `every-block` | `spec.kubevirt.hostClusterRef` |
+| `substrate-host` `InfraProvider` | `OpenShiftClusterNetwork` from `cluster-network` | that host's network block |
 
 ### Storage edges
 
 | Block | Requires | Named by |
 | --- | --- | --- |
-| `storage-core` `CephCluster` | `CephCluster` from `storage-host` | the cluster's host blocks, which prepare its nodes first |
-| `storage-core` `CephCluster` | `Machine` from `every-block` | `spec.topology.nodes[].machineRef` |
-| `storage-core` `CephCluster` | `Machine` from `host-firewall-listener-restrictions` | the serving Machines of a cluster's [restricted listeners](ceph.md#dashboard-and-monitoring-listener-sources) |
-| `storage-core` `CephCluster` | `Machine` from `machine-hardware` | each provided node Machine other than the controller, reached over SSH |
-| `storage-core` `CephPool` | `CephPlacementPolicy` from `storage-core` | `spec.placementPolicyRef` |
-| `storage-core` `CephRBDImage` | `CephPool` from `storage-core` | `spec.poolRef`, `spec.dataPoolRef` |
-| `storage-core` `CephFilesystem` | `CephPool` from `storage-core` | `spec.metadataPoolRef`, `spec.dataPoolRefs[]` |
-| `storage-core` `CephSubvolume` | `CephFilesystem` from `storage-core` | `spec.filesystemRef` |
-| `storage-core` `CephClient` | `CephPool` from `storage-core` | `spec.poolRef` |
-| `storage-core` `CephClient` | `CephFilesystem` from `storage-core` | `spec.filesystemRef` |
-| `storage-core` `CephClient` | `CephSubvolume` from `storage-core` | `spec.subvolumeRef` |
-| `storage-core` `CephNFSExport` | `CephSubvolume` from `storage-core` | `spec.subvolumeRef` |
-| `storage-core` `CephNFSExport` | `CephFilesystem` from `storage-core` | `spec.filesystemRef` |
-| `storage-core` `CephNFSExport` | `CephObjectUser` from `storage-core` | `spec.objectUserRef` |
-| `storage-core` `CephNVMeoFSubsystem` | `CephRBDImage` from `storage-core` | `spec.namespaces[].imageRef` |
-| `storage-core` `CephObjectUser` | `CephObjectGateway` from `storage-core` | `spec.objectGatewayRef` |
-| `storage-core` `CephObjectBucket` | `CephObjectUser` from `storage-core` | `spec.ownerRef` |
-| `storage-core` `CephObjectGateway` | `CephPool` from `storage-core` | `spec.pools.indexPoolRef`, `spec.pools.dataPoolRef`, `spec.pools.dataExtraPoolRef` |
-| `storage-core` `CephCluster`, `CephPool`, `CephRBDImage`, `CephFilesystem`, `CephSubvolume`, `CephClient`, `CephObjectGateway`, `CephObjectUser`, `CephObjectBucket`, `CephNFSExport`, `CephNVMeoFSubsystem` | `CephCluster` from `storage-image` | the cluster's container image, which every storage block but a placement policy runs |
-| `storage-consumer` `CephConsumer` | `CephCluster` from `every-block` | `spec.clusterRef` |
-| `storage-consumer` `CephConsumer` | `CephPool` from `storage-core` | `spec.dataFoundation.rbdPoolRef` |
+| `storage-consumer` `CephConsumer` | `CephCluster` from `ceph-root` | `spec.clusterRef`, its cluster's proved identity |
+| `storage-consumer` `CephConsumer` | `CephCluster` from `ceph-unit/monitoring` | the cluster's monitoring units |
+| `storage-consumer` `CephConsumer` | `CephCluster` from `storage-image` | `spec.clusterRef`, its cluster's container image |
 | `storage-consumer` `CephConsumer` | `CephFilesystem` from `storage-core` | `spec.dataFoundation.filesystemRef` |
 | `storage-consumer` `CephConsumer` | `CephObjectGateway` from `storage-core` | `spec.dataFoundation.objectGatewayRef` |
-| `storage-consumer` `CephConsumer` | `DNSServer` from `managed-service` | every DNSServer of the selection, when the export names an object gateway |
-| `storage-consumer` `CephConsumer` | `CephCluster` from `ceph-unit/monitoring` | the cluster's monitoring units |
-| `storage-host` `CephCluster` | `Machine` from `every-block` | `spec.topology.nodes[].machineRef`: every block of a node Bootwright installs; each host block also requires every physical peer node on the same terms |
-| `storage-host` `CephCluster` | `MachineInstallProfile` from `os-package-tree` | each node Machine's `spec.os.install.profileRef` |
-| `storage-host` `CephCluster` | `Machine` from `machine-hardware` | each provided node Machine other than the controller, reached over SSH |
-| `storage-host` `CephCluster` | `Machine` from `os-host-firewall` | each provided node Machine that declares an SSH firewall |
+| `storage-consumer` `CephConsumer` | `CephPool` from `storage-core` | `spec.dataFoundation.rbdPoolRef` |
+| `storage-consumer` `CephConsumer` | `DNSServer` from `gateway-name/*` | each managed DNS server publishing the object gateway's endpoint name |
+| `storage-core` `CephClient`, `CephCluster`, `CephFilesystem`, `CephNFSExport`, `CephNVMeoFSubsystem`, `CephObjectBucket`, `CephObjectGateway`, `CephObjectUser`, `CephPool`, `CephRBDImage`, `CephSubvolume` | `CephCluster` from `storage-image` | the cluster's container image, which every storage block but a placement policy runs |
+| `storage-core` `CephClient`, `CephNFSExport`, `CephSubvolume` | `CephFilesystem` from `storage-core` | `spec.filesystemRef` |
+| `storage-core` `CephClient` | `CephPool` from `storage-core` | `spec.poolRef` |
+| `storage-core` `CephClient`, `CephNFSExport` | `CephSubvolume` from `storage-core` | `spec.subvolumeRef` |
+| `storage-core` `CephCluster`, `CephObjectGateway` | `CephCluster` from `ingress-override` | the monitoring unit that prepares the ingress template, when monitoring is declared and the block includes an ingress or runs the management gateway |
+| `storage-core` `CephCluster` | `CephCluster` from `storage-host` | the cluster's host blocks, which prepare its nodes first |
+| `storage-core` `CephCluster` | `Machine` from `every-block` | `spec.topology.nodes[].machineRef` |
+| `storage-core` `CephCluster` | `Machine` from `host-firewall-listener-restrictions` | each Machine serving a restricted sign-on listener |
+| `storage-core` `CephCluster` | `Machine` from `machine-hardware` | each provided node Machine other than the controller, reached over SSH |
+| `storage-core` `CephFilesystem` | `CephPool` from `storage-core` | `spec.dataPoolRefs[]`, `spec.metadataPoolRef` |
+| `storage-core` `CephNFSExport` | `CephObjectUser` from `storage-core` | `spec.objectUserRef` |
+| `storage-core` `CephNVMeoFSubsystem` | `CephRBDImage` from `storage-core` | `spec.namespaces[].imageRef` |
+| `storage-core` `CephObjectBucket` | `CephObjectUser` from `storage-core` | `spec.ownerRef` |
+| `storage-core` `CephObjectGateway` | `CephPool` from `storage-core` | `spec.pools.dataExtraPoolRef`, `spec.pools.dataPoolRef`, `spec.pools.indexPoolRef` |
+| `storage-core` `CephObjectUser` | `CephObjectGateway` from `storage-core` | `spec.objectGatewayRef` |
+| `storage-core` `CephPool` | `CephPlacementPolicy` from `storage-core` | `spec.placementPolicyRef` |
+| `storage-core` `CephRBDImage` | `CephPool` from `storage-core` | `spec.dataPoolRef`, `spec.poolRef` |
 | `storage-host` `CephCluster` | `CephCluster` from `storage-image` | the cluster's container image |
 | `storage-host` `CephCluster` | `CephCluster` from `storage-physical-retirement` | the cluster's retirement record, when a node is physical |
+| `storage-host` `CephCluster` | `Machine` from `every-block` | `spec.topology.nodes[].machineRef`, every block of its own node when Bootwright installs it |
+| `storage-host` `CephCluster` | `Machine` from `host-present/*` | the presence proof of each physical peer and the SSH hardware claim of a provided peer |
+| `storage-host` `CephCluster` | `Machine` from `machine-hardware` | each provided node Machine other than the controller, reached over SSH |
+| `storage-host` `CephCluster` | `Machine` from `os-host-firewall` | each provided node Machine that declares an SSH firewall |
+| `storage-host` `CephCluster` | `Machine` from `os-install` | each physical peer whose OS installation requires it off before Linux is ready |
+| `storage-host` `CephCluster` | `MachineInstallProfile` from `os-package-tree` | each node Machine's `spec.os.install.profileRef` |
+| `storage-physical-retirement` `CephCluster` | `Machine` from `os-disk-discovery` | each physical node whose declared discovery supplies retirement inventory |
 | `storage-physical-retirement` `CephCluster` | `Machine` from `substrate-machine` | `spec.topology.nodes[].machineRef` |
-| `storage-replication` `CephReplication` | `CephPool` from `storage-core` | `spec.poolRef`, `spec.peerPoolRef` |
-| `storage-replication` `CephReplication` | `CephRBDImage` from `storage-core` | `spec.imageRefs[]` |
 | `storage-replication` `CephReplication` | `CephCluster` from `ceph-root` | the clusters of both of its pools |
-| `storage-replication` `CephReplication` | `CephCluster` from `storage-image` | both clusters' container images |
 | `storage-replication` `CephReplication` | `CephCluster` from `ceph-unit/rbd-mirror` | the secondary cluster's mirroring unit |
-| `storage-smb` `CephSMBResource` | `CephSMBResource` from `storage-smb` | `spec.smbClusterRef`, `spec.resourceRefs[]` |
-| `storage-smb` `CephSMBResource` | `CephSubvolume` from `storage-core` | `spec.subvolumeRef` |
-| `storage-smb` `CephSMBResource` | `CephFilesystem` from `storage-core` | `spec.filesystemRef` |
-| `storage-smb` `CephSMBResource` | `CephCluster` from `ceph-root` | `spec.clusterRef` |
-| `storage-smb` `CephSMBResource` | `CephCluster` from `storage-image` | its cluster's container image |
-| `storage-smb` `CephSMBResource` | `CephCluster` from `ceph-settings` | its cluster's settings |
+| `storage-replication` `CephReplication` | `CephCluster` from `storage-image` | both clusters' container images |
+| `storage-replication` `CephReplication` | `CephPool` from `storage-core` | `spec.peerPoolRef`, `spec.poolRef` |
+| `storage-replication` `CephReplication` | `CephRBDImage` from `storage-core` | `spec.imageRefs[]` |
 | `storage-signon` `CephSignOn` | `CephCluster` from `ceph-root` | `spec.clusterRef` |
-| `storage-signon` `CephSignOn` | `CephCluster` from `storage-image` | its cluster's container image |
-| `storage-signon` `CephSignOn` | `CephCluster` from `ceph-unit/mgmt-gateway` | its cluster's management gateway unit |
-| `storage-signon` `CephSignOn` | `Machine` from `host-firewall-listener-restrictions` | each Machine serving a restricted listener of its cluster |
 | `storage-signon` `CephSignOn` | `CephCluster` from `ceph-settings` | its cluster's settings, when it declares any |
+| `storage-signon` `CephSignOn` | `CephCluster` from `ceph-unit/mgmt-gateway` | its cluster's management gateway unit |
+| `storage-signon` `CephSignOn` | `CephCluster` from `storage-image` | its cluster's container image |
+| `storage-signon` `CephSignOn` | `Machine` from `host-firewall-listener-restrictions` | each Machine serving a restricted listener of its cluster |
+| `storage-smb` `CephSMBResource` | `CephCluster` from `ceph-root` | `spec.clusterRef` |
+| `storage-smb` `CephSMBResource` | `CephCluster` from `ceph-settings` | its cluster's settings |
+| `storage-smb` `CephSMBResource` | `CephCluster` from `storage-image` | its cluster's container image |
+| `storage-smb` `CephSMBResource` | `CephFilesystem` from `storage-core` | `spec.filesystemRef` |
+| `storage-smb` `CephSMBResource` | `CephSMBResource` from `storage-smb` | `spec.resourceRefs[]`, `spec.smbClusterRef` |
+| `storage-smb` `CephSMBResource` | `CephSubvolume` from `storage-core` | `spec.subvolumeRef` |
 
 ### Unrealized targets
 
@@ -3438,7 +3466,13 @@ A fresh plan refuses `plan.capability-defect` before registration when a
 capability plans a need that names no provision, or a dependency identity on a
 block of another named family, which it must state as a need instead
 (`TestPlanningRefusesAFamilyLessNeedAndACrossFamilyIdentity`); engine-added
-edges are exempt. It refuses `records.plan-invalid` when two blocks provide a
+edges are exempt (`TestTheEnginePassesStillJoinFamilies`). Each capability
+declares the need classes its blocks emit, each a block kind, a target kind and
+a provision; a fresh plan refuses `plan.capability-defect` when a capability
+plans a need of a class it does not declare
+(`TestPlanningRefusesAnUndeclaredNeedClass`), and every capability of the
+build declares its classes
+(`TestEveryProductionCapabilityDeclaresItsNeedClasses`). It refuses `records.plan-invalid` when two blocks provide a
 provision one of them marks unique
 (`TestNewPlanRefusesASecondProviderOfAUniqueProvision`).
 

@@ -18,12 +18,19 @@ func (c precursorCapability) PrecedesController(definition reconciliation.BlockD
 	return slices.Contains(c.precedes, definition.ID)
 }
 
+func (precursorCapability) ClientTools(block reconciliation.Block) []string {
+	if block.ID == "machine-guest" {
+		return []string{installer.Kind}
+	}
+	return nil
+}
+
 func precursorService(precedes ...string) Service {
 	return Service{capabilities: testResolver{capability: precursorCapability{testCapability: &testCapability{}, precedes: precedes}}}
 }
 
 func mirrorDefinitions() []reconciliation.BlockDefinition {
-	controller := stagedDefinition("controller-prerequisites", reconciliation.StageController)
+	controller := fullControllerDefinition("controller-prerequisites")
 	controller.Requires = []reconciliation.ObjectRef{{Kind: "ArtifactServer", Object: "mirror", Family: reconciliation.EveryBlock}}
 	server := stagedDefinition("artifact-server-mirror", reconciliation.StageInfrastructureServices)
 	server.Object, server.Family = "mirror", "managed-service"

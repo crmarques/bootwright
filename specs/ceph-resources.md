@@ -1760,13 +1760,16 @@ the contribution; the DNS
 service owns its frozen publication and inverse, so shared gateway contributions
 are deduplicated and retire with that service.
 
-The consumer depends on the managed DNS blocks. Before creating credentials and
+The consumer waits for each managed DNS block to publish the gateway's exact
+name with its `gateway-name/<fqdn>` provision
+(`TestTheConsumerNeedsOnlyThePublishingDNSServers`). Before creating credentials and
 when observing readiness, it checks resolution read-only from the bootstrap
 host within a bounded process. The resolved address set must equal the declared
 terminating set; an absent, additional or wrong address, malformed reply or
-timeout refuses naming the FQDN. This check also applies when no managed DNS
-service is retained: the operator supplies resolution, and Bootwright never
-changes external DNS. Bootstrap resolution does not prove node or pod resolution;
+timeout refuses naming the FQDN. With no managed publication, the consumer
+freezes the same resolution check and uses the operator's DNS
+(`TestTheConsumerWithoutAPublisherFreezesItsGatewayResolutionCheck`).
+Bootstrap resolution does not prove node or pod resolution;
 that remains the live [B761](milestones/m4.md#b761) acceptance gate.
 
 ### CephObjectUser field record

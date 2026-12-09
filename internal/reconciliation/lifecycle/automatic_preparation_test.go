@@ -62,7 +62,7 @@ func automaticHarness(t *testing.T) *harness {
 
 func automaticHarnessFor(t *testing.T, inventory reconciliation.ObjectRef) *harness {
 	h := newHarness(t, "setup", "inventory", "installation")
-	h.capability.definitions[0].Stage = reconciliation.StageController
+	h.capability.definitions[0] = fullControllerDefinition("setup")
 	h.capability.definitions[1].Stage = reconciliation.StageMachines
 	h.capability.definitions[1].Dependencies = []string{"setup"}
 	h.capability.definitions[2].Stage = reconciliation.StageMachines
@@ -322,7 +322,7 @@ func TestExplicitDiscoveryRefusesToContinueAnInstallationPlan(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	h := prepareHarness(t, "setup", "installation")
-	h.capability.definitions[0].Stage = reconciliation.StageController
+	h.capability.definitions[0] = fullControllerDefinition("setup")
 	h.capability.definitions[1].Stage = reconciliation.StageMachines
 	first, err := h.service.Apply(ctx, ApplyRequest{ContextName: testContextName, Stages: []string{"controller"}, SkipConfirmation: true})
 	if err != nil || first == nil || first.Receipt.State != "paused" {

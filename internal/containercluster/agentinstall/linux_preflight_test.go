@@ -12,6 +12,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate/compilation"
+	"github.com/crmarques/bootwright/internal/infrastructureservices"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/machine/diskselection"
 	"github.com/crmarques/bootwright/internal/managedos"
@@ -157,12 +158,16 @@ func TestPhysicalAgentPlanWaitsForEveryOptedInNodeAfterBuildingMedia(t *testing.
 		{"Machine", "metal-01", substrate.MachineFamily, reconciliation.StageMachines},
 		{"Machine", "metal-02", substrate.MachineFamily, reconciliation.StageMachines},
 		{"Machine", "metal-03", substrate.MachineFamily, reconciliation.StageMachines},
-		{"ArtifactServer", "lab-artifacts", "", reconciliation.StageInfrastructureServices},
+		{"ArtifactServer", "lab-artifacts", infrastructureservices.ManagedServiceFamily, reconciliation.StageInfrastructureServices},
 		{"DNSServer", "lab-dns", "managed-service", reconciliation.StageInfrastructureServices},
 		{"NTPServer", "lab-ntp", "managed-service", reconciliation.StageInfrastructureServices},
 	} {
-		definitions = append(definitions, reconciliation.BlockDefinition{ID: stub.name, Kind: stub.kind, Object: stub.name, Family: stub.family,
-			Stage: stub.stage, Description: "test prerequisite", Implementation: "test", ContentDigest: strings.Repeat("b", 64), Request: []byte("{}")})
+		definition := reconciliation.BlockDefinition{ID: stub.name, Kind: stub.kind, Object: stub.name, Family: stub.family,
+			Stage: stub.stage, Description: "test prerequisite", Implementation: "test", ContentDigest: strings.Repeat("b", 64), Request: []byte("{}")}
+		if stub.kind == string(api.Machine) {
+			definition.Provides = machine.HostPresence(catalog, stub.name, stub.family)
+		}
+		definitions = append(definitions, definition)
 	}
 	plan, err := reconciliation.NewPlan(reconciliation.Apply, definitions)
 	if err != nil {

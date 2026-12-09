@@ -20,6 +20,10 @@ type Capability struct {
 	facts    ClusterFacts
 }
 
+func (Capability) ClientTools(reconciliation.Block) []string {
+	return []string{"openshift-clients"}
+}
+
 func New(runner Runner, registry addons.Registry, facts ClusterFacts) Capability {
 	return Capability{runner: runner, registry: registry, facts: facts}
 }

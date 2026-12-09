@@ -13,6 +13,7 @@ import (
 	"github.com/crmarques/bootwright/internal/infrastructureservices/artifactserver"
 	"github.com/crmarques/bootwright/internal/infrastructureservices/managedservice"
 	"github.com/crmarques/bootwright/internal/machine"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
 	"github.com/crmarques/bootwright/internal/substrate"
@@ -32,7 +33,7 @@ type Requirements struct {
 	DNSServers      []string
 	ErasingMachines []string
 	VolumeMachines  []string
-	Machines        []string
+	Machines        []reconciliation.ObjectRef
 	NTPServers      []string
 	Proxies         []string
 	MirroredRelease string
@@ -303,6 +304,9 @@ func requestFor(catalog api.Catalog, cluster api.Object, controllerMachine strin
 		return empty(err)
 	}
 
+	if err := controllerResolverRequirements(catalog, controllerMachine, &needs); err != nil {
+		return empty(err)
+	}
 	timeSources, err := timeAddresses(catalog, cluster, &needs)
 	if err != nil {
 		return empty(err)
@@ -336,7 +340,11 @@ func requestFor(catalog api.Catalog, cluster api.Object, controllerMachine strin
 	}
 	needs.ArtifactServers = sortedUnique(needs.ArtifactServers)
 	needs.DNSServers, needs.NTPServers = sortedUnique(needs.DNSServers), sortedUnique(needs.NTPServers)
-	needs.Machines, needs.ErasingMachines = sortedUnique(needs.Machines), sortedUnique(needs.ErasingMachines)
+	slices.SortFunc(needs.Machines, func(a, b reconciliation.ObjectRef) int {
+		return cmp.Or(strings.Compare(a.Object, b.Object), strings.Compare(a.Family, b.Family))
+	})
+	needs.Machines = slices.Compact(needs.Machines)
+	needs.ErasingMachines = sortedUnique(needs.ErasingMachines)
 	mediaRequest := MediaRequest{
 		AgentConfig: agent, Budgets: mediaBudgets, DeliveryKind: delivery, Identity: identity(MediaBlockID(name)), Image: image,
 		InstallConfig: install, Manifests: manifests, Placement: placement, PullSecretRef: pullSecret,
@@ -543,9 +551,16 @@ func nodeProjections(catalog api.Catalog, cluster api.Object, identity substrate
 			return nil, refusal("api.required", "a cluster node reports no interface for the installer to match it by",
 				"declare its hardware or its network interfaces on "+bound.Identity())
 		}
-		needs.Machines = append(needs.Machines, bound.Name())
-		if target.Physical && len(substrate.EraseTargets(bound)) > 0 {
-			needs.ErasingMachines = append(needs.ErasingMachines, bound.Name())
+		provision := substrate.MachineFamily
+		if target.Physical {
+			provision = machine.HostPresentPrefix + bound.Name()
+			if len(substrate.EraseTargets(bound)) > 0 {
+				needs.ErasingMachines = append(needs.ErasingMachines, bound.Name())
+			}
+		}
+		needs.Machines = append(needs.Machines, reconciliation.ObjectRef{Kind: string(api.Machine), Object: bound.Name(), Family: provision})
+		if substrate.MachineLinuxPreflight(bound).Present() {
+			needs.Machines = append(needs.Machines, reconciliation.ObjectRef{Kind: string(api.Machine), Object: bound.Name(), Family: machine.DiscoveryFamily})
 		}
 		projections = append(projections, nodeProjection{
 			address: address, interfaces: interfaces, machine: bound,
@@ -718,6 +733,15 @@ func resolverAddresses(catalog api.Catalog, node api.Object, needs *Requirements
 		}
 	}
 	return addresses, nil
+}
+
+func controllerResolverRequirements(catalog api.Catalog, controller string, needs *Requirements) error {
+	host, _ := catalog.Find(api.Machine, controller)
+	if _, configured := machine.NetworkConfig(host, catalog); !configured {
+		return nil
+	}
+	_, err := resolverAddresses(catalog, host, needs)
+	return err
 }
 
 func nodeInputs(catalog api.Catalog, cluster api.Object, nodes []nodeProjection, timeSources []string) (map[string]any, []InstallManifest, error) {

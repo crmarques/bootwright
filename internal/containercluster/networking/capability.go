@@ -12,6 +12,10 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 )
 
+func (Capability) ClientTools(reconciliation.Block) []string {
+	return []string{"openshift-clients"}
+}
+
 func (c Capability) run(ctx context.Context, execution lifecycle.Execution, operation string) (lifecycle.RunResult, Request, error) {
 	return c.runRemoval(ctx, execution, operation, false)
 }

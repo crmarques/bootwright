@@ -1,0 +1,6 @@
+base: lab-sno-installed-mirror-host
+omit:
+  - environment.yaml
+  - clusters/sno/cluster.yaml
+  - infra/machines/controller.yaml
+  - infra/os/rhel-9-8-mirror.yaml

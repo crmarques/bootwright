@@ -2,27 +2,27 @@ package lifecycle
 
 import (
 	"slices"
+	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/controller"
 	"github.com/crmarques/bootwright/internal/machine"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
-// dependOnController makes every block outside each controller block's own
-// requirements wait for it once requirements resolve, the controller blocks
-// taken so each follows those it waits for; any other block a later one waits
-// for must already wait for an earlier one and be one its capability runs
-// without those clients. It is the one dependency the engine owns.
+// dependOnController adds package and client waits, preserving the prerequisites
+// that each controller block can run before the software it provides.
 func (s Service) dependOnController(definitions []reconciliation.BlockDefinition) ([]reconciliation.BlockDefinition, error) {
 	return DependOnController(s.capabilities, definitions)
 }
 
 func DependOnController(capabilities CapabilityResolver, definitions []reconciliation.BlockDefinition) ([]reconciliation.BlockDefinition, error) {
 	stages := controllerOrder(definitions)
-	for position, identity := range stages {
+	for position, provider := range stages {
+		identity := provider.ID
 		ancestors := ancestorsOf(definitions, identity)
 		for _, definition := range definitions {
-			if !ancestors[definition.ID] || definition.Stage == reconciliation.StageController {
+			if !ancestors[definition.ID] || providesController(definition) {
 				continue
 			}
 			capability, ok := capabilities.Resolve(definition.Kind, definition.Implementation)
@@ -37,7 +37,7 @@ func DependOnController(capabilities CapabilityResolver, definitions []reconcili
 				continue
 			}
 			capability, _ := capabilities.Resolve(definition.Kind, definition.Implementation)
-			if independent, ok := capability.(ControllerIndependent); ok && independent.IndependentOfController(definition) {
+			if !needsControllerProvision(capability, definition, provider) {
 				continue
 			}
 			dependencies := append(slices.Clone(definition.Dependencies), identity)
@@ -48,18 +48,39 @@ func DependOnController(capabilities CapabilityResolver, definitions []reconcili
 	return definitions, nil
 }
 
-func controllerOrder(definitions []reconciliation.BlockDefinition) []string {
-	var pending, ordered []string
+func providesController(definition reconciliation.BlockDefinition) bool {
+	return controllerProvides(definition, controller.PackagesProvision) || controllerProvides(definition, controller.ClientsProvision)
+}
+
+func controllerProvides(definition reconciliation.BlockDefinition, name string) bool {
+	return slices.ContainsFunc(definition.Provides, func(provision reconciliation.Provision) bool {
+		return provision.Kind == string(api.Environment) && provision.Name == name
+	})
+}
+
+func needsControllerPackages(capability Capability, block reconciliation.Block) bool {
+	consumer, declared := capability.(ControllerPackageConsumer)
+	return !declared || consumer.NeedsControllerPackages(block)
+}
+
+func needsControllerProvision(capability Capability, definition, provider reconciliation.BlockDefinition) bool {
+	block := reconciliation.Block{BlockDefinition: definition}
+	return controllerProvides(provider, controller.PackagesProvision) && needsControllerPackages(capability, block) ||
+		controllerProvides(provider, controller.ClientsProvision) && len(clientToolKinds(capability, block)) != 0
+}
+
+func controllerOrder(definitions []reconciliation.BlockDefinition) []reconciliation.BlockDefinition {
+	var pending, ordered []reconciliation.BlockDefinition
 	for _, definition := range definitions {
-		if definition.Stage == reconciliation.StageController {
-			pending = append(pending, definition.ID)
+		if providesController(definition) {
+			pending = append(pending, definition)
 		}
 	}
-	slices.Sort(pending)
+	slices.SortFunc(pending, func(a, b reconciliation.BlockDefinition) int { return strings.Compare(a.ID, b.ID) })
 	for len(pending) != 0 {
-		next := slices.IndexFunc(pending, func(identity string) bool {
-			ancestors := ancestorsOf(definitions, identity)
-			return !slices.ContainsFunc(pending, func(other string) bool { return ancestors[other] })
+		next := slices.IndexFunc(pending, func(provider reconciliation.BlockDefinition) bool {
+			ancestors := ancestorsOf(definitions, provider.ID)
+			return !slices.ContainsFunc(pending, func(other reconciliation.BlockDefinition) bool { return ancestors[other.ID] })
 		})
 		if next < 0 {
 			next = 0
@@ -69,9 +90,9 @@ func controllerOrder(definitions []reconciliation.BlockDefinition) []string {
 	return ordered
 }
 
-func waitsForAny(definitions []reconciliation.BlockDefinition, identity string, stages []string) bool {
+func waitsForAny(definitions []reconciliation.BlockDefinition, identity string, stages []reconciliation.BlockDefinition) bool {
 	ancestors := ancestorsOf(definitions, identity)
-	return slices.ContainsFunc(stages, func(stage string) bool { return ancestors[stage] })
+	return slices.ContainsFunc(stages, func(stage reconciliation.BlockDefinition) bool { return ancestors[stage.ID] })
 }
 
 func ancestorsOf(definitions []reconciliation.BlockDefinition, identity string) map[string]bool {
@@ -98,7 +119,12 @@ func (s Service) freezeTracedGraph(definitions []reconciliation.BlockDefinition,
 	trace.passed(OriginEnrollment, definitions)
 	definitions = dependOnProvidedUpdates(definitions)
 	trace.passed(OriginProvidedWait, definitions)
-	definitions, err := s.dependOnStageTails(definitions)
+	definitions, err := s.dependOnHostReadiness(definitions)
+	if err != nil {
+		return reconciliation.Plan{}, nil, err
+	}
+	trace.passed(OriginHostReadiness, definitions)
+	definitions, err = s.dependOnStageTails(definitions)
 	if err != nil {
 		return reconciliation.Plan{}, nil, err
 	}

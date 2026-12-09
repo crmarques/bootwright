@@ -17,6 +17,7 @@ import (
 	"github.com/crmarques/bootwright/internal/reconciliation"
 	"github.com/crmarques/bootwright/internal/reconciliation/lifecycle"
 	"github.com/crmarques/bootwright/internal/secrets"
+	"github.com/crmarques/bootwright/internal/substrate"
 )
 
 func installPlan(t *testing.T, catalog api.Catalog, verb reconciliation.Verb) lifecycle.CapabilityPlan {
@@ -132,7 +133,7 @@ func TestInstallPlanWaitsForItsMediaAndItsNodes(t *testing.T) {
 	if len(definition.Dependencies) != 0 || !slices.Contains(definition.Requires, reconciliation.ObjectRef{Kind: Kind, Object: "sno", Family: MediaFamily}) {
 		t.Fatalf("dependencies = %v, requires = %+v", definition.Dependencies, definition.Requires)
 	}
-	if !slices.Contains(definition.Requires, (reconciliation.ObjectRef{Kind: "Machine", Object: "sno-01", Family: reconciliation.EveryBlock})) {
+	if !slices.Contains(definition.Requires, (reconciliation.ObjectRef{Kind: "Machine", Object: "sno-01", Family: substrate.MachineFamily})) {
 		t.Fatalf("requires = %+v", definition.Requires)
 	}
 	for _, needed := range []reconciliation.ObjectRef{

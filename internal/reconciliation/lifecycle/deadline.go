@@ -25,13 +25,6 @@ var planDeadlineExceeded = diagnostics.Stop{Code: "plan.deadline-exceeded", Leve
 	Remedy:  "declare fewer of the items the message counts for that block, then repeat the command",
 	Exits:   []diagnostics.Exit{{Kind: diagnostics.ExitChangeInput}, {Kind: diagnostics.ExitRepeat}}}
 
-func admitContribution(implementation string, capability Capability, contribution CapabilityPlan) error {
-	if err := refuseUnnamedSecrets(implementation, capability, contribution); err != nil {
-		return err
-	}
-	return admitBounds(capability, contribution.Definitions)
-}
-
 func admitBounds(capability Capability, definitions []reconciliation.BlockDefinition) error {
 	bounded, ok := capability.(Bounded)
 	if !ok {

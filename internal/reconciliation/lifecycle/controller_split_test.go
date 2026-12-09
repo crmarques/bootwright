@@ -7,23 +7,38 @@ import (
 	"sync"
 	"testing"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/controller"
 	"github.com/crmarques/bootwright/internal/controller/evidence"
 	"github.com/crmarques/bootwright/internal/controller/prerequisites"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
+func controllerDefinition(id string, provisions ...string) reconciliation.BlockDefinition {
+	block := stagedDefinition(id, reconciliation.StageController)
+	for _, provision := range provisions {
+		block.Provides = append(block.Provides, reconciliation.Provision{Kind: string(api.Environment), Object: "lab", Name: provision, Unique: true})
+	}
+	return block
+}
+
+func fullControllerDefinition(id string) reconciliation.BlockDefinition {
+	return controllerDefinition(id, controller.PackagesProvision, controller.ClientsProvision)
+}
+
 func splitDefinitions() []reconciliation.BlockDefinition {
 	definitions := mirrorDefinitions()
 	definitions[0].ID = "controller-mirrored-clients"
+	definitions[0].Provides = controllerDefinition(definitions[0].ID, controller.ClientsProvision).Provides
 	definitions[0].Dependencies = []string{"controller-prerequisites"}
-	return append([]reconciliation.BlockDefinition{stagedDefinition("controller-prerequisites", reconciliation.StageController)}, definitions...)
+	return append([]reconciliation.BlockDefinition{controllerDefinition("controller-prerequisites", controller.PackagesProvision)}, definitions...)
 }
 
 // A stage split around a managed artifact mirror orders the plan as its
 // controller-placed mirror needs it: the host packages first, then the
-// mirror's server and its fill, then the clients read from it, then every
-// other block, which waits for both controller blocks.
+// mirror's server and its fill. The guest waits for the mirrored clients,
+// and the unrelated artifact server needs only host packages.
 func TestASplitControllerStageOrdersTheMirrorBetweenItsBlocks(t *testing.T) {
 	t.Parallel()
 	resolved, err := reconciliation.ResolveRequirements(splitDefinitions())
@@ -43,7 +58,7 @@ func TestASplitControllerStageOrdersTheMirrorBetweenItsBlocks(t *testing.T) {
 		"artifact-server-mirror":      {"controller-prerequisites"},
 		"mirror-files-lab":            {"artifact-server-mirror", "controller-prerequisites"},
 		"controller-mirrored-clients": {"artifact-server-mirror", "controller-prerequisites", "mirror-files-lab"},
-		"artifact-server-lab":         {"controller-mirrored-clients", "controller-prerequisites"},
+		"artifact-server-lab":         {"controller-prerequisites"},
 		"machine-guest":               {"artifact-server-lab", "controller-mirrored-clients", "controller-prerequisites"},
 	}
 	for id, dependencies := range dependencies(t, plan) {
@@ -55,7 +70,7 @@ func TestASplitControllerStageOrdersTheMirrorBetweenItsBlocks(t *testing.T) {
 	for _, block := range plan.Blocks {
 		ids = append(ids, block.ID)
 	}
-	if !slices.Equal(ids[:4], []string{"controller-prerequisites", "artifact-server-mirror", "mirror-files-lab", "controller-mirrored-clients"}) {
+	if !slices.Equal(ids, []string{"controller-prerequisites", "artifact-server-lab", "artifact-server-mirror", "mirror-files-lab", "controller-mirrored-clients", "machine-guest"}) {
 		t.Fatalf("plan order = %v", ids)
 	}
 }
@@ -86,6 +101,14 @@ type splitLocator struct {
 	asked  []evidence.InstalledTool
 }
 
+func (l splitLocator) ClientTools(reconciliation.Block) []string {
+	var kinds []string
+	for _, tool := range l.asked {
+		kinds = append(kinds, tool.Kind)
+	}
+	return kinds
+}
+
 func (l splitLocator) LocateTool(ctx context.Context, view prerequisites.StorageView, block reconciliation.Block, proved BlockEvidence, tool evidence.InstalledTool) (string, error) {
 	if l.holder[tool.Executable] != block.ID {
 		return "", failure("controller.state", "the "+tool.Executable+" of release "+tool.Version+" is not installed on this controller", "run bootwright apply --stage controller")
@@ -114,8 +137,8 @@ func TestALookupFindsAToolInEitherControllerBlock(t *testing.T) {
 	kubectl := evidence.InstalledTool{Kind: "kubectl", Compatibility: "kubernetes", Version: "1.37.2", Executable: "kubectl"}
 	absent := evidence.InstalledTool{Kind: "helm", Compatibility: "kubernetes", Version: "4.3.1", Executable: "helm"}
 	h := newPlannedHarness(t, []reconciliation.BlockDefinition{
-		stagedDefinition("controller-prerequisites", reconciliation.StageController),
-		stagedDefinition("controller-mirrored-clients", reconciliation.StageController),
+		controllerDefinition("controller-prerequisites", controller.PackagesProvision),
+		controllerDefinition("controller-mirrored-clients", controller.ClientsProvision),
 		stagedDefinition("artifacts", reconciliation.StageInfrastructureServices),
 	})
 	locator := splitLocator{toolLocator: toolLocator{testCapability: h.capability, answers: &sync.Map{}},
@@ -164,7 +187,7 @@ func TestASplitControllerStageListedInReverseKeepsItsOrder(t *testing.T) {
 	for _, block := range plan.Blocks {
 		ids = append(ids, block.ID)
 	}
-	if !slices.Equal(ids[:4], []string{"controller-prerequisites", "artifact-server-mirror", "mirror-files-lab", "controller-mirrored-clients"}) {
+	if !slices.Equal(ids, []string{"controller-prerequisites", "artifact-server-lab", "artifact-server-mirror", "mirror-files-lab", "controller-mirrored-clients", "machine-guest"}) {
 		t.Fatalf("plan order = %v", ids)
 	}
 	if waits := dependencies(t, plan)["artifact-server-mirror"]; !slices.Equal(waits, []string{"controller-prerequisites"}) {
@@ -196,8 +219,8 @@ type independentCapability struct {
 	independent string
 }
 
-func (c independentCapability) IndependentOfController(definition reconciliation.BlockDefinition) bool {
-	return definition.ID == c.independent
+func (c independentCapability) NeedsControllerPackages(block reconciliation.Block) bool {
+	return block.ID != c.independent
 }
 
 // A block its capability runs without the controller's clients does not wait
@@ -205,7 +228,7 @@ func (c independentCapability) IndependentOfController(definition reconciliation
 func TestABlockItsCapabilityRunsWithoutTheControllerClientsDoesNotWaitForTheControllerStage(t *testing.T) {
 	t.Parallel()
 	definitions := []reconciliation.BlockDefinition{
-		stagedDefinition("controller-prerequisites", reconciliation.StageController),
+		fullControllerDefinition("controller-prerequisites"),
 		stagedDefinition("artifact-server-lab", reconciliation.StageInfrastructureServices),
 		stagedDefinition("machine-guest", reconciliation.StageMachines),
 	}
@@ -228,8 +251,8 @@ func TestControllerBlocksChainInTheSameOrderUnderAnyBindingOrder(t *testing.T) {
 	digests := map[string]bool{}
 	for _, reverse := range []bool{false, true} {
 		definitions := []reconciliation.BlockDefinition{
-			stagedDefinition("controller-second", reconciliation.StageController),
-			stagedDefinition("controller-first", reconciliation.StageController),
+			controllerDefinition("controller-second", controller.ClientsProvision),
+			controllerDefinition("controller-first", controller.PackagesProvision),
 			stagedDefinition("machine-guest", reconciliation.StageMachines),
 		}
 		if reverse {
@@ -254,5 +277,37 @@ func TestControllerBlocksChainInTheSameOrderUnderAnyBindingOrder(t *testing.T) {
 	}
 	if len(digests) != 1 {
 		t.Fatalf("the binding order moved the plan: %v", digests)
+	}
+}
+
+func TestControllerOrderingFindsProvisionsWithoutUsingStage(t *testing.T) {
+	t.Parallel()
+	packages := controllerDefinition("tools-packages", controller.PackagesProvision)
+	packages.Stage = reconciliation.StageInfrastructureServices
+	clients := controllerDefinition("tools-clients", controller.ClientsProvision)
+	clients.Dependencies = []string{packages.ID}
+	unrelated := stagedDefinition("controller-unrelated", reconciliation.StageController)
+	work := stagedDefinition("machine-guest", reconciliation.StageMachines)
+	definitions := []reconciliation.BlockDefinition{unrelated, clients, work, packages}
+	resolved, err := reconciliation.ResolveRequirements(definitions)
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	ordered, err := DependOnController(sharedResolver{}, resolved)
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	plan, err := reconciliation.NewPlan(reconciliation.Apply, ordered)
+	if err != nil {
+		t.Fatal(diagnostics.Of(err))
+	}
+	for _, block := range plan.Blocks {
+		if len(block.Provides) != 0 {
+			t.Errorf("%s froze planning provisions %v", block.ID, block.Provides)
+		}
+	}
+	waits := dependencies(t, plan)[work.ID]
+	if want := []string{packages.ID}; !slices.Equal(waits, want) {
+		t.Fatalf("%s waits for %v, want %v", work.ID, waits, want)
 	}
 }

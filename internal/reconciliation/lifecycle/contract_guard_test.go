@@ -202,6 +202,20 @@ func TestTheGuardTiesTheRealizingRoleToItsFamily(t *testing.T) {
 	}
 }
 
+// A need names the family it waits for, so a binding that names none could
+// not be waited for by any need: the guard refuses it.
+func TestTheContractGuardRefusesABindingThatNamesNoFamily(t *testing.T) {
+	t.Parallel()
+	bound := servingContract{&testCapability{}, capability.RunsOnHost}
+	if err := CheckContract(CapabilityBinding{Kind: "ArtifactServer", Implementation: "artifact-server-v1", Family: "managed-service"}, bound); err != nil {
+		t.Fatalf("a binding with a family = %+v", diagnostics.Of(err))
+	}
+	reported := diagnostics.Of(CheckContract(CapabilityBinding{Kind: "ArtifactServer", Implementation: "artifact-server-v1"}, bound))
+	if len(reported) != 1 || reported[0].Code != "engine.wiring-missing" || !strings.Contains(reported[0].Message, "ArtifactServer binding artifact-server-v1 names no family") {
+		t.Errorf("a binding with no family: the guard returned %+v", reported)
+	}
+}
+
 type servingContract struct {
 	Capability
 	role capability.Role
@@ -231,7 +245,7 @@ func (s servingRecord) Contract() capability.Contract {
 
 func TestTheContractGuardRefusesAServingBindingWithNothingLive(t *testing.T) {
 	t.Parallel()
-	binding := CapabilityBinding{Kind: "ArtifactServer", Implementation: "artifact-server-v1"}
+	binding := CapabilityBinding{Kind: "ArtifactServer", Implementation: "artifact-server-v1", Family: "managed-service"}
 	if err := CheckContract(binding, servingContract{&testCapability{}, capability.RunsOnHost}); err != nil {
 		t.Fatalf("a runs-on-host binding that serves dependants = %+v", diagnostics.Of(err))
 	}
@@ -263,7 +277,7 @@ func (r receiptCarrier) Contract() capability.Contract {
 
 func TestTheContractGuardRefusesAReceiptReaderThatStatesNoPreparation(t *testing.T) {
 	t.Parallel()
-	binding := CapabilityBinding{Kind: "ArtifactServer", Implementation: "artifact-server-v1"}
+	binding := CapabilityBinding{Kind: "ArtifactServer", Implementation: "artifact-server-v1", Family: "managed-service"}
 	if err := CheckContract(binding, receiptCarrier{&testCapability{}, "it records its receipt first (specs/state-reconciliation.md#operation-records)"}); err != nil {
 		t.Fatalf("a receipt reader that states its preparation = %+v", diagnostics.Of(err))
 	}

@@ -8,6 +8,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/infrastructureservices/managedservice"
+	"github.com/crmarques/bootwright/internal/reconciliation"
 )
 
 func gateways(records ...managedservice.Record) GatewayRecords {
@@ -23,6 +24,12 @@ func TestTheStorageDerivedGatewayRecordIsPublishedOnceBesideItsEqual(t *testing.
 	records, err = exportRecords(api.NewCatalog(nil), []managedservice.Record{derived}, gateways(derived))
 	if err != nil || len(records) != 1 {
 		t.Fatalf("an equal record was published twice: %v (%v)", records, err)
+	}
+	request := managedservice.Request{Identity: managedservice.Identity{Service: "lab-dns"}, Records: append(records,
+		managedservice.Record{Name: "apps.example.test", Addresses: []string{"192.0.2.81"}, Subtree: true})}
+	want := []reconciliation.Provision{{Kind: Kind, Object: "lab-dns", Name: "gateway-name/s3.example.test"}}
+	if got := Definition(gateways(derived)).Provisions(request); !reflect.DeepEqual(got, want) {
+		t.Fatalf("the publication provisions are %v, want %v", got, want)
 	}
 	if records, err = exportRecords(api.NewCatalog(nil), nil, nil); err != nil || len(records) != 0 {
 		t.Fatalf("no derivation contributed %v (%v)", records, err)

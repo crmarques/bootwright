@@ -341,9 +341,9 @@ func (s SignOnService) signOnExecution(ctx context.Context, tx Transaction, stor
 	}
 	return Execution{Context: tx.Identity().Name, OwnershipID: tx.Identity().OwnershipID, Incarnation: tx.Identity().Incarnation, Block: basis.block, ApplyOperation: basis.owner.ID, ApplyRegistered: basis.owner.Created,
 		PreviousEvidence: own, Proved: proved, ApplyProved: proved, Material: lent, Launch: launch,
-		LocateTool: func(inner context.Context, tool evidence.InstalledTool) (string, error) {
+		LocateTool: checkedToolLookup(capability, basis.block, func(inner context.Context, tool evidence.InstalledTool) (string, error) {
 			return s.execution.locateTool(inner, store, tx.Controller(), tx.Identity().Name, basis.operation, basis.plan, tool)
-		},
+		}),
 	}, nil
 }
 

@@ -138,7 +138,7 @@ func (s engine) planWith(ctx context.Context, identity ContextIdentity, state *c
 		if err != nil {
 			return OfflinePlan{}, capabilityBinding{}, err
 		}
-		if err := admitContribution(bound.Implementation, capability, contribution); err != nil {
+		if err := refuseContributionDefects(bound, capability, contribution); err != nil {
 			return OfflinePlan{}, capabilityBinding{}, err
 		}
 		claimed.record(bound, contribution.Definitions)
@@ -246,9 +246,6 @@ func admitDefinitions(definitions []reconciliation.BlockDefinition, state *compi
 			return nil, planCapabilityDefect.Fail("the "+bound.Implementation+" capability planned a block of another family", "")
 		}
 		definition.Family = bound.family()
-		if err := namedNeeds(bound, definition); err != nil {
-			return nil, err
-		}
 		definition.ClusterOwners = clusterOwners(state.Effective(), definition)
 		if owners := members[definition.Object]; definition.Kind == string(api.Machine) && len(owners) != 0 {
 			if len(owners) > 2 {
@@ -279,10 +276,31 @@ func retainOwned(retain func([]reconciliation.BlockDefinition) ([]reconciliation
 	return definitions, owned, nil
 }
 
-func namedNeeds(bound CapabilityBinding, definition reconciliation.BlockDefinition) error {
+func refuseContributionDefects(bound CapabilityBinding, capability Capability, contribution CapabilityPlan) error {
+	if err := refuseUnnamedSecrets(bound.Implementation, capability, contribution); err != nil {
+		return err
+	}
+	declarer, declares := capability.(NeedDeclarer)
+	var classes []reconciliation.NeedClass
+	if declares {
+		classes = declarer.NeedClasses()
+	}
+	for _, definition := range slices.Concat(contribution.Definitions, contribution.Pending) {
+		if err := declaredNeeds(bound, declares, classes, definition); err != nil {
+			return err
+		}
+	}
+	return admitBounds(capability, contribution.Definitions)
+}
+
+func declaredNeeds(bound CapabilityBinding, declares bool, classes []reconciliation.NeedClass, definition reconciliation.BlockDefinition) error {
 	for _, need := range definition.Requires {
+		subject := "the " + bound.Implementation + " capability planned block " + definition.ID + " of " + definition.Kind + "/" + definition.Object + " with a need on " + need.Kind + "/" + need.Object
 		if need.Family == "" {
-			return planCapabilityDefect.Fail("the "+bound.Implementation+" capability planned block "+definition.ID+" of "+definition.Kind+"/"+definition.Object+" with a need on "+need.Kind+"/"+need.Object+" that names no provision", "")
+			return planCapabilityDefect.Fail(subject+" that names no provision", "")
+		}
+		if declares && !slices.ContainsFunc(classes, func(class reconciliation.NeedClass) bool { return class.Declares(definition.Kind, need) }) {
+			return planCapabilityDefect.Fail(subject+" from "+need.Family+", a need class the capability does not declare", "")
 		}
 	}
 	return nil

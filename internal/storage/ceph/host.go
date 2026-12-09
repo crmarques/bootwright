@@ -368,8 +368,16 @@ func (c HostCapability) Plan(ctx context.Context, input lifecycle.PlanInput) (li
 				requires = append(requires, reconciliation.ObjectRef{Kind: string(api.Machine), Object: host.Machine, Family: machine.FirewallFamily})
 			}
 			for _, peer := range cluster.Hosts {
-				if peer.Physical {
-					requires = append(requires, hostRequirements(cluster.Controller, peer)...)
+				if peer.Machine != host.Machine && (peer.Physical || peer.Provided && peer.Machine != cluster.Controller) {
+					requires = append(requires, reconciliation.ObjectRef{
+						Kind: string(api.Machine), Object: peer.Machine, Family: machine.HostPresentPrefix + peer.Machine,
+					})
+				}
+				if peer.Machine != host.Machine && peer.Physical {
+					peerMachine, _ := catalog.Find(api.Machine, peer.Machine)
+					if machine.Installed(peerMachine) {
+						requires = append(requires, reconciliation.ObjectRef{Kind: string(api.Machine), Object: peer.Machine, Family: machine.InstallFamily})
+					}
 				}
 			}
 			for _, lent := range cluster.Packages.Sources {

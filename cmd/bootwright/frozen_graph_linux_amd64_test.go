@@ -136,7 +136,7 @@ func TestTheFrozenGraphGoldensHoldEveryEnginePass(t *testing.T) {
 			}
 		}
 	}
-	for _, origin := range []string{lifecycle.OriginDeclared, "requires", lifecycle.OriginEnrollment, lifecycle.OriginProvidedWait,
+	for _, origin := range []string{lifecycle.OriginDeclared, "requires", lifecycle.OriginEnrollment, lifecycle.OriginProvidedWait, lifecycle.OriginHostReadiness,
 		lifecycle.OriginStageTail, lifecycle.OriginProducedInput, lifecycle.OriginController, "exclusive provided-os",
 		"phase effects", "phase machines", "phase retired", "phase pre-stop", "phase pre-stop machines", "phase stops first"} {
 		if !held[origin] {
@@ -200,21 +200,18 @@ func automaticPreparation(t *testing.T, name string, state *compilation.State) (
 	return resolver, options, identity, &reconciliation.PreparationScope{Kind: definition.Kind, Command: string(reconciliation.Apply), Targets: slices.Compact(targets), PreparePrerequisites: true}
 }
 
-// preparationAgainstFullPlan plans the automatic disk-discovery preparation of
-// a fresh context, then the full plan with each prepared inventory completed,
-// and lists each way the preparation is not an ancestor-closed part of the
-// full plan that compares equal with it. It reports false when the input
-// needs no preparation.
-func preparationAgainstFullPlan(t *testing.T, name string, state *compilation.State) ([]string, bool) {
+// preparationAndFullPlan plans the automatic disk-discovery preparation of a
+// fresh context, then the full plan with each prepared inventory completed.
+func preparationAndFullPlan(t *testing.T, name string, state *compilation.State) (prepared, full lifecycle.OfflinePlan, prepares bool, err error) {
 	t.Helper()
 	ctx := context.Background()
 	resolver, options, identity, scope := automaticPreparation(t, name, state)
 	if scope == nil {
-		return nil, false
+		return prepared, full, false, nil
 	}
-	prepared, err := lifecycle.PlanPreparationOffline(ctx, resolver, options, identity, state, nil, *scope)
+	prepared, err = lifecycle.PlanPreparationOffline(ctx, resolver, options, identity, state, nil, *scope)
 	if err != nil {
-		return []string{"the preparation refuses: " + strings.Join(refusalMessages(err), "; ")}, true
+		return prepared, full, true, fmt.Errorf("the preparation refuses: %s", strings.Join(refusalMessages(err), "; "))
 	}
 	var discovered []reconciliation.Block
 	for _, block := range prepared.Plan.Blocks {
@@ -223,11 +220,25 @@ func preparationAgainstFullPlan(t *testing.T, name string, state *compilation.St
 		}
 	}
 	records := refinementInventories(t, state.Effective(), reconciliation.Plan{Verb: reconciliation.Apply, Blocks: discovered}, identity)
-	full, err := lifecycle.PlanOffline(ctx, resolver, options, identity, state, func(_ context.Context, kind, object string) ([]lifecycle.BlockEvidence, error) {
+	full, err = lifecycle.PlanOffline(ctx, resolver, options, identity, state, func(_ context.Context, kind, object string) ([]lifecycle.BlockEvidence, error) {
 		return slices.DeleteFunc(slices.Clone(records), func(r lifecycle.BlockEvidence) bool { return r.Kind != kind || r.Object != object }), nil
 	})
 	if err != nil {
-		return []string{"the full plan refuses: " + strings.Join(refusalMessages(err), "; ")}, true
+		return prepared, full, true, fmt.Errorf("the full plan refuses: %s", strings.Join(refusalMessages(err), "; "))
+	}
+	return prepared, full, true, nil
+}
+
+// preparationAgainstFullPlan lists each way the preparation is not an
+// ancestor-closed part of the full plan that compares equal with it.
+func preparationAgainstFullPlan(t *testing.T, name string, state *compilation.State) ([]string, bool) {
+	t.Helper()
+	prepared, full, prepares, err := preparationAndFullPlan(t, name, state)
+	if err != nil {
+		return []string{err.Error()}, prepares
+	}
+	if !prepares {
+		return nil, false
 	}
 	var failures []string
 	kept := map[string]bool{}

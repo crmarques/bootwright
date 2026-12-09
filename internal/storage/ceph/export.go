@@ -160,7 +160,12 @@ func (c ConsumerCapability) Plan(ctx context.Context, input lifecycle.PlanInput)
 		if err := exportMonitoring(catalog, cluster, &r); err != nil {
 			return plan, err
 		}
-		requires := []reconciliation.ObjectRef{{Kind: string(api.CephCluster), Object: r.Cluster, Family: reconciliation.EveryBlock}, {Kind: string(api.CephPool), Object: refs.Get("rbdPoolRef").Text(), Family: CoreFamily}, {Kind: string(api.CephFilesystem), Object: r.Filesystem, Family: CoreFamily}}
+		requires := []reconciliation.ObjectRef{
+			{Kind: string(api.CephCluster), Object: r.Cluster, Family: RootFacet, Field: "spec.clusterRef"},
+			{Kind: string(api.CephCluster), Object: r.Cluster, Family: ImageFamily, Field: "spec.clusterRef"},
+			{Kind: string(api.CephPool), Object: refs.Get("rbdPoolRef").Text(), Family: CoreFamily},
+			{Kind: string(api.CephFilesystem), Object: r.Filesystem, Family: CoreFamily},
+		}
 		units, err := monitoringUnits(cluster)
 		if err != nil {
 			return plan, err
@@ -176,7 +181,9 @@ func (c ConsumerCapability) Plan(ctx context.Context, input lifecycle.PlanInput)
 			}
 			requires = append(requires, reconciliation.ObjectRef{Kind: string(api.CephObjectGateway), Object: name, Family: CoreFamily, Field: "spec.dataFoundation.objectGatewayRef"})
 			for _, dns := range catalog.OfKind(api.DNSServer) {
-				requires = append(requires, reconciliation.ObjectRef{Kind: string(api.DNSServer), Object: dns.Name(), Family: infrastructureservices.ManagedServiceFamily, Field: "spec.dataFoundation.objectGatewayRef"})
+				if dns.Spec().Get("management").Text() == "managed" {
+					requires = append(requires, reconciliation.ObjectRef{Kind: string(api.DNSServer), Object: dns.Name(), Family: infrastructureservices.GatewayNameProvisionPrefix + r.Gateway.FQDN, Field: "spec.dataFoundation.objectGatewayRef"})
+				}
 			}
 			if r.Gateway.CertificateRef != "" {
 				plan.Secrets = append(plan.Secrets, r.Gateway.CertificateRef)

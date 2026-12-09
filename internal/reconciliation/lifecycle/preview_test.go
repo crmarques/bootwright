@@ -32,7 +32,7 @@ import (
 func TestFreshPlanAndApplyShareOneDecision(t *testing.T) {
 	t.Parallel()
 	controlled := append([]reconciliation.BlockDefinition{
-		stagedDefinition("controller-prerequisites", reconciliation.StageController),
+		fullControllerDefinition("controller-prerequisites"),
 	}, nestedDefinitions()...)
 	cases := []struct {
 		name        string

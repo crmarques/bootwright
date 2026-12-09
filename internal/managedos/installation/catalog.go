@@ -20,7 +20,7 @@ const InstallFamily = machineref.InstallFamily
 // EraseFamily and DiscoveryFamily name the families of the sibling capabilities an installation requires.
 const (
 	EraseFamily     = reconciliation.PhysicalEraseFamily
-	DiscoveryFamily = "os-disk-discovery"
+	DiscoveryFamily = machineref.DiscoveryFamily
 	TreeFamily      = machineref.TreeFamily
 )
 
