@@ -490,7 +490,8 @@ func TestADestroyWithoutAFloorFinalizesAStagedDestroyAtItsFrozenFloor(t *testing
 			staged, _ := currentRecord(t, h)
 			h.capability.destroys = nil
 			preview, err := h.service.Plan(ctx, PlanRequest{ContextName: testContextName, Verb: reconciliation.Destroy})
-			if err != nil || !preview.Finalizes || !preview.Continuation || preview.Plan != "" || !slices.Equal(previewStepIDs(preview.Steps), []string{"charlie"}) {
+			if err != nil || !preview.Finalizes || !preview.Continuation || preview.Plan != staged.PlanDigest || preview.ReviewDigest != "" ||
+				!slices.Equal(previewStepIDs(preview.Steps), []string{"charlie"}) {
 				t.Fatalf("the preview of the finalization reads %+v (%v)", preview, diagnostics.Of(err))
 			}
 			result, err := h.service.Destroy(ctx, DestroyRequest{ContextName: testContextName, SkipConfirmation: true})
