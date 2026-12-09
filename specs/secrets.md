@@ -824,7 +824,7 @@ version and binding IDs the store still reserves, each a valid `ver-` or
 `bind-` ID, at most 32768 (`maxReservations`). They are encrypted and
 authenticated with the rest of the metadata, so they are bound to the store's
 context, backend and generation, and they preserve issued IDs after logical
-removal until a proved history compaction. A new ID is drawn again while it
+removal. A new ID is drawn again while it
 collides with a reservation. Every
 version and binding the metadata holds is reserved. A publication adds the IDs
 it issues to the record it commits, so a reservation is durable exactly when
@@ -841,12 +841,13 @@ cap refuses with `secret.store.limit` before any effect
 A publication issues one version per new value or changed produced output
 and one binding per new registration or rebind. Rekeying preserves reservations.
 After [whole-history compaction](state-reconciliation.md#compacting-history-after-a-whole-destroy),
-the same exclusive transaction trims reservations to the IDs held by the
-authenticated version and binding lists. The current and produced entries
-refer to those held versions. An ID released this way could be drawn again
+the same exclusive transaction trims version reservations absent from the
+authenticated version list. Current values, bindings and produced entries
+refer to the held versions. Binding IDs stay reserved because a delayed
+collector can release one after compaction. A version ID released this way could be drawn again
 from the 128-bit random space. An apply can recover this room after completing
 a whole destroy. The keyring's usual removal with the context also frees room.
-`TestCompactionTrimsOnlyUnheldReservations` checks the held references.
+`TestCompactionTrimsUnheldVersionsAndKeepsBindingReservations` checks the held references.
 The reservations publish with
 `store.json` under the exclusive lock (staged, synced, renamed, then the
 directory synced); a publication killed between stage and rename leaves the

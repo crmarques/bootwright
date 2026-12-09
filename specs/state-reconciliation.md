@@ -1280,7 +1280,7 @@ name Secret bindings, with their versions reachable through keyring metadata.
 Attempt and resolution records in those directories retire with them. The
 retained summary, journal, revisions and log links name operations,
 revisions or authored Secret names and do not reopen a bound identity. The
-keyring keeps every version and binding it still holds. The trim rewrites the
+keyring keeps live version IDs and all binding ID reservations. The trim rewrites the
 same authenticated `store.json` under the protecting transaction's exclusive
 lock, before the new claim or binding. A failed or interrupted trim leaves
 the original reservations or the complete trimmed record. A fresh apply over

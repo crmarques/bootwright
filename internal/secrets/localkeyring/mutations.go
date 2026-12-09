@@ -365,16 +365,16 @@ func (s *session) TrimCompactedReservations(ctx context.Context) (bool, error) {
 	if err := s.usable(ctx, true); err != nil {
 		return false, err
 	}
-	// Current values, bindings and produced entries refer only to versions
-	// in the authenticated index. Both lists contribute their held IDs.
-	kept := make([]string, 0, len(s.index.Versions)+len(s.index.Bindings))
+	// The index holds the versions used by current values, bindings and
+	// produced entries. A delayed collector can still release a binding by
+	// its ID after compaction, so every binding ID stays reserved.
+	versions := make(map[string]bool, len(s.index.Versions))
 	for _, version := range s.index.Versions {
-		kept = append(kept, version.ID)
+		versions[version.ID] = true
 	}
-	for _, binding := range s.index.Bindings {
-		kept = append(kept, binding.ID)
-	}
-	slices.Sort(kept)
+	kept := slices.DeleteFunc(slices.Clone(s.index.Reserved), func(id string) bool {
+		return strings.HasPrefix(id, "ver-") && !versions[id]
+	})
 	if slices.Equal(kept, s.index.Reserved) {
 		return false, nil
 	}

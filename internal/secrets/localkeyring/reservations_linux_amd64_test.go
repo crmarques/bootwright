@@ -399,7 +399,7 @@ func TestACrashBetweenStageAndRenameKeepsTheEarlierReservations(t *testing.T) {
 	}
 }
 
-func TestCompactionTrimsOnlyUnheldReservations(t *testing.T) {
+func TestCompactionTrimsUnheldVersionsAndKeepsBindingReservations(t *testing.T) {
 	h := newIntegrationStore(t)
 	ctx := t.Context()
 	first := h.putOne("credential", "synthetic-first")
@@ -423,7 +423,7 @@ func TestCompactionTrimsOnlyUnheldReservations(t *testing.T) {
 	if !slices.Contains(prior, stale.ID) || !slices.Contains(prior, discarded.ID) {
 		t.Fatalf("the test store does not have both released IDs: %v", prior)
 	}
-	want := []string{first.ID, latest.ID, held.ID}
+	want := []string{first.ID, latest.ID, held.ID, stale.ID}
 	slices.Sort(want)
 	for _, expected := range []bool{true, false} {
 		if err := h.mutate(func(session secretstore.StoreSession) error {
@@ -446,6 +446,21 @@ func TestCompactionTrimsOnlyUnheldReservations(t *testing.T) {
 		}
 		if err == nil && (len(items) != 1 || items[0].Version.ID != first.ID) {
 			t.Fatal("the held binding no longer opens its original version")
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	retired, err := hex.DecodeString(strings.TrimPrefix(stale.ID, "bind-"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.implementation = NewWithOptions(Options{Random: io.MultiReader(bytes.NewReader(retired), rand.Reader)})
+	newBinding := h.bindOne("credential", "synthetic-second", latest)
+	if err := h.mutate(func(session secretstore.StoreSession) error {
+		released, err := session.Release(ctx, stale.ID)
+		if released || newBinding.ID == stale.ID {
+			t.Fatal("a delayed release could remove the new apply's binding")
 		}
 		return err
 	}); err != nil {
