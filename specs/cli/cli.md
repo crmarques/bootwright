@@ -41,8 +41,10 @@ nothing on the platform. Every command marked C or S has `--dry-run` and
 `context init --from-git`. [commands](commands.md) does not repeat these
 three flags.
 
-Running the same command again is the recovery from a failure. No command has
-a resume form or an undo form.
+Retrying the same scope resumes pinned work. Use `--replan <operation>`
+to review a new plan against current intent. Use `apply --recover <point-id>`
+to restore the effective state of a [recovery point](../lifecycle/state.md).
+The options are mutually exclusive. Neither authorizes a sensitive effect.
 
 A command is **attended** when standard input and standard output are
 terminals and the output is `text`. Otherwise it is **unattended**. A command
@@ -98,6 +100,7 @@ CLI-1.
 - **CLI-4** If a command line gives a single-value flag twice, gives an empty
   value or an empty list item, or lacks a flag that the command needs,
   Bootwright MUST refuse it with `cli.usage` and name the flag.
+  `--candidate` is repeatable, with a distinct repository name per entry.
 - **CLI-5** If a command line combines flags that the command does not allow
   together, Bootwright MUST refuse it with `cli.usage` and name the flags.
 - **CLI-6** If `machine rsh`, `machine exec`, `cluster rsh`, `cluster exec`,

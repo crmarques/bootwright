@@ -299,9 +299,9 @@ access lets a node drain move a virtual machine.
 - **PROVIDERS-50** Bootwright MUST NOT create a virtual machine of a KubeVirt
   provider before every add-on run that delivers a capability of `requires[]`
   on the host cluster is done.
-- **PROVIDERS-51** Bootwright MUST apply the add-on runs that deliver a
-  capability of `requires[]` itself, as part of the bootstrap set.
-  Rests on DEC-72.
+- **PROVIDERS-51** Bootwright MUST directly apply the host prerequisites
+  only for providers in the [bootstrap set](../gitops/engine.md). All other
+  host prerequisites follow the normal GitOps path.
 - **PROVIDERS-52** Bootwright MUST refuse a provider when no binding delivers
   a capability of its `requires[]` on the host cluster, with
   `bindings.not-delivered`.
@@ -315,6 +315,7 @@ access lets a node drain move a virtual machine.
 Proves: PROVIDERS-37, PROVIDERS-39, PROVIDERS-42, PROVIDERS-50, PROVIDERS-51.
 
 - Given `kubevirt-ocp-east` with `hostClusterRef: ocp-east` and an installed `ocp-east`
+- And this provider hosts `hub-east`, the hub that runs the managed Git server
 - When the operator runs `bootwright apply`
 - Then Bootwright applies the add-on runs of `requires[]` on `ocp-east` itself
 - And it creates the namespace `virtual-clusters` with its label, the owner mark and the service account

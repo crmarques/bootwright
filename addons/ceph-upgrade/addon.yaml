@@ -4,7 +4,7 @@ metadata:
   name: ceph-upgrade
 spec:
   version: 0.1.0
-  description: Moves a Ceph cluster to one release image with the vendor's tools; one binding is one upgrade hop.
+  description: Moves a Ceph cluster to one release image using the vendor's tools.
   target:
     kind: CephCluster
 
@@ -14,6 +14,14 @@ spec:
 
   inputs:
     values:
+      - name: fromImage
+        type: string
+        description: Expected Ceph image at the start of this hop.
+
+      - name: fromPackagesVersion
+        type: string
+        description: Installed cephadm and ceph-common version and release before this hop.
+
       - name: image
         type: string
         description: The Ceph container image of the release that the hop reaches, as a tag or a digest.
@@ -29,6 +37,8 @@ spec:
       timeout: 6h
       ansible:
         playbook: ansible/upgrade.yaml
+        observe: ansible/observe.yaml
+        retry: safe
         hosts:
           # Every Ceph host: the vendor's preflight playbook moves its packages.
           - group: ceph_hosts
@@ -44,5 +54,14 @@ spec:
           # fsid: the playbook checks that the admin host belongs to this
           # cluster. packagesRepository: the packages of the hop come from the
           # repository that the Ceph cluster declares.
-          facts: [fsid, packagesRepository]
-        values: [image, packagesVersion]
+          facts:
+            - fsid
+            - allDaemons
+            - imageDaemons
+            - packagesRepository
+
+        values:
+          - fromImage
+          - fromPackagesVersion
+          - image
+          - packagesVersion

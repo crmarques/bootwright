@@ -15,6 +15,8 @@ spec:
     - name: profile
       ansible:
         playbook: ansible/set-profile.yaml
+        observe: ansible/observe-profile.yaml
+        retry: safe
         # The target machine is the only member of the group.
         hosts:
           - {group: machine, target: true}

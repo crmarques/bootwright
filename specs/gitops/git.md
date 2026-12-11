@@ -3,8 +3,8 @@
 This file covers the Git repositories that Bootwright keeps and publishes:
 the Git server, the repositories, Bootwright's copy of each one on the
 controller, and what Bootwright writes into a GitOps repository and when.
-After the first write, Git owns that content, and Bootwright only adds what
-is missing.
+After the first write, Git owns that content. A missing file alone never
+authorizes Bootwright to restore it.
 
 - **Area:** `git` (rules `GIT-n`, codes `git.*`)
 - **Owns:** `GitServer`, `GitRepository`, `AddonContent`; the copy, publish,
@@ -16,90 +16,29 @@ is missing.
   [state](../lifecycle/state.md), [apply](../lifecycle/apply.md),
   [destroy](../lifecycle/destroy.md), [commands](../cli/commands.md)
 
-## Scope
-
-- `foundation`, `context update`, the marks: [state](../lifecycle/state.md).
-- Application files, the bootstrap set, the hand-off: [engine](engine.md).
-- The compatibility check, `git repo check`:
-  [compatibility](compatibility.md).
-- `spec.gitOps` of a binding: [bindings](bindings.md). Packages:
-  [packages](packages.md). Release folders: [versions](versions.md).
-- Waiting for Git: [apply](../lifecycle/apply.md). Removal:
-  [destroy](../lifecycle/destroy.md). Tokens: [secrets](../trust/secrets.md).
-
 ## Model
 
-| Thing | What it is |
+An add-on installs the managed [GitServer](../../examples/cloud-platform/input-files/git/servers/gitlab.yaml).
+Each [GitRepository](../../examples/cloud-platform/input-files/git/repositories/infra-basic.yaml)
+has a declared branch at `<spec.managed.url>/<project>.git` and a local
+copy with [marks](../lifecycle/state.md). After publication the protected
+branch supplies desired state. A checked recovery point supplies restore
+state. Publish `foundation` only if the operator declares it. Engines read
+only the GitOps layers.
+
+Each [layer](../../examples/cloud-platform/gitops-repos/) separates access.
+The plan defines execution order. For each add-on the layout is:
+
+| Path | Contents |
 | --- | --- |
-| `GitServer` | The managed Git server. An add-on run installs it. It has one stable address. |
-| `GitRepository` | One repository on that server. `foundation` and each GitOps repository are `GitRepository` objects. |
-| copy | Bootwright's own clone of a repository, in the context on the controller. It is the home of the repository. |
-| publish | Push a copy to the Git server. |
-| sync back | Fetch a published repository into its copy, fast-forward only. |
-| import | Take the server's history as the copy. |
-| step folder | The Kubernetes content of one `k8s` step, under `common/` or for one cluster. |
-| Application file | A file under `argocd/clusters/<cluster>/` that declares the Argo CD Application of one step folder. |
-| `AddonContent` | The file `<add-on>/metadata.yaml`: the add-on, the package version that the folder follows, and its steps. |
+| `<add-on>/metadata.yaml` | [AddonContent](#addoncontent), naming package and steps. |
+| `<add-on>/common/<step>/` | Shared Kubernetes templates. |
+| `<add-on>/clusters/<cluster>/<step>/` | One cluster's overlay on those templates. |
+| `argocd/clusters/<cluster>/` | Protected child Application files. |
 
-The address of a repository is `<spec.managed.url>/<project>.git`. The copy
-holds the declared branch, and the two marks as local refs
-([state](../lifecycle/state.md)). `foundation` is published only when a
-`GitRepository` named `foundation` is declared. It is not a layer, and no
-engine applies it.
-
-```yaml
-apiVersion: bootwright.io/v1alpha1
-kind: GitRepository
-metadata:
-  name: infra-basic
-spec:
-  description: Storage, node networks, load balancer, virtualization, certificates.
-  serverRef: gitlab
-  project: platform/infra-basic
-  branch: main
-  syncBack:
-    interval: 10m
-```
-
-**Layers.** Each GitOps repository is one layer. A layer says who may change
-what. It does not set an order: only the plan orders steps.
-
-| Layer | Holds, in the example |
-| --- | --- |
-| `cluster-base` | The clusters' own versions (`openshift-release`). |
-| `infra-basic` | Storage, node networks, load balancer, virtualization, certificates. |
-| `management` | The Git server and cluster management on the hubs. |
-| `platform` | Platform services, such as a service mesh and a secrets vault, and the applications of the workload clusters. |
-| `governance` | Quotas, policies, controls, roles and access, including the policies that the active hub places. |
-
-**Repository layout.** There is one folder per add-on and one step folder per
-`k8s` step. There is no version folder. An `ansible` or `placeSecrets` step
-has no folder. This excerpt shows two repositories of the example, with one
-cluster of each binding:
-
-```
-infra-basic/
-  fdf-external-ceph/                     add-on folder (binding data-foundation)
-    metadata.yaml                        AddonContent
-    common/operator/                     the step's templates from the package
-    common/ceph-connection/
-    clusters/ocp-east/operator/          the first values of ocp-east
-    clusters/ocp-east/ceph-connection/
-  argocd/clusters/ocp-east/
-    fdf-external-ceph-operator.yaml      Application file of one step folder
-    fdf-external-ceph-ceph-connection.yaml
-governance/
-  quotas/                                binding governance-quotas: path, perCluster
-    metadata.yaml
-    common/content/
-    clusters/ocp-east/content/
-  policies/                              binding fleet-policies: path, applied as it is
-    .gitkeep
-  argocd/clusters/ocp-east/git-content-governance-quotas-content.yaml
-  argocd/clusters/hub-east/git-content-fleet-policies-content.yaml
-```
-
-`clusters/<cluster>/<step>/` builds on `common/<step>/`.
+Playbooks and placed Secrets have no folder. See the
+[FDF example](../../examples/cloud-platform/gitops-repos/infra-basic/fdf-external-ceph/)
+and the [path-based layout](#a-step-with-source-repository) for `git-content`.
 
 ## Vendor tools
 
@@ -107,7 +46,7 @@ governance/
 | --- | --- |
 | Commit, fetch, push, compare two histories | The `git` client on the controller, over HTTPS, verified with the server's trust bundle. |
 | The Git server | GitLab, installed by the `gitlab` add-on. |
-| Create the project of a repository | GitLab: a push to a project path that does not exist yet. |
+| Create the project of a repository | GitLab project and protected branch APIs. Verify the owning group and project identity before the first push. |
 | Push and fetch credentials | The write token and the read token that the `gitlab` add-on registers. |
 | Sync back on a schedule | The systemd timer unit of the context, which runs `bootwright git repo sync --context <name> --yes`. |
 
@@ -115,27 +54,36 @@ governance/
 
 | Native object | Proof | What absent means |
 | --- | --- | --- |
-| A project on the Git server | The history test of a publish: the project's branch is empty, or equal to or an ancestor of the copy's branch. Commit ids prove it, never the project's name. Bootwright never removes a project. | The project does not exist. The publish step pushes, and the server creates it. |
+| A project on the Git server | Recorded server, group and project identity and branch history, or a verified creation request. An empty project alone proves no ownership. | On proved absence, create the managed project. Bootwright never deletes it. |
 
 ## Rules
 
 ### Ownership of Git content
 
-- **GIT-1** Bootwright MUST NOT rewrite the history of a published
-  repository, and MUST NOT write over a change that a person made in Git. The
-  one exception is `git repo publish --force`, which the operator accepts
-  with the acceptance id.
-- **GIT-2** Bootwright MUST add a file to a GitOps repository only when the
-  file is missing, and MUST NOT change or delete a file that exists. The
-  deletions are the Application files of an add-on run that `destroy`
-  removes ([destroy](../lifecycle/destroy.md)), and those under the old
-  active hub when the operator declares another active hub of a Fleet
-  ([fleet](fleet.md)).
-  Rests on DEC-73.
-  Rests on DEC-96.
-- **GIT-3** Bootwright MUST push only the declared branch of a repository.
+- **GIT-1** Bootwright MUST preserve published history and operator edits.
+  Only `git repo publish --force` with an acceptance id can replace
+  published history. Tracked Application entries follow GIT-2.
+- **GIT-2** Bootwright MUST seed only steps proved new by the operation
+  history. It MUST preserve existing files, including edits to common
+  templates. It MUST remove tracked Application entries only under an accepted
+  [disposition](../lifecycle/destroy.md) or
+  [hub change](fleet.md).
+- **GIT-3** Bootwright MUST publish only the declared branch and temporary
+  protected staging or [recovery](engine.md) refs of the operation. Roots
+  and branch-tracking children MUST NOT watch a staging branch. Keep staged
+  commits while a pin requires them. A recovery branch is read-only to
+  engines and may serve only an approved recovery point.
 
-The marks and the context id stay on the controller
+Consult the recorded disposition before seeding. A retained run keeps its
+recipe, content and active entries. Detach and remove take the verified
+entries out of the watched directory, leaving the step folders in Git.
+Record the prior identities and disposition through recovery. Never infer a
+new run from missing files, a rename or a renewed label match. Reactivation
+requires a reviewed [migration](#a-new-package-version) that explicitly
+names the old disposition and the new run. Resolve conflicting live
+identities first. A detached effect cannot be silently adopted.
+
+The marks and context id stay in protected storage and recovery material
 ([state](../lifecycle/state.md)), and no secret value reaches Git
 (`SECRETS-1`).
 
@@ -145,83 +93,104 @@ The marks and the context id stay on the controller
   select exactly one `OpenShiftCluster`, or its add-on does not deliver
   `gitServer`, `validate` MUST refuse (`git.invalid`).
 
+- **GIT-5** For the managed GitLab package Bootwright MUST prove the declared
+  PostgreSQL and Redis endpoints, object storage buckets, access credentials,
+  DNS, routing and TLS for `managed.url` before depending on the service.
+  These prerequisites need a named provider or operator and independent
+  recovery procedures. Bootwright MUST verify the registered project policy
+  and authenticated push and fetch from the controller before marking a
+  publish done. Before hand-off the [engine](engine.md) also proves its own
+  read access. A failing probe blocks dependents (`apply.step-failed`).
+
+- **GIT-6** For project creation, branch policy management and token
+  retirement Bootwright MUST use a separate short-lived group API credential
+  issued internally for that operation. Keep it on the controller, revoke
+  it on completion or interruption recovery and verify revocation. Never
+  grant it to an engine, runner or ordinary Git writer. [Rotation](../trust/secrets.md)
+  governs retirement by the recorded native token ids.
+
 ### The copy
 
-- **GIT-5** When a GitOps repository is first declared at a pinned commit of
+- **GIT-7** When a GitOps repository is first declared at a pinned commit of
   `foundation`, Bootwright MUST create its copy with one commit that holds no
   file, on the declared branch, unless `context init --from-git` or
   `git repo import` made the copy.
-- **GIT-6** Bootwright MUST read the content of a repository only from its
+- **GIT-8** Bootwright MUST read the content of a repository only from its
   copy, never from the server.
-- **GIT-7** While a repository is not published, or its Git server is lost,
+- **GIT-9** While a repository is not published, or its Git server is lost,
   Bootwright MUST commit only to the copy; so does `context update --local`
   at any time ([state](../lifecycle/state.md)).
-- **GIT-8** While a repository is published and its server is not lost,
-  Bootwright MUST make each commit of an operation, and each
-  `context update` without `--local`, only by a push to the server, and the
-  copy MUST take the commit only after the server accepted it.
-- **GIT-9** If the server refuses a push of a commit that an operation makes
-  because its branch moved, Bootwright MUST make the commit again on the new
-  head with only the files that are still missing there, and MUST NOT force
-  the push.
-- **GIT-10** If the server refuses a push of a commit that an operation makes
-  for another reason, Bootwright MUST record the step as `failed`
-  (`apply.step-failed`) and leave the copy as it was.
-- **GIT-11** Bootwright MUST name the operation and the step in the message
+- **GIT-10** While a repository is published and its server is not lost,
+  Bootwright MUST advance the local branch for an operation or an online
+  `context update` only after the server has accepted that change.
+- **GIT-11** Bootwright MUST condition each branch update on the exact
+  reviewed previous commit or proved absence of a new ref. If the branch
+  moved, stop activation, retain the pins and report `apply.pending-object`.
+  Check the changed files, consumers and dependencies with [an explicit
+  replan](../lifecycle/apply.md) before a new attempt. Never rebase an
+  active operation silently.
+- **GIT-12** On a definite push refusal Bootwright MUST leave the copy
+  unchanged and fail the step (`apply.step-failed`). On an uncertain result
+  inspect the remote ref for the recorded commit before retry. If it already
+  landed, recover the receipt and verify the hand-off. An unreadable outcome
+  is `unknown`.
+
+- **GIT-13** Bootwright MUST name the operation and the step in the message
   of every commit that an operation makes.
 
 `context update` handles a refused push as [state](../lifecycle/state.md)
-says. Bootwright writes to the branch directly, with no merge request. A
-server counts as lost only on positive proof; one that does not answer is
-not lost, and the steps that need it wait ([apply](../lifecycle/apply.md)).
-The next publish pushes the commits made while the server was lost.
+says. A branch update requires the [candidate checks](compatibility.md)
+even for an automated writer. After authority loss, require a checked recovery point and fencing.
+[Apply](../lifecycle/apply.md) governs an outage
+and distinguishes planned teardown.
 
 ### Publish
 
-- **GIT-12** Bootwright MUST plan one publish step for each declared
+- **GIT-14** Bootwright MUST plan one publish step for each declared
   repository, and that step MUST need the add-on run that its `GitServer`
   names.
-- **GIT-13** If the `url` output of that add-on run is not `spec.managed.url`, the publish step MUST fail (`apply.step-failed`).
-- **GIT-14** When a publish step finds the project missing or its branch
-  empty, Bootwright MUST push the copy's branch.
-- **GIT-15** When the server's branch equals the copy's branch, or is an
-  ancestor of it, Bootwright MUST use the repository and push the later
-  commits of the copy as a fast-forward.
-- **GIT-16** If, after the sync back at its start, `apply` or `destroy` finds
-  a server branch that neither equals the copy's branch nor is an ancestor of
-  it, the command MUST refuse (`git.diverged`).
+- **GIT-15** If the `url` output of that add-on run is not `spec.managed.url`, the publish step MUST fail (`apply.step-failed`).
+- **GIT-16** Before the first push Bootwright MUST prove the project identity
+  and establish protected branch, review and credential policies. Push a
+  reviewed initial commit only into an authorized empty branch. An existing
+  project requires explicit proof of authority and history before use.
+- **GIT-17** When the verified server branch equals the reviewed commit or
+  is its expected ancestor, Bootwright MUST confirm equality or fast-forward
+  under GIT-11.
+- **GIT-18** If server and copy histories diverge, `apply` and `destroy` MUST
+  refuse (`git.diverged`). An unexpected rewind of a recorded
+  server branch also counts as divergence. Preserve pins for explicit
+  recovery.
 
-A project that existed before the first publish is used only when the copy
-continues its history. Otherwise the operator chooses: `git repo import`
-takes the server's history, and `git repo publish --force` puts the copy
-over it.
-
-A step that the engine applies waits for the publish of its repository. A
-step of the bootstrap set reads its folder from the copy and does not wait,
-unless its folder is missing in a published repository whose server does not
-answer: writing the folder needs the server (GIT-8, [engine](engine.md)).
+The engine needs the published repository to read pinned commits. The
+[bootstrap set](engine.md) can start before first publish
+or from a verified recovery point.
 
 ### Sync back
 
-- **GIT-17** The context's timer MUST sync back each published repository at
+- **GIT-19** The context's timer MUST sync back each published repository at
   its `spec.syncBack.interval`.
-- **GIT-18** When a repository is published, or its interval changes,
+- **GIT-20** When a repository is published, or its interval changes,
   Bootwright MUST enable the context's timer instance from the template units
   of [controller](../base/controller.md) with that interval.
-- **GIT-19** When the context has no published repository, Bootwright MUST
+- **GIT-21** When the context has no published repository, Bootwright MUST
   stop the context's timer instance.
-- **GIT-20** A sync back MUST move the copy's branch only by a fast-forward.
-- **GIT-21** If the server's branch does not continue the copy's branch, or
-  the copy has no commit, a sync back MUST leave the copy unchanged.
-- **GIT-22** A sync back MUST only fetch: it applies nothing, pushes nothing
+- **GIT-22** A sync back MUST move the copy's branch only by a fast-forward.
+- **GIT-23** If the server branch does not continue the copy branch, the
+  recorded branch disappears or the copy has no commit, a sync
+  back MUST leave the copy unchanged and report the discrepancy.
+- **GIT-24** A sync back MUST only fetch: it applies nothing, pushes nothing
   and holds no object.
-- **GIT-23** If a server does not answer, Bootwright MUST give the note
-  `git.server-unreachable` and use the copy as it is.
-- **GIT-24** A command that only reads MUST NOT sync back.
-- **GIT-25** A command that reads a copy MUST show the time of its last sync
-  back.
+- **GIT-25** If a server does not answer, Bootwright MUST give the note
+  `git.server-unreachable` and preserve the copy. A stale copy cannot
+  authorize new work ([apply](../lifecycle/apply.md)).
+- **GIT-26** A command that only reads MUST NOT sync back.
+- **GIT-27** A command that reads a copy MUST show the time of its last sync
+  back that succeeded, the last failed attempt if later, and the age of
+  the last independent recovery copy ([state](../lifecycle/state.md)).
+  The timer interval alone gives no bound on data loss.
 
-`apply` and `destroy` sync back every published repository first
+New `apply` and `destroy` operations sync back published repositories first
 ([apply](../lifecycle/apply.md)). A sync back never moves a commit that an
 operation pinned, so it never disturbs an operation and never waits for one.
 It runs the compatibility check on each commit after the compatible mark, the
@@ -229,31 +198,36 @@ commits that operations pushed included ([compatibility](compatibility.md)).
 
 ### Import
 
-- **GIT-26** When the operator runs `git repo import`, Bootwright MUST make
+- **GIT-28** When the operator runs `git repo import`, Bootwright MUST make
   the copy's branch equal to the server's branch.
-- **GIT-27** If an import makes commits of the copy unreachable, Bootwright
+- **GIT-29** If an import makes commits of the copy unreachable, Bootwright
   MUST show a `data-loss` effect that names each of those commits.
-- **GIT-28** If the repository is not published, or its server does not
+- **GIT-30** If the repository is not published, or its server does not
   answer, `git repo import` MUST refuse (`git.server-required`).
 
-Import is the way back for a copy that diverged, and for a copy that a lost
-controller left without commits. Until the operator imports, `apply` and
-`destroy` refuse such a repository with `git.diverged` (GIT-16).
+An import repairs Git history only. Check server identity and branch policy
+before accepting it. Preserve operation pins and recheck compatibility.
+Recover the keyring and ownership evidence independently on a replacement
+controller ([state](../lifecycle/state.md)).
 
 ### What Bootwright writes
 
-- **GIT-29** When a `k8s` step that has no record is due, Bootwright MUST
-  write, in one commit, the missing ones of: `<add-on>/metadata.yaml`,
-  `<add-on>/common/<step>/`, `<add-on>/clusters/<cluster>/<step>/` and the
-  step's Application file.
-- **GIT-30** When a folder of a due step already exists, Bootwright MUST use
-  it as it is.
-- **GIT-31** Bootwright MUST NOT write a folder or a file of a step that has
-  a record again.
-- **GIT-32** Bootwright MUST read a folder that it wrote during an operation
-  at the commit that wrote it.
+- **GIT-31** For a new step Bootwright MUST prepare the missing
+  `<add-on>/metadata.yaml`, `<add-on>/common/<step>/` and
+  `<add-on>/clusters/<cluster>/<step>/` outside all watched refs.
+  Prepare its Application file separately for [activation](engine.md).
+  Verify the complete candidate, including references from existing
+  workloads, before making any new content visible on the watched branch.
+- **GIT-32** Bootwright MUST use any existing folder as it is and reject
+  ambiguous ownership or conflicting content.
+- **GIT-33** Bootwright MUST NOT regenerate seeded content on
+  absence. A pending activation resumes the recorded write.
+- **GIT-34** Bootwright MUST use the exact prepared commit for new content.
+  Advance the watched branch with the prepared entries only after the
+  ordered steps pass, under GIT-11. First publication may include the
+  directly applied prerequisite folders before a root exists.
 
-The files of GIT-29 hold only what the plan computes from the pinned commits
+The files of GIT-31 hold only what the plan computes from the pinned commits
 and the catalog: the package's templates, the binding's inputs that feed Git,
 with the public parts of a Secret input ([packages](packages.md)), and the
 target facts. They are first values. A later difference between Git and the
@@ -261,17 +235,17 @@ binding is a note, and Git wins ([bindings](bindings.md)).
 
 A folder that a person deleted stays deleted, and `diff` shows it. In a
 rebuild it fails the compatibility check. The repair is in Git: restore the
-folder, or take the target out of the binding.
+folder, or record a retirement decision for the target.
 
 ### Names in Git
 
-- **GIT-33** Bootwright MUST name an Application file
+- **GIT-35** Bootwright MUST name an Application file
   `argocd/clusters/<cluster>/<add-on>-<step>.yaml`, and for a `repeatable`
   add-on the add-on folder `<add-on>-<binding>/` and the file
   `<add-on>-<binding>-<step>.yaml`.
-- **GIT-34** Bootwright MUST give an Application the name of its file,
+- **GIT-36** Bootwright MUST give an Application the name of its file,
   without `.yaml`.
-- **GIT-35** If two steps would get the same name on one cluster, or two
+- **GIT-37** If two steps would get the same name on one cluster, or two
   repositories the same project on one server, `validate` MUST refuse
   (`git.invalid`).
 
@@ -281,50 +255,63 @@ Application file are those of [fleet](fleet.md).
 ### A step with `source: repository`
 
 A step with `source: repository` ([packages](packages.md)) applies people's
-content in the binding's `spec.gitOps.path`, not an add-on folder. GIT-36
-and GIT-37 take the place of the folders of GIT-29; the Application file
-follows GIT-33. Without `perCluster`, every selected cluster applies `<path>/`
-as it is: plain YAML, kustomize, Helm, or Applications that point elsewhere.
+content in the binding's `spec.gitOps.path`, not an add-on folder. GIT-38
+and GIT-39 take the place of the folders of GIT-31; the Application file
+follows GIT-35. Without `perCluster`, every selected cluster applies `<path>/`
+as plain YAML, kustomize or Helm under the [project restrictions](engine.md).
 
-- **GIT-36** Where a binding declares a path without `perCluster`, Bootwright
+- **GIT-38** Where a binding declares a path without `perCluster`, Bootwright
   MUST create the folder, with one empty file `.gitkeep`, only when it is
-  missing.
-- **GIT-37** Where a binding declares `perCluster: true`, Bootwright MUST
-  write, each only when it is missing: `<path>/metadata.yaml`,
+  missing and the step is new.
+- **GIT-39** Where a binding declares `perCluster: true`, Bootwright MUST
+  seed only missing files of a new step, including `<path>/metadata.yaml`,
   `<path>/common/<step>/` with a kustomize Component of no resources, and
   `<path>/clusters/<cluster>/<step>/` with a Kustomization that builds on it.
-- **GIT-38** If a path leaves the repository, lies under `argocd/`, or equals
+- **GIT-40** If a path leaves the repository, lies under `argocd/`, or equals
   or contains another binding's path or add-on folder in the same
   repository, `validate` MUST refuse (`git.invalid`).
 
 ### A new package version
 
-- **GIT-39** When a binding names a new package version, Bootwright MUST NOT
-  write its templates into a folder that exists, and MUST NOT change the
-  folder's `metadata.yaml`.
-  Rests on DEC-76.
-- **GIT-40** While `metadata.yaml` names another version than the binding,
-  Bootwright MUST block the add-on runs of that add-on in that repository,
-  with no change on their clusters.
-  Rests on DEC-76.
-- **GIT-41** Bootwright MUST NOT write a SHA-256 or any other digest of a
-  package into Git.
-  Rests on DEC-91.
+- **GIT-41** For an existing folder Bootwright MUST preserve operator edits.
+  Compare the previous admitted package, current Git tree and proposed
+  package. Show conflicts, affected consumers, changed inputs, step
+  identities, outputs, ownership and cleanup in the migration review.
+  A person merges `catalog addon export` into the existing templates,
+  overlays and `metadata.yaml`. Deleting a step requires a disposition.
+- **GIT-42** Bootwright MUST block affected runs on a version mismatch
+  (`compatibility.not-compatible`). Check the proposed `foundation` binding
+  and layer commits together with [candidate validation](compatibility.md).
+  First rehearse in an isolated cohort using a separate copy of shared
+  templates. A change to `common/` affects every consumer. Approve that
+  exact set before promotion.
+- **GIT-43** Bootwright MUST record package identities in the operation and
+  recovery material, without requiring a user-supplied digest in Git.
+- **GIT-44** To reactivate a retired identity, Bootwright MUST require
+  a reviewed selection, proof of the prior disposition and explicit
+  approval of the named identity. Preserve existing content. If native
+  ownership conflicts, block with `safety.foreign`.
 
-A person brings a new version: in one commit, the templates of
-`catalog addon export` merged into `common/<step>/`, values for new inputs
-under `clusters/`, and `spec.addon.version` in `metadata.yaml`. The binding in
-`foundation` names the same version. The block of GIT-40 is reported as
-`compatibility.not-compatible`. A step that is new in the new version has no
-record, so Bootwright writes its folders (GIT-29).
+For coordinated updates, merge the approved `foundation` intent first.
+Hold affected operations until the matching layer is ready. Do not expose a
+new layer while its prerequisites are pending. If the change cannot safely
+pass through each intermediate state, split it into compatible changes or
+keep it blocked.
 
 ### A rebuilt server
 
-A Git server that `apply` builds again is empty, so each publish step pushes
-the copy (GIT-14) with the same commit ids. The server loses its users and
-their tokens, merge requests, branches that were not merged, and commits made
-after the last sync back. The declared tokens are registered again
-([secrets](../trust/secrets.md)).
+- **GIT-45** Bootwright MUST fence the old writer before republishing after
+  loss. Restore the chosen commits and verify group, project and branch
+  policies, DNS, TLS and renewed credentials before opening writes.
+  Check authenticated fetch from every surviving engine and verify a fresh
+  authorized reconciliation. Keep restored roots and children pinned until
+  [recovery](../lifecycle/state.md) permits branch tracking.
+  Any missing evidence blocks the affected transfer.
+
+Recreating projects preserves the independently stored Git objects. It
+cannot restore users, merge requests, unmirrored refs or changes after the
+selected copy. Restoring those requires a separate GitLab backup and its
+secrets. Report the missing interval and outstanding restores.
 
 ### The `git repo` commands
 
@@ -341,27 +328,31 @@ the last sync back:
 | `not-published` | The repository is not on the server yet. |
 | `unreachable` | The server did not answer. |
 
-- **GIT-42** `git repo list`, `git repo log` and `git repo clone` MUST read
+- **GIT-46** `git repo list`, `git repo log` and `git repo clone` MUST read
   only the copy and the result of the last sync back.
-- **GIT-43** `git repo log` MUST list the commits of the copy's branch,
+- **GIT-47** `git repo log` MUST list the commits of the copy's branch,
   newest first, and only those that change `--path` when it is given, at
   most `--limit` of them (default 50).
-- **GIT-44** `git repo sync` and `git repo publish` without `--name` MUST act
+- **GIT-48** `git repo sync` and `git repo publish` without `--name` MUST act
   on every declared repository.
-- **GIT-45** If the folder of `git repo clone --output-dir` exists and is not
+- **GIT-49** If the folder of `git repo clone --output-dir` exists and is not
   empty, Bootwright MUST refuse before it writes (`cli.usage`).
-- **GIT-46** When the repository is published, `git repo clone` MUST set the
+- **GIT-50** When the repository is published, `git repo clone` MUST set the
   server's address as the remote of the clone.
-- **GIT-47** When the operator runs `git repo publish --force`, Bootwright
+- **GIT-51** When the operator runs `git repo publish --force`, Bootwright
   MUST make the server's branch equal to the copy's branch, as a `data-loss`
-  effect that names each server commit that is lost.
-- **GIT-48** If the operator runs `git repo publish` without `--force` on a
+  effect that names each server commit that is lost. This requires a
+  temporary administrator grant for the affected branch, an exact
+  expected remote commit and the normal candidate checks. Restore and
+  verify branch protections on every exit, including interruption recovery.
+  Block further writes until protection is proved.
+- **GIT-52** If the operator runs `git repo publish` without `--force` on a
   diverged repository, Bootwright MUST refuse (`git.diverged`).
-- **GIT-49** If the server does not answer, `git repo publish` MUST refuse
+- **GIT-53** If the server does not answer, `git repo publish` MUST refuse
   (`git.server-required`).
-- **GIT-50** If the repository is still declared, `git repo delete` MUST
+- **GIT-54** If the repository is still declared, `git repo delete` MUST
   refuse (`destroy.in-use`).
-- **GIT-51** `git repo delete` MUST NOT change anything on the Git server.
+- **GIT-55** `git repo delete` MUST NOT change anything on the Git server.
 
 `git repo publish`, `git repo import` and `git repo delete` are refused while
 an operation runs in the context ([safety](../lifecycle/safety.md)).
@@ -372,35 +363,28 @@ repository with `context update --repository <name> --from-dir <dir> --local`
 
 ## Scenarios
 
-### GIT-S1 The first publish of the example
+### GIT-S1 First publication
 
-Proves: GIT-5, GIT-7, GIT-8, GIT-12, GIT-14, GIT-29.
+Proves: GIT-7, GIT-9, GIT-10, GIT-14, GIT-16, GIT-31.
 
-- Given a new context with the six repositories declared on `gitlab`
+- Given a new context and an empty Git service
 - When the operator runs `bootwright apply`
-- Then each GitOps repository gets a copy with one empty commit
-- And Bootwright writes the folders of the bootstrap set into the copy of
-  `infra-basic`, for example `fdf-external-ceph/` for `ocp-east`
-- And after the `git-server` add-on run on `hub-east` is done, each publish
-  step pushes its copy to an empty project
-- And the steps that wait for Git, such as `load-balancer`, then write their
-  folders through the server
+- Then Bootwright prepares the bootstrap folders locally, verifies the
+  managed projects and publishes the initial commits
+- And engine steps read protected staging branches before activation
 
 ### GIT-S2 A person changes a value in Git
 
-Proves: GIT-1, GIT-17, GIT-20, GIT-31.
+Proves: GIT-1, GIT-19, GIT-22, GIT-33.
 
-- Given the hand-off of `infra-basic` on `ocp-east` is done
-- And a person merges a new address range into
-  `metallb/clusters/ocp-east/pool/`
-- When the timer of the context syncs back
-- Then the copy's branch moves forward to the person's commit
-- And the next `apply` writes nothing into that folder, and the engine
-  applies the person's value
+- Given a handed-off MetalLB address pool
+- When a reviewed change to the address range reaches Git
+- Then the engine applies it and sync back preserves it in the copy
+- And `apply` leaves that folder alone
 
 ### GIT-S3 The server's history diverged
 
-Proves: GIT-16, GIT-21, GIT-26, GIT-27.
+Proves: GIT-18, GIT-23, GIT-28, GIT-29.
 
 - Given a person force-pushed `main` of `platform/governance`
 - When the timer syncs back
@@ -412,40 +396,49 @@ Proves: GIT-16, GIT-21, GIT-26, GIT-27.
 
 ### GIT-S4 A new version of a package
 
-Proves: GIT-39, GIT-40, GIT-29.
+Proves: GIT-41, GIT-42, GIT-31.
 
 - Given `fdf-external-ceph` 0.1.0 on all four clusters from `infra-basic`
 - When the operator sets the `data-foundation` binding to 0.2.0 in
   `foundation` and runs `bootwright apply`
 - Then the four add-on runs are blocked, because `metadata.yaml` still names
   0.1.0, and nothing changes on the clusters
-- When a person merges the 0.2.0 templates from `catalog addon export` and
-  sets `metadata.yaml` to 0.2.0 in one commit
+- When a person checks both revisions, rehearses the migration and merges
+  the reviewed 0.2.0 templates and `metadata.yaml` together
 - Then the next `apply` unblocks the add-on runs and writes only the folders
   of steps that are new in 0.2.0
 
 ### GIT-S5 The Git server does not answer
 
-Proves: GIT-23, GIT-25.
+Proves: GIT-25, GIT-27.
 
 - Given `git.example.test` does not answer
 - When the timer syncs back
 - Then each published repository shows `unreachable`, and no copy changes
 - And `bootwright apply` gives the note `git.server-unreachable` and uses the
-  copies, and only the steps that need the server wait
+  copies only for observation and already authorized independent work
 - And `git repo list` shows the time of the last sync back that succeeded
+
+### GIT-S6 A concurrent merge wins
+
+Proves: GIT-11, GIT-12, GIT-34.
+
+- Given a ready staged step and a root that tracks the existing branch
+- When an unrelated merge moves that branch before activation
+- Then the conditional push fails and the new child remains pinned
+- And an explicit replan rechecks the merged content before activation
 
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `git.diverged` | refused | GIT-16, GIT-48, and `context update` of a published `foundation` ([state](../lifecycle/state.md)) | Choose: `bootwright git repo import --name <n>` keeps the server's history; `bootwright git repo publish --name <n> --force` keeps the copy. |
-| `git.server-unreachable` | note | GIT-23 | Nothing now. Steps that need the server wait; run the same command when it answers. |
-| `git.server-required` | refused | GIT-28, GIT-49, and `context update` or `context init --from-git` ([state](../lifecycle/state.md)): the command must reach the Git server, and the repository is not published, or the server does not answer or refuses the push. | Read the server's message. Run the same command when the server answers. To publish first, run `bootwright apply`. For `context update` while the server is lost, run it with `--local`. |
-| `git.invalid` | refused | GIT-4, GIT-35, GIT-38: a `GitServer`, a `GitRepository` or a binding path breaks a rule of this file: the server binding, a repository name, or a path inside `argocd/` or overlapping another. | Correct the field that the message names, then run `bootwright validate`. |
+| `git.diverged` | refused | GIT-18, GIT-52, and `context update` of a published `foundation` ([state](../lifecycle/state.md)) | Choose: `bootwright git repo import --name <n>` keeps the server's history; `bootwright git repo publish --name <n> --force` keeps the copy. |
+| `git.server-unreachable` | note | GIT-25 | Restore access and sync before starting new work. Check the last successful independent copy. |
+| `git.server-required` | refused | GIT-30, GIT-53, and `context update` or `context init --from-git` ([state](../lifecycle/state.md)): the command must reach the Git server, and the repository is not published, or the server does not answer or refuses the push. | Read the server's message. Run the same command when the server answers. To publish first, run `bootwright apply`. For `context update` while the server is lost, run it with `--local`. |
+| `git.invalid` | refused | GIT-4, GIT-37, GIT-40: a `GitServer`, a `GitRepository` or a binding path breaks a rule of this file: the server binding, a repository name, or a path inside `argocd/` or overlapping another. | Correct the field that the message names, then run `bootwright validate`. |
 
-GIT-10 and GIT-13 raise `apply.step-failed` ([apply](../lifecycle/apply.md)), GIT-50
-raises `destroy.in-use` ([destroy](../lifecycle/destroy.md)), and GIT-45
+GIT-12 and GIT-15 raise `apply.step-failed` ([apply](../lifecycle/apply.md)), GIT-54
+raises `destroy.in-use` ([destroy](../lifecycle/destroy.md)), and GIT-49
 raises `cli.usage` ([cli](../cli/cli.md)).
 
 ## Fields
@@ -462,16 +455,7 @@ is built again.
 | `spec.managed.addonBindingRef` | string | yes | | initial | The `AddonBinding` that installs the server. It selects exactly one `OpenShiftCluster`. Its add-on delivers `gitServer` with the outputs `url`, `writeCredentials`, `readCredentials` and `trustBundle`. |
 | `spec.managed.url` | string | yes | | initial | The stable `https` address of the server, for Bootwright and the engines. The operator makes its DNS name point to the server. |
 
-```yaml
-apiVersion: bootwright.io/v1alpha1
-kind: GitServer
-metadata:
-  name: gitlab
-spec:
-  managed:
-    addonBindingRef: git-server
-    url: https://git.example.test
-```
+See the [managed server](../../examples/cloud-platform/input-files/git/servers/gitlab.yaml).
 
 ### GitRepository
 
@@ -482,9 +466,9 @@ after its layer.
 | --- | --- | --- | --- | --- | --- |
 | `spec.description` | string | no | | live | Text for people. `git repo list` and `get` show it. |
 | `spec.serverRef` | string | yes | | initial | The `GitServer` that holds the repository. |
-| `spec.project` | string | yes | | initial | The project path on the server, for example `platform/infra-basic`. Unique on one server (GIT-35). |
+| `spec.project` | string | yes | | initial | The project path on the server, for example `platform/infra-basic`. Unique on one server (GIT-37). |
 | `spec.branch` | string | no | `main` | initial | The branch that Bootwright writes and fetches, and that the engines follow. |
-| `spec.syncBack.interval` | duration | no | `10m` | live | How often the context's timer syncs back the published repository (GIT-17). |
+| `spec.syncBack.interval` | duration | no | `10m` | live | How often the context's timer syncs back the published repository (GIT-19). |
 
 ### AddonContent
 
@@ -496,23 +480,9 @@ owns it: Bootwright reads it at every plan, so every field is `live`.
 | --- | --- | --- | --- | --- | --- |
 | `metadata.name` | string | yes | | live | The name of the folder: the add-on, or `<add-on>-<binding>` for a `repeatable` add-on. |
 | `spec.addon.name` | string | yes | | live | The add-on. |
-| `spec.addon.version` | string | yes | | live | The package version that the folder's content follows. A person changes it (GIT-40). |
+| `spec.addon.version` | string | yes | | live | The package version that the folder's content follows. A person changes it (GIT-42). |
 | `spec.steps[]` | list | yes | | live | The `k8s` steps that have a step folder. |
 | `spec.steps[].name` | string | yes | | live | The name of the step and of its folder. |
 | `spec.steps[].renderer` | string | yes | | live | How the step folder builds: `kustomize` or `helm`. |
 
-```yaml
-apiVersion: bootwright.io/v1alpha1
-kind: AddonContent
-metadata:
-  name: fdf-external-ceph
-spec:
-  addon:
-    name: fdf-external-ceph
-    version: 0.1.0
-  steps:
-    - name: operator
-      renderer: kustomize
-    - name: ceph-connection
-      renderer: helm
-```
+See [FDF metadata](../../examples/cloud-platform/gitops-repos/infra-basic/fdf-external-ceph/metadata.yaml).

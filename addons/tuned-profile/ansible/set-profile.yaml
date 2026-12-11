@@ -1,68 +1,22 @@
-# Step "profile" of tuned-profile.
-# Runs on the group "machine": the target machine.
-# Reads: bw.inputs.profile.
-# Safe to run again: it changes the profile only when another one is active.
-
+---
 - name: Set the TuneD profile of the machine
   hosts: machine
   become: true
   gather_facts: false
+  any_errors_fatal: true
+
+  environment:
+    LC_ALL: C
+
   tasks:
-    # On a provided Machine, Bootwright did not install the system, so the
-    # tuned service may be missing or off. Without it the profile is not set,
-    # or not set again after a reboot.
-    - name: Read whether the tuned service starts at boot
-      ansible.builtin.command:
-        argv:
-          - systemctl
-          - is-enabled
-          - tuned.service
-      register: tuned_enabled
-      changed_when: false
-      failed_when: false
-
-    - name: Read whether the tuned service runs
-      ansible.builtin.command:
-        argv:
-          - systemctl
-          - is-active
-          - tuned.service
-      register: tuned_active
-      changed_when: false
-      failed_when: false
-
-    - name: Refuse a machine without an enabled and running tuned service
-      ansible.builtin.assert:
-        that:
-          - tuned_enabled.stdout | default('') | trim == 'enabled'
-          - tuned_active.stdout | default('') | trim == 'active'
-        fail_msg: >-
-          The tuned service on {{ inventory_hostname }} is not enabled and
-          running. On a provided Machine, the tuned package and an enabled
-          tuned service are the owner's job.
-        quiet: true
-
-    - name: Read the active profile
-      ansible.builtin.command:
-        argv:
-          - tuned-adm
-          - active
-      register: tuned_before
-      changed_when: false
-      failed_when: false
-
-    - name: Take the name of the active profile
-      ansible.builtin.set_fact:
-        tuned_current: >-
-          {{ (tuned_before.stdout_lines | default([])
-              | select('match', '^Current active profile: ')
-              | list | first | default(''))
-             | regex_replace('^Current active profile: ', '') | trim }}
+    - name: Read system state
+      ansible.builtin.import_tasks: read-profile.yaml
 
     - name: Set the profile
       ansible.builtin.command:
+        expand_argument_vars: false
         argv:
-          - tuned-adm
+          - /usr/sbin/tuned-adm
           - profile
           - "{{ bw.inputs.profile }}"
       when: tuned_current != bw.inputs.profile
@@ -70,8 +24,9 @@
 
     - name: Wait until tuned-adm reports the profile as active
       ansible.builtin.command:
+        expand_argument_vars: false
         argv:
-          - tuned-adm
+          - /usr/sbin/tuned-adm
           - active
       register: tuned_after
       changed_when: false

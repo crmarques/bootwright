@@ -15,7 +15,9 @@ binding with its own folder.
 Two forms are possible:
 
 - A path alone. People's folder is applied as it is. It may hold plain YAML,
-  kustomize, a Helm chart or Argo CD Applications that point elsewhere.
+  kustomize or a Helm chart. Delegated content must fit the binding's
+  namespace and resource permissions. Nested Applications and ApplicationSets are
+  refused. Give each additional source its own binding.
   Bootwright creates the folder with one empty file `.gitkeep` only when it
   is missing.
 - A path with `perCluster: true`. Bootwright writes its own layout under the
@@ -38,6 +40,8 @@ spec:
     kind: OpenShiftCluster
     selector:
       matchLabels: {role: workload}
+  afterRefs:
+    - governance-quotas
   gitOps:
     repositoryRef: platform
     path: apps
@@ -81,18 +85,16 @@ add-on.
 
 ## What a removal leaves behind
 
-`destroy` removes the Application file of the add-on run, and it deletes the
-Application with Argo CD's resources finalizer. So the engine deletes every
-resource that the folder applied on that cluster, except resources marked
-with the sync option `Delete=false`
-([destroy](../../specs/lifecycle/destroy.md)). The folder in the repository
-stays, with everything that people put in it.
+A selector change reports the affected runs. It grants no removal rights.
+Choose [retain, detach or remove](../../specs/lifecycle/destroy.md) explicitly.
+Only removal can retire an Application and its managed resources. The
+repository content remains available for review.
 
 ## Limits
 
-- It has no `ready` check, so a folder whose content is applied but unhealthy
-  is still done. A folder that does not build or apply fails the step after
-  its timeout. Watch the Application in the engine.
+- The add-on has no service-specific `ready` check. The [engine checks](../../specs/gitops/engine.md)
+  still apply. A service requiring a separate native health proof needs a
+  package with that check before another step can rely on it.
 - The path is checked at `validate`. It may not leave the repository, lie
   under `argocd/`, or equal or contain the path of another binding or an
   add-on folder in the same repository.

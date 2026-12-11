@@ -104,9 +104,9 @@ Where objects live:
 
 | Place | Holds | Written by |
 | --- | --- | --- |
-| `foundation` | Every input file: every kind except `Addon`, `AddonContent` and `SessionAccessPolicy`. | The operator. |
+| `foundation` | Every input file: every kind except `Addon`, `AddonContent`, `ReleasePath` and `SessionAccessPolicy`. | The operator. |
 | catalog | `Addon` (the `addon.yaml` inside its package), and artifacts. | The author of a package; the operator adds it. |
-| GitOps repository | `AddonContent` (`metadata.yaml`), step folders, Application files. | Bootwright first, then people. |
+| GitOps repository | `AddonContent` (`metadata.yaml`), [`ReleasePath`](../gitops/versions.md), step folders, Application files. | Bootwright seeds content. Operators maintain it and supply release paths. |
 | keyring | The values of `Secret` objects, and produced values. | The operator, Bootwright, vendor tools. |
 | controller host | `SessionAccessPolicy`. | The host's administrator. |
 
@@ -253,7 +253,7 @@ changes what selectors select at the next `apply`. An object that
 
 - **OBJECTS-29** Bootwright MUST read each kind only from its place in the
   table of the [Model](#model).
-- **OBJECTS-30** If an `Addon`, an `AddonContent` or a `SessionAccessPolicy`
+- **OBJECTS-30** If an `Addon`, an `AddonContent`, a `ReleasePath` or a `SessionAccessPolicy`
   appears in `foundation`, Bootwright MUST refuse it with a message that names
   the place where it belongs (`input.invalid`).
 

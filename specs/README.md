@@ -1,26 +1,28 @@
 # Bootwright specifications
 
-This file is the map of the specs. It shows which file answers which question.
-It also explains how to read a rule id and a diagnostic code, and how a coding
-agent finds the one file it needs.
+These are target contracts for the [refactoring plan](../PLAN.md). The
+[example platform](../examples/cloud-platform/README.md) illustrates them.
+The branch includes specifications, add-ons and example repositories.
+The Bootwright runtime and live acceptance are still to come.
 
 - **Area:** none
-- **Owns:** the map of all spec files; how to read a rule id, a keyword, a change class, a decision id and a diagnostic code; how a coding agent uses the specs
-- **Related:** [product](product.md), [glossary](glossary.md), [decisions](decisions.md), [objects](api/objects.md), [commands](cli/commands.md)
+- **Owns:** the specification map, reading conventions and shared references
+- **Related:** [product](product.md), [glossary](glossary.md), [decisions](decisions.md)
 
-## Scope
+## Where to start
 
-This file holds no rule, no field and no diagnostic code. These are elsewhere:
-
-- every rule, field table and diagnostic code: the owner file in the map below;
-- the meaning of a word: [glossary.md](glossary.md);
-- the reason for a choice that had alternatives: [decisions.md](decisions.md).
+- **Build a platform.** Start with [the operator journey](product.md),
+  [input validation](lifecycle/input.md) and [apply](lifecycle/apply.md).
+- **Hand control to GitOps.** Follow the [bindings](gitops/bindings.md),
+  [publication](gitops/git.md) and [engine](gitops/engine.md) rules.
+- **Change a running installation.** Read [compatibility](gitops/compatibility.md),
+  [upgrades](gitops/versions.md) and [retirement](lifecycle/destroy.md).
+- **Recover from loss.** Start with [state and backup](lifecycle/state.md),
+  then check [ownership](lifecycle/safety.md) and [credentials](trust/secrets.md).
 
 ## Map
 
-There are 36 files. Each fact has one owner file. A file links to the owner of
-a fact and does not repeat it. The map groups the files by the question a
-reader has.
+Each contract has one owner. Follow links to shared definitions.
 
 | File | It answers |
 | --- | --- |
@@ -49,8 +51,8 @@ reader has.
 | [gitops/bindings.md](gitops/bindings.md) | `AddonBinding`: which add-on, in which version, on which targets, with which inputs. |
 | [gitops/git.md](gitops/git.md) | `GitServer`, `GitRepository`, `AddonContent`: copies, publish, sync back, what Bootwright writes to Git. |
 | [gitops/engine.md](gitops/engine.md) | `GitOpsEngine`, `GitOpsBinding`: the bootstrap set, Application files, the hand-off. |
-| [gitops/versions.md](gitops/versions.md) | Versions in Git: the OpenShift release, replay and direct, OLM operators, hops, Ceph upgrades. |
-| [gitops/compatibility.md](gitops/compatibility.md) | The compatibility check that guards a rebuild, the compatible mark and the repairs. |
+| [gitops/versions.md](gitops/versions.md) | OpenShift release selection and `ReleasePath`, OLM operators and Ceph upgrades. |
+| [gitops/compatibility.md](gitops/compatibility.md) | Checks before publication and rebuild, the compatible mark and repairs. |
 | [gitops/fleet.md](gitops/fleet.md) | `Fleet`: hubs and members, and what Bootwright does not do for them. |
 | **I want to know what a lifecycle command does** | |
 | [lifecycle/input.md](lifecycle/input.md) | How input files become objects, and how `validate` checks them. |
@@ -81,8 +83,8 @@ reader has.
 3. **A change class.** Each field of a kind has one: `live`, `immutable` or
    `initial`. It says what a change of the field does after its object exists.
    [api/objects.md](api/objects.md) defines them.
-4. **A decision id.** `DEC-70` is an entry of [decisions.md](decisions.md). A
-   rule that follows an open decision carries the line `Rests on DEC-70.` under
+4. **A decision id.** `DEC-82` is an entry of [decisions.md](decisions.md). A
+   rule that follows an open decision carries the line `Rests on DEC-82.` under
    it. Look the entry up before you rely on that rule.
 5. **The area of a file is its file name without `.md`.** Rule ids use it in
    capitals, diagnostic codes in lower case. So an id or a code alone names its
@@ -101,16 +103,12 @@ area `none` and hold no rule and no code: this file, [glossary.md](glossary.md),
 [cli/commands.md](cli/commands.md). [cli/output.md](cli/output.md) defines the
 classes of a diagnostic.
 
-## How a coding agent uses the specs
+## Working with these contracts
 
-1. Open this map first.
-2. Find the ONE owner file. For a question, use the map. For a rule id or a
-   code, use its area. For a kind, use [api/kinds.md](api/kinds.md). For a
-   command, use [cli/commands.md](cli/commands.md). For a word, use
-   [glossary.md](glossary.md).
-3. Read only that file, and only the sections you need.
-4. Follow a link only where the file says that another file owns a part. Some
-   definitions have one owner for the whole product:
+Find the owner by area, [kind](api/kinds.md), [command](cli/commands.md)
+or [term](glossary.md). Check the relevant scenarios and any open
+[decision](decisions.md). If the behavior is unspecified, identify the gap
+and resolve it in the owner file before relying on it.
 
 | Shared definition | Owner |
 | --- | --- |
@@ -120,11 +118,8 @@ classes of a diagnostic.
 | Exit codes and diagnostic classes | [cli/output.md](cli/output.md) |
 | The Secret types | [trust/secrets.md](trust/secrets.md) |
 
-5. Cite the rule ids and scenario ids of the owner file for the work you do.
-   Between spec files only these ids are cited: `ARCHITECTURE-1`, `OBJECTS-1`,
-   `PLAN-1`, `APPLY-1`, `DESTROY-1`, `SAFETY-1` to `SAFETY-6`, `TRUST-1`,
-   `TRUST-2`, `SECRETS-1`, `GIT-1` and `ENGINE-1`. Any other rule is cited by a
-   link to its file.
-6. If no file answers the question, the specs set no contract for it. Report
-   the gap. Do not infer a contract from a vendor tool or from a nearby file.
-7. When a change alters a contract, change the owner file in the same change.
+Cite local rule and scenario IDs in implementation work. Cross-file
+references use links to the owner, except for the stable shared rules
+`ARCHITECTURE-1`, `OBJECTS-1`, `PLAN-1`, `APPLY-1`, `DESTROY-1`, `SAFETY-1`
+through `SAFETY-6`, `TRUST-1`, `TRUST-2`, `SECRETS-1`, `GIT-1` and `ENGINE-1`.
+Update an affected contract in the same change as its implementation.

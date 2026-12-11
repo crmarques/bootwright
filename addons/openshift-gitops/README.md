@@ -38,8 +38,10 @@ Step `instance` (a Helm chart):
 - The ClusterRoleBinding `openshift-gitops-application-controller-cluster-admin`.
   It gives `cluster-admin` to the application controller, on this cluster only.
 - The Argo CD project `default`, which allows nothing: no source, no
-  destination, no kind. Bootwright creates one project per repository for
-  the real work.
+  destination, no kind. Bootwright creates a root project for the administrator-controlled
+  Application files and a separate child project for each repository.
+  The child uses the explicit [access policy](../../specs/gitops/engine.md#gitopsbinding)
+  of its binding. The controller verifies both projects before activation.
 
 ## Inputs
 
@@ -85,9 +87,12 @@ that the engine applies are removed first.
   later edit of its fields that this package sets is written back by the next
   apply.
 - `gitHost` must equal the host name of the Git server's URL. The add-on does
-  not check it.
-- The application controller has `cluster-admin` on its own cluster. What a
-  repository may do is limited by the project that Bootwright creates for it.
+  not check it. The controller checks the declared URL, served certificate
+  and authenticated read before publishing any watched Application.
+- The application controller has `cluster-admin` on its own cluster.
+  Keep root management in a separate administrative project. Enforce each
+  child project's access limits through [publication checks](../../specs/gitops/compatibility.md)
+  and cluster admission policy.
 - No ApplicationSet controller, no high availability, no custom resource
   limits.
 

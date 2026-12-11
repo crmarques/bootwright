@@ -5,6 +5,10 @@ metadata:
 spec:
   repositoryRef: cluster-base
   engineRef: argocd
+
+  access:
+    admin: true
+
   destination:
     kind: OpenShiftCluster
     selector:

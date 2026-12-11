@@ -1,0 +1,60 @@
+---
+# On a provided Machine, Bootwright did not install the system, so the
+# tuned service may be missing or off. Without it the profile is not set,
+# or not set again after a reboot.
+- name: Read whether the tuned service starts at boot
+  ansible.builtin.command:
+    expand_argument_vars: false
+    argv:
+      - /usr/bin/systemctl
+      - is-enabled
+      - tuned.service
+  register: tuned_enabled
+  changed_when: false
+  failed_when: false
+
+- name: Read whether the tuned service runs
+  ansible.builtin.command:
+    expand_argument_vars: false
+    argv:
+      - /usr/bin/systemctl
+      - is-active
+      - tuned.service
+  register: tuned_active
+  changed_when: false
+  failed_when: false
+
+- name: Refuse a machine without an enabled and running tuned service
+  ansible.builtin.assert:
+    that:
+      - tuned_enabled.stdout | default('') | trim == 'enabled'
+      - tuned_active.stdout | default('') | trim == 'active'
+    fail_msg: >-
+      The tuned service on {{ inventory_hostname }} is not enabled and
+      running. On a provided Machine, the tuned package and an enabled
+      tuned service are the owner's job.
+    quiet: true
+
+- name: Read the active profile
+  ansible.builtin.command:
+    expand_argument_vars: false
+    argv:
+      - /usr/sbin/tuned-adm
+      - active
+  register: tuned_before
+  changed_when: false
+
+- name: Take the name of the active profile
+  ansible.builtin.set_fact:
+    tuned_current: >-
+      {{ (tuned_before.stdout_lines | default([])
+          | select('match', '^Current active profile: ')
+          | list | first | default(''))
+         | regex_replace('^Current active profile: ', '') | trim }}
+
+- name: Require a recognized TuneD answer and a single profile
+  ansible.builtin.assert:
+    that:
+      - bw.inputs.profile is match('^[A-Za-z0-9][A-Za-z0-9_.-]*$(?!\n)')
+      - tuned_current | length > 0
+    quiet: true

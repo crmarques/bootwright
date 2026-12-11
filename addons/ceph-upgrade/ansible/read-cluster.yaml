@@ -1,0 +1,102 @@
+---
+- name: Validate resolved image references and distinguish the endpoints
+  ansible.builtin.assert:
+    that:
+      - bw.inputs.fromImage is match('^[A-Za-z0-9][A-Za-z0-9._/:-]*@sha256:[0-9a-f]{64}\Z')
+      - bw.inputs.image is match('^[A-Za-z0-9][A-Za-z0-9._/:-]*@sha256:[0-9a-f]{64}\Z')
+      - bw.inputs.fromImage.split('@')[-1] != bw.inputs.image.split('@')[-1]
+    quiet: true
+
+- name: Verify the cluster identity before inspecting the transition
+  ansible.builtin.command:
+    argv:
+      - ceph
+      - fsid
+  register: cluster_fsid
+  changed_when: false
+
+- name: Require the FSID recorded for this target
+  ansible.builtin.assert:
+    that:
+      - cluster_fsid.stdout | trim == bw.target.fsid
+    quiet: true
+
+- name: Read the vendor upgrade status
+  ansible.builtin.command:
+    argv:
+      - ceph
+      - orch
+      - upgrade
+      - status
+  register: upgrade_status
+  changed_when: false
+
+- name: Decode the active transition
+  ansible.builtin.set_fact:
+    transition: "{{ upgrade_status.stdout | from_json }}"
+
+- name: Stop on a paused or different upgrade
+  ansible.builtin.assert:
+    that:
+      - transition.in_progress is boolean
+      - not transition.in_progress or transition.target_image == bw.inputs.image
+      - not transition.in_progress or (transition.is_paused is sameas false)
+      - "'Error' not in (transition.message | default(''))"
+    quiet: true
+
+- name: Read fresh daemon image identities
+  ansible.builtin.command:
+    argv:
+      - ceph
+      - orch
+      - ps
+      - --refresh
+      - --format
+      - json
+  register: daemon_list
+  changed_when: false
+
+- name: Stop if the full inventory changed after the planner verified it
+  ansible.builtin.assert:
+    that:
+      - bw.target.allDaemons | unique | length == bw.target.allDaemons | length
+      - daemon_list.stdout | from_json | map(attribute='daemon_name') | sort == bw.target.allDaemons | sort
+    quiet: true
+
+- name: Select daemons that share the Ceph image
+  ansible.builtin.set_fact:
+    core_daemons: >-
+      {{ daemon_list.stdout | from_json |
+         selectattr('daemon_name', 'in', bw.target.imageDaemons) | list }}
+
+- name: Require every expected daemon exactly once
+  ansible.builtin.assert:
+    that:
+      - bw.target.imageDaemons | length > 0
+      - bw.target.imageDaemons | unique | length == bw.target.imageDaemons | length
+      - core_daemons | map(attribute='daemon_name') | sort == bw.target.imageDaemons | sort
+      - "'mon' in core_daemons | map(attribute='daemon_type') | list"
+      - "'mgr' in core_daemons | map(attribute='daemon_type') | list"
+    quiet: true
+
+- name: Require every observed daemon to belong to the authorized transition
+  ansible.builtin.assert:
+    that:
+      - item.container_image_digests is sequence
+      - item.container_image_digests is not string
+      - item.container_image_digests | intersect([bw.inputs.fromImage, bw.inputs.image]) | length == 1
+    quiet: true
+  loop: "{{ core_daemons }}"
+  loop_control:
+    label: "{{ item.daemon_type }}"
+
+- name: Determine the current release from all observed daemons
+  ansible.builtin.set_fact:
+    at_source: "{{ core_daemons | rejectattr('container_image_digests', 'contains', bw.inputs.fromImage) | list | length == 0 }}"
+    at_target: "{{ core_daemons | rejectattr('container_image_digests', 'contains', bw.inputs.image) | list | length == 0 }}"
+
+- name: Refuse mixed versions without a matching active upgrade
+  ansible.builtin.assert:
+    that:
+      - transition.in_progress or at_source or at_target
+    quiet: true

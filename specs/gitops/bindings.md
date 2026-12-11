@@ -7,7 +7,7 @@ order between bindings, changes to a binding, and add-on runs on machines.
 
 - **Area:** `bindings` (rules `BINDINGS-n`, codes `bindings.*`)
 - **Owns:** the `AddonBinding` kind; targets and add-on runs; the identity of an
-  add-on run; inputs, `inputs.from`, `overrides` and `afterRefs`; the change
+  add-on run; inputs, `inputs.from`, `overrides`, `afterRefs` and `afterAllRefs`; the change
   classes of binding values; machine targets
 - **Related:** [packages](packages.md), [git](git.md), [engine](engine.md),
   [versions](versions.md), [fleet](fleet.md), [objects](../api/objects.md),
@@ -40,51 +40,16 @@ order between bindings, changes to a binding, and add-on runs on machines.
 | selected add-on run | An add-on run whose target a binding selects, with the identity of BINDINGS-4. |
 | inputs | `values`, `objects` and `secrets`, the three groups that the add-on declares, plus `from`: an output of another binding's add-on run on the same target. |
 | override | Inputs for some of the targets. Later entries win. |
-| `afterRefs` | Other bindings whose add-on runs on the same target go first. |
+| `afterRefs` | Other bindings whose add-on runs on this target go first. |
+| `afterAllRefs` | Other bindings whose entire target sets must finish first. |
 
-The `data-foundation` binding of the example platform puts Fusion Data
-Foundation on all four OpenShift clusters. Each cluster gets its own add-on
-run and its own block pool, given by one override per cluster.
+The [data-foundation binding](../../examples/cloud-platform/input-files/addon-bindings/data-foundation.yaml)
+selects the four OpenShift clusters. Each cluster gets its own add-on
+run and block pool through a per-cluster override.
 
-```yaml
-# excerpt of examples/cloud-platform/input-files/addon-bindings/data-foundation.yaml
-apiVersion: bootwright.io/v1alpha1
-kind: AddonBinding
-metadata:
-  name: data-foundation
-spec:
-  addon:
-    name: fdf-external-ceph
-    version: 0.1.0
-  targets:
-    kind: OpenShiftCluster
-    selector:
-      matchExpressions:
-        - key: role
-          operator: In
-          values: [workload, hub]
-  gitOps:
-    repositoryRef: infra-basic
-  inputs:
-    values:
-      catalogImage: icr.io/cpopen/isf-data-foundation-catalog@sha256:2093b98971178a5859c38e50340c131420adeea3040b17d67ff17dda76e1bc4f
-      channel: stable-4.22
-      startingCSV: odf-operator.v4.22.8
-    objects:
-      storageCluster: ceph-stretch
-      filesystem: cephfs
-  overrides:
-    - targets:
-        names: [ocp-east]
-      inputs:
-        objects:
-          rbdPool: fdf-ocp-east-rbd
-    # ocp-west, hub-east and hub-west have one override each, in the same form.
-```
-
-An add-on run that is no longer selected stays where it is: its binding is
-gone, or its target left the selection. `apply` never removes it (`APPLY-1`)
-and reports it with the `destroy` command. Only `destroy` removes it.
+A change of labels or binding membership changes the next plan. It never
+grants permission to remove anything. The plan lists every added and
+departing target by kind, name and binding, including override changes.
 
 ## Rules
 
@@ -102,8 +67,14 @@ and reports it with the `destroy` command. Only `destroy` removes it.
 - **BINDINGS-5** If two bindings of an add-on that is not `repeatable` select
   the same object, Bootwright MUST refuse the input before any change
   (`bindings.invalid`).
-- **BINDINGS-6** While no binding selects an add-on run, Bootwright MUST NOT
-  act on its steps in an `apply`.
+- **BINDINGS-6** On deselection, `apply` MUST leave live effects alone and
+  report `apply.undeclared-owned` with the [retirement choices](../lifecycle/destroy.md).
+  Until the operator decides, Bootwright MUST block a rebuild that would
+  silently omit or recreate the add-on run. A recorded `retain` keeps the last
+  binding and its prerequisites for rebuild with the selected Git content.
+  A recorded `detach` or `remove` excludes the add-on run. A later selector match
+  cannot undo a disposition ([Git ownership](git.md)).
+
 - **BINDINGS-7** Where `spec.targets.kind` is `Fleet`, Bootwright MUST plan one
   add-on run per selected fleet, and none per member cluster.
   Rests on DEC-82.
@@ -111,8 +82,8 @@ and reports it with the `destroy` command. Only `destroy` removes it.
 So a new object that matches a selector gets its add-on run at the next
 `apply`, with no change to the binding. A selector that matches nothing is the
 note `objects.empty-selection`. Renaming the binding of an add-on that is not
-`repeatable` keeps its add-on runs. Renaming the binding of a `repeatable`
-add-on makes new add-on runs, and the old ones are no longer selected.
+`repeatable` keeps its add-on runs. Renaming a `repeatable` binding changes its identity. Resolve the old
+run and review the new identity before any potentially duplicate effect.
 
 ### Inputs
 
@@ -134,36 +105,10 @@ reach Git, are rules of [packages](packages.md).
 
 ### Outputs of another binding
 
-The `git-server` binding reads the block storage class that the
-`data-foundation` add-on run on `hub-east` delivers:
-
-```yaml
-# excerpt of examples/cloud-platform/input-files/addon-bindings/git-server.yaml
-apiVersion: bootwright.io/v1alpha1
-kind: AddonBinding
-metadata:
-  name: git-server
-spec:
-  addon:
-    name: gitlab
-    version: 0.1.0
-  targets:
-    kind: OpenShiftCluster
-    names: [hub-east]
-  gitOps:
-    repositoryRef: management
-  inputs:
-    secrets:
-      rootPassword: gitlab-root-password
-      writeToken: git-write-token
-      readToken: git-read-token
-      tls: gitlab-tls
-      trustBundle: internal-ca-bundle
-    from:
-      storageClass:
-        bindingRef: data-foundation
-        output: blockStorageClass
-```
+The [`git-server` binding](../../examples/cloud-platform/input-files/addon-bindings/git-server.yaml)
+reads the block storage class that the `data-foundation` add-on run delivers
+on `hub-east` through `inputs.from.storageClass`. Its `bindingRef` is
+`data-foundation` and its `output` is `blockStorageClass`.
 
 - **BINDINGS-11** Bootwright MUST fill an input named under `inputs.from` with
   the output of the add-on run of the `bindingRef` binding on the same target.
@@ -208,11 +153,18 @@ An override has no `kind`: it selects among the binding's own targets.
 - **BINDINGS-19** Bootwright MUST start an add-on run of a binding with
   `afterRefs` only after the add-on run of each named binding on the same
   target is done.
-- **BINDINGS-20** If a named binding has no add-on run on that target,
-  Bootwright MUST wait for every add-on run of that binding.
+- **BINDINGS-20** For `afterAllRefs` Bootwright MUST wait for every selected
+  run of each named binding, even where an add-on run exists on the same target.
+  Bootwright MUST refuse an empty prerequisite set, a missing same-target run,
+  or a repeated reference within or between the lists (`bindings.invalid`).
+  A missing local run never expands to a wait on unrelated targets.
 
-`afterRefs` orders hops ([versions](versions.md)). A cycle is refused with
-`plan.cycle`, and an unknown name with `input.unknown-reference`.
+Use `afterRefs` to order hops ([versions](versions.md)). A capability the
+consumer actually needs belongs in `requires`, with `onInput` for a bound
+object. Both lists order Bootwright operations only. Once Git owns a step,
+stage dependent changes in separate promotions or let the native controller
+order them. A cycle gives `plan.cycle` and an unknown name gives
+`input.unknown-reference`.
 
 ### Git
 
@@ -244,17 +196,14 @@ which, and `catalog addon info` shows it. Its change class follows from that.
   `apply.initial-field-changed`, with the target and the Git file that holds
   the value.
 - **BINDINGS-26** When an input that a playbook step or a `placeSecrets` step
-  reads changes, Bootwright MUST act again on that step for each target whose
-  value changed.
+  reads changes, Bootwright MUST observe that step on each affected target and
+  plan its change under the [retry rules](packages.md).
 
 A value that goes to Git is a first value: Git owns it after the first write.
-A target that joins later gets the binding's current values as its first
-values. A changed `spec.addon.version` is part of the request of every step.
-Where the add-on has folders in Git, its add-on runs are blocked
-(`compatibility.not-compatible`) until a person brings the new version to Git
-([git](git.md)); then its playbook and `placeSecrets` steps act again. A new
-version of a Secret counts as a change of the input that names it
-([plan](../lifecycle/plan.md)).
+A new target gets the binding's current first values. A changed package
+version requires a [reviewed migration](git.md) for
+existing folders. A new Secret version changes the request of each consuming
+step ([plan](../lifecycle/plan.md)).
 
 ### Machine targets
 
@@ -299,7 +248,7 @@ Proves: BINDINGS-6.
 - When the operator removes `hub-west` from `names` and runs `bootwright apply`
 - Then nothing changes on `hub-west`
 - And the plan reports the add-on run on `hub-west` with `apply.undeclared-owned`
-  and the `destroy` command
+  and the `retain`, `detach` and `remove` choices
 
 ### BINDINGS-S4 A value that Git owns
 
@@ -318,7 +267,7 @@ Proves: BINDINGS-26.
 - Given `data-foundation` applied
 - When the operator changes the `rbdPool` override of `ocp-east` and runs
   `bootwright apply`
-- Then the playbook step `ceph-details` acts again on `ocp-east`
+- Then the plan reevaluates the playbook step `ceph-details` on `ocp-east`
 - And the add-on runs on the other three clusters are skipped
 
 ### BINDINGS-S6 A required capability that nothing delivers
@@ -355,12 +304,21 @@ Proves: BINDINGS-27, BINDINGS-28.
 - And the bootstrap of `ceph-stretch` starts after all seven add-on runs are
   done
 
+### BINDINGS-S9 A local prerequisite disappears
+
+Proves: BINDINGS-19, BINDINGS-20.
+
+- Given a portal binding ordered after the storage binding by `afterRefs`
+- When storage selects only hubs and the portal selects workload clusters
+- Then `validate` refuses with `bindings.invalid` naming each uncovered cluster
+- And only an explicit `afterAllRefs` would wait for all hubs
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
 | `bindings.not-delivered` | refused | BINDINGS-14; a KubeVirt provider's `requires[]` on its host cluster ([providers](../base/providers.md)); a cluster that a `GitOpsBinding` reaches without an engine ([engine](engine.md)); a fleet hub without `fleetHub` or `gitOpsEngine` ([fleet](fleet.md)) | Bind an add-on that delivers the capability to that object (for a provider: to its host cluster), or take the object out of the binding or the destination. |
-| `bindings.invalid` | refused | BINDINGS-3, BINDINGS-5, BINDINGS-8, BINDINGS-9, BINDINGS-12, BINDINGS-15, BINDINGS-21, BINDINGS-22, BINDINGS-23. An `AddonBinding` does not fit its `Addon` or the other bindings: target kind, an object in two bindings, inputs and address ranges ([packages](packages.md)), overrides, or the `gitOps` block. | Correct the binding as the message says (`bootwright catalog addon info` lists the target kind and the inputs), then run `bootwright validate`. |
+| `bindings.invalid` | refused | BINDINGS-3, BINDINGS-5, BINDINGS-8, BINDINGS-9, BINDINGS-12, BINDINGS-15, BINDINGS-20, BINDINGS-21, BINDINGS-22, BINDINGS-23. An `AddonBinding` does not fit its `Addon` or the other bindings: target kind, an object in two bindings, inputs and address ranges ([packages](packages.md)), overrides, or the `gitOps` block. | Correct the binding as the message says (`bootwright catalog addon info` lists the target kind and the inputs), then run `bootwright validate`. |
 
 ## Fields
 
@@ -393,3 +351,4 @@ to Git and `live` when it reaches Bootwright (see
 | `spec.overrides[].targets.selector` | selector | one of `names`, `selector` | | live | Applied only to the binding's own targets. |
 | `spec.overrides[].inputs` | the form of `spec.inputs` | yes | | initial or live | Inputs that replace the binding's inputs of the same name for these targets. |
 | `spec.afterRefs[]` | list of strings | no | | live | Names of `AddonBinding` objects whose add-on runs on the same target go first. |
+| `spec.afterAllRefs[]` | list of strings | no | | live | Names of `AddonBinding` objects whose runs on **all** their targets go first. |

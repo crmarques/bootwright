@@ -157,18 +157,28 @@ The document has these fields, in this order:
 | `exitCode` | integer | always | The exit code of the process. |
 | `operation.id` | string | for an operation | The id of the operation. |
 | `operation.commits` | map of string to string | for an operation | The pinned commit of `foundation` and of each GitOps repository, by repository name. |
+| `operation.continuedFrom` | string | on continuation | ID of the operation that pinned the plan. |
+| `operation.targetCommits[]` | list | when a recovery point spans commits | Overrides by target and step, each with `kind`, `name`, `step`, `repository` and `commit`. |
+| `operation.replannedFrom` | string | on an explicit replan | Previous operation ID. |
+| `operation.recoveryPoint` | string | during disaster recovery | Selected point ID. |
 | `operation.acceptanceId` | string | when the plan has sensitive effects | The acceptance id of the plan. |
 | `result` | object or null | always | The command's own data. `null` when the command was refused. |
 | `diagnostics` | list | always | The diagnostics, with the fields of [Diagnostic fields](#diagnostic-fields). Empty when there are none. |
 
-The `result` of a lifecycle command has these fields:
+For `status`, `result.desired` lists repository heads, `result.applied`
+lists target commits and observed child revisions, and `result.recoverable`
+reports the recovery point, evidence times and outstanding changes defined
+by [state](../lifecycle/state.md). Missing evidence is explicitly unknown.
+Order entries by repository and target. Never include key material.
+
+For `apply` and `destroy` the result contains the following fields.
 
 | Field | Type | When | Meaning |
 | --- | --- | --- | --- |
 | `result.plan` | object | when the plan is shown | The plan, with the content that [plan](../lifecycle/plan.md) states. |
 | `result.plan.objects[]` | list | always | One entry per object of the plan, with its `kind`, `name` and `steps`. |
 | `result.plan.objects[].steps[]` | list | always | Each step that acts, with its `name` and its `decision` ([plan](../lifecycle/plan.md)). |
-| `result.plan.sensitiveEffects[]` | list | when the plan has any | Each sensitive effect: its `class`, the `kind` and `name` of its object, and the `nativeId` it acts on. |
+| `result.plan.sensitiveEffects[]` | list | when the plan has any | The `class`, object `kind` and `name`, and `nativeId` when known. A change of source includes `previousIdentity`, `proposedIdentity` and affected `consumers`. |
 | `result.objects` | list | when the operation ends | One entry per object of the plan. |
 | `result.objects[].kind` | string | always | The kind of the object. |
 | `result.objects[].name` | string | always | The name of the object. |
@@ -197,8 +207,8 @@ diagnostics:
 
 - **OUTPUT-12** Bootwright MUST exit with the value of `exitCode`.
 
-A refused operation keeps `operation`: it has an id and pinned commits, and
-its `result` is `null`.
+If a refusal occurs after an operation has been recorded, keep its ID and
+any available pins in `operation`. The `result` is `null`.
 
 ### Exit codes
 
@@ -237,7 +247,8 @@ a 4 later, but a person must look at a 1.
 | `object` | object | when known | `{kind, name}` of the object. For an add-on run also `binding` and `step`; `kind` and `name` then name the target. |
 | `source` | object | for input | `{repository, commit, file, line, field}`. |
 | `details` | object | optional | Typed facts, for example both versions of a release. |
-| `next` | list of strings | required for every class but `note` | The exact commands to run, in order. |
+| `details.alternatives` | list of strings | when a choice is required | Mutually exclusive commands, such as the two release rebuild choices. Never run these in sequence. |
+| `next` | list of strings | required for every class but `note` | Safe next commands in order. Where a choice is required, give an inspection command here. |
 
 ### Classes
 
@@ -245,7 +256,7 @@ a 4 later, but a person must look at a 1.
 | --- | --- | --- |
 | `usage` | The command line is wrong. | 2 |
 | `refused` | The whole command stops before any change: the input, the selection or the consent is not valid. | 3 |
-| `blocked` | One object and what needs it do not start. Everything else continues. | 1 |
+| `blocked` | The affected scope cannot start. Independent work outside that scope can continue. | 1 |
 | `failed` | A step failed after the operation began. | 1 |
 | `waiting` | Healthy; work waits for an outside condition. | 4 |
 | `note` | Information only. | none |

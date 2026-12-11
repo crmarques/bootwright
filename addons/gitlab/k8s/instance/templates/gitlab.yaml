@@ -15,16 +15,67 @@ spec:
           https: true
           gitlab:
             name: {{ .Values.host | quote }}
+
+        gatewayApi:
+          enabled: false
+          installEnvoy: false
+          configureCertmanager: false
+
         ingress:
+          enabled: true
           # The OpenShift router serves the Ingress as a route. TLS ends at the
           # router with the placed certificate gitlab-tls.
-          class: openshift-default
+          class: none
           configureCertmanager: false
           annotations:
             route.openshift.io/termination: edge
           tls:
             enabled: true
             secretName: gitlab-tls
+
+        psql:
+          host: {{ .Values.databaseHost | quote }}
+          port: 5432
+          database: gitlabhq_production
+          username: gitlab
+
+          ssl:
+            secret: gitlab-external-postgresql
+            clientCertificate: client.crt
+            clientKey: client.key
+            serverCA: ca.crt
+
+          password:
+            secret: gitlab-external-postgresql
+            key: password
+
+        redis:
+          scheme: rediss
+          host: {{ .Values.redisHost | quote }}
+          port: 6379
+
+          auth:
+            enabled: true
+            secret: gitlab-external-redis
+            key: password
+
+        appConfig:
+          object_store:
+            enabled: true
+
+            connection:
+              secret: gitlab-external-storage
+              key: connection
+
+          {{- range $kind := list "artifacts" "lfs" "uploads" "packages" "externalDiffs" "terraformState" "dependencyProxy" "ciSecureFiles" "agentPlanContent" "ciCatalogBundles" "duoSessionCapsules" }}
+          {{ $kind }}:
+            bucket: {{ printf "%s-%s" $.Values.bucketPrefix (lower $kind) | quote }}
+          {{- end }}
+
+          backups:
+            bucket: {{ printf "%s-backups" .Values.bucketPrefix | quote }}
+            tmpBucket: {{ printf "%s-restore" .Values.bucketPrefix | quote }}
+
         initialRootPassword:
           secret: gitlab-initial-root-password
           key: password
@@ -40,22 +91,16 @@ spec:
       registry:
         enabled: false
       gitlab:
+        toolbox:
+          backups:
+            objectStorage:
+              config:
+                secret: gitlab-backup-storage
+                key: config
+
         # Git over SSH is off, so the SSH service is not deployed.
         gitlab-shell:
           enabled: false
         gitaly:
           persistence:
             storageClass: {{ .Values.storageClass | quote }}
-      postgresql:
-        primary:
-          persistence:
-            storageClass: {{ .Values.storageClass | quote }}
-      redis:
-        master:
-          persistence:
-            storageClass: {{ .Values.storageClass | quote }}
-      minio:
-        ingress:
-          enabled: false
-        persistence:
-          storageClass: {{ .Values.storageClass | quote }}

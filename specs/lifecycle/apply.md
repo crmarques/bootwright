@@ -1,10 +1,7 @@
 # Apply
 
-`apply` makes the real state equal to the desired state. It builds what is
-missing and changes in place what may change in place. It never removes
-anything. This file states the order of one `apply`, and what happens on a
-failure, a timeout, an interrupt, a rebuild and a Git server that does not
-answer.
+An explicit `apply` provisions missing infrastructure, changes eligible
+resources and starts GitOps. Repeating it continues unfinished work.
 
 - **Area:** `apply` (rules `APPLY-n`, codes `apply.*`)
 - **Owns:** the order of one `apply`; what happens when a step of any
@@ -33,112 +30,117 @@ answer.
 
 ## Model
 
-One `apply` is one operation. It goes through these phases, in this order:
+Choose the operation before fetching new work. A repeat of an unfinished
+apply continues with its pins. A new apply uses current intent. An explicit
+[disaster recovery](state.md) uses a recovery point.
 
-| Phase | What Bootwright does | Detail in |
-| --- | --- | --- |
-| 1. Sync back | Fetches every published repository whose server answers, fast-forward only. | [git](../gitops/git.md) |
-| 2. Pin | Pins the head commit of `foundation` and of each GitOps repository, and the current version of each Secret (`PLAN-1`). | [plan](plan.md) |
-| 3. Validate | Checks the pinned input. An error refuses the command. | [input](input.md) |
-| 4. Resolve | Observes every step whose record is `unknown` or whose last attempt did not end. | [plan](plan.md) |
-| 5. Plan | Decides each step, refuses the command when a cluster is installed again without a needed `--release-rebuild` (`versions.rebuild-way-required`), runs the compatibility check, and lists the sensitive effects with the acceptance id. | [plan](plan.md), [versions](../gitops/versions.md), [compatibility](../gitops/compatibility.md), [safety](safety.md) |
-| 6. Ask | Shows the plan and asks. `--dry-run` ends here. | [safety](safety.md), [cli](../cli/cli.md) |
-| 7. Hold | Holds the objects that the plan changes. | [safety](safety.md) |
-| 8. Act | Runs the steps. Each step is observed, acts, is observed again and is recorded. | [plan](plan.md) |
-| 9. Report | Gives the outcome per object and the next command, and exits. | [output](../cli/output.md) |
-
-Phases 1 to 6 change nothing on the platform. Phase 1 changes only the
-copies, and only by a fast-forward.
-
-After a failure or an interrupt, the operator runs `apply` again. It plans
-again from the current heads ([plan](plan.md)). So the same command is the
-way back from every failure.
+| Phase | Action |
+| --- | --- |
+| Resolve | Select the inputs under [plan](plan.md) and validate them. Observe unfinished attempts and verify ownership. |
+| Plan | Compute each step, scope, release decisions, compatibility and sensitive effects. |
+| Ask | Show the plan and ask for [consent](safety.md). A preview stops here without writes. |
+| Execute | Acquire holds, recheck identities and record the accepted plan. Run independent steps in dependency order. |
+| Report | Show results and the next command for unfinished work. |
 
 The rules of Failure, Timeouts and Interrupt hold for `destroy` and `forget`
 too.
 
-The first `apply` builds the whole environment. A later `apply` usually does
-little: it adds a new Machine, a new binding, a new label match or a changed
-`live` value. After the hand-off, Git owns the Kubernetes content
-([engine](../gitops/engine.md)).
+After the [hand-off](../gitops/engine.md), Git owns transferred content.
 
 ## Rules
 
-### Apply never removes
+### Preserving managed resources
 
-- **APPLY-1** During `apply`, Bootwright MUST NOT remove a native object that
-  it owns.
+- **APPLY-1** Bootwright MUST NOT retire workloads, infrastructure or
+  add-on runs during `apply`. Only two replacements may remove obsolete
+  access or routing. [Credential rotation](../trust/secrets.md) retires
+  superseded access after verifying consumers. An approved
+  [fleet move](../gitops/fleet.md) may withdraw verified old Application
+  entries and delete their routing objects without cascading to workloads.
+  A changed selector alone authorizes neither action.
+
 - **APPLY-2** When the plan finds an owned thing that the pinned `foundation`
   commit does not declare, or an add-on run that no binding selects,
-  Bootwright MUST give the note `apply.undeclared-owned` with the exact
-  `destroy` command that removes it.
+  Bootwright MUST list `apply.undeclared-owned` with the exact affected
+  targets and available [retirement choices](destroy.md)
+  until each has a recorded decision.
 
-[Destroy](destroy.md) is the only command that removes. So a deleted input
-file, a smaller selection or a changed `immutable` field never makes `apply`
-take something away. A cluster never gets smaller through `apply`: a member
-Machine leaves through `destroy`. A changed `immutable` or `initial` field is
-decided in [plan](plan.md), which also says which plans show a note.
+Ownership, content and target checks still apply to every operation
+([safety](safety.md), [Git](../gitops/git.md), [engine](../gitops/engine.md)).
+Only [destroy](destroy.md) retires managed workloads and infrastructure.
 
-What `apply` never does, by the rules of other files:
+### Continuation and replanning
 
-- act on a `foreign` or `unknown` thing (`SAFETY-2`, `SAFETY-3`);
-- rewrite the history of a published repository or write over a file in Git
-  (`GIT-1`);
-- change what the engine applies after the hand-off (`ENGINE-1`);
-- relax a check because of a flag ([safety](safety.md)).
+- **APPLY-3** Bootwright MUST complete validation, observation of unresolved
+  attempts and planning before the first effect. Any in-scope OpenShift
+  release mismatch requires an explicit [release choice](../gitops/versions.md)
+  even for a running cluster. Reuse a choice only for that exact pinned
+  continuation. Choosing a route never schedules an installation.
+- **APPLY-4** When a started `apply` or `destroy` ends unfinished, the same
+  command and scope MUST continue its recorded plan. Show the original
+  operation id, the pins, any newer inputs and the work left. Recheck
+  [consent](safety.md) for remaining effects. Record each invocation
+  with a new id. `continuedFrom` names the operation that pinned this
+  plan, including across repeated interruptions.
+- **APPLY-5** Bootwright MUST refuse a different overlapping request,
+  ambiguous continuation or missing pins before effects
+  (`apply.replan-required`). Disjoint work may start independently.
+  Recovery and explicit retirement require their own evidence. For a
+  scoped `--recover`, validate the entire point and include all required
+  dependencies. Keep the recovery requirement for unresolved targets.
+- **APPLY-6** With `--replan <operation>`, Bootwright MUST compare a fresh
+  plan for the same command and scope against that unfinished operation.
+  Show changed inputs, dependencies, targets and effects. Recheck completed
+  dependencies. Supersede the old plan only after the replacement has
+  passed validation and is durably accepted. Preserve prior ownership and
+  unresolved attempts across replacement. Use the original plan id as
+  `--replan` input and `replannedFrom`. An accepted replacement supplies
+  the new plan id for subsequent continuations.
+- **APPLY-7** Replanning MUST NOT change a partial step's request or its
+  prerequisites, retry an unknown effect, revoke a transfer, or reuse
+  consent for changed sensitive effects. Block that chain until resolved
+  ([plan](plan.md)). An explicit [removal](destroy.md)
+  can retire incomplete work once its outcome and ownership are proved.
 
-### One operation, planned again
-
-- **APPLY-3** Bootwright MUST finish validation, resolution and the whole plan
-  before the first effect of the operation.
-
-If a server does not answer at phase 1, Bootwright gives the note
-`git.server-unreachable` and uses the copy. If the branch of a server and the
-branch of its copy have diverged, the command is refused with `git.diverged`.
-Both codes belong to [git](../gitops/git.md). A commit or a Secret version
-that arrives while an operation acts waits for the next `apply` (`PLAN-1`).
-
-A `partial` step continues only with its recorded request, and a step is
-`done` only after an observation answers `present` ([plan](plan.md)). The
-other objects of the plan go on.
+A changed publication base blocks that step until explicit replanning.
+A plan that has not started carries no authority.
 
 ### Failure
 
-- **APPLY-4** When a step of an operation fails, Bootwright MUST report
+- **APPLY-8** When a step of an operation fails, Bootwright MUST report
   `apply.step-failed` with the object, the step and the message of the vendor
   tool.
-- **APPLY-5** When an object does not start because a step that it needs is
+- **APPLY-9** When an object does not start because a step that it needs is
   `failed`, `unknown` or blocked ([plan](plan.md)), Bootwright MUST report
   `apply.dependency-not-done` for that object.
 
 A failure stops only what needs it. Every other branch of the plan goes on,
 and the command then ends with exit code 1. No flag stops everything at the
-first failure. At the next `apply`, a `failed` step acts again with the
-current request ([plan](plan.md)).
+first failure. Before retrying, Bootwright observes the target and follows the
+[pinned request](plan.md) and its retry policy.
 
 ### Timeouts
 
-- **APPLY-6** Bootwright MUST bound every step by a time limit.
-- **APPLY-7** When the time limit of a step of an operation passes,
+- **APPLY-10** Bootwright MUST bound every step by a time limit.
+- **APPLY-11** When the time limit of a step of an operation passes,
   Bootwright MUST stop its own process for that step.
-- **APPLY-8** When the time limit of a step of an operation passes,
+- **APPLY-12** When the time limit of a step of an operation passes,
   Bootwright MUST record the step as `unknown` with `safety.unknown-state`,
-  naming the time limit, unless it proves that nothing of the attempt still
-  works.
+  naming the time limit, unless it proves the result and termination of the attempt.
 
-With that proof, the step is `failed` with `apply.step-failed`. The file of
-each kind states the proof for its steps, for example the provider's task id,
+A verified success is complete. A proved failure is `failed` with
+`apply.step-failed`. Each domain names the required proof, such as the provider task id,
 the remote process or the installer's state. Nothing that needs an `unknown`
-step acts, and the next command observes it first ([plan](plan.md)). The time
-limits are internal and are not part of this contract.
+step acts, and the next command observes it first ([plan](plan.md)). [Packages](../gitops/packages.md)
+declare their step limits. Built-in limits are internal.
 
 ### Interrupt
 
-- **APPLY-9** When the operator interrupts an operation, Bootwright MUST NOT
+- **APPLY-13** When the operator interrupts an operation, Bootwright MUST NOT
   start another step.
-- **APPLY-10** When the operator interrupts an operation, Bootwright MUST tell
+- **APPLY-14** When the operator interrupts an operation, Bootwright MUST tell
   every running step to stop.
-- **APPLY-11** After an interrupt, Bootwright MUST record as `unknown` every
+- **APPLY-15** After an interrupt, Bootwright MUST record as `unknown` every
   started step whose end it cannot prove.
 
 An interrupted command ends with exit code 130 ([output](../cli/output.md)).
@@ -146,71 +148,52 @@ The next operation observes each `unknown` step before it decides it.
 
 ### Rebuild
 
-A `done` step that observes `absent` is created again with no flag, and so is
-every step that needs it ([plan](plan.md)). `apply` finds by itself what was
-lost. It needs no mode and no list of objects. Only positive proof counts as
-lost: a thing that does not answer is `unknown`, and `apply` does not build
-it again (`SAFETY-3`). To replace a thing that stays `unknown`, the operator
-uses `destroy` or `forget`, then `apply` ([destroy](destroy.md)).
-
-When a cluster is built again, `apply` builds it from what Git holds at the
-pinned commits:
-
-- the install uses the input file. Where Git names another OpenShift version,
-  the operator chooses the rebuild way with `--release-rebuild`
-  ([versions](../gitops/versions.md)). This is the only flag a rebuild can
-  need;
-- then the engine, the add-on runs of the bootstrap set, and the steps that
-  the engine applies from the folders as they are in Git
-  ([engine](../gitops/engine.md));
-- playbook steps act again and Secrets are placed again, because Git keeps
-  neither;
-- the hand-off happens again for each repository of the cluster.
-
-A plan that builds something again also runs the compatibility check at level
-3. When a folder of a cluster that is built again fails the check, the install
-of that cluster does not start ([compatibility](../gitops/compatibility.md)).
+- **APPLY-16** For a deliberate rebuild, Bootwright MUST plan from current
+  validated intent. Recreate only positively absent resources, observing
+  surviving dependencies and consumers. `unknown` never permits creation.
+  Recovering a lost Git authority follows [disaster recovery](state.md).
+- **APPLY-17** Before a rebuild, Bootwright MUST check the complete selected
+  set at [compatibility level 3](../gitops/compatibility.md). Include retained
+  runs, package bytes, release routes and required service dependencies.
+  A failure prevents the first effect.
+- **APPLY-18** On a replaced cluster, Bootwright MUST prove its new identity,
+  then follow the [engine bootstrap and transfer](../gitops/engine.md)
+  for its selected runs. Observe external playbook effects and credentials
+  independently. Preserve surviving ones and rebind only through authorized
+  provider operations.
 
 ### Waiting for the Git server
 
-- **APPLY-12** If a Git server does not answer, Bootwright MUST record as
-  `waiting`, with `apply.waiting-for-git`, only the steps that need it to
-  answer and the steps that need them.
-- **APPLY-13** While steps wait for a Git server, Bootwright MUST run every
-  step that does not need that server.
-- **APPLY-14** When steps wait and no step is `failed`, `unknown` or blocked,
+- **APPLY-19** When the server is unreachable, Bootwright MUST mark work
+  needing a fresh published input, a push or a remote read, and its consumers,
+  `waiting` with `apply.waiting-for-git`. A local edit to a published copy
+  cannot authorize a new installation, upgrade or removal.
+- **APPLY-20** During an outage, Bootwright MUST continue observations and
+  already authorized independent steps with valid pins. First publication
+  of a new repository needs no previous fetch.
+- **APPLY-21** When steps wait and no step is `failed`, `unknown` or blocked,
   Bootwright MUST end the command with exit code 4.
-- **APPLY-15** When the observation of the objects of a Git server, or of the
-  cluster that runs it, answers `absent`, Bootwright MUST plan to build the
-  server again and MUST NOT make steps wait for it.
+- **APPLY-22** After positive proof of Git server loss, Bootwright MUST
+  require a [recovery point](state.md) before replacement.
+  Planned teardown with a successful final sync and a preserved local
+  authority follows [destroy](destroy.md).
 
-A step needs the server to answer when the engine applies it, or when its
-folder must be written to a published repository on that server. Everything
-else goes on: Machines, clusters, Ceph, the engines, playbook steps, placed
-Secrets and the add-on runs of the bootstrap set, which Bootwright applies
-from its copy ([engine](../gitops/engine.md)). A person repairs a server that
-does not answer. Meanwhile the operator can still change the input with
-`context update --local` ([state](state.md)).
-
-When the server is built again, Bootwright publishes the copies to it, as at
-the first build ([git](../gitops/git.md)). Then the steps that need the
-server go on in the same operation; none of them was `waiting`.
+A network partition alone gives no proof of loss. A diverged history follows
+[Git](../gitops/git.md).
 
 ### Report
 
-- **APPLY-16** When an operation ends, Bootwright MUST report the outcome of
+- **APPLY-23** When an operation ends, Bootwright MUST report the outcome of
   every object in its plan, with the next command for each object that is not
   done.
 
-The outcomes and exit codes are in [output](../cli/output.md). If an `apply`
-is not scoped and every object ends done, the applied mark moves
-([state](state.md)).
+The outcomes and exit codes are in [output](../cli/output.md). [State](state.md) defines how an operation affects applied marks.
 
 ## Scenarios
 
 ### APPLY-S1 The first apply of the example platform
 
-Proves: APPLY-3, APPLY-16.
+Proves: APPLY-3, APPLY-23.
 
 - Given a new context whose `foundation` declares `cloud-platform`, and no
   record
@@ -218,7 +201,7 @@ Proves: APPLY-3, APPLY-16.
 - Then Bootwright validates and plans everything before the first effect
 - And it builds `ceph-stretch` and its six data Machines, and at the same
   time `ocp-east` and `ocp-west`
-- And it applies the bootstrap set on `ocp-east`, `ocp-west` and `hub-east`
+- And it applies the bootstrap set on `ocp-east` and `hub-east`
 - And once `git-server` is done, it publishes the six repositories
 - And the steps that the engine applies follow, then the hand-off of each
   cluster and repository
@@ -226,37 +209,33 @@ Proves: APPLY-3, APPLY-16.
 
 ### APPLY-S2 A failure in one branch
 
-Proves: APPLY-4, APPLY-5.
+Proves: APPLY-8, APPLY-9.
 
 - Given an `apply` where the `data-foundation` add-on run on `hub-east` fails
   its `ready` check
 - Then Bootwright reports `apply.step-failed` for that add-on run
 - And `git-server` on `hub-east` is blocked with `apply.dependency-not-done`
-- And `ceph-upgrade-01`, `ceph-tuning` and the add-on runs of the bootstrap
-  set on `ocp-east` and `ocp-west` run to their end
+- And completed prerequisites remain done, and independent authorized
+  work on `ocp-west` can continue
 - And the command ends with exit code 1
 - When the operator fixes the cause and runs `bootwright apply` again
-- Then the failed step acts again with the current request, and every done
-  step is skipped
+- Then the failed step is observed against its pinned request, and a
+  verified completed effect is skipped
 
 ### APPLY-S3 The Git server does not answer
 
-Proves: APPLY-12, APPLY-13, APPLY-14.
+Proves: APPLY-19, APPLY-20, APPLY-21.
 
-- Given a handed-off platform where `gitlab` does not answer
-- And a `foundation` commit, made with `context update --local`, that adds
-  the hop binding `ceph-upgrade-02` and adds `hub-west` to the targets of
-  `cert-manager`
-- When the operator runs `bootwright apply`
-- Then Bootwright gives the note `git.server-unreachable` and uses the copies
-- And `ceph-upgrade-02` runs to its end
-- And the `cert-manager` add-on run on `hub-west` is `waiting` with
-  `apply.waiting-for-git`
-- And the command ends with exit code 4
+- Given a published `foundation`, an unreachable Git server and a local
+  proposal for a Ceph upgrade
+- When the operator runs a fresh `bootwright apply`
+- Then no upgrade starts, the plan reports `apply.waiting-for-git` and exits 4
+- And a separate authorized operation may finish its pinned independent
+  work, but its Git publication waits
 
 ### APPLY-S4 An interrupt during an install
 
-Proves: APPLY-9, APPLY-10, APPLY-11.
+Proves: APPLY-13, APPLY-14, APPLY-15.
 
 - Given an `apply` that is installing `hub-west`
 - When the operator interrupts the command
@@ -270,7 +249,7 @@ Proves: APPLY-9, APPLY-10, APPLY-11.
 
 ### APPLY-S5 An install passes its time limit
 
-Proves: APPLY-7, APPLY-8.
+Proves: APPLY-11, APPLY-12.
 
 - Given an `apply` whose install of `ocp-west` passes its time limit
 - And the installer's state does not prove that the install stopped
@@ -284,16 +263,16 @@ Proves: APPLY-7, APPLY-8.
 
 ### APPLY-S6 A lost hub
 
-Proves: APPLY-15.
+Proves: APPLY-22.
 
 - Given the observations of `hub-east` and of its six KubeVirt Machines
   answer `absent`, and their records say `done`
-- When the operator runs `bootwright apply`
+- And the old Git service is fenced and a verified point is available
+- When the operator runs `bootwright apply --recover <point-id>`
 - Then Bootwright plans to build the Machines, `hub-east`, its engine, and
   `data-foundation`, `cert-manager` and `git-server` on it again
-- And no step waits for `gitlab`
-- And after the server is built again, Bootwright publishes the copies, the
-  steps of `hub-east` follow from Git, and the hand-off happens again
+- And after verifying the replacement it restores the selected repositories,
+  verifies surviving engines and checks each transfer before branch tracking
 
 ### APPLY-S7 A binding is removed
 
@@ -303,17 +282,31 @@ Proves: APPLY-1, APPLY-2.
 - When a commit removes the binding `fleet-policies` from `foundation`, and
   the operator runs `bootwright apply`
 - Then the plan lists the add-on run with `apply.undeclared-owned` and the
-  `destroy` command that removes it
+  retain, detach and remove options
 - And Bootwright removes nothing, and the engine goes on applying the folder
+
+### APPLY-S8 A later commit changes an interrupted operation
+
+Proves: APPLY-4, APPLY-5, APPLY-6, APPLY-7.
+
+- Given an interrupted `op-41` that exported credentials but lost its result
+- And a new commit changes a dependent step
+- When the operator repeats `bootwright apply`
+- Then Bootwright checks the existing export and shows the new commit as pending
+- And a different overlapping selection is refused with `apply.replan-required`
+- When the operator runs `bootwright apply --replan op-41 --dry-run`
+- Then the plan shows the changed dependency and preserves the unresolved
+  export without retrying it or superseding `op-41`
 
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
+| `apply.replan-required` | refused | APPLY-5 | Inspect the named operation with `bootwright status`. Restore missing pins and repeat the original command, or preview that command with `--replan <operation> --dry-run`. |
 | `apply.immutable-field-changed` | blocked | An `immutable` field of a `present` thing changed ([plan](plan.md)). | Restore the value in `foundation` and run `bootwright apply`. Or run the `destroy` command that the message names, then `bootwright apply`. |
-| `apply.pending-object` | blocked | The request of a `partial` step differs from the recorded one ([plan](plan.md)). | Restore the declaration that the record holds and run `bootwright apply`. Or run the `destroy` command that the message names, then `bootwright apply`. |
-| `apply.step-failed` | failed | APPLY-4; APPLY-8 with proof that nothing of the attempt still works; also a firmware setting that does not read back ([machines](../base/machines.md)), a Ceph resource whose read-back differs ([ceph-resources](../base/ceph-resources.md)), a release origin that cannot be read ([services](../base/services.md)), a push that the server refuses ([git](../gitops/git.md)), a host package that the repositories cannot supply ([controller](../base/controller.md)), and a host validation or install that the installer reports as failed ([openshift](../base/openshift.md)). | Read the message and `bootwright logs --operation <id>`, fix the cause, and run the same command again. |
-| `apply.dependency-not-done` | blocked | APPLY-5 | Handle the diagnostic of the step that the message names, then run `bootwright apply` again. |
-| `apply.waiting-for-git` | waiting | APPLY-12; also a step of `destroy` that needs the Git server ([destroy](destroy.md)). | Run the same command again when the Git server answers. If the server is lost (a `destroy` waits for it), run `bootwright apply`, which builds it again, then the same `destroy`. To change the input in the meantime, use `bootwright context update --local`. |
-| `apply.undeclared-owned` | note | APPLY-2; also a member that a Ceph resource no longer lists and that stays on the cluster ([ceph-resources](../base/ceph-resources.md)). | Nothing, to keep the thing. To remove it, run the `destroy` command that the note names. |
+| `apply.pending-object` | blocked | Changed partial request, moved Git base, interrupted manual-retry effect, unresolved disposition or incomplete credential migration. | Resolve the named effect or disposition. For a moved Git base, preview `--replan <operation> --dry-run`. Finish a partial request with its original command or retire it explicitly. |
+| `apply.step-failed` | failed | APPLY-8; APPLY-12 with proof that nothing of the attempt still works; also a firmware setting that does not read back ([machines](../base/machines.md)), a Ceph resource whose read-back differs ([ceph-resources](../base/ceph-resources.md)), a release origin that cannot be read ([services](../base/services.md)), a push that the server refuses ([git](../gitops/git.md)), a host package that the repositories cannot supply ([controller](../base/controller.md)), and a host validation or install that the installer reports as failed ([openshift](../base/openshift.md)). | Read the message and `bootwright logs --operation <id>`, fix the cause, and run the same command again. |
+| `apply.dependency-not-done` | blocked | APPLY-9 | Handle the diagnostic of the step that the message names, then run `bootwright apply` again. |
+| `apply.waiting-for-git` | waiting | APPLY-19; also a step of `destroy` that needs the Git server ([destroy](destroy.md)). | Run the same command again when the Git server answers. For confirmed loss, follow [recovery](state.md). |
+| `apply.undeclared-owned` | note | APPLY-2; also a member that a Ceph resource no longer lists and that stays on the cluster ([ceph-resources](../base/ceph-resources.md)). | Review the listed targets. Choose the indicated disposition for each add-on run or the named `destroy` command for an owned object. |
 | `apply.initial-field-changed` | note | An `initial` field of a `present` thing changed ([plan](plan.md)). | Nothing. The new value is used when the thing is next created. For a value that Git owns, change it in Git. |

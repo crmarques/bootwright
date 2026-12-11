@@ -1,0 +1,26 @@
+---
+- name: Check the recorded Ceph users without running the exporter
+  hosts: ceph
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+
+  vars_files:
+    - users.yaml
+
+  tasks:
+    - name: Observe identity and ownership
+      ansible.builtin.import_tasks: read-users.yaml
+
+- name: Report the observation to Bootwright
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  tasks:
+    - name: Record only the state of the user set
+      ansible.builtin.copy:
+        content: "{{ hostvars[groups['ceph'][0]].observation }}"
+        dest: "{{ bw.outputs }}/observation"
+        mode: "0600"
+      changed_when: false

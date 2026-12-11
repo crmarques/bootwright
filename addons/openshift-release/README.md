@@ -52,20 +52,24 @@ and its channel. Bootwright no longer writes or checks them.
 
 - No release image and no `force`. A cluster without an update service
   needs the release image and the release signatures. A person adds both to
-  the release folder, in the commit that changes the version.
-- An upgrade that needs an administrator acknowledgement needs the
-  `admin-acks` entry in the release folder, in the commit that changes the
-  version.
+  the release folder in the commit that changes the version.
+- Assess each required administrator acknowledgement against the actual
+  cluster. Do not store reusable approvals in the release folder.
 - Put the annotation `argocd.argoproj.io/sync-options: Delete=false` on each
-  object that you add to the release folder (the `admin-acks` entry, the
-  release signatures), as `cluster-version.yaml` does, so that a removal
+  object that you add to the release folder (for example, release signatures), as `cluster-version.yaml` does, so that a removal
   leaves it in place.
-- The add-on does not prevent a downgrade: an older version in Git is
-  applied, the cluster version operator refuses it, and the step fails with
-  `ReleaseAccepted=False`.
-- A rebuild of a lost cluster needs `--release-rebuild replay` or
-  `--release-rebuild direct` when Git names another version than the input
-  file.
+- Check upgrade support before promotion. Reverting Git cannot reverse an
+  installed upgrade.
+
+## Rebuilding
+
+If the input and Git versions differ, every new `apply` requires an explicit
+`--release-rebuild direct` or `--release-rebuild replay`. A running cluster
+stays in place. Direct installs the selected target. Replay requires a
+[ReleasePath](../../specs/gitops/versions.md) at
+`openshift-release/clusters/<cluster>/replay.yaml` beside the live folder.
+Keep it outside the Argo CD source. Verify each transition with the vendor.
+Git history alone supplies no route.
 
 ## Not verified
 
@@ -82,5 +86,3 @@ current product. Check them before the first use:
 - With automated sync and `selfHeal: false`, Argo CD applies the version in
   Git again at the next commit to the repository, also after an upgrade that
   started outside Git.
-- The cluster version operator refuses an older version with
-  `ReleaseAccepted=False`.

@@ -37,11 +37,11 @@ and `<sel>` is a label selector.
 | Command | Does | Mark | Owner |
 | --- | --- | --- | --- |
 | `validate [--from-dir <dir>] [--effective]` | Checks the input offline and prints what each binding selects. `--from-dir` checks a folder before it is committed. `--effective` prints the objects with their defaults. | R | [input](../lifecycle/input.md) |
-| `apply [--kind K (--name <list> \| -l <sel>)] [--release-rebuild replay\|direct]` | Makes the real state equal to the desired state. Never removes. | C, S | [apply](../lifecycle/apply.md) |
-| `destroy (--all \| --kind K --name <list> \| --undeclared [--kind K [--name <list>]])` | Removes the selected objects that this context owns. | C, S | [destroy](../lifecycle/destroy.md) |
+| `apply [--kind K (--name <list> \| -l <sel>)] [--release-rebuild replay\|direct] [--replan <operation> \| --recover <point-id>]` | Applies selected intent, resumes pinned work, replans or restores a recovery point. Never retires workloads. | C, S | [apply](../lifecycle/apply.md) |
+| `destroy (--all \| --kind K --name <list> \| --undeclared [--kind K [--name <list>]]) [--target <name>] [--disposition retain\|detach\|remove] [--replan <operation>]` | Retires selected objects. Select a disposition for individual or undeclared add-ons. | C, S | [destroy](../lifecycle/destroy.md) |
 | `forget --kind K --name <list>` | Drops the records of objects that can no longer be reached. Removes nothing. Attended only: it has no `--accept`. | S | [destroy](../lifecycle/destroy.md) |
 | `diff [--observe] [--exit-code]` | Shows what the next `apply` would do. `--observe` also reads the native objects. | R | [plan](../lifecycle/plan.md) |
-| `status` | Shows the running and the last operations, the outcome per object, the hand-off per cluster and repository, and the next command. | R | [state](../lifecycle/state.md) |
+| `status` | Reports operations, hand-off, desired and applied commits, the recoverable point, outstanding changes and the next action. | R | [state](../lifecycle/state.md) |
 | `logs [--operation <id>] [--follow]` | Reads the log of an operation. | R | [state](../lifecycle/state.md) |
 | `get --kind K [--name <list> \| -l <sel>]` | Lists the objects of a kind with their outcome. `-o yaml` gives the declared object and what Bootwright recorded. | R | [state](../lifecycle/state.md) |
 
@@ -50,13 +50,13 @@ and `<sel>` is a label selector.
 | Command | Does | Mark | Owner |
 | --- | --- | --- | --- |
 | `context init --name <n> [--from-dir <dir>]` | Creates the context, its id, its keyring and `foundation` with a first commit. | C | [state](../lifecycle/state.md) |
-| `context init --name <n> --from-git <url> --owner-id <id>` | Creates the context of a lost controller from the Git server. Attended only: it has no `--accept`. | S | [state](../lifecycle/state.md) |
+| `context init --name <n> --from-git <url> --owner-id <id>` | Reconstructs Git copies after controller loss. Credentials and ownership require separate proof. Attended only: it has no `--accept`. | S | [state](../lifecycle/state.md) |
 | `context update [--repository <name>] --from-dir <dir> [--message <text>] [--local]` | Makes the tree of a copy equal to a folder, as one commit. `--local` commits to the copy only. | C | [state](../lifecycle/state.md) |
 | `context use --name <n>` | Sets the current context. | X | [state](../lifecycle/state.md) |
 | `context list` | Lists the contexts with their context id, and marks the current one. | R | [state](../lifecycle/state.md) |
 | `context delete --name <n>` | Deletes a context. Refused while it owns anything. | S | [state](../lifecycle/state.md) |
-| `context backup --output-file <f>` | Writes the encrypted backup. | X | [state](../lifecycle/state.md) |
-| `context restore --from-file <f> [--replace]` | Rebuilds a context from a backup. With `--replace`, replaces the keyring and the records of the same context on this controller. | S | [state](../lifecycle/state.md) |
+| `context backup --output-file <f> [--evidence <f>]` | Writes an encrypted backup with its recovery manifest and any supplied evidence. | X | [state](../lifecycle/state.md) |
+| `context restore --from-file <f> [--replace]` | Rebuilds a context from a backup. With `--replace`, restores a matching context while preserving newer evidence. | S | [state](../lifecycle/state.md) |
 
 ## Git
 
@@ -68,7 +68,7 @@ and `<sel>` is a label selector.
 | `git repo sync [--name <list>]` | Syncs back now and prints the state of each repository. | C | [git](../gitops/git.md) |
 | `git repo publish [--name <list>] [--force]` | Pushes the copy, also to a server that `apply` built again. `--force` puts the copy back over a diverged server. | C; `--force` S | [git](../gitops/git.md) |
 | `git repo import --name <n>` | Takes the server's history as the copy. | C; S if commits of the copy would be lost | [git](../gitops/git.md) |
-| `git repo check [--name <list>]` | Runs the compatibility check, all levels, on the copy, and reads the declared source and each cluster's installed versions. Does not sync and changes nothing. | R | [compatibility](../gitops/compatibility.md) |
+| `git repo check [--name <list>] [--candidate <name>=<commit> ...]` | Checks local copies or a candidate set before deployment. Repeat `--candidate` once per changed repository. | R | [compatibility](../gitops/compatibility.md) |
 | `git repo delete --name <n>` | Removes the copy of a repository that is no longer declared. Never touches the server. | C; S if the server lacks commits | [git](../gitops/git.md) |
 
 ## Catalog

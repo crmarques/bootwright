@@ -1,0 +1,32 @@
+---
+- name: Recheck the identity immediately before removal
+  ansible.builtin.import_tasks: read-users.yaml
+
+- name: Refuse ambiguous or changed ownership
+  ansible.builtin.assert:
+    that:
+      - observation in ['present', 'partial', 'absent']
+    quiet: true
+
+- name: Remove the verified user
+  ansible.builtin.command:
+    argv: "{{ ceph_command + ['auth', 'rm', retiring_user] }}"
+    expand_argument_vars: false
+  when: observed_users[retiring_user] == 'present'
+  changed_when: true
+
+- name: Check that the user is gone before clearing its claim
+  ansible.builtin.import_tasks: read-users.yaml
+
+- name: Require user absence
+  ansible.builtin.assert:
+    that:
+      - observed_users[retiring_user] in ['absent', 'partial']
+    quiet: true
+
+- name: Remove the recorded mark
+  ansible.builtin.command:
+    argv: "{{ ceph_command + ['config-key', 'rm', mark_prefix ~ retiring_user] }}"
+    expand_argument_vars: false
+  when: observed_users[retiring_user] == 'partial'
+  changed_when: true

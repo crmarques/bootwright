@@ -24,7 +24,7 @@ each step, what a plan shows, parallel execution, scope and `diff`.
 - Ownership proof, `foreign`, taking back, holds, the acceptance id and the
   classes of sensitive effects: [safety](safety.md).
 - Validation of the input: [input](input.md).
-- Records as a cache, operations, `status`, `logs`, `get`: [state](state.md).
+- Durable evidence, operations, `status`, `logs`, `get`: [state](state.md).
 - Change classes, selectors and target sets: [objects](../api/objects.md).
 - `--release-rebuild`: [versions](../gitops/versions.md).
 - The steps of each kind: the domain files, for example
@@ -51,17 +51,17 @@ A step is named by its object and its step name, for example the install of
 the target and the step name. For a `repeatable` add-on the binding's name is
 part of the name too ([bindings](../gitops/bindings.md)).
 
-The **record** of a step keeps what Bootwright did. It is a cache: the
-observation, not the record, says what exists ([state](state.md)).
+A step **record** preserves its request, ownership and effect history.
+A fresh observation establishes what exists ([state](state.md)).
 
 Outcomes of a step:
 
 | Outcome | Meaning |
 | --- | --- |
-| `done` | The thing exists as the request asks. |
-| `failed` | The vendor tool reported a failure, and nothing of that attempt still works. |
+| `done` | The step reached its verified result, including absence for removal. |
+| `failed` | The attempt failed and all its workers stopped. Partial effects may remain. |
 | `unknown` | Bootwright cannot tell whether the effect happened or is still going on. |
-| `waiting` | The step is healthy but waits for the Git server ([apply](apply.md)). |
+| `waiting` | The step needs Git availability or a fresh fetch ([apply](apply.md)). |
 
 Observation answers:
 
@@ -74,68 +74,55 @@ Observation answers:
 | `unknown` | No answer: unreachable, timeout, permission, ambiguous. | Nothing. Report it. |
 
 A **plan** is the ordered steps of one operation, with the decision for each
-one. Every operation computes its own plan from the records and from what it
-observes. No operation continues the plan of another one.
+one. Continuing an interrupted operation preserves its authorized inputs and
+rechecks the remaining work. A new plan requires its own authorization.
 
-Order comes from these sources only:
+Dependency sources are object references, [binding requirements](../gitops/bindings.md),
+[upgrade chains](../gitops/versions.md) and [GitOps wiring](../gitops/engine.md).
 
-- a reference between objects: a Machine needs its provider and its networks;
-  a cluster needs its Machines; a Ceph resource needs its cluster; a KubeVirt
-  Machine needs the capabilities that its provider requires on the host
-  cluster;
-- an add-on: `requires` (a capability delivered on the same target, or with
-  `onInput` on the bound object), `inputs.objects` (the bound object is
-  ready), `inputs.from` (the other binding's add-on run on the same target is
-  `done`), and `afterRefs`; a cluster also needs the add-on runs on its
-  Machines ([bindings](../gitops/bindings.md)), and a step that needs a Ceph
-  cluster or a Machine with hops needs those hops
-  ([versions](../gitops/versions.md));
-- GitOps wiring: the publish step of a repository needs the add-on run that
-  its `GitServer` names ([git](../gitops/git.md)); a step that the engine
-  applies, and every commit pushed to a published repository, need that
-  publish step; a step that the engine applies also needs the engine on its
-  cluster and the project of that cluster and repository
-  ([engine](../gitops/engine.md)).
+| Consumer | Required evidence |
+| --- | --- |
+| Machine or cluster | Provider, network, required capabilities on the hosting cluster and the cluster's Machines with prerequisite add-ons. |
+| Ceph resource or consumer | Cluster and applicable upgrade hops complete. |
+| Add-on | `requires` on the target or `onInput`, declared objects, `inputs.from` and `afterRefs` on the same target, explicit `afterAllRefs` for all targets. |
+| Publication | The managed Git service and its complete transitive prerequisites, including those on other targets. |
+| Engine-applied step | Published revision, engine, verified project and credential for this cluster and repository. |
 
-Some needs of the example platform:
-
-| Step | Needs | Source |
-| --- | --- | --- |
-| Install of `OpenShiftCluster/hub-east` | The six KubeVirt Machines of `hub-east`. | reference |
-| A KubeVirt Machine of `hub-east` | `virtualization`, `dataFoundation` and `secondaryNetworks` delivered on `ocp-east`. | `spec.kubevirt.requires` of `kubevirt-ocp-east` |
-| Add-on run `data-foundation` on `hub-east` | `CephCluster/ceph-stretch` is ready. | `inputs.objects` |
-| Add-on run `git-server` on `hub-east` | `cert-manager` and `data-foundation` on `hub-east`. | `requires`, `inputs.from` |
-| Add-on run `load-balancer` on `ocp-east` | The engine on `ocp-east`, the publish step of `infra-basic`, and its project on `ocp-east`. | GitOps wiring |
-| Install of `ocp-east` | Its three Machines. Nothing of `ocp-west`. | reference |
+For example, installing `hub-east` requires its KubeVirt Machines, whose
+provider needs `virtualization`, `dataFoundation` and `secondaryNetworks`
+on `ocp-east`. That edge places these capabilities in the bootstrap set.
 
 ## Rules
 
 ### Pinned input
 
-- **PLAN-1** Every operation MUST pin one commit of `foundation` and one
-  commit of each GitOps repository, and MUST NOT use any other commit until
-  it ends, except a commit that the operation itself writes on top of a
-  pinned commit, holding only files that the plan computed and that were
-  missing at the pinned commit ([git](../gitops/git.md)).
-  Rests on DEC-70.
-- **PLAN-2** Bootwright MAY read ancestors of a pinned commit only where
-  [versions](../gitops/versions.md) reads the history of a release folder.
-- **PLAN-3** When an operation starts, Bootwright MUST pin the head commit of
-  each copy, after the sync back that the command does first, and MUST NOT
-  reuse the commits of an earlier operation.
-  Rests on DEC-70.
-- **PLAN-4** Bootwright MUST read each Secret at the version that was current
-  when the operation pinned its commits.
-- **PLAN-5** Bootwright MUST compute a plan only from the pinned commits and
-  the commits that this operation wrote, the pinned Secret versions, the
-  packages that the pinned bindings name, the records and the observations of
-  the same operation.
-  Rests on DEC-70.
+- **PLAN-1** Before the first effect, Bootwright MUST durably pin the
+  command, resolved scope, ordered dependency graph, requests, package and
+  artifact identities, Secret versions, release choice and repository commits.
+  An uncreated repository starts with a recorded empty base. Pin a
+  generation request for each new Secret until its version is available.
+- **PLAN-2** Bootwright MUST use only those inputs and the outputs it
+  records for this plan. A Git write requires the expected base and the
+  planned change. Use protected temporary refs for staged work, then
+  compare the expected base before activating or withdrawing approved
+  entries. Record each resulting commit before its consumers start
+  ([Git](../gitops/git.md)).
+- **PLAN-3** For new work, Bootwright MUST select current intent by syncing
+  published branches before pinning. The [outage rules](apply.md)
+  govern unavailable sources. [Disaster recovery](state.md)
+  selects a checked point with explicit per-target revisions. For previews
+  compare remote refs read-only without advancing local refs.
+- **PLAN-4** Bootwright MUST keep each pinned Secret version and each
+  referenced commit and package reachable while an operation can continue.
+  A revoked or unusable credential blocks its step.
+- **PLAN-5** Repeating a started, unfinished operation MUST reuse its pins,
+  including on failure, interruption or waiting. Observe effects and
+  recheck safety before continuing. Only an [explicit replan](apply.md)
+  may replace its inputs.
 
-The operation reads a folder that it wrote at the commit that wrote it
-([git](../gitops/git.md)). A commit or a Secret value that arrives while an
-operation works waits for the next operation. So a command that only adds
-input never conflicts with a running operation ([safety](safety.md)).
+New commits can be fetched for comparison. They cannot silently change the
+requests or authorize new work. An operation that never started an effect
+has no continuation to preserve.
 
 ### Steps and requests
 
@@ -146,50 +133,54 @@ input never conflicts with a running operation ([safety](safety.md)).
 - **PLAN-8** The request of a step MUST hold exactly the declared values that
   the step reads, the identity of the objects that it is bound to, the
   version of each Secret that it reads and, for an add-on step, the package's
-  name and version.
+  name, version and content identity. Include resolved artifact identities
+  and the rendered inputs that affect the native result.
 - **PLAN-9** When only the Bootwright build changes, Bootwright MUST NOT treat
-  the request of any step as changed, and MUST NOT refuse a record because
-  another build wrote it.
+  the request of any step as changed, and MUST check that it can read and
+  execute the recorded contract before continuing.
 - **PLAN-10** When an operation pins a new version of a Secret, Bootwright
   MUST treat it as a change of the field that names the Secret, with that
   field's change class.
 
-Values that Bootwright derives, such as names and rendered files, are not
-part of the request. A renewed Secret makes the steps that read it act again
-where its field is `live`. Where its field is `initial`, as the pull secret
-of an install, it is only a note.
+Ignore incidental paths and timestamps. A renewed Secret affects `live`
+consumers. An `initial` field such as an install pull secret gets a note.
 
 ### Records
 
-- **PLAN-11** When a step acts, Bootwright MUST record its request, its
-  outcome, the operation, the native ids of what it created, every value that
-  locates the thing, and, for a step built from a step folder, the repository
-  and the commit that it was built from.
-- **PLAN-12** `observe` and `undo` MUST read the values that locate a thing
-  from its record, and MUST NOT derive them again.
+- **PLAN-11** Before every effect, Bootwright MUST durably record its
+  operation, attempt, request, target identities, input revisions, intended
+  change and ownership evidence. After invocation, save provider task ids,
+  resulting native ids, observed outcome and ownership changes. Failure to
+  save the intent prevents invocation. An unfinished intent is `unknown`.
+- **PLAN-12** Bootwright MUST observe and undo by recorded identities,
+  including the target generation. Recompute no locator from a newer
+  declaration. A missing record follows [ownership proof](safety.md).
+
+A crash after a provider accepts work can leave no task id. Recover by
+observing the recorded target and request. Uncertainty blocks duplication.
 
 ### Outcomes
 
 - **PLAN-13** Bootwright MUST record a step as `done` only when the
-  observation after its `act` answers `present`.
+  observation proves its requested result and ownership, or proves absence
+  after removal. Persist required outputs before publishing completion.
 - **PLAN-14** When a step produces access material, such as an administrator
   kubeconfig, a Ceph admin keyring or generated host keys, Bootwright MUST
   store it in the keyring before it records the step as `done`
   ([secrets](../trust/secrets.md)).
-- **PLAN-15** Bootwright MUST record a step as `failed` only when the vendor
-  tool reported a failure and nothing of that attempt still works.
+- **PLAN-15** Bootwright MUST record a step as `failed` only when the attempt
+  failed, its effects are known and none of its workers is running.
 - **PLAN-16** If Bootwright cannot tell whether the effect of a step happened
   or is still going on, Bootwright MUST record the step as `unknown`.
 - **PLAN-17** When a step is `failed`, `unknown`, `waiting` or blocked,
   Bootwright MUST NOT start any step that needs it, and MUST still decide and
-  run every step that does not.
+  run every independently authorized step whose checks pass.
 - **PLAN-18** When a command meets a step whose record is `unknown`, or whose
   last attempt did not end, Bootwright MUST observe that step before it
   decides anything about it.
 
 A step that started remote work and then reached its time limit or was
-interrupted is `failed` only when Bootwright proves that nothing of the
-attempt still works; otherwise it is `unknown` ([apply](apply.md)). The file
+interrupted remains `unknown` until its outcome and termination are proved ([apply](apply.md)). The file
 of each kind states how its steps prove that nothing of an attempt still
 works; [safety](safety.md) states when that proof is needed.
 
@@ -210,14 +201,15 @@ its domain file.
 
 - **PLAN-22** Bootwright MUST order two steps only by a need from the sources
   in [Model](#model).
-- **PLAN-23** Bootwright MUST start a step as soon as every step that it needs
-  is `done`, except that two steps that use the same BMC, disk or virtual
-  media slot MUST NOT run at the same time.
+- **PLAN-23** Bootwright MUST start eligible independent work when its
+  prerequisites are done and its [holds](safety.md)
+  and authorization are valid.
 - **PLAN-24** If the needs of the steps form a cycle, Bootwright MUST refuse
-  the command before any change and name the steps of the cycle
+  the command before any change and name each step and edge of the cycle
   (`plan.cycle`).
-- **PLAN-25** When Bootwright executes a step, it MUST observe it, act,
-  observe it again and record the outcome, in this order.
+- **PLAN-25** When Bootwright executes a step, it MUST observe, prove the
+  effect safe, record intent, invoke the provider, observe again and record
+  the outcome, in that order.
 
 There is no global install lock and no stage. So the machines, the Ceph
 cluster and both bare-metal OpenShift clusters of the example build at the
@@ -228,20 +220,25 @@ same time. A hold of another command blocks one object, not the operation
 
 - **PLAN-26** For each step of the plan, Bootwright MUST decide what the step
   does from its record, its observation in the same operation, and the
-  comparison of its request with the recorded one, by this table:
-  Rests on DEC-70.
+  comparison of its request with the recorded one, under the following rules.
+  The table applies only to Bootwright-owned work after verifying target
+  identity, applicable [dispositions](destroy.md) and
+  the retry contract. A skip requires a verified result. Upgrade steps
+  use the [release transition proofs](../gitops/versions.md) before this
+  table. A current release alone cannot establish completed history.
 
 | Record | Observation | Request | Decision |
 | --- | --- | --- | --- |
 | none | `absent` | | Create. |
-| none | `present` (it carries this context's owner mark) | | Take it back: a `trust` effect that shows the native id ([safety](safety.md)). After the acceptance, Bootwright records it and decides it as a `done` step. |
+| none | `present` (it carries this context's owner mark) | | Verify [take-back eligibility](safety.md), obtain consent, record the identity and check the requested result. Block if proof is missing. |
 | any | `foreign` | | Block the object (`safety.foreign`). |
 | `done`, `failed`, `unknown` or `waiting` | `present` | equal | Skip. The record becomes `done`. |
 | `done`, `failed`, `unknown` or `waiting` | `present` | differs | By the change class of each changed field (`PLAN-27` to `PLAN-29`). |
 | `done` | `absent` | | Create again: this is a rebuild (`PLAN-31`). |
-| `failed`, `unknown` or `waiting` | `absent` | | Act again, with the current request. |
-| any | `partial` | equal to the recorded one | Continue. |
-| any | `partial` | differs from the recorded one | Block the object (`apply.pending-object`). |
+| `failed`, `unknown` or `waiting` | `absent` | | Retry only when the pinned request permits it and any previous attempt has stopped. |
+| none | `partial` | | Preserve the effect and block until the exact request is recovered. |
+| recorded | `partial` | equal to the recorded one | Continue at the declared safe boundary. |
+| recorded | `partial` | differs from the recorded one | Block the object (`apply.pending-object`). |
 | any | `unknown` | | Do not act. Block the object (`safety.unknown-state`). |
 
 - **PLAN-27** If a changed field of a `present` thing has the class
@@ -253,28 +250,27 @@ same time. A hold of another command blocks one object, not the operation
   Bootwright MUST give the note `apply.initial-field-changed` and MUST NOT
   act because of that field.
 - **PLAN-30** Bootwright MUST continue a `partial` step only with the request
-  that its record holds.
-  Rests on DEC-70.
+  that its record holds. A manual retry policy blocks repetition
+  (`apply.pending-object`) until operator repair and fresh evidence
+  establish a safe boundary.
 - **PLAN-31** When Bootwright creates a `done` step again, Bootwright MUST plan
-  every step that needs it to act again after it.
-- **PLAN-32** After the hand-off of its cluster and repository, Bootwright
+  a fresh observation of each dependent. Rebuild missing dependents in
+  order and reconcile changed references only where authorized. Preserve
+  surviving effects, even when an earlier step of the chain was lost.
+- **PLAN-32** After the verified transfer of an individual step, Bootwright
   MUST NOT decide a `k8s` step that the engine applies by the table of
   `PLAN-26` ([engine](../gitops/engine.md)).
 
 An `absent` answer after an attempt that did not end counts only when it also
-proves that nothing of that attempt still works ([safety](safety.md)). So
-half-written work never continues under a changed declaration: the operator
-restores the declaration, or destroys the object first. [Apply](apply.md)
-lists the `apply.*` codes and [safety](safety.md) the `safety.*` codes. A step
-that the engine applies after the hand-off is planned again only when its
-cluster was built again ([engine](../gitops/engine.md)).
+proves that nothing of that attempt still works ([safety](safety.md)). Unresolved work retains its
+original request through a replan. [Apply](apply.md)
+lists the `apply.*` codes and [safety](safety.md) the `safety.*` codes. [Engine](../gitops/engine.md) governs transfer and recovery of owned resources.
 
 ### What a plan shows
 
-- **PLAN-33** Before any change, Bootwright MUST show the plan: the steps that
-  act, grouped by object; what each binding selects; the notes, under
-  `PLAN-35` and `PLAN-36`; each blocked object with its reason; the result of
-  the compatibility check; the sensitive effects and the acceptance id.
+- **PLAN-33** Before any change, Bootwright MUST show the plan: actions by object,
+  added and lost targets per binding, notes, blocked objects with reasons,
+  compatibility results, sensitive effects and the acceptance id.
 - **PLAN-34** A command with `--dry-run` MUST reach the same decisions as the
   same command without it.
 
@@ -288,8 +284,7 @@ form of the text are in [output](../cli/output.md).
   state and what exists only when its cause is new (in the first plan that
   meets it, or in the first plan after a new commit touched the object or the
   file that causes it), except `apply.undeclared-owned`, which every plan
-  shows for as long as the thing exists, because it names the only command
-  that removes it.
+  shows until the operator records a disposition or removes the object.
 - **PLAN-36** A plan MUST show a note about a condition of the operation
   itself each time the condition occurs, such as a Git server that does not
   answer, content with other bytes, or a value that the plan reads and that
@@ -308,7 +303,7 @@ shows as notes.
   of the plan by the same table and the same checks as an apply without a
   scope.
 
-A scope is resolved against the pinned commit ([cli](../cli/cli.md)). A scope
+A scope is resolved against the applicable pinned commit ([cli](../cli/cli.md)). A scope
 never skips a dependency or a check. A `done` step that a selected
 step needs is observed and skipped like any other. A scope also narrows
 `--release-rebuild` ([versions](../gitops/versions.md)). A selection that
@@ -317,15 +312,16 @@ matches nothing is refused by the command line ([cli](../cli/cli.md)).
 ### diff
 
 - **PLAN-40** Without `--observe`, `diff` MUST show what the next `apply`
-  would do, object by object, from the head commits of the copies and the
-  records, and MUST NOT observe.
+  would do, object by object, from the records, pins for unfinished
+  work and available head commits for new work. Show pending changes
+  separately. Do not observe.
 - **PLAN-41** `diff` MUST show the steps that would act, the objects that a
   changed `immutable` field would block, the changed `initial` fields, the
-  folders that the next apply would add to Git, each place where a binding
-  and Git differ, each owned thing that is not declared, each step that the
-  next apply would observe first, and each cluster that the next apply would
-  install again while its release folder names another version than its
-  input file.
+  folders that the next apply would add to Git, each seed value that
+  differs from its owning Git file including its path, targets added and
+  lost by each binding, undeclared effects and their dispositions, and
+  steps needing observation first. Show each in-scope cluster with differing
+  Git and input releases and whether an install is planned.
 - **PLAN-42** `diff` MUST change nothing: it syncs no copy, holds no object
   and records nothing.
 - **PLAN-43** `diff` MUST say when each copy was last synced.
@@ -335,8 +331,7 @@ matches nothing is refused by the command line ([cli](../cli/cli.md)).
 - **PLAN-45** Where `--exit-code` is given, `diff` MUST exit with code 1 when
   it shows at least one difference, and with code 0 when it shows none.
 
-Without `--observe`, `diff` treats each record as the truth, so it cannot see
-a lost thing. A step whose record is `unknown` is shown as one that the next
+Without `--observe`, `diff` estimates from cached evidence. A step whose record is `unknown` is shown as one that the next
 apply observes first.
 
 ## Scenarios
@@ -380,16 +375,14 @@ Proves: PLAN-17, PLAN-26, PLAN-27.
 
 ### PLAN-S4 A half-done install with a changed declaration
 
-Proves: PLAN-26, PLAN-30.
+Proves: PLAN-5, PLAN-11, PLAN-26, PLAN-30.
 
-- Given the install of Machine `ceph-dc1-03` was interrupted and observes as
-  `partial`
-- When a commit names another root disk for `ceph-dc1-03`, and the operator
-  runs `bootwright apply`
-- Then `ceph-dc1-03` is blocked with `apply.pending-object`, and nothing is
-  written to either disk
-- And when the commit is reverted, the next `apply` continues the install
-  with the recorded request
+- Given an interrupted install in `op-40` and a later commit changing its disk
+- When the operator repeats `bootwright apply --dry-run`
+- Then the plan shows the original disk and the pending change separately
+- When the operator instead tries `bootwright apply --replan op-40`
+- Then a `partial` install blocks the changed request with `apply.pending-object`
+- And Bootwright writes to neither disk
 
 ### PLAN-S5 A lost cluster is built again
 
@@ -400,7 +393,7 @@ Proves: PLAN-26, PLAN-31.
 - When the operator runs `bootwright apply`
 - Then each Machine of `hub-west` observes as `absent` and is created again
 - And the install of `hub-west`, its engine and its add-on runs are planned to
-  act again after it, with no flag
+  run after it if absent, with fresh identity checks
 
 ### PLAN-S6 A cluster that does not answer
 
@@ -418,8 +411,8 @@ Proves: PLAN-17, PLAN-26.
 Proves: PLAN-29, PLAN-35, PLAN-41.
 
 - Given `ocp-east` is `done` with release `4.22.22`
-- When a commit sets `spec.release.version` of `ocp-east` to another version,
-  and the operator runs `bootwright apply` twice
+- When a commit changes an install-only field on `ocp-east` with no
+  release mismatch, and the operator runs `bootwright apply` twice
 - Then the first plan shows `apply.initial-field-changed` for `ocp-east`, and
   the second plan does not show it
 - And `bootwright diff` lists the changed `initial` field every time

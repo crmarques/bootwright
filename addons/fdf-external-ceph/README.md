@@ -10,10 +10,11 @@ manages. Each OpenShift cluster gets its own Ceph users and its own block pool.
    group and the `odf-operator` Subscription. Bootwright approves only the
    first install plan, and only when it matches the catalog image, the channel
    and the CSV in Git.
-2. `ceph-details`: a playbook takes the export script that the operator ships.
-   It runs the script on one Ceph host with the `_admin` label. The script
-   creates the Ceph users of this cluster and prints the connection details.
-   The script is trusted as the operator ships it. There is no checksum.
+2. For `ceph-details`, Bootwright obtains the vendor script independently
+   from the admitted operator release. The playbook compares its bytes with
+   the live ConfigMap before copying the verified file to a Ceph administrator
+   host. Missing proof or disagreement stops before any privileged work.
+   The vendor script creates this cluster's Ceph users and connection details.
 3. `details-secret`: Bootwright places these details as the Secret
    `openshift-storage/rook-ceph-external-cluster-details`. They never reach Git.
 4. `ceph-connection` (a Helm chart): the StorageCluster
@@ -24,8 +25,9 @@ manages. Each OpenShift cluster gets its own Ceph users and its own block pool.
 
 The playbook adds four things to the vendor script:
 
-- It writes a mark in Ceph for each user that it is about to create. The mark
-  is the id of the add-on run. It refuses a user that exists without that mark.
+- It reserves missing names, checks the returned users and keys, then
+  records only the add-on run ID on each confirmed user in Ceph.
+  An existing user without a matching mark blocks the operation.
 - It stops when a block user with a rotated key (a name that ends in `.N`)
   would make the script use other user names.
 - It checks that the result is complete, because the script can end without an
@@ -63,27 +65,28 @@ The capability holds when both storage classes exist. The step
 `ceph-connection` also waits for the StorageCluster to be `Ready` and
 reconciled.
 
-## What a removal leaves behind
+## Observation, retry and retirement
 
-The engine deletes the StorageCluster, the Subscription, the operator group,
-the catalog and the namespace. Bootwright deletes the placed Secret. The
-`undo` playbook removes the Ceph users that carry the mark of this add-on run,
-and then the marks.
+Bootwright holds the shared Ceph identity while observing, exporting or
+retiring users. The observer verifies the FSID, expected names, owner marks
+and live keys against the protected export in the controller keyring.
+No key or key digest is stored in the mark. A reserved
+name with no user can be retried with the same inputs. A reserved name
+with a live user is ambiguous. Stop for investigation. A changed key or
+another owner's mark blocks the run. A matching complete set requires
+the recorded outputs in the keyring. If these are lost, recover them
+independently before placing any Secret.
 
-A removal leaves:
+Retaining or detaching the run preserves access. Before authorized removal,
+verify there are no consumers, retire the managed connection and placed
+Secret, then run undo for each recorded request. Undo verifies the original
+FSID and each live key again before deleting exactly that user. It drops the
+mark only after proving absence. If a cluster, pool or file system changes,
+preserve the old request and access until its users can be retired safely.
 
-- the CRDs of the operator;
-- the data in the pool and in the file system: RBD images and CephFS
-  subvolumes of volumes that were not deleted first;
-- the `csi` subvolume group of the file system, and the `rbd` application tag
-  of the pool;
-- the Ceph users on an earlier Ceph cluster, when the binding moved the add-on
-  to another Ceph cluster (see the limits). Users of an earlier pool or file
-  system on the same Ceph cluster carry the same mark, so they go with the
-  `undo`.
-
-When the whole OpenShift cluster is removed, the `undo` still runs, so the Ceph
-users go too.
+The operator CRDs, CephFS `csi` subvolume group, pool application tag and
+some retained data can remain. Back up and test data separately. Detaching
+storage or recreating this connection cannot recover a lost volume.
 
 ## Limits
 
@@ -100,25 +103,17 @@ users go too.
 - The script joins the names with `-`. Two clusters on one Ceph cluster that
   lead to the same user names are refused: the second finds the mark of the
   first. Example: cluster `a` with pool `b-c`, and cluster `a-b` with pool `c`.
-- The marks protect against other runs of this package, not against
-  everything. Bootwright may run two add-on runs against one Ceph cluster at
-  the same time. The playbook reads the marks again after it writes them, but
-  two runs that lead to the same user names at the same moment can still both
-  pass. A mark is also written before the script creates the user: if a run
-  stops in between, and a person then creates a user with that name, the next
-  run takes that user as its own.
+- The Ceph administrator host must have its managed local admin login
+  and `/usr/sbin/cephadm`. Keep external administrators from changing names
+  or keys concurrently. Ceph does not atomically compare an owner mark and
+  remove a user. An interrupted worker can also leave private scratch that
+  needs inspection and cleanup.
 - Key rotation by the script (`--cephx-key-rotate`) is not supported. The
   playbook stops when it finds a rotated block user whose name starts like the
   one of this cluster, also a user of another cluster.
 - The key type of the users is the default of the Ceph cluster.
-- A mark can outlive its cluster, when the `undo` failed or did not run. A
-  later cluster that leads to the same user names is then refused, and the
-  message names the mark. To recover, check that no cluster uses the user, and
-  remove the mark by hand: `ceph config-key rm fdf-external-ceph/owner/<user>`.
-- When the pool, the file system or the cluster name changes, the next run
-  creates new users. The old users keep their keys and rights until the `undo`
-  removes them with the rest. When the binding names another Ceph cluster, the
-  users on the old one stay.
+- A mark that outlives its recorded cluster blocks reuse. Investigate the
+  original run and surviving consumers before reconciling it manually.
 - No object storage class for the Ceph object gateway is set up.
 - With the Multicloud Object Gateway on, the step does not wait for the
   `NooBaa` resource itself, and nothing checks its storage class. A check of a
@@ -136,6 +131,8 @@ current product. Check them before the first use:
   vendor's documentation.
 - The ConfigMap `openshift-storage/rook-ceph-external-cluster-script-config`
   holds the script base64-encoded under `data.script` in the FDF release.
+  Verify that the corresponding operator image provides independently
+  retrievable matching bytes. Otherwise this package must remain blocked.
 - The export script accepts the flags `--rbd-data-pool-name`,
   `--cephfs-filesystem-name`, `--k8s-cluster-name`, `--run-as-user`,
   `--restricted-auth-permission=true`, `--format=json` and `--output`. In
@@ -145,10 +142,10 @@ current product. Check them before the first use:
   `monitoring-endpoint`, `ceph-rbd`, `cephfs` and `rook-ceph-dashboard-link`.
   Its Secret entries name their user in `data.userID` (the health checker and
   the two block users) or in `data.adminID` (the two CephFS users). The
-  playbook reads both.
+  playbook reads both and checks the corresponding `userKey` or `adminKey`.
 - `cephadm shell --mount <src>:<dst>:z` accepts the third `:z` option.
-  `--config` and `--keyring` take host paths.
-- `ceph auth get <user>` returns exit code 2 for a missing user. `ceph
+  The admin host can use its local Ceph credentials inside the shell.
+- `ceph auth get-key <user>` returns exit code 2 and `ENOENT` for a missing user. `ceph
   config-key rm` and `ceph auth rm` return 0 for a missing key or user.
 - The StorageCluster in external mode creates the classes
   `ocs-external-storagecluster-ceph-rbd` and

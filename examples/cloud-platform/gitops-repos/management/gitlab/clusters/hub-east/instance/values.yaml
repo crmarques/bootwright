@@ -2,5 +2,8 @@ gitlab-instance:
   chartVersion: 10.6.1
   host: git.example.test
   storageClass: ocs-external-storagecluster-ceph-rbd
+  databaseHost: postgres.services.example.test
+  redisHost: redis.services.example.test
+  bucketPrefix: cloud-gitlab
   target:
     appsDomain: apps.hub-east.clusters.example.test

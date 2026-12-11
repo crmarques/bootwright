@@ -1,0 +1,93 @@
+---
+# Use the _admin host's existing credentials. A failed query supplies no proof.
+- name: Read the identity of the selected Ceph cluster
+  ansible.builtin.command:
+    argv: "{{ ceph_command + ['fsid'] }}"
+    expand_argument_vars: false
+  changed_when: false
+  register: actual_fsid
+
+- name: Require the recorded Ceph identity
+  ansible.builtin.assert:
+    that:
+      - actual_fsid.stdout | trim == ceph.fsid
+      - bw.objects.rbdPool.cluster == ceph.name
+      - bw.objects.filesystem.cluster == ceph.name
+      - owner | length > 0
+    quiet: true
+
+- name: Read owner marks for the expected users
+  ansible.builtin.command:
+    argv: "{{ ceph_command + ['config-key', 'dump', mark_prefix, '--format=json'] }}"
+    expand_argument_vars: false
+  register: mark_dump
+  changed_when: false
+  no_log: true
+  diff: false
+
+- name: Read the key of each expected user or prove absence
+  ansible.builtin.command:
+    argv: "{{ ceph_command + ['auth', 'get-key', item] }}"
+    expand_argument_vars: false
+  loop: "{{ expected_users }}"
+  register: auth_keys
+  failed_when: >-
+    (auth_keys.rc != 0 and (auth_keys.rc != 2 or 'ENOENT' not in auth_keys.stderr))
+    or (auth_keys.rc == 0 and auth_keys.stdout | trim | length == 0)
+  changed_when: false
+  no_log: true
+  diff: false
+
+- name: Start a fresh observation
+  ansible.builtin.set_fact:
+    marks: "{{ mark_dump.stdout | from_json }}"
+    observed_users: {}
+    recorded_keys: {}
+  no_log: true
+  diff: false
+
+# Lookups read controller-local files. Nothing derived from a key is
+# persisted as an ownership mark or passed on a command line.
+- name: Read the protected keys from this step's recorded export
+  ansible.builtin.set_fact:
+    recorded_keys: "{{ recorded_keys | combine({username: key}) }}"
+  vars:
+    username: >-
+      {{ (item.data.userID | default(item.data.adminID))
+         | regex_replace('^(?!client[.])', 'client.') }}
+    key: "{{ item.data.userKey if item.data.userID is defined else item.data.adminKey }}"
+    previous: >-
+      {{ (lookup('ansible.builtin.file', bw.recordedOutputs.details) | from_json)
+         if bw.recordedOutputs.details is defined else [] }}
+  loop: >-
+    {{ previous | selectattr('kind', 'equalto', 'Secret')
+       | rejectattr('name', 'equalto', 'rook-ceph-dashboard-link') | list }}
+  no_log: true
+  diff: false
+
+- name: Match each live user to the recorded run and key
+  ansible.builtin.set_fact:
+    observed_users: "{{ observed_users | combine({item.item: state}) }}"
+  vars:
+    mark: "{{ marks[mark_prefix ~ item.item] | default('') }}"
+    state: >-
+      {{ ('absent' if item.rc == 2 else 'foreign') if mark == ''
+         else ('partial' if item.rc == 2 else 'unknown') if mark == pending
+         else 'foreign' if mark != owner
+         else 'partial' if item.rc == 2
+         else 'unknown' if item.item not in recorded_keys
+         else 'present' if item.stdout | trim == recorded_keys[item.item] else 'foreign' }}
+  loop: "{{ auth_keys.results }}"
+  no_log: true
+  diff: false
+
+- name: Report the combined observation
+  ansible.builtin.set_fact:
+    observation: >-
+      {{ 'foreign' if 'foreign' in states
+         else 'unknown' if 'unknown' in states
+         else 'absent' if states == ['absent']
+         else 'present' if states == ['present']
+         else 'partial' }}
+  vars:
+    states: "{{ observed_users.values() | list | unique }}"

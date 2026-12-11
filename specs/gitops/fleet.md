@@ -37,10 +37,13 @@ apiVersion: bootwright.io/v1alpha1
 kind: Fleet
 metadata:
   name: cloud-platform
+
 spec:
   hubs:
     activeClusterRef: hub-east
-    passiveClusterRefs: [hub-west]
+    passiveClusterRefs:
+      - hub-west
+
   members:
     selector:
       matchLabels:
@@ -88,15 +91,30 @@ A binding with `targets.kind: Fleet` names an add-on whose target kind is `Fleet
   Rests on DEC-82.
 - **FLEET-10** Where a binding targets a Fleet, Bootwright MUST count the active hub as part of the identity of each `k8s` step of its add-on run, so that a step on a new active hub has no record.
   Rests on DEC-82.
-- **FLEET-11** When the operator declares another active hub, the next `apply` MUST write the Application file of each add-on run on that Fleet under the folder of the new active hub.
-  Rests on DEC-82.
-  Rests on DEC-96.
-- **FLEET-12** When Bootwright writes the Application files under the new active hub, it MUST delete the Application files of the old hub in the same commit, as a `data-loss` effect that only the acceptance id accepts.
-  Rests on DEC-96.
-- **FLEET-13** When the old hub answers, Bootwright MUST then delete each Application of those files on the old hub, under the same accepted effect, without Argo CD's resources finalizer.
-  Rests on DEC-96.
+- **FLEET-11** Before acting on a new active hub, Bootwright MUST verify
+  native evidence of one active writer, fencing of the former hub, member
+  access and restored management state. Verify storage availability and
+  Git access for the affected services. A changed declaration, a timeout
+  or an acceptance id cannot prove any of these facts. If evidence is
+  incomplete, block the move with `safety.unknown-state`.
+- **FLEET-12** For an approved move, Bootwright MUST stage the existing
+  fleet content on the verified new hub under the [handover rules](engine.md).
+  Recheck fencing immediately before any write. Move the verified
+  Application entries in one [conditional commit](git.md) per
+  repository as a `data-loss` effect requiring the acceptance id. A moved
+  head blocks the change. Across repositories preserve fencing until each
+  transfer has been verified.
+- **FLEET-13** Bootwright MUST verify the identity of each former child
+  before deleting it without cascading to workloads. Prove the old root
+  consumed the removal or keep that writer disabled. If the old hub is
+  unreachable, record pending cleanup and require it before readmission.
+  A partial move resumes from observed entries and child identities.
+  Do not report site recovery while any required access, data or transfer
+  check is unresolved.
 
-The step folder does not move: its path names no cluster, and [git](git.md) uses a folder that is already there as it is. The root Application of the old hub does not prune, so only FLEET-13 removes its Applications. An old hub that does not answer keeps its Applications until a person removes them.
+The step folder stays under the fleet name. The native management and storage
+systems retain placement, data replication, fencing and failover authority.
+Bootwright never treats a passive hub declaration as a restoration test.
 
 ### What Bootwright does not do
 
@@ -111,7 +129,7 @@ The step folder does not move: its path names no cluster, and [git](git.md) uses
 - **FLEET-18** Bootwright MUST NOT build a second Git server on a passive hub.
   Rests on DEC-84.
 
-A person, or content in Git, joins a member cluster to a hub, sets the labels that a `Placement` reads, and runs the vendor's recovery. A lost Git server is built again from the copies on the controller by the ordinary `apply`: see [apply](../lifecycle/apply.md).
+A person, or content in Git, joins a member cluster to a hub, sets the labels that a `Placement` reads, and runs the vendor's recovery. After Git server loss, use `apply --recover <point-id>` with the verified [recovery material](../lifecycle/state.md).
 
 ## Scenarios
 
@@ -157,6 +175,7 @@ Proves: FLEET-7, FLEET-8, FLEET-10, FLEET-11, FLEET-12, FLEET-13.
 
 - Given a binding that targets the Fleet `cloud-platform`, with a package whose target kind is `Fleet`
 - And its Application file is in `argocd/clusters/hub-east/`
+- And the old writer is fenced and native evidence confirms one active hub, member access, storage and Git
 - When the operator declares `hub-west` as the active hub and runs `bootwright apply` with the acceptance id
 - Then Bootwright writes the Application file in `argocd/clusters/hub-west/`
 - And in the same commit it deletes the file under `argocd/clusters/hub-east/`
@@ -172,6 +191,14 @@ Proves: FLEET-14, FLEET-15.
 - When the operator runs `bootwright apply`
 - Then Bootwright does nothing to join `ocp-east` to a hub
 - And it writes no label of `ocp-east` to `hub-east`
+
+### FLEET-S7 An unreachable old hub
+
+Proves: FLEET-11, FLEET-12.
+
+- Given the operator names a new active hub while the old one is unreachable
+- When no independent evidence proves the old hub is fenced
+- Then the move is blocked and no new child or Git commit is created
 
 ## Diagnostics
 

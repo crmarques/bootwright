@@ -7,4 +7,4 @@ metadata:
 data:
   catalogSource: certified-operators
   channel: stable
-  startingCSV: gitlab-operator-kubernetes.v2.6.1
+  startingCSV: gitlab-operator-kubernetes.v3.6.1

@@ -67,9 +67,8 @@ and who checks it.
 | SSH host key | Bootwright, through OpenSSH | Every SSH connection to a machine. |
 
 Some things are not checked. Bootwright verifies no signature itself and
-holds no vendor key. It never compares content with a digest that a person
-typed. A vendor can move a tag so that it gives other bytes. Bootwright
-records the change and tells the operator. Install media and add-on packages
+holds no vendor key. An optional `--sha256` on catalog admission verifies operator-supplied
+bytes. The catalog computes identities even when that flag is absent. Install media and add-on packages
 have no vendor check, so the catalog SHA-256 is their only integrity check.
 
 Bootwright's own build is fixed when it is made: its code, its Ansible runtime
@@ -124,7 +123,6 @@ the kind of the endpoint or of the object that connects.
   is not the vendor's default endpoint, or a new or changed declared TLS
   exception, Bootwright MUST list it as a `trust` effect.
 
-  Rests on DEC-86.
 
 A proxy that intercepts TLS works only when its CA is declared. Bootwright
 then trusts that CA like any other declared CA, for every endpoint that goes
@@ -257,19 +255,20 @@ the operation. They never hold a secret value (`SECRETS-1`).
 
 ### Changed content
 
-- **TRUST-31** When a declared reference or a catalog artifact gives other
-  bytes than the last operation of this context recorded, Bootwright MUST
-  give the note `trust.content-changed` with both identities and go on.
+- **TRUST-31** When a reference resolves to different content, Bootwright
+  MUST show both identities and the affected consumers (`trust.content-changed`).
+  A new plan requires explicit acceptance of the changed source identity
+  as a `trust` effect. A continuation or recovery MUST use its pinned
+  identities or block (`trust.content-unavailable`).
+- **TRUST-32** Before use, Bootwright MUST compare a package with recorded
+  identities for that name and version, including restored evidence. Other
+  bytes under the same identity MUST refuse the operation before any step
+  (`trust.package-changed`). Supply the original bytes or review a
+  [new version](../gitops/git.md).
 
-- **TRUST-32** When a package gives another SHA-256 than the last operation
-  of this context recorded for the same name and version, Bootwright MUST
-  give the note `trust.content-changed` and go on.
-
-  Rests on DEC-91.
-
-The catalog refuses other bytes under a key that it holds (TRUST-19). So a
-package changes only after its entry is deleted and added again, or on
-another controller. To get fixed bytes, name an image by digest.
+This rule also applies after deleting and re-adding an entry or changing
+controllers. A trusted source can publish a new release. Trusting the source
+does not make different files interchangeable.
 
 ### Git content is data
 
@@ -287,10 +286,12 @@ and the sync back.
 Bootwright treats a commit of `foundation` as the operator's own input,
 whoever made it. A person who can write to `foundation` administers
 everything that Bootwright drives: machines, clusters, sources, exceptions
-and bindings. A person who can write to a GitOps repository administers every
-cluster that the repository reaches. A person who administers the cluster
-that runs the Git server can write to every repository on it. So publish
-`foundation` with a protected branch, where a change needs review.
+and bindings. Protect the branch and require review. Restrict merge rights
+on the watched Application directory to administrators. For delegated
+content, limit each [project](../gitops/engine.md) to its authorized source,
+namespaces and kinds. Treat administration of the server's hosting cluster
+as administration of all repositories on it. Keep recovery material outside
+that trust boundary.
 
 - **TRUST-35** Bootwright MUST NOT write the catalog, the keyring or the
   host-key trust to a Git repository.
@@ -378,8 +379,8 @@ Proves: TRUST-32.
 - Given a context that was restored from a backup on a new controller
 - And the operator added `gitlab` `0.1.0` from another copy with other bytes
 - When the operator runs `bootwright apply`
-- Then the plan shows `trust.content-changed` with both SHA-256 values
-- And the operation goes on
+- Then Bootwright refuses with `trust.package-changed` and both identities
+- And it starts no playbook
 
 ### TRUST-S5 A tag that moved
 
@@ -388,9 +389,8 @@ Proves: TRUST-15, TRUST-31.
 - Given `ceph-stretch` names its image by the tag `v9.9.1-27200`
 - And the vendor rebuilt that tag after the last operation
 - When the operator runs `bootwright apply`
-- Then Bootwright resolves the tag once and uses that digest for the whole
-  operation
-- And it gives `trust.content-changed` with the old and the new digest
+- Then the plan reports `trust.content-changed` and requires acceptance
+- And only a new approved operation can use the changed digest
 
 ### TRUST-S6 Trusting a machine's host key without a question
 
@@ -438,6 +438,7 @@ Proves: TRUST-9.
 | `trust.sha256-mismatch` | refused | TRUST-18 | Check the file and the value. Then run `catalog ... add` again with the right file. |
 | `trust.catalog-key-taken` | refused | TRUST-19 | Add the bytes under a new version or name, or run `catalog ... delete` first. |
 | `trust.catalog-entry-changed` | failed | TRUST-25, TRUST-26, TRUST-27 | Run `catalog ... delete`, then `catalog ... add` with the right file. Then run the command again. |
-| `trust.content-changed` | note | TRUST-31, TRUST-32 | Nothing. To keep fixed bytes, name the image by digest. |
+| `trust.content-changed` | note | TRUST-31 | Review the changed identity before accepting a new plan. |
+| `trust.package-changed` | refused | TRUST-32 | Restore the pinned package or migrate to a new version. |
 | `trust.host-key-not-trusted` | blocked | TRUST-37, or a session meets a host key that is not trusted ([access](access.md)). | Check the machine. Then run `machine trust --name <m>` and accept the fingerprint. |
 | `trust.host-key-shared` | refused | TRUST-39 | Check both machines and give each its own host key. Then run `machine trust` again. |

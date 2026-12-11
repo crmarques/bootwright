@@ -1,0 +1,23 @@
+---
+- name: Observe the cluster and every host without starting an upgrade
+  ansible.builtin.import_playbook: inspect.yaml
+
+- name: Return the state of the observed transition
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    admin: "{{ hostvars[groups['ceph_admin'][0]] }}"
+    source_packages: "{{ groups['ceph_hosts'] | map('extract', hostvars, 'packages_at_source') | list }}"
+
+  tasks:
+    - name: Record completion, absence or partial work
+      ansible.builtin.copy:
+        content: >-
+          {{ 'partial' if admin.transition.in_progress else
+             'present' if admin.at_target else
+             'absent' if source_packages | min else 'partial' }}
+        dest: "{{ bw.outputs }}/observation"
+        mode: "0600"
+      changed_when: false

@@ -1,9 +1,8 @@
 # Destroy and forget
 
-This file covers how Bootwright removes what it built. `destroy` is the only
-command that removes native objects, and it removes only what the operator
-selects. `forget` drops the records of something that Bootwright cannot reach,
-and removes nothing.
+`destroy` retires selected infrastructure, workloads or add-on runs.
+`forget` relinquishes management without changing native objects. Verified
+access and routing replacements follow [apply](apply.md).
 
 - **Area:** `destroy` (rules `DESTROY-n`, codes `destroy.*`)
 - **Owns:** selection, dependents, parts, order, a member leaving its
@@ -19,40 +18,24 @@ and removes nothing.
 
 ## Scope
 
-- Ownership proofs, consent and the acceptance id, the classes of sensitive
-  effects, holds, claims, power rules and the disk identity check:
-  [safety](safety.md).
-- The step model, observation answers, records, parallel execution, and what
-  a stopped step holds back: [plan](plan.md).
-- Failure, timeouts and interrupt of a step: [apply](apply.md).
-- How each kind is removed with its vendor tool: the file that owns the kind,
-  for example [providers](../base/providers.md), [os](../base/os.md),
-  [openshift](../base/openshift.md), [ceph](../base/ceph.md) and
-  [ceph-resources](../base/ceph-resources.md).
-- Unknown names, attended and unattended commands: [cli](../cli/cli.md).
-- Sync back, the copies and `git repo delete`: [git](../gitops/git.md).
-- `context delete`: [state](state.md).
-- The flags of `destroy` and `forget`: [commands](../cli/commands.md).
+[Plan](plan.md) defines observations and dependencies. [Safety](safety.md)
+defines holds, proof and consent. Each domain owns its removal procedure.
+[Apply](apply.md) defines continuation, timeouts and interruptions.
+[State](state.md) owns context deletion.
 
 ## Model
 
-`destroy` is an operation. It follows the same order as `apply`:
+Removal starts from recorded effects. Declarations and observations expose
+consumers, changes of ownership and current safety constraints.
 
-1. Sync back every published repository whose server answers. A diverged
-   repository refuses the command (`git.diverged`), as for `apply`
-   ([git](../gitops/git.md)).
-2. Pin the head commits and the Secret versions (`PLAN-1`).
-3. Validate the pinned input. An error refuses the command before any change.
-4. Observe every step whose record is `unknown` or whose last attempt did not
-   end ([plan](plan.md)).
-5. Plan the removal: the selection, its parts, the dependents, the order and
-   the sensitive effects with their acceptance id.
-6. Show the plan and ask. `--dry-run` stops here and changes nothing.
-7. Hold every object that the plan changes: the selected objects, their
-   parts, and the cluster that a leaving Machine leaves ([safety](safety.md)).
-8. Run the `undo` of each step, in parallel wherever no dependency orders
-   them. Observe again, then drop the record.
-9. Report per object: what was removed and what was left in place.
+1. Continue with recorded pins, or sync and select current intent for new
+   work. Follow the [replanning rules](apply.md).
+2. Resolve uncertain effects and prove ownership. Present the complete
+   impact, including data, active Git writers and every consumer.
+3. Show the effects and ask. A preview makes no change.
+4. Acquire holds, recheck the evidence, stop relevant reconciliation and
+   remove consumers before providers. Verify each result.
+5. Report what was removed, retained, detached or left unresolved.
 
 Almost every `destroy` loses data: a cluster, a pool, the disks of a virtual
 machine, an add-on run on a living cluster. So the operator accepts the plan
@@ -65,11 +48,11 @@ What a selected object takes with it (its parts):
 | Any object | The add-on runs that target it (for a cluster: by `DESTROY-17` only). |
 | `OpenShiftCluster` | Its hand-off objects: the root Applications, the projects, the engine's Git credential; its placed Secrets. Its Machines are not parts. |
 | `CephCluster` | Its Ceph resources. Its Machines are not parts. |
-| `AddonBinding` | Every add-on run of the binding. |
+| `AddonBinding` | Every recorded add-on run of the binding, limited by `--target` when given. Apply the explicit [disposition](#retiring-an-add-on-run). |
 | `Machine` | Its installed system and registration; for a virtual Machine, the virtual machine and its disks; the media that its steps inserted; the erase of each disk that declares one; its claim. |
-| `GitOpsBinding` | The root Application and the project of each pair that it wires; the engine's Git credential of a cluster that no other pair on that server uses. Dependents: every add-on run with a `k8s` step through it. |
-| `GitRepository` | Nothing on the server or the controller (`DESTROY-27`); `git repo delete` removes the copy. Dependents: each `GitOpsBinding` and `AddonBinding` that names it. |
-| `GitServer` | The add-on run that it names (`DESTROY-30`, `DESTROY-31`). Dependents: every `GitRepository` on it. |
+| `GitOpsBinding` | The root Application and both projects of each pair that it wires, with the engine's Git credential of a cluster that no other pair on that server uses. Dependents: every add-on run with a `k8s` step through it. |
+| `GitRepository` | Nothing on the server or the controller (`DESTROY-31`); `git repo delete` removes the copy. Dependents: each `GitOpsBinding` and `AddonBinding` that names it. |
+| `GitServer` | The add-on run that it names (`DESTROY-34`, `DESTROY-35`). Dependents: every `GitRepository` on it. |
 | `GitOpsEngine` | The add-on run of its binding. Dependents: each `GitOpsBinding` that names it. |
 
 What counts as a dependent (`DESTROY-1`). An object that is not selected
@@ -94,14 +77,13 @@ depends on a selected one when:
 - **DESTROY-2** Bootwright MUST take the selection of `destroy` from exactly
   one of `--all`, `--kind` with `--name`, or `--undeclared`, and MUST NOT
   accept a label selector.
-- **DESTROY-3** When `--all` is given, Bootwright MUST select every object
-  that the pinned commit declares or that the context records, Machines of
-  every provider and `provided` Machines included, and every add-on run that
-  it records.
-- **DESTROY-4** When `--undeclared` is given, Bootwright MUST select only the
-  objects that the context records and the pinned `foundation` commit does not
-  declare, and the add-on runs that no binding selects, narrowed by `--kind`
-  and `--name` when they are given.
+- **DESTROY-3** With `--all`, Bootwright MUST select every recorded owned
+  effect and each claimed Machine. Observe declared targets without
+  records. Do not infer ownership or remove a provided host.
+- **DESTROY-4** With `--undeclared`, Bootwright MUST select only recorded
+  objects absent from the pinned declaration and deselected runs awaiting a
+  disposition. Narrow the set by the given kind, names and target.
+
 - **DESTROY-5** When `--undeclared` is given with `--kind` and `--name` of a
   declared object, Bootwright MUST also select the owned parts of that object
   that its declaration no longer names, as the file of the kind lists them.
@@ -111,7 +93,7 @@ A name that is neither declared at the pinned commit nor recorded is refused
 by the command line ([cli](../cli/cli.md)). The parts of a `CephCluster` that
 `DESTROY-5` selects are listed in [ceph](../base/ceph.md). A selection names
 its objects. Anyone who can merge into `foundation` can change a label, so a
-label never decides what is removed.
+label never authorizes removal. Show every resolved identity for approval.
 
 ### Dependents
 
@@ -126,10 +108,11 @@ label never decides what is removed.
 - **DESTROY-7** If an observation that could show a dependent gives no
   answer, Bootwright MUST treat that dependent as present.
 - **DESTROY-8** When it refuses with `destroy.in-use`, Bootwright MUST name
-  every dependent and the selection that would include it.
+  each dependent and its available resolution. Foreign or shared effects
+  require their owners to resolve the conflict.
 
-`destroy` never widens the selection by itself. The operator adds each
-dependent, or removes it first.
+`destroy` never widens the selection by itself. The operator can
+include owned dependents or retire them first.
 
 ### A member leaving
 
@@ -160,93 +143,94 @@ drain are in [openshift](../base/openshift.md).
 
 ### Parts and order
 
-- **DESTROY-14** When Bootwright removes an object, it MUST also remove its
-  parts, as the table in [Model](#model) lists them.
-- **DESTROY-15** Bootwright MUST remove steps in the reverse of the order in
-  which `apply` builds them ([plan](plan.md)), so an add-on run goes before
-  its target and its last step goes first.
-- **DESTROY-16** Bootwright MUST remove each kind only with the removal path
-  that the file of that kind states.
-- **DESTROY-17** When Bootwright removes an add-on run, alone or with its
-  cluster, it MUST run the `undo` playbook of each `ansible` step that
-  declares one.
-  Rests on DEC-73.
+- **DESTROY-14** When Bootwright removes an object, it MUST include its
+  owned parts from [Model](#model) after proving their identity.
+- **DESTROY-15** Bootwright MUST remove consumers before providers using
+  the recorded dependency graph and verified live dependencies. Use the
+  recorded request and package for each inverse.
+- **DESTROY-16** Bootwright MUST remove each kind only with its documented
+  provider procedure.
+- **DESTROY-17** Bootwright MUST run declared `undo` playbooks only for
+  observed external effects still owned by the selected run. Prove their
+  consumers have released them first.
 
 A removal step that fails, ends `unknown` or waits stops only the steps that
 need it, and every other step continues ([plan](plan.md)). A removal step
 that fails, times out or is interrupted is reported by the rules of
 [apply](apply.md) for every operation.
 
-When a whole cluster is removed, its add-on runs are removed only by
-`DESTROY-17`, with no commit (`DESTROY-29`). The Kubernetes content and the
-placed Secrets go with the cluster. The `undo` playbooks run because their
-effects live outside it, for example the Ceph users of `data-foundation`.
+- **DESTROY-18** Before removing a whole cluster, Bootwright MUST list
+  all affected workloads, including transferred, detached and externally
+  managed resources. Include their loss in consent. Verify that relevant
+  roots, children and native reconcilers can no longer issue writes,
+  fence external consumers and recheck shared storage. An unproved
+  boundary blocks removal. Preserve Git entries for a future rebuild.
+  Remove external effects only under DESTROY-17.
 
 A Ceph cluster has one removal path, which [ceph](../base/ceph.md) owns:
 disable the cephadm module while the cluster answers, then run `cephadm
 rm-cluster --force --zap-osds --fsid <fsid>` on every host. `--force` is
 cephadm's own confirmation of the loss that the operator already accepted.
 
-### Removing an add-on run
+### Retiring an add-on run
 
-This section covers an add-on run that is removed while its cluster stays:
-the operator selects its binding, or uses `--undeclared` when no binding
-selects it. When the add-on run has a `k8s` step or a placed Secret, the plan
-lists the removal as a `data-loss` effect that names the add-on run and the
-cluster, because the engine deletes everything that it applied for it
-([safety](safety.md)). Each `undo` playbook is a `data-loss` effect of its
-own. Steps go in reverse order.
+- **DESTROY-19** Bootwright MUST require `--disposition` when
+  `--kind AddonBinding` or `--undeclared` selects runs for retirement.
+  With one named binding, `--target <name>` selects one recorded target.
+  Without it, show all matching targets. Refuse missing or ambiguous choices
+  with `destroy.disposition-required`. Mixed selections of undeclared
+  objects and add-on runs permit only `remove`. Reject `--target` without a
+  matching single named binding or any disposition on `--all`. Ordinary teardown,
+  including `--all`, removes owned parts without retiring declarations.
+- **DESTROY-20** Bootwright MUST persist the accepted choice and completion
+  separately for each [run identity](../gitops/bindings.md),
+  with the recipe, prior ownership, native ids and Git entries. Apply the
+  following disposition on every rebuild. A missing folder or a renewed
+  selector match cannot override a recorded choice. Require
+  [reviewed reactivation](../gitops/git.md).
 
-- **DESTROY-18** Bootwright MUST first commit the deletion of the Application
-  file of each step that the engine applies: through the Git server once the
-  repository is published, and to the copy before that.
-  Rests on DEC-73.
-- **DESTROY-19** After the hand-off of the cluster and the repository,
-  Bootwright MUST then wait until the root Application of that pair has
-  synced that commit.
-  Rests on DEC-73.
-- **DESTROY-20** Bootwright MUST then put Argo CD's resources finalizer on
-  the step's Application and delete the Application, so that the engine
-  deletes the Kubernetes resources that it applied.
-  Rests on DEC-73.
-- **DESTROY-21** Before the hand-off of the cluster and the repository,
-  Bootwright MUST NOT wait for a root sync between `DESTROY-18` and
-  `DESTROY-20`.
-  Rests on DEC-73.
-- **DESTROY-22** For a step that Bootwright applied itself and that no
-  Application tracks, Bootwright MUST build its content as the record names
-  it and delete exactly those resources.
-  Rests on DEC-73.
-- **DESTROY-23** When Bootwright deletes the resources of a step itself, it
-  MUST leave in place every resource that carries Argo CD's sync option
-  `Delete=false`, as the engine does.
-  Rests on DEC-73.
-- **DESTROY-24** Bootwright MUST delete the Secrets that each `placeSecrets`
-  step of the add-on run placed.
-  Rests on DEC-73.
-- **DESTROY-25** While the Git server does not answer or is lost, Bootwright
-  MUST mark as `waiting` only the steps that need it
-  (`apply.waiting-for-git`), and MUST continue every other step.
+| Disposition | Current effects | Rebuild |
+| --- | --- | --- |
+| `retain` | Keep the add-on run, prerequisites, credentials and active reconciliation. Require a complete recorded recipe. | Use the last effective binding and selected Git content even after deselection. |
+| `detach` | Release management after removing only the verified Application entries and tracking objects without cascade. Preserve workloads, credentials and external effects. Record the receiving owner and any remaining shared access. | Exclude the add-on run. Show surviving dependencies and forbid automatic adoption. |
+| `remove` | Stop management and remove only the verified, exclusively owned effects below. | Exclude the retired run. Keep templates and overlays in Git. |
 
-When the server is lost, the `next` names `bootwright apply`, which builds it
-again. The deletion of the Application file before the hand-off keeps a later
-root Application from applying the removed add-on run again. `DESTROY-22`
-covers a step of the bootstrap set before its Application exists, built from
-the step folder at the recorded commit. It also covers the engine's own
-package, which is never in Git: its content comes from the recorded package
-version ([engine](../gitops/engine.md)). An Application file that a person
-already deleted counts as deleted. The secret outputs of the add-on run, kept
-in the keyring as produced values, go with its records
-([secrets](../trust/secrets.md)). A step without an `undo` leaves its effects
-in place, and the report says so. The package's `README.md` says what a
-removal leaves behind, for example CRDs and data. A template marks a resource
-that must stay, such as an object that the cluster itself owns, with
-`Delete=false`: the release folder does so for `ClusterVersion`
-([versions](../gitops/versions.md)).
+- **DESTROY-21** Before detach or remove, Bootwright MUST verify the target generation
+  and live inventory. For engine-tracked content, verify transfer, source,
+  revision, project, destination and child UID. Compare the impact to the approved
+  set under holds. Refuse a new consumer, unexpected owner, replacement or
+  unverifiable inventory (`destroy.in-use`). For detach, verify the next
+  owner's access and absence of any cascading finalizer before deleting
+  a tracking object. No `undo` or Secret deletion runs on detach.
+- **DESTROY-22** For detach or remove, Bootwright MUST withdraw each tracked
+  Application entry using the [reviewed branch update](../gitops/git.md).
+  Record the intended change before writing. On interruption observe the
+  actual branch and root before repeating a write.
+- **DESTROY-23** If a root is active, Bootwright MUST prove that pruning
+  cannot delete the child during withdrawal, then wait for the root to
+  reconcile the entry's removal. Verify no controller can reintroduce the
+  child, disable automatic child sync and confirm no sync remains active.
+- **DESTROY-24** For `remove`, Bootwright MUST recheck tracked resources
+  and ownership before using Argo CD's resources finalizer. Allow cascade
+  only if its complete impact is approved. Verify each deletion or recorded
+  retention. An unexpected change stops the step.
+- **DESTROY-25** Before hand-off, Bootwright MUST check for a transfer that
+  completed during an interruption. Skip root withdrawal only if the entry
+  was never exposed and no controller owns the child.
+- **DESTROY-26** For direct resources under `remove`, Bootwright MUST delete
+  only the recorded, still matching native objects. A newly rendered
+  manifest cannot enlarge the deletion set.
+- **DESTROY-27** Bootwright MUST preserve and report resources marked
+  `Delete=false`, shared effects and effects without a safe inverse.
+- **DESTROY-28** Bootwright MUST delete only placed Secrets proved
+  exclusive to a removed run, after their consumers stop. Ending external
+  access needs separate [consent](safety.md).
+- **DESTROY-29** Bootwright MUST follow the [outage rules](apply.md).
+  An unconfirmed Git withdrawal blocks every dependent removal.
 
 ### Disks
 
-- **DESTROY-26** Bootwright MUST start the erase of a disk only after the
+- **DESTROY-30** Bootwright MUST start the erase of a disk only after the
   leave step of its Machine is done and, when the Machine's cluster is
   selected too, after the removal of that cluster is done.
 
@@ -257,40 +241,45 @@ the operator commits a change of `onRemoval`. There is no flag for it.
 
 ### Git and the Git server
 
-- **DESTROY-27** `destroy` MUST NOT delete a repository, on the Git server or
+- **DESTROY-31** `destroy` MUST NOT delete a repository, on the Git server or
   on the controller.
-- **DESTROY-28** `destroy` MUST NOT delete a step folder or a `metadata.yaml`
+- **DESTROY-32** `destroy` MUST NOT delete a step folder or a `metadata.yaml`
   in Git.
-- **DESTROY-29** When Bootwright removes a whole cluster, it MUST NOT commit
+- **DESTROY-33** When Bootwright removes a whole cluster, it MUST NOT commit
   to any Git repository for it.
-- **DESTROY-30** Before it removes the add-on run of a managed Git server,
-  alone or with its cluster, Bootwright MUST sync back every repository on
-  that server.
-- **DESTROY-31** If that sync back fails for a repository, Bootwright MUST
+- **DESTROY-34** Before it removes the add-on run of a managed Git server,
+  alone or with its cluster, Bootwright MUST freeze Git writes, sync every repository and
+  verify the saved Git objects and independent recovery material before
+  removing storage. Record final branch heads and policy identities.
+- **DESTROY-35** If that sync back fails for a repository, Bootwright MUST
   list the removal as a `data-loss` effect that names the repository and its
   last synced commit (`destroy.last-sync-failed`).
 
-So a rebuild finds the same content in Git. A rebuilt server gets back the
-commits of the copies. Commits made after the last sync back, users, tokens,
-merge requests and branches that were not merged are lost
-([git](../gitops/git.md)). `git repo delete` removes a copy that is not
-declared.
+- **DESTROY-36** After successful final sync and verified planned teardown,
+  Bootwright MUST mark the preserved copies as current unpublished
+  authorities. Ordinary `apply` can rebuild from them. If final sync fails,
+  require an independently recoverable point and renewed acceptance of
+  known exposure and any unknown interval. Mark copies as stale and
+  require [disaster recovery](state.md).
+
+Report the coverage of separate GitLab service backups before asking for
+consent.
 
 ### Records and the report
 
-- **DESTROY-32** Bootwright MUST drop the record of a step only after its
-  observation answers `absent`.
-- **DESTROY-33** When a `destroy` ends, Bootwright MUST list per object what
+- **DESTROY-37** Bootwright MUST retire an active removal record only after
+  confirmed absence or verified disposition. Keep the evidence needed to
+  prevent reseeding or repeated cleanup.
+- **DESTROY-38** When a `destroy` ends, Bootwright MUST list per object what
   it left in place (`destroy.left-in-place`): disks without an erase, step
   folders in Git, effects of a step without `undo`, and a registration that it
   could not remove.
-- **DESTROY-34** `destroy --all` MUST NOT delete the context, its copies, its
+- **DESTROY-39** `destroy --all` MUST NOT delete the context, its copies, its
   keyring, the catalog or `foundation`.
 
 A record that stays `unknown` keeps its object, and the next `destroy`
 observes it first. When it can never be observed again, `forget` is the way
-out. After `destroy --all`, `apply` builds the environment again from the same
-repositories.
+out. Whole-environment teardown preserves retirement decisions.
 
 ### Forget
 
@@ -298,25 +287,28 @@ repositories.
 whose BMC burned. It takes `--kind` and `--name`. `forget` is attended only;
 an unattended `forget` is refused by [cli](../cli/cli.md).
 
-- **DESTROY-35** `forget` MUST NOT act on any native object.
-- **DESTROY-36** `forget` MUST drop Bootwright's records of the selected
-  objects and of their parts.
-- **DESTROY-37** `forget` MUST list what may still exist of each forgotten
+- **DESTROY-40** `forget` MUST NOT act on any native object.
+- **DESTROY-41** `forget` MUST relinquish management of the selected
+  objects and their parts. Preserve their identities and unresolved effects
+  in a retirement record.
+
+- **DESTROY-42** `forget` MUST list what may still exist of each forgotten
   object.
-- **DESTROY-38** Bootwright MUST list every `forget` as a `data-loss` effect,
+- **DESTROY-43** Bootwright MUST list every `forget` as a `data-loss` effect,
   with its own line for each disk with a declared erase that will not be
   erased, for each Ceph data host, and for each produced value that the
   `forget` removes from the keyring, naming `secret show --of <Kind>/<name>`
   to save it first.
-- **DESTROY-39** If a selected Machine has not left a cluster that this
+- **DESTROY-44** If a selected Machine has not left a cluster that this
   context still records, Bootwright MUST refuse the `forget` and name
   `destroy` (`destroy.still-member`).
-- **DESTROY-40** Bootwright MUST accept `forget` for an object whether
+- **DESTROY-45** Bootwright MUST accept `forget` for an object whether
   `foundation` declares it or not.
 
-The next `apply` builds a forgotten object again when `foundation` still
-declares it. A thing that comes back with this context's owner mark is offered
-to be taken back ([safety](safety.md)).
+- **DESTROY-46** Bootwright MUST NOT treat `forget` as proof of absence,
+  release of external consumers, or authority to recreate. Require confirmed
+  isolation of any surviving writer and prove absence at the replacement
+  target before another creation.
 
 ### Replace or reset
 
@@ -329,19 +321,19 @@ above:
 | Shrink a cluster | Remove the member's entry (`spec.nodes` or `spec.hosts`) and its Machine from `foundation` in one commit; `destroy --undeclared --kind Machine --name <m>`. |
 | Reset a Ceph cluster that never completed | `destroy --kind CephCluster --name <c>`; `apply`. Its Machines stay. |
 | Change an `immutable` field | `destroy` the object and its dependents; `apply`. |
-| Remove an add-on run from one cluster | Take the cluster out of the binding's selection; `destroy --undeclared --kind AddonBinding --name <b>`. |
-| Rebuild a lost object | `apply` alone. It finds by positive proof what is `absent` ([apply](apply.md)). |
+| Remove an add-on run from one cluster | Review `destroy --kind AddonBinding --name <b> --target <cluster> --disposition remove --dry-run` and approve the exact run. |
+| Rebuild a lost object | `apply` after positive proof of absence. Git authority loss requires [recovery](state.md). |
 | Retire the environment | `destroy --all`. |
 
-An object that is removed but still declared comes back at the next `apply`.
-To remove something for good, take it out of `foundation` first.
+An ordinary teardown leaves declarations available for the next `apply`.
+Explicit run retirement survives a renewed selector match.
 
 ## Scenarios
 
 ### DESTROY-S1 Retire the whole environment
 
-Proves: DESTROY-3, DESTROY-15, DESTROY-17, DESTROY-29, DESTROY-30,
-DESTROY-34.
+Proves: DESTROY-3, DESTROY-15, DESTROY-17, DESTROY-33, DESTROY-34,
+DESTROY-39.
 
 - Given the example environment, built and handed off
 - When the operator runs `bootwright destroy --all --dry-run`, and then
@@ -367,13 +359,13 @@ Proves: DESTROY-1, DESTROY-8.
 
 ### DESTROY-S3 Remove an add-on from a living cluster
 
-Proves: DESTROY-4, DESTROY-18, DESTROY-19, DESTROY-20, DESTROY-28.
+Proves: DESTROY-4, DESTROY-22, DESTROY-23, DESTROY-24, DESTROY-32.
 
 - Given `load-balancer` on `ocp-east` and `ocp-west`, handed off, and nothing
   requires `loadBalancer`
 - When the operator deletes `addon-bindings/load-balancer.yaml`, commits it,
   and runs `bootwright destroy --undeclared --kind AddonBinding --name
-  load-balancer` with the acceptance id
+  load-balancer --disposition remove` with the acceptance id
 - Then for `pool`, `instance` and `operator`, in this order, Bootwright
   commits the deletion of each Application file in `infra-basic`, waits for
   the root Application to sync, and deletes the Application with the
@@ -405,22 +397,16 @@ Proves: DESTROY-10.
 
 ### DESTROY-S6 The Git server does not answer
 
-Proves: DESTROY-25.
+Proves: DESTROY-29.
 
-- Given `gitlab` does not answer, and the operator committed with `context
-  update --local` the removal of `addon-bindings/cluster-management.yaml` and
-  of the Machine `hub-west-worker-03` with its node entry
-- When the operator runs `bootwright destroy --undeclared` with the
-  acceptance id
-- Then the steps that commit to Git are `waiting`
-  (`apply.waiting-for-git`)
-- And `hub-west-worker-03` leaves `hub-west` and is removed
-- And the command ends with exit code 4, and the same command finishes the
-  rest later
+- Given a local edit deselecting an add-on run while published Git is unreachable
+- When the operator runs `bootwright destroy --undeclared --disposition remove`
+- Then the command waits for fresh intent with `apply.waiting-for-git`
+- And no child, workload or credential is removed
 
 ### DESTROY-S7 A Ceph host that burned
 
-Proves: DESTROY-12, DESTROY-13, DESTROY-36, DESTROY-37, DESTROY-38.
+Proves: DESTROY-12, DESTROY-13, DESTROY-41, DESTROY-42, DESTROY-43.
 
 - Given the BMC and the system of `ceph-dc1-03` are gone, and the Machine and
   its entry in `spec.hosts` are removed from `foundation`
@@ -435,12 +421,24 @@ Proves: DESTROY-12, DESTROY-13, DESTROY-36, DESTROY-37, DESTROY-38.
 - And Bootwright drops the records and lists what may still exist: the
   disks, not erased, and the registration at Red Hat
 
+### DESTROY-S8 Retirement under a running root
+
+Proves: DESTROY-19, DESTROY-20, DESTROY-21, DESTROY-23.
+
+- Given two unselected runs under an existing root
+- When the operator retains one and detaches the other
+- Then only the detached child's tracking is removed, with no cascade
+- And its workloads, credentials and external effects remain
+- And a rebuild restores only the retained run
+- And a replaced child UID blocks removal even if the name is unchanged
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
+| `destroy.disposition-required` | refused | DESTROY-19 | Preview the named binding and target with `--disposition retain`, `--disposition detach` or `--disposition remove`. Separate unrelated objects first. |
 | `destroy.in-use` | refused | DESTROY-1, DESTROY-7, DESTROY-11; a delete, uninstall or `context delete` would remove something that a named object, binding, context or declaration still uses. | Add each named dependent to the selection, or remove it first (`destroy`, `forget`, a change of the input files, or `context delete`). For a control-plane member, destroy its cluster. Then run the same command again. |
 | `destroy.leave-unsafe` | refused | DESTROY-10, and the leave limits of [ceph](../base/ceph.md): the vendor's leave check fails, or the leave would remove the tiebreaker or go below the minimum of hosts. | Repair the cluster, wait until the vendor check passes, or add a host first; then run the same command again. |
-| `destroy.still-member` | refused | DESTROY-39 | Run `destroy` for the Machine, so that it leaves its cluster first. |
-| `destroy.last-sync-failed` | note | DESTROY-31 | Read the named commits. Accept the loss, or repair the Git server and run the same command. |
-| `destroy.left-in-place` | note | DESTROY-33, and a registration that [os](../base/os.md) leaves in place: one of another consumer, or one of a system that does not answer at `destroy`. | Read the list. Remove each thing with its vendor tool when it must go. |
+| `destroy.still-member` | refused | DESTROY-44 | Run `destroy` for the Machine, so that it leaves its cluster first. |
+| `destroy.last-sync-failed` | note | DESTROY-35 | Read the named commits. Accept the loss, or repair the Git server and run the same command. |
+| `destroy.left-in-place` | note | DESTROY-38, and a registration that [os](../base/os.md) leaves in place: one of another consumer, or one of a system that does not answer at `destroy`. | Read the list. Remove each thing with its vendor tool when it must go. |

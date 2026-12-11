@@ -1,0 +1,26 @@
+---
+- name: Observe the TuneD profile of the machine
+  hosts: machine
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+
+  environment:
+    LC_ALL: C
+
+  tasks:
+    - name: Read system state
+      ansible.builtin.import_tasks: read-profile.yaml
+
+- name: Report the observation
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  tasks:
+    - name: Compare the observed profile with the request
+      ansible.builtin.copy:
+        content: "{{ 'present' if hostvars[groups['machine'][0]].tuned_current == bw.inputs.profile else 'absent' }}"
+        dest: "{{ bw.outputs }}/observation"
+        mode: "0600"
+      changed_when: false

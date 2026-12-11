@@ -1,8 +1,6 @@
 # Ceph clusters
 
-This file covers the `CephCluster` kind. It says how Bootwright builds one
-Ceph cluster with cephadm on declared Machines, and what it changes in place.
-It also says how a Ceph host leaves and how a cluster is removed.
+Bootwright provisions and manages a `CephCluster` with cephadm.
 
 - **Area:** `ceph` (rules `CEPH-n`, codes `ceph.*`)
 - **Owns:** the `CephCluster` kind; the bootstrap; Ceph hosts and labels;
@@ -217,7 +215,10 @@ and containers, and Bootwright never erases a disk there.
   start the bootstrap.
 - **CEPH-29** Bootwright MUST install `cephadm` and `ceph-common` from
   `spec.packages.repository`, at the `packagesVersion` of the last `done`
-  `ceph-upgrade` hop of the cluster, else at `spec.packages.version`.
+  `ceph-upgrade` hop verified for this FSID, otherwise at
+  `spec.packages.version`. An unfinished [upgrade](../gitops/versions.md)
+  owns the affected hosts until its package state is resolved. Never
+  downgrade them during installation checks.
 - **CEPH-30** Bootwright MUST run `cephadm bootstrap` on the bootstrap Machine
   with the recorded FSID, `spec.image`, and as monitor address the Machine's
   address in a public Network.

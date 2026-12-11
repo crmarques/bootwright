@@ -1,23 +1,6 @@
-# Bootwright runs this playbook at the step "upgrade" of a binding of
-# ceph-upgrade. One binding is one hop: one Ceph cluster moves to one
-# release image.
-#
-# Bootwright gives (see addon.yaml):
-#   group ceph_hosts             every Ceph host of the target
-#   group ceph_admin             one Ceph host of the target with the _admin label
-#   bw.target.name, bw.target.fsid
-#   bw.target.packagesRepository the package repository that the Ceph cluster
-#                                declares, or empty for the vendor's own
-#   bw.inputs.image              the release image of the hop: a tag or a digest
-#   bw.inputs.packagesVersion    the version and release of the cephadm and
-#                                ceph-common packages of that release
-#
-# The playbook is safe to run again:
-# - a host whose packages are at the version already is not touched;
-# - when every daemon runs the image already, no upgrade starts;
-# - when an upgrade to the same image is in progress, "ceph orch upgrade
-#   start" only answers that it is in progress (or resumes it when it was
-#   paused), and the playbook waits for it.
+---
+- name: Verify the source and FSID before any package or daemon change
+  ansible.builtin.import_playbook: inspect.yaml
 
 - name: Move the Ceph packages of every Ceph host to the version of the hop
   hosts: ceph_hosts
@@ -26,7 +9,9 @@
   # The cluster upgrade starts only when every Ceph host has the new packages.
   any_errors_fatal: true
   vars:
-    ceph_packages: [cephadm, ceph-common]
+    ceph_packages:
+      - cephadm
+      - ceph-common
     # The vendor's cephadm-ansible package, installed on every Ceph host.
     preflight_dir: /usr/share/cephadm-ansible
     preflight_playbook: /usr/share/cephadm-ansible/cephadm-preflight.yml
@@ -84,6 +69,16 @@
       ansible.builtin.package_facts:
         manager: rpm
 
+    - name: Recheck the host has only source or target packages
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.packages[item] | length == 1
+          - >-
+            (ansible_facts.packages[item][0].version ~ '-' ~ ansible_facts.packages[item][0].release)
+            in [bw.inputs.fromPackagesVersion, bw.inputs.packagesVersion]
+        quiet: true
+      loop: "{{ ceph_packages }}"
+
     - name: Start with no Ceph package behind
       ansible.builtin.set_fact:
         ceph_packages_behind: []
@@ -136,127 +131,47 @@
   become: true
   gather_facts: false
   tasks:
-    - name: Refuse an image reference that is not one word
-      ansible.builtin.assert:
-        that:
-          - bw.inputs.image is string
-          - bw.inputs.image is match('^[A-Za-z0-9][A-Za-z0-9._/:@+-]*$')
-        fail_msg: image must be an image reference, a tag or a digest.
-        quiet: true
+    - name: Recheck identity and progress after package installation
+      ansible.builtin.import_tasks: read-cluster.yaml
 
-    - name: Read the FSID of the cluster that this host administers
+    - name: Start only a verified source transition with no active upgrade
       ansible.builtin.command:
-        argv: [ceph, fsid]
-      register: cluster_fsid
-      changed_when: false
-
-    - name: Refuse a host of another cluster
-      ansible.builtin.assert:
-        that:
-          - cluster_fsid.stdout | trim == bw.target.fsid
-        fail_msg: >-
-          The admin host of {{ bw.target.name }} answers for another Ceph cluster.
-        quiet: true
-
-    - name: Ask which daemons do not run the image yet
-      ansible.builtin.command:
-        argv: [ceph, orch, upgrade, check, --image, "{{ bw.inputs.image }}"]
-      register: check_before
-      changed_when: false
-
-    - name: Read the upgrade that cephadm may run already
-      ansible.builtin.command:
-        argv: [ceph, orch, upgrade, status]
-      register: status_before
-      changed_when: false
-
-    - name: Refuse answers that cannot be read
-      ansible.builtin.assert:
-        that:
-          - check_before.stdout | length > 0
-          - (check_before.stdout | from_json).needs_update is defined
-          - status_before.stdout | length > 0
-          - (status_before.stdout | from_json).in_progress is defined
-        fail_msg: >-
-          The answers of "ceph orch upgrade check" and "ceph orch upgrade status"
-          have no list of daemons to update or no progress state.
-        quiet: true
-
-    - name: Decide whether the hop has work to do
-      ansible.builtin.set_fact:
-        hop_needed: >-
-          {{ ((check_before.stdout | from_json).needs_update | length > 0)
-             or ((status_before.stdout | from_json).in_progress | bool) }}
-
-    # With an upgrade to the same image in progress, cephadm answers that it
-    # is in progress, or resumes it when it was paused. With an upgrade to
-    # another image in progress, it refuses, and the step fails.
-    - name: Start the upgrade, or join the one to the same image
-      ansible.builtin.command:
-        argv: [ceph, orch, upgrade, start, --image, "{{ bw.inputs.image }}"]
-      when: hop_needed | bool
+        argv:
+          - ceph
+          - orch
+          - upgrade
+          - start
+          - --image
+          - "{{ bw.inputs.image }}"
+      when: at_source and not transition.in_progress
       changed_when: true
 
-    # cephadm upgrades the daemons in its own order and keeps the cluster in
-    # service. The manager restarts during the upgrade, so a status command
-    # may fail for a while; the loop asks again. cephadm pauses the upgrade
-    # with an error message when a daemon cannot be upgraded. The wait ends
-    # after five and a half hours, before the six hours of the step, so the
-    # playbook still reports why it stopped.
-    - name: Wait until the upgrade ends or stops
+    - name: Observe the requested transition until completion or an unsafe state
       ansible.builtin.command:
-        argv: [ceph, orch, upgrade, status]
+        argv:
+          - ceph
+          - orch
+          - upgrade
+          - status
       register: status_wait
       until: >-
         status_wait.rc == 0 and status_wait.stdout | length > 0 and
-        (not ((status_wait.stdout | from_json).in_progress | bool)
-         or ((status_wait.stdout | from_json).is_paused | default(false) | bool)
-         or (((status_wait.stdout | from_json).message | default('')) is search('Error')))
+        (not (status_wait.stdout | from_json).in_progress
+         or (status_wait.stdout | from_json).is_paused
+         or (status_wait.stdout | from_json).target_image != bw.inputs.image
+         or 'Error' in ((status_wait.stdout | from_json).message | default('')))
       retries: 660
       delay: 30
       failed_when: false
       changed_when: false
-      when: hop_needed | bool
 
-    - name: Fail when the last upgrade status cannot be read
-      ansible.builtin.fail:
-        msg: >-
-          The last "ceph orch upgrade status" of {{ bw.target.name }} gave no
-          answer that can be read. Read "ceph orch upgrade status" and
-          "ceph health detail" on the cluster, then run bootwright apply again:
-          it waits for the upgrade again.
-      when: >-
-        hop_needed | bool and
-        (status_wait.rc | default(1) != 0 or status_wait.stdout | default('') | length == 0)
+    - name: Recheck native identity and daemon digests
+      ansible.builtin.import_tasks: read-cluster.yaml
 
-    - name: Fail when the upgrade stopped
+    - name: Require verified completion on this cluster
       ansible.builtin.assert:
         that:
-          - not ((status_wait.stdout | from_json).in_progress | bool)
-          - not ((status_wait.stdout | from_json).is_paused | default(false) | bool)
-          - not (((status_wait.stdout | from_json).message | default('')) is search('Error'))
-        fail_msg: >-
-          The upgrade of {{ bw.target.name }} to {{ bw.inputs.image }} stopped
-          or did not end in time:
-          {{ (status_wait.stdout | from_json).message | default('no message') }}.
-          Read "ceph orch upgrade status" and "ceph health detail", fix the cause,
-          then run bootwright apply again: it resumes the upgrade.
-        quiet: true
-      when: hop_needed | bool
-
-    - name: Ask again which daemons do not run the image
-      ansible.builtin.command:
-        argv: [ceph, orch, upgrade, check, --image, "{{ bw.inputs.image }}"]
-      register: check_after
-      changed_when: false
-
-    - name: Fail when a daemon still runs another image
-      ansible.builtin.assert:
-        that:
-          - check_after.stdout | length > 0
-          - (check_after.stdout | from_json).needs_update | length == 0
-        fail_msg: >-
-          The upgrade of {{ bw.target.name }} did not finish: some daemons do not
-          run {{ bw.inputs.image }}. Read "ceph orch upgrade status" and
-          "ceph health detail" on the cluster.
+          - not transition.in_progress
+          - at_target
+        fail_msg: Inspect the current cephadm upgrade before resuming.
         quiet: true

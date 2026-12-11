@@ -45,17 +45,17 @@ meets; the second holds the words of the design.
 | fleet | A named set of clusters with their hubs. Kind `Fleet`. Owner: [fleet](gitops/fleet.md). | none |
 | `foundation` | The context's Git repository of input files. Owner: [state](lifecycle/state.md). | input repository, state repo |
 | GitOps repository | A Git repository whose content an engine applies. Each one is a layer. Owner: [git](gitops/git.md). | config repo |
-| hand-off | The moment when the root Application of one cluster and one repository exists and is synced. From then on Git owns that content. Owner: [engine](gitops/engine.md). | cutover, takeover |
+| hand-off | Verified transfer of prepared content to a GitOps engine. The parent and intended children have reconciled and the service is ready. Owner: [engine](gitops/engine.md). | cutover, takeover |
 | hop | One upgrade from one version to the next, declared by one binding. Owner: [versions](gitops/versions.md). | none |
 | hub | An OpenShift cluster that manages other clusters. Owner: [fleet](gitops/fleet.md). | none |
 | import | Take the server's history as the copy. Owner: [git](gitops/git.md). | none |
-| input file | A YAML file in `foundation` that declares one object. Owner: [input](lifecycle/input.md). | manifest, descriptor |
+| input file | A YAML file in `foundation` declaring one object or a group of Secrets. Owner: [input](lifecycle/input.md). | manifest, descriptor |
 | keyring | The context's encrypted store of Secret values. Owner: [secrets](trust/secrets.md). | vault, secret store |
 | layer | The purpose of one GitOps repository: `cluster-base`, `infra-basic`, `management`, `platform`, `governance`. `foundation` is not a layer. Owner: [git](gitops/git.md). | tier |
 | Machine | A declared machine, physical or virtual. Owner: [machines](base/machines.md). | node (a node is a member of a cluster), host (allowed only in "controller host", "Ceph host", "host cluster") |
 | object | One declared API object: a kind and a name. Owner: [objects](api/objects.md). | resource (keep "resource" for Kubernetes resources) |
 | OLM operator | A Kubernetes operator installed through the Operator Lifecycle Manager. | "operator" alone |
-| operation | One execution of `apply`, `destroy` or `forget`, with an id. Owner: [state](lifecycle/state.md). | job, transaction, "run" |
+| operation | One invocation of apply, destroy or forget. A retry links back to the operation that pinned the plan. Owner: [state](lifecycle/state.md). | job, transaction, "run" |
 | operator | The person who runs Bootwright. | user, admin |
 | package | A `tar.gz` file with one `addon.yaml`, Kubernetes templates and playbooks. Owner: [packages](gitops/packages.md). | bundle, chart |
 | part | One named value of a Secret, for example `password`. Owner: [secrets](trust/secrets.md). | key (a key is cryptographic) |
@@ -63,7 +63,8 @@ meets; the second holds the words of the design.
 | plan | The ordered steps of one operation, with what each one does. Owner: [plan](lifecycle/plan.md). | none |
 | provider | Where machines come from: bare metal, libvirt, vSphere, KubeVirt. Kind `InfraProvider`. Owner: [providers](base/providers.md). | substrate |
 | publish | Push a copy to the Git server. Owner: [git](gitops/git.md). | none |
-| replay | Rebuild by installing the declared version and then applying each later version that Git named, in order. Owner: [versions](gitops/versions.md). | none |
+| recovery point | A named snapshot of effective requests, Git history, artifacts, credentials and data references. Its evidence states what is verified. Owner: [state](lifecycle/state.md). | none |
+| replay | Install the input release and follow the selected [ReleasePath](gitops/versions.md) to the Git target. | none |
 | root Application | The one Argo CD Application per cluster and repository that Bootwright creates. It applies the Application files. Owner: [engine](gitops/engine.md). | app of apps |
 | Secret | A declared object of kind `Secret`: a type, its parts and, optionally, how Bootwright generates the value. It never holds a value. Owner: [secrets](trust/secrets.md). | none |
 | sensitive effect | An effect of class `data-loss` or `trust`. Only the acceptance id accepts it. Owner: [safety](lifecycle/safety.md). | dangerous action |
@@ -98,7 +99,7 @@ meets; the second holds the words of the design.
 - "reconcile" for what Bootwright does. Bootwright applies; the engine
   reconciles.
 - "drift". Write "a difference".
-- "revision". Write "commit".
+- "revision" for a Git commit. Reserve revision for a field or value reported by the GitOps engine.
 - "ignition" for Bootwright's own process. Write "bootstrap".
 - "run" as a noun. Write "operation" for one execution of `apply`, `destroy`
   or `forget`, "command" for any other execution, and "add-on run" for an

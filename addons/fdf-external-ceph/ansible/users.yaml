@@ -1,0 +1,24 @@
+---
+ceph: "{{ bw.objects.storageCluster }}"
+cluster: "{{ bw.target.name | lower }}"
+rbd_pool: "{{ bw.objects.rbdPool.nativeName }}"
+filesystem: "{{ bw.objects.filesystem.name }}"
+owner: "{{ bw.addonRun.id }}"
+mark_prefix: fdf-external-ceph/owner/
+pending: "{{ owner }}:pending"
+health_user: client.healthchecker-{{ cluster }}
+rbd_node_user: client.csi-rbd-node-{{ cluster }}-{{ rbd_pool }}
+
+expected_users:
+  - "{{ health_user }}"
+  - "{{ rbd_node_user }}"
+  - client.csi-rbd-provisioner-{{ cluster }}-{{ rbd_pool }}
+  - client.csi-cephfs-node-{{ cluster }}-{{ filesystem }}
+  - client.csi-cephfs-provisioner-{{ cluster }}-{{ filesystem }}
+
+ceph_command:
+  - /usr/sbin/cephadm
+  - shell
+  - --fsid={{ ceph.fsid }}
+  - --
+  - /usr/bin/ceph

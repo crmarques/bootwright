@@ -67,46 +67,9 @@ Types and parts:
 | `dockerConfigJson` | `.dockerconfigjson` | none | not generated | `kubernetes.io/dockerconfigjson` |
 | `opaque` | the parts in `spec.parts` | none | not generated | `Opaque` |
 
-The example platform signs its certificates with one authority. Steps get
-the bundle, never the authority. The GitLab server gets a certificate that
-the authority signed:
-
-```yaml
-apiVersion: bootwright.io/v1alpha1
-kind: Secret
-metadata:
-  name: internal-ca
-spec:
-  type: tlsCertificate
-  generate:
-    authority: true
-    commonName: cloud-platform internal CA
----
-apiVersion: bootwright.io/v1alpha1
-kind: Secret
-metadata:
-  name: internal-ca-bundle
-spec:
-  type: caBundle
-  generate:
-    authorityRefs:
-      - internal-ca
----
-apiVersion: bootwright.io/v1alpha1
-kind: Secret
-metadata:
-  name: gitlab-tls
-spec:
-  type: tlsCertificate
-  generate:
-    issuerRef: internal-ca
-    commonName: git.example.test
-    dnsNames:
-      - git.example.test
-```
-
-The `git-server` binding names `gitlab-tls` and `internal-ca-bundle` as
-inputs. Only the two other Secrets name `internal-ca`.
+The [example Secrets](../../examples/cloud-platform/input-files/secrets/)
+include an internal authority. The Git server receives only its certificate
+and public trust bundle.
 
 Produced values, by kind of object:
 
@@ -135,7 +98,11 @@ Produced values, by kind of object:
   TLS that it removes when the install ends ([os](../base/os.md)), and MUST
   NOT put it in a process argument or an environment variable.
 - **SECRETS-4** Bootwright MUST give a step only the Secrets that the step's
-  own fields or its binding's inputs name.
+  own fields or explicitly bound step inputs name. For verification,
+  retry or undo, the step may read its own recorded outputs through the
+  [private file interface](../gitops/packages.md). Restrict material to
+  the declared operation, target and lifetime. A host selector alone grants
+  no credential.
 - **SECRETS-5** If a Secret has no value in the keyring, Bootwright MUST NOT
   take one from another context, a file or the environment of the process.
 
@@ -220,30 +187,32 @@ key that opens it stay on the controller; `context backup` carries them
   that is not derived from the value.
 - **SECRETS-24** If a write to the keyring fails, Bootwright MUST leave the
   previous version current.
-- **SECRETS-25** While an operation runs, Bootwright MUST keep every version
-  that the operation pinned at its start.
+- **SECRETS-25** Bootwright MUST keep versions referenced by running or
+  continuable operations, unfinished rotations or active consumers.
+  Retention never restores the validity of expired or revoked access.
 - **SECRETS-26** If the keyring cannot be opened or fails its
   authentication, Bootwright MUST refuse every command that reads it
   (`secrets.keyring-unreadable`).
 
 ### Values in an operation
 
-An operation pins the current version of every Secret at its start
-([apply](../lifecycle/apply.md)). A `secret set` or `secret generate` during
-an operation never changes what that operation uses.
+A fresh operation pins the proposed version of each required Secret.
+A continuation uses its original pins. A credential already active at a
+provider can differ from the proposal until [rotation](#rotation) completes.
 
 - **SECRETS-27** When a plan needs a Secret with `spec.generate` that has no
   value, and no record names a version of it, Bootwright MUST generate the
-  value in that operation and show it in the plan.
+  value in that operation. The plan shows only the name and generation
+  action. Pin the resulting version before its first use.
 - **SECRETS-28** If a plan needs a Secret that has no value, and SECRETS-27
   does not allow Bootwright to generate it, Bootwright MUST refuse the command
   before any change (`secrets.value-missing`).
 
 [Plan](../lifecycle/plan.md) treats a new version as a change of the field
 that names the Secret. So a new pull secret is only a note for an installed
-cluster, because its field is `initial`. A new Git read token is placed again
-at the next `apply`. A lost value that was already used is never made again
-in silence: the operator sets the saved one.
+cluster, because its field is `initial`. A new Git token requires a migration
+on the next fresh `apply`. Recover a lost credential from approved saved
+material before using it again.
 
 ### Expiry
 
@@ -263,8 +232,9 @@ in silence: the operator sets the saved one.
 A produced value is in the keyring before its step is `done`
 ([plan](../lifecycle/plan.md)).
 
-- **SECRETS-33** When Bootwright drops the record of an object, it MUST
-  remove the produced values of that object from the keyring.
+- **SECRETS-33** Bootwright MUST remove produced values from the keyring
+  only after authorized removal or forget and release by all dependents
+  under SECRETS-25. Retain and detach never revoke credentials.
 - **SECRETS-34** When a step makes a produced value again, Bootwright MUST
   store it as a new version of that produced value.
 
@@ -285,59 +255,82 @@ without a backup ([state](../lifecycle/state.md)).
   use the part names as keys, except the one key that `placeSecrets[].key`
   names for a value with one part ([packages](../gitops/packages.md)).
 - **SECRETS-38** Bootwright MUST put its owner mark on every placed Secret.
-- **SECRETS-39** At each `apply`, Bootwright MUST place a placed Secret again
-  when it is missing or its recorded version differs from the pinned version,
-  and MUST NOT write to it otherwise.
+- **SECRETS-39** For an active owned placement, Bootwright MUST write the
+  pinned value only on proved absence or an authorized version change.
+  Prove cluster and Secret identity before replacement. Never overwrite
+  foreign, detached or transferred credentials.
 
-The form of the engine's Git credential belongs to
-[engine](../gitops/engine.md). A Kubernetes Secret with the expected name and
-without this context's owner mark is `foreign`, and Bootwright never writes
-over it ([safety](../lifecycle/safety.md)). A Secret placed where it was not
-before is a `trust` effect. A change that a person makes to a placed Secret
-stays until Bootwright places that Secret again. Day-2 Secrets of
-applications belong to a secret-manager add-on whose content lives in Git.
+The engine's [Git credential](../gitops/engine.md) remains a Bootwright
+placement. A new placement is a `trust` effect. Application secrets managed
+by another controller remain with that controller.
 
 ### Rotation
 
-A credential rotates in two commands: `secret generate --renew` or
-`secret set`, then `apply`. There is no other command for rotation.
-
-- **SECRETS-40** `secret set` and `secret generate` MUST change only the
-  keyring, so that every effect of a new version comes from the next `apply`.
+- **SECRETS-40** `secret set` and `secret generate --renew` MUST change
+  only the keyring. The next fresh `apply` plans the dependent changes,
+  subject to each field's change class.
+- **SECRETS-41** Bootwright MUST record old and proposed version ids, native
+  credential ids and affected consumers before migration. Keep old access
+  valid through verification. When the provider cannot overlap versions,
+  block automatic rotation with `secrets.value-unfit` and identify the
+  required vendor transition. A replacement trust bundle must cover both
+  authorities until all clients and server certificates have moved.
+- **SECRETS-42** Bootwright MUST verify the new credential with the provider
+  and test each consumer through its own connection. Record the version
+  each consumer proved. A scoped apply cannot retire shared access while
+  another consumer still depends on it. Before revoking old access, check
+  external holders, require [consent](../lifecycle/safety.md) where needed
+  and preserve the new version in independent recovery material.
+  If no independent copy covers the new version, leave both active and
+  end with `apply.pending-object`. Record the [backup](../lifecycle/state.md)
+  and its receipt between invocations, then repeat the original command.
+- **SECRETS-43** After interruption Bootwright MUST observe native ids,
+  version receipts and consumer access before continuing the pinned
+  migration. Preserve working access on failure. An uncertain registration
+  or revocation remains `unknown`. Report missing proofs and the original
+  command. Never repeat issuance or revocation blindly.
+- **SECRETS-44** For managed Git, Bootwright MUST fetch using the last
+  verified active credential until the replacement works. Record
+  `writeTokenId`, `readTokenId` and expiry from the package's `tokens`
+  step. Test authenticated push and fetch with the appropriate new tokens
+  and each engine's read of its repositories. Only then retire the exact
+  previous native ids through the GitLab API with a separate short-lived
+  administrative grant. Verify retirement and close the grant on every
+  exit. Ordinary repository tokens cannot administer credentials.
 
 ### The `secret` commands
 
-- **SECRETS-41** `secret set` MUST refuse a value that does not fit the type:
+- **SECRETS-45** `secret set` MUST refuse a value that does not fit the type:
   a missing part, a certificate or key that does not parse, a certificate
   that does not match its key, a private key that is encrypted, an RSA key
   shorter than 2048 bits for TLS or 3072 bits for SSH, or a
   `.dockerconfigjson` that is not JSON (`secrets.value-invalid`).
-- **SECRETS-42** `secret set` MUST read a value only from standard input or
+- **SECRETS-46** `secret set` MUST read a value only from standard input or
   from the file that `--from-file` names.
-- **SECRETS-43** `secret set` MUST refuse a `--from-file` that is not a
+- **SECRETS-47** `secret set` MUST refuse a `--from-file` that is not a
   regular file readable only by its owner (`secrets.value-invalid`).
-- **SECRETS-44** When `secret set --part` stores one part of a Secret with
+- **SECRETS-48** When `secret set --part` stores one part of a Secret with
   several parts, Bootwright MUST make a new version that keeps the other
   parts of the current version.
-- **SECRETS-45** `secret generate` without `--renew` MUST generate only the
+- **SECRETS-49** `secret generate` without `--renew` MUST generate only the
   selected declared values that are missing.
-- **SECRETS-46** `secret generate --renew` MUST give a new version to each
+- **SECRETS-50** `secret generate --renew` MUST give a new version to each
   selected Secret that has `spec.generate`.
-- **SECRETS-47** `secret show` MUST reveal exactly one part of the current
+- **SECRETS-51** `secret show` MUST reveal exactly one part of the current
   version of a declared Secret or of a produced value.
-- **SECRETS-48** When `secret show` reveals a part, Bootwright MUST log the
+- **SECRETS-52** When `secret show` reveals a part, Bootwright MUST log the
   reveal without the value.
-- **SECRETS-49** `secret show --output-file` MUST create the file readable
+- **SECRETS-53** `secret show --output-file` MUST create the file readable
   only by its owner.
-- **SECRETS-50** In document mode, `secret show` MUST put the part in
+- **SECRETS-54** In document mode, `secret show` MUST put the part in
   `result.content` and its encoding in `result.encoding`: `utf-8` when the
   bytes are valid UTF-8, otherwise `base64`.
-- **SECRETS-51** If Bootwright runs under `sudo` with I/O logging of output
+- **SECRETS-55** If Bootwright runs under `sudo` with I/O logging of output
   or input on, Bootwright MUST refuse `secret show` without `--output-file`
   and `secret set` from standard input (`secrets.reveal-logged`).
-- **SECRETS-52** `secret delete` MUST refuse while a record or a running
-  operation names a version of the Secret (`destroy.in-use`).
-- **SECRETS-53** `secret rotate-key` MUST encrypt the whole keyring under a
+- **SECRETS-56** `secret delete` MUST refuse while a record or
+  SECRETS-25 protects a version of the Secret (`destroy.in-use`).
+- **SECRETS-57** `secret rotate-key` MUST encrypt the whole keyring under a
   new key, so that the old key no longer opens it.
 
 `secret list` shows each declared Secret with its type, its parts, its expiry
@@ -372,7 +365,7 @@ Proves: SECRETS-28.
 
 ### SECRETS-S3 Rotating the Git read token
 
-Proves: SECRETS-39, SECRETS-40, SECRETS-46.
+Proves: SECRETS-39, SECRETS-40, SECRETS-50, SECRETS-41, SECRETS-42, SECRETS-43, SECRETS-44.
 
 - Given the hand-off of `hub-east` is done and `git-read-token` is placed as
   the engine's Git credential on all four clusters
@@ -382,7 +375,10 @@ Proves: SECRETS-39, SECRETS-40, SECRETS-46.
 - When the operator then runs `bootwright apply`
 - Then the `tokens` step of the `git-server` add-on run acts again and
   registers the new value
-- And the engine's Git credential is placed again on each cluster
+- And the old token still works when one engine cannot fetch
+- When the command is interrupted and repeated with a newer proposal pending
+- Then it observes the registered id and original proposal, verifies each
+  engine, and retires only the old id after independent backup
 
 ### SECRETS-S4 A token near its end
 
@@ -408,7 +404,7 @@ Proves: SECRETS-20.
 
 ### SECRETS-S6 Renewing the authority
 
-Proves: SECRETS-18, SECRETS-46.
+Proves: SECRETS-18, SECRETS-50.
 
 - Given all three Secrets of the example have values
 - When the operator runs
@@ -420,7 +416,7 @@ Proves: SECRETS-18, SECRETS-46.
 
 ### SECRETS-S7 Deleting a value in use
 
-Proves: SECRETS-52.
+Proves: SECRETS-56.
 
 - Given the record of the `git-server` add-on run names a version of
   `gitlab-root-password`
@@ -436,9 +432,9 @@ Proves: SECRETS-52.
 | `secrets.expired` | blocked | SECRETS-32 | Run `secret generate --renew`, or `secret set --expires` with a new value, then `apply`. |
 | `secrets.expires-soon` | note | SECRETS-31 | Plan a renewal: `secret generate --renew` or `secret set`, then `apply`. |
 | `secrets.invalid` | refused | SECRETS-8, SECRETS-9, SECRETS-14, SECRETS-20, or a field that the Secret's type does not use ([Fields](#secret)) | Name a Secret that fits, as the message says: a type that the field accepts, an authority only in `issuerRef` or `authorityRefs`, the bundle or a signed certificate elsewhere, one key pair per role. Then run `bootwright validate`. |
-| `secrets.value-invalid` | refused | SECRETS-41, SECRETS-43 | Fix the value or the file as the message says, then run `secret set` again. |
-| `secrets.value-unfit` | blocked | A stored value does not fit the use that a step makes of it: wrong length or characters, a key that does not match, an expired or CA certificate, or a certificate that does not cover an endpoint | Run `bootwright secret set` with a value that fits, or `bootwright secret generate --renew`, then run `bootwright apply`. |
-| `secrets.reveal-logged` | refused | SECRETS-51 | Run `secret show` with `--output-file`, or `secret set` with `--from-file`. |
+| `secrets.value-invalid` | refused | SECRETS-45, SECRETS-47 | Fix the value or the file as the message says, then run `secret set` again. |
+| `secrets.value-unfit` | blocked | An unsafe rotation without credential overlap, or a stored value unsuitable for a step due to wrong length or characters, a key that does not match, an expired or CA certificate, or a certificate that does not cover an endpoint | Complete the vendor transition shown, or supply a suitable replacement. Preview `bootwright apply --replan <operation> --dry-run` for changed pins. |
+| `secrets.reveal-logged` | refused | SECRETS-55 | Run `secret show` with `--output-file`, or `secret set` with `--from-file`. |
 | `secrets.keyring-unreadable` | refused | SECRETS-26 | Run `bootwright context restore --from-file <file> --replace` with the latest backup of this context. |
 
 ## Fields

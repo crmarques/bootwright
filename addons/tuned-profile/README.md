@@ -12,6 +12,10 @@ step runs `tuned-adm profile <name>`. Then it runs `tuned-adm active` until it
 shows the profile, as proof. If the profile is already active, the step
 changes nothing.
 
+The read-only observer checks the service and the active profile. An
+unrecognized or unsuccessful answer blocks changes. A different active
+profile permits a retry with the same requested name. No cleanup runs.
+
 The machine must already have the `tuned` package and its service. On a
 machine that Bootwright installs, that install owns the package. This add-on
 does not install it.

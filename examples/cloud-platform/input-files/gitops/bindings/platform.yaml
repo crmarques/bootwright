@@ -6,6 +6,18 @@ metadata:
 spec:
   repositoryRef: platform
   engineRef: argocd
+
+  access:
+    namespaces:
+      - shop
+
+    kinds:
+      - group: core
+        kind: LimitRange
+
+      - group: core
+        kind: ConfigMap
+
   destination:
     kind: OpenShiftCluster
     selector:

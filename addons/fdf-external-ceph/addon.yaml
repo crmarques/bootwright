@@ -66,13 +66,16 @@ spec:
     - name: ceph-details
       ansible:
         playbook: ansible/export-ceph-details.yaml
+        observe: ansible/observe-ceph-details.yaml
+        retry: safe
+        vendorScript: rook-ceph-external-cluster-script-config
         undo: ansible/remove-ceph-users.yaml
         hosts:
           - group: ceph
             inputRef: storageCluster
             cephadmLabel: _admin
             count: 1
-        # The playbook reads the export script from the OpenShift cluster.
+        # Check the live copy against the admitted operator release.
         target:
           access: true
         objects: [rbdPool, filesystem]

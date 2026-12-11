@@ -18,9 +18,10 @@ Every kind has one writer and one place where its objects live. [objects](object
 
 | Writer | Place | Kinds |
 | --- | --- | --- |
-| The operator | `foundation`, as input files | Every kind except the three below. |
+| The operator | `foundation`, as input files | All input kinds listed below. |
 | A package author | The catalog, inside a package | `Addon`. |
 | Bootwright first, then people | A GitOps repository | `AddonContent`. |
+| The release operator | A GitOps repository | `ReleasePath`. |
 | The administrator of the controller host | The controller host | `SessionAccessPolicy`. |
 
 ### Kinds the operator writes
@@ -105,6 +106,12 @@ The operator declares these kinds as input files in `foundation`.
 | Kind | Purpose | Owner file |
 | --- | --- | --- |
 | `Addon` | The descriptor of a package: its target kind, inputs, steps, and the capabilities it requires and delivers. The operator adds the package to the catalog. | [packages](../gitops/packages.md) |
+
+### Kind the release operator writes in Git
+
+| Kind | Purpose | Owner |
+| --- | --- | --- |
+| `ReleasePath` | Explicit upgrade route for a rebuild. | [versions](../gitops/versions.md) |
 
 ### Kind Bootwright writes
 

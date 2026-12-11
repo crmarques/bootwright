@@ -19,14 +19,21 @@ spec:
     values:
       catalogSource: certified-operators
       channel: stable
-      startingCSV: gitlab-operator-kubernetes.v2.6.1
+      startingCSV: gitlab-operator-kubernetes.v3.6.1
       chartVersion: "10.6.1"
       host: git.example.test
+      databaseHost: postgres.services.example.test
+      redisHost: redis.services.example.test
+      bucketPrefix: cloud-gitlab
       group: platform
     secrets:
       rootPassword: gitlab-root-password
       writeToken: git-write-token
       readToken: git-read-token
+      databasePassword: gitlab-database-password
+      redisPassword: gitlab-redis-password
+      objectStorageConnection: gitlab-storage-connection
+      backupStorageConfig: gitlab-backup-config
       tls: gitlab-tls
       trustBundle: internal-ca-bundle
     from:

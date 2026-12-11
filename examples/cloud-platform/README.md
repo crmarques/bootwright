@@ -26,7 +26,7 @@ examples/cloud-platform/
     git/                the Git server and six repositories
     gitops/             the engine and five GitOps bindings
     fleets/             the fleet
-  gitops-repos/         what the five GitOps repositories hold after the first apply
+  gitops-repos/         five GitOps repositories after seeding and operator edits
     cluster-base/  infra-basic/  management/  platform/  governance/
 ```
 
@@ -54,7 +54,7 @@ examples/cloud-platform/
 | `infra-basic` | all four | `nmstate`, `secondary-networks`, `fdf-external-ceph`, `openshift-virtualization`, `metallb`, `cert-manager`. |
 | `management` | the hubs | `gitlab`, `acm`. |
 | `platform` | the workload clusters | `apps`: content that people write. |
-| `governance` | all four | `quotas` and `policies`: content that people write. |
+| `governance` | both workload clusters and the active hub | Quotas and the `shop` namespace on the workloads, policies on the hub. The passive hub is eligible but has no child here. |
 
 Three add-ons have nothing in Git: Bootwright itself applies the engine
 (`openshift-gitops`), and `tuned-profile` and `ceph-upgrade` hold only
@@ -62,8 +62,10 @@ playbooks.
 
 ### What Bootwright writes, and what people write
 
-Bootwright writes each file once, at the first `apply`, and only when it is
-missing. After that, Git owns it.
+Bootwright seeds each new step once. It stages each Application outside
+the watched directory while prerequisites are being verified. After the
+[hand-off](../../specs/gitops/engine.md#the-hand-off) Git owns the content.
+A missing file from a previously seeded step requires a decision.
 
 - An add-on folder, such as `infra-basic/fdf-external-ceph/`: `metadata.yaml`,
   `common/<step>/` with the templates of the package, and
@@ -73,28 +75,151 @@ missing. After that, Git owns it.
   `platform/apps/`, `governance/policies/` and of the two `content` folders
   under `governance/quotas/` stands for commits of people.
 
-## The order of the first apply
+## Before the first apply
 
-1. The six Ceph data machines and the six bare-metal OpenShift machines are
-   installed. The arbiter is only reached.
-2. `ocp-east` and `ocp-west` are installed. `ceph-tuning` runs on the seven
-   Ceph machines.
-3. `ceph-stretch` is built, then its hop `ceph-upgrade-01`, then its pools
-   and its file system.
-4. On `ocp-east` and `ocp-west`, Bootwright itself applies what the virtual
-   machines need: `nmstate`, `secondary-networks`, `virtualization` and
-   `data-foundation`. It installs the engine (`gitops-engine`) on both
-   clusters at the same time.
-5. The twelve virtual machines, then `hub-east` and `hub-west`.
-6. On `hub-east`, Bootwright itself applies what the Git server needs:
-   `cert-manager`, `data-foundation`, then `git-server`. It installs the
-   engine on both hubs at the same time.
-7. Bootwright publishes the six repositories and hands each cluster over to
-   its engine.
-8. The engines apply the rest from Git: `load-balancer`,
-   `cluster-management`, `cluster-release`, `platform-apps`,
-   `governance-quotas`, and `data-foundation` on `hub-west`. Last comes
-   `fleet-policies`, after `cluster-management` on `hub-east`.
+The operator must provide and back up the services in
+[the GitLab binding](input-files/addon-bindings/git-server.yaml).
+PostgreSQL, Redis and S3 must work without this GitLab instance. Prepare the
+database, dedicated object and backup buckets, certificate trust, and
+DNS routing for `git.example.test`. Populate each external password and
+connection in the keyring as declared in [git.yaml](input-files/secrets/git.yaml).
+The [package](../../addons/gitlab/README.md) gives the exact parts and
+qualification limits. The sample uses experimental OLM installation.
+
+Keep an independent copy of the initial inputs, package catalog, keys,
+credentials and installation material. Verify the FDF operator release
+provides the export script independently of the cluster ConfigMap. Check
+both KubeVirt hosts for capacity, networking and shared volume support.
+
+## One valid order for the first apply
+
+1. Install the six Ceph data machines and six bare-metal OpenShift machines.
+   Reach the provided arbiter. Apply the TuneD profile to the Ceph machines.
+2. Build `ceph-stretch`, verify the transition `ceph-upgrade-01` and prepare
+   the block pools and file system. Install `ocp-east` and `ocp-west`.
+   Bootwright installs the GitOps engine on each available cluster.
+3. On `ocp-east`, Bootwright directly applies the hosting prerequisites for
+   the Git server. Prepare NMState, the secondary networks, virtualization
+   and FDF. For FDF prove the operator, export Ceph details and place the
+   Secret before starting the storage connection.
+4. Create the six eastern virtual machines and install `hub-east`. Apply
+   cert-manager, FDF and GitLab directly on that hub. Verify external
+   dependencies, routing, TLS and Git access at the declared stable URL.
+5. Publish the six repositories with protected branches. Verify the
+   controller's push and fetch, and read access from each engine. Start
+   pinned children in dependency order. Check that the engines can adopt
+   the resources applied directly without changing their identities.
+6. On `ocp-west`, let GitOps install the hosting prerequisites for the
+   passive hub. Create the six western virtual machines, install `hub-west`
+   and its engine, then deploy FDF there.
+7. Complete the remaining steps. On each workload cluster `governance-quotas`
+   supplies the `shop` namespace before `platform-apps`. On the active hub
+   `fleet-policies` follows `cluster-management`. Validate and publish each
+   pair's prepared children, then prove root adoption, child revisions,
+   native readiness and ownership transfer.
+
+The [fleet](../../specs/gitops/fleet.md) describes intended membership and
+hub roles. Verify native member registration, placement, data availability,
+hub restoration and fencing before relying on failover.
+
+## Example hand-off on ocp-east
+
+The controller creates the following projects and root outside the GitOps
+repositories. It adds the private owner marks at runtime. Platform
+administrators control the root's watched directory. The
+[child](gitops-repos/platform/argocd/clusters/ocp-east/git-content-platform-apps-content.yaml)
+uses the separate `platform` project. It can manage only two namespaced
+kinds in `shop`. The [governance layer](gitops-repos/governance/quotas/common/content/namespace.yaml)
+owns the namespace.
+
+```yaml
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: root-platform
+  namespace: openshift-gitops
+
+spec:
+  clusterResourceWhitelist: []
+
+  sourceRepos:
+    - https://git.example.test/platform/platform.git
+
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: openshift-gitops
+
+  namespaceResourceWhitelist:
+    - group: argoproj.io
+      kind: Application
+
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: platform
+  namespace: openshift-gitops
+
+spec:
+  clusterResourceWhitelist: []
+
+  sourceRepos:
+    - https://git.example.test/platform/platform.git
+
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: shop
+
+  namespaceResourceWhitelist:
+    - group: ""
+      kind: LimitRange
+
+    - group: ""
+      kind: ConfigMap
+
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root-platform
+  namespace: openshift-gitops
+
+spec:
+  project: root-platform
+
+  source:
+    repoURL: https://git.example.test/platform/platform.git
+    path: argocd/clusters/ocp-east
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: openshift-gitops
+
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+```
+
+## Day-2 change and recovery rehearsal
+
+Change a default request in [limits.yaml](gitops-repos/platform/apps/limits.yaml).
+Check both workload targets and their exact candidate revisions before
+promotion. With Bootwright offline, verify that each child reconciles the
+new commit and that the live `shop/defaults` LimitRange reflects it. A
+namespace or role added through that folder must fail review. Order future
+cross-layer changes through separate promotions and readiness checks.
+The binding order controls Bootwright operations only.
+
+Refresh the [independent recovery point](../../specs/lifecycle/state.md#disaster-recovery)
+after promotion or credential rotation. Include GitLab state, storage and
+workload backups separately. A lost controller and GitLab require that
+independent copy and its decryption keys. Fence old writers, recover the
+selected revisions and hold reconciliation there. Verify a known data
+sample, engine access and the changed LimitRange. Review pending foundation
+commits and newer layer changes before releasing the roots to track their
+branches. Finish with a fresh Git-only change.
 
 ## Files worth reading
 
@@ -112,19 +237,10 @@ missing. After that, Git owns it.
 | `gitops-repos/cluster-base/openshift-release/` | The release folder of each cluster. |
 | `gitops-repos/governance/quotas/` | Shared content of people, and the change of one cluster. |
 
-## What was checked
+## Qualification
 
-Nothing in this example has run on a machine or on a cluster.
-
-A set of tools checked it:
-
-- every object uses only fields that the specs declare;
-- every reference names an object that exists;
-- every step folder builds, with kustomize 5.8.1 or Helm 4.2.2;
-- the files under `gitops-repos/` that Bootwright writes are what a tool
-  generates from the packages and the bindings;
-- the YAML excerpts in the specs equal these files.
-
-The product names, channels and versions of the vendors' operators and
-images are placeholders. Check them against the vendors' catalogs before a
-real use.
+These files illustrate the target contracts. The vendor product names,
+channels, versions and image references need verification against the
+selected catalogs. Rendering the examples offline does not exercise an
+installation, a GitOps transfer, a backup or a restore. The
+[acceptance plan](../../PLAN.md) lists those checks.

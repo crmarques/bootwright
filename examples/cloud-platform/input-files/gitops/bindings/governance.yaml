@@ -9,6 +9,10 @@ metadata:
 spec:
   repositoryRef: governance
   engineRef: argocd
+
+  access:
+    admin: true
+
   destination:
     kind: OpenShiftCluster
     selector:

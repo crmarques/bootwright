@@ -1,52 +1,24 @@
 # Architecture
 
-This file names the parts of Bootwright, the contract of each part, and where
-each part runs: on the controller, on machines or in clusters. It also states
-the rules that keep the design whole. Every part uses the one step model that
-[plan](lifecycle/plan.md) owns.
+Bootwright runs on the controller. It plans explicit operations and
+drives the vendor tools. GitOps engines run on the clusters and keep
+reconciling when the controller is offline.
 
-- **Area:** `architecture` (rules `ARCHITECTURE-n`; this file defines no codes)
-- **Owns:** the parts of the product and their contracts; what runs where;
-  the rules that keep one step model, one runner and one keeper of secret
-  values
-- **Related:** [product](product.md), [glossary](glossary.md),
-  [plan](lifecycle/plan.md), [controller](base/controller.md),
-  [packages](gitops/packages.md), [engine](gitops/engine.md),
-  [git](gitops/git.md), [secrets](trust/secrets.md), [trust](trust/trust.md)
-
-## Scope
-
-- The principles of the product: [product](product.md).
-- The step model, the request, the record, the outcomes and the observation
-  answers: [plan](lifecycle/plan.md).
-- The order of `apply`, failures and interrupts: [apply](lifecycle/apply.md).
-  Removal: [destroy](lifecycle/destroy.md).
-- Ownership, consent, holds and power: [safety](lifecycle/safety.md).
-- What a context holds and the `context` commands:
-  [state](lifecycle/state.md).
-- The vendor tool for each effect: the "Vendor tools" table of each file under
-  `base/` and `gitops/`.
-- What a playbook receives and what it must not do:
-  [packages](gitops/packages.md).
-- The bootstrap set and the hand-off: [engine](gitops/engine.md).
-- Sources, TLS and the catalog: [trust](trust/trust.md).
-- How the controller host is prepared: [controller](base/controller.md).
-- How Bootwright reaches machines and clusters for sessions:
-  [access](trust/access.md).
+- **Area:** `architecture` (rules `ARCHITECTURE-n`)
+- **Owns:** component boundaries, execution locations and shared interfaces
+- **Related:** [product](product.md), [plan](lifecycle/plan.md),
+  [controller](base/controller.md), [packages](gitops/packages.md),
+  [engine](gitops/engine.md), [trust](trust/trust.md)
 
 ## Model
-
-Bootwright is one program on the controller. The operator runs a command.
-The command reads the desired state, plans steps, and drives vendor tools
-that change native objects. Kubernetes content goes from Bootwright to Git,
-and the engine on each cluster applies it from there.
 
 ```
 foundation copy ─┐
 GitOps copies ───┼─► planner ─► step engine ─► runner ─► vendor tools ─► native objects
 keyring, catalog ┘       ▲            │
                          └─ records ◄─┘
-GitOps copies ─► publish ─► Git server ─► engine on each cluster ─► Kubernetes resources
+GitOps copies ─► validate ─► publish ─► Git server ─► engine ─► Kubernetes
+verified recovery point ─► restore context ─► observe survivors ─► planner
 ```
 
 ### The parts
@@ -55,9 +27,9 @@ GitOps copies ─► publish ─► Git server ─► engine on each cluster ─
 | --- | --- | --- | --- |
 | Command line | Reads flags, shows the plan, asks once, prints the result and the diagnostics. Turns one command into work of the other parts. | Decides what a step does; prints a secret value, except through `secret show`. | [cli](cli/cli.md), [output](cli/output.md), [commands](cli/commands.md) |
 | Context store | Holds the context id, the records, the operations and their logs, the sources that each operation used, and the host-key trust of one context. | Holds a secret value; is written to Git. | [state](lifecycle/state.md) |
-| Git copies | Holds `foundation` and each GitOps repository as Bootwright's own copy. Commits, publishes, syncs back and imports. Writes a file in Git only when the file is missing, and deletes an Application file only where [destroy](lifecycle/destroy.md) removes its add-on run or the active hub of a Fleet changes ([git](gitops/git.md)). Keeps the applied mark and the compatible mark. | Rewrites the history of a published repository or writes over a change that a person made, except under `git repo publish --force`. | [git](gitops/git.md), [compatibility](gitops/compatibility.md) |
+| Git copies | Manage history, protected publication, one-time seeding, explicit retirement and local marks. | Overwrite a user edit or replace published history without authorization. | [Git](gitops/git.md), [compatibility](gitops/compatibility.md) |
 | Planner | Pins the commits, reads and validates the input files, asks each built-in kind and each binding for its steps, orders the steps, observes the native object of each step, runs the compatibility check, and lists the sensitive effects with the acceptance id. | Changes a native object. | [input](lifecycle/input.md), [plan](lifecycle/plan.md) |
-| Step engine | Holds the objects that the plan changes. Runs the steps in parallel wherever no dependency orders them: observe, act, observe again, record. Derives the outcome of each step. Undoes steps in reverse order. | Knows what a kind is: it sees only steps. | [apply](lifecycle/apply.md), [destroy](lifecycle/destroy.md), [safety](lifecycle/safety.md) |
+| Step engine | Hold affected objects. Observe, prove safety, record intent, act, verify and record the outcome. Run independent steps concurrently. | Infer a step's behavior from an object kind. | [apply](lifecycle/apply.md), [destroy](lifecycle/destroy.md), [safety](lifecycle/safety.md) |
 | Built-in kinds | One part per kind, for example `Machine`, `OpenShiftCluster`, `CephCluster`, the services and the Ceph resources. Each turns its objects into steps, names its vendor tool and states its ownership proof. | Orders the steps of another kind. | The files under `base/` |
 | Add-on packages | Bootwright reads `addon.yaml` of a package and turns each add-on run into steps: `k8s`, `ansible` and `placeSecrets`. | Adds logic to `addon.yaml`: it has no loops, conditions or templates. | [packages](gitops/packages.md), [bindings](gitops/bindings.md) |
 | Runner | Carries out one act, observe or undo of one step with one vendor tool, and returns one result. | Chooses a step, a target or a version; retries on its own; decides between `failed` and `unknown`. | This file |
@@ -105,10 +77,10 @@ credential and the placed Secrets ([engine](gitops/engine.md)).
 Most Kubernetes content goes to Git, and the engine applies it. Bootwright
 applies Kubernetes content itself only for the engine's own package, which it
 keeps owning, and where the engine cannot yet act: the bootstrap set, which
-must exist before the Git server can serve, and the release folders of a
-`replay` ([versions](gitops/versions.md)). Bootwright then builds the step
-folder on the controller the way the engine would. [engine](gitops/engine.md)
-owns both ways.
+must exist before the Git server can serve, and [release replay](gitops/versions.md).
+The [engine contract](gitops/engine.md) requires equivalent rendering and
+a verified transfer of control for bootstrap content. Replay submits only
+the selected update requests and required signatures.
 
 ### How the product grows
 
@@ -142,16 +114,15 @@ postcondition of its step or fails. Only the step engine derives the outcome.
 ### Secret values
 
 - **ARCHITECTURE-5** On the controller, Bootwright MUST keep a secret value at
-  rest only in the keyring.
+  rest only in the keyring or an encrypted backup.
 - **ARCHITECTURE-6** When a step ends, Bootwright MUST remove every temporary
   file with a secret value that the runner wrote for that step, on the
   controller and on each machine.
 
 So the secret working files of a vendor tool live in the keyring between
 steps, as produced values. A produced value is in the keyring before its step
-is `done` ([secrets](trust/secrets.md)). So a lost controller loses nothing
-that a backup, the Git server and the vendors cannot give back
-([state](lifecycle/state.md)).
+is `done` ([secrets](trust/secrets.md)). Recovery depends on the last independently verified copy of the
+[keyring and records](lifecycle/state.md).
 
 ### One flow
 
@@ -170,8 +141,8 @@ files, in a package, or in Git.
 - **ARCHITECTURE-9** Bootwright MUST NOT install a service, an agent or a
   timer of its own on a machine or in a cluster.
 
-Bootwright acts only when a person runs a command. The engine applies the
-content of Git between commands.
+Between operator commands the timer refreshes copies. Only the engine
+converges Kubernetes resources from Git.
 
 ## Scenarios
 
@@ -182,8 +153,8 @@ Proves: ARCHITECTURE-2.
 - Given the seven Machines of `ceph-stretch`, and the binding `ceph-tuning`
   of the add-on `tuned-profile` on the Machines with the label `role: ceph`
 - When the operator runs `bootwright apply`
-- Then the plan shows the install steps of each Machine, and the step
-  `profile` of each add-on run after the install of its Machine
+- Then the plan installs the six data Machines and checks the provided arbiter
+- And the `profile` step waits for its Machine to be ready
 - And the runner starts the install playbooks and the playbook `profile` in
   the same way
 - And each step has a record of the same form

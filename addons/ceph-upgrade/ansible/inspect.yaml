@@ -1,0 +1,54 @@
+---
+- name: Check the authorized Ceph transition
+  hosts: ceph_admin
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+
+  tasks:
+    - name: Check the FSID, active operation and installed images
+      ansible.builtin.import_tasks: read-cluster.yaml
+
+- name: Check host package identity before any host changes
+  hosts: ceph_hosts
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+
+  tasks:
+    - name: Read the installed Ceph packages
+      ansible.builtin.package_facts:
+        manager: rpm
+
+    - name: Reject missing, duplicated or unexpected packages
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.packages[item] | length == 1
+          - >-
+            (ansible_facts.packages[item][0].version ~ '-' ~ ansible_facts.packages[item][0].release)
+            in [bw.inputs.fromPackagesVersion, bw.inputs.packagesVersion]
+        quiet: true
+      loop:
+        - cephadm
+        - ceph-common
+
+    - name: Classify this host's package state
+      ansible.builtin.set_fact:
+        packages_at_target: >-
+          {{ (ansible_facts.packages['cephadm'][0].version ~ '-' ~ ansible_facts.packages['cephadm'][0].release)
+              == bw.inputs.packagesVersion and
+             (ansible_facts.packages['ceph-common'][0].version ~ '-' ~ ansible_facts.packages['ceph-common'][0].release)
+              == bw.inputs.packagesVersion }}
+        packages_at_source: >-
+          {{ (ansible_facts.packages['cephadm'][0].version ~ '-' ~ ansible_facts.packages['cephadm'][0].release)
+              == bw.inputs.fromPackagesVersion and
+             (ansible_facts.packages['ceph-common'][0].version ~ '-' ~ ansible_facts.packages['ceph-common'][0].release)
+              == bw.inputs.fromPackagesVersion }}
+
+    - name: Require completed package work for a daemon upgrade already underway
+      ansible.builtin.assert:
+        that:
+          - packages_at_target or (admin.at_source and not admin.transition.in_progress)
+        quiet: true
+      vars:
+        admin: "{{ hostvars[groups['ceph_admin'][0]] }}"

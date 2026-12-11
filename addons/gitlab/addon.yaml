@@ -26,7 +26,16 @@ spec:
         description: The DNS name of the server. It equals the host of GitServer spec.managed.url.
       - name: storageClass
         type: string
-        description: The storage class of the volumes of Gitaly, PostgreSQL, Redis and MinIO.
+        description: The storage class of Gitaly repository volumes.
+      - name: databaseHost
+        type: string
+        description: External PostgreSQL endpoint for the gitlab user and gitlabhq_production database.
+      - name: redisHost
+        type: string
+        description: External Redis TLS endpoint.
+      - name: bucketPrefix
+        type: string
+        description: Prefix of the dedicated S3 buckets, including the backup and restore buckets.
       - name: group
         type: string
         description: The top-level group that holds the projects. It equals the first part of spec.project of every GitRepository on this server.
@@ -37,6 +46,18 @@ spec:
       - name: tls
         type: tlsCertificate
         description: The certificate of the server. It must cover the host and be signed by the authority of trustBundle.
+      - name: databasePassword
+        type: opaque
+        description: External PostgreSQL login with password, client.crt, client.key and ca.crt parts.
+      - name: redisPassword
+        type: opaque
+        description: External Redis password in the password part.
+      - name: objectStorageConnection
+        type: opaque
+        description: Consolidated GitLab object storage settings in the connection part.
+      - name: backupStorageConfig
+        type: opaque
+        description: Toolbox S3 configuration in the config part.
       - name: writeToken
         type: token
         description: The token that Bootwright uses to push.
@@ -69,7 +90,7 @@ spec:
             name: gitlabs.apps.gitlab.com
             type: Established
             status: "True"
-    # Secret values never go to Git. Bootwright places these two itself.
+    # Secret values never go to Git. Bootwright places them itself.
     - name: secrets
       timeout: 5m
       placeSecrets:
@@ -79,21 +100,46 @@ spec:
         - inputRef: tls
           namespace: gitlab-system
           name: gitlab-tls
+
+        - inputRef: databasePassword
+          namespace: gitlab-system
+          name: gitlab-external-postgresql
+
+        - inputRef: redisPassword
+          namespace: gitlab-system
+          name: gitlab-external-redis
+
+        - inputRef: objectStorageConnection
+          namespace: gitlab-system
+          name: gitlab-external-storage
+
+        - inputRef: backupStorageConfig
+          namespace: gitlab-system
+          name: gitlab-backup-storage
+
     - name: instance
       timeout: 1h
       k8s:
         path: k8s/instance
-        values: [chartVersion, host, storageClass]
+        values:
+          - chartVersion
+          - host
+          - storageClass
+          - databaseHost
+          - redisHost
+          - bucketPrefix
         target:
           facts: [appsDomain]
       ready:
-        - condition:
+        - field:
             apiVersion: apps.gitlab.com/v1beta1
             kind: GitLab
             namespace: gitlab-system
             name: gitlab
-            type: Available
-            status: "True"
+            path: status.phase
+
+            values:
+              - Running
     # The host goes to Git, so this step reads the served host from the cluster.
     # The step waits up to 20m for the toolbox and 10m for the host, and then
     # Rails needs a minute or more, so the limit is longer than the default.
@@ -101,12 +147,16 @@ spec:
       timeout: 45m
       ansible:
         playbook: ansible/tokens.yaml
+        observe: ansible/observe-tokens.yaml
+        retry: safe
         target:
           access: true
         values: [group]
         secrets: [writeToken, readToken]
         outputs:
           - name: url
+          - name: writeTokenId
+          - name: readTokenId
           - name: writeTokenExpiry
             expiryOf: writeToken
           - name: readTokenExpiry
@@ -116,13 +166,15 @@ spec:
   delivers:
     - capability: gitServer
       ready:
-        - condition:
+        - field:
             apiVersion: apps.gitlab.com/v1beta1
             kind: GitLab
             namespace: gitlab-system
             name: gitlab
-            type: Available
-            status: "True"
+            path: status.phase
+
+            values:
+              - Running
       outputs:
         - name: url
           fromStep:
