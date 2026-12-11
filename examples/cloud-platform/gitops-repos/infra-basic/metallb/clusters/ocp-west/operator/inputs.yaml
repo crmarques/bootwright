@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: inputs
+  annotations:
+    config.kubernetes.io/local-config: 'true'
+data:
+  catalogSource: redhat-operators
+  channel: stable
+  startingCSV: metallb-operator.v4.22.0-202611031655

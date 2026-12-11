@@ -1,0 +1,11 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Entitlement
+metadata:
+  name: rhel
+spec:
+  rhsm:
+    organizationRef: satellite-org
+    activationKeyRef: satellite-activation-key
+    satellite:
+      hostname: satellite.example.test
+      trustBundleRef: satellite-ca-bundle

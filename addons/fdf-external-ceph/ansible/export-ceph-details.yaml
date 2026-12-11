@@ -1,0 +1,405 @@
+# Bootwright runs this playbook at the step "ceph-details" of fdf-external-ceph.
+# It does what the vendor documents for external mode:
+#   1. take the export script that the installed operator ships;
+#   2. run it on the Ceph cluster;
+#   3. hand the result to Bootwright, which places it in the OpenShift cluster
+#      as a Secret (the step "details-secret").
+#
+# What Bootwright gives the playbook, as addon.yaml declares it:
+#   group "ceph"                   one host of the bound CephCluster with the
+#                                  "_admin" label
+#   bw.addonRun.id                 the fixed id of this add-on run; it marks the
+#                                  Ceph users that this playbook creates
+#   bw.target.name                 the OpenShift cluster of this run
+#   bw.target.kubeconfig, .oc      a login to that cluster and its client
+#   bw.objects.storageCluster.*    name, fsid, and the paths of the admin config
+#                                  and keyring (private files on the controller)
+#   bw.objects.rbdPool.*           name, nativeName, cluster
+#   bw.objects.filesystem.*        name, cluster
+#   bw.outputs                     a private folder; a file there is an output
+#
+# The script is trusted as the operator ships it. There is no checksum. It runs
+# as root on the Ceph host with the Ceph admin key, so whoever can change the
+# operator's ConfigMap can run code there.
+#
+# Safe to run again: it finds its own marks, and the script then reuses the
+# Ceph users that carry them.
+
+- name: Take the export script from the operator
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    # The script cuts every user name at its first ".", and it needs another
+    # flag for a pool name with "." or "_".
+    - name: Refuse names that the script cannot use in a user name
+      ansible.builtin.assert:
+        that:
+          - "'.' not in bw.objects.rbdPool.nativeName"
+          - "'_' not in bw.objects.rbdPool.nativeName"
+          - "'.' not in bw.objects.filesystem.name"
+          - "'.' not in bw.target.name"
+        fail_msg: >-
+          The pool name has a "." or a "_", or the file system or the cluster
+          name has a ".". This package does not support that.
+        quiet: true
+
+    - name: Refuse a pool or a file system of another Ceph cluster
+      ansible.builtin.assert:
+        that:
+          - bw.objects.rbdPool.cluster == bw.objects.storageCluster.name
+          - bw.objects.filesystem.cluster == bw.objects.storageCluster.name
+        fail_msg: >-
+          The pool {{ bw.objects.rbdPool.name }} and the file system
+          {{ bw.objects.filesystem.name }} must belong to the Ceph cluster
+          {{ bw.objects.storageCluster.name }}.
+        quiet: true
+
+    - name: Read the script that the operator ships
+      ansible.builtin.command:
+        argv:
+          - "{{ bw.target.oc }}"
+          - get
+          - configmap
+          - rook-ceph-external-cluster-script-config
+          - --namespace=openshift-storage
+          - --output=jsonpath={.data.script}
+      environment:
+        KUBECONFIG: "{{ bw.target.kubeconfig }}"
+      register: script
+      changed_when: false
+
+    - name: Stop when the operator has not published the script yet
+      ansible.builtin.assert:
+        that:
+          - script.stdout | length > 0
+        fail_msg: >-
+          The ConfigMap rook-ceph-external-cluster-script-config holds no script.
+        quiet: true
+
+- name: Run the script on the Ceph cluster
+  hosts: ceph
+  become: true
+  gather_facts: false
+  vars:
+    ceph: "{{ bw.objects.storageCluster }}"
+    cluster: "{{ bw.target.name | lower }}"
+    rbd_pool: "{{ bw.objects.rbdPool.nativeName }}"
+    filesystem: "{{ bw.objects.filesystem.name }}"
+    owner: "{{ bw.addonRun.id }}"
+    mark_prefix: fdf-external-ceph/owner/
+    work: /var/lib/fdf-external-ceph-export/{{ cluster }}
+    # The script builds these names from the cluster, the pool and the file system.
+    health_user: client.healthchecker-{{ cluster }}
+    rbd_node_user: client.csi-rbd-node-{{ cluster }}-{{ rbd_pool }}
+    expected_users:
+      - "{{ health_user }}"
+      - "{{ rbd_node_user }}"
+      - client.csi-rbd-provisioner-{{ cluster }}-{{ rbd_pool }}
+      - client.csi-cephfs-node-{{ cluster }}-{{ filesystem }}
+      - client.csi-cephfs-provisioner-{{ cluster }}-{{ filesystem }}
+    ceph_command:
+      - cephadm
+      - shell
+      - --fsid={{ ceph.fsid }}
+      - --config={{ work }}/ceph.conf
+      - --keyring={{ work }}/ceph.keyring
+      - --
+      - ceph
+    export_command:
+      - cephadm
+      - shell
+      - --fsid={{ ceph.fsid }}
+      - --config={{ work }}/ceph.conf
+      - --keyring={{ work }}/ceph.keyring
+      - --mount
+      - "{{ work }}:/mnt/export:z"
+      - --
+      - python3
+      - /mnt/export/exporter.py
+      - --rbd-data-pool-name={{ rbd_pool }}
+      - --cephfs-filesystem-name={{ filesystem }}
+      - --k8s-cluster-name={{ cluster }}
+      - --run-as-user={{ health_user }}
+      - --restricted-auth-permission=true
+      - --format=json
+      - --output=/mnt/export/details.json
+  tasks:
+    # A run that was stopped half way may have left keys in this folder.
+    - name: Remove what an earlier run left
+      ansible.builtin.file:
+        path: "{{ work }}"
+        state: absent
+
+    - name: Make a private work folder
+      ansible.builtin.file:
+        path: "{{ work }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Mark, export, and always clean up
+      block:
+        # Bootwright gives the admin config and keyring as private files on
+        # the controller. cephadm reads them from the Ceph host.
+        - name: Copy the admin config of the Ceph cluster
+          ansible.builtin.copy:
+            src: "{{ ceph.adminConfig }}"
+            dest: "{{ work }}/ceph.conf"
+            mode: "0600"
+
+        - name: Copy the admin keyring of the Ceph cluster
+          ansible.builtin.copy:
+            src: "{{ ceph.adminKeyring }}"
+            dest: "{{ work }}/ceph.keyring"
+            mode: "0600"
+          no_log: true
+
+        # Who owns a Ceph user. The script takes any user that already has the
+        # name it wants, with the rights that user already has. The names are
+        # joined with "-", so two clusters can ask for the same name. So this
+        # package writes a mark in Ceph for each user before the script
+        # creates it, and it refuses a user that exists and carries no mark.
+        - name: Read the marks of this package
+          ansible.builtin.command:
+            argv: "{{ ceph_command + ['config-key', 'dump', mark_prefix, '--format=json'] }}"
+          register: dump
+          changed_when: false
+
+        - name: Take the marks apart
+          ansible.builtin.set_fact:
+            marks: "{{ dump.stdout | default('{}', true) | from_json }}"
+
+        - name: Refuse a Ceph user that another add-on run owns
+          ansible.builtin.assert:
+            that:
+              - marks[mark_prefix ~ item] | default(owner) == owner
+            fail_msg: >-
+              The Ceph user {{ item }} carries the mark
+              {{ marks[mark_prefix ~ item] | default('') }}, which is not the
+              mark of this add-on run ({{ owner }}). Two clusters on one Ceph
+              cluster must not lead to the same user names. If the other
+              cluster is gone, run its undo, or remove the mark by hand.
+            quiet: true
+          loop: "{{ expected_users }}"
+
+        # The script looks for users whose name starts like its block user and
+        # ends in ".N" (a rotated key). If it finds one, also one of another
+        # cluster, it makes its own users with that suffix. This package does
+        # not support rotated keys, so it stops first. Only the names leave the
+        # container: the filter runs inside it.
+        - name: List the block users of all clusters, by name only
+          ansible.builtin.command:
+            argv: "{{ ceph_command[:-1] + ['bash', '-c', list_block_users] }}"
+          vars:
+            list_block_users: >-
+              set -o pipefail;
+              ceph auth ls --format=json 2>/dev/null
+              | python3 -c 'import json, sys;
+              names = [entry["entity"] for entry in json.load(sys.stdin)["auth_dump"]];
+              print("\n".join(name for name in names if ".csi-rbd-node-" in name))'
+          register: block_users
+          changed_when: false
+          no_log: true
+
+        # The pattern refuses a little more than the script's own rule (also a
+        # name that ends in ".0"). That is on the safe side.
+        - name: Refuse to run when a rotated key would change the user names
+          ansible.builtin.assert:
+            that:
+              - rotated | length == 0
+            fail_msg: >-
+              These Ceph users make the script use rotated user names:
+              {{ rotated | join(', ') }}. This package does not support rotated keys.
+            quiet: true
+          vars:
+            rotated: >-
+              {{ block_users.stdout_lines
+                 | select('match', '^[^.]+[.]' ~ (rbd_node_user | regex_replace('^client[.]', '') | regex_escape) ~ '[^.]*[.]')
+                 | list }}
+
+        # "--out-file" sends the keyring to /dev/null, so no key is read. Exit
+        # code 2 means that the user does not exist. Hidden all the same.
+        - name: See whether a user without a mark exists already
+          ansible.builtin.command:
+            argv: "{{ ceph_command + ['auth', 'get', item, '--out-file=/dev/null'] }}"
+          loop: "{{ expected_users }}"
+          when: (mark_prefix ~ item) not in marks
+          register: present
+          failed_when: present.rc not in [0, 2]
+          changed_when: false
+          no_log: true
+
+        - name: Refuse a Ceph user that exists and that this package did not create
+          ansible.builtin.assert:
+            that:
+              - foreign | length == 0
+            fail_msg: >-
+              These Ceph users exist already and carry no mark of this package:
+              {{ foreign | join(', ') }}. This package does not take over a user
+              that it did not create.
+            quiet: true
+          vars:
+            foreign: >-
+              {{ present.results | selectattr('rc', 'defined') | selectattr('rc', 'equalto', 0)
+                 | map(attribute='item') | list }}
+
+        # The mark is written before the script runs. A run that stops half way
+        # leaves marks, and the next run or the undo finds them.
+        - name: Mark the users that this run is about to create
+          ansible.builtin.command:
+            argv: "{{ ceph_command + ['config-key', 'set', mark_prefix ~ item, owner] }}"
+          loop: "{{ expected_users }}"
+          when: (mark_prefix ~ item) not in marks
+          changed_when: true
+
+        # Bootwright may run two add-on runs against one Ceph cluster at the
+        # same time, and Ceph has no compare-and-set for a key. Reading the
+        # marks again catches a run that wrote over this one. The README names
+        # the race that remains.
+        - name: Read the marks again
+          ansible.builtin.command:
+            argv: "{{ ceph_command + ['config-key', 'dump', mark_prefix, '--format=json'] }}"
+          register: dump_again
+          changed_when: false
+
+        - name: Refuse when another run took a mark of this run
+          ansible.builtin.assert:
+            that:
+              - (dump_again.stdout | default('{}', true) | from_json)[mark_prefix ~ item] | default('') == owner
+            fail_msg: >-
+              The mark of the Ceph user {{ item }} is not the mark of this add-on
+              run ({{ owner }}). Another cluster leads to the same user names.
+            quiet: true
+          loop: "{{ expected_users }}"
+
+        - name: Copy the script to the Ceph host
+          ansible.builtin.copy:
+            content: "{{ hostvars['localhost'].script.stdout | b64decode }}"
+            dest: "{{ work }}/exporter.py"
+            mode: "0600"
+
+        # The script prints every key, so nothing of this task is logged.
+        - name: Run the script inside the Ceph tools container
+          ansible.builtin.command:
+            argv: "{{ export_command }}"
+          register: run
+          no_log: true
+          failed_when: false
+          changed_when: true
+
+        # The script's own error text is not shown. It can hold a key.
+        - name: Stop when the script reported a failure
+          ansible.builtin.fail:
+            msg: >-
+              The export script failed with exit code {{ run.rc | default('unknown') }}.
+              Its own message is not shown here, because it can hold a Ceph key.
+          when: run.rc | default(1) != 0
+
+        - name: Read the result
+          ansible.builtin.slurp:
+            src: "{{ work }}/details.json"
+          register: exported
+          no_log: true
+
+        - name: Take the result apart
+          ansible.builtin.set_fact:
+            entries: "{{ exported.content | b64decode | from_json }}"
+          no_log: true
+
+        # The script names the user of a Secret in "userID" (the health
+        # checker and the two block users) or in "adminID" (the two CephFS
+        # users). The dashboard link also has a "userID", which is no Ceph user.
+        - name: Keep what is not secret, the names of the entries and of the Ceph users
+          ansible.builtin.set_fact:
+            entry_names: "{{ entries | map(attribute='name') | list }}"
+            users: >-
+              {{ ((user_secrets | selectattr('data.userID', 'defined')
+                   | map(attribute='data.userID') | list)
+                  + (user_secrets | rejectattr('data.userID', 'defined')
+                   | selectattr('data.adminID', 'defined')
+                   | map(attribute='data.adminID') | list))
+                 | map('regex_replace', '^(?!client[.])', 'client.')
+                 | list }}
+          vars:
+            user_secrets: >-
+              {{ entries
+                 | selectattr('kind', 'equalto', 'Secret')
+                 | rejectattr('name', 'equalto', 'rook-ceph-dashboard-link')
+                 | list }}
+          no_log: true
+
+        # The script can end without an error and still give an incomplete
+        # result, so the result itself is checked.
+        - name: Refuse a result that the operator cannot use
+          ansible.builtin.assert:
+            that:
+              - "'rook-ceph-mon-endpoints' in entry_names"
+              - "'monitoring-endpoint' in entry_names"
+              - "'ceph-rbd' in entry_names"
+              - "'cephfs' in entry_names"
+            fail_msg: >-
+              The export script ended without an error, but its result is
+              incomplete. Entries found: {{ entry_names | join(', ') }}.
+            quiet: true
+
+        # Fail closed: if a later release of the script names its users in
+        # another way, this package must be reviewed before it runs again.
+        - name: Refuse Ceph users other than the ones that were marked
+          ansible.builtin.assert:
+            that:
+              - users | sort == expected_users | sort
+            fail_msg: >-
+              The script used Ceph users that this package does not expect.
+              Found: {{ users | sort | join(', ') }}.
+              Expected: {{ expected_users | sort | join(', ') }}.
+            quiet: true
+
+        # In this mode the script names three secrets of each storage class,
+        # but not the "controller publish" secret. Without it, volumes of the
+        # block class cannot be attached, or nothing is provisioned. So both
+        # parameters are added here, for both classes.
+        - name: Complete the storage class entries
+          ansible.builtin.set_fact:
+            completed: >-
+              {{ completed | default([]) + [
+                   item | combine({'data': item['data'] | combine({
+                     'csi.storage.k8s.io/controller-publish-secret-name':
+                       item['data']['csi.storage.k8s.io/provisioner-secret-name'],
+                     'csi.storage.k8s.io/controller-publish-secret-namespace':
+                       'openshift-storage'})})
+                   if item['kind'] == 'StorageClass' and item['name'] in ['ceph-rbd', 'cephfs']
+                   else item
+                 ] }}
+          loop: "{{ entries }}"
+          no_log: true
+      always:
+        - name: Remove the work folder
+          ansible.builtin.file:
+            path: "{{ work }}"
+            state: absent
+
+- name: Hand the result to Bootwright
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    exporter: "{{ hostvars[groups['ceph'][0]] }}"
+  tasks:
+    # A secret output. Bootwright keeps it in its keyring, and the step
+    # "details-secret" places it as the Secret that the operator reads.
+    - name: Write the output "details"
+      ansible.builtin.copy:
+        content: "{{ exporter.completed | to_json }}"
+        dest: "{{ bw.outputs }}/details"
+        mode: "0600"
+      no_log: true
+
+    # A plain output, for people: the Ceph users of this add-on run. The undo
+    # does not read it. It reads the marks in Ceph.
+    - name: Write the output "cephUsers"
+      ansible.builtin.copy:
+        content: "{{ exporter.users | sort | to_json }}"
+        dest: "{{ bw.outputs }}/cephUsers"
+        mode: "0600"

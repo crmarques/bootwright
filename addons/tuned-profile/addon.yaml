@@ -1,0 +1,26 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata: {name: tuned-profile}
+spec:
+  version: 0.1.0
+  description: Sets the TuneD profile of a machine with the vendor's tuned-adm command.
+  # A machine has no GitOps engine, so the flow has only an ansible step.
+  target: {kind: Machine}
+  inputs:
+    values:
+      - name: profile
+        type: string
+        description: A profile that "tuned-adm list" shows on the machine, for example throughput-performance. One profile name.
+  flow:
+    - name: profile
+      ansible:
+        playbook: ansible/set-profile.yaml
+        # The target machine is the only member of the group.
+        hosts:
+          - {group: machine, target: true}
+        values: [profile]
+      timeout: 5m
+  # A capability on a machine has no ready check. It counts as delivered
+  # when the flow is done.
+  delivers:
+    - capability: tunedProfile

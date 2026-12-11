@@ -1,0 +1,11 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: git-content-governance-quotas
+spec:
+  addon:
+    name: git-content
+    version: 0.1.0
+  steps:
+  - name: content
+    renderer: kustomize

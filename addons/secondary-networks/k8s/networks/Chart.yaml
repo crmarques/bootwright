@@ -1,0 +1,5 @@
+apiVersion: v2
+name: secondary-networks-networks
+description: Node network policies for OVS bridges and bridge mappings, and one Localnet ClusterUserDefinedNetwork per secondary network.
+type: application
+version: 0.1.0

@@ -1,0 +1,390 @@
+# Safety
+
+This file says when Bootwright may change or remove a native object, and how
+it proves that the object is its own. It covers how the operator accepts an
+effect that loses data or widens trust, and how commands avoid acting on one
+object at the same time. Physical machines and their disks get extra checks
+before Bootwright writes to them.
+
+- **Area:** `safety` (rules `SAFETY-n`, codes `safety.*`)
+- **Owns:** the ownership proof for each kind of native object; `foreign` and
+  `unknown` things; taking back; the claim on a physical machine; the refusal
+  of duplicate hardware identities; the identity check before a write;
+  consent and the acceptance id; the classes of sensitive effects; the general
+  power rules; holds; intent records; the controller as a non-target.
+- **Related:** [plan](plan.md), [apply](apply.md), [destroy](destroy.md),
+  [state](state.md), [machines](../base/machines.md),
+  [trust](../trust/trust.md), [cli](../cli/cli.md), [output](../cli/output.md)
+
+## Scope
+
+- The step model, the record, the request, the observation answers and what
+  a blocked step stops: [plan](plan.md).
+- The ownership proof and the sensitive effects of each native object of a
+  domain: the files under `base/`, and [git](../gitops/git.md),
+  [engine](../gitops/engine.md) and [destroy](destroy.md).
+- The removal order and `forget`: [destroy](destroy.md). `onRemoval`, the
+  erase methods, the erase worker and the read-back:
+  [machines](../base/machines.md).
+- Host keys, TLS and declared exceptions to TLS: [trust](../trust/trust.md).
+- Which commands have `--yes`, `--accept` and `--dry-run`, and which run only
+  attended: [cli](../cli/cli.md).
+- The context id, backup, restore and what a context without a backup gets
+  back: [state](state.md).
+- The power commands and hardware discovery: [machines](../base/machines.md).
+
+## Model
+
+| Concept | Meaning |
+| --- | --- |
+| context id | A random id (`ctx-` and 32 hex digits). `context init` makes it. It is the only thing that proves which context created a native object. |
+| owner mark | The context id, put on a native object when Bootwright creates it. |
+| ownership proof | The owner mark, plus the native id in the record when a record exists. For a thing that cannot carry a mark, the recorded native id alone. |
+| take back | Record again a thing that carries this context's owner mark and has no record. It is a `trust` effect. |
+| claim | A record in the area that all contexts on the controller share, saying that one context drives one physical machine. |
+| hold | A record that one command is working on one object right now. |
+| intent record | A record written before an effect that Bootwright cannot observe afterwards. It names exactly what the effect touches. |
+| sensitive effect | An effect of class `data-loss` or `trust`. |
+| acceptance id | Twelve hex digits that name the exact sensitive effects of one plan in one context. |
+
+A name never proves ownership. Two contexts can declare the same names, for
+example a lab context that uses a clone of the production `foundation`.
+`context init` makes the context id and never writes it to Git
+([state](state.md)), so a lab context never owns what production built.
+
+## Ownership proof
+
+Each domain file has its own table, with one row for each of its native
+objects. This table gives the rule that every row follows.
+
+| Native object | Proof | What absent means |
+| --- | --- | --- |
+| A thing that can carry a mark: a virtual machine, an installed RHEL system, an OpenShift cluster, a Ceph cluster, a pool, a hand-off object, a placed Secret. | The owner mark with this context id. Where a record exists, the native id in it (a UUID, an FSID, a cluster id) must match too. | The vendor tool answers that no thing with the recorded native id exists. Without a record: none with the expected name or place. |
+| A thing that cannot carry a mark: a registration, a Ceph user that Bootwright creates itself (`CephClient`). | The native id that Bootwright recorded when it created the thing. | The vendor tool answers that the recorded native id does not exist. |
+| A thing that a playbook creates outside a cluster, for example the Ceph users of `fdf-external-ceph`. | The mark that the playbook sets from `bw.addonRun.id` ([packages](../gitops/packages.md)). | The package decides. |
+| A Kubernetes resource of a step folder. | None of its own. It is content of an owned cluster, and Bootwright applies it exactly as the engine would. It is never `foreign`. | It is missing from the cluster. This is not a question of ownership. |
+| A physical machine. | Never owned, because Bootwright does not create it. It is declared, identified by the hardware identity read at the first contact, and claimed. Bootwright owns the system that it installs on it. | Never absent. After its system is removed, the machine is released: the claim is dropped and the machine stays. |
+| A `provided` Machine. | Not owned. Bootwright reaches it and runs add-ons on it. | Never absent. Bootwright drops only its own records of it. |
+
+## Rules
+
+### Ownership
+
+- **SAFETY-1** Bootwright MUST change or remove a native object only when the
+  observation right before the effect shows that the ownership proof of its
+  kind holds; a name, a place or an address never counts as proof.
+- **SAFETY-7** When Bootwright creates a native object that can carry a mark,
+  it MUST create it with the owner mark of its context.
+- **SAFETY-2** When an observation finds a native object with the expected
+  name or place whose ownership proof does not hold, Bootwright MUST report it
+  as `foreign` and MUST NOT change, adopt or remove it.
+- **SAFETY-3** When an observation gives no answer (no connection, a timeout,
+  no permission, or an answer that does not make sense), Bootwright MUST treat
+  the state as `unknown` and MUST NOT treat it as `absent`.
+- **SAFETY-8** If an object is `foreign` or `unknown`, Bootwright MUST block
+  that object; [plan](plan.md) stops what needs it.
+
+How an answer becomes `foreign` and what a blocked object stops are in
+[plan](plan.md). A thing that carries this context's mark but has another
+native id than its record is `foreign`. This happens, for example, with a
+virtual machine cloned from a template that was made from an owned virtual
+machine.
+
+### Taking back
+
+- **SAFETY-9** When an observation finds a thing that carries this context's
+  owner mark and has no record, Bootwright MUST plan to take it back as a
+  `trust` effect that shows its native id.
+- **SAFETY-10** While a take back is not accepted, Bootwright MUST NOT change
+  or remove the thing.
+- **SAFETY-11** When a take back is accepted, Bootwright MUST record the
+  thing with its native id before any other effect on it.
+
+A marked thing without a record exists after `context restore`, or on a new
+controller that has no backup. [state](state.md) says what comes back for each
+kind, and how `context init --from-git` takes its context id.
+
+### Physical machines and disks
+
+- **SAFETY-12** If two Machines in one `foundation` declare the same BMC
+  endpoint, system UUID, MAC address or disk identifier, Bootwright MUST
+  refuse the input before any change.
+- **SAFETY-13** Before its first effect on a physical machine, Bootwright MUST
+  record a claim on the machine's BMC endpoint and system UUID in the area
+  that all contexts on the controller share.
+- **SAFETY-14** If another context on the controller holds a claim on the
+  BMC endpoint or the system UUID of a Machine, Bootwright MUST block that
+  Machine before any effect, power commands included.
+- **SAFETY-15** When `destroy` or `forget` drops the records of a physical
+  Machine, Bootwright MUST release its claim.
+- **SAFETY-16** Before an effect through the BMC of a Machine, Bootwright MUST
+  check that the BMC reports the recorded system UUID and MAC set, or, before
+  the first record, the declared MAC set.
+  [hardware]
+- **SAFETY-6** Before an effect that overwrites or erases a disk, Bootwright
+  MUST prove the identity of the machine and of the disk from the recorded
+  identifiers: for a physical machine, the system UUID and the full set of
+  MAC addresses, then the serial number or WWN and the size of the disk; for
+  a virtual machine, the native id of the machine and of the disk that its
+  provider recorded ([providers](../base/providers.md)).
+  [hardware]
+- **SAFETY-17** Bootwright MUST name each target disk to the component that
+  writes it only by serial number or WWN, with its size. Where the vendor tool
+  takes only a path, Bootwright MUST give the stable path that is made from
+  the serial number or WWN (`/dev/disk/by-id/...`), never a kernel name such
+  as `/dev/sdb`, and MUST check the size of the disk at that path right
+  before the write.
+- **SAFETY-18** If the component that writes a disk finds, right before its
+  first write, no disk that matches the given identity, it MUST stop and MUST
+  NOT write to any disk.
+  [hardware]
+
+The erase itself, its methods and its read-back belong to
+[machines](../base/machines.md).
+
+### Consent
+
+An ordinary change is accepted by answering the question, by `--yes`, or by a
+matching `--accept`. A sensitive effect needs more.
+
+- **SAFETY-4** Bootwright MUST do a sensitive effect only after the operator
+  has accepted the acceptance id of the plan; `--yes` never accepts a
+  sensitive effect.
+- **SAFETY-19** Bootwright MUST make the acceptance id from the first 12 hex
+  digits of the SHA-256 of three things: the context id, the command, and the
+  ordered list of the plan's sensitive effects.
+- **SAFETY-20** Each sensitive effect in that list MUST name its class, its
+  object and the native identity it acts on: a machine UUID or native id, a
+  disk serial number or WWN, an FSID or a cluster id.
+- **SAFETY-21** Bootwright MUST show every sensitive effect of a plan, with
+  its class, and the acceptance id, before it asks.
+- **SAFETY-22** If the id given with `--accept` does not match the plan's
+  sensitive effects, Bootwright MUST refuse the command with
+  `safety.acceptance-required` before any change.
+- **SAFETY-23** Bootwright MUST NOT let an acceptance select a target or relax
+  any check.
+- **SAFETY-24** With `--dry-run`, Bootwright MUST show the same sensitive
+  effects and acceptance id that the command would act on, and change
+  nothing.
+
+A wrong id typed at the question is the answer no ([cli](../cli/cli.md)).
+`forget` and `context init --from-git` take the id only at the question, and
+[cli](../cli/cli.md) refuses them when they are unattended.
+
+Because the id covers the context id, an id from a lab context never accepts
+the same effects in production. Because it covers native identities, an id
+stops working after the hardware behind a name changes. To work without a
+person, the operator takes the id from `--dry-run` and passes `--accept <id>`.
+
+### Classes of sensitive effects
+
+- **SAFETY-25** Bootwright MUST give every effect the class that this table
+  and the owning domain file state, and MUST NOT take a class from a package.
+
+| Class | Effects |
+| --- | --- |
+| `data-loss` | Overwriting or erasing a disk. An OS install on a disk is one. |
+| `data-loss` | Removing content that the desired state and Git cannot create again: a cluster, a pool, a bucket, a file system, an RBD image, the disks of a virtual machine, registry content, the content of the Git server. |
+| `data-loss` | Removing an add-on run from a living cluster when it has a `k8s` step or a placed Secret. The effect names the add-on run and the cluster. |
+| `data-loss` | Ending a credential that was given to a holder outside the plan. |
+| `data-loss` | Every `undo` playbook of a package. |
+| `data-loss` | Every `forget`. |
+| `data-loss` | `git repo publish --force`; a `git repo import` that makes commits unreachable; `git repo delete` of a copy that has commits the server lacks. |
+| `data-loss` | Removing the managed Git server after its last sync back failed. |
+| `data-loss` | `context delete`. |
+| `trust` | A host key that `machine trust` records, new or changed; a new or changed declared exception to TLS verification; a Secret placed where it was not placed before. Host keys that Bootwright makes for its own install are not an effect. |
+| `trust` | A new or changed declared source that is not the vendor's default. |
+| `trust` | Taking back a marked thing that has no record. |
+| `trust` | `context restore` and `context init --from-git`, which make this controller the owner. |
+
+Each domain file lists its own effects with their class and links here.
+
+### Power
+
+- **SAFETY-26** Before a step inserts media, writes firmware or boots an
+  installer, Bootwright MUST prove that the Machine is off.
+  [hardware]
+- **SAFETY-27** In a step, Bootwright MUST NOT power off a Machine unless its
+  system was installed by Bootwright (`install`) or by an installer that
+  Bootwright booted (`clusterInstalled`), or the Machine is a virtual machine
+  that the plan removes.
+- **SAFETY-28** Bootwright MUST NOT power off, install, erase or remove a
+  `provided` Machine.
+- **SAFETY-29** When Bootwright powers on a Machine for a short task, it MUST
+  leave the Machine in the power state that it found, or report that the
+  Machine stays on.
+
+### The controller
+
+- **SAFETY-30** Bootwright MUST refuse, before any change, a step or a command
+  that would install, erase, remove, power, change the media of or reset the
+  BMC of the controller host, the Machine with `spec.access.local`
+  ([machines](../base/machines.md)).
+- **SAFETY-31** Bootwright MUST treat as the controller host also every
+  Machine whose recorded or observed system UUID or MAC address equals one of
+  the controller host's own.
+
+### One command at a time on an object
+
+There is no lock on a context, because work that does not depend on other
+work never waits. Only the object is exclusive.
+
+- **SAFETY-5** Bootwright MUST NOT let two commands act on the same object at
+  the same time; the second command reports the object as busy and never
+  waits.
+- **SAFETY-32** Every changing command MUST hold each object that it acts on,
+  from before its first effect on that object until its last one ends; an
+  operation takes its holds after the plan is accepted.
+- **SAFETY-33** If another command holds an object, Bootwright MUST block that
+  object with `safety.object-busy`.
+- **SAFETY-34** Bootwright MUST NOT take a hold for `context update`,
+  `secret set`, `secret generate`, `catalog ... add`, `git repo sync` or the
+  sync timer, because they only add input.
+- **SAFETY-35** While an operation runs in the context, Bootwright MUST
+  refuse `context backup`, `context restore`, `context delete`,
+  `git repo publish`, `git repo import`, `git repo delete` and
+  `secret rotate-key`.
+- **SAFETY-36** Bootwright MUST record with each hold the command that holds
+  it.
+- **SAFETY-37** When the process of a holding command is gone, the next
+  command that meets the hold MUST release it and record as `unknown`, until
+  it is observed, every step that the gone command had started.
+
+A command on a single held object ends without acting. A running operation
+keeps the commits and Secret versions that it pinned at its start (`PLAN-1`),
+so new input never changes it.
+
+### Unfinished work
+
+- **SAFETY-38** A step whose last attempt did not end cleanly MUST NOT act
+  until an observation proves that nothing of that attempt still works: no
+  local process, no open task at the provider, no remote worker.
+- **SAFETY-39** Before an effect that cannot be observed afterwards,
+  Bootwright MUST record an intent that names what the effect touches, for
+  example the disks of an OSD that is being created.
+- **SAFETY-40** A clean-up of half-done work MUST touch only what its intent
+  record names.
+
+### No bypass
+
+- **SAFETY-41** Bootwright MUST NOT offer a flag that skips or relaxes a
+  safety rule.
+- **SAFETY-42** Bootwright MUST end an `unknown` state only with an
+  observation that gives an answer, never because of time, an acceptance or a
+  new Bootwright build.
+
+`git repo publish --force` forces Git history under the acceptance id. It
+skips no safety rule.
+
+## Scenarios
+
+### SAFETY-S1 A lab context finds the production virtual machines
+
+Proves: SAFETY-1, SAFETY-2, SAFETY-8.
+
+- Given a context `lab` on another controller, whose `foundation` is a clone
+  of the production one
+- And its provider `kubevirt-ocp-east` reaches the same host cluster as
+  production
+- When the operator runs `bootwright apply` in `lab`
+- Then the observation finds the virtual machine `hub-east-master-01`, with
+  the owner mark of the production context
+- And Bootwright reports it with `safety.foreign` and blocks `hub-east` and
+  everything that needs it
+- And it changes nothing on that virtual machine
+
+### SAFETY-S2 An unattended install after a disk was replaced
+
+Proves: SAFETY-4, SAFETY-19, SAFETY-20, SAFETY-22.
+
+- Given the system on `ceph-dc1-03` was lost, and `bootwright apply --dry-run`
+  showed the install on its root disk as a `data-loss` effect with the
+  disk's serial number and the acceptance id `3f9a1c0b2e7d`
+- And then the root disk was replaced, and the operator declared the new
+  serial number with `context update`
+- When a pipeline runs `bootwright apply --accept 3f9a1c0b2e7d`
+- Then the plan's list of sensitive effects names the new serial number
+- And Bootwright refuses with `safety.acceptance-required` before any change
+- And `--yes` without `--accept` would be refused the same way
+
+### SAFETY-S3 A BMC that does not answer
+
+Proves: SAFETY-3, SAFETY-8, SAFETY-38.
+
+- Given the last install of `ceph-dc2-02` ended `unknown`
+- When the operator runs `bootwright apply` and the BMC of `ceph-dc2-02`
+  times out
+- Then Bootwright keeps the state `unknown` and reports
+  `safety.unknown-state`
+- And it does not install the machine again
+- And `ceph-stretch` and what needs it are blocked, while the installs of
+  `ocp-east` and `ocp-west` continue
+- And the command ends with exit code 1
+
+### SAFETY-S4 A second command during an apply
+
+Proves: SAFETY-5, SAFETY-33, SAFETY-34, SAFETY-35.
+
+- Given an `apply` that is installing the six data machines of `ceph-stretch`
+- When the operator runs `bootwright machine stop --name ceph-dc1-01`
+- Then that command reports `safety.object-busy` and ends without acting
+- When the operator runs `bootwright secret set --name gitlab-root-password`
+- Then the value is stored, and the running apply keeps its pinned version
+- When the operator runs `bootwright context backup --output-file b.enc`
+- Then it is refused with `safety.context-busy`
+
+### SAFETY-S5 Two contexts declare one server
+
+Proves: SAFETY-12, SAFETY-13, SAFETY-14.
+
+- Given a context `prod` that has installed `ceph-dc1-01` and claimed it
+- And a context `lab` on the same controller that declares a Machine with the
+  same BMC endpoint
+- When the operator runs `bootwright apply` in `lab`
+- Then `lab` blocks that Machine with `safety.claimed-elsewhere` before any
+  power or media effect
+- And if one `foundation` declared that BMC endpoint twice, Bootwright would
+  refuse it with `safety.duplicate-hardware`
+
+### SAFETY-S6 The installer finds another disk
+
+Proves: SAFETY-6, SAFETY-17, SAFETY-18.
+
+- Given the root disk of `ocp-east-02` is declared by serial number
+- And someone replaced that disk with another disk of the same size
+- When the installer of `ocp-east` checks the disk right before its first
+  write
+- Then it finds no disk with that serial number and size, and it stops
+- And it writes no disk
+- And Bootwright reports `safety.identity-mismatch` and blocks `ocp-east`
+
+### SAFETY-S7 Taking back after a restore
+
+Proves: SAFETY-9, SAFETY-10, SAFETY-11.
+
+- Given a context that was restored from a backup older than its last
+  operation
+- And the pool `fdf-hub-west-rbd` carries the context's owner mark but has no
+  record
+- When the operator runs `bootwright apply`
+- Then the plan shows "take back CephPool fdf-hub-west-rbd" as a `trust`
+  effect, with its native id
+- And the pool is not changed until the operator accepts the acceptance id
+- And after the acceptance Bootwright records the pool and compares its
+  request
+
+## Diagnostics
+
+| Code | Class | When | What the operator does |
+| --- | --- | --- | --- |
+| `safety.acceptance-required` | refused | SAFETY-4, SAFETY-22: the plan has sensitive effects and no matching acceptance id was given. | Run the command with `--dry-run` and review the sensitive effects. Then run it again and type the id, or pass `--accept <id>`. |
+| `safety.context-busy` | refused | SAFETY-35: an operation runs, and this command changes what every operation rests on; also `install` while an operation runs in any context, and any operation, `install` or `uninstall` while `install` or `uninstall` works ([controller](../base/controller.md)). | Wait until `bootwright status` shows no running operation and no `install` or `uninstall` works, then run the command again. |
+| `safety.object-busy` | blocked | SAFETY-5, SAFETY-33: another command holds the object. | Find the holding command with `bootwright status`. Run the same command again after it ends. |
+| `safety.claimed-elsewhere` | blocked | SAFETY-14: another context on this controller drives the physical machine. | Run `destroy` or `forget` for the Machine in the context that claims it, or remove the Machine from this `foundation`. |
+| `safety.foreign` | blocked | SAFETY-2: a thing with the expected name exists, and its ownership proof does not hold. | Find its owner. Remove it with its owner's tools, or change the declared name or place. Then run `bootwright apply` again. |
+| `safety.unknown-state` | blocked | SAFETY-3, SAFETY-37, SAFETY-38: an observation gave no answer. | Restore access to the BMC, API or host that the message names, then run the same command again. If the thing is gone for good, run `bootwright forget --kind <K> --name <n>`. |
+| `safety.identity-mismatch` | blocked | SAFETY-6, SAFETY-16, SAFETY-18: a machine or a disk is not the recorded one. | Check the hardware. For a replaced disk, declare its new serial number or WWN with `bootwright context update`, then run `bootwright apply`. For a replaced machine, follow the replacement path in [destroy](destroy.md). |
+| `safety.duplicate-hardware` | refused | SAFETY-12: two Machines declare the same BMC endpoint, system UUID, MAC address or disk identifier. | Correct the input files so that each identity is declared once, commit them with `bootwright context update`, then run the command again. |
+| `safety.machine-on` | blocked | SAFETY-26, SAFETY-27: a step needs a Machine off, or needs the guests on a network or trunk off, and Bootwright may not or could not power them off. | Run `bootwright machine stop --name <m>` for each Machine that the message names, or power it off by its own means when the message says Bootwright may not. Then run the same command again. |
+| `safety.controller-target` | refused | SAFETY-30, SAFETY-31: a step or command would install, erase, remove, power, change the media of or reset the BMC of the controller host. | Remove the controller from the selection, or correct its Machine declaration. Then run the command again. |
+| `safety.power-left-on` | note | SAFETY-29: Bootwright could not put a Machine back in the power state it found. | Power the Machine off by its own means if it must be off; Bootwright leaves it on. |

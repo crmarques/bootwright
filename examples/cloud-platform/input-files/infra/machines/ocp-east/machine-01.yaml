@@ -1,0 +1,34 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: ocp-east-01
+spec:
+  site: dc1
+  hardware:
+    providerRef: openshift-bare-metal
+    bmc:
+      address: https://bmc-ocp-east-01.example.test/redfish/v1/Systems/1
+      tls:
+        trustBundleRef: example-ocp-bmc-ca
+    nics:
+      - name: eno1
+        macAddress: 00:00:5e:00:53:01
+        segmentRef: machine-east
+      - name: eno2
+        macAddress: 00:00:5e:00:53:02
+        segmentRef: machine-east
+    rootDisk:
+      serialNumber: EXAMPLE-OCP-EAST-01-ROOT
+      sizeBytes: 480103981056
+  os:
+    clusterInstalled: {}
+  network:
+    configRef: machine-east
+    installAddressRef: ip
+    addresses:
+      - name: ip
+        address: 192.0.2.85
+        interface: bond0.101
+      - name: ceph-public
+        address: 198.51.100.31
+        interface: bond0.200

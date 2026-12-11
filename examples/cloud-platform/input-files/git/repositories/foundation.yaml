@@ -1,0 +1,13 @@
+# The input files of the platform. foundation is a repository like the others
+# on the server, but no engine applies it and no layer owns it.
+apiVersion: bootwright.io/v1alpha1
+kind: GitRepository
+metadata:
+  name: foundation
+spec:
+  description: The input files of the platform.
+  serverRef: gitlab
+  project: platform/foundation
+  branch: main
+  syncBack:
+    interval: 10m

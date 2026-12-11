@@ -1,0 +1,11 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitRepository
+metadata:
+  name: infra-basic
+spec:
+  description: Storage, node networks, load balancer, virtualization, certificates.
+  serverRef: gitlab
+  project: platform/infra-basic
+  branch: main
+  syncBack:
+    interval: 10m

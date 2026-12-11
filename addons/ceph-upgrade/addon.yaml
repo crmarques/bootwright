@@ -1,0 +1,48 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: ceph-upgrade
+spec:
+  version: 0.1.0
+  description: Moves a Ceph cluster to one release image with the vendor's tools; one binding is one upgrade hop.
+  target:
+    kind: CephCluster
+
+  # One binding is one hop. Several hops may put this add-on on one Ceph
+  # cluster; the afterRefs of the bindings order them.
+  repeatable: true
+
+  inputs:
+    values:
+      - name: image
+        type: string
+        description: The Ceph container image of the release that the hop reaches, as a tag or a digest.
+      - name: packagesVersion
+        type: string
+        description: The version and release of the cephadm and ceph-common packages of that release, for example 20.2.1-405.el9cp, without an epoch.
+
+  flow:
+    # No undo: cephadm does not go back to an older release.
+    # The timeout covers the packages of every host and the whole rolling
+    # upgrade of the daemons.
+    - name: upgrade
+      timeout: 6h
+      ansible:
+        playbook: ansible/upgrade.yaml
+        hosts:
+          # Every Ceph host: the vendor's preflight playbook moves its packages.
+          - group: ceph_hosts
+            target: true
+          # One Ceph host with the _admin label. cephadm keeps the cluster's
+          # configuration and admin keyring in /etc/ceph there, so the ceph
+          # command works on it.
+          - group: ceph_admin
+            target: true
+            cephadmLabel: _admin
+            count: 1
+        target:
+          # fsid: the playbook checks that the admin host belongs to this
+          # cluster. packagesRepository: the packages of the hop come from the
+          # repository that the Ceph cluster declares.
+          facts: [fsid, packagesRepository]
+        values: [image, packagesVersion]

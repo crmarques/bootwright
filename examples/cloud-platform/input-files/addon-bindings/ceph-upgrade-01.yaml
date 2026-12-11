@@ -1,0 +1,17 @@
+# One upgrade hop of ceph-stretch, from the install image v9.9.1-27200 to the
+# next release. The packages are those of that release.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: ceph-upgrade-01
+spec:
+  addon:
+    name: ceph-upgrade
+    version: 0.1.0
+  targets:
+    kind: CephCluster
+    names: [ceph-stretch]
+  inputs:
+    values:
+      image: cp.icr.io/cp/ibm-ceph/ceph-9-rhel9:v9.9.2-27650
+      packagesVersion: "20.2.1-433.el9cp"

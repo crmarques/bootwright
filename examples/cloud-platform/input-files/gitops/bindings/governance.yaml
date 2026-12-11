@@ -1,0 +1,21 @@
+# All four clusters: the quotas go to the workload clusters, the policies to
+# the active hub. Nothing of this repository goes to hub-west yet, so it gets
+# no root Application there until a binding puts a step on it, for example
+# when hub-west becomes the active hub.
+apiVersion: bootwright.io/v1alpha1
+kind: GitOpsBinding
+metadata:
+  name: governance
+spec:
+  repositoryRef: governance
+  engineRef: argocd
+  destination:
+    kind: OpenShiftCluster
+    selector:
+      matchExpressions:
+        - key: role
+          operator: In
+          values: [workload, hub]
+  syncPolicy:
+    selfHeal: true
+    prune: false

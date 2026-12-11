@@ -1,0 +1,7 @@
+# People keep this folder. Bootwright created it empty and never changes it.
+# The binding `platform-apps` applies it, as it is, on every workload cluster.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - limits.yaml

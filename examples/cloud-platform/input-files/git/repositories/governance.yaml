@@ -1,0 +1,11 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitRepository
+metadata:
+  name: governance
+spec:
+  description: Quotas, policies, controls, roles and access.
+  serverRef: gitlab
+  project: platform/governance
+  branch: main
+  syncBack:
+    interval: 10m

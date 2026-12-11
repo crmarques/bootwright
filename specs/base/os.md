@@ -1,0 +1,525 @@
+# Operating systems
+
+This file covers how Bootwright installs Red Hat Enterprise Linux (RHEL) on a
+Machine with the vendor installer, or with a template clone on vSphere. It
+covers the update during that install, the registration with Red Hat or a
+Satellite, and the removal of that registration at `destroy`. It owns the
+kinds `MachineImage`, `MachineInstallProfile` and `Entitlement`.
+
+- **Area:** `os` (rules `OS-n`, codes `os.*`)
+- **Owns:** the install with Anaconda and a Kickstart; the template clone of a vSphere Machine; what an installed system holds (the owner mark, the SSH host keys, the lifecycle login, the network); the update mode of an install; registration and unregistration
+- **Related:** [machines](machines.md), [providers](providers.md), [networks](networks.md), [services](services.md), [environment](../api/environment.md), [plan](../lifecycle/plan.md), [safety](../lifecycle/safety.md), [destroy](../lifecycle/destroy.md), [trust](../trust/trust.md), [secrets](../trust/secrets.md), [access](../trust/access.md), [bindings](../gitops/bindings.md), [decisions](../decisions.md)
+
+## Scope
+
+- The `Machine` kind, its OS choice (`install`, `clusterInstalled`, `provided`), its disks, `onInstall`, `onRemoval`, power and discovery: [machines](machines.md).
+- Addresses, interfaces and the composed NMState of a Machine: [networks](networks.md).
+- The `ArtifactServer`, `DNSServer`, `NTPServer` and `Proxy` that an install uses, and private content: [services](services.md).
+- How the virtual machine of an install is created and removed: [providers](providers.md).
+- The lifecycle key that every lifecycle login uses: [environment](../api/environment.md).
+- The OS of an OpenShift node, which the cluster installer writes: [openshift](openshift.md).
+- The Ceph registry login and the licence acceptance: [ceph](ceph.md).
+- Ownership, taking back, the claim, the disk identity check, the classes of sensitive effects and power: [safety](../lifecycle/safety.md).
+- The session commands and `machine enroll` for a `provided` Machine: [access](../trust/access.md).
+- Sources, TLS, the catalog and host-key trust: [trust](../trust/trust.md).
+
+## Model
+
+| Kind | Declares | Used by |
+| --- | --- | --- |
+| `MachineImage` | The install media: a catalog artifact, or an HTTPS URL. | A `MachineInstallProfile`. |
+| `MachineInstallProfile` | The RHEL version, the image, the package source, the update mode, the proxy and time servers, the partitioning, the packages, the security settings and the registration. | A Machine with `spec.os.install.profileRef`. |
+| `Entitlement` | How a RHEL system registers: the organization, the activation key, and an optional Satellite. | A `MachineInstallProfile`. |
+
+The install of one Machine is one step ([plan](../lifecycle/plan.md)). It
+needs the Machine, the `ArtifactServer` of the profile, and the managed
+services that the install uses. The step has these parts, in order:
+
+1. Make an install id and record it as intent. Generate the SSH host keys.
+2. Derive the Kickstart and build the install image with `mkksiso`.
+3. Publish the install image and the private files on the artifact server.
+4. Boot the installer in the provider's way ([machines](machines.md)). The
+   installer partitions, installs, registers and writes the owner mark. Then
+   it powers the machine off.
+5. Eject the media and boot the installed disk.
+6. Apply the composed NMState of the Machine.
+7. Update the packages as the update mode asks.
+8. Prove that the install is done, record it, and withdraw what was published.
+
+A vSphere Machine whose placement declares a template is cloned in place of
+parts 2 to 5 ([Template clone](#template-clone)). An add-on run on the
+Machine starts after this step is done ([bindings](../gitops/bindings.md)). A
+`provided` Machine is never installed or registered by these steps; what may
+change it is in [machines](machines.md).
+
+The profile of the six Ceph data machines of the example:
+
+```yaml
+apiVersion: bootwright.io/v1alpha1
+kind: MachineInstallProfile
+metadata:
+  name: rhel-ceph-node
+spec:
+  os:
+    version: "9.8"
+  installer:
+    imageRef: rhel-boot
+    artifactServerRef: artifact-server
+    artifactServerEndpointRef: ip-https
+    packageSource: subscription
+  subscription:
+    entitlementRef: rhel
+  updates:
+    policy: release
+  customizations:
+    localization:
+      timezone: America/Sao_Paulo
+    packages:
+      install: [podman, lvm2, chrony, firewalld]
+    repositories:
+      subscription:
+        enable:
+          - rhel-9-for-x86_64-baseos-rpms
+          - rhel-9-for-x86_64-appstream-rpms
+    services:
+      enabled: [sshd, chronyd, firewalld]
+      disabled: [kdump]
+    security:
+      firewall:
+        enabled: true
+      fips:
+        enabled: true
+      diskEncryption:
+        unlock:
+          tpm2: {}
+        recoveryPassphraseRef: rhel-luks-recovery
+```
+
+## Vendor tools
+
+| Effect | Vendor tool or resource |
+| --- | --- |
+| Install the system | Anaconda with a Kickstart (`autopart`, `clearpart`, `network`, `rhsm`, `%pre`, `%post`). |
+| Put the Kickstart in the install image | Lorax `mkksiso`. |
+| Boot the installer | The provider's boot path: Redfish virtual media, or the hypervisor ([machines](machines.md)). |
+| Install by a template clone | A vCenter full clone of the template; cloud-init with `guestinfo.metadata` and `guestinfo.userdata`. |
+| Register in the installer | The Kickstart `rhsm` command with `--organization`, `--activation-key`, `--rhsm-baseurl`, `--proxy`, and for a Satellite `--server-hostname` with the `not-satellite:` prefix. |
+| Trust a Satellite | Its CA bundle in `/etc/rhsm/ca/`, and the RHSM settings `server.hostname`, `server.prefix`, `server.port`, `server.insecure=0` and `rhsm.baseurl`. |
+| Register a clone, read and remove a registration | `subscription-manager register`, `subscription-manager identity`, `subscription-manager unregister`. |
+| Configure the network of the installed system | `nmstatectl apply` with a checkpoint, `nmstatectl show`. |
+| Pin the release | `subscription-manager release --set` or `--unset`; on a system without registration, dnf's `releasever` variable. |
+| Update the packages | `dnf upgrade --refresh`. |
+| Read the installed version | `VERSION_ID` in `/etc/os-release`. |
+| FIPS mode | The `fips=1` installer boot option; `fips-mode-setup --check`. |
+| Encrypt the root disk | Kickstart LUKS2 encryption; `clevis luks bind` with the `tpm2` pin. |
+
+## Ownership proof
+
+| Native object | Proof | What absent means |
+| --- | --- | --- |
+| An installed system | The owner mark on the system: a file that only root can read, with the context id, the Machine name and the install id. Where a record exists, the install id must equal the recorded one. | On a virtual Machine: the provider proves that the machine or its root disk is absent ([providers](providers.md)). On a physical Machine: `destroy` removed the mark (OS-55) and recorded that, or the system answers through the lifecycle login and carries no owner mark of this context. Power state alone, or a missing record, never means absent; a system that cannot be read is `unknown`; the way out is the one that [state](../lifecycle/state.md) gives. |
+| A registration | The consumer UUID that Bootwright recorded. The system must report the same UUID. | The system reports no consumer. |
+| What an install publishes on the artifact server | The path under this context's own folder that the record names ([services](services.md)). | The path does not exist. |
+
+A physical machine is never owned. Bootwright owns only the system that it
+installs on it.
+
+## Rules
+
+### Install
+
+- **OS-1** Bootwright MUST install the OS of a Machine whose OS is `install`
+  with Anaconda, driven by a Kickstart that it derives from the pinned desired
+  state alone.
+- **OS-2** Bootwright MUST build the install image from the declared
+  `MachineImage` with Lorax `mkksiso`, with the Kickstart inside it.
+- **OS-3** Bootwright MUST NOT put a secret value in the Kickstart or in the
+  install image.
+- **OS-4** Bootwright MUST boot an installer only on a Machine whose installed
+  system observes as `absent`.
+- **OS-5** When a field of the profile, the image or the Entitlement changes
+  after an install, Bootwright MUST report `apply.initial-field-changed` and
+  MUST NOT install again.
+- **OS-6** Bootwright MUST set the host name of the installed system to the
+  Machine's fully qualified name ([machines](machines.md)).
+- **OS-7** Bootwright MUST lock the root account of the installed system.
+- **OS-8** Bootwright MUST turn off SSH password login on the installed system.
+- **OS-9** Where the profile declares `security.ssh.allowedSources`,
+  Bootwright MUST make the Kickstart write firewalld rules that accept SSH
+  only from those sources and from the controller. Rests on DEC-99.
+- **OS-10** Bootwright MUST make the last part of the Kickstart remove every
+  copy of the Kickstart from the installed system.
+- **OS-11** Where the profile names a `Proxy`, Bootwright MUST write it into
+  the registration settings and the repository settings of the installed
+  system.
+- **OS-12** Where the profile names a `Proxy`, Bootwright MUST make the
+  installer use it for the registration (`rhsm --proxy`) and for every package
+  that the installer downloads.
+
+The install address and its checks: [networks](networks.md). The installer
+brings up that one static IPv4 address from its boot options, before it
+fetches its files from the artifact server.
+
+A changed profile acts only at the next install. To install again, the
+operator runs `destroy` on the Machine, or `forget` when the system cannot be
+reached, and then runs `apply`.
+
+### Private files and media
+
+- **OS-13** Bootwright MUST give the installer the registration values, the
+  recovery passphrase and the private host keys only as private content of
+  the artifact server ([services](services.md)).
+- **OS-14** Bootwright MUST make the installer verify the artifact server with
+  the CA certificate that Bootwright puts into the install image.
+- **OS-15** When the install is done, Bootwright MUST remove from the artifact
+  server everything that it published for that install.
+- **OS-16** When the installer has powered the machine off, Bootwright MUST
+  eject the install media before it boots the installed disk.
+
+### Disks
+
+- **OS-17** Bootwright MUST give the installer the identity of every disk that
+  the install overwrites or clears, the root disk and each data disk with
+  `onInstall: metadataClear`, so that the installer stops before its first
+  write to a disk whose identity does not match (`SAFETY-6`).
+
+### Network of the installed system
+
+- **OS-18** After the installed system first boots, Bootwright MUST apply the
+  composed NMState of the Machine ([networks](networks.md)) with
+  `nmstatectl apply` under a checkpoint, and MUST NOT commit the checkpoint
+  before the lifecycle login answers again.
+
+A checkpoint that is not committed rolls back, so a wrong NMState never cuts
+Bootwright off from the system.
+
+### Template clone
+
+- **OS-19** Where the vSphere placement of a Machine declares `template`,
+  Bootwright MUST install the Machine as a full clone of that template
+  ([providers](providers.md)) and MUST NOT boot the RHEL installer on it.
+  Rests on DEC-94.
+- **OS-20** Bootwright MUST give a clone its generated host keys, the
+  lifecycle login, the network and the owner mark as cloud-init guestinfo,
+  and MUST NOT use vSphere guest customization.
+  Rests on DEC-94.
+- **OS-21** Where the profile of a clone names an `Entitlement`, Bootwright
+  MUST register the clone after its first boot with
+  `subscription-manager register` over the lifecycle login.
+  Rests on DEC-94.
+
+The template gives the partitioning, the packages and the security settings.
+A clone then takes the update mode and the proof of an install of this file,
+so a template without FIPS or disk encryption fails the proof where the
+profile asks for them.
+
+### Owner mark, host keys and lifecycle login
+
+- **OS-22** Before Bootwright boots an installer, it MUST record a new install
+  id for the Machine.
+- **OS-23** Bootwright MUST make the installer write the owner mark on the
+  installed system, with the context id, the Machine name and the install id.
+- **OS-24** Before an install, Bootwright MUST generate the SSH host key pairs
+  of the system and keep them in the keyring as the produced value
+  `ssh-host-keys` of the Machine.
+- **OS-25** Bootwright MUST connect to an installed system only when the
+  system presents one of the host keys that Bootwright generated for it.
+- **OS-26** Bootwright MUST make the installer create the lifecycle login: the
+  account `lifecycle`, with no password, the public part of the Environment's
+  lifecycle key as its only key, and `sudo` without a password.
+- **OS-27** Bootwright MUST reach an installed system for its own steps only
+  through the lifecycle login.
+
+The host keys are known before the first connection, so nobody confirms them
+with `machine trust`. A controller without a backup reaches the system only
+as [state](../lifecycle/state.md) describes.
+
+### Registration
+
+- **OS-28** Where the profile names an `Entitlement`, Bootwright MUST make the
+  installer register the system with the Kickstart `rhsm` command, to Red
+  Hat's hosted service or to the Satellite that the Entitlement declares.
+- **OS-29** Where the Entitlement declares a Satellite, Bootwright MUST give
+  the installer the Satellite's CA bundle and RHSM settings over verified TLS.
+- **OS-30** Where the Entitlement declares a Satellite, Bootwright MUST NOT let
+  the installer download or run the Satellite's provisioning script.
+- **OS-31** Bootwright MUST NOT run `subscription-manager clean` or pass
+  `--force` or `--insecure` to `subscription-manager`.
+- **OS-32** When a registered system first answers, Bootwright MUST record the
+  consumer UUID that `subscription-manager identity` reports.
+- **OS-33** Bootwright MUST use an `Entitlement` only to register a RHEL
+  system that Bootwright installs.
+  Rests on DEC-75.
+
+On a Satellite, the activation key also selects the content view and the
+lifecycle environment.
+
+### Update mode
+
+- **OS-34** Where `spec.updates.policy` is `none`, Bootwright MUST NOT update
+  packages after the installer ends.
+  Rests on DEC-80.
+- **OS-35** Where `spec.updates.policy` is `release`, Bootwright MUST pin the
+  release to `spec.os.version` before it runs `dnf upgrade --refresh`.
+  Rests on DEC-80.
+- **OS-36** Where `spec.updates.policy` is `latest`, Bootwright MUST remove any
+  release pin before it runs `dnf upgrade --refresh`.
+  Rests on DEC-80.
+- **OS-37** When an update changed packages, Bootwright MUST reboot the system
+  before it proves the install.
+  Rests on DEC-80.
+- **OS-38** If `spec.updates.policy` is `release` or `latest` and the profile
+  names no Entitlement and no `repositories.configure` entry, Bootwright MUST
+  refuse the profile (`os.invalid`).
+  Rests on DEC-80.
+- **OS-39** Bootwright MUST NOT update the packages of an installed system
+  after its install step, except through an add-on run on that Machine.
+  Rests on DEC-78.
+
+A later update is a hop: one binding of a `repeatable` add-on whose target
+kind is `Machine`, ordered with `afterRefs`. The default add-ons hold no OS
+update add-on. Versions are compared for equality only. The update keeps
+every check of the vendor tool on ([trust](../trust/trust.md)).
+
+### FIPS and disk encryption
+
+- **OS-40** Where `security.fips.enabled` is `true`, Bootwright MUST boot the
+  installer with `fips=1`.
+- **OS-41** Where `security.fips.enabled` is `true`, Bootwright MUST generate
+  only host keys of a FIPS-approved type and MUST NOT generate an Ed25519 key.
+- **OS-42** If `security.fips.enabled` is `true` and the lifecycle key is an
+  Ed25519 key, Bootwright MUST refuse the profile (`os.invalid`).
+- **OS-43** Where `security.diskEncryption` is declared, Bootwright MUST make
+  the installer encrypt the root disk with LUKS2, bind it to the TPM2 with
+  clevis, and put the recovery passphrase in a second key slot.
+- **OS-44** If `unlock.tpm2.pcrIds` holds 4, 8 or 9, Bootwright MUST refuse
+  the profile (`os.invalid`).
+
+An update of the kernel or the boot loader changes PCRs 4, 8 and 9. A disk
+sealed to them then waits for the recovery passphrase at the console.
+
+### Proof of an install
+
+- **OS-45** Bootwright MUST record an install `done` only when all of these
+  hold:
+  - the system answers through the lifecycle login, with its generated host key;
+  - the owner mark holds this context id and the recorded install id;
+  - the media is ejected and the machine runs from its installed disk;
+  - the interfaces, addresses and routes of the composed NMState read back as declared;
+  - `VERSION_ID` equals `spec.os.version` (`none`, `release`), or has its major (`latest`);
+  - FIPS mode is on, where the profile asks for it;
+  - the root device is LUKS2 with a `tpm2` binding, where the profile asks for it;
+  - the consumer UUID is recorded, where the profile registers.
+- **OS-46** If one of these does not hold after the installer ended,
+  Bootwright MUST record the step `failed` (`os.install-not-proved`).
+- **OS-47** If the machine has not powered off when the timeout of the
+  installer passes, Bootwright MUST record the step `unknown`
+  (`os.installer-unfinished`).
+- **OS-48** When an observation of an install that is not recorded `done`
+  finds the owner mark with this context id and the recorded install id while
+  the proof is not complete, Bootwright MUST answer `partial` and MUST NOT
+  boot an installer.
+- **OS-49** When Bootwright observes an install that is recorded `done`, it
+  MUST NOT compare `VERSION_ID` with `spec.os.version`.
+
+Under `latest`, the installed minor can be newer than `spec.os.version`, so
+Bootwright records the minor that it finds. A later update by a hop leaves
+the install `present`.
+
+### Removal
+
+- **OS-50** When `destroy` removes an installed Machine, Bootwright MUST
+  unregister its recorded consumer with `subscription-manager unregister`
+  before it removes the installed system or the machine.
+- **OS-51** Bootwright MUST unregister a consumer only when the system reports
+  the recorded consumer UUID.
+- **OS-52** If the system reports another consumer, Bootwright MUST leave that
+  registration in place and list it as left in place
+  (`destroy.left-in-place`).
+- **OS-53** When the system is off at `destroy`, Bootwright MUST power it on
+  for the unregistration and power it off again afterwards.
+- **OS-54** If the system does not answer at `destroy`, Bootwright MUST NOT
+  unregister it, MUST continue the removal, and MUST list the recorded
+  consumer UUID and the registration server as left in place
+  (`destroy.left-in-place`).
+- **OS-55** When `destroy` releases a physical Machine, Bootwright MUST remove
+  the owner mark and the lifecycle login's key from the system after the
+  unregistration.
+- **OS-56** When `forget` drops an installed Machine, Bootwright MUST list its
+  recorded consumer UUID and the registration server as things that may
+  still exist.
+
+On a physical Machine the installed system stays on the disk unless the
+disk's `onRemoval` erases it ([machines](machines.md)).
+
+### Sensitive effects
+
+The classes are defined in [safety](../lifecycle/safety.md).
+
+| Effect | Class |
+| --- | --- |
+| An install on the root disk of a Machine. The effect names the machine's UUID and the root disk's serial number or WWN. | `data-loss` |
+| A new or changed `MachineImage` URL, `repositories.configure` URL or key URL, or Satellite host name. | `trust` |
+| Taking back an installed system that carries this context's owner mark and has no record. | `trust` |
+
+## Scenarios
+
+### OS-S1 A Ceph machine is installed and registered with the Satellite
+
+Proves: OS-1, OS-15, OS-16, OS-22, OS-23, OS-28, OS-30, OS-32, OS-35, OS-45, OS-18.
+
+- Given `ceph-dc1-01` with profile `rhel-ceph-node` and the Entitlement `rhel` with a Satellite
+- When the operator runs `bootwright apply` and gives the acceptance id
+- Then the installer registers the system with the activation key and does not run the Satellite's provisioning script
+- And Bootwright ejects the media, applies the composed NMState, pins release `9.8`, runs `dnf upgrade --refresh` and reboots
+- And it records the install `done` with the install id and the consumer UUID
+- And nothing of the install stays on the artifact server
+
+### OS-S2 A profile changes after the install
+
+Proves: OS-4, OS-5.
+
+- Given the six Ceph data machines are installed with `rhel-ceph-node`
+- When a commit adds a package to `rhel-ceph-node` and the operator runs `bootwright apply`
+- Then the plan shows the note `apply.initial-field-changed` for each of the six Machines
+- And no installer boots
+
+### OS-S3 A Ceph machine is destroyed
+
+Proves: OS-50, OS-51, OS-55.
+
+- Given `ceph-dc2-03` is installed, registered and recorded
+- When the operator runs `bootwright destroy --kind Machine --name ceph-dc2-03` and gives the acceptance id
+- Then, after the Machine left `ceph-stretch`, Bootwright unregisters the recorded consumer
+- And it removes the owner mark and the lifecycle login's key, then powers the machine off
+- And the system stays on the disk, because the disk declares no erase
+
+### OS-S4 The system does not answer at destroy
+
+Proves: OS-54.
+
+- Given an installed and registered Machine `ceph-dc2-03` whose system does not answer
+- When the operator runs `bootwright destroy --kind Machine --name ceph-dc2-03` and gives the acceptance id
+- Then Bootwright does not unregister the system and continues the removal
+- And `destroy.left-in-place` lists the recorded consumer UUID and the Satellite
+
+### OS-S5 The content view serves another minor
+
+Proves: OS-45, OS-46.
+
+- Given a profile with `updates.policy: release` and `os.version: "9.8"`, and an activation key whose content view serves only 9.6
+- When the install ends
+- Then the step is `failed` with `os.install-not-proved`, and the message names `VERSION_ID` 9.6
+- And no add-on run on that Machine starts
+
+### OS-S6 An install is interrupted
+
+Proves: OS-4, OS-47, OS-48.
+
+- Given an operation is interrupted while the installer of `ceph-dc1-03` works
+- When the operator runs `bootwright apply` again
+- Then Bootwright observes the machine first
+- And if the owner mark with the recorded install id answers, the install continues without a new installer boot
+- And if nothing answers, the step stays `unknown` and no installer boots
+
+## Diagnostics
+
+| Code | Class | When | What the operator does |
+| --- | --- | --- | --- |
+| `os.invalid` | refused | OS-38, OS-42, OS-44, or a condition of a field table of this file | Correct the profile as the message says, then run `bootwright validate`. For an Ed25519 lifecycle key, declare an RSA or ECDSA key and run `bootwright secret generate --name <secret> --renew`. For updates, name an Entitlement or a `repositories.configure` entry, or set `spec.updates.policy: none`. |
+| `os.installer-unfinished` | blocked | OS-47 | Read the installer's message on the machine's console and fix the cause. Run `bootwright machine stop --name <m> --hard` and `bootwright forget --kind Machine --name <m>`. Remove a host that the installer registered with the Satellite's or Red Hat's own tools. Then run `bootwright apply`. |
+| `os.install-not-proved` | failed | OS-46 | Fix what the message names, for example the content view or the declared version. Then run `bootwright destroy --kind Machine --name <m>` and `bootwright apply`. |
+
+## Fields
+
+### MachineImage
+
+The install media of a profile, from the catalog or from an HTTPS URL. A URL
+is a declared source ([trust](../trust/trust.md)). Every field is `initial`.
+
+| Field | Type | Req | Default | Change | Meaning |
+| --- | --- | --- | --- | --- | --- |
+| `spec.artifact` | string | one of | | | The name of a catalog artifact (`catalog artifact add`). |
+| `spec.url` | string | one of | | | An `https` URL of the media. |
+| `spec.trustBundleRef` | string | no | | | A `caBundle` Secret that verifies the server of `spec.url`. Only with `spec.url`. |
+
+```yaml
+apiVersion: bootwright.io/v1alpha1
+kind: MachineImage
+metadata:
+  name: rhel-boot
+spec:
+  artifact: rhel-9.8-x86_64-boot.iso
+```
+
+### MachineInstallProfile
+
+How a RHEL system is installed. Every field is `initial`. An installed
+Machine takes the proxy and the time servers of its profile; the Environment
+gives the defaults ([environment](../api/environment.md)).
+
+| Field | Type | Req | Default | Change | Meaning |
+| --- | --- | --- | --- | --- | --- |
+| `spec.os.version` | string | yes | | | The RHEL release as `<major>.<minor>`, for example `9.8`. |
+| `spec.installer.imageRef` | string | yes | | | The `MachineImage` that the installer boots. |
+| `spec.installer.artifactServerRef` | string | yes | | | The managed `ArtifactServer` that serves the install image and the private files. |
+| `spec.installer.artifactServerEndpointRef` | string | when | | | The endpoint of that ArtifactServer that the BMC and the installer use. Required when it has several ([services](services.md)). |
+| `spec.installer.packageSource` | string | no | `image` | | `image`: packages come from the install media. `subscription`: packages come from the content that the activation key selects; needs `spec.subscription.entitlementRef`. |
+| `spec.subscription.entitlementRef` | string | no | | | The `Entitlement` that the installer registers with. When absent, nothing is registered. |
+| `spec.updates.policy` | string | no | `release` | | `none`, `release` or `latest` (OS-34 to OS-36). |
+| `spec.proxy.proxyRef` | string | no | | | The `Proxy` for the installer, the registration and the repositories of the installed system. When absent, the system connects directly. |
+| `spec.proxy.endpointRef` | string | when | | | One endpoint of a managed Proxy. Required when it has several ([services](services.md)); refused for an external one. |
+| `spec.proxy.noProxy` | list of strings | no | `[]` | | Host names, domains and CIDRs that bypass the proxy. |
+| `spec.ntp[].serverRef` | string | yes, in the entry | | | An `NTPServer` that the installed system uses. When `spec.ntp` is absent, the vendor's default stays. |
+| `spec.ntp[].endpointRef` | string | when | | | One endpoint of a managed NTPServer. Required when it has several ([services](services.md)); refused for an external one. |
+| `spec.partitioning.home` | string | no | `automatic` | | `automatic`: the installer's automatic layout, with its own `/home`. `none`: no separate `/home`. |
+| `spec.customizations.localization.language` | string | no | `en_US.UTF-8` | | The system language. |
+| `spec.customizations.localization.formats` | string | no | the language | | The locale of dates, numbers and money. |
+| `spec.customizations.localization.keyboard` | string | no | `us` | | The keyboard layout. |
+| `spec.customizations.localization.timezone` | string | no | `UTC` | | The time zone. |
+| `spec.customizations.localization.additionalLocales` | list of strings | no | `[]` | | More locales to install. |
+| `spec.customizations.packages.install` | list of strings | no | `[]` | | Packages and `@groups` to install. |
+| `spec.customizations.packages.excludeDocs` | boolean | no | `false` | | Leave out package documentation. |
+| `spec.customizations.packages.installWeakDeps` | boolean | no | the vendor's default | | Install weak dependencies. |
+| `spec.customizations.repositories.subscription.enable` | list of strings | no | `[]` | | Repository ids to enable on the registration. Needs an Entitlement. |
+| `spec.customizations.repositories.subscription.disable` | list of strings | no | `[]` | | Repository ids to disable on the registration. Needs an Entitlement. |
+| `spec.customizations.repositories.configure[].id` | string | yes | | | The id of a repository that the installed system reads. |
+| `spec.customizations.repositories.configure[].baseURL` | string | yes | | | Its `https` URL. GPG checking stays on. |
+| `spec.customizations.repositories.configure[].gpgKeyURL` | string | no | | | The `https` URL of the key that signs the repository, a declared source ([trust](../trust/trust.md)). It becomes the `gpgkey` of the repository definition. When absent, the key must already be on the system. |
+| `spec.customizations.services.enabled` | list of strings | no | `[]` | | systemd units to enable. `sshd` is always enabled. |
+| `spec.customizations.services.disabled` | list of strings | no | `[]` | | systemd units to disable. Must not name `sshd`. |
+| `spec.customizations.security.selinux.mode` | string | no | `enforcing` | | `enforcing`, `permissive` or `disabled`. |
+| `spec.customizations.security.firewall.enabled` | boolean | no | the vendor's default | | Turns on firewalld. `true` needs `firewalld` in the packages. |
+| `spec.customizations.security.ssh.allowedSources` | list of strings | no | none | | CIDRs and Machine names that may open SSH. A Machine name stands for every address that the Machine declares, and the controller is always added. Needs `firewall.enabled: true`. When absent, the firewall does not limit the sources of SSH. |
+| `spec.customizations.security.fips.enabled` | boolean | no | `false` | | Installs the system in FIPS mode. |
+| `spec.customizations.security.diskEncryption.unlock.tpm2` | object | with `diskEncryption` | | | Binds the root disk to the TPM2. |
+| `spec.customizations.security.diskEncryption.unlock.tpm2.pcrIds` | list of integers | no | `[]` | | The PCRs that the binding seals to, from 0 to 23. Not 4, 8 or 9. |
+| `spec.customizations.security.diskEncryption.recoveryPassphraseRef` | string | with `diskEncryption` | | | A `token` Secret with the recovery passphrase. |
+
+### Entitlement
+
+How a RHEL system registers for content. When `spec.rhsm.satellite` is
+absent, the system registers with Red Hat's hosted service. Every field is
+`initial`.
+
+| Field | Type | Req | Default | Change | Meaning |
+| --- | --- | --- | --- | --- | --- |
+| `spec.rhsm.organizationRef` | string | yes | | | A `token` Secret with the organization id. |
+| `spec.rhsm.activationKeyRef` | string | yes | | | A `token` Secret with the activation key. |
+| `spec.rhsm.satellite.hostname` | string | with `satellite` | | | The host name of the Satellite or Capsule. |
+| `spec.rhsm.satellite.trustBundleRef` | string | with `satellite` | | | A `caBundle` Secret that verifies the Satellite. |
+| `spec.rhsm.satellite.contentBaseURL` | string | no | `https://<hostname>/pulp/content` | | The content root of the Satellite. |
+
+```yaml
+apiVersion: bootwright.io/v1alpha1
+kind: Entitlement
+metadata:
+  name: rhel
+spec:
+  rhsm:
+    organizationRef: satellite-org
+    activationKeyRef: satellite-activation-key
+    satellite:
+      hostname: satellite.example.test
+      trustBundleRef: satellite-ca-bundle
+```

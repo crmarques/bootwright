@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: shop
+  labels:
+    # The quota of the governance repository selects namespaces by this label.
+    quota: team-default

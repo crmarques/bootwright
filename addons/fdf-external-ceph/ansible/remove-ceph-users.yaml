@@ -1,0 +1,103 @@
+# The undo of export-ceph-details.yaml. Bootwright runs it only during
+# "destroy", with the "bw" of the step's record, after the StorageCluster and
+# the placed Secret are gone. The vendor script has no removal mode.
+#
+# It removes the Ceph users that carry the mark of this add-on run
+# (bw.addonRun.id), and then the marks. It matches no name pattern alone and
+# trusts no file: a user without that mark is never removed.
+#
+# It leaves, because other clusters can share it or because it is harmless:
+#   - the "csi" subvolume group of the file system;
+#   - the "rbd" application tag of the pool.
+#
+# Safe to run again: Ceph answers with exit code 0 when a user or a mark is
+# already gone. So the change report of the two removal tasks is not exact.
+
+- name: Remove the Ceph users of this add-on run
+  hosts: ceph
+  become: true
+  gather_facts: false
+  vars:
+    ceph: "{{ bw.objects.storageCluster }}"
+    cluster: "{{ bw.target.name | lower }}"
+    owner: "{{ bw.addonRun.id }}"
+    mark_prefix: fdf-external-ceph/owner/
+    work: /var/lib/fdf-external-ceph-undo/{{ cluster }}
+    ceph_command:
+      - cephadm
+      - shell
+      - --fsid={{ ceph.fsid }}
+      - --config={{ work }}/ceph.conf
+      - --keyring={{ work }}/ceph.keyring
+      - --
+      - ceph
+  tasks:
+    - name: Remove what an earlier run left
+      ansible.builtin.file:
+        path: "{{ work }}"
+        state: absent
+
+    - name: Make a private work folder
+      ansible.builtin.file:
+        path: "{{ work }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Remove the marked users, and always clean up
+      block:
+        - name: Copy the admin config of the Ceph cluster
+          ansible.builtin.copy:
+            src: "{{ ceph.adminConfig }}"
+            dest: "{{ work }}/ceph.conf"
+            mode: "0600"
+
+        - name: Copy the admin keyring of the Ceph cluster
+          ansible.builtin.copy:
+            src: "{{ ceph.adminKeyring }}"
+            dest: "{{ work }}/ceph.keyring"
+            mode: "0600"
+          no_log: true
+
+        - name: Read the marks of this package
+          ansible.builtin.command:
+            argv: "{{ ceph_command + ['config-key', 'dump', mark_prefix, '--format=json'] }}"
+          register: dump
+          changed_when: false
+
+        - name: Take the users that carry the mark of this add-on run
+          ansible.builtin.set_fact:
+            owned: >-
+              {{ dump.stdout | default('{}', true) | from_json | dict2items
+                 | selectattr('value', 'equalto', owner)
+                 | map(attribute='key')
+                 | map('regex_replace', '^' ~ (mark_prefix | regex_escape), '')
+                 | list }}
+
+        # A second guard. A mark can only name a user of the kinds that the
+        # script creates for one cluster, never an administrator or a daemon.
+        - name: Refuse a mark that names another kind of user
+          ansible.builtin.assert:
+            that:
+              - item is match('^client[.](healthchecker|csi-(rbd|cephfs)-(node|provisioner))-.+$')
+            fail_msg: "{{ item }} is not a user that this package creates."
+            quiet: true
+          loop: "{{ owned }}"
+
+        - name: Remove one user
+          ansible.builtin.command:
+            argv: "{{ ceph_command + ['auth', 'rm', item] }}"
+          loop: "{{ owned }}"
+          changed_when: true
+
+        - name: Remove its mark
+          ansible.builtin.command:
+            argv: "{{ ceph_command + ['config-key', 'rm', mark_prefix ~ item] }}"
+          loop: "{{ owned }}"
+          changed_when: true
+      always:
+        - name: Remove the work folder
+          ansible.builtin.file:
+            path: "{{ work }}"
+            state: absent

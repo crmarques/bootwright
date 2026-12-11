@@ -1,0 +1,19 @@
+# Quotas differ per workload cluster, so the folder has Bootwright's layout
+# with one folder per cluster.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: governance-quotas
+spec:
+  addon:
+    name: git-content
+    version: 0.1.0
+  targets:
+    kind: OpenShiftCluster
+    selector:
+      matchLabels:
+        role: workload
+  gitOps:
+    repositoryRef: governance
+    path: quotas
+    perCluster: true

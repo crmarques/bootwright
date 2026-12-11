@@ -1,0 +1,17 @@
+apiVersion: bootwright.io/v1alpha1
+kind: InfraProvider
+metadata:
+  name: bare-metal
+spec:
+  # The physical Ceph machines. A machine that declares no BMC login uses this one.
+  baremetal:
+    defaults:
+      bmc:
+        credentialsRef: ceph-bmc-credentials
+  segments:
+    # Both Ceph networks reach the hosts tagged, over one bond.
+    - name: ceph-network
+      taggedNetworkRefs:
+        - ceph-public
+        - ceph-cluster
+      baremetal: {}

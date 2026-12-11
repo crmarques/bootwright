@@ -1,0 +1,77 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: openshift-gitops
+spec:
+  version: 0.1.0
+  description: Red Hat OpenShift GitOps (Argo CD), the engine that applies the GitOps repositories on its own cluster.
+  target:
+    kind: OpenShiftCluster
+  inputs:
+    values:
+      - name: catalogSource
+        type: string
+        description: The catalog source of the operator in openshift-marketplace. A disconnected site names its mirror here.
+      - name: channel
+        type: string
+        description: The channel of the operator.
+      - name: startingCSV
+        type: string
+        description: The CSV that the first install plan installs.
+      - name: gitHost
+        type: string
+        description: The DNS name of the Git server, for example git.example.test. The engine trusts gitTrustBundle for this name.
+    secrets:
+      - name: gitTrustBundle
+        type: caBundle
+        description: The CA bundle that signs the certificate of the Git server.
+  flow:
+    # Both steps have applyBy: bootwright. When they run, no engine exists yet
+    # on the cluster, so Bootwright applies them itself, also after the
+    # hand-off, and never writes them to Git.
+    - name: operator
+      timeout: 20m
+      k8s:
+        path: k8s/operator
+        applyBy: bootwright
+        values: [catalogSource, channel, startingCSV]
+      approve:
+        - namespace: openshift-gitops-operator
+          subscription: openshift-gitops-operator
+          expect:
+            catalogSource: catalogSource
+            channel: channel
+            startingCSV: startingCSV
+      # The next step and Bootwright itself create ArgoCD, AppProject and
+      # Application resources, so all three kinds must exist.
+      ready:
+        - condition: {apiVersion: apiextensions.k8s.io/v1, kind: CustomResourceDefinition, name: argocds.argoproj.io, type: Established, status: "True"}
+        - condition: {apiVersion: apiextensions.k8s.io/v1, kind: CustomResourceDefinition, name: appprojects.argoproj.io, type: Established, status: "True"}
+        - condition: {apiVersion: apiextensions.k8s.io/v1, kind: CustomResourceDefinition, name: applications.argoproj.io, type: Established, status: "True"}
+    # The operator creates the default ArgoCD resource openshift-gitops and
+    # keeps the changes that others make to it. This step applies the fields
+    # that this package needs over it, and creates the resource when the
+    # operator has not yet done so. The operator's switch that turns the
+    # default instance off is not used, because it deletes that resource.
+    - name: instance
+      timeout: 20m
+      k8s:
+        path: k8s/instance
+        applyBy: bootwright
+        values: [gitHost]
+        secrets: [gitTrustBundle]
+      ready:
+        - field: {apiVersion: argoproj.io/v1beta1, kind: ArgoCD, namespace: openshift-gitops, name: openshift-gitops, path: status.server, values: [Running]}
+        - field: {apiVersion: argoproj.io/v1beta1, kind: ArgoCD, namespace: openshift-gitops, name: openshift-gitops, path: status.phase, values: [Available]}
+        - exists: {apiVersion: rbac.authorization.k8s.io/v1, kind: ClusterRoleBinding, name: openshift-gitops-application-controller-cluster-admin}
+        - exists: {apiVersion: argoproj.io/v1alpha1, kind: AppProject, namespace: openshift-gitops, name: default}
+  delivers:
+    - capability: gitOpsEngine
+      ready:
+        - field: {apiVersion: argoproj.io/v1beta1, kind: ArgoCD, namespace: openshift-gitops, name: openshift-gitops, path: status.server, values: [Running]}
+        - field: {apiVersion: argoproj.io/v1beta1, kind: ArgoCD, namespace: openshift-gitops, name: openshift-gitops, path: status.phase, values: [Available]}
+      outputs:
+        # The engine's namespace: Bootwright puts the Applications, the
+        # projects and the engine's Git credential here.
+        - name: namespace
+          value: openshift-gitops

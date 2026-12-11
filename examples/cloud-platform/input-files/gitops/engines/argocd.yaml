@@ -1,0 +1,8 @@
+# One Argo CD on each cluster that the binding gitops-engine selects.
+apiVersion: bootwright.io/v1alpha1
+kind: GitOpsEngine
+metadata:
+  name: argocd
+spec:
+  managed:
+    addonBindingRef: gitops-engine

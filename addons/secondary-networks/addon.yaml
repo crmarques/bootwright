@@ -1,0 +1,83 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: secondary-networks
+spec:
+  version: 0.1.0
+  description: Localnet secondary networks on the nodes of an OpenShift cluster, through OVS bridges and cluster user-defined networks.
+  target:
+    kind: OpenShiftCluster
+
+  inputs:
+    values:
+      # A list, so the step is a Helm chart: kustomize cannot loop.
+      - name: networks
+        type: list
+        description: The secondary networks. Each item has name, topology, bridgeMapping, mtu, ipam and namespaceSelector.
+
+  # The bridges and the bridge mappings are node network policies of NMState.
+  requires:
+    - capability: nmstate
+
+  flow:
+    - name: networks
+      k8s:
+        path: k8s/networks
+        values:
+          - networks
+      # The policies and the networks take their names from the input, so the
+      # checks select them by the label that the templates set.
+      ready:
+        - condition:
+            apiVersion: nmstate.io/v1
+            kind: NodeNetworkConfigurationPolicy
+            selector:
+              matchLabels:
+                app.kubernetes.io/part-of: secondary-networks
+            type: Available
+            status: "True"
+        - condition:
+            apiVersion: k8s.ovn.org/v1
+            kind: ClusterUserDefinedNetwork
+            selector:
+              matchLabels:
+                app.kubernetes.io/part-of: secondary-networks
+            type: NetworkCreated
+            status: "True"
+      # A missing interface makes a policy Degraded, and NMState rolls back.
+      failed:
+        - for: 5m
+          condition:
+            apiVersion: nmstate.io/v1
+            kind: NodeNetworkConfigurationPolicy
+            selector:
+              matchLabels:
+                app.kubernetes.io/part-of: secondary-networks
+            type: Degraded
+            status: "True"
+        # A policy that selects no node never becomes Available.
+        - for: 5m
+          condition:
+            apiVersion: nmstate.io/v1
+            kind: NodeNetworkConfigurationPolicy
+            selector:
+              matchLabels:
+                app.kubernetes.io/part-of: secondary-networks
+            type: Ignored
+            status: "True"
+            reason: NoMatchingNode
+        # OVN-Kubernetes could not create the network, for example because a
+        # selected namespace already has one of that name.
+        - for: 5m
+          condition:
+            apiVersion: k8s.ovn.org/v1
+            kind: ClusterUserDefinedNetwork
+            selector:
+              matchLabels:
+                app.kubernetes.io/part-of: secondary-networks
+            type: NetworkCreated
+            status: "False"
+            reason: SyncError
+
+  delivers:
+    - capability: secondaryNetworks

@@ -1,0 +1,18 @@
+# A machine add-on: it has no step in Git, so there is no gitOps block. It
+# runs on the seven Ceph machines, the provided arbiter included.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: ceph-tuning
+spec:
+  addon:
+    name: tuned-profile
+    version: 0.1.0
+  targets:
+    kind: Machine
+    selector:
+      matchLabels:
+        role: ceph
+  inputs:
+    values:
+      profile: throughput-performance

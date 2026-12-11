@@ -1,0 +1,6 @@
+gitlab-instance:
+  chartVersion: 10.6.1
+  host: git.example.test
+  storageClass: ocs-external-storagecluster-ceph-rbd
+  target:
+    appsDomain: apps.hub-east.clusters.example.test

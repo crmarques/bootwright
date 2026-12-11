@@ -1,0 +1,7 @@
+# The RHEL boot media, added to the catalog with `catalog artifact add`.
+apiVersion: bootwright.io/v1alpha1
+kind: MachineImage
+metadata:
+  name: rhel-boot
+spec:
+  artifact: rhel-9.8-x86_64-boot.iso

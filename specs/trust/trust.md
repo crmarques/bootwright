@@ -1,0 +1,443 @@
+# Trust
+
+This file covers where Bootwright takes content from and why it trusts that
+content. Trust comes from the source. Content is trusted when it comes from a
+declared source over verified TLS, or from the catalog that the operator fills.
+The file also says what is still checked and recorded, how Git content stays
+data, and how Bootwright knows the SSH host key of a machine.
+
+- **Area:** `trust` (rules `TRUST-n`, codes `trust.*`)
+- **Owns:** declared sources, TLS verification, the vendor's own checks, image
+  references, the catalog with `catalog artifact` and `catalog verify`, what
+  an operation records about content, changed content, Git content as data,
+  who administers what, what never goes to Git, SSH host identity and
+  `machine trust`
+- **Related:** [safety](../lifecycle/safety.md), [secrets](secrets.md),
+  [access](access.md), [packages](../gitops/packages.md),
+  [services](../base/services.md), [controller](../base/controller.md),
+  [state](../lifecycle/state.md), [commands](../cli/commands.md)
+
+## Scope
+
+- The classes of sensitive effects and the acceptance id:
+  [safety](../lifecycle/safety.md). This file lists only its own `trust`
+  effects.
+- Secret values, CA bundles as Secrets, the keyring and placed Secrets:
+  [secrets](secrets.md).
+- Sessions, `machine enroll` and `SessionAccessPolicy`: [access](access.md).
+- The package format, the `catalog addon` commands, and the rule that no
+  package content is downloaded during an operation:
+  [packages](../gitops/packages.md).
+- Mirrors, artifact servers and registries as objects, and how Bootwright
+  fills a managed mirror: [services](../base/services.md).
+- The client tools of a product version, and how a catalog artifact stands
+  for one: [controller](../base/controller.md).
+- The TLS modes of a BMC and of its virtual media: [machines](../base/machines.md).
+- The SSH host keys that Bootwright generates for an install: [os](../base/os.md).
+- Release folders in Git, and upgrades through the cluster's updater:
+  [versions](../gitops/versions.md).
+- Where operations and their records are kept, and the backup:
+  [state](../lifecycle/state.md).
+
+## Model
+
+Content is every file or image that a step uses and that Bootwright did not
+make itself. This covers OS media, RPM packages, container images, installers,
+client tools, add-on packages and Git content.
+
+Bootwright trusts content because of where it comes from. It never asks the
+operator for a digest, a checksum or a signature. Content can come from two
+trusted origins:
+
+| Origin | What it is | Why it is trusted |
+| --- | --- | --- |
+| Declared source | The vendor's default endpoint; a mirror, Satellite, registry or artifact server that an object declares; or an endpoint that a field names as the source of that content. | The operator chose it in desired state. Bootwright reaches it over verified TLS. |
+| Catalog | The controller's store of packages and artifacts that the operator added. | Adding an entry is the operator's trust decision. The SHA-256 recorded at that moment is the entry's identity. |
+
+Trust by source does not remove every check. The table says what is checked,
+and who checks it.
+
+| Check | Who checks | Where it applies |
+| --- | --- | --- |
+| TLS certificate of the endpoint | Bootwright | Every declared source, the Git server, cluster APIs, BMCs, catalog downloads. |
+| RPM signatures (`gpgcheck`) | dnf, with the keys of the vendor's repository definition | Host packages, Ceph packages. |
+| Release digest of an OpenShift version | The vendor's installer for that version | Every OpenShift install. |
+| Release signatures | The cluster's own updater | Every OpenShift upgrade. |
+| Catalog SHA-256 and size | Bootwright | At add, at use, and at `catalog verify`. |
+| SSH host key | Bootwright, through OpenSSH | Every SSH connection to a machine. |
+
+Some things are not checked. Bootwright verifies no signature itself and
+holds no vendor key. It never compares content with a digest that a person
+typed. A vendor can move a tag so that it gives other bytes. Bootwright
+records the change and tells the operator. Install media and add-on packages
+have no vendor check, so the catalog SHA-256 is their only integrity check.
+
+Bootwright's own build is fixed when it is made: its code, its Ansible runtime
+and the default add-ons. The build asks nothing of the operator.
+
+## Rules
+
+### Sources
+
+- **TRUST-1** Bootwright MUST take content only from the catalog or from a
+  declared source. It MUST verify TLS to that source, unless desired state
+  declares an exception for that one connection (TRUST-8).
+
+- **TRUST-2** Bootwright MUST NOT require the operator to type a digest, a
+  checksum or a signature of content.
+
+A reference in desired state names an endpoint. A URL names its host, and an
+image names its registry. The endpoint is a declared source in three cases:
+it is the vendor's default endpoint for that content; an object declares it
+as a mirror, Satellite, registry or artifact server; or a field of desired
+state names it as the source of that content, for example
+`MachineImage.spec.url` or `CephCluster.spec.packages.repository`.
+
+- **TRUST-3** If a planned step needs content that no catalog entry holds,
+  and its reference names an endpoint that is not a declared source,
+  Bootwright MUST refuse the command before any change.
+
+- **TRUST-4** When the catalog holds an entry that a step needs, Bootwright
+  MUST use that entry before any mirror and before the vendor's endpoint.
+
+- **TRUST-5** Where an object declares a mirror for a kind of content,
+  Bootwright MUST NOT fetch that content from the vendor's endpoint.
+
+- **TRUST-6** If content that a step needs is not in the catalog, and its
+  declared source does not answer or does not hold it, Bootwright MUST block
+  the object of that step.
+
+### TLS
+
+- **TRUST-7** Bootwright MUST verify TLS with the controller's system trust
+  and the CA bundles that desired state declares for that endpoint.
+
+- **TRUST-8** Bootwright MUST NOT skip TLS verification for a connection
+  unless desired state declares that exception for that one connection: the
+  endpoint, or the one object that makes the connection.
+
+No exception is a default. The field that declares an exception belongs to
+the kind of the endpoint or of the object that connects.
+[Machines](../base/machines.md) owns the BMC modes.
+
+- **TRUST-9** When a plan uses a declared source that is new or changed and
+  is not the vendor's default endpoint, or a new or changed declared TLS
+  exception, Bootwright MUST list it as a `trust` effect.
+
+  Rests on DEC-86.
+
+A proxy that intercepts TLS works only when its CA is declared. Bootwright
+then trusts that CA like any other declared CA, for every endpoint that goes
+through the proxy.
+
+### The vendor's own checks
+
+- **TRUST-10** Bootwright MUST NOT turn off a check of a vendor tool, by a
+  flag or by configuration that it writes. The only exception is a TLS
+  exception that desired state declares for one connection (TRUST-8).
+
+Bootwright never writes `--nogpgcheck`, `gpgcheck=0` or `--insecure`. It
+never writes an insecure registry or a relaxed image policy. It never sets
+`force: true` on an OpenShift update ([versions](../gitops/versions.md)).
+
+- **TRUST-11** Bootwright MUST NOT install an RPM signing key itself.
+
+A key reaches a host only through the vendor's repository definition, with
+its check on.
+
+- **TRUST-12** Bootwright MUST NOT embed a vendor key, a key fingerprint or a
+  token in its build.
+
+- **TRUST-13** When Bootwright fills a mirror, it MUST use the vendor's
+  mirror tool in a way that keeps the release signatures with the release.
+
+[Services](../base/services.md) owns the fill. The updater then needs no `force`.
+
+### Images and releases
+
+An image reference in desired state names a tag or a digest.
+
+- **TRUST-14** If an image reference in desired state names the tag
+  `latest`, Bootwright MUST refuse the command before any change.
+
+- **TRUST-15** Within one operation, Bootwright MUST use one digest for each
+  image tag: the digest that the tag gave at its first resolution.
+
+- **TRUST-16** Bootwright MUST install an OpenShift cluster only from the
+  release that the vendor's installer of the version that the operation
+  installs names ([versions](../gitops/versions.md)).
+
+The operator declares only `release.version` and `release.channel`
+([openshift](../base/openshift.md)). No input file and no Git content names a
+release image for an install. An upgrade goes through the cluster's own
+updater, which checks the release signatures
+([versions](../gitops/versions.md)).
+
+### The catalog
+
+The catalog belongs to the controller, and its contexts share it. It holds
+packages ([packages](../gitops/packages.md)) and artifacts. An artifact is a
+file that is not a package: OS install media, an installer or a client tool.
+`install` adds the default add-ons that ship inside the Bootwright build
+([controller](../base/controller.md)).
+
+The key of a package is its name and version. The key of an artifact is its
+name. In this section, `catalog ... add` means both `catalog addon add` and
+`catalog artifact add`.
+
+- **TRUST-17** When `catalog ... add` adds an entry, Bootwright MUST record
+  its SHA-256 and its size.
+
+- **TRUST-18** If `catalog ... add` gets `--sha256` and the computed SHA-256
+  differs, Bootwright MUST refuse the add.
+
+- **TRUST-19** If `catalog ... add` gets other bytes under a key that the
+  catalog holds, Bootwright MUST refuse the add.
+
+If the same bytes arrive again under the same key, the catalog does not
+change. So one key always maps to one SHA-256.
+
+- **TRUST-20** When the operator runs `catalog artifact add --from-url`,
+  Bootwright MUST download the whole file over verified TLS before it records
+  the entry.
+
+- **TRUST-21** Bootwright MUST NOT follow a redirect of a catalog download to
+  a URL that is not `https`.
+
+Each hop of a redirect is verified like the first one (TRUST-7).
+
+- **TRUST-22** Bootwright MUST NOT record or print the user part or the query
+  of a URL.
+
+- **TRUST-23** Bootwright MUST accept the URL of `catalog artifact add` from
+  a file with `--from-url-file <f>`, where `-` reads standard input.
+
+The operator gives a URL with a credential this way. The credential then stays
+out of the process list and the shell history.
+
+- **TRUST-24** When `catalog ... add` ends, Bootwright MUST print the
+  recorded SHA-256.
+
+The operator may compare it with the value that the vendor publishes.
+`catalog artifact list` shows each artifact with its SHA-256, size and origin.
+
+- **TRUST-25** Before a step uses a catalog entry, Bootwright MUST check that
+  the entry exists and has its recorded size.
+
+- **TRUST-26** When a step reads a catalog entry in full, Bootwright MUST
+  fail the step if the SHA-256 of the bytes it read differs from the
+  recorded one.
+
+- **TRUST-27** When the operator runs `catalog verify`, Bootwright MUST hash
+  every entry again and report each entry whose SHA-256 or size differs.
+
+- **TRUST-28** If an object that a context declares names an artifact,
+  Bootwright MUST refuse `catalog artifact delete` for that artifact with
+  `destroy.in-use` ([destroy](../lifecycle/destroy.md)).
+
+### Add-on packages
+
+- **TRUST-29** Bootwright MUST run the playbooks of a package only when a
+  binding in the pinned `foundation` commit binds that package version.
+
+The trust decision is to add a package to the catalog and bind it. Its
+playbooks run with Bootwright's rights, on the controller and on the targets.
+So a person who can add packages and write bindings can run any code there.
+
+### What is recorded
+
+- **TRUST-30** For each operation, Bootwright MUST record each content item
+  that the operation used, with its declared reference, its source and the
+  identity it got.
+
+The identity is one of three things: the digest of an image, the package
+version that dnf reports, or the SHA-256 of a file.
+[State](../lifecycle/state.md) keeps these records on the controller, with
+the operation. They never hold a secret value (`SECRETS-1`).
+
+### Changed content
+
+- **TRUST-31** When a declared reference or a catalog artifact gives other
+  bytes than the last operation of this context recorded, Bootwright MUST
+  give the note `trust.content-changed` with both identities and go on.
+
+- **TRUST-32** When a package gives another SHA-256 than the last operation
+  of this context recorded for the same name and version, Bootwright MUST
+  give the note `trust.content-changed` and go on.
+
+  Rests on DEC-91.
+
+The catalog refuses other bytes under a key that it holds (TRUST-19). So a
+package changes only after its entry is deleted and added again, or on
+another controller. To get fixed bytes, name an image by digest.
+
+### Git content is data
+
+- **TRUST-33** Bootwright MUST pass every value from Git or from a binding to
+  a playbook as data, and MUST NOT evaluate it as a template.
+
+- **TRUST-34** When Bootwright builds a step folder on the controller, it
+  MUST build it without network access, remote bases or exec plugins.
+
+This holds for every such build: the bootstrap set, the compatibility check
+and the sync back.
+
+### Who administers what
+
+Bootwright treats a commit of `foundation` as the operator's own input,
+whoever made it. A person who can write to `foundation` administers
+everything that Bootwright drives: machines, clusters, sources, exceptions
+and bindings. A person who can write to a GitOps repository administers every
+cluster that the repository reaches. A person who administers the cluster
+that runs the Git server can write to every repository on it. So publish
+`foundation` with a protected branch, where a change needs review.
+
+- **TRUST-35** Bootwright MUST NOT write the catalog, the keyring or the
+  host-key trust to a Git repository.
+
+The context id ([safety](../lifecycle/safety.md)) and `SessionAccessPolicy`
+([access](access.md)) never go to Git either.
+
+### Host identity
+
+Bootwright knows the host key of a machine before it connects to it by SSH.
+It gives OpenSSH only that key. For a machine that Bootwright installs,
+Bootwright makes the host keys and gives them to the installer
+([os](../base/os.md)). Any other machine gets its key through
+`machine trust`. This covers a `provided` machine, and an installed machine
+whose context lost its host-key trust ([state](../lifecycle/state.md)). The
+host-key trust belongs to the context and is part of its backup.
+
+- **TRUST-36** Bootwright MUST open an SSH connection to a machine only when
+  the host key that the machine shows equals the key in the context's
+  host-key trust.
+
+- **TRUST-37** If a machine shows a host key other than the trusted one, or
+  the context has no trusted key for it, Bootwright MUST block that machine
+  before it sends the machine any credential.
+
+A Machine with `spec.access.local` is reached without SSH and has no host key.
+
+- **TRUST-38** When the operator runs `machine trust`, Bootwright MUST show
+  the fingerprint of each machine's host key as a `trust` effect before it
+  records the key.
+
+The operator compares the fingerprint with one read from the machine's
+console before accepting it.
+
+- **TRUST-39** If `machine trust` would record a host key that the context
+  already trusts for another Machine, Bootwright MUST refuse the command.
+
+- **TRUST-40** When Bootwright installs a machine, it MUST replace the
+  machine's entry in the host-key trust with the host keys that it made for
+  that install.
+
+- **TRUST-41** When Bootwright drops the records of a Machine, it MUST remove
+  that Machine's entry from the host-key trust.
+
+So a later machine under the same name is never accepted with an old key.
+
+## Scenarios
+
+### TRUST-S1 An install from the vendor's source
+
+Proves: TRUST-1, TRUST-7, TRUST-16, TRUST-30.
+
+- Given `ocp-east` declares release `4.22.22` and no image mirror
+- When the operator runs `bootwright apply`
+- Then Bootwright installs from the release that the vendor's installer for
+  `4.22.22` names
+- And each fetch goes over TLS that is verified against the system trust
+- And the operation records each image with its source and its digest
+
+### TRUST-S2 Content from an endpoint that is not declared
+
+Proves: TRUST-3.
+
+- Given the binding `ceph-upgrade-01` names its `image` on
+  `registry.example.test`
+- And no `Registry` object, no vendor default and no field declares that
+  registry as a source, and the catalog has no entry for it
+- When the operator runs `bootwright apply`
+- Then Bootwright refuses with `trust.source-not-declared` before any change
+
+### TRUST-S3 Other bytes under a catalog key
+
+Proves: TRUST-19.
+
+- Given the catalog holds the package `gitlab` version `0.1.0`
+- When the operator runs `catalog addon add` with a changed
+  `gitlab-0.1.0.tar.gz`
+- Then Bootwright refuses with `trust.catalog-key-taken`
+- And the catalog entry and its SHA-256 do not change
+
+### TRUST-S4 A package added again on a new controller
+
+Proves: TRUST-32.
+
+- Given a context that was restored from a backup on a new controller
+- And the operator added `gitlab` `0.1.0` from another copy with other bytes
+- When the operator runs `bootwright apply`
+- Then the plan shows `trust.content-changed` with both SHA-256 values
+- And the operation goes on
+
+### TRUST-S5 A tag that moved
+
+Proves: TRUST-15, TRUST-31.
+
+- Given `ceph-stretch` names its image by the tag `v9.9.1-27200`
+- And the vendor rebuilt that tag after the last operation
+- When the operator runs `bootwright apply`
+- Then Bootwright resolves the tag once and uses that digest for the whole
+  operation
+- And it gives `trust.content-changed` with the old and the new digest
+
+### TRUST-S6 Trusting a machine's host key without a question
+
+Proves: TRUST-36, TRUST-38.
+
+- Given the context was made with `context init --from-git`, so it has no
+  trusted host key for `ceph-dc1-01`
+- When the operator runs `machine trust --name ceph-dc1-01 --dry-run`
+- Then Bootwright shows the fingerprint as a `trust` effect, with an
+  acceptance id
+- And when the operator runs the command again with `--accept <id>`, and the
+  key has not changed since the command with `--dry-run`
+- Then Bootwright records the key, and later SSH connections to
+  `ceph-dc1-01` succeed
+
+### TRUST-S7 A host key that changed
+
+Proves: TRUST-37.
+
+- Given the key that `ceph-dc1-01` shows differs from its trusted host key
+- When the operator runs `bootwright apply` and a step needs `ceph-dc1-01`
+- Then Bootwright blocks `ceph-dc1-01` with `trust.host-key-not-trusted` and
+  sends it no credential
+- And every step that does not need that machine goes on
+
+### TRUST-S8 A declared TLS exception
+
+Proves: TRUST-9.
+
+- Given a new commit of `foundation` declares unverified TLS for the BMC of
+  `ceph-dc1-01`
+- When a pipeline runs `bootwright apply --yes` with no terminal
+- Then Bootwright refuses with `safety.acceptance-required`
+- And the plan lists the exception as a `trust` effect, with its acceptance
+  id
+
+## Diagnostics
+
+| Code | Class | When | What the operator does |
+| --- | --- | --- | --- |
+| `trust.source-not-declared` | refused | TRUST-3 | Declare the endpoint as a source, or add the file with `catalog artifact add`. Then run the command again. |
+| `trust.content-unavailable` | blocked | Content that a step or a session command needs is not in the catalog, and its declared source does not answer or does not hold it (TRUST-4, TRUST-6; a cluster's client in [access](access.md)). | Make the declared source answer, or add the file with `bootwright catalog artifact add --name <name>-<version> --from-file <file>`. Then run the same command again. |
+| `trust.tls-verification-failed` | failed | TLS verification of an endpoint failed (TRUST-7). | Declare the CA bundle of the endpoint, or correct the endpoint. Then run the command again. |
+| `trust.latest-tag` | refused | TRUST-14 | Name another tag, or a digest, in the input file. Then run the command again. |
+| `trust.sha256-mismatch` | refused | TRUST-18 | Check the file and the value. Then run `catalog ... add` again with the right file. |
+| `trust.catalog-key-taken` | refused | TRUST-19 | Add the bytes under a new version or name, or run `catalog ... delete` first. |
+| `trust.catalog-entry-changed` | failed | TRUST-25, TRUST-26, TRUST-27 | Run `catalog ... delete`, then `catalog ... add` with the right file. Then run the command again. |
+| `trust.content-changed` | note | TRUST-31, TRUST-32 | Nothing. To keep fixed bytes, name the image by digest. |
+| `trust.host-key-not-trusted` | blocked | TRUST-37, or a session meets a host key that is not trusted ([access](access.md)). | Check the machine. Then run `machine trust --name <m>` and accept the fingerprint. |
+| `trust.host-key-shared` | refused | TRUST-39 | Check both machines and give each its own host key. Then run `machine trust` again. |

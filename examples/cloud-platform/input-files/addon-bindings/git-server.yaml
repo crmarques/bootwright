@@ -1,0 +1,35 @@
+# GitLab on hub-east. It needs cert-manager and data-foundation there. The
+# storage class of its volumes is the block class that data-foundation
+# delivers on the same cluster. The certificate is signed by internal-ca;
+# clients get only internal-ca-bundle.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: git-server
+spec:
+  addon:
+    name: gitlab
+    version: 0.1.0
+  targets:
+    kind: OpenShiftCluster
+    names: [hub-east]
+  gitOps:
+    repositoryRef: management
+  inputs:
+    values:
+      catalogSource: certified-operators
+      channel: stable
+      startingCSV: gitlab-operator-kubernetes.v2.6.1
+      chartVersion: "10.6.1"
+      host: git.example.test
+      group: platform
+    secrets:
+      rootPassword: gitlab-root-password
+      writeToken: git-write-token
+      readToken: git-read-token
+      tls: gitlab-tls
+      trustBundle: internal-ca-bundle
+    from:
+      storageClass:
+        bindingRef: data-foundation
+        output: blockStorageClass

@@ -1,0 +1,57 @@
+# The profile of the six Ceph data machines. The time servers come from the
+# defaults of the Environment.
+apiVersion: bootwright.io/v1alpha1
+kind: MachineInstallProfile
+metadata:
+  name: rhel-ceph-node
+spec:
+  # The Ceph machines connect directly: `null` keeps the default proxy of the
+  # Environment away from this profile.
+  proxy: null
+  os:
+    version: "9.8"
+  installer:
+    imageRef: rhel-boot
+    artifactServerRef: artifact-server
+    artifactServerEndpointRef: ip-https
+    packageSource: subscription
+  subscription:
+    entitlementRef: rhel
+  updates:
+    policy: release
+  customizations:
+    localization:
+      language: en_US.UTF-8
+      formats: pt_BR.UTF-8
+      keyboard: br-abnt2
+      timezone: America/Sao_Paulo
+    packages:
+      # tuned: the ceph-tuning binding sets its profile on these machines.
+      install: [podman, lvm2, chrony, firewalld, nftables, tuned]
+      excludeDocs: true
+      installWeakDeps: false
+    repositories:
+      subscription:
+        enable:
+          - rhel-9-for-x86_64-baseos-rpms
+          - rhel-9-for-x86_64-appstream-rpms
+    services:
+      enabled: [sshd, chronyd, firewalld, tuned]
+      disabled: [cockpit.socket, kdump]
+    security:
+      selinux:
+        mode: enforcing
+      firewall:
+        enabled: true
+      # SSH only from the controller, which is always added, and from the four
+      # manager hosts, from which cephadm reaches every Ceph host.
+      ssh:
+        allowedSources: [ceph-dc1-01, ceph-dc1-02, ceph-dc2-01, ceph-dc2-02]
+      fips:
+        enabled: true
+      # LUKS2 on the root disk, unlocked by the TPM2; the recovery passphrase
+      # sits in a second key slot.
+      diskEncryption:
+        unlock:
+          tpm2: {}
+        recoveryPassphraseRef: rhel-luks-recovery

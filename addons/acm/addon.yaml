@@ -1,0 +1,61 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: acm
+spec:
+  version: 0.1.0
+  description: Red Hat Advanced Cluster Management, the hub of a fleet.
+  target:
+    kind: OpenShiftCluster
+  inputs:
+    values:
+      - name: catalogSource
+        type: string
+        description: The catalog source of both operators, in openshift-marketplace. A disconnected site names its mirror here.
+      - name: channel
+        type: string
+        description: The channel of the ACM operator.
+      - name: startingCSV
+        type: string
+        description: The CSV of the ACM operator that the first install plan installs.
+      - name: engineChannel
+        type: string
+        description: The channel of the multicluster engine that the ACM operator subscribes to.
+      - name: engineStartingCSV
+        type: string
+        description: The CSV of the multicluster engine that its first install plan installs.
+      - name: availabilityConfig
+        type: string
+        required: false
+        description: High or Basic. Absent, ACM uses High. A single-node cluster needs Basic.
+  flow:
+    - name: operator
+      timeout: 30m
+      k8s:
+        path: k8s/operator
+        values: [catalogSource, channel, startingCSV]
+      approve:
+        - namespace: open-cluster-management
+          subscription: acm-operator-subscription
+          expect: {catalogSource: catalogSource, channel: channel, startingCSV: startingCSV}
+      ready:
+        - condition: {apiVersion: apiextensions.k8s.io/v1, kind: CustomResourceDefinition, name: multiclusterhubs.operator.open-cluster-management.io, type: Established, status: "True"}
+    # The ACM operator creates the Subscription of the multicluster engine by
+    # itself, from an annotation of the MultiClusterHub. So that Subscription is
+    # not in Git, and this step approves its first install plan: the values in
+    # the annotation are the expected values.
+    - name: hub
+      timeout: 45m
+      k8s:
+        path: k8s/hub
+        values: [catalogSource, engineChannel, engineStartingCSV, availabilityConfig]
+      approve:
+        - namespace: multicluster-engine
+          subscription: multicluster-engine
+          expect: {catalogSource: catalogSource, channel: engineChannel, startingCSV: engineStartingCSV}
+      ready:
+        - field: {apiVersion: operator.open-cluster-management.io/v1, kind: MultiClusterHub, namespace: open-cluster-management, name: multiclusterhub, path: status.phase, values: [Running]}
+  delivers:
+    - capability: fleetHub
+      ready:
+        - field: {apiVersion: operator.open-cluster-management.io/v1, kind: MultiClusterHub, namespace: open-cluster-management, name: multiclusterhub, path: status.phase, values: [Running]}

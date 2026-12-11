@@ -1,0 +1,12 @@
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata:
+  name: gitlab-operator-kubernetes
+  namespace: gitlab-system
+spec:
+  name: gitlab-operator-kubernetes
+  source: from-inputs
+  sourceNamespace: openshift-marketplace
+  installPlanApproval: Manual
+  channel: from-inputs
+  startingCSV: from-inputs

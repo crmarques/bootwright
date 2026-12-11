@@ -1,0 +1,27 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+resources:
+  - cluster-version.yaml
+
+replacements:
+  - source:
+      kind: ConfigMap
+      name: inputs
+      fieldPath: data.releaseChannel
+    targets:
+      - select:
+          kind: ClusterVersion
+          name: version
+        fieldPaths:
+          - spec.channel
+  - source:
+      kind: ConfigMap
+      name: inputs
+      fieldPath: data.releaseVersion
+    targets:
+      - select:
+          kind: ClusterVersion
+          name: version
+        fieldPaths:
+          - spec.desiredUpdate.version

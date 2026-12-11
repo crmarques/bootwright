@@ -1,0 +1,4 @@
+acm-hub:
+  catalogSource: redhat-operators
+  engineChannel: stable-2.11
+  engineStartingCSV: multicluster-engine.v2.11.0

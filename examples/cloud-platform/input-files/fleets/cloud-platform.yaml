@@ -1,0 +1,15 @@
+# The two hubs and the workload clusters that they manage. No binding targets
+# this Fleet: the hub places its content on the members by label, and
+# Bootwright imports no member into a hub.
+apiVersion: bootwright.io/v1alpha1
+kind: Fleet
+metadata:
+  name: cloud-platform
+spec:
+  hubs:
+    activeClusterRef: hub-east
+    passiveClusterRefs: [hub-west]
+  members:
+    selector:
+      matchLabels:
+        role: workload

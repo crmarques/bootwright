@@ -1,0 +1,11 @@
+# People keep this folder. Bootwright created it empty and never changes it.
+# The binding `fleet-policies` applies it, as it is, on the active hub.
+# The hub places the policy on the member clusters by their label. Bootwright
+# imports no member cluster into the hub: until people import them, the policy
+# selects nothing.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - placement.yaml
+  - policy-team-namespace.yaml

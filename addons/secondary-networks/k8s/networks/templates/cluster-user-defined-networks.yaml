@@ -1,0 +1,22 @@
+{{- range .Values.networks }}
+---
+apiVersion: k8s.ovn.org/v1
+kind: ClusterUserDefinedNetwork
+metadata:
+  name: {{ .name }}
+  labels:
+    app.kubernetes.io/part-of: secondary-networks
+spec:
+  namespaceSelector:
+    {{- toYaml .namespaceSelector | nindent 4 }}
+  network:
+    topology: Localnet
+    localnet:
+      role: Secondary
+      physicalNetworkName: {{ .name }}
+      ipam:
+        mode: Disabled
+      {{- if hasKey . "mtu" }}
+      mtu: {{ int .mtu }}
+      {{- end }}
+{{- end }}

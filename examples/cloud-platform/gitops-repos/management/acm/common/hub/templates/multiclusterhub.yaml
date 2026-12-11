@@ -1,0 +1,12 @@
+apiVersion: operator.open-cluster-management.io/v1
+kind: MultiClusterHub
+metadata:
+  name: multiclusterhub
+  namespace: open-cluster-management
+  annotations:
+    installer.open-cluster-management.io/mce-subscription-spec: {{ dict "channel" .Values.engineChannel "installPlanApproval" "Manual" "source" .Values.catalogSource "sourceNamespace" "openshift-marketplace" "startingCSV" .Values.engineStartingCSV | toJson | quote }}
+spec:
+  disableHubSelfManagement: false
+  {{- with .Values.availabilityConfig }}
+  availabilityConfig: {{ . }}
+  {{- end }}

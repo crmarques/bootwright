@@ -1,0 +1,6 @@
+# Bootwright wrote this Component empty. People added the quota below.
+# Every cluster folder under ../../clusters/ builds on it.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - cluster-quota.yaml

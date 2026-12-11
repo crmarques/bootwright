@@ -1,0 +1,12 @@
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata:
+  name: metallb-operator-sub
+  namespace: metallb-system
+spec:
+  name: metallb-operator
+  source: from-inputs
+  sourceNamespace: openshift-marketplace
+  installPlanApproval: Manual
+  channel: from-inputs
+  startingCSV: from-inputs

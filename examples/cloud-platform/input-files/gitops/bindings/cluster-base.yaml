@@ -1,0 +1,17 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitOpsBinding
+metadata:
+  name: cluster-base
+spec:
+  repositoryRef: cluster-base
+  engineRef: argocd
+  destination:
+    kind: OpenShiftCluster
+    selector:
+      matchExpressions:
+        - key: role
+          operator: In
+          values: [workload, hub]
+  syncPolicy:
+    selfHeal: true
+    prune: false

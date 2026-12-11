@@ -1,0 +1,5 @@
+apiVersion: v2
+name: gitlab-instance
+description: The GitLab resource that the GitLab Operator turns into a running server.
+type: application
+version: 0.1.0

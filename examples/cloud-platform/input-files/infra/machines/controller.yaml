@@ -1,0 +1,29 @@
+# The controller host: Bootwright runs here and reaches it without SSH.
+# Nobody installs it through Bootwright. It also runs the artifact server.
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: controller
+spec:
+  os:
+    provided: {}
+  access:
+    local: {}
+  # Bootwright's own traffic from the controller goes through the proxy,
+  # except to these names and ranges: the platform's own ranges, which hold the
+  # artifact server and the Ceph public network.
+  proxy:
+    proxyRef: default
+    noProxy:
+      - .example.test
+      - 192.0.2.0/24
+      - 198.51.100.0/24
+  # Contacts only: the artifact server endpoints name `ip` and `dns-alias`.
+  network:
+    addresses:
+      - name: fqdn
+        address: controller.example.test
+      - name: dns-alias
+        address: controller.example.test
+      - name: ip
+        address: 192.0.2.10

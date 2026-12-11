@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["gitHost", "gitTrustBundle"],
+  "properties": {
+    "gitHost": {
+      "type": "string",
+      "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$"
+    },
+    "gitTrustBundle": {
+      "type": "object",
+      "required": ["ca.crt"],
+      "properties": {
+        "ca.crt": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,38 @@
+# One pool per cluster. The address range differs per cluster and lies in the
+# machine network of that cluster, so it is an override. The pool does not
+# hand out addresses by itself: a service asks for one.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: load-balancer
+spec:
+  addon:
+    name: metallb
+    version: 0.1.0
+  targets:
+    kind: OpenShiftCluster
+    selector:
+      matchLabels:
+        role: workload
+  gitOps:
+    repositoryRef: infra-basic
+  inputs:
+    values:
+      catalogSource: redhat-operators
+      channel: stable
+      startingCSV: metallb-operator.v4.22.0-202611031655
+      poolName: services
+      autoAssign: false
+  overrides:
+    - targets:
+        names: [ocp-east]
+      inputs:
+        values:
+          addresses:
+            - 192.0.2.100-192.0.2.109
+    - targets:
+        names: [ocp-west]
+      inputs:
+        values:
+          addresses:
+            - 192.0.2.230-192.0.2.239

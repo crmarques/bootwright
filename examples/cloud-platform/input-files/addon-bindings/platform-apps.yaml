@@ -1,0 +1,18 @@
+# The folder apps/ of the platform repository, applied as it is on each
+# workload cluster. People fill it.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: platform-apps
+spec:
+  addon:
+    name: git-content
+    version: 0.1.0
+  targets:
+    kind: OpenShiftCluster
+    selector:
+      matchLabels:
+        role: workload
+  gitOps:
+    repositoryRef: platform
+    path: apps

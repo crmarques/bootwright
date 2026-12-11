@@ -1,0 +1,16 @@
+# The applications go only to the workload clusters.
+apiVersion: bootwright.io/v1alpha1
+kind: GitOpsBinding
+metadata:
+  name: platform
+spec:
+  repositoryRef: platform
+  engineRef: argocd
+  destination:
+    kind: OpenShiftCluster
+    selector:
+      matchLabels:
+        role: workload
+  syncPolicy:
+    selfHeal: true
+    prune: false

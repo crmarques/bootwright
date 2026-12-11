@@ -1,0 +1,443 @@
+# Access
+
+Bootwright reaches machines and clusters directly. The session commands open
+the connection, or start the cluster's client, themselves. The identity comes
+from the desired state and the keyring, and a flag only overrides it for one
+command. This file also governs `machine enroll` and the `SessionAccessPolicy`
+that lets other local accounts of the controller open sessions.
+
+- **Area:** `access` (rules `ACCESS-n`, codes `access.*`)
+- **Owns:** how the session commands connect and with which identity;
+  `machine rsh`, `machine exec`, `machine cp`, `machine enroll`;
+  `cluster rsh`, `cluster exec`, `cluster oc`, `cluster kubectl`; the
+  delegated entry; the kind `SessionAccessPolicy`; the `policy` commands.
+- **Related:** [trust](trust.md), [secrets](secrets.md),
+  [safety](../lifecycle/safety.md), [machines](../base/machines.md),
+  [os](../base/os.md), [openshift](../base/openshift.md),
+  [controller](../base/controller.md), [commands](../cli/commands.md),
+  [output](../cli/output.md)
+
+## Scope
+
+Out of this file:
+
+- Recording or changing an SSH host key (`machine trust`), and what is
+  trusted: [trust](trust.md).
+- Secret types, produced values and `secret show`, the only command that
+  reveals a value: [secrets](secrets.md).
+- The lifecycle login that a Machine declares, power commands,
+  `machine discover` and `machine check`: [machines](../base/machines.md).
+  The login that an install sets: [os](../base/os.md). The node SSH key of a
+  cluster: [openshift](../base/openshift.md).
+- The flags of each command: [commands](../cli/commands.md). `--yes`,
+  `--dry-run`, `--context`, unknown names, the grammar and the proxy of a
+  command: [cli](../cli/cli.md). Exit codes and diagnostic classes:
+  [output](../cli/output.md).
+- Who may run Bootwright on the controller, where logs go, and where the
+  client of a cluster version comes from: [controller](../base/controller.md).
+- Holds and sensitive effects: [safety](../lifecycle/safety.md).
+
+## Model
+
+The session commands are `machine rsh`, `machine exec`, `machine cp`,
+`cluster rsh`, `cluster exec`, `cluster oc` and `cluster kubectl`. Two kinds
+of caller use them:
+
+- The operator: an account that may run Bootwright on the controller. It
+  needs no grant.
+- Another local account of the controller. It reaches `machine rsh`,
+  `machine exec`, `cluster rsh` and `cluster exec` only through the delegated
+  entry, and only with a grant of the `SessionAccessPolicy`. The
+  administrator of the controller host sets that policy.
+
+| Command | What it does | Vendor tool |
+| --- | --- | --- |
+| `machine rsh`, `machine exec` | A shell, or one command on many Machines. | The OpenSSH client. |
+| `machine cp` | Copies files from the controller to Machines. | OpenSSH file transfer (`sftp`). |
+| `machine enroll` | Sets up the lifecycle login on a `provided` Machine. | The OpenSSH client; `sudo` and `visudo` on the Machine. |
+| `cluster rsh`, `cluster exec` | The same as `machine rsh` and `machine exec`, on a node. | The OpenSSH client. |
+| `cluster oc`, `cluster kubectl` | Runs the cluster's client with Bootwright's identity. | `oc` or `kubectl` of the cluster's version. |
+| `policy set`, `policy show`, `policy delete` | Manage the `SessionAccessPolicy` of a context. | `sudo` and the controller's name service (NSS). |
+
+A node is a member Machine of a cluster. The identities:
+
+- On a Machine: its lifecycle login, an account with a key pair from a
+  declared `sshKeyPair` Secret.
+- On a member Machine of an OpenShift cluster that declares no login: the
+  account `core` with the cluster's node SSH key.
+- On an OpenShift cluster: its administrator kubeconfig, a produced value in
+  the keyring.
+
+```yaml
+# not in the example: a policy is a file given to `policy set`, not an input file
+apiVersion: bootwright.io/v1alpha1
+kind: SessionAccessPolicy
+metadata:
+  name: cloud-platform
+spec:
+  grants:
+    - name: ceph-diagnostics
+      subjects:
+        - group: platform-support
+        - user: analyst@example.test
+      targets:
+        - kind: Machine
+          selector:
+            matchLabels:
+              role: ceph
+      remoteUser: lifecycle
+      exec:
+        commands:
+          - ["/usr/bin/uptime"]
+          - ["/usr/bin/systemctl", "is-active", "chronyd.service"]
+    - name: east-node-shell
+      subjects:
+        - group: platform-oncall
+      targets:
+        - kind: Machine
+          names: [ocp-east-01]
+      remoteUser: core
+      rsh: {}
+```
+
+`policy set`, `policy show` and `policy delete` act on the policy of the
+command's context ([cli](../cli/cli.md)). `metadata.name` does not choose the
+context.
+
+## Rules
+
+### Connecting
+
+- **ACCESS-1** When a caller runs a session command, Bootwright MUST open the
+  connection or start the client itself, and MUST NOT print a descriptor, a
+  command line or a credential for the caller to use.
+- **ACCESS-2** Where `--ssh-user` or `--ssh-id-file` is given, Bootwright MUST
+  use it for that one command and MUST NOT record it.
+- **ACCESS-3** Bootwright MUST connect to a Machine with its lifecycle login,
+  or, for a member of an OpenShift cluster that declares no login, with the
+  account `core` and the cluster's node SSH key.
+- **ACCESS-4** If the login or the administrator kubeconfig does not exist
+  yet, Bootwright MUST refuse the command before any connection.
+- **ACCESS-5** If Bootwright cannot obtain the client of the cluster's
+  version, it MUST end the command before any connection with
+  `trust.content-unavailable` ([trust](trust.md)).
+- **ACCESS-6** If a Machine fails the host-key check of [trust](trust.md),
+  Bootwright MUST block it with `trust.host-key-not-trusted` before it offers
+  a credential.
+- **ACCESS-7** Bootwright MUST NOT record or replace a host key in any command
+  of this file.
+- **ACCESS-8** Bootwright MUST open every SSH connection with only the
+  context's host-key trust and the credential of the command, and MUST NOT
+  use a system or personal SSH configuration, an SSH agent or forwarding.
+- **ACCESS-9** If `--name` names no declared object, or a selector matches no
+  Machine, Bootwright MUST refuse the command before any connection, with
+  `cli.unknown-object` or `cli.empty-selection` of [cli](../cli/cli.md).
+
+A private key or a kubeconfig reaches the client as [secrets](secrets.md)
+requires. The output of a session belongs to the remote command, so
+[cli](../cli/cli.md) refuses `-o json` and `-o yaml` on every session command
+except `machine cp`.
+A session command reads the head commit of the `foundation` copy and changes
+no desired state. `machine cp` and `machine enroll` change a Machine, so they
+hold it ([safety](../lifecycle/safety.md)); the other session commands take
+no hold.
+
+### Commands on Machines
+
+- **ACCESS-10** Bootwright MUST pass the words after `--` of `machine exec`
+  and `cluster exec` as one argument vector that reaches the remote command
+  unchanged.
+- **ACCESS-11** Where `--sudo` is given, Bootwright MUST prefix the vector
+  with `/usr/bin/sudo -n --`.
+- **ACCESS-12** When an `exec` command selects several Machines, Bootwright
+  MUST connect to all of them in parallel, with each output line prefixed by
+  the name of its Machine.
+- **ACCESS-13** When a session of `machine rsh`, `machine exec`, `cluster rsh`
+  or `cluster exec` ends, Bootwright MUST exit with the remote exit status, or
+  with the highest status of all Machines when there are several.
+
+No shell on the Machine reads the vector. An operator who needs a shell names
+it: `-- sh -c '...'`. A `sudo` rule that asks for a password refuses, because
+there is no terminal.
+
+### Copying files
+
+- **ACCESS-14** Bootwright MUST refuse a `machine cp` source that holds
+  anything other than regular files and directories.
+- **ACCESS-15** If a destination file exists and `--overwrite` is not given,
+  Bootwright MUST refuse before it writes on any Machine.
+- **ACCESS-16** Bootwright MUST make each copied file appear under its final
+  name only when it is complete.
+- **ACCESS-17** If a connection ends after some files reached their final
+  names, Bootwright MUST report that Machine as `unknown` and MUST NOT remove
+  what it copied.
+
+A copy goes one way, from the controller to the Machines. After `unknown`,
+the operator reads the destination before repeating the copy.
+
+### Enrolling a provided Machine
+
+- **ACCESS-18** Bootwright MUST refuse `machine enroll` for a Machine that is
+  not `provided`.
+- **ACCESS-19** When `machine enroll` runs, Bootwright MUST create only the
+  missing parts of the declared lifecycle login: the account, its public key
+  and, where `privilege` is `sudo`, passwordless `sudo` for that account.
+- **ACCESS-20** Bootwright MUST prove the new login by opening a session with
+  it before `machine enroll` reports success.
+- **ACCESS-21** Bootwright MUST NOT store the credential that the operator
+  gives for `machine enroll`.
+- **ACCESS-22** Bootwright MUST NOT change any account on the Machine other
+  than the lifecycle account.
+
+The operator gives an existing credential with `--ssh-user` and
+`--ssh-id-file`, or types a password at the prompt of `--ssh-ask-password`.
+The host key is trusted first (ACCESS-6). `destroy` leaves a `provided`
+Machine and its account as it found them ([safety](../lifecycle/safety.md)).
+
+### Clusters
+
+- **ACCESS-23** When `--node` is given, Bootwright MUST select the member
+  Machine whose name equals each value, or else the one whose FQDN equals it.
+- **ACCESS-24** If a `--node` value matches no member or several members,
+  Bootwright MUST refuse the command before any connection.
+- **ACCESS-25** When `--node` is omitted, Bootwright MUST use the cephadm
+  administrator host of a Ceph cluster, or the first member Machine in
+  ascending order of name of an OpenShift cluster.
+- **ACCESS-26** When `cluster oc` or `cluster kubectl` runs, Bootwright MUST
+  start the client of the cluster's version with the administrator kubeconfig
+  and with no kubeconfig, proxy, plugin or configuration from the caller's
+  environment.
+- **ACCESS-27** If the arguments after `--` name a credential or an endpoint,
+  or start with `login`, `logout`, `config` or `plugin`, Bootwright MUST
+  refuse with `cli.usage` before it reads a credential.
+- **ACCESS-28** Bootwright MUST refuse `cluster oc` and `cluster kubectl` for
+  a cluster that is not an OpenShift cluster.
+
+The client owns standard input, standard output and the exit status. ACCESS-27
+refuses `--kubeconfig`, `--context`, `--cluster`, `--user`, `--server`,
+`--token`, `--username`, `--password`, `--client-certificate`, `--client-key`,
+`--certificate-authority`, `--insecure-skip-tls-verify`, `--tls-server-name`,
+`--proxy-url` and `--cache-dir`. Day-two work inside a cluster belongs to Git.
+
+### The policy
+
+- **ACCESS-29** Bootwright MUST read a `SessionAccessPolicy` only from the
+  policy store of the controller host, and MUST NOT put it in a context
+  backup.
+- **ACCESS-30** Bootwright MUST refuse `policy set`, `policy delete`, and
+  `policy show` outside the delegated entry, for an account that is not an
+  administrator of the controller host.
+- **ACCESS-31** When `policy set` runs, Bootwright MUST record the id of the
+  command's context with the policy.
+  Rests on DEC-95.
+- **ACCESS-32** When `policy set` runs, Bootwright MUST refuse a document that
+  breaks the schema, a subject that does not resolve, a target name that the
+  head of the context's `foundation` copy does not declare, or a grant whose
+  `names` name a Machine with `spec.access.local`.
+  Rests on DEC-95.
+- **ACCESS-33** Bootwright MUST replace the active policy in one step, and
+  MUST NOT change it when `policy set` refuses.
+- **ACCESS-34** While no policy is installed, the policy has no grant, or its
+  recorded context id differs from the id of the context, Bootwright MUST
+  deny every delegated session that starts, and MUST NOT end a session that
+  is already open.
+  Rests on DEC-95.
+
+`policy set --dry-run` checks the document in the same way, writes nothing,
+and prints each grant with its subjects and its expanded Machines.
+`policy show` prints the installed document as it is and expands nothing, so
+a stale target cannot break it. `policy delete` asks once, and succeeds when
+no policy exists.
+
+### Delegated sessions
+
+An administrator admits a group with a `sudo` rule such as this one, written
+with `visudo`. The path of the executable is an example.
+
+```
+%platform-support ALL=(root) /usr/local/bin/bootwright __bootwright_delegate *
+```
+
+- **ACCESS-35** When the caller of a session command or of `policy show` is
+  not an account that may run Bootwright on the controller, Bootwright MUST
+  run the command again as `sudo -n <executable> __bootwright_delegate
+  <command line>`, and MUST NOT open the session itself.
+- **ACCESS-36** If a delegated command does not name `--context`, Bootwright
+  MUST refuse it with `cli.usage`.
+  Rests on DEC-95.
+- **ACCESS-37** Bootwright MUST admit only `machine exec`, `machine rsh`,
+  `cluster exec`, `cluster rsh` and `policy show` through the delegated
+  entry.
+- **ACCESS-38** Bootwright MUST refuse a delegated session to a Machine with
+  `spec.access.local`.
+- **ACCESS-39** Bootwright MUST take the caller's account from the identity
+  that `sudo` reports, and MUST NOT take it from a flag or a variable.
+- **ACCESS-40** Bootwright MUST resolve every subject of every grant again at
+  every admission, and MUST NOT reuse an earlier answer.
+- **ACCESS-41** Bootwright MUST deny the whole delegated command, before it
+  lends a credential or opens a session, when the policy cannot be read, a
+  subject cannot be resolved, a target of a matching grant is not declared,
+  or any Machine of the command has no matching grant.
+- **ACCESS-42** Bootwright MUST admit a session to a Machine only when one
+  grant matches the caller, the Machine, the remote account and the
+  operation.
+- **ACCESS-43** When it denies a command, Bootwright MUST name the Machine,
+  the remote account or the command that no grant of the caller matched.
+- **ACCESS-44** Bootwright MUST offer only the login of ACCESS-3 in a
+  delegated session.
+- **ACCESS-45** If a delegated command carries `--ssh-user`, `--ssh-id-file`
+  or `--ssh-ask-password`, Bootwright MUST refuse it with `cli.usage` before
+  it lends a credential.
+- **ACCESS-46** Bootwright MUST turn off the escape character in every
+  delegated session.
+- **ACCESS-47** Bootwright MUST run a delegated `exec` with no terminal and a
+  closed standard input.
+- **ACCESS-48** Bootwright MUST log each admission and each denial with the
+  caller, the grant, the Machine and the operation, and MUST NOT log the
+  output of the session.
+- **ACCESS-49** When `policy show` comes through the delegated entry,
+  Bootwright MUST print only the grants whose subjects match the caller.
+  Rests on DEC-95.
+
+For `exec`, the operation is the whole argument vector with its `sudo`
+prefix: it matches a granted vector word for word and in order. A cluster
+target stands for the member Machines of that cluster at the admission. A
+delegated session never records a host key, so an administrator runs
+`machine trust` first. A commit cannot add a grant, but a label change in
+`foundation` changes the Machines that a selector grant covers. The
+delegated entry is the one command that help and completion never show
+([cli](../cli/cli.md)).
+
+`machine rsh`, `machine exec`, `cluster rsh`, `cluster exec`, `cluster oc` and
+`cluster kubectl` exit with the remote status, and with 255 when Bootwright
+refuses them; `machine cp` uses the exit codes of [output](../cli/output.md).
+
+## Scenarios
+
+### ACCESS-S1 A shell on a Ceph machine
+
+Proves: ACCESS-1, ACCESS-3, ACCESS-6.
+
+- Given the Machine `ceph-dc1-01`, installed by Bootwright, with a trusted
+  host key
+- When the operator runs `bootwright machine rsh --name ceph-dc1-01`
+- Then Bootwright opens the shell with the lifecycle login
+- And no credential is printed, and the key file is gone after the session
+
+### ACCESS-S2 One command on all Ceph machines
+
+Proves: ACCESS-10, ACCESS-11, ACCESS-12, ACCESS-13.
+
+- Given seven Machines with the label `role: ceph`
+- When the operator runs
+  `bootwright machine exec -l role=ceph --sudo -- systemctl is-active chronyd.service`
+- Then each Machine receives `/usr/bin/sudo -n -- systemctl is-active chronyd.service`
+- And Bootwright connects to the seven Machines in parallel
+- And every output line starts with the Machine name
+- And the exit status is the highest of the seven
+
+### ACCESS-S3 Enrolling a provided Machine
+
+Proves: ACCESS-19, ACCESS-20, ACCESS-21.
+
+- Given a `provided` Machine whose host key the operator recorded with
+  `machine trust`, and whose login declares `privilege: sudo`
+- When the operator runs `bootwright machine enroll` with `--ssh-user` and
+  `--ssh-id-file` of an existing account
+- Then Bootwright creates the lifecycle account, its public key and its
+  `sudo` rule
+- And it opens a session with the new login to prove it
+- And it stores no part of the given credential
+
+### ACCESS-S4 The cluster client
+
+Proves: ACCESS-26, ACCESS-27.
+
+- Given `ocp-east` is installed and its kubeconfig is in the keyring
+- When the operator runs `bootwright cluster oc --name ocp-east -- get nodes`
+- Then the client of version `4.22.22` runs with a private kubeconfig that is
+  removed when it ends
+- And `bootwright cluster oc --name ocp-east -- get nodes --server https://192.0.2.1`
+  is refused before the kubeconfig is read
+
+### ACCESS-S5 A delegated command that a grant allows
+
+Proves: ACCESS-35, ACCESS-42, ACCESS-47, ACCESS-48.
+
+- Given the grant `ceph-diagnostics` and a caller in the group
+  `platform-support` that `sudo` admits only to the delegated entry
+- When the caller runs `bootwright machine exec --context cloud-platform
+  --name ceph-dc1-01 -- /usr/bin/uptime`
+- Then Bootwright admits the command and runs it with no terminal
+- And the admission is logged with the caller and the grant
+
+### ACCESS-S6 A delegated command that no grant allows
+
+Proves: ACCESS-41, ACCESS-43.
+
+- Given the same caller
+- When the caller runs `bootwright machine exec --context cloud-platform
+  --name ceph-dc1-01,ocp-east-01 -- /usr/bin/uptime`
+- Then Bootwright denies the whole command and names `ocp-east-01`
+- And no credential is lent and no session opens
+
+### ACCESS-S7 A host key that is not trusted
+
+Proves: ACCESS-6, ACCESS-7.
+
+- Given a Machine with no recorded host key
+- When the operator runs a session command on it
+- Then Bootwright blocks the Machine with `trust.host-key-not-trusted` before
+  it offers a credential
+- And the host-key trust of the context is unchanged
+
+### ACCESS-S8 A bad policy
+
+Proves: ACCESS-32, ACCESS-33.
+
+- Given an active policy and a new file that names the Machine `ceph-dc9-01`,
+  which `foundation` does not declare
+- When the administrator runs `bootwright policy set --from-file sessions.yaml`
+- Then Bootwright refuses and the active policy stays as it was
+
+## Diagnostics
+
+| Code | Class | When | What the operator does |
+| --- | --- | --- | --- |
+| `access.not-ready` | refused | ACCESS-4 | Run `bootwright apply`, or `bootwright machine enroll` for a `provided` Machine. For a lost kubeconfig, run `bootwright secret set --of OpenShiftCluster/<name>`. Then repeat the command. |
+| `access.target-not-found` | refused | ACCESS-24 | Name a member Machine of the cluster by name or FQDN. |
+| `access.copy-refused` | refused | ACCESS-14, ACCESS-15 | Copy a source with only regular files and directories, or add `--overwrite`. |
+| `access.copy-unknown` | failed | ACCESS-17 | Read the destination on the Machine, then repeat the copy with `--overwrite`. |
+| `access.enroll-failed` | failed | The setup or the proof of ACCESS-20 failed. | Correct the cause in the message, then repeat `bootwright machine enroll`. It creates only what is missing. |
+| `access.not-applicable` | refused | ACCESS-18, ACCESS-28 | Use the command that the message names: `cluster rsh` or `cluster exec` for a Ceph cluster; `machine enroll` only for a `provided` Machine. |
+| `access.policy-invalid` | refused | ACCESS-32 | Correct the part of the document that the message names, then run `bootwright policy set` again. The active policy is unchanged. |
+| `access.denied` | refused | ACCESS-30, ACCESS-34, ACCESS-37, ACCESS-38, ACCESS-41 | Ask the administrator of the controller host to run the `policy` command, or to grant the part that the message names. |
+
+## Fields
+
+### SessionAccessPolicy
+
+One policy for one context: which local accounts of the controller may open
+which sessions. It is not an input file and never lives in Git. The
+administrator of the controller host sets it with `policy set`. Every field
+is `live`: it takes effect at the next admission.
+
+| Field | Type | Req | Default | Change | Meaning |
+| --- | --- | --- | --- | --- | --- |
+| `metadata.name` | string | yes | | live | A DNS label. It does not choose the context. |
+| `spec.grants` | list | yes | | live | The grants. An empty list denies every delegated session. At most 128 entries. |
+| `spec.grants[].name` | string | yes | | live | A DNS label, unique in the policy. |
+| `spec.grants[].subjects` | list | yes | | live | One or more subjects. The grant applies to a caller that matches any of them. |
+| `spec.grants[].subjects[].user` | string | one of | | live | A user name that the name service resolves. It matches the user id of the caller. |
+| `spec.grants[].subjects[].group` | string | one of | | live | A group name that the name service resolves. It matches the primary or a supplementary group id of the caller. |
+| `spec.grants[].targets` | list of target sets | yes | | live | The Machines, and the clusters whose member Machines, that the grant covers. A Machine with `spec.access.local` is never covered. |
+| `spec.grants[].targets[].kind` | string | yes | | live | `Machine`, `OpenShiftCluster` or `CephCluster`. |
+| `spec.grants[].targets[].names` | list of string | one of | | live | Names of objects of that kind. Exactly one of `names` and `selector`. |
+| `spec.grants[].targets[].selector` | selector | one of | | live | `matchLabels` and `matchExpressions`, resolved at each admission. |
+| `spec.grants[].remoteUser` | string | yes | | live | The account on the Machine. It is the account of the login of ACCESS-3. |
+| `spec.grants[].exec` | object | one of | | live | Grants commands. Exactly one of `exec` and `rsh`. |
+| `spec.grants[].exec.commands` | list of list of string | yes, in `exec` | | live | Argument vectors. The first word is a clean absolute path. Words match literally and in order. |
+| `spec.grants[].rsh` | object | one of | | live | `{}` grants an interactive shell as `remoteUser`. |
+
+Every value is a plain YAML string. `policy set` refuses a file with an
+alias, an anchor, a null, an unknown field or a repeated key.

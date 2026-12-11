@@ -1,0 +1,13 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: openshift-virtualization
+spec:
+  addon:
+    name: openshift-virtualization
+    version: 0.1.0
+  steps:
+  - name: operator
+    renderer: kustomize
+  - name: instance
+    renderer: kustomize

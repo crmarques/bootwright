@@ -1,0 +1,215 @@
+---
+# Step "tokens" of the gitlab add-on.
+#
+# It prepares GitLab for Bootwright and the GitOps engines:
+#   - the declared group, whose default branch protection lets Maintainers
+#     push and force-push to the main branch and makes Developers use a merge
+#     request;
+#   - the account "gitops-automation", a Maintainer of that group;
+#   - two tokens of that account, with the values of the declared Secrets:
+#       gitops-write  write_repository  (Bootwright)
+#       gitops-read   read_repository   (the GitOps engines and the sync back)
+# It reports the served address and the expiry date of each token, as
+# midnight UTC of the day on which GitLab lets the token expire.
+#
+# It is safe to run again. A token whose value GitLab already holds for the
+# same account, name and scope is kept as it is. A new value revokes the old
+# token of that name and registers the new one.
+#
+# The token values reach gitlab-rails on standard input, never on a command
+# line and never in a log.
+#
+# Given by Bootwright:
+#   bw.target.kubeconfig, bw.target.oc
+#   bw.inputs.group                                          the group of the projects
+#   bw.secrets.writeToken.token, bw.secrets.readToken.token  paths of private files
+#   bw.outputs                                               a private folder
+
+- name: Prepare the automation account of GitLab and register the declared tokens
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    gitlab_namespace: gitlab-system
+    automation_group: "{{ bw.inputs.group }}"
+    automation_user: gitops-automation
+    # Ruby for "gitlab-rails runner". It holds no secret: every input comes
+    # as JSON on standard input. It prints only its own lines.
+    runner_script: |
+      require 'json'
+      class BwError < StandardError; end
+      begin
+        input = JSON.parse($stdin.read)
+        changed = false
+        admin = User.find_by_username('root')
+        raise BwError, 'the root account is missing' unless admin
+        organization = Organizations::Organization.default_organization
+
+        user = User.find_by_username(input['user'])
+        unless user
+          password = SecureRandom.base64(48)
+          user = User.new(username: input['user'], name: 'GitOps automation',
+                          email: input['email'], password: password,
+                          password_confirmation: password)
+          user.assign_personal_namespace(organization)
+          user.skip_confirmation!
+          user.save!
+          changed = true
+        end
+        raise BwError, "the account #{user.username} is not active" unless user.active?
+
+        group = Group.find_by_full_path(input['group'])
+        unless group
+          Groups::CreateService.new(admin, name: input['group'], path: input['group'],
+                                    visibility_level: Gitlab::VisibilityLevel::PRIVATE,
+                                    organization_id: organization.id).execute
+          group = Group.find_by_full_path(input['group'])
+          raise BwError, "GitLab did not create the group #{input['group']}" unless group
+          changed = true
+        end
+
+        member = group.members.find_by(user_id: user.id)
+        unless member && member.access_level == Gitlab::Access::MAINTAINER
+          group.add_member(user, Gitlab::Access::MAINTAINER)
+          changed = true
+        end
+
+        # Force-push applies only to the roles in allowed_to_push, so only
+        # Maintainers may do it. "git repo publish --force" needs it.
+        protection = {
+          'allowed_to_push' => [{ 'access_level' => Gitlab::Access::MAINTAINER }],
+          'allowed_to_merge' => [{ 'access_level' => Gitlab::Access::DEVELOPER }],
+          'allow_force_push' => true,
+          'developer_can_initial_push' => false
+        }
+        settings = group.namespace_settings
+        unless settings.default_branch_protection_defaults.to_h.deep_stringify_keys == protection
+          settings.update!(default_branch_protection_defaults: protection)
+          changed = true
+        end
+
+        expires_at = 365.days.from_now.to_date
+        result = {}
+        [['writeToken', 'gitops-write', ['write_repository']],
+         ['readToken', 'gitops-read', ['read_repository']]].each do |key, name, scopes|
+          value = input['tokens'][key].to_s
+          raise BwError, "#{key} is empty" if value.empty?
+          found = PersonalAccessToken.find_by_token(value)
+          if found
+            unless found.user_id == user.id && found.name == name && found.scopes.map(&:to_s).sort == scopes.sort
+              raise BwError, "#{key}: GitLab holds this value for another token; set a new value"
+            end
+            raise BwError, "#{key}: GitLab revoked this value; set a new value" if found.revoked?
+            result[key] = found.expires_at.in_time_zone('UTC').beginning_of_day.iso8601
+            next
+          end
+          user.personal_access_tokens.where(name: name, revoked: false).each(&:revoke!)
+          token = user.personal_access_tokens.new(name: name, scopes: scopes, expires_at: expires_at)
+          token.set_token(value)
+          token.save!
+          result[key] = token.expires_at.in_time_zone('UTC').beginning_of_day.iso8601
+          changed = true
+        end
+
+        puts 'BW-CHANGED' if changed
+        puts "BW-RESULT #{JSON.generate(result)}"
+      rescue BwError => e
+        puts "BW-ERROR #{e.message}"
+        exit 1
+      rescue StandardError => e
+        puts "BW-ERROR GitLab raised #{e.class}"
+        exit 1
+      end
+  environment:
+    KUBECONFIG: "{{ bw.target.kubeconfig }}"
+  tasks:
+    - name: Wait until the GitLab toolbox is rolled out
+      ansible.builtin.command:
+        argv:
+          - "{{ bw.target.oc }}"
+          - rollout
+          - status
+          - deployment/gitlab-toolbox
+          - "--namespace={{ gitlab_namespace }}"
+          - --timeout=20m
+      changed_when: false
+
+    - name: Read the host name that the GitLab web service serves
+      ansible.builtin.command:
+        argv:
+          - "{{ bw.target.oc }}"
+          - get
+          - ingress
+          - gitlab-webservice-default
+          - "--namespace={{ gitlab_namespace }}"
+          - "--output=jsonpath={.spec.rules[0].host}"
+      register: gitlab_host
+      changed_when: false
+      until: gitlab_host.rc == 0 and gitlab_host.stdout | length > 0
+      retries: 60
+      delay: 10
+
+    - name: Read the declared write token
+      ansible.builtin.slurp:
+        src: "{{ bw.secrets.writeToken.token }}"
+      register: write_token
+      no_log: true
+
+    - name: Read the declared read token
+      ansible.builtin.slurp:
+        src: "{{ bw.secrets.readToken.token }}"
+      register: read_token
+      no_log: true
+
+    - name: Create the account and the group, and register the tokens
+      ansible.builtin.command:
+        argv:
+          - "{{ bw.target.oc }}"
+          - exec
+          - --stdin
+          - "--namespace={{ gitlab_namespace }}"
+          - deployment/gitlab-toolbox
+          - --
+          - gitlab-rails
+          - runner
+          - "{{ runner_script }}"
+        stdin: "{{ runner_input | to_json }}"
+      vars:
+        runner_input:
+          user: "{{ automation_user }}"
+          email: "{{ automation_user }}@{{ gitlab_host.stdout }}"
+          group: "{{ automation_group }}"
+          tokens:
+            writeToken: "{{ write_token.content | b64decode | trim }}"
+            readToken: "{{ read_token.content | b64decode | trim }}"
+      register: runner
+      changed_when: runner.rc == 0 and 'BW-CHANGED' in runner.stdout_lines
+      failed_when: false
+      no_log: true
+
+    - name: Stop when GitLab refused the change
+      ansible.builtin.fail:
+        msg: "{{ runner.stdout_lines | select('match', '^BW-ERROR ') | list | default(['gitlab-rails runner failed with no message'], true) }}"
+      when: runner.rc != 0
+
+    - name: Read the expiry dates that GitLab recorded
+      ansible.builtin.set_fact:
+        token_expiry: "{{ (runner.stdout_lines | select('match', '^BW-RESULT ') | first)[10:] | from_json }}"
+
+    - name: Report the address of the server
+      ansible.builtin.copy:
+        content: "https://{{ gitlab_host.stdout }}"
+        dest: "{{ bw.outputs }}/url"
+        mode: "0600"
+
+    - name: Report the expiry date of the write token
+      ansible.builtin.copy:
+        content: "{{ token_expiry.writeToken }}"
+        dest: "{{ bw.outputs }}/writeTokenExpiry"
+        mode: "0600"
+
+    - name: Report the expiry date of the read token
+      ansible.builtin.copy:
+        content: "{{ token_expiry.readToken }}"
+        dest: "{{ bw.outputs }}/readTokenExpiry"
+        mode: "0600"

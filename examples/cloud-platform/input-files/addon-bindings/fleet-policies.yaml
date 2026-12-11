@@ -1,0 +1,21 @@
+# Policies that the active hub places on the member clusters by label. The
+# binding names the active hub: git-content targets OpenShiftCluster, and no
+# default add-on has the target kind Fleet. Bootwright imports no member into
+# the hub.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: fleet-policies
+spec:
+  addon:
+    name: git-content
+    version: 0.1.0
+  targets:
+    kind: OpenShiftCluster
+    names: [hub-east]
+  gitOps:
+    repositoryRef: governance
+    path: policies
+  # The policies are resources of the hub's cluster management, so that add-on
+  # run goes first on the hub.
+  afterRefs: [cluster-management]

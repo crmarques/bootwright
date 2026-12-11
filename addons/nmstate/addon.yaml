@@ -1,0 +1,51 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: nmstate
+spec:
+  version: 0.1.0
+  description: Installs the Kubernetes NMState operator, so that node networks can be declared as Kubernetes resources.
+  target:
+    kind: OpenShiftCluster
+
+  inputs:
+    values:
+      # The operator catalog. A site without internet names its own mirror catalog here.
+      - name: catalogSource
+        type: string
+        description: The catalog source that offers the operator, for example redhat-operators.
+      - name: channel
+        type: string
+        description: The channel of the operator in that catalog.
+      - name: startingCSV
+        type: string
+        description: The exact operator version (the CSV) that the first install plan installs.
+
+  flow:
+    - name: operator
+      k8s:
+        path: k8s/operator
+        values: [catalogSource, channel, startingCSV]
+      # The Subscription is Manual. Bootwright approves only the first install plan,
+      # and only when it matches these three values.
+      approve:
+        - namespace: openshift-nmstate
+          subscription: kubernetes-nmstate-operator
+          expect: {catalogSource: catalogSource, channel: channel, startingCSV: startingCSV}
+      ready:
+        - condition: {apiVersion: apiextensions.k8s.io/v1, kind: CustomResourceDefinition, name: nmstates.nmstate.io, type: Established, status: "True"}
+
+    # The NMState resource starts the handler and the webhook of the operator.
+    # This step waits for both.
+    - name: instance
+      k8s:
+        path: k8s/instance
+      ready:
+        - condition: {apiVersion: nmstate.io/v1, kind: NMState, name: nmstate, type: Available, status: "True"}
+        - condition: {apiVersion: apps/v1, kind: Deployment, namespace: openshift-nmstate, name: nmstate-webhook, type: Available, status: "True"}
+
+  delivers:
+    - capability: nmstate
+      ready:
+        - condition: {apiVersion: nmstate.io/v1, kind: NMState, name: nmstate, type: Available, status: "True"}
+        - condition: {apiVersion: apps/v1, kind: Deployment, namespace: openshift-nmstate, name: nmstate-webhook, type: Available, status: "True"}

@@ -1,0 +1,19 @@
+# No inputs: the first channel and version in Git are the ones in each
+# cluster's own input file.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: cluster-release
+spec:
+  addon:
+    name: openshift-release
+    version: 0.1.0
+  targets:
+    kind: OpenShiftCluster
+    selector:
+      matchExpressions:
+        - key: role
+          operator: In
+          values: [workload, hub]
+  gitOps:
+    repositoryRef: cluster-base

@@ -1,0 +1,17 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitOpsBinding
+metadata:
+  name: infra-basic
+spec:
+  repositoryRef: infra-basic
+  engineRef: argocd
+  destination:
+    kind: OpenShiftCluster
+    selector:
+      matchExpressions:
+        - key: role
+          operator: In
+          values: [workload, hub]
+  syncPolicy:
+    selfHeal: true
+    prune: false

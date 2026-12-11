@@ -1,0 +1,14 @@
+# Only the fields that Git owns. The cluster already has this object, with
+# its own identity and status, so the engine applies these fields
+# server-side. Delete=false: when the add-on run is removed, the engine
+# leaves the object of the cluster in place instead of deleting it.
+apiVersion: config.openshift.io/v1
+kind: ClusterVersion
+metadata:
+  name: version
+  annotations:
+    argocd.argoproj.io/sync-options: Delete=false
+spec:
+  channel: from-inputs
+  desiredUpdate:
+    version: from-inputs

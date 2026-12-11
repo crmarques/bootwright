@@ -1,0 +1,42 @@
+apiVersion: bootwright.io/v1alpha1
+kind: InfraProvider
+metadata:
+  name: kubevirt-ocp-east
+spec:
+  # The virtual machines of hub-east run on ocp-east.
+  kubevirt:
+    hostClusterRef: ocp-east
+    namespace: virtual-clusters
+    # The secondary networks admit the namespaces that carry this label.
+    namespaceLabels:
+      virtual-clusters: cloud-platform
+    requires: [virtualization, dataFoundation, secondaryNetworks]
+    storageClassName: ocs-external-storagecluster-ceph-rbd
+    machineProfiles:
+      - name: master
+        cpu: 8
+        memoryMiB: 32768
+        diskGiB: 120
+      - name: worker
+        cpu: 8
+        memoryMiB: 32768
+        diskGiB: 120
+      - name: infra
+        cpu: 16
+        memoryMiB: 65536
+        diskGiB: 200
+  segments:
+    - name: virtual-cluster-machine
+      untaggedNetworkRef: machine-east
+      kubevirt:
+        hostNetwork:
+          apiGroup: k8s.ovn.org
+          kind: ClusterUserDefinedNetwork
+          name: virtual-cluster-machine
+    - name: virtual-cluster-ceph-public
+      untaggedNetworkRef: ceph-public
+      kubevirt:
+        hostNetwork:
+          apiGroup: k8s.ovn.org
+          kind: ClusterUserDefinedNetwork
+          name: virtual-cluster-ceph-public

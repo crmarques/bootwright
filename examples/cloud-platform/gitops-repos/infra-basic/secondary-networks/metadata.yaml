@@ -1,0 +1,11 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: secondary-networks
+spec:
+  addon:
+    name: secondary-networks
+    version: 0.1.0
+  steps:
+  - name: networks
+    renderer: helm

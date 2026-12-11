@@ -1,0 +1,11 @@
+# The Ceph public subnet of the arbiter ceph-dc3-arbiter in dc3, apart from
+# the stretched public network.
+apiVersion: bootwright.io/v1alpha1
+kind: Network
+metadata:
+  name: ceph-dc3-arbiter-public
+spec:
+  sites:
+    - dc3
+  ipv4:
+    cidr: 192.0.2.128/26

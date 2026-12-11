@@ -1,0 +1,17 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: git-content-fleet-policies-content
+  namespace: openshift-gitops
+spec:
+  project: governance
+  source:
+    repoURL: https://git.example.test/platform/governance.git
+    path: policies
+    targetRevision: main
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false

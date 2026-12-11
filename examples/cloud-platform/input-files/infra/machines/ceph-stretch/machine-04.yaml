@@ -1,0 +1,53 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: ceph-dc2-01
+  labels:
+    role: ceph
+spec:
+  site: dc2
+  hardware:
+    providerRef: bare-metal
+    bmc:
+      address: https://bmc-ceph-dc2-01.example.test/redfish/v1/Systems/1
+      tls:
+        trustBundleRef: ceph-bmc-ca-bundle
+    nics:
+      - name: ens65f0
+        macAddress: 00:00:5e:00:53:41
+        segmentRef: ceph-network
+      - name: ens65f1
+        macAddress: 00:00:5e:00:53:42
+        segmentRef: ceph-network
+      - name: ens66f0
+        macAddress: 00:00:5e:00:53:43
+        segmentRef: ceph-network
+      - name: ens66f1
+        macAddress: 00:00:5e:00:53:44
+        segmentRef: ceph-network
+    rootDisk:
+      discover:
+        match:
+          maxSizeBytes: 960197124096
+    dataDisks:
+      - serialNumber: EXAMPLE-CEPH-DC2-01-D01
+        wwn: "0x5000c500000000d7"
+        sizeBytes: 3840755982336
+        onRemoval: metadataClear
+      - serialNumber: EXAMPLE-CEPH-DC2-01-D02
+        wwn: "0x5000c500000000d8"
+        sizeBytes: 3840755982336
+        onRemoval: metadataClear
+  os:
+    install:
+      profileRef: rhel-ceph-node
+  network:
+    configRef: ceph-network
+    installAddressRef: ssh
+    addresses:
+      - name: ssh
+        address: 198.51.100.21
+        interface: bond0.200
+      - name: cluster
+        address: 203.0.113.21
+        interface: bond0.201
