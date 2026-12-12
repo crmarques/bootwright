@@ -1,6 +1,7 @@
 # Bootwright specifications
 
 Start with the [overview](../README.md) and [refactoring plan](../PLAN.md).
+Find outstanding work in the [backlog](../BACKLOG.md).
 These contracts define the target behavior. The [Go API](../api/v1alpha1/README.md)
 implements the document structure. The [example platform](../examples/cloud-platform/README.md)
 illustrates the contracts. The runtime and live acceptance are still to come.

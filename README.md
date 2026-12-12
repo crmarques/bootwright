@@ -8,12 +8,14 @@ Bootwright operations.
 **Current scope** includes the [specifications](specs/README.md), a
 [typed Go API](api/v1alpha1/README.md), [add-on packages](addons) and a
 [worked platform example](examples/cloud-platform/README.md). The CLI,
-planner, execution and live recovery rehearsals are still ahead. The
-[delivery plan](PLAN.md) defines what each stage must demonstrate.
+planner, execution and live recovery rehearsals are still ahead.
+The [plan](PLAN.md) describes the end-to-end rehearsal. The
+[backlog](BACKLOG.md) lists open work by priority and the evidence
+needed to close each item.
 
 ## Follow one installation
 
-| Stage | What the operator controls | Contract |
+| Operation | What the operator controls | Contract |
 | --- | --- | --- |
 | Declare | A local `blueprint` Git repository holds the infrastructure, bindings and references to secrets. Keep secret values in the keyring and packages in the catalog. | [Inputs](specs/api/kinds.md) and [validation](specs/lifecycle/input.md) |
 | Provision | Review the pinned plan. Bootwright provisions machines, services and clusters, including the dependencies of the managed Git server. The first install can start before that server exists. | [Planning](specs/lifecycle/plan.md) and [apply](specs/lifecycle/apply.md) |

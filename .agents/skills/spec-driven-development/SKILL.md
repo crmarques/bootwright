@@ -12,6 +12,8 @@ Identify the owner, the rule and the scenario that would reveal a regression.
 Check the relevant [decision](../../../specs/decisions.md) and search the
 [knowledge index](../../knowledge/index.md) by symptom. Separate current
 implementation evidence from the target behavior in the [plan](../../../PLAN.md).
+Check the [backlog](../../../BACKLOG.md) for a matching outcome and its
+completion evidence.
 
 ## Specify the change
 
@@ -34,5 +36,8 @@ For implementation work, start with a test that exposes the discrepancy.
 Exercise the smallest boundary that can prove the behavior. Update affected
 examples with the contract. Run the relevant checks in [AGENTS.md](../../../AGENTS.md).
 Report the rule and scenario, evidence obtained, and any untested assumptions.
-For a review, give file locations and a reproducible counterexample for each
-finding. A proposed fix can stay in the review until edits are requested.
+When the requested work closes a backlog item, record the evidence with
+the change and remove the row. If a live check is still needed, narrow
+the item to that gap. For a review, give file locations and a reproducible
+counterexample for each finding. Keep proposed fixes in the review until
+edits are requested.

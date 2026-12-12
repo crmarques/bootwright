@@ -8,7 +8,7 @@ Kubernetes content when the Bootwright controller is offline.
 - **Area:** `product` (rules `PRODUCT-n`)
 - **Owns:** product boundaries, principles and the operator journey
 - **Related:** [architecture](architecture.md), [glossary](glossary.md),
-  [decisions](decisions.md), [delivery plan](../PLAN.md)
+  [decisions](decisions.md), [refactoring plan](../PLAN.md)
 
 ## Ownership
 

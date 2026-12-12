@@ -15,6 +15,7 @@ SKILLS = Path(".agents/skills")
 BRIDGE = Path(".claude/skills")
 DOCS = {
     "AGENTS.md",
+    "BACKLOG.md",
     "CLAUDE.md",
     "PLAN.md",
     "README.md",
@@ -78,6 +79,24 @@ class Guidance(unittest.TestCase):
         }
         cls.skills = {p for p in cls.docs if p.match(f"{SKILLS}/*/SKILL.md")}
         cls.specs = {p: text for p, text in cls.docs.items() if SPECS in p.parents}
+
+    def test_backlog(self):
+        body = self.docs[Path("BACKLOG.md")]
+        groups = re.findall(r"^## (.+)$", body, flags=re.M)
+        self.assertEqual(groups, ["Critical", "High", "Medium"])
+        ids = set()
+        for row in body.splitlines():
+            if not row.startswith("| ") or row.startswith(("| ID |", "| ---")):
+                continue
+            with self.subTest(row=row[:24]):
+                fields = [cell.strip() for cell in row.strip("|").split("|")]
+                self.assertEqual(len(fields), 3)
+                item, outcome, evidence = fields
+                self.assertRegex(item, r"^B[1-9]\d*$")
+                self.assertNotIn(item, ids, f"Duplicate backlog item {item}")
+                ids.add(item)
+                self.assertIn("](specs/", outcome, f"Missing contract for {item}")
+                self.assertTrue(evidence, f"Missing completion evidence for {item}")
 
     def test_spec_map(self):
         index = self.specs[SPECS / "README.md"]

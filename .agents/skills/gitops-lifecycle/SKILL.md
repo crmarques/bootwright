@@ -8,7 +8,8 @@ description: Trace Bootwright provisioning, GitOps hand-off, day-2 changes, upgr
 Trace a concrete target, its dependencies and one affected consumer.
 For each transition identify the writer, authorized input, durable evidence,
 native observation and next action after interruption. Select relevant cases
-from the [delivery plan](../../../PLAN.md).
+from the [rehearsal](../../../PLAN.md#end-to-end-rehearsal) and the
+[backlog](../../../BACKLOG.md).
 
 | Case | Counterexample to check | Owner |
 | --- | --- | --- |

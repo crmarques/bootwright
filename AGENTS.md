@@ -1,6 +1,6 @@
 # Working on Bootwright
 
-Read the [overview](README.md) and the relevant stage in the [plan](PLAN.md).
+Read the [overview](README.md) and the [plan](PLAN.md).
 Keep the change within the requested outcome. Use a separate task worktree,
 preserve unrelated work and inspect the diff before committing. Keep the
 pinned versions and current contract unless the task changes them.
@@ -12,6 +12,9 @@ pinned versions and current contract unless the task changes them.
   when deciding where code belongs.
 - The [decision log](specs/decisions.md) distinguishes accepted decisions
   from proposals. State any dependency on an unresolved choice.
+- The [backlog](BACKLOG.md) tracks open work by priority. Check for
+  an existing outcome before adding one. A backlog entry alone does
+  not authorize implementation or a live operation.
 - Choose a [skill](.agents/skills/index.md) for the procedure. Search
   [knowledge](.agents/knowledge/index.md) by symptom before diagnosing a
   recurring problem. Keep examples, skills and lessons linked to the

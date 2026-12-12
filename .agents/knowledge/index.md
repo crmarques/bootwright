@@ -2,7 +2,7 @@
 
 These observations are reproducible from the current packages and example.
 They describe offline evidence. Consult the linked contract for required
-behavior and the [plan](../../PLAN.md) for outstanding live qualification.
+behavior and the [backlog](../../BACKLOG.md) for outstanding live checks.
 
 | Symptom or search term | Start here |
 | --- | --- |
