@@ -13,7 +13,6 @@ spec:
 
   destination:
     kind: OpenShiftCluster
-
     selector:
       matchLabels:
         role: hub

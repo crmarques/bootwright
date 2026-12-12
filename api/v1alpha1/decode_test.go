@@ -67,7 +67,6 @@ addon:
 
 targets:
   kind: Machine
-
   names:
     - test
 
@@ -131,7 +130,6 @@ addon:
 
 targets:
   kind: Machine
-
   names:
     - one
 

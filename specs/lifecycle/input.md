@@ -60,7 +60,6 @@ spec:
 
   targets:
     kind: OpenShiftCluster
-
     names:
       - hub-east
 

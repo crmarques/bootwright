@@ -174,16 +174,33 @@ func multiline(item *yaml.Node) bool {
 	})
 }
 
+// A target set or label expression is one selection, whatever the field
+// order. Larger records can use the same keys for independent sections.
+func compactSelection(fields []*yaml.Node) bool {
+	if len(fields) != 4 && len(fields) != 6 {
+		return false
+	}
+	keys := make([]string, len(fields)/2)
+	for i := range keys {
+		keys[i] = fields[2*i].Value
+	}
+	slices.Sort(keys)
+	return slices.Equal(keys, []string{"kind", "names"}) ||
+		slices.Equal(keys, []string{"kind", "selector"}) ||
+		slices.Equal(keys, []string{"key", "operator", "values"})
+}
+
 func sections(n *yaml.Node, before func(int)) {
 	previous := false
 	switch n.Kind {
 	case yaml.MappingNode:
 		c := n.Content
+		selection := compactSelection(c)
 		identity := len(c) >= 6 && c[0].Value == "apiVersion" && c[2].Value == "kind" && c[4].Value == "metadata"
 		for i := 0; i < len(c); i += 2 {
 			key, value := c[i], c[i+1]
 			block := len(value.Content) > 0
-			if i > 0 && (previous || block) && !(identity && i == 4) {
+			if i > 0 && (previous || block) && !selection && !(identity && i == 4) {
 				before(key.Line)
 			}
 			sections(value, before)

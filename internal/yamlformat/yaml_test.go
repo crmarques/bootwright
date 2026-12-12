@@ -61,6 +61,78 @@ diagnostics:
 	}
 }
 
+// YAML-S3. Keep each selection together and retain the boundaries around it.
+func TestSelectionSpacing(t *testing.T) {
+	doc := map[string]any{
+		"destination": map[string]any{"kind": "Machine", "names": []string{"one", "two"}},
+		"targets": []any{
+			map[string]any{
+				"kind": "OpenShiftCluster",
+				"selector": map[string]any{
+					"matchExpressions": []any{
+						map[string]any{"key": "role", "operator": "In", "values": []string{"hub", "workload"}},
+						map[string]any{"key": "site", "operator": "NotIn", "values": []string{"west"}},
+					},
+					"matchLabels": map[string]string{"tier": "platform"},
+				},
+			},
+			map[string]any{"kind": "Machine", "names": []string{"node"}},
+		},
+	}
+	const want = `destination:
+  kind: Machine
+  names:
+    - one
+    - two
+
+targets:
+  - kind: OpenShiftCluster
+    selector:
+      matchExpressions:
+        - key: role
+          operator: In
+          values:
+            - hub
+            - workload
+
+        - key: site
+          operator: NotIn
+          values:
+            - west
+
+      matchLabels:
+        tier: platform
+
+  - kind: Machine
+    names:
+      - node
+`
+	got, err := Marshal(doc)
+	if err != nil || string(got) != want {
+		t.Fatalf("Marshal error %v, got\n%s\nwant\n%s", err, got, want)
+	}
+}
+
+func TestSelectionRequiresCompleteMatch(t *testing.T) {
+	// The kind and selector in a larger readiness check stay separate.
+	check := map[string]any{
+		"apiVersion": "v1",
+		"kind":       "Pod",
+		"selector":   map[string]any{"matchLabels": map[string]string{"app": "example"}},
+	}
+	const want = `apiVersion: v1
+kind: Pod
+
+selector:
+  matchLabels:
+    app: example
+`
+	got, err := Marshal(check)
+	if err != nil || string(got) != want {
+		t.Fatalf("unexpected check spacing (%v)\n%s", err, got)
+	}
+}
+
 // YAML-S2. Spacing must not affect the string preceding a new section.
 func TestScalarAndCollectionValues(t *testing.T) {
 	for _, value := range []string{

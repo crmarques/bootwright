@@ -193,11 +193,13 @@ class Guidance(unittest.TestCase):
             f"Line {offset + node.start_mark.line + 1}: use block style",
         )
         sequence = isinstance(node, yaml.SequenceNode)
-        envelope = not sequence and [k.value for k, _ in node.value[:3]] == [
-            "apiVersion",
-            "kind",
-            "metadata",
-        ]
+        keys = [k.value for k, _ in node.value] if not sequence else []
+        envelope = keys[:3] == ["apiVersion", "kind", "metadata"]
+        selection = sorted(keys) in (
+            ["kind", "names"],
+            ["kind", "selector"],
+            ["key", "operator", "values"],
+        )
         previous = False
         for i, (key, value) in enumerate(entries(node)):
             line = key.start_mark.line
@@ -218,7 +220,8 @@ class Guidance(unittest.TestCase):
                 key.start_mark.column, column, f"{where}: expected column {column + 1}"
             )
             if (i == 0 and after_key) or (i > 0 and spacing):
-                gap = int(i > 0 and (previous or section) and not (envelope and i == 2))
+                together = selection or (envelope and i == 2)
+                gap = int(i > 0 and (previous or section) and not together)
                 self.assertEqual(
                     blank_lines_before(lines, line, indent),
                     gap,

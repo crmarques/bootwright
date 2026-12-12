@@ -12,7 +12,6 @@ spec:
 
   targets:
     kind: CephCluster
-
     names:
       - ceph-stretch
 

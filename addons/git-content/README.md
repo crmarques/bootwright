@@ -42,7 +42,6 @@ spec:
 
   targets:
     kind: OpenShiftCluster
-
     selector:
       matchLabels:
         role: workload
@@ -70,7 +69,6 @@ spec:
 
   targets:
     kind: OpenShiftCluster
-
     selector:
       matchLabels:
         role: workload

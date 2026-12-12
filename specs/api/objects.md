@@ -89,12 +89,10 @@ spec:
 
   targets:
     kind: OpenShiftCluster
-
     selector:
       matchExpressions:
         - key: role
           operator: In
-
           values:
             - workload
             - hub

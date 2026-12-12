@@ -85,7 +85,6 @@ spec:
 
       targets:
         - kind: Machine
-
           names:
             - node
 

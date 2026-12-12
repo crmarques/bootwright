@@ -21,7 +21,7 @@ spec:
       {{- if $j }}{{ "\n" }}{{ end }}
       - {{ omit $term "values" | toYaml | indent 8 | trim }}
         {{- if $term.values }}
-
+        {{- if ne (len $term) 3 }}{{ "\n" }}{{ end }}
         values:
           {{- toYaml $term.values | nindent 10 }}
         {{- else if hasKey $term "values" }}

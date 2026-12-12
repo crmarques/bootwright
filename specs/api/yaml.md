@@ -20,11 +20,15 @@ document and follow a list without counting punctuation.
   strings, expressions and embedded files are data.
 - **YAML-3** Writers MUST indent each level by two spaces, including list
   markers under a key. Keep the first child directly below its parent.
-- **YAML-4** At every mapping level, writers MUST leave one blank line
-  between fields when either opens a nonempty map or list. Group adjacent
-  scalars and empty collections. Keep the leading `apiVersion`, `kind` and
-  `metadata` together as the object's identity. In Ansible, keep each
-  task's directives together.
+- **YAML-4** Writers MUST group adjacent scalars and empty collections.
+  Leave one blank line between fields when either opens a nonempty map
+  or list. Keep these related fields together at any depth.
+  - Keep a leading `apiVersion`, `kind` and `metadata` together.
+  - In a [target set](objects.md), group `kind` with `names` or `selector`.
+    In a label expression, group `key`, `operator` and `values`. These two
+    exceptions apply only when the map has exactly the listed keys.
+    Apply the usual spacing inside child maps and between records.
+  - Keep the directives of each Ansible task together.
 - **YAML-5** Writers MUST separate list records with one blank line when
   either has multiple fields or a nested block. Keep scalar lists and
   single-line items compact. Put the blank line before any introductory
@@ -36,7 +40,8 @@ document and follow a list without counting punctuation.
 ## Example
 
 The [fleet policies binding](../../examples/cloud-platform/input-files/addon-bindings/fleet-policies.yaml)
-has two one-item lists. The blank lines separate the binding's main choices.
+keeps `kind` and `names` together because they identify the target cluster.
+Blank lines separate `targets` from the add-on and its Git destination.
 
 ```yaml
 apiVersion: bootwright.io/v1alpha1
@@ -51,7 +56,6 @@ spec:
 
   targets:
     kind: OpenShiftCluster
-
     names:
       - hub-east
 
@@ -73,7 +77,7 @@ Proves: YAML-1, YAML-3, YAML-4, YAML-5.
 - When Bootwright writes it as YAML
 - Then each list starts below its key and one blank line separates `spec`
   from the identity fields
-- And adding a second target adds one adjacent dash line
+- And `names` follows `kind` directly, even when a second target is added
 
 ### YAML-S2 Empty values and operator input
 
@@ -83,3 +87,13 @@ Proves: YAML-2, YAML-6.
 - When Bootwright reads it and prints a successful command result as YAML
 - Then the original file and the string value are unchanged
 - And an empty `diagnostics` list remains a list when parsed
+
+### YAML-S3 A selector with two expressions
+
+Proves: YAML-4, YAML-5.
+
+- Given a target set whose `selector` has an `In` and a `NotIn` expression
+- When Bootwright writes the target set
+- Then `selector` follows `kind` directly
+- And each expression keeps `key`, `operator` and `values` together
+- And one blank line separates the expressions

@@ -10,7 +10,6 @@ spec:
 
   targets:
     kind: OpenShiftCluster
-
     selector:
       matchLabels:
         role: workload

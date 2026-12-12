@@ -40,7 +40,6 @@ engineRef: local
 
 destination:
   kind: OpenShiftCluster
-
   names:
     - east
 
@@ -73,7 +72,7 @@ kinds:
 			t.Errorf("invalid grant accepted %s", access)
 		}
 	}
-	const names = "\n\n  names:\n    - east"
+	const names = "\n  names:\n    - east"
 	for _, spec := range []string{
 		strings.Replace(start, "platform", Blueprint, 1),
 		strings.Replace(start, "false", "yes", 1),
@@ -99,7 +98,6 @@ func TestBindingInputGroupsAndContentPaths(t *testing.T) {
 
 targets:
   kind: Machine
-
   names:
     - one
 

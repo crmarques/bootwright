@@ -85,7 +85,6 @@ spec:
 
       targets:
         - kind: Machine
-
           selector:
             matchLabels:
               role: ceph
@@ -107,7 +106,6 @@ spec:
 
       targets:
         - kind: Machine
-
           names:
             - ocp-east-01
 
