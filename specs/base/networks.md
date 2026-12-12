@@ -329,7 +329,7 @@ Proves: NETWORKS-28.
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `networks.invalid` | refused | A Network, NetworkConfig or a Machine's interfaces break a rule of this file; the message names the rule and both objects | Correct the field that the message names in `foundation`, run `bootwright context update`, then run `bootwright validate`. |
+| `networks.invalid` | refused | A Network, NetworkConfig or a Machine's interfaces break a rule of this file; the message names the rule and both objects | Correct the field that the message names in `blueprint`, run `bootwright context update`, then run `bootwright validate`. |
 
 ## Fields
 

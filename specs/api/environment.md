@@ -3,8 +3,8 @@
 The `Environment` kind declares what all objects of one environment share:
 its sites, its DNS domains and its defaults. It also names the versions of
 kustomize and Helm, the two build tools that build step folders on the
-controller. `foundation` holds exactly one `Environment`, and every object in
-`foundation` is part of the environment.
+controller. `blueprint` holds exactly one `Environment`, and every object in
+`blueprint` is part of the environment.
 
 - **Area:** `environment` (rules `ENVIRONMENT-n`; no codes of its own)
 - **Owns:** the fields of `Environment`; the DNS domains and the sites; how shared defaults fill omitted fields; which kustomize and Helm build a step folder
@@ -29,7 +29,7 @@ Out of this file:
 ## Model
 
 `Environment` is the root object of the platform. The recommended file is
-`environment.yaml` at the top of `foundation`. The name of the `Environment`
+`environment.yaml` at the top of `blueprint`. The name of the `Environment`
 is a label for people. It is never an identity and never proves ownership.
 
 | Part | What it holds |
@@ -86,7 +86,7 @@ spec:
 
 ### One Environment
 
-- **ENVIRONMENT-1** If `foundation` does not hold exactly one `Environment`,
+- **ENVIRONMENT-1** If `blueprint` does not hold exactly one `Environment`,
   Bootwright MUST refuse the input with `input.invalid`.
 
 ### Domains
@@ -126,7 +126,7 @@ names live under that domain.
   filled in, Bootwright MUST name `spec.defaults` as the origin of that
   value.
 - **ENVIRONMENT-11** If an entry of `spec.defaults` names `Environment`, a
-  kind that `foundation` cannot hold, or a field that its kind does not have,
+  kind that `blueprint` cannot hold, or a field that its kind does not have,
   Bootwright MUST refuse the input with `input.invalid`.
 - **ENVIRONMENT-12** Bootwright MUST NOT create an object from an entry of
   `spec.defaults`.
@@ -211,7 +211,7 @@ Proves: ENVIRONMENT-4.
 
 Proves: ENVIRONMENT-1.
 
-- Given two input files in `foundation` that each declare an `Environment`
+- Given two input files in `blueprint` that each declare an `Environment`
 - When the operator runs `bootwright validate`
 - Then Bootwright refuses the input with `input.invalid`
 

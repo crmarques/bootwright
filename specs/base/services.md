@@ -296,9 +296,11 @@ cycle, refused as `plan.cycle`. An external service gives no order.
   tool, keeping the release signatures with the release, before the install
   of the cluster starts.
   Rests on DEC-93.
-- **SERVICES-51** Bootwright MUST copy the `release.version` of each such
-  cluster in `foundation`, and each version that its release folder names in
-  the pinned commit or an earlier commit, and nothing else.
+- **SERVICES-51** Bootwright MUST mirror only the releases selected by
+  [release planning](../gitops/versions.md). An installation needs the
+  input release, or the Git target for `direct`. A `replay` also needs each
+  target in the verified `ReleasePath`. For a running cluster with a release
+  binding, mirror the pinned Git target. Never infer releases from history.
 - **SERVICES-52** When the Registry already serves a release, Bootwright MUST
   change nothing for that release.
 - **SERVICES-53** Bootwright MUST give the credentials of the origin and of
@@ -351,10 +353,12 @@ Proves: SERVICES-3.
 
 Proves: SERVICES-50, SERVICES-51, SERVICES-52, SERVICES-55.
 
-- Given a managed Registry as the release mirror of `ocp-east`, and a release folder in `cluster-base` that names `4.22.22`
-- When the operator runs `bootwright apply`
-- Then Bootwright copies each listed release with `oc-mirror`, with its signatures, and the install of `ocp-east` starts after the copy
-- And a second `apply` copies nothing
+- Given a managed Registry as the release mirror of `ocp-east`, input
+  `4.22.22`, a Git target of `4.22.27` and a verified route via `4.22.25`
+- When the operator runs `bootwright apply --release-rebuild replay`
+- Then Bootwright copies only those three releases and their signatures
+  with `oc-mirror` before starting the install of `ocp-east`
+- And a second `apply --release-rebuild replay` copies nothing
 
 ### SERVICES-S5 Removing a managed Registry
 

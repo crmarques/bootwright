@@ -13,7 +13,7 @@ reconciling when the controller is offline.
 ## Model
 
 ```
-foundation copy ─┐
+blueprint copy ─┐
 GitOps copies ───┼─► planner ─► step engine ─► runner ─► vendor tools ─► native objects
 keyring, catalog ┘       ▲            │
                          └─ records ◄─┘
@@ -68,16 +68,16 @@ its `ansible/` folder. Both get their request in the same form.
 | Git server | The published repositories. | Over HTTPS with the declared write token. The engines and the sync back use the read token. |
 
 The engine and the Git server are vendor products that packages install.
-Bootwright's own objects in a cluster are few: the engine that the engine
-package installs, the root Applications, the projects, the engine's Git
-credential and the placed Secrets ([engine](gitops/engine.md)).
+Bootwright owns the root Applications, projects, Git credentials and
+placed Secrets. The [engine contract](gitops/engine.md) follows
+[DEC-97](decisions.md) for continued control of the engine package.
 
 ### Two ways for Kubernetes content
 
 Most Kubernetes content goes to Git, and the engine applies it. Bootwright
-applies Kubernetes content itself only for the engine's own package, which it
-keeps owning, and where the engine cannot yet act: the bootstrap set, which
-must exist before the Git server can serve, and [release replay](gitops/versions.md).
+applies the engine package directly under that proposal. The other direct
+paths are the bootstrap set required before Git is available and the
+[release replay](gitops/versions.md) procedure.
 The [engine contract](gitops/engine.md) requires equivalent rendering and
 a verified transfer of control for bootstrap content. Replay submits only
 the selected update requests and required signatures.

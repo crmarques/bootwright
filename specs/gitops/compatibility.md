@@ -15,7 +15,7 @@ selected set before use. A compatible tree still needs a live rehearsal.
 
 ## Scope
 
-- What `validate` refuses from `foundation` and the catalog (a capability
+- What `validate` refuses from `blueprint` and the catalog (a capability
   that nothing delivers, a package that the catalog lacks, a package of the
   bootstrap set whose templates use a sync wave or a hook):
   [input](../lifecycle/input.md) and [engine](engine.md).
@@ -33,14 +33,14 @@ selected set before use. A compatible tree still needs a live rehearsal.
 
 ## Model
 
-Each check fixes the exact `foundation` and layer commits, admitted packages,
+Each check fixes the exact `blueprint` and layer commits, admitted packages,
 renderers, target set and release choices. Include every affected run and
 its dependencies, including consumers of changed shared templates.
 
 | Level | Passes when | Evidence |
 | --- | --- | --- |
 | 1. Whole | Files exist and step folders render offline. | Pinned trees and renderer profiles. |
-| 2. Contract | Binding, package, resource identities, approvals, Application and project policy agree. | Level 1 plus `foundation`, catalog and records. |
+| 2. Contract | Binding, package, resource identities, approvals, Application and project policy agree. | Level 1 plus `blueprint`, catalog and records. |
 | 3. Plan | A rebuild has the required steps, routes and dependencies. | The complete set, trusted artifact sources and vendor evidence. |
 
 | Trigger | Checks | Consequence |
@@ -53,7 +53,7 @@ its dependencies, including consumers of changed shared templates.
 The **compatible mark** is the newest commit of a GitOps repository that
 passed levels 1 and 2 at a sync back. It is information for a person:
 `git repo list` and `git repo log` show it. No operation builds from it.
-`foundation` holds no step folder, so it has no compatible mark.
+`blueprint` holds no step folder, so it has no compatible mark.
 
 First writes check the prospective tree. Staged steps check the prepared
 Application files. Only activated entries must already exist in the watched
@@ -94,7 +94,11 @@ detached and removed runs. Include non-Git steps and the engine at level 3.
 - **COMPATIBILITY-8** Bootwright MUST verify the rendered objects needed
   by checks or approvals that the templates declare. Compare effective
   Subscriptions, channels, catalogs, approval mode and expected CSVs with
-  inputs, including changes from overlays and shared templates.
+  inputs, including changes from overlays and shared templates. Where
+  an operator creates a Subscription, verify the rendered parent settings
+  and expected subscription identity before publication. At execution,
+  require the live Subscription, manual policy and matching InstallPlan
+  before [approval](packages.md).
 - **COMPATIBILITY-9** Bootwright MUST verify each namespace declared by the templates and
   required by `placeSecrets`.
 - **COMPATIBILITY-10** A bootstrap step MUST render without sync waves or hooks.
@@ -144,7 +148,7 @@ report differences.
 - **COMPATIBILITY-18** At sync back Bootwright MUST run levels 1 and 2 on
   new commits, including operation commits. Recheck dependents of changed
   bindings, packages or policies.
-- **COMPATIBILITY-19** Bootwright MUST compare fetched trees with the `foundation` copy head.
+- **COMPATIBILITY-19** Bootwright MUST compare fetched trees with the `blueprint` copy head.
 - **COMPATIBILITY-20** Bootwright MUST record the newest passing commit and checked inputs.
   Invalidate stale evidence.
 - **COMPATIBILITY-21** Bootwright MUST report `compatibility.commit-not-compatible` with
@@ -195,7 +199,7 @@ For a disagreement between a package and Git, choose one repair.
 
 - **COMPATIBILITY-32** `git repo check` MUST run all levels at the copied
   heads unless `--candidate <name>=<commit>` selects replacement commits.
-  Repeat it once per proposed repository, including `foundation` if needed.
+  Repeat it once per proposed repository, including `blueprint` if needed.
   Use full commit ids available locally. Reject duplicate names, unknown
   repositories and unavailable commits (`cli.usage`). `--name` narrows the
   report but cannot omit affected dependencies.
@@ -230,7 +234,7 @@ Proves: COMPATIBILITY-18, COMPATIBILITY-19, COMPATIBILITY-20.
   `metallb/clusters/ocp-east/pool/`
 - And the sync back timer fetches it
 - Then Bootwright checks `7f3a2c1` at levels 1 and 2 against the bindings of
-  the `foundation` head
+  the `blueprint` head
 - And both pass, and the compatible mark moves to `7f3a2c1`
 
 ### COMPATIBILITY-S2 A commit removes what `approve` looks at

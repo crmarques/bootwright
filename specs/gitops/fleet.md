@@ -77,7 +77,7 @@ Bootwright drives none of these for a Fleet.
 - **FLEET-5** Bootwright MUST NOT move a member cluster from one hub to another.
 - **FLEET-6** When the operator declares another active hub while no binding and no `GitOpsBinding` targets the Fleet, Bootwright MUST NOT act on any cluster because of that change.
 
-After a person fails over, the operator declares the new active hub in `foundation`. The declaration only records the fact.
+After a person fails over, the operator declares the new active hub in `blueprint`. The declaration only records the fact.
 
 ### Fleet targets
 

@@ -35,7 +35,7 @@ Only this file holds a status. Other files cite a decision by its id.
 | DEC-11 | The Git server is managed: an add-on installs it. | An external server (see DEC-100). |
 | DEC-12 | A repository that already exists is used. | Creating it again; writing over it. |
 | DEC-13 | Repository layout: `<add-on>/metadata.yaml`, `common/<step>/`, `clusters/<cluster>/<step>/`. One step folder per step. No version folder. | A folder per version. |
-| DEC-14 | Repositories are layers: `infra-basic`, `management`, `platform`, `governance`, and one layer for the clusters' own versions. `foundation` is a repository but not a layer. | One repository for everything. |
+| DEC-14 | Repositories are layers: `infra-basic`, `management`, `platform`, `governance`, and one layer for the clusters' own versions. `blueprint` is a repository but not a layer. | One repository for everything. |
 | DEC-15 | Bootwright conditionally publishes prepared additions to the declared branch after validation. | Blind pushes or a mandatory manual merge for every seed. |
 | DEC-16 | Use the vendor's FDF export script from the admitted release. Verify provenance automatically, track created users, guard key changes and check the complete export and storage parameters. | A manual hash list or adopting pre-existing users. |
 | DEC-17 | The input files live in a Git repository. Commits replace revisions. `apply` stays a command. The repository is published like the others. | A history engine of Bootwright's own; applying on every merge. |
@@ -68,7 +68,7 @@ Only this file holds a status. Other files cite a decision by its id.
 | DEC-42 | A changed source identity requires a new plan and explicit trust acceptance. Continuation and recovery use the recorded identities. | Continuing on a warning. |
 | DEC-43 | Native and add-on steps share one record model. Preserve the request before acting and treat an ambiguous result as unknown. | Separate execution models or immediate retry after timeout. |
 | DEC-44 | An observation answers `present`, `absent`, `partial`, `foreign` or `unknown`. Bootwright never adopts a foreign thing. A marked thing without a record is taken back only under the acceptance id. | Adoption; reading "no answer" as absent; rebuilding records from marks without asking. |
-| DEC-45 | A random context id proves ownership. A native object carries it as an owner mark, and where a record exists its native id must match too. For a thing that cannot carry a mark, the native id that Bootwright recorded at creation is the proof. The context id is never written to Git. | Ownership by name; the id in `foundation`. |
+| DEC-45 | Keep the context id outside Git. Check the owner mark and recorded native id. An object unable to carry a mark requires the recorded native id. Without a record, apply the [take-back rules](lifecycle/safety.md). | Ownership by name; the id in `blueprint`. |
 | DEC-46 | Every field has a change class: `live`, `immutable` or `initial`. | A change route per field; destroy and create by `apply`. |
 | DEC-47 | Use `destroy` for explicit retirement. Stop consumers before providers and verify ownership. `forget` only drops records. | Implicit cascade or removal on deselection. |
 | DEC-48 | One consent mechanism: sensitive effects are accepted with the plan's acceptance id, which is bound to the context and to the native identities. `--yes` never accepts them. | Six authorization tokens; typing object names. |
@@ -78,12 +78,12 @@ Only this file holds a status. Other files cite a decision by its id.
 | DEC-52 | Each diagnostic has a stable area, situation and class. | Embedding vendor error text in the identifier. |
 | DEC-53 | CLI: one `get` for every kind; no `render`, `sbom`, `history`, `--until`, `--stage`, `--keep-going`, `--parallelism`. | |
 | DEC-54 | A timer refreshes copies. Fresh operations sync before using new intent. Continuations preserve their pins. Read-only commands never sync. | A daemon; syncing only inside commands. |
-| DEC-55 | Bootwright retains the engine, projects, roots and Git credentials. Verify the transfer of each child, including native readiness. | Inferring delivery from the root's sync status. |
+| DEC-55 | Bootwright retains the projects, roots and Git credentials. See DEC-97 for the engine package. Verify the transfer of each child, including native readiness. | Inferring delivery from the root's sync status. |
 | DEC-56 | There is no lock on a context. A command holds the objects that it changes, and a second command reports them as busy and does not wait. One context per controller may claim a physical machine. | One changing command per context at a time. |
-| DEC-57 | Ceph has one removal path: the vendor's purge of the cluster on every host. The FSID is made before the bootstrap. A cluster that never completed is destroyed and built again. | Per-device clean-up; partial reset. |
+| DEC-57 | Ceph has one removal path: the vendor's purge of the cluster on every host. The FSID is made before the bootstrap. Resume an interrupted bootstrap under its FSID. If it cannot resume, explicitly destroy the incomplete cluster before rebuilding. | Per-device clean-up; partial reset. |
 | DEC-58 | Power rules are per step. Bootwright powers off only machines that it installed. | "Stop every machine first." |
-| DEC-59 | Names: `foundation`, `cluster-base`, `openshift-release`, `git-content`, `root-<repository>`. | |
-| DEC-60 | Ceph resources stay typed kinds in `foundation`, changed in place. | An add-on per Ceph feature. |
+| DEC-59 | Names: `blueprint`, `cluster-base`, `openshift-release`, `git-content`, `root-<repository>`. | |
+| DEC-60 | Ceph resources stay typed kinds in `blueprint`, changed in place. | An add-on per Ceph feature. |
 | DEC-61 | TLS to a BMC has two modes: verified and unverified. Unverified is declared per machine and is a `trust` effect. | Three modes; four switches. |
 | DEC-62 | Check ancestry and the remote head before publication. Resolve divergence with explicit import or authorized force publication after review. | Automatic merges and blind replacement. |
 | DEC-63 | Bootwright approves the exact initial InstallPlan for a Git-managed operator. See DEC-97 for the engine. | Automatically approving upgrades. |
@@ -99,11 +99,11 @@ Only this file holds a status. Other files cite a decision by its id.
 | DEC-72 | Follow transitive dependencies of Git across targets, including host virtualization. Reject unresolved cycles. | Bootstrapping every host add-on directly. |
 | DEC-73 | Record an explicit disposition for each retired binding and target. | Automatic pruning or losing the decision during a rebuild. |
 | DEC-76 | Review package and overlay changes together, verify all consumers and rehearse a cohort before wider promotion. | Overwriting common templates in place. |
-| DEC-86 | Protect deployment branches and restrict `foundation` and parent routing changes to administrators. | Treating every contributor as an administrator. |
+| DEC-86 | Protect deployment branches and restrict `blueprint` and parent routing changes to administrators. | Treating every contributor as an administrator. |
 | DEC-91 | Keep each package name and version immutable across controllers. Supply original bytes or migrate to a new version. | Trusting different bytes on reimport. |
 | DEC-96 | Verify fencing and a single active hub before moving fleet Applications. Track incomplete cleanup. | Treating a Git commit as proof of failover. |
 | DEC-101 | Use a separate project for root management and declare child access on `GitOpsBinding`. | An unrestricted child project for every layer. |
-| DEC-104 | Capture resolved identities in operation records and the recovery manifest. | Requiring hand-maintained hashes in `foundation`. |
+| DEC-104 | Capture resolved identities in operation records and the recovery manifest. | Requiring hand-maintained hashes in `blueprint`. |
 | DEC-105 | Check exact candidate commits before publication, then verify deployed revisions. | Discovering unsafe changes only on sync back. |
 | DEC-106 | Use an explicit `ReleasePath` in Git for OpenShift replay. Recheck each transition against native evidence. | Deriving an upgrade route from commit order. |
 

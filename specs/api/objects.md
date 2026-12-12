@@ -15,7 +15,7 @@ The files that own a kind add only that kind's own fields and rules.
 
 ## Scope
 
-- The list of kinds and the recommended layout of `foundation`:
+- The list of kinds and the recommended layout of `blueprint`:
   [kinds](kinds.md).
 - How Bootwright reads input files, the order of validation, `validate` and
   `--effective`: [input](../lifecycle/input.md).
@@ -62,13 +62,11 @@ No object holds a secret value. A field that needs one names a `Secret`
 object, and its field table states the Secret types that it accepts
 ([secrets](../trust/secrets.md)).
 
-The cluster `ocp-east` carries two labels, and the binding `data-foundation`
-selects it with them:
+The [cluster](../../examples/cloud-platform/input-files/clusters/ocp-east/cluster.yaml)
+`ocp-east` carries two labels. The binding `data-foundation` selects it by
+`role`. The first block shows only the cluster metadata.
 
 ```yaml
-# excerpt of examples/cloud-platform/input-files/clusters/ocp-east/cluster.yaml
-apiVersion: bootwright.io/v1alpha1
-kind: OpenShiftCluster
 metadata:
   name: ocp-east
   labels:
@@ -104,7 +102,7 @@ Where objects live:
 
 | Place | Holds | Written by |
 | --- | --- | --- |
-| `foundation` | Every input file: every kind except `Addon`, `AddonContent`, `ReleasePath` and `SessionAccessPolicy`. | The operator. |
+| `blueprint` | Every input file: every kind except `Addon`, `AddonContent`, `ReleasePath` and `SessionAccessPolicy`. | The operator. |
 | catalog | `Addon` (the `addon.yaml` inside its package), and artifacts. | The author of a package; the operator adds it. |
 | GitOps repository | `AddonContent` (`metadata.yaml`), [`ReleasePath`](../gitops/versions.md), step folders, Application files. | Bootwright seeds content. Operators maintain it and supply release paths. |
 | keyring | The values of `Secret` objects, and produced values. | The operator, Bootwright, vendor tools. |
@@ -144,7 +142,7 @@ decides nothing.
 - **OBJECTS-9** When the name of a declared object changes, Bootwright MUST
   plan the object under the new name as a new object.
 
-The two cluster kinds share the folder of a cluster in `foundation`, the DNS
+The two cluster kinds share the folder of a cluster in `blueprint`, the DNS
 domain of a cluster and the `--name` of cluster commands. So a rename gives a
 new object and an undeclared one. `apply` creates the new one and reports the
 old one with its `destroy` command ([apply](../lifecycle/apply.md)). A kind
@@ -174,7 +172,7 @@ those kinds.
 - **OBJECTS-15** Bootwright MUST select an object only when it matches every
   entry of `matchLabels` and every expression of `matchExpressions`.
 - **OBJECTS-16** Bootwright MUST resolve a selector against the objects of
-  the target kind and their labels at the commit of `foundation` that the
+  the target kind and their labels at the commit of `blueprint` that the
   command reads.
 - **OBJECTS-17** When a selector of an object selects nothing, Bootwright
   MUST report `objects.empty-selection` and MUST NOT refuse the input.
@@ -246,7 +244,7 @@ every current value.
 What a plan does with a changed field is owned by
 [plan](../lifecycle/plan.md). `metadata.labels` is `live`: a new label
 changes what selectors select at the next `apply`. An object that
-`foundation` stops declaring is not a change: `apply` never removes it
+`blueprint` stops declaring is not a change: `apply` never removes it
 (APPLY-1).
 
 ### Where objects live
@@ -254,7 +252,7 @@ changes what selectors select at the next `apply`. An object that
 - **OBJECTS-29** Bootwright MUST read each kind only from its place in the
   table of the [Model](#model).
 - **OBJECTS-30** If an `Addon`, an `AddonContent`, a `ReleasePath` or a `SessionAccessPolicy`
-  appears in `foundation`, Bootwright MUST refuse it with a message that names
+  appears in `blueprint`, Bootwright MUST refuse it with a message that names
   the place where it belongs (`input.invalid`).
 
 So a commit to a Git repository can never grant a session on a machine, and
@@ -302,11 +300,11 @@ Proves: OBJECTS-9.
 - Then the plan creates the pool `rbd-main`
 - And it reports `rbd` as undeclared, with its `destroy` command
 
-### OBJECTS-S5 An add-on descriptor in `foundation`
+### OBJECTS-S5 An add-on descriptor in `blueprint`
 
 Proves: OBJECTS-30.
 
-- Given a file in `foundation` declares an object of kind `Addon`
+- Given a file in `blueprint` declares an object of kind `Addon`
 - When the operator runs `bootwright validate`
 - Then Bootwright refuses with `input.invalid`
 - And the message says that an `Addon` lives in a package in the catalog

@@ -1,0 +1,205 @@
+package v1alpha1
+
+import (
+	"errors"
+	"net/url"
+	"regexp"
+	"slices"
+)
+
+// MachineImageSpec selects either an artifact from the catalog or a remote image.
+type MachineImageSpec struct {
+	Artifact       string `json:"artifact,omitempty"`
+	URL            string `json:"url,omitempty"`
+	TrustBundleRef string `json:"trustBundleRef,omitempty"`
+}
+
+// MachineInstallProfileSpec describes one RHEL installation.
+type MachineInstallProfileSpec struct {
+	OS             OSRelease         `json:"os"`
+	Installer      OSInstaller       `json:"installer"`
+	Subscription   *OSSubscription   `json:"subscription,omitempty"`
+	Updates        *OSUpdates        `json:"updates,omitempty"`
+	Proxy          *ProxyReference   `json:"proxy,omitempty"`
+	NTP            []ServerReference `json:"ntp,omitzero"`
+	Partitioning   *OSPartitioning   `json:"partitioning,omitempty"`
+	Customizations *OSCustomizations `json:"customizations,omitempty"`
+}
+
+type OSRelease struct {
+	Version string `json:"version"`
+}
+
+type OSInstaller struct {
+	ImageRef                  string `json:"imageRef"`
+	ArtifactServerRef         string `json:"artifactServerRef"`
+	ArtifactServerEndpointRef string `json:"artifactServerEndpointRef,omitempty"`
+	PackageSource             string `json:"packageSource,omitempty" enum:"image,subscription"`
+}
+
+type OSSubscription struct {
+	EntitlementRef string `json:"entitlementRef,omitempty"`
+}
+
+type OSUpdates struct {
+	Policy string `json:"policy,omitempty" enum:"none,release,latest"`
+}
+
+type OSPartitioning struct {
+	Home string `json:"home,omitempty" enum:"automatic,none"`
+}
+
+type OSCustomizations struct {
+	Localization *OSLocalization `json:"localization,omitempty"`
+	Packages     *OSPackages     `json:"packages,omitempty"`
+	Repositories *OSRepositories `json:"repositories,omitempty"`
+	Services     *OSServices     `json:"services,omitempty"`
+	Security     *OSSecurity     `json:"security,omitempty"`
+}
+
+type OSLocalization struct {
+	Language          string   `json:"language,omitempty"`
+	Formats           string   `json:"formats,omitempty"`
+	Keyboard          string   `json:"keyboard,omitempty"`
+	Timezone          string   `json:"timezone,omitempty"`
+	AdditionalLocales []string `json:"additionalLocales,omitzero"`
+}
+
+type OSPackages struct {
+	Install         []string `json:"install,omitzero"`
+	ExcludeDocs     *bool    `json:"excludeDocs,omitempty"`
+	InstallWeakDeps *bool    `json:"installWeakDeps,omitempty"`
+}
+
+type OSRepositories struct {
+	Subscription *RepositorySubscription `json:"subscription,omitempty"`
+	Configure    []OSRepository          `json:"configure,omitzero"`
+}
+
+type RepositorySubscription struct {
+	Enable  []string `json:"enable,omitzero"`
+	Disable []string `json:"disable,omitzero"`
+}
+
+type OSRepository struct {
+	ID        string `json:"id"`
+	BaseURL   string `json:"baseURL"`
+	GPGKeyURL string `json:"gpgKeyURL,omitempty"`
+}
+
+type OSServices struct {
+	Enabled  []string `json:"enabled,omitzero"`
+	Disabled []string `json:"disabled,omitzero"`
+}
+
+type OSSecurity struct {
+	SELinux        *SELinuxConfig    `json:"selinux,omitempty"`
+	Firewall       *FirewallConfig   `json:"firewall,omitempty"`
+	SSH            *SSHConfig        `json:"ssh,omitempty"`
+	FIPS           *FIPSConfig       `json:"fips,omitempty"`
+	DiskEncryption *OSDiskEncryption `json:"diskEncryption,omitempty"`
+}
+
+type SELinuxConfig struct {
+	Mode string `json:"mode,omitempty" enum:"enforcing,permissive,disabled"`
+}
+
+type FirewallConfig struct {
+	Enabled *bool `json:"enabled,omitempty"`
+}
+
+type SSHConfig struct {
+	AllowedSources []string `json:"allowedSources,omitzero"`
+}
+
+type FIPSConfig struct {
+	Enabled *bool `json:"enabled,omitempty"`
+}
+
+type OSDiskEncryption struct {
+	Unlock                OSUnlock `json:"unlock"`
+	RecoveryPassphraseRef string   `json:"recoveryPassphraseRef"`
+}
+
+type OSUnlock struct {
+	TPM2 TPM2Binding `json:"tpm2"`
+}
+
+type TPM2Binding struct {
+	PCRIDs []int `json:"pcrIds,omitzero"`
+}
+
+type EntitlementSpec struct {
+	RHSM RHSMRegistration `json:"rhsm"`
+}
+
+type RHSMRegistration struct {
+	OrganizationRef  string     `json:"organizationRef"`
+	ActivationKeyRef string     `json:"activationKeyRef"`
+	Satellite        *Satellite `json:"satellite,omitempty"`
+}
+
+type Satellite struct {
+	Hostname       string `json:"hostname"`
+	TrustBundleRef string `json:"trustBundleRef"`
+	ContentBaseURL string `json:"contentBaseURL,omitempty"`
+}
+
+func (s MachineImageSpec) validate() error {
+	if !exactlyOne(s.Artifact != "", s.URL != "") {
+		return errors.New("spec requires one of artifact or url")
+	}
+	if s.URL == "" && s.TrustBundleRef != "" {
+		return errors.New("spec.trustBundleRef requires spec.url")
+	}
+	if s.URL != "" {
+		u, err := url.Parse(s.URL)
+		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
+			return errors.New("spec.url must be an HTTPS source without user information")
+		}
+	}
+	return nil
+}
+
+var osReleaseNumber = regexp.MustCompile(`^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$`)
+
+func (s MachineInstallProfileSpec) validate() error {
+	if !osReleaseNumber.MatchString(s.OS.Version) {
+		return errors.New("spec.os.version requires major.minor")
+	}
+	c := s.Customizations
+	usesSubscription := s.Installer.PackageSource == "subscription" || (c != nil && c.Repositories != nil && c.Repositories.Subscription != nil)
+	if s.Subscription == nil || s.Subscription.EntitlementRef == "" {
+		if usesSubscription {
+			return errors.New("subscription content requires spec.subscription.entitlementRef")
+		}
+		if (s.Updates == nil || s.Updates.Policy != "none") && (c == nil || c.Repositories == nil || len(c.Repositories.Configure) == 0) {
+			return errors.New("updates require an entitlement or a configured repository")
+		}
+	}
+	if c == nil {
+		return nil
+	}
+	if c.Services != nil && slices.Contains(c.Services.Disabled, "sshd") {
+		return errors.New("spec.customizations.services cannot disable sshd")
+	}
+	sec := c.Security
+	if sec == nil {
+		return nil
+	}
+	firewall := sec.Firewall != nil && sec.Firewall.Enabled != nil && *sec.Firewall.Enabled
+	if firewall && (c.Packages == nil || !slices.Contains(c.Packages.Install, "firewalld")) {
+		return errors.New("spec.customizations.security.firewall needs the firewalld package")
+	}
+	if sec.SSH != nil && sec.SSH.AllowedSources != nil && !firewall {
+		return errors.New("spec.customizations.security.ssh.allowedSources requires an enabled firewall")
+	}
+	if enc := sec.DiskEncryption; enc != nil {
+		for _, pcr := range enc.Unlock.TPM2.PCRIDs {
+			if pcr < 0 || pcr > 23 || pcr == 4 || pcr == 8 || pcr == 9 {
+				return errors.New("spec.customizations.security.diskEncryption.unlock.tpm2.pcrIds includes a disallowed PCR")
+			}
+		}
+	}
+	return nil
+}

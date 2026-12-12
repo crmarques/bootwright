@@ -92,7 +92,7 @@ depends on a selected one when:
 A name that is neither declared at the pinned commit nor recorded is refused
 by the command line ([cli](../cli/cli.md)). The parts of a `CephCluster` that
 `DESTROY-5` selects are listed in [ceph](../base/ceph.md). A selection names
-its objects. Anyone who can merge into `foundation` can change a label, so a
+its objects. Anyone who can merge into `blueprint` can change a label, so a
 label never authorizes removal. Show every resolved identity for approval.
 
 ### Dependents
@@ -125,21 +125,20 @@ include owned dependents or retire them first.
 - **DESTROY-11** If a selected Machine is a control-plane member of an
   OpenShift cluster that is not selected, Bootwright MUST refuse the command
   (`destroy.in-use`).
-- **DESTROY-12** When a leaving Machine cannot be reached and its product has
-  an offline path, Bootwright MUST take the Machine out of its cluster with
-  that offline path.
+- **DESTROY-12** Bootwright MUST use a vendor's offline removal procedure
+  only after proving the member's identity, permanent loss and isolation
+  independently of a timeout. Require the vendor's safety checks and
+  explicit acceptance of the data at risk. Missing proof blocks removal
+  with `destroy.leave-unsafe`.
 - **DESTROY-13** When a leaving Machine cannot be reached, Bootwright MUST
   record the removal steps of the Machine itself as `unknown`.
 
-For Ceph the check before any change is the orchestrator's `ok-to-stop` and
-the limits of [ceph](../base/ceph.md); `safe-to-destroy` is awaited after the
-drain, before the host is removed. The offline path removes the host as
-offline. For an OpenShift worker the offline path deletes the node. A member
-that `DESTROY-5` selects leaves by the same leave step, and its Machine
-stays. A cluster shrinks only this way; `apply` never removes a member
-([apply](apply.md)). The Ceph leave step, its checks and its limits are in
-[ceph](../base/ceph.md); the vendor tools of an OpenShift leave and a failed
-drain are in [openshift](../base/openshift.md).
+[Ceph](../base/ceph.md) checks `ok-to-stop` and cluster limits before
+draining a reachable host. Wait for `safe-to-destroy` before removing it.
+A member selected by `DESTROY-5` leaves the cluster but keeps its Machine.
+For verified loss, follow the offline procedure for the Ceph host or
+[OpenShift worker](../base/openshift.md). Removing a node record cannot
+prove that the Machine was erased. [Apply](apply.md) never removes a member.
 
 ### Parts and order
 
@@ -275,7 +274,7 @@ consent.
   folders in Git, effects of a step without `undo`, and a registration that it
   could not remove.
 - **DESTROY-39** `destroy --all` MUST NOT delete the context, its copies, its
-  keyring, the catalog or `foundation`.
+  keyring, the catalog or `blueprint`.
 
 A record that stays `unknown` keeps its object, and the next `destroy`
 observes it first. When it can never be observed again, `forget` is the way
@@ -303,7 +302,7 @@ an unattended `forget` is refused by [cli](../cli/cli.md).
   context still records, Bootwright MUST refuse the `forget` and name
   `destroy` (`destroy.still-member`).
 - **DESTROY-45** Bootwright MUST accept `forget` for an object whether
-  `foundation` declares it or not.
+  `blueprint` declares it or not.
 
 - **DESTROY-46** Bootwright MUST NOT treat `forget` as proof of absence,
   release of external consumers, or authority to recreate. Require confirmed
@@ -317,8 +316,8 @@ above:
 
 | Job | Commands |
 | --- | --- |
-| Replace a failed machine | Remove it from `foundation`; `destroy --undeclared --kind Machine --name <m>`; `forget` when its removal stays `unknown`; add the new Machine; `apply`. |
-| Shrink a cluster | Remove the member's entry (`spec.nodes` or `spec.hosts`) and its Machine from `foundation` in one commit; `destroy --undeclared --kind Machine --name <m>`. |
+| Replace a failed machine | Remove it from `blueprint`; `destroy --undeclared --kind Machine --name <m>`; `forget` when its removal stays `unknown`; add the new Machine; `apply`. |
+| Shrink a cluster | Remove the member's entry (`spec.nodes` or `spec.hosts`) and its Machine from `blueprint` in one commit; `destroy --undeclared --kind Machine --name <m>`. |
 | Reset a Ceph cluster that never completed | `destroy --kind CephCluster --name <c>`; `apply`. Its Machines stay. |
 | Change an `immutable` field | `destroy` the object and its dependents; `apply`. |
 | Remove an add-on run from one cluster | Review `destroy --kind AddonBinding --name <b> --target <cluster> --disposition remove --dry-run` and approve the exact run. |
@@ -343,7 +342,7 @@ DESTROY-39.
   the hubs, their KubeVirt Machines, `ocp-east`, `ocp-west`, the resources of
   `ceph-stretch`, the Ceph cluster and its Machines, in reverse build order
 - And nothing changes in Git
-- And the context, the copies, the keyring, the catalog and `foundation`
+- And the context, the copies, the keyring, the catalog and `blueprint`
   remain, and `apply` can build the environment again
 
 ### DESTROY-S2 A shared cluster is refused
@@ -377,7 +376,7 @@ Proves: DESTROY-4, DESTROY-22, DESTROY-23, DESTROY-24, DESTROY-32.
 Proves: DESTROY-9, DESTROY-14.
 
 - Given `hub-east-worker-03` and its node entry in `hub-east` are removed
-  from `foundation` in one commit
+  from `blueprint` in one commit
 - When the operator runs `bootwright destroy --undeclared --kind Machine
   --name hub-east-worker-03` with the acceptance id
 - Then the first step drains the node and removes it from `hub-east`
@@ -409,7 +408,7 @@ Proves: DESTROY-29.
 Proves: DESTROY-12, DESTROY-13, DESTROY-41, DESTROY-42, DESTROY-43.
 
 - Given the BMC and the system of `ceph-dc1-03` are gone, and the Machine and
-  its entry in `spec.hosts` are removed from `foundation`
+  its entry in `spec.hosts` are removed from `blueprint`
 - When the operator runs `bootwright destroy --undeclared --kind Machine
   --name ceph-dc1-03`
 - Then the leave step removes the host from `ceph-stretch` as offline, and

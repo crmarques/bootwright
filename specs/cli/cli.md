@@ -34,9 +34,10 @@ Every value is a flag. There are no positional words, except the payload after
 and no spaces: `--name a,b`. Desired state declares. A flag only overrides a
 declared value for one command.
 
-[commands](commands.md) marks each command: **R** reads only, **C** changes
-something and asks once, **S** may have sensitive effects, **X** changes
-nothing on the platform. Every command marked C or S has `--dry-run` and
+The [command table](commands.md) marks reads **R**, changes **C** and
+potentially sensitive effects **S**. **X** covers utilities and direct
+sessions outside the lifecycle plan. Commands passed to a remote shell or
+vendor client can change the platform. Commands marked C or S have `--dry-run` and
 `--yes`. Every command marked S also has `--accept`, except `forget` and
 `context init --from-git`. [commands](commands.md) does not repeat these
 three flags.
@@ -163,7 +164,7 @@ capabilities. Only `validate` decides whether input is valid.
 - **CLI-23** When a selector on a command marked R matches no object,
   Bootwright MUST give an empty result and no diagnostic.
 - **CLI-24** Bootwright MUST match `--name` and `--selector` against the
-  objects at the commit of `foundation` that the command pins (`PLAN-1`), or
+  objects at the commit of `blueprint` that the command pins (`PLAN-1`), or
   at the head of the copy when the command pins none.
 
 The selector forms map to `matchLabels` and `matchExpressions` of

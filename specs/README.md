@@ -1,9 +1,9 @@
 # Bootwright specifications
 
-These are target contracts for the [refactoring plan](../PLAN.md). The
-[example platform](../examples/cloud-platform/README.md) illustrates them.
-The branch includes specifications, add-ons and example repositories.
-The Bootwright runtime and live acceptance are still to come.
+Start with the [overview](../README.md) and [refactoring plan](../PLAN.md).
+These contracts define the target behavior. The [Go API](../api/v1alpha1/README.md)
+implements the document structure. The [example platform](../examples/cloud-platform/README.md)
+illustrates the contracts. The runtime and live acceptance are still to come.
 
 - **Area:** none
 - **Owns:** the specification map, reading conventions and shared references
@@ -28,13 +28,13 @@ Each contract has one owner. Follow links to shared definitions.
 | --- | --- |
 | **I want to know what Bootwright is and what a word means** | |
 | [README.md](README.md) | This map, how to read a rule id and a code, and how a coding agent uses the specs. |
-| [product.md](product.md) | What Bootwright is and is not, who uses it, the ten principles, the journey to the hand-off, the non-goals. |
+| [product.md](product.md) | Product boundaries, ownership, ten principles and the operator journey. |
 | [glossary.md](glossary.md) | The meaning of each fixed word, and the words that must not replace it. |
 | [architecture.md](architecture.md) | The parts of the product, what runs where, and the rules that keep the design. |
 | [decisions.md](decisions.md) | Which choice was made where there were alternatives, what was rejected, and which decisions are open. |
 | **I want to know what I can declare** | |
 | [api/objects.md](api/objects.md) | The envelope, names, labels, selectors, target sets, references, strict input, defaults, change classes, where objects live. |
-| [api/kinds.md](api/kinds.md) | All kinds, who writes each one, which file owns it, and the layout of `foundation`. |
+| [api/kinds.md](api/kinds.md) | All kinds, who writes each one, which file owns it, and the layout of `blueprint`. |
 | [api/environment.md](api/environment.md) | The `Environment` kind: sites, domains, shared defaults, the versions of the build tools. |
 | **I want to know what Bootwright builds itself** | |
 | [base/controller.md](base/controller.md) | The controller host: `install`, `uninstall`, client tools, who may run Bootwright, logs. |
@@ -60,7 +60,7 @@ Each contract has one owner. Follow links to shared definitions.
 | [lifecycle/apply.md](lifecycle/apply.md) | What one `apply` does, in which order, and how it fails, waits and rebuilds. |
 | [lifecycle/destroy.md](lifecycle/destroy.md) | What `destroy` and `forget` remove or drop, in which order, and what they refuse. |
 | [lifecycle/safety.md](lifecycle/safety.md) | Ownership proof, claims, holds, taking back, consent and the acceptance id, the classes of sensitive effects. |
-| [lifecycle/state.md](lifecycle/state.md) | What a context holds, `foundation` and its commits, operations, backup, restore, `status`, `logs`, `get`. |
+| [lifecycle/state.md](lifecycle/state.md) | What a context holds, `blueprint` and its commits, operations, backup, restore, `status`, `logs`, `get`. |
 | **I want to know what is trusted, what is secret and how I reach a machine** | |
 | [trust/trust.md](trust/trust.md) | Declared sources, TLS, the catalog, host identity, who administers what. |
 | [trust/secrets.md](trust/secrets.md) | `Secret`: types, parts, the keyring, generation, expiry, rotation, the `secret` commands. |
@@ -90,11 +90,11 @@ Each contract has one owner. Follow links to shared definitions.
    capitals, diagnostic codes in lower case. So an id or a code alone names its
    file. A code is `<area>.<situation>`.
 
-| Rule id | Code | File |
+| Area | Example diagnostic | File |
 | --- | --- | --- |
-| `APPLY-1` | `apply.step-failed` | [lifecycle/apply.md](lifecycle/apply.md) |
-| `ENGINE-1` | `engine.not-bound` | [gitops/engine.md](gitops/engine.md) |
-| `SECRETS-1` | `secrets.value-missing` | [trust/secrets.md](trust/secrets.md) |
+| `apply` | `apply.step-failed` | [lifecycle/apply.md](lifecycle/apply.md) |
+| `engine` | `engine.not-bound` | [gitops/engine.md](gitops/engine.md) |
+| `secrets` | `secrets.value-missing` | [trust/secrets.md](trust/secrets.md) |
 
 A hyphen in a file name stays: [base/ceph-resources.md](base/ceph-resources.md)
 has rules `CEPH-RESOURCES-n` and codes `ceph-resources.*`. Five files have the

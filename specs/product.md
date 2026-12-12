@@ -14,14 +14,15 @@ Kubernetes content when the Bootwright controller is offline.
 
 | Responsibility | Authority | How changes reach the platform |
 | --- | --- | --- |
-| Machines, operating systems, services, clusters and infrastructure bindings | The selected `foundation` commit | The operator reviews the plan and invokes Bootwright. |
+| Machines, operating systems, services, clusters and infrastructure bindings | The selected `blueprint` commit | The operator reviews the plan and invokes Bootwright. |
 | Initial Kubernetes content | The package and its binding until the first write | Bootwright seeds the repository and prepares the hand-off. |
 | Layer values, manifests and child Applications | The managed Git repositories | Argo CD reconciles eligible changes. |
 | Installer actions, upgrades, placement and failover | Native tools and controllers | The operator or an authorized controller uses the vendor interface. |
-| Recovery | The operator selects a verified recovery point | Bootwright reconstructs the foundation and GitOps. Data owners restore or reconnect persistent data. |
+| Recovery | The operator selects a verified recovery point | Bootwright rebuilds the infrastructure and restores GitOps. Data owners restore or reconnect persistent data. |
 
-Bootwright retains control of the engine and its access to Git. The
-[engine contract](gitops/engine.md) identifies every retained object.
+Bootwright retains the root Applications, projects and engine access to
+Git. The [engine contract](gitops/engine.md) identifies retained objects
+and follows [DEC-97](decisions.md) for the engine package itself.
 [Secrets](trust/secrets.md) defines how credentials reach their consumers.
 [The fleet contract](gitops/fleet.md) leaves active failover to the operator
 and native systems.
@@ -40,7 +41,7 @@ and native systems.
    GitLab can run. Bootwright publishes the repositories and starts the
    ordered hand-off once each engine can read them.
 5. Verify the child Applications and services. Change a workload through
-   a reviewed Git merge. Use a separate `foundation` change and `apply` for
+   a reviewed Git merge. Use a separate `blueprint` change and `apply` for
    infrastructure work.
 6. Store an encrypted context backup outside the platform. Refresh the
    [recovery point](lifecycle/state.md) as repositories, credentials and

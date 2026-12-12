@@ -39,7 +39,7 @@ before Bootwright writes to them.
 | --- | --- |
 | context id | A random id (`ctx-` and 32 hex digits). `context init` makes it. One part of the ownership proof. |
 | owner mark | The context id, put on a native object when Bootwright creates it. |
-| ownership proof | The owner mark, plus the native id in the record when a record exists. For a thing that cannot carry a mark, the recorded native id alone. |
+| ownership proof | The evidence in the table below. A mark without a record requires verified take-back. |
 | take back | Record again a thing that carries this context's owner mark and has no record. It is a `trust` effect. |
 | claim | A record in the area that all contexts on the controller share, saying that one context drives one physical machine. |
 | hold | A record that one command is working on one object right now. |
@@ -48,7 +48,7 @@ before Bootwright writes to them.
 | acceptance id | Twelve hex digits that name the exact sensitive effects of one plan in one context. |
 
 A name never proves ownership. Two contexts can declare the same names, for
-example a lab context that uses a clone of the production `foundation`.
+example a lab context that uses a clone of the production `blueprint`.
 `context init` makes the context id and never writes it to Git
 ([state](state.md)), so a lab context never owns what production built.
 
@@ -59,7 +59,7 @@ objects. This table gives the rule that every row follows.
 
 | Native object | Proof | What absent means |
 | --- | --- | --- |
-| A thing that can carry a mark: a virtual machine, an installed RHEL system, an OpenShift cluster, a Ceph cluster, a pool, a hand-off object, a placed Secret. | The owner mark with this context id. Where a record exists, the native id in it (a UUID, an FSID, a cluster id) must match too. | The vendor tool answers that no thing with the recorded native id exists. Without a record: none with the expected name or place. |
+| A thing that can carry a mark: a virtual machine, an installed RHEL system, an OpenShift cluster, a Ceph cluster, a pool, a hand-off object, a placed Secret. | The owner mark with this context id and the matching recorded native id (UUID, FSID or cluster id). Without a record, follow [taking back](#taking-back) first. | The vendor tool answers that no thing with the recorded native id exists. Without a record: none with the expected name or place. |
 | A thing that cannot carry a mark: a registration, a Ceph user that Bootwright creates itself (`CephClient`). | The native id that Bootwright recorded when it created the thing. | The vendor tool answers that the recorded native id does not exist. |
 | A thing that a playbook creates outside a cluster, for example the Ceph users of `fdf-external-ceph`. | The mark that the playbook sets from `bw.addonRun.id` ([packages](../gitops/packages.md)). | The package decides. |
 | A Kubernetes resource of a step folder. | Before transfer, a recorded creation or authorized update with matching cluster id and resource UID. After transfer, [engine evidence](../gitops/engine.md) and explicit [retirement](destroy.md) are required for removal. Cluster ownership alone grants no rights over individual contents. | A successful lookup in the verified cluster proves absence of the recorded resource. A replacement UID conflicts. |
@@ -107,7 +107,7 @@ kind, and how `context init --from-git` takes its context id.
 
 ### Physical machines and disks
 
-- **SAFETY-12** If two Machines in one `foundation` declare the same BMC
+- **SAFETY-12** If two Machines in one `blueprint` declare the same BMC
   endpoint, system UUID, MAC address or disk identifier, Bootwright MUST
   refuse the input before any change.
 - **SAFETY-13** Before its first effect on a physical machine, Bootwright MUST
@@ -199,6 +199,7 @@ person, the operator takes the id from `--dry-run` and passes `--accept <id>`.
 | `data-loss` | `context delete`. |
 | `trust` | A host key that `machine trust` records, new or changed; a new or changed declared exception to TLS verification; a Secret placed where it was not placed before. Host keys that Bootwright makes for its own install are not an effect. |
 | `trust` | A non-default source added or changed, or changed content under a recorded reference even at a trusted endpoint. A package with conflicting bytes still fails [trust checks](../trust/trust.md). |
+| `trust` | Creating or widening a GitOps project grant, including a new target, source, namespace, kind or administrative role. |
 | `trust` | Taking back a marked thing that has no record. |
 | `trust` | `context restore`, `context init --from-git`, replacement of a Git writer, resumption of branch tracking after recovery, or transfer to an external owner during detach. |
 | `data-loss` | Displacing credentials or records, selecting an older recovery point, accepting uncovered changes or unrecoverable data, or removing externally managed contents with a cluster. |
@@ -295,7 +296,7 @@ skips no safety rule.
 
 Proves: SAFETY-1, SAFETY-2, SAFETY-8.
 
-- Given a context `lab` on another controller, whose `foundation` is a clone
+- Given a context `lab` on another controller, whose `blueprint` is a clone
   of the production one
 - And its provider `kubevirt-ocp-east` reaches the same host cluster as
   production
@@ -356,7 +357,7 @@ Proves: SAFETY-12, SAFETY-13, SAFETY-14.
 - When the operator runs `bootwright apply` in `lab`
 - Then `lab` blocks that Machine with `safety.claimed-elsewhere` before any
   power or media effect
-- And if one `foundation` declared that BMC endpoint twice, Bootwright would
+- And if one `blueprint` declared that BMC endpoint twice, Bootwright would
   refuse it with `safety.duplicate-hardware`
 
 ### SAFETY-S6 The installer finds another disk
@@ -411,7 +412,7 @@ Proves: SAFETY-19, SAFETY-20, SAFETY-22, SAFETY-25.
 | `safety.acceptance-required` | refused | SAFETY-4, SAFETY-22: the plan has sensitive effects and no matching acceptance id was given. | Run the command with `--dry-run` and review the sensitive effects. Then run it again and type the id, or pass `--accept <id>`. |
 | `safety.context-busy` | refused | SAFETY-35: an operation runs, and this command changes what every operation rests on; also `install` while an operation runs in any context, and any operation, `install` or `uninstall` while `install` or `uninstall` works ([controller](../base/controller.md)). | Wait until `bootwright status` shows no running operation and no `install` or `uninstall` works, then run the command again. |
 | `safety.object-busy` | blocked | SAFETY-5, SAFETY-33: another command holds the object. | Find the holding command with `bootwright status`. Run the same command again after it ends. |
-| `safety.claimed-elsewhere` | blocked | SAFETY-14: another context on this controller drives the physical machine. | Run `destroy` or `forget` for the Machine in the context that claims it, or remove the Machine from this `foundation`. |
+| `safety.claimed-elsewhere` | blocked | SAFETY-14: another context on this controller drives the physical machine. | Run `destroy` or `forget` for the Machine in the context that claims it, or remove the Machine from this `blueprint`. |
 | `safety.foreign` | blocked | SAFETY-2: a thing with the expected name exists, and its ownership proof does not hold. | Find its owner. Remove it with its owner's tools, or change the declared name or place. Then run `bootwright apply` again. |
 | `safety.unknown-state` | blocked | SAFETY-3, SAFETY-37, SAFETY-39: an observation gave no answer. | Restore access to the BMC, API or host that the message names, then run the same command again. If the thing is gone for good, run `bootwright forget --kind <K> --name <n>`. |
 | `safety.identity-mismatch` | blocked | SAFETY-6, SAFETY-16, SAFETY-18: a machine or a disk is not the recorded one. | Check the hardware. For a replaced disk, declare its new serial number or WWN with `bootwright context update`, then run `bootwright apply`. For a replaced machine, follow the replacement path in [destroy](destroy.md). |

@@ -3,10 +3,8 @@
 Bootwright provisions and manages a `CephCluster` with cephadm.
 
 - **Area:** `ceph` (rules `CEPH-n`, codes `ceph.*`)
-- **Owns:** the `CephCluster` kind; the bootstrap; Ceph hosts and labels;
-  networks; services by the vendor's service specification; stretch mode;
-  the registry login, the licence and Call Home; logins and sign-on; changes
-  in place; owned parts no longer declared; a Ceph host leaving; removal.
+- **Owns:** `CephCluster` installation, host membership, service placement,
+  stretch mode, access, in-place changes and removal.
 - **Related:** [ceph-resources](ceph-resources.md),
   [versions](../gitops/versions.md), [machines](machines.md), [os](os.md),
   [networks](networks.md), [services](services.md), [plan](../lifecycle/plan.md),
@@ -15,18 +13,10 @@ Bootwright provisions and manages a `CephCluster` with cephadm.
 
 ## Scope
 
-- Ceph resources: [ceph-resources](ceph-resources.md). Upgrades, each a
-  `ceph-upgrade` hop: [versions](../gitops/versions.md).
-- Machines, disks and `onRemoval`: [machines](machines.md). The RHEL install
-  and the registration of a Ceph host: [os](os.md).
-- `Network`: [networks](networks.md). `Proxy` and `OIDCProvider`:
-  [services](services.md). The Ceph users of an OpenShift cluster: the
-  `fdf-external-ceph` add-on ([packages](../gitops/packages.md)).
-- Ownership, sensitive effects, intent records and holds:
-  [safety](../lifecycle/safety.md). Selection, dependents and `forget`:
-  [destroy](../lifecycle/destroy.md).
-- Secret types, the keyring and produced values:
-  [secrets](../trust/secrets.md). Sources and TLS: [trust](../trust/trust.md).
+This file covers the cluster and its services. [Ceph resources](ceph-resources.md)
+covers pools and their consumers. [Versions](../gitops/versions.md) governs
+each `ceph-upgrade` hop. The `fdf-external-ceph` [add-on](../gitops/packages.md)
+creates the Ceph users of an OpenShift cluster.
 
 ## Model
 
@@ -110,7 +100,7 @@ spec:
 | Logins | `ceph dashboard ac-user-set-password <user> -i <file>`; `ceph orch prometheus set-credentials -i -`; `ceph orch alertmanager set-credentials -i -`. |
 | Sign-on | The cephadm `oauth2-proxy` service; `ceph dashboard sso enable oauth2`. |
 | Stretch mode | `ceph osd crush add-bucket` and `ceph osd crush move` per site; `ceph mon set_location`; the vendor's stretch CRUSH rule; `ceph mon set election_strategy connectivity`; `ceph mon enable_stretch_mode`. |
-| A Ceph host leaves | `ceph orch host ok-to-stop`; `ceph orch host drain`; `ceph osd safe-to-destroy`; `ceph orch host rm`; `ceph orch host rm --offline --force` for a Ceph host that cannot be reached. |
+| A Ceph host leaves | `ceph orch host ok-to-stop`; `ceph orch host drain`; `ceph osd safe-to-destroy`; `ceph orch host rm`; `ceph orch host rm --offline --force` only for verified loss under CEPH-64. |
 | Remove the cluster | `ceph mgr module disable cephadm`; on every Ceph host `cephadm rm-cluster --force --zap-osds --fsid <fsid>`. |
 
 ## Ownership proof
@@ -120,7 +110,7 @@ spec:
 | A Ceph cluster | The owner mark: an entry of the cluster's configuration-key store with the context id. The recorded FSID must match too. | Every Ceph host answered, and none holds a daemon or a data folder of the recorded FSID. |
 | The cluster's part on one Ceph host | The recorded FSID: the daemons of that FSID and `/var/lib/ceph/<fsid>`. | The Ceph host answered and holds nothing of that FSID. |
 | An OSD disk | The LVM tag `ceph.cluster_fsid` equals the recorded FSID. | The disk holds no OSD of that FSID. |
-| A service | Its name in the record of the services that Bootwright applied. It is content of an owned cluster and is never `foreign`. | The orchestrator does not list it. |
+| A service | The verified cluster FSID, recorded service identity and last applied specification. A name alone is insufficient. | The orchestrator does not list it. |
 
 ## Rules
 
@@ -248,14 +238,14 @@ and containers, and Bootwright never erases a disk there.
   health is `HEALTH_OK` or names nothing that the step created, every
   declared Ceph host is online, and every declared OSD is `up` and `in`.
 
-An interrupted bootstrap continues under its recorded FSID and request
-([plan](../lifecycle/plan.md)). A cluster that never completed is removed with
-`destroy --kind CephCluster --name <name>` and built again; its Machines stay.
+Resume an interrupted bootstrap with its recorded FSID and request
+([plan](../lifecycle/plan.md)). If an incomplete cluster cannot resume,
+the operator can explicitly destroy it and rebuild it on the same Machines.
 
-A `done` cluster that is observed `absent` is built again under a new FSID
-(CEPH-25) and holds no data of the lost one. Its resources and its hops act
-again, and so do the add-on runs that bind it, because its identity changed
-([plan](../lifecycle/plan.md)).
+After verified loss, a rebuild uses a new FSID (CEPH-25). [Planning](../lifecycle/plan.md)
+re-evaluates resources, upgrade hops and dependent add-ons against that identity.
+Recreating declarations does not restore data. Observe surviving peers and
+consumers before reconnecting them.
 
 ### Registry, licence and Call Home
 
@@ -333,10 +323,9 @@ removes the old OSD, and the next `apply` creates the new one.
 
 ### A Ceph host leaving
 
-A Ceph host leaves when `destroy` removes its Machine, or when `spec.hosts`
-no longer names it and the operator runs
-`destroy --undeclared --kind CephCluster --name <cluster>`. The leave step
-comes first and drains the host ([destroy](../lifecycle/destroy.md)).
+A host leaves before its Machine is destroyed or, after removal from
+`spec.hosts`, during `destroy --undeclared --kind CephCluster --name <cluster>`.
+[Destroy](../lifecycle/destroy.md) drains a reachable host first.
 
 - **CEPH-59** If `ceph orch host ok-to-stop` does not pass for a reachable
   Ceph host, `destroy` MUST refuse before any change (`destroy.leave-unsafe`,
@@ -352,8 +341,10 @@ comes first and drains the host ([destroy](../lifecycle/destroy.md)).
 - **CEPH-63** If `ceph osd safe-to-destroy` does not pass within the time of
   the leave step, Bootwright MUST fail the step (`apply.step-failed`) and
   MUST NOT run `ceph orch host rm` or remove the Machine.
-- **CEPH-64** When the leaving Ceph host cannot be reached, Bootwright MUST
-  remove it with `ceph orch host rm --offline --force`.
+- **CEPH-64** Bootwright MUST refuse an offline leave (`destroy.leave-unsafe`)
+  unless the identified host is proved lost and fenced under [destroy](../lifecycle/destroy.md),
+  the vendor safety checks pass and the operator accepts the `data-loss`
+  effect. A timeout or a failed drain cannot authorize `--offline --force`.
 
 ### Removal
 
@@ -434,18 +425,26 @@ Proves: CEPH-60.
 
 Proves: CEPH-65, CEPH-67, CEPH-68.
 
-- Given no add-on run binds `ceph-stretch`, and `ceph-dc2-02` does not answer
+- Given every host has been verified and no add-on run binds `ceph-stretch`
 - When the operator runs `bootwright destroy --kind CephCluster --name ceph-stretch`
   and types the acceptance id, which covers each OSD disk of the cluster
-- Then Bootwright runs `cephadm rm-cluster` on the six Ceph hosts that answer
-- And it records the removal `unknown`, keeps the record, and names
-  `bootwright forget` as the way out when the Machine is lost
+- And `ceph-dc2-02` stops answering after the six other hosts were purged
+- Then Bootwright records the removal `unknown` and keeps the evidence for the next
+  observation. A timeout alone does not prove loss.
+
+### CEPH-S6 A host stops answering before a leave
+
+Proves: CEPH-64.
+
+- Given a Ceph host that times out with no independent proof of loss
+- When the operator requests its removal
+- Then Bootwright refuses with `destroy.leave-unsafe` and keeps the host
 
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `ceph.invalid` | refused | CEPH-1 to CEPH-22, CEPH-8: the hosts, networks, sites, stretch block, services, service Secrets, logins or key pair of a `CephCluster` break a rule of this file | Correct the field that the message names, then run `bootwright validate`. |
+| `ceph.invalid` | refused | Invalid hosts, networks, stretch topology, services or login references under CEPH-1 to CEPH-22. | Correct the field that the message names, then run `bootwright validate`. |
 | `ceph.disk-not-empty` | blocked | CEPH-39 | Check that the named disk holds nothing that is needed, then clear it the vendor's way or declare another disk, and run `bootwright apply`. |
 
 ## Fields

@@ -23,7 +23,7 @@ Each [GitRepository](../../examples/cloud-platform/input-files/git/repositories/
 has a declared branch at `<spec.managed.url>/<project>.git` and a local
 copy with [marks](../lifecycle/state.md). After publication the protected
 branch supplies desired state. A checked recovery point supplies restore
-state. Publish `foundation` only if the operator declares it. Engines read
+state. Publish `blueprint` only if the operator declares it. Engines read
 only the GitOps layers.
 
 Each [layer](../../examples/cloud-platform/gitops-repos/) separates access.
@@ -112,7 +112,7 @@ The marks and context id stay in protected storage and recovery material
 ### The copy
 
 - **GIT-7** When a GitOps repository is first declared at a pinned commit of
-  `foundation`, Bootwright MUST create its copy with one commit that holds no
+  `blueprint`, Bootwright MUST create its copy with one commit that holds no
   file, on the declared branch, unless `context init --from-git` or
   `git repo import` made the copy.
 - **GIT-8** Bootwright MUST read the content of a repository only from its
@@ -280,7 +280,7 @@ as plain YAML, kustomize or Helm under the [project restrictions](engine.md).
   A person merges `catalog addon export` into the existing templates,
   overlays and `metadata.yaml`. Deleting a step requires a disposition.
 - **GIT-42** Bootwright MUST block affected runs on a version mismatch
-  (`compatibility.not-compatible`). Check the proposed `foundation` binding
+  (`compatibility.not-compatible`). Check the proposed `blueprint` binding
   and layer commits together with [candidate validation](compatibility.md).
   First rehearse in an isolated cohort using a separate copy of shared
   templates. A change to `common/` affects every consumer. Approve that
@@ -292,7 +292,7 @@ as plain YAML, kustomize or Helm under the [project restrictions](engine.md).
   approval of the named identity. Preserve existing content. If native
   ownership conflicts, block with `safety.foreign`.
 
-For coordinated updates, merge the approved `foundation` intent first.
+For coordinated updates, merge the approved `blueprint` intent first.
 Hold affected operations until the matching layer is ready. Do not expose a
 new layer while its prerequisites are pending. If the change cannot safely
 pass through each intermediate state, split it into compatible changes or
@@ -400,7 +400,7 @@ Proves: GIT-41, GIT-42, GIT-31.
 
 - Given `fdf-external-ceph` 0.1.0 on all four clusters from `infra-basic`
 - When the operator sets the `data-foundation` binding to 0.2.0 in
-  `foundation` and runs `bootwright apply`
+  `blueprint` and runs `bootwright apply`
 - Then the four add-on runs are blocked, because `metadata.yaml` still names
   0.1.0, and nothing changes on the clusters
 - When a person checks both revisions, rehearses the migration and merges
@@ -432,7 +432,7 @@ Proves: GIT-11, GIT-12, GIT-34.
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `git.diverged` | refused | GIT-18, GIT-52, and `context update` of a published `foundation` ([state](../lifecycle/state.md)) | Choose: `bootwright git repo import --name <n>` keeps the server's history; `bootwright git repo publish --name <n> --force` keeps the copy. |
+| `git.diverged` | refused | GIT-18, GIT-52, and `context update` of a published `blueprint` ([state](../lifecycle/state.md)) | Choose: `bootwright git repo import --name <n>` keeps the server's history; `bootwright git repo publish --name <n> --force` keeps the copy. |
 | `git.server-unreachable` | note | GIT-25 | Restore access and sync before starting new work. Check the last successful independent copy. |
 | `git.server-required` | refused | GIT-30, GIT-53, and `context update` or `context init --from-git` ([state](../lifecycle/state.md)): the command must reach the Git server, and the repository is not published, or the server does not answer or refuses the push. | Read the server's message. Run the same command when the server answers. To publish first, run `bootwright apply`. For `context update` while the server is lost, run it with `--local`. |
 | `git.invalid` | refused | GIT-4, GIT-37, GIT-40: a `GitServer`, a `GitRepository` or a binding path breaks a rule of this file: the server binding, a repository name, or a path inside `argocd/` or overlapping another. | Correct the field that the message names, then run `bootwright validate`. |

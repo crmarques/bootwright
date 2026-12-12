@@ -1,31 +1,21 @@
 # OpenShift clusters
 
-This file covers the `OpenShiftCluster` kind and the work that Bootwright does on it. That work is the install with the vendor's agent-based installer, the checks before the first boot, and the steps right after the install. It also covers a worker that joins or leaves, and the removal of a cluster.
+Bootwright installs an `OpenShiftCluster` with the agent-based installer and
+prepares it for GitOps hand-off. It also manages worker membership.
 
 - **Area:** `openshift` (rules `OPENSHIFT-n`, codes `openshift.*`)
-- **Owns:** the `OpenShiftCluster` kind; how an install is built, started, watched and resumed; the checks before the first boot; node labels, taints and roles after the install; the administrator kubeconfig as Bootwright's identity and as a produced value; the installer's work folder; adding a worker; the vendor path of a worker that leaves; the removal of a cluster.
+- **Owns:** cluster installation and recovery, installer state and credentials, initial placement, worker joins and departures, cluster removal
 - **Related:** [machines](machines.md), [providers](providers.md), [networks](networks.md), [services](services.md), [controller](controller.md), [versions](../gitops/versions.md), [objects](../api/objects.md), [plan](../lifecycle/plan.md), [safety](../lifecycle/safety.md), [destroy](../lifecycle/destroy.md), [secrets](../trust/secrets.md)
 
-## Scope
-
-- The version of a running cluster, upgrades and the rebuild way: [versions](../gitops/versions.md).
-- Kubernetes content on a cluster (OLM operators, storage, load balancing): [packages](../gitops/packages.md), [bindings](../gitops/bindings.md), [engine](../gitops/engine.md).
-- Secondary networks: the `secondary-networks` add-on ([packages](../gitops/packages.md)). This kind has no field for them.
-- Machine identity, disks, `onRemoval`, power and media through a provider: [machines](machines.md), [providers](providers.md).
-- Where the installer and `oc` of a release come from, and the controller that a FIPS cluster needs: [controller](controller.md).
-- Address checks across objects, CIDR overlaps, the install address and the MTU: [networks](networks.md).
-- Filling a managed Registry and selecting an endpoint of a managed service: [services](services.md).
-- Change classes: [objects](../api/objects.md).
-- The classes of sensitive effects, ownership, holds, the power rules and disk identity: [safety](../lifecycle/safety.md).
-- Selection, order, dependents and the leave step at removal: [destroy](../lifecycle/destroy.md).
-- The keyring and produced values: [secrets](../trust/secrets.md). Sessions and `cluster oc`: [access](../trust/access.md).
+[Releases](../gitops/versions.md) govern upgrades and rebuilds. The
+[packages](../gitops/packages.md) cover OLM operators, storage, load
+balancing and secondary networks. See [access](../trust/access.md) for
+sessions and `cluster oc`.
 
 ## Model
 
-An `OpenShiftCluster` names its release, its nodes, its endpoints, its
-networks and its install inputs. Each node is a declared `Machine` whose
-operating system the cluster installer installs (`clusterInstalled`, see
-[machines](machines.md)). The node entry gives the role.
+Each node in an `OpenShiftCluster` names a [Machine](machines.md) with
+`spec.os.clusterInstalled` and assigns its role.
 
 The install version is `spec.release.version`, except under
 `--release-rebuild direct`, where it is the version that the release folder
@@ -40,8 +30,8 @@ names at the pinned commit ([versions](../gitops/versions.md)).
 | `join` | Adds one declared worker to a running cluster. |
 | `leave` | Drains and deletes the node of a worker Machine that `destroy` removes. |
 
-The first four steps of one cluster run in this order. Add-on runs on the
-cluster need its `placement` step.
+Run the first four steps in order. Add-ons require `placement` and completion
+of any [release replay](../gitops/versions.md).
 
 ```yaml
 apiVersion: bootwright.io/v1alpha1
@@ -122,10 +112,14 @@ spec:
 
 | Native object | Proof | What absent means |
 | --- | --- | --- |
-| The cluster | The owner mark that an install-time manifest puts on the cluster, and the cluster id of `ClusterVersion` that Bootwright recorded. Bootwright reads both with the administrator kubeconfig from the keyring. | Every node Machine is `absent`, or a removal of this cluster powered off every node and the provider reports each one off. Without a record: the cluster's API and endpoints do not answer, every node Machine is off, and the Machine records show that a `destroy` of this cluster removed it. Otherwise the cluster is `unknown`. A cluster whose nodes are only off is not `absent`. |
+| The cluster | Verify the context mark from the install-time manifest and the recorded cluster ID of `ClusterVersion` with the administrator kubeconfig from the keyring. | Each node is proven absent or has a [fresh root disk](machines.md), or a completed removal of this cluster accounts for every node and each retained node is still off and unchanged. |
 | A published boot image | The path that Bootwright recorded when it published the image. | The path holds no file. |
 | A `Node` object | None of its own. It is content of an owned cluster. | The cluster does not list it. |
 | The system on a node | Part of the cluster. The disk belongs to its Machine ([machines](machines.md)). | As for the cluster. |
+
+Power state or a silent API alone never establishes absence. An existing
+cluster or a conflicting claim blocks creation. Recovery also requires
+the [state checks](../lifecycle/state.md) for former writers.
 
 ## Rules
 
@@ -169,7 +163,7 @@ and `baremetal` otherwise.
 ### Install inputs and secrets
 
 - **OPENSHIFT-9** Bootwright MUST derive the installer inputs only from the
-  pinned `foundation` commit, the install version and the versions of the
+  pinned `blueprint` commit, the install version and the versions of the
   Secrets that the cluster names.
 - **OPENSHIFT-10** If the installer for the cluster reports another version
   than the install version, Bootwright MUST refuse before any change
@@ -200,8 +194,8 @@ on every provider. [SECRETS-1](../trust/secrets.md) covers the rest.
   before the first node boots.
 - **OPENSHIFT-17** Bootwright MUST store the installer's work folder (its
   state file and its `auth` folder) in the keyring, as the produced value
-  `installer-state` of the cluster, when the installer creates it and before
-  the `install` step ends.
+  `installer-state` of the cluster, before the first node can boot.
+  Preserve later checkpoints before advancing the installation.
 - **OPENSHIFT-18** When a step needs the installer's work folder, Bootwright
   MUST restore it into a private temporary folder and MUST remove that folder
   when the step ends.
@@ -285,8 +279,8 @@ by serial number or WWN, after the check of [SAFETY-6](../lifecycle/safety.md).
   `placement` step (`safety.foreign`).
 - **OPENSHIFT-37** After the install, Bootwright MUST NOT change the
   cluster's settings through its API, except in the steps of this file, the
-  replay of a release folder ([versions](../gitops/versions.md)), the add-on
-  runs on the cluster and the hand-off ([engine](../gitops/engine.md)).
+  transitions in a verified [ReleasePath](../gitops/versions.md) during
+  replay, add-on runs and [hand-off](../gitops/engine.md).
 
 After the install, Git and the cluster's operators own node labels, time
 sources, the kubelet and trust, so those fields are `initial`.
@@ -300,8 +294,10 @@ sources, the kubelet and trust, so those fields are `initial`.
 A change of an `immutable` field blocks the cluster
 ([objects](../api/objects.md)). The way out is
 `destroy --kind OpenShiftCluster --name <cluster>`, then `apply`.
-`spec.release.version` and `spec.release.channel` are `initial`: a change is
-a note and never upgrades the cluster ([versions](../gitops/versions.md)).
+Changing the initial `spec.release.version` or `spec.release.channel` never
+upgrades a running cluster. If the input version differs from the Git
+target, even a preview requires an explicit [rebuild choice](../gitops/versions.md).
+For an installed cluster the choice acknowledges the difference only.
 
 ### Adding a worker
 
@@ -309,12 +305,14 @@ a note and never upgrades the cluster ([versions](../gitops/versions.md)).
   cluster has no `Node`, `apply` MUST add it with the vendor's node-image
   flow, in a `join` step.
   Rests on DEC-77.
-- **OPENSHIFT-40** In a `join` step, Bootwright MUST approve only the
-  certificate requests whose node name is the name of that declared node.
+- **OPENSHIFT-40** During `join`, Bootwright MUST approve a certificate
+  request only after binding its key and requester to the verified Machine
+  and current join attempt. Check the signer, subject, usages and any
+  alternative names against the expected role and node addresses.
+  A matching node name alone is insufficient.
   Rests on DEC-77.
-- **OPENSHIFT-41** When a certificate request from another node is pending,
-  Bootwright MUST leave it unapproved and report it
-  (`openshift.request-not-approved`).
+- **OPENSHIFT-41** Bootwright MUST leave unrelated or unproved certificate
+  requests pending and report them (`openshift.request-not-approved`).
   Rests on DEC-77.
 - **OPENSHIFT-42** When a `join` step is done, Bootwright MUST put the node's
   declared labels and taints on it, under the rules of the `placement` step.
@@ -324,15 +322,17 @@ a note and never upgrades the cluster ([versions](../gitops/versions.md)).
 
 - **OPENSHIFT-43** If the drain of a leave step fails, Bootwright MUST NOT
   delete the node and MUST NOT remove the Machine (`apply.step-failed`).
+  A failed drain or lost connection alone cannot authorize the
+  [offline path](../lifecycle/destroy.md). It requires proof of identity,
+  isolation, permanent loss, native safety checks and approval of data loss.
 - **OPENSHIFT-44** If a node entry leaves `spec.nodes` while its Machine stays
   declared, `validate` MUST refuse the cluster (`openshift.invalid`).
   Rests on DEC-98.
 
-An OpenShift node leaves only when `destroy` removes its Machine. The leave
-step and the offline path are in [destroy](../lifecycle/destroy.md). The
-message of OPENSHIFT-44 says to remove the Machine from `foundation` in the
-same commit, and names `destroy --undeclared --kind Machine --name <m>`. A
-`controlPlane` Machine cannot leave alone (`destroy.in-use`).
+Only `destroy` of the Machine removes a node. OPENSHIFT-44 directs the
+operator to remove both declarations in one `blueprint` commit and run
+`destroy --undeclared --kind Machine --name <m>`. A `controlPlane` Machine
+cannot leave alone (`destroy.in-use`).
 
 ### Removing a cluster
 
@@ -391,12 +391,13 @@ Proves: OPENSHIFT-23.
 
 ### OPENSHIFT-S4 A worker joins a running cluster
 
-Proves: OPENSHIFT-39, OPENSHIFT-40, OPENSHIFT-42.
+Proves: OPENSHIFT-39, OPENSHIFT-40, OPENSHIFT-41, OPENSHIFT-42.
 
 - Given a running `hub-east`, and a new node `worker-04` with a declared Machine
 - When the operator runs `bootwright apply`
 - Then Bootwright adds the node with `oc adm node-image create`
-- And it approves only the certificate requests of `worker-04`
+- And it approves only verified requests from that Machine, leaving an
+  unrelated request claiming the same node name pending
 - And it puts the declared labels on `worker-04`
 
 ### OPENSHIFT-S5 A control-plane node is added
@@ -443,7 +444,7 @@ Proves: OPENSHIFT-43.
 | `openshift.invalid` | refused | An `OpenShiftCluster` breaks a rule of this file: topology, nodes, endpoints, networks, a TPM for disk encryption, or a node entry removed without its Machine (OPENSHIFT-2 to OPENSHIFT-8, OPENSHIFT-44). | Correct the field that the message names, then run `bootwright validate`. |
 | `openshift.installer-version-mismatch` | refused | OPENSHIFT-10 | Add the installer of the install version to the catalog, or repair its declared source. Then run the command again. |
 | `openshift.dns-not-ready` | blocked | OPENSHIFT-22 | Make the DNS names answer with the declared addresses only. Then run `bootwright apply`. |
-| `openshift.request-not-approved` | note | OPENSHIFT-41 | Find the source of the request before a person approves it with `oc adm certificate approve`. |
+| `openshift.request-not-approved` | note | OPENSHIFT-41 | Verify the requester, key and node identity. Leave any unproved request pending. |
 
 ## Fields
 

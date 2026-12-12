@@ -1,13 +1,13 @@
-# The input files of the platform. foundation is a repository like the others
+# The input files of the platform. blueprint is a repository like the others
 # on the server, but no engine applies it and no layer owns it.
 apiVersion: bootwright.io/v1alpha1
 kind: GitRepository
 metadata:
-  name: foundation
+  name: blueprint
 spec:
   description: The input files of the platform.
   serverRef: gitlab
-  project: platform/foundation
+  project: platform/blueprint
   branch: main
   syncBack:
     interval: 10m

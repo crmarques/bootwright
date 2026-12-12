@@ -38,7 +38,7 @@ says only that a value exists and what shape the value has.
 
 ## Model
 
-A `Secret` object lives in `foundation`, usually under `secrets/<topic>.yaml`.
+A `Secret` object lives in `blueprint`, usually under `secrets/<topic>.yaml`.
 Secrets are the one kind that may share a file. The object declares a type
 and, when Bootwright makes the value, a `generate` block. The value lives only
 in the keyring of the context.
@@ -47,7 +47,7 @@ in the keyring of the context.
 | --- | --- |
 | type | One of seven. It fixes the parts. It is always declared, never guessed. |
 | part | One named value of a Secret, for example `password`. |
-| public part | A part that may be shown and written to Git: `ca.crt`, `tls.crt`, `ssh-publickey`, `username`. Every other part is a secret value. Rests on DEC-87. |
+| public part | A part the type table permits in Git. Names alone never confer permission. All parts of `opaque` and all produced credentials remain secret. Rests on DEC-87. |
 | keyring | The encrypted store of values of one context. |
 | version | One stored value of a Secret, with a random version id. A new value is a new version. |
 | authority | A generated `tlsCertificate` Secret that signs other certificates. |
@@ -309,11 +309,14 @@ by another controller remain with that controller.
   from the file that `--from-file` names.
 - **SECRETS-47** `secret set` MUST refuse a `--from-file` that is not a
   regular file readable only by its owner (`secrets.value-invalid`).
-- **SECRETS-48** When `secret set --part` stores one part of a Secret with
-  several parts, Bootwright MUST make a new version that keeps the other
-  parts of the current version.
-- **SECRETS-49** `secret generate` without `--renew` MUST generate only the
-  selected declared values that are missing.
+- **SECRETS-48** For a multipart Secret, `secret set --part` MUST combine
+  the replacement with the other parts of the current version and validate
+  the complete value under SECRETS-45 before publishing one new version.
+  If no complete version exists, supply all parts together. A failed update
+  leaves the current version unchanged.
+- **SECRETS-49** `secret generate` without `--renew` MUST generate only
+  missing declared values with `spec.generate` and no recorded version.
+  Recover a lost version or explicitly renew it under the rotation rules.
 - **SECRETS-50** `secret generate --renew` MUST give a new version to each
   selected Secret that has `spec.generate`.
 - **SECRETS-51** `secret show` MUST reveal exactly one part of the current
@@ -432,7 +435,7 @@ Proves: SECRETS-56.
 | `secrets.expired` | blocked | SECRETS-32 | Run `secret generate --renew`, or `secret set --expires` with a new value, then `apply`. |
 | `secrets.expires-soon` | note | SECRETS-31 | Plan a renewal: `secret generate --renew` or `secret set`, then `apply`. |
 | `secrets.invalid` | refused | SECRETS-8, SECRETS-9, SECRETS-14, SECRETS-20, or a field that the Secret's type does not use ([Fields](#secret)) | Name a Secret that fits, as the message says: a type that the field accepts, an authority only in `issuerRef` or `authorityRefs`, the bundle or a signed certificate elsewhere, one key pair per role. Then run `bootwright validate`. |
-| `secrets.value-invalid` | refused | SECRETS-45, SECRETS-47 | Fix the value or the file as the message says, then run `secret set` again. |
+| `secrets.value-invalid` | refused | SECRETS-45, SECRETS-47, SECRETS-48 | Fix the value or the file as the message says, then run `secret set` again. |
 | `secrets.value-unfit` | blocked | An unsafe rotation without credential overlap, or a stored value unsuitable for a step due to wrong length or characters, a key that does not match, an expired or CA certificate, or a certificate that does not cover an endpoint | Complete the vendor transition shown, or supply a suitable replacement. Preview `bootwright apply --replan <operation> --dry-run` for changed pins. |
 | `secrets.reveal-logged` | refused | SECRETS-55 | Run `secret show` with `--output-file`, or `secret set` with `--from-file`. |
 | `secrets.keyring-unreadable` | refused | SECRETS-26 | Run `bootwright context restore --from-file <file> --replace` with the latest backup of this context. |
@@ -453,7 +456,7 @@ takes effect by the change class of each field that names the Secret.
 | Field | Type | Req | Default | Change | Meaning |
 | --- | --- | --- | --- | --- | --- |
 | `spec.type` | string | yes | | live | `token`, `usernamePassword`, `caBundle`, `tlsCertificate`, `sshKeyPair`, `dockerConfigJson` or `opaque`. |
-| `spec.parts` | list of strings | for `opaque` | | live | `opaque` only. The part names, in Kubernetes key syntax. |
+| `spec.parts` | list of strings | for `opaque` | | live | `opaque` only. One or more unique part names in Kubernetes key syntax. |
 | `spec.generate` | object | no | | initial | Present: Bootwright generates the value. Absent: the operator sets it. Not allowed on `dockerConfigJson` and `opaque`. |
 | `spec.generate.bytes` | integer | no | `32` | initial | `token`, `usernamePassword`. Random bytes of the token or password, 16 to 1024. |
 | `spec.generate.username` | string | no | `admin` | initial | `usernamePassword`. The user name. |

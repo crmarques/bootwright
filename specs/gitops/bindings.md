@@ -34,7 +34,7 @@ order between bindings, changes to a binding, and add-on runs on machines.
 
 | Concept | Meaning |
 | --- | --- |
-| binding | One `AddonBinding` object in `foundation`. |
+| binding | One `AddonBinding` object in `blueprint`. |
 | target | An object that the binding selects, by `names` or by `selector`. |
 | add-on run | The add-on on one target, from one binding. Each target gets its own. |
 | selected add-on run | An add-on run whose target a binding selects, with the identity of BINDINGS-4. |
@@ -58,7 +58,7 @@ departing target by kind, name and binding, including override changes.
 - **BINDINGS-1** Bootwright MUST plan one add-on run for each object that a
   binding selects.
 - **BINDINGS-2** Bootwright MUST resolve the targets of a binding from the
-  names and labels in the pinned `foundation` commit.
+  names and labels in the pinned `blueprint` commit.
 - **BINDINGS-3** If `spec.targets.kind` differs from the target kind of the
   add-on, Bootwright MUST refuse the input before any change
   (`bindings.invalid`).
@@ -173,7 +173,7 @@ order them. A cycle gives `plan.cycle` and an unknown name gives
   missing (`bindings.invalid`).
 - **BINDINGS-22** Bootwright MUST refuse a binding before any change when it
   has a `gitOps` block and nothing of its add-on goes to Git, or when
-  `gitOps.repositoryRef` names `foundation` (`bindings.invalid`).
+  `gitOps.repositoryRef` names `blueprint` (`bindings.invalid`).
 - **BINDINGS-23** Bootwright MUST refuse, before any change, `gitOps.path` for
   an add-on that has no step with `source: repository`
   ([packages](packages.md)), a binding of an add-on with such a step that has
@@ -337,7 +337,7 @@ to Git and `live` when it reaches Bootwright (see
 | `spec.targets.names` | list of strings | one of `names`, `selector` | | live | The targets, by the names of objects of `spec.targets.kind`. |
 | `spec.targets.selector` | selector | one of `names`, `selector` | | live | The targets by label. |
 | `spec.gitOps` | object | when a step of the add-on goes to Git | | immutable | Where the content of the add-on goes in Git. |
-| `spec.gitOps.repositoryRef` | string | yes | | immutable | The name of the `GitRepository` of the add-on's folders. Never `foundation`. |
+| `spec.gitOps.repositoryRef` | string | yes | | immutable | The name of the `GitRepository` of the add-on's folders. Never `blueprint`. |
 | `spec.gitOps.path` | string | when the add-on has a step with `source: repository` | | immutable | A folder in the repository, only for an add-on that has a step with `source: repository` ([packages](packages.md)), such as `git-content`. Form: [git](git.md). |
 | `spec.gitOps.perCluster` | boolean | no | `false` | immutable | With `path`: use the per-cluster layout under the path. |
 | `spec.inputs.values` | map of input name to value | per add-on | | initial or live | Plain values, checked against the type that the add-on declares. |

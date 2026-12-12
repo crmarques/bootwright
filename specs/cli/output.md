@@ -76,7 +76,7 @@ and `bootwright explain --code <code>` prints that row ([cli](cli.md)).
 Standard output of an `apply` that waits for the Git server:
 
 ```text
-Plan  context cloud-platform  foundation 7f3a2c1  infra-basic 1c9e0aa
+Plan  context cloud-platform  blueprint 7f3a2c1  infra-basic 1c9e0aa
   OpenShiftCluster/hub-west
     gitops-engine/operator         create
     gitops-engine/instance         create
@@ -156,7 +156,7 @@ The document has these fields, in this order:
 | `ok` | boolean | always | `true` only when `exitCode` is 0. |
 | `exitCode` | integer | always | The exit code of the process. |
 | `operation.id` | string | for an operation | The id of the operation. |
-| `operation.commits` | map of string to string | for an operation | The pinned commit of `foundation` and of each GitOps repository, by repository name. |
+| `operation.commits` | map of string to string | for an operation | The pinned commit of `blueprint` and of each GitOps repository, by repository name. |
 | `operation.continuedFrom` | string | on continuation | ID of the operation that pinned the plan. |
 | `operation.targetCommits[]` | list | when a recovery point spans commits | Overrides by target and step, each with `kind`, `name`, `step`, `repository` and `commit`. |
 | `operation.replannedFrom` | string | on an explicit replan | Previous operation ID. |
@@ -191,7 +191,7 @@ ok: false
 exitCode: 4
 operation:
   id: op-41
-  commits: {foundation: 7f3a2c1, infra-basic: 1c9e0aa}
+  commits: {blueprint: 7f3a2c1, infra-basic: 1c9e0aa}
 result:
   # result.plan is left out of this example
   objects:
@@ -334,7 +334,7 @@ Proves: OUTPUT-8, OUTPUT-18, OUTPUT-24.
   with an unknown field on line 14
 - When the operator runs `bootwright apply`
 - Then Bootwright prints no plan, no progress and no result
-- And standard error shows `input.invalid` with the repository `foundation`,
+- And standard error shows `input.invalid` with the repository `blueprint`,
   the commit, the file, the line and the field
 - And the exit code is 3
 

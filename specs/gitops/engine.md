@@ -40,8 +40,8 @@ what Bootwright still does on a cluster after the hand-off.
 
 | Thing | What it is | Who owns it |
 | --- | --- | --- |
-| `GitOpsEngine` | The engines on a set of clusters: one engine on each cluster that its binding selects. | The operator, in `foundation`. |
-| `GitOpsBinding` | Which engine applies which repository to which clusters, with the first sync policy. | The operator, in `foundation`. |
+| `GitOpsEngine` | The engines on a set of clusters: one engine on each cluster that its binding selects. | The operator, in `blueprint`. |
+| `GitOpsBinding` | Which engine applies which repository to which clusters, with the first sync policy. | The operator, in `blueprint`. |
 | engine package | The add-on that delivers the capability `gitOpsEngine`. It declares `applyBy: bootwright`. | Bootwright, on every cluster. |
 | bootstrap set | The add-on runs that Bootwright applies itself, because something that it builds needs them before the Git server can serve. | Bootwright until the hand-off, then Git. |
 | project | Separate Argo CD projects for the root and its children per cluster and repository. | Bootwright. Not in Git. |
@@ -124,7 +124,7 @@ identity. Never claim ownership of the entire object.
   change (`engine.invalid`).
   Rests on DEC-88.
 - **ENGINE-6** If two `GitOpsEngine` objects put an engine on the same
-  cluster, a `GitOpsBinding` names `foundation` as its repository, or two
+  cluster, a `GitOpsBinding` names `blueprint` as its repository, or two
   `GitOpsBinding` objects cover the same repository on the same cluster,
   Bootwright MUST refuse the input before any change (`engine.invalid`).
   Rests on DEC-88.
@@ -191,7 +191,7 @@ engine's add-on run is not part of the bootstrap set and needs no
   sync wave or hook, Bootwright MUST refuse the binding before any change
   (`engine.invalid`).
 
-This check reads `foundation` and the catalog, never a GitOps repository. A
+This check reads `blueprint` and the catalog, never a GitOps repository. A
 folder in Git that gains a sync wave or a hook later is blocked by the
 [compatibility](compatibility.md) check.
 
@@ -256,9 +256,12 @@ uses the [recorded identities](../lifecycle/destroy.md).
   read of each repository from this engine before activating any child.
 - **ENGINE-25** Bootwright MUST put the owner mark on both projects, the engine's
   Git credential and root Application.
-- **ENGINE-26** Bootwright MUST list as a `trust` effect each engine's Git
-  credential that it places on a cluster where it was not placed before
-  ([safety](../lifecycle/safety.md)).
+- **ENGINE-26** Bootwright MUST require [trust consent](../lifecycle/safety.md)
+  for first credential placement and every new or expanded project grant.
+  Include new targets. Show the cluster, repository and old and proposed
+  permissions. Before activation verify current content, project policy
+  and who can change the source or routing. A reduction must identify
+  affected consumers and preserve the [retirement rules](../lifecycle/destroy.md).
 - **ENGINE-27** Bootwright MUST NOT write a project, an engine's Git
   credential or a root Application to a Git repository.
 
@@ -418,7 +421,8 @@ Proves: ENGINE-1, ENGINE-36.
 
 Proves: ENGINE-31.
 
-- Given the `load-balancer` add-on run failed on `ocp-west`
+- Given a first installation without existing roots
+- And the `load-balancer` add-on run failed on `ocp-west`
 - When the operation ends
 - Then `root-infra-basic` does not exist on `ocp-west`
 - And `root-cluster-base` on `ocp-west` and `root-infra-basic` on `ocp-east`
@@ -449,7 +453,7 @@ policy. It chooses no folders: `AddonBinding` objects do that.
 
 | Field | Type | Req | Default | Change | Meaning |
 | --- | --- | --- | --- | --- | --- |
-| `spec.repositoryRef` | string | yes | | immutable | The `GitRepository` that the engines apply. Not `foundation`. |
+| `spec.repositoryRef` | string | yes | | immutable | The `GitRepository` that the engines apply. Not `blueprint`. |
 | `spec.engineRef` | string | yes | | immutable | The `GitOpsEngine` whose engines apply the repository. |
 | `spec.destination.kind` | `OpenShiftCluster` or `Fleet` | yes | | immutable | The kind of the destination. A `Fleet` resolves to its active hub (ENGINE-9). |
 | `spec.destination.names` | list of strings | one of | | live | The destination objects by name. |

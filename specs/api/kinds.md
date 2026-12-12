@@ -1,9 +1,9 @@
 # Kinds
 
-This file lists every kind of the Bootwright API by who writes it. For each kind it gives the purpose and the file that owns it. It also gives the recommended layout of `foundation`. It is a reference. It states no rule and no field: each kind's owner file holds both.
+This file lists every kind of the Bootwright API by who writes it. For each kind it gives the purpose and the file that owns it. It also gives the recommended layout of `blueprint`. It is a reference. It states no rule and no field: each kind's owner file holds both.
 
 - **Area:** none
-- **Owns:** which kinds exist; who writes each kind and where it lives; the owner file of each kind; the recommended layout of `foundation`
+- **Owns:** which kinds exist; who writes each kind and where it lives; the owner file of each kind; the recommended layout of `blueprint`
 - **Related:** [objects](objects.md), [environment](environment.md), [input](../lifecycle/input.md), [packages](../gitops/packages.md), [git](../gitops/git.md), [access](../trust/access.md)
 
 ## Scope
@@ -18,7 +18,7 @@ Every kind has one writer and one place where its objects live. [objects](object
 
 | Writer | Place | Kinds |
 | --- | --- | --- |
-| The operator | `foundation`, as input files | All input kinds listed below. |
+| The operator | `blueprint`, as input files | All input kinds listed below. |
 | A package author | The catalog, inside a package | `Addon`. |
 | Bootwright first, then people | A GitOps repository | `AddonContent`. |
 | The release operator | A GitOps repository | `ReleasePath`. |
@@ -26,7 +26,7 @@ Every kind has one writer and one place where its objects live. [objects](object
 
 ### Kinds the operator writes
 
-The operator declares these kinds as input files in `foundation`.
+The operator declares these kinds as input files in `blueprint`.
 
 **Environment and secrets**
 
@@ -125,9 +125,9 @@ The operator declares these kinds as input files in `foundation`.
 | --- | --- | --- |
 | `SessionAccessPolicy` | Which local accounts of the controller may open sessions to which machines and clusters. It is never in Git. | [access](../trust/access.md) |
 
-### Recommended layout of foundation
+### Recommended layout of blueprint
 
-Bootwright reads every YAML file in `foundation` and takes the kind from the document, not from the path ([input](../lifecycle/input.md)). So the layout is free. The example platform uses the layout below. Each file holds one object, except that several `Secret` objects may share a file ([objects](objects.md)).
+Bootwright reads every YAML file in `blueprint` and takes the kind from the document, not from the path ([input](../lifecycle/input.md)). So the layout is free. The example platform uses the layout below. Each file holds one object, except that several `Secret` objects may share a file ([objects](objects.md)).
 
 ```
 environment.yaml

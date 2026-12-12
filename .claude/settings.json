@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "ask": [
+      "Bash(bootwright *)",
+      "Bash(./bin/bootwright *)",
+      "Bash(bin/bootwright *)",
+      "Bash(ansible-playbook *)",
+      "Bash(git push *)",
+      "Bash(git clean *)",
+      "Bash(git reset --hard *)",
+      "Bash(sudo *)"
+    ]
+  }
+}

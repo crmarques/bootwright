@@ -340,7 +340,7 @@ apply observes first.
 
 Proves: PLAN-1, PLAN-3, PLAN-5.
 
-- Given an `apply` that pinned commit `7f3a2c1` of `foundation`
+- Given an `apply` that pinned commit `7f3a2c1` of `blueprint`
 - When a person pushes a commit that adds a label to `ocp-west` while the
   operation still works
 - Then the operation uses only `7f3a2c1`, and the binding selections do not
@@ -435,4 +435,4 @@ Proves: PLAN-38, PLAN-39.
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `plan.cycle` | refused | PLAN-24 | Remove one need of the named cycle from `foundation`, for example an `afterRefs` entry or an input, with `bootwright context update`, and run the command again. |
+| `plan.cycle` | refused | PLAN-24 | Remove one need of the named cycle from `blueprint`, for example an `afterRefs` entry or an input, with `bootwright context update`, and run the command again. |

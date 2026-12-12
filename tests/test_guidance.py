@@ -1,0 +1,206 @@
+"""Check local documentation and agent entry points. Requires Git and PyYAML."""
+
+import os
+import re
+import subprocess
+import unittest
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+SPECS = Path("specs")
+SKILLS = Path(".agents/skills")
+BRIDGE = Path(".claude/skills")
+DOCS = {
+    "AGENTS.md",
+    "CLAUDE.md",
+    "PLAN.md",
+    "README.md",
+    ".agents",
+    "specs",
+    "api",
+    "addons",
+    "examples",
+}
+
+
+def git_paths(*args, stdin=None):
+    data = subprocess.check_output(["git", *args], cwd=ROOT, input=stdin)
+    return {Path(os.fsdecode(p)) for p in data.split(b"\0") if p}
+
+
+def inventory():
+    """Include prospective files, skip deleted entries and never follow links."""
+    files, links = set(), set()
+    for path in git_paths(
+        "ls-files", "-z", "--cached", "--others", "--exclude-standard"
+    ):
+        if any((ROOT / p).is_symlink() for p in reversed(path.parents)):
+            continue
+        if (ROOT / path).is_symlink():
+            links.add(path)
+        elif (ROOT / path).is_file():
+            files.add(path)
+    return files, links
+
+
+def markdown(path):
+    content = (ROOT / path).read_text(encoding="utf-8")
+    return re.sub(r"^```.*?^```[ \t]*$", "", content, flags=re.M | re.S)
+
+
+def headings(body):
+    anchors = set()
+    for title in re.findall(r"^#{1,6} (.+)$", body, re.M):
+        base = re.sub(r"[^\w -]", "", title.strip().lower()).replace(" ", "-")
+        anchor = base
+        suffix = 0
+        while anchor in anchors:
+            suffix += 1
+            anchor = f"{base}-{suffix}"
+        anchors.add(anchor)
+    return anchors
+
+
+class Guidance(unittest.TestCase):
+    # Keep diagnostics focused on the broken link or ID, without dumping the inventory.
+    longMessage = False
+
+    @classmethod
+    def setUpClass(cls):
+        cls.files, cls.links = inventory()
+        cls.docs = {
+            p: markdown(p)
+            for p in cls.files
+            if p.suffix == ".md" and p.parts[0] in DOCS
+        }
+        cls.skills = {p for p in cls.docs if p.match(f"{SKILLS}/*/SKILL.md")}
+        cls.specs = {p: text for p, text in cls.docs.items() if SPECS in p.parents}
+
+    def test_spec_map(self):
+        index = self.specs[SPECS / "README.md"]
+        table = index.split("## Map\n", 1)[1].split("\n## ", 1)[0]
+        listed = re.findall(r"^\| \[[^\]]+\]\(([^)]+\.md)\)", table, re.M)
+        self.assertCountEqual([SPECS / name for name in listed], self.specs)
+
+    def test_relative_links(self):
+        targets = self.files | {d for p in self.files for d in p.parents}
+        anchors = {p: headings(text) for p, text in self.docs.items()}
+        for path, text in self.docs.items():
+            for href in re.findall(r"\[[^\]]*\]\(([^()\s]+)\)", text):
+                url = urlsplit(href)
+                if url.scheme or url.netloc:
+                    continue
+                target = path
+                if url.path:
+                    target = Path(os.path.normpath(path.parent / unquote(url.path)))
+                with self.subTest(path=str(path), href=href):
+                    self.assertIn(target, targets, f"Missing {target}")
+                    if url.fragment:
+                        self.assertIn(
+                            unquote(url.fragment),
+                            anchors.get(target, set()),
+                            f"Missing heading in {target}",
+                        )
+
+    def test_scenario_rules(self):
+        rules = set()
+        scenarios = {}
+        for path, text in self.specs.items():
+            for rule in re.findall(r"^- \*\*([A-Z-]+-\d+)\*\*", text, re.M):
+                self.assertEqual(rule.rsplit("-", 1)[0], path.stem.upper(), rule)
+                self.assertNotIn(rule, rules, f"Duplicate rule {rule}")
+                rules.add(rule)
+            for section in re.split(r"^### ", text, flags=re.M)[1:]:
+                match = re.match(r"([A-Z-]+-S\d+)\b", section)
+                if not match:
+                    continue
+                scenario = match[1]
+                self.assertEqual(
+                    scenario.rsplit("-", 1)[0], path.stem.upper(), scenario
+                )
+                self.assertNotIn(scenario, scenarios, f"Duplicate scenario {scenario}")
+                scenarios[scenario] = section
+        self.assertTrue(scenarios)
+        self.assertEqual(
+            len(scenarios),
+            sum(text.count("\nProves:") for text in self.specs.values()),
+            "Each scenario should have one Proves paragraph",
+        )
+        for scenario, section in scenarios.items():
+            with self.subTest(scenario=scenario):
+                proofs = re.findall(r"^Proves: (.*?)(?:\n\n|\Z)", section, re.M | re.S)
+                self.assertEqual(len(proofs), 1)
+                for ref in re.split(r",\s+", proofs[0].strip().rstrip(".")):
+                    self.assertIn(ref, rules, f"Unknown rule {ref}")
+
+    def test_open_decisions(self):
+        log = self.specs[SPECS / "decisions.md"]
+        section = log.split("## Proposed\n", 1)[1].split("\n## ", 1)[0]
+        rows = re.findall(r"^\| (DEC-\d+) \|", log, re.M)
+        self.assertEqual(len(rows), len(set(rows)), "Duplicate decision id")
+        proposals = set(re.findall(r"^\| (DEC-\d+) \|", section, re.M))
+        cited = set()
+        for path, body in self.specs.items():
+            if path != SPECS / "README.md":
+                cited.update(re.findall(r"Rests on (DEC-\d+)\.", body))
+        self.assertEqual(cited, proposals, "Reconcile rule assumptions with the log")
+
+    def test_agent_indexes(self):
+        for directory in (SKILLS, Path(".agents/knowledge")):
+            index = directory / "index.md"
+            for page in self.docs:
+                if page != index and directory in page.parents:
+                    self.assertIn(f"]({page.relative_to(directory)})", self.docs[index])
+
+    def test_shared_skills(self):
+        self.assertTrue(self.skills)
+        for path in self.skills:
+            with self.subTest(path=str(path)):
+                start, header, body = self.docs[path].split("---\n", 2)
+                self.assertEqual(start, "")
+                info = yaml.safe_load(header)
+                self.assertEqual(info["name"], path.parent.name)
+                self.assertRegex(info["name"], r"^[a-z0-9]+(-[a-z0-9]+)*$")
+                self.assertIsInstance(info["description"], str)
+                self.assertTrue(info["description"].strip())
+                self.assertTrue(body.strip())
+                link = BRIDGE / path.parent.name
+                self.assertIn(link, self.links)
+                self.assertEqual(
+                    os.readlink(ROOT / link), os.path.relpath(path.parent, BRIDGE)
+                )
+
+    def test_shared_and_local_settings(self):
+        private = {
+            "AGENTS.override.md",
+            "CLAUDE.local.md",
+            ".mcp.json",
+            ".claude/settings.local.json",
+            ".claude/agents/local.md",
+            ".claude/skills/local",
+            ".codex/config.toml",
+            ".codex/hooks.json",
+            ".codex/agents/local.toml",
+            ".codex/rules/local.rules",
+        }
+        shared = {".claude/settings.json", ".codex/rules/bootwright.rules"}
+        shared.update(str(BRIDGE / p.parent.name) for p in self.skills)
+        ignored = git_paths(
+            "check-ignore",
+            "--no-index",
+            "--stdin",
+            "-z",
+            stdin=("\0".join(private | shared) + "\0").encode(),
+        )
+        self.assertEqual(ignored, {Path(name) for name in private})
+        actual = {
+            p for p in self.files | self.links if p.parts[0] in (".claude", ".codex")
+        }
+        self.assertEqual(actual, {Path(name) for name in shared})
+
+
+if __name__ == "__main__":
+    unittest.main()

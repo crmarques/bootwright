@@ -80,15 +80,16 @@ The add-on has no inputs.
 ## What it delivers
 
 No capability and no output. The step `content` is done when the engine has
-applied the folder at the commit that holds it. Nothing else waits for this
-add-on.
+applied the folder at the commit that holds it. A binding can use `afterRefs` to
+order another add-on after this one on the same target.
 
 ## What a removal leaves behind
 
 A selector change reports the affected runs. It grants no removal rights.
 Choose [retain, detach or remove](../../specs/lifecycle/destroy.md) explicitly.
-Only removal can retire an Application and its managed resources. The
-repository content remains available for review.
+Detaching withdraws the Application and preserves its workloads. Removal
+also retires its verified, exclusively owned resources. Both preserve the
+repository content for review.
 
 ## Limits
 

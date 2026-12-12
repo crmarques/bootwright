@@ -1,6 +1,6 @@
 # Input and validation
 
-This file covers how Bootwright turns the input files of `foundation` into
+This file covers how Bootwright turns the input files of `blueprint` into
 objects, and how it checks them before any change. It sets which files are
 read, the order of the checks and the code that each check raises. It also
 covers the `validate` command with its flags `--from-dir` and `--effective`.
@@ -18,12 +18,12 @@ covers the `validate` command with its flags `--from-dir` and `--effective`.
 
 - The envelope, names, labels, selectors, references, strict input, defaults
   and change classes: [objects](../api/objects.md).
-- The recommended layout of `foundation`: [kinds](../api/kinds.md).
+- The recommended layout of `blueprint`: [kinds](../api/kinds.md).
 - The fields of each kind and the rules across objects of one kind: the file
   that owns the kind.
 - How an operation pins its commits: [plan](plan.md). The order of one
   `apply`: [apply](apply.md).
-- How `foundation` gets a new commit (`context update`): [state](state.md).
+- How `blueprint` gets a new commit (`context update`): [state](state.md).
   Sync back and the copy: [git](../gitops/git.md).
 - The compatibility check, which reads Git: [compatibility](../gitops/compatibility.md).
 - The text and JSON form of the result, and the exit codes:
@@ -35,7 +35,7 @@ Validation reads two things and nothing else (INPUT-13):
 
 | Source | What it gives |
 | --- | --- |
-| The input tree | The input files. In an operation, the tree of the pinned commit of `foundation`. For `validate`, the tree of the head commit of the `foundation` copy, or a folder given with `--from-dir`. |
+| The input tree | The input files. In an operation, the tree of the pinned commit of `blueprint`. For `validate`, the tree of the head commit of the `blueprint` copy, or a folder given with `--from-dir`. |
 | The catalog | The `Addon` of each package that a binding names, with its templates. |
 
 So `validate` needs no network, and it gives the same answer before a commit
@@ -66,7 +66,7 @@ spec:
         output: blockStorageClass
 ```
 
-If `foundation` had no binding named `data-foundation`, stage 4 would raise
+If `blueprint` had no binding named `data-foundation`, stage 4 would raise
 `input.unknown-reference` at `spec.inputs.from.storageClass.bindingRef`.
 Stage 7 would then skip the check of that `from` input.
 
@@ -75,9 +75,9 @@ Stage 7 would then skip the check of that `from` input.
 ### Reading the input
 
 - **INPUT-1** When an operation validates its input, Bootwright MUST read
-  only the tree of the `foundation` commit that the operation pinned.
+  only the tree of the `blueprint` commit that the operation pinned.
 - **INPUT-2** When `validate` runs without `--from-dir`, Bootwright MUST read
-  the tree of the head commit of the `foundation` copy and MUST NOT read
+  the tree of the head commit of the `blueprint` copy and MUST NOT read
   files that are not committed.
 - **INPUT-3** Bootwright MUST read every file whose name ends in `.yaml` or
   `.yml`, in any folder of the input tree, and MUST NOT read any other file
@@ -106,9 +106,9 @@ duplicate keys and the other rules of strict input are owned by
 | Stage | What is checked | Rule owner | Code |
 | --- | --- | --- | --- |
 | 1. Read | Every input file reads as YAML, with no anchor, alias or custom tag. No file is a link. A file holds one object, except a file that holds only Secrets. No key is repeated. | this file, [objects](../api/objects.md) | `input.invalid` |
-| 2. Schema | The envelope; `apiVersion`; a kind that lives in `foundation`; no unknown field (`OBJECTS-1`); types and required fields; names and labels; one object per kind and name, and no `OpenShiftCluster` and `CephCluster` with the same name; exactly one `Environment`. | [objects](../api/objects.md), [environment](../api/environment.md), the field table of each kind | `input.invalid` |
-| 3. Defaults | Fills the defaults of the field tables and of the `Environment`. Checks nothing. | [objects](../api/objects.md), [environment](../api/environment.md) | |
-| 4. References | Every object reference names a declared object of the kind that the field fixes, and every entry reference names an entry of the list that its field table names ([objects](../api/objects.md)). So does every name in a target set, and every object and Secret that a binding names in `inputs.objects`, `inputs.secrets`, `inputs.from.<input>.bindingRef` `afterRefs` or `afterAllRefs`. A Secret that a field of a kind names has a type that the field accepts. | [objects](../api/objects.md), [secrets](../trust/secrets.md), the field table of each kind | `input.unknown-reference`; `secrets.invalid` for a Secret of a type that the field does not accept |
+| 2. Schema | The envelope; `apiVersion`; a kind that lives in `blueprint`; no unknown field (`OBJECTS-1`); authored types, names and labels; one object per kind and name, and no `OpenShiftCluster` and `CephCluster` with the same name; exactly one `Environment`. | [objects](../api/objects.md), [environment](../api/environment.md), the field table of each kind | `input.invalid` |
+| 3. Defaults | Validate partial `Environment` defaults, then resolve omitted fields. Check required fields and types on the effective object. An explicit `null` suppresses inheritance. | [objects](../api/objects.md), [environment](../api/environment.md) | `input.invalid` |
+| 4. References | Every object reference names a declared object of the kind that the field fixes, and every entry reference names an entry of the list that its field table names ([objects](../api/objects.md)). So does every name in a target set, and every object and Secret that a binding names in `inputs.objects`, `inputs.secrets`, `inputs.from.<input>.bindingRef`, `afterRefs` or `afterAllRefs`. A Secret that a field of a kind names has a type that the field accepts. | [objects](../api/objects.md), [secrets](../trust/secrets.md), the field table of each kind | `input.unknown-reference`; `secrets.invalid` for a Secret of a type that the field does not accept |
 | 5. Packages | The catalog holds the add-on name and version that each binding names. | [packages](../gitops/packages.md) | `packages.not-in-catalog` |
 | 6. Selectors | Every target set resolves against the objects that were read. A `selector` with no entries is refused (`input.invalid`). A selector that matches nothing gives only the note `objects.empty-selection`. The `overrides` of a binding stay inside its selection. | [objects](../api/objects.md), [bindings](../gitops/bindings.md) | `input.invalid`; `bindings.invalid` for an override outside its selection; `objects.empty-selection` (note) |
 | 7. Add-on inputs | Each binding fits its `Addon`: the target kind, input names, required inputs, value types (`addressRanges` included), object kinds, Secret types, the same-target runs that supply `from` and `afterRefs`, the requested outputs, nonempty sets for `afterAllRefs`, and no authority Secret as an input. | [packages](../gitops/packages.md), [bindings](../gitops/bindings.md), [secrets](../trust/secrets.md) | `bindings.invalid`; `secrets.invalid` for a Secret type that the input does not accept or an authority Secret as an input |
@@ -139,12 +139,12 @@ again in the checks that follow from it.
 - **INPUT-15** `validate` MUST NOT change the context, its copies, the
   catalog or any native object.
 - **INPUT-16** When `validate` ends, Bootwright MUST name the input that it
-  checked: the `foundation` commit, or the folder of `--from-dir`.
+  checked: the `blueprint` commit, or the folder of `--from-dir`.
 - **INPUT-17** When `validate` finds no error, Bootwright MUST print the
   objects that each target set selects, and for a binding one add-on run per
   selected object.
 - **INPUT-18** Where `--from-dir <dir>` is given, Bootwright MUST read the
-  input files of that folder in the same way as a tree of `foundation`.
+  input files of that folder in the same way as a tree of `blueprint`.
 - **INPUT-19** Where `--from-dir` is given, `validate` MUST read only that
   folder and the catalog of the controller, and MUST NOT need a context.
 - **INPUT-20** Where `--effective` is given and `validate` finds no error,
@@ -165,10 +165,10 @@ diagnostics ([output](../cli/output.md)).
 
 Proves: INPUT-2, INPUT-8, INPUT-16, INPUT-17.
 
-- Given the `foundation` copy of the example, with no error, and the default
+- Given the `blueprint` copy of the example, with no error, and the default
   add-ons in the catalog
 - When the operator runs `bootwright validate`
-- Then Bootwright names the head commit of `foundation` that it checked
+- Then Bootwright names the head commit of `blueprint` that it checked
 - And it lists the add-on runs of each binding, for example
   `data-foundation` on `ocp-east`, `ocp-west`, `hub-east` and `hub-west`
 - And the command ends with exit code 0
@@ -210,7 +210,7 @@ Proves: INPUT-8, INPUT-12, INPUT-14.
 
 Proves: INPUT-15, INPUT-18, INPUT-19.
 
-- Given a clone of `foundation` where a person adds a Machine to
+- Given a clone of `blueprint` where a person adds a Machine to
   `infra/machines/ocp-east/`
 - When a check before the merge runs `bootwright validate --from-dir <clone>`
   on a controller with the same catalog
@@ -227,7 +227,7 @@ Proves: INPUT-15, INPUT-20, INPUT-21.
 - When the operator runs `bootwright validate --effective`
 - Then the printed `infra-basic` object holds `spec.branch` with the default
   of its field table
-- And the input file in `foundation` stays unchanged
+- And the input file in `blueprint` stays unchanged
 - And the printed objects follow the kind order of [kinds](../api/kinds.md), and the `GitRepository` objects are ordered by name, `cluster-base` before `infra-basic`.
 
 ## Diagnostics

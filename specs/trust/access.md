@@ -137,10 +137,10 @@ A private key or a kubeconfig reaches the client as [secrets](secrets.md)
 requires. The output of a session belongs to the remote command, so
 [cli](../cli/cli.md) refuses `-o json` and `-o yaml` on every session command
 except `machine cp`.
-A session command reads the head commit of the `foundation` copy and changes
-no desired state. `machine cp` and `machine enroll` change a Machine, so they
-hold it ([safety](../lifecycle/safety.md)); the other session commands take
-no hold.
+A session command pins the head commit of the `blueprint` copy for its
+duration. Delegated sessions also require the evidence of ACCESS-42.
+`machine cp` and `machine enroll` change a Machine and therefore
+[hold it](../lifecycle/safety.md). Other session commands take no hold.
 
 ### Commands on Machines
 
@@ -232,7 +232,7 @@ refuses `--kubeconfig`, `--context`, `--cluster`, `--user`, `--server`,
   Rests on DEC-95.
 - **ACCESS-32** When `policy set` runs, Bootwright MUST refuse a document that
   breaks the schema, a subject that does not resolve, a target name that the
-  head of the context's `foundation` copy does not declare, or a grant whose
+  head of the context's `blueprint` copy does not declare, or a grant whose
   `names` name a Machine with `spec.access.local`.
   Rests on DEC-95.
 - **ACCESS-33** Bootwright MUST replace the active policy in one step, and
@@ -278,9 +278,12 @@ with `visudo`. The path of the executable is an example.
   lends a credential or opens a session, when the policy cannot be read, a
   subject cannot be resolved, a target of a matching grant is not declared,
   or any Machine of the command has no matching grant.
-- **ACCESS-42** Bootwright MUST admit a session to a Machine only when one
-  grant matches the caller, the Machine, the remote account and the
-  operation.
+- **ACCESS-42** Bootwright MUST admit a delegated session only when one
+  grant matches the caller, Machine, remote account and operation. Check
+  the same target against both the pinned `blueprint` and the effective
+  request in the [target record](../lifecycle/state.md). Verify identity,
+  matching labels and membership at admission. Missing or conflicting
+  evidence cannot authorize access.
 - **ACCESS-43** When it denies a command, Bootwright MUST name the Machine,
   the remote account or the command that no grant of the caller matched.
 - **ACCESS-44** Bootwright MUST offer only the login of ACCESS-3 in a
@@ -303,10 +306,9 @@ For `exec`, the operation is the whole argument vector with its `sudo`
 prefix: it matches a granted vector word for word and in order. A cluster
 target stands for the member Machines of that cluster at the admission. A
 delegated session never records a host key, so an administrator runs
-`machine trust` first. A commit cannot add a grant, but a label change in
-`foundation` changes the Machines that a selector grant covers. The
-delegated entry is the one command that help and completion never show
-([cli](../cli/cli.md)).
+`machine trust` first. A label change in `blueprint` can narrow a grant
+immediately. It can expand access only once applied. The delegated entry
+is hidden from help and completion ([cli](../cli/cli.md)).
 
 `machine rsh`, `machine exec`, `cluster rsh`, `cluster exec`, `cluster oc` and
 `cluster kubectl` exit with the remote status, and with 255 when Bootwright
@@ -396,9 +398,19 @@ Proves: ACCESS-6, ACCESS-7.
 Proves: ACCESS-32, ACCESS-33.
 
 - Given an active policy and a new file that names the Machine `ceph-dc9-01`,
-  which `foundation` does not declare
+  which `blueprint` does not declare
 - When the administrator runs `bootwright policy set --from-file sessions.yaml`
 - Then Bootwright refuses and the active policy stays as it was
+
+### ACCESS-S9 An unapplied label expands a selector
+
+Proves: ACCESS-41, ACCESS-42.
+
+- Given a grant for Machines with `role: ceph` and an applied Machine without that label
+- And the local `blueprint` commit adds the label
+- When a delegated caller requests access to that Machine
+- Then Bootwright denies the command before lending a credential
+- And a later admission checks both the selected commit and applied membership again
 
 ## Diagnostics
 
@@ -411,7 +423,7 @@ Proves: ACCESS-32, ACCESS-33.
 | `access.enroll-failed` | failed | The setup or the proof of ACCESS-20 failed. | Correct the cause in the message, then repeat `bootwright machine enroll`. It creates only what is missing. |
 | `access.not-applicable` | refused | ACCESS-18, ACCESS-28 | Use the command that the message names: `cluster rsh` or `cluster exec` for a Ceph cluster; `machine enroll` only for a `provided` Machine. |
 | `access.policy-invalid` | refused | ACCESS-32 | Correct the part of the document that the message names, then run `bootwright policy set` again. The active policy is unchanged. |
-| `access.denied` | refused | ACCESS-30, ACCESS-34, ACCESS-37, ACCESS-38, ACCESS-41 | Ask the administrator of the controller host to run the `policy` command, or to grant the part that the message names. |
+| `access.denied` | refused | ACCESS-30, ACCESS-34, ACCESS-37, ACCESS-38, ACCESS-41, ACCESS-42 | Ask the administrator of the controller host to run the `policy` command, or to grant the part that the message names. |
 
 ## Fields
 
@@ -430,7 +442,7 @@ is `live`: it takes effect at the next admission.
 | `spec.grants[].subjects` | list | yes | | live | One or more subjects. The grant applies to a caller that matches any of them. |
 | `spec.grants[].subjects[].user` | string | one of | | live | A user name that the name service resolves. It matches the user id of the caller. |
 | `spec.grants[].subjects[].group` | string | one of | | live | A group name that the name service resolves. It matches the primary or a supplementary group id of the caller. |
-| `spec.grants[].targets` | list of target sets | yes | | live | The Machines, and the clusters whose member Machines, that the grant covers. A Machine with `spec.access.local` is never covered. |
+| `spec.grants[].targets` | list of target sets | yes | | live | One or more sets of Machines or clusters. Cluster grants cover member Machines. Machines with `spec.access.local` are always excluded. |
 | `spec.grants[].targets[].kind` | string | yes | | live | `Machine`, `OpenShiftCluster` or `CephCluster`. |
 | `spec.grants[].targets[].names` | list of string | one of | | live | Names of objects of that kind. Exactly one of `names` and `selector`. |
 | `spec.grants[].targets[].selector` | selector | one of | | live | `matchLabels` and `matchExpressions`, resolved at each admission. |

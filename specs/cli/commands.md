@@ -24,10 +24,10 @@ The marks:
 | R (reveal) | The command reads only and reveals a secret value; [secrets](../trust/secrets.md) logs each reveal. |
 | C | The command changes something and asks once. |
 | S | The command may have sensitive effects. |
-| X | The command changes nothing on the platform. |
+| X | Utility or direct session outside the lifecycle plan. Forwarded commands can change the target. |
 
 A command marked C or S also takes `--dry-run` and `--yes`, and for S
-`--accept <id>`, as [cli](cli.md) defines them. The tables do not repeat them.
+`--accept <id>` except for the two attended-only commands. See [CLI](cli.md).
 
 `K` is a kind, `<n>` is one name, `<list>` is a comma-separated list of names
 and `<sel>` is a label selector.
@@ -49,7 +49,7 @@ and `<sel>` is a label selector.
 
 | Command | Does | Mark | Owner |
 | --- | --- | --- | --- |
-| `context init --name <n> [--from-dir <dir>]` | Creates the context, its id, its keyring and `foundation` with a first commit. | C | [state](../lifecycle/state.md) |
+| `context init --name <n> [--from-dir <dir>]` | Creates the context, its id, its keyring and `blueprint` with a first commit. | C | [state](../lifecycle/state.md) |
 | `context init --name <n> --from-git <url> --owner-id <id>` | Reconstructs Git copies after controller loss. Credentials and ownership require separate proof. Attended only: it has no `--accept`. | S | [state](../lifecycle/state.md) |
 | `context update [--repository <name>] --from-dir <dir> [--message <text>] [--local]` | Makes the tree of a copy equal to a folder, as one commit. `--local` commits to the copy only. | C | [state](../lifecycle/state.md) |
 | `context use --name <n>` | Sets the current context. | X | [state](../lifecycle/state.md) |

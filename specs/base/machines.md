@@ -1,17 +1,11 @@
 # Machines
 
-This file governs the `Machine` kind: one declared machine, physical or
-virtual. It says which fields identify the hardware and its disks, who
-installs the operating system, how Bootwright finds a root disk, how each
-provider powers a machine, and how a disk is erased when its Machine is
-removed.
+A `Machine` declares one physical or virtual machine, how it gets its
+operating system and which disks Bootwright may use.
 
 - **Area:** `machines` (rules `MACHINES-n`, codes `machines.*`)
-- **Owns:** the `Machine` fields; the three ways an operating system arrives
-  (`install`, `clusterInstalled`, `provided`); placement on a site; what each
-  provider admits; hardware identity at the first contact; disk naming,
-  `onInstall` and `onRemoval`; root-disk discovery; firmware settings; the
-  power, media and BMC commands; the erase of a physical disk
+- **Owns:** hardware identity, site, OS selection, root-disk discovery,
+  firmware, power and media commands, disk clearing and removal
 - **Related:** [providers](providers.md), [os](os.md),
   [networks](networks.md), [controller](controller.md),
   [safety](../lifecycle/safety.md), [destroy](../lifecycle/destroy.md),
@@ -38,9 +32,7 @@ removed.
 
 ## Model
 
-A Machine names its provider, its hardware and the way its operating system
-arrives. It never declares a role: it is a cluster member because a cluster
-names it, and a service machine because a service names it.
+A cluster or service assigns a role to a Machine by referencing it.
 
 | Way (`spec.os`) | Who writes the operating system | What Bootwright does with the Machine |
 | --- | --- | --- |
@@ -255,13 +247,20 @@ its own `data-loss` effect, with the machine UUID and the disk's serial number.
   serial number or WWN, and record its serial number, WWN and size.
 - **MACHINES-32** If no disk, or more than one disk, matches, Bootwright
   MUST block the Machine (`machines.disk-ambiguous`) and MUST NOT pick one.
-- **MACHINES-33** If the BMC inventory does not list every disk with its
-  serial number and size, Bootwright MUST boot the RAM-only inventory image
-  (MACHINES-48) to read the disks.
+- **MACHINES-33** If the BMC inventory lacks disk identities or sizes,
+  Bootwright MUST use the RAM-only inventory image (MACHINES-48) or block
+  discovery if the image or permission to boot it is missing.
 - **MACHINES-34** After Bootwright recorded a root disk, it MUST install
   only on that disk, also when a later discovery selects another one.
 - **MACHINES-35** `machine discover` MUST NOT boot the inventory image on a
   Machine whose system is recorded as installed.
+
+A fresh root disk needs positive evidence tied to the current machine and
+disk identities. Accept a provider's verified creation of an unused disk or
+a read-only inspection proving a blank target, using trusted inventory or
+the RAM-only image. A disk list alone proves neither. Conflicting evidence
+blocks installation. [Safety](../lifecycle/safety.md) still requires consent
+for the write and a final identity check.
 
 ### Firmware
 
@@ -319,7 +318,7 @@ that use one BMC or one media slot never run together ([plan](../lifecycle/plan.
   system on it is removed, after the identity proof of `SAFETY-6`, and
   before the claim is released.
 - **MACHINES-47** Bootwright MUST take `onRemoval` from the pinned
-  `foundation` commit of the `destroy`, or, for a Machine that this commit no
+  `blueprint` commit of the `destroy`, or, for a Machine that this commit no
   longer declares, from the request in its record.
 - **MACHINES-48** Bootwright MUST boot the inventory image and the erase
   worker from the `MachineImage` of the install profile for `install`, or of
@@ -366,7 +365,7 @@ sanitization: the data stays readable to a tool that looks for it.
 Proves: MACHINES-21, MACHINES-31, MACHINES-34.
 
 - Given `ceph-dc1-01` with `rootDisk.discover` and a BMC that lists every
-  disk with its serial number and size
+  disk with its serial number and size, and proof of a blank root disk
 - When the operator runs `bootwright apply`
 - Then Bootwright records the system UUID, serial number and MAC set
 - And it selects the one disk below the size limit and records it
@@ -415,7 +414,7 @@ Proves: MACHINES-46, MACHINES-49, MACHINES-51, MACHINES-53.
 Proves: MACHINES-21.
 
 - Given the server of `ceph-dc1-01` died and a new server took its place
-- When the operator removes `ceph-dc1-01` from `foundation`, runs `destroy
+- When the operator removes `ceph-dc1-01` from `blueprint`, runs `destroy
   --undeclared` and then `forget` for the parts that stay `unknown`
 - And adds a Machine for the new server with its BMC address and MAC set
 - Then the next `apply` records the new identity and installs it
@@ -482,7 +481,7 @@ network addresses and the way its operating system arrives.
 | `spec.hardware.dataDisks[].serialNumber` | string | yes | | immutable | The serial number of the data disk. |
 | `spec.hardware.dataDisks[].wwn` | string | no | | immutable | The WWN of the data disk. |
 | `spec.hardware.dataDisks[].sizeBytes` | integer | yes | | immutable | The exact size of the data disk, in bytes. |
-| `spec.hardware.dataDisks[].onInstall` | string | no | `retain` | initial | `retain` or `metadataClear`. Only with `install`. |
+| `spec.hardware.dataDisks[].onInstall` | string | no | `retain` | initial | `retain` or `metadataClear`. Only `install` permits `metadataClear`. |
 | `spec.hardware.dataDisks[].onRemoval` | string | no | `retain` | live | `retain`, `metadataClear` or `logicalOverwrite`. |
 | `spec.hardware.workerImageRef` | string | with `clusterInstalled` and an erase or `rootDisk.discover` | | live | The `MachineImage` that the inventory image and the erase worker boot from (MACHINES-48). |
 | `spec.os.install.profileRef` | string | with `install` | | initial | The `MachineInstallProfile` of the install ([os](os.md)). |

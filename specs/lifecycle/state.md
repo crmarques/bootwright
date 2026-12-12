@@ -4,7 +4,7 @@ A context records what the operator requested, what actually ran and what
 can be recovered. A Git head alone answers only the first question.
 
 - **Area:** `state` (rules `STATE-n`, codes `state.*`)
-- **Owns:** context identity, `foundation`, marks, records, operations,
+- **Owns:** context identity, `blueprint`, marks, records, operations,
   `status`, `logs`, `get`, backup, restore and recovery points
 - **Related:** [plan](plan.md), [apply](apply.md), [safety](safety.md),
   [compatibility](../gitops/compatibility.md), [output](../cli/output.md)
@@ -27,42 +27,32 @@ and physical machine claims are shared across contexts. The
 
 ### The context
 
-- **STATE-1** When `context init` runs without `--from-git`, Bootwright MUST
-  make a new random context id of `ctx-` and 32 lower-case hex digits.
-- **STATE-2** Bootwright MUST keep the context id of a context unchanged for
-  the whole life of the context, `context backup` and `context restore`
-  included.
-- **STATE-3** If a context with the same name or the same context id already
-  exists on the controller, Bootwright MUST refuse `context init`, and
-  `context restore` without `--replace`, before any change
-  (`state.context-exists`).
-- **STATE-4** Bootwright MUST NOT write the records or the operations to a Git
-  repository.
+- **STATE-1** Without `--from-git`, `context init` MUST generate a random
+  id of `ctx-` followed by 32 lower-case hexadecimal digits.
+- **STATE-2** The context id MUST survive every operation, including restore.
+- **STATE-3** Before any change, `context init` and `context restore` without
+  `--replace` MUST refuse a duplicate name or id (`state.context-exists`).
+- **STATE-4** Bootwright MUST keep the context id, records, operations,
+  keyring and host-key trust outside Git.
+- **STATE-5** `context use` MUST change only the invoking account's selection.
+- **STATE-6** `context list` MUST show each context's name, id, selection
+  for this account and readability of its keyring and copies.
+- **STATE-7** An unreadable keyring or copy MUST NOT block another context.
 
-The context id, keyring and host-key trust stay outside Git. Keep a separate
-record of the id. Reusing a name alone grants no access.
+Keep a separate record of the id. Reusing a name alone grants no access.
 
-- **STATE-5** `context use` MUST set the current context for the operator's
-  own account and MUST NOT change the current context of another account.
-- **STATE-6** `context list` MUST show each context of the controller with
-  its name, its context id, whether it is the current context of the
-  operator's account, and whether its keyring and copies can be read.
-- **STATE-7** If Bootwright cannot read the keyring or a copy of one context,
-  it MUST NOT refuse a command of another context for that reason.
+### `blueprint` and its commits
 
-### `foundation` and its commits
-
-- **STATE-8** When `context init` runs with `--from-dir`, Bootwright MUST
-  create `foundation` with one commit whose tree equals the folder.
-- **STATE-9** When `context init` runs without `--from-dir` and without
-  `--from-git`, Bootwright MUST create `foundation` with one commit that holds
-  no file.
-- **STATE-10** `context init` MUST NOT validate the input files. `validate` and
-  the lifecycle commands judge them ([input](input.md)).
-- **STATE-11** When `context update --from-dir` runs, Bootwright MUST make the
-  tree of the copy equal to the folder, as one commit on its branch.
-- **STATE-12** Before it commits, `context update` MUST show the objects that
-  the commit adds, changes and removes, compared object by object.
+- **STATE-8** With `--from-dir`, `context init` MUST create `blueprint`
+  with one commit matching the folder.
+- **STATE-9** With neither `--from-dir` nor `--from-git`, `context init`
+  MUST create `blueprint` with one empty commit.
+- **STATE-10** `context init` MUST leave input checks to `validate` and
+  the lifecycle commands ([input](input.md)).
+- **STATE-11** For a changed tree, `context update --from-dir` MUST commit
+  the folder as one change on the copy's branch.
+- **STATE-12** Before committing, `context update` MUST show each added,
+  changed and removed object.
 - **STATE-13** If the folder's tree equals the head of the copy, `context
   update` MUST end without a commit and say that nothing changed.
 - **STATE-14** `context update` MUST record the operator's local account as
@@ -74,32 +64,22 @@ A comment-only commit changes the tree without changing an object.
   not given, `context update` MUST refuse before any change
   (`state.local-required`).
 
-Use the Git server to edit active GitOps layers.
+- **STATE-16** For a published `blueprint` without `--local`, `context update`
+  MUST sync back first and commit on that head.
+- **STATE-17** If sync back finds a `diverged` copy, it MUST refuse before any change
+  (`git.diverged`).
+- **STATE-18** Without `--local`, `context update` MUST push a published
+  `blueprint` commit before returning.
+- **STATE-19** If the server is unreachable or refuses the push, the command
+  MUST leave the copy unchanged and refuse (`git.server-required`).
+- **STATE-20** With `--local`, `context update` MUST commit only to the copy
+  and MUST NOT contact the server.
+- **STATE-21** Bootwright MUST publish `blueprint` only if its `GitRepository`
+  is declared.
+- **STATE-22** Bootwright MUST limit commits to `blueprint` to `context init` and `context update`.
 
-- **STATE-16** While `foundation` is published and `--local` is not given,
-  `context update` MUST sync back `foundation` first and make its commit on
-  the synced head.
-- **STATE-17** If that sync back finds `foundation` `diverged`, `context
-  update` MUST refuse before any change (`git.diverged`).
-- **STATE-18** While `foundation` is published and `--local` is not given,
-  `context update` MUST push its commit to the Git server before it ends.
-- **STATE-19** If the Git server does not answer, or refuses the push,
-  `context update` MUST leave the copy unchanged and refuse
-  (`git.server-required`).
-- **STATE-20** Where `--local` is given, `context update` MUST commit to the
-  copy only and MUST NOT contact the Git server.
-
-A local commit makes the copy `ahead`. Review and publish it against a
-fresh server head before using it for new work ([Git](../gitops/git.md)).
-A local edit during an outage is a proposal only.
-
-- **STATE-21** Bootwright MUST NOT publish `foundation` while no
-  `GitRepository` named `foundation` is declared.
-- **STATE-22** Bootwright MUST NOT make a commit in `foundation` except
-  through `context init` and `context update`.
-
-A merge into `foundation` waits for an explicit `apply`. Reverting a commit
-requests a change subject to the same safety checks.
+Review and [publish](../gitops/git.md) local changes against a fresh head.
+Merges and reverts wait for explicit `apply`.
 
 ### The marks
 
@@ -123,7 +103,7 @@ says when the compatible mark moves.
   `unknown` until an observation answers.
 
 - **STATE-28** Bootwright MUST preserve per target the effective request
-  and its `foundation` commit for each completed step, including partial
+  and its `blueprint` commit for each completed step, including partial
   and scoped operations. For a transferred child, preserve the observed
   Git revision, identity, sync and readiness result and observation time.
   A missing record never proves absence, hand-off or authorization.
@@ -177,7 +157,7 @@ holds a secret value (`SECRETS-1`).
 - **STATE-42** Where `--follow` is given, `logs` MUST keep printing the log
   of a running operation until that operation ends.
 - **STATE-43** `get` MUST list the selected objects of the kind from the head
-  of the copy of `foundation`, each with its outcome from the records.
+  of the copy of `blueprint`, each with its outcome from the records.
 - **STATE-44** Where `-o yaml` is given, `get` MUST print each declared
   object with what Bootwright recorded about it: its outcome, its native ids
   and the last operation that acted on it.
@@ -292,7 +272,7 @@ name inherits no session grant.
   reconcile the branches through review and repeat `apply --recover` with
   the same point, or preview and approve `apply --replan <operation>`.
   Verify the chosen commits and obtain [consent](safety.md) before releasing
-  either level. Keep pending foundation changes separate until approved.
+  either level. Keep pending blueprint changes separate until approved.
   Preserve healthy surviving children under Git.
 - **STATE-65** Bootwright MUST follow the applicable recovery path below.
   Reobserve ownership before any effect and refuse to overwrite a live
@@ -315,14 +295,15 @@ a fresh installation can only start from newly supplied inputs.
 ### A controller without a backup
 
 - **STATE-66** `context init --from-git <url> --owner-id <id>` MUST create a
-  context with the given context id and `foundation` from the URL only
-  after verified isolation of the old controller.
+  context with the given context id and `blueprint` from the URL only
+  after verified isolation of the old controller. Require an independently
+  known id. Reading a mark on a candidate object cannot establish that id.
   Rests on DEC-85.
 - **STATE-67** If the Git server at the URL does not answer, `context init
   --from-git` MUST refuse before any change (`git.server-required`).
   Rests on DEC-85.
 - **STATE-68** `context init --from-git` MUST import a copy of each GitOps
-  repository that the head of `foundation` declares and whose server answers.
+  repository that the head of `blueprint` declares and whose server answers.
   Rests on DEC-85.
 - **STATE-69** The `trust` effect of `context init --from-git` MUST name the
   context id and show the proof of isolation. Consent MUST NOT substitute
@@ -332,8 +313,7 @@ a fresh installation can only start from newly supplied inputs.
   keyring, no records, no operations and no host-key trust.
   Rests on DEC-85.
 
-This attended import requires isolation of the old controller. Import
-missing layers with `git repo import` once their server answers.
+Import missing layers with `git repo import` once their server answers.
 
 | Thing | Without a backup |
 | --- | --- |
@@ -355,16 +335,16 @@ Proves: STATE-1, STATE-8, STATE-11, STATE-12.
 
 - Given a controller where `install` has run and no context exists
 - When the operator runs `bootwright context init --name cloud-platform --from-dir ./input-files`
-- Then the context gets a new `ctx-` id, and `foundation` has one commit whose tree equals the folder
+- Then the context gets a new `ctx-` id, and `blueprint` has one commit whose tree equals the folder
 - When the operator edits `addon-bindings/load-balancer.yaml` and runs `bootwright context update --from-dir ./input-files`
 - Then Bootwright shows `~ AddonBinding load-balancer`, asks once, and makes one commit
-- And no Git server is contacted, because `foundation` is not published yet
+- And no Git server is contacted, because `blueprint` is not published yet
 
 ### STATE-S2 A change while the Git server is down
 
 Proves: STATE-19, STATE-20.
 
-- Given a published `foundation`, and `hub-east`, which runs the Git server, is unreachable
+- Given a published `blueprint`, and `hub-east`, which runs the Git server, is unreachable
 - When the operator runs `bootwright context update --from-dir ./input-files`
 - Then the command refuses with `git.server-required`, and the copy is unchanged
 - When the operator runs the same command with `--local`
@@ -377,7 +357,7 @@ Proves: STATE-23, STATE-24, STATE-35, STATE-37, STATE-38.
 - Given an `apply` `op-41` where the `data-foundation` add-on run on `hub-east` failed
 - When the operator runs `bootwright status`
 - Then it shows `op-41` as failed, the failed and blocked objects, and `bootwright logs --operation op-41` as the next command
-- And the applied mark of `foundation` has not moved, so the pinned commit counts as a commit since the mark
+- And the applied mark of `blueprint` has not moved, so the pinned commit counts as a commit since the mark
 - And `status` neither contacts the Git server nor observes `hub-east`
 
 ### STATE-S4 Restore on a new controller
@@ -389,18 +369,26 @@ Proves: STATE-2, STATE-50, STATE-55, STATE-56, STATE-57.
 - Then Bootwright shows the `trust` effect, which states that the old controller is retired, and asks for its acceptance id
 - And the context has the same context id, and the catalog gains the packages that the bindings name
 - When the operator runs `bootwright apply --recover <point-id>`
-- Then Bootwright observes every step before any effect, and offers to take back the marked things that `op-41` created after the backup
+- Then Bootwright observes every step before any effect
+- And offers to take back only marked objects from `op-41` whose native
+  identity and provenance it verified
 
 ### STATE-S5 A lost controller without a backup
 
-Proves: STATE-66, STATE-68, STATE-70.
+Proves: STATE-66, STATE-68, STATE-69, STATE-70.
 
-- Given a lost controller, no backup, a Git server that answers, and the context id read from the owner mark of `ocp-east`
-- When the operator runs `bootwright context init --name cloud-platform --from-git https://git.example.test/platform/foundation.git --owner-id ctx-5d0c3e9a1f7b4c2e8a6d0b9f3e1c7a24`
-- Then the context has that context id, an empty keyring, and copies of `foundation` and of the five layers
+- Given a lost controller, no backup, a Git server that answers and the
+  context id saved independently of the platform
+- And the operator can prove the old controller is isolated
+- When the operator runs `bootwright context init --name cloud-platform --from-git https://git.example.test/platform/blueprint.git --owner-id ctx-5d0c3e9a1f7b4c2e8a6d0b9f3e1c7a24`
+- Then Bootwright shows the isolation evidence and requests `trust` consent
+- After acceptance the context has that id, an empty keyring and copies of
+  `blueprint` and of the five layers
 - When the operator runs `bootwright apply --dry-run`
-- Then the plan lists each marked cluster and Machine as a `trust` effect to take back, with its native id
-- And `ocp-east` stays `unknown` until the operator stores its saved administrator kubeconfig
+- Then `ocp-east` stays `unknown` and is ineligible for take-back
+- When the operator restores the saved administrator kubeconfig and repeats
+  the preview, only verified marks, native ids and provenance allow the plan
+  to propose a separate `trust` effect for take-back
 
 ### STATE-S6 Deleting a context that still owns things
 
@@ -434,6 +422,17 @@ Proves: STATE-50, STATE-53, STATE-29, STATE-61.
 - Then the tested point remains readable, the rehearsal still names that
   point and `status` lists both changes as outstanding
 
+### STATE-S9 The deployment branch moves during recovery
+
+Proves: STATE-56, STATE-62, STATE-63, STATE-64.
+
+- Given `apply --recover <point-id>` stopped after pinning a root and child
+- When the deployment branch advances and the operator retries that point
+- Then both pins hold, the transfer stays open and the original operation
+  id and pending changes appear. Neither branch nor `blueprint` changes.
+- After branch review and repair, the operator retries and approves release
+- Then [hand-off](../gitops/engine.md) verifies both levels on the approved commits
+
 ## Diagnostics
 
 `git.diverged`, `git.server-required` and `destroy.in-use` are listed in
@@ -463,7 +462,7 @@ Proves: STATE-50, STATE-53, STATE-29, STATE-61.
 | Manifest section | Required evidence and archive content |
 | --- | --- |
 | Identity | Unique point id, snapshot time, context name and id, trust and hardware records, native identities and ownership proofs. |
-| Intent | Full Git objects and refs including pinned commits. Keep desired heads separate from effective foundation requests and observed child revisions. |
+| Intent | Full Git objects and refs including pinned commits. Keep desired heads separate from effective blueprint requests and observed child revisions. |
 | Effects | Unfinished operations with pins and attempt history, hand-offs, seeded paths, dispositions, generated outputs and completed release transitions. Store credential values only in the encrypted keyring. |
 | Dependencies | Exact packages and identities, artifact and release identities, tool versions, independent retrieval locations and access requirements. |
 | Secrets | Keyring and key, required versions, expiry and rotation status. Exclude the archive passphrase. |

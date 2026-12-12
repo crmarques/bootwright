@@ -16,7 +16,7 @@ The packages of the add-ons that it binds are in [addons](../../addons).
 
 ```
 examples/cloud-platform/
-  input-files/          what the operator writes: the repository `foundation`
+  input-files/          what the operator writes: the repository `blueprint`
     environment.yaml
     entitlements/
     secrets/            declarations only
@@ -31,7 +31,7 @@ examples/cloud-platform/
 ```
 
 `input-files/` follows the recommended layout of
-[kinds](../../specs/api/kinds.md). The sixth repository, `foundation`, is
+[kinds](../../specs/api/kinds.md). The sixth repository, `blueprint`, is
 `input-files/` itself.
 
 ## The platform
@@ -217,9 +217,9 @@ after promotion or credential rotation. Include GitLab state, storage and
 workload backups separately. A lost controller and GitLab require that
 independent copy and its decryption keys. Fence old writers, recover the
 selected revisions and hold reconciliation there. Verify a known data
-sample, engine access and the changed LimitRange. Review pending foundation
-commits and newer layer changes before releasing the roots to track their
-branches. Finish with a fresh Git-only change.
+sample, engine access and the changed LimitRange. Review pending `blueprint`
+commits and newer layer changes before allowing both roots and children
+to resume branch tracking. Finish with a fresh Git-only change.
 
 ## Files worth reading
 

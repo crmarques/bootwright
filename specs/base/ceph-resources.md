@@ -2,7 +2,7 @@
 
 This file covers the Ceph resource kinds that Bootwright realizes inside a
 Ceph cluster: pools, file systems, object gateways, object users, buckets and
-the others listed below. A resource is an input file in `foundation` that
+the others listed below. A resource is an input file in `blueprint` that
 names its cluster. Bootwright creates the resource with the vendor's Ceph tools
 and changes it in place. Only `destroy` removes it.
 
@@ -100,10 +100,11 @@ always needs a list or a lookup that answers without the thing.
 | NFS export | The recorded export id. | The export list answers without that pseudo path. |
 | SMB resource | The recorded resource type and id. It cannot carry a mark. | `ceph smb show` answers without that resource. |
 | NVMe-oF subsystem | The serial number that Bootwright set at creation. | The gateway lists no such NQN. |
-| Mirroring relation | The recorded peer, and the proof of both pools. | The pool reports mirroring disabled. |
+| Mirroring relation | The recorded peer and proof of both pools. | Both ends confirm the recorded relationship is gone. |
 
-When the cluster itself is `absent`, every resource of it is `absent`. The
-next `apply` creates them again after the cluster.
+Verified loss only establishes absence within the lost FSID. The peer of
+a mirrored pool may survive. [Planning](../lifecycle/plan.md) checks that
+side independently before any change.
 
 ## Rules
 
@@ -194,10 +195,13 @@ OSD; the step then fails with the vendor's message.
   Only `destroy` of the whole resource removes the member.
 - **CEPH-RESOURCES-38** Bootwright MUST classify the removal of a pool, a file system, a subvolume, an RBD image, a bucket, an object user, a `CephClient` and an object gateway as a `data-loss` effect ([safety](../lifecycle/safety.md)).
 
-  These remove data or end credentials that a holder outside the plan uses. The removal of any other Ceph resource is an ordinary change.
+  These remove data or end credentials that a holder outside the plan uses.
+  The same class applies to any other removal with either effect.
 - **CEPH-RESOURCES-39** When `destroy` removes a `CephCluster`, Bootwright MUST NOT remove its Ceph resources one by one.
 
-  The purge of the cluster removes them ([ceph](ceph.md)). [destroy](../lifecycle/destroy.md) owns when their records are dropped, and refuses the removal of one resource while another resource names it.
+  The purge removes local resources ([ceph](ceph.md)). [Destroy](../lifecycle/destroy.md)
+  checks dependents and governs record removal. A surviving replication peer
+  requires its own observed and authorized cleanup.
 
 ## Scenarios
 
@@ -313,7 +317,7 @@ pool is replicated with the sizes of its policy, else the vendor's defaults.
 | `spec.erasure.codingChunks` | integer | with `erasure` | | immutable | Positive. |
 | `spec.erasure.plugin` | string | no | `isa` | immutable | `isa` or `jerasure`. |
 | `spec.erasure.crushDeviceClass` | string | no | all | immutable | Device class of the chunks. |
-| `spec.erasure.stripeUnit` | integer | no | 4096 | immutable | Bytes. A multiple of 4096. |
+| `spec.erasure.stripeUnit` | integer | no | 4096 | immutable | Bytes. A positive multiple of 4096. |
 | `spec.autoscale.mode` | string | no | `on` | live | `on` or `off`. |
 | `spec.autoscale.targetSizeRatio` | number | no | | live | Not negative. |
 | `spec.autoscale.pgNumMin` | integer | no | | live | Not negative. |
@@ -438,8 +442,9 @@ spec:
 | `spec.pools.dataPoolRef` | string | no | none: Bootwright creates the replicated pool `<zone>.rgw.buckets.data` (CEPH-RESOURCES-18) | immutable | A `CephPool` of role `rgw`, replicated or erasure coded. |
 | `spec.pools.dataExtraPoolRef` | string | no | none: Bootwright creates the replicated pool `<zone>.rgw.buckets.non-ec` (CEPH-RESOURCES-18) | immutable | A replicated `CephPool` of role `rgw`. |
 | `spec.endpoint.fqdn` | string | no | `<name>.<cluster>.<clusters domain>` | live | The public DNS name. The certificate of the terminating service names it. Bootwright publishes no DNS record. |
-| `spec.authentication.ldap.ldapServerRef` | string | no | | live | An `LDAPServer` against which the gateway authenticates S3 users. |
-| `spec.authentication.sts.keyRef` | string | no | | live | A `token` Secret that the operator sets with exactly 16 letters and digits. It turns on STS. |
+| `spec.authentication` | object | no | | live | Enable LDAP, STS or both. Each enabled method requires its reference. |
+| `spec.authentication.ldap.ldapServerRef` | string | yes, in `ldap` | | live | An `LDAPServer` against which the gateway authenticates S3 users. |
+| `spec.authentication.sts.keyRef` | string | yes, in `sts` | | live | A `token` Secret that the operator sets with exactly 16 letters and digits. It turns on STS. |
 
 `authentication` declares at least one of `ldap` and `sts`.
 

@@ -59,7 +59,7 @@ After the [hand-off](../gitops/engine.md), Git owns transferred content.
   entries and delete their routing objects without cascading to workloads.
   A changed selector alone authorizes neither action.
 
-- **APPLY-2** When the plan finds an owned thing that the pinned `foundation`
+- **APPLY-2** When the plan finds an owned thing that the pinned `blueprint`
   commit does not declare, or an add-on run that no binding selects,
   Bootwright MUST list `apply.undeclared-owned` with the exact affected
   targets and available [retirement choices](destroy.md)
@@ -195,7 +195,7 @@ The outcomes and exit codes are in [output](../cli/output.md). [State](state.md)
 
 Proves: APPLY-3, APPLY-23.
 
-- Given a new context whose `foundation` declares `cloud-platform`, and no
+- Given a new context whose `blueprint` declares `cloud-platform`, and no
   record
 - When the operator runs `bootwright apply` and types the acceptance id
 - Then Bootwright validates and plans everything before the first effect
@@ -226,7 +226,7 @@ Proves: APPLY-8, APPLY-9.
 
 Proves: APPLY-19, APPLY-20, APPLY-21.
 
-- Given a published `foundation`, an unreachable Git server and a local
+- Given a published `blueprint`, an unreachable Git server and a local
   proposal for a Ceph upgrade
 - When the operator runs a fresh `bootwright apply`
 - Then no upgrade starts, the plan reports `apply.waiting-for-git` and exits 4
@@ -279,7 +279,7 @@ Proves: APPLY-22.
 Proves: APPLY-1, APPLY-2.
 
 - Given the `fleet-policies` add-on run on `hub-east` is done
-- When a commit removes the binding `fleet-policies` from `foundation`, and
+- When a commit removes the binding `fleet-policies` from `blueprint`, and
   the operator runs `bootwright apply`
 - Then the plan lists the add-on run with `apply.undeclared-owned` and the
   retain, detach and remove options
@@ -303,7 +303,7 @@ Proves: APPLY-4, APPLY-5, APPLY-6, APPLY-7.
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
 | `apply.replan-required` | refused | APPLY-5 | Inspect the named operation with `bootwright status`. Restore missing pins and repeat the original command, or preview that command with `--replan <operation> --dry-run`. |
-| `apply.immutable-field-changed` | blocked | An `immutable` field of a `present` thing changed ([plan](plan.md)). | Restore the value in `foundation` and run `bootwright apply`. Or run the `destroy` command that the message names, then `bootwright apply`. |
+| `apply.immutable-field-changed` | blocked | An `immutable` field of a `present` thing changed ([plan](plan.md)). | Restore the value in `blueprint` and run `bootwright apply`. Or run the `destroy` command that the message names, then `bootwright apply`. |
 | `apply.pending-object` | blocked | Changed partial request, moved Git base, interrupted manual-retry effect, unresolved disposition or incomplete credential migration. | Resolve the named effect or disposition. For a moved Git base, preview `--replan <operation> --dry-run`. Finish a partial request with its original command or retire it explicitly. |
 | `apply.step-failed` | failed | APPLY-8; APPLY-12 with proof that nothing of the attempt still works; also a firmware setting that does not read back ([machines](../base/machines.md)), a Ceph resource whose read-back differs ([ceph-resources](../base/ceph-resources.md)), a release origin that cannot be read ([services](../base/services.md)), a push that the server refuses ([git](../gitops/git.md)), a host package that the repositories cannot supply ([controller](../base/controller.md)), and a host validation or install that the installer reports as failed ([openshift](../base/openshift.md)). | Read the message and `bootwright logs --operation <id>`, fix the cause, and run the same command again. |
 | `apply.dependency-not-done` | blocked | APPLY-9 | Handle the diagnostic of the step that the message names, then run `bootwright apply` again. |

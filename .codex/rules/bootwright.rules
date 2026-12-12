@@ -1,0 +1,23 @@
+# These examples only match command prefixes. Follow AGENTS.md for all invocations.
+prefix_rule(
+    pattern = [["bootwright", "./bin/bootwright", "bin/bootwright", "ansible-playbook", "sudo"]],
+    decision = "prompt",
+    justification = "Check the intended controller, credentials and scope before privileged or live operations.",
+    match = ["bootwright apply", "./bin/bootwright destroy", "bin/bootwright machine exec", "ansible-playbook site.yaml", "sudo -i"],
+    not_match = ["make check", "./scripts/go test ./..."],
+)
+
+prefix_rule(
+    pattern = ["git", ["push", "clean"]],
+    decision = "prompt",
+    justification = "Confirm publishing or removing untracked work.",
+    match = ["git push origin main", "git clean -fd"],
+    not_match = ["git status", "git diff --check"],
+)
+
+prefix_rule(
+    pattern = ["git", "reset", "--hard"],
+    decision = "prompt",
+    justification = "Confirm discarding local changes.",
+    match = ["git reset --hard HEAD"],
+)

@@ -38,20 +38,20 @@ meets; the second holds the words of the design.
 | controller | The host where Bootwright is installed and runs. Owner: [controller](base/controller.md). | bastion, control node |
 | copy | Bootwright's own clone of a repository on the controller. Owner: [git](gitops/git.md). | mirror, cache |
 | declared source | An endpoint named in desired state that content comes from: the vendor's default, a mirror, a Satellite, a registry. Owner: [trust](trust/trust.md). | none |
-| desired state | What the pinned commits of `foundation` and of the GitOps repositories declare. | none |
+| desired state | What the pinned commits of `blueprint` and of the GitOps repositories declare. | none |
 | direct | Rebuild by installing the version that Git names now. Owner: [versions](gitops/versions.md). | none |
 | engine | The GitOps engine on a cluster. Kind `GitOpsEngine`. Owner: [engine](gitops/engine.md). | GitOps server, controller |
 | environment | The platform that one context declares and builds. Owner: [environment](api/environment.md). | estate, site (a site is a location) |
 | fleet | A named set of clusters with their hubs. Kind `Fleet`. Owner: [fleet](gitops/fleet.md). | none |
-| `foundation` | The context's Git repository of input files. Owner: [state](lifecycle/state.md). | input repository, state repo |
+| `blueprint` | The context's Git repository of input files. Owner: [state](lifecycle/state.md). | input repository, state repo |
 | GitOps repository | A Git repository whose content an engine applies. Each one is a layer. Owner: [git](gitops/git.md). | config repo |
 | hand-off | Verified transfer of prepared content to a GitOps engine. The parent and intended children have reconciled and the service is ready. Owner: [engine](gitops/engine.md). | cutover, takeover |
 | hop | One upgrade from one version to the next, declared by one binding. Owner: [versions](gitops/versions.md). | none |
 | hub | An OpenShift cluster that manages other clusters. Owner: [fleet](gitops/fleet.md). | none |
 | import | Take the server's history as the copy. Owner: [git](gitops/git.md). | none |
-| input file | A YAML file in `foundation` declaring one object or a group of Secrets. Owner: [input](lifecycle/input.md). | manifest, descriptor |
+| input file | A YAML file in `blueprint` declaring one object or a group of Secrets. Owner: [input](lifecycle/input.md). | manifest, descriptor |
 | keyring | The context's encrypted store of Secret values. Owner: [secrets](trust/secrets.md). | vault, secret store |
-| layer | The purpose of one GitOps repository: `cluster-base`, `infra-basic`, `management`, `platform`, `governance`. `foundation` is not a layer. Owner: [git](gitops/git.md). | tier |
+| layer | The purpose of one GitOps repository: `cluster-base`, `infra-basic`, `management`, `platform`, `governance`. `blueprint` is not a layer. Owner: [git](gitops/git.md). | tier |
 | Machine | A declared machine, physical or virtual. Owner: [machines](base/machines.md). | node (a node is a member of a cluster), host (allowed only in "controller host", "Ceph host", "host cluster") |
 | object | One declared API object: a kind and a name. Owner: [objects](api/objects.md). | resource (keep "resource" for Kubernetes resources) |
 | OLM operator | A Kubernetes operator installed through the Operator Lifecycle Manager. | "operator" alone |
@@ -80,15 +80,15 @@ meets; the second holds the words of the design.
 | Word | Meaning | Do not write |
 | --- | --- | --- |
 | applied mark | The newest commit of a repository that an unscoped `apply` finished with every object done. Owner: [state](lifecycle/state.md). | none |
-| bootstrap set | The add-on runs that Bootwright applies itself, because something that Bootwright builds needs them before the Git server can serve. The engine's own package is not part of it: Bootwright always applies that one. Owner: [engine](gitops/engine.md). | direct set |
+| bootstrap set | The add-on runs that Bootwright applies itself, because something that Bootwright builds needs them before the Git server can serve. The engine package is handled separately under [DEC-97](decisions.md). Owner: [engine](gitops/engine.md). | direct set |
 | claim | The controller-wide note that one context drives one physical machine. A second context is blocked on that machine. Used only for physical machines. Owner: [safety](lifecycle/safety.md). | none |
 | compatible mark | The newest commit of a repository that passed the compatibility check. Owner: [compatibility](gitops/compatibility.md). | none |
-| context id | A random id (`ctx-` and 32 hex digits) made by `context init`. It proves which context created a native object. Owner: [state](lifecycle/state.md). | none |
+| context id | A random id (`ctx-` and 32 hex digits) made by `context init`. An owner mark carries this id as one part of the ownership check. Owner: [state](lifecycle/state.md). | none |
 | hold | What a command puts on each object that it changes, for as long as it works on it. A second command reports a held object as busy. Owner: [safety](lifecycle/safety.md). | lock |
 | native object | A thing that Bootwright creates outside itself with a vendor tool: a virtual machine, an installed system, a cluster, a pool. Owner: [safety](lifecycle/safety.md). | live object, real resource |
 | observation | A read-only look at a native object. Its answer is `present`, `absent`, `partial`, `foreign` or `unknown`. Owner: [plan](lifecycle/plan.md). | probe, refresh |
 | owner mark | The mark with the context id that Bootwright puts on a native object it creates. Owner: [safety](lifecycle/safety.md). | ownership label, tag |
-| ownership proof | What proves that a native object is this context's: its owner mark, together with the native id that Bootwright recorded at creation where a record exists. For a thing that cannot carry a mark, the recorded native id alone. Owner: [safety](lifecycle/safety.md). | none |
+| ownership proof | The evidence required for that resource, usually a matching owner mark and recorded native id. Without a record, a mark requires separate identity and provenance checks before take-back. Owner: [safety](lifecycle/safety.md). | none |
 | produced value | A credential that a vendor tool creates and that nobody can declare before, for example an administrator kubeconfig. Bootwright keeps it in the keyring under its object. Owner: [secrets](trust/secrets.md). | none |
 | record | What Bootwright keeps about one step: its request, its outcome and the native ids it created. Owner: [plan](lifecycle/plan.md). | state file, receipt |
 | request | The inputs that decide whether a done step must act again. Owner: [plan](lifecycle/plan.md). | fingerprint, hash |

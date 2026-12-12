@@ -117,12 +117,14 @@ spec:
 
 | Native object | Proof | What absent means |
 | --- | --- | --- |
-| An installed system | The owner mark on the system: a file that only root can read, with the context id, the Machine name and the install id. Where a record exists, the install id must equal the recorded one. | On a virtual Machine: the provider proves that the machine or its root disk is absent ([providers](providers.md)). On a physical Machine: `destroy` removed the mark (OS-55) and recorded that, or the system answers through the lifecycle login and carries no owner mark of this context. Power state alone, or a missing record, never means absent; a system that cannot be read is `unknown`; the way out is the one that [state](../lifecycle/state.md) gives. |
+| An installed system | A root-only file identifies the context, Machine and installation. Any recorded install ID must match. | Verified absence of the VM or root disk, a [fresh root disk](machines.md), or verified removal of this installation on the same hardware (OS-55) with no intervening use. |
 | A registration | The consumer UUID that Bootwright recorded. The system must report the same UUID. | The system reports no consumer. |
 | What an install publishes on the artifact server | The path under this context's own folder that the record names ([services](services.md)). | The path does not exist. |
 
-A physical machine is never owned. Bootwright owns only the system that it
-installs on it.
+Bootwright owns the installed system only. A live system without the
+expected mark is `foreign` unless a verified removal accounts for it.
+An unreadable system stays `unknown`. Power state and missing records
+never prove absence. See [recovery](../lifecycle/state.md).
 
 ## Rules
 
@@ -160,9 +162,9 @@ The install address and its checks: [networks](networks.md). The installer
 brings up that one static IPv4 address from its boot options, before it
 fetches its files from the artifact server.
 
-A changed profile acts only at the next install. To install again, the
-operator runs `destroy` on the Machine, or `forget` when the system cannot be
-reached, and then runs `apply`.
+A changed profile acts only at the next install. After a verified `destroy`,
+run `apply` to install again. [Forgetting](../lifecycle/destroy.md) an
+unreachable system never authorizes a replacement.
 
 ### Private files and media
 
@@ -339,12 +341,13 @@ the install `present`.
 - **OS-53** When the system is off at `destroy`, Bootwright MUST power it on
   for the unregistration and power it off again afterwards.
 - **OS-54** If the system does not answer at `destroy`, Bootwright MUST NOT
-  unregister it, MUST continue the removal, and MUST list the recorded
-  consumer UUID and the registration server as left in place
-  (`destroy.left-in-place`).
-- **OS-55** When `destroy` releases a physical Machine, Bootwright MUST remove
-  the owner mark and the lifecycle login's key from the system after the
-  unregistration.
+  unregister it. List the recorded consumer UUID and registration server
+  as left in place (`destroy.left-in-place`). Continue only independent
+  removal steps whose safety checks pass.
+- **OS-55** Before releasing a physical Machine, Bootwright MUST verify
+  removal of the owner mark and lifecycle key after handling registration.
+  Record the machine, disk and installation identities. If the system
+  cannot be reached, keep the removal `unknown` and retain its claim.
 - **OS-56** When `forget` drops an installed Machine, Bootwright MUST list its
   recorded consumer UUID and the registration server as things that may
   still exist.
@@ -396,11 +399,12 @@ Proves: OS-50, OS-51, OS-55.
 
 ### OS-S4 The system does not answer at destroy
 
-Proves: OS-54.
+Proves: OS-54, OS-55.
 
 - Given an installed and registered Machine `ceph-dc2-03` whose system does not answer
 - When the operator runs `bootwright destroy --kind Machine --name ceph-dc2-03` and gives the acceptance id
-- Then Bootwright does not unregister the system and continues the removal
+- Then Bootwright leaves the system registered and keeps its removal
+  `unknown`, retaining the physical claim
 - And `destroy.left-in-place` lists the recorded consumer UUID and the Satellite
 
 ### OS-S5 The content view serves another minor

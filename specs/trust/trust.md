@@ -235,8 +235,9 @@ The operator may compare it with the value that the vendor publishes.
 
 ### Add-on packages
 
-- **TRUST-29** Bootwright MUST run the playbooks of a package only when a
-  binding in the pinned `foundation` commit binds that package version.
+- **TRUST-29** Bootwright MUST run only the package identity authorized by
+  the binding in the operation's pinned `blueprint` commit. A retry, recovery
+  or `undo` of an earlier run uses its recorded binding and package identity.
 
 The trust decision is to add a package to the catalog and bind it. Its
 playbooks run with Bootwright's rights, on the controller and on the targets.
@@ -248,8 +249,9 @@ So a person who can add packages and write bindings can run any code there.
   that the operation used, with its declared reference, its source and the
   identity it got.
 
-The identity is one of three things: the digest of an image, the package
-version that dnf reports, or the SHA-256 of a file.
+Record the digest of an image, the repository and commit of a Git revision,
+the full package identity and checksum of an RPM, or the SHA-256 of a file
+or add-on archive.
 [State](../lifecycle/state.md) keeps these records on the controller, with
 the operation. They never hold a secret value (`SECRETS-1`).
 
@@ -283,8 +285,8 @@ and the sync back.
 
 ### Who administers what
 
-Bootwright treats a commit of `foundation` as the operator's own input,
-whoever made it. A person who can write to `foundation` administers
+Bootwright treats a commit of `blueprint` as the operator's own input,
+whoever made it. A person who can write to `blueprint` administers
 everything that Bootwright drives: machines, clusters, sources, exceptions
 and bindings. Protect the branch and require review. Restrict merge rights
 on the watched Application directory to administrators. For delegated
@@ -376,9 +378,9 @@ Proves: TRUST-19.
 
 Proves: TRUST-32.
 
-- Given a context that was restored from a backup on a new controller
-- And the operator added `gitlab` `0.1.0` from another copy with other bytes
-- When the operator runs `bootwright apply`
+- Given a restored operation records the SHA-256 of `gitlab` `0.1.0`
+- And the new controller's catalog holds different bytes for that version
+- When an operator runs `bootwright apply` with a binding to that package
 - Then Bootwright refuses with `trust.package-changed` and both identities
 - And it starts no playbook
 
@@ -420,7 +422,7 @@ Proves: TRUST-37.
 
 Proves: TRUST-9.
 
-- Given a new commit of `foundation` declares unverified TLS for the BMC of
+- Given a new commit of `blueprint` declares unverified TLS for the BMC of
   `ceph-dc1-01`
 - When a pipeline runs `bootwright apply --yes` with no terminal
 - Then Bootwright refuses with `safety.acceptance-required`
