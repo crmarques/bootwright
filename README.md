@@ -53,4 +53,6 @@ for formatting, vet, Go tests, fixture checks and documentation checks.
 `make verify` also runs the race detector. These checks require Git, Make,
 Python 3 with PyYAML and Go with the [pinned toolchain](scripts/go) and
 [module](go.mod) available. The race detector needs a supported C toolchain.
-With dependencies cached, the checks run offline and use no platform.
+With Helm installed, `make docs-check` also verifies the YAML layout of
+rendered charts. With dependencies cached, the checks run offline and use
+no platform.

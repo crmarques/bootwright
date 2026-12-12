@@ -3,14 +3,18 @@ kind: Application
 metadata:
   name: nmstate-instance
   namespace: openshift-gitops
+
 spec:
   project: infra-basic
+
   source:
     repoURL: https://git.example.test/platform/infra-basic.git
     path: nmstate/clusters/ocp-east/instance
     targetRevision: main
+
   destination:
     server: https://kubernetes.default.svc
+
   syncPolicy:
     automated:
       selfHeal: true

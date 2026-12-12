@@ -7,19 +7,14 @@ prepares it for GitOps hand-off. It also manages worker membership.
 - **Owns:** cluster installation and recovery, installer state and credentials, initial placement, worker joins and departures, cluster removal
 - **Related:** [machines](machines.md), [providers](providers.md), [networks](networks.md), [services](services.md), [controller](controller.md), [versions](../gitops/versions.md), [objects](../api/objects.md), [plan](../lifecycle/plan.md), [safety](../lifecycle/safety.md), [destroy](../lifecycle/destroy.md), [secrets](../trust/secrets.md)
 
-[Releases](../gitops/versions.md) govern upgrades and rebuilds. The
-[packages](../gitops/packages.md) cover OLM operators, storage, load
-balancing and secondary networks. See [access](../trust/access.md) for
-sessions and `cluster oc`.
+See [versions](../gitops/versions.md) for upgrades and rebuilds, [packages](../gitops/packages.md)
+for add-ons and [access](../trust/access.md) for sessions and `cluster oc`.
 
 ## Model
 
-Each node in an `OpenShiftCluster` names a [Machine](machines.md) with
-`spec.os.clusterInstalled` and assigns its role.
-
-The install version is `spec.release.version`, except under
-`--release-rebuild direct`, where it is the version that the release folder
-names at the pinned commit ([versions](../gitops/versions.md)).
+Each node assigns a role to a [Machine](machines.md) with `spec.os.clusterInstalled`.
+Install `spec.release.version` unless `--release-rebuild direct` selects
+the version in the release folder at the [pinned commit](../gitops/versions.md).
 
 | Step | What it does |
 | --- | --- |
@@ -30,62 +25,65 @@ names at the pinned commit ([versions](../gitops/versions.md)).
 | `join` | Adds one declared worker to a running cluster. |
 | `leave` | Drains and deletes the node of a worker Machine that `destroy` removes. |
 
-Run the first four steps in order. Add-ons require `placement` and completion
-of any [release replay](../gitops/versions.md).
+Complete the first four steps in order and any [release replay](../gitops/versions.md) before add-ons.
+
+The [full cluster declaration](../../examples/cloud-platform/input-files/clusters/ocp-east/cluster.yaml)
+also sets security, kubelet and registry options.
 
 ```yaml
 apiVersion: bootwright.io/v1alpha1
 kind: OpenShiftCluster
 metadata:
   name: ocp-east
+
   labels:
     role: workload
     location: east
+
 spec:
   release:
     version: "4.22.22"
     channel: stable-4.22
-  security:
-    fips:
-      enabled: true
-    diskEncryption:
-      unlock:
-        tpm2: {}
-  kubelet:
-    autoSizingReserved: true
+
   install:
     endpoints:
       api:
         address: 192.0.2.74
+
       ingress:
         address: 192.0.2.75
+
     agent:
       redfishVirtualMedia:
         artifactServerEndpoint:
           serverRef: artifact-server
           endpointRef: ip-https
+
     pullSecretRef: openshift-pull-secret
-    registries:
-      credentials:
-        - registry: cp.icr.io
-          credentialsRef: ceph-registry-credentials
+
     nodeSSH:
       keyPairRef: ocp-east-cluster-admin-ssh-key
+
   networking:
     machineNetworkRefs:
       - machine-east
+
     clusterNetwork:
       - cidr: 198.18.0.0/17
         hostPrefix: 23
+
     serviceNetwork:
       - 198.19.0.0/20
+
   nodes:
     - name: master-1
       role: controlPlane
       machineRef: ocp-east-01
+
     - name: master-2
       role: controlPlane
       machineRef: ocp-east-02
+
     - name: master-3
       role: controlPlane
       machineRef: ocp-east-03

@@ -1,22 +1,49 @@
 {{- range .Values.networks }}
+
 ---
 apiVersion: k8s.ovn.org/v1
 kind: ClusterUserDefinedNetwork
 metadata:
   name: {{ .name }}
+
   labels:
     app.kubernetes.io/part-of: secondary-networks
+
 spec:
   namespaceSelector:
-    {{- toYaml .namespaceSelector | nindent 4 }}
+    {{- $selector := .namespaceSelector }}
+    {{- range $i, $key := keys $selector | sortAlpha }}
+    {{- $value := index $selector $key }}
+    {{- if and $i (or $selector.matchExpressions $selector.matchLabels) }}{{ "\n" }}{{ end }}
+    {{- if and (eq $key "matchExpressions") $value }}
+    matchExpressions:
+      {{- range $j, $term := $value }}
+      {{- if $j }}{{ "\n" }}{{ end }}
+      - {{ omit $term "values" | toYaml | indent 8 | trim }}
+        {{- if $term.values }}
+
+        values:
+          {{- toYaml $term.values | nindent 10 }}
+        {{- else if hasKey $term "values" }}
+        values: []
+        {{- end }}
+      {{- end }}
+    {{- else }}
+    {{- dict $key $value | toYaml | nindent 4 }}
+    {{- end }}
+    {{- end }}
+
   network:
     topology: Localnet
+
     localnet:
       role: Secondary
       physicalNetworkName: {{ .name }}
+
       ipam:
         mode: Disabled
       {{- if hasKey . "mtu" }}
+
       mtu: {{ int .mtu }}
       {{- end }}
 {{- end }}

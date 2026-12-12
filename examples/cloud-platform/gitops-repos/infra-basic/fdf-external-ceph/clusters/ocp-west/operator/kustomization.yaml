@@ -1,6 +1,8 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
+
 resources:
-- inputs.yaml
+  - inputs.yaml
+
 components:
-- ../../../common/operator
+  - ../../../common/operator

@@ -3,19 +3,25 @@ kind: ArgoCD
 metadata:
   name: openshift-gitops
   namespace: openshift-gitops
+
 spec:
   # The local admin account of Argo CD is off. Login is through OpenShift.
   disableAdmin: true
+
   server:
     route:
       enabled: true
+
       tls:
         termination: reencrypt
         insecureEdgeTerminationPolicy: Redirect
+
   sso:
     provider: dex
+
     dex:
       openShiftOAuth: true
+
   rbac:
     defaultPolicy: ""
     policy: |

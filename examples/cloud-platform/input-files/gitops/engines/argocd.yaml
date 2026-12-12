@@ -3,6 +3,7 @@ apiVersion: bootwright.io/v1alpha1
 kind: GitOpsEngine
 metadata:
   name: argocd
+
 spec:
   managed:
     addonBindingRef: gitops-engine

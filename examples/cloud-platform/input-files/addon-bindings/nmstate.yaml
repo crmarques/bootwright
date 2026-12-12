@@ -2,17 +2,22 @@ apiVersion: bootwright.io/v1alpha1
 kind: AddonBinding
 metadata:
   name: nmstate
+
 spec:
   addon:
     name: nmstate
     version: 0.1.0
+
   targets:
     kind: OpenShiftCluster
+
     selector:
       matchLabels:
         role: workload
+
   gitOps:
     repositoryRef: infra-basic
+
   inputs:
     values:
       catalogSource: redhat-operators

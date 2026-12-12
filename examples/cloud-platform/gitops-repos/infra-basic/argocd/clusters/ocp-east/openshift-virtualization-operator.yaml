@@ -3,14 +3,18 @@ kind: Application
 metadata:
   name: openshift-virtualization-operator
   namespace: openshift-gitops
+
 spec:
   project: infra-basic
+
   source:
     repoURL: https://git.example.test/platform/infra-basic.git
     path: openshift-virtualization/clusters/ocp-east/operator
     targetRevision: main
+
   destination:
     server: https://kubernetes.default.svc
+
   syncPolicy:
     automated:
       selfHeal: true

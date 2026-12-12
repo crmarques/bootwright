@@ -4,8 +4,10 @@ apiVersion: bootwright.io/v1alpha1
 kind: Network
 metadata:
   name: ceph-dc3-arbiter-public
+
 spec:
   sites:
     - dc3
+
   ipv4:
     cidr: 192.0.2.128/26

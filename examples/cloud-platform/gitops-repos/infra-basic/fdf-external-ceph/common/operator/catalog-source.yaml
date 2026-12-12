@@ -3,11 +3,13 @@ kind: CatalogSource
 metadata:
   name: isf-data-foundation-catalog
   namespace: openshift-marketplace
+
 spec:
   displayName: IBM Fusion Data Foundation
   publisher: IBM
   sourceType: grpc
   image: from-inputs
   priority: -110
+
   grpcPodConfig:
     securityContextConfig: restricted

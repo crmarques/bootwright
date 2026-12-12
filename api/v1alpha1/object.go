@@ -7,6 +7,8 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+
+	"github.com/crmarques/bootwright/internal/yamlformat"
 )
 
 const APIVersion = "bootwright.io/v1alpha1"
@@ -77,6 +79,10 @@ type Metadata struct {
 
 // Identity is unique within one blueprint or its owning document collection.
 func (o Object) Identity() string { return string(o.Kind) + "/" + o.Metadata.Name }
+
+// YAML returns a new block-style document. It cannot reconstruct the source
+// of a decoded object, including comments and suppressed defaults.
+func (o Object) YAML() ([]byte, error) { return yamlformat.Marshal(o) }
 
 type Location string
 

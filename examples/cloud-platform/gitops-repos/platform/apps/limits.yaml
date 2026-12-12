@@ -3,12 +3,15 @@ kind: LimitRange
 metadata:
   name: defaults
   namespace: shop
+
 spec:
   limits:
     - type: Container
+
       defaultRequest:
         cpu: 100m
         memory: 128Mi
+
       default:
         cpu: 500m
         memory: 512Mi

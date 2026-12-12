@@ -4,15 +4,19 @@ apiVersion: bootwright.io/v1alpha1
 kind: AddonBinding
 metadata:
   name: ceph-tuning
+
 spec:
   addon:
     name: tuned-profile
     version: 0.1.0
+
   targets:
     kind: Machine
+
     selector:
       matchLabels:
         role: ceph
+
   inputs:
     values:
       profile: throughput-performance

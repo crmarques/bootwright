@@ -3,6 +3,7 @@ kind: Subscription
 metadata:
   name: kubernetes-nmstate-operator
   namespace: openshift-nmstate
+
 spec:
   name: kubernetes-nmstate-operator
   source: from-inputs

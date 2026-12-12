@@ -225,7 +225,7 @@ may also target a `provided` Machine ([machines](../base/machines.md)).
 
 Proves: BINDINGS-1, BINDINGS-2, BINDINGS-17.
 
-- Given the `data-foundation` binding with the selector `role In [workload, hub]`
+- Given the `data-foundation` binding selecting the roles `workload` and `hub`
   and one `rbdPool` override per cluster
 - When the operator runs `bootwright apply`
 - Then the plan has four add-on runs of `fdf-external-ceph`, one per cluster
@@ -235,7 +235,7 @@ Proves: BINDINGS-1, BINDINGS-2, BINDINGS-17.
 
 Proves: BINDINGS-1, BINDINGS-4.
 
-- Given the `cert-manager` binding with `names: [hub-east]`, applied
+- Given the `cert-manager` binding applied to `hub-east` alone
 - When the operator adds `hub-west` to `names` and runs `bootwright apply`
 - Then the plan has one new add-on run on `hub-west`
 - And the add-on run on `hub-east` is skipped
@@ -244,7 +244,7 @@ Proves: BINDINGS-1, BINDINGS-4.
 
 Proves: BINDINGS-6.
 
-- Given the `cert-manager` binding with `names: [hub-east, hub-west]`, applied
+- Given the `cert-manager` binding applied to `hub-east` and `hub-west`
 - When the operator removes `hub-west` from `names` and runs `bootwright apply`
 - Then nothing changes on `hub-west`
 - And the plan reports the add-on run on `hub-west` with `apply.undeclared-owned`

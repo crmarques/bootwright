@@ -6,15 +6,19 @@ kind: StorageCluster
 metadata:
   name: ocs-external-storagecluster
   namespace: openshift-storage
+
   annotations:
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+
 spec:
   externalStorage:
     enable: true
+
   managedResources:
     cephBlockPools:
       defaultStorageClass: false
   {{- if and (hasKey .Values "multiCloudGateway") (not .Values.multiCloudGateway) }}
+
   # The Multicloud Object Gateway (NooBaa) is not deployed. Without this
   # member the operator deploys it, which is the vendor's default.
   multiCloudGateway:

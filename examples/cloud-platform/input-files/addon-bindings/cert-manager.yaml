@@ -2,15 +2,21 @@ apiVersion: bootwright.io/v1alpha1
 kind: AddonBinding
 metadata:
   name: cert-manager
+
 spec:
   addon:
     name: cert-manager
     version: 0.1.0
+
   targets:
     kind: OpenShiftCluster
-    names: [hub-east]
+
+    names:
+      - hub-east
+
   gitOps:
     repositoryRef: infra-basic
+
   inputs:
     values:
       catalogSource: redhat-operators

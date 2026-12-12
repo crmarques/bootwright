@@ -11,29 +11,37 @@ replacements:
       kind: ConfigMap
       name: inputs
       fieldPath: data.catalogSource
+
     targets:
       - select:
           kind: Subscription
           name: acm-operator-subscription
+
         fieldPaths:
           - spec.source
+
   - source:
       kind: ConfigMap
       name: inputs
       fieldPath: data.channel
+
     targets:
       - select:
           kind: Subscription
           name: acm-operator-subscription
+
         fieldPaths:
           - spec.channel
+
   - source:
       kind: ConfigMap
       name: inputs
       fieldPath: data.startingCSV
+
     targets:
       - select:
           kind: Subscription
           name: acm-operator-subscription
+
         fieldPaths:
           - spec.startingCSV

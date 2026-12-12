@@ -3,6 +3,7 @@ kind: Subscription
 metadata:
   name: odf-operator
   namespace: openshift-storage
+
 spec:
   name: odf-operator
   source: isf-data-foundation-catalog

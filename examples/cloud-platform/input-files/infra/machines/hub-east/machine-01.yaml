@@ -2,25 +2,33 @@ apiVersion: bootwright.io/v1alpha1
 kind: Machine
 metadata:
   name: hub-east-master-01
+
 spec:
   site: dc1
+
   hardware:
     providerRef: kubevirt-ocp-east
     profileRef: master
+
     nics:
       - name: eth0
         segmentRef: virtual-cluster-machine
+
       - name: eth1
         segmentRef: virtual-cluster-ceph-public
+
   os:
     clusterInstalled: {}
+
   network:
     configRef: machine-east-virtual
     installAddressRef: ip
+
     addresses:
       - name: ip
         address: 192.0.2.88
         interface: eth0
+
       - name: ceph-public
         address: 198.51.100.41
         interface: eth1

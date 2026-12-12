@@ -2,56 +2,73 @@ apiVersion: bootwright.io/v1alpha1
 kind: OpenShiftCluster
 metadata:
   name: ocp-west
+
   labels:
     role: workload
     location: west
+
 spec:
   release:
     version: "4.22.22"
     channel: stable-4.22
+
   security:
     fips:
       enabled: true
+
     diskEncryption:
       unlock:
         tpm2: {}
+
   kubelet:
     autoSizingReserved: true
+
   install:
     # The installer holds both virtual IPs; api-int takes the address of api.
     endpoints:
       api:
         address: 192.0.2.202
+
       ingress:
         address: 192.0.2.203
+
     # The BMCs fetch the boot image from the artifact server over HTTPS.
     agent:
       redfishVirtualMedia:
         artifactServerEndpoint:
           serverRef: artifact-server
           endpointRef: ip-https
+
     pullSecretRef: openshift-pull-secret
+
     registries:
       credentials:
         - registry: cp.icr.io
           credentialsRef: ceph-registry-credentials
+
     nodeSSH:
       keyPairRef: ocp-west-cluster-admin-ssh-key
+
   networking:
     machineNetworkRefs:
       - machine-west
+
     clusterNetwork:
       - cidr: 198.19.128.0/17
         hostPrefix: 23
+
     serviceNetwork:
       - 198.19.16.0/20
+
   nodes:
     - name: master-1
       role: controlPlane
       machineRef: ocp-west-01
+
     - name: master-2
       role: controlPlane
       machineRef: ocp-west-02
+
     - name: master-3
       role: controlPlane
       machineRef: ocp-west-03

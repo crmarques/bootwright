@@ -38,6 +38,13 @@ for _, obj := range objects {
 }
 ```
 
+## Write YAML
+
+Use `obj.YAML()` for a new document. It preserves struct field order and
+applies the [YAML layout](../../specs/api/yaml.md). For command output,
+use `internal/yamlformat.Marshal` with public JSON tags.
+Select and redact the output fields before formatting.
+
 ## What the result means
 
 The decoder rejects duplicate keys, unknown fields, aliases, wrong scalar

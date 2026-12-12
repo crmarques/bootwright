@@ -1,0 +1,104 @@
+package yamlformat
+
+import (
+	"bytes"
+	"math"
+	"reflect"
+	"testing"
+
+	"go.yaml.in/yaml/v3"
+)
+
+// YAML-S1. A command has ordered fields, flat records and nested diagnostics.
+func TestCommand(t *testing.T) {
+	type diagnostic struct {
+		Code string   `json:"code"`
+		Next []string `json:"next,omitzero"`
+	}
+	result := struct {
+		Schema      string         `json:"schemaVersion"`
+		Command     string         `json:"command"`
+		OK          bool           `json:"ok"`
+		ExitCode    int            `json:"exitCode"`
+		Result      map[string]any `json:"result"`
+		Diagnostics []diagnostic   `json:"diagnostics"`
+	}{
+		Schema: "v1alpha1", Command: "apply", ExitCode: 4,
+		Result: map[string]any{"objects": []map[string]string{
+			{"kind": "Machine", "name": "worker-a"},
+			{"kind": "Machine", "name": "worker-b"},
+		}},
+		Diagnostics: []diagnostic{
+			{Code: "apply.waiting-for-git", Next: []string{"bootwright status", "bootwright apply"}},
+			{Code: "apply.undeclared-owned"},
+		},
+	}
+	const want = `schemaVersion: v1alpha1
+command: apply
+ok: false
+exitCode: 4
+
+result:
+  objects:
+    - kind: Machine
+      name: worker-a
+
+    - kind: Machine
+      name: worker-b
+
+diagnostics:
+  - code: apply.waiting-for-git
+
+    next:
+      - bootwright status
+      - bootwright apply
+
+  - code: apply.undeclared-owned
+`
+	got, err := Marshal(result)
+	if err != nil || string(got) != want {
+		t.Fatalf("Marshal error %v, got\n%s\nwant\n%s", err, got, want)
+	}
+}
+
+// YAML-S2. Spacing must not affect the string preceding a new section.
+func TestScalarAndCollectionValues(t *testing.T) {
+	for _, value := range []string{
+		"status.history[0]", "[one, two]", "{key: value}", "false", "on", "null", "0123",
+		"2025-01-01", "<<", "", "first\n\nlast", "first\n", "first\n\n", "\n",
+		"next:\n  - item\n", "first\r\nlast", "a\u0085b", "a\u2028b", "👋",
+		"\tprintf one\nnext\n", "a\u007fb", "a\u009fb",
+	} {
+		t.Run(value, func(t *testing.T) {
+			want := map[string]any{
+				"data": value,
+				"spec": map[string]any{
+					"diagnostics": []any{}, "generate": map[string]any{}, "proxy": nil,
+					"number": 9007199254740993, "floats": []any{1.0, 1e6, 0.125},
+				},
+			}
+			out, err := Marshal(want)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got map[string]any
+			if err := yaml.Unmarshal(out, &got); err != nil || !reflect.DeepEqual(got, want) {
+				t.Fatalf("round trip error %v, got %#v, want %#v\n%s", err, got, want, out)
+			}
+			again, err := Marshal(got)
+			if err != nil || !bytes.Equal(out, again) {
+				t.Errorf("unstable output %v\n%s", err, again)
+			}
+		})
+	}
+}
+
+func TestUnsupportedValue(t *testing.T) {
+	var loop any
+	loop = &loop
+	for _, v := range []any{math.NaN(), loop, map[int]string{1: "invalid"}, make(chan int)} {
+		if out, err := Marshal(v); err == nil || len(out) != 0 {
+			t.Errorf("expected failure without partial output for %T", v)
+		}
+	}
+}

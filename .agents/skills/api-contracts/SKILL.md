@@ -5,6 +5,9 @@ description: Change or review Bootwright v1alpha1 kinds, strict YAML decoding, f
 
 # API contracts
 
+Use [block YAML](../../../specs/api/yaml.md) in examples and fixtures.
+Exercise the shared writer with nested lists, strings and empty values.
+
 ## Object changes
 
 Find the kind and its authoring location in the [kind index](../../../specs/api/kinds.md).

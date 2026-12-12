@@ -17,7 +17,7 @@ vet:
 
 fmt-check:
 	@set -eu; formatter="$$($(GO) env GOROOT)/bin/gofmt"; \
-	files="$$("$$formatter" -l api)"; \
+	files="$$("$$formatter" -l api internal)"; \
 	if [ -n "$$files" ]; then printf 'Run gofmt on\n%s\n' "$$files"; exit 1; fi
 
 race:

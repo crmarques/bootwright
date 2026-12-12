@@ -52,9 +52,11 @@ apiVersion: bootwright.io/v1alpha1
 kind: CephPool
 metadata:
   name: rbd
+
 spec:
   clusterRef: ceph-stretch
   role: rbd
+
   autoscale:
     bulk: true
 ```
@@ -337,13 +339,17 @@ apiVersion: bootwright.io/v1alpha1
 kind: CephFilesystem
 metadata:
   name: cephfs
+
 spec:
   clusterRef: ceph-stretch
   metadataPoolRef: cephfs-metadata
+
   dataPoolRefs:
     - cephfs-data
+
   subvolumeGroups:
     - name: csi
+
   mds:
     activeCount: 1
     standbyCountWanted: 1
@@ -414,19 +420,24 @@ apiVersion: bootwright.io/v1alpha1
 kind: CephObjectGateway
 metadata:
   name: rgw-default
+
 spec:
   clusterRef: ceph-stretch
   serviceID: default
   realm: default
   zoneGroup: default
   zone: default
+
   pools:
     dataPoolRef: rgw-default
+
   endpoint:
     fqdn: rgw-default.ceph-stretch.clusters.example.test
+
   authentication:
     ldap:
       ldapServerRef: ceph-ldap
+
     sts:
       keyRef: ceph-stretch-rgw-default-sts-key
 ```

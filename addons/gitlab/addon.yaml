@@ -2,87 +2,118 @@ apiVersion: bootwright.io/v1alpha1
 kind: Addon
 metadata:
   name: gitlab
+
 spec:
   version: 0.1.0
   description: GitLab, installed by the GitLab Operator, as the managed Git server of a context.
+
   target:
     kind: OpenShiftCluster
+
   inputs:
     values:
       - name: catalogSource
         type: string
         description: The catalog source that offers the GitLab Operator.
+
       - name: channel
         type: string
         description: The channel of the operator's Subscription.
+
       - name: startingCSV
         type: string
         description: The operator version that the first install plan installs.
+
       - name: chartVersion
         type: string
         description: The GitLab chart version that the operator deploys. The operator version must support it.
+
       - name: host
         type: string
         description: The DNS name of the server. It equals the host of GitServer spec.managed.url.
+
       - name: storageClass
         type: string
         description: The storage class of Gitaly repository volumes.
+
       - name: databaseHost
         type: string
         description: External PostgreSQL endpoint for the gitlab user and gitlabhq_production database.
+
       - name: redisHost
         type: string
         description: External Redis TLS endpoint.
+
       - name: bucketPrefix
         type: string
         description: Prefix of the dedicated S3 buckets, including the backup and restore buckets.
+
       - name: group
         type: string
         description: The top-level group that holds the projects. It equals the first part of spec.project of every GitRepository on this server.
+
     secrets:
       - name: rootPassword
         type: usernamePassword
         description: The first password of the root account. GitLab always names that account root.
+
       - name: tls
         type: tlsCertificate
         description: The certificate of the server. It must cover the host and be signed by the authority of trustBundle.
+
       - name: databasePassword
         type: opaque
         description: External PostgreSQL login with password, client.crt, client.key and ca.crt parts.
+
       - name: redisPassword
         type: opaque
         description: External Redis password in the password part.
+
       - name: objectStorageConnection
         type: opaque
         description: Consolidated GitLab object storage settings in the connection part.
+
       - name: backupStorageConfig
         type: opaque
         description: Toolbox S3 configuration in the config part.
+
       - name: writeToken
         type: token
         description: The token that Bootwright uses to push.
+
       - name: readToken
         type: token
         description: The token that the GitOps engines and the sync back use to read.
+
       - name: trustBundle
         type: caBundle
         description: The authorities that a client of the server trusts.
+
   # The GitLab Operator needs cert-manager, and the volumes need a storage class.
   requires:
     - capability: certManager
     - capability: dataFoundation
+
   flow:
     - name: operator
+
       k8s:
         path: k8s/operator
-        values: [catalogSource, channel, startingCSV]
+
+        values:
+          - catalogSource
+          - channel
+          - startingCSV
+
       approve:
         - namespace: gitlab-system
           subscription: gitlab-operator-kubernetes
+
           expect:
             catalogSource: catalogSource
             channel: channel
             startingCSV: startingCSV
+
       ready:
         - condition:
             apiVersion: apiextensions.k8s.io/v1
@@ -90,13 +121,16 @@ spec:
             name: gitlabs.apps.gitlab.com
             type: Established
             status: "True"
+
     # Secret values never go to Git. Bootwright places them itself.
     - name: secrets
       timeout: 5m
+
       placeSecrets:
         - inputRef: rootPassword
           namespace: gitlab-system
           name: gitlab-initial-root-password
+
         - inputRef: tls
           namespace: gitlab-system
           name: gitlab-tls
@@ -119,8 +153,10 @@ spec:
 
     - name: instance
       timeout: 1h
+
       k8s:
         path: k8s/instance
+
         values:
           - chartVersion
           - host
@@ -128,8 +164,11 @@ spec:
           - databaseHost
           - redisHost
           - bucketPrefix
+
         target:
-          facts: [appsDomain]
+          facts:
+            - appsDomain
+
       ready:
         - field:
             apiVersion: apps.gitlab.com/v1beta1
@@ -140,31 +179,44 @@ spec:
 
             values:
               - Running
+
     # The host goes to Git, so this step reads the served host from the cluster.
     # The step waits up to 20m for the toolbox and 10m for the host, and then
     # Rails needs a minute or more, so the limit is longer than the default.
     - name: tokens
       timeout: 45m
+
       ansible:
         playbook: ansible/tokens.yaml
         observe: ansible/observe-tokens.yaml
         retry: safe
+
         target:
           access: true
-        values: [group]
-        secrets: [writeToken, readToken]
+
+        values:
+          - group
+
+        secrets:
+          - writeToken
+          - readToken
+
         outputs:
           - name: url
           - name: writeTokenId
           - name: readTokenId
+
           - name: writeTokenExpiry
             expiryOf: writeToken
+
           - name: readTokenExpiry
             expiryOf: readToken
+
   # A GitServer with a managed block names a binding of this add-on and reads
   # these four outputs.
   delivers:
     - capability: gitServer
+
       ready:
         - field:
             apiVersion: apps.gitlab.com/v1beta1
@@ -175,14 +227,19 @@ spec:
 
             values:
               - Running
+
       outputs:
         - name: url
+
           fromStep:
             stepRef: tokens
             outputRef: url
+
         - name: writeCredentials
           inputRef: writeToken
+
         - name: readCredentials
           inputRef: readToken
+
         - name: trustBundle
           inputRef: trustBundle

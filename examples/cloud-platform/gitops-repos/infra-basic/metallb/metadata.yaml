@@ -2,14 +2,18 @@ apiVersion: bootwright.io/v1alpha1
 kind: AddonContent
 metadata:
   name: metallb
+
 spec:
   addon:
     name: metallb
     version: 0.1.0
+
   steps:
-  - name: operator
-    renderer: kustomize
-  - name: instance
-    renderer: kustomize
-  - name: pool
-    renderer: helm
+    - name: operator
+      renderer: kustomize
+
+    - name: instance
+      renderer: kustomize
+
+    - name: pool
+      renderer: helm

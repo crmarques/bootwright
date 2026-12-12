@@ -4,16 +4,23 @@ apiVersion: bootwright.io/v1alpha1
 kind: AddonBinding
 metadata:
   name: cluster-release
+
 spec:
   addon:
     name: openshift-release
     version: 0.1.0
+
   targets:
     kind: OpenShiftCluster
+
     selector:
       matchExpressions:
         - key: role
           operator: In
-          values: [workload, hub]
+
+          values:
+            - workload
+            - hub
+
   gitOps:
     repositoryRef: cluster-base

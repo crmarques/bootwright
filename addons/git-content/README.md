@@ -34,14 +34,22 @@ apiVersion: bootwright.io/v1alpha1
 kind: AddonBinding
 metadata:
   name: platform-apps
+
 spec:
-  addon: {name: git-content, version: 0.1.0}
+  addon:
+    name: git-content
+    version: 0.1.0
+
   targets:
     kind: OpenShiftCluster
+
     selector:
-      matchLabels: {role: workload}
+      matchLabels:
+        role: workload
+
   afterRefs:
     - governance-quotas
+
   gitOps:
     repositoryRef: platform
     path: apps
@@ -54,12 +62,19 @@ apiVersion: bootwright.io/v1alpha1
 kind: AddonBinding
 metadata:
   name: governance-quotas
+
 spec:
-  addon: {name: git-content, version: 0.1.0}
+  addon:
+    name: git-content
+    version: 0.1.0
+
   targets:
     kind: OpenShiftCluster
+
     selector:
-      matchLabels: {role: workload}
+      matchLabels:
+        role: workload
+
   gitOps:
     repositoryRef: governance
     path: quotas

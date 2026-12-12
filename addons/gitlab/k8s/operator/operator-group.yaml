@@ -3,6 +3,7 @@ kind: OperatorGroup
 metadata:
   name: gitlab-system
   namespace: gitlab-system
+
 spec:
   targetNamespaces:
     - gitlab-system

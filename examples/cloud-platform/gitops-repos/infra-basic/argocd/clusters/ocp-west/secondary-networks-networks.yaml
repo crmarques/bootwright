@@ -3,14 +3,18 @@ kind: Application
 metadata:
   name: secondary-networks-networks
   namespace: openshift-gitops
+
 spec:
   project: infra-basic
+
   source:
     repoURL: https://git.example.test/platform/infra-basic.git
     path: secondary-networks/clusters/ocp-west/networks
     targetRevision: main
+
   destination:
     server: https://kubernetes.default.svc
+
   syncPolicy:
     automated:
       selfHeal: true

@@ -4,10 +4,12 @@ apiVersion: bootwright.io/v1alpha1
 kind: GitRepository
 metadata:
   name: blueprint
+
 spec:
   description: The input files of the platform.
   serverRef: gitlab
   project: platform/blueprint
   branch: main
+
   syncBack:
     interval: 10m

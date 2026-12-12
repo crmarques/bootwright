@@ -10,6 +10,9 @@ pinned versions and current contract unless the task changes them.
 - The [spec map](specs/README.md) routes behavior to the owning rule,
   field table, diagnostic and scenario. Follow the [architecture](specs/architecture.md)
   when deciding where code belongs.
+- Follow the [YAML rules](specs/api/yaml.md) in code, generated files,
+  command output, add-ons and documentation. Use `internal/yamlformat` for
+  Go output and run `make docs-check` for files and examples.
 - The [decision log](specs/decisions.md) distinguishes accepted decisions
   from proposals. State any dependency on an unresolved choice.
 - The [backlog](BACKLOG.md) tracks open work by priority. Check for

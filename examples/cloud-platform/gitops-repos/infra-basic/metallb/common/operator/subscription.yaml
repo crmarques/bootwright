@@ -3,6 +3,7 @@ kind: Subscription
 metadata:
   name: metallb-operator-sub
   namespace: metallb-system
+
 spec:
   name: metallb-operator
   source: from-inputs

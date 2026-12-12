@@ -74,28 +74,43 @@ apiVersion: bootwright.io/v1alpha1
 kind: SessionAccessPolicy
 metadata:
   name: cloud-platform
+
 spec:
   grants:
     - name: ceph-diagnostics
+
       subjects:
         - group: platform-support
         - user: analyst@example.test
+
       targets:
         - kind: Machine
+
           selector:
             matchLabels:
               role: ceph
+
       remoteUser: lifecycle
+
       exec:
         commands:
-          - ["/usr/bin/uptime"]
-          - ["/usr/bin/systemctl", "is-active", "chronyd.service"]
+          - - "/usr/bin/uptime"
+
+          - - "/usr/bin/systemctl"
+            - "is-active"
+            - "chronyd.service"
+
     - name: east-node-shell
+
       subjects:
         - group: platform-oncall
+
       targets:
         - kind: Machine
-          names: [ocp-east-01]
+
+          names:
+            - ocp-east-01
+
       remoteUser: core
       rsh: {}
 ```

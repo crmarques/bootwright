@@ -76,9 +76,9 @@ current product. Check them before the first use:
   in the example binding with a CSV that the catalog offers.
 - The catalog source `redhat-operators` in `openshift-marketplace` is the
   standard OpenShift name. It is not confirmed on a cluster.
-- The OperatorGroup uses `targetNamespaces: [cert-manager-operator]`. The
-  vendor's documentation may use an OperatorGroup with an empty target list or
-  an `upgradeStrategy` field. Check which install mode the operator supports.
+- The OperatorGroup lists only `cert-manager-operator` in `targetNamespaces`.
+  The vendor's documentation may use an empty target list or an
+  `upgradeStrategy` field. Check which install mode the operator supports.
 - The vendor's documentation may ask for a label such as
   `openshift.io/cluster-monitoring: "true"` on the namespace
   `cert-manager-operator`. The add-on sets no label. Check whether the

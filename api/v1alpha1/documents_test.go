@@ -101,17 +101,22 @@ func TestExampleDocuments(t *testing.T) {
 	}
 	t.Logf("%d input objects and %d package/layer documents", len(blueprint), len(docs))
 	for _, o := range append(docs, blueprint...) {
-		encoded, err := json.Marshal(o)
-		if err != nil {
-			t.Fatal(err)
-		}
-		decoded, err := Decode(encoded)
-		if err != nil {
-			t.Errorf("%s: %v", o.Identity(), err)
-			continue
-		}
-		if !reflect.DeepEqual(o, decoded[0]) {
-			t.Errorf("%s changed on JSON round trip", o.Identity())
+		for format, encode := range map[string]func() ([]byte, error){
+			"JSON": func() ([]byte, error) { return json.Marshal(o) },
+			"YAML": o.YAML,
+		} {
+			encoded, err := encode()
+			if err != nil {
+				t.Fatalf("%s %s: %v", o.Identity(), format, err)
+			}
+			decoded, err := Decode(encoded)
+			if err != nil {
+				t.Errorf("%s %s: %v", o.Identity(), format, err)
+				continue
+			}
+			if len(decoded) != 1 || !reflect.DeepEqual(o, decoded[0]) {
+				t.Errorf("%s changed on %s round trip", o.Identity(), format)
+			}
 		}
 	}
 }
@@ -129,8 +134,16 @@ func TestSpecDocuments(t *testing.T) {
 			if !strings.Contains(doc, "apiVersion: bootwright.io/") {
 				continue
 			}
-			if _, err := Decode(m[1]); err != nil {
+			objects, err := Decode(m[1])
+			if err != nil {
 				t.Errorf("%s: %v", file, err)
+				continue
+			}
+			if filepath.Base(file) == "yaml.md" {
+				out, err := objects[0].YAML()
+				if err != nil || string(out) != doc {
+					t.Errorf("YAML-S1: example differs from writer output (%v)\n%s", err, out)
+				}
 			}
 			checked++
 		}

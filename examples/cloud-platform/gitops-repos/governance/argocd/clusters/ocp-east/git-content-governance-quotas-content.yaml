@@ -3,14 +3,18 @@ kind: Application
 metadata:
   name: git-content-governance-quotas-content
   namespace: openshift-gitops
+
 spec:
   project: governance
+
   source:
     repoURL: https://git.example.test/platform/governance.git
     path: quotas/clusters/ocp-east/content
     targetRevision: main
+
   destination:
     server: https://kubernetes.default.svc
+
   syncPolicy:
     automated:
       selfHeal: true

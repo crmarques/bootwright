@@ -13,21 +13,16 @@ operating system and which disks Bootwright may use.
 
 ## Scope
 
-- Ownership, the claim on a physical machine, two Machines with one hardware
-  identity, the identity check before a write (`SAFETY-6`), the general power
-  rules, holds and sensitive effects: [safety](../lifecycle/safety.md).
-- What each provider creates for a virtual Machine, and how it removes it:
-  [providers](providers.md).
-- The RHEL install, its registration, its SSH host keys, the lifecycle login
-  of an installed Machine: [os](os.md).
-- The install of a cluster member and its role: [openshift](openshift.md),
-  [ceph](ceph.md).
-- Addresses in networks, NMState and cross-object network checks:
-  [networks](networks.md).
-- Selection, the order across objects, a member leaving its cluster,
-  `forget`: [destroy](../lifecycle/destroy.md).
-- Sessions, `machine enroll`, `machine trust`: [access](../trust/access.md),
-  [trust](../trust/trust.md).
+- [Safety](../lifecycle/safety.md) covers physical claims, duplicate
+  identities, pre-write checks (`SAFETY-6`), power, holds and sensitive effects.
+- [Providers](providers.md) create and remove virtual Machines.
+- [OS](os.md) covers RHEL installation, registration, host keys and login.
+- [OpenShift](openshift.md) and [Ceph](ceph.md) assign cluster roles.
+- [Networks](networks.md) covers addresses, NMState and cross-object checks.
+- [Destroy](../lifecycle/destroy.md) covers selection, ordering, cluster
+  departure and `forget`.
+- See [access](../trust/access.md) and [trust](../trust/trust.md) for
+  sessions, `machine enroll` and `machine trust`.
 - Add-ons that target a Machine: [bindings](../gitops/bindings.md).
 
 ## Model
@@ -47,55 +42,58 @@ A cluster or service assigns a role to a Machine by referencing it.
 | vSphere | A virtual machine that the provider creates. | `profileRef`, `nics` with optional MAC addresses |
 | none | A `provided` machine that no provider manages, for example the controller. | none |
 
+The [full machine declaration](../../examples/cloud-platform/input-files/infra/machines/ceph-stretch/machine-01.yaml)
+includes the other NICs, data disk and cluster address.
+
 ```yaml
-# excerpt of examples/cloud-platform/input-files/infra/machines/ceph-stretch/machine-01.yaml
 apiVersion: bootwright.io/v1alpha1
 kind: Machine
 metadata:
   name: ceph-dc1-01
+
   labels:
     role: ceph
+
 spec:
   site: dc1
+
   hardware:
     providerRef: bare-metal
+
     bmc:
       address: https://bmc-ceph-dc1-01.example.test/redfish/v1/Systems/1
+
       tls:
         trustBundleRef: ceph-bmc-ca-bundle
+
     nics:
       - name: ens65f0
         macAddress: 00:00:5e:00:53:11
         segmentRef: ceph-network
-      - name: ens65f1
-        macAddress: 00:00:5e:00:53:12
-        segmentRef: ceph-network
+
     rootDisk:
       discover:
         match:
           maxSizeBytes: 960197124096
+
     dataDisks:
       - serialNumber: EXAMPLE-CEPH-DC1-01-D01
         wwn: "0x5000c500000000d1"
         sizeBytes: 3840755982336
         onRemoval: metadataClear
-      - serialNumber: EXAMPLE-CEPH-DC1-01-D02
-        wwn: "0x5000c500000000d2"
-        sizeBytes: 3840755982336
-        onRemoval: metadataClear
+
   os:
     install:
       profileRef: rhel-ceph-node
+
   network:
     configRef: ceph-network
     installAddressRef: ssh
+
     addresses:
       - name: ssh
         address: 198.51.100.11
         interface: bond0.200
-      - name: cluster
-        address: 203.0.113.11
-        interface: bond0.201
 ```
 
 The BMC login comes from the provider's default here (`ceph-bmc-credentials`).

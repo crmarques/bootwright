@@ -74,8 +74,8 @@ current product. Check them before the first use:
   4.22 catalog.
 - `sourceNamespace: openshift-marketplace` is fixed in the Subscription. Check
   that the catalog source of the cluster is in that namespace.
-- The operator accepts an OperatorGroup with `targetNamespaces:
-  [openshift-cnv]` (its own namespace, OwnNamespace).
+- The operator accepts an OperatorGroup whose `targetNamespaces` contains
+  only its own namespace, `openshift-cnv` (OwnNamespace).
 - The CRD `hyperconvergeds.hco.kubevirt.io` exists, and the HyperConverged
   resource reports the conditions `Available` (True) and `Degraded` (False).
 - The namespace `openshift-cnv` takes the label

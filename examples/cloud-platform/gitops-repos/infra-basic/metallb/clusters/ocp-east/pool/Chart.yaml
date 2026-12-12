@@ -1,7 +1,8 @@
 apiVersion: v2
 name: instance
 version: 0.0.0
+
 dependencies:
-- name: metallb-pool
-  version: 0.1.0
-  repository: file://../../../common/pool
+  - name: metallb-pool
+    version: 0.1.0
+    repository: file://../../../common/pool

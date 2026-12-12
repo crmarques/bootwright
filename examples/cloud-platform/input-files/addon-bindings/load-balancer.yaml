@@ -5,17 +5,22 @@ apiVersion: bootwright.io/v1alpha1
 kind: AddonBinding
 metadata:
   name: load-balancer
+
 spec:
   addon:
     name: metallb
     version: 0.1.0
+
   targets:
     kind: OpenShiftCluster
+
     selector:
       matchLabels:
         role: workload
+
   gitOps:
     repositoryRef: infra-basic
+
   inputs:
     values:
       catalogSource: redhat-operators
@@ -23,15 +28,21 @@ spec:
       startingCSV: metallb-operator.v4.22.0-202611031655
       poolName: services
       autoAssign: false
+
   overrides:
     - targets:
-        names: [ocp-east]
+        names:
+          - ocp-east
+
       inputs:
         values:
           addresses:
             - 192.0.2.100-192.0.2.109
+
     - targets:
-        names: [ocp-west]
+        names:
+          - ocp-west
+
       inputs:
         values:
           addresses:

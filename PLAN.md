@@ -12,6 +12,7 @@ The [decision log](specs/decisions.md) records design choices and proposals.
 
 The [Go API](api/v1alpha1/README.md) reads typed documents and applies
 shared defaults to the [example blueprint](examples/cloud-platform/input-files).
+It also writes new documents in the [shared YAML layout](specs/api/yaml.md).
 The [packages](addons) and [example](examples/cloud-platform/README.md)
 provide offline fixtures. Cross-object validation, catalog resolution,
 planning, execution and live qualification remain open.

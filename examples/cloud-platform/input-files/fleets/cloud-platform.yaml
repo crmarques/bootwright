@@ -5,10 +5,14 @@ apiVersion: bootwright.io/v1alpha1
 kind: Fleet
 metadata:
   name: cloud-platform
+
 spec:
   hubs:
     activeClusterRef: hub-east
-    passiveClusterRefs: [hub-west]
+
+    passiveClusterRefs:
+      - hub-west
+
   members:
     selector:
       matchLabels:

@@ -6,9 +6,12 @@ apiVersion: config.openshift.io/v1
 kind: ClusterVersion
 metadata:
   name: version
+
   annotations:
     argocd.argoproj.io/sync-options: Delete=false
+
 spec:
   channel: from-inputs
+
   desiredUpdate:
     version: from-inputs

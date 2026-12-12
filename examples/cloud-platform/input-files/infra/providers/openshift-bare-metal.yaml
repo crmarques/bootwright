@@ -2,20 +2,27 @@ apiVersion: bootwright.io/v1alpha1
 kind: InfraProvider
 metadata:
   name: openshift-bare-metal
+
 spec:
   # The physical machines of ocp-east and ocp-west.
   baremetal:
     defaults:
       bmc:
         credentialsRef: ocp-bmc-credentials
+
   segments:
     - name: machine-east
+
       taggedNetworkRefs:
         - machine-east
         - ceph-public
+
       baremetal: {}
+
     - name: machine-west
+
       taggedNetworkRefs:
         - machine-west
         - ceph-public
+
       baremetal: {}

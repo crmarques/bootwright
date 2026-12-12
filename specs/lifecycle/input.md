@@ -52,13 +52,18 @@ apiVersion: bootwright.io/v1alpha1
 kind: AddonBinding
 metadata:
   name: git-server
+
 spec:
   addon:
     name: gitlab
     version: 0.1.0
+
   targets:
     kind: OpenShiftCluster
-    names: [hub-east]
+
+    names:
+      - hub-east
+
   inputs:
     from:
       storageClass:

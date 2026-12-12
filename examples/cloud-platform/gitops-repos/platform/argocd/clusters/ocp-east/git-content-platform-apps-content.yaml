@@ -3,15 +3,19 @@ kind: Application
 metadata:
   name: git-content-platform-apps-content
   namespace: openshift-gitops
+
 spec:
   project: platform
+
   source:
     repoURL: https://git.example.test/platform/platform.git
     path: apps
     targetRevision: main
+
   destination:
     server: https://kubernetes.default.svc
     namespace: shop
+
   syncPolicy:
     automated:
       selfHeal: true

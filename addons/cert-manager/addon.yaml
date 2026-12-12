@@ -1,43 +1,89 @@
 apiVersion: bootwright.io/v1alpha1
 kind: Addon
-metadata: {name: cert-manager}
+metadata:
+  name: cert-manager
+
 spec:
   version: 0.1.0
   description: Installs the cert-manager Operator for Red Hat OpenShift and waits until cert-manager answers.
-  target: {kind: OpenShiftCluster}
+
+  target:
+    kind: OpenShiftCluster
+
   inputs:
     values:
       - name: catalogSource
         type: string
         description: The catalog source that offers the operator. A disconnected site names its mirror catalog here.
+
       - name: channel
         type: string
         description: The channel of the operator in that catalog.
+
       - name: startingCSV
         type: string
         description: The operator version to install first. Bootwright approves only the install plan for this version.
+
   flow:
     - name: operator
+
       # Open Lifecycle Manager creates the install plan from the Subscription.
       # The Subscription is Manual, so Bootwright approves only the first
       # install plan, and only when it matches these three values.
       k8s:
         path: k8s/operator
-        values: [catalogSource, channel, startingCSV]
+
+        values:
+          - catalogSource
+          - channel
+          - startingCSV
+
       approve:
         - namespace: cert-manager-operator
           subscription: openshift-cert-manager-operator
-          expect: {catalogSource: catalogSource, channel: channel, startingCSV: startingCSV}
+
+          expect:
+            catalogSource: catalogSource
+            channel: channel
+            startingCSV: startingCSV
+
       # The operator's own resource, then the cert-manager CRD and the webhook.
       # The operator installs cert-manager itself after it starts, so the
       # step is not done until the webhook runs.
       ready:
-        - condition: {apiVersion: apiextensions.k8s.io/v1, kind: CustomResourceDefinition, name: certmanagers.operator.openshift.io, type: Established, status: "True"}
-        - condition: {apiVersion: apiextensions.k8s.io/v1, kind: CustomResourceDefinition, name: certificates.cert-manager.io, type: Established, status: "True"}
-        - condition: {apiVersion: apps/v1, kind: Deployment, namespace: cert-manager, name: cert-manager-webhook, type: Available, status: "True"}
+        - condition:
+            apiVersion: apiextensions.k8s.io/v1
+            kind: CustomResourceDefinition
+            name: certmanagers.operator.openshift.io
+            type: Established
+            status: "True"
+
+        - condition:
+            apiVersion: apiextensions.k8s.io/v1
+            kind: CustomResourceDefinition
+            name: certificates.cert-manager.io
+            type: Established
+            status: "True"
+
+        - condition:
+            apiVersion: apps/v1
+            kind: Deployment
+            namespace: cert-manager
+            name: cert-manager-webhook
+            type: Available
+            status: "True"
+
       timeout: 20m
+
   delivers:
     # Other add-ons create Issuers and Certificates only when the webhook answers.
     - capability: certManager
+
       ready:
-        - condition: {apiVersion: apps/v1, kind: Deployment, namespace: cert-manager, name: cert-manager-webhook, type: Available, status: "True"}
+        - condition:
+            apiVersion: apps/v1
+            kind: Deployment
+            namespace: cert-manager
+            name: cert-manager-webhook
+            type: Available
+            status: "True"

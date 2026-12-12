@@ -3,6 +3,7 @@ kind: Subscription
 metadata:
   name: openshift-gitops-operator
   namespace: openshift-gitops-operator
+
 spec:
   name: openshift-gitops-operator
   source: from-inputs
@@ -10,6 +11,7 @@ spec:
   installPlanApproval: Manual
   channel: from-inputs
   startingCSV: from-inputs
+
   config:
     env:
       # The operator creates the ArgoCD resource openshift-gitops, and the step

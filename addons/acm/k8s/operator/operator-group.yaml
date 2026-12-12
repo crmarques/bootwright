@@ -3,6 +3,7 @@ kind: OperatorGroup
 metadata:
   name: open-cluster-management
   namespace: open-cluster-management
+
 spec:
   targetNamespaces:
     - open-cluster-management

@@ -1,7 +1,8 @@
 apiVersion: v2
 name: instance
 version: 0.0.0
+
 dependencies:
-- name: secondary-networks-networks
-  version: 0.1.0
-  repository: file://../../../common/networks
+  - name: secondary-networks-networks
+    version: 0.1.0
+    repository: file://../../../common/networks

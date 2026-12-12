@@ -3,7 +3,9 @@ kind: ConfigMap
 metadata:
   name: argocd-tls-certs-cm
   namespace: openshift-gitops
+
   labels:
     app.kubernetes.io/part-of: argocd
+
 data:
   {{ .Values.gitHost | toJson }}: {{ index .Values.gitTrustBundle "ca.crt" | toJson }}

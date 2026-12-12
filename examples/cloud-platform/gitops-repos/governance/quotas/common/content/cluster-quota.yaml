@@ -2,11 +2,13 @@ apiVersion: quota.openshift.io/v1
 kind: ClusterResourceQuota
 metadata:
   name: team-default
+
 spec:
   selector:
     labels:
       matchLabels:
         quota: team-default
+
   quota:
     hard:
       requests.cpu: "40"

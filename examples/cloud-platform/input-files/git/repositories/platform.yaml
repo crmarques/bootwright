@@ -2,10 +2,12 @@ apiVersion: bootwright.io/v1alpha1
 kind: GitRepository
 metadata:
   name: platform
+
 spec:
   description: Platform services and the applications of the workload clusters.
   serverRef: gitlab
   project: platform/platform
   branch: main
+
   syncBack:
     interval: 10m

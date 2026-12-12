@@ -3,17 +3,22 @@ apiVersion: bootwright.io/v1alpha1
 kind: AddonBinding
 metadata:
   name: cluster-management
+
 spec:
   addon:
     name: acm
     version: 0.1.0
+
   targets:
     kind: OpenShiftCluster
+
     selector:
       matchLabels:
         role: hub
+
   gitOps:
     repositoryRef: management
+
   inputs:
     values:
       catalogSource: redhat-operators

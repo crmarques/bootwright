@@ -2,14 +2,18 @@ apiVersion: bootwright.io/v1alpha1
 kind: CephFilesystem
 metadata:
   name: cephfs
+
 spec:
   clusterRef: ceph-stretch
   metadataPoolRef: cephfs-metadata
+
   # The first data pool is the default one.
   dataPoolRefs:
     - cephfs-data
+
   subvolumeGroups:
     - name: csi
+
   mds:
     activeCount: 1
     standbyCountWanted: 1

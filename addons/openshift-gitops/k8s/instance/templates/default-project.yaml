@@ -3,12 +3,14 @@ kind: AppProject
 metadata:
   name: default
   namespace: openshift-gitops
+
 spec:
   description: Allows nothing. Each repository has its own project.
   sourceRepos: []
   sourceNamespaces: []
   destinations: []
   clusterResourceWhitelist: []
+
   namespaceResourceBlacklist:
     - group: "*"
       kind: "*"

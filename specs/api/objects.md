@@ -69,6 +69,7 @@ The [cluster](../../examples/cloud-platform/input-files/clusters/ocp-east/cluste
 ```yaml
 metadata:
   name: ocp-east
+
   labels:
     role: workload
     location: east
@@ -80,19 +81,27 @@ apiVersion: bootwright.io/v1alpha1
 kind: AddonBinding
 metadata:
   name: data-foundation
+
 spec:
   addon:
     name: fdf-external-ceph
     version: 0.1.0
+
   targets:
     kind: OpenShiftCluster
+
     selector:
       matchExpressions:
         - key: role
           operator: In
-          values: [workload, hub]
+
+          values:
+            - workload
+            - hub
+
   gitOps:
     repositoryRef: infra-basic
+
   inputs:
     objects:
       storageCluster: ceph-stretch

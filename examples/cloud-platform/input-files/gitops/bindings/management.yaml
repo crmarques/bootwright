@@ -3,6 +3,7 @@ apiVersion: bootwright.io/v1alpha1
 kind: GitOpsBinding
 metadata:
   name: management
+
 spec:
   repositoryRef: management
   engineRef: argocd
@@ -12,9 +13,11 @@ spec:
 
   destination:
     kind: OpenShiftCluster
+
     selector:
       matchLabels:
         role: hub
+
   syncPolicy:
     selfHeal: true
     prune: false

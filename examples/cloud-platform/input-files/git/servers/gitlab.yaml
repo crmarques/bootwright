@@ -4,6 +4,7 @@ apiVersion: bootwright.io/v1alpha1
 kind: GitServer
 metadata:
   name: gitlab
+
 spec:
   managed:
     addonBindingRef: git-server

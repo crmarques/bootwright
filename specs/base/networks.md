@@ -72,11 +72,14 @@ apiVersion: bootwright.io/v1alpha1
 kind: Network
 metadata:
   name: machine-east
+
 spec:
   vlan: 101
   mtu: 1500
+
   sites:
     - dc1
+
   ipv4:
     cidr: 192.0.2.64/26
     gateway: 192.0.2.65
@@ -369,44 +372,57 @@ apiVersion: bootwright.io/v1alpha1
 kind: NetworkConfig
 metadata:
   name: machine-east
+
 spec:
   dns:
     - serverRef: default-01
     - serverRef: default-02
+
   nmstate:
     interfaces:
       - name: eno1
         type: ethernet
         state: up
         controller: bond0
+
         ipv4:
           enabled: false
+
       - name: eno2
         type: ethernet
         state: up
         controller: bond0
+
         ipv4:
           enabled: false
+
       - name: bond0
         type: bond
         state: up
+
         link-aggregation:
           mode: active-backup
+
           port:
             - eno1
             - eno2
+
         ipv4:
           enabled: false
+
       - name: bond0.101
         type: vlan
         state: up
         mtu: 1500
+
         vlan:
           base-iface: bond0
           id: 101
+
         ipv4:
           enabled: true
           dhcp: false
+
     routes:
       config:
         - destination: 0.0.0.0/0

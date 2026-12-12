@@ -3,14 +3,18 @@ kind: Application
 metadata:
   name: fdf-external-ceph-operator
   namespace: openshift-gitops
+
 spec:
   project: infra-basic
+
   source:
     repoURL: https://git.example.test/platform/infra-basic.git
     path: fdf-external-ceph/clusters/hub-east/operator
     targetRevision: main
+
   destination:
     server: https://kubernetes.default.svc
+
   syncPolicy:
     automated:
       selfHeal: false

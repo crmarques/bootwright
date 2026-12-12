@@ -2,12 +2,15 @@ apiVersion: bootwright.io/v1alpha1
 kind: AddonContent
 metadata:
   name: acm
+
 spec:
   addon:
     name: acm
     version: 0.1.0
+
   steps:
-  - name: operator
-    renderer: kustomize
-  - name: hub
-    renderer: helm
+    - name: operator
+      renderer: kustomize
+
+    - name: hub
+      renderer: helm

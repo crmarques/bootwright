@@ -1,10 +1,8 @@
 # Operating systems
 
-This file covers how Bootwright installs Red Hat Enterprise Linux (RHEL) on a
-Machine with the vendor installer, or with a template clone on vSphere. It
-covers the update during that install, the registration with Red Hat or a
-Satellite, and the removal of that registration at `destroy`. It owns the
-kinds `MachineImage`, `MachineInstallProfile` and `Entitlement`.
+Bootwright installs Red Hat Enterprise Linux (RHEL) with Anaconda or a
+vSphere template, applies updates and manages registration with Red Hat
+or Satellite.
 
 - **Area:** `os` (rules `OS-n`, codes `os.*`)
 - **Owns:** the install with Anaconda and a Kickstart; the template clone of a vSphere Machine; what an installed system holds (the owner mark, the SSH host keys, the lifecycle login, the network); the update mode of an install; registration and unregistration
@@ -12,16 +10,13 @@ kinds `MachineImage`, `MachineInstallProfile` and `Entitlement`.
 
 ## Scope
 
-- The `Machine` kind, its OS choice (`install`, `clusterInstalled`, `provided`), its disks, `onInstall`, `onRemoval`, power and discovery: [machines](machines.md).
-- Addresses, interfaces and the composed NMState of a Machine: [networks](networks.md).
-- The `ArtifactServer`, `DNSServer`, `NTPServer` and `Proxy` that an install uses, and private content: [services](services.md).
-- How the virtual machine of an install is created and removed: [providers](providers.md).
-- The lifecycle key that every lifecycle login uses: [environment](../api/environment.md).
-- The OS of an OpenShift node, which the cluster installer writes: [openshift](openshift.md).
-- The Ceph registry login and the licence acceptance: [ceph](ceph.md).
-- Ownership, taking back, the claim, the disk identity check, the classes of sensitive effects and power: [safety](../lifecycle/safety.md).
-- The session commands and `machine enroll` for a `provided` Machine: [access](../trust/access.md).
-- Sources, TLS, the catalog and host-key trust: [trust](../trust/trust.md).
+[Machines](machines.md) and [providers](providers.md) cover hardware and
+virtual machine lifecycle. [Networks](networks.md) and [services](services.md)
+supply install dependencies. [Environment](../api/environment.md) owns the
+lifecycle key. See [safety](../lifecycle/safety.md), [access](../trust/access.md)
+and [trust](../trust/trust.md) for ownership, enrollment and host keys.
+[OpenShift](openshift.md) installs its nodes. [Ceph](ceph.md) owns its
+registry login and licence acceptance.
 
 ## Model
 
@@ -31,9 +26,8 @@ kinds `MachineImage`, `MachineInstallProfile` and `Entitlement`.
 | `MachineInstallProfile` | The RHEL version, the image, the package source, the update mode, the proxy and time servers, the partitioning, the packages, the security settings and the registration. | A Machine with `spec.os.install.profileRef`. |
 | `Entitlement` | How a RHEL system registers: the organization, the activation key, and an optional Satellite. | A `MachineInstallProfile`. |
 
-The install of one Machine is one step ([plan](../lifecycle/plan.md)). It
-needs the Machine, the `ArtifactServer` of the profile, and the managed
-services that the install uses. The step has these parts, in order:
+One [install step](../lifecycle/plan.md) requires the Machine, its profile's
+`ArtifactServer` and the managed services it uses. The order is fixed.
 
 1. Make an install id and record it as intent. Generate the SSH host keys.
 2. Derive the Kickstart and build the install image with `mkksiso`.
@@ -46,52 +40,71 @@ services that the install uses. The step has these parts, in order:
 7. Update the packages as the update mode asks.
 8. Prove that the install is done, record it, and withdraw what was published.
 
-A vSphere Machine whose placement declares a template is cloned in place of
-parts 2 to 5 ([Template clone](#template-clone)). An add-on run on the
-Machine starts after this step is done ([bindings](../gitops/bindings.md)). A
-`provided` Machine is never installed or registered by these steps; what may
-change it is in [machines](machines.md).
+A declared [vSphere template](#template-clone) replaces parts 2 to 5 with a clone.
+[Add-ons](../gitops/bindings.md) wait for installation. These steps never
+install or register a [provided Machine](machines.md).
 
-The profile of the six Ceph data machines of the example:
+The six Ceph data machines share this profile.
 
 ```yaml
 apiVersion: bootwright.io/v1alpha1
 kind: MachineInstallProfile
 metadata:
   name: rhel-ceph-node
+
 spec:
   os:
     version: "9.8"
+
   installer:
     imageRef: rhel-boot
     artifactServerRef: artifact-server
     artifactServerEndpointRef: ip-https
     packageSource: subscription
+
   subscription:
     entitlementRef: rhel
+
   updates:
     policy: release
+
   customizations:
     localization:
       timezone: America/Sao_Paulo
+
     packages:
-      install: [podman, lvm2, chrony, firewalld]
+      install:
+        - podman
+        - lvm2
+        - chrony
+        - firewalld
+
     repositories:
       subscription:
         enable:
           - rhel-9-for-x86_64-baseos-rpms
           - rhel-9-for-x86_64-appstream-rpms
+
     services:
-      enabled: [sshd, chronyd, firewalld]
-      disabled: [kdump]
+      enabled:
+        - sshd
+        - chronyd
+        - firewalld
+
+      disabled:
+        - kdump
+
     security:
       firewall:
         enabled: true
+
       fips:
         enabled: true
+
       diskEncryption:
         unlock:
           tpm2: {}
+
         recoveryPassphraseRef: rhel-luks-recovery
 ```
 
@@ -452,6 +465,7 @@ apiVersion: bootwright.io/v1alpha1
 kind: MachineImage
 metadata:
   name: rhel-boot
+
 spec:
   artifact: rhel-9.8-x86_64-boot.iso
 ```
@@ -519,10 +533,12 @@ apiVersion: bootwright.io/v1alpha1
 kind: Entitlement
 metadata:
   name: rhel
+
 spec:
   rhsm:
     organizationRef: satellite-org
     activationKeyRef: satellite-activation-key
+
     satellite:
       hostname: satellite.example.test
       trustBundleRef: satellite-ca-bundle

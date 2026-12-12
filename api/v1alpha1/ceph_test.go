@@ -5,11 +5,17 @@ import "testing"
 func TestCephPoolAutoscale(t *testing.T) {
 	const doc = `apiVersion: bootwright.io/v1alpha1
 kind: CephPool
-metadata: {name: data}
+metadata:
+  name: data
+
 spec:
   clusterRef: storage
   role: rbd
-  autoscale: {bulk: false, targetSizeRatio: 0.25, pgNumMin: 0}
+
+  autoscale:
+    bulk: false
+    targetSizeRatio: 0.25
+    pgNumMin: 0
 `
 	objects, err := Decode([]byte(doc))
 	if err != nil {
@@ -26,17 +32,74 @@ func TestCephConstraints(t *testing.T) {
 		kind Kind
 		spec string
 	}{
-		{CephPool, "{clusterRef: c, role: rbd, replicated: {}, erasure: {dataChunks: 2, codingChunks: 1}}"},
-		{CephClient, "{clusterRef: c, access: readOnly, poolRef: a, filesystemRef: b}"},
-		{CephSMBResource, "{clusterRef: c, native: {resource_type: ceph.smb.cluster, intent: removed}}"},
-		{CephSMBResource, "{clusterRef: c, native: {resource_type: ceph.smb.cluster, users: [{password: inline}]}}"},
-		{CephNVMeoFSubsystem, "{clusterRef: c, serviceID: gw, nqn: test, hosts: ['*'], namespaces: []}"},
-		{CephNVMeoFSubsystem, "{clusterRef: c, serviceID: gw, nqn: test, hosts: [], namespaces: [{nsid: 4294967295, imageRef: vol}]}"},
-		{CephReplication, "{clusterRef: c, peerClusterRef: c, mode: pool, poolRef: a, peerPoolRef: b}"},
-		{CephReplication, "{clusterRef: c, peerClusterRef: d, mode: image, poolRef: a, peerPoolRef: b, imageRefs: []}"},
+		{CephPool, `
+clusterRef: c
+role: rbd
+replicated: {}
+
+erasure:
+  dataChunks: 2
+  codingChunks: 1
+`},
+		{CephClient, `
+clusterRef: c
+access: readOnly
+poolRef: a
+filesystemRef: b
+`},
+		{CephSMBResource, `
+clusterRef: c
+
+native:
+  resource_type: ceph.smb.cluster
+  intent: removed
+`},
+		{CephSMBResource, `
+clusterRef: c
+
+native:
+  resource_type: ceph.smb.cluster
+
+  users:
+    - password: inline
+`},
+		{CephNVMeoFSubsystem, `
+clusterRef: c
+serviceID: gw
+nqn: test
+
+hosts:
+  - '*'
+
+namespaces: []
+`},
+		{CephNVMeoFSubsystem, `
+clusterRef: c
+serviceID: gw
+nqn: test
+hosts: []
+
+namespaces:
+  - nsid: 4294967295
+    imageRef: vol
+`},
+		{CephReplication, `
+clusterRef: c
+peerClusterRef: c
+mode: pool
+poolRef: a
+peerPoolRef: b
+`},
+		{CephReplication, `
+clusterRef: c
+peerClusterRef: d
+mode: image
+poolRef: a
+peerPoolRef: b
+imageRefs: []
+`},
 	} {
-		doc := "apiVersion: bootwright.io/v1alpha1\nkind: " + string(tc.kind) + "\nmetadata: {name: test}\nspec: " + tc.spec
-		if _, err := Decode([]byte(doc)); err == nil {
+		if _, err := Decode(wire(tc.kind, tc.spec)); err == nil {
 			t.Errorf("accepted invalid %s %s", tc.kind, tc.spec)
 		}
 	}

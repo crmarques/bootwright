@@ -2,10 +2,12 @@ apiVersion: bootwright.io/v1alpha1
 kind: GitRepository
 metadata:
   name: management
+
 spec:
   description: The Git server and cluster management on the hubs.
   serverRef: gitlab
   project: platform/management
   branch: main
+
   syncBack:
     interval: 10m

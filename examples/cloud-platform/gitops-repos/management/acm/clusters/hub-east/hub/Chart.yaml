@@ -1,7 +1,8 @@
 apiVersion: v2
 name: instance
 version: 0.0.0
+
 dependencies:
-- name: acm-hub
-  version: 0.1.0
-  repository: file://../../../common/hub
+  - name: acm-hub
+    version: 0.1.0
+    repository: file://../../../common/hub

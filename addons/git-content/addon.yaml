@@ -1,12 +1,18 @@
 apiVersion: bootwright.io/v1alpha1
 kind: Addon
-metadata: {name: git-content}
+metadata:
+  name: git-content
+
 spec:
   version: 0.1.0
   description: Apply a folder of a GitOps repository on the selected clusters.
-  target: {kind: OpenShiftCluster}
+
+  target:
+    kind: OpenShiftCluster
+
   # Several bindings may put this add-on on one cluster, each with its own folder.
   repeatable: true
+
   # No inputs, no requires and no delivers: the binding names only the
   # repository and the folder (gitOps.repositoryRef and gitOps.path).
   flow:
@@ -15,4 +21,6 @@ spec:
     # fill it. No ready check: the step is done when the engine has applied the
     # folder.
     - name: content
-      k8s: {source: repository}
+
+      k8s:
+        source: repository

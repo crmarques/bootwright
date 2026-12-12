@@ -35,6 +35,7 @@ Each contract has one owner. Follow links to shared definitions.
 | [decisions.md](decisions.md) | Which choice was made where there were alternatives, what was rejected, and which decisions are open. |
 | **I want to know what I can declare** | |
 | [api/objects.md](api/objects.md) | The envelope, names, labels, selectors, target sets, references, strict input, defaults, change classes, where objects live. |
+| [api/yaml.md](api/yaml.md) | Block layout, indentation and spacing for all YAML that Bootwright writes or ships. |
 | [api/kinds.md](api/kinds.md) | All kinds, who writes each one, which file owns it, and the layout of `blueprint`. |
 | [api/environment.md](api/environment.md) | The `Environment` kind: sites, domains, shared defaults, the versions of the build tools. |
 | **I want to know what Bootwright builds itself** | |
@@ -68,7 +69,7 @@ Each contract has one owner. Follow links to shared definitions.
 | [trust/access.md](trust/access.md) | Sessions to machines and clusters, `machine enroll`, `SessionAccessPolicy`. |
 | **I want to know how to type a command and read its result** | |
 | [cli/cli.md](cli/cli.md) | The grammar, global and selection flags, `--yes`, `--accept`, `--dry-run`, `version`, `help`, `completion`, `explain`, `schema`. |
-| [cli/output.md](cli/output.md) | Text and JSON output, exit codes, the diagnostic model and its classes. |
+| [cli/output.md](cli/output.md) | Text, JSON and YAML output, exit codes, the diagnostic model and its classes. |
 | [cli/commands.md](cli/commands.md) | The command tree: each command with its flags, its mark and its owner file. |
 
 ## Five things to know

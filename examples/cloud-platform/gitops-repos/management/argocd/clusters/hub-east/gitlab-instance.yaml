@@ -3,14 +3,18 @@ kind: Application
 metadata:
   name: gitlab-instance
   namespace: openshift-gitops
+
 spec:
   project: management
+
   source:
     repoURL: https://git.example.test/platform/management.git
     path: gitlab/clusters/hub-east/instance
     targetRevision: main
+
   destination:
     server: https://kubernetes.default.svc
+
   syncPolicy:
     automated:
       selfHeal: false

@@ -6,15 +6,21 @@ apiVersion: bootwright.io/v1alpha1
 kind: AddonBinding
 metadata:
   name: git-server
+
 spec:
   addon:
     name: gitlab
     version: 0.1.0
+
   targets:
     kind: OpenShiftCluster
-    names: [hub-east]
+
+    names:
+      - hub-east
+
   gitOps:
     repositoryRef: management
+
   inputs:
     values:
       catalogSource: certified-operators
@@ -26,6 +32,7 @@ spec:
       redisHost: redis.services.example.test
       bucketPrefix: cloud-gitlab
       group: platform
+
     secrets:
       rootPassword: gitlab-root-password
       writeToken: git-write-token
@@ -36,6 +43,7 @@ spec:
       backupStorageConfig: gitlab-backup-config
       tls: gitlab-tls
       trustBundle: internal-ca-bundle
+
     from:
       storageClass:
         bindingRef: data-foundation

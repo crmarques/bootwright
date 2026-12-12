@@ -16,6 +16,7 @@ from its selector through the ordered steps and delivered capability.
   sequencing. Check a missing same-target prerequisite with other targets
   still healthy. Include provider dependencies for steps needed before Git.
 - Compare the descriptor and templates with their rendered resources.
+  Check the [YAML layout](../../../specs/api/yaml.md) after rendering.
   Verify the source, project, destination, checks, approval owner and native
   readiness evidence. Render in an isolated copy to keep generated charts
   out of the example. Inspect [rendering lessons](../../knowledge/index.md)

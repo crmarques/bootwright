@@ -4,14 +4,18 @@ apiVersion: bootwright.io/v1alpha1
 kind: AddonBinding
 metadata:
   name: ceph-upgrade-01
+
 spec:
   addon:
     name: ceph-upgrade
     version: 0.1.0
+
   targets:
     kind: CephCluster
+
     names:
       - ceph-stretch
+
   inputs:
     values:
       fromImage: cp.icr.io/cp/ibm-ceph/ceph-9-rhel9:v9.9.1-27200

@@ -30,56 +30,40 @@ creates the Ceph users of an OpenShift cluster.
 | login | A credential that a person or a client uses on the cluster: the dashboard, the monitoring endpoints, Grafana. Each one comes from a declared Secret. |
 | produced values | The cluster's administrator configuration (`ceph.conf`, part `admin-config`) and administrator keyring (`ceph.client.admin.keyring`, part `admin-keyring`), kept in the keyring under the `CephCluster` ([secrets](../trust/secrets.md)). |
 
+In the [complete cluster declaration](../../examples/cloud-platform/input-files/clusters/ceph-stretch/cluster.yaml),
+the two data sites share a monitor service with a tiebreaker at a third
+site. This excerpt shows how the host labels select monitors. The full
+file lists the other hosts, OSD disks and service placements.
+
 ```yaml
-# excerpt of examples/cloud-platform/input-files/clusters/ceph-stretch/cluster.yaml
-apiVersion: bootwright.io/v1alpha1
-kind: CephCluster
-metadata:
-  name: ceph-stretch
-  labels:
-    role: ceph
 spec:
-  image: cp.icr.io/cp/ibm-ceph/ceph-9-rhel9:v9.9.1-27200
-  packages:
-    version: "20.2.1-405.el9cp"
-  registry:
-    credentialsRef: ceph-registry-credentials
-  license:
-    accept: true
-  callHome: enabled
-  ssh:
-    keyPairRef: ceph-stretch-cephadm-ssh-key
-  bootstrapMachineRef: ceph-dc1-01
-  publicNetworkRefs: [ceph-public, ceph-dc3-arbiter-public]
-  clusterNetworkRefs: [ceph-cluster]
-  fips: true
   stretch:
-    dataSites: [dc1, dc2]
+    dataSites:
+      - dc1
+      - dc2
+
     tiebreakerMachineRef: ceph-dc3-arbiter
+
   hosts:
-    - {machineRef: ceph-dc1-01, labels: [_admin, mon, mgr, osd, monitoring]}
-    - {machineRef: ceph-dc1-02, labels: [_admin, mon, mgr, osd, monitoring]}
-    - {machineRef: ceph-dc1-03, labels: [osd]}
-    - {machineRef: ceph-dc2-01, labels: [_admin, mon, mgr, osd, monitoring]}
-    - {machineRef: ceph-dc2-02, labels: [_admin, mon, mgr, osd, monitoring]}
-    - {machineRef: ceph-dc2-03, labels: [osd]}
-    - {machineRef: ceph-dc3-arbiter, labels: [mon]}
+    - machineRef: ceph-dc1-01
+
+      labels:
+        - _admin
+        - mon
+        - mgr
+        - osd
+        - monitoring
+
+    - machineRef: ceph-dc3-arbiter
+
+      labels:
+        - mon
+
   services:
     - service_type: mon
-      placement: {label: mon}
-    - service_type: mgr
-      placement: {label: mgr}
-    - service_type: osd
-      service_id: data-ceph-dc1-01
+
       placement:
-        hosts: [ceph-dc1-01.machines.example.test]
-      spec:
-        data_devices:
-          paths:
-            - /dev/disk/by-id/wwn-0x5000c500000000d1
-            - /dev/disk/by-id/wwn-0x5000c500000000d2
-  logins:
-    dashboardRef: ceph-stretch-dashboard-admin
+        label: mon
 ```
 
 ## Vendor tools

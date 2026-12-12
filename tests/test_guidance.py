@@ -1,7 +1,9 @@
 """Check local documentation and agent entry points. Requires Git and PyYAML."""
 
+import json
 import os
 import re
+import shutil
 import subprocess
 import unittest
 from pathlib import Path
@@ -52,6 +54,45 @@ def markdown(path):
     return re.sub(r"^```.*?^```[ \t]*$", "", content, flags=re.M | re.S)
 
 
+def yaml_sources(files):
+    """Yield static YAML, skill headers and examples with their line offsets."""
+    templates = {p.parent / "templates" for p in files if p.name == "Chart.yaml"}
+    fence = re.compile(r"^(```|~~~)ya?ml[ \t]*\n(.*?)^\1[ \t]*$", re.M | re.S | re.I)
+    inline = re.compile(r"`([\w.-]+:\s*(?:\[[^`]*?\]|\{(?!\{)[^`]*?\}))`")
+    for path in sorted(files):
+        if path.suffix in {".yaml", ".yml"} and templates.isdisjoint(path.parents):
+            yield path, 0, (ROOT / path).read_text(encoding="utf-8")
+        elif path.suffix == ".md":
+            text = (ROOT / path).read_text(encoding="utf-8")
+            if path.match(f"{SKILLS}/*/SKILL.md"):
+                yield path, 1, text.split("---\n", 2)[1]
+            for match in fence.finditer(text):
+                yield path, text.count("\n", 0, match.start(2)), match[2]
+            for match in inline.finditer(text):
+                yield path, text.count("\n", 0, match.start(1)), match[1]
+
+
+def collection(node):
+    return isinstance(node, yaml.CollectionNode) and bool(node.value)
+
+
+def entries(node):
+    if isinstance(node, yaml.MappingNode):
+        return node.value
+    if isinstance(node, yaml.SequenceNode):
+        return ((item, item) for item in node.value)
+    return ()
+
+
+def blank_lines_before(lines, line, indent):
+    while line and lines[line - 1].startswith(" " * indent + "#"):
+        line -= 1
+    start = line
+    while start and not lines[start - 1].strip():
+        start -= 1
+    return line - start
+
+
 def headings(body):
     anchors = set()
     for title in re.findall(r"^#{1,6} (.+)$", body, re.M):
@@ -79,6 +120,114 @@ class Guidance(unittest.TestCase):
         }
         cls.skills = {p for p in cls.docs if p.match(f"{SKILLS}/*/SKILL.md")}
         cls.specs = {p: text for p, text in cls.docs.items() if SPECS in p.parents}
+
+    def test_yaml_style(self):
+        for path, offset, text in yaml_sources(self.files):
+            with self.subTest(path=str(path), start=offset + 1):
+                lines = text.splitlines()
+                for i, line in enumerate(lines):
+                    if i and line == "---":
+                        self.assertEqual(
+                            blank_lines_before(lines, i, 0),
+                            1,
+                            f"Line {offset+i+1}: separate documents",
+                        )
+                # Ansible keeps play and task directives together.
+                playbook = path.suffix != ".md" and "ansible" in path.parts
+                for root in yaml.compose_all(text, Loader=yaml.SafeLoader):
+                    self.check_yaml(root, lines, offset, spacing=not playbook)
+
+    @unittest.skipUnless(shutil.which("helm"), "Helm is required to render templates")
+    def test_rendered_yaml(self):
+        # Use the values passed to each subchart in the example. The initial
+        # GitOps installation gets its Git host and trust from the controller.
+        profiles = {
+            "openshift-gitops-instance": [
+                {"gitHost": "git.example.test", "gitTrustBundle": {"ca.crt": "test"}}
+            ]
+        }
+        for path in sorted(self.files):
+            if path.name == "values.yaml" and "gitops-repos" in path.parts:
+                for name, values in yaml.safe_load((ROOT / path).read_text()).items():
+                    profiles.setdefault(name, []).append(values)
+        # Exercise the list form as well as the fixture's matchLabels.
+        networks = profiles["secondary-networks-networks"]
+        sample = networks[0]["networks"][0]
+        selector = {
+            "matchExpressions": [
+                {"key": "role", "operator": "In", "values": ["workload", "hub"]},
+                {"key": "site", "operator": "Exists"},
+            ]
+        }
+        networks.append({"networks": [dict(sample, namespaceSelector=selector)]})
+        templates = {p.parent for p in self.files if p.parent.name == "templates"}
+        for path in sorted(self.files):
+            if path.name != "Chart.yaml" or path.parent / "templates" not in templates:
+                continue
+            with self.subTest(chart=str(path)):
+                name = yaml.safe_load((ROOT / path).read_text())["name"]
+                self.assertIn(name, profiles, "Missing example values for chart")
+                for values in profiles[name]:
+                    rendered = subprocess.check_output(
+                        [
+                            "helm",
+                            "template",
+                            "example",
+                            str(ROOT / path.parent),
+                            "-f",
+                            "-",
+                        ],
+                        input=json.dumps(values),
+                        text=True,
+                    )
+                    self.assertTrue(rendered.strip())
+                    lines = rendered.splitlines()
+                    for root in yaml.compose_all(rendered, Loader=yaml.SafeLoader):
+                        self.check_yaml(root, lines, 0)
+
+    def check_yaml(self, node, lines, offset, indent=0, spacing=True, after_key=False):
+        if not collection(node):
+            return
+        self.assertFalse(
+            node.flow_style,
+            f"Line {offset + node.start_mark.line + 1}: use block style",
+        )
+        sequence = isinstance(node, yaml.SequenceNode)
+        envelope = not sequence and [k.value for k, _ in node.value[:3]] == [
+            "apiVersion",
+            "kind",
+            "metadata",
+        ]
+        previous = False
+        for i, (key, value) in enumerate(entries(node)):
+            line = key.start_mark.line
+            where = f"Line {offset + line + 1}"
+            # The first key of a list record starts immediately after its dash.
+            if sequence:
+                self.assertTrue(
+                    lines[line].startswith("- ", indent), f"{where}: indent dash"
+                )
+                section = collection(value) and (
+                    len(value.value) > 1
+                    or any(collection(child) for _, child in entries(value))
+                )
+            else:
+                section = collection(value)
+            column = indent + 2 if sequence else indent
+            self.assertEqual(
+                key.start_mark.column, column, f"{where}: expected column {column + 1}"
+            )
+            if (i == 0 and after_key) or (i > 0 and spacing):
+                gap = int(i > 0 and (previous or section) and not (envelope and i == 2))
+                self.assertEqual(
+                    blank_lines_before(lines, line, indent),
+                    gap,
+                    f"{where}: expected {gap} blank lines",
+                )
+            previous = section
+            self.check_yaml(
+                value, lines, offset, indent + 2, spacing, after_key=not sequence
+            )
 
     def test_backlog(self):
         body = self.docs[Path("BACKLOG.md")]

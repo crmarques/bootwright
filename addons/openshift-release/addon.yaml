@@ -2,9 +2,11 @@ apiVersion: bootwright.io/v1alpha1
 kind: Addon
 metadata:
   name: openshift-release
+
 spec:
   version: 0.1.0
   description: Keeps the channel and the version of an OpenShift cluster in Git, so that the cluster version operator upgrades the cluster when a person changes them there.
+
   target:
     kind: OpenShiftCluster
 
@@ -13,12 +15,15 @@ spec:
 
   flow:
     - name: release
+
       k8s:
         path: k8s/release
+
         target:
           facts:
             - releaseChannel
             - releaseVersion
+
         # selfHeal: false only stops Argo CD from reverting drift by itself.
         # The next commit to the repository syncs the folder again and sets
         # Git's version back, so the version is changed only in Git.
@@ -27,6 +32,7 @@ spec:
         sync:
           selfHeal: false
           serverSideApply: true
+
       # Done when the newest entry of the update history has the version that
       # Git names now, and that entry is complete. "Completed" alone is not
       # enough: right after a change the newest entry is still the old,
@@ -38,13 +44,16 @@ spec:
             name: version
             path: status.history[0].version
             valueFrom: releaseVersion
+
         - field:
             apiVersion: config.openshift.io/v1
             kind: ClusterVersion
             name: version
             path: status.history[0].state
+
             values:
               - Completed
+
       # Failed when the updater does not accept the release, for example
       # because an administrator acknowledgement is missing. The step then
       # stops at once with the updater's message.
@@ -55,6 +64,8 @@ spec:
             name: version
             type: ReleaseAccepted
             status: "False"
+
           for: 5m
+
       # An upgrade of a cluster with three machines can take hours.
       timeout: 4h

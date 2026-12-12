@@ -9,38 +9,93 @@ import (
 func TestAddonReferences(t *testing.T) {
 	const descriptor = `apiVersion: bootwright.io/v1alpha1
 kind: Addon
-metadata: {name: example}
+metadata:
+  name: example
+
 spec:
   version: "1"
-  target: {kind: OpenShiftCluster}
+
+  target:
+    kind: OpenShiftCluster
+
   inputs:
-    values: [{name: csv, type: string}, {name: catalog, type: string}]
-    objects: [{name: host, kind: Machine}]
-    secrets: [{name: key, type: token}]
-  requires: [{capability: prepared, onInput: host}]
+    values:
+      - name: csv
+        type: string
+
+      - name: catalog
+        type: string
+
+    objects:
+      - name: host
+        kind: Machine
+
+    secrets:
+      - name: key
+        type: token
+
+  requires:
+    - capability: prepared
+      onInput: host
+
   flow:
-  - name: install
-    k8s: {path: k8s/install, values: [csv, catalog]}
-    approve:
-    - namespace: demo
-      subscription: example
-      expect: {startingCSV: csv, catalogSource: catalog}
-  - name: issue
-    ansible:
-      playbook: ansible/issue.yaml
-      observe: ansible/read.yaml
-      retry: manual
-      hosts: [{group: server, inputRef: host}]
-      secrets: [key]
-      outputs: [{name: result, secret: true}, {name: expiry, expiryOf: key}]
-  - name: place
-    placeSecrets:
-    - namespace: demo
-      name: example
-      fromStep: {stepRef: issue, outputRef: result}
+    - name: install
+
+      k8s:
+        path: k8s/install
+
+        values:
+          - csv
+          - catalog
+
+      approve:
+        - namespace: demo
+          subscription: example
+
+          expect:
+            startingCSV: csv
+            catalogSource: catalog
+
+    - name: issue
+
+      ansible:
+        playbook: ansible/issue.yaml
+        observe: ansible/read.yaml
+        retry: manual
+
+        hosts:
+          - group: server
+            inputRef: host
+
+        secrets:
+          - key
+
+        outputs:
+          - name: result
+            secret: true
+
+          - name: expiry
+            expiryOf: key
+
+    - name: place
+
+      placeSecrets:
+        - namespace: demo
+          name: example
+
+          fromStep:
+            stepRef: issue
+            outputRef: result
+
   delivers:
-  - capability: configured
-    outputs: [{name: expiration, fromStep: {stepRef: issue, outputRef: expiry}}]
+    - capability: configured
+
+      outputs:
+        - name: expiration
+
+          fromStep:
+            stepRef: issue
+            outputRef: expiry
 `
 	docs, err := Decode([]byte(descriptor))
 	if err != nil {
@@ -55,9 +110,9 @@ spec:
 	})
 	for _, tc := range []struct{ name, before, after, want string }{
 		{"duplicate across groups", "name: key", "name: csv", "unique across groups"},
-		{"unknown input", "[csv, catalog]", "[csv, catalog, missing]", "undeclared input"},
-		{"wrong group", "secrets: [key]", "secrets: [host]", "wrong input group"},
-		{"dual use", "secrets: [key]", "secrets: [key]\n      values: [csv]", "both Git and Bootwright"},
+		{"unknown input", "- catalog", "- catalog\n          - missing", "undeclared input"},
+		{"wrong group", "- key", "- host", "wrong input group"},
+		{"dual use", "- key", "- key\n\n        values:\n          - csv", "both Git and Bootwright"},
 		{"unknown approval", "startingCSV: csv", "startingCSV: other", "approval must use"},
 		{"wrong dependency", "onInput: host", "onInput: key", "object input"},
 		{"wrong host", "inputRef: host", "inputRef: key", "host selection"},
@@ -65,7 +120,11 @@ spec:
 		{"unknown expiry", "expiryOf: key", "expiryOf: other", "expiryOf"},
 		{"nonsecret placement", "secret: true", "secret: false", "secret output of an earlier step"},
 		{"unknown capability output", "outputRef: expiry", "outputRef: other", "unknown step output"},
-		{"Git input exported", "fromStep: {stepRef: issue, outputRef: expiry}", "inputRef: catalog", "outside Git"},
+		{"Git input exported", `name: expiration
+
+          fromStep:
+            stepRef: issue
+            outputRef: expiry`, "name: expiration\n          inputRef: catalog", "outside Git"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := Decode([]byte(strings.Replace(descriptor, tc.before, tc.after, 1)))

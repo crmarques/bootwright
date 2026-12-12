@@ -5,39 +5,53 @@ apiVersion: bootwright.io/v1alpha1
 kind: AddonBinding
 metadata:
   name: secondary-networks
+
 spec:
   addon:
     name: secondary-networks
     version: 0.1.0
+
   targets:
     kind: OpenShiftCluster
+
     selector:
       matchLabels:
         role: workload
+
   gitOps:
     repositoryRef: infra-basic
+
   inputs:
     values:
       networks:
         - name: virtual-cluster-machine
           topology: Localnet
+
           bridgeMapping:
             bridge: br-ex
+
           mtu: 1500
+
           ipam:
             mode: Disabled
+
           namespaceSelector:
             matchLabels:
               virtual-clusters: cloud-platform
+
         - name: virtual-cluster-ceph-public
           topology: Localnet
+
           bridgeMapping:
             bridge: br-ceph-public
             interface: bond0.200
             hostAddresses: bridge
+
           mtu: 1500
+
           ipam:
             mode: Disabled
+
           namespaceSelector:
             matchLabels:
               virtual-clusters: cloud-platform

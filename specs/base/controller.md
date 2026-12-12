@@ -91,9 +91,11 @@ apiVersion: bootwright.io/v1alpha1
 kind: Machine
 metadata:
   name: controller
+
 spec:
   os:
     provided: {}
+
   access:
     local: {}
 ```

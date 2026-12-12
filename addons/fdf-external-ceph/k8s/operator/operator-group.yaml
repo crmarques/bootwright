@@ -3,6 +3,7 @@ kind: OperatorGroup
 metadata:
   name: openshift-storage
   namespace: openshift-storage
+
 spec:
   targetNamespaces:
     - openshift-storage

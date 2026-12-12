@@ -128,8 +128,8 @@ current product. Check them before the first use:
   current product.
 - The operator creates the AppProject `default` only when it is missing, and
   does not revert the restricted spec of this package.
-- With `clusterResourceWhitelist: []` and `namespaceResourceBlacklist:
-  [{group: "*", kind: "*"}]`, the AppProject allows no kind.
+- The AppProject allows no kind. Its `clusterResourceWhitelist` is empty
+  and its `namespaceResourceBlacklist` matches every group and kind.
 - The ArgoCD status fields `status.server: Running` and `status.phase:
   Available` come from the checks of the current product.
 - The CRDs `argocds.argoproj.io`, `appprojects.argoproj.io` and

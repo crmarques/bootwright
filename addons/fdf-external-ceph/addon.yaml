@@ -2,9 +2,11 @@ apiVersion: bootwright.io/v1alpha1
 kind: Addon
 metadata:
   name: fdf-external-ceph
+
 spec:
   version: 0.1.0
   description: IBM Fusion Data Foundation on one OpenShift cluster, in external mode on a Ceph cluster that Bootwright manages.
+
   target:
     kind: OpenShiftCluster
 
@@ -13,16 +15,20 @@ spec:
       - name: catalogImage
         type: string
         description: The catalog image of the wanted release, by digest.
+
       - name: channel
         type: string
         description: The channel of the odf-operator Subscription.
+
       - name: startingCSV
         type: string
         description: The CSV that the first install plan installs.
+
       - name: multiCloudGateway
         type: boolean
         required: false
         description: Whether the Multicloud Object Gateway (NooBaa) runs. When absent it runs, which is the vendor's default.
+
     # Object inputs of a Ceph kind make the add-on run wait until the Ceph
     # cluster, the pool and the file system are done. So the add-on needs no
     # entry under "requires".
@@ -30,79 +36,124 @@ spec:
       - name: storageCluster
         kind: CephCluster
         description: The Ceph cluster that gives the storage.
+
       - name: rbdPool
         kind: CephPool
         description: The block pool of this OpenShift cluster. Give one per cluster with an override. No "." and no "_" in its name in Ceph.
+
       - name: filesystem
         kind: CephFilesystem
         description: The CephFS file system for shared volumes. No "." in its name.
 
   flow:
     - name: operator
+
       k8s:
         path: k8s/operator
-        values: [catalogImage, channel, startingCSV]
+
+        values:
+          - catalogImage
+          - channel
+          - startingCSV
+
       # The vendor ships its own catalog image, so the step holds a
       # CatalogSource, and Bootwright compares the image of that catalog.
       approve:
         - namespace: openshift-storage
           subscription: odf-operator
+
           expect:
             catalogImage: catalogImage
             channel: channel
             startingCSV: startingCSV
+
       ready:
-        - condition: {apiVersion: apiextensions.k8s.io/v1, kind: CustomResourceDefinition, name: storageclusters.ocs.openshift.io, type: Established, status: "True"}
+        - condition:
+            apiVersion: apiextensions.k8s.io/v1
+            kind: CustomResourceDefinition
+            name: storageclusters.ocs.openshift.io
+            type: Established
+            status: "True"
+
         # The next step reads the export script from this ConfigMap.
-        - exists: {apiVersion: v1, kind: ConfigMap, namespace: openshift-storage, name: rook-ceph-external-cluster-script-config}
+        - exists:
+            apiVersion: v1
+            kind: ConfigMap
+            namespace: openshift-storage
+            name: rook-ceph-external-cluster-script-config
+
       failed:
-        - condition: {apiVersion: operators.coreos.com/v1alpha1, kind: Subscription, namespace: openshift-storage, name: odf-operator, type: ResolutionFailed, status: "True"}
+        - condition:
+            apiVersion: operators.coreos.com/v1alpha1
+            kind: Subscription
+            namespace: openshift-storage
+            name: odf-operator
+            type: ResolutionFailed
+            status: "True"
+
           for: 15m
+
       timeout: 30m
 
     # Runs the vendor export script on one admin host of the bound Ceph
     # cluster. The undo removes only the Ceph users that carry the mark of
     # this add-on run.
     - name: ceph-details
+
       ansible:
         playbook: ansible/export-ceph-details.yaml
         observe: ansible/observe-ceph-details.yaml
         retry: safe
         vendorScript: rook-ceph-external-cluster-script-config
         undo: ansible/remove-ceph-users.yaml
+
         hosts:
           - group: ceph
             inputRef: storageCluster
             cephadmLabel: _admin
             count: 1
+
         # Check the live copy against the admitted operator release.
         target:
           access: true
-        objects: [rbdPool, filesystem]
+
+        objects:
+          - rbdPool
+          - filesystem
+
         outputs:
           - name: details
             secret: true
+
           - name: cephUsers
+
       timeout: 15m
 
     # The secret output never reaches Git. Bootwright places it as the Secret
     # that the operator reads in external mode.
     - name: details-secret
+
       placeSecrets:
         - fromStep:
             stepRef: ceph-details
             outputRef: details
+
           namespace: openshift-storage
           name: rook-ceph-external-cluster-details
           key: external_cluster_details
+
       timeout: 5m
 
     # A Helm chart, because the StorageCluster has a member only when the
     # Multicloud Object Gateway is off.
     - name: ceph-connection
+
       k8s:
         path: k8s/ceph-connection
-        values: [multiCloudGateway]
+
+        values:
+          - multiCloudGateway
+
       ready:
         - field:
             apiVersion: ocs.openshift.io/v1
@@ -110,21 +161,41 @@ spec:
             namespace: openshift-storage
             name: ocs-external-storagecluster
             path: status.phase
-            values: [Ready]
+
+            values:
+              - Ready
+
         # The checks read only the StorageCluster. The NooBaa resource exists
         # only while the Multicloud Object Gateway is on, and a check cannot
         # depend on an input.
-        - condition: {apiVersion: ocs.openshift.io/v1, kind: StorageCluster, namespace: openshift-storage, name: ocs-external-storagecluster, type: ReconcileComplete, status: "True"}
+        - condition:
+            apiVersion: ocs.openshift.io/v1
+            kind: StorageCluster
+            namespace: openshift-storage
+            name: ocs-external-storagecluster
+            type: ReconcileComplete
+            status: "True"
+
       timeout: 1h
 
   delivers:
     - capability: dataFoundation
+
       ready:
-        - exists: {apiVersion: storage.k8s.io/v1, kind: StorageClass, name: ocs-external-storagecluster-ceph-rbd}
-        - exists: {apiVersion: storage.k8s.io/v1, kind: StorageClass, name: ocs-external-storagecluster-cephfs}
+        - exists:
+            apiVersion: storage.k8s.io/v1
+            kind: StorageClass
+            name: ocs-external-storagecluster-ceph-rbd
+
+        - exists:
+            apiVersion: storage.k8s.io/v1
+            kind: StorageClass
+            name: ocs-external-storagecluster-cephfs
+
       # The external mode names its storage classes after the StorageCluster.
       outputs:
         - name: blockStorageClass
           value: ocs-external-storagecluster-ceph-rbd
+
         - name: fileStorageClass
           value: ocs-external-storagecluster-cephfs

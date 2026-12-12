@@ -3,16 +3,20 @@ kind: GitLab
 metadata:
   name: gitlab
   namespace: gitlab-system
+
   annotations:
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+
 spec:
   chart:
     version: {{ .Values.chartVersion | quote }}
+
     values:
       global:
         hosts:
           domain: {{ .Values.target.appsDomain | quote }}
           https: true
+
           gitlab:
             name: {{ .Values.host | quote }}
 
@@ -27,8 +31,10 @@ spec:
           # router with the placed certificate gitlab-tls.
           class: none
           configureCertmanager: false
+
           annotations:
             route.openshift.io/termination: edge
+
           tls:
             enabled: true
             secretName: gitlab-tls
@@ -66,8 +72,8 @@ spec:
             connection:
               secret: gitlab-external-storage
               key: connection
-
           {{- range $kind := list "artifacts" "lfs" "uploads" "packages" "externalDiffs" "terraformState" "dependencyProxy" "ciSecureFiles" "agentPlanContent" "ciCatalogBundles" "duoSessionCapsules" }}
+
           {{ $kind }}:
             bucket: {{ printf "%s-%s" $.Values.bucketPrefix (lower $kind) | quote }}
           {{- end }}
@@ -79,17 +85,24 @@ spec:
         initialRootPassword:
           secret: gitlab-initial-root-password
           key: password
+
         kas:
           enabled: false
+
       installCertmanager: false
+
       nginx-ingress:
         enabled: false
+
       prometheus:
         install: false
+
       gitlab-runner:
         install: false
+
       registry:
         enabled: false
+
       gitlab:
         toolbox:
           backups:
@@ -101,6 +114,7 @@ spec:
         # Git over SSH is off, so the SSH service is not deployed.
         gitlab-shell:
           enabled: false
+
         gitaly:
           persistence:
             storageClass: {{ .Values.storageClass | quote }}

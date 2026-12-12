@@ -2,8 +2,10 @@ apiVersion: bootwright.io/v1alpha1
 kind: CephPool
 metadata:
   name: fdf-hub-east-rbd
+
 spec:
   clusterRef: ceph-stretch
   role: rbd
+
   autoscale:
     bulk: true

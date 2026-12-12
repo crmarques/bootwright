@@ -3,17 +3,22 @@ kind: Application
 metadata:
   name: openshift-release-release
   namespace: openshift-gitops
+
 spec:
   project: cluster-base
+
   source:
     repoURL: https://git.example.test/platform/cluster-base.git
     path: openshift-release/clusters/ocp-west/release
     targetRevision: main
+
   destination:
     server: https://kubernetes.default.svc
+
   syncPolicy:
     automated:
       selfHeal: false
       prune: false
+
     syncOptions:
-    - ServerSideApply=true
+      - ServerSideApply=true

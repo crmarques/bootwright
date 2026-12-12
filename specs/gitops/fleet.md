@@ -41,6 +41,7 @@ metadata:
 spec:
   hubs:
     activeClusterRef: hub-east
+
     passiveClusterRefs:
       - hub-west
 

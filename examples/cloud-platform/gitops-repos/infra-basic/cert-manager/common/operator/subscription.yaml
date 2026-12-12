@@ -3,6 +3,7 @@ kind: Subscription
 metadata:
   name: openshift-cert-manager-operator
   namespace: cert-manager-operator
+
 spec:
   name: openshift-cert-manager-operator
   source: from-inputs

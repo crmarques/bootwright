@@ -2,10 +2,12 @@ apiVersion: bootwright.io/v1alpha1
 kind: AddonContent
 metadata:
   name: openshift-release
+
 spec:
   addon:
     name: openshift-release
     version: 0.1.0
+
   steps:
-  - name: release
-    renderer: kustomize
+    - name: release
+      renderer: kustomize

@@ -5,22 +5,30 @@ apiVersion: bootwright.io/v1alpha1
 kind: AddonBinding
 metadata:
   name: gitops-engine
+
 spec:
   addon:
     name: openshift-gitops
     version: 0.1.0
+
   targets:
     kind: OpenShiftCluster
+
     selector:
       matchExpressions:
         - key: role
           operator: In
-          values: [workload, hub]
+
+          values:
+            - workload
+            - hub
+
   inputs:
     values:
       catalogSource: redhat-operators
       channel: gitops-1.20
       startingCSV: openshift-gitops-operator.v1.20.0
       gitHost: git.example.test
+
     secrets:
       gitTrustBundle: internal-ca-bundle

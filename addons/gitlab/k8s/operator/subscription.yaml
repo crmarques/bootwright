@@ -3,6 +3,7 @@ kind: Subscription
 metadata:
   name: gitlab-operator-kubernetes
   namespace: gitlab-system
+
 spec:
   name: gitlab-operator-kubernetes
   source: from-inputs

@@ -147,6 +147,7 @@ observed.
 
 ### The document
 
+For `-o yaml`, use the [shared YAML layout](../api/yaml.md).
 The document has these fields, in this order:
 
 | Field | Type | When | Meaning |
@@ -189,20 +190,36 @@ schemaVersion: v1alpha1
 command: apply
 ok: false
 exitCode: 4
+
 operation:
   id: op-41
-  commits: {blueprint: 7f3a2c1, infra-basic: 1c9e0aa}
+
+  commits:
+    blueprint: 7f3a2c1
+    infra-basic: 1c9e0aa
+
 result:
   # result.plan is left out of this example
   objects:
-    - {kind: OpenShiftCluster, name: hub-west, outcome: waiting}
-    - {kind: OpenShiftCluster, name: ocp-east, outcome: waiting}
+    - kind: OpenShiftCluster
+      name: hub-west
+      outcome: waiting
+
+    - kind: OpenShiftCluster
+      name: ocp-east
+      outcome: waiting
+
 diagnostics:
   - code: apply.waiting-for-git
     class: waiting
     message: Steps of 2 objects wait for the Git server at https://git.example.test.
-    object: {kind: GitServer, name: gitlab}
-    next: [bootwright apply --context cloud-platform]
+
+    object:
+      kind: GitServer
+      name: gitlab
+
+    next:
+      - bootwright apply --context cloud-platform
 ```
 
 - **OUTPUT-12** Bootwright MUST exit with the value of `exitCode`.
@@ -322,8 +339,8 @@ Proves: OUTPUT-2, OUTPUT-3, OUTPUT-12, OUTPUT-21.
 - When the operator runs `bootwright apply --yes -o json`
 - Then standard output holds one document with `ok: false` and `exitCode: 4`
 - And the objects whose steps need the server have the outcome `waiting`
-- And `diagnostics` holds `apply.waiting-for-git` with
-  `next: [bootwright apply --context cloud-platform]`
+- And the only command in `next` for `apply.waiting-for-git` is
+  `bootwright apply --context cloud-platform`
 - And standard error is empty, and the process exits with 4
 
 ### OUTPUT-S3 A refused input file

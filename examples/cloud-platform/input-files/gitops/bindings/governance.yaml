@@ -6,6 +6,7 @@ apiVersion: bootwright.io/v1alpha1
 kind: GitOpsBinding
 metadata:
   name: governance
+
 spec:
   repositoryRef: governance
   engineRef: argocd
@@ -15,11 +16,16 @@ spec:
 
   destination:
     kind: OpenShiftCluster
+
     selector:
       matchExpressions:
         - key: role
           operator: In
-          values: [workload, hub]
+
+          values:
+            - workload
+            - hub
+
   syncPolicy:
     selfHeal: true
     prune: false

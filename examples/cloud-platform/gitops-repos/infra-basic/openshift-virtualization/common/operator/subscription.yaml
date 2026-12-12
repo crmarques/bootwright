@@ -3,6 +3,7 @@ kind: Subscription
 metadata:
   name: hco-operatorhub
   namespace: openshift-cnv
+
 spec:
   name: kubevirt-hyperconverged
   source: from-inputs

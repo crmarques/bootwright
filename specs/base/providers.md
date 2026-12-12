@@ -43,26 +43,37 @@ apiVersion: bootwright.io/v1alpha1
 kind: InfraProvider
 metadata:
   name: kubevirt-ocp-east
+
 spec:
   kubevirt:
     hostClusterRef: ocp-east
     namespace: virtual-clusters
+
     namespaceLabels:
       virtual-clusters: cloud-platform
-    requires: [virtualization, dataFoundation, secondaryNetworks]
+
+    requires:
+      - virtualization
+      - dataFoundation
+      - secondaryNetworks
+
     storageClassName: ocs-external-storagecluster-ceph-rbd
+
     machineProfiles:
       - name: master
         cpu: 8
         memoryMiB: 32768
         diskGiB: 120
+
       - name: worker
         cpu: 8
         memoryMiB: 32768
         diskGiB: 120
+
   segments:
     - name: virtual-cluster-machine
       untaggedNetworkRef: machine-east
+
       kubevirt:
         hostNetwork:
           apiGroup: k8s.ovn.org

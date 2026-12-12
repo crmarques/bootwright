@@ -3,6 +3,7 @@ kind: Subscription
 metadata:
   name: acm-operator-subscription
   namespace: open-cluster-management
+
 spec:
   name: advanced-cluster-management
   source: from-inputs

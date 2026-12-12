@@ -3,14 +3,18 @@ kind: Application
 metadata:
   name: fdf-external-ceph-ceph-connection
   namespace: openshift-gitops
+
 spec:
   project: infra-basic
+
   source:
     repoURL: https://git.example.test/platform/infra-basic.git
     path: fdf-external-ceph/clusters/hub-west/ceph-connection
     targetRevision: main
+
   destination:
     server: https://kubernetes.default.svc
+
   syncPolicy:
     automated:
       selfHeal: true

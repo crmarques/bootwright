@@ -47,36 +47,45 @@ apiVersion: bootwright.io/v1alpha1
 kind: Environment
 metadata:
   name: cloud-platform
+
 spec:
   domains:
     base: example.test
     machines: machines.example.test
     clusters: clusters.example.test
+
   sites:
     - name: dc1
     - name: dc2
     - name: dc3
+
   remoteMachinesAccessKey:
     keyPairRef: bootwright-machine-key
+
   defaults:
     OpenShiftCluster:
       install:
         proxy:
           proxyRef: default
+
           noProxy:
             - .example.test
             - 192.0.2.0/24
             - 198.51.100.0/24
+
         ntp:
           - serverRef: default-01
           - serverRef: default-02
+
     MachineInstallProfile:
       proxy:
         proxyRef: default
+
         noProxy:
           - .example.test
           - 192.0.2.0/24
           - 198.51.100.0/24
+
       ntp:
         - serverRef: default-01
         - serverRef: default-02
