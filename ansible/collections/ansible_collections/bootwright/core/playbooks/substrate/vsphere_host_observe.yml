@@ -1,0 +1,27 @@
+---
+- name: Verify the declared vCenter and its placements
+  hosts: bootwright_target
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Acknowledge the request
+      bootwright.core.substrate_vsphere_protocol:
+        phase: loaded
+      no_log: true
+
+    - name: Read the vCenter instance and verify placement relationships
+      bootwright.core.substrate_vsphere_api:
+        operation: provider
+        request: '{{ bootwright_substrate_vsphere_request }}'
+        material: '{{ bootwright_substrate_vsphere_material }}'
+      register: center
+      no_log: true
+
+    - name: Return the verified vCenter identity
+      bootwright.core.substrate_vsphere_protocol:
+        phase: completed
+        observed: true
+        outcome: unchanged
+        digest: '{{ bootwright_substrate_vsphere_digest }}'
+        observation: '{{ center.observation }}'
+      no_log: true

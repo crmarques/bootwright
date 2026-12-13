@@ -1,0 +1,11 @@
+---
+- name: Publish the classified management controller refusal
+  bootwright.core.machine_power_protocol:
+    phase: refused
+    reason: adapter-transport
+    detail: '{{ "fault:" ~ machine_power_transport_result.transport_fault }}'
+  when:
+    - bootwright_machine_power_request.arm == 'baremetal'
+    - machine_power_transport_result.msg is defined
+    - machine_power_transport_result.transport_fault | default('', true) | length > 0
+  no_log: true

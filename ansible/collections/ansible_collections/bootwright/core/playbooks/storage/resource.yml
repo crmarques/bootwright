@@ -1,0 +1,47 @@
+---
+- name: Read the daemon inventory of the verified Ceph cluster
+  hosts: ceph_admin
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Read the identity of the cluster
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/ceph
+          - status
+          - --format=json
+        expand_argument_vars: false
+      register: cluster_status
+      changed_when: false
+      no_log: true
+
+    - name: Match the recorded identity
+      ansible.builtin.assert:
+        that:
+          - (cluster_status.stdout | from_json).fsid == bw.inputs.fsid
+        quiet: true
+      no_log: true
+
+    - name: Read the current daemon roster
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/ceph
+          - --fsid
+          - "{{ bw.inputs.fsid }}"
+          - --format=json
+          - orch
+          - ps
+          - --refresh
+        expand_argument_vars: false
+      register: result
+      changed_when: false
+      no_log: true
+
+    - name: Return the answer through the private channel
+      ansible.builtin.copy:
+        content: "{{ result.stdout | default('') | b64encode }}"
+        dest: "{{ bw.outputs }}/response"
+        mode: "0600"
+      delegate_to: localhost
+      changed_when: false
+      no_log: true

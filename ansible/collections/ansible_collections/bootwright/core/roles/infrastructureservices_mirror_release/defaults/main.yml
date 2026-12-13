@@ -1,0 +1,23 @@
+---
+# The release is read from quay.io by the digest whose signature verified,
+# which is the digest the cluster pins when it pins one, and pushed to its
+# version's tag in the mirror; the mirror is read at that digest.
+infrastructureservices_mirror_release_verified_release: >-
+  {{ bootwright_mirror_release_request.release | combine({'digest': infrastructureservices_mirror_release_signed.digest}) }}
+# What the mirror holds after this run: the read back after a copy, else the
+# first read, which found the release whole.
+infrastructureservices_mirror_release_held: >-
+  {{ infrastructureservices_mirror_release_verified
+     if (infrastructureservices_mirror_release_verified | default({})).digest is defined
+     else infrastructureservices_mirror_release_found }}
+# The first read copies over a damaged release it finds, and refuses only a
+# mirror it cannot read or one holding another release at the pin.
+infrastructureservices_mirror_release_unreadable: >-
+  {{ infrastructureservices_mirror_release_found.digest is not defined
+     and (infrastructureservices_mirror_release_found.reason | default('mirror-unreadable')) != 'release-incomplete' }}
+infrastructureservices_mirror_release_whole: >-
+  {{ infrastructureservices_mirror_release_found.digest | default('') != ''
+     and infrastructureservices_mirror_release_found.missing | default(1) | int == 0
+     and infrastructureservices_mirror_release_found.components | default([]) | length > 0 }}
+# The seconds one read of the mirror or the publisher may take.
+infrastructureservices_mirror_release_read_timeout: 60

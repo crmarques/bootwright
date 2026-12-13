@@ -1,0 +1,114 @@
+---
+# The machine is booted through its own management controller over Redfish,
+# never through the hypervisor, so this path is the same one a physical server
+# takes. A request is not evidence: every step polls its own outcome.
+# The proof runs here rather than at planning time, because a plan proves
+# intent and only an observation taken before the effect proves the target.
+# How a machine is proved and booted is its substrate's answer, so this
+# composes the substrate's pre-boot and boot entry points, each dispatched by
+# the frozen request's own arm so authored data can never choose which one
+# runs. The substrate's dispatch ends in a terminal fail for an arm it has no
+# machine port for, and the proof's refusal comes before anything is inserted
+# or booted. The boot entry point is told that this installer powers the machine
+# off when it is done, so a substrate may select the media rather than rely on
+# its machine's boot order.
+- name: Prove the exact target through the substrate that realized it
+  ansible.builtin.include_role:
+    name: bootwright.core.substrate_machine
+    tasks_from: pre_boot
+  vars:
+    bootwright_machine_arm: '{{ bootwright_os_install_request.target.substrate }}'
+    bootwright_machine_port: >-
+      {{ managedos_install_anaconda_port_access
+         | combine({'expected': managedos_install_anaconda_expected,
+                    'require_tpm': bootwright_os_install_request.target.tpm2 | default(false),
+                    'firmware': bootwright_os_install_request.target.firmware | default({}),
+                    'root_volume': ({'ref': bootwright_os_install_request.target.hardware.rootVolumeRef,
+                        'proof': bootwright_os_install_values.pinnedRootVolumeBase64 | b64decode | from_json}
+                        if bootwright_os_install_request.target.hardware.rootVolumeRef is defined else {})}) }}
+# Published only here, after the substrate proved the target and before the
+# media is inserted, so a replay or an apply that finds the machine installed
+# never publishes it again; the withdrawal of the private subtree removes it.
+- name: Publish the recovery passphrase this machine's installer fetches
+  ansible.builtin.include_tasks: private_recovery.yml
+  when: bootwright_os_install_request.diskEncryption is defined
+
+# The same window holds the material an installer registers with to install
+# from its subscription.
+- name: Publish the registration material this machine's installer fetches
+  ansible.builtin.include_tasks: private_registration.yml
+  when: managedos_install_anaconda_installer_registers | bool
+
+# Media sensitivity is independent of the substrate that realizes the Machine.
+- name: Keep the private media URL in the invocation's protected scratch
+  ansible.builtin.copy:
+    content: '{{ managedos_install_anaconda_image_url }}'
+    dest: '{{ bootwright_run_scratch }}/managedos-media-url'
+    mode: '0600'
+  delegate_to: localhost
+  vars:
+    ansible_python_interpreter: '{{ ansible_playbook_python }}'
+  no_log: true
+  diff: false
+
+- name: Record that the guarded installer may be handed to the machine
+  bootwright.core.private_file:
+    path: '{{ managedos_install_anaconda_boot_handoff }}'
+    content: '{{ bootwright_os_install_digest }}'
+  diff: false
+  when: bootwright_os_install_values.guardedRoot | default(false) | bool
+
+- name: Flush the guarded handoff and its directory entries before insertion
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/sync
+      - -f
+      - '{{ managedos_install_anaconda_work }}'
+  changed_when: false
+  when: bootwright_os_install_values.guardedRoot | default(false) | bool
+
+- name: Insert the published installer image as virtual media
+  ansible.builtin.include_role:
+    name: bootwright.core.substrate_machine
+    tasks_from: media_insert
+  vars:
+    bootwright_machine_arm: '{{ bootwright_os_install_request.target.substrate }}'
+    bootwright_machine_port: >-
+      {{ managedos_install_anaconda_port_access | combine({'image_url_file': bootwright_run_scratch ~ '/managedos-media-url',
+         'private': bootwright_os_install_request.private is defined,
+         'trust': managedos_install_anaconda_media_trust.trust,
+         'enable_verification': managedos_install_anaconda_media_trust.enableVerification,
+         'certificate': bootwright_os_install_material.artifactCertificate | default('')})
+         | combine({'image_path': managedos_install_anaconda_image_path, 'media_identity': bootwright_os_install_digest}
+                   if bootwright_os_install_request.target.machinePort.mediaVolume is defined else {}) }}
+  no_log: true
+
+- name: Retain the machine port answer
+  ansible.builtin.set_fact:
+    managedos_install_anaconda_inserted: "{{ substrate_machine_port_result }}"
+  no_log: true
+
+# The adapter's censored output keeps only the task name and the notice for a
+# hidden failure. A refusal the operator acts on is a named reason. The
+# controller's own refusal is reported here, where no credential is.
+- name: Stop at an insert the management controller did not complete
+  ansible.builtin.assert:
+    that:
+      - managedos_install_anaconda_inserted.msg is not defined
+    fail_msg: >-
+      inserting the installer image into Machine {{ bootwright_os_install_request.identity.object }}
+      failed:
+      {{ ((managedos_install_anaconda_inserted.msg | default('') | string
+           | replace(managedos_install_anaconda_token.stdout | trim, '<token>')
+           if bootwright_os_install_request.private is defined
+           else managedos_install_anaconda_inserted.msg | default('') | string)
+          | bootwright.core.printable)[:512] }}
+    quiet: true
+
+- name: Boot a machine this substrate created from that media
+  ansible.builtin.include_role:
+    name: bootwright.core.substrate_machine
+    tasks_from: boot_media
+  vars:
+    bootwright_machine_arm: '{{ bootwright_os_install_request.target.substrate }}'
+    bootwright_machine_port: "{{ managedos_install_anaconda_port_access | combine({'installer_powers_off': true}) }}"

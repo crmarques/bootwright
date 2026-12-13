@@ -1,0 +1,9 @@
+---
+- name: Refuse failed node reads after every sibling finished
+  ansible.builtin.import_tasks: phase_failures.yml
+
+- name: Gather every node's read
+  ansible.builtin.import_tasks: collect_nodes.yml
+
+- name: Resolve the gathered reads
+  ansible.builtin.import_tasks: resolve_state.yml

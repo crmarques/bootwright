@@ -1,0 +1,53 @@
+---
+# An observation reads the host firewall the way an apply proves it, over the
+# same pinned fleet connection session.yml makes. It only inspects: the worker
+# reads the service files and the firewalld configuration and changes nothing,
+# which the observe walk (cmd/bootwright) holds by the literal operation below.
+# An observation publishes the evidence it found even when that proves no
+# postcondition; a firewalld it cannot read refuses.
+- name: Validate the frozen host firewall request
+  ansible.builtin.assert:
+    that:
+      - bootwright_os_firewall_request.direct is boolean
+      - bootwright_os_firewall_request.preparation is boolean
+      - not bootwright_os_firewall_request.preparation or bootwright_os_firewall_request.direct
+      - not bootwright_os_firewall_request.direct or bootwright_os_firewall_request.placement.connection in ['local', 'ssh']
+      - bootwright_os_firewall_request.version == 'os-host-firewall-v1'
+      - bootwright_os_firewall_request.identity.context is match('^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$(?!\n)')
+      - bootwright_os_firewall_request.identity.object is match('^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$(?!\n)')
+      - bootwright_os_firewall_digest is match('^[0-9a-f]{64}$(?!\n)')
+      - bootwright_os_firewall_request.services is sequence
+      - bootwright_os_firewall_request.services is not string
+      - bootwright_os_firewall_request.services | length > 0 or bootwright_os_firewall_request.preparation
+        or bootwright_os_firewall_request.sshSources | default([]) | length > 0
+        or bootwright_os_firewall_request.restrictions | default([]) | length > 0
+      - bootwright_os_firewall_values.mark is string
+      - bootwright_os_firewall_request.direct or bootwright_os_firewall_material.fleetIdentity is string
+      - bootwright_os_firewall_request.direct or bootwright_os_firewall_values.hostKey is string
+      - managedos_host_firewall_services | map(attribute='name') | list
+        == bootwright_os_firewall_request.services | map(attribute='name') | list
+      - managedos_host_firewall_restrictions | map(attribute='name') | list
+        == bootwright_os_firewall_request.restrictions | default([]) | map(attribute='name') | list
+    quiet: true
+  no_log: true
+
+- name: Complete the qualified execution handoff
+  bootwright.core.managedos_firewall_protocol:
+    phase: loaded
+  no_log: true
+
+- name: Run the installed Machine firewall operation
+  ansible.builtin.import_tasks: installed_observe.yml
+  when: not bootwright_os_firewall_request.direct
+
+- name: Run the explicitly managed provided host firewall operation
+  ansible.builtin.import_tasks: provided_observe.yml
+  when:
+    - bootwright_os_firewall_request.direct
+    - not bootwright_os_firewall_request.preparation or bootwright_os_firewall_values.ledgerRelease | default('') != 'inspect'
+
+- name: Read the provided-host record a removal released
+  ansible.builtin.import_tasks: provided_record.yml
+  when:
+    - bootwright_os_firewall_request.preparation
+    - bootwright_os_firewall_values.ledgerRelease | default('') == 'inspect'

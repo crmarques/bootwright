@@ -1,0 +1,82 @@
+---
+- name: Validate the frozen machine request
+  ansible.builtin.assert:
+    that:
+      - bootwright_substrate_machine_request.version == 'machine-libvirt-v1'
+      - bootwright_substrate_machine_digest is match('^[0-9a-f]{64}$(?!\n)')
+    quiet: true
+  no_log: true
+
+- name: Complete the qualified execution handoff
+  bootwright.core.substrate_libvirt_machine_protocol:
+    phase: loaded
+  no_log: true
+
+- name: Prove storage ownership before a power change
+  bootwright.core.libvirt_disk_ownership:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
+    request: '{{ bootwright_substrate_machine_request }}'
+    state: proved
+  register: substrate_libvirt_machine_storage
+
+- name: Read active and persistent definitions immediately before the change
+  bootwright.core.libvirt_domain_inspect:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
+    request: '{{ bootwright_substrate_machine_request }}'
+    definition: true
+    uuid_holder: true
+  register: substrate_libvirt_machine_before
+
+- name: Require the reviewed power state and an unchanged domain
+  ansible.builtin.assert:
+    that:
+      - substrate_libvirt_machine_storage.held
+      - substrate_libvirt_machine_before.matches
+      - substrate_libvirt_machine_before.observation.answered
+      - substrate_libvirt_machine_before.observation.owned
+      - substrate_libvirt_machine_before.observation.uuidHolder | length == 0
+      - bootwright_substrate_machine_values.command in ('start', 'shutdown', 'destroy', 'reboot', 'reset')
+      - >-
+        substrate_libvirt_machine_before.observation.state ==
+        ('shut off' if bootwright_substrate_machine_values.command == 'start' else 'running')
+    quiet: true
+
+- name: Submit the power operation once
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/virsh
+      - --connect
+      - qemu:///system
+      - '{{ bootwright_substrate_machine_values.command }}'
+      - '{{ bootwright_substrate_machine_request.uuid }}'
+  changed_when: true
+
+- name: Verify the resulting domain, disks and recorded identities
+  bootwright.core.libvirt_domain_inspect:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
+    request: '{{ bootwright_substrate_machine_request }}'
+    definition: true
+    uuid_holder: true
+  register: substrate_libvirt_machine_after
+  until: >-
+    substrate_libvirt_machine_after.observation.state ==
+    ('shut off' if bootwright_substrate_machine_values.command in ('shutdown', 'destroy') else 'running')
+  retries: 45
+  delay: 2
+
+- name: Prove storage custody after the operation
+  bootwright.core.libvirt_disk_ownership:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
+    request: '{{ bootwright_substrate_machine_request }}'
+    state: proved
+  register: substrate_libvirt_machine_disk_owner
+
+- name: Publish bounded domain evidence
+  bootwright.core.substrate_libvirt_machine_protocol:
+    phase: completed
+    outcome: changed
+    digest: '{{ bootwright_substrate_machine_digest }}'
+    observation: '{{ substrate_libvirt_machine_after.observation }}'
+    storage: '{{ substrate_libvirt_machine_disk_owner.held }}'
+    request: '{{ bootwright_substrate_machine_request }}'
+  no_log: true

@@ -1,0 +1,67 @@
+---
+- name: Refuse an operation the substrate machine port does not offer
+  ansible.builtin.assert:
+    that:
+      - containercluster_install_agent_port_operation in ['state_read', 'media_insert', 'media_eject', 'power']
+    quiet: true
+    fail_msg: The node's operation is no substrate machine port entry point; plan again with this release.
+
+# Every entry point is handed the node's frozen machine port, which carries the
+# identity its Machine's own block recorded, and a pushed image's file, the
+# controller's client that transfers it and the media identity it is
+# recognized by in place of a link.
+- name: Invoke the selected substrate machine port
+  ansible.builtin.include_role:
+    name: bootwright.core.substrate_machine
+    tasks_from: '{{ containercluster_install_agent_port_operation }}'
+  vars:
+    bootwright_machine_arm: '{{ containercluster_install_agent_node.substrate }}'
+    bootwright_machine_port: >-
+      {{ containercluster_install_agent_node.machinePort
+         | bootwright.core.machine_port_access(bootwright_cluster_install_material,
+             containercluster_install_agent_node.hardware | default(none),
+             values=bootwright_cluster_install_values | default({}))
+         | combine(containercluster_install_agent_port_arguments[containercluster_install_agent_port_operation]) }}
+    containercluster_install_agent_port_arguments:
+      state_read: >-
+        {{ {'media': true, 'media_identity': bootwright_cluster_install_request.imageIdentity}
+           if bootwright_cluster_install_request.deliveryKind == 'push' else {'media': true} }}
+
+      media_insert: >-
+        {{ containercluster_install_agent_pushed_insert
+           | combine(dict(virtctl=bootwright_cluster_install_values.virtctl)
+             if containercluster_install_agent_node.substrate == 'kubevirt' else dict())
+           if bootwright_cluster_install_request.deliveryKind == 'push'
+           else containercluster_install_agent_fetched_insert }}
+
+      media_eject:
+        media_identity: >-
+          {{ lookup('ansible.builtin.file', containercluster_install_agent_work ~ '/.bootwright-media-' ~
+               bootwright_cluster_install_values.mediaAttempt ~ '-' ~ containercluster_install_agent_node.machine)
+             if bootwright_cluster_install_request.deliveryKind == 'fetch' else bootwright_cluster_install_request.imageIdentity }}
+        certificate: '{{ bootwright_cluster_install_material.artifactCertificate | default("") }}'
+        restore_verification: >-
+          {{ containercluster_install_agent_node.controller.virtualMedia.restoreVerification | bool
+             and not (containercluster_install_agent_keeps_hosts | bool) }}
+        remove_certificate: >-
+          {{ containercluster_install_agent_node.controller.virtualMedia.removeCertificate | bool
+             and not (containercluster_install_agent_keeps_hosts | bool) }}
+
+      power:
+        power: 'off'
+
+    containercluster_install_agent_fetched_insert:
+      image_url_file: '{{ bootwright_run_scratch }}/cluster-insert-{{ containercluster_install_agent_index }}'
+      private: true
+      trust: '{{ containercluster_install_agent_node.controller.virtualMedia.trust }}'
+      enable_verification: '{{ containercluster_install_agent_node.controller.virtualMedia.enableVerification }}'
+      certificate: '{{ bootwright_cluster_install_material.artifactCertificate | default("") }}'
+
+    containercluster_install_agent_pushed_insert:
+      image_path: '{{ bootwright_cluster_install_request.image.path }}'
+      media_identity: '{{ bootwright_cluster_install_request.imageIdentity }}'
+
+- name: Retain the substrate port answer for this node
+  ansible.builtin.set_fact:
+    containercluster_install_agent_port_result: '{{ substrate_machine_port_result }}'
+  no_log: true

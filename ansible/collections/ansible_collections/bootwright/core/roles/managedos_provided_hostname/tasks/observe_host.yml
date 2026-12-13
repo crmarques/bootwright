@@ -1,0 +1,30 @@
+---
+- name: Observe the static and kernel hostname
+  bootwright.core.managedos_provided_hostname:
+    operation: observe
+    stamp:
+      context: '{{ bootwright_provided_hostname_values.ledgerContext }}'
+      ownership: '{{ bootwright_provided_hostname_values.ledgerOwnership }}'
+      operation: '{{ bootwright_provided_hostname_values.ledgerOperation }}'
+    block: '{{ bootwright_provided_hostname_request.identity.block }}'
+    request: '{{ bootwright_provided_hostname_digest }}'
+    hostname: '{{ bootwright_provided_hostname_request.hostname }}'
+  register: managedos_provided_hostname_observed
+  failed_when: false
+  timeout: 90
+  no_log: true
+
+- name: Resolve a bounded observation refusal
+  ansible.builtin.import_tasks: refused.yml
+  vars:
+    managedos_provided_hostname_answer: '{{ managedos_provided_hostname_observed }}'
+
+- name: Publish observed provided hostname evidence
+  bootwright.core.managedos_provided_hostname_protocol:
+    phase: completed
+    digest: '{{ bootwright_provided_hostname_digest }}'
+    hostname: '{{ bootwright_provided_hostname_request.hostname }}'
+    answer: '{{ managedos_provided_hostname_observed }}'
+    observed: true
+    outcome: unchanged
+  no_log: true

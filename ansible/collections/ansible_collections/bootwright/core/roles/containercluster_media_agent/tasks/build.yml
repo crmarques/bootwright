@@ -1,0 +1,329 @@
+---
+# Included by every apply. A replay, whose published image is already this
+# request's, builds and publishes nothing, yet still re-applies the mode and
+# label of what it serves and fetches it through the listener, so a drifted
+# image is repaired and proved rather than replayed.
+
+# The installer consumes its inputs into its own asset state, so a build always
+# starts from the frozen bytes rather than from what a previous one left. The
+# apply refused before this when a node may have been handed the image built
+# in the area, and the discard reads that rule again before it removes anything.
+- name: Build the image from the frozen inputs
+  when: not (containercluster_media_agent_published | bool)
+  vars:
+    # Once the build budget is spent, timeout sends the installer SIGTERM, and
+    # SIGKILL to its process group this many seconds later if it is still
+    # running.
+    containercluster_media_agent_kill_grace: 30
+    # How a build its budget stopped exits: 124 is timeout's own status once it
+    # sent SIGTERM, and a kill after the grace reaches timeout's own process
+    # group too, which a shell reports as 137 (128 + 9) and the command module,
+    # reading the process's return code, as -9.
+    containercluster_media_agent_budget_spent_codes:
+      - 124
+      - 137
+      - -9
+  block:
+    - name: Discard a stale installer work area
+      bootwright.core.containercluster_work_area:
+        path: '{{ containercluster_media_agent_work }}'
+        refuse_inserted: true
+      changed_when: false
+
+    - name: Create the context's private hosted cluster directories top-down
+      bootwright.core.hosted_area:
+        context: '{{ bootwright_cluster_media_request.identity.context }}'
+        path: '{{ containercluster_media_agent_area[:1] }}'
+        state: present
+
+    - name: Create the work area this cluster's installer keeps its state in
+      ansible.builtin.file:
+        path: '{{ containercluster_media_agent_work }}'
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+      changed_when: false
+
+    # The bound material reaches the installer inputs here and nowhere else: the
+    # frozen request carries the declarations, never their values, and the
+    # filter reads each bound file on the controller and quotes every string,
+    # because the installer's YAML reader would read a plain cluster name 1e3
+    # or y as 1000 or true.
+    # The module carries the rendered file in its own argument, so the material
+    # crosses a remote connection only inside the pipelined module payload and
+    # never in a file transfer, and lands staged, private and renamed.
+    - name: Write the install configuration with its bound material
+      bootwright.core.private_file:
+        content: >-
+          {{ bootwright_cluster_media_request | bootwright.core.installer_config(bootwright_cluster_media_material, bootwright_cluster_media_values) }}
+        path: '{{ containercluster_media_agent_work }}/install-config.yaml'
+      changed_when: true
+      no_log: true
+      diff: false
+
+    # The installer's YAML reader retypes a plain scalar and refuses JSON's
+    # surrogate-pair escapes, and this filter writes neither.
+    - name: Write the agent configuration
+      ansible.builtin.copy:
+        content: '{{ bootwright_cluster_media_values.agentConfigBase64 | b64decode | from_json | bootwright.core.to_installer_yaml }}'
+        dest: '{{ containercluster_media_agent_work }}/agent-config.yaml'
+        owner: root
+        group: root
+        mode: '0600'
+      changed_when: true
+
+    - name: Create the install-time manifest directory
+      ansible.builtin.file:
+        path: '{{ containercluster_media_agent_work }}/openshift'
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+      when: bootwright_cluster_media_request.manifests | length > 0
+      changed_when: false
+
+    - name: Write the frozen install-time manifests
+      ansible.builtin.copy:
+        content: '{{ item.content | bootwright.core.to_installer_yaml }}'
+        dest: '{{ containercluster_media_agent_work }}/openshift/{{ item.file }}'
+        owner: root
+        group: root
+        mode: '0600'
+      loop: '{{ bootwright_cluster_media_request.manifests }}'
+      no_log: true
+      changed_when: true
+
+    # The installer's release reads verify the registry, a mirror among them,
+    # against the trust bundles the cluster selects as well as the system
+    # roots, so a mirror under a private authority needs nothing in the
+    # controller's trust store. The bundles and the wrapper live in a private
+    # directory of the work area, which the always section removes and the next
+    # build's discard would.
+    - name: Create the private directories the build's trust and client wrapper live in
+      ansible.builtin.file:
+        path: '{{ item }}'
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+      loop:
+        - '{{ containercluster_media_agent_aids }}'
+        - '{{ containercluster_media_agent_lent_trust }}'
+        - '{{ containercluster_media_agent_wrapper }}'
+        - '{{ containercluster_media_agent_cache }}'
+      changed_when: false
+
+    # The same bundles as the install configuration's additionalTrustBundle, in
+    # the order the cluster selects them; Go reads every file of the directory.
+    - name: Lend the cluster's selected trust bundles to the build
+      vars:
+        containercluster_media_agent_trust_bundles: >-
+          {{ range(bootwright_cluster_media_request.trustBundleRefs | default([]) | length)
+             | map('string') | map('regex_replace', '^', 'trustBundle')
+             | map('extract', bootwright_cluster_media_material) | list }}
+        containercluster_media_agent_line_break: "\n"
+      bootwright.core.private_file:
+        content: >-
+          {{ query('ansible.builtin.file', *containercluster_media_agent_trust_bundles, rstrip=false)
+             | map('trim') | join(containercluster_media_agent_line_break) ~ containercluster_media_agent_line_break }}
+        path: '{{ containercluster_media_agent_lent_trust }}/selected.pem'
+      when: bootwright_cluster_media_request.trustBundleRefs | default([]) | length > 0
+      changed_when: false
+
+    # The installer passes --insecure=true to every oc call that reads the
+    # release, and oc then ignores both the system roots and a certificate
+    # authority, and with mirrors --icsp-file, which makes oc read the source
+    # after the mirrors fail. The wrapper runs the published client by its
+    # path with neither, ends every call with --insecure=false, since the last
+    # value of a flag wins, reads an image the install configuration's
+    # imageDigestSources map from each mirror in order, from its source last
+    # only when no matching entry says NeverContactSource, and refuses any
+    # other call shape that names a mapped source.
+    - name: Write the client wrapper the installer finds as oc
+      ansible.builtin.copy:
+        content: '{{ bootwright_cluster_media_request | bootwright.core.oc_route_wrapper(bootwright_cluster_media_values.oc) }}'
+        dest: '{{ containercluster_media_agent_wrapper }}/oc'
+        owner: root
+        group: root
+        mode: '0700'
+      changed_when: false
+
+    - name: Read the start of the shared media build budget
+      ansible.builtin.set_fact:
+        containercluster_media_agent_started: >-
+          {{ ((now(utc=true) - ('1970-01-01 00:00:00' | to_datetime)).total_seconds() | int) }}
+
+    - name: Report the native installer log for image construction
+      bootwright.core.containercluster_media_protocol:
+        phase: group
+        group: build-image
+        status: running
+        detail: installer-log
+      no_log: true
+
+    - name: Generate native cluster manifests for encrypted installation
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/timeout
+          - --kill-after={{ containercluster_media_agent_kill_grace | int }}s
+          - '{{ bootwright_cluster_media_request.budgets.buildSeconds | int }}s'
+          - '{{ containercluster_media_agent_installer }}'
+          - agent
+          - create
+          - cluster-manifests
+          - --dir
+          - '{{ containercluster_media_agent_work }}'
+      environment: '{{ containercluster_media_agent_environment }}'
+      when: bootwright_cluster_media_request.diskEncryption is defined
+      changed_when: true
+      no_log: true
+
+    - name: Set disk encryption in the generated AgentClusterInstall
+      ansible.builtin.copy:
+        content: >-
+          {{ lookup('ansible.builtin.file', containercluster_media_agent_work ~ '/cluster-manifests/agent-cluster-install.yaml', rstrip=false)
+             | from_yaml
+             | bootwright.core.agent_disk_encryption(bootwright_cluster_media_request.diskEncryption,
+                 bootwright_cluster_media_request.identity.cluster)
+             | bootwright.core.to_installer_yaml }}
+        dest: '{{ containercluster_media_agent_work }}/cluster-manifests/agent-cluster-install.yaml'
+        owner: root
+        group: root
+        mode: '0600'
+      when: bootwright_cluster_media_request.diskEncryption is defined
+      changed_when: true
+      no_log: true
+      diff: false
+
+    - name: Read the time left after native manifest generation
+      ansible.builtin.set_fact:
+        containercluster_media_agent_build_now: >-
+          {{ ((now(utc=true) - ('1970-01-01 00:00:00' | to_datetime)).total_seconds() | int) }}
+
+    - name: Freeze the remaining shared build budget
+      ansible.builtin.set_fact:
+        containercluster_media_agent_build_remaining: >-
+          {{ (bootwright_cluster_media_request.budgets.buildSeconds | int)
+             - (containercluster_media_agent_build_now | int)
+             + (containercluster_media_agent_started | int) }}
+
+    - name: Refuse an exhausted media build budget before image creation
+      ansible.builtin.assert:
+        that:
+          - containercluster_media_agent_build_remaining | int > 0
+        fail_msg: native manifest generation exhausted the shared media build budget
+        quiet: true
+
+    # The build runs under timeout with the budget the request froze, so it
+    # returns within that budget and one kill-after grace. Its output stays
+    # hidden, so the refusals after it name how it ended.
+    - name: Build the image this cluster's nodes boot
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/timeout
+          - --kill-after={{ containercluster_media_agent_kill_grace | int }}s
+          - '{{ containercluster_media_agent_build_remaining | int }}s'
+          - '{{ containercluster_media_agent_installer }}'
+          - agent
+          - create
+          - image
+          - --dir
+          - '{{ containercluster_media_agent_work }}'
+          - --log-level
+          - info
+      environment: '{{ containercluster_media_agent_environment }}'
+      no_log: true
+      register: containercluster_media_agent_built
+      changed_when: true
+      failed_when: false
+
+    # The installer's own messages are never forwarded, since they can name
+    # hosts and credentials, and the next build discards the work area its log
+    # is in.
+    - name: Refuse a build the installer failed
+      ansible.builtin.include_tasks: refuse.yml
+      vars:
+        containercluster_media_agent_refusal: build-refused
+        containercluster_media_agent_refusal_detail: ''
+      when:
+        - containercluster_media_agent_built.rc != 0
+        - containercluster_media_agent_built.rc not in containercluster_media_agent_budget_spent_codes
+
+    - name: Refuse a build its budget stopped
+      ansible.builtin.fail:
+        msg: >-
+          the installer was still building the boot image of cluster
+          {{ bootwright_cluster_media_request.identity.cluster }} when its build
+          budget of {{ bootwright_cluster_media_request.budgets.buildSeconds }}
+          seconds was spent, so timeout stopped it: the installer did not fail
+          on its own. Nothing was published, and a repeated apply discards the
+          work area and builds the image again.
+      when: containercluster_media_agent_built.rc in containercluster_media_agent_budget_spent_codes
+
+    # A base-image read from the release that fails for any reason but a
+    # missing file only warns, and the installer then downloads the base image
+    # from its compiled stream URL (retrieveBaseIso in
+    # pkg/asset/agent/image/baseiso.go for 4.20 and 4.21,
+    # pkg/asset/rhcos/iso.go for 4.22), so a mirror whose certificate does not
+    # verify would build an image its nodes cannot install from. Its log is the
+    # only sign, and the build's own output is never shown. The search matches
+    # each line from its start, so the pattern leads with any prefix.
+    - name: Read whether the installer fell back from the release's base image
+      ansible.builtin.find:
+        paths: '{{ containercluster_media_agent_work }}'
+        patterns: .openshift_install.log
+        hidden: true
+        file_type: file
+        contains: '.*(Downloading base ISO|Failed to extract base ISO from release payload)'
+      register: containercluster_media_agent_fallback
+
+    - name: Refuse an image built from a downloaded base image
+      ansible.builtin.include_tasks: refuse.yml
+      vars:
+        containercluster_media_agent_refusal: build-source-unreachable
+        containercluster_media_agent_refusal_detail: ''
+      when: containercluster_media_agent_fallback.matched | int > 0
+
+    - name: Find the image the installer produced
+      ansible.builtin.find:
+        paths: '{{ containercluster_media_agent_work }}'
+        patterns: 'agent.*.iso'
+        file_type: file
+      register: containercluster_media_agent_products
+
+    - name: Refuse a build that produced no single image
+      ansible.builtin.assert:
+        that:
+          - containercluster_media_agent_products.files | length == 1
+        fail_msg: the installer produced no single agent image for this cluster
+        quiet: true
+  always:
+    - name: Remove the trust and client wrapper lent to the build
+      ansible.builtin.file:
+        path: '{{ containercluster_media_agent_aids }}'
+        state: absent
+      changed_when: false
+
+- name: Publish fetched media through its private listener
+  ansible.builtin.include_tasks: publish.yml
+  when: bootwright_cluster_media_request.deliveryKind == 'fetch'
+
+- name: Keep pushed media in the controller work area
+  ansible.builtin.include_tasks: stage_push.yml
+  when: bootwright_cluster_media_request.deliveryKind == 'push'
+
+- name: Record what this image was built from
+  ansible.builtin.copy:
+    content: >-
+      {{ {'inputs': bootwright_cluster_media_digest,
+          'incarnation': bootwright_cluster_media_values.incarnation,
+          'rootVolumes': bootwright_cluster_media_values.rootVolumesBase64 | b64decode | from_json,
+          'installer': bootwright_cluster_media_request.release.version,
+          'flow': 'cluster-manifests-image' if bootwright_cluster_media_request.diskEncryption is defined else 'image'} | to_json }}
+    dest: '{{ containercluster_media_agent_receipt }}'
+    owner: root
+    group: root
+    mode: '0600'
+  when: not (containercluster_media_agent_published | bool)
+  changed_when: true

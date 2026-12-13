@@ -1,0 +1,11 @@
+---
+- name: Restart the management controller through the shared Redfish adapter
+  ansible.builtin.include_role:
+    name: bootwright.core.substrate_machine
+    tasks_from: redfish_controller_restart
+
+- name: Publish the Redfish answer through this substrate
+  ansible.builtin.set_fact:
+    substrate_baremetal_machine_port_result: '{{ substrate_machine_redfish_port_result }}'
+    substrate_baremetal_machine_port_refusal: '{{ substrate_machine_redfish_port_refusal }}'
+  no_log: true

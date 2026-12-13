@@ -1,0 +1,83 @@
+---
+# The installer polls the cluster API from this host, so before any node is
+# booted every endpoint name the plan froze an address for is proved to resolve
+# here to that address and to nothing else: any other answer is one the
+# installer may poll instead of the cluster. A slot with no address freezes no
+# name, so nothing here resolves it. The applications name is a wildcard, so a
+# second name beneath it, derived from the cluster name and cut to one DNS
+# label, proves the wildcard rather than a record written for the console
+# alone. A name that fails fails the block with its answers and the address it
+# must answer with, and nothing is booted.
+- name: Collect every name to resolve and the one address each must answer with
+  ansible.builtin.set_fact:
+    containercluster_install_agent_probes: >-
+      {{ bootwright_cluster_install_request.endpoints
+         + ([{'address': (containercluster_install_agent_applications | first).address,
+              'name': containercluster_install_agent_wildcard_label ~ '.'
+                      ~ (containercluster_install_agent_applications | first).name.split('.', 1)[1],
+              'wildcard': '*.' ~ (containercluster_install_agent_applications | first).name.split('.', 1)[1]}]
+            if containercluster_install_agent_applications | length > 0 else []) }}
+  vars:
+    containercluster_install_agent_applications: >-
+      {{ bootwright_cluster_install_request.endpoints
+         | selectattr('name', 'match', 'console-openshift-console[.]apps[.]') | list }}
+    containercluster_install_agent_wildcard_label: >-
+      {{ ('bootwright-' ~ bootwright_cluster_install_request.identity.cluster)[:63]
+         | regex_replace('-+$', '') }}
+
+# getent ahosts asks getaddrinfo for every address family this host is
+# configured for and prints one line per answer and socket type, the address
+# first; getent hosts would print only the IPv6 answers of a name that has
+# both (the resolution tests record both outputs). An answer is compared as
+# the text getent prints, which is the canonical form effective state freezes
+# for every address outside the deprecated IPv4-compatible range ::/96, which
+# glibc prints with a dotted quad. A name the resolver did not answer is asked
+# again, up to four attempts (retries: 3) ten seconds apart, because a resolver
+# that restarts or a zone still loading refuses for a moment. failed_when: false lets the refusal
+# below decide even a name that never answered, and an answer with a wrong
+# address ends the poll at once.
+- name: Resolve every name this cluster answers at
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/getent
+      - ahosts
+      - '{{ item.name }}'
+  loop: '{{ containercluster_install_agent_probes }}'
+  loop_control:
+    label: '{{ item.name }}'
+  register: containercluster_install_agent_resolution
+  until: containercluster_install_agent_resolution.rc | default(-1) == 0
+  retries: 3
+  delay: 10
+  changed_when: false
+  failed_when: false
+
+- name: Collect every name that does not answer with its frozen address alone
+  ansible.builtin.set_fact:
+    containercluster_install_agent_misresolved: >-
+      {%- set found = namespace(names=[]) -%}
+      {%- for result in containercluster_install_agent_resolution.results -%}
+      {%-   set answers = (result.stdout_lines | default([]) if result.rc | default(-1) == 0 else [])
+                          | map('regex_search', '^[^ ]+') | select | unique | list -%}
+      {%-   if answers != [result.item.address] -%}
+      {%-     set found.names = found.names + [
+                result.item.name
+                ~ (', which proves the ' ~ result.item.wildcard ~ ' wildcard,' if result.item.wildcard is defined else '')
+                ~ ' must resolve to ' ~ result.item.address ~ ' alone and resolves to '
+                ~ (answers | join(', ') if answers else 'no address')
+                ~ (' (getent ahosts exited ' ~ (result.rc | default(-1)) ~ ')' if result.rc | default(-1) not in [0, 2] else '')] -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {{ found.names }}
+  changed_when: false
+
+- name: Refuse to boot a cluster this host does not resolve to its frozen addresses
+  ansible.builtin.fail:
+    msg: >-
+      this host must resolve every name this cluster answers at to the address
+      the plan froze for it and to nothing else, because the installer polls the
+      cluster from here: {{ containercluster_install_agent_misresolved | join('; ') }}.
+      Route the cluster's zone to the resolver this graph declares and remove
+      every other answer for these names, then repeat the apply. No node was
+      booted.
+  when: containercluster_install_agent_misresolved | length > 0

@@ -1,0 +1,12 @@
+---
+- name: Reconcile one managed libvirt network
+  hosts: bootwright_target
+  gather_facts: false
+  any_errors_fatal: true
+  serial: 1
+  strategy: ansible.builtin.linear
+  tasks:
+    - name: Verify the provider and network
+      ansible.builtin.import_role:
+        name: bootwright.core.substrate_libvirt_host
+        tasks_from: network

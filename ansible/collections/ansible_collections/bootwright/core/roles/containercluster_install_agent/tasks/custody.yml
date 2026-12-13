@@ -1,0 +1,27 @@
+---
+# Rediscover custody on the controller after all node reads. Never widen a
+# wait into permission to power a machine if the endpoint stops answering.
+- name: Require the reviewed installation mode and media custody
+  ansible.builtin.assert:
+    that:
+      - mode in ('fresh', 'unstarted', 'continue', 'wait')
+      - state.media | symmetric_difference(state.ownMedia) | length == 0
+      - mode == 'fresh' or before.identity == bootwright_cluster_install_values.resumeIdentity
+      - mode != 'fresh' or not before.booted
+      - mode == 'wait' or (state.cluster == '' and state.release == '')
+      - mode != 'wait' or state.cluster == before.identity
+      - state.release == '' or state.release == bootwright_cluster_install_request.release.version
+      - >-
+        (mode in ('fresh', 'unstarted') and not before.inserted and
+         state.media | length == 0 and state.powered | length == 0)
+        or (mode in ('continue', 'wait') and before.booted and before.inserted)
+      - >-
+        mode != 'continue' or
+        (state.powered | length > 0 and state.powered | difference(state.ownMedia) | length == 0)
+    quiet: true
+    fail_msg: The cluster or its media changed after review. Check every node before continuing.
+  vars:
+    mode: '{{ bootwright_cluster_install_values.resumeMode | default("fresh") }}'
+    before: '{{ containercluster_install_agent_before.observation }}'
+    state: '{{ containercluster_install_agent_state }}'
+  no_log: true

@@ -1,0 +1,77 @@
+---
+# Prove the exact target immediately before destructive media is inserted.
+#
+# A machine this substrate created is reached through the controller that
+# realization started, and that controller serves exactly this one domain, so a
+# controller answering at all is the identity proof. What remains to establish
+# is that the machine is not running: an installer booting beside a running
+# guest would write to disks that guest is using.
+#
+# The result channel is the consumer's, so the power check names the refusal
+# it makes before it runs, in substrate_libvirt_machine_refusal, which the
+# consumer names to its runner when this proof fails, and the proof clears it
+# once it holds. A controller that did not answer names none: its own message,
+# printed below, is the refusal.
+- name: Clear the refusal an earlier proof named
+  ansible.builtin.set_fact:
+    substrate_libvirt_machine_refusal: ''
+
+# Firmware settings are a physical Machine's; a machine this substrate created
+# has none to apply, so a declaration reaching it fails closed before any read.
+- name: Refuse firmware settings this substrate does not apply
+  ansible.builtin.assert:
+    that:
+      - (bootwright_machine_port.firmware | default({})) | length == 0
+    fail_msg: >-
+      firmware settings are applied only to a bare-metal Machine, and this
+      machine's substrate created it; remove the firmware declaration
+    quiet: true
+
+- name: Refuse a physical disk proof on a virtual machine
+  ansible.builtin.assert:
+    that:
+      - (bootwright_machine_port.root_disk | default({})) | length == 0
+    fail_msg: a virtual machine has no physical root drive to prove; omit root_disk
+    quiet: true
+
+- name: Read the machine this installation is about to overwrite
+  bootwright.core.redfish_system_read:
+    endpoint: '{{ substrate_libvirt_machine_target_endpoint }}'
+    user: '{{ lookup("ansible.builtin.file", substrate_libvirt_machine_target_user, rstrip=false) }}'
+    password: '{{ lookup("ansible.builtin.file", substrate_libvirt_machine_target_password, rstrip=false) }}'
+    verify: '{{ substrate_libvirt_machine_target_verify }}'
+    ca_data: '{{ lookup("ansible.builtin.file", substrate_libvirt_machine_target_ca, rstrip=false) }}'
+    media: false
+  register: substrate_libvirt_machine_target
+  failed_when: false
+  no_log: true
+
+# The adapter's censored output keeps only the task name and the notice for a
+# hidden failure. A refusal the operator acts on is a named reason. The
+# controller's own refusal is reported here, where no credential is.
+- name: Refuse a machine whose controller does not answer
+  ansible.builtin.assert:
+    that:
+      - (substrate_libvirt_machine_target.power | default('')) | length > 0
+    fail_msg: >-
+      this machine's management controller did not answer, so the machine an
+      installation would overwrite is unknown:
+      {{ (substrate_libvirt_machine_target.msg | default('') | string | bootwright.core.printable)[:512] }}
+    quiet: true
+
+- name: Name the power check as the refusal this proof makes
+  ansible.builtin.set_fact:
+    substrate_libvirt_machine_refusal: machine-running
+
+- name: Refuse a machine that is running
+  ansible.builtin.assert:
+    that:
+      - substrate_libvirt_machine_target.power == 'Off'
+    fail_msg: >-
+      this machine is running, and an installation erases its disk; stop it
+      explicitly before installing over it
+    quiet: true
+
+- name: Clear the refusal now that the machine is proved
+  ansible.builtin.set_fact:
+    substrate_libvirt_machine_refusal: ''

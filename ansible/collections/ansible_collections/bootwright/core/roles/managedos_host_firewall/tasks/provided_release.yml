@@ -1,0 +1,55 @@
+---
+# The daemon preparation's removal releases its provided-host record and
+# changes no setting on the host: firewalld stays as the apply left it.
+- name: Validate the provided-host record release
+  ansible.builtin.assert:
+    that:
+      - bootwright_os_firewall_values.ledgerOwnership is match('^ctx-[0-9a-f]{32}$(?!\n)')
+      - bootwright_os_firewall_values.ledgerOperation is match('^op-[0-9a-f]{32}$(?!\n)')
+      - bootwright_os_firewall_values.ledgerRelease == 'release'
+      - bootwright_os_firewall_values.ledgerDestroy is match('^op-[0-9a-f]{32}$(?!\n)')
+    quiet: true
+  no_log: true
+
+- name: Mark the daemon preparation's provided-host record released and read its prior values
+  bootwright.core.managedos_host_firewall:
+    operation: release
+    mark: '{{ bootwright_os_firewall_values.mark }}'
+    services: '{{ managedos_host_firewall_services }}'
+    stamp:
+      context: '{{ bootwright_os_firewall_values.ledgerContext }}'
+      ownership: '{{ bootwright_os_firewall_values.ledgerOwnership }}'
+      operation: '{{ bootwright_os_firewall_values.ledgerOperation }}'
+    block: '{{ bootwright_os_firewall_request.identity.block }}'
+    request: '{{ bootwright_os_firewall_digest }}'
+    destroy: '{{ bootwright_os_firewall_values.ledgerDestroy }}'
+  register: managedos_host_firewall_released
+  failed_when: false
+  timeout: 90
+  no_log: true
+
+- name: Publish a bounded provided-host record refusal
+  bootwright.core.managedos_firewall_protocol:
+    phase: refused
+    reason: '{{ managedos_host_firewall_released.reason }}'
+    detail: "{{ managedos_host_firewall_released.detail | default('') }}"
+  when:
+    - not (managedos_host_firewall_released.ok | default(false) | bool)
+    - managedos_host_firewall_released.reason | default('') in managedos_host_firewall_refusals
+  no_log: true
+
+- name: Refuse a provided-host record which did not answer
+  ansible.builtin.fail:
+    msg: 'The provided host firewall record did not answer with bounded evidence'
+  when: not (managedos_host_firewall_released.ok | default(false) | bool)
+
+- name: Publish the released provided-host record
+  bootwright.core.managedos_firewall_protocol:
+    phase: completed
+    digest: '{{ bootwright_os_firewall_digest }}'
+    services: []
+    removed: true
+    ledger: '{{ managedos_host_firewall_released.state }}'
+    settings: '{{ managedos_host_firewall_released.settings }}'
+    outcome: unchanged
+  no_log: true

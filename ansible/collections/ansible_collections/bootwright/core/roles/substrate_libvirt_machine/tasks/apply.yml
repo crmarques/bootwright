@@ -1,0 +1,180 @@
+---
+- name: Validate the frozen machine request
+  ansible.builtin.assert:
+    that:
+      - bootwright_substrate_machine_request.version == 'machine-libvirt-v1'
+      - bootwright_substrate_machine_request.identity.context is match('^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$(?!\n)')
+      - bootwright_substrate_machine_request.identity.object is match('^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$(?!\n)')
+      - bootwright_substrate_machine_request.directory == '/var/lib/libvirt/images/bootwright/'
+        ~ bootwright_substrate_machine_request.identity.context ~ '/machines/' ~ bootwright_substrate_machine_request.identity.object
+      - bootwright_substrate_machine_digest is match('^[0-9a-f]{64}$(?!\n)')
+    quiet: true
+  no_log: true
+
+- name: Complete the qualified execution handoff
+  bootwright.core.substrate_libvirt_machine_protocol:
+    phase: loaded
+  no_log: true
+
+- name: Prove the owned disks before any effect
+  bootwright.core.libvirt_disk_ownership:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
+    request: '{{ bootwright_substrate_machine_request }}'
+    state: proved
+
+- name: Report disk creation
+  bootwright.core.substrate_libvirt_machine_protocol:
+    phase: group
+    group: create-disks
+    status: running
+  no_log: true
+
+- name: Observe the machine before changing it
+  bootwright.core.libvirt_domain_inspect:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
+    definition: true
+    uuid_holder: true
+    request: '{{ bootwright_substrate_machine_request }}'
+  register: substrate_libvirt_machine_before
+
+- name: Refuse a same-named domain this context does not own
+  ansible.builtin.assert:
+    that:
+      - substrate_libvirt_machine_before.observation.domain | length == 0
+        or substrate_libvirt_machine_before.observation.owned
+    fail_msg: >-
+      a libvirt domain named {{ bootwright_substrate_machine_request.domain }}
+      exists without this context's ownership of Machine
+      {{ bootwright_substrate_machine_request.identity.object }} under UUID
+      {{ bootwright_substrate_machine_request.uuid }}; remove or rename it, then
+      repeat the apply
+    quiet: true
+
+- name: Prove the persistent owner before redefining an existing domain
+  ansible.builtin.assert:
+    that:
+      - substrate_libvirt_machine_before.observation.answered
+      - substrate_libvirt_machine_before.observation.uuidHolder | length == 0
+      - substrate_libvirt_machine_before.observation.domain | length == 0
+      - substrate_libvirt_machine_before.observation.domainAnswered is sameas true
+      - substrate_libvirt_machine_before.observation.domain | length == 0
+        or substrate_libvirt_machine_before.definitionOwned is sameas true
+    fail_msg: libvirt did not prove that this domain is absent or that its persistent definition belongs to this Machine
+    quiet: true
+
+- name: Refuse to redefine a domain with changed disk custody
+  ansible.builtin.assert:
+    that:
+      - not (substrate_libvirt_machine_before.observation.custodyDrift | default(false))
+    fail_msg: the owned domain's disk bindings differ from the apply or could not be proved
+    quiet: true
+
+- name: Refuse an owned disk whose size is not the size the profile froze
+  ansible.builtin.assert:
+    that:
+      - not item.0.present or item.0.sizeGiB == item.1.sizeGiB
+    fail_msg: an owned disk is not the size the profile declares, and is never resized
+    quiet: true
+  loop: '{{ substrate_libvirt_machine_before.observation.disks | zip(bootwright_substrate_machine_request.disks) | list }}'
+  loop_control:
+    label: '{{ item.0.name }}'
+
+- name: Publish the owned disk directory and its images
+  bootwright.core.libvirt_disk_ownership:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
+    request: '{{ bootwright_substrate_machine_request }}'
+    state: present
+  register: substrate_libvirt_machine_directory
+
+- name: Report disk creation completion
+  bootwright.core.substrate_libvirt_machine_protocol:
+    phase: group
+    group: create-disks
+    status: ok
+  no_log: true
+
+- name: Report domain definition
+  bootwright.core.substrate_libvirt_machine_protocol:
+    phase: group
+    group: define-domain
+    status: running
+  no_log: true
+
+- name: Use this invocation's private definitions
+  block:
+    - name: Create the private definition directory
+      bootwright.core.lifecycle_scratch:
+        root: '{{ bootwright_run_scratch }}'
+        scope: libvirt-machine
+      register: substrate_libvirt_machine_scratch
+
+    - name: Publish the domain definition
+      ansible.builtin.template:
+        src: domain.xml.j2
+        dest: '{{ substrate_libvirt_machine_domain_xml }}'
+        owner: root
+        group: root
+        mode: '0600'
+      changed_when: false
+
+    - name: Define the machine without autostart and leave it powered off
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/virsh
+          - --connect
+          - '{{ bootwright_substrate_machine_request.uri }}'
+          - define
+          - '{{ substrate_libvirt_machine_domain_xml }}'
+      changed_when: false
+
+    - name: Compare the persistent definition the define left
+      bootwright.core.libvirt_domain_inspect:
+        creator: '{{ bootwright_substrate_machine_values.creator }}'
+        definition_only: true
+        request: '{{ bootwright_substrate_machine_request }}'
+      register: substrate_libvirt_machine_defined
+      changed_when: >-
+        substrate_libvirt_machine_before.observation.domain | length == 0
+        or substrate_libvirt_machine_before.definition is none
+        or substrate_libvirt_machine_defined.definition is none
+        or substrate_libvirt_machine_before.definition != substrate_libvirt_machine_defined.definition
+  always:
+    - name: Remove the private definition directory
+      bootwright.core.lifecycle_scratch:
+        root: '{{ bootwright_run_scratch }}'
+        scope: libvirt-machine
+        state: absent
+        remove_root: "{{ bootwright_substrate_machine_request.placement.connection == 'ssh' }}"
+      when: substrate_libvirt_machine_scratch is succeeded
+
+- name: Report domain definition completion
+  bootwright.core.substrate_libvirt_machine_protocol:
+    phase: group
+    group: define-domain
+    status: ok
+  no_log: true
+
+- name: Verify the resulting domain, disks and recorded identities
+  bootwright.core.libvirt_domain_inspect:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
+    request: '{{ bootwright_substrate_machine_request }}'
+    definition: true
+    uuid_holder: true
+  register: substrate_libvirt_machine_after
+
+- name: Prove storage custody after the operation
+  bootwright.core.libvirt_disk_ownership:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
+    request: '{{ bootwright_substrate_machine_request }}'
+    state: proved
+  register: substrate_libvirt_machine_disk_owner
+
+- name: Publish bounded domain evidence
+  bootwright.core.substrate_libvirt_machine_protocol:
+    phase: completed
+    outcome: changed
+    digest: '{{ bootwright_substrate_machine_digest }}'
+    observation: '{{ substrate_libvirt_machine_after.observation }}'
+    storage: '{{ substrate_libvirt_machine_disk_owner.held }}'
+    request: '{{ bootwright_substrate_machine_request }}'
+  no_log: true

@@ -1,0 +1,56 @@
+---
+# Derived from the frozen request only. Nothing here is authored by desired
+# state, and no value selects an executable, a role or a task file.
+substrate_libvirt_host_definitions: '{{ bootwright_run_scratch }}/libvirt-host'
+substrate_libvirt_host_managed: >-
+  {{ bootwright_substrate_host_request.networks | selectattr('managed') | list }}
+# The firewall readiness barrier is held while the provider defines a managed
+# network or a VLAN leg; its unit is named either way, so an apply that drops
+# the last one takes it back.
+substrate_libvirt_host_barrier_wanted: >-
+  {{ substrate_libvirt_host_managed | length > 0 or bootwright_substrate_host_request.routing is defined }}
+# The managed networks that were not already active and owned once the drivers
+# ran, before this attempt defined any. Their count is what makes an apply
+# changed rather than a replay.
+substrate_libvirt_host_incomplete_networks: >-
+  {{ substrate_libvirt_host_running.observation.networks
+     | selectattr('managed')
+     | rejectattr('state', 'equalto', 'active')
+     | list }}
+# The names of the managed networks that already run, and keep for their next
+# start, the definition the request froze, read once the network driver runs.
+substrate_libvirt_host_carried: >-
+  {{ substrate_libvirt_host_running.observation.networks
+     | selectattr('managed')
+     | selectattr('definition')
+     | map(attribute='name')
+     | list }}
+# The managed networks this attempt defines: every one the host does not carry
+# as frozen, a missing one included. A replay over networks that carry it
+# defines none, and each one it defines makes the apply changed.
+substrate_libvirt_host_redefined: >-
+  {{ substrate_libvirt_host_managed
+     | rejectattr('name', 'in', substrate_libvirt_host_carried)
+     | list }}
+# The owned managed networks that run another definition than the frozen one,
+# each with the domains plugged into it, read once the network driver runs.
+# Each is also redefined, and only a restart makes it run what was defined.
+substrate_libvirt_host_restarted: '{{ substrate_libvirt_host_running.observation.drifted }}'
+# The managed networks this context actually owns on the host right now. A
+# removal touches exactly these, never a foreign network of the same name.
+substrate_libvirt_host_owned_networks: >-
+  {{ substrate_libvirt_host_before.observation.networks
+     | selectattr('managed')
+     | selectattr('owned')
+     | list }}
+# The managed networks the running observation did not report set to
+# autostart. Each is set to autostart once it runs, so a replay re-enables an
+# autostart switched off and reports the change, and sets none it finds on.
+substrate_libvirt_host_autostarted: >-
+  {{ substrate_libvirt_host_managed
+     | rejectattr('name', 'in', substrate_libvirt_host_running.observation.networks
+                  | selectattr('managed')
+                  | selectattr('autostart')
+                  | map(attribute='name')
+                  | list)
+     | list }}

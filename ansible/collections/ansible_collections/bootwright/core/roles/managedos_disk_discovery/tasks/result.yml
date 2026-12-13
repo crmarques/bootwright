@@ -1,0 +1,13 @@
+---
+# The diagnostic of each code and phase lives beside the codes, in
+# module_utils/disk_discovery_runtime, and the filter prints only that text.
+- name: Stop at an unproved disk discovery operation
+  ansible.builtin.assert:
+    that:
+      - not (managedos_disk_discovery_result.failed | default(false) | bool)
+      - managedos_disk_discovery_result.discovery_failure is not defined
+      - managedos_disk_discovery_result.evidence is defined
+    fail_msg: >-
+      {{ managedos_disk_discovery_result | bootwright.core.disk_discovery_refusal }}.
+      Preserve the recorded operation and resolve this refusal before continuing it.
+    quiet: true

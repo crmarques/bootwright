@@ -1,0 +1,64 @@
+---
+# Derived from the frozen request only. Nothing here is authored by desired
+# state, and no value selects an executable, a role or a task file.
+containercluster_media_agent_work: '{{ bootwright_cluster_media_request.workRoot }}'
+containercluster_media_agent_area: "{{ ['clusters', bootwright_cluster_media_request.identity.cluster] }}"
+# Pushed delivery never enters a served root; its frozen image path is proved
+# equal to this file before any build or removal.
+containercluster_media_agent_push_image: '{{ containercluster_media_agent_work }}/agent.iso'
+containercluster_media_agent_private: '{{ bootwright_cluster_media_request.image.path }}'
+# The receipt records what the published image was built from, so a replay
+# proves that building again would change nothing without reading the image.
+containercluster_media_agent_receipt: '{{ containercluster_media_agent_work }}/bootwright-media.json'
+# The administrator kubeconfig the cluster's installation keeps in this work
+# area (containercluster_install_agent_kubeconfig), and the inspection's 64 KiB
+# read bound on it.
+containercluster_media_agent_kubeconfig: '{{ containercluster_media_agent_work }}/.bootwright-kubeconfig'
+containercluster_media_agent_kubeconfig_bound: 65536
+# A recovery keeps the context ID. A reused name alone grants no access.
+containercluster_media_agent_built_by: >-
+  {{ (containercluster_media_agent_built.content | b64decode | from_json).incarnation
+     if containercluster_media_agent_built.content is defined else '' }}
+containercluster_media_agent_foreign: >-
+  {{ containercluster_media_agent_built_by | length > 0
+     and containercluster_media_agent_built_by != bootwright_cluster_media_values.incarnation | default('') }}
+containercluster_media_agent_installer: '{{ bootwright_cluster_media_values.installer }}'
+# The installer reads the release payload through `oc`, which it finds by name
+# on its search path, and runs every such read with --insecure=true, which turns
+# off the check of the registry's certificate (pkg/asset/agent/image/releaseextract.go
+# for 4.20 and 4.21, pkg/asset/rhcos/releaseextract.go for 4.22 and later, and
+# pkg/asset/agent/common.go in openshift/installer). The build's path leads
+# with a wrapper that drops that flag and runs the client the controller stage
+# published for the same release, so the read verifies the registry against
+# Go's system roots. Go reads those from SSL_CERT_DIR as well as the system
+# bundle file, so the build adds the directory holding the trust bundles the
+# cluster selects, lent for this build alone, and the system directories after
+# it. The selected bundles are then trusted for every peer the installer
+# reaches over TLS, the publisher registry, the base image host and an HTTPS
+# proxy among them, as additionalTrustBundlePolicy Always makes them on the
+# nodes. The build egress adds only its route.
+containercluster_media_agent_aids: '{{ containercluster_media_agent_work }}/.bootwright-build'
+containercluster_media_agent_lent_trust: '{{ containercluster_media_agent_aids }}/trust'
+containercluster_media_agent_wrapper: '{{ containercluster_media_agent_aids }}/bin'
+# The installer removes and then extracts the release's base image into
+# $XDG_CACHE_HOME/agent/image_cache (extractFileFromImage in
+# pkg/asset/agent/image/releaseextract.go), so builds of several clusters
+# running at once under one HOME replace each other's file mid-read. Each build
+# keeps that cache in its own work area, which the always section removes.
+containercluster_media_agent_cache: '{{ containercluster_media_agent_aids }}/cache'
+containercluster_media_agent_environment: >-
+  {{ bootwright_cluster_media_request.buildEgress | default({})
+     | combine({'PATH': containercluster_media_agent_wrapper ~ ':' ~ (bootwright_cluster_media_values.oc | dirname) ~ ':/usr/bin:/usr/sbin',
+                'SSL_CERT_DIR': containercluster_media_agent_lent_trust ~ ':/etc/pki/tls/certs:/etc/ssl/certs',
+                'XDG_CACHE_HOME': containercluster_media_agent_cache}) }}
+# The unguessable directory this attempt publishes in. The token is minted by
+# the attempt, so it names a path that exists in no request and no log.
+containercluster_media_agent_directory: >-
+  {{ containercluster_media_agent_private }}/{{ containercluster_media_agent_token.stdout | default('') | trim }}
+# The image is already this request's when the receipt names this exact digest
+# and the published image is still there.
+containercluster_media_agent_published: >-
+  {{ containercluster_media_agent_before.observation.image | default(false)
+     and containercluster_media_agent_before.observation.inputs | default('') == bootwright_cluster_media_digest
+     and containercluster_media_agent_before.observation.installer | default('')
+         == bootwright_cluster_media_request.release.version }}

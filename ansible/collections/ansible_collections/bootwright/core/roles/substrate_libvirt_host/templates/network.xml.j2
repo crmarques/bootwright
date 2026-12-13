@@ -1,0 +1,33 @@
+{#- One managed libvirt network, exactly as the frozen request declares it.
+    The built-in resolver and address assignment stay off so a managed DNSServer
+    may bind the bridge address; the bridge joins the host firewall's trusted
+    zone, because the guests exist to reach the controller's services and the
+    zone libvirt would choose rejects them; and the ownership metadata is what
+    makes this network this context's to change and remove. -#}
+<network>
+  <name>{{ item.name }}</name>
+  <uuid>{{ item.uuid }}</uuid>
+{% if item.forward | default('') == 'bridge' %}
+  <forward mode="bridge"/>
+  <bridge name="{{ item.bridge | e }}"/>
+{% else %}
+  <bridge name="{{ item.bridge | e }}" stp="on" delay="0" zone="trusted"/>
+{% if item.forward | default('') and item.forward != 'none' %}
+  <forward mode="{{ item.forward }}"/>
+{% endif %}
+{% if item.mtu | default(0) %}
+  <mtu size="{{ item.mtu }}"/>
+{% endif %}
+  <dns enable="no"/>
+  <ip{% if ':' in item.address %} family="ipv6"{% endif %} address="{{ item.address.split('/')[0] }}" prefix="{{ item.address.split('/')[1] }}"/>
+{% endif %}
+  <metadata>
+    <bw:owner xmlns:bw="https://bootwright.io/substrate/v1">
+      <bw:context>{{ bootwright_substrate_host_request.identity.context }}</bw:context>
+      <bw:ownershipId>{{ bootwright_substrate_host_request.identity.ownershipId }}</bw:ownershipId>
+      <bw:creator>{{ bootwright_substrate_host_values.creator }}</bw:creator>
+      <bw:provider>{{ bootwright_substrate_host_request.identity.object }}</bw:provider>
+      <bw:attachment>{{ item.name }}</bw:attachment>
+    </bw:owner>
+  </metadata>
+</network>

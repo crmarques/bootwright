@@ -1,0 +1,251 @@
+argument_specs:
+  apply:
+    short_description: Install one Bootwright-managed operating system and prove it completed.
+    options: &request
+      bootwright_os_install_values:
+        type: dict
+      bootwright_os_install_request:
+        type: dict
+        required: true
+        options:
+          address:
+            type: str
+            required: true
+          bootMedia:
+            type: dict
+            required: false
+          cloudInit:
+            type: dict
+            required: false
+          # The waits an apply performs, which the run's deadline covers.
+          budgets:
+            type: dict
+            required: true
+            options:
+              identity: &budget
+                type: dict
+                required: true
+                options:
+                  attemptSeconds:
+                    type: int
+                    required: true
+                  attempts:
+                    type: int
+                    required: true
+                  delaySeconds:
+                    type: int
+                    required: true
+              installer: *budget
+              networkApply: *budget
+              networkReconnect: *budget
+              reachability: *budget
+              reboot: *budget
+              # The worker sessions' timeouts in seconds, zero where none runs.
+              sessions:
+                type: dict
+                required: true
+                options:
+                  registration: &seconds
+                    type: int
+                    required: true
+                  unregistration: *seconds
+                  update: *seconds
+                  updateCompletion: *seconds
+                  # Present only where an observation reads a registration or an update.
+                  inspection:
+                    type: int
+                    required: false
+          discoveryProof:
+            type: dict
+            required: false
+          diskEncryption:
+            type: dict
+            required: false
+            options:
+              recoveryPassphraseRef:
+                type: str
+                required: true
+          expectedRelease:
+            type: str
+            required: true
+          fleetKeyRef:
+            type: str
+            required: true
+          hostKeyPath:
+            type: str
+            required: true
+          hostname:
+            type: str
+            required: true
+          identity:
+            type: dict
+            required: true
+          image:
+            type: dict
+            required: false
+          installerArguments:
+            type: list
+            elements: str
+            required: true
+          kickstart:
+            type: str
+            required: true
+          markerPath:
+            type: str
+            required: true
+          network:
+            type: dict
+            required: true
+            options:
+              checkpointSeconds:
+                type: int
+                required: true
+              document:
+                type: dict
+                required: true
+              documentPath:
+                type: str
+                required: true
+              markerPath:
+                type: str
+                required: true
+          placement:
+            type: dict
+            required: true
+          private:
+            type: dict
+            required: false
+          registration:
+            type: dict
+            required: false
+            options:
+              activationKeyRef:
+                type: str
+                required: true
+              entitlementRef:
+                type: str
+                required: true
+              installSource:
+                type: bool
+                required: false
+              organizationRef:
+                type: str
+                required: true
+              repositories:
+                type: dict
+                required: true
+                options:
+                  disable:
+                    type: list
+                    elements: str
+                    required: true
+                  enable:
+                    type: list
+                    elements: str
+                    required: true
+              satellite:
+                type: dict
+                required: false
+                options:
+                  contentView:
+                    type: str
+                    required: false
+                  lifecycleEnvironment:
+                    type: str
+                    required: false
+                  contentBaseURL:
+                    type: str
+                    required: true
+                  hostname:
+                    type: str
+                    required: true
+                  tlsVerification:
+                    type: str
+                    required: false
+                    choices:
+                      - full
+                      - certificate
+                      - none
+                  trustBundleRef:
+                    type: str
+                    required: true
+          # The proofs a completion requires, which Go derives and judges.
+          requires:
+            type: dict
+            required: true
+            options:
+              fips: &required
+                type: bool
+                required: true
+              cloudInit:
+                type: bool
+              tpm2:
+                type: bool
+              registration: *required
+              rootEncryption: *required
+              rootWWN: *required
+              selinux: *required
+              update: *required
+          selinux:
+            type: str
+            required: true
+            choices:
+              - managed
+              - external
+          servedRoot:
+            type: str
+            required: true
+          target:
+            type: dict
+            required: true
+          eraseOnRemoval:
+            type: bool
+            required: false
+          termination:
+            type: dict
+            required: false
+          tlsCertificateRef:
+            type: str
+            required: false
+          tree:
+            type: dict
+            required: false
+          treeMedia:
+            type: dict
+            required: false
+          update:
+            type: dict
+            required: false
+            options:
+              policy:
+                type: str
+                required: true
+                choices:
+                  - withinRelease
+                  - toRelease
+                  - toLatest
+          user:
+            type: str
+            required: true
+          version:
+            type: str
+            required: true
+            choices:
+              - os-install-anaconda-v1
+      bootwright_os_install_digest:
+        type: str
+        required: true
+      bootwright_run_scratch:
+        type: path
+        required: true
+      bootwright_os_install_material:
+        type: dict
+        required: true
+
+  observe:
+    short_description: Observe one frozen installation without changing it.
+    options: *request
+
+  destroy:
+    short_description: Remove what one frozen installation published and prove its absence.
+    options: *request

@@ -1,0 +1,105 @@
+---
+- name: Validate the frozen installation request
+  ansible.builtin.assert:
+    that:
+      - bootwright_cluster_install_request.version == 'cluster-install-agent-v1'
+      - bootwright_cluster_install_request.workRoot.startswith('/var/lib/bootwright-hosted/')
+      - >-
+        bootwright_cluster_install_request.workRoot
+        == '/var/lib/bootwright-hosted/' ~ bootwright_cluster_install_request.identity.context
+           ~ '/clusters/' ~ bootwright_cluster_install_request.identity.cluster
+      - bootwright_cluster_install_digest is match('^[0-9a-f]{64}$(?!\n)')
+    quiet: true
+  no_log: true
+
+- name: Complete the qualified execution handoff
+  bootwright.core.containercluster_install_protocol:
+    phase: loaded
+  no_log: true
+
+# The boot and release task files reach each node's substrate only inside
+# their loops, after the nodes before it were booted or released. A node whose
+# arm the substrate has no machine port for refuses here, before any node is
+# touched; the substrate's own dispatch refuses it again at each entry point.
+- name: Refuse a node substrate the substrate has no machine port for
+  ansible.builtin.include_role:
+    name: bootwright.core.substrate_machine
+    tasks_from: admit
+  vars:
+    bootwright_machine_arm: '{{ containercluster_install_agent_node.substrate }}'
+  loop: '{{ bootwright_cluster_install_request.nodes }}'
+  loop_control:
+    loop_var: containercluster_install_agent_node
+    label: '{{ containercluster_install_agent_node.machine }}'
+
+- name: Prove the context's hosted cluster directories before any effect
+  bootwright.core.hosted_area:
+    context: '{{ bootwright_cluster_install_request.identity.context }}'
+    path: '{{ containercluster_install_agent_area }}'
+    state: proved
+
+- name: Read the media's logical root-volume binding
+  ansible.builtin.slurp:
+    src: '{{ bootwright_cluster_install_request.workRoot }}/bootwright-media.json'
+  register: containercluster_install_agent_volume_receipt
+  when: >-
+    bootwright_cluster_install_request.nodes
+    | selectattr('hardware', 'defined') | selectattr('hardware.rootVolumeRef', 'defined') | list | length > 0
+  no_log: true
+
+- name: Refuse media whose logical root volume differs from its Machine proof
+  ansible.builtin.include_tasks: root_volume_refused.yml
+  vars:
+    containercluster_install_agent_refused_volume_node: '{{ ansible_loop.index0 }}'
+  no_log: true
+  loop: '{{ bootwright_cluster_install_request.nodes }}'
+  loop_control:
+    extended: true
+    label: '{{ item.machine }}'
+  when:
+    - item.physical | default(false) and item.hardware.rootVolumeRef is defined
+    - >-
+      ((containercluster_install_agent_volume_receipt.content | b64decode | from_json).rootVolumes[item.name] | default(none))
+      != (bootwright_cluster_install_values['pinnedRootVolumeBase64Node' ~ ansible_loop.index0] | b64decode | from_json)
+
+- name: Report name resolution
+  bootwright.core.containercluster_install_protocol:
+    phase: group
+    group: verify-resolution
+    status: running
+  no_log: true
+
+- name: Prove this host resolves every name the cluster answers at
+  ansible.builtin.import_tasks: resolve.yml
+
+- name: Report name resolution completion
+  bootwright.core.containercluster_install_protocol:
+    phase: group
+    group: verify-resolution
+    status: ok
+  no_log: true
+
+# Every read of the cluster goes through the copy of the installer's
+# kubeconfig this installation keeps, which follows the installer's file only
+# while that file is whole, within the inspection's bound and names the same
+# identity. It is taken here, before any effect, so every later read of this
+# attempt and of any resolution after it has one to go through.
+- name: Keep the installer's kubeconfig while it is whole and observe what this installation already recorded
+  bootwright.core.containercluster_install_inspect:
+    request: '{{ bootwright_cluster_install_request }}'
+    keep: true
+  register: containercluster_install_agent_before
+  no_log: true
+
+# Without a kept copy naming this build's identity no read of the cluster can
+# prove it, so booting a node would start an installation nothing could ever
+# prove complete. This refuses before the first effect instead.
+- name: Refuse an installation with no whole kubeconfig to read its cluster through
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    containercluster_install_agent_refusal: wait-restore-refused
+    containercluster_install_agent_refusal_detail: before-boot
+  when: (containercluster_install_agent_before.observation.identity | default('')) | length == 0
+
+- name: Read cluster state before the node phase
+  ansible.builtin.import_tasks: cluster_state.yml

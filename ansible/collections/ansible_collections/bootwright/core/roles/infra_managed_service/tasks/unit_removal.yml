@@ -1,0 +1,25 @@
+---
+- name: Retire the owned unit and container
+  bootwright.core.infra_service_ownership:
+    request: '{{ bootwright_managed_service_request }}'
+    creator: '{{ bootwright_managed_service_values.creator }}'
+    state: removed-unit
+  register: infra_managed_service_unit_removed
+
+- name: Remove the owned content root
+  bootwright.core.infra_service_ownership:
+    request: '{{ bootwright_managed_service_request }}'
+    creator: '{{ bootwright_managed_service_values.creator }}'
+    state: removed-directory
+  register: infra_managed_service_root_removed
+
+# The content root is <hosted root>/<context>/services/<kind>/<name>, as the
+# entry point's validation requires, so these are the kind's, the services'
+# and the context's directories, each removed only once empty and never
+# recursively; the hosted root itself is never reached.
+- name: Remove the service's and the context's directories once empty
+  bootwright.core.hosted_area:
+    context: '{{ infra_managed_service_owned.context }}'
+    path: '{{ infra_managed_service_owned.area }}'
+    state: absent
+  register: infra_managed_service_parents

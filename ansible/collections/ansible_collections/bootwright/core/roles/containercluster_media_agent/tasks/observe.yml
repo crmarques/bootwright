@@ -1,0 +1,90 @@
+---
+- name: Validate the frozen boot-media request
+  ansible.builtin.assert:
+    that:
+      - bootwright_cluster_media_request.version == 'cluster-media-agent-v1'
+      - bootwright_cluster_media_digest is match('^[0-9a-f]{64}$(?!\n)')
+    quiet: true
+  no_log: true
+
+- name: Complete the qualified execution handoff
+  bootwright.core.containercluster_media_protocol:
+    phase: loaded
+  no_log: true
+
+- name: Observe what this block published, without changing any of it
+  bootwright.core.containercluster_media_inspect:
+    request: '{{ bootwright_cluster_media_request }}'
+  register: containercluster_media_agent_observed
+
+- name: Read which context incarnation built the work area
+  ansible.builtin.slurp:
+    src: '{{ containercluster_media_agent_receipt }}'
+  register: containercluster_media_agent_built
+  failed_when: false
+  when: bootwright_cluster_media_output is defined
+
+# Declared only before a removal that deletes this work area while custody
+# holds no administrator access for the cluster: the copy the installation
+# kept is handed over, unproved, so it is never deleted while custody holds
+# none. Only a whole regular file within the bound is offered; a kept copy that
+# is present but not a regular file, a link included, or over the bound refuses,
+# naming it, as does an area an earlier context of the same name built, so the
+# removal after this read never runs. An empty or absent copy offers nothing.
+- name: Refuse the hand-over from a work area an earlier context of the same name built
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    containercluster_media_agent_refusal: media-foreign
+    containercluster_media_agent_refusal_detail: ''
+  when:
+    - bootwright_cluster_media_output is defined
+    - containercluster_media_agent_foreign | bool
+
+- name: Read the administrator access the installation kept
+  ansible.builtin.stat:
+    path: '{{ containercluster_media_agent_kubeconfig }}'
+    follow: false
+    get_checksum: false
+  register: containercluster_media_agent_kept
+  when: bootwright_cluster_media_output is defined
+  no_log: true
+
+- name: Refuse a kept administrator access that cannot be read whole
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    containercluster_media_agent_refusal: keep-unreadable
+    containercluster_media_agent_refusal_detail: >-
+      {{ 'not-regular' if not (containercluster_media_agent_kept.stat.isreg | default(false)) else 'over-bound' }}
+  when:
+    - bootwright_cluster_media_output is defined
+    - not (containercluster_media_agent_foreign | bool)
+    - containercluster_media_agent_kept.stat.exists | default(false)
+    - >-
+      not (containercluster_media_agent_kept.stat.isreg | default(false))
+      or containercluster_media_agent_kept.stat.size | default(0) > containercluster_media_agent_kubeconfig_bound
+
+- name: Offer the kept administrator access for custody, unproved
+  check_mode: false
+  ansible.builtin.copy:
+    src: '{{ containercluster_media_agent_kubeconfig }}'
+    dest: '{{ bootwright_cluster_media_output.kubeconfig }}'
+    remote_src: true
+    owner: root
+    group: root
+    mode: '0600'
+  when:
+    - bootwright_cluster_media_output is defined
+    - containercluster_media_agent_kept.stat.isreg | default(false)
+    - containercluster_media_agent_kept.stat.size | default(0) > 0
+    - containercluster_media_agent_kept.stat.size | default(0) <= containercluster_media_agent_kubeconfig_bound
+    - not (containercluster_media_agent_foreign | bool)
+  no_log: true
+
+- name: Publish what the observation found
+  bootwright.core.containercluster_media_protocol:
+    phase: completed
+    outcome: unchanged
+    digest: '{{ bootwright_cluster_media_digest }}'
+    observation: '{{ containercluster_media_agent_observed.observation }}'
+    observed: true
+  no_log: true

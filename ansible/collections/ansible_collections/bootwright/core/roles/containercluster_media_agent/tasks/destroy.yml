@@ -1,0 +1,126 @@
+---
+- name: Validate the frozen boot-media request
+  ansible.builtin.assert:
+    that:
+      - bootwright_cluster_media_request.version == 'cluster-media-agent-v1'
+      - bootwright_cluster_media_request.deliveryKind in ['fetch', 'push']
+      - >-
+        (bootwright_cluster_media_request.deliveryKind == 'fetch'
+         and bootwright_cluster_media_request.image.path.startswith(
+               '/var/lib/bootwright-hosted/' ~ bootwright_cluster_media_request.identity.context ~ '/services/'))
+        or (bootwright_cluster_media_request.deliveryKind == 'push'
+            and bootwright_cluster_media_request.image.path == bootwright_cluster_media_request.workRoot ~ '/agent.iso'
+            and bootwright_cluster_media_request.image.url == '')
+      - bootwright_cluster_media_request.workRoot.startswith('/var/lib/bootwright-hosted/')
+      - >-
+        bootwright_cluster_media_request.workRoot
+        == '/var/lib/bootwright-hosted/' ~ bootwright_cluster_media_request.identity.context
+           ~ '/clusters/' ~ bootwright_cluster_media_request.identity.cluster
+      - bootwright_cluster_media_digest is match('^[0-9a-f]{64}$(?!\n)')
+      - bootwright_cluster_media_values.incarnation | default('') is match('^ctx-[0-9a-f]{32}$(?!\n)')
+    quiet: true
+  no_log: true
+
+- name: Complete the qualified execution handoff
+  bootwright.core.containercluster_media_protocol:
+    phase: loaded
+  no_log: true
+
+- name: Prove the context's hosted cluster directories before any effect
+  bootwright.core.hosted_area:
+    context: '{{ bootwright_cluster_media_request.identity.context }}'
+    path: '{{ containercluster_media_agent_area }}'
+    state: proved
+
+- name: Report published content removal
+  bootwright.core.containercluster_media_protocol:
+    phase: group
+    group: remove-published
+    status: running
+  no_log: true
+
+# The removal follows links, so the layout is proved first, by the rule the
+# publication proved, and a missing content root leaves nothing to remove.
+- name: Prove the layout the image was published in
+  bootwright.core.containercluster_media_layout:
+    request: '{{ bootwright_cluster_media_request }}'
+    operation: remove
+
+- name: Read which context incarnation built the work area
+  ansible.builtin.slurp:
+    src: '{{ containercluster_media_agent_receipt }}'
+  register: containercluster_media_agent_built
+  failed_when: false
+
+# An area an earlier context of the same name built holds that context's
+# installer state, and may hold the only administrator access to a cluster
+# this context never installed, so it is kept and the removal refuses.
+- name: Refuse to remove a work area an earlier context of the same name built
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    containercluster_media_agent_refusal: media-foreign
+    containercluster_media_agent_refusal_detail: ''
+  when: containercluster_media_agent_foreign | bool
+
+- name: Remove the subtree this block owns beneath the served root
+  ansible.builtin.file:
+    path: '{{ containercluster_media_agent_private }}'
+    state: absent
+  when: bootwright_cluster_media_request.deliveryKind == 'fetch'
+  register: containercluster_media_agent_image_removed
+
+# What says a node may have been handed the image leaves last: the rest of the
+# area, then this build's mark, then the insert records, then any other mark,
+# so a removal stopped at any step never leaves an area that held an insert
+# record reading as one no node was handed the image in.
+- name: Remove the work area this cluster's installer kept its state in
+  bootwright.core.containercluster_work_area:
+    path: '{{ containercluster_media_agent_work }}'
+  register: containercluster_media_agent_work_removed
+
+- name: Remove the clusters' and the context's directories once empty
+  bootwright.core.hosted_area:
+    context: '{{ bootwright_cluster_media_request.identity.context }}'
+    path: '{{ containercluster_media_agent_area }}'
+    state: absent
+  register: containercluster_media_agent_parents
+
+- name: Report published content removal completion
+  bootwright.core.containercluster_media_protocol:
+    phase: group
+    group: remove-published
+    status: ok
+  no_log: true
+
+- name: Report absence verification
+  bootwright.core.containercluster_media_protocol:
+    phase: group
+    group: verify-absence
+    status: running
+  no_log: true
+
+- name: Prove every published file is gone
+  bootwright.core.containercluster_media_inspect:
+    request: '{{ bootwright_cluster_media_request }}'
+  register: containercluster_media_agent_after
+
+- name: Report absence verification completion
+  bootwright.core.containercluster_media_protocol:
+    phase: group
+    group: verify-absence
+    status: ok
+  no_log: true
+
+- name: Publish bounded boot-media removal evidence
+  bootwright.core.containercluster_media_protocol:
+    phase: completed
+    outcome: >-
+      {{ 'changed'
+         if (containercluster_media_agent_image_removed is changed
+             or containercluster_media_agent_work_removed is changed
+             or containercluster_media_agent_parents is changed)
+         else 'unchanged' }}
+    digest: '{{ bootwright_cluster_media_digest }}'
+    observation: '{{ containercluster_media_agent_after.observation }}'
+    removed: true
+  no_log: true

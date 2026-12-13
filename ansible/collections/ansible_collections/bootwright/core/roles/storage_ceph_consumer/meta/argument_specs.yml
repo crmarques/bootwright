@@ -1,0 +1,89 @@
+argument_specs:
+  apply:
+    short_description: Realize one managed Ceph export.
+    options: &request
+      bootwright_ceph_export_request:
+        type: dict
+        required: true
+        options:
+          budgets:
+            type: dict
+            required: true
+            options:
+              applySeconds:
+                type: int
+                required: true
+              runSeconds:
+                type: int
+                required: true
+          cluster:
+            type: str
+            required: true
+          controller:
+            type: str
+            required: true
+          defaultDataPool:
+            type: str
+            required: true
+          filesystem:
+            type: str
+            required: true
+          gateway:
+            type: dict
+          hostSecretRefs:
+            type: list
+            elements: str
+            required: true
+          keyType:
+            type: str
+            required: true
+          machines:
+            type: list
+            elements: str
+            required: true
+          monitoringHosts:
+            type: list
+            elements: str
+            required: true
+          monitoringPort:
+            type: int
+            required: true
+          monitors:
+            type: dict
+            required: true
+          name:
+            type: str
+            required: true
+          physicalHosts:
+            type: bool
+            required: true
+          pool:
+            type: str
+            required: true
+          principals:
+            type: dict
+            required: true
+          providedMachines:
+            type: list
+            elements: str
+            required: true
+          scope:
+            type: dict
+          version:
+            type: str
+            required: true
+            choices:
+              - ceph-export-request-v1
+      bootwright_ceph_export_digest:
+        type: str
+        required: true
+      bootwright_ceph_export_material:
+        type: dict
+        required: true
+      bootwright_ceph_export_output:
+        type: dict
+        required: true
+
+  observe:
+    short_description: Observe one managed Ceph export without mutation.
+    options: *request

@@ -1,0 +1,51 @@
+---
+# A machine an earlier attempt of this apply installed and proved, then
+# powered off for its network restart (Q66), boots its installed disk here and
+# answers through its own channel. It is never booted from the installer
+# again; one that is not off, does not answer or answers with another marker
+# fails, its state unknown.
+- name: Read the power of the machine this apply already proved
+  ansible.builtin.include_role:
+    name: bootwright.core.substrate_machine
+    tasks_from: state_read
+  vars:
+    bootwright_machine_arm: '{{ bootwright_os_install_request.target.substrate }}'
+    bootwright_machine_port: "{{ managedos_install_anaconda_port_access | combine({'media': false}) }}"
+
+- name: Retain the machine port answer
+  ansible.builtin.set_fact:
+    managedos_install_anaconda_proved_power: "{{ substrate_machine_port_result }}"
+  no_log: true
+
+- name: Refuse to boot a proved machine that is not powered off
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    managedos_install_anaconda_refusal_reason: restart-unproved
+    managedos_install_anaconda_refusal_detail: proved-power
+  when: >-
+    managedos_install_anaconda_proved_power.msg is defined
+    or managedos_install_anaconda_proved_power.power | default('') != 'Off'
+
+- name: Boot the installed disk of the proved machine
+  ansible.builtin.include_role:
+    name: bootwright.core.substrate_machine
+    tasks_from: boot_disk
+  vars:
+    bootwright_machine_arm: '{{ bootwright_os_install_request.target.substrate }}'
+    bootwright_machine_port: "{{ managedos_install_anaconda_port_access | combine({'power_on': true}) }}"
+- name: Read the proved machine through its own channel once its disk booted
+  ansible.builtin.include_tasks: identity_until_answered.yml
+
+- name: Refuse a booted disk that does not hold this installation
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    managedos_install_anaconda_refusal_reason: marker-absent
+    managedos_install_anaconda_refusal_detail: booted
+  when:
+    - managedos_install_anaconda_marker | default('') != bootwright_os_install_values.marker
+  no_log: true
+
+- name: Treat the proved machine as installed
+  ansible.builtin.set_fact:
+    managedos_install_anaconda_was_installed: true
+  changed_when: false

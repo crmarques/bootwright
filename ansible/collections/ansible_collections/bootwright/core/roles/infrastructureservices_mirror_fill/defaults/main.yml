@@ -1,0 +1,36 @@
+---
+# The server instance and its public root are served directories, not private ancestors.
+infrastructureservices_mirror_fill_area:
+  - services
+  - artifact-server
+infrastructureservices_mirror_fill_served_root: >-
+  {{ '/var/lib/bootwright-hosted/' ~ bootwright_mirror_files_request.identity.context
+     ~ '/services/artifact-server/' ~ bootwright_mirror_files_request.identity.server ~ '/public' }}
+infrastructureservices_mirror_fill_root: >-
+  {{ infrastructureservices_mirror_fill_served_root ~ '/mirror/' ~ bootwright_mirror_files_request.identity.environment
+     ~ '/' ~ bootwright_mirror_files_request.identity.ownershipId }}
+# The seconds one file's whole acquisition may take before the fill names it
+# unreachable: the per-file budget the fill's block deadline reserves.
+infrastructureservices_mirror_fill_download_timeout: 600
+infrastructureservices_mirror_fill_directories: >-
+  {{ bootwright_mirror_files_request.files | map(attribute='path') | map('dirname') | unique
+     | map('regex_replace', '^', infrastructureservices_mirror_fill_root ~ '/') | list }}
+# The closed refusal codes the downloads named, one for each file refused.
+infrastructureservices_mirror_fill_refused: >-
+  {{ infrastructureservices_mirror_fill_downloaded.results | default([]) | selectattr('refused', 'defined')
+     | map(attribute='refused') | list }}
+infrastructureservices_mirror_fill_count: '{{ bootwright_mirror_files_request.files | length }}'
+infrastructureservices_mirror_fill_paths: "{{ bootwright_mirror_files_request.files | map(attribute='path') | list }}"
+# Each file lies beneath the mirror root in segments that start with a letter
+# or digit, so none is empty, `.` or `..`.
+infrastructureservices_mirror_fill_valid_paths: >-
+  {{ infrastructureservices_mirror_fill_paths | select('match', '^[A-Za-z0-9][A-Za-z0-9._+-]*(/[A-Za-z0-9][A-Za-z0-9._+-]*)+$(?!\n)') | list }}
+infrastructureservices_mirror_fill_valid_digests: >-
+  {{ bootwright_mirror_files_request.files | map(attribute='sha256') | select('match', '^[0-9a-f]{64}$(?!\n)') | list }}
+infrastructureservices_mirror_fill_valid_sources: >-
+  {{ bootwright_mirror_files_request.files | map(attribute='source') | select('match', '^(https://|$(?!\n))') | list }}
+infrastructureservices_mirror_fill_valid_sizes: >-
+  {{ bootwright_mirror_files_request.files | map(attribute='bytes') | select('integer') | select('gt', 0) | list }}
+infrastructureservices_mirror_fill_local: >-
+  {{ bootwright_mirror_files_request.files | selectattr('source', 'equalto', '') | list }}
+infrastructureservices_mirror_fill_upload: '{{ bootwright_run_scratch }}/mirror-files'

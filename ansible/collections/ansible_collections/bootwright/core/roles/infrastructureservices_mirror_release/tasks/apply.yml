@@ -1,0 +1,240 @@
+---
+- name: Validate the frozen release copy request
+  ansible.builtin.assert:
+    that:
+      - bootwright_mirror_release_request.version == 'mirror-release-v1'
+      - bootwright_mirror_release_request.identity.ownershipId is match('^ctx-[0-9a-f]{32}$(?!\n)')
+      - bootwright_mirror_release_request.identity.context is match('^[a-zA-Z0-9][a-zA-Z0-9_.-]*$(?!\n)')
+      - bootwright_mirror_release_request.identity.environment is match('^[a-zA-Z0-9][a-zA-Z0-9_.-]*$(?!\n)')
+      - bootwright_mirror_release_request.identity.registry is match('^[a-zA-Z0-9][a-zA-Z0-9_.-]*$(?!\n)')
+      - bootwright_mirror_release_request.identity.cluster is match('^[a-zA-Z0-9][a-zA-Z0-9_.-]*$(?!\n)')
+      - bootwright_mirror_release_request.mirror.host is match('^([a-z0-9]([a-z0-9.-]*[a-z0-9])?|\[[0-9a-f:.]+\]):[0-9]{1,5}$(?!\n)')
+      - bootwright_mirror_release_request.mirror.credentialsType == 'usernamePassword'
+      - bootwright_mirror_release_request.release.repository == 'quay.io/openshift-release-dev/ocp-release'
+      - bootwright_mirror_release_request.release.components == 'quay.io/openshift-release-dev/ocp-v4.0-art-dev'
+      - bootwright_mirror_release_request.release.version is match('^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$(?!\n)')
+      - bootwright_mirror_release_request.release.tag == bootwright_mirror_release_request.release.version ~ '-x86_64'
+      - (bootwright_mirror_release_request.release.digest | default('')) == ''
+        or bootwright_mirror_release_request.release.digest is match('^sha256:[0-9a-f]{64}$(?!\n)')
+      - bootwright_mirror_release_request.client.file == 'openshift-client-linux-' ~ bootwright_mirror_release_request.release.version ~ '.tar.gz'
+      - bootwright_mirror_release_request.client.url is match('^https://[^\s?#"\x27\\]+$(?!\n)')
+      - bootwright_mirror_release_request.client.url.endswith('/' ~ bootwright_mirror_release_request.client.file)
+      - bootwright_mirror_release_request.client.checksums == 'https://mirror.openshift.com/pub/openshift-v4/clients/ocp/'
+        ~ bootwright_mirror_release_request.release.version ~ '/sha256sum.txt'
+      - bootwright_mirror_release_request.signature.identity == bootwright_mirror_release_request.release.repository ~ ':'
+        ~ bootwright_mirror_release_request.release.tag
+      - bootwright_mirror_release_request.signature.signers | length > 0
+      - bootwright_mirror_release_digest is match('^[0-9a-f]{64}$(?!\n)')
+    quiet: true
+  no_log: true
+
+- name: Complete the qualified execution handoff
+  bootwright.core.infrastructureservices_mirror_release_protocol:
+    phase: loaded
+  no_log: true
+
+- name: Prove the exact owned registry storage before reading or copying images
+  bootwright.core.hosted_publication_owner:
+    request: '{{ bootwright_mirror_release_request }}'
+    creator: '{{ bootwright_mirror_release_values.creator }}'
+    kind: registry-mirror
+    state: proved
+
+# Nothing installs skopeo on a Machine reached over SSH, so the mirror host
+# proves the executable that verifies the release's signatures first.
+- name: Prove the signature verifier the fill runs
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/skopeo
+      - --version
+  register: infrastructureservices_mirror_release_verifier
+  changed_when: false
+  failed_when: false
+
+- name: Name a missing signature verifier to the runner
+  bootwright.core.infrastructureservices_mirror_release_protocol:
+    phase: refused
+    reason: skopeo-missing
+  when: (infrastructureservices_mirror_release_verifier.rc | default(127)) != 0
+  no_log: true
+
+- name: Refuse a mirror host that cannot run skopeo
+  ansible.builtin.fail:
+    msg: >-
+      the mirror host has no working /usr/bin/skopeo; install the skopeo package there;
+      nothing was verified or copied
+  when: (infrastructureservices_mirror_release_verifier.rc | default(127)) != 0
+
+# Every release, a pinned digest included, is verified before the mirror is
+# read or written: the host's skopeo checks its signatures with the declared
+# signers' public keys alone, in a private directory of this run with its own
+# home, policy and registries.d, never the host's keys or the lent auth; a host
+# registries.conf.d drop-in, which skopeo still reads, refuses when it
+# configures quay.io. The copy then reads the release by the digest that verified.
+- name: Verify the release's signatures before the copy
+  block:
+    - name: Prepare the private run directory of the verification
+      bootwright.core.lifecycle_scratch:
+        root: '{{ bootwright_run_scratch }}'
+        scope: mirror-release
+      register: infrastructureservices_mirror_release_signing_run
+
+    - name: Verify the release with its declared signers
+      bootwright.core.infrastructureservices_mirror_release_signature:
+        release: '{{ bootwright_mirror_release_request.release }}'
+        signature: '{{ bootwright_mirror_release_request.signature }}'
+        egress: '{{ bootwright_mirror_release_request.egress }}'
+        scratch: '{{ infrastructureservices_mirror_release_signing_run.path }}'
+        timeout: '{{ infrastructureservices_mirror_release_read_timeout | int }}'
+      register: infrastructureservices_mirror_release_signed
+      failed_when: false
+      no_log: true
+
+    - name: Name a release whose signatures did not verify
+      bootwright.core.infrastructureservices_mirror_release_protocol:
+        phase: refused
+        reason: '{{ infrastructureservices_mirror_release_signed.reason | default("signature-invalid") }}'
+      when: infrastructureservices_mirror_release_signed.digest is not defined
+      no_log: true
+
+    - name: Refuse a release whose signatures did not verify
+      ansible.builtin.fail:
+        msg: the release's signatures were not verified with a declared signer, so nothing was copied
+      when: infrastructureservices_mirror_release_signed.digest is not defined
+  always:
+    - name: Remove everything the verification left in its private run directory
+      bootwright.core.infrastructureservices_mirror_release:
+        mode: clean
+        scratch: '{{ infrastructureservices_mirror_release_signing_run.path }}'
+      when: infrastructureservices_mirror_release_signing_run is succeeded
+
+    - name: Remove the verification's private run directory
+      bootwright.core.lifecycle_scratch:
+        root: '{{ bootwright_run_scratch }}'
+        scope: mirror-release
+        state: absent
+      when: infrastructureservices_mirror_release_signing_run is succeeded
+
+# The mirror is read next, at the digest that verified, and a release it holds
+# with every component its image references name is not copied again.
+- name: Read which part of the release the image mirror holds
+  bootwright.core.infrastructureservices_mirror_release:
+    mode: read
+    release: '{{ infrastructureservices_mirror_release_verified_release }}'
+    client: '{{ bootwright_mirror_release_request.client }}'
+    mirror: '{{ bootwright_mirror_release_request.mirror.host }}'
+    egress: '{{ bootwright_mirror_release_request.egress }}'
+    username: "{{ lookup('ansible.builtin.file', bootwright_mirror_release_material.imageUsername, rstrip=false) }}"
+    password: "{{ lookup('ansible.builtin.file', bootwright_mirror_release_material.imagePassword, rstrip=false) }}"
+    trust: "{{ lookup('ansible.builtin.file', bootwright_mirror_release_material.imageTrust, rstrip=false) }}"
+    timeout: '{{ infrastructureservices_mirror_release_read_timeout | int }}'
+  register: infrastructureservices_mirror_release_found
+  failed_when: false
+  no_log: true
+
+- name: Name a mirror the release could not be read from
+  bootwright.core.infrastructureservices_mirror_release_protocol:
+    phase: refused
+    reason: '{{ infrastructureservices_mirror_release_found.reason | default("mirror-unreadable") }}'
+  when: infrastructureservices_mirror_release_unreadable | bool
+  no_log: true
+
+- name: Refuse the copy after naming why
+  ansible.builtin.fail:
+    msg: the image mirror could not be read, so the release copy did not start
+  when: infrastructureservices_mirror_release_unreadable | bool
+
+# The copy uses the verified digest and the release's own checked client.
+# Its private configuration, auth file and trust stay under the host-side lease.
+- name: Copy the release into the image mirror
+  when: not (infrastructureservices_mirror_release_whole | bool)
+  block:
+    - name: Prepare the private run directory of the copy
+      bootwright.core.lifecycle_scratch:
+        root: '{{ bootwright_run_scratch }}'
+        scope: mirror-release
+      register: infrastructureservices_mirror_release_run
+
+    - name: Copy the signed release and its components with the release's own oc
+      bootwright.core.infrastructureservices_mirror_release:
+        mode: copy
+        scratch: '{{ infrastructureservices_mirror_release_run.path }}'
+        auth: "{{ lookup('ansible.builtin.file', bootwright_mirror_release_material.releaseAuth, rstrip=false) }}"
+        release: '{{ infrastructureservices_mirror_release_verified_release }}'
+        client: '{{ bootwright_mirror_release_request.client }}'
+        mirror: '{{ bootwright_mirror_release_request.mirror.host }}'
+        egress: '{{ bootwright_mirror_release_request.egress }}'
+        trust: "{{ lookup('ansible.builtin.file', bootwright_mirror_release_material.imageTrust, rstrip=false) }}"
+        timeout: '{{ infrastructureservices_mirror_release_read_timeout | int }}'
+        copy_timeout: '{{ bootwright_mirror_release_request.budgets.itemSeconds | int }}'
+      register: infrastructureservices_mirror_release_copied
+      failed_when: false
+      no_log: true
+
+    - name: Name a copy that failed
+      bootwright.core.infrastructureservices_mirror_release_protocol:
+        phase: refused
+        reason: '{{ infrastructureservices_mirror_release_copied.reason | default("release-unreachable") }}'
+      when: not (infrastructureservices_mirror_release_copied.changed | default(false) | bool)
+      no_log: true
+
+    - name: Refuse the copy after naming why
+      ansible.builtin.fail:
+        msg: the release's oc could not copy the release into the image mirror
+      when: not (infrastructureservices_mirror_release_copied.changed | default(false) | bool)
+
+    - name: Read the release back from the image mirror
+      bootwright.core.infrastructureservices_mirror_release:
+        mode: read
+        release: '{{ infrastructureservices_mirror_release_verified_release }}'
+        client: '{{ bootwright_mirror_release_request.client }}'
+        mirror: '{{ bootwright_mirror_release_request.mirror.host }}'
+        egress: '{{ bootwright_mirror_release_request.egress }}'
+        username: "{{ lookup('ansible.builtin.file', bootwright_mirror_release_material.imageUsername, rstrip=false) }}"
+        password: "{{ lookup('ansible.builtin.file', bootwright_mirror_release_material.imagePassword, rstrip=false) }}"
+        trust: "{{ lookup('ansible.builtin.file', bootwright_mirror_release_material.imageTrust, rstrip=false) }}"
+        timeout: '{{ infrastructureservices_mirror_release_read_timeout | int }}'
+      register: infrastructureservices_mirror_release_verified
+      failed_when: false
+      no_log: true
+
+    - name: Name a release the mirror does not hold whole after the copy
+      bootwright.core.infrastructureservices_mirror_release_protocol:
+        phase: refused
+        reason: '{{ infrastructureservices_mirror_release_verified.reason | default("release-incomplete") }}'
+      when: >-
+        infrastructureservices_mirror_release_verified.digest | default('') == ''
+        or infrastructureservices_mirror_release_verified.missing | default(1) | int != 0
+        or infrastructureservices_mirror_release_verified.components | default([]) | length == 0
+      no_log: true
+
+    - name: Refuse a release the mirror does not hold whole
+      ansible.builtin.fail:
+        msg: the image mirror lacks the release or one of its components after the copy
+      when: >-
+        infrastructureservices_mirror_release_verified.digest | default('') == ''
+        or infrastructureservices_mirror_release_verified.missing | default(1) | int != 0
+        or infrastructureservices_mirror_release_verified.components | default([]) | length == 0
+  always:
+    - name: Remove the private run directory
+      bootwright.core.lifecycle_scratch:
+        root: '{{ bootwright_run_scratch }}'
+        scope: mirror-release
+        state: absent
+        remove_root: "{{ bootwright_mirror_release_request.placement.connection == 'ssh' }}"
+      when: infrastructureservices_mirror_release_run is succeeded
+
+- name: Publish bounded release copy completion evidence
+  bootwright.core.infrastructureservices_mirror_release_protocol:
+    phase: completed
+    outcome: "{{ 'changed' if infrastructureservices_mirror_release_copied.changed | default(false) else 'unchanged' }}"
+    digest: '{{ bootwright_mirror_release_digest }}'
+    release: '{{ infrastructureservices_mirror_release_verified_release }}'
+    held:
+      digest: '{{ infrastructureservices_mirror_release_held.digest }}'
+      components: '{{ infrastructureservices_mirror_release_held.components }}'
+      missing: '{{ infrastructureservices_mirror_release_held.missing | int }}'
+    signature:
+      digest: '{{ infrastructureservices_mirror_release_signed.digest }}'
+      signer: '{{ infrastructureservices_mirror_release_signed.signer }}'
+  no_log: true

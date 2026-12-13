@@ -1,0 +1,47 @@
+---
+- name: Validate the frozen provided time synchronization request and its release
+  ansible.builtin.assert:
+    that:
+      - bootwright_provided_time_request.placement.connection == 'ssh'
+      - bootwright_provided_time_digest is match('^[0-9a-f]{64}$(?!\n)')
+      - bootwright_provided_time_values.ledgerOwnership is match('^ctx-[0-9a-f]{32}$(?!\n)')
+      - bootwright_provided_time_values.ledgerOperation is match('^op-[0-9a-f]{32}$(?!\n)')
+      - bootwright_provided_time_values.ledgerRelease == 'release'
+      - bootwright_provided_time_values.ledgerDestroy is match('^op-[0-9a-f]{32}$(?!\n)')
+    quiet: true
+  no_log: true
+
+- name: Complete the qualified execution handoff
+  bootwright.core.managedos_provided_time_protocol:
+    phase: loaded
+
+- name: Mark the block's provided-host record released and read its prior values
+  bootwright.core.managedos_provided_time:
+    operation: release
+    stamp:
+      context: '{{ bootwright_provided_time_values.ledgerContext }}'
+      ownership: '{{ bootwright_provided_time_values.ledgerOwnership }}'
+      operation: '{{ bootwright_provided_time_values.ledgerOperation }}'
+    block: '{{ bootwright_provided_time_request.identity.block }}'
+    destroy: '{{ bootwright_provided_time_values.ledgerDestroy }}'
+    request: '{{ bootwright_provided_time_digest }}'
+    servers: '{{ bootwright_provided_time_request.servers }}'
+  register: managedos_provided_time_released
+  failed_when: false
+  timeout: 90
+  no_log: true
+
+- name: Resolve a bounded release refusal
+  ansible.builtin.import_tasks: refused.yml
+  vars:
+    managedos_provided_time_answer: '{{ managedos_provided_time_released }}'
+
+- name: Publish the released provided-host record
+  bootwright.core.managedos_provided_time_protocol:
+    phase: completed
+    digest: '{{ bootwright_provided_time_digest }}'
+    servers: '{{ bootwright_provided_time_request.servers }}'
+    answer: '{{ managedos_provided_time_released }}'
+    released: true
+    outcome: unchanged
+  no_log: true

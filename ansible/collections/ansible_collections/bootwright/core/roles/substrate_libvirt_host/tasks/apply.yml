@@ -1,0 +1,636 @@
+---
+- name: Validate the frozen provider host request
+  ansible.builtin.assert:
+    that:
+      - bootwright_substrate_host_request.version == 'substrate-host-libvirt-v1'
+      - bootwright_substrate_host_request.identity.context is match('^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$(?!\n)')
+      - bootwright_substrate_host_request.identity.object is match('^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$(?!\n)')
+      - bootwright_substrate_host_request.poolPath == '/var/lib/libvirt/images/bootwright/'
+        ~ bootwright_substrate_host_request.identity.context ~ '/providers/' ~ bootwright_substrate_host_request.identity.object ~ '/vmedia'
+      - bootwright_substrate_host_request.uri is string
+      - bootwright_substrate_host_digest is match('^[0-9a-f]{64}$(?!\n)')
+    quiet: true
+  no_log: true
+
+- name: Complete the qualified execution handoff
+  bootwright.core.substrate_host_protocol:
+    phase: loaded
+  no_log: true
+
+- name: Prove the provider's media directory before any effect
+  bootwright.core.libvirt_disk_ownership:
+    creator: '{{ bootwright_substrate_host_values.creator }}'
+    request: '{{ bootwright_substrate_host_request }}'
+    state: proved
+  register: substrate_libvirt_host_pool_owner
+
+- name: Report hypervisor preparation
+  bootwright.core.substrate_host_protocol:
+    phase: group
+    group: install-hypervisor
+    status: running
+  no_log: true
+
+- name: Observe the provider host before changing it
+  bootwright.core.libvirt_host_inspect:
+    creator: '{{ bootwright_substrate_host_values.creator }}'
+    request: '{{ bootwright_substrate_host_request }}'
+    check_routing_apply: true
+  register: substrate_libvirt_host_before
+
+- name: Refuse unsupported bridge netfilter settings before applying
+  ansible.builtin.assert:
+    that:
+      - substrate_libvirt_host_before.observation.routingApplyRefusals | length == 0
+    fail_msg: '{{ substrate_libvirt_host_before.observation.routingApplyRefusals | join(". ") }}'
+    quiet: true
+
+- name: Refuse to change a foreign or unknown VLAN carrier policy
+  ansible.builtin.assert:
+    that:
+      - substrate_libvirt_host_before.observation.carrierPolicy.answered
+      - not substrate_libvirt_host_before.observation.carrierPolicy.present or substrate_libvirt_host_before.observation.carrierPolicy.owned
+    fail_msg: >-
+      the VLAN carrier policy could not be read safely or is foreign;
+      restore its safe path or remove the foreign file before retrying
+    quiet: true
+
+# One dnf transaction under the host-wide host-packages lock, recording exactly
+# the packages it added; a cut-off attempt is completed by the next apply, so
+# the module runs whether or not the closure already answers.
+- name: Install the hypervisor closure this provider runs
+  bootwright.core.libvirt_host_packages:
+    request: '{{ bootwright_substrate_host_request }}'
+  register: substrate_libvirt_host_packages
+  when:
+    - bootwright_substrate_host_request.provisioned
+    - bootwright_substrate_host_request.packages | length > 0
+  failed_when:
+    - substrate_libvirt_host_packages.failed | default(false)
+    - substrate_libvirt_host_packages.refusal is not defined
+
+- name: Refuse while another package transaction holds the host
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    substrate_libvirt_host_refusal: '{{ substrate_libvirt_host_packages.refusal }}'
+    substrate_libvirt_host_refusal_kind: holder
+    substrate_libvirt_host_refusal_resource: '{{ substrate_libvirt_host_packages.holder }}'
+  when:
+    - substrate_libvirt_host_packages is not skipped
+    - substrate_libvirt_host_packages.refusal is defined
+
+# On the controller the closure is a context prerequisite the controller stage
+# installs, so this block proves it and installs nothing. Failing here names the
+# command that supplies it rather than letting the daemon fail obscurely.
+- name: Prove the hypervisor closure a controller-hosted provider was given
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    substrate_libvirt_host_refusal: tooling-not-installed
+  when:
+    - not bootwright_substrate_host_request.provisioned
+    - not substrate_libvirt_host_before.observation.hypervisor
+
+- name: Enable and start each libvirt driver daemon this provider depends on
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/systemctl
+      - enable
+      - --now
+      - '{{ item.name }}'
+  loop: '{{ substrate_libvirt_host_before.observation.services }}'
+  loop_control:
+    label: '{{ item.name }}'
+  register: substrate_libvirt_host_daemon
+  when: item.state != 'active' or not item.enabled
+  changed_when: item.state != 'active' or not item.enabled
+
+- name: Prove the declared connection answers before defining anything
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/virsh
+      - --connect
+      - '{{ bootwright_substrate_host_request.uri }}'
+      - version
+  register: substrate_libvirt_host_connection
+  retries: 30
+  delay: 2
+  until: (substrate_libvirt_host_connection.rc | default(1)) == 0
+  changed_when: false
+
+# The first observation was taken before the driver daemons ran, and a driver
+# that was stopped then answered for none of its networks or its pool, which
+# reads exactly as nothing defined: the foreign-network guard would pass, a
+# definition would drop the identity libvirt holds, and a pool the host carries
+# would be defined again. Every network and pool decision below reads this one.
+- name: Observe the provider host once its drivers run
+  bootwright.core.libvirt_host_inspect:
+    creator: '{{ bootwright_substrate_host_values.creator }}'
+    request: '{{ bootwright_substrate_host_request }}'
+  register: substrate_libvirt_host_running
+
+# A driver that still does not answer proves neither presence nor absence, so
+# the apply refuses before it defines anything and names that driver.
+- name: Refuse to define a network its driver did not answer for
+  ansible.builtin.assert:
+    that:
+      - item.answered
+    fail_msg: >-
+      the libvirt network driver (virtnetworkd) behind
+      {{ bootwright_substrate_host_request.uri }} did not answer for network
+      {{ item.name }}, so nothing proves whether it exists; restore that
+      driver and repeat the apply
+    quiet: true
+  loop: '{{ substrate_libvirt_host_running.observation.networks }}'
+  loop_control:
+    label: '{{ item.name }}'
+  when: item.managed
+
+- name: Refuse to define a pool its driver did not answer for
+  ansible.builtin.assert:
+    that:
+      - substrate_libvirt_host_running.observation.poolAnswered
+    fail_msg: >-
+      the libvirt storage driver (virtstoraged) behind
+      {{ bootwright_substrate_host_request.uri }} did not answer for pool
+      {{ bootwright_substrate_host_request.poolName }}, so nothing proves
+      whether it exists; restore that driver and repeat the apply
+    quiet: true
+
+- name: Report hypervisor preparation completion
+  bootwright.core.substrate_host_protocol:
+    phase: group
+    group: install-hypervisor
+    status: ok
+  no_log: true
+
+- name: Report network definition
+  bootwright.core.substrate_host_protocol:
+    phase: group
+    group: define-networks
+    status: running
+  no_log: true
+
+- name: Refuse a same-named network this context does not own
+  ansible.builtin.assert:
+    that:
+      - item.state | length == 0 or item.owned
+    fail_msg: >-
+      a libvirt network named {{ item.name }} exists without this context's
+      ownership; remove or rename it, then repeat the apply
+    quiet: true
+  loop: '{{ substrate_libvirt_host_running.observation.networks }}'
+  loop_control:
+    label: '{{ item.name }}'
+  when: item.managed
+
+# libvirt checks only part of a collision, and only once a network starts, so
+# the host's links, addresses and routes are read before any network is
+# defined. A read the host did not answer proves nothing and refuses too.
+- name: Refuse a managed network whose collisions the host did not answer for
+  ansible.builtin.assert:
+    that:
+      - substrate_libvirt_host_running.observation.collisionsAnswered
+    fail_msg: >-
+      the host did not answer ip link show or ip route show table all, so
+      nothing proves a managed network's bridge or prefix is free; restore
+      them and repeat the apply
+    quiet: true
+
+- name: Refuse a managed network that collides with a host link or route
+  ansible.builtin.assert:
+    that:
+      - substrate_libvirt_host_running.observation.collisions | length == 0
+    fail_msg: >-
+      a managed network would collide with the host:
+      {{ substrate_libvirt_host_running.observation.collisions | join('; ') }}
+    quiet: true
+
+# NetworkManager owns each trunk and VLAN leg, so it must already run: the apply
+# never installs or enables it. A profile holding a frozen name, UUID or device
+# that is not this provider's, a keyfile at a frozen path that is not its own,
+# and an unanswered nmcli read each refuse before any effect.
+- name: Refuse a trunk or VLAN leg NetworkManager cannot hold as frozen
+  ansible.builtin.assert:
+    that:
+      - substrate_libvirt_host_running.observation.connectionRefusals | length == 0
+    fail_msg: >-
+      the trunks and VLAN legs refuse:
+      {{ substrate_libvirt_host_running.observation.connectionRefusals | join('; ') }}
+    quiet: true
+
+# The routing table is only ever this provider's while its owned unit holds
+# it, so a foreign unit, a table of its name the unit does not hold, nft
+# missing and an unanswered read each refuse before any effect.
+- name: Refuse a routing table that is not this provider's
+  ansible.builtin.assert:
+    that:
+      - substrate_libvirt_host_running.observation.routingRefusals | length == 0
+      - substrate_libvirt_host_running.observation.routingApplyRefusals | length == 0
+    fail_msg: >-
+      the routing table refuses.
+      {{ (substrate_libvirt_host_running.observation.routingRefusals
+          + substrate_libvirt_host_running.observation.routingApplyRefusals) | join('. ') }}
+    quiet: true
+
+# A broader route through a gateway is admitted; the completion reports it as
+# a warning of the run. It is also written here, so an apply that fails before
+# its completion still shows it in the attempt output.
+- name: Warn of a broader host route whose hosts a managed network takes over
+  ansible.builtin.debug:
+    msg: 'warning: {{ item }}'
+  loop: '{{ substrate_libvirt_host_running.observation.shadows }}'
+
+# A pool carries no ownership metadata, so the directory it targets is what
+# makes it this provider's. A same-named pool targeting another directory is
+# foreign and the apply refuses before it defines, stops or starts anything.
+- name: Refuse a same-named pool that targets another directory
+  ansible.builtin.assert:
+    that:
+      - >-
+        substrate_libvirt_host_running.observation.pool | length == 0
+        or (substrate_libvirt_host_running.observation.poolOwned and substrate_libvirt_host_pool_owner.published)
+    fail_msg: >-
+      a libvirt storage pool named {{ bootwright_substrate_host_request.poolName }}
+      exists and does not target {{ bootwright_substrate_host_request.poolPath }},
+      so it is not this provider's; remove or rename it, then repeat the apply
+    quiet: true
+
+- name: Prove every external bridge this provider requires is present
+  ansible.builtin.assert:
+    that:
+      - item.bridge
+    fail_msg: >-
+      external attachment network {{ item.name }} names a bridge device this
+      host does not carry
+    quiet: true
+  loop: '{{ substrate_libvirt_host_running.observation.networks }}'
+  loop_control:
+    label: '{{ item.name }}'
+  when: not item.managed
+
+- name: Prove each external bridge carries its declared MTU before effects
+  ansible.builtin.assert:
+    that:
+      - >-
+        (substrate_libvirt_host_running.observation.networks
+         | selectattr('name', 'equalto', item.name) | first).mtu | default(0) == item.mtu
+    fail_msg: >-
+      external attachment {{ item.name }} requires MTU {{ item.mtu }};
+      configure that MTU on bridge {{ item.bridge }}, then repeat the apply
+    quiet: true
+  loop: '{{ bootwright_substrate_host_request.networks }}'
+  loop_control:
+    label: '{{ item.name }}'
+  when:
+    - not item.managed
+    - item.mtu | default(0) > 0
+
+# A network that runs another definition than the frozen one is converged only
+# by restarting it, and stopping a network cuts off every domain plugged into
+# it. It is restarted only once its hypervisor answered that no domain that is
+# not shut off is plugged into it; otherwise the apply refuses before it
+# defines, stops or starts anything, naming the network and what still runs.
+- name: Refuse to restart a network nothing proves idle
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    substrate_libvirt_host_refusal: '{{ "network-guests-running" if item.guestsAnswered else "guests-unanswered" }}'
+    substrate_libvirt_host_refusal_kind: network
+    substrate_libvirt_host_refusal_resource: '{{ item.name }}'
+    substrate_libvirt_host_refusal_guests: '{{ item.guests if item.guestsAnswered else [] }}'
+  loop: '{{ substrate_libvirt_host_restarted }}'
+  loop_control:
+    label: '{{ item.name }}'
+  when: not item.guestsAnswered or item.guests | length > 0
+
+# Reactivating a trunk takes its bridge from under the domains using it.
+- name: Refuse to reactivate a trunk nothing proves idle
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    substrate_libvirt_host_refusal: '{{ "trunk-guests-running" if item.guestsAnswered else "guests-unanswered" }}'
+    substrate_libvirt_host_refusal_kind: trunk
+    substrate_libvirt_host_refusal_resource: '{{ item.bridge }}'
+    substrate_libvirt_host_refusal_guests: '{{ item.guests if item.guestsAnswered else [] }}'
+  loop: '{{ substrate_libvirt_host_running.observation.trunks | selectattr("drifted") | list }}'
+  loop_control:
+    label: '{{ item.bridge }}'
+  when: not item.guestsAnswered or item.guests | length > 0
+
+# The first host effects, in order: the removal of every owned trunk and leg
+# the request no longer freezes, the VLAN refusal unit, the routing table, the
+# trunks, the legs, then the libvirt networks and the pool, so a leg never
+# comes up without the table that isolates it and a dropped Network's leg never
+# outlives the table that held it. A managed bridge carries each
+# tagged Network between guests only, so the host holds no connected route for
+# its subnet and a guest's packet for it would follow the default route out
+# through the NAT; an owned unit holds an unreachable route per subnet instead.
+# The frozen request carries no subnet, and the module removes the unit it
+# installed earlier, when nothing is to be refused any more.
+- name: Remove each owned trunk and VLAN leg the request no longer freezes
+  bootwright.core.libvirt_nm_connections:
+    request: '{{ bootwright_substrate_host_request }}'
+    state: pruned
+  register: substrate_libvirt_host_pruned
+  failed_when:
+    - substrate_libvirt_host_pruned.failed | default(false)
+    - substrate_libvirt_host_pruned.refusal is not defined
+
+- name: Refuse a guarded removal of an unfrozen trunk
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    substrate_libvirt_host_refusal: '{{ substrate_libvirt_host_pruned.refusal }}'
+    substrate_libvirt_host_refusal_kind: trunk
+    substrate_libvirt_host_refusal_resource: '{{ substrate_libvirt_host_pruned.resource }}'
+    substrate_libvirt_host_refusal_guests: '{{ substrate_libvirt_host_pruned.guests }}'
+  when: substrate_libvirt_host_pruned.refusal is defined
+
+- name: Hold an unreachable route for each VLAN subnet a managed bridge carries
+  bootwright.core.libvirt_vlan_refusal:
+    request: '{{ bootwright_substrate_host_request }}'
+  register: substrate_libvirt_host_vlan_refusal
+
+- name: Hold the routing table of the VLAN legs before any leg comes up
+  bootwright.core.libvirt_routing:
+    request: '{{ bootwright_substrate_host_request }}'
+  register: substrate_libvirt_host_routing
+
+- name: Hold each trunk and then each VLAN leg as a NetworkManager connection
+  bootwright.core.libvirt_nm_connections:
+    request: '{{ bootwright_substrate_host_request }}'
+  register: substrate_libvirt_host_connections
+  failed_when:
+    - substrate_libvirt_host_connections.failed | default(false)
+    - substrate_libvirt_host_connections.refusal is not defined
+
+- name: Refuse a guarded activation of a frozen trunk
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    substrate_libvirt_host_refusal: '{{ substrate_libvirt_host_connections.refusal }}'
+    substrate_libvirt_host_refusal_kind: trunk
+    substrate_libvirt_host_refusal_resource: '{{ substrate_libvirt_host_connections.resource }}'
+    substrate_libvirt_host_refusal_guests: '{{ substrate_libvirt_host_connections.guests }}'
+  when: substrate_libvirt_host_connections.refusal is defined
+
+- name: Prepare the owned firewall readiness barrier for host restart
+  bootwright.core.libvirt_firewall_ready:
+    request: '{{ bootwright_substrate_host_request }}'
+  register: substrate_libvirt_host_firewall_ready
+
+- name: Use this invocation's private definitions
+  block:
+    - name: Create the private definition directory
+      bootwright.core.lifecycle_scratch:
+        root: '{{ bootwright_run_scratch }}'
+        scope: libvirt-host
+      register: substrate_libvirt_host_scratch
+
+    - name: Publish each managed network definition the host does not carry
+      ansible.builtin.template:
+        src: network.xml.j2
+        dest: '{{ substrate_libvirt_host_definitions }}/{{ item.name }}.xml'
+        owner: root
+        group: root
+        mode: '0600'
+      loop: '{{ substrate_libvirt_host_redefined }}'
+      loop_control:
+        label: '{{ item.name }}'
+      changed_when: false
+
+    # A network already defined but active keeps running the definition it started
+    # with: defining it again changes only the one it next starts from.
+    - name: Define each managed network the host does not carry as frozen
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/virsh
+          - --connect
+          - '{{ bootwright_substrate_host_request.uri }}'
+          - net-define
+          - '{{ substrate_libvirt_host_definitions }}/{{ item.name }}.xml'
+      loop: '{{ substrate_libvirt_host_redefined }}'
+      loop_control:
+        label: '{{ item.name }}'
+      changed_when: true
+
+    # Defining an active persistent network saves that definition to be restored
+    # when the network shuts down, leaving the one it runs alone
+    # (virNetworkObjUpdateAssignDef in src/conf/virnetworkobj.c,
+    # https://gitlab.com/libvirt/libvirt), so once stopped here it stays defined
+    # and the start below runs the frozen one. Nothing runs on these networks, as
+    # the refusals above proved.
+    - name: Stop each managed network that runs another definition than the frozen one
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/virsh
+          - --connect
+          - '{{ bootwright_substrate_host_request.uri }}'
+          - net-destroy
+          - '{{ item.uuid }}'
+      loop: >-
+        {{ substrate_libvirt_host_managed
+           | selectattr('name', 'in', substrate_libvirt_host_restarted | map(attribute='name') | list)
+           | list }}
+      loop_control:
+        label: '{{ item.name }}'
+      changed_when: true
+
+    # RemainAfterExit records boot completion, so a running barrier is not proof
+    # that the firewall still answers after an independent firewall restart.
+    - name: Wait for the host firewall to answer before starting managed networks
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/timeout
+          - "15"
+          - /usr/bin/firewall-cmd
+          - --state
+      register: substrate_libvirt_host_firewall_state
+      retries: 30
+      delay: 2
+      until: (substrate_libvirt_host_firewall_state.rc | default(1)) == 0
+      changed_when: false
+      failed_when: false
+      when: substrate_libvirt_host_barrier_wanted | bool
+
+    - name: Refuse when the host firewall did not answer
+      ansible.builtin.assert:
+        that:
+          - (substrate_libvirt_host_firewall_state.rc | default(1)) == 0
+        fail_msg: >-
+          the host firewall did not answer firewall-cmd --state in 31 attempts
+          two seconds apart; start firewalld.service, confirm firewall-cmd
+          --state reports running, then repeat the apply
+        quiet: true
+      when: substrate_libvirt_host_barrier_wanted | bool
+
+    - name: Start each managed network
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/virsh
+          - --connect
+          - '{{ bootwright_substrate_host_request.uri }}'
+          - net-start
+          - '{{ item.uuid }}'
+      loop: '{{ substrate_libvirt_host_managed }}'
+      loop_control:
+        label: '{{ item.name }}'
+      register: substrate_libvirt_host_started
+      failed_when:
+        - substrate_libvirt_host_started.rc != 0
+        - '"already active" not in substrate_libvirt_host_started.stderr'
+      changed_when: substrate_libvirt_host_started.rc == 0
+
+    # Only a network that started is set to autostart, so a start that fails leaves
+    # no definition that starts with the host. A replay sets it again on each
+    # network the running observation did not report set to autostart, which is
+    # also how an attempt interrupted between the two converges.
+    - name: Autostart each managed network once it runs
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/virsh
+          - --connect
+          - '{{ bootwright_substrate_host_request.uri }}'
+          - net-autostart
+          - '{{ item.uuid }}'
+      loop: '{{ substrate_libvirt_host_autostarted }}'
+      loop_control:
+        label: '{{ item.name }}'
+      register: substrate_libvirt_host_autostart
+      changed_when: true
+    - name: Report network definition completion
+      bootwright.core.substrate_host_protocol:
+        phase: group
+        group: define-networks
+        status: ok
+      no_log: true
+
+    - name: Report pool definition
+      bootwright.core.substrate_host_protocol:
+        phase: group
+        group: define-pool
+        status: running
+      no_log: true
+
+    - name: Create the owned virtual-media pool directory
+      bootwright.core.libvirt_disk_ownership:
+        creator: '{{ bootwright_substrate_host_values.creator }}'
+        request: '{{ bootwright_substrate_host_request }}'
+        state: present
+      register: substrate_libvirt_host_pool_directory
+
+    - name: Write the exact pool definition
+      ansible.builtin.template:
+        src: pool.xml.j2
+        dest: '{{ substrate_libvirt_host_definitions }}/pool.xml'
+        owner: root
+        group: root
+        mode: '0600'
+      when: substrate_libvirt_host_running.observation.pool | length == 0
+      changed_when: false
+
+    - name: Define the managed pool
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/virsh
+          - --connect
+          - '{{ bootwright_substrate_host_request.uri }}'
+          - pool-define
+          - '{{ substrate_libvirt_host_definitions }}/pool.xml'
+      when: substrate_libvirt_host_running.observation.pool | length == 0
+      changed_when: true
+
+    - name: Reprove the pool directory's owner before using the native pool
+      bootwright.core.libvirt_disk_ownership:
+        creator: '{{ bootwright_substrate_host_values.creator }}'
+        request: '{{ bootwright_substrate_host_request }}'
+        state: proved
+      register: substrate_libvirt_host_pool_before_effect_path
+
+    - name: Reprove the exact name and UUID of the native media pool
+      bootwright.core.libvirt_host_inspect:
+        creator: '{{ bootwright_substrate_host_values.creator }}'
+        request: '{{ bootwright_substrate_host_request }}'
+        routing_presence: false
+      register: substrate_libvirt_host_pool_before_effect
+
+    - name: Refuse when the native pool is foreign or cannot be read
+      ansible.builtin.assert:
+        that:
+          - substrate_libvirt_host_pool_before_effect.observation.poolAnswered
+          - >-
+            substrate_libvirt_host_pool_before_effect.observation.poolOwned and substrate_libvirt_host_pool_before_effect_path.published
+        quiet: true
+        fail_msg: the native pool name, UUID and owned directory could not be proved
+
+    - name: Start the virtual-media pool
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/virsh
+          - --connect
+          - '{{ bootwright_substrate_host_request.uri }}'
+          - pool-start
+          - '{{ bootwright_substrate_host_request.poolUUID }}'
+      register: substrate_libvirt_host_pool_started
+      failed_when:
+        - substrate_libvirt_host_pool_started.rc != 0
+        - '"already active" not in substrate_libvirt_host_pool_started.stderr'
+      changed_when: substrate_libvirt_host_pool_started.rc == 0
+
+    - name: Autostart the virtual-media pool once it runs
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/virsh
+          - --connect
+          - '{{ bootwright_substrate_host_request.uri }}'
+          - pool-autostart
+          - '{{ bootwright_substrate_host_request.poolUUID }}'
+      register: substrate_libvirt_host_pool_autostart
+      when: not substrate_libvirt_host_running.observation.poolAutostart
+      changed_when: true
+
+    - name: Report pool definition completion
+      bootwright.core.substrate_host_protocol:
+        phase: group
+        group: define-pool
+        status: ok
+      no_log: true
+  always:
+    - name: Remove the private definition directory
+      bootwright.core.lifecycle_scratch:
+        root: '{{ bootwright_run_scratch }}'
+        scope: libvirt-host
+        state: absent
+        remove_root: "{{ bootwright_substrate_host_request.placement.connection == 'ssh' }}"
+      when: substrate_libvirt_host_scratch is succeeded
+
+- name: Prove the provider host carries everything the request froze
+  bootwright.core.libvirt_host_inspect:
+    creator: '{{ bootwright_substrate_host_values.creator }}'
+    request: '{{ bootwright_substrate_host_request }}'
+  register: substrate_libvirt_host_after
+
+- name: Publish bounded provider host completion evidence
+  bootwright.core.substrate_host_protocol:
+    phase: completed
+    outcome: >-
+      {{ 'changed'
+         if (substrate_libvirt_host_packages is changed
+             or substrate_libvirt_host_daemon is changed
+             or substrate_libvirt_host_firewall_ready is changed
+             or substrate_libvirt_host_vlan_refusal is changed
+             or substrate_libvirt_host_routing is changed
+             or substrate_libvirt_host_connections is changed
+             or substrate_libvirt_host_pruned is changed
+             or substrate_libvirt_host_pool_directory is changed
+             or substrate_libvirt_host_running.observation.pool != 'active'
+             or substrate_libvirt_host_incomplete_networks | length > 0
+             or substrate_libvirt_host_redefined | length > 0
+             or substrate_libvirt_host_autostart is changed
+             or substrate_libvirt_host_pool_autostart is changed)
+         else 'unchanged' }}
+    digest: '{{ bootwright_substrate_host_digest }}'
+    observation: '{{ substrate_libvirt_host_after.observation }}'
+    # A broader route through a gateway, a VPN /8 for one, is admitted: the
+    # managed network's connected route wins by longest prefix and only the
+    # summary route's hosts inside the prefix stop being reached through it.
+    # Each one the host carried before any network was defined is reported as
+    # a libvirt.network-shadowed warning of the run.
+    shadows: '{{ substrate_libvirt_host_running.observation.shadows }}'
+  no_log: true

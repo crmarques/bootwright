@@ -1,0 +1,1040 @@
+argument_specs:
+  apply:
+    short_description: Realize a frozen Ceph core resource.
+    options: &request
+      bootwright_ceph_values:
+        type: dict
+      bootwright_ceph_request:
+        type: dict
+        required: true
+        options:
+          budgets:
+            type: dict
+            required: true
+            options:
+              bootstrapCallSeconds:
+                type: int
+                required: true
+              dashboardLoginSeconds:
+                type: int
+                required: true
+              grafanaLoginSeconds:
+                type: int
+                required: true
+              guestBootSeconds:
+                type: int
+                required: true
+              hostPackagesSeconds:
+                type: int
+                required: true
+              hostPhaseSeconds:
+                type: int
+                required: true
+              hostRoleStepSeconds:
+                type: int
+                required: true
+              marginSeconds:
+                type: int
+                required: true
+              monitoringLoginSeconds:
+                type: int
+                required: true
+              nativeCallSeconds:
+                type: int
+                required: true
+              readinessWaitSeconds:
+                type: int
+                required: true
+          action:
+            type: str
+            required: true
+          bootstrap:
+            type: str
+            required: true
+          callHome:
+            type: str
+            required: true
+          callHomeProxy:
+            type: str
+          release:
+            type: str
+            required: true
+          ansiblePackageVersion:
+            type: str
+            required: true
+          auxiliary:
+            type: list
+            elements: dict
+            options:
+              image:
+                type: str
+                required: true
+              name:
+                type: str
+                required: true
+          nfsGaneshaPackageVersion:
+            type: str
+          packageRepository:
+            type: str
+            required: true
+          cephadm:
+            type: dict
+            required: true
+            options:
+              packageVersion:
+                type: str
+                required: true
+              path:
+                type: str
+                required: true
+          client:
+            type: dict
+            options:
+              access:
+                type: str
+                required: true
+              caps:
+                type: dict
+              dataPools:
+                type: list
+                elements: str
+              filesystem:
+                type: str
+                required: true
+              group:
+                type: str
+                required: true
+              name:
+                type: str
+                required: true
+              pool:
+                type: str
+                required: true
+              subvolume:
+                type: str
+                required: true
+              subvolumePath:
+                type: str
+          cluster:
+            type: str
+            required: true
+          clusterKeyRef:
+            type: str
+            required: true
+          clusterNetworks:
+            type: list
+            elements: str
+            required: true
+          clusterSSHTransport:
+            type: str
+            required: true
+          clusterSSHUser:
+            type: str
+            required: true
+          config:
+            type: dict
+          controller:
+            type: str
+            required: true
+          delegated:
+            type: list
+            elements: dict
+            options:
+              hosts:
+                type: list
+                elements: str
+              name:
+                type: str
+                required: true
+          filesystem:
+            type: dict
+            options:
+              activeCount:
+                type: int
+                required: true
+              dataPools:
+                type: list
+                elements: str
+              defaultDataPool:
+                type: str
+                required: true
+              groups:
+                type: list
+                elements: dict
+                options:
+                  gid:
+                    type: int
+                    required: true
+                  mode:
+                    type: str
+                    required: true
+                  name:
+                    type: str
+                    required: true
+                  pool:
+                    type: str
+                    required: true
+                  sizeBytes:
+                    type: int
+                    required: true
+                  uid:
+                    type: int
+                    required: true
+              mdsService:
+                type: str
+                required: true
+              metadataPool:
+                type: str
+                required: true
+              name:
+                type: str
+                required: true
+              standbyCountWanted:
+                type: int
+                required: true
+              standbyReplay:
+                type: bool
+                required: true
+          fsid:
+            type: str
+          gateway:
+            type: dict
+            options:
+              authentication:
+                type: dict
+                options:
+                  ldap:
+                    type: dict
+                    options:
+                      bindSecretRef:
+                        type: str
+                        required: true
+                      server:
+                        type: str
+                        required: true
+                      trustSecretRef:
+                        type: str
+                  sts:
+                    type: dict
+                    options:
+                      keySecretRef:
+                        type: str
+                        required: true
+              bindings:
+                type: list
+                elements: dict
+                options:
+                  path:
+                    type: str
+                    required: true
+                  secretRef:
+                    type: str
+                    required: true
+                  serviceRef:
+                    type: str
+                    required: true
+              dataExtraPool:
+                type: str
+                required: true
+              dataPool:
+                type: str
+                required: true
+              documents:
+                type: list
+                elements: dict
+              endpoint:
+                type: str
+                required: true
+              indexPool:
+                type: str
+                required: true
+              name:
+                type: str
+                required: true
+              realm:
+                type: str
+                required: true
+              zone:
+                type: str
+                required: true
+              zoneGroup:
+                type: str
+                required: true
+              zonePools:
+                type: list
+                elements: str
+          hosts:
+            type: list
+            elements: dict
+            required: true
+            options:
+              address:
+                type: str
+                required: true
+              devices:
+                type: list
+                elements: dict
+                options:
+                  path:
+                    type: str
+                    required: true
+                  rotational:
+                    type: bool
+                  serial:
+                    type: str
+                    required: true
+                  sizeBytes:
+                    type: int
+                    required: true
+                  wwn:
+                    type: str
+              fipsSubpolicies:
+                type: list
+                elements: str
+              hardware:
+                type: dict
+                options:
+                  macs:
+                    type: list
+                    elements: str
+                  uuid:
+                    type: str
+                    required: true
+              hostKeyRef:
+                type: str
+              knownHosts:
+                type: str
+              knownHostsRef:
+                type: str
+              labels:
+                type: list
+                elements: str
+              location:
+                type: dict
+              machine:
+                type: str
+                required: true
+              name:
+                type: str
+                required: true
+              physical:
+                type: bool
+              port:
+                type: int
+                required: true
+              provided:
+                type: bool
+              retainRoot:
+                type: bool
+              rootWWN:
+                type: str
+              rootSerial:
+                type: str
+              selinux:
+                type: str
+                required: true
+                choices:
+                  - managed
+                  - external
+              sshKeyRef:
+                type: str
+                required: true
+              user:
+                type: str
+                required: true
+          image:
+            type: str
+            required: true
+          monIP:
+            type: str
+            required: true
+          nvmeof:
+            type: dict
+            options:
+              budgets:
+                type: dict
+                required: true
+                options:
+                  apply:
+                    type: int
+                    required: true
+                  nvmeof:
+                    type: int
+                    required: true
+                  nvmeofObserve:
+                    type: int
+                    required: true
+                  observation:
+                    type: int
+                    required: true
+              gateways:
+                type: list
+                elements: dict
+                options:
+                  address:
+                    type: str
+                    required: true
+                  host:
+                    type: str
+                    required: true
+                  port:
+                    type: int
+                    required: true
+              group:
+                type: str
+                required: true
+              hosts:
+                type: list
+                elements: str
+              listeners:
+                type: list
+                elements: dict
+                options:
+                  address:
+                    type: str
+                    required: true
+                  host:
+                    type: str
+                    required: true
+                  port:
+                    type: int
+                    required: true
+              mtls:
+                type: str
+                required: true
+              name:
+                type: str
+                required: true
+              namespaces:
+                type: list
+                elements: dict
+                options:
+                  id:
+                    type: int
+                    required: true
+                  image:
+                    type: dict
+                    required: true
+                    options:
+                      dataPool:
+                        type: str
+                        required: true
+                      features:
+                        type: list
+                        elements: str
+                      name:
+                        type: str
+                        required: true
+                      pool:
+                        type: str
+                        required: true
+                      sizeBytes:
+                        type: int
+                        required: true
+              nqn:
+                type: str
+                required: true
+              pool:
+                type: str
+                required: true
+              service:
+                type: str
+                required: true
+          nfsExport:
+            type: dict
+            options:
+              filesystem:
+                type: str
+                required: true
+              group:
+                type: str
+                required: true
+              name:
+                type: str
+                required: true
+              native:
+                type: dict
+                required: true
+                options:
+                  access_type:
+                    type: str
+                    required: true
+                  clients:
+                    type: list
+                    elements: dict
+                    options:
+                      access_type:
+                        type: str
+                        required: true
+                      addresses:
+                        type: list
+                        elements: str
+                      squash:
+                        type: str
+                        required: true
+                  fsal:
+                    type: dict
+                    required: true
+                    options:
+                      cmount_path:
+                        type: str
+                      fs_name:
+                        type: str
+                      name:
+                        type: str
+                        required: true
+                      user_id:
+                        type: str
+                  path:
+                    type: str
+                  protocols:
+                    type: list
+                    elements: int
+                  pseudo:
+                    type: str
+                    required: true
+                  sectype:
+                    type: list
+                    elements: str
+                  security_label:
+                    type: bool
+                    required: true
+                  squash:
+                    type: str
+                    required: true
+                  transports:
+                    type: list
+                    elements: str
+              objectUser:
+                type: dict
+                options:
+                  gateway:
+                    type: str
+                    required: true
+                  name:
+                    type: str
+                    required: true
+                  realm:
+                    type: str
+                    required: true
+                  zone:
+                    type: str
+                    required: true
+                  zoneGroup:
+                    type: str
+                    required: true
+              service:
+                type: str
+                required: true
+              subvolume:
+                type: str
+                required: true
+              subvolumePath:
+                type: str
+          objectBucket:
+            type: dict
+            options:
+              backend:
+                type: str
+                required: true
+              certificateRef:
+                type: str
+                required: true
+              endpoint:
+                type: str
+                required: true
+              gateway:
+                type: str
+                required: true
+              name:
+                type: str
+                required: true
+              owner:
+                type: str
+                required: true
+              policy:
+                type: str
+                required: true
+              port:
+                type: int
+                required: true
+              previous:
+                type: dict
+                options:
+                  config:
+                    type: str
+                    required: true
+                  id:
+                    type: str
+                    required: true
+              realm:
+                type: str
+                required: true
+              zone:
+                type: str
+                required: true
+              zoneGroup:
+                type: str
+                required: true
+          objectUser:
+            type: dict
+            options:
+              displayName:
+                type: str
+                required: true
+              gateway:
+                type: str
+                required: true
+              name:
+                type: str
+                required: true
+              previous:
+                type: dict
+                options:
+                  config:
+                    type: str
+                    required: true
+                  id:
+                    type: str
+                    required: true
+              realm:
+                type: str
+                required: true
+              zone:
+                type: str
+                required: true
+              zoneGroup:
+                type: str
+                required: true
+          owner:
+            type: str
+          packages:
+            type: dict
+            options:
+              licenseAccepted:
+                type: bool
+                required: true
+              packageRepositoryTrustBundleRef:
+                type: str
+              repositoryProxy:
+                type: str
+                required: true
+              signers:
+                type: dict
+                required: true
+                options:
+                  ceph:
+                    type: list
+                    elements: dict
+                    options:
+                      keyData:
+                        type: str
+                        required: true
+                      name:
+                        type: str
+                        required: true
+                  platform:
+                    type: list
+                    elements: dict
+                    options:
+                      keyData:
+                        type: str
+                        required: true
+                      name:
+                        type: str
+                        required: true
+              sources:
+                type: list
+                elements: dict
+                options:
+                  certificateRef:
+                    type: str
+                    required: true
+                  host:
+                    type: str
+                    required: true
+                  media:
+                    type: str
+                  mediaSHA256:
+                    type: str
+                  mediaSize:
+                    type: int
+                  profile:
+                    type: str
+                    required: true
+                  publicationPath:
+                    type: str
+                  subscription:
+                    type: dict
+                    options:
+                      contentBaseURL:
+                        type: str
+                        required: true
+                      hostname:
+                        type: str
+                        required: true
+                  url:
+                    type: str
+              version:
+                type: str
+                required: true
+          policy:
+            type: dict
+            options:
+              deviceClass:
+                type: str
+                required: true
+              failureDomain:
+                type: str
+                required: true
+              name:
+                type: str
+                required: true
+              root:
+                type: str
+                required: true
+              rule:
+                type: str
+                required: true
+              size:
+                type: int
+                required: true
+          pool:
+            type: dict
+            options:
+              application:
+                type: str
+                required: true
+              autoscale:
+                type: dict
+                required: true
+                options:
+                  bulk:
+                    type: bool
+                    required: true
+                  maxPGs:
+                    type: int
+                    required: true
+                  minPGs:
+                    type: int
+                    required: true
+                  mode:
+                    type: str
+                    required: true
+                  targetBytes:
+                    type: int
+                    required: true
+                  targetRatio:
+                    type: str
+                    required: true
+              compression:
+                type: dict
+                required: true
+                options:
+                  algorithm:
+                    type: str
+                    required: true
+                  maxBlob:
+                    type: int
+                    required: true
+                  minBlob:
+                    type: int
+                    required: true
+                  mode:
+                    type: str
+                    required: true
+                  requiredRatio:
+                    type: str
+                    required: true
+              crushRule:
+                type: str
+                required: true
+              erasure:
+                type: dict
+                options:
+                  codingChunks:
+                    type: int
+                    required: true
+                  dataChunks:
+                    type: int
+                    required: true
+                  deviceClass:
+                    type: str
+                    required: true
+                  failureDomain:
+                    type: str
+                    required: true
+                  plugin:
+                    type: str
+                    required: true
+                  profile:
+                    type: str
+                    required: true
+                  profileDefaults:
+                    type: dict
+                  root:
+                    type: str
+                    required: true
+                  stripeUnit:
+                    type: int
+                    required: true
+                  technique:
+                    type: str
+                    required: true
+              filesystem:
+                type: str
+                required: true
+              minSize:
+                type: int
+                required: true
+              name:
+                type: str
+                required: true
+              object:
+                type: str
+              overwrites:
+                type: bool
+                required: true
+              pgNum:
+                type: int
+                required: true
+              quota:
+                type: dict
+                required: true
+                options:
+                  maxBytes:
+                    type: int
+                    required: true
+                  maxObjects:
+                    type: int
+                    required: true
+              role:
+                type: str
+                required: true
+              size:
+                type: int
+                required: true
+              type:
+                type: str
+                required: true
+          publicNetworks:
+            type: list
+            elements: str
+            required: true
+          rbd:
+            type: dict
+            options:
+              dataPool:
+                type: str
+                required: true
+              features:
+                type: list
+                elements: str
+              name:
+                type: str
+                required: true
+              pool:
+                type: str
+                required: true
+              sizeBytes:
+                type: int
+                required: true
+          registry:
+            type: str
+            required: true
+          registryProxy:
+            type: str
+          registryRef:
+            type: str
+            required: true
+          registryTrustBundleRef:
+            type: str
+          services:
+            type: list
+            elements: dict
+            required: true
+          service:
+            type: dict
+            options:
+              bindings:
+                type: list
+                elements: dict
+                options:
+                  path:
+                    type: str
+                    required: true
+                  secretRef:
+                    type: str
+                    required: true
+                  serviceRef:
+                    type: str
+                    required: true
+              config:
+                type: dict
+              documents:
+                type: list
+                elements: dict
+              endpoint:
+                type: str
+              id:
+                type: str
+                required: true
+              scrapeIngress:
+                type: dict
+              signOn:
+                type: dict
+                options:
+                  certificateSHA256:
+                    type: str
+                    required: true
+                  count:
+                    type: int
+                    required: true
+                  endpoint:
+                    type: str
+                  grafana:
+                    type: bool
+                  hosts:
+                    type: list
+                    elements: str
+                  port:
+                    type: int
+                    required: true
+                  virtualIP:
+                    type: str
+              ingressPorts:
+                type: list
+                elements: int
+              monitoring:
+                type: list
+                elements: str
+              observeBudget:
+                type: int
+              type:
+                type: str
+                required: true
+          singleHostDefaults:
+            type: bool
+
+          security:
+            type: dict
+            options:
+              cephxKeyType:
+                type: str
+                required: false
+                choices:
+                  - aes256k
+              fips:
+                type: bool
+                required: true
+          settings:
+            type: dict
+            options:
+              modules:
+                type: list
+                elements: str
+          stretch:
+            type: dict
+            options:
+              dataSites:
+                type: list
+                elements: str
+              failureDomain:
+                type: str
+                required: true
+              rule:
+                type: str
+                required: true
+              tiebreaker:
+                type: str
+                required: true
+              tiebreakerSite:
+                type: str
+                required: true
+          subvolume:
+            type: dict
+            options:
+              filesystem:
+                type: str
+                required: true
+              gid:
+                type: int
+                required: true
+              group:
+                type: str
+                required: true
+              mode:
+                type: str
+                required: true
+              name:
+                type: str
+                required: true
+              pool:
+                type: str
+                required: true
+              sizeBytes:
+                type: int
+                required: true
+              uid:
+                type: int
+                required: true
+          version:
+            type: str
+            required: true
+            choices:
+              - ceph-core-v1
+      bootwright_ceph_digest:
+        type: str
+        required: true
+      bootwright_ceph_material:
+        type: dict
+        required: true
+        description:
+          - Runner-owned private material file paths.
+          - An object user consumes its declared access and secret keys. A bucket consumes the gateway certificate and CA bundle.
+          - C(retirement) C(tiebreaker) selects a provided stretch tiebreaker's removal or its read-only observation.
+          - C(retirement) C(managers) stops and disables every data host's managers of the cluster, or reads that none runs or is enabled.
+          - C(retirement) C(kept) takes a never-used cluster back from every kept host while it runs, or reads that teardown.
+          - C(reading) C(hosts) reads each host's state once for a diff's resource observations; C(hosts) lends that reading to one.
+          - C(signOn) C(suspended) observes a suspended sign-on; C(signOnBaseline) lends a suspension its recorded before-state.
+      bootwright_ceph_output:
+        type: dict
+        required: false
+        description:
+          - Runner-owned private produced-material output paths.
+          - C(client) receives a client action's generated CephX identity.
+          - C(dashboard) receives a cluster action's dashboard administrator password.
+          - C(monitoring) receives a management gateway unit's Prometheus and Alertmanager basic-auth logins, read from cephadm.
+          - An apply reads them with C(orch <service> get-credentials), which stores cephadm's default admin/admin login for a service it
+            holds none for. An observation reads them only when a deployed Prometheus daemon (both logins) or Grafana daemon (the
+            Prometheus login) proves cephadm v20.2.1 already stores each, and otherwise writes no C(monitoring) output. Residual, not
+            proved by the read itself, an observation still writes a default when an operator removed the stored login outside
+            cephadm after that daemon was configured, or when another cephadm release stores the login later than v20.2.1.
+
+  observe:
+    short_description: Observe a frozen Ceph resource without mutation.
+    options: *request
+
+  destroy:
+    short_description: Remove a frozen Ceph resource only with proved quiescence.
+    options: *request
+
+  update:
+    short_description: Place a held LDAP bind password's current version in a frozen Ceph object gateway and prove every daemon runs with it.
+    options: *request
+
+  observe_update:
+    short_description: Read whether a frozen Ceph object gateway's LDAP bind password update completed, without mutation.
+    options: *request
+
+  signon_suspend_prepare:
+    short_description: Read a frozen Ceph sign-on's dependent daemons before its suspension changes anything.
+    options: *request
+
+  signon_suspend:
+    short_description: Suspend a frozen Ceph sign-on and prove local sign-in through its management gateway.
+    options: *request
+
+  signon_resume:
+    short_description: Re-apply a suspended Ceph sign-on's frozen oauth2-proxy document and prove single sign-on again.
+    options: *request

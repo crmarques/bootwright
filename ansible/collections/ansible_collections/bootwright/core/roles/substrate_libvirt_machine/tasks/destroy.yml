@@ -1,0 +1,250 @@
+---
+- name: Validate the frozen machine request
+  ansible.builtin.assert:
+    that:
+      - bootwright_substrate_machine_request.version == 'machine-libvirt-v1'
+      - bootwright_substrate_machine_request.identity.context is match('^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$(?!\n)')
+      - bootwright_substrate_machine_request.identity.object is match('^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$(?!\n)')
+      - bootwright_substrate_machine_request.directory == '/var/lib/libvirt/images/bootwright/'
+        ~ bootwright_substrate_machine_request.identity.context ~ '/machines/' ~ bootwright_substrate_machine_request.identity.object
+      - bootwright_substrate_machine_digest is match('^[0-9a-f]{64}$(?!\n)')
+    quiet: true
+  no_log: true
+
+- name: Complete the qualified execution handoff
+  bootwright.core.substrate_libvirt_machine_protocol:
+    phase: loaded
+  no_log: true
+
+- name: Prove the owned disks before any effect
+  bootwright.core.libvirt_disk_ownership:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
+    request: '{{ bootwright_substrate_machine_request }}'
+    state: proved
+
+- name: Observe the machine before removal
+  bootwright.core.libvirt_domain_inspect:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
+    request: '{{ bootwright_substrate_machine_request }}'
+    uuid_holder: true
+  register: substrate_libvirt_machine_before
+
+# A hypervisor that did not answer reports no domain too, and every guard below
+# reads an empty domain as one that is not defined. Nothing then proves the
+# machine is not running, so the removal refuses before it stops anything.
+- name: Refuse to remove a machine its hypervisor did not answer for
+  ansible.builtin.assert:
+    that:
+      - substrate_libvirt_machine_before.observation.answered
+    fail_msg: >-
+      the hypervisor at {{ bootwright_substrate_machine_request.uri }} did not
+      answer for the machine's domain, so nothing proves it is not in use;
+      restore that connection and repeat the removal
+    quiet: true
+
+- name: Refuse to remove a same-named domain this context does not own
+  ansible.builtin.assert:
+    that:
+      - substrate_libvirt_machine_before.observation.domain | length == 0
+        or substrate_libvirt_machine_before.observation.owned
+    fail_msg: >-
+      a libvirt domain named {{ bootwright_substrate_machine_request.domain }}
+      exists without this context's ownership of Machine
+      {{ bootwright_substrate_machine_request.identity.object }} under UUID
+      {{ bootwright_substrate_machine_request.uuid }}; remove that domain, which
+      is not this context's, then repeat the removal
+    quiet: true
+
+- name: Refuse to remove a domain with changed disk custody
+  ansible.builtin.assert:
+    that:
+      - not (substrate_libvirt_machine_before.observation.custodyDrift | default(false))
+    fail_msg: the owned domain's disk bindings differ from the apply or could not be proved
+    quiet: true
+
+# Removal finds the domain by its frozen name. A domain holding the frozen UUID
+# under another name would keep this Machine's disks while their files go.
+- name: Refuse to remove a machine whose UUID a domain of another name holds
+  ansible.builtin.assert:
+    that:
+      - substrate_libvirt_machine_before.observation.uuidHolder | length == 0
+    fail_msg: >-
+      the libvirt domain {{ substrate_libvirt_machine_before.observation.uuidHolder }}
+      holds Machine {{ bootwright_substrate_machine_request.identity.object }}'s
+      UUID {{ bootwright_substrate_machine_request.uuid }} under another name than
+      {{ bootwright_substrate_machine_request.domain }}; stop it with virsh --connect
+      {{ bootwright_substrate_machine_request.uri }} destroy
+      {{ substrate_libvirt_machine_before.observation.uuidHolder }}, since virsh
+      renames only a domain that is not running, rename it back with virsh domrename
+      {{ substrate_libvirt_machine_before.observation.uuidHolder }}
+      {{ bootwright_substrate_machine_request.domain }}, then repeat the removal
+    quiet: true
+
+# Removing a running machine takes its memory and disks out from under whatever
+# is using them, so the operator stops it first and the removal proves that
+# rather than doing it. The engine proves the same thing before it registers;
+# this is the guard against a machine started in between.
+- name: Refuse to remove a machine that is not shut off
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    substrate_libvirt_machine_refusal: >-
+      {{ 'machine-not-shut-off' if substrate_libvirt_machine_before.observation.state else 'machine-shutdown-unproved' }}
+  when:
+    - substrate_libvirt_machine_before.observation.domain | length > 0
+    - substrate_libvirt_machine_before.observation.state != 'shut off'
+
+- name: Prove the machine unchanged before removal
+  block:
+    - name: Read the machine again by UUID before undefining it
+      bootwright.core.libvirt_domain_inspect:
+        creator: '{{ bootwright_substrate_machine_values.creator }}'
+        request: '{{ bootwright_substrate_machine_request }}'
+        power_only: true
+        require_custody: true
+        uuid_holder: true
+      register: substrate_libvirt_machine_before_undefine
+
+    - name: Refuse to undefine a machine that is no longer shut off or gone
+      ansible.builtin.assert:
+        that:
+          - substrate_libvirt_machine_before_undefine.observation.answered
+          - not (substrate_libvirt_machine_before_undefine.observation.custodyDrift | default(false))
+          - substrate_libvirt_machine_before_undefine.observation.domain | length == 0
+            or (substrate_libvirt_machine_before_undefine.observation.owned
+                and substrate_libvirt_machine_before_undefine.observation.state == 'shut off')
+        quiet: true
+      no_log: true
+
+    - name: Refuse to undefine a machine whose UUID a domain of another name took
+      ansible.builtin.assert:
+        that:
+          - substrate_libvirt_machine_before_undefine.observation.uuidHolder | length == 0
+        fail_msg: >-
+          the libvirt domain {{ substrate_libvirt_machine_before_undefine.observation.uuidHolder }}
+          took Machine {{ bootwright_substrate_machine_request.identity.object }}'s UUID
+          {{ bootwright_substrate_machine_request.uuid }} during its removal, so nothing
+          more is deleted ; stop it with virsh --connect
+          {{ bootwright_substrate_machine_request.uri }} destroy
+          {{ substrate_libvirt_machine_before_undefine.observation.uuidHolder }}, rename
+          it back with virsh domrename
+          {{ substrate_libvirt_machine_before_undefine.observation.uuidHolder }}
+          {{ bootwright_substrate_machine_request.domain }}, then repeat the removal
+        quiet: true
+- name: Report domain removal
+  bootwright.core.substrate_libvirt_machine_protocol:
+    phase: group
+    group: remove-domain
+    status: running
+  no_log: true
+
+- name: Undefine the machine and its firmware state
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/virsh
+      - --connect
+      - '{{ bootwright_substrate_machine_request.uri }}'
+      - undefine
+      - --tpm
+      - '{{ bootwright_substrate_machine_request.uuid }}'
+  when: substrate_libvirt_machine_before_undefine.observation.domain | length > 0
+  register: substrate_libvirt_machine_undefined
+  failed_when:
+    - substrate_libvirt_machine_undefined.rc != 0
+    - '"failed to get domain" not in substrate_libvirt_machine_undefined.stderr'
+  changed_when: substrate_libvirt_machine_undefined.rc == 0
+
+- name: Report domain removal completion
+  bootwright.core.substrate_libvirt_machine_protocol:
+    phase: group
+    group: remove-domain
+    status: ok
+  no_log: true
+
+- name: Report disk removal
+  bootwright.core.substrate_libvirt_machine_protocol:
+    phase: group
+    group: remove-disks
+    status: running
+  no_log: true
+
+- name: Read the machine again by UUID before deleting its disks
+  bootwright.core.libvirt_domain_inspect:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
+    request: '{{ bootwright_substrate_machine_request }}'
+    power_only: true
+    require_custody: true
+    uuid_holder: true
+  register: substrate_libvirt_machine_before_disks
+
+- name: Refuse to delete the disks while the machine domain is still defined
+  ansible.builtin.assert:
+    that:
+      - substrate_libvirt_machine_before_disks.observation.answered
+      - substrate_libvirt_machine_before_disks.observation.absent
+      - substrate_libvirt_machine_before_disks.observation.domain | length == 0
+    fail_msg: >-
+      the hypervisor did not prove the Machine domain gone, so its disks are kept.
+      Restore access to libvirt, stop the Machine if it is running, and repeat the removal.
+    quiet: true
+
+- name: Refuse to delete the disks of a machine whose UUID a domain of another name took
+  ansible.builtin.assert:
+    that:
+      - substrate_libvirt_machine_before_disks.observation.uuidHolder | length == 0
+    fail_msg: >-
+      the libvirt domain {{ substrate_libvirt_machine_before_disks.observation.uuidHolder }}
+      took Machine {{ bootwright_substrate_machine_request.identity.object }}'s UUID
+      {{ bootwright_substrate_machine_request.uuid }} during removal. Its disks are retained. Stop it with virsh --connect
+      {{ bootwright_substrate_machine_request.uri }} destroy
+      {{ substrate_libvirt_machine_before_disks.observation.uuidHolder }}, rename it
+      back with virsh domrename
+      {{ substrate_libvirt_machine_before_disks.observation.uuidHolder }}
+      {{ bootwright_substrate_machine_request.domain }}, then repeat the removal
+    quiet: true
+
+- name: Delete the proved Machine images
+  bootwright.core.libvirt_disk_ownership:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
+    request: '{{ bootwright_substrate_machine_request }}'
+    state: absent
+  register: substrate_libvirt_machine_disks_removed
+
+- name: Report disk removal completion
+  bootwright.core.substrate_libvirt_machine_protocol:
+    phase: group
+    group: remove-disks
+    status: ok
+  no_log: true
+
+- name: Report absence verification
+  bootwright.core.substrate_libvirt_machine_protocol:
+    phase: group
+    group: verify-absence
+    status: running
+  no_log: true
+
+- name: Verify the resulting domain, disks and recorded identities
+  bootwright.core.libvirt_domain_inspect:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
+    request: '{{ bootwright_substrate_machine_request }}'
+    definition: true
+    uuid_holder: true
+  register: substrate_libvirt_machine_after
+
+- name: Prove storage custody after the operation
+  bootwright.core.libvirt_disk_ownership:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
+    request: '{{ bootwright_substrate_machine_request }}'
+    state: proved
+  register: substrate_libvirt_machine_disk_owner
+
+- name: Publish bounded domain evidence
+  bootwright.core.substrate_libvirt_machine_protocol:
+    phase: completed
+    outcome: changed
+    removed: true
+    digest: '{{ bootwright_substrate_machine_digest }}'
+    observation: '{{ substrate_libvirt_machine_after.observation }}'
+    storage: '{{ substrate_libvirt_machine_disk_owner.held }}'
+    request: '{{ bootwright_substrate_machine_request }}'
+  no_log: true

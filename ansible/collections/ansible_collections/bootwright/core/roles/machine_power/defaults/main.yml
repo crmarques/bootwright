@@ -1,0 +1,67 @@
+---
+# Derived from the frozen request only. Nothing here is authored by desired
+# state, and no value selects an executable, a role or a task file.
+#
+# A graceful shutdown waits for the operating system rather than for a
+# hypervisor, so the poll bound is the one an ordinary shutdown needs and
+# never becomes an unbounded wait.
+machine_power_attempts: 150
+
+# The controller's trust bundle as PEM, the one anchor its transport is
+# verified against, or empty when the controller declares none and the system
+# trust store anchors it.
+machine_power_ca_data: >-
+  {{ lookup('ansible.builtin.file', machine_power_access.ca, rstrip=false)
+     if machine_power_access.ca | length > 0 else '' }}
+
+# The identity verdict of what the machine's controller reports, from the one
+# rule module_utils/machine_identity.py owns with the bare-metal target proof.
+# It is read only once that identity has been read (tasks/power.yml), and both
+# the refusal the runner is told of and the refusal the run prints decide from
+# it. Each value arrives base64-encoded and is decoded inside the verdict.
+machine_power_verdict: >-
+  {{ machine_power_identity.observation | default({})
+     | bootwright.core.machine_identity_verdict(
+         expected_base64=bootwright_machine_power_values.expectedMACsBase64 | default(''),
+         pinned_uuid_base64=bootwright_machine_power_values.pinnedUUIDBase64 | default(''),
+         pinned_serial_base64=bootwright_machine_power_values.pinnedSerialBase64 | default(''),
+         host_uuid_base64=bootwright_machine_power_values.controllerHostUUIDBase64 | default(''),
+         host_macs_base64=bootwright_machine_power_values.controllerHostMACsBase64 | default('')) }}
+
+# Whether the machine answers as the system this context's current apply
+# proved: each identity the pin records is the one its controller reports now.
+machine_power_answers_as_pinned: '{{ machine_power_verdict.pinned }}'
+
+# Whether this run reaches a physical machine: the power service hands every
+# such run the controller host's own identity, and no other run any.
+machine_power_physical: >-
+  {{ (bootwright_machine_power_values.controllerHostUUIDBase64 | default('') | length > 0)
+     or (bootwright_machine_power_values.controllerHostMACsBase64 | default('') | length > 0) }}
+
+# Whether the machine answers with the controller host's own identity: its
+# reported UUID, other than in letter case or surrounding space, or any of its
+# reported MAC addresses is one this host reads locally.
+machine_power_is_controller_host: '{{ machine_power_verdict.controllerHost }}'
+
+# Whether an unpinned physical machine's complete inventory reports exactly the
+# MAC set it declares and names the system.
+machine_power_reports_declared: '{{ machine_power_verdict.declared }}'
+
+# Whether an eject changed anything: the device presented an image before it,
+# or, when that read proved nothing, the arm reports that it detached one.
+machine_power_media_changed: >-
+  {{ machine_power_media_before.media_state | default('unknown') in ['own', 'foreign']
+     or machine_power_media_before.media_state | default('unknown') == 'unknown'
+     and machine_power_ejected.changed | default(false) | bool }}
+
+machine_power_access: >-
+  {{ bootwright_machine_power_request.machinePort
+     | bootwright.core.machine_port_access(bootwright_machine_power_material, values=bootwright_machine_power_values | default({}))
+     | combine({'prove_macs': (bootwright_machine_power_values.expectedMACsBase64 | b64decode).split(',')}
+               if bootwright_machine_power_values.expectedMACsBase64 | default('') else {}) }}
+
+machine_power_check_boot_media: >-
+  {{ bootwright_machine_power_request.verb in ['start', 'restart'] }}
+
+machine_power_prove_system: >-
+  {{ machine_power_physical | bool or bootwright_machine_power_values.proveControllerSystem | default(false) | bool }}

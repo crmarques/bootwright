@@ -1,0 +1,80 @@
+---
+argument_specs:
+  destroy:
+    short_description: Execute one frozen offline physical erase
+    options: &erase_options
+      bootwright_physical_erase_values:
+        type: dict
+      bootwright_physical_erase_request:
+        type: dict
+        required: true
+        options:
+          version:
+            type: str
+            required: true
+            choices:
+              - physical-erase-v1
+          deadlineSeconds:
+            type: int
+            required: true
+          # The source is what the erase boots: the installation's own
+          # inputs or, for a cluster node, its erase image; original names
+          # the step that wrote the root, which Go proves before any run.
+          source:
+            type: dict
+            required: true
+          original:
+            type: dict
+            required: true
+          # The boot-network fact, the publication and the root disposition
+          # are typed in Go; physical_erase_boot.py checks the fact's closed
+          # key set and grammar before rendering anything.
+          network:
+            type: dict
+            required: true
+          publication:
+            type: dict
+            required: true
+          root:
+            type: dict
+            required: true
+          # Go resolves each target's method, its own or the policy's, so
+          # every frozen target names one. Go also bounds the targets: one to
+          # sixteen, unique nonempty identities of at most 256, and a
+          # sizeBytes of 4096 to 64 TiB in multiples of 4096. An argument
+          # specification states no such bound; the worker's request
+          # validation in physical_erase_worker.py alone checks them.
+          targets:
+            type: list
+            elements: dict
+            required: true
+            options:
+              # A target declared by serial number and size alone carries
+              # neither deviceName nor wwn; the worker requires both or neither.
+              deviceName:
+                type: str
+                required: false
+              method:
+                type: str
+                required: true
+                choices:
+                  - logicalOverwrite
+                  - metadataClear
+              serialNumber:
+                type: str
+                required: true
+              sizeBytes:
+                type: int
+                required: true
+              wwn:
+                type: str
+                required: false
+      bootwright_physical_erase_digest:
+        type: str
+        required: true
+      bootwright_physical_erase_material:
+        type: dict
+        required: true
+  observe:
+    short_description: Read a durable physical erase receipt
+    options: *erase_options

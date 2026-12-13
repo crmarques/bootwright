@@ -1,0 +1,163 @@
+---
+- name: Validate the frozen managed service request
+  ansible.builtin.assert:
+    that:
+      - >-
+        (infra_managed_service_selected | default(bootwright_managed_service_request.implementation))
+        in infra_managed_service_implementations
+      - >-
+        (infra_managed_service_artifact_server and bootwright_managed_service_request.version == 'artifact-server-nginx-v1')
+        or (not infra_managed_service_artifact_server and bootwright_managed_service_request.version == 'managed-service-v1')
+      - bootwright_managed_service_request.unit is string
+      - bootwright_managed_service_request.unit is match('^bootwright-[a-z0-9-]*[a-z0-9]$(?!\n)')
+      - bootwright_managed_service_request.unit.startswith('bootwright-' ~ bootwright_managed_service_request.identity.context ~ '-')
+      - bootwright_managed_service_request.contentRoot.startswith('/var/lib/bootwright-hosted/')
+      - bootwright_managed_service_request.contentRoot.split('/') | length == 8
+      - bootwright_managed_service_request.contentRoot.split('/')[3] == 'bootwright-hosted'
+      - bootwright_managed_service_request.contentRoot.split('/')[5] == 'services'
+      - >-
+        bootwright_managed_service_request.contentRoot.split('/')[1:]
+        | select('in', ['', '.', '..']) | list | length == 0
+      - >-
+        (bootwright_managed_service_request.contentRoot | dirname | dirname | dirname)
+        == '/var/lib/bootwright-hosted/' ~ bootwright_managed_service_request.identity.context
+      - bootwright_managed_service_digest is match('^[0-9a-f]{64}$(?!\n)')
+    quiet: true
+  no_log: true
+
+- name: Complete the qualified execution handoff
+  bootwright.core.infra_service_protocol:
+    kind: '{{ infra_managed_service_implementation.protocol }}'
+    phase: loaded
+  no_log: true
+
+- name: Prove the context's hosted service directories before any effect
+  bootwright.core.hosted_area:
+    context: '{{ bootwright_managed_service_request.identity.context }}'
+    path: '{{ infra_managed_service_area }}'
+    state: proved
+
+- name: Report service stop
+  bootwright.core.infra_service_protocol:
+    kind: '{{ infra_managed_service_implementation.protocol }}'
+    phase: group
+    group: stop-service
+    status: running
+  no_log: true
+
+- name: Prove the original apply owns the service before removal
+  bootwright.core.infra_service_ownership:
+    request: '{{ bootwright_managed_service_request }}'
+    creator: '{{ bootwright_managed_service_values.creator }}'
+    state: proved
+  register: infra_managed_service_ownership
+
+- name: Stop the managed service
+  bootwright.core.infra_service_ownership:
+    request: '{{ bootwright_managed_service_request }}'
+    creator: '{{ bootwright_managed_service_values.creator }}'
+    state: stopped
+  when: infra_managed_service_ownership.held
+  register: infra_managed_service_stopped
+
+- name: Report service stop completion
+  bootwright.core.infra_service_protocol:
+    kind: '{{ infra_managed_service_implementation.protocol }}'
+    phase: group
+    group: stop-service
+    status: ok
+  no_log: true
+
+- name: Report configuration removal
+  bootwright.core.infra_service_protocol:
+    kind: '{{ infra_managed_service_implementation.protocol }}'
+    phase: group
+    group: remove-configuration
+    status: running
+  no_log: true
+
+- name: Take back the unit, its container and its content root
+  ansible.builtin.include_tasks: unit_removal.yml
+  when: infra_managed_service_ownership.held
+  vars:
+    infra_managed_service_owned:
+      context: '{{ bootwright_managed_service_request.identity.context }}'
+      area: '{{ infra_managed_service_area }}'
+
+- name: Report configuration removal completion
+  bootwright.core.infra_service_protocol:
+    kind: '{{ infra_managed_service_implementation.protocol }}'
+    phase: group
+    group: remove-configuration
+    status: ok
+  no_log: true
+
+- name: Report absence verification
+  bootwright.core.infra_service_protocol:
+    kind: '{{ infra_managed_service_implementation.protocol }}'
+    phase: group
+    group: verify-absence
+    status: running
+  no_log: true
+
+# Absence includes every reserved socket free: once the unit is inactive and
+# no container exists, a socket still held where the service bound is a
+# process the removal left or another daemon took, so the removal publishes no
+# evidence and its host reservation stays held. The runner reports the refusal
+# named first as the service's own diagnostic; the failure that follows names
+# every socket in the retained run output.
+- name: Prove every owned resource is gone
+  bootwright.core.infra_service_inspect:
+    request: '{{ bootwright_managed_service_request }}'
+    foreign: true
+  register: infra_managed_service_after
+
+- name: Name a socket still held where the service bound to the runner
+  bootwright.core.infra_service_protocol:
+    kind: '{{ infra_managed_service_implementation.protocol }}'
+    phase: refused
+    reason: socket-held
+    port: '{{ infra_managed_service_after.foreign[0].port }}'
+  when: infra_managed_service_after.foreign | length > 0
+  no_log: true
+
+- name: Refuse a removal whose socket is still held
+  ansible.builtin.fail:
+    msg: >-
+      a socket is still held where the removed service bound, so its host reservation is kept:
+      {% for socket in infra_managed_service_after.foreign %}{{ socket.transport }}
+      {{ ('[' ~ socket.address ~ ']') if ':' in socket.address else socket.address }}:{{ socket.port
+      }}{{ '' if loop.last else '; ' }}{% endfor %}
+  when: infra_managed_service_after.foreign | length > 0
+
+- name: Release the service footprint after proving absence
+  bootwright.core.infra_service_ownership:
+    request: '{{ bootwright_managed_service_request }}'
+    creator: '{{ bootwright_managed_service_values.creator }}'
+    state: released
+  register: infra_managed_service_release
+
+- name: Report absence verification completion
+  bootwright.core.infra_service_protocol:
+    kind: '{{ infra_managed_service_implementation.protocol }}'
+    phase: group
+    group: verify-absence
+    status: ok
+  no_log: true
+
+- name: Publish bounded managed service removal evidence
+  bootwright.core.infra_service_protocol:
+    kind: '{{ infra_managed_service_implementation.protocol }}'
+    phase: completed
+    outcome: >-
+      {{ 'changed'
+         if ((infra_managed_service_unit_removed | default({})) is changed
+             or (infra_managed_service_root_removed | default({})) is changed
+             or (infra_managed_service_parents | default({})) is changed
+             or infra_managed_service_stopped is changed
+             or infra_managed_service_release is changed)
+         else 'unchanged' }}
+    digest: '{{ bootwright_managed_service_digest }}'
+    observation: '{{ infra_managed_service_after.observation }}'
+    removed: true
+  no_log: true

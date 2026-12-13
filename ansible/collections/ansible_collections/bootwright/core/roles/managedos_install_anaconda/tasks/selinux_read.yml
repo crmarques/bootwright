@@ -1,0 +1,48 @@
+---
+# A Machine whose SELinux is managed is proved enforcing after its network
+# converged, on every apply and observation, over the pinned fleet connection
+# with the Kickstart's NOPASSWD sudoers entry. The read names the runtime mode,
+# the policy sestatus reports loaded, the configured SELINUX and SELINUXTYPE,
+# whether the booted command line disables SELinux, and whether a boot entry,
+# /etc/kernel/cmdline or GRUB_CMDLINE_LINUX in /etc/default/grub keeps a
+# disabling argument for a later boot; any other installation reads nothing.
+- name: Name whether this installation proves managed SELinux
+  ansible.builtin.set_fact:
+    managedos_install_anaconda_selinux_requested: '{{ bootwright_os_install_request.requires.selinux }}'
+
+- name: Read the installed machine's SELinux state
+  ansible.builtin.include_tasks: guest_read.yml
+  vars:
+    managedos_install_anaconda_guest_command:
+      - /usr/bin/sudo
+      - -n
+      - /usr/bin/sh
+      - -c
+      - |-
+        set -u
+        off='(^|[^[:alnum:]_])(selinux|enforcing)=0([^[:alnum:]]|$)'
+        printf 'runtime=%s\n' "$(head -c 1 /sys/fs/selinux/enforce 2>/dev/null | tr -cd 01)"
+        printf 'loaded=%s\n' "$(sestatus 2>/dev/null | sed -n 's/^Loaded policy name:[[:space:]]*//p' | head -n 1 | head -c 64 | tr -cd '[:alnum:]_-')"
+        config=/etc/selinux/config
+        printf 'mode=%s\n' "$(sed -n 's/^[[:space:]]*SELINUX=[[:space:]]*//p' "$config" 2>/dev/null | tail -n 1 | head -c 32 | tr -cd '[:alnum:]')"
+        printf 'type=%s\n' "$(sed -n 's/^[[:space:]]*SELINUXTYPE=[[:space:]]*//p' "$config" 2>/dev/null | tail -n 1 | head -c 64 | tr -cd '[:alnum:]_-')"
+        printf 'booted=%s\n' "$(grep -c -E "$off" /proc/cmdline 2>/dev/null)"
+        if entries=$(grubby --info=ALL 2>/dev/null); then echo entries=read; else echo entries=unread; fi
+        kept=$( { printf '%s\n' "$entries" | sed -n 's/^args=//p'; cat /etc/kernel/cmdline 2>/dev/null
+                  grep -E '^[[:space:]]*GRUB_CMDLINE_LINUX(_DEFAULT)?=' /etc/default/grub 2>/dev/null; } | grep -c -E "$off")
+        printf 'kept=%s\n' "$kept"
+      - bootwright-selinux
+  when: managedos_install_anaconda_selinux_requested | bool
+
+- name: Name the installed machine's SELinux state
+  ansible.builtin.set_fact:
+    managedos_install_anaconda_selinux_state: >-
+      {{ (managedos_install_anaconda_guest.stdout | default('')).splitlines()
+         if (managedos_install_anaconda_selinux_requested | bool) and (managedos_install_anaconda_guest.rc | default(1) | int) == 0
+         else [] }}
+
+- name: Name whether the machine proved managed SELinux
+  ansible.builtin.set_fact:
+    managedos_install_anaconda_selinux: >-
+      {{ (managedos_install_anaconda_selinux_requested | bool)
+         and managedos_install_anaconda_selinux_state == managedos_install_anaconda_selinux_proof }}

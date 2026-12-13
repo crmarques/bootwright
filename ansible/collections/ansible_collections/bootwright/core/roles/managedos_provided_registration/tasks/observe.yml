@@ -1,0 +1,29 @@
+---
+- name: Validate the frozen provided registration request
+  ansible.builtin.assert:
+    that:
+      - bootwright_provided_registration_request.version == 'provided-os-registration-request-v1'
+      - bootwright_provided_registration_request.placement.connection == 'ssh'
+      - bootwright_provided_registration_request.satellite.hostname is string
+      - bootwright_provided_registration_request.satellite.hostname | length <= 255
+      - bootwright_provided_registration_request.satellite.contentBaseURL is string
+      - bootwright_provided_registration_request.satellite.contentBaseURL | length <= 2048
+      - bootwright_provided_registration_request.satellite.contentBaseURL is match('^https://')
+      - bootwright_provided_registration_digest is match('^[0-9a-f]{64}$(?!\n)')
+      - bootwright_provided_registration_values.ledgerOwnership is match('^ctx-[0-9a-f]{32}$(?!\n)')
+      - bootwright_provided_registration_values.ledgerOperation is match('^op-[0-9a-f]{32}$(?!\n)')
+      - bootwright_provided_registration_values.ledgerRelease in ['', 'inspect']
+    quiet: true
+  no_log: true
+
+- name: Complete the qualified execution handoff
+  bootwright.core.managedos_provided_registration_protocol:
+    phase: loaded
+
+- name: Read the provided-host record a removal released
+  ansible.builtin.include_tasks: observe_record.yml
+  when: bootwright_provided_registration_values.ledgerRelease == 'inspect'
+
+- name: Observe the provided host
+  ansible.builtin.include_tasks: observe_host.yml
+  when: bootwright_provided_registration_values.ledgerRelease != 'inspect'

@@ -1,0 +1,12 @@
+---
+- name: Change the power of a verified libvirt domain
+  hosts: bootwright_target
+  gather_facts: false
+  any_errors_fatal: true
+  serial: 1
+  strategy: ansible.builtin.linear
+  tasks:
+    - name: Verify the domain and operate on its UUID
+      ansible.builtin.import_role:
+        name: bootwright.core.substrate_libvirt_machine
+        tasks_from: control

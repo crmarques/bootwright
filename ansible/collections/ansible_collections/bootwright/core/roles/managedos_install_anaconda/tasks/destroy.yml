@@ -1,0 +1,412 @@
+---
+- name: Validate the frozen installation request
+  ansible.builtin.assert:
+    that:
+      - bootwright_os_install_request.version == 'os-install-anaconda-v1'
+      - bootwright_os_install_request.identity.ownershipId is match('^ctx-[0-9a-f]{32}$(?!\n)')
+      - bootwright_os_install_request.identity.context is match('^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$(?!\n)')
+      - bootwright_os_install_request.identity.object is match('^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$(?!\n)')
+      - managedos_install_anaconda_work == '/var/lib/bootwright-hosted/'
+        ~ bootwright_os_install_request.identity.context ~ '/machines/' ~ bootwright_os_install_request.identity.object ~ '/install'
+      - ((bootwright_os_install_request.image is defined) | int + (bootwright_os_install_request.private is defined) | int
+         + (bootwright_os_install_request.cloudInit is defined) | int) == 1
+      - bootwright_os_install_request.cloudInit is defined or (bootwright_os_install_request.image.path if bootwright_os_install_request.image is defined
+         else bootwright_os_install_request.private.path).startswith(
+           '/var/lib/bootwright-hosted/' ~ bootwright_os_install_request.identity.context ~ '/services/')
+      - bootwright_os_install_digest is match('^[0-9a-f]{64}$(?!\n)')
+      - bootwright_os_install_request.registration is not defined
+        or bootwright_os_install_values.unregister | default('') in ['guest', 'probe', 'skip']
+      - bootwright_os_install_values.unregister | default('') != 'probe'
+        or bootwright_os_install_values.probeSeconds | default(0) | int > 0
+      - bootwright_os_install_values.unregister | default('') != 'probe'
+        or not (bootwright_os_install_request.target.physical | default(true) | bool)
+      - bootwright_os_install_values.unregister | default('') != 'probe'
+        or bootwright_os_install_request.cloudInit is not defined
+    quiet: true
+  no_log: true
+
+- name: Complete the qualified execution handoff
+  bootwright.core.managedos_install_protocol:
+    phase: loaded
+  no_log: true
+
+- name: Prove this installation's existing publication directories
+  ansible.builtin.include_tasks: publication_proofs.yml
+
+- name: Prove each existing hosted ancestor of this Machine's work area
+  bootwright.core.hosted_area:
+    context: '{{ bootwright_os_install_request.identity.context }}'
+    path: '{{ managedos_install_anaconda_area }}'
+    state: proved
+
+# A registering installation whose apply never recorded its marker proof, on a
+# guest disk Bootwright created, may hold the consumer its installer registered
+# from its subscription source. The engine's power session holds the Machine on
+# for this step and returns it as found; the probe boots nothing. The guest is
+# read where it runs and waited for at most the probe's frozen wait. Only this
+# installation's marker lets the unregistration below run; no answer or another
+# marker leaves the consumer as the removal plan froze it, kept, and the removal
+# continues as one that skips the guest.
+- name: Probe the installed disk of a registering installation for its marker
+  when:
+    - bootwright_os_install_request.registration is defined
+    - bootwright_os_install_values.unregister | default('') == 'probe'
+  block:
+    - name: Report the probe of the installed disk
+      bootwright.core.managedos_install_protocol:
+        phase: group
+        group: probe-guest
+        status: running
+      no_log: true
+
+    # The frozen wait bounds the whole probe, its boot included: it is a
+    # deadline from here, which each read's poll compares, not a count.
+    - name: Fix the deadline the probe's frozen wait sets
+      ansible.builtin.set_fact:
+        managedos_install_anaconda_probe_deadline: >-
+          {{ ((now(utc=true) - ('1970-01-01 00:00:00' | to_datetime)).total_seconds() | int) + (bootwright_os_install_values.probeSeconds | int) }}
+      changed_when: false
+
+    - name: Prepare private connection files for the probe
+      bootwright.core.lifecycle_scratch:
+        root: '{{ bootwright_run_scratch }}'
+        scope: managedos-install
+      register: managedos_install_anaconda_probe_scratch_ready
+
+    - name: Read the machine through its identity channel where it runs
+      ansible.builtin.include_tasks: identity.yml
+
+    - name: Wait at most the probe's frozen wait for the machine to answer
+      ansible.builtin.include_tasks: identity.yml
+      vars:
+        managedos_install_anaconda_identity_retries: >-
+          {{ [1, (bootwright_os_install_values.probeSeconds | int)
+                 // (bootwright_os_install_request.budgets.identity.delaySeconds | int)] | max }}
+        managedos_install_anaconda_identity_deadline: '{{ managedos_install_anaconda_probe_deadline }}'
+      when: not (managedos_install_anaconda_answered | bool)
+
+    - name: Take the probe's answer
+      ansible.builtin.set_fact:
+        managedos_install_anaconda_probed: >-
+          {{ managedos_install_anaconda_answered | bool
+             and managedos_install_anaconda_marker | default('') == bootwright_os_install_values.marker }}
+      changed_when: false
+
+    - name: Report the probe of the installed disk completion
+      bootwright.core.managedos_install_protocol:
+        phase: group
+        group: probe-guest
+        status: ok
+      no_log: true
+  always:
+    - name: Remove private connection files of the probe
+      bootwright.core.lifecycle_scratch:
+        root: '{{ bootwright_run_scratch }}'
+        scope: managedos-install
+        state: absent
+        remove_root: "{{ bootwright_os_install_request.placement.connection == 'ssh' }}"
+      when: managedos_install_anaconda_probe_scratch_ready is succeeded
+
+# A registering installation unregisters while its Machine still runs, before
+# anything it published is withdrawn: a Machine holding this installation's
+# marker has its consumer removed by the worker, one answering with another
+# marker or none holds nothing of this installation, and one that does not
+# answer refuses, so a failed removal leaves the content to repeat it with. An
+# installation the capability says never registered, or whose consumer the
+# operator removed, is not read at all.
+- name: Unregister the machine this installation registered
+  when:
+    - bootwright_os_install_request.registration is defined
+    - managedos_install_anaconda_unregisters | bool
+  vars:
+    managedos_install_anaconda_ours: >-
+      {{ managedos_install_anaconda_marker | default('') == bootwright_os_install_values.marker }}
+  block:
+    - name: Report subscription unregistration
+      bootwright.core.managedos_install_protocol:
+        phase: group
+        group: unregister-subscription
+        status: running
+      no_log: true
+
+    - name: Prepare private connection files
+      bootwright.core.lifecycle_scratch:
+        root: '{{ bootwright_run_scratch }}'
+        scope: managedos-install
+      register: managedos_install_anaconda_scratch_ready
+
+    - name: Wait for the started guest to answer through its own identity channel
+      ansible.builtin.include_tasks: identity.yml
+      vars:
+        managedos_install_anaconda_identity_retries: '{{ bootwright_os_install_request.budgets.identity.attempts | int }}'
+
+    - name: Name a machine that did not answer
+      bootwright.core.managedos_install_protocol:
+        phase: refused
+        reason: registration-unreachable
+      when: >-
+        not (managedos_install_anaconda_answered | bool)
+        or (managedos_install_anaconda_ours | bool and managedos_install_anaconda_host_key | default('') | trim | length == 0)
+      no_log: true
+
+    - name: Refuse a machine that did not answer
+      ansible.builtin.fail:
+        msg: >-
+          Machine {{ bootwright_os_install_request.identity.object }} did not
+          answer through its identity channel, so its subscription
+          registration was not removed
+      when: >-
+        not (managedos_install_anaconda_answered | bool)
+        or (managedos_install_anaconda_ours | bool and managedos_install_anaconda_host_key | default('') | trim | length == 0)
+
+    - name: Wait for the fleet account on the installed host key before subscription cleanup
+      ansible.builtin.include_tasks: reachable.yml
+      vars:
+        managedos_install_anaconda_reachable_retries: '{{ bootwright_os_install_request.budgets.reachability.attempts | int }}'
+        managedos_install_anaconda_reachable_pause: '{{ bootwright_os_install_request.budgets.reachability.delaySeconds | int }}'
+      when: managedos_install_anaconda_ours | bool
+
+    - name: Refuse a guest that did not become reachable on its proved host key
+      bootwright.core.managedos_install_protocol:
+        phase: refused
+        reason: registration-unreachable
+      when:
+        - managedos_install_anaconda_ours | bool
+        - managedos_install_anaconda_reachable.rc | default(1) != 0
+      no_log: true
+
+    - name: Require the pinned guest to answer before withdrawing a subscription
+      ansible.builtin.assert:
+        that:
+          - managedos_install_anaconda_reachable.rc | default(1) == 0
+        quiet: true
+      when: managedos_install_anaconda_ours | bool
+
+    - name: Unregister the consumer this installation created
+      ansible.builtin.include_tasks: unregister.yml
+      when: managedos_install_anaconda_ours | bool
+
+    - name: Name an unregistration the machine or the subscription service did not complete
+      bootwright.core.managedos_install_protocol:
+        phase: refused
+        reason: '{{ managedos_install_anaconda_unregistration_result.reason }}'
+      when:
+        - managedos_install_anaconda_ours | bool
+        - not (managedos_install_anaconda_unregistration_result.ok | default(false) | bool)
+        - managedos_install_anaconda_unregistration_result.reason | default('') in ['registration-unreachable', 'registration-unavailable']
+      no_log: true
+
+    # The message names the Machine and the worker's closed vocabulary only:
+    # the worker's detail and any other module output never reach it.
+    - name: Refuse a machine its unregistration did not complete on
+      ansible.builtin.fail:
+        msg: >-
+          Machine {{ bootwright_os_install_request.identity.object }} was not
+          unregistered from its subscription service:
+          {{ managedos_install_anaconda_unregistration_reason }}{{ managedos_install_anaconda_unregistration_cause }}
+      vars:
+        managedos_install_anaconda_unregistration_reason: >-
+          {{ managedos_install_anaconda_unregistration_result.reason | default('')
+             if managedos_install_anaconda_unregistration_result.reason | default('') in
+             ['registration-input', 'registration-foreign', 'registration-refused', 'registration-identity-collision',
+              'registration-unavailable', 'registration-repositories', 'registration-unreachable', 'transport']
+             else 'unexpected answer' }}
+        managedos_install_anaconda_unregistration_cause: >-
+          {{ ' (' ~ managedos_install_anaconda_unregistration_result.cause ~ ')'
+             if managedos_install_anaconda_unregistration_result.cause | default('') in
+             ['service', 'timeout', 'tooling', 'unregister', 'session', 'host-key', 'exit', 'answer']
+             else '' }}
+      when:
+        - managedos_install_anaconda_ours | bool
+        - not (managedos_install_anaconda_unregistration_result.ok | default(false) | bool)
+
+    - name: Name the registration the removal left
+      ansible.builtin.set_fact:
+        managedos_install_anaconda_registration:
+          consumer: >-
+            {{ managedos_install_anaconda_unregistration_result.registration.consumer
+               if managedos_install_anaconda_ours | bool else '' }}
+          state: >-
+            {{ managedos_install_anaconda_unregistration_result.registration.state
+               if managedos_install_anaconda_ours | bool else 'absent' }}
+      changed_when: false
+
+    - name: Report subscription unregistration completion
+      bootwright.core.managedos_install_protocol:
+        phase: group
+        group: unregister-subscription
+        status: ok
+      no_log: true
+  always:
+    - name: Remove private connection files
+      bootwright.core.lifecycle_scratch:
+        root: '{{ bootwright_run_scratch }}'
+        scope: managedos-install
+        state: absent
+        remove_root: "{{ bootwright_os_install_request.placement.connection == 'ssh' }}"
+      when: managedos_install_anaconda_scratch_ready is succeeded
+
+- name: Report published content removal
+  bootwright.core.managedos_install_protocol:
+    phase: group
+    group: remove-published
+    status: running
+  no_log: true
+
+- name: Eject only the bare metal installer media this context published
+  when: bootwright_os_install_values.settleInstallerMedia | default(false) | bool
+  block:
+    - name: Read the BMC and release only matching installer media
+      ansible.builtin.include_role:
+        name: bootwright.core.substrate_machine
+        tasks_from: media_eject
+      vars:
+        bootwright_machine_arm: '{{ bootwright_os_install_request.target.substrate }}'
+        bootwright_machine_port: >-
+          {{ managedos_install_anaconda_port_access | combine({
+             'restore_verification': managedos_install_anaconda_media_trust.restoreVerification,
+             'remove_certificate': managedos_install_anaconda_media_trust.removeCertificate,
+             'certificate': bootwright_os_install_material.artifactCertificate | default(''),
+             'installation': {'publication': (bootwright_os_install_request.private.url
+               if bootwright_os_install_request.private is defined else bootwright_os_install_request.image.url),
+               'machine': bootwright_os_install_request.identity.object, 'owner': bootwright_os_install_request.identity.ownershipId,
+               'private': bootwright_os_install_request.private is defined}}) }}
+
+    - name: Require a read that distinguishes the installer media from foreign media
+      ansible.builtin.assert:
+        that:
+          - substrate_machine_port_result.msg is not defined
+          - substrate_machine_port_result.media_state | default('unknown') in ['none', 'foreign']
+        fail_msg: the BMC did not prove that this installation's media was absent or left untouched because it was foreign
+        quiet: true
+
+    - name: Keep only the bounded media result
+      ansible.builtin.set_fact:
+        managedos_install_anaconda_retired_media: '{{ substrate_machine_port_result.media_state }}'
+        managedos_install_anaconda_media_origin: '{{ substrate_machine_port_result.media_origin | default("") }}'
+        managedos_install_anaconda_retired_media_changed: '{{ substrate_machine_port_result.changed | default(false) | bool }}'
+      no_log: true
+
+- name: Observe what this installation published before removing it
+  bootwright.core.managedos_install_inspect:
+    request: '{{ bootwright_os_install_request }}'
+    staging: '{{ managedos_install_anaconda_staged_tree }}'
+    work: '{{ managedos_install_anaconda_work }}'
+  register: managedos_install_anaconda_before
+
+# A delivered-key Machine's image is beneath its private subtree, which the
+# removal of that subtree below takes back with it.
+- name: Remove the subtree this installation owns beneath the served root
+  bootwright.core.hosted_publication_owner:
+    request: '{{ bootwright_os_install_request }}'
+    creator: '{{ bootwright_os_install_values.creator }}'
+    kind: installer-public
+    state: absent
+  when: bootwright_os_install_request.image is defined
+  register: managedos_install_anaconda_image_removed
+
+- name: Remove the private subtree this block owns
+  bootwright.core.hosted_publication_owner:
+    request: '{{ bootwright_os_install_request }}'
+    creator: '{{ bootwright_os_install_values.creator }}'
+    kind: installer-private
+    state: absent
+  when: managedos_install_anaconda_delivers_private | bool
+  register: managedos_install_anaconda_private_removed
+
+# An attempt killed part way leaves the area it built the image in, with the
+# rendered Kickstart and any image it wrote.
+- name: Remove the protected seed of this installation from its clone
+  ansible.builtin.include_tasks: clone_eject.yml
+  when: bootwright_os_install_request.cloudInit is defined
+
+- name: Eject and remove the private ISO staged by this installation
+  ansible.builtin.include_role:
+    name: bootwright.core.substrate_machine
+    tasks_from: media_eject
+  vars:
+    bootwright_machine_arm: '{{ bootwright_os_install_request.target.substrate }}'
+    bootwright_machine_port: >-
+      {{ managedos_install_anaconda_port_access | combine({'restore_verification': managedos_install_anaconda_media_trust.restoreVerification,
+         'remove_certificate': managedos_install_anaconda_media_trust.removeCertificate,
+         'certificate': bootwright_os_install_material.artifactCertificate | default('')}) }}
+  when: bootwright_os_install_request.target.machinePort.mediaVolume is defined
+
+- name: Require positive absence of the original staged installer media
+  ansible.builtin.assert:
+    that:
+      - substrate_machine_port_result.media_state | default('unknown') == 'none'
+      - substrate_machine_port_result.media == ''
+    quiet: true
+  when: bootwright_os_install_request.target.machinePort.mediaVolume is defined
+
+- name: Remove the work area an interrupted attempt left
+  bootwright.core.hosted_publication_owner:
+    request: '{{ bootwright_os_install_request }}'
+    creator: '{{ bootwright_os_install_values.creator }}'
+    kind: installer-work
+    state: absent
+  register: managedos_install_anaconda_work_removed
+
+# The Machine's, the machines' and the context's hosted directories hold
+# nothing once the work area is gone, unless a sibling of this Machine, or
+# this Machine's emulated controller, still keeps something beneath them. Each
+# is removed only when empty, the Machine's first, and the hosted root is never
+# touched. Sibling removals run concurrently, so a directory a sibling removed
+# first is already the absence this removal wants.
+- name: Remove the Machine's and the context's empty hosted directories
+  bootwright.core.hosted_area:
+    context: '{{ bootwright_os_install_request.identity.context }}'
+    path: '{{ managedos_install_anaconda_area }}'
+    state: absent
+  register: managedos_install_anaconda_parents
+
+- name: Report published content removal completion
+  bootwright.core.managedos_install_protocol:
+    phase: group
+    group: remove-published
+    status: ok
+  no_log: true
+
+- name: Report absence verification
+  bootwright.core.managedos_install_protocol:
+    phase: group
+    group: verify-absence
+    status: running
+  no_log: true
+
+- name: Prove every published file is gone
+  bootwright.core.managedos_install_inspect:
+    request: '{{ bootwright_os_install_request }}'
+    staging: '{{ managedos_install_anaconda_staged_tree }}'
+    work: '{{ managedos_install_anaconda_work }}'
+  register: managedos_install_anaconda_after
+
+- name: Report absence verification completion
+  bootwright.core.managedos_install_protocol:
+    phase: group
+    group: verify-absence
+    status: ok
+  no_log: true
+
+- name: Publish bounded installation removal evidence
+  bootwright.core.managedos_install_protocol:
+    phase: completed
+    outcome: >-
+      {{ 'changed'
+         if (managedos_install_anaconda_image_removed is changed
+             or managedos_install_anaconda_private_removed is changed
+             or managedos_install_anaconda_work_removed is changed
+             or managedos_install_anaconda_parents is changed
+             or (managedos_install_anaconda_retired_media_changed | default(false) | bool)
+             or (managedos_install_anaconda_unregistration_result.registration.changed | default(false) | bool))
+         else 'unchanged' }}
+    digest: '{{ bootwright_os_install_digest }}'
+    observation: '{{ managedos_install_anaconda_after.observation }}'
+    removed: true
+    retiredMedia: '{{ managedos_install_anaconda_retired_media | default(omit) }}'
+    mediaOrigin: '{{ managedos_install_anaconda_media_origin | default(omit) }}'
+    registration: '{{ managedos_install_anaconda_registration | default({}) }}'
+    requires: '{{ bootwright_os_install_request.requires }}'
+    unregisters: '{{ managedos_install_anaconda_unregisters | bool }}'
+  no_log: true

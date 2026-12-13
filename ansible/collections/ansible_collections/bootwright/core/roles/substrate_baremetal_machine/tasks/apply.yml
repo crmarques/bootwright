@@ -1,0 +1,101 @@
+---
+# This block realizes nothing and writes nothing. A physical server exists
+# before Bootwright is told about it, so what an apply does is prove that the
+# machine answering at the declared controller is the machine the declaration
+# names. Its claim is the operation's reservation, taken when the operation
+# registers, so every proving apply, the first included, reports no change.
+- name: Validate the frozen machine request
+  ansible.builtin.assert:
+    that:
+      - bootwright_substrate_physical_request.version == 'machine-baremetal-v1'
+      - bootwright_substrate_physical_request.controller.endpoint is search('/redfish/v1/Systems/')
+      - bootwright_substrate_physical_request.hardware | length > 0
+      - bootwright_substrate_physical_digest is match('^[0-9a-f]{64}$(?!\n)')
+    quiet: true
+  no_log: true
+
+- name: Complete the qualified execution handoff
+  bootwright.core.substrate_physical_protocol:
+    phase: loaded
+  no_log: true
+
+- name: Report reaching the management controller
+  bootwright.core.substrate_physical_protocol:
+    phase: group
+    group: reach-controller
+    status: running
+  no_log: true
+
+- name: Read the machine through its own management controller
+  bootwright.core.redfish_system_inspect:
+    endpoint: '{{ bootwright_substrate_physical_request.controller.endpoint }}'
+    user: '{{ lookup("ansible.builtin.file", bootwright_substrate_physical_material.controllerUser, rstrip=false) }}'
+    password: '{{ lookup("ansible.builtin.file", bootwright_substrate_physical_material.controllerPassword, rstrip=false) }}'
+    verify: '{{ bootwright_substrate_physical_request.controller.tlsVerify }}'
+    verification: "{{ bootwright_substrate_physical_request.controller.tlsVerification | default(omit, true) }}"
+    ca_data: '{{ substrate_baremetal_machine_ca_data }}'
+    volume_ref: '{{ bootwright_substrate_physical_request.rootVolumeRef | default({}) }}'
+  register: substrate_baremetal_machine_observed
+  failed_when: false
+  no_log: true
+
+- name: Report an unanswered physical proof
+  bootwright.core.substrate_physical_protocol:
+    phase: refused
+    reason: >-
+      {{ 'target-unanswered' if substrate_baremetal_machine_observed.unanswered | default(false) | bool else 'adapter-transport' }}
+    detail: >-
+      {{ 'fault:' ~ substrate_baremetal_machine_observed.transport_fault
+         if substrate_baremetal_machine_observed.transport_fault | default('') else omit }}
+  when: >-
+    substrate_baremetal_machine_observed.unanswered | default(false) | bool
+    or substrate_baremetal_machine_observed.transport_fault | default('', true) | length > 0
+  no_log: true
+
+# The adapter's censored output keeps only the task name and the notice for a
+# hidden failure. A refusal the operator acts on is a named reason. The
+# controller's own refusal is reported here, where no credential is.
+- name: Stop at a read the management controller did not answer
+  ansible.builtin.assert:
+    that:
+      - substrate_baremetal_machine_observed.msg is not defined
+    fail_msg: >-
+      reading Machine {{ bootwright_substrate_physical_request.identity.object }} through the
+      management controller at {{ bootwright_substrate_physical_request.controller.endpoint }} failed:
+      {{ (substrate_baremetal_machine_observed.msg | default('') | string | bootwright.core.printable)[:512] }}
+    quiet: true
+
+- name: Report the controller answered
+  bootwright.core.substrate_physical_protocol:
+    phase: group
+    group: reach-controller
+    status: ok
+  no_log: true
+
+- name: Report proving the machine's identity
+  bootwright.core.substrate_physical_protocol:
+    phase: group
+    group: prove-identity
+    status: running
+  no_log: true
+
+- name: Report the proved machine
+  bootwright.core.substrate_physical_protocol:
+    phase: group
+    group: prove-identity
+    status: ok
+  no_log: true
+
+# The publication reads no bound material, and its refusal names fields, the
+# declared NICs the inventory lacks, the positions of members that proved
+# nothing and the controller, never a reported value, so it is not censored:
+# that refusal is what the attempt's retained output tells the operator.
+- name: Publish bounded machine proof
+  bootwright.core.substrate_physical_protocol:
+    phase: completed
+    outcome: unchanged
+    digest: '{{ bootwright_substrate_physical_digest }}'
+    observation: '{{ substrate_baremetal_machine_observed.observation }}'
+    endpoint: '{{ bootwright_substrate_physical_request.controller.endpoint }}'
+    expected: '{{ substrate_baremetal_machine_expected }}'
+    declared: '{{ bootwright_substrate_physical_request.hardware }}'

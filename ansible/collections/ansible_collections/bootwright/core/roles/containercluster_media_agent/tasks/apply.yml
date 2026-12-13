@@ -1,0 +1,182 @@
+---
+- name: Validate the frozen boot-media request
+  ansible.builtin.assert:
+    that:
+      - bootwright_cluster_media_request.version == 'cluster-media-agent-v1'
+      - bootwright_cluster_media_request.deliveryKind in ['fetch', 'push']
+      - >-
+        (bootwright_cluster_media_request.deliveryKind == 'fetch'
+         and bootwright_cluster_media_request.image.path.startswith(
+               '/var/lib/bootwright-hosted/' ~ bootwright_cluster_media_request.identity.context ~ '/services/'))
+        or (bootwright_cluster_media_request.deliveryKind == 'push'
+            and bootwright_cluster_media_request.image.path == bootwright_cluster_media_request.workRoot ~ '/agent.iso'
+            and bootwright_cluster_media_request.image.url == '')
+      - bootwright_cluster_media_request.workRoot.startswith('/var/lib/bootwright-hosted/')
+      - >-
+        bootwright_cluster_media_request.workRoot
+        == '/var/lib/bootwright-hosted/' ~ bootwright_cluster_media_request.identity.context
+           ~ '/clusters/' ~ bootwright_cluster_media_request.identity.cluster
+      - bootwright_cluster_media_digest is match('^[0-9a-f]{64}$(?!\n)')
+      - bootwright_cluster_media_values.incarnation | default('') is match('^ctx-[0-9a-f]{32}$(?!\n)')
+    quiet: true
+  no_log: true
+
+- name: Complete the qualified execution handoff
+  bootwright.core.containercluster_media_protocol:
+    phase: loaded
+  no_log: true
+
+- name: Prove the context's hosted cluster directories before any effect
+  bootwright.core.hosted_area:
+    context: '{{ bootwright_cluster_media_request.identity.context }}'
+    path: '{{ containercluster_media_agent_area }}'
+    state: proved
+
+- name: Report boot image construction
+  bootwright.core.containercluster_media_protocol:
+    phase: group
+    group: build-image
+    status: running
+  no_log: true
+
+# The image embeds the release payload compiled into this executable, and no
+# later step reports which release it used, so the version is proved before
+# anything is built rather than discovered afterwards.
+- name: Read the version of the installer the controller stage published
+  ansible.builtin.command:
+    argv:
+      - '{{ containercluster_media_agent_installer }}'
+      - version
+  register: containercluster_media_agent_version
+  changed_when: false
+  failed_when: false
+  no_log: true
+
+- name: Refuse an installer that does not build the declared release
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    containercluster_media_agent_refusal: tooling-not-installed
+    containercluster_media_agent_refusal_detail: ''
+  when: >-
+    containercluster_media_agent_version.rc | default(-1) != 0
+    or ((containercluster_media_agent_version.stdout_lines | default([]) | first | default('')).split() | last | default(''))
+       != bootwright_cluster_media_request.release.version
+
+# The publication tasks in build.yml follow links, and the installation block's
+# walk to the reserved root refuses one from the content root down and any
+# ancestor above it others could change. The same rule is proved here, before
+# anything is created, minted, published or relabelled, so such a layout is
+# refused naming the directory to fix rather than published and then refused by
+# every state read of the installation.
+- name: Prove the layout the image is published in
+  bootwright.core.containercluster_media_layout:
+    request: '{{ bootwright_cluster_media_request }}'
+    operation: publish
+
+- name: Observe what this block has already published
+  bootwright.core.containercluster_media_inspect:
+    request: '{{ bootwright_cluster_media_request }}'
+  register: containercluster_media_agent_before
+
+- name: Read which context incarnation built the work area
+  ansible.builtin.slurp:
+    src: '{{ containercluster_media_agent_receipt }}'
+  register: containercluster_media_agent_built
+  failed_when: false
+
+- name: Refuse reuse of media built for another logical root volume
+  ansible.builtin.assert:
+    that:
+      - >-
+        (containercluster_media_agent_built.content | b64decode | from_json).rootVolumes | default({})
+        == bootwright_cluster_media_values.rootVolumesBase64 | b64decode | from_json
+    fail_msg: The logical root-volume proof changed since this image was built; destroy the cluster media before building it again.
+    quiet: true
+  when: containercluster_media_agent_built.content is defined
+
+# A context deleted with --allow-orphans leaves its work areas, and a context
+# recreated under the same name derives the same path, so the area is reused
+# or rebuilt only by the incarnation that built it.
+- name: Refuse a work area an earlier context of the same name built
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    containercluster_media_agent_refusal: media-foreign
+    containercluster_media_agent_refusal_detail: ''
+  when: containercluster_media_agent_foreign | bool
+
+# A build starts by discarding the work area. Once a node of the cluster may
+# have been handed the image built there, by the inspection's `inserted` rule
+# (containercluster_work_area), the area holds the state that node installs
+# from and the only administrator access to the cluster, so nothing builds in
+# it again: this refuses before any effect, naming why a build would be needed.
+# A marked area no node was handed the image in, an attempt whose every node
+# refused its pre-boot proof, is rebuilt.
+- name: Refuse to rebuild a work area a node may have been handed the image in
+  ansible.builtin.include_tasks: refuse.yml
+  vars:
+    containercluster_media_agent_refusal: media-held
+    containercluster_media_agent_refusal_detail: '{{ containercluster_media_agent_rebuild_causes | join(":") }}'
+    containercluster_media_agent_seen: '{{ containercluster_media_agent_before.observation }}'
+    containercluster_media_agent_recorded: >-
+      {{ (containercluster_media_agent_seen.inputs | length > 0)
+         and (containercluster_media_agent_seen.installer | length > 0) }}
+    containercluster_media_agent_rebuild_causes: >-
+      {{ (['image-absent']
+          if not containercluster_media_agent_seen.image else [])
+         + (['receipt-absent']
+            if not containercluster_media_agent_recorded else [])
+         + (['inputs-changed']
+            if containercluster_media_agent_recorded
+               and containercluster_media_agent_seen.inputs != bootwright_cluster_media_digest else [])
+         + (['release-changed']
+            if containercluster_media_agent_recorded
+               and containercluster_media_agent_seen.installer != bootwright_cluster_media_request.release.version
+            else []) }}
+  when:
+    - not (containercluster_media_agent_published | bool)
+    - containercluster_media_agent_before.observation.inserted
+
+# A replay builds nothing, and build.yml still repairs and proves what it
+# serves, so the published image is fetched through the listener before it is
+# reported unchanged.
+- name: Build and publish the boot image, or prove the one already published
+  ansible.builtin.include_tasks: build.yml
+
+- name: Report boot image completion
+  bootwright.core.containercluster_media_protocol:
+    phase: group
+    group: build-image
+    status: ok
+  no_log: true
+
+- name: Report boot image publication
+  when: bootwright_cluster_media_request.deliveryKind == 'fetch'
+  bootwright.core.containercluster_media_protocol:
+    phase: group
+    group: publish-image
+    status: running
+  no_log: true
+
+- name: Prove the published image is in place
+  bootwright.core.containercluster_media_inspect:
+    request: '{{ bootwright_cluster_media_request }}'
+  register: containercluster_media_agent_after
+
+- name: Report boot image publication completion
+  when: bootwright_cluster_media_request.deliveryKind == 'fetch'
+  bootwright.core.containercluster_media_protocol:
+    phase: group
+    group: publish-image
+    status: ok
+  no_log: true
+
+- name: Publish bounded boot-media completion evidence
+  bootwright.core.containercluster_media_protocol:
+    phase: completed
+    outcome: >-
+      {{ 'unchanged'
+         if containercluster_media_agent_published | bool and containercluster_media_agent_served is not changed
+         else 'changed' }}
+    digest: '{{ bootwright_cluster_media_digest }}'
+    observation: '{{ containercluster_media_agent_after.observation }}'
+  no_log: true

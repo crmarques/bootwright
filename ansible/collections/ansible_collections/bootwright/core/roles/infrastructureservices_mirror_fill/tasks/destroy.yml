@@ -1,0 +1,78 @@
+---
+- name: Validate the frozen artifact mirror files request
+  ansible.builtin.assert:
+    that:
+      - bootwright_mirror_files_request.version == 'mirror-files-v1'
+      - bootwright_mirror_files_request.identity.ownershipId is match('^ctx-[0-9a-f]{32}$(?!\n)')
+      - bootwright_mirror_files_request.identity.context is match('^[a-zA-Z0-9][a-zA-Z0-9_.-]*$(?!\n)')
+      - bootwright_mirror_files_request.identity.environment is match('^[a-zA-Z0-9][a-zA-Z0-9_.-]*$(?!\n)')
+      - bootwright_mirror_files_request.identity.server is match('^[a-zA-Z0-9][a-zA-Z0-9_.-]*$(?!\n)')
+      - bootwright_mirror_files_request.servedRoot == infrastructureservices_mirror_fill_served_root
+      - bootwright_mirror_files_request.root == infrastructureservices_mirror_fill_root
+      - bootwright_mirror_files_request.files | length > 0
+      - bootwright_mirror_files_request.files | length <= 128
+      - infrastructureservices_mirror_fill_paths | unique | list | length == infrastructureservices_mirror_fill_count | int
+      - infrastructureservices_mirror_fill_valid_paths | length == infrastructureservices_mirror_fill_count | int
+      - infrastructureservices_mirror_fill_valid_digests | length == infrastructureservices_mirror_fill_count | int
+      - infrastructureservices_mirror_fill_valid_sources | length == infrastructureservices_mirror_fill_count | int
+      - infrastructureservices_mirror_fill_local | rejectattr('catalogArtifact', 'defined') | list | length == 0
+      - infrastructureservices_mirror_fill_valid_sizes | length == infrastructureservices_mirror_fill_count | int
+      - bootwright_mirror_files_digest is match('^[0-9a-f]{64}$(?!\n)')
+    quiet: true
+  no_log: true
+
+- name: Complete the qualified execution handoff
+  bootwright.core.infrastructureservices_mirror_files_protocol:
+    phase: loaded
+  no_log: true
+
+- name: Prove the artifact server's hosted directories before any effect
+  ansible.builtin.import_tasks: prove_server.yml
+
+- name: Remove only this Environment's owned mirror directory
+  block:
+    - name: Remove the mirror entry by entry from its recorded manifests
+      bootwright.core.hosted_publication_owner:
+        request: '{{ bootwright_mirror_files_request }}'
+        creator: '{{ bootwright_mirror_files_values.creator }}'
+        kind: mirror-files
+        state: absent
+      register: infrastructureservices_mirror_fill_removed
+  rescue:
+    - name: Name the refusal of a mirror entry no recorded manifest names
+      bootwright.core.infrastructureservices_mirror_files_protocol:
+        phase: refused
+        reason: mirror-files-foreign
+      when: ansible_failed_result.refused | default('') == 'mirror-files-foreign'
+      no_log: true
+    - name: Refuse the removal after naming why
+      ansible.builtin.fail:
+        msg: the artifact mirror was not removed
+
+- name: Read the mirror root
+  ansible.builtin.stat:
+    path: '{{ infrastructureservices_mirror_fill_root }}'
+    follow: false
+  register: infrastructureservices_mirror_fill_root_stat
+
+- name: Read each mirror file beneath the mirror root
+  ansible.builtin.stat:
+    path: '{{ infrastructureservices_mirror_fill_root }}/{{ item.path }}'
+    follow: false
+    get_checksum: true
+    checksum_algorithm: sha256
+  loop: '{{ bootwright_mirror_files_request.files }}'
+  loop_control:
+    label: '{{ item.path }}'
+  register: infrastructureservices_mirror_fill_observed
+
+- name: Publish bounded artifact mirror files removal evidence
+  bootwright.core.infrastructureservices_mirror_files_protocol:
+    phase: completed
+    outcome: "{{ 'changed' if infrastructureservices_mirror_fill_removed.changed else 'unchanged' }}"
+    digest: '{{ bootwright_mirror_files_digest }}'
+    files: '{{ bootwright_mirror_files_request.files }}'
+    stats: "{{ infrastructureservices_mirror_fill_observed.results | map(attribute='stat') | list }}"
+    root: '{{ infrastructureservices_mirror_fill_root_stat.stat }}'
+    removed: true
+  no_log: true

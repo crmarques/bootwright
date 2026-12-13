@@ -1,0 +1,20 @@
+---
+# The node plays before this one read every node at once; the cluster was read
+# by the play before them.
+- name: Gather every node's read
+  ansible.builtin.import_tasks: collect_nodes.yml
+
+# The adapter's censored output keeps only the task name and the notice for a
+# hidden failure. A refusal the operator acts on is a named reason. Each
+# controller's own refusal is reported here, where no credential is.
+- name: Stop at a read a management controller did not answer
+  ansible.builtin.fail:
+    msg: >-
+      {% for result in containercluster_install_agent_controllers.results | default([]) if result.msg is defined -%}
+      reading Machine {{ result.item.machine }} through its management controller failed:
+      {{ (result.msg | string | bootwright.core.printable)[:512] }}{{ '' if loop.last else '; ' }}
+      {%- endfor %}
+  when: containercluster_install_agent_controllers.results | default([]) | selectattr('msg', 'defined') | list | length > 0
+
+- name: Resolve the gathered reads
+  ansible.builtin.import_tasks: resolve_state.yml

@@ -1,0 +1,185 @@
+---
+- name: Collect the initial node reads
+  ansible.builtin.import_tasks: collect_state.yml
+
+- name: Recheck the installation before changing any media
+  ansible.builtin.import_tasks: custody.yml
+
+# An insert that failed, one a timeout or an interruption stopped, and one a
+# later insert replaced each leave a link no controller presents, and a
+# controller may have journaled it. Every link no controller presents now is
+# retired here, before this attempt boots anything.
+- name: Retire every insert link no management controller presents
+  bootwright.core.containercluster_media_token:
+    request: '{{ bootwright_cluster_install_request }}'
+    source: '{{ containercluster_install_agent_before.observation.url }}'
+    presented: >-
+      {{ containercluster_install_agent_controllers.results | default([])
+         | map(attribute='media', default='') | list }}
+    operation: sweep
+  when:
+    - containercluster_install_agent_before.observation.url | default('') | length > 0
+    - not (containercluster_install_agent_unnamed_media | bool)
+  register: containercluster_install_agent_swept
+  failed_when: false
+  no_log: true
+
+# The adapter's censored output keeps only the task name and the notice for a
+# hidden failure. A refusal the operator acts on is a named reason. The
+# sweep's own refusal, which carries counts and never a URL or token, is
+# reported here.
+- name: Stop at a refusal of the sweep before any boot
+  ansible.builtin.fail:
+    msg: >-
+      retiring the insert links no management controller presents failed:
+      {{ (containercluster_install_agent_swept.msg | string | bootwright.core.printable)[:512] }}
+  when: containercluster_install_agent_swept.msg is defined
+
+# Decided once, before any effect. Every later guard reads this fact rather
+# than the live state, which this attempt is about to change. A cluster that
+# answers with this build's identity, at the declared release and whole, may
+# still be installing: an attempt interrupted during the installation wait
+# leaves exactly that. Only the cluster's own report that its installation
+# completed lets a retry skip the waits and release the media.
+- name: Decide whether this cluster is already installed
+  ansible.builtin.set_fact:
+    containercluster_install_agent_settled: >-
+      {{ (containercluster_install_agent_before.observation.identity | default('')) | length > 0
+         and containercluster_install_agent_state.cluster == containercluster_install_agent_before.observation.identity
+         and containercluster_install_agent_state.release == bootwright_cluster_install_request.release.version
+         and containercluster_install_agent_state.missing | length == 0
+         and containercluster_install_agent_state.completed is sameas true }}
+  changed_when: false
+
+# Check the whole cluster before any new native handoff. A possible prior
+# power request can be continued only while the node presents owned media
+# and is running, or when the cluster proves it completed.
+- name: Read each opted-in node's durable Agent boot marker
+  ansible.builtin.stat:
+    path: '{{ containercluster_install_agent_work }}/.bootwright-agent-handoff-{{ ansible_loop.index0 }}'
+    follow: false
+    get_checksum: false
+    get_mime: false
+    get_attributes: false
+  register: containercluster_install_agent_prior_handoffs
+  loop: '{{ bootwright_cluster_install_request.nodes }}'
+  loop_control:
+    extended: true
+    label: '{{ item.machine }}'
+  when:
+    - not (containercluster_install_agent_settled | bool)
+    - item.hardware.rootSelector | default('') == 'linuxPreflight'
+
+# Before the first handoff, every Linux preflight must outlast the boot budget
+# in which the nodes are handed their media, so no node's proof expires after
+# another node was handed the image. A shorter proof is named to the runner,
+# which renews the window and repeats the preflights.
+- name: Find a Linux preflight that expires within the boot budget before any handoff
+  ansible.builtin.set_fact:
+    containercluster_install_agent_expired_preflight: '{{ ansible_loop.index0 }}'
+  loop: '{{ bootwright_cluster_install_request.nodes }}'
+  loop_control:
+    extended: true
+    label: '{{ item.machine }}'
+  when:
+    - not (containercluster_install_agent_settled | bool)
+    - item.hardware.rootSelector | default('') == 'linuxPreflight'
+    - >-
+      containercluster_install_agent_prior_handoffs.results | selectattr('stat', 'defined')
+      | map(attribute='stat') | selectattr('exists') | list | length == 0
+    - >-
+      containercluster_install_agent_state.powered | intersect(containercluster_install_agent_state.ownMedia) | length == 0
+    - >-
+      (bootwright_cluster_install_values['linuxPreflightUntilNode' ~ ansible_loop.index0] | default(0) | int)
+      <= ((now(utc=true) - ('1970-01-01 00:00:00' | to_datetime)).total_seconds() | int)
+         + (bootwright_cluster_install_request.budgets.bootSeconds | int)
+
+- name: Publish the Linux preflight that expires before the handoff
+  bootwright.core.containercluster_install_protocol:
+    phase: refused
+    reason: preflight-expired
+    node: '{{ containercluster_install_agent_expired_preflight }}'
+  when: containercluster_install_agent_expired_preflight is defined
+  no_log: true
+
+- name: Stop before handing the media to any node
+  ansible.builtin.fail: {}
+  when: containercluster_install_agent_expired_preflight is defined
+  no_log: true
+
+- name: Require current Linux preflight or positive running custody for every opted-in node
+  ansible.builtin.assert:
+    that:
+      - item.machine not in containercluster_install_agent_state.powered or (running_owned | bool)
+      - (prior_handoff | bool) == (running_owned | bool)
+      - >-
+        (running_owned | bool) or
+        (bootwright_cluster_install_values['linuxPreflightUntilNode' ~ ansible_loop.index0] | default(0) | int)
+        > ((now(utc=true) - ('1970-01-01 00:00:00' | to_datetime)).total_seconds() | int)
+    fail_msg: >-
+      Machine/{{ item.machine }} has an expired Linux root preflight or an unresolved prior Agent boot.
+      Clear the interrupted cluster installation through the recorded recovery scope before starting a fresh apply.
+    quiet: true
+  vars:
+    running_owned: >-
+      {{ item.machine in (containercluster_install_agent_state.powered | intersect(containercluster_install_agent_state.ownMedia)) }}
+    prior_handoff: '{{ containercluster_install_agent_prior_handoffs.results[ansible_loop.index0].stat.exists }}'
+  loop: '{{ bootwright_cluster_install_request.nodes }}'
+  loop_control:
+    extended: true
+    label: '{{ item.machine }}'
+  when:
+    - not (containercluster_install_agent_settled | bool)
+    - item.hardware.rootSelector | default('') == 'linuxPreflight'
+
+- name: Report node boot
+  bootwright.core.containercluster_install_protocol:
+    phase: group
+    group: boot-machines
+    status: running
+  no_log: true
+
+# The work area the image was built in holds the state these nodes install from
+# and the installer's own copy of the administrator access to the cluster they
+# install, the only one until this block proves the installation complete, and
+# the media block's rebuild starts by discarding it. It is marked before any node is
+# handed the image, and whether or not this attempt boots one, so a rebuild
+# refuses from then on. The mark leaves only with the area itself, in the media
+# block's inverse, which the removal plan starts after this block's own.
+- name: Prove virtual IP freedom before marking or booting the image
+  ansible.builtin.import_tasks: preboot_vips.yml
+  when:
+    - not (containercluster_install_agent_settled | bool)
+    - bootwright_cluster_install_values.resumeMode | default('fresh') != 'wait'
+
+# Recorded in the apply's own records before the mark and any boot, so a
+# resolution reads a boot even when the mark is gone. From here on only the
+# mark, with no insert record beside it, proves that no node was handed the
+# image (boot.yml writes each record before its node's insert).
+- name: Record durably that this attempt boots its nodes from the image
+  bootwright.core.containercluster_install_protocol:
+    phase: prepared
+    identity: '{{ containercluster_install_agent_before.observation.identity }}'
+  no_log: true
+
+# The content vouches that every insert into this area left its record, and an
+# existing mark is never rewritten, so a mark another build wrote, or one a
+# crash left short, keeps reading as an area a node may have been handed the
+# image from.
+- name: Mark the work area as one this cluster's nodes boot from
+  ansible.builtin.copy:
+    content: "inserts-recorded\n"
+    dest: '{{ containercluster_install_agent_work }}/.bootwright-booted'
+    force: false
+    owner: root
+    group: root
+    mode: '0600'
+
+# One budget bounds booting every node, so its deadline is set once, here, and
+# each node boots within what is left of it (boot.yml).
+- name: Set the moment the boot phase's budget is spent
+  ansible.builtin.set_fact:
+    containercluster_install_agent_boot_deadline: >-
+      {{ (((now(utc=true) - ('1970-01-01 00:00:00' | to_datetime)).total_seconds() | int)) + (bootwright_cluster_install_request.budgets.bootSeconds | int) }}
+  changed_when: false
+  when: not (containercluster_install_agent_settled | bool)

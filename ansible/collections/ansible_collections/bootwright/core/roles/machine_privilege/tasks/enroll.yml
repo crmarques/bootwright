@@ -1,0 +1,117 @@
+---
+- name: Enter enrollment with a trusted host key
+  bootwright.core.machine_privilege_protocol:
+    phase: loaded
+
+- name: Check the requested login
+  ansible.builtin.assert:
+    that:
+      - bootwright_enrollment.user is match('^[a-zA-Z_][a-zA-Z0-9_.-]*[$]?$')
+      - bootwright_enrollment.publicKey is match('^[a-zA-Z0-9@.-]+ [A-Za-z0-9+/]+=*$')
+    quiet: true
+  no_log: true
+
+- name: Check whether the account already exists
+  ansible.builtin.getent:
+    database: passwd
+    key: '{{ bootwright_enrollment.user }}'
+    fail_key: false
+  register: machine_privilege_before
+  no_log: true
+
+- name: Create a missing account with its own home
+  ansible.builtin.user:
+    name: '{{ bootwright_enrollment.user }}'
+    create_home: true
+    state: present
+  when: machine_privilege_before.ansible_facts.getent_passwd[bootwright_enrollment.user] is none
+  no_log: true
+
+- name: Resolve the account by its canonical name
+  ansible.builtin.getent:
+    database: passwd
+    key: '{{ bootwright_enrollment.user }}'
+  register: machine_privilege_account
+  no_log: true
+
+- name: Verify a dedicated home before editing any file
+  ansible.builtin.assert:
+    that:
+      - machine_privilege_passwd | length == 6
+      - (machine_privilege_passwd[1] == '0') == (bootwright_enrollment.user == 'root')
+      - machine_privilege_passwd[4] == ('/root' if bootwright_enrollment.user == 'root' else '/home/' ~ bootwright_enrollment.user)
+    quiet: true
+  vars:
+    machine_privilege_passwd: '{{ machine_privilege_account.ansible_facts.getent_passwd[bootwright_enrollment.user] }}'
+  no_log: true
+
+- name: Install only the missing public key as the owner
+  vars:
+    ansible_become: '{{ ansible_user != bootwright_enrollment.user }}'
+    ansible_become_user: '{{ bootwright_enrollment.user }}'
+    machine_privilege_home: '{{ machine_privilege_account.ansible_facts.getent_passwd[bootwright_enrollment.user][4] }}'
+  no_log: true
+  block:
+    - name: Inspect home and SSH files without following links
+      ansible.builtin.stat:
+        path: '{{ item }}'
+        follow: false
+        get_checksum: false
+        get_mime: false
+      loop:
+        - '{{ machine_privilege_home }}'
+        - '{{ machine_privilege_home }}/.ssh'
+        - '{{ machine_privilege_home }}/.ssh/authorized_keys'
+      register: machine_privilege_files
+
+    - name: Require private paths owned by the lifecycle account
+      ansible.builtin.assert:
+        that:
+          - not item.stat.exists or (item.stat.pw_name == bootwright_enrollment.user and not item.stat.islnk and not item.stat.wgrp and not item.stat.woth)
+          - not item.stat.exists or (item.stat.isreg and item.stat.nlink == 1 if item.item.endswith('/authorized_keys') else item.stat.isdir)
+        quiet: true
+      loop: '{{ machine_privilege_files.results }}'
+
+    - name: Create a missing SSH directory
+      ansible.builtin.file:
+        path: '{{ machine_privilege_home }}/.ssh'
+        state: directory
+        mode: '0700'
+      when: not machine_privilege_files.results[1].stat.exists
+
+    - name: Append the lifecycle key without replacing other entries
+      ansible.builtin.lineinfile:
+        path: '{{ machine_privilege_home }}/.ssh/authorized_keys'
+        line: '{{ bootwright_enrollment.publicKey }}'
+        create: true
+        mode: '0600'
+
+- name: Install a checked sudo rule without replacing an existing file
+  ansible.builtin.copy:
+    content: "{{ bootwright_enrollment.user }} ALL=(ALL) NOPASSWD: ALL\n"
+    dest: '/etc/sudoers.d/bootwright-{{ bootwright_enrollment.user | hash("sha256") }}'
+    validate: /usr/sbin/visudo -cf %s
+    force: false
+    mode: '0440'
+    owner: root
+    group: root
+  when: bootwright_enrollment.sudo and bootwright_enrollment.user != 'root'
+  no_log: true
+
+- name: Verify that the enrollment ran with account administration rights
+  ansible.builtin.setup:
+    gather_subset:
+      - '!all'
+      - '!min'
+      - user
+    filter:
+      - ansible_effective_user_id
+  register: machine_privilege_uid
+  no_log: true
+
+- name: End the bootstrap connection before independent login verification
+  bootwright.core.machine_privilege_protocol:
+    phase: completed
+    outcome: unchanged
+    uid: '{{ machine_privilege_uid.ansible_facts.ansible_effective_user_id }}'
+  no_log: true

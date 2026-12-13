@@ -1,0 +1,24 @@
+---
+- name: Open the network evidence channel
+  bootwright.core.substrate_host_protocol:
+    phase: loaded
+
+- name: Check network ownership and apply the requested action
+  bootwright.core.libvirt_network:
+    operation: '{{ bootwright_substrate_network_values.operation }}'
+    creator: '{{ bootwright_substrate_network_values.creator }}'
+    request: '{{ bootwright_substrate_network_request }}'
+    definition: '{{ lookup("ansible.builtin.template", "network.xml.j2") }}'
+  vars:
+    item: '{{ bootwright_substrate_network_request.network }}'
+    bootwright_substrate_host_request: '{{ bootwright_substrate_network_request.provider }}'
+    bootwright_substrate_host_values: '{{ bootwright_substrate_network_values }}'
+  register: substrate_libvirt_host_network
+
+- name: Publish the network identity
+  bootwright.core.substrate_host_protocol:
+    phase: completed
+    observed: '{{ bootwright_substrate_network_values.operation == "observe" }}'
+    outcome: '{{ "changed" if substrate_libvirt_host_network is changed else "unchanged" }}'
+    digest: '{{ bootwright_substrate_network_digest }}'
+    network: '{{ substrate_libvirt_host_network.evidence }}'
