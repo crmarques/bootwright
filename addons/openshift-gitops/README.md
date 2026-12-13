@@ -5,7 +5,8 @@ Red Hat OpenShift GitOps, which is Argo CD.
 
 Bootwright applies both steps itself (`applyBy: bootwright`). They are never
 in Git. Bootwright applies them before the Git server exists, and also after
-the hand-off.
+the hand-off while Bootwright manages the engine. For permanent withdrawal,
+follow the [operator handover checklist](../../HANDOVER.md).
 
 ## What it installs
 
@@ -27,15 +28,17 @@ Step `instance` (a Helm chart):
 - The namespace `openshift-gitops`.
 - The `ArgoCD` resource `openshift-gitops`. The operator creates it by
   default and keeps the changes that others make to it. The step applies only
-  the fields that this package needs over it, and creates the resource when
-  the operator has not yet done so. It has a route for the server, login
+  the fields that this package needs. Bootwright checks that the namespace
+  was absent before installation, waits for the selected CSV and records
+  the operator-created object identities. A pre-existing installation or a
+  different UID blocks configuration. It has a route for the server, login
   through OpenShift, and the admin role for `cluster-admins`. The local
   `admin` account of Argo CD is off (`disableAdmin`), so Argo CD keeps no
   default login and a person logs in only through OpenShift.
 - The ConfigMap `argocd-tls-certs-cm`, which holds `gitTrustBundle` for the
   host `gitHost`. Argo CD reads the Git server's CA from it. Bootwright applies
   it on every apply, so a renewed bundle reaches the engine.
-- The ClusterRoleBinding `openshift-gitops-application-controller-cluster-admin`.
+- The optional ClusterRoleBinding `openshift-gitops-application-controller-cluster-admin`.
   It gives `cluster-admin` to the application controller, on this cluster only.
 - The Argo CD project `default`, which allows nothing: no source, no
   destination, no kind. Bootwright creates a root project for the administrator-controlled
@@ -50,8 +53,9 @@ Step `instance` (a Helm chart):
 | `catalogSource` | values | string | yes | reaches Bootwright | The catalog source of the operator in `openshift-marketplace`. |
 | `channel` | values | string | yes | reaches Bootwright | The channel of the operator. |
 | `startingCSV` | values | string | yes | reaches Bootwright | The CSV of the first install plan. |
+| `grantClusterAdmin` | values | boolean | no | reaches Bootwright | Defaults to false. Set only for an approved platform controller. |
 | `gitHost` | values | string | yes | reaches Bootwright | The DNS name of the Git server, for example `git.example.test`. |
-| `gitTrustBundle` | secrets | `caBundle` | yes | reaches Bootwright | The CA bundle that signs the Git server's certificate. Only its public part `ca.crt` is used. |
+| `gitTrustBundle` | secrets | `caBundle` | yes | reaches Bootwright | The CA bundle that signs the Git server's certificate. Only the controller-local engine step receives `ca.crt`. No Secret part enters Git. |
 
 No input goes to Git.
 
@@ -89,7 +93,10 @@ that the engine applies are removed first.
 - `gitHost` must equal the host name of the Git server's URL. The add-on does
   not check it. The controller checks the declared URL, served certificate
   and authenticated read before publishing any watched Application.
-- The application controller has `cluster-admin` on its own cluster.
+- Leave `grantClusterAdmin` off to preserve the [vendor permissions](https://docs.redhat.com/en/documentation/red_hat_openshift_gitops/1.21/html/multitenancy/multitenancy-support-in-gitops).
+  Check effective access for each required resource. Prefer scoped roles
+  when possible. The examples explicitly grant `cluster-admin`. Removing
+  that grant requires reviewed retirement of the binding.
   Keep root management in a separate administrative project. Enforce each
   child project's access limits through [publication checks](../../specs/gitops/compatibility.md)
   and cluster admission policy.

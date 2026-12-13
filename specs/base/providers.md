@@ -1,30 +1,18 @@
-# Infrastructure providers
-
-An `InfraProvider` says where Machines come from and how Bootwright reaches
-that place. It has one form: bare metal (Redfish), libvirt, vSphere or
-KubeVirt. This file states what each form creates, how Bootwright proves that
-it owns what it created, how it removes it, and which vendor tool it drives.
+# Machine providers
 
 - **Area:** `providers` (rules `PROVIDERS-n`, codes `providers.*`)
-- **Owns:** the kind `InfraProvider`; what each provider form creates, including what a managed `Network` gets on the hypervisor Machine; the ownership proof and the removal path of each provider object and each virtual machine; the KubeVirt namespace, service account, storage check, anti-affinity and `requires[]`; the libvirt capacity check; the rule that bare-metal paths are accepted on real hardware only.
-- **Related:** [machines](machines.md), [networks](networks.md), [os](os.md), [controller](controller.md), [safety](../lifecycle/safety.md), [destroy](../lifecycle/destroy.md), [engine](../gitops/engine.md), [bindings](../gitops/bindings.md), [access](../trust/access.md), [objects](../api/objects.md)
-
-## Scope
-
-- The fields, the identity, the power commands, the discovery, the erase and the removal of a Machine: [machines](machines.md).
-- `Network`, the fields and checks of its libvirt arm, and how a NIC attaches to it: [networks](networks.md).
-- The install of the operating system, the guest data of a template clone and media trust: [os](os.md).
-- The claim on a physical machine, holds, the identity check before a write and the classes of sensitive effects: [safety](../lifecycle/safety.md).
-- The bootstrap set and the hand-off: [engine](../gitops/engine.md).
-- TLS and the checks of vendor tools: [trust](../trust/trust.md).
-- Sessions to a Machine: [access](../trust/access.md).
+- **Owns:** `MachineProvider` backends, network attachments, VM profiles and native VM
+  lifecycle
+- **Related:** [machines](machines.md), [networks](networks.md), [os](os.md),
+  [safety](../lifecycle/safety.md)
 
 ## Model
 
-A provider is the place where Machines come from. A Machine names its
-provider and, for a virtual provider, one of its machine profiles. A provider
-holds machine profiles (the size of a virtual machine) and segments (the
-provider networks that a NIC attaches to).
+A virtual Machine selects a provider and machine profile. A physical
+Machine selects a BareMetalHost whose provider supplies shared BMC defaults
+and wiring. Each backend declares its own named `networkAttachments`.
+A NIC selects an attachment by local name. A Network describes what the
+attachment carries, including whether the host must process VLAN tags.
 
 | Form | Machines are | Bootwright creates | Bootwright reaches it through |
 | --- | --- | --- | --- |
@@ -38,17 +26,18 @@ The host cluster is the OpenShift cluster that a KubeVirt provider runs its
 virtual machines on.
 
 ```yaml
-# excerpt of examples/cloud-platform/input-files/infra/providers/kubevirt-ocp-east.yaml
 apiVersion: bootwright.io/v1alpha1
-kind: InfraProvider
+kind: MachineProvider
 metadata:
   name: kubevirt-ocp-east
 
 spec:
+  # The virtual machines of hub-east run on ocp-east.
   kubevirt:
     hostClusterRef: ocp-east
     namespace: virtual-clusters
 
+    # The secondary networks admit the namespaces that carry this label.
     namespaceLabels:
       virtual-clusters: cloud-platform
 
@@ -70,15 +59,25 @@ spec:
         memoryMiB: 32768
         diskGiB: 120
 
-  segments:
-    - name: virtual-cluster-machine
-      untaggedNetworkRef: machine-east
+      - name: infra
+        cpu: 16
+        memoryMiB: 65536
+        diskGiB: 200
 
-      kubevirt:
+    networkAttachments:
+      - name: virtual-cluster-machine
+        untaggedNetworkRef: machine-east
         hostNetwork:
           apiGroup: k8s.ovn.org
           kind: ClusterUserDefinedNetwork
           name: virtual-cluster-machine
+
+      - name: virtual-cluster-ceph-public
+        untaggedNetworkRef: ceph-public
+        hostNetwork:
+          apiGroup: k8s.ovn.org
+          kind: ClusterUserDefinedNetwork
+          name: virtual-cluster-ceph-public
 ```
 
 ## Vendor tools
@@ -90,7 +89,7 @@ spec:
 | Create libvirt networks, pools and domains | `virsh` with libvirt XML, `qemu-img create -f qcow2`, `swtpm` |
 | Create a trunk and a VLAN leg on the hypervisor Machine | NetworkManager (`nmcli`) |
 | Separate and route the VLAN legs of managed Networks | nftables (`nft`) |
-| Create and remove a vSphere virtual machine, upload media | `govc`, the client of the vSphere API |
+| Create and remove a vSphere virtual machine, upload media | The vCenter API through the controller’s pinned pyVmomi SDK. Verify the instance UUID and persist the creation intent before starting a task. |
 | Create the namespace, service account and rights | The Kubernetes API of the host cluster: `Namespace`, `ServiceAccount`, `Role`, `RoleBinding`, `TokenRequest` |
 | Create and remove a KubeVirt virtual machine | The KubeVirt `VirtualMachine` and CDI `DataVolume` resources |
 | Upload installation media to KubeVirt | `virtctl image-upload` |
@@ -124,9 +123,10 @@ A physical machine is never created or owned: [machines](machines.md).
 - **PROVIDERS-1** Bootwright MUST refuse a provider that declares none, or
   more than one, of `baremetal`, `libvirt`, `vsphere` and `kubevirt`, with
   `input.invalid`.
-- **PROVIDERS-2** Bootwright MUST refuse a segment that does not declare
-  exactly one arm, or whose arm is not of the provider's form, with
-  `input.invalid`.
+- **PROVIDERS-2** Each attachment MUST have a unique name and carry at
+  least one network. Refuse duplicate network references and fields of a
+  different backend. Require a bridge for libvirt, a portgroup for vSphere
+  and a host network for KubeVirt. A physical attachment needs only wiring.
 - **PROVIDERS-3** Bootwright MUST refuse a KubeVirt provider that declares
   none, or both, of `hostClusterRef` and `kubeconfigRef`, with
   `input.invalid`.
@@ -137,7 +137,11 @@ A physical machine is never created or owned: [machines](machines.md).
   only names: a physical machine, an existing bridge, a vCenter object, a
   template, a storage class or a host cluster.
 - **PROVIDERS-5** Bootwright MUST create every virtual machine powered off and
-  without autostart.
+  without autostart. Before first use, verify the provider receipt against
+  the approved creation request and record the VM and disk IDs under
+  [creation approval](../lifecycle/safety.md#identities-first-learned-during-execution).
+  A full clone requires proof of the approved template and distinct, newly
+  allocated backing disks. Never accept an existing guest or reused disk.
 - **PROVIDERS-6** Bootwright MUST NOT resize a disk of an existing virtual
   machine.
 - **PROVIDERS-7** When `destroy` removes a virtual machine, after its leave
@@ -158,9 +162,10 @@ Machine.
 A bare-metal Machine's removal, firmware and disks follow
 [machines](machines.md).
 
-- **PROVIDERS-10** Where a Machine of a bare-metal provider leaves out its BMC
-  credential, or its trust bundle for a verified BMC, Bootwright MUST use the
-  default of the provider for that one.
+- **PROVIDERS-10** For a [BareMetalHost](machines.md#baremetalhost), Bootwright
+  MUST resolve omitted BMC credentials and verified TLS trust separately
+  from `spec.baremetal.defaults.bmc`. If no default exists, apply
+  MACHINES-11 and MACHINES-16.
 - **PROVIDERS-11** A test that proves a rule of a bare-metal provider MUST
   drive a physical machine through its own BMC, and MUST NOT use an emulated
   BMC.
@@ -171,7 +176,6 @@ A bare-metal Machine's removal, firmware and disks follow
 - **PROVIDERS-12** If `spec.libvirt.machineRef` names a Machine that is
   neither the controller nor a Machine whose OS is `install`, `validate` MUST
   refuse the provider (`input.invalid`).
-  Rests on DEC-92.
 - **PROVIDERS-13** Where a provider is libvirt, Bootwright MUST NOT start a
   step of the provider before its hypervisor Machine is ready and reachable.
 - **PROVIDERS-14** Bootwright MUST install the hypervisor packages (libvirt,
@@ -237,13 +241,11 @@ every tagged Network of that trunk.
 ### vSphere
 
 - **PROVIDERS-32** Bootwright MUST create each vSphere Machine in the folder
-  of its placement, as an empty virtual machine or as a full clone of the
-  placement's template.
-  Rests on DEC-94.
+  of its placement. A profile selecting `vsphereClone` requires a full clone
+  of its named template. All other requests create an empty VM.
 - **PROVIDERS-33** If the template of a clone has a snapshot, or has not
   exactly one root disk, Bootwright MUST block the Machine with
   `providers.host-not-ready`.
-  Rests on DEC-94.
 - **PROVIDERS-34** While a vCenter task runs on a virtual machine or on its
   folder, Bootwright MUST block the Machine with `providers.host-not-ready`
   and MUST NOT cancel the task.
@@ -272,7 +274,7 @@ every tagged Network of that trunk.
   kubeconfig, and MUST NOT create, label or remove the namespace, a service
   account or a role.
 - **PROVIDERS-42** If the host cluster lacks KubeVirt, CDI, a node that can
-  run virtual machines, or the network of a segment, Bootwright MUST block the
+  run virtual machines, or the network of an attachment, Bootwright MUST block the
   provider with `providers.host-not-ready`.
 - **PROVIDERS-43** Where the root storage class of the provider does not offer
   shared access (ReadWriteMany), Bootwright MUST block the provider with
@@ -286,12 +288,17 @@ that kubeconfig.
 - **PROVIDERS-44** Bootwright MUST create each KubeVirt virtual machine with
   run strategy `Manual`, EFI without Secure Boot, live migration on eviction,
   and a persistent vTPM only when the profile declares `tpm`.
-- **PROVIDERS-45** Bootwright MUST ask, as a preference and never as a
-  requirement, that virtual machines with the same role in one cluster run on
-  different nodes of the host cluster.
+- **PROVIDERS-45** By default Bootwright MUST prefer separate host nodes for
+  VMs with the same cluster role. Honor explicit [spread](openshift.md)
+  rules. A required constraint needs verified capacity, native enforcement
+  and observed placement. Block unsupported or unmet requirements with
+  `providers.host-not-ready` before allowing the cluster install.
 - **PROVIDERS-46** If a later effect finds another host cluster identity than
   the one recorded at the first virtual machine, Bootwright MUST block the
-  provider with `safety.identity-mismatch`.
+  provider with `safety.identity-mismatch`. For a blank allocation, bind
+  the VM, root DataVolume and persistent volume claim UIDs to the approved
+  request and creator. Before boot, verify the VM still mounts that root
+  and the ownership chain still connects all three UIDs.
 - **PROVIDERS-47** Bootwright MUST upload installation media with
   `virtctl image-upload`, verified against the CA of the host cluster's
   ingress.
@@ -310,14 +317,30 @@ access lets a node drain move a virtual machine.
 - **PROVIDERS-50** Bootwright MUST NOT create a virtual machine of a KubeVirt
   provider before every add-on run that delivers a capability of `requires[]`
   on the host cluster is done.
-- **PROVIDERS-51** Bootwright MUST directly apply the host prerequisites
-  only for providers in the [bootstrap set](../gitops/engine.md). All other
-  host prerequisites follow the normal GitOps path.
+- **PROVIDERS-51** Bootwright MUST honor the delivery owner of each host
+  prerequisite. A directly managed package can prepare a host without
+  GitOps. Directly execute a Git-owned prerequisite only for the
+  [bootstrap set](../gitops/engine.md), then verify transfer.
 - **PROVIDERS-52** Bootwright MUST refuse a provider when no binding delivers
   a capability of its `requires[]` on the host cluster, with
   `bindings.not-delivered`.
 - **PROVIDERS-53** Bootwright MUST refuse `requires[]` or `namespaceLabels` on
   a provider that declares `kubeconfigRef`, with `input.invalid`.
+
+### Identity and access changes
+
+- **PROVIDERS-54** Bootwright MUST freeze the provider type, the KubeVirt
+  host selection method and the observed host and namespace identities.
+  Verify a replacement `kubeconfigRef` or Secret version against both
+  identities and required rights before switching access. Keep working
+  access until [rotation](../trust/secrets.md#rotation) completes. A
+  replacement host or namespace blocks with `safety.identity-mismatch`.
+- **PROVIDERS-55** Bootwright MUST resolve each vSphere placement by
+  `vCenterRef` within that provider. Key profiles, placements, vCenters,
+  attachments and profile disks by name. Refuse duplicate identities and
+  unresolved or ambiguous selections. Before switching a server address or
+  credentials, verify the same recorded vCenter instance UUID and required
+  rights. Block a different instance with `safety.identity-mismatch`.
 
 ## Scenarios
 
@@ -378,79 +401,101 @@ Proves: PROVIDERS-35.
 - When the operator destroys its Machine
 - Then Bootwright blocks the removal with `safety.identity-mismatch` and removes no disk
 
+### PROVIDERS-S7 Renew external KubeVirt access
+
+Proves: PROVIDERS-46, PROVIDERS-54.
+
+- Given an external host with recorded cluster and namespace identities
+- When the operator renews its kubeconfig
+- Then Bootwright verifies rights and both identities before switching
+- And a different namespace UID blocks the change without recreating the VM
+
+### PROVIDERS-S8 A vCenter changes address
+
+Proves: PROVIDERS-55.
+
+- Given a placement referencing a named vCenter
+- When its server address changes
+- Then the placement still resolves by name and a different instance UUID blocks access
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `providers.host-not-ready` | blocked | PROVIDERS-33, PROVIDERS-34, PROVIDERS-42, PROVIDERS-43: the controller host, the hypervisor or the host cluster is not ready for the step: KubeVirt, CDI, a node, a segment network, a template, a running vendor task or a storage class. | Fix, or wait for, what the message names, or change the declaration that names it. Then run the same command again. |
+| `providers.host-not-ready` | blocked | PROVIDERS-33, PROVIDERS-34, PROVIDERS-42, PROVIDERS-43: the controller host, the hypervisor or the host cluster is not ready for the step: KubeVirt, CDI, a node, an attachment network, a template, a running vendor task or a storage class. | Fix, or wait for, what the message names, or change the declaration that names it. Then run the same command again. |
 | `providers.capacity-exceeded` | blocked | PROVIDERS-27 | Declare fewer or smaller guests, lower `capacityReserve`, or use a larger hypervisor Machine. |
 
 ## Fields
 
-A provider's form and its host references are `immutable`: to change one,
-destroy the provider's Machines and the provider, then apply. In the Req
-column, `form` means that exactly one form is present, `arm` means that
-exactly one arm of the segment is present, and `one of two` means exactly one
-of the pair.
+The provider form and the host identity are immutable. A change of
+credentials or server address may preserve that identity under PROVIDERS-54
+and PROVIDERS-55. Replacing the host requires retirement of the previous
+provider and its Machines. The Req column marks exclusive choices with
+`form` for a provider and `one of two` for host access.
 
-### InfraProvider
+### MachineProvider
 
-One provider and how Bootwright reaches it. `spec.segments[]` is a list keyed
+One provider and how Bootwright reaches it. The selected arm’s `networkAttachments[]` is a list keyed
 by `name`.
 
 | Field | Type | Req | Default | Change | Meaning |
 | --- | --- | --- | --- | --- | --- |
 | `spec.baremetal` | object | form | | immutable | Physical machines with a BMC. May be `{}`. |
-| `spec.baremetal.defaults.bmc.credentialsRef` | string | no | | live | `Secret` of type `usernamePassword`. The BMC login of a Machine that declares none. |
-| `spec.baremetal.defaults.bmc.tls.trustBundleRef` | string | no | | live | `Secret` of type `caBundle`. Verifies the BMC certificate of a Machine whose BMC is verified and that declares no bundle. |
+| `spec.baremetal.defaults.bmc.credentialsRef` | string | no | | live | `Secret` of type `usernamePassword`. The default login for a BareMetalHost. |
+| `spec.baremetal.defaults.bmc.tls.trustBundleRef` | string | no | | live | `Secret` of type `caBundle`. Default trust bundle for a BareMetalHost with verified BMC TLS. |
 | `spec.libvirt` | object | form | | immutable | Virtual machines on one hypervisor Machine. |
 | `spec.libvirt.machineRef` | string | yes | | immutable | The hypervisor `Machine`: the controller, or a Machine whose OS is `install`. |
 | `spec.libvirt.capacityReserve.memoryMiB` | integer | no | `0` | live | Memory that the capacity check keeps free on the hypervisor Machine. |
 | `spec.libvirt.capacityReserve.diskGiB` | integer | no | `0` | live | Disk space that the capacity check keeps free. |
 | `spec.libvirt.machineProfiles[]` | list | no | `[]` | initial | Machine profiles. See the profile table. |
 | `spec.vsphere` | object | form | | immutable | Virtual machines in a vCenter. |
-| `spec.vsphere.vcenters[].server` | string | yes | | immutable | The vCenter address. Unique in the provider. |
+| `spec.vsphere.vcenters[].name` | string | yes | | immutable | A DNS label unique in the provider. |
+| `spec.vsphere.vcenters[].server` | string | yes | | live | The vCenter address. Unique in the provider. |
 | `spec.vsphere.vcenters[].port` | integer | no | `443` | live | The HTTPS port. |
 | `spec.vsphere.vcenters[].credentialsRef` | string | yes | | live | `Secret` of type `usernamePassword`. |
 | `spec.vsphere.vcenters[].trustBundleRef` | string | no | | live | `Secret` of type `caBundle`. Replaces the system trust for this vCenter. |
 | `spec.vsphere.placements[].name` | string | yes | | immutable | Unique in the provider. |
-| `spec.vsphere.placements[].server` | string | yes | | initial | The `server` of a vCenter. |
+| `spec.vsphere.placements[].vCenterRef` | string | yes | | initial | The name of a vCenter in this provider. |
 | `spec.vsphere.placements[].datacenter` | string | yes | | initial | Absolute inventory path of an existing datacenter. |
 | `spec.vsphere.placements[].computeCluster` | string | yes | | initial | Absolute inventory path of an existing compute cluster. |
 | `spec.vsphere.placements[].resourcePool` | string | yes | | initial | Absolute inventory path of an existing resource pool. |
 | `spec.vsphere.placements[].datastore` | string | yes | | initial | Absolute inventory path of an existing datastore. |
 | `spec.vsphere.placements[].folder` | string | yes | | initial | Absolute inventory path of the folder for the virtual machines. |
-| `spec.vsphere.placements[].template` | string | no | | initial | Absolute inventory path of the template for a full clone. |
 | `spec.vsphere.placements[].isoStaging.datastore` | string | no | the placement datastore | initial | The datastore where Bootwright puts installation media. |
 | `spec.vsphere.placements[].isoStaging.folder` | string | no | `bootwright-vmedia` | initial | The folder for installation media. |
 | `spec.vsphere.machineProfiles[]` | list | no | `[]` | initial | Machine profiles. See the profile table. |
 | `spec.kubevirt` | object | form | | immutable | Virtual machines on a host cluster. |
 | `spec.kubevirt.hostClusterRef` | string | one of two | | immutable | The `OpenShiftCluster` that runs the virtual machines. |
-| `spec.kubevirt.kubeconfigRef` | string | one of two | | immutable | `Secret` of type `opaque` with the part `kubeconfig`: a cluster that is not in the environment. |
+| `spec.kubevirt.kubeconfigRef` | string | one of two | | live | `Secret` of type `opaque` with the part `kubeconfig`: a cluster that is not in the environment. |
 | `spec.kubevirt.namespace` | string | yes | | immutable | A DNS label. With `hostClusterRef`, the namespace that Bootwright creates. With `kubeconfigRef`, an existing namespace that Bootwright only uses. |
 | `spec.kubevirt.namespaceLabels` | map | no | `{}` | live | Labels of the namespace, for example the label that a secondary network selects. Only with `hostClusterRef`. |
 | `spec.kubevirt.requires[]` | list of string | no | `[]` | live | Capabilities that add-on runs deliver on the host cluster before the first virtual machine. Only with `hostClusterRef`. |
 | `spec.kubevirt.storageClassName` | string | no | | initial | The name of a Kubernetes storage class on the host cluster for the root disks. |
 | `spec.kubevirt.machineProfiles[]` | list | no | `[]` | initial | Machine profiles. See the profile table. |
-| `spec.segments[].name` | string | yes | | immutable | Unique in the provider. A Machine NIC names it. |
-| `spec.segments[].untaggedNetworkRef` | string | no | | live | The `Network` that the segment carries untagged. Required on `kubevirt` and `vsphere`. |
-| `spec.segments[].taggedNetworkRefs[]` | list | no | `[]` | live | `Network` objects that the segment carries tagged. A KubeVirt segment carries none. |
-| `spec.segments[].baremetal` | object | arm | | initial | A physical network. `{}`. |
-| `spec.segments[].libvirt.bridge` | string | arm | | initial | An existing bridge on the hypervisor Machine. Bootwright never creates it. |
-| `spec.segments[].vsphere.portgroup` | string | arm | | initial | Inventory path of an existing portgroup. |
-| `spec.segments[].kubevirt.hostNetwork.apiGroup` | string | no | by kind | initial | `k8s.ovn.org` for `ClusterUserDefinedNetwork`, `k8s.cni.cncf.io` for `NetworkAttachmentDefinition`. |
-| `spec.segments[].kubevirt.hostNetwork.kind` | string | no | `ClusterUserDefinedNetwork` | initial | `ClusterUserDefinedNetwork` or `NetworkAttachmentDefinition`. |
-| `spec.segments[].kubevirt.hostNetwork.name` | string | arm | | initial | The name of the network on the host cluster. |
-| `spec.segments[].kubevirt.hostNetwork.namespace` | string | no | the provider namespace | initial | Only for `NetworkAttachmentDefinition`. |
+| `spec.{baremetal,libvirt,vsphere,kubevirt}.networkAttachments[].name` | string | yes | | immutable | Unique in the provider. A Machine NIC names it. |
+| `spec.{baremetal,libvirt,vsphere,kubevirt}.networkAttachments[].untaggedNetworkRef` | string | no | | live | The `Network` that the attachment carries untagged. Required on `kubevirt` and `vsphere`. |
+| `spec.{baremetal,libvirt,vsphere,kubevirt}.networkAttachments[].taggedNetworkRefs[]` | list | no | `[]` | live | `Network` objects that the attachment carries tagged. A KubeVirt attachment carries none. |
+| `spec.libvirt.networkAttachments[].bridge` | string | yes | | initial | An existing bridge on the hypervisor Machine. Bootwright never creates it. |
+| `spec.vsphere.networkAttachments[].portgroup` | string | yes | | initial | Inventory path of an existing portgroup. |
+| `spec.kubevirt.networkAttachments[].hostNetwork.apiGroup` | string | no | by kind | initial | `k8s.ovn.org` for `ClusterUserDefinedNetwork`, `k8s.cni.cncf.io` for `NetworkAttachmentDefinition`. |
+| `spec.kubevirt.networkAttachments[].hostNetwork.kind` | string | no | `ClusterUserDefinedNetwork` | initial | `ClusterUserDefinedNetwork` or `NetworkAttachmentDefinition`. |
+| `spec.kubevirt.networkAttachments[].hostNetwork.name` | string | yes | | initial | The name of the network on the host cluster. |
+| `spec.kubevirt.networkAttachments[].hostNetwork.namespace` | string | no | the provider namespace | initial | Only for `NetworkAttachmentDefinition`. |
 
-A managed libvirt Network that names the provider is a segment under the
+A managed libvirt Network that names the provider is an attachment under the
 Network's own name. [networks](networks.md) owns its fields. The MTU
-capability of a segment is the `mtu` of the Networks that it carries.
+capability of an attachment is the `mtu` of the Networks that it carries.
 
 ### Machine profile
 
 The same fields in every `machineProfiles[]` list. A Machine selects a profile
-by name. Every field is `initial`.
+by name. Every field is `initial`. Record the selected profile with
+the creation intent, before allocating storage. Reuse it when a reply
+is lost, when observing the existing guest and when retiring it. A change
+to the profile supplies new allocations only. Report
+`apply.initial-field-changed` on existing Machines. Count each guest
+at its recorded size in the capacity check, including an allocation whose
+outcome is still unknown.
 
 | Field | Type | Req | Default | Change | Meaning |
 | --- | --- | --- | --- | --- | --- |

@@ -1,0 +1,146 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"maps"
+	"slices"
+	"strings"
+
+	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/desiredstate"
+	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
+	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/providers"
+	"github.com/crmarques/bootwright/internal/workspace"
+)
+
+// A candidate blueprint determines which branches exist. Resolve every
+// object ID in its own copy before checking the combined graph.
+func (c *command) checkRepositories(ctx context.Context) error {
+	candidates := map[string]string{}
+	for _, pair := range c.candidates {
+		name, id, ok := strings.Cut(pair, "=")
+		if !ok || name == "" || id == "" || candidates[name] != "" {
+			return invalid("expected one name=commit per candidate")
+		}
+		candidates[name] = id
+	}
+	active, err := c.Store.Open(c.context)
+	if err != nil {
+		return err
+	}
+	var result copyCheck
+	err = checkCopies(ctx, c.Store, active, candidates, c.name, &result)
+	if err == nil || strings.HasPrefix(err.Error(), "compatibility.") {
+		c.result = result
+		c.finished = err != nil
+	}
+	return err
+}
+
+type copyCheck struct {
+	plan    *plan.Plan
+	Commits map[string]string    `json:"commits"`
+	Sources map[string]string    `json:"sources"`
+	Checks  providers.CopyReport `json:"checks"`
+}
+
+func checkCopies(ctx context.Context, store workspace.Store, active workspace.Context, candidates map[string]string, selected string, result *copyCheck) error {
+	var err error
+	commits, sources := map[string]string{}, map[string]string{}
+	trees := map[string][]desiredstate.SourceFile{}
+	read := func(name string, copy workspace.Context, exists bool) error {
+		id := candidates[name]
+		source := "candidate"
+		if id == "" {
+			if !exists {
+				sources[name] = "absent"
+				commits[name] = ""
+				return nil
+			}
+			id, err = copy.Head(ctx)
+			if err != nil {
+				return err
+			}
+			source = "local"
+		} else if !exists {
+			return invalid("candidate copy unavailable")
+		}
+		files, e := copy.Files(ctx, id)
+		if e != nil {
+			if source == "candidate" && ctx.Err() == nil {
+				return invalid("expected a full, available commit for " + name)
+			}
+			return e
+		}
+		commits[name], sources[name], trees[name] = id, source, files
+		return nil
+	}
+	if err = read(api.Blueprint, active, true); err != nil {
+		return err
+	}
+	result.Commits, result.Sources = commits, sources
+	fail := func(reason string) error {
+
+		return errors.New("compatibility.not-compatible: " + reason)
+	}
+	packages, err := store.Packages()
+	if err != nil {
+		return err
+	}
+	b, err := blueprint.Resolve(ctx, trees[api.Blueprint], packages)
+	if err != nil {
+		return fail("blueprint or package admission failed")
+	}
+	for _, o := range b.Objects {
+		spec, ok := o.Spec.(*api.GitRepositorySpec)
+		name := o.Metadata.Name
+		if !ok || name == api.Blueprint {
+			continue
+		}
+		layer, exists, e := active.Layer(ctx, name, spec.Branch)
+		if e != nil {
+			return fail("cannot resolve local branch for " + name)
+		}
+		if e = read(name, layer, exists); e != nil {
+			return e
+		}
+	}
+	requested := slices.Sorted(maps.Keys(candidates))
+	if selected != "" {
+		requested = append(requested, strings.Split(selected, ",")...)
+	}
+	for _, name := range requested {
+		if _, ok := commits[name]; !ok {
+			return invalid("unknown repository")
+		}
+	}
+	p, err := plan.Build(b, nil, false)
+	if err != nil {
+		return fail("cannot resolve rebuild dependencies")
+	}
+	state, err := active.Records()
+	if err != nil {
+		return err
+	}
+	err = p.PinContent(b, commits, func(repo, commit string) ([]desiredstate.SourceFile, error) {
+		if commits[repo] != commit {
+			return nil, errors.New("commit mismatch")
+		}
+		return trees[repo], nil
+	}, func(id string) bool { return state.Records[id].Outcome != "" || len(state.Retired[id]) != 0 })
+	if err != nil {
+		return fail(err.Error())
+	}
+	result.plan = p
+	report, err := providers.CheckCopies(ctx, store, active, b, p, commits, len(candidates) == 0)
+	if err != nil {
+		return err
+	}
+	result.Checks = report
+	if len(report.Failures) > 0 {
+		return fail("rebuild prerequisites could not be verified")
+	}
+	return nil
+}

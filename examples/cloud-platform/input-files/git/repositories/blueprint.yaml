@@ -7,7 +7,7 @@ metadata:
 
 spec:
   description: The input files of the platform.
-  serverRef: gitlab
+  serverRef: platform-git
   project: platform/blueprint
   branch: main
 

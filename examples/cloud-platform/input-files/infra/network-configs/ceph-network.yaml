@@ -2,7 +2,7 @@
 # the public network on VLAN 200 (default route) and the cluster network on
 # VLAN 201.
 apiVersion: bootwright.io/v1alpha1
-kind: NetworkConfig
+kind: MachineNetworkConfig
 metadata:
   name: ceph-network
 
@@ -18,10 +18,8 @@ spec:
         state: up
         controller: bond0
         mtu: 9000
-
         ipv4:
           enabled: false
-
         ipv6:
           enabled: false
 
@@ -30,10 +28,8 @@ spec:
         state: up
         controller: bond0
         mtu: 9000
-
         ipv4:
           enabled: false
-
         ipv6:
           enabled: false
 
@@ -42,10 +38,8 @@ spec:
         state: up
         controller: bond0
         mtu: 9000
-
         ipv4:
           enabled: false
-
         ipv6:
           enabled: false
 
@@ -54,10 +48,8 @@ spec:
         state: up
         controller: bond0
         mtu: 9000
-
         ipv4:
           enabled: false
-
         ipv6:
           enabled: false
 
@@ -65,7 +57,6 @@ spec:
         type: bond
         state: up
         mtu: 9000
-
         link-aggregation:
           mode: active-backup
 
@@ -77,10 +68,8 @@ spec:
             - ens65f1
             - ens66f0
             - ens66f1
-
         ipv4:
           enabled: false
-
         ipv6:
           enabled: false
 
@@ -89,15 +78,12 @@ spec:
         state: up
         mtu: 9000
         profile-name: vlan200-public
-
         vlan:
           base-iface: bond0
           id: 200
-
         ipv4:
           enabled: true
           dhcp: false
-
         ipv6:
           enabled: false
 
@@ -106,15 +92,12 @@ spec:
         state: up
         mtu: 9000
         profile-name: vlan201-cluster
-
         vlan:
           base-iface: bond0
           id: 201
-
         ipv4:
           enabled: true
           dhcp: false
-
         ipv6:
           enabled: false
 

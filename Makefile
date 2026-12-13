@@ -8,6 +8,13 @@ check: fmt-check vet test docs-check
 test:
 	$(GO) test -count=1 ./...
 	python3 -I tests/test_contracts.py
+	python3 -I tests/test_scripts.py
+	python3 -I -B tests/test_service_removal.py
+	python3 -I -B tests/test_kubevirt_port.py
+	python3 -I -B tests/test_ceph_objects.py
+	python3 -I -B tests/test_ceph_capacity.py
+	python3 -I -B tests/test_ceph_proxy.py
+	python3 -I -B tests/test_ceph_transport.py
 
 docs-check:
 	python3 -I tests/test_guidance.py
@@ -17,7 +24,7 @@ vet:
 
 fmt-check:
 	@set -eu; formatter="$$($(GO) env GOROOT)/bin/gofmt"; \
-	files="$$("$$formatter" -l api internal)"; \
+	files="$$("$$formatter" -l api internal addons ansible cmd scripts/tools specs)"; \
 	if [ -n "$$files" ]; then printf 'Run gofmt on\n%s\n' "$$files"; exit 1; fi
 
 race:
@@ -26,3 +33,11 @@ race:
 focus: check
 
 verify: check race
+
+.PHONY: wheels build
+WHEELS_CACHE ?= .cache/runtime-wheels
+wheels:
+	$(GO) run ./scripts/tools/runtimewheels -lock internal/controller/runtimelock/lock.json -dest internal/controller/runtimelock/wheels -cache "$(WHEELS_CACHE)"
+
+build: wheels
+	$(GO) build -o bin/bootwright ./cmd/bootwright

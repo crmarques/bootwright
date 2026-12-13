@@ -1,26 +1,18 @@
 # Git
 
-This file covers the Git repositories that Bootwright keeps and publishes:
-the Git server, the repositories, Bootwright's copy of each one on the
-controller, and what Bootwright writes into a GitOps repository and when.
-After the first write, Git owns that content. A missing file alone never
-authorizes Bootwright to restore it.
-
 - **Area:** `git` (rules `GIT-n`, codes `git.*`)
-- **Owns:** `GitServer`, `GitRepository`, `AddonContent`; the copy, publish,
-  sync back and its timer, import; the layout, the layers and the names in
-  Git; what Bootwright writes and when; a new package version; a rebuilt
-  server; the `git repo` commands
-- **Related:** [engine](engine.md), [compatibility](compatibility.md),
-  [bindings](bindings.md), [packages](packages.md), [fleet](fleet.md),
-  [state](../lifecycle/state.md), [apply](../lifecycle/apply.md),
-  [destroy](../lifecycle/destroy.md), [commands](../cli/commands.md)
+- **Owns:** `GitServer`, `GitRepository` and `AddonContent`, service enrollment, content
+  ownership, publication, sync and `git repo` commands
+- **Related:** [bindings](bindings.md), [compatibility](compatibility.md),
+  [engine](engine.md), [state](../lifecycle/state.md)
 
 ## Model
 
-An add-on installs the managed [GitServer](../../examples/cloud-platform/input-files/git/servers/gitlab.yaml).
-Each [GitRepository](../../examples/cloud-platform/input-files/git/repositories/infra-basic.yaml)
-has a declared branch at `<spec.managed.url>/<project>.git` and a local
+A [GitServer](../../examples/cloud-platform/input-files/git/servers/platform-git.yaml)
+identifies a managed installation or a verified external service. A deployment
+with no publication or Git delivery needs neither. Each
+[GitRepository](../../examples/cloud-platform/input-files/git/repositories/infra-basic.yaml)
+has a declared branch at `<server URL>/<project>.git` and a local
 copy with [marks](../lifecycle/state.md). After publication the protected
 branch supplies desired state. A checked recovery point supplies restore
 state. Publish `blueprint` only if the operator declares it. Engines read
@@ -45,16 +37,16 @@ and the [path-based layout](#a-step-with-source-repository) for `git-content`.
 | Effect | Vendor tool or resource |
 | --- | --- |
 | Commit, fetch, push, compare two histories | The `git` client on the controller, over HTTPS, verified with the server's trust bundle. |
-| The Git server | GitLab, installed by the `gitlab` add-on. |
-| Create the project of a repository | GitLab project and protected branch APIs. Verify the owning group and project identity before the first push. |
-| Push and fetch credentials | The write token and the read token that the `gitlab` add-on registers. |
+| The Git server | A managed `gitServer` add-on or an existing HTTPS service. |
+| Create a managed project | The adapter uses the vendor API for private repositories and branch protection. The operator supplies an external project and its branch controls. |
+| Push and fetch credentials | Separate controller credentials. Every engine receives its own [repository grant](engine.md#the-project-and-the-git-credential). |
 | Sync back on a schedule | The systemd timer unit of the context, which runs `bootwright git repo sync --context <name> --yes`. |
 
 ## Ownership proof
 
 | Native object | Proof | What absent means |
 | --- | --- | --- |
-| A project on the Git server | Recorded server, group and project identity and branch history, or a verified creation request. An empty project alone proves no ownership. | On proved absence, create the managed project. Bootwright never deletes it. |
+| A project on the Git server | Recorded server, namespace and project identity and branch history, or a verified creation request. An empty project alone proves no ownership. | Create only a managed project with verified absence. Block a missing external project. Never delete either. |
 
 ## Rules
 
@@ -69,8 +61,10 @@ and the [path-based layout](#a-step-with-source-repository) for `git-content`.
   [disposition](../lifecycle/destroy.md) or
   [hub change](fleet.md).
 - **GIT-3** Bootwright MUST publish only the declared branch and temporary
-  protected staging or [recovery](engine.md) refs of the operation. Roots
-  and branch-tracking children MUST NOT watch a staging branch. Keep staged
+  protected staging or [recovery](engine.md) refs on the active route. Roots
+  and branch-tracking children MUST NOT watch a staging branch. Reserve
+  `bootwright-stage-` followed by the 40 lowercase hexadecimal digits of
+  the candidate commit ID for [staging](compatibility.md#before-publication). Keep staged
   commits while a pin requires them. A recovery branch is read-only to
   engines and may serve only an approved recovery point.
 
@@ -89,32 +83,111 @@ The marks and context id stay in protected storage and recovery material
 
 ### The server
 
-- **GIT-4** If the binding that `spec.managed.addonBindingRef` names does not
-  select exactly one `OpenShiftCluster`, or its add-on does not deliver
-  `gitServer`, `validate` MUST refuse (`git.invalid`).
+- **GIT-56** A `GitServer` MUST explicitly declare one of `managed` and
+  `external`, with a credential-free HTTPS base URL. Reject a query,
+  fragment or unsafe path. For external Git require separate controller
+  read and write Secret references of type `token` or `usernamePassword`
+  and use a `caBundle` reference or the system trust store. Reject
+  invalid declarations with `git.invalid`. Keep the selected form immutable.
+- **GIT-57** For external Git, Bootwright MUST verify the server and existing
+  project identities, authenticated access and history before use.
+  Require independent proof of [protected review](compatibility.md)
+  and branch policy, including denial of unauthorized routing edits.
+  Require scope and rotation evidence for every grant. Block publication
+  if enforcement cannot be proved (`apply.step-failed`). Never provision,
+  modify or remove the service, its policies, projects or grants. The
+  external operator supplies access and recovers that service.
 
-- **GIT-5** For the managed GitLab package Bootwright MUST prove the declared
-  PostgreSQL and Redis endpoints, object storage buckets, access credentials,
-  DNS, routing and TLS for `managed.url` before depending on the service.
-  These prerequisites need a named provider or operator and independent
-  recovery procedures. Bootwright MUST verify the registered project policy
-  and authenticated push and fetch from the controller before marking a
-  publish done. Before hand-off the [engine](engine.md) also proves its own
-  read access. A failing probe blocks dependents (`apply.step-failed`).
+- **GIT-63** An external server MUST use only the HTTPS Git transport.
+  The operator supplies existing repositories, protection, a reviewed
+  project identity and separate credentials. GitHub and GitLab need no
+  management token or installation binding.
 
-- **GIT-6** For project creation, branch policy management and token
-  retirement Bootwright MUST use a separate short-lived group API credential
-  issued internally for that operation. Keep it on the controller, revoke
-  it on completion or interruption recovery and verify revocation. Never
-  grant it to an engine, runner or ordinary Git writer. [Rotation](../trust/secrets.md)
-  governs retirement by the recorded native token ids.
+### Managed server contract
+
+- **GIT-4** The binding named by `spec.managed.addonBindingRef` MUST
+  select exactly one `OpenShiftCluster` and deliver `gitServer`.
+  Otherwise `validate` refuses it with `git.invalid`.
+- **GIT-60** The binding alone MUST select the managed implementation.
+  Require one `gitServer` run, its `trustBundle` CA output and a trusted
+  adapter for the exact package. Match its string `host` input to the DNS
+  host of `spec.managed.url`. Check literals during validation and resolve
+  typed outputs before dependent writes. Block missing results. Reject
+  mismatches and untrusted packages with `git.invalid`. Bind grants to the
+  context, adapter, endpoint, namespace and credential generation. Never
+  pass the management token to the installation steps, Git or an engine.
+- **GIT-61** Each adapter MUST verify its private namespace, repository
+  identity, ownership marks, branch protection and distinct grants through
+  its supported API over verified HTTPS. Observe before writing and after
+  interruption. Refuse foreign or ambiguous evidence. Limit each engine
+  to read access on one repository. Verify the same native IDs on restore,
+  stage, promotion, repair and retirement.
+
+### GitLab adapter
+
+- **GIT-5** The supplied GitLab package MUST install the pinned namespaced
+  OpenShift release manifest after cert-manager, wait for the CRD,
+  certificate and controller, and deploy a GitLab CR using a chart
+  supported by that release. Keep the manifest local for bootstrap and
+  transfer the same resources to Git. Do not install GitLab through OLM.
+  Require a [supplier and recovery procedure](bindings.md#direct-delivery)
+  per external requirement.
+  Before starting the instance, verify authenticated TLS access to the
+  database, Redis and all required storage buckets using the package inputs.
+  For a self-contained deployment, resolve these inputs from the
+  `gitlab-services` binding on the GitLab target. Include its volumes,
+  bucket declarations and credentials in the bootstrap dependency graph.
+  Require the same probes and recovery evidence for managed dependencies.
+  Keep the data services and their persistent volumes across GitLab repairs.
+  Verify the actual endpoint once it is serving. Recheck from every
+  consumer before hand-off. A failing probe blocks dependents
+  (`apply.step-failed`).
+
+- **GIT-6** For managed GitLab, the adapter MUST use the GitLab REST API over verified HTTPS.
+  A dedicated non-admin user supplies an expiring personal `api` token
+  through `managementTokenRef`. The account creates the private top-level group
+  and retains Owner access. Reject bot and administrator accounts.
+  On a fresh server, complete first login and
+  supply this credential before configuring Git. Never use the initial
+  password as an API credential or expose the Owner token to a package,
+  Git client or engine. Verify the group identity, policy and membership.
+  Store GitLab-issued group credentials separately for controller fetch
+  (Reporter with `read_repository`) and push (Maintainer with
+  `write_repository`). Bind encrypted outputs to the server and Owner
+  credential version. A lost issuance response MUST block duplicate issuance.
+  For project creation, protected branches and [engine deploy tokens](engine.md#the-project-and-the-git-credential)
+  use an operation-specific Maintainer group token with `api` scope.
+  Revoke it and verify closure on exit and before retry. Only the Owner
+  manages group tokens. [Rotation](../trust/secrets.md) governs retirement.
+
+### Gitea adapter
+
+- **GIT-62** For Gitea the operator MUST enroll a dedicated site administrator
+  on a dedicated instance for restricted service account creation. The
+  adapter uses the organization and repository APIs. It grants read and
+  write separately and limits protected branch pushes to the writer team.
+  Account retirement disables login and verifies the exact identity.
+  [Gitea](../../addons/gitea/README.md) describes installation and renewal.
 
 ### The copy
+
+- **GIT-58** Once published, Bootwright MUST keep using the recorded
+  server identity, URL, project identity, path and branch for reads, pushes,
+  sync back, engine grants and recovery checks. An `initial` field edit
+  reports the proposed route and rebuild effects separately. New roots
+  and targets use the same active route. Never redirect a live consumer
+  or grant on that basis. Changing the active route needs an authorized
+  rebuild or replacement with proof of the new identity, history, grants
+  and hand-off. Fence the prior writer before activation.
 
 - **GIT-7** When a GitOps repository is first declared at a pinned commit of
   `blueprint`, Bootwright MUST create its copy with one commit that holds no
   file, on the declared branch, unless `context init --from-git` or
-  `git repo import` made the copy.
+  `git repo import` made the copy. Before the first plan the operator
+  can [preload a layer](../lifecycle/state.md#blueprint-and-its-commits) with
+  `context update --repository <name> --from-dir <dir> --local`.
+  Review the complete tree and pin the resulting commit. Preserve
+  compatible existing content and block conflicts before publishing.
 - **GIT-8** Bootwright MUST read the content of a repository only from its
   copy, never from the server.
 - **GIT-9** While a repository is not published, or its Git server is lost,
@@ -146,14 +219,20 @@ and distinguishes planned teardown.
 
 ### Publish
 
-- **GIT-14** Bootwright MUST plan one publish step for each declared
-  repository, and that step MUST need the add-on run that its `GitServer`
-  names.
-- **GIT-15** If the `url` output of that add-on run is not `spec.managed.url`, the publish step MUST fail (`apply.step-failed`).
-- **GIT-16** Before the first push Bootwright MUST prove the project identity
-  and establish protected branch, review and credential policies. Push a
-  reviewed initial commit only into an authorized empty branch. An existing
-  project requires explicit proof of authority and history before use.
+- **GIT-14** Bootwright MUST plan one publish step for each repository
+  in the [requested scope](../lifecycle/plan.md). Require the managed
+  server's add-on run or verification of the external service. A direct
+  deployment without a publication dependency plans no publish step.
+- **GIT-15** Before a managed push, Bootwright MUST verify DNS routing,
+  TLS identity at `spec.managed.url` using the `trustBundle` output and
+  the namespace and repository identities under GIT-61. A failed check
+  stops publication (`apply.step-failed`).
+- **GIT-16** Before the first push Bootwright MUST prove project authority,
+  history and enforcement of branch protections, review and credential
+  policies. Push a reviewed initial commit only to an authorized empty
+  branch. Verify authenticated publish and fetch from the controller.
+  Verify [engine read access](engine.md#the-project-and-the-git-credential)
+  independently before hand-off.
 - **GIT-17** When the verified server branch equals the reviewed commit or
   is its expected ancestor, Bootwright MUST confirm equality or fast-forward
   under GIT-11.
@@ -227,10 +306,11 @@ controller ([state](../lifecycle/state.md)).
   ordered steps pass, under GIT-11. First publication may include the
   directly applied prerequisite folders before a root exists.
 
-The files of GIT-31 hold only what the plan computes from the pinned commits
-and the catalog: the package's templates, the binding's inputs that feed Git,
-with the public parts of a Secret input ([packages](packages.md)), and the
-target facts. They are first values. A later difference between Git and the
+GIT-31 files contain package templates, non-secret binding values and
+target facts from pinned inputs. Staging has no access to the keyring.
+Use [references](packages.md#inputs) for separately placed Secrets.
+If a required seed input is unresolved, show the affected steps and
+refuse publication with `git.invalid`. They are first values. A later difference between Git and the
 binding is a note, and Git wins ([bindings](bindings.md)).
 
 A folder that a person deleted stays deleted, and `diff` shows it. In a
@@ -245,9 +325,14 @@ folder, or record a retirement decision for the target.
   `<add-on>-<binding>-<step>.yaml`.
 - **GIT-36** Bootwright MUST give an Application the name of its file,
   without `.yaml`.
-- **GIT-37** If two steps would get the same name on one cluster, or two
-  repositories the same project on one server, `validate` MUST refuse
-  (`git.invalid`).
+- **GIT-37** Before publication `validate` MUST reject invalid derived names
+  and collisions (`git.invalid`). Check canonical project paths per server,
+  generated step names per cluster and every generated Kubernetes identity
+  by cluster, API group, kind, namespace and name. Include root Applications,
+  children, `root-<repository>` and `layer-<repository>` projects, credential
+  Secrets and direct releases. Include recorded routes and proposed names
+  when checking changes. A different kind may share the same name. Never
+  truncate names to fit a limit. Verify live ownership before any write.
 
 For a binding that targets a Fleet, the step folder and the folder of its
 Application file are those of [fleet](fleet.md).
@@ -270,6 +355,13 @@ as plain YAML, kustomize or Helm under the [project restrictions](engine.md).
 - **GIT-40** If a path leaves the repository, lies under `argocd/`, or equals
   or contains another binding's path or add-on folder in the same
   repository, `validate` MUST refuse (`git.invalid`).
+
+- **GIT-59** Bootwright MUST distinguish a verified empty sync from
+  workload readiness. Empty frames establish a route for a first Git
+  change. To claim initial workloads, verify their declared native
+  checks on the pinned content before activating dependents. In the
+  preloaded example verify the `shop` namespace before its applications.
+  A missing prerequisite blocks the dependent child.
 
 ### A new package version
 
@@ -301,8 +393,10 @@ keep it blocked.
 ### A rebuilt server
 
 - **GIT-45** Bootwright MUST fence the old writer before republishing after
-  loss. Restore the chosen commits and verify group, project and branch
+  loss. Restore the chosen commits and verify namespace, project and branch
   policies, DNS, TLS and renewed credentials before opening writes.
+  An authentication failure alone requires [access repair](../trust/secrets.md),
+  never a declaration of loss.
   Check authenticated fetch from every surviving engine and verify a fresh
   authorized reconciliation. Keep restored roots and children pinned until
   [recovery](../lifecycle/state.md) permits branch tracking.
@@ -310,7 +404,7 @@ keep it blocked.
 
 Recreating projects preserves the independently stored Git objects. It
 cannot restore users, merge requests, unmirrored refs or changes after the
-selected copy. Restoring those requires a separate GitLab backup and its
+selected copy. Restoring those requires a separate Git service backup and its
 secrets. Report the missing interval and outstanding restores.
 
 ### The `git repo` commands
@@ -342,7 +436,7 @@ the last sync back:
 - **GIT-51** When the operator runs `git repo publish --force`, Bootwright
   MUST make the server's branch equal to the copy's branch, as a `data-loss`
   effect that names each server commit that is lost. This requires a
-  temporary administrator grant for the affected branch, an exact
+  [single-update grant](compatibility.md#before-publication) for the branch, an exact
   expected remote commit and the normal candidate checks. Restore and
   verify branch protections on every exit, including interruption recovery.
   Block further writes until protection is proved.
@@ -365,13 +459,15 @@ repository with `context update --repository <name> --from-dir <dir> --local`
 
 ### GIT-S1 First publication
 
-Proves: GIT-7, GIT-9, GIT-10, GIT-14, GIT-16, GIT-31.
+Proves: GIT-7, GIT-9, GIT-10, GIT-14, GIT-15, GIT-16, GIT-31.
 
 - Given a new context and an empty Git service
 - When the operator runs `bootwright apply`
 - Then Bootwright prepares the bootstrap folders locally, verifies the
   managed projects and publishes the initial commits
 - And engine steps read protected staging branches before activation
+- If the endpoint presents a certificate outside the exported trust
+  bundle, publication fails before the first push
 
 ### GIT-S2 A person changes a value in Git
 
@@ -398,11 +494,11 @@ Proves: GIT-18, GIT-23, GIT-28, GIT-29.
 
 Proves: GIT-41, GIT-42, GIT-31.
 
-- Given `fdf-external-ceph` 0.1.0 on all four clusters from `infra-basic`
+- Given `fdf-external-ceph` 0.1.1 on all four clusters from `infra-basic`
 - When the operator sets the `data-foundation` binding to 0.2.0 in
   `blueprint` and runs `bootwright apply`
 - Then the four add-on runs are blocked, because `metadata.yaml` still names
-  0.1.0, and nothing changes on the clusters
+  0.1.1, and nothing changes on the clusters
 - When a person checks both revisions, rehearses the migration and merges
   the reviewed 0.2.0 templates and `metadata.yaml` together
 - Then the next `apply` unblocks the add-on runs and writes only the folders
@@ -428,14 +524,89 @@ Proves: GIT-11, GIT-12, GIT-34.
 - Then the conditional push fails and the new child remains pinned
 - And an explicit replan rechecks the merged content before activation
 
+### GIT-S7 External Git and a proposed branch change
+
+Proves: GIT-56, GIT-57, GIT-58.
+
+- Given an external server with existing protected projects and a verified engine grant
+- When the operator edits the branch of a published repository in `blueprint`
+- Then the plan shows the new intent and sync back still reads the active branch
+- When authentication fails, Bootwright blocks new work without declaring the server lost
+- And the external operator restores access to the same project before a fresh fetch
+
+### GIT-S8 First Git change or initial workloads
+
+Proves: GIT-7, GIT-38, GIT-39, GIT-59.
+
+- Given only a blueprint declaring a new repository-backed content step
+- When the engine syncs an empty frame, the route is ready for its first Git change
+- And no workload is reported ready from that sync
+- Given instead a preloaded local layer with selected workloads and namespace
+- Then Bootwright pins the content and proves the namespace before activating those workloads
+
+### GIT-S9 Interrupted upgrade across two repositories
+
+Proves: GIT-11, GIT-41, GIT-42.
+
+- Given an approved package upgrade spanning `blueprint` and a layer
+- When publication stops after `blueprint` advances and a person edits the layer
+- Then the version mismatch holds affected runs without overwriting the edit
+- And the new layer head requires a fresh comparison and promotion review
+
+### GIT-S10 Project and Application names
+
+Proves: GIT-35, GIT-36, GIT-37.
+
+- Given repositories named `apps`, `root-apps` and `default` on the same engine
+- Then `root-apps` and `layer-root-apps` identify different projects
+- And `layer-default` leaves the denied `default` project untouched
+- When a generated child Application would also be named `root-apps`
+- Then validation refuses the collision before publication
+
+### GIT-S11 Choose the Git server
+
+Proves: GIT-60, GIT-61, GIT-62, GIT-63.
+
+- Given a fresh managed server with the Gitea binding and a private namespace
+- When the operator publishes two repositories and repeats the operation
+- Then each retains its native identity and protected branch and each
+  engine reader has access to only its own repository
+- And a substituted package fails admission before the token is read
+- And using external GitHub or GitLab instead requires precreated projects
+  and performs no account, repository or branch-policy administration
+
+### GIT-S12 Interrupted history replacement
+
+Proves: GIT-51, GIT-52, GIT-53.
+
+A diverged project refuses ordinary publication. An unreachable server
+prevents replacement even with consent. After an approved replacement
+loses its response, keep writes blocked until the remote head, branch
+protection and revocation of the one-use grant are verified. Observing
+the approved head requires no second push.
+
+### GIT-S20 Managed installation and approval
+
+Proves: GIT-5, GIT-6.
+
+Start with an empty namespace. Verify that the namespaced operator becomes
+available and that its webhook accepts the pinned chart. Supply the
+Owner credential through the private store. Interrupt issuance after the
+first group token. Verify its saved ID before issuing the second. Refuse
+a changed group, missing token value, wider scope or unclosed temporary
+grant. Repeating a completed bootstrap performs reads only.
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
+| `git.sync-required` | refused | The published head and controller copy need synchronization before the requested operation. | Inspect `bootwright git repo list` and reconcile local and remote history before retrying. |
+| `git.protection-required` | refused | GIT-51. Protection or grant closure remains unverified after a replacement attempt. | Verify the branch policy and revocation with the independent reviewer before another write. |
+| `git.review-required` | refused | GIT-16 | Obtain independent review of this exact set of revisions and grants. |
 | `git.diverged` | refused | GIT-18, GIT-52, and `context update` of a published `blueprint` ([state](../lifecycle/state.md)) | Choose: `bootwright git repo import --name <n>` keeps the server's history; `bootwright git repo publish --name <n> --force` keeps the copy. |
 | `git.server-unreachable` | note | GIT-25 | Restore access and sync before starting new work. Check the last successful independent copy. |
 | `git.server-required` | refused | GIT-30, GIT-53, and `context update` or `context init --from-git` ([state](../lifecycle/state.md)): the command must reach the Git server, and the repository is not published, or the server does not answer or refuses the push. | Read the server's message. Run the same command when the server answers. To publish first, run `bootwright apply`. For `context update` while the server is lost, run it with `--local`. |
-| `git.invalid` | refused | GIT-4, GIT-37, GIT-40: a `GitServer`, a `GitRepository` or a binding path breaks a rule of this file: the server binding, a repository name, or a path inside `argocd/` or overlapping another. | Correct the field that the message names, then run `bootwright validate`. |
+| `git.invalid` | refused | [PLAN-47](../lifecycle/plan.md), GIT-4, GIT-5, GIT-31, GIT-37, GIT-40, GIT-56, GIT-60. Missing pin or seed input, invalid server binding, repository name, reserved or overlapping path. | Correct the field that the message names, then run `bootwright validate`. |
 
 GIT-12 and GIT-15 raise `apply.step-failed` ([apply](../lifecycle/apply.md)), GIT-54
 raises `destroy.in-use` ([destroy](../lifecycle/destroy.md)), and GIT-49
@@ -445,17 +616,23 @@ raises `cli.usage` ([cli](../cli/cli.md)).
 
 ### GitServer
 
-The managed Git server: the binding that installs it, and its address. All
-fields are `initial`: a change is a note, and it takes effect when the server
-is built again.
+Choose one server form explicitly. The recorded route remains active until
+an authorized replacement (GIT-58). Access rotation must preserve identity.
 
 | Field | Type | Req | Default | Change | Meaning |
 | --- | --- | --- | --- | --- | --- |
-| `spec.managed` | object | yes | | initial | The managed form. It is the only form. |
-| `spec.managed.addonBindingRef` | string | yes | | initial | The `AddonBinding` that installs the server. It selects exactly one `OpenShiftCluster`. Its add-on delivers `gitServer` with the outputs `url`, `writeCredentials`, `readCredentials` and `trustBundle`. |
-| `spec.managed.url` | string | yes | | initial | The stable `https` address of the server, for Bootwright and the engines. The operator makes its DNS name point to the server. |
+| `spec.managed` | object | one of | | immutable | Bootwright provisions the server. |
+| `spec.managed.addonBindingRef` | string | yes | | initial | The `AddonBinding` that installs the server. It selects exactly one `OpenShiftCluster`. Its add-on delivers `gitServer` with the `trustBundle` output. |
+| `spec.managed.namespace` | string | yes | | initial | Private top-level namespace. A group on GitLab or an organization on Gitea. |
+| `spec.managed.managementTokenRef` | string | yes | | live | Dedicated supplied `token` Secret for the selected adapter. See GIT-6 and GIT-62. A new version selects a new pair of controller grants. |
+| `spec.managed.url` | string | yes | | initial | Stable HTTPS origin without a path for Bootwright and the engines. The operator makes its DNS name point to the server. |
+| `spec.external` | object | one of | | immutable | Operator-managed service with existing projects. |
+| `spec.external.url` | string | yes | | initial | Credential-free HTTPS base URL. |
+| `spec.external.readCredentialsRef` | string | yes | | live | Controller fetch Secret. |
+| `spec.external.writeCredentialsRef` | string | yes | | live | Separate controller publishing Secret. |
+| `spec.external.trustBundleRef` | string | no | system trust | live | A `caBundle` Secret for TLS verification. |
 
-See the [managed server](../../examples/cloud-platform/input-files/git/servers/gitlab.yaml).
+See the [managed server](../../examples/cloud-platform/input-files/git/servers/platform-git.yaml).
 
 ### GitRepository
 
@@ -466,8 +643,8 @@ after its layer.
 | --- | --- | --- | --- | --- | --- |
 | `spec.description` | string | no | | live | Text for people. `git repo list` and `get` show it. |
 | `spec.serverRef` | string | yes | | initial | The `GitServer` that holds the repository. |
-| `spec.project` | string | yes | | initial | The project path on the server, for example `platform/infra-basic`. Unique on one server (GIT-37). |
-| `spec.branch` | string | no | `main` | initial | The branch that Bootwright writes and fetches, and that the engines follow. |
+| `spec.project` | string | yes | | initial | Explicit project path on the server, for example `platform/infra-basic`. Unique on one server (GIT-37). |
+| `spec.branch` | string | no | `main` | initial | The branch that Bootwright writes and fetches, and that the engines follow. Excludes staging refs under GIT-3. |
 | `spec.syncBack.interval` | duration | no | `10m` | live | How often the context's timer syncs back the published repository (GIT-19). |
 
 ### AddonContent

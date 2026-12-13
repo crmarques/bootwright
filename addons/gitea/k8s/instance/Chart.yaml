@@ -1,0 +1,5 @@
+apiVersion: v2
+name: gitea-instance
+description: Dedicated Gitea for OpenShift
+type: application
+version: 0.1.0

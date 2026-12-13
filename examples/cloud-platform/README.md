@@ -20,7 +20,7 @@ examples/cloud-platform/
     environment.yaml
     entitlements/
     secrets/            declarations only
-    infra/              providers, networks, network-configs, os, services, machines
+    infra/              providers, hosts, networks, network-configs, os, services, machines
     clusters/           four OpenShift clusters, the Ceph cluster and its resources
     addon-bindings/     fifteen bindings of add-ons
     git/                the Git server and six repositories
@@ -43,7 +43,7 @@ examples/cloud-platform/
 | Ceph cluster | `ceph-stretch` | Stretch mode over `dc1` and `dc2`. Six data machines that Bootwright installs, and an arbiter in `dc3` that someone else installed. |
 | Bare-metal OpenShift | `ocp-east`, `ocp-west` | Three machines each. |
 | Hub OpenShift | `hub-east`, `hub-west` | Six virtual machines each, on `ocp-east` and `ocp-west`. |
-| Git server | `gitlab` | Installed on `hub-east` by the binding `git-server`. |
+| Git server | `platform-git` | Installed on `hub-east` by the binding `git-server`. |
 | Fleet | `cloud-platform` | Active hub `hub-east`, passive hub `hub-west`, members `ocp-east` and `ocp-west`. |
 
 ## The GitOps repositories
@@ -84,12 +84,77 @@ database, dedicated object and backup buckets, certificate trust, and
 DNS routing for `git.example.test`. Populate each external password and
 connection in the keyring as declared in [git.yaml](input-files/secrets/git.yaml).
 The [package](../../addons/gitlab/README.md) gives the exact parts and
-qualification limits. The sample uses experimental OLM installation.
+qualification limits. It includes the namespaced GitLab Operator release
+manifest for OpenShift.
 
 Keep an independent copy of the initial inputs, package catalog, keys,
 credentials and installation material. Verify the FDF operator release
 provides the export script independently of the cluster ConfigMap. Check
 both KubeVirt hosts for capacity, networking and shared volume support.
+
+## Choose the first deployment
+
+Start from `input-files` for empty generic content folders. This verifies
+the GitOps routes and leaves the first workload change to their owners.
+The shop namespace and its limits require a separate content commit.
+
+For the workload rehearsal, initialize the context and preload only the
+reviewed human content before pinning the plan. The following planned CLI
+workflow starts in this directory. Use fresh staging directories because
+each update replaces the complete local tree.
+
+```sh
+bootwright context init --name cloud-platform --from-dir input-files
+bootwright context use --name cloud-platform
+stage=$(mktemp -d)
+mkdir -p "$stage/governance/quotas/common" "$stage/platform/apps"
+cp -R gitops-repos/governance/quotas/common/content "$stage/governance/quotas/common/"
+cp gitops-repos/platform/apps/*.yaml "$stage/platform/apps/"
+bootwright context update --repository governance --from-dir "$stage/governance" --local
+bootwright context update --repository platform --from-dir "$stage/platform" --local
+bootwright apply --dry-run
+```
+
+Review both commits, the generated overlays and the complete plan before
+approval. Keep the watched Application directories under administrator
+control. The first apply must preserve the content, detect conflicts before
+publishing and prove that the namespace is ready before activating its
+consumers. The checked-in repositories illustrate the resulting layers.
+
+## Authorize the first group
+
+This example selects GitLab. For a fresh Gitea installation, use the
+[alternate binding and enrollment instructions](../git-servers/README.md)
+before initializing the context.
+
+On a fresh GitLab installation, start with the service and its prerequisites.
+Review the scope, required secrets and sensitive effects before execution.
+
+```sh
+bootwright apply --kind AddonBinding --name git-server --dry-run
+bootwright apply --kind AddonBinding --name git-server
+```
+
+Once GitLab is reachable at the verified URL, use the initial root login
+to provision a dedicated non-admin account allowed to create top-level
+groups. Secure the root login for emergency use. Sign in as the dedicated
+account and issue an expiring [personal access token](https://docs.gitlab.com/user/profile/personal_access_tokens/)
+with only `api` scope. Leave the new `platform` group for Bootwright to
+create. Supply the token from a protected file outside Git. Keep its value
+out of command arguments and logs.
+
+```sh
+bootwright secret set --name gitlab-owner-token --from-file "$OWNER_TOKEN_FILE"
+bootwright apply --kind GitServer --name platform-git --dry-run
+bootwright apply --kind GitServer --name platform-git
+bootwright apply --dry-run
+```
+
+The [GitServer](input-files/git/servers/platform-git.yaml) step configures the
+group and encrypted controller grants. Review the publication inputs and
+approve the full `bootwright apply` for publication and transfer. After
+enrollment the ordinary apply needs no separate installation command.
+External Git uses its existing credentials and service policy.
 
 ## One valid order for the first apply
 
@@ -128,7 +193,7 @@ The controller creates the following projects and root outside the GitOps
 repositories. It adds the private owner marks at runtime. Platform
 administrators control the root's watched directory. The
 [child](gitops-repos/platform/argocd/clusters/ocp-east/git-content-platform-apps-content.yaml)
-uses the separate `platform` project. It can manage only two namespaced
+uses the separate `layer-platform` project. It can manage only two namespaced
 kinds in `shop`. The [governance layer](gitops-repos/governance/quotas/common/content/namespace.yaml)
 owns the namespace.
 
@@ -157,7 +222,7 @@ spec:
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
-  name: platform
+  name: layer-platform
   namespace: openshift-gitops
 
 spec:
@@ -212,6 +277,13 @@ namespace or role added through that folder must fail review. Order future
 cross-layer changes through separate promotions and readiness checks.
 The binding order controls Bootwright operations only.
 
+Qualify [site recovery](../../specs/gitops/fleet.md#site-recovery) separately.
+The target design uses IBM Fusion Data Foundation and ACM Metro-DR.
+Manage the vendor custom resources through GitOps and place credentials
+separately from the controller keyring. The example does not supply a
+qualified DR policy. Verify storage support, fencing, workload recovery,
+hub restore and Git availability before relying on failover.
+
 Refresh the [independent recovery point](../../specs/lifecycle/state.md#disaster-recovery)
 after promotion or credential rotation. Include GitLab state, storage and
 workload backups separately. A lost controller and GitLab require that
@@ -226,7 +298,7 @@ to resume branch tracking. Finish with a fresh Git-only change.
 | File | Shows |
 | --- | --- |
 | `input-files/environment.yaml` | Domains, sites and shared defaults. |
-| `input-files/infra/os/rhel-ceph-node.yaml` | An install profile; `proxy: null` switches a default off; SSH only from named sources. |
+| `input-files/infra/os/rhel-ceph-node.yaml` | An install profile uses `egressProfileRef: null` to suppress the default and restricts SSH to named sources. |
 | `input-files/infra/machines/ceph-stretch/machine-07.yaml` | A machine that Bootwright only reaches. |
 | `input-files/clusters/ceph-stretch/cluster.yaml` | Stretch mode, services in the vendor's format, sign-on. |
 | `input-files/addon-bindings/data-foundation.yaml` | One binding for four clusters, selected by label, with bound objects and one override per cluster. |

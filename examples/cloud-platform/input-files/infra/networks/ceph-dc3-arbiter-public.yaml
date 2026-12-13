@@ -6,7 +6,7 @@ metadata:
   name: ceph-dc3-arbiter-public
 
 spec:
-  sites:
+  siteRefs:
     - dc3
 
   ipv4:

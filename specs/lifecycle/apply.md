@@ -1,32 +1,9 @@
 # Apply
 
-An explicit `apply` provisions missing infrastructure, changes eligible
-resources and starts GitOps. Repeating it continues unfinished work.
-
 - **Area:** `apply` (rules `APPLY-n`, codes `apply.*`)
-- **Owns:** the order of one `apply`; what happens when a step of any
-  operation fails, times out or is interrupted; how a lost thing is built
-  again; waiting for the Git server; what `apply` never does.
+- **Owns:** Explicit provisioning, ordered execution, interruption, retry and rebuild
 - **Related:** [plan](plan.md), [safety](safety.md), [destroy](destroy.md),
-  [state](state.md), [engine](../gitops/engine.md), [git](../gitops/git.md),
-  [versions](../gitops/versions.md), [output](../cli/output.md)
-
-## Scope
-
-- The step model, the request, the record, the outcomes, observation
-  answers, the decision per step, notes, scope (`--kind`, `--name`,
-  `--selector`), parallel execution and `diff`: [plan](plan.md).
-- Validation of the input: [input](input.md).
-- Ownership proof, holds, consent, the acceptance id and power rules:
-  [safety](safety.md). `--yes`, `--accept` and `--dry-run`: [cli](../cli/cli.md).
-- Removal of anything, and `forget`: [destroy](destroy.md).
-- Publish, sync back and what Bootwright writes to Git: [git](../gitops/git.md).
-- The bootstrap set and the hand-off: [engine](../gitops/engine.md).
-- The rebuild way of an OpenShift cluster (`--release-rebuild`):
-  [versions](../gitops/versions.md).
-- The compatibility check: [compatibility](../gitops/compatibility.md).
-- Operations, logs and the applied mark: [state](state.md).
-- Text and JSON output, outcomes and exit codes: [output](../cli/output.md).
+  [compatibility](../gitops/compatibility.md)
 
 ## Model
 
@@ -69,6 +46,19 @@ Ownership, content and target checks still apply to every operation
 ([safety](safety.md), [Git](../gitops/git.md), [engine](../gitops/engine.md)).
 Only [destroy](destroy.md) retires managed workloads and infrastructure.
 
+### Completion
+
+- **APPLY-24** After controller setup, input preparation, discovery and
+  consent, Bootwright MUST run the approved plan through each requested
+  readiness check in one invocation while its prerequisites remain proved.
+  A failed or changed precondition stops the affected chain. Preserve
+  completed work. Report what is missing and the exact continuation.
+- **APPLY-25** A local-only deployment MUST finish on verified native
+  outcomes. For GitOps distinguish an empty path ready for a first commit
+  from delivered content. Verify requested objects and native readiness
+  before reporting initial workloads delivered. Direct packages require
+  observation and readiness even without an engine.
+
 ### Continuation and replanning
 
 - **APPLY-3** Bootwright MUST complete validation, observation of unresolved
@@ -85,6 +75,9 @@ Only [destroy](destroy.md) retires managed workloads and infrastructure.
 - **APPLY-5** Bootwright MUST refuse a different overlapping request,
   ambiguous continuation or missing pins before effects
   (`apply.replan-required`). Disjoint work may start independently.
+  A context with one shared operation journal treats a second writer
+  as overlapping until the unfinished plan completes. Independent
+  steps in that plan and disjoint contexts can still run concurrently.
   Recovery and explicit retirement require their own evidence. For a
   scoped `--recover`, validate the entire point and include all required
   dependencies. Keep the recovery requirement for unresolved targets.
@@ -298,10 +291,20 @@ Proves: APPLY-4, APPLY-5, APPLY-6, APPLY-7.
 - Then the plan shows the changed dependency and preserves the unresolved
   export without retrying it or superseding `op-41`
 
+### APPLY-S9 One service, then an edit
+
+Proves: APPLY-3, APPLY-23, APPLY-24, APPLY-25.
+
+- Given a local blueprint declaring just one managed time service on the controller
+- When an approved apply succeeds and the operator repeats it
+- Then the second run verifies the same unit without any writes or publication
+- And changing an upstream source updates just the service
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
+| `apply.interrupted` | failed | APPLY-13 through APPLY-15. The operator interrupted the operation. Exit 130 takes precedence over ordinary failure. | Inspect the recorded outcomes and resume the same operation to observe uncertain steps. |
 | `apply.replan-required` | refused | APPLY-5 | Inspect the named operation with `bootwright status`. Restore missing pins and repeat the original command, or preview that command with `--replan <operation> --dry-run`. |
 | `apply.immutable-field-changed` | blocked | An `immutable` field of a `present` thing changed ([plan](plan.md)). | Restore the value in `blueprint` and run `bootwright apply`. Or run the `destroy` command that the message names, then `bootwright apply`. |
 | `apply.pending-object` | blocked | Changed partial request, moved Git base, interrupted manual-retry effect, unresolved disposition or incomplete credential migration. | Resolve the named effect or disposition. For a moved Git base, preview `--replan <operation> --dry-run`. Finish a partial request with its original command or retire it explicitly. |

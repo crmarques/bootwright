@@ -4,33 +4,25 @@ metadata:
   name: ceph-upgrade
 
 spec:
-  version: 0.1.0
+  version: 0.1.1
   description: Moves a Ceph cluster to one release image using the vendor's tools.
 
   target:
     kind: CephCluster
 
   # One binding is one hop. Several hops may put this add-on on one Ceph
-  # cluster; the afterRefs of the bindings order them.
+  # cluster; the dependsOn.sameTargetRefs of the bindings order them.
   repeatable: true
 
   inputs:
     values:
-      - name: fromImage
-        type: string
-        description: Expected Ceph image at the start of this hop.
+      - name: from
+        type: object
+        description: Installed daemon image and host package version.
 
-      - name: fromPackagesVersion
-        type: string
-        description: Installed cephadm and ceph-common version and release before this hop.
-
-      - name: image
-        type: string
-        description: The Ceph container image of the release that the hop reaches, as a tag or a digest.
-
-      - name: packagesVersion
-        type: string
-        description: The version and release of the cephadm and ceph-common packages of that release, for example 20.2.1-405.el9cp, without an epoch.
+      - name: to
+        type: object
+        description: Target daemon image and host package version.
 
   flow:
     # No undo: cephadm does not go back to an older release.
@@ -38,7 +30,6 @@ spec:
     # upgrade of the daemons.
     - name: upgrade
       timeout: 6h
-
       ansible:
         playbook: ansible/upgrade.yaml
         observe: ansible/observe.yaml
@@ -68,7 +59,5 @@ spec:
             - packagesRepository
 
         values:
-          - fromImage
-          - fromPackagesVersion
-          - image
-          - packagesVersion
+          - from
+          - to

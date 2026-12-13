@@ -8,16 +8,18 @@ metadata:
 spec:
   # The Ceph machines connect directly: `null` keeps the default proxy of the
   # Environment away from this profile.
-  proxy: null
+  egressProfileRef: null
 
   os:
     version: "9.8"
 
   installer:
     imageRef: rhel-boot
-    artifactServerRef: artifact-server
-    artifactServerEndpointRef: ip-https
     packageSource: subscription
+
+    artifactServer:
+      serverRef: artifact-server
+      endpointRef: ip-https
 
   subscription:
     entitlementRef: rhel

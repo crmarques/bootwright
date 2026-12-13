@@ -4,8 +4,9 @@ metadata:
   name: cert-manager
 
 spec:
-  version: 0.1.0
+  version: 0.1.1
   description: Installs the cert-manager Operator for Red Hat OpenShift and waits until cert-manager answers.
+  supportsDirect: true
 
   target:
     kind: OpenShiftCluster
@@ -26,7 +27,6 @@ spec:
 
   flow:
     - name: operator
-
       # Open Lifecycle Manager creates the install plan from the Subscription.
       # The Subscription is Manual, so Bootwright approves only the first
       # install plan, and only when it matches these three values.
@@ -37,16 +37,13 @@ spec:
           - catalogSource
           - channel
           - startingCSV
-
       approve:
         - namespace: cert-manager-operator
           subscription: openshift-cert-manager-operator
-
           expect:
             catalogSource: catalogSource
             channel: channel
             startingCSV: startingCSV
-
       # The operator's own resource, then the cert-manager CRD and the webhook.
       # The operator installs cert-manager itself after it starts, so the
       # step is not done until the webhook runs.
@@ -72,13 +69,11 @@ spec:
             name: cert-manager-webhook
             type: Available
             status: "True"
-
       timeout: 20m
 
   delivers:
     # Other add-ons create Issuers and Certificates only when the webhook answers.
     - capability: certManager
-
       ready:
         - condition:
             apiVersion: apps/v1

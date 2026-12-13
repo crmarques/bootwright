@@ -5,7 +5,7 @@ metadata:
 
 spec:
   description: Storage, node networks, load balancer, virtualization, certificates.
-  serverRef: gitlab
+  serverRef: platform-git
   project: platform/infra-basic
   branch: main
 

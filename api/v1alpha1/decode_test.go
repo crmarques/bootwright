@@ -109,7 +109,7 @@ GitRepository:
     interval: 5m
 
 Machine:
-  site: west
+  siteRef: west
 `),
 	}
 	out, err := DecodeBlueprint(files)
@@ -136,7 +136,8 @@ targets:
 inputs:
   values: {}
 
-afterRefs: []
+dependsOn:
+  sameTargetRefs: []
 `)
 	files["b.yaml"] = environmentWith(`
 AddonBinding:
@@ -144,15 +145,16 @@ AddonBinding:
     values:
       verification: unverified
 
-  afterRefs:
-    - other
+  dependsOn:
+    sameTargetRefs:
+      - other
 `)
 	out, err = DecodeBlueprint(files)
 	if err != nil {
 		t.Fatal(err)
 	}
 	b := out[0].Spec.(*AddonBindingSpec)
-	if len(b.Inputs.Values) != 0 || len(b.AfterRefs) != 0 {
+	if len(b.Inputs.Values) != 0 || len(b.DependsOn.SameTargetRefs) != 0 {
 		t.Fatal("a map or list was merged")
 	}
 }
@@ -198,8 +200,9 @@ func TestRefuseUnsafeOrInvalidDefaults(t *testing.T) {
     rootDisk:
       onRemoval: logicalOverwrite`,
 		`Proxy:
-  connection:
-    tlsVerification: unverified`,
+  external:
+    tls:
+      verification: unverified`,
 		`GitOpsBinding:
   access:
     kinds:

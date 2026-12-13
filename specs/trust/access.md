@@ -1,41 +1,10 @@
 # Access
 
-Bootwright reaches machines and clusters directly. The session commands open
-the connection, or start the cluster's client, themselves. The identity comes
-from the desired state and the keyring, and a flag only overrides it for one
-command. This file also governs `machine enroll` and the `SessionAccessPolicy`
-that lets other local accounts of the controller open sessions.
-
 - **Area:** `access` (rules `ACCESS-n`, codes `access.*`)
-- **Owns:** how the session commands connect and with which identity;
-  `machine rsh`, `machine exec`, `machine cp`, `machine enroll`;
-  `cluster rsh`, `cluster exec`, `cluster oc`, `cluster kubectl`; the
-  delegated entry; the kind `SessionAccessPolicy`; the `policy` commands.
+- **Owns:** Machine and cluster sessions, lifecycle enrollment and delegated access
+  through `SessionAccessPolicy`
 - **Related:** [trust](trust.md), [secrets](secrets.md),
-  [safety](../lifecycle/safety.md), [machines](../base/machines.md),
-  [os](../base/os.md), [openshift](../base/openshift.md),
-  [controller](../base/controller.md), [commands](../cli/commands.md),
-  [output](../cli/output.md)
-
-## Scope
-
-Out of this file:
-
-- Recording or changing an SSH host key (`machine trust`), and what is
-  trusted: [trust](trust.md).
-- Secret types, produced values and `secret show`, the only command that
-  reveals a value: [secrets](secrets.md).
-- The lifecycle login that a Machine declares, power commands,
-  `machine discover` and `machine check`: [machines](../base/machines.md).
-  The login that an install sets: [os](../base/os.md). The node SSH key of a
-  cluster: [openshift](../base/openshift.md).
-- The flags of each command: [commands](../cli/commands.md). `--yes`,
-  `--dry-run`, `--context`, unknown names, the grammar and the proxy of a
-  command: [cli](../cli/cli.md). Exit codes and diagnostic classes:
-  [output](../cli/output.md).
-- Who may run Bootwright on the controller, where logs go, and where the
-  client of a cluster version comes from: [controller](../base/controller.md).
-- Holds and sensitive effects: [safety](../lifecycle/safety.md).
+  [machines](../base/machines.md), [commands](../cli/commands.md)
 
 ## Model
 
@@ -78,19 +47,15 @@ metadata:
 spec:
   grants:
     - name: ceph-diagnostics
-
       subjects:
         - group: platform-support
         - user: analyst@example.test
-
       targets:
         - kind: Machine
           selector:
             matchLabels:
               role: ceph
-
       remoteUser: lifecycle
-
       exec:
         commands:
           - - "/usr/bin/uptime"
@@ -100,15 +65,12 @@ spec:
             - "chronyd.service"
 
     - name: east-node-shell
-
       subjects:
         - group: platform-oncall
-
       targets:
         - kind: Machine
           names:
             - ocp-east-01
-
       remoteUser: core
       rsh: {}
 ```
@@ -169,8 +131,11 @@ duration. Delegated sessions also require the evidence of ACCESS-42.
   or `cluster exec` ends, Bootwright MUST exit with the remote exit status, or
   with the highest status of all Machines when there are several.
 
-No shell on the Machine reads the vector. An operator who needs a shell names
-it: `-- sh -c '...'`. A `sudo` rule that asks for a password refuses, because
+The OpenSSH transport uses a fixed remote dispatcher. It reads a
+NUL-delimited argument count and words, checks the trailing marker and
+executes the vector without evaluating a word as shell code. The remote
+host needs Bash with `mapfile -d`. An operator who needs shell evaluation
+names it explicitly, for example `-- sh -c '...'`. A `sudo` rule that asks for a password refuses, because
 there is no terminal.
 
 ### Copying files
@@ -185,7 +150,12 @@ there is no terminal.
   names, Bootwright MUST report that Machine as `unknown` and MUST NOT remove
   what it copied.
 
-A copy goes one way, from the controller to the Machines. After `unknown`,
+A copy goes one way, from the controller to the Machines. The current
+controller accepts a regular file or a directory tree up to 32 MiB in
+total. Give the absolute destination path itself, including the filename
+for a single file. Its parent must exist. The server must support the
+OpenSSH hard-link extension for exclusive publication and the POSIX
+rename extension for overwrite. After `unknown`,
 the operator reads the destination before repeating the copy.
 
 ### Enrolling a provided Machine
@@ -261,6 +231,19 @@ and prints each grant with its subjects and its expanded Machines.
 `policy show` prints the installed document as it is and expands nothing, so
 a stale target cannot break it. `policy delete` asks once, and succeeds when
 no policy exists.
+
+The [delegated entry](../../internal/cli/delegate.go) resolves the caller
+through the verified sudo parent. It checks every selected Machine before
+opening a connection. The controller compares the effective request with
+the recorded request and reads labels from the applied commit. The same
+grant and target must match both revisions. An unverified dependency,
+changed membership or missing record denies access. Audit records contain
+the caller, command, decision, Machine and matching grant when available.
+Remote arguments, credentials and session output stay out of the log.
+
+The controller stores each policy in `/var/lib/bootwright/policies/<context-id>.yaml`
+with mode `0600`. Context deletion removes it. A replacement controller
+requires its own policy installation.
 
 ### Delegated sessions
 

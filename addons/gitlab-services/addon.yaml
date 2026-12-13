@@ -1,0 +1,247 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: gitlab-services
+
+spec:
+  version: 0.1.0
+  description: Persistent PostgreSQL and Redis with TLS and private GitLab connections to Ceph object storage.
+
+  target:
+    kind: OpenShiftCluster
+
+  requires:
+    - capability: dataFoundation
+
+  inputs:
+    values:
+      - name: storageClass
+        type: string
+
+      - name: databaseImage
+        type: string
+
+      - name: redisImage
+        type: string
+
+      - name: bucketPrefix
+        type: string
+
+      - name: gateway
+        type: string
+
+    objects:
+      - name: artifacts
+        kind: CephObjectBucket
+
+      - name: lfs
+        kind: CephObjectBucket
+
+      - name: uploads
+        kind: CephObjectBucket
+
+      - name: packages
+        kind: CephObjectBucket
+
+      - name: externalDiffs
+        kind: CephObjectBucket
+
+      - name: terraformState
+        kind: CephObjectBucket
+
+      - name: dependencyProxy
+        kind: CephObjectBucket
+
+      - name: ciSecureFiles
+        kind: CephObjectBucket
+
+      - name: agentPlanContent
+        kind: CephObjectBucket
+
+      - name: ciCatalogBundles
+        kind: CephObjectBucket
+
+      - name: duoSessionCapsules
+        kind: CephObjectBucket
+
+      - name: backups
+        kind: CephObjectBucket
+
+      - name: restore
+        kind: CephObjectBucket
+
+    secrets:
+      - name: database
+        type: usernamePassword
+
+      - name: administrator
+        type: token
+
+      - name: databaseTLS
+        type: tlsCertificate
+
+      - name: clientTLS
+        type: tlsCertificate
+
+      - name: redis
+        type: token
+
+      - name: redisTLS
+        type: tlsCertificate
+
+      - name: storage
+        type: usernamePassword
+
+      - name: trust
+        type: caBundle
+
+  flow:
+    - name: namespace
+      k8s:
+        path: k8s/namespace
+
+    - name: credentials
+      placeSecrets:
+        - inputRef: database
+          namespace: gitlab-services
+          name: database
+
+        - inputRef: administrator
+          namespace: gitlab-services
+          name: administrator
+          key: password
+
+        - inputRef: databaseTLS
+          namespace: gitlab-services
+          name: databasetls
+
+        - inputRef: redis
+          namespace: gitlab-services
+          name: redis
+          key: password
+
+        - inputRef: redisTLS
+          namespace: gitlab-services
+          name: redistls
+
+        - inputRef: trust
+          namespace: gitlab-services
+          name: trust
+          key: ca.crt
+
+    - name: services
+      k8s:
+        path: k8s/services
+
+        values:
+          - storageClass
+          - databaseImage
+          - redisImage
+      ready:
+        - field:
+            apiVersion: apps/v1
+            kind: StatefulSet
+            namespace: gitlab-services
+            name: postgres
+            path: status.readyReplicas
+
+            values:
+              - "1"
+
+        - field:
+            apiVersion: apps/v1
+            kind: StatefulSet
+            namespace: gitlab-services
+            name: redis
+            path: status.readyReplicas
+
+            values:
+              - "1"
+
+    - name: connections
+      ansible:
+        playbook: ansible/connect.yaml
+        observe: ansible/observe.yaml
+        retry: safe
+
+        values:
+          - bucketPrefix
+          - gateway
+
+        secrets:
+          - database
+          - clientTLS
+          - redis
+          - storage
+          - trust
+
+        objects:
+          - artifacts
+          - lfs
+          - uploads
+          - packages
+          - externalDiffs
+          - terraformState
+          - dependencyProxy
+          - ciSecureFiles
+          - agentPlanContent
+          - ciCatalogBundles
+          - duoSessionCapsules
+          - backups
+          - restore
+
+        outputs:
+          - name: databasePassword
+            type: opaque
+            parts:
+              - password
+              - client.crt
+              - client.key
+              - ca.crt
+
+          - name: redisPassword
+            type: opaque
+            parts:
+              - password
+
+          - name: objectStorageConnection
+            type: opaque
+            parts:
+              - connection
+
+          - name: backupStorageConfig
+            type: opaque
+            parts:
+              - config
+
+  delivers:
+    - capability: gitlabServices
+      outputs:
+        - name: databaseHost
+          value: postgres.gitlab-services.svc
+
+        - name: redisHost
+          value: redis.gitlab-services.svc
+
+        - name: bucketPrefix
+          inputRef: bucketPrefix
+
+        - name: databasePassword
+          fromStep:
+            stepRef: connections
+            outputRef: databasePassword
+
+        - name: redisPassword
+          fromStep:
+            stepRef: connections
+            outputRef: redisPassword
+
+        - name: objectStorageConnection
+          fromStep:
+            stepRef: connections
+            outputRef: objectStorageConnection
+
+        - name: backupStorageConfig
+          fromStep:
+            stepRef: connections
+            outputRef: backupStorageConfig

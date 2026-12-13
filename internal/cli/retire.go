@@ -1,0 +1,416 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"reflect"
+	"slices"
+	"strings"
+	"time"
+
+	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
+	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/providers"
+	"github.com/crmarques/bootwright/internal/trust"
+	"github.com/crmarques/bootwright/internal/workspace"
+)
+
+func (c *command) retirementSelection(b *blueprint.Admission, state *engine.State) (*plan.Plan, error) {
+	if err := c.checkDisposition(); err != nil {
+		return nil, err
+	}
+	named := map[string]bool{}
+	if c.name != "" {
+		for _, n := range strings.Split(c.name, ",") {
+			id := c.kind + "/" + n
+			if n == "" || named[id] || strings.TrimSpace(n) != n {
+				return nil, invalid("invalid name list")
+			}
+			named[id] = true
+		}
+	}
+	declared := map[string]bool{}
+	for _, o := range b.Objects {
+		declared[o.Identity()] = true
+	}
+	recorded := map[string]bool{}
+	for _, rec := range state.Records {
+		recorded[rec.Object] = true
+	}
+	for id := range named {
+		if !declared[id] && !recorded[id] {
+			return nil, fmt.Errorf("cli.unknown-object: %s", id)
+		}
+	}
+	selected := map[string]bool{}
+	targets := map[string]bool{}
+	hasObjects := false
+	for id, r := range state.Records {
+		if c.kind != "" && !strings.HasPrefix(r.Object, c.kind+"/") || len(named) > 0 && !named[r.Object] {
+			continue
+		}
+		if strings.HasPrefix(r.Object, "AddonBinding/") {
+			if r.Recipe == nil || r.Recipe.Binding == nil || r.Recipe.ID != id || r.Recipe.Object != r.Object || r.Recipe.Target == "" {
+				return nil, errors.New("destroy.in-use: missing target record")
+			}
+			if c.target != "" && c.target != r.Recipe.Binding.TargetName {
+				continue
+			}
+			if _, ok := b.Runs[r.Recipe.Binding.ID()]; c.undeclared && ok {
+				continue
+			}
+			targets[r.Recipe.Binding.ID()] = true
+		} else if c.undeclared && declared[r.Object] {
+			continue
+		}
+		if strings.HasPrefix(id, "Secret/") || strings.HasPrefix(id, "MachineImage/") {
+			if len(named) > 0 {
+				return nil, errors.New("catalog and keyring content are retained")
+			}
+			continue
+		}
+		if r.Recipe == nil {
+			hasObjects = true
+		}
+		selected[id] = true
+	}
+	if hasObjects && (c.disposition == "retain" || c.disposition == "detach") {
+		return nil, errors.New("destroy.disposition-required: ordinary resources only support removal")
+	}
+	if c.target != "" && len(targets) != 1 || len(targets) > 0 && !c.all && c.path == "destroy" && c.disposition == "" {
+		return nil, errors.New("destroy.disposition-required")
+	}
+	var users []string
+	check := func(id string, needs []string) {
+		if selected[id] || !hasObjects && c.disposition == "retain" {
+			return
+		}
+		for _, need := range needs {
+			if selected[need] {
+				// These two edges describe the previous publication itself.
+				// Withdrawal verifies the root and branch before releasing them.
+				child, parent := state.Records[need], state.Records[id]
+				if !hasObjects && (c.disposition == "detach" || c.disposition == "remove") && child.Action == "reconcile" && child.Recipe != nil && child.Recipe.Binding != nil &&
+					(parent.Action == "publish" && id == "GitRepository/"+child.Recipe.Binding.RepositoryRef || parent.Action == "activate" && strings.HasSuffix(id, " on "+child.Recipe.Target+"/activate")) {
+					continue
+				}
+				users = append(users, id+" uses "+need)
+			}
+		}
+	}
+	for id, r := range state.Records {
+		check(id, r.Needs)
+	}
+	for id, history := range state.Retired {
+		if len(history) > 0 && history[len(history)-1].Outcome == "detached" {
+			check("detached "+id, history[len(history)-1].Needs)
+		}
+	}
+	for id, needs := range b.Needs {
+		if !c.all && c.path != "forget" {
+			check(id, needs)
+		}
+	}
+	if len(users) > 0 {
+		slices.Sort(users)
+		return nil, fmt.Errorf("destroy.in-use: retire dependents first (%s)", strings.Join(slices.Compact(users), ", "))
+	}
+	p := &plan.Plan{Goals: slices.Sorted(maps.Keys(selected))}
+	visiting, done := map[string]bool{}, map[string]bool{}
+	var visit func(string) error
+	visit = func(id string) error {
+		if !selected[id] || done[id] {
+			return nil
+		}
+		if visiting[id] {
+			return errors.New("plan.cycle")
+		}
+		visiting[id] = true
+		r := state.Records[id]
+		for _, dep := range r.Needs {
+			if err := visit(dep); err != nil {
+				return err
+			}
+		}
+		action := "destroy"
+		if c.path == "forget" {
+			action = "forget"
+		} else if r.Recipe != nil {
+			if !c.all {
+				action = c.disposition
+			}
+		} else if r.Creator == "" {
+			action = "release"
+		}
+		step := plan.Step{ID: id, Object: r.Object, Action: action, Request: r.Request, Needs: r.Needs}
+		if r.Recipe != nil {
+			step.Target, step.Binding, step.PackageDigest = r.Recipe.Target, r.Recipe.Binding, r.Recipe.PackageDigest
+		}
+		p.Steps = append(p.Steps, step)
+		done[id] = true
+		return nil
+	}
+	for _, id := range p.Goals {
+		if err := visit(id); err != nil {
+			return nil, err
+		}
+	}
+	slices.Reverse(p.Steps)
+	return p, nil
+}
+
+// Rebuild the recorded request from its immutable Git tree, including
+// dependencies removed from the current blueprint. Never redirect deletion
+// to an endpoint from a newer revision.
+func (c *command) removal(ctx context.Context, active workspace.Context, r engine.Record, s plan.Step, run *engine.Retirement) error {
+	files, err := active.Files(ctx, r.Commit)
+	if err != nil {
+		return err
+	}
+	catalog, err := c.Store.Packages()
+	if err != nil {
+		return err
+	}
+	b, err := blueprint.Resolve(ctx, files, catalog)
+	if err != nil {
+		return err
+	}
+	kind, name, ok := strings.Cut(r.Object, "/")
+	if !ok || s.ID != r.Object {
+		return errors.New("unsupported retirement scope")
+	}
+	p, err := plan.Build(b, &api.TargetSet{Kind: api.Kind(kind), Names: []string{name}}, false)
+	if err != nil {
+		return err
+	}
+	op := &engine.Operation{Plan: p, ID: r.Creator}
+	drivers, err := providers.Bind(c.Store, active, b, op, c.Local, false)
+	if err != nil {
+		return err
+	}
+	if err = providers.ResolveServiceImages(ctx, p, drivers, run.State, false); err != nil {
+		return err
+	}
+	for name, version := range op.SecretVersions {
+		if version == "" || version != r.Pins[name] {
+			return errors.New("retirement requires verified credential rotation")
+		}
+	}
+	if len(p.Steps) == 0 || p.Steps[len(p.Steps)-1].ID != s.ID || p.Steps[len(p.Steps)-1].Request != r.Request {
+		return errors.New("recorded request unavailable")
+	}
+	run.Drivers[s.ID] = drivers[s.ID]
+	run.Check[s.ID] = func(ctx context.Context) error {
+		for _, step := range p.Steps[:len(p.Steps)-1] {
+			rec := run.State.Records[step.ID]
+			if drivers[step.ID] == nil || rec.Identity == "" || rec.Request != step.Request {
+				return fmt.Errorf("unverified dependency %s", step.ID)
+			}
+			o, err := drivers[step.ID].Observe(ctx, step, rec)
+			if err != nil || o.State != "present" || !o.Verified || o.Identity != rec.Identity {
+				return fmt.Errorf("safety.identity-mismatch: %s", step.ID)
+			}
+		}
+		return nil
+	}
+	return nil
+}
+
+func (c *command) retire(ctx context.Context) error {
+	if c.all && (c.undeclared || c.name != "" || c.kind != "") || !c.all && !c.undeclared && (c.name == "" || c.kind == "") || c.name != "" && c.kind == "" || c.kind != "" && api.Kind(c.kind).Location() != api.Input {
+		return invalid("select --all, --kind with --name, or --undeclared with optional filters")
+	}
+	if c.path == "forget" && !c.dry && (!c.terminal() || c.output != "text") {
+		return errors.New("cli.not-confirmed: forget requires an attended terminal")
+	}
+	active, err := c.Store.Open(c.context)
+	if err != nil {
+		return err
+	}
+	state, err := active.Records()
+	if err != nil {
+		return err
+	}
+	if state.Rotation != nil || state.Last != nil && providers.TrustPending(state.Last) {
+		return errors.New("apply.pending-object: finish credential rotation before retirement")
+	}
+	point, err := active.Recovery()
+	if err != nil || point != nil {
+		return errors.New("state.recovery-required")
+	}
+	if err = c.checkDisposition(); err != nil {
+		return err
+	}
+	scope, _ := json.Marshal([]any{c.all, c.undeclared, c.kind, c.name, c.target, c.disposition})
+	prior, err := state.PendingPlan(c.path, string(scope), c.replan)
+	if err != nil {
+		return err
+	}
+	if c.path == "destroy" && (prior == nil || c.replan != "") {
+		if err = c.syncBefore(ctx, active, state); err != nil {
+			return err
+		}
+	}
+	c.context = active.Name
+	b, head, err := c.load(ctx)
+	if err != nil {
+		return err
+	}
+	op := &engine.Operation{ID: fmt.Sprintf("op-%x", operationID()), Started: time.Now().UTC(), Account: c.Store.Account, Command: c.path, Commit: head, Commits: map[string]string{api.Blueprint: head}, Scope: string(scope)}
+	op.ReplannedFrom = c.replan
+	if prior != nil && c.replan == "" {
+		if prior.Commit != head {
+			return errors.New("apply.pending-object: resume the unfinished operation")
+		}
+		op.ContinuedFrom = prior.PlanID()
+		op.Plan = prior.Plan
+	} else {
+		op.Plan, err = c.retirementSelection(b, state)
+		if err != nil {
+			return err
+		}
+	}
+	run := engine.Retirement{Receivers: map[string]string{}, State: state, Operation: op, Drivers: map[string]engine.Driver{}, Check: map[string]func(context.Context) error{}, Save: active.Save}
+	run.Cleanup = func(id string, r engine.Record) error {
+		name, machine := strings.CutPrefix(id, "Machine/")
+		if !machine {
+			return nil
+		}
+		hosts, err := active.Hosts()
+		if err != nil {
+			return err
+		}
+		if _, found := hosts.Find(name); found {
+			hosts.Hosts = slices.DeleteFunc(hosts.Hosts, func(h trust.Record) bool { return h.Machine == name })
+			if err = active.SaveHosts(hosts); err != nil {
+				return err
+			}
+		}
+		return c.Store.ReleaseRecorded(active.ID, r.Object, r.Identity)
+	}
+	var effects []map[string]any
+	for _, s := range op.Plan.Steps {
+		rec, ok := state.Records[s.ID]
+		if !ok {
+			continue
+		}
+		if s.Binding != nil && s.Action != "forget" {
+			if s.Action != "retain" {
+				if s.Action != "detach" && s.Action != "remove" {
+					return errors.New("destroy.in-use: verified withdrawal required")
+				}
+				files, err := active.Files(ctx, rec.Commit)
+				if err != nil {
+					return err
+				}
+				catalog, err := c.Store.Packages()
+				if err != nil {
+					return err
+				}
+				original, err := blueprint.Resolve(ctx, files, catalog)
+				if err != nil {
+					return err
+				}
+				driver, receiver, err := providers.BindingRetirement(c.Store, active, original, rec, s, c.Local)
+				if err != nil {
+					return err
+				}
+				run.Drivers[s.ID] = driver
+				run.Receivers[s.ID] = receiver
+				if writer, ok := driver.(interface{ Withdrawal() string }); ok {
+					effects = append(effects, map[string]any{"class": "trust", "action": "withdraw", "object": s.Object, "step": s.ID, "repository": s.Binding.RepositoryRef, "base": rec.Sources[s.Binding.RepositoryRef], "commit": writer.Withdrawal()})
+				}
+				if rec.Action == "ansible" && s.Action == "remove" {
+					effects = append(effects, map[string]any{"class": "access", "object": rec.Object, "action": "revoke", "step": s.ID, "identity": rec.Identity, "request": rec.Request})
+				}
+				effects = append(effects, map[string]any{"class": "data-loss", "object": s.Object, "step": s.ID, "action": s.Action, "request": rec.Request, "identity": rec.Identity, "receiver": receiver, "inventory": rec.Receipts})
+			}
+			run.Check[s.ID] = func(ctx context.Context) error { return c.checkRecipe(ctx, active, rec, state) }
+		}
+		if s.Action == "destroy" {
+			if err = c.removal(ctx, active, rec, s, &run); err != nil {
+				return err
+			}
+		}
+		if s.Action == "forget" || s.Action == "destroy" && (strings.HasPrefix(s.ID, "Machine/") && rec.Action != "claim" || strings.HasPrefix(s.ID, "Registry/") || strings.HasPrefix(s.ID, "ArtifactServer/")) {
+			effects = append(effects, map[string]any{"class": "data-loss", "object": s.Object, "identity": rec.Identity, "request": rec.Request, "creator": rec.Creator, "action": s.Action})
+		}
+	}
+	decisions, err := run.Preview(ctx)
+	if err != nil {
+		return err
+	}
+	for _, effect := range effects {
+		if id, ok := effect["step"].(string); ok {
+			for _, d := range decisions {
+				if d.Step == id {
+					effect["review"] = d.Pin
+					break
+				}
+			}
+		}
+	}
+	view := review(op.Plan, decisions)
+	preview := map[string]any{"plan": view, "commit": head}
+	if c.replan != "" {
+		changes := state.Compare(op)
+		preview["changes"], preview["replannedFrom"], preview["previousCommits"] = changes, c.replan, state.Last.Commits
+		if len(changes.Protected) > 0 && !c.dry {
+			return errors.New("apply.pending-object: protected attempt or prerequisite changed")
+		}
+	}
+	var retained []string
+	for _, s := range op.Plan.Steps {
+		if state.Records[s.ID].Action == "claim" || s.Action == "release" && strings.HasPrefix(s.ID, "Machine/") {
+			retained = append(retained, s.ID+" and its disks")
+		}
+	}
+	if len(retained) > 0 {
+		preview["leftInPlace"] = retained
+	}
+	if c.path == "forget" {
+		preview["mayStillExist"] = op.Plan.Goals
+	}
+	c.result = preview
+	if len(decisions) == 0 && c.replan == "" {
+		return nil
+	}
+	if len(effects) > 0 {
+		err = c.sensitive(active.ID, op.Scope, nil, effects, preview)
+	} else if c.accept != "" {
+		return errors.New("safety.acceptance-required")
+	} else {
+		err = c.authorize(preview)
+	}
+	if err != nil || c.dry {
+		return err
+	}
+	unlock, err := active.Hold()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	current, err := active.Records()
+	if err != nil || !reflect.DeepEqual(current, state) {
+		return errors.New("operation changed during review")
+	}
+	tip, err := active.Head(ctx)
+	if err != nil || tip != head {
+		return errors.New("blueprint changed during review")
+	}
+	err = run.Execute(ctx, decisions)
+	if state.Last == op && c.Controller != nil {
+		if scheduleErr := c.syncTimers(ctx, active, state); scheduleErr != nil {
+			err = errors.Join(err, scheduleErr)
+		}
+	}
+	if state.Last == op {
+		c.finish(view, state, op)
+	}
+	return err
+}

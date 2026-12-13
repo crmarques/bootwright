@@ -1,5 +1,6 @@
 # Bootwright v1alpha1
 
+The [blueprint design](design.md) explains ownership and change boundaries.
 The [kind index](../../specs/api/kinds.md) lists each document's source and
 field table. [Object rules](../../specs/api/objects.md) govern the shared
 envelope. The package reads `bootwright.io/v1alpha1` documents without
@@ -14,13 +15,28 @@ filesystem, network or controller access.
   The decoder reads `.yaml` and `.yml` files, requires one `Environment`,
   checks input locations and unique identities and returns objects in
   kind/name order.
+- `PlanBindings(objects, packages)` checks the graph and returns delivery by
+  target in prerequisite order. A bootstrap run will need an explicit transfer.
 - `Kinds()` lists registered kinds. `Kind.Location()` distinguishes blueprint
   inputs, package descriptors, layer files and controller policy. Callers
   reading individual files check the location against the expected source.
-- `JSONSchema(kind)` returns a Draft 2020-12 structural schema. An empty
-  kind selects the full union. Use it on complete documents after applying
-  shared defaults. The decoder also checks YAML syntax, conditional fields
-  and local invariants that the schema cannot express.
+- `ResolveBlueprint(files)` also retains authored bytes and field origins.
+  Use `Source(file)` for edits and `Origin("GitRepository/apps", "spec.serverRef")`
+  to trace an effective value. Lists have zero-based indices and maps use
+  quoted subscripts. A suppressed field points to its explicit null.
+- `SchemaFor(kind, Authored)` describes input before inheritance.
+  `SchemaFor(kind, Effective)` requires complete documents and is also
+  available as `JSONSchema(kind)`. Both use Draft 2020-12. An empty kind
+  selects the full union. Session policies have no inheritable fields.
+- `ValidateBlueprint(objects, packages)` takes the complete decoded tree
+  and the pinned `Addon` descriptors. It checks infrastructure assignments,
+  Ceph and service identities, typed inputs and outputs, effective ranges,
+  binding dependencies, grants and GitOps routes. It returns the first error.
+- `ResolveDependencies(objects, packages)` returns the admitted runs, edges
+  and GitOps destinations. Use `Dependencies.BindingGoals` to filter these
+  runs by the operator's scope. A nil scope selects the full tree. A cluster selection
+  includes optional runs on that cluster only when explicitly requested.
+  The planner must still include all transitive prerequisites.
 
 Every decoded `Object.Spec` points to its concrete `<Kind>Spec`. Use
 `Decode` for strict input. Direct unmarshalling into a Go struct bypasses
@@ -50,14 +66,15 @@ Select and redact the output fields before formatting.
 The decoder rejects duplicate keys, unknown fields, aliases, wrong scalar
 types and reserved labels. [Environment defaults](../../specs/api/environment.md)
 fill omitted fields recursively. Lists and maps replace as a whole. An
-explicit `null` suppresses inheritance. Keep the original bytes for edits
-and provenance. A decoded value cannot reproduce comments, omissions or
-the source of every inherited field.
+explicit `null` suppresses inheritance. Re-encoding a resolved object
+discards that suppression, omissions and comments. Keep the source for edits.
 
-The [validation pipeline](../../specs/lifecycle/input.md) also requires
-field-table defaults, cross-object references, catalog, topology, access
-and dependency checks. Those stages and the CLI diagnostics are pending.
-A decoded document alone cannot authorize an operation.
+The complete [validation pipeline](../../specs/lifecycle/input.md) still
+needs operational field defaults, catalog and artifact checks, rendered
+identity and access checks, ordering across native effects, and staged
+diagnostics with origins. Only observation can prove available capacity,
+ownership, working credentials or a successful transfer. The API performs
+no provisioning and grants no authority to act.
 
 ## Change the API
 
@@ -67,6 +84,7 @@ its JSON tags and local validation. Register new kinds in
 read the same fields. Use pointers for optional scalars whose zero value
 has meaning and `omitzero` on collections whose empty value matters.
 Use the `explicit` tag to exclude a whole field (`*`) or specific enum
-values from inherited defaults.
+values from inherited defaults. Use `arm:"true"` for exclusive alternatives
+where the author selects the mode and eligible fields can inherit inside it.
 Exercise both accepted and rejected documents with
 `./scripts/go test -count=1 ./api/v1alpha1/...`.

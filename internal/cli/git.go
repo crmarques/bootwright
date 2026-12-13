@@ -1,0 +1,241 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+
+	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/desiredstate"
+	"github.com/crmarques/bootwright/internal/workspace"
+)
+
+func (c *command) changeLayer(ctx context.Context, active workspace.Context, files []desiredstate.SourceFile) error {
+	c.context = active.Name
+	c.dir = ""
+	b, base, err := c.load(ctx)
+	if err != nil {
+		return err
+	}
+	for _, o := range b.Objects {
+		spec, ok := o.Spec.(*api.GitRepositorySpec)
+		if !ok || o.Metadata.Name != c.repo {
+			continue
+		}
+		layer, exists, err := active.Layer(ctx, c.repo, spec.Branch)
+		if err != nil {
+			return err
+		}
+		var head string
+		var before []desiredstate.SourceFile
+		if exists {
+			head, before, err = layer.Read(ctx)
+			if err != nil {
+				return err
+			}
+		}
+		changes := compare(before, files)
+		c.result = map[string]any{"repository": c.repo, "branch": spec.Branch, "local": true, "changes": changes}
+		if exists && len(changes) == 0 {
+			return nil
+		}
+		if err = c.authorize(c.result); err != nil || c.dry {
+			return err
+		}
+		release, err := active.EditCopy()
+		if err != nil {
+			return err
+		}
+		defer release()
+		now, err := active.Head(ctx)
+		if err != nil {
+			return err
+		}
+		if now != base {
+			return errors.New("blueprint changed during review")
+		}
+		if exists {
+			head, err = layer.Update(ctx, head, files, c.message)
+		} else {
+			head, err = layer.InitLayer(ctx, spec.Branch, files, c.message)
+		}
+		c.result = map[string]string{"repository": c.repo, "commit": head}
+		return err
+	}
+	return errors.New("unknown GitRepository")
+}
+
+func (c *command) repositories(ctx context.Context) error {
+	log := c.path == "git repo log"
+	if log && (c.name == "" || c.limit < 1) {
+		return invalid("--name and a positive limit are required")
+	}
+	active, err := c.Store.Open(c.context)
+	if err != nil {
+		return err
+	}
+	if log && c.name == api.Blueprint {
+		return c.repositoryLog(ctx, active, active)
+	}
+	c.context = active.Name
+	b, head, err := c.load(ctx)
+	if err != nil {
+		return err
+	}
+	list := []map[string]string{{"name": api.Blueprint, "head": head, "branch": "main"}}
+	for _, o := range b.Objects {
+		spec, ok := o.Spec.(*api.GitRepositorySpec)
+		if !ok {
+			continue
+		}
+		name := o.Metadata.Name
+		entry := map[string]string{"name": name, "branch": spec.Branch, "server": spec.ServerRef}
+		if name == api.Blueprint {
+			list[0]["server"] = spec.ServerRef
+			continue
+		}
+		layer, exists, err := active.Layer(ctx, name, spec.Branch)
+		if err != nil {
+			return err
+		}
+		if exists {
+			if log && c.name == name {
+				return c.repositoryLog(ctx, active, layer)
+			}
+			entry["head"], err = layer.Head(ctx)
+			if err != nil {
+				return err
+			}
+		}
+		list = append(list, entry)
+	}
+	if log {
+		return errors.New("local repository unavailable")
+	}
+	state, err := active.Records()
+	if err != nil {
+		return err
+	}
+	for _, item := range list {
+		name := item["name"]
+		rec := state.Records["GitRepository/"+name]
+		item["state"] = "not-published"
+		copy := active
+		if name != api.Blueprint {
+			var exists bool
+			copy, exists, err = active.Layer(ctx, name, item["branch"])
+			if err != nil {
+				return err
+			}
+			if !exists {
+				if rec.Action == "publish" {
+					item["state"] = "diverged"
+				}
+				continue
+			}
+		}
+		s, err := copy.SyncStatus()
+		if err != nil {
+			return err
+		}
+		marks, err := repositoryMarks(ctx, active, copy, name, s)
+		if err != nil {
+			return err
+		}
+		for key, id := range marks {
+			item[key] = id
+		}
+		if rec.Action != "publish" {
+			continue
+		}
+		item["state"] = "unknown"
+		if rec.Outcome != "done" || len(rec.Receipts) != 1 || rec.Receipts[0].Kind != "GitBranch" {
+			continue
+		}
+		if !s.LastSync.IsZero() {
+			item["lastSync"] = s.LastSync.UTC().Format(time.RFC3339)
+		}
+		if !s.Failed.IsZero() {
+			item["lastFailure"] = s.Failed.UTC().Format(time.RFC3339)
+		}
+
+		if s.Head == item["head"] && s.State != "" {
+			item["state"] = s.State
+		} else if rec.Receipts[0].Basis == item["head"] {
+			item["state"] = "in-sync"
+		} else if copy.FastForward(ctx, rec.Receipts[0].Basis, item["head"]) == nil {
+			item["state"] = "ahead"
+		} else {
+			item["state"] = "diverged"
+		}
+	}
+	c.result = map[string]any{"repositories": list}
+	return nil
+}
+
+func (c *command) cloneRepository(ctx context.Context) error {
+	if c.name == "" || c.dir == "" {
+		return invalid("--name and --output-dir required")
+	}
+	active, err := c.Store.Open(c.context)
+	if err != nil {
+		return err
+	}
+	data, err := active.Bundle(ctx, c.name)
+	if err != nil {
+		return err
+	}
+	state, err := active.Records()
+	if err != nil {
+		return err
+	}
+	var remote string
+	if rec := state.Records["GitRepository/"+c.name]; rec.Action == "publish" {
+		if rec.Outcome != "done" || len(rec.Receipts) != 1 || rec.Receipts[0].Kind != "GitBranch" {
+			return workspace.Diverged
+		}
+		var ok bool
+		remote, _, ok = strings.Cut(rec.Receipts[0].Name, "#")
+		if !ok || remote == "" {
+			return workspace.Diverged
+		}
+	}
+	if err = c.Writer.Clone(ctx, c.dir, data, remote); err != nil {
+		return outputError(err)
+	}
+	c.result = map[string]string{"repository": c.name, "directory": c.dir}
+	return nil
+}
+
+func repositoryMarks(ctx context.Context, active, repo workspace.Context, name string, status workspace.BranchStatus) (map[string]string, error) {
+	applied, compatible, err := repo.Marks(ctx)
+	if err != nil {
+		return nil, err
+	}
+	marks := map[string]string{}
+	if applied != "" {
+		marks["applied"] = applied
+	}
+	if compatible != "" && compatible == status.Compatible && active.CompatibilityCurrent(ctx, name, status) {
+		marks["compatible"] = compatible
+	}
+	return marks, nil
+}
+
+func (c *command) repositoryLog(ctx context.Context, active, repo workspace.Context) error {
+	entries, err := repo.Log(ctx, c.logPath, c.limit)
+	if err != nil {
+		return err
+	}
+	status, err := repo.SyncStatus()
+	if err != nil {
+		return err
+	}
+	marks, err := repositoryMarks(ctx, active, repo, c.name, status)
+	if err != nil {
+		return err
+	}
+	c.result = map[string]any{"repository": c.name, "commits": entries, "marks": marks}
+	return nil
+}

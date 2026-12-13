@@ -35,16 +35,19 @@ spec:
     # The BMCs fetch the boot image from the artifact server over HTTPS.
     agent:
       redfishVirtualMedia:
-        artifactServerEndpoint:
+        artifactServer:
           serverRef: artifact-server
           endpointRef: ip-https
 
     pullSecretRef: openshift-pull-secret
 
     registries:
-      credentials:
-        - registry: cp.icr.io
-          credentialsRef: ceph-registry-credentials
+      sources:
+        - registryRef: openshift-vendor
+          repositoryPrefix: openshift-release-dev
+
+        - registryRef: ceph-vendor
+          repositoryPrefix: cp/ibm-ceph
 
     nodeSSH:
       keyPairRef: ocp-west-cluster-admin-ssh-key

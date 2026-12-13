@@ -56,8 +56,9 @@ class PlatformContracts(unittest.TestCase):
 
     def test_prerequisites(self):
         for name, binding in self.bindings.items():
-            local = binding.get("afterRefs", [])
-            global_refs = binding.get("afterAllRefs", [])
+            dependencies = binding.get("dependsOn", {})
+            local = dependencies.get("sameTargetRefs", [])
+            global_refs = dependencies.get("allTargetRefs", [])
             self.assertEqual(len(local + global_refs), len(set(local + global_refs)))
             for ref in local + global_refs:
                 with self.subTest(binding=name, prerequisite=ref):
@@ -84,6 +85,10 @@ class PlatformContracts(unittest.TestCase):
             addon = binding["addon"]["name"]
             package = read(ADDONS / addon / "addon.yaml")["spec"]
             self.assertEqual(package["version"], binding["addon"]["version"])
+            if "path" not in placement or placement.get("perCluster"):
+                folder = placement.get("path", addon)
+                meta = read(REPOS / layer / folder / "metadata.yaml")
+                self.assertEqual(meta["spec"]["addon"], binding["addon"])
             for cluster in targets(binding["targets"], self.clusters):
                 self.assertIn(cluster, eligible)
                 for step in package["flow"]:
@@ -108,7 +113,18 @@ class PlatformContracts(unittest.TestCase):
                         )
                         spec = app["spec"]
                         self.assertNotIn("sources", spec)
-                        self.assertEqual(spec["project"], layer)
+                        self.assertEqual(spec["project"], f"layer-{layer}")
+                        # ENGINE-29 applies to the managed server and its
+                        # same-cluster dependencies, independent of the VM host.
+                        policy = dict(access["initialSyncPolicy"])
+                        if cluster == "hub-east" and name in {
+                            "git-server", "cert-manager", "data-foundation"
+                        }:
+                            policy["selfHeal"] = False
+                        sync = step["k8s"].get("sync", {})
+                        for key in ("selfHeal", "prune"):
+                            policy[key] = sync.get(key, policy[key])
+                        self.assertEqual(spec["syncPolicy"]["automated"], policy)
                         self.assertEqual(
                             spec["source"],
                             {
@@ -119,7 +135,11 @@ class PlatformContracts(unittest.TestCase):
                         )
                         destination = {"server": LOCAL}
                         if not access["access"].get("admin"):
-                            (namespace,) = access["access"]["namespaces"]
+                            grant = access["access"]
+                            namespace = grant.get("defaultNamespace")
+                            if namespace is None:
+                                (namespace,) = grant["namespaces"]
+                            self.assertIn(namespace, grant["namespaces"])
                             destination["namespace"] = namespace
                         self.assertEqual(spec["destination"], destination)
         self.assertEqual(expected, set(REPOS.glob("*/argocd/clusters/*/*")))
@@ -139,7 +159,7 @@ class PlatformContracts(unittest.TestCase):
         )
         grant = read(INPUT / "gitops/bindings/platform.yaml")["spec"]["access"]
         self.assertNotIn("admin", grant)
-        self.assertEqual(project["metadata"]["name"], "platform")
+        self.assertEqual(project["metadata"]["name"], "layer-platform")
         self.assertEqual(project["spec"]["clusterResourceWhitelist"], [])
         self.assertEqual(
             project["spec"]["destinations"], [{"server": LOCAL, "namespace": "shop"}]
@@ -170,9 +190,8 @@ class PlatformContracts(unittest.TestCase):
         (cluster,) = hop["targets"]["names"]
         source = read(INPUT / f"clusters/{cluster}/cluster.yaml")["spec"]
         values = hop["inputs"]["values"]
-        self.assertEqual(values["fromImage"], source["image"])
-        self.assertEqual(values["fromPackagesVersion"], source["packages"]["version"])
-        self.assertNotEqual(values["fromImage"], values["image"])
+        self.assertEqual(values["from"], source["release"])
+        self.assertNotEqual(values["from"], values["to"])
 
     def test_release_route(self):
         spec = (ROOT / "specs/gitops/versions.md").read_text(encoding="utf-8")
@@ -194,6 +213,32 @@ class PlatformContracts(unittest.TestCase):
             current = step["to"]
         # This is the hypothetical target stated in the release example.
         self.assertEqual((current, step["channel"]), ("4.22.27", "stable-4.22"))
+
+
+class GitLabReleaseTests(unittest.TestCase):
+    def test_namespaced_openshift_release(self):
+        root = Path(__file__).resolve().parents[1]
+        package = root / "addons/gitlab"
+        operator = package / "k8s/operator"
+        descriptor = yaml.safe_load((package / "addon.yaml").read_text())["spec"]
+        self.assertEqual([s["name"] for s in descriptor["flow"]], ["operator", "secrets", "instance"])
+        self.assertNotIn("approve", descriptor["flow"][0])
+        self.assertFalse((package / "ansible").exists())
+        docs = list(yaml.safe_load_all((operator / "release.yaml").read_text()))
+        resources = {(item["kind"], item["metadata"]["name"]): item for item in docs}
+        self.assertEqual(len(resources), len(docs))
+        manager = resources["Deployment", "gitlab-controller-manager"]
+        self.assertEqual(manager["metadata"]["namespace"], "gitlab-system")
+        container, = manager["spec"]["template"]["spec"]["containers"]
+        self.assertEqual(container["image"], "registry.gitlab.com/gitlab-org/cloud-native/gitlab-operator:3.6.1")
+        env = {e["name"]: e for e in container["env"]}
+        self.assertEqual(env["WATCH_NAMESPACE"]["valueFrom"]["fieldRef"]["fieldPath"], "metadata.namespace")
+        self.assertIn(("Certificate", "gitlab-serving-cert"), resources)
+        self.assertIn(("CustomResourceDefinition", "gitlabs.apps.gitlab.com"), resources)
+        self.assertFalse(any(kind in ("Subscription", "OperatorGroup") for kind, _ in resources))
+        example = root / "examples/cloud-platform/gitops-repos/management/gitlab/common/operator"
+        for source in operator.glob("*.yaml"):
+            self.assertEqual(source.read_bytes(), (example / source.name).read_bytes())
 
 
 if __name__ == "__main__":

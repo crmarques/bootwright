@@ -1,0 +1,210 @@
+package runner
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
+	"time"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/crmarques/bootwright/addons"
+	"github.com/crmarques/bootwright/ansible"
+	"github.com/crmarques/bootwright/internal/desiredstate"
+	"github.com/crmarques/bootwright/internal/nativeexec"
+)
+
+// PackageJob contains only inputs authorized for this step. Nothing from
+// the invocation is logged or returned except its declared output files.
+type PackageJob struct {
+	Package                  addons.Package
+	Book, RunID, OC          string
+	Observe                  bool
+	Values, Objects, Target  map[string]any
+	Groups                   map[string]map[string]SSH
+	Secrets                  map[string]map[string][]byte
+	Recorded                 map[string][]byte
+	Kubeconfig, VendorScript []byte
+	Outputs                  []string
+}
+
+func (a *Ansible) Package(ctx context.Context, j PackageJob) (map[string][]byte, error) {
+	if !fs.ValidPath(j.Book) || !strings.HasPrefix(j.Book, "ansible/") {
+		return nil, errors.New("invalid package playbook")
+	}
+	if _, ok := j.Package.File(j.Book); !ok {
+		return nil, errors.New("missing package playbook")
+	}
+	books := map[string][]byte{}
+	for path, file := range j.Package.Tree("ansible") {
+		books[path] = file.Data
+	}
+	return a.play(ctx, j, books)
+}
+
+func (a *Ansible) play(ctx context.Context, j PackageJob, books map[string][]byte) (map[string][]byte, error) {
+	if err := a.stage(ctx); err != nil {
+		return nil, err
+	}
+	root, err := os.MkdirTemp("/dev/shm", "bootwright-package-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(root)
+	out := filepath.Join(root, "results")
+	if err = os.Mkdir(out, 0700); err != nil {
+		return nil, err
+	}
+	write := func(path string, data []byte) error {
+		if !fs.ValidPath(path) {
+			return fs.ErrInvalid
+		}
+		name := filepath.Join(root, path)
+		if err := os.MkdirAll(filepath.Dir(name), 0700); err != nil {
+			return err
+		}
+		return os.WriteFile(name, data, 0600)
+	}
+	for path, file := range books {
+		if err = write("ansible/"+path, file); err != nil {
+			return nil, err
+		}
+	}
+	target := map[string]any{}
+	for k, v := range j.Target {
+		target[k] = v
+	}
+	bw := map[string]any{"addonRun": map[string]string{"id": j.RunID}, "inputs": j.Values, "target": target, "objects": j.Objects, "outputs": out}
+	if len(j.Kubeconfig) > 0 {
+		if err = write("access", j.Kubeconfig); err != nil {
+			return nil, err
+		}
+		target["kubeconfig"] = filepath.Join(root, "access")
+		binary, err := nativeexec.Qualify(j.OC)
+		if err != nil {
+			return nil, err
+		}
+		target["oc"] = binary
+	}
+	if len(j.VendorScript) > 0 {
+		if err = write("vendor", j.VendorScript); err != nil {
+			return nil, err
+		}
+		bw["vendorScript"] = filepath.Join(root, "vendor")
+	}
+	private := map[string]map[string]string{}
+	for key, parts := range j.Secrets {
+		paths, release, err := Lend(parts)
+		if err != nil {
+			return nil, err
+		}
+		defer release()
+		private[key] = paths
+	}
+	bw["secrets"] = private
+	recorded, release, err := Lend(j.Recorded)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	bw["recordedOutputs"] = recorded
+	extra, err := ansible.ExtraVariables(map[string]any{"bw": bw})
+	if err != nil {
+		return nil, err
+	}
+	if err = write("vars.json", extra); err != nil {
+		return nil, err
+	}
+	children := map[string]any{}
+	for group, members := range j.Groups {
+		if group == "all" || group == "ungrouped" || len(members) == 0 {
+			return nil, fs.ErrInvalid
+		}
+		hosts := map[string]any{}
+		for name, host := range members {
+			if name == "localhost" || host.Address == "" {
+				return nil, fs.ErrInvalid
+			}
+			args, release, err := host.files()
+			if err != nil {
+				return nil, err
+			}
+			defer release()
+			hosts[name] = host.inventory(args)
+		}
+		children[group] = map[string]any{"hosts": hosts}
+	}
+	inventory, err := json.Marshal(map[string]any{"all": map[string]any{"hosts": map[string]any{"localhost": map[string]any{"ansible_connection": "local", "ansible_become": false, "ansible_python_interpreter": a.python}}, "children": children}})
+	if err != nil {
+		return nil, err
+	}
+	if err = write("inventory.json", inventory); err != nil {
+		return nil, err
+	}
+	if err = write("ansible.cfg", []byte("[defaults]\ninventory_unparsed_is_failed=True\n")); err != nil {
+		return nil, err
+	}
+	cmd := exec.CommandContext(ctx, a.python, "-I", "-B", "-m", "ansible.cli.playbook", "-i", "inventory.json", "-e", "@vars.json", j.Book)
+	cmd.Dir = root
+	cmd.Env = []string{"PATH=/usr/bin:/usr/sbin", "HOME=" + root, "TMPDIR=" + root, "LC_ALL=C.UTF-8", "ANSIBLE_CONFIG=" + root + "/ansible.cfg", "ANSIBLE_LOCAL_TEMP=" + root + "/tmp", "ANSIBLE_HOST_KEY_CHECKING=True", "ANSIBLE_RETRY_FILES_ENABLED=False", "ANSIBLE_NOCOLOR=1", "ANSIBLE_INVENTORY_UNPARSED_IS_FAILED=True", "ANSIBLE_HOST_PATTERN_MISMATCH=error"}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = 5 * time.Second
+	if err = cmd.Run(); err != nil {
+		return nil, errors.New("package playbook failed")
+	}
+	files, err := os.ReadDir(out)
+	if err != nil {
+		return nil, err
+	}
+	result := map[string][]byte{}
+	for _, e := range files {
+		name := e.Name()
+		if !(j.Observe && name == "observation") && !slices.Contains(j.Outputs, name) {
+			return nil, errors.New("unexpected package output")
+		}
+		data, err := readOutput(filepath.Join(out, name))
+		if err != nil {
+			return nil, err
+		}
+		result[name] = data
+	}
+	if j.Observe {
+		if len(result["observation"]) == 0 {
+			return nil, errors.New("missing package observation")
+		}
+	} else {
+		for _, key := range j.Outputs {
+			if len(result[key]) == 0 {
+				return nil, fmt.Errorf("missing package output %s", key)
+			}
+		}
+	}
+	return result, nil
+}
+
+func readOutput(name string) ([]byte, error) {
+	f, err := os.OpenFile(name, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() > desiredstate.MaxFileBytes || info.Sys().(*syscall.Stat_t).Nlink != 1 {
+		return nil, fs.ErrInvalid
+	}
+	data, err := io.ReadAll(io.LimitReader(f, desiredstate.MaxFileBytes+1))
+	if err != nil || int64(len(data)) != info.Size() {
+		return nil, fs.ErrInvalid
+	}
+	return data, nil
+}

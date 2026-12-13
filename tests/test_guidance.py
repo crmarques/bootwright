@@ -19,6 +19,7 @@ DOCS = {
     "AGENTS.md",
     "BACKLOG.md",
     "CLAUDE.md",
+    "HANDOVER.md",
     "PLAN.md",
     "README.md",
     ".agents",
@@ -132,7 +133,7 @@ class Guidance(unittest.TestCase):
                             1,
                             f"Line {offset+i+1}: separate documents",
                         )
-                # Ansible keeps play and task directives together.
+                # Check play and task records, but let Ansible group module arguments.
                 playbook = path.suffix != ".md" and "ansible" in path.parts
                 for root in yaml.compose_all(text, Loader=yaml.SafeLoader):
                     self.check_yaml(root, lines, offset, spacing=not playbook)
@@ -142,8 +143,13 @@ class Guidance(unittest.TestCase):
         # Use the values passed to each subchart in the example. The initial
         # GitOps installation gets its Git host and trust from the controller.
         profiles = {
+            "gitea-instance": [{"host": "git.example.test", "storageClass": "block"}],
+            "gitlab-services-services": [
+                {"databaseImage": "postgres:17.6", "redisImage": "redis:7.4.6", "storageClass": "block"}
+            ],
             "openshift-gitops-instance": [
-                {"gitHost": "git.example.test", "gitTrustBundle": {"ca.crt": "test"}}
+                {"gitHost": "git.example.test", "gitTrustBundle": {"ca.crt": "test"}, **options}
+                for options in ({}, {"grantClusterAdmin": False}, {"grantClusterAdmin": True})
             ]
         }
         for path in sorted(self.files):
@@ -181,11 +187,23 @@ class Guidance(unittest.TestCase):
                         text=True,
                     )
                     self.assertTrue(rendered.strip())
+                    if name == "openshift-gitops-instance":
+                        bindings = [obj for obj in yaml.safe_load_all(rendered)
+                                    if obj and obj["kind"] == "ClusterRoleBinding"]
+                        self.assertEqual(len(bindings), int(values.get("grantClusterAdmin", False)))
+                        for binding in bindings:
+                            self.assertEqual(binding["roleRef"]["name"], "cluster-admin")
+                            self.assertEqual(binding["subjects"], [{
+                                "kind": "ServiceAccount", "namespace": "openshift-gitops",
+                                "name": "openshift-gitops-argocd-application-controller",
+                            }])
                     lines = rendered.splitlines()
                     for root in yaml.compose_all(rendered, Loader=yaml.SafeLoader):
                         self.check_yaml(root, lines, 0)
 
-    def check_yaml(self, node, lines, offset, indent=0, spacing=True, after_key=False):
+    def check_yaml(
+        self, node, lines, offset, indent=0, spacing=True, after_key=False, list_item=False
+    ):
         if not collection(node):
             return
         self.assertFalse(
@@ -193,6 +211,7 @@ class Guidance(unittest.TestCase):
             f"Line {offset + node.start_mark.line + 1}: use block style",
         )
         sequence = isinstance(node, yaml.SequenceNode)
+        record = list_item and not sequence
         keys = [k.value for k, _ in node.value] if not sequence else []
         envelope = keys[:3] == ["apiVersion", "kind", "metadata"]
         selection = sorted(keys) in (
@@ -219,8 +238,8 @@ class Guidance(unittest.TestCase):
             self.assertEqual(
                 key.start_mark.column, column, f"{where}: expected column {column + 1}"
             )
-            if (i == 0 and after_key) or (i > 0 and spacing):
-                together = selection or (envelope and i == 2)
+            if (i == 0 and after_key) or (i > 0 and (spacing or record)):
+                together = record or selection or (envelope and i == 2)
                 gap = int(i > 0 and (previous or section) and not together)
                 self.assertEqual(
                     blank_lines_before(lines, line, indent),
@@ -229,7 +248,8 @@ class Guidance(unittest.TestCase):
                 )
             previous = section
             self.check_yaml(
-                value, lines, offset, indent + 2, spacing, after_key=not sequence
+                value, lines, offset, indent + 2, spacing,
+                after_key=not sequence, list_item=sequence,
             )
 
     def test_backlog(self):
@@ -255,6 +275,100 @@ class Guidance(unittest.TestCase):
         table = index.split("## Map\n", 1)[1].split("\n## ", 1)[0]
         listed = re.findall(r"^\| \[[^\]]+\]\(([^)]+\.md)\)", table, re.M)
         self.assertCountEqual([SPECS / name for name in listed], self.specs)
+
+    def test_contract_structure(self):
+        for path, text in self.specs.items():
+            with self.subTest(path=path):
+                area = re.search(r"^- \*\*Area:\*\* (`[\w-]+`|none)", text, re.M)
+                self.assertIsNotNone(area)
+                self.assertIn("- **Owns:** ", text)
+                titles = re.findall(r"^#+ (.+)$", text, re.M)
+                self.assertEqual(len(titles), len(set(titles)), "Ambiguous heading")
+                if area[1] == "none":
+                    self.assertNotRegex(text, r"(?m)^## (Rules|Scenarios|Diagnostics)$")
+                    continue
+                self.assertEqual(area[1], f"`{path.stem}`")
+                rules = text.partition("\n## Rules\n")[2].split("\n## ", 1)[0]
+                scenarios = text.partition("\n## Scenarios\n")[2].split("\n## ", 1)[0]
+                prefix = f"- **{path.stem.upper()}-"
+                self.assertIn(prefix, rules)
+                self.assertEqual(text.count(prefix), rules.count(prefix))
+                self.assertIn(f"### {path.stem.upper()}-S", scenarios)
+                self.assertEqual(text.count("\nProves:"), scenarios.count("\nProves:"))
+
+    def test_diagnostic_tables(self):
+        # These rows are embedded by specs/diagnostics.go for the explain command.
+        output = self.specs[SPECS / "cli/output.md"]
+        section = output.split("### Classes\n", 1)[1].split("\n### ", 1)[0]
+        classes = set(re.findall(r"^\| `([a-z]+)` \|", section, re.M))
+        codes = set()
+        for path, text in self.specs.items():
+            section = text.partition("\n## Diagnostics\n")[2].split("\n## ", 1)[0]
+            for line in section.splitlines():
+                if not line.startswith("| ") or line.startswith(("| Code |", "| ---")):
+                    continue
+                with self.subTest(path=path, row=line[:45]):
+                    self.assertEqual(path.parent.parent, SPECS)
+                    self.assertTrue(line.endswith(" |"))
+                    code, category, when, action = line[2:-2].split(" | ")
+                    self.assertRegex(
+                        code, rf"^`{re.escape(path.stem)}\.[a-z][a-z0-9]*(-[a-z0-9]+)*`$"
+                    )
+                    self.assertNotIn(code, codes)
+                    codes.add(code)
+                    self.assertIn(category, classes)
+                    self.assertTrue(when.strip() and action.strip())
+
+    def test_default_addons(self):
+        packages = self.specs[SPECS / "gitops/packages.md"]
+        table = packages.split("### The default add-ons\n", 1)[1].split("\n- **", 1)[0]
+        names = []
+        for line in table.splitlines():
+            if not line.startswith("| [`"):
+                continue
+            link, target, requires, delivers, _ = map(str.strip, line.strip("|").split("|"))
+            name = link.split("`")[1]
+            names.append(name)
+            with self.subTest(addon=name):
+                path = Path("addons") / name / "addon.yaml"
+                self.assertEqual(link, f"[`{name}`](../../{path})")
+                descriptor = yaml.safe_load((ROOT / path).read_text())
+                self.assertEqual(descriptor["metadata"]["name"], name)
+                spec = descriptor["spec"]
+                suffix = ", repeatable" if spec.get("repeatable") else ""
+                self.assertEqual(target, spec["target"]["kind"] + suffix)
+                for key, cell in (("requires", requires), ("delivers", delivers)):
+                    self.assertCountEqual(
+                        re.findall(r"`([^`]+)`", cell),
+                        [entry["capability"] for entry in spec.get(key, [])],
+                    )
+        self.assertCountEqual(
+            names, [p.parent.name for p in self.files if p.match("addons/*/addon.yaml")]
+        )
+
+    def test_spec_excerpts(self):
+        # An excerpt can omit fields and trailing list items, but cannot change values.
+        def compare(excerpt, source):
+            self.assertIs(type(excerpt), type(source))
+            if isinstance(excerpt, dict):
+                self.assertTrue(excerpt.keys() <= source.keys())
+                for key, value in excerpt.items():
+                    compare(value, source[key])
+            elif isinstance(excerpt, list):
+                self.assertLessEqual(len(excerpt), len(source))
+                for value, original in zip(excerpt, source):
+                    compare(value, original)
+            else:
+                self.assertEqual(excerpt, source)
+
+        for path, line, block in yaml_sources(self.specs):
+            match = re.match(r"# excerpt of (\S+\.ya?ml)\n", block)
+            if match:
+                with self.subTest(path=path, line=line):
+                    source = Path(match[1])
+                    self.assertIn(source, self.files)
+                    original = (ROOT / source).read_text(encoding="utf-8")
+                    compare(yaml.safe_load(block), yaml.safe_load(original))
 
     def test_relative_links(self):
         targets = self.files | {d for p in self.files for d in p.parents}
@@ -295,6 +409,12 @@ class Guidance(unittest.TestCase):
                 self.assertNotIn(scenario, scenarios, f"Duplicate scenario {scenario}")
                 scenarios[scenario] = section
         self.assertTrue(scenarios)
+        areas = "|".join(p.stem.upper() for p in self.specs)
+        reference = re.compile(rf"\b(?:{areas})-S?\d+\b")
+        known = rules | scenarios.keys()
+        for path, text in self.specs.items():
+            for ref in set(reference.findall(text)):
+                self.assertIn(ref, known, f"Unknown reference in {path}")
         self.assertEqual(
             len(scenarios),
             sum(text.count("\nProves:") for text in self.specs.values()),
@@ -314,7 +434,10 @@ class Guidance(unittest.TestCase):
         self.assertEqual(len(rows), len(set(rows)), "Duplicate decision id")
         proposals = set(re.findall(r"^\| (DEC-\d+) \|", section, re.M))
         cited = set()
+        known = set(rows)
         for path, body in self.specs.items():
+            for ref in set(re.findall(r"\bDEC-\d+\b", body)):
+                self.assertIn(ref, known, f"Unknown decision in {path}")
             if path != SPECS / "README.md":
                 cited.update(re.findall(r"Rests on (DEC-\d+)\.", body))
         self.assertEqual(cited, proposals, "Reconcile rule assumptions with the log")

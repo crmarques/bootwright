@@ -10,7 +10,7 @@ metadata:
 spec:
   addon:
     name: git-content
-    version: 0.1.0
+    version: 0.1.1
 
   targets:
     kind: OpenShiftCluster
@@ -23,5 +23,6 @@ spec:
 
   # The policies are resources of the hub's cluster management, so that add-on
   # run goes first on the hub.
-  afterRefs:
-    - cluster-management
+  dependsOn:
+    sameTargetRefs:
+      - cluster-management

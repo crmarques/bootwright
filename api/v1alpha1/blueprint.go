@@ -1,6 +1,7 @@
 package v1alpha1
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"maps"
@@ -15,38 +16,106 @@ import (
 // regular file contents, after rejecting links. It never contacts Git or a host.
 // This builds typed inputs, not a deployment plan or a proof of availability.
 func DecodeBlueprint(files map[string][]byte) ([]Object, error) {
+	return decodeTree(files, nil)
+}
+
+// FieldOrigin points to an authored value, a null that suppressed inheritance,
+// or the exact Environment field that supplied it.
+type FieldOrigin struct {
+	File       string
+	Line       int
+	Path       string
+	Inherited  bool
+	Suppressed bool
+}
+
+// ResolvedBlueprint retains input and provenance separately from values.
+// The typed objects include Environment defaults, not operational defaults.
+type ResolvedBlueprint struct {
+	Objects []Object
+	sources map[string][]byte
+	files   map[string]string
+	origins map[string]map[string]FieldOrigin
+}
+
+// File returns the original input path for an admitted object identity.
+func (b *ResolvedBlueprint) File(identity string) string { return b.files[identity] }
+
+// Source returns an independent copy for a source-preserving edit.
+func (b *ResolvedBlueprint) Source(file string) []byte { return bytes.Clone(b.sources[file]) }
+
+// Origin takes a Kind/name identity and a spec path. Lists use zero-based
+// indices. Map keys use quoted subscripts. An absent field has no origin.
+func (b *ResolvedBlueprint) Origin(identity, path string) (FieldOrigin, bool) {
+	o, ok := b.origins[identity][path]
+	return o, ok
+}
+
+// ResolveBlueprint performs the same checks as DecodeBlueprint and keeps
+// the original files for edits and inherited-field diagnostics.
+func ResolveBlueprint(files map[string][]byte) (*ResolvedBlueprint, error) {
+	b := &ResolvedBlueprint{files: map[string]string{}, sources: map[string][]byte{}, origins: map[string]map[string]FieldOrigin{}}
+	objects, err := decodeTree(files, b)
+	if err != nil {
+		return nil, err
+	}
+	b.Objects = objects
+	return b, nil
+}
+
+func decodeTree(files map[string][]byte, b *ResolvedBlueprint) ([]Object, error) {
 	var docs []document
+	var problems []error
 	var environment *document
 	for _, file := range slices.Sorted(maps.Keys(files)) {
 		if !strings.HasSuffix(file, ".yaml") && !strings.HasSuffix(file, ".yml") {
 			continue
 		}
+		if b != nil {
+			b.sources[file] = bytes.Clone(files[file])
+		}
 		parsed, err := parse(files[file])
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", file, err)
+			problems = append(problems, atFile(file, err))
+			continue
 		}
 		for _, doc := range parsed {
 			doc.file = file
 			if doc.Kind.Location() != Input {
-				return nil, fmt.Errorf("%s: kind belongs in %s", file, doc.Kind.Location())
+				problems = append(problems, atFile(file, fmt.Errorf("kind belongs in %s", doc.Kind.Location())))
+				continue
 			}
 			if doc.Kind == Environment {
 				if environment != nil {
-					return nil, fmt.Errorf("%s and %s: multiple environments", environment.file, file)
+					problems = append(problems, atFile(file, fmt.Errorf("multiple environments, first declared in %s", environment.file)))
+					continue
 				}
 				environment = &doc
 			}
 			docs = append(docs, doc)
 		}
 	}
+	if len(problems) > 0 {
+		return nil, errors.Join(problems...)
+	}
 	if environment == nil {
 		return nil, errors.New("blueprint requires one Environment")
 	}
 	slices.SortFunc(docs, func(a, b document) int { return strings.Compare(a.Identity(), b.Identity()) })
-	return materialize(docs, member(environment.spec, "defaults"))
+	return materialize(docs, environment, b)
 }
 
-func materialize(docs []document, defaults *yaml.Node) ([]Object, error) {
+func materialize(docs []document, environment *document, b *ResolvedBlueprint) ([]Object, error) {
+	var defaults *yaml.Node
+	var envFile string
+	if environment != nil {
+		defaults = member(environment.spec, "defaults")
+		envFile = environment.file
+		if err := checkDefaults(defaults); err != nil {
+			return nil, fmt.Errorf("%s: %w", envFile, err)
+		}
+	}
+	var problems []error
 	seen := make(map[string]string, len(docs))
 	for _, doc := range docs {
 		key := doc.Identity()
@@ -57,32 +126,46 @@ func materialize(docs []document, defaults *yaml.Node) ([]Object, error) {
 			if doc.file == "" {
 				return nil, errors.New("duplicate document identity")
 			}
-			return nil, fmt.Errorf("%s and %s: duplicate object or cluster name", old, doc.file)
+			problems = append(problems, atFile(doc.file, fmt.Errorf("duplicate object or cluster name, first declared in %s", old)))
+			continue
 		}
 		seen[key] = doc.file
 	}
 	out := make([]Object, 0, len(docs))
 	for _, doc := range docs {
-		obj, err := doc.typed(member(defaults, string(doc.Kind)))
+		r := reader{kind: doc.Kind, file: doc.file, environment: envFile}
+		fallback := member(defaults, string(doc.Kind))
+		if b != nil || fallback != nil {
+			r.origins = map[string]FieldOrigin{}
+			if b != nil {
+				b.files[doc.Identity()] = doc.file
+				b.origins[doc.Identity()] = r.origins
+			}
+		}
+		obj, err := doc.typed(fallback, r)
 		if err != nil {
 			if doc.file != "" {
-				return nil, fmt.Errorf("%s: %w", doc.file, err)
+				problems = append(problems, atFile(doc.file, err))
+				continue
 			}
 			return nil, err
 		}
 		out = append(out, obj)
 	}
+	if len(problems) > 0 {
+		return nil, errors.Join(problems...)
+	}
 	return out, nil
 }
 
-func (doc document) typed(defaults *yaml.Node) (Object, error) {
+func (doc document) typed(defaults *yaml.Node, r reader) (Object, error) {
 	spec := reflect.New(documents[doc.Kind].spec)
-	if doc.Kind == Environment {
+	if doc.Kind == Environment && doc.file == "" {
 		if err := checkDefaults(member(doc.spec, "defaults")); err != nil {
 			return Object{}, err
 		}
 	}
-	if err := readValue(doc.spec, defaults, spec.Elem(), "spec", false); err != nil {
+	if err := r.readValue(doc.spec, defaults, spec.Elem(), "spec", false); err != nil {
 		return Object{}, err
 	}
 	doc.Spec = spec.Interface()
@@ -102,7 +185,7 @@ func checkDefaults(node *yaml.Node) error {
 			return invalid(n, "spec.defaults", "unsupported default kind")
 		}
 		value := reflect.New(documents[kind].spec).Elem()
-		if err := readValue(n, nil, value, "spec.defaults."+string(kind), true); err != nil {
+		if err := (reader{}).readValue(n, nil, value, "spec.defaults."+string(kind), true); err != nil {
 			return err
 		}
 	}

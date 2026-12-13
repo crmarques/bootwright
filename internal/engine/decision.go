@@ -1,0 +1,161 @@
+package engine
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"strings"
+
+	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/plan"
+)
+
+// A live route may need the new staged ref before it can be read.
+// Deferral for a recorded object can authorize only a read and receipt
+// refresh. A create, update or identity change needs a fresh preview.
+func waitForStage(s plan.Step, r Record) bool {
+	if r.Outcome != "done" || r.Identity == "" || r.Request == s.Request {
+		return false
+	}
+	switch s.Action {
+	case "authorize", "adopt", "reconcile", "activate":
+		return true
+	}
+	return false
+}
+func (e Execution) inspect(ctx context.Context, s plan.Step, rec Record) (Decision, Observation) {
+	d := Decision{Step: s.ID, Decision: "blocked"}
+	if history := e.State.Retired[s.ID]; len(history) > 0 && (history[len(history)-1].Outcome == "forgotten" || history[len(history)-1].Disposition == "detach" || history[len(history)-1].Disposition == "remove") {
+		d.Reason = "safety.isolation-required"
+		return d, Observation{}
+	}
+	if changedImmutable(s, rec) {
+		d.Reason = "apply.immutable-field-changed"
+		return d, Observation{}
+	}
+	if pendingCreationChanged(s, rec) {
+		d.Reason = "apply.pending-object"
+		return d, Observation{}
+	}
+	driver := e.Drivers[s.ID]
+	if driver == nil {
+		d.Reason = "native verification unavailable"
+		return d, Observation{}
+	}
+	o, err := driver.Observe(ctx, s, rec)
+	if err != nil {
+		if errors.Is(err, AwaitingInput) && (rec.Outcome == "" || waitForStage(s, rec)) && len(s.Needs) > 0 {
+			d.Decision = "prepare"
+			d.Reason = "waiting for a planned input"
+			return d, Observation{}
+		}
+		d.Note = o.Note
+		d.Reason = "safety.unknown-state"
+		if code, ok := diagnostics.RefusalCode(err); ok {
+			d.Reason = code
+		}
+		return d, Observation{}
+	}
+	d.Note = o.Note
+	d.Pin = o.Pin
+	d.Continuation = o.Continuation
+	switch o.State {
+	case "unconfigured":
+		// A new host can need tooling before it can answer for native
+		// resources. This never proves absence or authorizes retirement.
+		if rec.Outcome == "" && rec.Identity == "" && o.Pin != "" && strings.HasPrefix(s.ID, "MachineProvider/") {
+			d.Decision = "create"
+		} else {
+			d.Reason = "safety.unknown-state"
+		}
+	case "foreign":
+		d.Reason = "safety.foreign"
+	case "absent":
+		if !o.Stopped {
+			d.Reason = "safety.unknown-state"
+		} else if rec.Outcome != "" && rec.Outcome != "done" && !(o.RetrySafe && rec.Request == s.Request) {
+			d.Reason = "apply.pending-object"
+		} else {
+			d.Decision = "create"
+		}
+	case "present":
+		switch {
+		case o.Identity == "" || !o.Verified && !o.LiveDrift:
+			d.Reason = "safety.unknown-state"
+		case rec.Identity != "" && rec.Identity != o.Identity && rec.Identity == o.Supersedes && o.Verified && rec.Request == s.Request && rec.Outcome == "done":
+			d.Decision = "record"
+		case rec.Identity != "" && rec.Identity != o.Identity:
+			d.Reason = "safety.foreign"
+		case o.LiveDrift && rec.Outcome == "done":
+			d.Decision = "update"
+		case !o.Verified:
+			d.Reason = "apply.pending-object"
+		case o.Advanced && o.Verified && rec.Identity == o.Identity && rec.Request == s.Request && rec.Outcome == "done":
+			d.Decision = "record"
+		case o.Verified && o.Refresh && rec.Request != s.Request:
+			d.Decision = "record"
+		case rec.Request != "" && rec.Request != s.Request:
+			d.Reason = "request changed and requires provider review"
+		default:
+			d.Decision = "unchanged"
+		}
+	case "partial":
+		if o.Stopped && o.RetrySafe && rec.Request == s.Request && rec.Outcome != "" && rec.Outcome != "done" {
+			d.Decision = "create"
+		} else {
+			d.Reason = "apply.pending-object"
+		}
+	default:
+		d.Reason = "safety.unknown-state"
+	}
+	return d, o
+}
+
+func creationChanged(s plan.Step, r Record) bool {
+	return r.Initial != s.Initial || !reflect.DeepEqual(s.Profile, r.Profile)
+}
+func pendingCreationChanged(s plan.Step, r Record) bool {
+	return r.Creator != "" && r.Outcome != "done" && creationChanged(s, r)
+}
+
+func changedImmutable(s plan.Step, r Record) bool {
+	return r.Request != "" && r.Immutable != s.Immutable
+}
+
+func (e Execution) Preview(ctx context.Context, observe bool) []Decision {
+	var decisions []Decision
+	for _, s := range e.Operation.Plan.Steps {
+		r := e.State.Records[s.ID]
+		d := Decision{Step: s.ID, Decision: "observe"}
+		if deadline(s) == 0 {
+			d.Decision, d.Reason = "blocked", "invalid step timeout"
+		} else if observe {
+			stepCtx, cancel := context.WithTimeout(ctx, deadline(s))
+			trace := &progress{}
+			d, _ = e.inspect(context.WithValue(stepCtx, progressKey{}, trace), s, r)
+			if stepCtx.Err() != nil {
+				d.Decision, d.Reason = "blocked", "safety.unknown-state"
+			}
+			if d.Decision == "blocked" && (trace.recorded() || stepCtx.Err() != nil) {
+				d.Progress = *trace.result(s, stepCtx.Err() != nil)
+				d.Progress.Code = d.Reason
+			}
+			cancel()
+		} else if changedImmutable(s, r) {
+			d.Decision, d.Reason = "blocked", "apply.immutable-field-changed"
+		} else if pendingCreationChanged(s, r) {
+			d.Decision, d.Reason = "blocked", "apply.pending-object"
+		} else if strings.HasPrefix(s.Object, "Secret/") && r.Identity != "" && r.Identity != e.Operation.SecretVersions[strings.TrimPrefix(s.Object, "Secret/")] {
+			d.Decision = "review"
+		} else if r.Outcome == "done" && r.Request == s.Request {
+			d.Decision = "unchanged"
+		} else if r.Request != "" && r.Request != s.Request {
+			d.Decision = "review"
+		}
+		if d.Decision != "blocked" && r.Outcome == "done" && creationChanged(s, r) {
+			d.Note = strings.TrimSpace(d.Note + " apply.initial-field-changed: new settings apply at the next creation")
+		}
+		decisions = append(decisions, d)
+	}
+	return decisions
+}

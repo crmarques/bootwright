@@ -1,31 +1,19 @@
 # Ceph clusters
 
-Bootwright provisions and manages a `CephCluster` with cephadm.
-
 - **Area:** `ceph` (rules `CEPH-n`, codes `ceph.*`)
-- **Owns:** `CephCluster` installation, host membership, service placement,
-  stretch mode, access, in-place changes and removal.
-- **Related:** [ceph-resources](ceph-resources.md),
-  [versions](../gitops/versions.md), [machines](machines.md), [os](os.md),
-  [networks](networks.md), [services](services.md), [plan](../lifecycle/plan.md),
-  [destroy](../lifecycle/destroy.md), [safety](../lifecycle/safety.md),
-  [secrets](../trust/secrets.md), [trust](../trust/trust.md)
-
-## Scope
-
-This file covers the cluster and its services. [Ceph resources](ceph-resources.md)
-covers pools and their consumers. [Versions](../gitops/versions.md) governs
-each `ceph-upgrade` hop. The `fdf-external-ceph` [add-on](../gitops/packages.md)
-creates the Ceph users of an OpenShift cluster.
+- **Owns:** `CephCluster` bootstrap, topology, native services, access and member
+  lifecycle
+- **Related:** [ceph-resources](ceph-resources.md), [versions](../gitops/versions.md),
+  [packages](../gitops/packages.md)
 
 ## Model
 
 | Concept | Meaning |
 | --- | --- |
 | Ceph cluster | One `CephCluster` object. Its native identity is the FSID that Bootwright generates before the bootstrap. |
-| Ceph host | A Machine that `spec.hosts` names. Bootwright installs its OS, except on a `provided` Ceph host that holds no OSD. A Machine is a Ceph host of at most one cluster. |
-| cephadm label | A label of a Ceph host in cephadm, from `spec.hosts[].labels`. Service placement selects Ceph hosts by these labels. |
-| service | One cephadm service specification in `spec.services`. Bootwright passes it to the vendor tool as it is written. |
+| Ceph host | A Machine that `spec.topology.hosts` names. Bootwright installs its OS, except on a `provided` Ceph host that holds no OSD. A Machine is a Ceph host of at most one cluster. |
+| cephadm label | A label of a Ceph host in cephadm, from `spec.topology.hosts[].labels`. Service placement selects Ceph hosts by these labels. |
+| service | One cephadm service specification in `spec.orchestration.services`. Its key comes from the native service type and optional id. Bootwright supplies the declared Secret parts and gateway settings before applying the native document. |
 | tiebreaker | In stretch mode, the Ceph host at a third site (the arbiter). It runs only a monitor. |
 | login | A credential that a person or a client uses on the cluster: the dashboard, the monitoring endpoints, Grafana. Each one comes from a declared Secret. |
 | produced values | The cluster's administrator configuration (`ceph.conf`, part `admin-config`) and administrator keyring (`ceph.client.admin.keyring`, part `admin-keyring`), kept in the keyring under the `CephCluster` ([secrets](../trust/secrets.md)). |
@@ -38,7 +26,7 @@ file lists the other hosts, OSD disks and service placements.
 ```yaml
 spec:
   stretch:
-    dataSites:
+    dataSiteRefs:
       - dc1
       - dc2
 
@@ -46,7 +34,6 @@ spec:
 
   hosts:
     - machineRef: ceph-dc1-01
-
       labels:
         - _admin
         - mon
@@ -55,13 +42,11 @@ spec:
         - monitoring
 
     - machineRef: ceph-dc3-arbiter
-
       labels:
         - mon
 
   services:
     - service_type: mon
-
       placement:
         label: mon
 ```
@@ -70,11 +55,12 @@ spec:
 
 | Effect | Vendor tool or resource |
 | --- | --- |
-| Install the packages of a Ceph host | DNF, from `spec.packages.repository` and the Machine's registered RHEL repositories: `cephadm`, `ceph-common`, `cephadm-ansible`, `podman`, `lvm2`, `cryptsetup`. |
-| Prepare and check a Ceph host | `cephadm-preflight.yml` and `cephadm-distribute-ssh-key.yml` of `cephadm-ansible`; `cephadm check-host`. |
+| Install the packages of a Ceph host | DNF, from `spec.sources.packageRepository.url` and the Machine's registered RHEL repositories: `cephadm`, `ceph-common`, `cephadm-ansible`, `podman`, `lvm2`, `cryptsetup`. |
+| Prepare and check a Ceph host | `cephadm-preflight.yml` of `cephadm-ansible` and `cephadm check-host`. Use restricted OpenSSH authorization for the cluster key. |
 | Observe a Ceph host and the cluster | `cephadm ls`; the LVM tags that `ceph-volume lvm list` shows; `ceph health detail`; `ceph orch host ls`; `ceph osd tree`. |
 | Accept the licence | The vendor's licence package `ibm-storage-ceph-license` and its documented acceptance. |
-| Create the cluster | `cephadm --image <image> bootstrap` with `--fsid`, `--mon-ip`, `--cluster-network`, `--ssh-user`, `--ssh-private-key`, `--ssh-public-key`, `--registry-json`, `--initial-dashboard-user`, `--skip-monitoring-stack`, and `--disable-ibm-call-home` while Call Home is off. |
+| Create the cluster | `cephadm --image <image> bootstrap` with `--fsid`, `--mon-ip`, `--cluster-network`, `--skip-ssh`, `--skip-dashboard` and `--skip-monitoring-stack`. Disable Call Home when requested using the selected release's controls. |
+| Configure manager access before adding hosts | `ceph cephadm set-priv-key`, `set-pub-key`, `set-ssh-config` and `set-user` with the cluster identity and pinned SSH configuration. |
 | Write and read the owner mark | `ceph config-key set`; `ceph config-key get`. |
 | Registry login and trust | `ceph cephadm registry-login -i <file>`; the CA bundle in podman's `/etc/containers/certs.d/<registry host>/ca.crt`. |
 | Add a Ceph host and its labels | `ceph orch host add <host> <address> --labels`; `ceph orch host label add` and `rm`. |
@@ -105,7 +91,6 @@ spec:
 - **CEPH-2** `validate` MUST refuse a Ceph host whose Machine Bootwright does
   not install, unless it is a `provided` Machine that no `osd` service places
   (`ceph.invalid`).
-  Rests on DEC-92.
 - **CEPH-3** `validate` MUST refuse a Machine that two clusters name as a
   Ceph host (`ceph.invalid`).
 - **CEPH-4** `validate` MUST refuse a cluster whose `bootstrapMachineRef` is
@@ -113,6 +98,8 @@ spec:
   (`ceph.invalid`).
 - **CEPH-5** `validate` MUST refuse a Ceph host whose Machine declares no
   address inside a Network of `publicNetworkRefs` (`ceph.invalid`).
+  For a `provided` Machine, check a declared contact address. This does
+  not authorize configuring its interface.
 - **CEPH-6** Where `clusterNetworkRefs` is declared, `validate` MUST refuse a
   Ceph host that an `osd` service places and whose Machine has no address
   inside one of those Networks (`ceph.invalid`).
@@ -120,7 +107,7 @@ spec:
   Bootwright installs with a profile that does not turn on FIPS mode
   (`ceph.invalid`).
 - **CEPH-8** Where `fips` is `true`, `validate` MUST refuse a
-  `spec.ssh.keyPairRef` Secret whose key type is `ed25519` (`ceph.invalid`).
+  `spec.access.ssh.keyPairRef` Secret whose key type is `ed25519` (`ceph.invalid`).
 
 RHEL in FIPS mode refuses Ed25519 keys; use `rsa` or `ecdsaP256`. On a
 `provided` Ceph host, for example the tiebreaker, cephadm adds its packages
@@ -135,7 +122,9 @@ and containers, and Bootwright never erases a disk there.
 - **CEPH-12** `validate` MUST refuse an OSD device path that is not
   `/dev/disk/by-id/wwn-<wwn>` of a data disk declared with that `wwn` on the
   Machine of the Ceph host that the service places, or a `/dev/disk/by-id/`
-  name that ends in the declared serial number of such a disk
+  name that ends in the declared serial number of such a disk, or an exact
+  `/dev/disk/by-serial/<serial>` selector for a disk without a WWN. Resolve
+  a serial selector to one whole disk by serial and size before use
   (`ceph.invalid`).
 - **CEPH-13** `validate` MUST refuse a service document that holds a secret
   value, such as a private key, a password or a token (`ceph.invalid`).
@@ -149,12 +138,41 @@ and containers, and Bootwright never erases a disk there.
   another object declares, and an ingress service whose
   `first_virtual_router_id`, or cephadm's default, equals that of another
   ingress service on a Network that both use (`ceph.invalid`).
+  A `keepalive_only` ingress and its own backend may share that backend's
+  virtual IP. Count it once when reserving addresses.
 - **CEPH-17** `validate` MUST refuse a `prometheus` or `alertmanager` service
   without `logins.monitoringRef`, and a `grafana` service without
   `logins.grafanaRef` (`ceph.invalid`).
-- **CEPH-18** Where `signOn` is declared, `validate` MUST refuse a cluster
+- **CEPH-18** Where `access.dashboard.oidc` is declared, `validate` MUST refuse a cluster
   without a `mgmt-gateway` service that sets `enable_auth: true` (`ceph.invalid`).
-- **CEPH-19** `validate` MUST refuse a `signOn.serviceSpec` that holds `client_id`, `oidc_issuer_url` or a secret value: Bootwright fills them (`ceph.invalid`).
+- **CEPH-19** `validate` MUST refuse a `access.dashboard.oidc.serviceSpec` that holds `client_id`, `oidc_issuer_url` or a secret value: Bootwright fills them (`ceph.invalid`).
+
+- **CEPH-70** `validate` MUST derive each service key as `service_type` or
+  `service_type.service_id`. The type is a DNS label. An id starts and
+  ends with a letter or digit and may contain letters, digits, periods,
+  underscores and dashes. Reject duplicate keys,
+  a conflicting `service_name` and an ingress whose `spec.backend_service`
+  does not name a non-ingress service on this cluster (`ceph.invalid`).
+  Key `hosts` by `machineRef` and `serviceSecrets` by service key and path.
+  Order within these three lists has no effect.
+- **CEPH-71** `validate` MUST refuse conflicting or overlapping Secret
+  destinations, an existing value at a destination, or a destination
+  outside a credential field of the selected service (`ceph.invalid`).
+  Validate the service type, allowed field, Secret type and part before
+  materializing the value. Never substitute into identity, placement,
+  networking or gateway selection.
+
+Only the following scalar destinations are available under `/spec/`.
+Bind both members of each certificate and key pair from the same Secret.
+Check the pinned release's [service schema](https://github.com/ceph/ceph/blob/tentacle/src/python-common/ceph/deployment/service_spec.py)
+before use. Reject any credential or destination that it cannot support.
+
+| Service type | Fields under `/spec/` | Secret and parts |
+| --- | --- | --- |
+| `rgw`, `ingress`, `mgmt-gateway` | `ssl_cert` and `ssl_key` | `tlsCertificate` with `tls.crt` and `tls.key` respectively |
+| `nvmeof` | `server_cert` and `server_key` or `client_cert` and `client_key` | `tlsCertificate` with `tls.crt` and `tls.key` respectively |
+| `nvmeof` | `root_ca_cert` | `caBundle` with `ca.crt` |
+| `ingress` | `monitor_password` or `keepalived_password` | `usernamePassword` with `password`, `token` with `token`, or a named `opaque` part |
 
 ### Stretch mode
 
@@ -163,7 +181,7 @@ and containers, and Bootwright never erases a disk there.
   least two monitors and two Ceph hosts that an `osd` service places
   (`ceph.invalid`).
 - **CEPH-21** Where `stretch` is declared, `validate` MUST refuse a
-  tiebreaker that `spec.hosts` does not name, that is not at a third site,
+  tiebreaker that `spec.topology.hosts` does not name, that is not at a third site,
   that gets no monitor, or that a service other than `mon` places
   (`ceph.invalid`).
 - **CEPH-22** Where `stretch` is declared, `validate` MUST refuse a Ceph host
@@ -178,6 +196,14 @@ and containers, and Bootwright never erases a disk there.
 
 ### Build
 
+- **CEPH-72** cephadm MUST reach every managed host after a manager
+  restart or failover using cluster credentials, native SSH configuration
+  and OpenSSH. Reject a cephadm key that resolves to any host lifecycle
+  key even under another Secret name. Require pinned host keys and refuse
+  unknown destinations.
+  No Bootwright executable or controller route may be required. Verify
+  the configuration and read-only files for every eligible manager.
+
 - **CEPH-25** Bootwright MUST generate the FSID of a cluster and record it
   before the first remote effect of that cluster.
 - **CEPH-26** If a Ceph host holds a daemon or a data folder of another FSID
@@ -188,24 +214,28 @@ and containers, and Bootwright never erases a disk there.
 - **CEPH-28** If a Ceph host fails `cephadm check-host`, Bootwright MUST NOT
   start the bootstrap.
 - **CEPH-29** Bootwright MUST install `cephadm` and `ceph-common` from
-  `spec.packages.repository`, at the `packagesVersion` of the last `done`
+  `spec.sources.packageRepository.url`, at the `to.hostPackageVersion` of the last `done`
   `ceph-upgrade` hop verified for this FSID, otherwise at
-  `spec.packages.version`. An unfinished [upgrade](../gitops/versions.md)
+  `spec.release.hostPackageVersion`. An unfinished [upgrade](../gitops/versions.md)
   owns the affected hosts until its package state is resolved. Never
   downgrade them during installation checks.
 - **CEPH-30** Bootwright MUST run `cephadm bootstrap` on the bootstrap Machine
-  with the recorded FSID, `spec.image`, and as monitor address the Machine's
+  with the recorded FSID, `spec.release.daemonImage`, and as monitor address the Machine's
   address in a public Network.
 - **CEPH-31** Bootwright MUST bootstrap with `--skip-monitoring-stack`, so
-  that only the services of `spec.services` run.
+  that only the services of `spec.orchestration.services` run.
 - **CEPH-32** Bootwright MUST write the owner mark into the cluster before any
   other step of that cluster acts.
 - **CEPH-33** Bootwright MUST add each Ceph host with `ceph orch host add`,
   under the host name that its system reports, with its public address and
   its declared labels.
-- **CEPH-34** Bootwright MUST set only the cephadm labels that `spec.hosts`
+- **CEPH-34** Bootwright MUST set only the cephadm labels that `spec.topology.hosts`
   declares.
 - **CEPH-35** Bootwright MUST apply the services with `ceph orch apply -i -`.
+  Defer `rgw` services and their ingress to the [gateway activation
+  steps](ceph-resources.md#object-gateways). The core cluster step and
+  upgrade hops do not wait for these new daemons. Existing gateways remain
+  subject to the [live upgrade checks](../gitops/versions.md).
 - **CEPH-36** Bootwright MUST pass every secret value to a cephadm or `ceph`
   command on standard input or in a file that only root can read, never as a
   command argument.
@@ -233,22 +263,20 @@ consumers before reconnecting them.
 
 ### Registry, licence and Call Home
 
-- **CEPH-41** Bootwright MUST log cephadm in to the image registry with the
-  Secret of `spec.registry.credentialsRef`: `--registry-json` at the
-  bootstrap, `ceph cephadm registry-login` after it.
-  Rests on DEC-75.
-- **CEPH-42** Where `spec.registry.trustBundleRef` is declared, Bootwright MUST
-  install that CA bundle for the registry host of `spec.image` on every Ceph
-  host before the first image pull.
-- **CEPH-43** Where `spec.license.accept` is `true`, Bootwright MUST accept
+- **CEPH-41** Bootwright MUST resolve daemon and auxiliary images relative to
+  `spec.sources.images`. Use only the selected Registry's pull credential.
+  A mirror change MUST preserve the canonical repository, digest and FSID.
+  Refuse unverified images and undeclared aliases before any upgrade.
+- **CEPH-42** Bootwright MUST install the selected Registry's trust bundle on
+  each host before its first pull. Scope custom trust to that registry.
+- **CEPH-43** Where `spec.vendor.license.accept` is `true`, Bootwright MUST accept
   the licence the vendor's documented way on each Ceph host before the
   bootstrap, and MUST NOT accept it otherwise.
-  Rests on DEC-75.
-- **CEPH-44** While `spec.callHome` is `disabled`, Bootwright MUST bootstrap
+- **CEPH-44** While `spec.vendor.callHome` is `disabled`, Bootwright MUST bootstrap
   with Call Home off and MUST NOT turn it on.
-- **CEPH-45** Where `spec.proxy.proxyRef` is declared, Bootwright MUST send
+- **CEPH-45** Where `spec.networking.egressProfileRef` is declared, Bootwright MUST send
   the package fetches, the image pulls and Call Home through that Proxy,
-  except to the names and CIDRs of `spec.proxy.noProxy`.
+  except to the names and CIDRs of the selected profile’s `spec.noProxy`.
 
 ### Logins and sign-on
 
@@ -262,10 +290,10 @@ consumers before reconnecting them.
 - **CEPH-49** When a new version of the dashboard or monitoring login Secret
   exists, Bootwright MUST set the new value with the same vendor command at
   the next `apply`.
-- **CEPH-50** Where `signOn` is declared, Bootwright MUST deploy an
+- **CEPH-50** Where `access.dashboard.oidc` is declared, Bootwright MUST deploy an
   `oauth2-proxy` service on the Ceph hosts of the `mgmt-gateway` service,
   with the issuer and the CA bundle of the `OIDCProvider` and the members of
-  `signOn.serviceSpec` as they are written.
+  `access.dashboard.oidc.serviceSpec` as they are written.
 - **CEPH-51** Bootwright MUST run `ceph dashboard sso enable oauth2` only
   after the `oauth2-proxy` and `mgmt-gateway` services are ready.
 
@@ -277,8 +305,10 @@ means `secret generate --renew` or `secret set`, then `apply` ([secrets](../trus
 
 - **CEPH-52** When a service document changes, Bootwright MUST apply the
   changed document with `ceph orch apply -i -` and MUST NOT remove the
-  service first.
-- **CEPH-53** When `spec.hosts` names a new Machine, Bootwright MUST prepare
+  service first. For a bound gateway or its ingress, use only the gateway
+  activation step. A service key change declares a new service and leaves
+  the former one subject to CEPH-55.
+- **CEPH-53** When `spec.topology.hosts` names a new Machine, Bootwright MUST prepare
   that Ceph host and add it with its labels.
 - **CEPH-54** When the labels of a Ceph host change, Bootwright MUST add and
   remove exactly the changed labels with `ceph orch host label`.
@@ -290,9 +320,11 @@ means `secret generate --renew` or `secret set`, then `apply` ([secrets](../trus
 
 - **CEPH-56** `destroy --undeclared --kind CephCluster --name <cluster>` MUST
   remove with `ceph orch rm` each service that Bootwright applied and that
-  `spec.services` no longer names, except an `osd` service.
+  `spec.orchestration.services` no longer names, except an `osd` service. Block removal
+  while any dependent still uses the service. A gateway's own removal
+  accounts for its recorded ingress and RGW services first.
   Rests on DEC-98.
-- **CEPH-57** That command MUST also select each Ceph host that `spec.hosts`
+- **CEPH-57** That command MUST also select each Ceph host that `spec.topology.hosts`
   no longer names, and each OSD on a remaining Ceph host whose device no
   `osd` service names.
   Rests on DEC-98.
@@ -308,7 +340,7 @@ removes the old OSD, and the next `apply` creates the new one.
 ### A Ceph host leaving
 
 A host leaves before its Machine is destroyed or, after removal from
-`spec.hosts`, during `destroy --undeclared --kind CephCluster --name <cluster>`.
+`spec.topology.hosts`, during `destroy --undeclared --kind CephCluster --name <cluster>`.
 [Destroy](../lifecycle/destroy.md) drains a reachable host first.
 
 - **CEPH-59** If `ceph orch host ok-to-stop` does not pass for a reachable
@@ -317,7 +349,7 @@ A host leaves before its Machine is destroyed or, after removal from
 - **CEPH-60** `destroy` MUST refuse a leave that would remove the tiebreaker
   or leave the cluster with fewer than three Ceph hosts
   (`destroy.leave-unsafe`).
-- **CEPH-61** When a Ceph host leaves because `spec.hosts` no longer names
+- **CEPH-61** When a Ceph host leaves because `spec.topology.hosts` no longer names
   it, Bootwright MUST NOT remove its Machine.
   Rests on DEC-98.
 - **CEPH-62** Bootwright MUST run `ceph orch host rm` only after
@@ -375,7 +407,7 @@ Proves: CEPH-23, CEPH-25, CEPH-27, CEPH-30, CEPH-32, CEPH-40.
 - Then Bootwright records a new FSID and prepares the seven Ceph hosts in
   parallel
 - And it bootstraps on `ceph-dc1-01`, writes the owner mark, adds the Ceph
-  hosts, applies the services and enables stretch mode
+  hosts, applies the core services and enables stretch mode
 - And it records the cluster `done` when the health is `HEALTH_OK`
 
 ### CEPH-S2 A Ceph host that holds another cluster
@@ -391,8 +423,8 @@ Proves: CEPH-26.
 
 Proves: CEPH-59, CEPH-62, CEPH-57, CEPH-61.
 
-- Given a person removed `ceph-dc1-03` from `spec.hosts` and its `osd`
-  service from `spec.services` of `ceph-stretch`
+- Given a person removed `ceph-dc1-03` from `spec.topology.hosts` and its `osd`
+  service from `spec.orchestration.services` of `ceph-stretch`
 - When the operator runs `bootwright destroy --undeclared --kind CephCluster --name ceph-stretch`
 - Then Bootwright checks `ok-to-stop`, drains the Ceph host and removes it
   after `safe-to-destroy` passes for its OSDs
@@ -424,11 +456,31 @@ Proves: CEPH-64.
 - When the operator requests its removal
 - Then Bootwright refuses with `destroy.leave-unsafe` and keeps the host
 
+### CEPH-S7 A service is referenced by its native key
+
+Proves: CEPH-14, CEPH-70, CEPH-71.
+
+- Given the entry `ingress.rgw.default` selects `rgw.default` and takes
+  a serving certificate from a Secret
+- When the operator reorders `services` and previews the plan
+- Then no service changes
+- When a service is renamed without updating its references, two services
+  resolve to the same key or a Secret targets `/spec/backend_service`
+- Then validation refuses the cluster before any credential is read
+
+### CEPH-S8 Operate without the controller
+
+Proves: CEPH-72.
+
+With the controller disconnected, fail over to another prepared manager.
+Verify a native host check, then confirm an unknown endpoint fails closed.
+The manager needs neither the controller keyring nor a custom SSH program.
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `ceph.invalid` | refused | Invalid hosts, networks, stretch topology, services or login references under CEPH-1 to CEPH-22. | Correct the field that the message names, then run `bootwright validate`. |
+| `ceph.invalid` | refused | Invalid hosts, networks, stretch topology, services or login references under CEPH-1 to CEPH-22, CEPH-70 or CEPH-71. | Correct the field that the message names, then run `bootwright validate`. |
 | `ceph.disk-not-empty` | blocked | CEPH-39 | Check that the named disk holds nothing that is needed, then clear it the vendor's way or declare another disk, and run `bootwright apply`. |
 
 ## Fields
@@ -436,41 +488,48 @@ Proves: CEPH-64.
 ### CephCluster
 
 One Ceph cluster, built with cephadm on declared Machines.
+Declare `spec.release.daemonImage`, `spec.auxiliaryImages`, `spec.sources.packageRepository.url`, `spec.vendor.license.accept`,
+`spec.orchestration.services`, `spec.orchestration.serviceSecrets` and `spec.access.dashboard.oidc.serviceSpec` on the cluster.
+These fields cannot be inherited from Environment defaults.
 
 | Field | Type | Req | Default | Change | Meaning |
 | --- | --- | --- | --- | --- | --- |
-| `spec.image` | string | yes | | initial | The Ceph container image of the install: a tag or a digest. `latest` is refused. |
-| `spec.images.<name>` | map of string | no | the vendor's default | live | Overrides one auxiliary image. The key is cephadm's name, for example `grafana`. |
-| `spec.packages.version` | string | yes | | initial | The version of the `cephadm` and `ceph-common` packages of the install. A `ceph-upgrade` hop moves them ([versions](../gitops/versions.md)). |
-| `spec.packages.repository` | string | no | the vendor's repository | live | The HTTPS address of the Ceph package repository. Another value is a declared source ([trust](../trust/trust.md)). |
-| `spec.packages.trustBundleRef` | string | no | | live | A `Secret` that verifies `repository`. Accepts `caBundle`. |
-| `spec.proxy.proxyRef` | string | no | | live | A `Proxy` for package fetches, image pulls and Call Home. |
-| `spec.proxy.endpointRef` | string | with a managed Proxy that has several endpoints | | live | One endpoint of that `Proxy` ([services](services.md)); refused for an external one. |
-| `spec.proxy.noProxy` | list of strings | no | `[]` | live | Names and CIDRs that the Ceph hosts reach without the proxy. |
-| `spec.registry.credentialsRef` | string | yes | | live | A `Secret`: the login of the image registry. Accepts `usernamePassword`. |
-| `spec.registry.trustBundleRef` | string | no | | live | A `Secret` that verifies the registry of `spec.image`. Accepts `caBundle`. |
-| `spec.license.accept` | boolean | no | `false` | initial | The operator accepts the vendor's licence of the image. |
-| `spec.callHome` | `enabled`, `disabled` | no | `disabled` | initial | Whether the vendor's Call Home reporting runs. |
-| `spec.ssh.user` | string | no | `cephadm` | initial | The user that cephadm uses on the Ceph hosts. |
-| `spec.ssh.keyPairRef` | string | yes | | initial | A `Secret`: the key pair that cephadm uses on the Ceph hosts. Accepts `sshKeyPair`. |
-| `spec.bootstrapMachineRef` | string | yes | | initial | A `Machine`: the bootstrap Machine, where `cephadm bootstrap` runs. It is one of the Ceph hosts. |
-| `spec.hosts[].machineRef` | string | yes | | live | A `Machine`: a Ceph host. A new entry is added in place. A Ceph host leaves only through `destroy`. |
-| `spec.hosts[].labels` | list of strings | no | | live | The cephadm labels of that Ceph host. |
-| `spec.publicNetworkRefs` | list of strings | yes | | immutable | `Network` objects: the public networks of the cluster. |
-| `spec.clusterNetworkRefs` | list of strings | no | | immutable | `Network` objects: the networks for replication between OSDs. |
-| `spec.fips` | boolean | no | `false` | immutable | The cluster runs in FIPS mode. |
-| `spec.stretch.dataSites` | list of strings | yes, in the block | | immutable | The two data sites, by `Environment` site name. |
-| `spec.stretch.tiebreakerMachineRef` | string | yes, in the block | | immutable | A `Machine`: the tiebreaker. It is also an entry of `spec.hosts`. |
-| `spec.services` | list of objects | yes | | live | cephadm service specifications, written in the vendor's format. |
-| `spec.serviceSecrets[].service` | string | yes | | live | The service name: `<type>` or `<type>.<id>`. |
-| `spec.serviceSecrets[].path` | string | yes | | live | A JSON pointer into that service document. |
-| `spec.serviceSecrets[].secretRef` | string | yes | | live | A `Secret` that fills the path. Bootwright fills the value into the document that it passes on standard input. Accepts `tlsCertificate`, `caBundle`, `token`, `usernamePassword`, `opaque`. |
-| `spec.serviceSecrets[].part` | string | yes | | live | The part of that Secret. |
-| `spec.logins.dashboardRef` | string | yes | | live | A `Secret`: the dashboard administrator login. Its `username` names the user. Accepts `usernamePassword`. |
-| `spec.logins.monitoringRef` | string | with `prometheus` or `alertmanager` | | live | A `Secret`: the Prometheus and Alertmanager login. Accepts `usernamePassword`. |
-| `spec.logins.grafanaRef` | string | with `grafana` | | initial | A `Secret`: the password of Grafana's administrator. Accepts `token`. |
-| `spec.signOn.oidcProviderRef` | string | yes, in the block | | live | An `OIDCProvider`: the identity provider of the dashboard sign-on. |
-| `spec.signOn.clientId` | string | yes, in the block | | live | The client id at the identity provider. |
-| `spec.signOn.clientSecretRef` | string | yes, in the block | | live | A `Secret`: the client secret. Accepts `token`. |
-| `spec.signOn.cookieSecretRef` | string | yes, in the block | | live | A `Secret`: the cookie secret of the proxy: 16, 24 or 32 bytes. Accepts `token`. |
-| `spec.signOn.serviceSpec` | map | no | | live | More members of the `spec` of the vendor's `oauth2-proxy` service document, passed as written, such as `provider_display_name`, `redirect_url` and `allowlist_domains`. |
+| `spec.release.daemonImage` | string | yes | | initial | The Ceph container image of the install: a tag or a digest. `latest` is refused. |
+| `spec.auxiliaryImages.<name>` | string | no | the vendor's default | live | Overrides one auxiliary image. The key is cephadm's name, for example `grafana`. |
+| `spec.release.hostPackageVersion` | string | yes | | initial | The version of the `cephadm` and `ceph-common` packages of the install. A `ceph-upgrade` hop moves them ([versions](../gitops/versions.md)). |
+| `spec.sources.packageRepository.url` | string | yes, when set | the vendor's repository | live | The HTTPS address of the Ceph package repository. Another value is a declared source ([trust](../trust/trust.md)). |
+| `spec.sources.packageRepository.trustBundleRef` | string | no | | live | A `Secret` that verifies `repository`. Accepts `caBundle`. |
+| `spec.networking.egressProfileRef` | string | no | direct | live | Select one EgressProfile. Null suppresses inheritance. |
+| `spec.sources.images.registryRef` | string | yes | | live | Canonical Registry. |
+| `spec.sources.images.endpointRef` | string | no | | live | Managed endpoint. |
+| `spec.sources.images.repositoryPrefix` | string | no | | live | Relative repository prefix. |
+| `spec.sources.images.sourcePolicy` | string | no | | live | `AllowContactingSource` or `NeverContactSource`. |
+| `spec.sources.images.mirrors[].registryRef` | string | yes | | live | Ordered mirror Registry. |
+| `spec.sources.images.mirrors[].endpointRef` | string | no | | live | Managed mirror endpoint. |
+| `spec.sources.images.mirrors[].repositoryPrefix` | string | no | | live | Relative destination prefix. |
+| `spec.vendor.license.accept` | boolean | no | `false` | initial | The operator accepts the vendor's licence of the image. |
+| `spec.vendor.callHome` | `enabled`, `disabled` | no | `disabled` | initial | Whether the vendor's Call Home reporting runs. |
+| `spec.access.ssh.user` | string | no | `cephadm` | initial | The user that cephadm uses on the Ceph hosts. |
+| `spec.access.ssh.keyPairRef` | string | yes | | initial | A `Secret`: the key pair that cephadm uses on the Ceph hosts. Accepts `sshKeyPair`. |
+| `spec.topology.bootstrapMachineRef` | string | yes | | initial | A `Machine`: the bootstrap Machine, where `cephadm bootstrap` runs. It is one of the Ceph hosts. |
+| `spec.topology.hosts[].machineRef` | string | yes | | live | A `Machine`: a Ceph host. A new entry is added in place. A Ceph host leaves only through `destroy`. |
+| `spec.topology.hosts[].labels` | list of strings | no | | live | The cephadm labels of that Ceph host. |
+| `spec.networking.publicNetworkRefs` | list of strings | yes | | immutable | `Network` objects: the public networks of the cluster. |
+| `spec.networking.clusterNetworkRefs` | list of strings | no | | immutable | `Network` objects: the networks for replication between OSDs. |
+| `spec.security.fips` | boolean | no | `false` | immutable | The cluster runs in FIPS mode. |
+| `spec.topology.stretch.dataSiteRefs` | list of strings | yes, in the block | | immutable | The two data sites, by `Environment` site name. |
+| `spec.topology.stretch.tiebreakerMachineRef` | string | yes, in the block | | immutable | A `Machine`: the tiebreaker. It is also an entry of `spec.topology.hosts`. |
+| `spec.orchestration.preflightPackageVersion` | string | yes | | initial | Exact RPM version-release of `cephadm-ansible` for the vendor preflight playbook. Supply this independently of the `cephadm` and `ceph-common` release. |
+| `spec.orchestration.services` | list of objects | yes | | live | Native cephadm documents keyed by CEPH-70. Keep gateway realm and zone settings in the gateway. |
+| `spec.orchestration.serviceSecrets[].serviceRef` | string | yes | | live | The service name: `<type>` or `<type>.<id>`. |
+| `spec.orchestration.serviceSecrets[].path` | string | yes | | live | A JSON Pointer to an absent credential field under `/spec/` of that service. |
+| `spec.orchestration.serviceSecrets[].secretRef` | string | yes | | live | A `Secret` that fills the path. Bootwright fills the value into the document that it passes on standard input. Accepts `tlsCertificate`, `caBundle`, `token`, `usernamePassword`, `opaque`. |
+| `spec.orchestration.serviceSecrets[].part` | string | yes | | live | The part of that Secret. |
+| `spec.access.dashboard.adminRef` | string | yes | | live | A `Secret`: the dashboard administrator login. Its `username` names the user. Accepts `usernamePassword`. |
+| `spec.access.monitoringRef` | string | with `prometheus` or `alertmanager` | | live | A `Secret`: the Prometheus and Alertmanager login. Accepts `usernamePassword`. |
+| `spec.access.grafanaRef` | string | with `grafana` | | initial | A `Secret`: the password of Grafana's administrator. Accepts `token`. |
+| `spec.access.dashboard.oidc.providerRef` | string | yes, in the block | | live | An `OIDCProvider`: the identity provider of the dashboard sign-on. |
+| `spec.access.dashboard.oidc.clientId` | string | yes, in the block | | live | The client id at the identity provider. |
+| `spec.access.dashboard.oidc.clientSecretRef` | string | yes, in the block | | live | A `Secret`: the client secret. Accepts `token`. |
+| `spec.access.dashboard.oidc.cookieSecretRef` | string | yes, in the block | | live | A `Secret`: the cookie secret of the proxy: 16, 24 or 32 bytes. Accepts `token`. |
+| `spec.access.dashboard.oidc.serviceSpec` | map | no | | live | More members of the `spec` of the vendor's `oauth2-proxy` service document, passed as written, such as `provider_display_name`, `redirect_url` and `allowlist_domains`. |

@@ -67,10 +67,8 @@
   become: true
   gather_facts: false
   any_errors_fatal: true
-
   vars_files:
     - users.yaml
-
   vars:
     work: "{{ scratch.path }}"
     export_command:

@@ -8,7 +8,7 @@ metadata:
 spec:
   addon:
     name: ceph-upgrade
-    version: 0.1.0
+    version: 0.1.1
 
   targets:
     kind: CephCluster
@@ -17,7 +17,10 @@ spec:
 
   inputs:
     values:
-      fromImage: cp.icr.io/cp/ibm-ceph/ceph-9-rhel9:v9.9.1-27200
-      fromPackagesVersion: "20.2.1-405.el9cp"
-      image: cp.icr.io/cp/ibm-ceph/ceph-9-rhel9:v9.9.2-27650
-      packagesVersion: "20.2.1-433.el9cp"
+      from:
+        daemonImage: ceph-9-rhel9:v9.9.1-27200
+        hostPackageVersion: "20.2.1-405.el9cp"
+
+      to:
+        daemonImage: ceph-9-rhel9:v9.9.2-27650
+        hostPackageVersion: "20.2.1-433.el9cp"

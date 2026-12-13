@@ -1,35 +1,10 @@
 # Objects
 
-This file states the rules that hold for every object that Bootwright reads:
-the envelope, names, labels, selectors, target sets, references, strict input,
-defaults and change classes. It also says where each kind of object lives.
-The files that own a kind add only that kind's own fields and rules.
-
 - **Area:** `objects` (rules `OBJECTS-n`, codes `objects.*`)
-- **Owns:** the envelope of an object, the grammar of names and labels,
-  selectors and target sets, references, strict input, defaults, change
-  classes, and the place of each kind
+- **Owns:** Object envelope, identity, labels, selectors, references, defaults and
+  change classes
 - **Related:** [kinds](kinds.md), [environment](environment.md),
-  [input](../lifecycle/input.md), [plan](../lifecycle/plan.md),
-  [apply](../lifecycle/apply.md), [secrets](../trust/secrets.md)
-
-## Scope
-
-- The list of kinds and the recommended layout of `blueprint`:
-  [kinds](kinds.md).
-- How Bootwright reads input files, the order of validation, `validate` and
-  `--effective`: [input](../lifecycle/input.md).
-- The shared defaults in `Environment`: [environment](environment.md).
-- What orders steps, the request that a change is compared with, and what a
-  plan does with a changed field: [plan](../lifecycle/plan.md).
-- What `apply` does with a blocked object and with an undeclared one:
-  [apply](../lifecycle/apply.md).
-- Secret types and the keyring: [secrets](../trust/secrets.md).
-- Selection flags on the command line (`cli.empty-selection`):
-  [cli](../cli/cli.md).
-- The add-on runs that a binding's selection gives:
-  [bindings](../gitops/bindings.md).
-- Diagnostic classes and exit codes: [output](../cli/output.md).
+  [input](../lifecycle/input.md), [plan](../lifecycle/plan.md)
 
 ## Model
 
@@ -42,7 +17,7 @@ The files that own a kind add only that kind's own fields and rules.
 | selector | `matchLabels` and `matchExpressions`. It chooses objects of one kind by their labels. |
 | target set | `kind` and exactly one of `names` or `selector`. A field uses it to choose several objects. |
 | object reference | A field that names one object (`...Ref`) or several (`...Refs`). The field fixes the kind. |
-| entry reference | A `...Ref` field that names an entry of a list keyed by `name`, in the same object or in the object that a sibling reference names. Its field table names the list. |
+| entry reference | A `...Ref` field that names an entry of a list keyed by `name` or a documented native key (such as a Ceph service), in the same object or in the object that a sibling reference names. Its field table names the list. |
 | default | The value that a field takes when the object does not declare it. |
 | change class | What a change of a field does after its object exists: `live`, `immutable` or `initial`. |
 
@@ -51,8 +26,8 @@ The files that own a kind add only that kind's own fields and rules.
 `status` show it ([state](../lifecycle/state.md)).
 
 A reference holds names only, never a kind. The `names` of a target set are
-object references too. A field that names neither an object nor an entry
-never ends in `Ref`. The input maps of an `AddonBinding`
+object references too. References to package inputs, exported outputs and named steps also use
+`Ref`. Other literal values never end in `Ref`. The input maps of an `AddonBinding`
 (`spec.inputs.objects` and `spec.inputs.secrets`) are the one exception to
 the suffix: the key is the package's input name and the value is a name
 ([bindings](../gitops/bindings.md)). A binding names its add-on by
@@ -85,7 +60,7 @@ metadata:
 spec:
   addon:
     name: fdf-external-ceph
-    version: 0.1.0
+    version: 0.1.1
 
   targets:
     kind: OpenShiftCluster
@@ -214,6 +189,17 @@ A field that names a Secret of a type it does not accept is refused by
 a Machine after its provider. [plan](../lifecycle/plan.md) owns where an
 order comes from.
 
+### Collections
+
+- **OBJECTS-31** Bootwright MUST compare independently owned members by
+  stable key. A reorder alone has no effect. Reject duplicate keys and
+  distinguish an addition from a replacement. Omitting an owned member
+  preserves it until its domain permits explicit retirement.
+- **OBJECTS-32** Bootwright MUST preserve execution or precedence order
+  for flows, release paths, overrides, resolvers and any other list whose
+  field contract assigns meaning to its order. A set of allowed destinations
+  has no implicit first choice.
+
 ### Defaults
 
 - **OBJECTS-24** When an object omits a field, Bootwright MUST take its value
@@ -223,7 +209,12 @@ order comes from.
 - **OBJECTS-25** Bootwright MUST NOT write a default into an input file.
 - **OBJECTS-26** Bootwright MUST NOT take from a default a value that has a
   sensitive effect, such as an erase of a disk or an exception to TLS
-  verification.
+  verification. Keep the repository, engine, destination and rights
+  of each GitOps grant together on the binding. Declare delivery choices,
+  non-default sources and sensitive placements where they take effect.
+  Reject a default for a field restricted to explicit values even when
+  the default is null. Recheck resolved changes against recorded scope
+  when planning, including selector expansion.
 - **OBJECTS-27** Bootwright MUST NOT give `metadata.name` or
   `metadata.labels` a default.
 
@@ -315,6 +306,26 @@ Proves: OBJECTS-30.
 - When the operator runs `bootwright validate`
 - Then Bootwright refuses with `input.invalid`
 - And the message says that an `Addon` lives in a package in the catalog
+
+### OBJECTS-S6 Invalid documents
+
+Proves: OBJECTS-2, OBJECTS-3, OBJECTS-4, OBJECTS-5, OBJECTS-6.
+
+Start with a valid Machine. Independently repeat a key, introduce an
+alias, append another Machine document or change the API version.
+Each validation refuses the file with `input.invalid`. Moving the
+duplicate object into a second file names both sources. Two distinct
+Secret documents in one file pass this check.
+
+### OBJECTS-S7 Reference boundaries
+
+Proves: OBJECTS-20, OBJECTS-21, OBJECTS-22, OBJECTS-23.
+
+Remove the referenced BareMetalHost while keeping a Machine of the same
+name. Validation reports `input.unknown-reference` at `spec.hardware.hostRef`.
+Restoring the host resolves it. A missing provider attachment reports the
+same code at the NIC reference. Repeating a name in a binding's target set
+instead yields `input.invalid`.
 
 ## Diagnostics
 

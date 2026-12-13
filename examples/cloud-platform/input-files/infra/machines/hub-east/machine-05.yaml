@@ -4,7 +4,7 @@ metadata:
   name: hub-east-worker-02
 
 spec:
-  site: dc1
+  siteRef: dc1
 
   hardware:
     providerRef: kubevirt-ocp-east
@@ -12,10 +12,10 @@ spec:
 
     nics:
       - name: eth0
-        segmentRef: virtual-cluster-machine
+        attachmentRef: virtual-cluster-machine
 
       - name: eth1
-        segmentRef: virtual-cluster-ceph-public
+        attachmentRef: virtual-cluster-ceph-public
 
   os:
     clusterInstalled: {}

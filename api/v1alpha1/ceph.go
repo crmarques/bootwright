@@ -1,43 +1,60 @@
 package v1alpha1
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // CephClusterSpec describes the installation baseline. Subsequent releases
 // belong to ordered ceph-upgrade bindings. Only vendor documents are open.
 type CephClusterSpec struct {
-	Image               string              `json:"image"`
-	Images              map[string]string   `json:"images,omitzero"`
-	Packages            CephPackages        `json:"packages"`
-	Proxy               *ProxyReference     `json:"proxy,omitempty"`
-	Registry            CephRegistry        `json:"registry"`
-	License             *CephLicense        `json:"license,omitempty"`
-	CallHome            string              `json:"callHome,omitempty" enum:"enabled,disabled"`
-	SSH                 CephSSH             `json:"ssh"`
-	BootstrapMachineRef string              `json:"bootstrapMachineRef"`
-	Hosts               []CephHost          `json:"hosts"`
-	PublicNetworkRefs   []string            `json:"publicNetworkRefs"`
-	ClusterNetworkRefs  []string            `json:"clusterNetworkRefs,omitzero"`
-	FIPS                *bool               `json:"fips,omitempty"`
-	Stretch             *CephStretch        `json:"stretch,omitempty"`
-	Services            []map[string]any    `json:"services"`
-	ServiceSecrets      []CephServiceSecret `json:"serviceSecrets,omitzero"`
-	Logins              CephLogins          `json:"logins"`
-	SignOn              *CephSignOn         `json:"signOn,omitempty"`
+	Release         CephRelease       `json:"release" explicit:"*"`
+	Sources         CephSources       `json:"sources" explicit:"*"`
+	AuxiliaryImages map[string]string `json:"auxiliaryImages,omitzero" explicit:"*"`
+	Topology        CephTopology      `json:"topology"`
+	Networking      CephNetworking    `json:"networking"`
+	Security        CephSecurity      `json:"security,omitzero"`
+	Access          CephAccess        `json:"access"`
+	Orchestration   CephOrchestration `json:"orchestration"`
+	Vendor          CephVendor        `json:"vendor,omitzero"`
 }
-
-type CephPackages struct {
-	Version        string `json:"version"`
-	Repository     string `json:"repository,omitempty"`
+type CephRelease struct {
+	DaemonImage        string `json:"daemonImage"`
+	HostPackageVersion string `json:"hostPackageVersion"`
+}
+type CephSources struct {
+	Images            ImageSource        `json:"images"`
+	PackageRepository *PackageRepository `json:"packageRepository,omitempty"`
+}
+type PackageRepository struct {
+	URL            string `json:"url"`
 	TrustBundleRef string `json:"trustBundleRef,omitempty"`
 }
-
-type CephRegistry struct {
-	CredentialsRef string `json:"credentialsRef"`
-	TrustBundleRef string `json:"trustBundleRef,omitempty"`
+type CephTopology struct {
+	BootstrapMachineRef string       `json:"bootstrapMachineRef"`
+	Hosts               []CephHost   `json:"hosts"`
+	Stretch             *CephStretch `json:"stretch,omitempty"`
+}
+type CephNetworking struct {
+	PublicNetworkRefs  []string `json:"publicNetworkRefs"`
+	ClusterNetworkRefs []string `json:"clusterNetworkRefs,omitzero"`
+	EgressProfileRef   string   `json:"egressProfileRef,omitempty"`
+}
+type CephSecurity struct {
+	FIPS *bool `json:"fips,omitempty"`
+}
+type CephOrchestration struct {
+	PreflightPackageVersion string              `json:"preflightPackageVersion" explicit:"*"`
+	Services                []map[string]any    `json:"services" explicit:"*"`
+	ServiceSecrets          []CephServiceSecret `json:"serviceSecrets,omitzero" explicit:"*"`
+}
+type CephVendor struct {
+	License  *CephLicense `json:"license,omitempty"`
+	CallHome string       `json:"callHome,omitempty" enum:"enabled,disabled"`
 }
 
 type CephLicense struct {
-	Accept *bool `json:"accept,omitempty"`
+	Accept *bool `json:"accept,omitempty" explicit:"*"`
 }
 
 type CephSSH struct {
@@ -51,90 +68,98 @@ type CephHost struct {
 }
 
 type CephStretch struct {
-	DataSites            []string `json:"dataSites"`
+	DataSiteRefs         []string `json:"dataSiteRefs"`
 	TiebreakerMachineRef string   `json:"tiebreakerMachineRef"`
 }
 
 type CephServiceSecret struct {
-	Service   string `json:"service"`
-	Path      string `json:"path"`
-	SecretRef string `json:"secretRef"`
-	Part      string `json:"part"`
+	ServiceRef string `json:"serviceRef"`
+	Path       string `json:"path"`
+	SecretRef  string `json:"secretRef"`
+	Part       string `json:"part"`
 }
 
-type CephLogins struct {
-	DashboardRef  string `json:"dashboardRef"`
-	MonitoringRef string `json:"monitoringRef,omitempty"`
-	GrafanaRef    string `json:"grafanaRef,omitempty"`
+type CephDashboard struct {
+	AdminRef string    `json:"adminRef"`
+	OIDC     *CephOIDC `json:"oidc,omitempty"`
+}
+type CephAccess struct {
+	SSH           CephSSH       `json:"ssh"`
+	Dashboard     CephDashboard `json:"dashboard"`
+	MonitoringRef string        `json:"monitoringRef,omitempty"`
+	GrafanaRef    string        `json:"grafanaRef,omitempty"`
 }
 
-type CephSignOn struct {
-	OIDCProviderRef string         `json:"oidcProviderRef"`
+type CephOIDC struct {
+	ProviderRef     string         `json:"providerRef"`
 	ClientID        string         `json:"clientId"`
 	ClientSecretRef string         `json:"clientSecretRef"`
 	CookieSecretRef string         `json:"cookieSecretRef"`
-	ServiceSpec     map[string]any `json:"serviceSpec,omitzero"`
+	ServiceSpec     map[string]any `json:"serviceSpec,omitzero" explicit:"*"`
 }
 
 func (s CephClusterSpec) validate() error {
-	hosts := make(map[string]bool, len(s.Hosts))
-	for _, host := range s.Hosts {
+	if !packageVersion.MatchString(s.Orchestration.PreflightPackageVersion) {
+		return fmt.Errorf("spec.orchestration.preflightPackageVersion requires an exact cephadm-ansible RPM version-release")
+	}
+	for _, image := range s.AuxiliaryImages {
+		if !relativeImage(image) {
+			return fmt.Errorf("spec.auxiliaryImages requires relative pinned images")
+		}
+	}
+	hosts := make(map[string]bool, len(s.Topology.Hosts))
+	for _, host := range s.Topology.Hosts {
 		if hosts[host.MachineRef] {
-			return fmt.Errorf("spec.hosts repeats a machineRef")
+			return fmt.Errorf("spec.topology.hosts repeats a machineRef")
 		}
 		hosts[host.MachineRef] = true
 	}
-	if len(hosts) < 3 || !hosts[s.BootstrapMachineRef] {
-		return fmt.Errorf("spec.hosts requires at least three hosts including bootstrapMachineRef")
+	if len(hosts) < 3 || !hosts[s.Topology.BootstrapMachineRef] {
+		return fmt.Errorf("spec.topology.hosts requires at least three hosts including bootstrapMachineRef")
 	}
-	if len(s.PublicNetworkRefs) == 0 {
-		return fmt.Errorf("spec.publicNetworkRefs requires a network")
+	if len(s.Networking.PublicNetworkRefs) == 0 {
+		return fmt.Errorf("spec.networking.publicNetworkRefs requires a network")
 	}
-	if stretch := s.Stretch; stretch != nil {
-		if len(stretch.DataSites) != 2 || stretch.DataSites[0] == stretch.DataSites[1] {
-			return fmt.Errorf("spec.stretch.dataSites requires two distinct sites")
+	if stretch := s.Topology.Stretch; stretch != nil {
+		if len(stretch.DataSiteRefs) != 2 || stretch.DataSiteRefs[0] == stretch.DataSiteRefs[1] {
+			return fmt.Errorf("spec.topology.stretch.dataSiteRefs requires two distinct sites")
 		}
 		if !hosts[stretch.TiebreakerMachineRef] {
-			return fmt.Errorf("spec.stretch.tiebreakerMachineRef must name a host")
+			return fmt.Errorf("spec.topology.stretch.tiebreakerMachineRef must name a host")
 		}
 	}
 
-	services := make(map[string]bool)
+	services, err := s.serviceIndex()
+	if err != nil {
+		return err
+	}
 	authEnabled := false
-	for i, svc := range s.Services {
-		if hasCephCredential(svc) {
-			return fmt.Errorf("spec.services[%d] must bind credentials through serviceSecrets", i)
-		}
-		kind, _ := svc["service_type"].(string)
-		switch kind {
-		case "", "host", "oauth2-proxy":
-			return fmt.Errorf("spec.services[%d].service_type is missing or unsupported", i)
+	for _, svc := range services {
+		switch svc.kind {
 		case "mgmt-gateway":
-			cfg, _ := svc["spec"].(map[string]any)
-			authEnabled = authEnabled || cfg["enable_auth"] == true
+			authEnabled = authEnabled || svc.config["enable_auth"] == true
 		case "prometheus", "alertmanager":
-			if s.Logins.MonitoringRef == "" {
-				return fmt.Errorf("spec.logins.monitoringRef is required for monitoring")
+			if s.Access.MonitoringRef == "" {
+				return fmt.Errorf("spec.access.monitoringRef is required for monitoring")
 			}
 		case "grafana":
-			if s.Logins.GrafanaRef == "" {
-				return fmt.Errorf("spec.logins.grafanaRef is required for Grafana")
+			if s.Access.GrafanaRef == "" {
+				return fmt.Errorf("spec.access.grafanaRef is required for Grafana")
 			}
 		}
-		services[kind] = true
 	}
-	if !services["mon"] || !services["mgr"] {
-		return fmt.Errorf("spec.services requires mon and mgr services")
+	if services["mon"].kind == "" || services["mgr"].kind == "" {
+		return fmt.Errorf("spec.orchestration.services requires mon and mgr services")
 	}
-	if s.SignOn != nil {
+	if s.Access.Dashboard.OIDC != nil {
 		if !authEnabled {
-			return fmt.Errorf("spec.signOn requires a mgmt-gateway with enable_auth")
+			return fmt.Errorf("spec.access.dashboard.oidc requires a mgmt-gateway with enable_auth")
 		}
-		cfg := s.SignOn.ServiceSpec
+		cfg := s.Access.Dashboard.OIDC.ServiceSpec
 		_, hasClient := cfg["client_id"]
 		_, hasIssuer := cfg["oidc_issuer_url"]
 		if hasClient || hasIssuer || hasCephCredential(cfg) {
-			return fmt.Errorf("spec.signOn.serviceSpec contains a reserved field")
+			return fmt.Errorf("spec.access.dashboard.oidc.serviceSpec contains a reserved field")
 		}
 	}
 	return nil
@@ -146,8 +171,10 @@ func hasCephCredential(value any) bool {
 	switch x := value.(type) {
 	case map[string]any:
 		for key, child := range x {
-			switch key {
-			case "password", "token", "ssl_key", "private_key", "client_secret", "cookie_secret":
+			switch strings.ToLower(key) {
+			case "password", "token", "ssl_key", "private_key", "client_secret", "cookie_secret",
+				"access_key", "secret_key", "client_key", "server_key", "rgw_frontend_ssl_certificate",
+				"monitor_password", "keepalived_password":
 				return true
 			}
 			if hasCephCredential(child) {
@@ -162,4 +189,104 @@ func hasCephCredential(value any) bool {
 		}
 	}
 	return false
+}
+
+// cephService projects only fields used by Bootwright. Keep the original
+// document for vendor validation and preserve its service_type and service_id.
+type cephService struct {
+	kind      string
+	backend   string
+	config    map[string]any
+	placement map[string]any
+}
+
+func (s CephClusterSpec) serviceIndex() (map[string]cephService, error) {
+	services := make(map[string]cephService, len(s.Orchestration.Services))
+	for i, doc := range s.Orchestration.Services {
+		kind, _ := doc["service_type"].(string)
+		id, _ := doc["service_id"].(string)
+		_, hasID := doc["service_id"]
+		if !validName(kind) || kind == "host" || kind == "oauth2-proxy" || hasID && !labelPart.MatchString(id) {
+			return nil, fmt.Errorf("spec.orchestration.services[%d] has a missing or invalid service_type or service_id", i)
+		}
+		key := kind
+		if hasID {
+			key += "." + id
+		}
+		if name, ok := doc["service_name"]; services[key].kind != "" || ok && name != key {
+			return nil, fmt.Errorf("spec.orchestration.services[%d] repeats or contradicts its service key", i)
+		}
+		if hasCephCredential(doc) {
+			return nil, fmt.Errorf("spec.orchestration.services[%d] must bind credentials through serviceSecrets", i)
+		}
+		config, _ := doc["spec"].(map[string]any)
+		placement, _ := doc["placement"].(map[string]any)
+		if doc["spec"] != nil && config == nil || doc["placement"] != nil && placement == nil {
+			return nil, fmt.Errorf("spec.orchestration.services[%d] requires mappings for spec and placement", i)
+		}
+		if kind == "rgw" {
+			for _, field := range []string{"rgw_realm", "rgw_zonegroup", "rgw_zone"} {
+				_, nested := config[field]
+				_, topLevel := doc[field]
+				if nested || topLevel {
+					return nil, fmt.Errorf("spec.orchestration.services[%d] must leave realm and zone selection to CephObjectGateway", i)
+				}
+			}
+		}
+		backend, _ := config["backend_service"].(string)
+		services[key] = cephService{kind: kind, backend: backend, config: config, placement: placement}
+	}
+	for _, svc := range services {
+		if svc.kind == "ingress" && (services[svc.backend].kind == "" || services[svc.backend].kind == "ingress") {
+			return nil, fmt.Errorf("spec.orchestration.services ingress requires a declared non-ingress spec.backend_service")
+		}
+	}
+	destinations := make(map[[2]string]string)
+	for i, b := range s.Orchestration.ServiceSecrets {
+		svc, ok := services[b.ServiceRef]
+		dest := [2]string{b.ServiceRef, b.Path}
+		field := strings.TrimPrefix(b.Path, "/spec/")
+		_, present := svc.config[field]
+		if !ok || b.SecretRef == "" || present || destinations[dest] != "" || !b.allowed(svc.kind) {
+			return nil, fmt.Errorf("spec.orchestration.serviceSecrets[%d] has an unknown service, invalid part or conflicting destination", i)
+		}
+		destinations[dest] = b.SecretRef
+	}
+	for _, binding := range s.Orchestration.ServiceSecrets {
+		var paired string
+		switch binding.Path {
+		case "/spec/ssl_cert", "/spec/server_cert", "/spec/client_cert":
+			paired = strings.TrimSuffix(binding.Path, "_cert") + "_key"
+		case "/spec/ssl_key", "/spec/server_key", "/spec/client_key":
+			paired = strings.TrimSuffix(binding.Path, "_key") + "_cert"
+		default:
+			continue
+		}
+		if destinations[[2]string{binding.ServiceRef, paired}] != binding.SecretRef {
+			return nil, fmt.Errorf("spec.orchestration.serviceSecrets requires a matching certificate and key")
+		}
+	}
+	return services, nil
+}
+
+// Only exact pointers to known scalar fields can receive a Secret part.
+// ValidateCeph also checks the referenced Secret's type and declared parts.
+func (b CephServiceSecret) allowed(kind string) bool {
+	switch b.Path {
+	case "/spec/ssl_cert", "/spec/ssl_key":
+		return (kind == "rgw" || kind == "ingress" || kind == "mgmt-gateway") && b.tlsPart()
+	case "/spec/server_key", "/spec/client_key", "/spec/server_cert", "/spec/client_cert":
+		return kind == "nvmeof" && b.tlsPart()
+	case "/spec/root_ca_cert":
+		return kind == "nvmeof" && b.Part == "ca.crt"
+	case "/spec/monitor_password", "/spec/keepalived_password":
+		return kind == "ingress"
+	}
+	return false
+}
+func (b CephServiceSecret) tlsPart() bool {
+	if strings.HasSuffix(b.Path, "_key") {
+		return b.Part == "tls.key"
+	}
+	return b.Part == "tls.crt"
 }

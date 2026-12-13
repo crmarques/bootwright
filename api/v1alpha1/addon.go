@@ -3,6 +3,7 @@ package v1alpha1
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -10,14 +11,16 @@ import (
 // AddonSpec is a package descriptor. The selected package gives dynamic
 // binding inputs their types and defines which inputs may reach Git.
 type AddonSpec struct {
-	Version     string        `json:"version"`
-	Description string        `json:"description,omitempty"`
-	Target      AddonTarget   `json:"target"`
-	Repeatable  *bool         `json:"repeatable,omitempty"`
-	Inputs      *AddonInputs  `json:"inputs,omitempty"`
-	Requires    []Requirement `json:"requires,omitzero"`
-	Flow        []Step        `json:"flow"`
-	Delivers    []Capability  `json:"delivers,omitzero"`
+	Version              string                `json:"version"`
+	Description          string                `json:"description,omitempty"`
+	Target               AddonTarget           `json:"target"`
+	SupportsDirect       *bool                 `json:"supportsDirect,omitempty"`
+	ExternalRequirements []ExternalRequirement `json:"externalRequirements,omitzero"`
+	Repeatable           *bool                 `json:"repeatable,omitempty"`
+	Inputs               *AddonInputs          `json:"inputs,omitempty"`
+	Requires             []Requirement         `json:"requires,omitzero"`
+	Flow                 []Step                `json:"flow"`
+	Delivers             []Capability          `json:"delivers,omitzero"`
 }
 type AddonTarget struct {
 	Kind Kind `json:"kind" enum:"OpenShiftCluster,CephCluster,Machine,Fleet"`
@@ -38,11 +41,17 @@ type ValueInput struct {
 }
 type ObjectInput struct {
 	InputDefinition
-	Kind Kind `json:"kind" enum:"OpenShiftCluster,CephCluster,Machine,CephPool,CephFilesystem"`
+	Kind Kind `json:"kind" enum:"OpenShiftCluster,CephCluster,Machine,CephPool,CephFilesystem,CephObjectBucket,LDAPServer,OIDCProvider"`
 }
 type SecretInput struct {
 	InputDefinition
-	Type string `json:"type" enum:"token,usernamePassword,caBundle,tlsCertificate,sshKeyPair,dockerConfigJson,opaque"`
+	Parts []string `json:"parts,omitzero"`
+	Type  string   `json:"type" enum:"token,usernamePassword,caBundle,tlsCertificate,sshKeyPair,dockerConfigJson,opaque"`
+}
+type ExternalRequirement struct {
+	Name     string `json:"name"`
+	InputRef string `json:"inputRef"`
+	Check    string `json:"check" enum:"dnsTLS,postgresql,redis,s3"`
 }
 type Requirement struct {
 	Capability string `json:"capability"`
@@ -102,9 +111,10 @@ type PlaybookTarget struct {
 	Access *bool `json:"access,omitempty"`
 }
 type StepOutput struct {
-	Name     string `json:"name"`
-	Secret   *bool  `json:"secret,omitempty"`
-	ExpiryOf string `json:"expiryOf,omitempty"`
+	Name     string   `json:"name"`
+	Type     string   `json:"type" enum:"string,integer,boolean,list,object,addressRanges,token,usernamePassword,caBundle,tlsCertificate,sshKeyPair,dockerConfigJson,opaque"`
+	Parts    []string `json:"parts,omitzero"`
+	ExpiryOf string   `json:"expiryOf,omitempty"`
 }
 type OutputRef struct {
 	StepRef   string `json:"stepRef"`
@@ -260,17 +270,20 @@ func (a AddonSpec) validate() error {
 		return errors.New("expected a package version and nonempty flow")
 	}
 	kubernetes := a.Target.Kind == OpenShiftCluster || a.Target.Kind == Fleet
-	engine := false
+	capabilities := map[string]bool{}
 	for _, c := range a.Delivers {
-		if c.Capability == "gitOpsEngine" {
-			engine = true
+		if c.Capability == "" || capabilities[c.Capability] {
+			return errors.New("capabilities must be nonempty and unique")
 		}
+		capabilities[c.Capability] = true
 		if !kubernetes && len(c.Ready) > 0 {
 			return errors.New("capability checks need a Kubernetes target")
 		}
 	}
 	seen := map[string]bool{}
 	repository := false
+	engine := capabilities["gitOpsEngine"]
+	packaged := false
 	for _, s := range a.Flow {
 		if seen[s.Name] {
 			return errors.New("duplicate step name")
@@ -283,7 +296,7 @@ func (a AddonSpec) validate() error {
 			return errors.New("cluster access requires an OpenShift target")
 		}
 		if k := s.K8s; k != nil {
-			if (k.ApplyBy == "bootwright") != engine {
+			if (k.ApplyBy == "bootwright") != engine || engine && k.Source == "repository" {
 				return errors.New("only engine steps require direct application")
 			}
 			if k.Source == "repository" {
@@ -291,18 +304,26 @@ func (a AddonSpec) validate() error {
 					return errors.New("duplicate repository source")
 				}
 				repository = true
+			} else {
+				packaged = true
 			}
 		}
 	}
-	return a.validateReferences()
+	if a.SupportsDirect != nil && *a.SupportsDirect && (a.Target.Kind != OpenShiftCluster || !packaged || repository || engine || capabilities["gitServer"]) {
+		return errors.New("supportsDirect requires ordinary package-sourced cluster steps")
+	}
+	_, err := a.exports()
+	return err
 }
 
-// PACKAGES-2 and PACKAGES-5 require each named input to have one group
-// and one destination, even when several steps use it.
+// PACKAGES-5 permits a playbook to reuse a plain value. Remember any
+// Git consumer because such an input cannot be exported to other packages.
 type addonInput struct {
 	group       string
 	objectKind  Kind
-	secretType  string
+	typ         string
+	parts       []string
+	optional    bool
 	destination string
 }
 
@@ -314,54 +335,74 @@ func (index addonInputIndex) use(names []string, group, destination string) erro
 		if input.group != group {
 			return errors.New("undeclared input or wrong input group")
 		}
-		if input.destination != "" && input.destination != destination {
-			return errors.New("an input cannot go to both Git and Bootwright")
+		if input.destination != "gitOps" {
+			input.destination = destination
 		}
-		input.destination = destination
 		index[name] = input
 	}
 	return nil
 }
 
-func (a AddonSpec) validateReferences() error {
+func optionalInput(def InputDefinition) bool { return def.Required != nil && !*def.Required }
+
+func (a AddonSpec) declaredInputs() addonInputIndex {
 	inputs := addonInputIndex{}
 	if in := a.Inputs; in != nil {
 		for _, v := range in.Values {
-			inputs[v.Name] = addonInput{group: "values"}
+			inputs[v.Name] = addonInput{group: "values", typ: v.Type, optional: optionalInput(v.InputDefinition)}
 		}
 		for _, v := range in.Secrets {
-			inputs[v.Name] = addonInput{group: "secrets", secretType: v.Type}
+			inputs[v.Name] = addonInput{group: "secrets", typ: v.Type, parts: v.Parts, optional: optionalInput(v.InputDefinition)}
 		}
 		for _, v := range in.Objects {
-			inputs[v.Name] = addonInput{group: "objects", objectKind: v.Kind}
+			inputs[v.Name] = addonInput{group: "objects", objectKind: v.Kind, optional: optionalInput(v.InputDefinition)}
+		}
+	}
+	return inputs
+}
+
+func (a AddonSpec) exports() (addonInputIndex, error) {
+	inputs := a.declaredInputs()
+	if in := a.Inputs; in != nil {
+		for _, s := range in.Secrets {
+			if err := (SecretSpec{Type: s.Type, Parts: s.Parts}).validate(); err != nil {
+				return nil, err
+			}
 		}
 		if _, empty := inputs[""]; empty || len(inputs) != len(in.Values)+len(in.Secrets)+len(in.Objects) {
-			return errors.New("input names must be nonempty and unique across groups")
+			return nil, errors.New("input names must be nonempty and unique across groups")
 		}
 	}
 	for _, r := range a.Requires {
 		if r.OnInput != "" && inputs[r.OnInput].group != "objects" {
-			return errors.New("onInput must name an object input")
+			return nil, errors.New("onInput must name an object input")
 		}
 	}
 
-	// Only earlier secret outputs may be placed. A public output is
-	// recorded as false and remains available to a capability.
-	outputs := map[OutputRef]bool{}
+	services := map[string]bool{}
+	for _, r := range a.ExternalRequirements {
+		in := inputs[r.InputRef]
+		if !validName(r.Name) || services[r.Name] || in.typ != "string" || in.optional {
+			return nil, errors.New("external requirements need distinct names and required string inputs")
+		}
+		services[r.Name] = true
+	}
+	outputs := map[OutputRef]addonInput{}
 	for i, s := range a.Flow {
 		if err := s.validateReferences(a.Target.Kind, inputs, outputs); err != nil {
-			return fmt.Errorf("flow[%d]: %w", i, err)
+			return nil, fmt.Errorf("flow[%d]: %w", i, err)
 		}
 	}
+	exports := addonInputIndex{}
 	for i, c := range a.Delivers {
-		if err := c.validateOutputs(inputs, outputs); err != nil {
-			return fmt.Errorf("delivers[%d]: %w", i, err)
+		if err := c.validateOutputs(inputs, outputs, exports); err != nil {
+			return nil, fmt.Errorf("delivers[%d]: %w", i, err)
 		}
 	}
-	return nil
+	return exports, nil
 }
 
-func (s Step) validateReferences(target Kind, inputs addonInputIndex, outputs map[OutputRef]bool) error {
+func (s Step) validateReferences(target Kind, inputs addonInputIndex, outputs map[OutputRef]addonInput) error {
 	if k := s.K8s; k != nil {
 		destination := "gitOps"
 		if k.ApplyBy == "bootwright" {
@@ -370,7 +411,26 @@ func (s Step) validateReferences(target Kind, inputs addonInputIndex, outputs ma
 		if err := inputs.use(k.Values, "values", destination); err != nil {
 			return err
 		}
-		return inputs.use(k.Secrets, "secrets", destination)
+		for _, a := range s.Approve {
+			e := a.Expect
+			for _, name := range []string{e.StartingCSV, e.CatalogSource, e.CatalogImage, e.Channel} {
+				if name != "" && inputs[name].typ != "string" {
+					return errors.New("approval requires string inputs")
+				}
+			}
+		}
+		if len(k.Secrets) > 0 && k.ApplyBy != "bootwright" {
+			return errors.New("k8s.secrets is restricted to controller-only engine trust")
+		}
+		if err := inputs.use(k.Secrets, "secrets", "bootwright"); err != nil {
+			return err
+		}
+		for _, name := range k.Secrets {
+			if inputs[name].typ != "caBundle" {
+				return errors.New("k8s.secrets requires caBundle inputs")
+			}
+		}
+		return nil
 	}
 	if p := s.Ansible; p != nil {
 		if err := inputs.use(p.Values, "values", "bootwright"); err != nil {
@@ -396,61 +456,218 @@ func (s Step) validateReferences(target Kind, inputs addonInputIndex, outputs ma
 			if _, ok := outputs[ref]; ok || o.Name == "" {
 				return errors.New("step output names must be nonempty and unique")
 			}
-			if o.ExpiryOf != "" && !slices.Contains(p.Secrets, o.ExpiryOf) {
+			if o.ExpiryOf != "" && (o.Type != "string" || !slices.Contains(p.Secrets, o.ExpiryOf)) {
 				return errors.New("expiryOf must name a Secret input of this step")
 			}
-			outputs[ref] = o.Secret != nil && *o.Secret
+			if err := (SecretSpec{Type: o.Type, Parts: o.Parts}).validate(); err != nil {
+				return err
+			}
+			group := "secrets"
+			switch o.Type {
+			case "string", "integer", "boolean", "list", "object", "addressRanges":
+				group = "values"
+			}
+			outputs[ref] = addonInput{group: group, typ: o.Type, parts: o.Parts}
 		}
 	}
 	for _, p := range s.PlaceSecrets {
+		source := inputs[p.InputRef]
 		if p.FromStep != nil {
-			if !outputs[*p.FromStep] {
+			source = outputs[*p.FromStep]
+			if source.group != "secrets" {
 				return errors.New("placement requires a secret output of an earlier step")
 			}
 		} else if err := inputs.use([]string{p.InputRef}, "secrets", "bootwright"); err != nil {
 			return err
 		}
+		if p.Key != "" && !(source.typ == "token" || source.typ == "caBundle" || source.typ == "dockerConfigJson" || source.typ == "opaque" && len(source.parts) == 1) {
+			return errors.New("key requires a single-part Secret")
+		}
 	}
 	return nil
 }
 
-func (c Capability) validateOutputs(inputs addonInputIndex, outputs map[OutputRef]bool) error {
-	names := map[string]bool{}
+func (c Capability) validateOutputs(inputs addonInputIndex, outputs map[OutputRef]addonInput, exports addonInputIndex) error {
+	names := map[string]string{}
 	for _, out := range c.Outputs {
 		if !exactlyOne(out.Value != nil, out.InputRef != "", out.FromStep != nil) {
 			return errors.New("expected exactly one capability output source")
 		}
-		if out.Name == "" || names[out.Name] {
-			return errors.New("capability output names must be nonempty and unique")
+		if _, ok := exports[out.Name]; ok || out.Name == "" {
+			return errors.New("capability output names must be nonempty and unique across the package")
 		}
-		names[out.Name] = true
-		if out.InputRef != "" {
+		source := addonInput{group: "values", typ: "string"}
+		switch {
+		case out.InputRef != "":
 			in, ok := inputs[out.InputRef]
-			if !ok || in.destination == "gitOps" {
-				return errors.New("capability output requires a declared input outside Git")
+			if !ok || in.destination == "gitOps" || in.group == "objects" {
+				return errors.New("capability output requires a declared value or Secret input outside Git")
 			}
-		}
-		if out.FromStep != nil {
-			if _, ok := outputs[*out.FromStep]; !ok {
+			source = in
+		case out.FromStep != nil:
+			in, ok := outputs[*out.FromStep]
+			if !ok {
 				return errors.New("capability output names an unknown step output")
 			}
+			source = in
 		}
-		if c.Capability == "gitServer" && (out.Name == "writeCredentials" || out.Name == "readCredentials") {
-			typ := inputs[out.InputRef].secretType
-			if typ != "token" && typ != "usernamePassword" && (out.FromStep == nil || !outputs[*out.FromStep]) {
-				return errors.New("Git credentials require a token, usernamePassword or secret step output")
-			}
-		}
+		names[out.Name] = source.typ
+		exports[out.Name] = source
 	}
 	switch c.Capability {
 	case "gitServer":
-		if !names["url"] || !names["writeCredentials"] || !names["readCredentials"] || !names["trustBundle"] {
-			return errors.New("gitServer requires url, writeCredentials, readCredentials and trustBundle outputs")
+		if host := inputs["host"]; host.group != "values" || host.typ != "string" || host.optional {
+			return errors.New("gitServer requires a host string input")
+		}
+		if names["trustBundle"] != "caBundle" || inputs["trustBundle"].typ != "caBundle" || inputs["trustBundle"].optional || !slices.ContainsFunc(c.Outputs, func(o CapabilityOutput) bool { return o.Name == "trustBundle" && o.InputRef == "trustBundle" }) {
+			return errors.New("gitServer requires the trustBundle CA output")
 		}
 	case "gitOpsEngine":
-		if !names["namespace"] {
-			return errors.New("gitOpsEngine requires a namespace output")
+		if names["namespace"] != "string" {
+			return errors.New("gitOpsEngine requires a string namespace output")
 		}
 	}
 	return nil
+}
+
+// CheckOutput checks a consumer input against the typed export of a resolved
+// producer. Its private step outputs are never available through this API.
+func (a AddonSpec) CheckOutput(input string, producer AddonSpec, output string) error {
+	exports, err := producer.exports()
+	if err != nil {
+		return err
+	}
+	from, ok := exports[output]
+	to := a.declaredInputs()[input]
+	if !ok || from.group != to.group || from.typ != to.typ || !slices.Equal(slices.Sorted(slices.Values(from.parts)), slices.Sorted(slices.Values(to.parts))) {
+		return errors.New("missing output or incompatible input type or Secret parts")
+	}
+	return nil
+}
+
+// CheckBinding checks one target's effective inputs after applying overrides.
+// The caller resolves the package name, referenced objects and producer runs.
+func (a AddonSpec) CheckBinding(b AddonBindingSpec) error {
+	if err := a.checkPlacement(b); err != nil {
+		return err
+	}
+	var problems []error
+	a.checkInputs(b, func(_, _ string, err error) { problems = append(problems, err) })
+	return errors.Join(problems...)
+}
+
+func (a AddonSpec) checkPlacement(b AddonBindingSpec) error {
+	if err := b.validate(); err != nil {
+		return err
+	}
+	if b.Targets.Kind != a.Target.Kind || b.Addon.Version != a.Version {
+		return errors.New("binding target or version does not match package")
+	}
+	ordinary, repository := false, false
+	for _, step := range a.Flow {
+		if k := step.K8s; k != nil && k.ApplyBy != "bootwright" {
+			ordinary = true
+			repository = repository || k.Source == "repository"
+		}
+	}
+	if ordinary != (b.Direct != nil || b.GitOps != nil) || b.Direct != nil && (a.SupportsDirect == nil || !*a.SupportsDirect) {
+		return errors.New("delivery choice does not match package")
+	}
+	if repository != (b.GitOps != nil && b.GitOps.Path != "") {
+		return errors.New("gitOps.path is required exactly for repository steps")
+	}
+
+	return nil
+}
+
+// ValidCatalogImage checks the same digest pin in binding values and Git renders.
+func ValidCatalogImage(ref string) bool {
+	return strings.Contains(ref, "@sha256:") && validateImageReference(ref) == nil
+}
+
+func (a AddonSpec) checkInputs(b AddonBindingSpec, report func(group, name string, err error)) {
+	var effective BindingInputs
+	if b.Inputs != nil {
+		effective = *b.Inputs
+	}
+	if err := effective.validate(); err != nil {
+		report("", "", err)
+		return
+	}
+	inputs := a.declaredInputs()
+	for _, step := range a.Flow {
+		for _, approval := range step.Approve {
+			name := approval.Expect.CatalogImage
+			if image, ok := effective.Values[name].(string); name != "" && ok && !ValidCatalogImage(image) {
+				report("values", name, errors.New("catalog image requires a registry, repository and SHA-256 digest"))
+			}
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(effective.Values)) {
+		in := inputs[name]
+		if in.group != "values" || !in.accepts(effective.Values[name]) {
+			report("values", name, errors.New("undeclared or mistyped value input"))
+		}
+		delete(inputs, name)
+	}
+	for _, name := range slices.Sorted(maps.Keys(effective.Objects)) {
+		if inputs[name].group != "objects" {
+			report("objects", name, errors.New("undeclared or mistyped object input"))
+		}
+		delete(inputs, name)
+	}
+	for _, name := range slices.Sorted(maps.Keys(effective.Secrets)) {
+		if inputs[name].group != "secrets" {
+			report("secrets", name, errors.New("undeclared or mistyped Secret input"))
+		}
+		delete(inputs, name)
+	}
+	for _, name := range slices.Sorted(maps.Keys(effective.From)) {
+		if group := inputs[name].group; group != "values" && group != "secrets" {
+			report("from", name, errors.New("a producer can supply only a declared value or Secret"))
+		}
+		delete(inputs, name)
+	}
+	for _, name := range slices.Sorted(maps.Keys(inputs)) {
+		if !inputs[name].optional {
+			report("", "", fmt.Errorf("missing required input %q", name))
+		}
+	}
+	services := maps.Clone(b.ExternalServices)
+	for _, r := range a.ExternalRequirements {
+		if _, supplied := effective.From[r.InputRef]; supplied {
+			continue
+		}
+		if _, ok := services[r.Name]; !ok {
+			report("", "", fmt.Errorf("missing external service %q", r.Name))
+		}
+		delete(services, r.Name)
+	}
+	if len(services) > 0 {
+		report("", "", errors.New("unexpected external service"))
+	}
+}
+
+func (in addonInput) accepts(v any) bool {
+	switch value := v.(type) {
+	case string:
+		return in.typ == "string"
+	case int, int64, uint64:
+		return in.typ == "integer"
+	case bool:
+		return in.typ == "boolean"
+	case map[string]any:
+		return in.typ == "object"
+	case []any:
+		if in.typ != "addressRanges" {
+			return in.typ == "list"
+		}
+		for _, item := range value {
+			if _, ok := item.(string); !ok {
+				return false
+			}
+		}
+		return len(value) > 0
+	}
+	return false
 }

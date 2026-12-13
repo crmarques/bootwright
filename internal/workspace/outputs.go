@@ -1,0 +1,119 @@
+package workspace
+
+import (
+	"bytes"
+	"errors"
+	"maps"
+	"sync"
+	"time"
+
+	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/trust"
+)
+
+// SaveOutputs publishes every file from a producer in a single encrypted
+// update. The version identifies an attempt, never a hash of secret bytes.
+func (c Context) SaveOutputs(producer, attempt string, parts map[string][]byte) error {
+	if producer == "" || attempt == "" || len(parts) == 0 {
+		return invalidValue
+	}
+	for name, value := range parts {
+		if name == "" || len(value) == 0 {
+			return invalidValue
+		}
+	}
+	keyringWrites.Lock()
+	defer keyringWrites.Unlock()
+	unlock, err := c.lock("keyring", false)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	ring, err := c.Keyring()
+	if err != nil {
+		return err
+	}
+	key := "outputs/" + producer
+	for _, v := range ring[key] {
+		if v.ID == attempt {
+			if !maps.EqualFunc(v.Parts, parts, bytes.Equal) {
+				return errors.New("conflicting output for the same attempt")
+			}
+			return nil
+		}
+	}
+	ring[key] = append(ring[key], Version{ID: attempt, Type: "opaque", Parts: parts})
+	return c.save(ring)
+}
+
+var keyringWrites sync.Mutex
+
+func (c Context) Outputs(producer, attempt string) (map[string][]byte, error) {
+	if attempt == "" {
+		return nil, nil
+	}
+	k, err := c.Keyring()
+	if err != nil {
+		return nil, err
+	}
+	key := "outputs/" + producer
+	return k.Pinned(map[string]string{key: attempt}, key).Parts, nil
+}
+
+// SaveProduced commits newly created parts under their reserved identities.
+// No attempt can silently replace an operator-supplied value.
+func (c Context) SaveProduced(producer string, pins map[string]string, parts map[string][]byte) error {
+	keyringWrites.Lock()
+	defer keyringWrites.Unlock()
+	unlock, err := c.lock("keyring", false)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	ring, err := c.Keyring()
+	if err != nil {
+		return err
+	}
+	for part, value := range parts {
+		key := producer + "/" + part
+		if pins[key] == "" || len(value) == 0 {
+			return invalidValue
+		}
+		if have := ring.Current(key); have.ID != "" {
+			if have.ID != pins[key] || !bytes.Equal(have.Parts[part], value) {
+				return invalidValue
+			}
+			continue
+		}
+		ring[key] = []Version{{ID: pins[key], Type: "opaque", Parts: map[string][]byte{part: value}}}
+	}
+	return c.save(ring)
+}
+
+// NewHostKey produces the key delivered privately to one RHEL installation.
+func NewHostKey() (map[string][]byte, error) {
+	algorithm := "ecdsaP256"
+	return sshPair(&api.SecretGeneration{KeyType: &algorithm})
+}
+
+// PinInstalledHost runs under the context operation lock. Serialize the
+// read/modify/write across concurrently finishing installation workers.
+var hostWrites sync.Mutex
+
+func (c Context) PinInstalledHost(name, address string, key trust.HostKey) error {
+	hostWrites.Lock()
+	defer hostWrites.Unlock()
+	store, err := c.Hosts()
+	if err != nil {
+		return err
+	}
+	if prior, ok := store.Find(name); ok {
+		if prior.Address != address || prior.Port != 22 || prior.HostKey() != key {
+			return diagnostics.ErrIdentityMismatch
+		}
+		return nil
+	}
+	store.Upsert(trust.Record{Machine: name, Address: address, Port: 22, KeyType: key.Type, PublicKey: key.PublicKey, Fingerprint: key.Fingerprint(), Source: "installation", Recorded: time.Now().UTC().Format(time.RFC3339Nano)})
+	return c.SaveHosts(store)
+}

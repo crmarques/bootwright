@@ -21,26 +21,14 @@ spec:
   defaults:
     OpenShiftCluster:
       install:
-        proxy:
-          proxyRef: default
-
-          noProxy:
-            - .example.test
-            - 192.0.2.0/24
-            - 198.51.100.0/24
+        egressProfileRef: platform
 
         ntp:
           - serverRef: default-01
           - serverRef: default-02
 
     MachineInstallProfile:
-      proxy:
-        proxyRef: default
-
-        noProxy:
-          - .example.test
-          - 192.0.2.0/24
-          - 198.51.100.0/24
+      egressProfileRef: platform
 
       ntp:
         - serverRef: default-01

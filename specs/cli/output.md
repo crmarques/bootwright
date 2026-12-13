@@ -1,32 +1,10 @@
 # Output and diagnostics
 
-This file governs what a Bootwright command prints and how it ends. It covers
-the text output of a lifecycle command, the JSON and YAML document, the
-outcome of an object, the exit codes, and the model of a diagnostic. Every
-other spec file lists its own codes in this model.
-
 - **Area:** `output` (rules `OUTPUT-n`; this file owns no codes)
-- **Owns:** which stream gets what; the order of a lifecycle command's text
-  output; the outcomes of an object; the fields of the document; the exit
-  codes; the fields and classes of a diagnostic; escaping of outside text
-- **Related:** [cli](cli.md), [commands](commands.md),
-  [plan](../lifecycle/plan.md), [safety](../lifecycle/safety.md),
-  [state](../lifecycle/state.md), [secrets](../trust/secrets.md)
-
-## Scope
-
-- The grammar, `--output`, `--color`, `--yes`, `--accept`, `--dry-run`, how a
-  command asks, and `explain`: [cli](cli.md).
-- What a plan holds, which notes it has, and the outcomes of a step:
-  [plan](../lifecycle/plan.md).
-- The acceptance id and the classes of sensitive effects:
-  [safety](../lifecycle/safety.md).
-- What `status`, `logs` and `get` show: [state](../lifecycle/state.md).
-- What `secret show` writes: [secrets](../trust/secrets.md).
-- The `result` of each other command: the file that owns the command, named
-  in [commands](commands.md).
-- Each diagnostic code, with its class and next step: the diagnostics table
-  of the file whose area starts the code.
+- **Owns:** Text and structured output, object outcomes, diagnostics, exit codes and
+  escaping
+- **Related:** [cli](cli.md), [commands](commands.md), [plan](../lifecycle/plan.md),
+  [secrets](../trust/secrets.md)
 
 ## Model
 
@@ -67,11 +45,10 @@ An **outcome** says how an object ended in a result:
 A step has the outcomes `done`, `failed`, `waiting` and `unknown`, with the
 same meaning. [plan](../lifecycle/plan.md) defines them.
 
-A **diagnostic** is one thing that the operator must know. Its code is
-`<area>.<situation>`: the area of the spec file that owns the rule, a dot, and
-lower-case words with hyphens. So `engine.not-bound` is in
-`gitops/engine.md`. The owning file lists the code in its diagnostics table,
-and `bootwright explain --code <code>` prints that row ([cli](cli.md)).
+A diagnostic code has the form `<area>.<situation>`. The situation starts
+with a lowercase letter and uses lowercase letters, digits and hyphens.
+For example, [engine](../gitops/engine.md#diagnostics) owns `engine.not-bound`.
+[`bootwright explain --code <code>`](cli.md) prints the owning row.
 
 Standard output of an `apply` that waits for the Git server:
 
@@ -97,7 +74,7 @@ Standard error of the same command:
 
 ```text
 Apply changes to OpenShiftCluster/hub-west, OpenShiftCluster/ocp-east in context cloud-platform? [yes/no] yes
-waiting apply.waiting-for-git  GitServer/gitlab
+waiting apply.waiting-for-git  GitServer/platform-git
   Steps of 2 objects wait for the Git server at https://git.example.test.
   next: bootwright apply --context cloud-platform
 ```
@@ -213,11 +190,9 @@ diagnostics:
   - code: apply.waiting-for-git
     class: waiting
     message: Steps of 2 objects wait for the Git server at https://git.example.test.
-
     object:
       kind: GitServer
-      name: gitlab
-
+      name: platform-git
     next:
       - bootwright apply --context cloud-platform
 ```
@@ -231,7 +206,7 @@ any available pins in `operation`. The `result` is `null`.
 
 | Code | Meaning |
 | --- | --- |
-| 0 | Done, a command with `--dry-run`, or nothing to do. |
+| 0 | Success, including a successful preview or no work to do. |
 | 1 | Not all done: a step failed, an object is blocked, an outcome is `unknown`, or Bootwright hit a defect. Also: a check command found something (`diff --exit-code`, `git repo check`, `catalog verify`). |
 | 2 | Usage error. |
 | 3 | Refused before any change. |
@@ -240,8 +215,8 @@ any available pins in `operation`. The `result` is `null`.
 | other | `machine rsh`, `machine exec`, `cluster rsh`, `cluster exec`, `cluster oc` and `cluster kubectl`: these six commands return the remote status. Every usage error or refusal by Bootwright of these commands exits with 255. |
 
 - **OUTPUT-13** When a command ends with several reasons for an exit code,
-  Bootwright MUST use the first that applies, in this order: 2, 3, 130, 1, 4,
-  0.
+  Bootwright MUST use the first applicable code in the order 2, 3, 130,
+  1, 4, 0. Session commands follow the remote status exception above.
 - **OUTPUT-14** Bootwright MUST NOT let a `note` change the exit code.
 - **OUTPUT-15** Bootwright MUST end each command with the exit code that
   [Exit codes](#exit-codes) gives for the way the command ended.
@@ -262,7 +237,7 @@ a 4 later, but a person must look at a 1.
 | `class` | string | always | One of the classes below. |
 | `message` | string | always | One plain sentence: what is wrong. |
 | `object` | object | when known | `{kind, name}` of the object. For an add-on run also `binding` and `step`; `kind` and `name` then name the target. |
-| `source` | object | for input | `{repository, commit, file, line, field}`. |
+| `source` | object | for input | File, line and field with either repository and commit or the supplied directory. |
 | `details` | object | optional | Typed facts, for example both versions of a release. |
 | `details.alternatives` | list of strings | when a choice is required | Mutually exclusive commands, such as the two release rebuild choices. Never run these in sequence. |
 | `next` | list of strings | required for every class but `note` | Safe next commands in order. Where a choice is required, give an inspection command here. |
@@ -271,8 +246,8 @@ a 4 later, but a person must look at a 1.
 
 | Class | Meaning | Exit code |
 | --- | --- | --- |
-| `usage` | The command line is wrong. | 2 |
-| `refused` | The whole command stops before any change: the input, the selection or the consent is not valid. | 3 |
+| `usage` | The command line is invalid. | 2 |
+| `refused` | Invalid input, selection or consent stops the command before any managed effect. | 3 |
 | `blocked` | The affected scope cannot start. Independent work outside that scope can continue. | 1 |
 | `failed` | A step failed after the operation began. | 1 |
 | `waiting` | Healthy; work waits for an outside condition. | 4 |
@@ -294,8 +269,9 @@ a 4 later, but a person must look at a 1.
 - **OUTPUT-23** Bootwright MUST put the product, the host and the vendor
   tool's message into `message` or `details`, never into the code.
 - **OUTPUT-24** When a diagnostic is about an input file, Bootwright MUST
-  fill `source` with the repository, the commit, the file, the line and the
-  field.
+  identify the source under [INPUT-7](../lifecycle/input.md). For
+  `--from-dir` report the directory in place of repository and commit.
+  Include the line and field when available. Never echo an input value.
 - **OUTPUT-25** Bootwright MUST order diagnostics about input by repository,
   file and line, and diagnostics of an operation in plan order.
 
@@ -345,7 +321,7 @@ Proves: OUTPUT-2, OUTPUT-3, OUTPUT-12, OUTPUT-21.
 
 ### OUTPUT-S3 A refused input file
 
-Proves: OUTPUT-8, OUTPUT-18, OUTPUT-24.
+Proves: OUTPUT-8, OUTPUT-18, OUTPUT-19, OUTPUT-20, OUTPUT-22, OUTPUT-24.
 
 - Given an input file `addon-bindings/load-balancer.yaml` in commit `7f3a2c1`
   with an unknown field on line 14
@@ -354,6 +330,10 @@ Proves: OUTPUT-8, OUTPUT-18, OUTPUT-24.
 - And standard error shows `input.invalid` with the repository `blueprint`,
   the commit, the file, the line and the field
 - And the exit code is 3
+- When validating the same file with `validate --from-dir <dir>` in JSON
+  or YAML, the diagnostic keeps class `refused` and identifies the folder,
+  file, line and field under `source` without inventing a commit
+- And `next` lists a safe validation command for the corrected folder
 
 ### OUTPUT-S4 A failed step beside waiting steps
 

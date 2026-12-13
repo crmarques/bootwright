@@ -1,0 +1,16 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Network
+metadata:
+  name: replica
+
+spec:
+  vlan: 32
+
+  ipv4:
+    cidr: 198.51.100.128/26
+    gateway: 198.51.100.129
+
+  libvirt:
+    providerRef: virtualization
+    bridge: bw-trunk
+    forward: none

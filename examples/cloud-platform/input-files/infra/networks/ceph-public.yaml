@@ -9,7 +9,7 @@ spec:
   vlan: 200
   mtu: 9000
 
-  sites:
+  siteRefs:
     - dc1
     - dc2
 

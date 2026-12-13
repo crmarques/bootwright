@@ -4,8 +4,9 @@ metadata:
   name: metallb
 
 spec:
-  version: 0.1.0
+  version: 0.1.1
   description: MetalLB operator, one MetalLB instance and one layer-2 address pool for services of type LoadBalancer.
+  supportsDirect: true
 
   target:
     kind: OpenShiftCluster
@@ -39,7 +40,6 @@ spec:
 
   flow:
     - name: operator
-
       k8s:
         path: k8s/operator
 
@@ -47,18 +47,15 @@ spec:
           - catalogSource
           - channel
           - startingCSV
-
       # The Subscription is Manual. Bootwright approves only the first install plan,
       # and only when it matches these three inputs.
       approve:
         - namespace: metallb-system
           subscription: metallb-operator-sub
-
           expect:
             catalogSource: catalogSource
             channel: channel
             startingCSV: startingCSV
-
       ready:
         - condition:
             apiVersion: apiextensions.k8s.io/v1
@@ -68,10 +65,8 @@ spec:
             status: "True"
 
     - name: instance
-
       k8s:
         path: k8s/instance
-
       ready:
         - condition:
             apiVersion: metallb.io/v1beta1
@@ -83,7 +78,6 @@ spec:
 
     # The addresses are a list, and kustomize has no loop, so this step is a Helm chart.
     - name: pool
-
       k8s:
         path: k8s/pool
 
@@ -94,7 +88,6 @@ spec:
 
   delivers:
     - capability: loadBalancer
-
       ready:
         - condition:
             apiVersion: metallb.io/v1beta1

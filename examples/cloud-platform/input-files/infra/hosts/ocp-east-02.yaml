@@ -1,0 +1,22 @@
+apiVersion: bootwright.io/v1alpha1
+kind: BareMetalHost
+metadata:
+  name: ocp-east-02
+
+spec:
+  providerRef: openshift-bare-metal
+
+  bmc:
+    address: https://bmc-ocp-east-02.example.test/redfish/v1/Systems/1
+
+    tls:
+      trustBundleRef: example-ocp-bmc-ca
+
+  nics:
+    - name: eno1
+      macAddress: 00:00:5e:00:53:03
+      attachmentRef: machine-east
+
+    - name: eno2
+      macAddress: 00:00:5e:00:53:04
+      attachmentRef: machine-east

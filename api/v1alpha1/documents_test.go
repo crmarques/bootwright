@@ -37,7 +37,8 @@ func TestKindsFollowSpecification(t *testing.T) {
 	}
 }
 
-func TestExampleDocuments(t *testing.T) {
+func exampleDocuments(t *testing.T) ([]Object, []Object) {
+	t.Helper()
 	const example = "../../examples/cloud-platform/"
 	inputs := map[string][]byte{}
 	var docs []Object
@@ -84,6 +85,14 @@ func TestExampleDocuments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return blueprint, docs
+}
+
+func TestExampleDocuments(t *testing.T) {
+	blueprint, docs := exampleDocuments(t)
+	if err := ValidateBlueprint(blueprint, docs); err != nil {
+		t.Fatal(err)
+	}
 	found := false
 	for _, o := range blueprint {
 		if o.Kind == GitRepository && o.Metadata.Name == Blueprint {
@@ -91,7 +100,7 @@ func TestExampleDocuments(t *testing.T) {
 		}
 		if o.Kind == MachineInstallProfile && o.Metadata.Name == "rhel-ceph-node" {
 			profile := o.Spec.(*MachineInstallProfileSpec)
-			if profile.Proxy != nil || len(profile.NTP) != 2 {
+			if profile.EgressProfileRef != "" || len(profile.NTP) != 2 {
 				t.Error("the explicit null must suppress the proxy but inherit NTP")
 			}
 		}

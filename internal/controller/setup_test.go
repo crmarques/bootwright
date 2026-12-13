@@ -1,0 +1,225 @@
+package controller
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/crmarques/bootwright/internal/controller/runtimelock"
+	"github.com/crmarques/bootwright/internal/nativefs"
+	"github.com/crmarques/bootwright/internal/runner"
+	"github.com/crmarques/bootwright/internal/workspace"
+)
+
+func fixture(t *testing.T) (*Host, *[]string) {
+	t.Helper()
+	dir := t.TempDir()
+	h := New(workspace.Store{Root: filepath.Join(dir, "store"), Account: "tester"})
+	h.guard = nativefs.Ownership{Top: dir, Owners: nativefs.AccountOwner(uint32(os.Geteuid()))}
+	h.exe = filepath.Join(dir, "bootwright")
+	h.logs = filepath.Join(dir, "logs")
+	h.units = filepath.Join(dir, "units")
+	h.lock = filepath.Join(dir, "lock")
+	if err := os.Mkdir(h.units, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(h.exe, []byte("test"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	h.platform = func() (string, error) { return "/usr/bin/python3", nil }
+	var calls []string
+	installed := false
+	h.run = func(ctx context.Context, cmd string, args ...string) error {
+		if cmd == "rpm" {
+			if !installed && args[len(args)-1] == "git" {
+				return errors.New("missing")
+			}
+			return nil
+		}
+		if cmd == "dnf" {
+			installed = true
+		}
+		calls = append(calls, cmd+" "+strings.Join(args, " "))
+		return nil
+	}
+	h.prepare = func(ctx context.Context, path, python string) error {
+		return os.WriteFile(filepath.Join(path, "runtime-test"), []byte(python), 0600)
+	}
+	return h, &calls
+}
+
+func TestControllerLifecycle(t *testing.T) {
+	h, calls := fixture(t)
+	ctx := t.Context()
+	approvals := 0
+	approve := func(p Changes) error { approvals++; return nil }
+	if _, err := h.Enter(ctx, &runner.Ansible{}); !errors.Is(err, NotInstalled) {
+		t.Fatal(err)
+	}
+	p, err := h.Setup(ctx, false, true, approve)
+	if err != nil || len(*calls) != 0 || !p.Runtime || len(p.Addons) == 0 || !slices.Equal(p.Packages, []string{"git"}) || len(p.Units) != 2 || approvals != 0 {
+		t.Fatal(p, err)
+	}
+	if _, err = os.Stat(h.store.Root); !os.IsNotExist(err) {
+		t.Fatal("preview initialized store")
+	}
+	if _, err = h.Setup(ctx, false, false, approve); err != nil {
+		t.Fatal(err)
+	}
+	if approvals != 1 || !slices.Equal(*calls, []string{"dnf -y install git", "systemctl daemon-reload"}) {
+		t.Fatal(approvals, *calls)
+	}
+	p, err = h.Setup(ctx, false, false, approve)
+	if err != nil || !p.Empty() || approvals != 1 || len(*calls) != 2 {
+		t.Fatal("repeat", p, err)
+	}
+	local := &runner.Ansible{}
+	unlock, err := h.Enter(ctx, local)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = h.Setup(ctx, false, false, approve); err != busy {
+		t.Fatal("concurrent setup", err)
+	}
+	if err = local.Close(); err != nil {
+		t.Fatal(err)
+	}
+	unlock()
+	if err = h.SyncTimers(ctx, "lab", map[string]time.Duration{"platform": time.Minute, "blueprint": 2 * time.Minute}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(h.units, "bootwright-sync@lab:platform.timer.d/interval.conf"))
+	if err != nil || !strings.Contains(string(data), "OnUnitInactiveSec=60000000us") {
+		t.Fatal(string(data), err)
+	}
+	if check, err := exec.LookPath("systemd-analyze"); err == nil {
+		cmd := exec.CommandContext(ctx, check, "verify", "--man=no", filepath.Join(h.units, serviceTemplate), filepath.Join(h.units, timerTemplate))
+		cmd.Env = []string{"PATH=/usr/bin:/usr/sbin", "SYSTEMD_UNIT_PATH=" + h.units + ":", "HOME=" + t.TempDir()}
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("invalid units: %v %.500s", err, out)
+		}
+	}
+	if err = h.SyncTimers(ctx, "lab", nil); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(*calls, "systemctl disable --now bootwright-sync@lab:blueprint.timer") {
+		t.Fatal(*calls)
+	}
+	if err = os.WriteFile(h.exe, []byte("update"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = h.Enter(ctx, local); !errors.Is(err, NotInstalled) {
+		t.Fatal("accepted new build", err)
+	}
+	if _, err = h.Setup(ctx, false, false, approve); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = h.Setup(ctx, true, false, approve); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = os.Stat(h.exe); err != nil {
+		t.Fatal("removed executable")
+	}
+	if _, err = os.Stat(h.store.Root); !os.IsNotExist(err) {
+		t.Fatal("store remains")
+	}
+	p, err = h.Setup(ctx, true, false, approve)
+	if err != nil || !p.Empty() {
+		t.Fatal("repeat uninstall", err)
+	}
+}
+
+func TestControllerRefusals(t *testing.T) {
+	ctx := t.Context()
+	h, _ := fixture(t)
+	approve := func(Changes) error { return nil }
+	if _, err := h.Setup(ctx, false, false, approve); err != nil {
+		t.Fatal(err)
+	}
+	build, _ := h.build()
+	path, err := h.runtimePath(build)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(path, "unexpected"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = h.Enter(ctx, &runner.Ansible{}); err != NotInstalled {
+		t.Fatal("modified runtime accepted")
+	}
+	if _, err = h.store.Init(ctx, "lab", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = h.Setup(ctx, true, false, approve); err == nil || err.Error() != "destroy.in-use" {
+		t.Fatal("discarded context", err)
+	}
+	if err = os.WriteFile(filepath.Join(h.units, timerTemplate), []byte("operator unit"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = h.Setup(ctx, false, false, approve); err != foreign {
+		t.Fatal("replaced foreign unit", err)
+	}
+}
+
+// The production installer uses the same offline wheels as the private
+// runner. Run an evidence-only task, then verify the runtime again.
+func TestPreparedRuntime(t *testing.T) {
+	lock, err := runtimelock.Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = os.Stat(filepath.Join("runtimelock/wheels", lock.Installer().Filename)); os.IsNotExist(err) {
+		t.Skip("run make wheels")
+	}
+	h, _ := fixture(t)
+	ctx := t.Context()
+	h.prepare = func(ctx context.Context, path, python string) error {
+		if err := runner.Prepare(ctx, path, python); err != nil {
+			return err
+		}
+		return os.WriteFile(filepath.Join(path, "collections/ansible_collections/bootwright/core/playbooks/test.yml"), []byte(`---
+- name: Validate the prepared channel
+  hosts: bootwright_target
+  gather_facts: false
+  tasks:
+    - name: Open the channel
+      bootwright.core.infra_service_protocol:
+        kind: managed-service
+        phase: loaded
+
+    - name: Report synthetic absence
+      bootwright.core.infra_service_protocol:
+        kind: managed-service
+        phase: completed
+        observed: true
+        removed: true
+        outcome: unchanged
+        digest: '{{ digest }}'
+        observation: {}
+`), 0600)
+	}
+	if _, err = h.Setup(ctx, false, false, func(Changes) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		local := &runner.Ansible{}
+		release, err := h.Enter(ctx, local)
+		if err != nil {
+			t.Fatal(err)
+		}
+		result, err := local.Local(ctx, "test.yml", map[string]string{"digest": strings.Repeat("a", 64)})
+		release()
+		if err != nil || len(result) == 0 {
+			t.Fatal("runtime unusable", err)
+		}
+		if err = local.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

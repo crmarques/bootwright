@@ -3,35 +3,73 @@ package v1alpha1
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 )
 
 // MachineSpec describes physical and virtual machines as well as systems
 // provided by an operator. Membership is declared by each cluster.
 type MachineSpec struct {
-	Site     string           `json:"site,omitempty"`
-	Hardware *MachineHardware `json:"hardware,omitempty"`
-	OS       MachineOS        `json:"os"`
-	Network  *MachineNetwork  `json:"network,omitempty"`
-	Access   *MachineAccess   `json:"access,omitempty"`
-	Proxy    *ProxyReference  `json:"proxy,omitempty"`
+	SiteRef          string           `json:"siteRef,omitempty"`
+	Hardware         *MachineHardware `json:"hardware,omitempty"`
+	OS               MachineOS        `json:"os" explicit:"*"`
+	Network          *MachineNetwork  `json:"network,omitempty"`
+	Access           *MachineAccess   `json:"access,omitempty" explicit:"*"`
+	EgressProfileRef string           `json:"egressProfileRef,omitempty"`
 }
 
 type MachineHardware struct {
-	ProviderRef    string           `json:"providerRef"`
-	ProfileRef     string           `json:"profileRef,omitempty"`
-	BMC            *MachineBMC      `json:"bmc,omitempty"`
-	Firmware       *MachineFirmware `json:"firmware,omitempty"`
-	NICs           []MachineNIC     `json:"nics,omitzero"`
-	RootDisk       *RootDisk        `json:"rootDisk,omitempty"`
-	DataDisks      []DataDisk       `json:"dataDisks,omitzero"`
-	WorkerImageRef string           `json:"workerImageRef,omitempty"`
+	HostRef     string `json:"hostRef,omitempty" explicit:"*"`
+	ProviderRef string `json:"providerRef,omitempty" explicit:"*"`
+	ProfileRef  string `json:"profileRef,omitempty" explicit:"*"`
+
+	Firmware            *MachineFirmware `json:"firmware,omitempty"`
+	NICs                []MachineNIC     `json:"nics,omitzero"`
+	RootDisk            *RootDisk        `json:"rootDisk,omitempty" explicit:"*"`
+	DataDisks           []DataDisk       `json:"dataDisks,omitzero" explicit:"*"`
+	MaintenanceImageRef string           `json:"maintenanceImageRef,omitempty" explicit:"*"`
 }
 
+type BareMetalHostSpec struct {
+	ProviderRef  string        `json:"providerRef" explicit:"*"`
+	UUID         string        `json:"uuid,omitempty" explicit:"*"`
+	SerialNumber string        `json:"serialNumber,omitempty" explicit:"*"`
+	BMC          MachineBMC    `json:"bmc" explicit:"*"`
+	NICs         []PhysicalNIC `json:"nics" explicit:"*"`
+}
+
+type PhysicalNIC struct {
+	Name          string `json:"name"`
+	MACAddress    string `json:"macAddress"`
+	AttachmentRef string `json:"attachmentRef,omitempty" explicit:"*"`
+}
+
+// MachineNICs returns a separate view for layout and machine identity checks.
+func (h BareMetalHostSpec) MachineNICs() []MachineNIC {
+	nics := make([]MachineNIC, len(h.NICs))
+	for i, nic := range h.NICs {
+		nics[i] = MachineNIC(nic)
+	}
+	return nics
+}
+
+func (h BareMetalHostSpec) validate() error {
+	if len(h.NICs) == 0 {
+		return errors.New("spec.nics is required")
+	}
+	if h.UUID != "" && !systemUUID.MatchString(h.UUID) {
+		return errors.New("spec.uuid is invalid")
+	}
+	return validateNICs(h.MachineNICs(), true)
+}
+
+var systemUUID = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
 type MachineBMC struct {
-	Address        string           `json:"address"`
+	Address        string           `json:"address" explicit:"*"`
 	CredentialsRef string           `json:"credentialsRef,omitempty"`
 	TLS            *BMCTLS          `json:"tls,omitempty"`
 	VirtualMedia   *BMCVirtualMedia `json:"virtualMedia,omitempty"`
@@ -53,9 +91,9 @@ type MachineFirmware struct {
 }
 
 type MachineNIC struct {
-	Name       string `json:"name"`
-	MACAddress string `json:"macAddress,omitempty"`
-	SegmentRef string `json:"segmentRef,omitempty"`
+	Name          string `json:"name"`
+	MACAddress    string `json:"macAddress,omitempty"`
+	AttachmentRef string `json:"attachmentRef,omitempty" explicit:"*"`
 }
 
 // RootDisk identifies one disk by WWN, serial with size, or first-contact discovery.
@@ -86,26 +124,34 @@ type DataDisk struct {
 }
 
 type MachineOS struct {
-	Install          *MachineInstall `json:"install,omitempty"`
-	ClusterInstalled *struct{}       `json:"clusterInstalled,omitempty"`
-	Provided         *struct{}       `json:"provided,omitempty"`
+	Install          *MachineInstall `json:"install,omitempty" arm:"true"`
+	ClusterInstalled *struct{}       `json:"clusterInstalled,omitempty" arm:"true"`
+	Uninstalled      *struct{}       `json:"uninstalled,omitempty" arm:"true"`
+	Provided         *struct{}       `json:"provided,omitempty" arm:"true"`
 }
 
 type MachineInstall struct {
-	ProfileRef string `json:"profileRef"`
+	ProfileRef string `json:"profileRef" explicit:"*"`
 }
 
 type MachineNetwork struct {
 	ConfigRef         string           `json:"configRef,omitempty"`
 	InstallAddressRef string           `json:"installAddressRef,omitempty"`
-	Addresses         []MachineAddress `json:"addresses,omitzero"`
+	Addresses         []MachineAddress `json:"addresses,omitzero" explicit:"*"`
+	Contacts          []MachineContact `json:"contacts,omitzero" explicit:"*"`
 	InterfaceMatches  []InterfaceMatch `json:"interfaceMatches,omitzero"`
 }
 
 type MachineAddress struct {
 	Name      string `json:"name"`
 	Address   string `json:"address"`
-	Interface string `json:"interface,omitempty"`
+	Interface string `json:"interface"`
+}
+
+// MachineContact is a dial target, never an assignment to an interface.
+type MachineContact struct {
+	Name    string `json:"name"`
+	Address string `json:"address"`
 }
 
 type InterfaceMatch struct {
@@ -114,8 +160,8 @@ type InterfaceMatch struct {
 }
 
 type MachineAccess struct {
-	Local *struct{}   `json:"local,omitempty"`
-	SSH   *MachineSSH `json:"ssh,omitempty"`
+	Local *struct{}   `json:"local,omitempty" arm:"true"`
+	SSH   *MachineSSH `json:"ssh,omitempty" arm:"true"`
 }
 
 type MachineSSH struct {
@@ -127,35 +173,77 @@ type MachineSSH struct {
 }
 
 func (s MachineSpec) validate() error {
-	if !exactlyOne(s.OS.Install != nil, s.OS.ClusterInstalled != nil, s.OS.Provided != nil) {
-		return errors.New("spec.os requires exactly one of install, clusterInstalled or provided")
+	if !exactlyOne(s.OS.Install != nil, s.OS.ClusterInstalled != nil, s.OS.Provided != nil, s.OS.Uninstalled != nil) {
+		return errors.New("spec.os requires exactly one of install, clusterInstalled, provided or uninstalled")
 	}
 	if s.OS.Provided != nil {
-		if s.Hardware != nil || (s.Network != nil && s.Network.ConfigRef != "") {
-			return errors.New("a provided machine cannot declare spec.hardware or spec.network.configRef")
+		if s.Hardware != nil || (s.Network != nil && (s.Network.ConfigRef != "" || s.Network.Addresses != nil || s.Network.InterfaceMatches != nil || s.Network.InstallAddressRef != "")) {
+			return errors.New("a provided machine cannot declare hardware or network settings other than contacts")
 		}
 		if s.Access == nil || !exactlyOne(s.Access.Local != nil, s.Access.SSH != nil) {
 			return errors.New("a provided machine requires exactly one of spec.access.local or spec.access.ssh")
 		}
+		if ssh := s.Access.SSH; ssh != nil && ssh.AddressRef != "" && ssh.AddressRef != "fqdn" {
+			if s.Network == nil || !slices.ContainsFunc(s.Network.Contacts, func(c MachineContact) bool { return c.Name == ssh.AddressRef }) {
+				return errors.New("spec.access.ssh.addressRef must name a contact")
+			}
+		}
 		return nil
 	}
-	if s.Access != nil || s.Proxy != nil {
-		return errors.New("spec.access and spec.proxy require spec.os.provided")
+	if s.Access != nil || s.EgressProfileRef != "" {
+		return errors.New("spec.access and spec.egressProfileRef require spec.os.provided")
 	}
 	h := s.Hardware
-	if h == nil || h.ProviderRef == "" {
-		return errors.New("spec.hardware.providerRef is required for installation")
+	if h == nil || !exactlyOne(h.HostRef != "", h.ProviderRef != "") {
+		return errors.New("spec.hardware requires exactly one of hostRef or providerRef")
 	}
-	if h.BMC == nil {
-		if h.ProfileRef == "" || h.Firmware != nil || h.RootDisk != nil || h.DataDisks != nil || h.WorkerImageRef != "" {
+	if s.OS.Uninstalled != nil && (h.HostRef != "" || s.Network != nil) {
+		return errors.New("spec.os.uninstalled requires a virtual machine without guest network settings")
+	}
+	if h.HostRef == "" {
+		if h.ProfileRef == "" || h.Firmware != nil || h.RootDisk != nil || h.DataDisks != nil || h.MaintenanceImageRef != "" {
 			return errors.New("virtual hardware requires profileRef and cannot specify bare-metal fields")
 		}
 		return nil
 	}
-	if h.ProfileRef != "" || h.RootDisk == nil || len(h.NICs) == 0 {
-		return errors.New("bare-metal hardware requires a root disk and NICs and forbids profileRef")
+	if h.ProfileRef != "" || h.RootDisk == nil || h.NICs != nil {
+		return errors.New("bare-metal hardware requires a root disk and forbids profileRef and nics")
 	}
 	return h.validateDisks(s.OS.ClusterInstalled != nil)
+}
+
+var sshUsername = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_.-]*[$]?$`)
+
+func (s MachineSSH) validate() error {
+	if s.Port != nil && (*s.Port < 1 || *s.Port > 65535) {
+		return errors.New("port must be in 1..65535")
+	}
+	if !sshUsername.MatchString(s.User) || s.Privilege == "root" && s.User != "root" {
+		return errors.New("invalid SSH user or root privilege")
+	}
+	return nil
+}
+
+func (n MachineNetwork) validate() error {
+	names := make(map[string]bool)
+	ips := make(map[netip.Addr]bool)
+	for i, a := range n.Addresses {
+		ip, err := netip.ParseAddr(a.Address)
+		if err != nil || !usableIP(ip) || ips[ip] || names[a.Name] {
+			return fmt.Errorf("addresses[%d] needs a unique static IP and name", i)
+		}
+		names[a.Name], ips[ip] = true, true
+	}
+	if n.InstallAddressRef != "" && !names[n.InstallAddressRef] {
+		return errors.New("installAddressRef must name a static address")
+	}
+	for i, c := range n.Contacts {
+		if !validHost(c.Address) || names[c.Name] {
+			return fmt.Errorf("contacts[%d] requires an IP or DNS name and a unique contact name", i)
+		}
+		names[c.Name] = true
+	}
+	return nil
 }
 
 func (b MachineBMC) validate() error {
@@ -181,13 +269,14 @@ func validSystemID(id string) bool {
 
 var macAddress = regexp.MustCompile(`^([0-9a-f]{2}:){5}[0-9a-f]{2}$`)
 
-func (h MachineHardware) validate() error {
+func (h MachineHardware) validate() error { return validateNICs(h.NICs, false) }
+func validateNICs(nics []MachineNIC, physical bool) error {
 	names, addresses := make(map[string]bool), make(map[string]bool)
-	for i, nic := range h.NICs {
+	for i, nic := range nics {
 		if names[nic.Name] || (nic.MACAddress != "" && addresses[nic.MACAddress]) {
 			return fmt.Errorf("nics[%d] repeats a name or MAC address", i)
 		}
-		if (h.BMC != nil || nic.MACAddress != "") && !macAddress.MatchString(nic.MACAddress) {
+		if (physical || nic.MACAddress != "") && !macAddress.MatchString(nic.MACAddress) {
 			return fmt.Errorf("nics[%d] requires a lower-case, colon-separated MAC address", i)
 		}
 		names[nic.Name], addresses[nic.MACAddress] = true, true
@@ -211,6 +300,14 @@ func (f MachineFirmware) validate() error {
 
 var diskWWN = regexp.MustCompile(`^0x([0-9a-f]{16}){1,2}$`)
 
+func (m DiskMatch) validate() error {
+	if m.MinSizeBytes != nil && *m.MinSizeBytes <= 0 || m.MaxSizeBytes != nil && *m.MaxSizeBytes <= 0 ||
+		m.MinSizeBytes != nil && m.MaxSizeBytes != nil && *m.MinSizeBytes > *m.MaxSizeBytes {
+		return errors.New("disk size bounds must be positive and ordered")
+	}
+	return nil
+}
+
 func (d RootDisk) validate() error {
 	if !exactlyOne(d.WWN != "", d.SerialNumber != "", d.Discover != nil) || (d.SerialNumber != "") != (d.SizeBytes != nil) {
 		return errors.New("requires a WWN, serialNumber with sizeBytes or discover")
@@ -224,6 +321,10 @@ func (d RootDisk) validate() error {
 	return nil
 }
 
+func (h MachineHardware) ErasesOnRemoval() bool {
+	erases := func(v string) bool { return v != "" && v != "retain" }
+	return h.RootDisk != nil && erases(h.RootDisk.OnRemoval) || slices.ContainsFunc(h.DataDisks, func(d DataDisk) bool { return erases(d.OnRemoval) })
+}
 func (h MachineHardware) validateDisks(clusterInstalled bool) error {
 	root := h.RootDisk
 	erase := root.OnRemoval != "" && root.OnRemoval != "retain"
@@ -241,11 +342,8 @@ func (h MachineHardware) validateDisks(clusterInstalled bool) error {
 		}
 		erase = erase || (d.OnRemoval != "" && d.OnRemoval != "retain")
 	}
-	if erase && h.BMC.TLS != nil && h.BMC.TLS.Verification == "unverified" {
-		return errors.New("erasing disks on removal requires verified BMC TLS")
-	}
-	if clusterInstalled && (erase || root.Discover != nil) && h.WorkerImageRef == "" {
-		return errors.New("spec.hardware.workerImageRef is required for clusterInstalled disk discovery or erasure")
+	if clusterInstalled && (erase || root.Discover != nil) && h.MaintenanceImageRef == "" {
+		return errors.New("spec.hardware.maintenanceImageRef is required for clusterInstalled disk discovery or erasure")
 	}
 	return nil
 }

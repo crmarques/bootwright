@@ -1,5 +1,8 @@
 # cert-manager
 
+An `AddonBinding` can select `direct` with an explicit access grant or
+`gitOps` with a repository for this package.
+
 This add-on installs the cert-manager Operator for Red Hat OpenShift on an
 OpenShift cluster. The operator then installs cert-manager itself in the
 namespace `cert-manager`.

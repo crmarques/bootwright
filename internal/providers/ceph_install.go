@@ -1,0 +1,341 @@
+package providers
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/runner"
+)
+
+func (d cephInstall) cephRun(ctx context.Context, req object, verb string, parts map[string][]byte, output string) (object, error) {
+	paths, cleanup, err := runner.Lend(parts)
+	if err != nil {
+		return nil, err
+	}
+	defer cleanup()
+	dir := filepath.Dir(paths["knownHosts"])
+	prefix, book := "bootwright_ceph_", "storage/core_"
+	scope := req
+	if req["version"] == "ceph-smb-v1" {
+		prefix, book = "bootwright_ceph_smb_", "storage/smb_"
+		scope = req["scope"].(object)
+	} else if req["version"] == "ceph-host-v1" {
+		prefix, book = "bootwright_ceph_host_", "storage/host_"
+		scope = req["cluster"].(object)
+	}
+	hash := digest(req)
+	vars := object{prefix + "request": req, prefix + "material": paths, prefix + "digest": hash, "bootwright_run_scratch": dir}
+	file := filepath.Join(dir, "produced")
+	if output != "" {
+		vars[prefix+"output"] = object{output: file}
+	}
+	raw, err := d.local.Local(ctx, book+verb+".yml", vars)
+	if err != nil {
+		return nil, err
+	}
+	var result struct{ Evidence object }
+	if json.Unmarshal(raw, &result) != nil {
+		return nil, unverifiedCeph
+	}
+	e := result.Evidence
+	if e["request"] != hash || e["fsid"] != scope["fsid"] || e["owner"] != scope["owner"] || e["action"] != req["action"] || e["host"] != req["host"] {
+		return nil, unverifiedCeph
+	}
+	if req["version"] == "ceph-smb-v1" {
+		expected := textField(req, "resourceType") + "."
+		if req["resourceType"] == "ceph.smb.share" {
+			expected += textField(req, "native.cluster_id") + "."
+		}
+		expected += textField(req, "id")
+		if e["version"] != "ceph-smb-evidence-v1" || e["ready"] == true && e["resource"] != expected {
+			return nil, unverifiedCeph
+		}
+		if e["ready"] == true {
+			e["resource"] = object{"id": expected}
+		}
+	}
+	if verb == "apply" && e["ready"] != true {
+		return nil, unverifiedCeph
+	}
+	if e["ready"] == true && output != "" {
+		st, err := os.Lstat(file)
+		if err != nil || !st.Mode().IsRegular() || st.Size() <= 0 || st.Size() > 65536 || st.Mode().Perm()&0077 != 0 {
+			return nil, unverifiedCeph
+		}
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return nil, unverifiedCeph
+		}
+		defer clear(data)
+		switch output {
+		case "client":
+			if err = d.clientOutput(req, verb, data); err != nil {
+				return nil, err
+			}
+		case "dashboard":
+			if !bytes.Equal(data, parts["dashboardPassword"]) {
+				return nil, unverifiedCeph
+			}
+		case "monitoring":
+			var logins map[string]struct{ User, Password string }
+			if json.Unmarshal(data, &logins) != nil || len(logins) == 0 {
+				return nil, unverifiedCeph
+			}
+			for _, v := range logins {
+				if v.User != "admin" || !bytes.Equal([]byte(v.Password), parts["monitoringPassword"]) {
+					return nil, unverifiedCeph
+				}
+			}
+		default:
+			return nil, unverifiedCeph
+		}
+	}
+	return e, nil
+}
+
+func (d cephInstall) runCore(ctx context.Context, j cephJob, verb string) (object, error) {
+	parts := maps.Clone(j.keys)
+	maps.Copy(parts, j.cluster)
+	return d.cephRun(ctx, j.layout.core, verb, parts, "dashboard")
+}
+func (d cephInstall) runUnit(ctx context.Context, j cephJob, u nativeUnit, verb string) (object, error) {
+	parts, err := d.unitSecrets(u)
+	if err != nil {
+		return nil, err
+	}
+	maps.Copy(parts, j.keys)
+	if u.request["version"] == "ceph-smb-v1" && verb == "observe" {
+		maps.DeleteFunc(parts, func(name string, _ []byte) bool { return name != "knownHosts" && !strings.HasPrefix(name, "sshKey") })
+	}
+	return d.cephRun(ctx, u.request, verb, parts, u.output)
+}
+
+func (d cephInstall) runHosts(ctx context.Context, j cephJob, verb string) error {
+	for _, host := range j.layout.core["hosts"].([]object) {
+		name := textField(host, "name")
+		parts := maps.Clone(j.keys)
+		if verb == "apply" {
+			maps.Copy(parts, j.packages)
+		}
+		proof, err := d.cephRun(ctx, j.layout.hostRequest(name), verb, parts, "")
+		if err != nil {
+			return err
+		}
+		if proof["ready"] != true || proof["image"] != j.layout.core["image"] || proof["removed"] != false || proof["route"] != true {
+			return unverifiedCeph
+		}
+	}
+	return nil
+}
+
+func (d cephInstall) Act(ctx context.Context, s plan.Step, r engine.Record) error {
+	j, err := d.prepare(ctx, s)
+	if err != nil {
+		return err
+	}
+	change := j.objectChange()
+	if j.pin != r.ApprovedPin || attempt(r) == "" || r.Attempt != 1 && change.member == "" || change.authorize(j, r) != nil {
+		return unverifiedCeph
+	}
+	if d.resource == nil {
+		if err = d.runHosts(ctx, j, "apply"); err != nil {
+			return err
+		}
+		if _, err = d.runCore(ctx, j, "apply"); err != nil {
+			return err
+		}
+	}
+	for _, unit := range j.units {
+		if _, err = d.runUnit(ctx, j, unit, "apply"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (d cephInstall) Observe(ctx context.Context, s plan.Step, r engine.Record) (engine.Observation, error) {
+	var none engine.Observation
+	j, err := d.prepare(ctx, s)
+	if err != nil {
+		return none, err
+	}
+	change := j.objectChange()
+	if r.ApprovedPin != "" && r.ApprovedPin != j.pin && !(r.Outcome == "done" && change.prior(r) && change.previous(r) != change.config.UID) {
+		return none, unverifiedCeph
+	}
+	if change.prior(r) {
+		if err = change.allowed(r); err != nil {
+			return none, err
+		}
+	}
+	var live object
+	if d.resource == nil {
+		live, err = d.runCore(ctx, j, "observe")
+	} else {
+		for _, unit := range j.units[:len(j.units)-1] {
+			prerequisite, e := d.runUnit(ctx, j, unit, "observe")
+			if e != nil {
+				return none, e
+			}
+			if prerequisite["exists"] == false && prerequisite["partial"] == false && prerequisite["removed"] == false && r.Creator == "" {
+				return engine.Observation{State: "absent", Stopped: true, Pin: j.pin}, nil
+			}
+			if prerequisite["owned"] != true || !readyCeph(prerequisite) {
+				return none, unverifiedCeph
+			}
+		}
+		live, err = d.runUnit(ctx, j, j.units[len(j.units)-1], "observe")
+	}
+	if err != nil {
+		return none, err
+	}
+	if live["exists"] == false && live["partial"] == false && live["ready"] == false && live["removed"] == false {
+		if r.Creator != "" || d.resource == nil && live["owned"] != false {
+			return none, unverifiedCeph
+		}
+		return engine.Observation{State: "absent", Stopped: true, Pin: j.pin}, nil
+	}
+	if live["owned"] != true || r.Creator == "" {
+		return engine.Observation{State: "foreign"}, nil
+	}
+	if change.pending(live, r, j.pin) {
+		return engine.Observation{State: "partial", Stopped: true, RetrySafe: true, Pin: j.pin}, nil
+	}
+	if !readyCeph(live) {
+		return none, unverifiedCeph
+	}
+	fsid := textField(live, "fsid")
+	result := engine.Observation{State: "present", Verified: true, Identity: fsid, Pin: j.pin}
+	if d.resource != nil {
+		if change.member != "" {
+			return change.observe(s.Object, live, result, r)
+		}
+		return resourceEvidence(s.Object, live, result, r)
+	}
+	if textField(live, "incarnation") == "" || pathValue(live, "dashboard.reachable") != true {
+		return none, unverifiedCeph
+	}
+	if err = d.runHosts(ctx, j, "observe"); err != nil {
+		return none, err
+	}
+	for _, unit := range j.units {
+		e, err := d.runUnit(ctx, j, unit, "observe")
+		if err != nil || !readyCeph(e) {
+			return none, unverifiedCeph
+		}
+	}
+	result.Receipts, err = d.roster(ctx, j, live, r.Receipts)
+	if err != nil {
+		return none, err
+	}
+	for _, prior := range r.Receipts {
+		if !slices.Contains(result.Receipts, prior) {
+			return engine.Observation{State: "foreign"}, nil
+		}
+	}
+	return result, nil
+}
+
+func readyCeph(e object) bool {
+	return e["exists"] == true && e["owned"] == true && e["ready"] == true && e["partial"] == false && e["removed"] == false && e["health"] != "HEALTH_ERR"
+}
+
+func (d cephInstall) roster(ctx context.Context, j cephJob, e object, previous []engine.Receipt) ([]engine.Receipt, error) {
+	c := j.layout.core
+	fsid := textField(c, "fsid")
+	out := []engine.Receipt{{Kind: "CephCluster", Name: d.cluster, UID: textField(e, "incarnation"), Basis: fsid}, {Kind: "CephImage", Name: d.cluster, UID: textField(c, "image"), Basis: fsid}}
+	if rule := textField(c, "stretch.rule"); rule != "" {
+		if pathValue(e, "stretch.enabled") != true {
+			return nil, unverifiedCeph
+		}
+		out = append(out, engine.Receipt{Kind: "StretchRule", Name: rule, UID: rule, Basis: fsid})
+	}
+	var bootstrap string
+	for _, host := range c["hosts"].([]object) {
+		if host["name"] == c["bootstrap"] {
+			bootstrap = textField(host, "machine")
+		}
+	}
+	ssh, err := d.machine(bootstrap)
+	if err != nil {
+		return nil, err
+	}
+
+	type daemonEntry struct {
+		Name    string   `json:"daemon_name"`
+		Service string   `json:"service_name"`
+		Host    string   `json:"hostname"`
+		Status  string   `json:"status_desc"`
+		Images  []string `json:"container_image_digests"`
+	}
+	var daemons []daemonEntry
+	data, err := d.run.CephDaemons(ctx, ssh, fsid)
+	if err != nil {
+		return nil, err
+	}
+	if json.Unmarshal(data, &daemons) != nil {
+		return nil, unverifiedCeph
+	}
+	slices.SortFunc(daemons, func(a, b daemonEntry) int { return strings.Compare(a.Name, b.Name) })
+	allowed := map[string]bool{}
+	for _, host := range c["hosts"].([]object) {
+		allowed[textField(host, "name")] = true
+	}
+	var prior string
+	core := 0
+	for _, daemon := range daemons {
+		if daemon.Name == "" || daemon.Name == prior || daemon.Status != "running" || !allowed[daemon.Host] {
+			return nil, unverifiedCeph
+		}
+		prior = daemon.Name
+		if hosts, ok := j.layout.delegated[daemon.Service]; ok && !slices.Contains(hosts, daemon.Host) {
+			return nil, unverifiedCeph
+		}
+		kind := "CephAuxiliary"
+		if slices.Contains(daemon.Images, textField(c, "image")) {
+			kind = "CephDaemon"
+			core++
+		}
+		receipt := engine.Receipt{Kind: kind, Name: daemon.Name, UID: daemon.Host, Basis: fsid}
+		if len(previous) > 0 && !slices.Contains(previous, receipt) && !slices.Contains(j.layout.delegated[daemon.Service], daemon.Host) {
+			return nil, unverifiedCeph
+		}
+		out = append(out, receipt)
+	}
+	if core == 0 {
+		return nil, unverifiedCeph
+	}
+	return out, nil
+}
+
+func resourceEvidence(id string, live object, result engine.Observation, r engine.Record) (engine.Observation, error) {
+	fsid := textField(live, "fsid")
+	native := textField(live, "resource.id")
+	if client, ok := strings.CutPrefix(id, "CephClient/"); ok {
+		if textField(live, "client") != "client."+client {
+			return engine.Observation{}, unverifiedCeph
+		}
+		native = "client." + client
+	}
+	path := textField(live, "resource.path")
+	if fsid == "" || native == "" || id == "" {
+		return engine.Observation{}, unverifiedCeph
+	}
+	result.Receipts = []engine.Receipt{{Kind: "CephResource", Name: id, UID: native, Basis: fsid}}
+	if path != "" {
+		result.Receipts = append(result.Receipts, engine.Receipt{Kind: "CephPath", Name: path, UID: native, Basis: fsid})
+	}
+	result.Identity = digest(result.Receipts)
+	if len(r.Receipts) > 0 && !slices.Equal(r.Receipts, result.Receipts) {
+		return engine.Observation{State: "foreign"}, nil
+	}
+	return result, nil
+}

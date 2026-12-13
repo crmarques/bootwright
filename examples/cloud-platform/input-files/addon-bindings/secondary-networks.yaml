@@ -9,7 +9,7 @@ metadata:
 spec:
   addon:
     name: secondary-networks
-    version: 0.1.0
+    version: 0.1.1
 
   targets:
     kind: OpenShiftCluster
@@ -25,32 +25,24 @@ spec:
       networks:
         - name: virtual-cluster-machine
           topology: Localnet
-
           bridgeMapping:
             bridge: br-ex
-
           mtu: 1500
-
           ipam:
             mode: Disabled
-
           namespaceSelector:
             matchLabels:
               virtual-clusters: cloud-platform
 
         - name: virtual-cluster-ceph-public
           topology: Localnet
-
           bridgeMapping:
             bridge: br-ceph-public
             interface: bond0.200
             hostAddresses: bridge
-
           mtu: 1500
-
           ipam:
             mode: Disabled
-
           namespaceSelector:
             matchLabels:
               virtual-clusters: cloud-platform

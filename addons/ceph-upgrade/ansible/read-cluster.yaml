@@ -2,9 +2,12 @@
 - name: Validate resolved image references and distinguish the endpoints
   ansible.builtin.assert:
     that:
-      - bw.inputs.fromImage is match('^[A-Za-z0-9][A-Za-z0-9._/:-]*@sha256:[0-9a-f]{64}\Z')
-      - bw.inputs.image is match('^[A-Za-z0-9][A-Za-z0-9._/:-]*@sha256:[0-9a-f]{64}\Z')
-      - bw.inputs.fromImage.split('@')[-1] != bw.inputs.image.split('@')[-1]
+      - bw.inputs.from.daemonImage is match('^[A-Za-z0-9][A-Za-z0-9._/:-]*@sha256:[0-9a-f]{64}\Z')
+      - bw.inputs.to.daemonImage is match('^[A-Za-z0-9][A-Za-z0-9._/:-]*@sha256:[0-9a-f]{64}\Z')
+      - bw.inputs.from.daemonImage in bw.inputs.from.verifiedImages
+      - bw.inputs.to.daemonImage in bw.inputs.to.verifiedImages
+      - bw.inputs.from.verifiedImages | intersect(bw.inputs.to.verifiedImages) | length == 0
+      - bw.inputs.from.daemonImage.split('@')[-1] != bw.inputs.to.daemonImage.split('@')[-1]
     quiet: true
 
 - name: Verify the cluster identity before inspecting the transition
@@ -39,7 +42,7 @@
   ansible.builtin.assert:
     that:
       - transition.in_progress is boolean
-      - not transition.in_progress or transition.target_image == bw.inputs.image
+      - not transition.in_progress or transition.target_image in bw.inputs.to.verifiedImages
       - not transition.in_progress or (transition.is_paused is sameas false)
       - "'Error' not in (transition.message | default(''))"
     quiet: true
@@ -84,7 +87,10 @@
     that:
       - item.container_image_digests is sequence
       - item.container_image_digests is not string
-      - item.container_image_digests | intersect([bw.inputs.fromImage, bw.inputs.image]) | length == 1
+      - item.container_image_digests is not mapping
+      - >-
+        (item.container_image_digests | intersect(bw.inputs.from.verifiedImages) | length > 0)
+        != (item.container_image_digests | intersect(bw.inputs.to.verifiedImages) | length > 0)
     quiet: true
   loop: "{{ core_daemons }}"
   loop_control:
@@ -92,8 +98,12 @@
 
 - name: Determine the current release from all observed daemons
   ansible.builtin.set_fact:
-    at_source: "{{ core_daemons | rejectattr('container_image_digests', 'contains', bw.inputs.fromImage) | list | length == 0 }}"
-    at_target: "{{ core_daemons | rejectattr('container_image_digests', 'contains', bw.inputs.image) | list | length == 0 }}"
+    at_source: >-
+      {{ core_daemons | map(attribute='container_image_digests') |
+         map('intersect', bw.inputs.from.verifiedImages) | map('length') | min > 0 }}
+    at_target: >-
+      {{ core_daemons | map(attribute='container_image_digests') |
+         map('intersect', bw.inputs.to.verifiedImages) | map('length') | min > 0 }}
 
 - name: Refuse mixed versions without a matching active upgrade
   ansible.builtin.assert:

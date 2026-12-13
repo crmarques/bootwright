@@ -16,14 +16,7 @@ spec:
     clusterInstalled: {}
 
   hardware:
-    providerRef: physical
-
-    bmc:
-      address: https://bmc.example/redfish/v1/Systems/1
-
-    nics:
-      - name: primary
-        macAddress: "00:00:5e:00:53:01"
+    hostRef: physical
 
     firmware:
       secureBoot: false
@@ -32,7 +25,7 @@ spec:
         count: 1
         enabled: true
 
-    workerImageRef: maintenance
+    maintenanceImageRef: maintenance
 
     rootDisk:
       serialNumber: boot
@@ -52,14 +45,13 @@ spec:
 		t.Fatal("explicit false or 64-bit disk size was lost")
 	}
 	for _, tc := range []struct{ name, from, to, want string }{
-		{"unverified erase", "bmc:", "bmc:\n      tls:\n        verification: unverified\n", "verified BMC"},
-		{"missing maintenance image", "    workerImageRef: maintenance\n\n", "", "workerImageRef"},
+
+		{"missing maintenance image", "    maintenanceImageRef: maintenance\n\n", "", "maintenanceImageRef"},
 		{"repeat root disk", "serialNumber: storage", "serialNumber: boot", "repeats a disk"},
 		{"unsafe install clear", "onRemoval:", "onInstall:", "onInstall"},
 		{"two root selectors", "serialNumber: boot", "discover: {}\n      serialNumber: boot", "serialNumber"},
 		{"BIOS password setting", "enabled: true", "AdminPassWord: false", "biosAttributes"},
 		{"nested BIOS value", "count: 1", "count:\n          - 1\n", "biosAttributes"},
-		{"insecure endpoint", "https://", "http://", "HTTP BMC"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := Decode([]byte(strings.Replace(doc, tc.from, tc.to, 1)))
@@ -92,13 +84,13 @@ os:
 access:
   local: {}
 `, false},
-		{"mixed providers", InfraProvider, `
+		{"mixed providers", MachineProvider, `
 baremetal: {}
 
 libvirt:
   machineRef: host
 `, false},
-		{"external cluster labels", InfraProvider, `
+		{"external cluster labels", MachineProvider, `
 kubevirt:
   namespace: test
   kubeconfigRef: external
@@ -106,16 +98,15 @@ kubevirt:
   namespaceLabels:
     region: local
 `, false},
-		{"wrong segment", InfraProvider, `
+		{"wrong attachment", MachineProvider, `
 baremetal: {}
 
-segments:
+attachments:
   - name: net
-
     libvirt:
       bridge: br0
 `, false},
-		{"reserved disk", InfraProvider, `
+		{"reserved disk", MachineProvider, `
 libvirt:
   machineRef: host
 
@@ -124,7 +115,6 @@ libvirt:
       cpu: 2
       memoryMiB: 1024
       diskGiB: 25
-
       dataDisks:
         - name: root
           sizeGiB: 5
@@ -153,8 +143,10 @@ os:
 
 installer:
   imageRef: img
-  artifactServerRef: server
   packageSource: subscription
+
+  artifactServer:
+    serverRef: server
 `, false},
 		{"media only", MachineInstallProfile, `
 os:
@@ -162,7 +154,9 @@ os:
 
 installer:
   imageRef: img
-  artifactServerRef: server
+
+  artifactServer:
+    serverRef: server
 
 updates:
   policy: none
@@ -173,34 +167,158 @@ os:
 
 installer:
   imageRef: img
-  artifactServerRef: server
+
+  artifactServer:
+    serverRef: server
 `, false},
 		{"external proxy", Proxy, `
-management: external
-
-connection:
+external:
   httpsProxy: 'https://proxy.example:3128'
 `, true},
 		{"external service deployment", DNSServer, `
-management: external
-address: 192.0.2.1
-machineRef: host
+external:
+  address: 192.0.2.1
+  machineRef: host
 `, false},
 		{"duplicate endpoints", NTPServer, `
-management: managed
-machineRef: host
+managed:
+  machineRef: host
 
-endpoints:
-  - name: ntp
-    addressRef: a
+  endpoints:
+    - name: ntp
+      addressRef: a
 
-  - name: ntp
-    addressRef: b
+    - name: ntp
+      addressRef: b
+`, false},
+		{"blank VM", Machine, `
+os:
+  uninstalled: {}
+
+hardware:
+  providerRef: hypervisor
+  profileRef: small
+`, true},
+		{"blank guest config", Machine, `
+os:
+  uninstalled: {}
+
+hardware:
+  providerRef: hypervisor
+  profileRef: small
+
+network:
+  configRef: net
+`, false},
+		{"provided assignment", Machine, `
+os:
+  provided: {}
+
+access:
+  local: {}
+
+network:
+  addresses:
+    - name: ip
+      address: 192.0.2.1
+      interface: eth0
+`, false},
+		{"contact", Machine, `
+os:
+  provided: {}
+
+access:
+  local: {}
+
+network:
+  contacts:
+    - name: ip
+      address: 192.0.2.1
+`, true},
+		{"clone without media", MachineInstallProfile, `
+os:
+  version: '9.8'
+
+vsphereClone:
+  template: /templates/rhel
+  requireFIPS: true
+
+updates:
+  policy: none
+`, true},
+		{"ambiguous install route", MachineInstallProfile, `
+os:
+  version: '9.8'
+
+vsphereClone:
+  template: /templates/rhel
+
+installer:
+  imageRef: img
+
+  artifactServer:
+    serverRef: server
+
+updates:
+  policy: none
+`, false},
+		{"same-name zones", DNSServer, `
+managed:
+  machineRef: host
+  bindAddress: 192.0.2.5
+
+  forwardZones:
+    - domain: example.test
+      forwarders:
+        - 192.0.2.1
+
+    - domain: example.test
+      forwarders:
+        - 192.0.2.2
 `, false},
 		{"anonymous bindings", LoadBalancer, `
 bindAddresses:
   - address: 192.0.2.1
   - address: 192.0.2.2
+`, false},
+		{"external registry with trust", Registry, `
+external:
+  url: https://registry.example.test
+
+  tls:
+    trustBundleRef: ca
+`, true},
+		{"registry missing both bind and endpoint", Registry, `
+managed:
+  machineRef: host
+  credentialsRef: credentials
+  pullCredentialsRef: reader
+
+  tls:
+    secretRef: cert
+`, false},
+		{"managed registry", Registry, `
+managed:
+  machineRef: host
+  bindAddress: 192.0.2.5
+  credentialsRef: credentials
+  pullCredentialsRef: reader
+
+  tls:
+    secretRef: cert
+`, true},
+		{"ambiguous registry", Registry, `
+managed:
+  machineRef: host
+  bindAddress: 192.0.2.5
+  credentialsRef: credentials
+  pullCredentialsRef: reader
+
+  tls:
+    secretRef: cert
+
+external:
+  url: https://registry.example.test
 `, false},
 		{"single node plus worker", OpenShiftCluster, `
 release:
@@ -228,5 +346,77 @@ nodes:
 				t.Fatalf("valid = %t, error = %v", tc.valid, err)
 			}
 		})
+	}
+}
+
+func TestVSphereSelection(t *testing.T) {
+	const spec = `vsphere:
+  vcenters:
+    - name: main
+      server: vc.example.test
+      credentialsRef: operator
+
+  placements:
+    - name: compute
+      vCenterRef: main
+      datacenter: /dc
+      computeCluster: /dc/host/compute
+      resourcePool: /dc/host/compute/Resources
+      datastore: /dc/datastore/fast
+      folder: /dc/vm/workloads
+
+  machineProfiles:
+    - name: small
+      cpu: 2
+      memoryMiB: 4096
+      diskGiB: 40
+      placementRef: compute`
+	if _, err := Decode(wire(MachineProvider, spec)); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ from, to, want string }{
+		{"vCenterRef: main", "vCenterRef: missing", "vCenterRef"},
+		{"placementRef: compute", "placementRef: missing", "placementRef"},
+		{"folder: /dc", "folder: dc", "absolute"},
+	} {
+		_, err := Decode(wire(MachineProvider, strings.Replace(spec, tc.from, tc.to, 1)))
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("want %q, got %v", tc.want, err)
+		}
+	}
+}
+
+func TestMediaAndRegistration(t *testing.T) {
+	const media = `providerRef: physical
+
+bmc:
+  address: https://bmc.example.test/redfish/v1/Systems/1
+
+  virtualMedia:
+    verification: unverified
+
+nics:
+  - name: eth0
+    macAddress: "00:00:5e:00:53:01"`
+	if _, err := Decode(wire(BareMetalHost, media)); err != nil {
+		t.Fatal(err)
+	}
+	// The planner still has to prove the image contains no secrets.
+	const registration = `rhsm:
+  organizationRef: org
+  activationKeyRef: key
+
+  satellite:
+    hostname: satellite.example.test
+    trustBundleRef: ca
+    contentBaseURL: https://satellite.example.test/pulp/content`
+	if _, err := Decode(wire(Entitlement, registration)); err != nil {
+		t.Fatal(err)
+	}
+	for _, url := range []string{"https://other.example.test", "http://satellite.example.test", "https://user@satellite.example.test"} {
+		doc := wire(Entitlement, strings.Replace(registration, "https://satellite.example.test", url, 1))
+		if _, err := Decode(doc); err == nil {
+			t.Errorf("accepted unrelated or untrusted content source")
+		}
 	}
 }

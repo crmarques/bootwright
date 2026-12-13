@@ -19,7 +19,6 @@ spec:
 
   flow:
     - name: profile
-
       ansible:
         playbook: ansible/set-profile.yaml
         observe: ansible/observe-profile.yaml
@@ -32,7 +31,6 @@ spec:
 
         values:
           - profile
-
       timeout: 5m
 
   # A capability on a machine has no ready check. It counts as delivered

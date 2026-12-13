@@ -5,25 +5,30 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strings"
 )
+
+var imageDigest = regexp.MustCompile("^[0-9a-f]{64}$")
 
 // MachineImageSpec selects either an artifact from the catalog or a remote image.
 type MachineImageSpec struct {
-	Artifact       string `json:"artifact,omitempty"`
-	URL            string `json:"url,omitempty"`
+	SHA256         string `json:"sha256,omitempty" explicit:"*"`
+	Artifact       string `json:"artifact,omitempty" explicit:"*"`
+	URL            string `json:"url,omitempty" explicit:"*"`
 	TrustBundleRef string `json:"trustBundleRef,omitempty"`
 }
 
 // MachineInstallProfileSpec describes one RHEL installation.
 type MachineInstallProfileSpec struct {
-	OS             OSRelease         `json:"os"`
-	Installer      OSInstaller       `json:"installer"`
-	Subscription   *OSSubscription   `json:"subscription,omitempty"`
-	Updates        *OSUpdates        `json:"updates,omitempty"`
-	Proxy          *ProxyReference   `json:"proxy,omitempty"`
-	NTP            []ServerReference `json:"ntp,omitzero"`
-	Partitioning   *OSPartitioning   `json:"partitioning,omitempty"`
-	Customizations *OSCustomizations `json:"customizations,omitempty"`
+	OS               OSRelease         `json:"os"`
+	Installer        *OSInstaller      `json:"installer,omitempty" arm:"true"`
+	VSphereClone     *VSphereClone     `json:"vsphereClone,omitempty" arm:"true"`
+	Subscription     *OSSubscription   `json:"subscription,omitempty"`
+	Updates          *OSUpdates        `json:"updates,omitempty"`
+	EgressProfileRef string            `json:"egressProfileRef,omitempty"`
+	NTP              []ServerReference `json:"ntp,omitzero"`
+	Partitioning     *OSPartitioning   `json:"partitioning,omitempty"`
+	Customizations   *OSCustomizations `json:"customizations,omitempty"`
 }
 
 type OSRelease struct {
@@ -31,10 +36,15 @@ type OSRelease struct {
 }
 
 type OSInstaller struct {
-	ImageRef                  string `json:"imageRef"`
-	ArtifactServerRef         string `json:"artifactServerRef"`
-	ArtifactServerEndpointRef string `json:"artifactServerEndpointRef,omitempty"`
-	PackageSource             string `json:"packageSource,omitempty" enum:"image,subscription"`
+	ImageRef       string          `json:"imageRef" explicit:"*"`
+	ArtifactServer ServerReference `json:"artifactServer" explicit:"*"`
+	PackageSource  string          `json:"packageSource,omitempty" enum:"image,subscription"`
+}
+
+type VSphereClone struct {
+	Template              string `json:"template" explicit:"*"`
+	RequireFIPS           *bool  `json:"requireFIPS,omitempty"`
+	RequireDiskEncryption *bool  `json:"requireDiskEncryption,omitempty"`
 }
 
 type OSSubscription struct {
@@ -83,8 +93,8 @@ type RepositorySubscription struct {
 
 type OSRepository struct {
 	ID        string `json:"id"`
-	BaseURL   string `json:"baseURL"`
-	GPGKeyURL string `json:"gpgKeyURL,omitempty"`
+	BaseURL   string `json:"baseURL" explicit:"*"`
+	GPGKeyURL string `json:"gpgKeyURL,omitempty" explicit:"*"`
 }
 
 type OSServices struct {
@@ -140,12 +150,28 @@ type RHSMRegistration struct {
 }
 
 type Satellite struct {
-	Hostname       string `json:"hostname"`
+	Hostname       string `json:"hostname" explicit:"*"`
 	TrustBundleRef string `json:"trustBundleRef"`
-	ContentBaseURL string `json:"contentBaseURL,omitempty"`
+	ContentBaseURL string `json:"contentBaseURL,omitempty" explicit:"*"`
+}
+
+func (s Satellite) validate() error {
+	if !validHost(s.Hostname) {
+		return errors.New("hostname must name the Satellite or Capsule host")
+	}
+	if s.ContentBaseURL != "" {
+		u, err := url.Parse(s.ContentBaseURL)
+		if err != nil || u.Scheme != "https" || u.Hostname() != s.Hostname || u.User != nil || strings.ContainsAny(s.ContentBaseURL, "?#") {
+			return errors.New("contentBaseURL requires HTTPS on the same Satellite or Capsule host without credentials, query or fragment")
+		}
+	}
+	return nil
 }
 
 func (s MachineImageSpec) validate() error {
+	if s.SHA256 != "" && !imageDigest.MatchString(s.SHA256) {
+		return errors.New("spec.sha256 requires 64 lowercase hexadecimal digits")
+	}
 	if !exactlyOne(s.Artifact != "", s.URL != "") {
 		return errors.New("spec requires one of artifact or url")
 	}
@@ -163,12 +189,34 @@ func (s MachineImageSpec) validate() error {
 
 var osReleaseNumber = regexp.MustCompile(`^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$`)
 
+func (s *MachineInstallProfileSpec) requiresFIPS() bool {
+	if v := s.VSphereClone; v != nil {
+		return v.RequireFIPS != nil && *v.RequireFIPS
+	}
+	c := s.Customizations
+	return c != nil && c.Security != nil && c.Security.FIPS != nil && c.Security.FIPS.Enabled != nil && *c.Security.FIPS.Enabled
+}
+
+func (s *MachineInstallProfileSpec) requiresEncryption() bool {
+	if v := s.VSphereClone; v != nil {
+		return v.RequireDiskEncryption != nil && *v.RequireDiskEncryption
+	}
+	c := s.Customizations
+	return c != nil && c.Security != nil && c.Security.DiskEncryption != nil
+}
+
 func (s MachineInstallProfileSpec) validate() error {
 	if !osReleaseNumber.MatchString(s.OS.Version) {
 		return errors.New("spec.os.version requires major.minor")
 	}
+	if !exactlyOne(s.Installer != nil, s.VSphereClone != nil) {
+		return errors.New("spec requires either installer or vsphereClone")
+	}
+	if s.VSphereClone != nil && (!inventoryPath(s.VSphereClone.Template) || s.Partitioning != nil || s.Customizations != nil) {
+		return errors.New("spec.vsphereClone requires an absolute template path and forbids partitioning or customizations")
+	}
 	c := s.Customizations
-	usesSubscription := s.Installer.PackageSource == "subscription" || (c != nil && c.Repositories != nil && c.Repositories.Subscription != nil)
+	usesSubscription := (s.Installer != nil && s.Installer.PackageSource == "subscription") || (c != nil && c.Repositories != nil && c.Repositories.Subscription != nil)
 	if s.Subscription == nil || s.Subscription.EntitlementRef == "" {
 		if usesSubscription {
 			return errors.New("subscription content requires spec.subscription.entitlementRef")

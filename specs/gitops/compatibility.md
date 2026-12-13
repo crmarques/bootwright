@@ -1,35 +1,10 @@
 # Compatibility check
 
-Bootwright checks whether a set of Git commits can rebuild the platform.
-Check proposed changes before deployment, fetched changes for differences and the
-selected set before use. A compatible tree still needs a live rehearsal.
-
 - **Area:** `compatibility` (rules `COMPATIBILITY-n`, codes `compatibility.*`)
-- **Owns:** what "compatible" means, the three levels, when the check runs,
-  the compatible mark, what a failure blocks, the two repairs,
-  `git repo check`.
-- **Related:** [git](git.md), [versions](versions.md), [engine](engine.md),
-  [bindings](bindings.md), [plan](../lifecycle/plan.md),
-  [apply](../lifecycle/apply.md), [state](../lifecycle/state.md),
-  [output](../cli/output.md)
-
-## Scope
-
-- What `validate` refuses from `blueprint` and the catalog (a capability
-  that nothing delivers, a package that the catalog lacks, a package of the
-  bootstrap set whose templates use a sync wave or a hook):
-  [input](../lifecycle/input.md) and [engine](engine.md).
-- The copy, sync back and its timer, publish, what Bootwright writes to Git,
-  a folder that a person deleted, how a new package version reaches Git:
-  [git](git.md).
-- The release folder, the rebuild way, `replay` and `direct`:
-  [versions](versions.md).
-- How a step folder builds offline: [trust](../trust/trust.md). Which
-  kustomize and Helm build it: [environment](../api/environment.md).
-- Blocked objects, their dependents, and what the plan shows:
-  [plan](../lifecycle/plan.md) and [apply](../lifecycle/apply.md).
-- Where the compatible mark is kept: [state](../lifecycle/state.md).
-- Diagnostic classes and exit codes: [output](../cli/output.md).
+- **Owns:** Checks on candidate and selected commits, publication reviews, compatibility
+  evidence and repair
+- **Related:** [input](../lifecycle/input.md), [git](git.md), [versions](versions.md),
+  [engine](engine.md)
 
 ## Model
 
@@ -59,6 +34,9 @@ First writes check the prospective tree. Staged steps check the prepared
 Application files. Only activated entries must already exist in the watched
 directory. Check retained runs against their recorded recipes and exclude
 detached and removed runs. Include non-Git steps and the engine at level 3.
+Only a live check of a matching installed engine step may use its pinned
+[local trust input](packages.md#inputs). Report missing trust evidence
+without disclosing a value or giving a candidate copy a credential.
 
 ## Vendor tools
 
@@ -94,8 +72,10 @@ detached and removed runs. Include non-Git steps and the engine at level 3.
 - **COMPATIBILITY-8** Bootwright MUST verify the rendered objects needed
   by checks or approvals that the templates declare. Compare effective
   Subscriptions, channels, catalogs, approval mode and expected CSVs with
-  inputs, including changes from overlays and shared templates. Where
-  an operator creates a Subscription, verify the rendered parent settings
+  inputs, including changes from overlays and shared templates. Resolve
+  a [packaged catalog](versions.md#olm-operators) by name and namespace
+  in that same render and compare its image with the declared digest.
+  Where an operator creates a Subscription, verify the rendered parent settings
   and expected subscription identity before publication. At execution,
   require the live Subscription, manual policy and matching InstallPlan
   before [approval](packages.md).
@@ -115,7 +95,10 @@ detached and removed runs. Include non-Git steps and the engine at level 3.
 - **COMPATIBILITY-13** Bootwright MUST compute the rebuild across targets
   and layers. Resolve the [bootstrap set](engine.md),
   package identities, Secret references, prerequisites, retained content,
-  ordering and access. Check that a cold start can reach Git without Git.
+  ordering and access. For a managed server prove its prerequisites can
+  start before publication. For external Git verify the independent route.
+  Omit layer, publication and engine checks for direct-only work. Check
+  package identity, authority, rendering and native prerequisites in all cases.
   Reject a cycle, missing dependency or unproved recovery prerequisite.
 - **COMPATIBILITY-14** Bootwright MUST verify the selected [release method](versions.md),
   installers, payloads, signatures and transition evidence, along with
@@ -124,6 +107,14 @@ detached and removed runs. Include non-Git steps and the engine at level 3.
 - **COMPATIBILITY-15** An unavailable required source MUST give
   `compatibility.source-unknown`. Unknown never passes. Checks requiring
   a future live cluster remain explicit execution prerequisites.
+
+- **COMPATIBILITY-37** Bootwright MUST verify each resolved target of changed
+  content, including address allocations under [the effective range checks](../lifecycle/input.md),
+  shared templates, controller-owned objects and project boundaries. Reject
+  a parent route or policy introduced by a delegated writer. Keep an approved
+  blueprint-only migration pending until the matching layer is verified.
+  Never let held intent authorize an incompatible deployment. Recheck every
+  affected commit if a base moves.
 
 ### Before publication
 
@@ -136,6 +127,56 @@ detached and removed runs. Include non-Git steps and the engine at level 3.
   checked input moves. Require administrator review of the watched directory,
   bootstrap dependencies and access changes. Block failing or unproved
   candidates before publication. Automated writers use the same checks.
+
+The controller consumes independent review through a root-owned JSON file
+at `/etc/bootwright/reviews/<context-id>/<repository>.json`. Only the
+trusted policy service or administrator may install it. Keep it outside
+both the blueprint and the recovery archive. The [review record](../../internal/providers/publication.go)
+binds the project identity, HTTPS URL, branch, observed base (empty for
+proved absence), exact candidate set, credential versions and expiration.
+The checker must verify all three levels, administrator approval, project
+identity, exclusive grant scope, protected history and server enforcement
+on the exact transition before releasing the record. Each intermediate
+set needs its own proof. An expired or mismatched record grants no
+authority. The controller rechecks the remote ref before and after writing.
+A lost response is recoverable only at the approved result.
+
+For a [staged layer](git.md#what-bootwright-writes) whose candidate differs
+from the reviewed base, include `stagingBranch` in the review. Its value
+is `bootwright-stage-` followed by the complete candidate commit ID.
+The `branch` and `base` fields still identify the watched branch and its
+expected head. The review covers both refs. Verify protection on the
+external server before approval. For managed Git, the [adapter](git.md#managed-server-contract)
+sets and verifies the exact staging policy before the push.
+A retry may reuse a staging ref only at that commit. Keep the ref while
+a child or a recovery point needs it.
+
+For [history replacement](git.md), keep the protected branch policy active.
+An external policy service must restrict its exception to the reviewed
+project, branch, current commit and replacement commit, for one update.
+In the review, `force` names a distinct keyring `secret` and `version`,
+sets `singleUpdate` to true and gives an RFC 3339 `expires` no later than
+the review expiration or 15 minutes after `checked`, whichever comes first.
+Ordinary publication rejects a review containing this exception.
+For managed Git, use the adapter to verify project identity, ownership,
+branch policy and closure of temporary grants before and after the
+attempt. Never widen force-push rights for all writers. A managed installation lacking
+an independent single-update mechanism cannot use this operation.
+
+The controller records the review digest before attempting the push.
+After any outcome, including interruption, the independent service
+checks branch protection and revokes the exception. It writes a root-owned
+`/etc/bootwright/closures/<context-id>/<repository>.json` with `review`
+equal to that digest, `protected` and `revoked` both true, and `checked`
+set to the time of verification. A missing or stale closure blocks
+publication even when the server already has the requested revision.
+Keep the closure available until the next approved replacement.
+
+For an import, identify the actual server head in `commits` and verify the
+recorded project, branch, reader grant and branch protection. Import reads
+only. A history change that would discard local commits also requires
+[sensitive consent](../lifecycle/safety.md). The controller reruns the
+content checks against the imported copy before reporting compatibility.
 
 A conditional push covers one branch. For a multi-repository migration
 validate the proposed set and each deployable intermediate state under
@@ -259,13 +300,13 @@ COMPATIBILITY-26, COMPATIBILITY-27.
 Proves: COMPATIBILITY-7, COMPATIBILITY-22, COMPATIBILITY-25,
 COMPATIBILITY-30.
 
-- Given `infra-basic/fdf-external-ceph/metadata.yaml` names version `0.1.0`
+- Given `infra-basic/fdf-external-ceph/metadata.yaml` names version `0.1.1`
 - When the operator adds `fdf-external-ceph` `0.2.0` to the catalog, sets
   the `data-foundation` binding to `0.2.0`, and runs `bootwright apply`
 - Then every `data-foundation` add-on run that the plan executes is blocked
   with `compatibility.not-compatible`, before the first effect
 - And the diagnostic offers two repairs: bring the `0.2.0` templates to Git with
-  `metadata.yaml` at `0.2.0`, or name a version that follows Git (`0.1.0`)
+  `metadata.yaml` at `0.2.0`, or name a version that follows Git (`0.1.1`)
 - When a person promotes both reviewed revisions after a rehearsal
 - Then the next `apply` passes level 2 and executes only the necessary new work
 
@@ -330,6 +371,15 @@ Proves: COMPATIBILITY-8, COMPATIBILITY-12, COMPATIBILITY-16, COMPATIBILITY-17.
 - Then level 2 blocks publication and names the mismatched field
 - And an overlay that alters an approved Subscription also fails
 - And a concurrent merge invalidates the result for the former base
+
+### COMPATIBILITY-S9 Interrupted promotion
+
+Proves: COMPATIBILITY-16, COMPATIBILITY-17, COMPATIBILITY-37.
+
+- Given an approved package change in the blueprint and an older active layer
+- When a shared template changes while the matching layer is pending
+- Then no child uses the incompatible pair and approval of the old base expires
+- And checks repeat for every target using the template before promotion
 
 ## Diagnostics
 

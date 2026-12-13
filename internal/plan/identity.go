@@ -1,0 +1,154 @@
+package plan
+
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+
+	api "github.com/crmarques/bootwright/api/v1alpha1"
+)
+
+// Include values reached through immutable references, excluding credentials,
+// live host membership and routing. The engine checks this before observation.
+func (g *graph) immutable(o api.Object) (string, error) {
+	var fixed []any
+	switch s := o.Spec.(type) {
+	case *api.MachineProviderSpec:
+		switch {
+		case s.Libvirt != nil:
+			networks := map[string]api.NetworkSpec{}
+			for id, obj := range g.index {
+				n, ok := obj.Spec.(*api.NetworkSpec)
+				if !ok || n.Libvirt == nil || n.Libvirt.ProviderRef != o.Metadata.Name {
+					continue
+				}
+				cfg := *n
+				cfg.SiteRefs = nil
+				networks[id] = cfg
+			}
+			fixed = []any{"libvirt", s.Libvirt.MachineRef, networks}
+		case s.VSphere != nil:
+			fixed = []any{"vsphere"}
+		case s.KubeVirt != nil:
+			fixed = []any{"kubevirt", s.KubeVirt.HostClusterRef, s.KubeVirt.Namespace}
+		default:
+			fixed = []any{"baremetal"}
+		}
+	case *api.MachineSpec:
+		fixed = []any{s.SiteRef, s.OS}
+		h := s.Hardware
+		if h == nil {
+			break
+		}
+		fixed = append(fixed, h.HostRef, h.ProviderRef, h.ProfileRef, h.Firmware)
+		if h.RootDisk != nil {
+			root := *h.RootDisk
+			root.OnRemoval = ""
+			fixed = append(fixed, root)
+		}
+		disks := slices.Clone(h.DataDisks)
+		for i := range disks {
+			disks[i].OnRemoval = ""
+			if disks[i].OnInstall == "retain" {
+				disks[i].OnInstall = ""
+			}
+		}
+		slices.SortFunc(disks, func(a, b api.DataDisk) int { return strings.Compare(a.SerialNumber, b.SerialNumber) })
+		fixed = append(fixed, disks)
+		if n := s.Network; n != nil {
+			addresses := slices.Clone(n.Addresses)
+			matches := slices.Clone(n.InterfaceMatches)
+			slices.SortFunc(addresses, func(a, b api.MachineAddress) int { return strings.Compare(a.Name, b.Name) })
+			slices.SortFunc(matches, func(a, b api.InterfaceMatch) int { return strings.Compare(a.Interface, b.Interface) })
+			fixed = append(fixed, n.ConfigRef, n.InstallAddressRef, addresses, matches)
+		}
+		nics := slices.Clone(h.NICs)
+		if h.HostRef != "" {
+			host, ok := g.index["BareMetalHost/"+h.HostRef].Spec.(*api.BareMetalHostSpec)
+			if !ok {
+				return "", fmt.Errorf("unresolved host for %s", o.Identity())
+			}
+			fixed = append(fixed, host.ProviderRef, host.BMC.Address, strings.ToLower(host.UUID), host.SerialNumber)
+			nics = host.MachineNICs()
+		}
+		slices.SortFunc(nics, func(a, b api.MachineNIC) int { return strings.Compare(a.Name, b.Name) })
+		fixed = append(fixed, nics)
+	case *api.OpenShiftClusterSpec:
+		nodes, access := clusterMembers(s)
+		for i := range nodes {
+			nodes[i].Labels = nil
+			nodes[i].Taints = nil
+		}
+		for i := range access {
+			access[i].CredentialsRef = ""
+		}
+		fixed = []any{s.Install.Platform, s.Install.Endpoints, s.Networking, s.Security, nodes, access}
+		for _, item := range g.index {
+			if e, ok := item.Spec.(*api.EnvironmentSpec); ok {
+				fixed = append(fixed, e.Domains.Clusters, e.Domains.Base)
+				break
+			}
+		}
+	case *api.GitServerSpec:
+		if s.Managed != nil {
+			binding := g.index["AddonBinding/"+s.Managed.AddonBindingRef].Spec.(*api.AddonBindingSpec)
+			fixed = []any{"managed", s.Managed.URL, s.Managed.AddonBindingRef, s.Managed.Namespace, binding.Addon.Name}
+		} else {
+			fixed = []any{"external", s.External.URL}
+		}
+	case *api.GitRepositorySpec:
+		fixed = []any{s.ServerRef, s.Project, s.Branch}
+	case *api.CephObjectUserSpec:
+		fixed = []any{s.ClusterRef, s.ObjectGatewayRef}
+	case *api.CephObjectBucketSpec:
+		fixed = []any{s.ClusterRef, s.ObjectGatewayRef, s.OwnerRef}
+	case *api.CephClusterSpec:
+		fixed = []any{s.Release, s.Orchestration.PreflightPackageVersion, s.Topology.BootstrapMachineRef, s.Topology.Stretch, s.Networking.PublicNetworkRefs, s.Networking.ClusterNetworkRefs, s.Security.FIPS != nil && *s.Security.FIPS, s.Vendor}
+	default:
+		return "", nil
+	}
+	data, err := json.Marshal(fixed)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%x", sha256.Sum256(data)), nil
+}
+
+func clusterMembers(s *api.OpenShiftClusterSpec) ([]api.OpenShiftNode, []api.VCenterCredential) {
+	nodes := slices.Clone(s.Nodes)
+	slices.SortFunc(nodes, func(a, b api.OpenShiftNode) int { return strings.Compare(a.Name, b.Name) })
+	var access []api.VCenterCredential
+	if s.Access != nil {
+		access = slices.Clone(s.Access.VCenterCredentials)
+		slices.SortFunc(access, func(a, b api.VCenterCredential) int {
+			return strings.Compare(a.ProviderRef+"/"+a.VCenterRef, b.ProviderRef+"/"+b.VCenterRef)
+		})
+	}
+	return nodes, access
+}
+
+// Installer choices are part of the approved creation and retry plan.
+// They do not redirect verification or invalidate a completed installation.
+func (g *graph) clusterInputs(step *Step, s *api.OpenShiftClusterSpec) ([]api.VCenterCredential, error) {
+	nodes, access := clusterMembers(s)
+	for i := range nodes {
+		taints := slices.Clone(nodes[i].Taints)
+		slices.SortFunc(taints, func(a, b api.NodeTaint) int {
+			if a.Key != b.Key {
+				return strings.Compare(a.Key, b.Key)
+			}
+			return strings.Compare(a.Effect, b.Effect)
+		})
+		nodes[i].Taints = taints
+	}
+	settings := s.Install
+	settings.Platform, settings.Endpoints = nil, nil
+	data, err := json.Marshal([]any{s.Release, settings, s.Placement, s.Kubelet, nodes, g.b.ImageSources[step.ID]})
+	if err != nil {
+		return nil, err
+	}
+	step.Initial = fmt.Sprintf("%x", sha256.Sum256(data))
+	return access, nil
+}

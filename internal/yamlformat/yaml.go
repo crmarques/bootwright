@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -20,6 +21,15 @@ func Marshal(value any) ([]byte, error) {
 	root, err := node(reflect.ValueOf(value), 0)
 	if err != nil {
 		return nil, err
+	}
+	return MarshalNode(root)
+}
+
+// MarshalNode formats an already typed and redacted tree, preserving explicit
+// scalar styles required by native inspection and CLI output.
+func MarshalNode(root *yaml.Node) ([]byte, error) {
+	if root == nil {
+		return nil, fmt.Errorf("missing YAML document")
 	}
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
@@ -38,7 +48,7 @@ func Marshal(value any) ([]byte, error) {
 		return nil, err
 	}
 	lines := bytes.Split(buf.Bytes(), []byte("\n"))
-	sections(doc.Content[0], func(line int) {
+	sections(doc.Content[0], false, func(line int) {
 		lines[line-1] = append([]byte{'\n'}, lines[line-1]...)
 	})
 	return bytes.Join(lines, []byte("\n")), nil
@@ -61,6 +71,9 @@ func node(v reflect.Value, depth int) (*yaml.Node, error) {
 	}
 	if !v.IsValid() || (v.Kind() == reflect.Map || v.Kind() == reflect.Slice) && v.IsNil() {
 		return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!null", Value: "null"}, nil
+	}
+	if v.Type() == reflect.TypeFor[time.Time]() {
+		return stringNode(v.Interface().(time.Time).Format(time.RFC3339Nano))
 	}
 	n := new(yaml.Node)
 	switch v.Kind() {
@@ -190,20 +203,20 @@ func compactSelection(fields []*yaml.Node) bool {
 		slices.Equal(keys, []string{"key", "operator", "values"})
 }
 
-func sections(n *yaml.Node, before func(int)) {
+func sections(n *yaml.Node, listItem bool, before func(int)) {
 	previous := false
 	switch n.Kind {
 	case yaml.MappingNode:
 		c := n.Content
-		selection := compactSelection(c)
+		compact := listItem || compactSelection(c)
 		identity := len(c) >= 6 && c[0].Value == "apiVersion" && c[2].Value == "kind" && c[4].Value == "metadata"
 		for i := 0; i < len(c); i += 2 {
 			key, value := c[i], c[i+1]
 			block := len(value.Content) > 0
-			if i > 0 && (previous || block) && !selection && !(identity && i == 4) {
+			if i > 0 && (previous || block) && !compact && !(identity && i == 4) {
 				before(key.Line)
 			}
-			sections(value, before)
+			sections(value, false, before)
 			previous = block
 		}
 	case yaml.SequenceNode:
@@ -212,7 +225,7 @@ func sections(n *yaml.Node, before func(int)) {
 			if i > 0 && (previous || block) {
 				before(item.Line)
 			}
-			sections(item, before)
+			sections(item, true, before)
 			previous = block
 		}
 	}

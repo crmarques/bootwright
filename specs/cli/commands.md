@@ -1,18 +1,8 @@
 # Command tree
 
-This file lists every Bootwright command with its own flags, a one-line
-summary, its mark and the file that owns its behavior. It states no behavior
-itself. To learn what a command does, open the file in the Owner column.
-
 - **Area:** none
-- **Owns:** which commands exist, their own flags, their marks, and which file owns each one
-- **Related:** [cli](cli.md), [output](output.md), [safety](../lifecycle/safety.md), [state](../lifecycle/state.md)
-
-## Scope
-
-- The grammar, the global flags, the selection flags, `--dry-run`, `--yes` and `--accept`: [cli](cli.md).
-- Text output, the JSON document, exit codes and the diagnostic model: [output](output.md).
-- Sensitive effects and the acceptance id: [safety](../lifecycle/safety.md).
+- **Owns:** Command names, flags, interaction modes and links to behavior owners
+- **Related:** [cli](cli.md), [output](output.md), [safety](../lifecycle/safety.md)
 
 ## Model
 
@@ -37,7 +27,7 @@ and `<sel>` is a label selector.
 | Command | Does | Mark | Owner |
 | --- | --- | --- | --- |
 | `validate [--from-dir <dir>] [--effective]` | Checks the input offline and prints what each binding selects. `--from-dir` checks a folder before it is committed. `--effective` prints the objects with their defaults. | R | [input](../lifecycle/input.md) |
-| `apply [--kind K (--name <list> \| -l <sel>)] [--release-rebuild replay\|direct] [--replan <operation> \| --recover <point-id>]` | Applies selected intent, resumes pinned work, replans or restores a recovery point. Never retires workloads. | C, S | [apply](../lifecycle/apply.md) |
+| `apply [--kind K (--name <list> \| -l <sel>) [--with-bindings]] [--release-rebuild replay\|direct] [--replan <operation> \| --recover <point-id>]` | Applies selected intent, resumes pinned work, replans or restores a recovery point. Never retires workloads. | C, S | [apply](../lifecycle/apply.md) |
 | `destroy (--all \| --kind K --name <list> \| --undeclared [--kind K [--name <list>]]) [--target <name>] [--disposition retain\|detach\|remove] [--replan <operation>]` | Retires selected objects. Select a disposition for individual or undeclared add-ons. | C, S | [destroy](../lifecycle/destroy.md) |
 | `forget --kind K --name <list>` | Drops the records of objects that can no longer be reached. Removes nothing. Attended only: it has no `--accept`. | S | [destroy](../lifecycle/destroy.md) |
 | `diff [--observe] [--exit-code]` | Shows what the next `apply` would do. `--observe` also reads the native objects. | R | [plan](../lifecycle/plan.md) |
@@ -67,6 +57,7 @@ and `<sel>` is a label selector.
 | `git repo clone --name <n> --output-dir <dir>` | Makes a working clone for a person. | X | [git](../gitops/git.md) |
 | `git repo sync [--name <list>]` | Syncs back now and prints the state of each repository. | C | [git](../gitops/git.md) |
 | `git repo publish [--name <list>] [--force]` | Pushes the copy, also to a server that `apply` built again. `--force` puts the copy back over a diverged server. | C; `--force` S | [git](../gitops/git.md) |
+| `git repo repair-access --server <name>` | Repairs lost Git access without publication or deployment. | S | [secrets](../trust/secrets.md) |
 | `git repo import --name <n>` | Takes the server's history as the copy. | C; S if commits of the copy would be lost | [git](../gitops/git.md) |
 | `git repo check [--name <list>] [--candidate <name>=<commit> ...]` | Checks local copies or a candidate set before deployment. Repeat `--candidate` once per changed repository. | R | [compatibility](../gitops/compatibility.md) |
 | `git repo delete --name <n>` | Removes the copy of a repository that is no longer declared. Never touches the server. | C; S if the server lacks commits | [git](../gitops/git.md) |
@@ -140,7 +131,7 @@ session refuses them ([access](../trust/access.md)).
 | `help` | Prints the top-level help. | X | [cli](cli.md) |
 | `completion --shell <s>` | Prints the shell completion script. | X | [cli](cli.md) |
 | `explain --code <c>` | Prints the diagnostics row of a code. | X | [cli](cli.md) |
-| `schema [--kind <K>]` | Prints the JSON schema of the kinds. | X | [cli](cli.md) |
+| `schema [--kind <K>] [--view authored\|effective]` | Prints the authored or effective JSON schema of the kinds. | X | [cli](cli.md) |
 
 ## Not in the tree
 

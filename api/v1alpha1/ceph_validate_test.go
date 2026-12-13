@@ -1,0 +1,299 @@
+package v1alpha1
+
+import (
+	"slices"
+	"testing"
+)
+
+func cephObject(kind Kind, name string, spec any) Object {
+	return Object{APIVersion: APIVersion, Kind: kind, Metadata: Metadata{Name: name}, Spec: spec}
+}
+
+func cephExample(t *testing.T) ([]Object, *CephClusterSpec) {
+	t.Helper()
+	docs, _ := exampleDocuments(t)
+	c, ok := lookup[CephClusterSpec](objectIndex(docs), CephCluster, "ceph-stretch")
+	if !ok {
+		t.Fatal("missing Ceph example")
+	}
+	if err := ValidateCeph(docs); err != nil {
+		t.Fatal(err)
+	}
+	return docs, c
+}
+
+func TestCephPreflightPackageVersion(t *testing.T) {
+	_, c := cephExample(t)
+	for _, version := range []string{"", "latest", "5.0.3", "5.0.3-1*"} {
+		c.Orchestration.PreflightPackageVersion = version
+		if c.validate() == nil {
+			t.Errorf("accepted unpinned preflight package %q", version)
+		}
+	}
+}
+
+func TestCephGatewayBindings(t *testing.T) {
+	docs, c := cephExample(t)
+	c.Orchestration.Services = append(c.Orchestration.Services, map[string]any{"service_type": "rgw", "service_id": "other", "placement": map[string]any{"label": "osd"}})
+	if err := ValidateCeph(docs); err == nil {
+		t.Fatal("accepted unbound RGW service")
+	}
+	gw := &CephObjectGatewaySpec{ClusterRef: "ceph-stretch", ServiceRef: "rgw.other", Realm: "other", ZoneGroup: "other", Zone: "other"}
+	docs = append(docs, cephObject(CephObjectGateway, "other", gw))
+	slices.Reverse(c.Orchestration.Services)
+	slices.Reverse(docs)
+	if err := ValidateCeph(docs); err != nil {
+		t.Fatal(err)
+	}
+	gw.ServiceRef = "rgw.default"
+	if err := ValidateCeph(docs); err == nil {
+		t.Fatal("accepted two gateways for one service")
+	}
+	gw.ServiceRef = "rgw.other"
+	gw.Zone = "default"
+	if err := ValidateCeph(docs); err == nil {
+		t.Fatal("accepted duplicate zone")
+	}
+	gw.Zone = "other"
+	user := &CephObjectUserSpec{ClusterRef: gw.ClusterRef, ObjectGatewayRef: "rgw-default", AccessKeyRef: "object-key"}
+	bucket := &CephObjectBucketSpec{ClusterRef: gw.ClusterRef, ObjectGatewayRef: "rgw-default", OwnerRef: "owner"}
+	docs = append(docs, cephObject(Secret, "object-key", &SecretSpec{Type: "usernamePassword"}),
+		cephObject(CephObjectUser, "owner", user), cephObject(CephObjectBucket, "bucket", bucket))
+	if err := ValidateCeph(docs); err != nil {
+		t.Fatal(err)
+	}
+	docs[len(docs)-1].Metadata.Name = "ab"
+	if err := ValidateCeph(docs); err == nil {
+		t.Fatal("accepted short bucket name")
+	}
+	docs[len(docs)-1].Metadata.Name = "bucket"
+	user.ObjectGatewayRef = "other"
+	if err := ValidateCeph(docs); err == nil {
+		t.Fatal("accepted bucket owner from another gateway")
+	}
+	user.ObjectGatewayRef = "rgw-default"
+	c.Orchestration.ServiceSecrets = nil
+	if err := ValidateCeph(docs); err == nil {
+		t.Fatal("accepted authenticated gateway without bound TLS")
+	}
+}
+
+func TestCephStandaloneChecks(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		mutate func(*CephClusterSpec)
+	}{
+		{"monitor on undeclared host", func(c *CephClusterSpec) { c.Topology.Hosts[1].MachineRef = "absent" }},
+		{"unresolved site", func(c *CephClusterSpec) { c.Topology.Stretch.DataSiteRefs[0] = "missing" }},
+		{"tiebreaker receives extra services", func(c *CephClusterSpec) {
+			c.Topology.Hosts[len(c.Topology.Hosts)-1].Labels = append(c.Topology.Hosts[len(c.Topology.Hosts)-1].Labels, "monitoring")
+		}},
+		{"wrong Secret type", func(c *CephClusterSpec) {
+			c.Orchestration.ServiceSecrets[0].SecretRef = c.Access.Dashboard.AdminRef
+			c.Orchestration.ServiceSecrets[1].SecretRef = c.Access.Dashboard.AdminRef
+		}},
+		{"OSD paths outside declared disks", func(c *CephClusterSpec) {
+			for _, s := range c.Orchestration.Services {
+				if s["service_type"] == "osd" {
+					s["spec"] = map[string]any{"data_devices": map[string]any{"paths": []any{"/dev/sda"}}}
+					return
+				}
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			docs, c := cephExample(t)
+			tc.mutate(c)
+			if err := ValidateCeph(docs); err == nil {
+				t.Fatal("accepted invalid inventory")
+			}
+		})
+	}
+}
+
+func TestCephFilesystemAttachments(t *testing.T) {
+	docs, _ := cephExample(t)
+	fs, _ := lookup[CephFilesystemSpec](objectIndex(docs), CephFilesystem, "cephfs")
+	sub := &CephSubvolumeSpec{ClusterRef: fs.ClusterRef, FilesystemRef: "cephfs", GroupRef: "csi"}
+	docs = append(docs, cephObject(CephSubvolume, "vol", sub))
+	for _, pool := range []string{"archive", "fast"} {
+		docs = append(docs, cephObject(CephPool, pool, &CephPoolSpec{ClusterRef: fs.ClusterRef, Role: "cephfsData"}))
+		fs.AdditionalDataPoolRefs = append(fs.AdditionalDataPoolRefs, pool)
+		if err := ValidateCeph(docs); err != nil {
+			t.Fatal(err)
+		}
+	}
+	slices.Reverse(fs.AdditionalDataPoolRefs)
+	sub.PoolLayoutRef = "archive"
+	if err := ValidateCeph(docs); err != nil {
+		t.Fatal(err)
+	}
+	fs.AdditionalDataPoolRefs = fs.AdditionalDataPoolRefs[:1]
+	if err := ValidateCeph(docs); err == nil {
+		t.Fatal("accepted an unattached layout")
+	}
+	sub.PoolLayoutRef = ""
+	sub.GroupRef = "missing"
+	if err := ValidateCeph(docs); err == nil {
+		t.Fatal("accepted an undeclared group")
+	}
+	sub.GroupRef = "csi"
+	fs.DefaultDataPoolRef = fs.MetadataPoolRef
+	if err := ValidateCeph(docs); err == nil {
+		t.Fatal("accepted a metadata pool as default data")
+	}
+}
+
+func TestCephSMBIdentity(t *testing.T) {
+	docs, c := cephExample(t)
+	c.Topology.Stretch = nil
+	smb := &CephSMBResourceSpec{ClusterRef: "ceph-stretch", Native: map[string]any{"resource_type": "ceph.smb.cluster", "cluster_id": "users"}}
+	share := &CephSMBResourceSpec{ClusterRef: smb.ClusterRef, SMBClusterRef: "users", FilesystemRef: "cephfs", Native: map[string]any{"resource_type": "ceph.smb.share", "cluster_id": "users", "share_id": "home", "cephfs": map[string]any{"volume": "cephfs"}}}
+	docs = append(docs, cephObject(CephSMBResource, "users", smb), cephObject(CephSMBResource, "home", share))
+	if err := ValidateCeph(docs); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateCeph(append(docs, cephObject(CephSMBResource, "alias", share))); err == nil {
+		t.Fatal("accepted repeated SMB native key")
+	}
+	c.Orchestration.Services = append(c.Orchestration.Services, map[string]any{"service_type": "nfs", "service_id": "homes"})
+	export := &CephNFSExportSpec{ClusterRef: smb.ClusterRef, ServiceRef: "nfs.homes", FilesystemRef: "cephfs", Native: map[string]any{"pseudo": "/homes", "path": "/homes", "protocols": []any{4}, "transports": []any{"TCP"}}}
+	if err := ValidateCeph(append(docs, cephObject(CephNFSExport, "homes", export))); err == nil {
+		t.Fatal("accepted mixed SMB and NFS backing")
+	}
+	share.Native["cluster_id"] = "other"
+	if err := ValidateCeph(docs); err == nil {
+		t.Fatal("accepted conflicting cluster identities")
+	}
+}
+
+func TestCephReplicationPairs(t *testing.T) {
+	docs, c := cephExample(t)
+	// Split the six storage hosts into two separate clusters.
+	c.Topology.Stretch = nil
+	peer := *c
+	peer.Topology.Hosts = c.Topology.Hosts[3:6]
+	peer.Topology.BootstrapMachineRef = peer.Topology.Hosts[0].MachineRef
+	c.Topology.Hosts = c.Topology.Hosts[:3]
+	c.Orchestration.Services = nil
+	peer.Orchestration.Services = nil
+	peer.Orchestration.ServiceSecrets = nil
+	peer.Access.Dashboard.OIDC = nil
+	index := objectIndex(docs)
+	for _, cluster := range []*CephClusterSpec{c, &peer} {
+		cluster.Orchestration.Services = []map[string]any{
+			{"service_type": "mon"}, {"service_type": "mgr"},
+		}
+		for _, h := range cluster.Topology.Hosts {
+			machine, _ := lookup[MachineSpec](index, Machine, h.MachineRef)
+			disk := machine.Hardware.DataDisks[0]
+			cluster.Orchestration.Services = append(cluster.Orchestration.Services, map[string]any{
+				"service_type": "osd", "service_id": h.MachineRef,
+				"placement": map[string]any{"hosts": []any{h.MachineRef}},
+				"spec":      map[string]any{"data_devices": map[string]any{"paths": []any{"/dev/disk/by-id/wwn-" + disk.WWN}}},
+			})
+		}
+	}
+	c.Orchestration.Services = append(c.Orchestration.Services, map[string]any{"service_type": "mds", "service_id": "cephfs"})
+	c.Orchestration.ServiceSecrets = nil
+	c.Access.Dashboard.OIDC = nil
+	docs = slices.DeleteFunc(docs, func(o Object) bool { return o.Kind == CephObjectGateway })
+	peer.Orchestration.Services = append(peer.Orchestration.Services, map[string]any{"service_type": "rbd-mirror"})
+	mirror := &CephReplicationSpec{ClusterRef: "ceph-stretch", PeerClusterRef: "peer"}
+	docs = append(docs, cephObject(CephCluster, "peer", &peer), cephObject(CephReplication, "mirror", mirror))
+	for _, name := range []string{"root", "data"} {
+		mirror.PoolPairs = append(mirror.PoolPairs, CephPoolPair{PoolRef: name, PeerPoolRef: name + "-copy", Mode: "pool"})
+		docs = append(docs, cephObject(CephPool, name, &CephPoolSpec{ClusterRef: mirror.ClusterRef, Role: "rbd"}),
+			cephObject(CephPool, name+"-copy", &CephPoolSpec{ClusterRef: mirror.PeerClusterRef, Role: "rbd", NativeName: name}))
+	}
+	image := &CephRBDImageSpec{ClusterRef: mirror.ClusterRef, PoolRef: "root", Features: []string{"journaling"}, SizeBytes: 4096}
+	docs = append(docs, cephObject(CephRBDImage, "disk", image))
+	mirror.PoolPairs[0].Mode = "image"
+	mirror.PoolPairs[0].ImageRefs = []string{"disk"}
+	slices.Reverse(mirror.PoolPairs)
+	if err := ValidateCeph(docs); err != nil {
+		t.Fatal(err)
+	}
+	ApplyDerivedDefaults(docs)
+	if image.DataPoolRef != "root" || ValidateCeph(docs) != nil {
+		t.Fatal("resolved primary pool prevented image replication")
+	}
+	image.DataPoolRef = "data"
+	if ValidateCeph(docs) == nil {
+		t.Fatal("accepted image replication with separate data pool")
+	}
+	image.DataPoolRef = "root"
+	image.Features = nil
+	if err := ValidateCeph(docs); err == nil {
+		t.Fatal("accepted unjournaled image")
+	}
+	image.Features = []string{"journaling"}
+	client := &CephClientSpec{ClusterRef: mirror.PeerClusterRef, PoolRef: "root", Access: "readOnly"}
+	if err := ValidateCeph(append(docs, cephObject(CephClient, "access", client))); err == nil {
+		t.Fatal("accepted cross-cluster client scope")
+	}
+	mirror.PoolPairs[1].PeerPoolRef = "data-copy"
+	if err := ValidateCeph(docs); err == nil {
+		t.Fatal("accepted mismatched native pool names")
+	}
+}
+
+func TestCephNetworkReservations(t *testing.T) {
+	docs, c := cephExample(t)
+	if err := ValidateInfrastructure(docs); err != nil {
+		t.Fatal(err)
+	}
+	var ingress map[string]any
+	for _, svc := range c.Orchestration.Services {
+		if svc["service_type"] == "ingress" && svc["service_id"] == "rgw.default" {
+			ingress = nativeMap(svc["spec"])
+		}
+	}
+	if ingress == nil {
+		t.Fatal("missing gateway ingress")
+	}
+	ingress["first_virtual_router_id"] = 51
+	if err := ValidateInfrastructure(docs); err == nil {
+		t.Fatal("accepted duplicate virtual router ID")
+	}
+	ingress["first_virtual_router_id"] = 52
+	ingress["virtual_ip"] = "198.51.100.11/24"
+	if err := ValidateInfrastructure(docs); err == nil {
+		t.Fatal("accepted IP address assigned to a Machine")
+	}
+}
+
+func TestCephSSHKeyRoles(t *testing.T) {
+	docs, c := cephExample(t)
+	index := objectIndex(docs)
+	env, _ := lookup[EnvironmentSpec](index, Environment, "cloud-platform")
+	original := c.Access.SSH.KeyPairRef
+	c.Access.SSH.KeyPairRef = env.RemoteMachinesAccessKey.KeyPairRef
+	if err := ValidateCeph(docs); err == nil {
+		t.Fatal("accepted lifecycle key on Ceph")
+	}
+	c.Access.SSH.KeyPairRef = original
+	ocp, _ := lookup[OpenShiftClusterSpec](index, OpenShiftCluster, "hub-east")
+	arbiter, _ := lookup[MachineSpec](index, Machine, "ceph-dc3-arbiter")
+	ocp.Install.NodeSSH.KeyPairRef = arbiter.Access.SSH.KeyPairRef
+	if err := ValidateCeph(docs); err == nil {
+		t.Fatal("accepted a provided Machine key on OpenShift")
+	}
+}
+
+func TestSMBDependencies(t *testing.T) {
+	spec := &CephSMBResourceSpec{ClusterRef: "one", Native: map[string]any{"resource_type": "ceph.smb.cluster", "domain_settings": map[string]any{"join_sources": []any{map[string]any{"ref": "account"}}}}}
+	join := func(cluster, name string) Object {
+		return cephObject(CephSMBResource, name, &CephSMBResourceSpec{ClusterRef: cluster, Native: map[string]any{"resource_type": "ceph.smb.join.auth", "auth_id": "account"}})
+	}
+	index := map[string]Object{"CephSMBResource/other": join("two", "other")}
+	if _, err := spec.sources(index); err == nil {
+		t.Fatal("matched authorization from another cluster")
+	}
+	index["CephSMBResource/domain"] = join("one", "domain")
+	g := infrastructure{index: index}
+	deps := g.prerequisites(cephObject(CephSMBResource, "files", spec))
+	if len(deps) != 1 || deps[0] != "CephSMBResource/domain" {
+		t.Fatal(deps)
+	}
+}

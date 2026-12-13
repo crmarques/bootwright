@@ -4,7 +4,7 @@ metadata:
   name: openshift-gitops
 
 spec:
-  version: 0.1.0
+  version: 0.2.0
   description: Red Hat OpenShift GitOps (Argo CD), the engine that applies the GitOps repositories on its own cluster.
 
   target:
@@ -24,6 +24,11 @@ spec:
         type: string
         description: The CSV that the first install plan installs.
 
+      - name: grantClusterAdmin
+        type: boolean
+        required: false
+        description: Grant cluster-admin to this cluster's application controller for explicitly approved platform administration. Defaults to false.
+
       - name: gitHost
         type: string
         description: The DNS name of the Git server, for example git.example.test. The engine trusts gitTrustBundle for this name.
@@ -39,7 +44,6 @@ spec:
     # hand-off, and never writes them to Git.
     - name: operator
       timeout: 20m
-
       k8s:
         path: k8s/operator
         applyBy: bootwright
@@ -48,16 +52,13 @@ spec:
           - catalogSource
           - channel
           - startingCSV
-
       approve:
         - namespace: openshift-gitops-operator
           subscription: openshift-gitops-operator
-
           expect:
             catalogSource: catalogSource
             channel: channel
             startingCSV: startingCSV
-
       # The next step and Bootwright itself create ArgoCD, AppProject and
       # Application resources, so all three kinds must exist.
       ready:
@@ -84,22 +85,21 @@ spec:
 
     # The operator creates the default ArgoCD resource openshift-gitops and
     # keeps the changes that others make to it. This step applies the fields
-    # that this package needs over it, and creates the resource when the
-    # operator has not yet done so. The operator's switch that turns the
+    # that this package needs after the operator step verifies the default
+    # object identities. The operator's switch that turns the
     # default instance off is not used, because it deletes that resource.
     - name: instance
       timeout: 20m
-
       k8s:
         path: k8s/instance
         applyBy: bootwright
 
         values:
           - gitHost
+          - grantClusterAdmin
 
         secrets:
           - gitTrustBundle
-
       ready:
         - field:
             apiVersion: argoproj.io/v1beta1
@@ -120,11 +120,6 @@ spec:
 
             values:
               - Available
-
-        - exists:
-            apiVersion: rbac.authorization.k8s.io/v1
-            kind: ClusterRoleBinding
-            name: openshift-gitops-application-controller-cluster-admin
 
         - exists:
             apiVersion: argoproj.io/v1alpha1
@@ -134,7 +129,6 @@ spec:
 
   delivers:
     - capability: gitOpsEngine
-
       ready:
         - field:
             apiVersion: argoproj.io/v1beta1
@@ -155,7 +149,6 @@ spec:
 
             values:
               - Available
-
       outputs:
         # The engine's namespace: Bootwright puts the Applications, the
         # projects and the engine's Git credential here.

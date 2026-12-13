@@ -1,21 +1,22 @@
-# Readiness and publication evidence
+# GitLab readiness and publication evidence
 
-In the [GitLab package](../../addons/gitlab/addon.yaml), a `Running` phase
-is a resource check. The `tokens` step separately inspects the toolbox and
-reads the web service Ingress. Its [credential tasks](../../addons/gitlab/ansible/credentials.yaml)
-return the observed HTTPS address and token identities. They do not test
-access to a repository from the engine's network.
+The [GitLab add-on](../../addons/gitlab/addon.yaml) checks the CRD, webhook
+certificate, controller and instance. A `Running` phase proves none of
+the following access checks.
 
-When investigating a failed fetch, distinguish three observations.
-
-1. The [instance chart](../../addons/gitlab/k8s/instance/templates/gitlab.yaml)
-   requests a host, TLS certificate and external services.
-2. The address obtained by the token playbook can be compared with the
-   [declared endpoint](../../examples/cloud-platform/input-files/git/servers/gitlab.yaml).
+1. The [managed GitServer](../../internal/providers/managed_git.go)
+   must reach the declared host over authenticated TLS. The initial
+   [Owner enrollment](../../examples/cloud-platform/README.md#authorize-the-first-group)
+   follows installation. A missing credential blocks configuration.
+2. The [REST client](../../addons/gitlab/driver/gitlab_api.go) checks the
+   Owner, group, branch defaults and grant identity. A token without
+   encrypted output cannot be fetched again. Inspect the exact grant
+   before resolving a lost issuance reply.
 3. [Publication](../../specs/gitops/git.md#the-server) and
    [engine access](../../specs/gitops/engine.md#the-project-and-the-git-credential)
-   exercise different clients and credentials.
+   use different clients. Verify the engine's own project reader from
+   the repo server and check isolation from other projects.
 
-A successful chart render establishes only what was requested. See the
-[qualification limits](../../addons/gitlab/README.md#qualification-still-required)
-before relying on this integration.
+The [HTTPS fixtures](../../internal/providers/gitlab_api_test.go) exercise
+the REST boundary. See [live qualification](../../addons/gitlab/README.md#qualification-still-required)
+for remaining evidence.

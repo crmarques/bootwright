@@ -11,12 +11,10 @@ replacements:
       kind: ConfigMap
       name: inputs
       fieldPath: data.catalogSource
-
     targets:
       - select:
           kind: Subscription
           name: hco-operatorhub
-
         fieldPaths:
           - spec.source
 
@@ -24,12 +22,10 @@ replacements:
       kind: ConfigMap
       name: inputs
       fieldPath: data.channel
-
     targets:
       - select:
           kind: Subscription
           name: hco-operatorhub
-
         fieldPaths:
           - spec.channel
 
@@ -37,11 +33,9 @@ replacements:
       kind: ConfigMap
       name: inputs
       fieldPath: data.startingCSV
-
     targets:
       - select:
           kind: Subscription
           name: hco-operatorhub
-
         fieldPaths:
           - spec.startingCSV

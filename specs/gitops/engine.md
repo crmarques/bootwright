@@ -1,51 +1,27 @@
 # GitOps engine
 
-This file covers the GitOps engine on a cluster and how a GitOps repository
-is wired to it. It says which add-on runs Bootwright applies itself before
-the Git server can serve, how the hand-off from Bootwright to Git happens, and
-what Bootwright still does on a cluster after the hand-off.
-
 - **Area:** `engine` (rules `ENGINE-n`, codes `engine.*`)
-- **Owns:** `GitOpsEngine` and `GitOpsBinding`; the engine package and the
-  engine's rights; the bootstrap set; how Bootwright builds and applies a step
-  folder itself; the form of an Application file and its first sync policy;
-  the projects and the engine's Git credential; the hand-off and the root
-  Application; what Bootwright does after the hand-off (`ENGINE-1`).
-- **Related:** [packages](packages.md), [bindings](bindings.md),
-  [git](git.md), [compatibility](compatibility.md), [fleet](fleet.md),
-  [input](../lifecycle/input.md), [plan](../lifecycle/plan.md),
-  [apply](../lifecycle/apply.md), [destroy](../lifecycle/destroy.md),
-  [safety](../lifecycle/safety.md), [secrets](../trust/secrets.md),
-  [trust](../trust/trust.md)
-
-## Scope
-
-- The package format, `applyBy`, `approve`, the checks, when a step is
-  `done`, and the default add-ons: [packages](packages.md).
-- What Bootwright writes to Git and when, the names in Git, publish and sync
-  back: [git](git.md).
-- A difference between a binding value and Git: [bindings](bindings.md).
-- The check for sync waves and hooks in Git: [compatibility](compatibility.md).
-- A Git server that does not answer or is lost: [apply](../lifecycle/apply.md).
-- Removing an add-on run and the objects of the hand-off:
-  [destroy](../lifecycle/destroy.md).
-- Placed Secrets: [secrets](../trust/secrets.md). Sensitive effects:
-  [safety](../lifecycle/safety.md).
-- Building a step folder offline, and who administers what:
-  [trust](../trust/trust.md).
-- The hand-off of each pair in `status`: [state](../lifecycle/state.md).
-- Fleets and the active hub: [fleet](fleet.md).
+- **Owns:** `GitOpsEngine` and `GitOpsBinding`, bootstrap dependencies, rendering,
+  Application ownership and verified hand-off
+- **Related:** [bindings](bindings.md), [git](git.md),
+  [compatibility](compatibility.md), [fleet](fleet.md)
 
 ## Model
+
+The table describes ownership during Bootwright operations. After
+[permanent handover](../../HANDOVER.md), the platform team administers
+the retained native objects and renews access. The engine continues to
+reconcile the same Git content.
 
 | Thing | What it is | Who owns it |
 | --- | --- | --- |
 | `GitOpsEngine` | The engines on a set of clusters: one engine on each cluster that its binding selects. | The operator, in `blueprint`. |
 | `GitOpsBinding` | Which engine applies which repository to which clusters, with the first sync policy. | The operator, in `blueprint`. |
-| engine package | The add-on that delivers the capability `gitOpsEngine`. It declares `applyBy: bootwright`. | Bootwright, on every cluster. |
-| bootstrap set | The add-on runs that Bootwright applies itself, because something that it builds needs them before the Git server can serve. | Bootwright until the hand-off, then Git. |
+| engine package | The add-on that delivers the capability `gitOpsEngine`. It declares `applyBy: bootwright`. | Bootwright on each selected cluster. |
+| direct delivery | An eligible add-on binding selects `direct.access` for a cluster. | Bootwright until an explicit verified transfer. |
+| bootstrap set | Git-bound steps required to make the managed Git service available. | Bootwright until the hand-off, then Git. |
 | project | Separate Argo CD projects for the root and its children per cluster and repository. | Bootwright. Not in Git. |
-| engine's Git credential | One Argo CD credential template per cluster and Git server. | Bootwright. Not in Git. |
+| engine's Git credential | One read-only, repository-specific grant per cluster and layer. | Bootwright. Not in Git. |
 | Application file | One Argo CD Application per step folder, under `argocd/clusters/<cluster>/`. | Bootwright writes it once. Then Git owns it. |
 | root Application | `root-<repository>`: one per cluster and repository. It applies the Application files of that cluster. | Bootwright. Not in Git. |
 | hand-off | The verified transfer of a child and its managed resources to Git. | Bootwright records it per child. |
@@ -63,12 +39,12 @@ has these fields.
 | --- | --- |
 | `metadata.name` | The name of the file without `.yaml`; [git](git.md) gives the name. |
 | `metadata.namespace` | The engine's namespace ([ENGINE-4](#engines-and-wiring)). |
-| `spec.project` | The name of the repository. |
-| `spec.source.repoURL` | The Git server's `managed.url`, `/`, the repository's `project`, and `.git`. |
+| `spec.project` | `layer-<repository>`. |
+| `spec.source.repoURL` | The recorded Git base URL, `/`, the repository's `project`, and `.git`. |
 | `spec.source.path` | The step folder of this target, for example `<add-on>/clusters/<cluster>/<step>`. |
-| `spec.source.targetRevision` | The repository's branch. |
+| `spec.source.targetRevision` | The repository's active branch. |
 | `spec.destination.server` | `https://kubernetes.default.svc`, the engine's own cluster. |
-| `spec.destination.namespace` | First allowed namespace for a restricted project. Every rendered object must be within the allowed set. |
+| `spec.destination.namespace` | The explicit default namespace of a restricted project or its sole namespace. Every rendered object must be within the allowed set. |
 | `spec.syncPolicy.automated` | `selfHeal` and `prune` of the first sync policy ([ENGINE-29](#application-files)). |
 | `spec.syncPolicy.syncOptions` | `ServerSideApply=true` when the step's `sync` block asks for server-side apply. Absent otherwise. |
 
@@ -78,7 +54,7 @@ has these fields.
 | --- | --- |
 | Install the engine | The engine package. In the default add-on `openshift-gitops`: the Red Hat OpenShift GitOps OLM operator and its `ArgoCD` resource. |
 | Limit what one repository may do on a cluster | Argo CD `AppProject`. |
-| Give the engine read access to the Git server | An Argo CD credential template: a Kubernetes Secret with the label `argocd.argoproj.io/secret-type: repo-creds`. |
+| Give the engine read access to the Git server | A repository-specific Secret labelled `argocd.argoproj.io/secret-type: repository` with the exact repository URL. |
 | Apply a step folder through the engine | Argo CD `Application`. |
 | Apply the Application files of a pair | The root Application, an Argo CD `Application`. |
 | Build a kustomize step folder on the controller | `kustomize build`. |
@@ -109,11 +85,13 @@ identity. Never claim ownership of the entire object.
 
 - **ENGINE-2** Bootwright MUST install exactly one engine on each cluster that
   the binding named by `GitOpsEngine.spec.managed.addonBindingRef` selects.
-  Rests on DEC-88.
 - **ENGINE-3** The engine package MUST confine its controller to its own
   cluster, deny all use of the `default` project and accept the server CA
   bundle. Its service account may have cluster privileges for approved
-  platform work. It MUST enforce [project restrictions](#the-project-and-the-git-credential)
+  platform work. The supplied package MUST preserve vendor permissions
+  unless the engine binding explicitly requests `grantClusterAdmin: true`.
+  A layer's `access.admin` does not authorize that elevation.
+  It MUST enforce [project restrictions](#the-project-and-the-git-credential)
   before any delegated content is enabled.
 
 - **ENGINE-4** Bootwright MUST use as the engine's namespace on a cluster the
@@ -122,25 +100,26 @@ identity. Never claim ownership of the entire object.
 - **ENGINE-5** If the binding that a `GitOpsEngine` names is of an add-on that
   does not deliver `gitOpsEngine`, Bootwright MUST refuse the input before any
   change (`engine.invalid`).
-  Rests on DEC-88.
 - **ENGINE-6** If two `GitOpsEngine` objects put an engine on the same
   cluster, a `GitOpsBinding` names `blueprint` as its repository, or two
   `GitOpsBinding` objects cover the same repository on the same cluster,
   Bootwright MUST refuse the input before any change (`engine.invalid`).
-  Rests on DEC-88.
 - **ENGINE-7** If a `GitOpsBinding` reaches a cluster where its `engineRef`
   installs no engine, Bootwright MUST refuse the input before any change
   (`bindings.not-delivered`, [bindings](bindings.md)).
-  Rests on DEC-88.
 - **ENGINE-8** If a `k8s` step that is written to Git, of the bootstrap set or
   not, has no `GitOpsBinding` that covers its repository on its cluster (for a
   Fleet target, the active hub), Bootwright MUST refuse the input before any
   change (`engine.not-bound`).
-  Rests on DEC-88.
 - **ENGINE-9** Where `spec.destination.kind` of a `GitOpsBinding` is `Fleet`,
   Bootwright MUST wire the repository only to the engine of the cluster that
   `spec.hubs.activeClusterRef` of each named or selected Fleet names.
   Rests on DEC-82.
+
+- **ENGINE-42** Each consumer of a resolved cluster and repository MUST
+  use the same admitted GitOpsBinding for the plan edge, Application and
+  access grant. A missing or conflicting route blocks delivery. Resolving
+  a Fleet preserves its declared identity and the dependency on that Fleet.
 
 `validate` and every operation check these rules
 ([input](../lifecycle/input.md)). A cluster that a new label puts into a
@@ -158,36 +137,62 @@ engine's add-on run is not part of the bootstrap set and needs no
 - **ENGINE-10** Bootwright MUST apply every step of an `applyBy: bootwright`
   add-on run itself on its cluster, also after the hand-off, and MUST NOT
   write it to a Git repository.
-  Rests on DEC-97.
 - **ENGINE-11** When the binding of an `applyBy: bootwright` add-on names a new
   package version, Bootwright MUST approve the install plan whose CSV equals
   the `startingCSV` of that version only after the catalog, channel and
-  dependencies also pass the [approval checks](packages.md).
-  Rests on DEC-97.
+  dependencies also pass the [approval checks](packages.md). Verify
+  renderer parity, project restrictions, credential scope and child
+  health on the upgraded engine before resuming hand-offs.
+
+### Direct delivery
+
+The [binding](bindings.md#direct-delivery) selects this route for eligible
+infrastructure packages. It needs no Git server, engine, layer or Application.
+
+- **ENGINE-39** Bootwright MUST authorize each direct step under the binding's
+  `direct.access` grant, including rendered kinds and namespaces (ENGINE-23).
+  Require [trust consent](../lifecycle/safety.md) for new targets and wider
+  permissions. Reject conflicting ownership or an attempt to override
+  a resource already controlled by Git. Verify native admission and the
+  [package checks](packages.md#steps). Record the pinned package, effective
+  renderer inputs, cluster identity, live resource UIDs and verified owner.
+  Repeat only when the request and live evidence require it.
+- **ENGINE-40** For an approved change from direct delivery to `gitOps`,
+  Bootwright MUST freeze further direct changes and stage the last verified
+  rendering in the declared layer. Compare it with the new candidate
+  before activating any child. Require ENGINE-21 and ENGINE-30 to 34,
+  including native identity checks. Reject unrelated changes during
+  adoption. After interruption, inspect the pinned child and its resources
+  before resuming. An incomplete transfer authorizes no competing update.
+  Once transferred, ENGINE-1 applies. A future outage cannot undo it.
+- **ENGINE-41** Bootwright MUST use the same [retirement rules](../lifecycle/destroy.md)
+  for direct runs. Never delete or detach resources when a binding disappears.
 
 ### The bootstrap set
 
 - **ENGINE-12** Bootwright MUST compute the bootstrap set by following
   [plan dependencies](../lifecycle/plan.md) back from a working managed
-  Git endpoint. Include its provider, cluster, machines, infrastructure
+  Git endpoint. For an external server verify access instead. Include the
+  managed endpoint's provider, cluster, machines, infrastructure
   services, external prerequisites and every transitive add-on dependency
   across targets, including bound objects, capabilities and explicit order.
-  The engine itself stays separately managed.
+  The engine and any explicitly direct dependencies stay separately managed.
+  Include them in the plan without a transfer or a Git folder.
 - **ENGINE-13** Include host dependencies of a KubeVirt provider in that
   closure. For any remaining cycle, including a prerequisite that requires
   Git to exist, Bootwright MUST refuse with `plan.cycle` and list the edges.
   An unrelated cluster's provider does not by itself require direct apply.
-- **ENGINE-14** Before transfer Bootwright MUST apply the Kubernetes steps
-  of this closure directly from authorized pinned content. Never take an
+- **ENGINE-14** Before transfer Bootwright MUST apply Git-bound Kubernetes steps
+  directly from authorized pinned content only for the bootstrap set. Never take an
   existing step back from a live engine just because Git is unreachable.
   [Recovery](../lifecycle/state.md) controls replacement.
 
-- **ENGINE-15** Bootwright MUST build each step folder of the bootstrap set on
-  the controller from its copy, at the commit that holds the step's folder:
+- **ENGINE-15** Bootwright MUST build each step folder of the bootstrap set
+  that will transfer to Git on the controller from its copy, at the commit that holds the step's folder:
   the pinned commit, or the commit that this operation wrote for the step
   ([git](git.md)).
 - **ENGINE-16** If a package of an add-on run in the bootstrap set, or a
-  package that declares `applyBy: bootwright`, has a template with an Argo CD
+  package applied under `direct` or `applyBy: bootwright`, has a template with an Argo CD
   sync wave or hook, Bootwright MUST refuse the binding before any change
   (`engine.invalid`).
 
@@ -205,7 +210,7 @@ server that was built again.
 
 ### Building and applying a step folder
 
-These rules apply to the bootstrap set and `applyBy: bootwright`. A
+These rules cover all Kubernetes steps that Bootwright executes directly. A
 [release transition](versions.md) uses the vendor updater directly. Removal
 uses the [recorded identities](../lifecycle/destroy.md).
 
@@ -214,18 +219,21 @@ uses the [recorded identities](../lifecycle/destroy.md).
   that [environment](../api/environment.md) declares instead.
   Rests on DEC-81.
 - **ENGINE-18** When Bootwright builds a Helm step folder, it MUST pass the
-  step's Application name as the release name, the namespace of the
-  Application's destination, and the cluster's Kubernetes version and API
-  list.
+  [generated step name](git.md#names-in-git) as the release name even
+  without an Application. Use the grant's destination namespace, or
+  `default` for an administrator rendering. Administrative templates
+  must name every actual workload namespace explicitly. Supply the
+  cluster's Kubernetes version and API list.
 - **ENGINE-19** When Bootwright applies a built step folder, it MUST use
   server-side apply when the step's `sync` block asks for it, and client-side
   apply otherwise.
 - **ENGINE-20** When Bootwright applies a built step folder, it MUST add no
   label and no annotation of its own to the resources.
 
-- **ENGINE-21** Before direct apply, Bootwright MUST check that controller
-  and engine profiles render and apply the same content with the same
-  options. Verify the live engine profile before transfer and refuse
+- **ENGINE-21** When a directly executed step is destined for Git,
+  Bootwright MUST check that controller and engine profiles render and
+  apply the same content with the same options. Verify the live engine
+  profile before transfer and refuse
   unsupported renderer or admission differences
   (`engine.invalid`).
 
@@ -237,7 +245,7 @@ uses the [recorded identities](../lifecycle/destroy.md).
   local cluster. Only platform administrators control the watched directory,
   project definitions, policies and credentials. Check exact paths and
   rendered objects at [publication](compatibility.md).
-- **ENGINE-23** Bootwright MUST restrict the child project `<repository>`
+- **ENGINE-23** Bootwright MUST restrict the child project `layer-<repository>`
   to that repository and local cluster. `access.admin: true` permits
   administrative platform content only from an administrator-controlled
   layer. Otherwise enforce the declared namespace and group/kind allowlists
@@ -248,16 +256,28 @@ uses the [recorded identities](../lifecycle/destroy.md).
   admission and workload security policies before granting access.
   Reject incomplete, mixed or unsupported grants with `engine.invalid`.
 
-- **ENGINE-24** Before the first Application on a cluster that reads a
-  repository of a Git server, Bootwright MUST place one engine's Git
-  credential for that server: a credential template for its `managed.url`
-  with the `readCredentials` output of the Git server's add-on run.
-  Grant read-only access to managed repositories. Prove an authenticated
-  read of each repository from this engine before activating any child.
+- **ENGINE-24** Before activating a pair, Bootwright MUST place a read-only
+  credential restricted to that engine and repository. Use a separate
+  project grant issued under [the publication contract](git.md#the-server) for managed Git.
+  For external Git require `readCredentialsRef` on a single-cluster binding.
+  For managed Git forbid that override.
+  Record the native grant identity and verify its scope and an authenticated
+  read through that engine. Refuse grants shared across pairs, credentials
+  with write access, and access to other repositories including `blueprint`.
+  Never give an engine either controller token.
+  For a managed reader place the native grant ID and UTC renewal deadline on
+  the repository Secret as `bootwright.io/git-reader-id` and
+  `bootwright.io/git-reader-expires-at`. Verify these against the
+  live grant. Keep the token value only in private storage. The operator
+  can replace the reader using the Git service and the Argo CD Secret directly
+  after [permanent handover](../../HANDOVER.md).
 - **ENGINE-25** Bootwright MUST put the owner mark on both projects, the engine's
   Git credential and root Application.
 - **ENGINE-26** Bootwright MUST require [trust consent](../lifecycle/safety.md)
   for first credential placement and every new or expanded project grant.
+  Require explicit repository, engine, destination and access in the same
+  binding. Compare the resolved grant against the previous grant even
+  when only target labels changed.
   Include new targets. Show the cluster, repository and old and proposed
   permissions. Before activation verify current content, project policy
   and who can change the source or routing. A reduction must identify
@@ -274,10 +294,10 @@ again.
 - **ENGINE-28** When Bootwright writes an Application file, it MUST write the
   form that the table in [Model](#model) gives. Temporary recovery entries
   follow ENGINE-32.
-- **ENGINE-29** Bootwright MUST take each of `selfHeal` and `prune` of an
-  Application file from the first of these that sets it: the step's `sync`
-  block in its package; `selfHeal: false` for the Git server's add-on run and
-  the add-on runs it needs on the same cluster; the `GitOpsBinding` policy.
+- **ENGINE-29** For each of `selfHeal` and `prune` Bootwright MUST use
+  the step's explicit `sync` value first. When `selfHeal` is absent on the
+  Git server's add-on run or its same-cluster prerequisites, use `false`.
+  Remaining values come from `GitOpsBinding.spec.initialSyncPolicy`.
 
 Disabling self-heal alone cannot fence future syncs. A later
 `GitOpsBinding` change never rewrites a sync policy owned by Git.
@@ -307,7 +327,7 @@ children keep reconciling while new children are staged.
   A pair without steps needs no root.
 - **ENGINE-32** Bootwright MUST create one root Application named
   `root-<repository>` in the engine namespace and its dedicated root project.
-  The root reads `argocd/clusters/<cluster>` from the declared branch with
+  The root reads `argocd/clusters/<cluster>` from the active branch with
   automated sync, `selfHeal: true` and `prune: false`. During [recovery](../lifecycle/state.md)
   hold both root and children at the selected commits until release.
   Pinning the root alone cannot pin children whose files specify a branch.
@@ -335,7 +355,7 @@ children keep reconciling while new children are staged.
 ### After the hand-off
 
 - **ENGINE-1** After transfer Bootwright MUST leave that child's Kubernetes
-  resources to Git. The hand-off excludes engine wiring, private Secrets
+  resources to Git. The hand-off excludes engine wiring, all Secrets
   placed by Bootwright and explicit native operations outside Git.
 - **ENGINE-35** On a live pair Bootwright MUST stage and activate additions
   under the same ordering and transfer protocol. A changed binding cannot
@@ -361,12 +381,12 @@ children keep reconciling while new children are staged.
 Proves: ENGINE-22, ENGINE-24, ENGINE-26, ENGINE-30, ENGINE-31, ENGINE-32,
 ENGINE-33.
 
-- Given `ocp-east` with its engine, and `infra-basic` published on `gitlab`
+- Given `ocp-east` with its engine, and `infra-basic` published on `platform-git`
 - And the `load-balancer` add-on run on `ocp-east` is due
 - When the operator runs `bootwright apply`
 - Then the plan lists the engine's Git credential on `ocp-east` as a `trust`
   effect
-- And Bootwright creates `root-infra-basic` and `infra-basic` projects and places that credential
+- And Bootwright creates `root-infra-basic` and `layer-infra-basic` projects and places that credential
 - And it creates the Application `metallb-operator`, pinned to the commit
   that holds its folder, and waits until the step is `done`
 - And when every step of `ocp-east` and `infra-basic` is `done`, it creates
@@ -428,12 +448,53 @@ Proves: ENGINE-31.
 - And `root-cluster-base` on `ocp-west` and `root-infra-basic` on `ocp-east`
   are created
 
+### ENGINE-S7 Transfer after standalone installation
+
+Proves: ENGINE-39, ENGINE-40, ENGINE-41.
+
+- Given a healthy operator installed directly without a Git server
+- When a reviewed binding change requests transfer to a prepared layer
+- Then Bootwright blocks a rendering that replaces a resource
+- And after a matching candidate syncs, a retry verifies the child and
+  existing UIDs before recording Git ownership
+- And removing the binding does not delete its resources
+
+### ENGINE-S8 One engine cannot read another repository
+
+Proves: ENGINE-24, ENGINE-26.
+
+- Given two engines with different repository assignments and `blueprint` in the same group
+- When the provider grants either engine access to both repositories
+- Then the affected pair stays inactive until the grant is narrowed and proved
+- And neither engine can read `blueprint`
+- And a new selector match requires fresh review before activation
+
+### ENGINE-S9 Controlled engine upgrade
+
+Proves: ENGINE-2, ENGINE-6, ENGINE-10, ENGINE-11, ENGINE-21.
+
+- Given an existing engine with healthy children on the target cluster
+- When a second engine selects that cluster, validation refuses the overlap
+- When the administrator instead changes the package of the existing engine
+- Then Bootwright leaves a mismatched InstallPlan unapproved
+- And after approving the verified plan it checks the running engine profile,
+  grants and child health before resuming dependent transfers
+
+### ENGINE-S10 A repository routed through a Fleet
+
+Proves: ENGINE-6, ENGINE-8, ENGINE-9, ENGINE-42, ARCHITECTURE-10.
+
+Under DEC-82 a Fleet resolves to the hub hosting a selected package.
+A route through that Fleet supplies the same binding and permissions to
+planning, rendering and execution. A second route for the same repository
+directly on the hub fails admission. An unrelated hub gains no grant.
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
 | `engine.not-bound` | refused | ENGINE-8 | Add a `GitOpsBinding` that covers the repository on the cluster, or narrow the add-on binding. |
-| `engine.invalid` | refused | ENGINE-5, ENGINE-6, ENGINE-16, ENGINE-23, ENGINE-21: a `GitOpsEngine` or `GitOpsBinding` breaks a wiring rule, or a bootstrap package has a sync wave or hook | Correct the bindings or the package version as the message says, then run `bootwright validate`. |
+| `engine.invalid` | refused | ENGINE-5, ENGINE-6, ENGINE-16, ENGINE-21, ENGINE-23, ENGINE-24, ENGINE-39, ENGINE-40: a `GitOpsEngine` or `GitOpsBinding` breaks a wiring rule, or a bootstrap package has a sync wave or hook | Correct the bindings or the package version as the message says, then run `bootwright validate`. |
 | `engine.application-file-added` | blocked | ENGINE-38 | Remove the unbound entry through review or declare a binding and verify its ownership before activation. |
 
 ## Fields
@@ -460,8 +521,10 @@ policy. It chooses no folders: `AddonBinding` objects do that.
 | `spec.destination.selector` | selector | one of | | live | The destination objects by label. |
 | `spec.access` | object | yes | | live | Exactly one of administrator access or both nonempty allowlists. A change of rights requires review and fresh verification before activation. |
 | `spec.access.admin` | boolean | one of | | live | Only `true`. The entire layer is restricted to platform administrators. |
-| `spec.access.namespaces[]` | list of strings | with `kinds` | | live | Exact workload namespaces. The first is the default destination. |
+| `spec.access.namespaces[]` | list of strings | with `kinds` | | live | Exact, unique workload namespaces. Ordering has no meaning. |
+| `spec.access.defaultNamespace` | string | several namespaces | sole namespace | live | Must be in the namespace allowlist. Forbidden with `admin`. |
 | `spec.access.kinds[].group` | string | with `namespaces` | | live | Exact API group, `core` for the Kubernetes core group. |
 | `spec.access.kinds[].kind` | string | with `namespaces` | | live | Exact namespaced resource kind. |
-| `spec.syncPolicy.selfHeal` | boolean | yes | | initial | First `selfHeal` of the Application files, unless the step's package or the Git server rule sets it. |
-| `spec.syncPolicy.prune` | boolean | yes | | initial | First `prune` of the Application files, unless the step's package sets it. |
+| `spec.readCredentialsRef` | string | external Git only | | live | A `token` or `usernamePassword` Secret for this pair alone. Select one named OpenShift cluster. |
+| `spec.initialSyncPolicy.selfHeal` | boolean | yes | | initial | First `selfHeal` of the Application files, unless the step's package or the Git server rule sets it. |
+| `spec.initialSyncPolicy.prune` | boolean | yes | | initial | First `prune` of the Application files, unless the step's package sets it. |

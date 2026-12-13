@@ -1,36 +1,10 @@
 # Plan
 
-This file covers how Bootwright turns the desired state into steps and decides
-what each step does. It describes the step model, the request and the record
-of a step, the observation answers, where order comes from, the decision for
-each step, what a plan shows, parallel execution, scope and `diff`.
-
 - **Area:** `plan` (rules `PLAN-n`, codes `plan.*`)
-- **Owns:** what a step is; what the request and the record of a step hold;
-  the outcomes of a step; the observation answers; where the order of steps
-  comes from; the decision for each step; what a plan shows; notes; parallel
-  execution; the scope of an apply; `diff`. `PLAN-1`.
-- **Related:** [apply](apply.md), [destroy](destroy.md),
-  [safety](safety.md), [state](state.md), [input](input.md),
-  [objects](../api/objects.md), [bindings](../gitops/bindings.md),
-  [engine](../gitops/engine.md), [secrets](../trust/secrets.md),
-  [output](../cli/output.md)
-
-## Scope
-
-- The order of one `apply`, failure, interrupt, timeouts and waiting for the
-  Git server: [apply](apply.md).
-- Removal, `undo` and `forget`: [destroy](destroy.md).
-- Ownership proof, `foreign`, taking back, holds, the acceptance id and the
-  classes of sensitive effects: [safety](safety.md).
-- Validation of the input: [input](input.md).
-- Durable evidence, operations, `status`, `logs`, `get`: [state](state.md).
-- Change classes, selectors and target sets: [objects](../api/objects.md).
-- `--release-rebuild`: [versions](../gitops/versions.md).
-- The steps of each kind: the domain files, for example
-  [machines](../base/machines.md), and [packages](../gitops/packages.md) for
-  add-on steps.
-- The text and JSON form of a plan, exit codes: [output](../cli/output.md).
+- **Owns:** Pinned inputs, step requests, records, observations, dependencies, selection
+  and `diff`
+- **Related:** [input](input.md), [safety](safety.md), [apply](apply.md),
+  [destroy](destroy.md)
 
 ## Model
 
@@ -83,9 +57,9 @@ Dependency sources are object references, [binding requirements](../gitops/bindi
 | Consumer | Required evidence |
 | --- | --- |
 | Machine or cluster | Provider, network, required capabilities on the hosting cluster and the cluster's Machines with prerequisite add-ons. |
-| Ceph resource or consumer | Cluster and applicable upgrade hops complete. |
-| Add-on | `requires` on the target or `onInput`, declared objects, `inputs.from` and `afterRefs` on the same target, explicit `afterAllRefs` for all targets. |
-| Publication | The managed Git service and its complete transitive prerequisites, including those on other targets. |
+| Ceph resource or consumer | Core cluster ready and applicable upgrade hops complete. Prepare gateway pools, shared root once per FSID, realm and zone before activating the bound RGW, ingress and TLS. Verify the endpoint before consumers. |
+| Add-on | `requires` on the target or `onInput`, declared objects, `inputs.from` and `dependsOn.sameTargetRefs` on the same target, explicit `dependsOn.allTargetRefs` for all targets. |
+| Publication | Verified external Git or the complete managed Git prerequisites across targets. Each external service needs a supplier, reachable endpoint, readiness proof and recovery procedure. |
 | Engine-applied step | Published revision, engine, verified project and credential for this cluster and repository. |
 
 For example, installing `hub-east` requires its KubeVirt Machines, whose
@@ -108,13 +82,17 @@ on `ocp-east`. That edge places these capabilities in the bootstrap set.
   entries. Record each resulting commit before its consumers start
   ([Git](../gitops/git.md)).
 - **PLAN-3** For new work, Bootwright MUST select current intent by syncing
-  published branches before pinning. The [outage rules](apply.md)
+  the published branches required by the operation before pinning. Use the
+  recorded active route until a verified migration or recreation. A local
+  blueprint with no published dependencies needs no remote contact. The [outage rules](apply.md)
   govern unavailable sources. [Disaster recovery](state.md)
   selects a checked point with explicit per-target revisions. For previews
   compare remote refs read-only without advancing local refs.
 - **PLAN-4** Bootwright MUST keep each pinned Secret version and each
   referenced commit and package reachable while an operation can continue.
-  A revoked or unusable credential blocks its step.
+  A revoked or unusable credential blocks its step. The isolated
+  [access repair](../trust/secrets.md#rotation) reads recorded authority
+  before sync and grants no authority to start lifecycle work.
 - **PLAN-5** Repeating a started, unfinished operation MUST reuse its pins,
   including on failure, interruption or waiting. Observe effects and
   recheck safety before continuing. Only an [explicit replan](apply.md)
@@ -123,6 +101,12 @@ on `ocp-east`. That edge places these capabilities in the bootstrap set.
 New commits can be fetched for comparison. They cannot silently change the
 requests or authorize new work. An operation that never started an effect
 has no continuation to preserve.
+
+- **PLAN-47** Before accepting pinned content, Bootwright MUST verify
+  that each selected delivery route, publication and layer consumer has
+  a repository pin. An explicit empty pin can describe an unseeded layer.
+  A missing pin fails with `git.invalid`. Failure leaves all step requests
+  unchanged. Resolve repositories in name order for repeatable diagnostics.
 
 ### Steps and requests
 
@@ -271,6 +255,12 @@ lists the `apply.*` codes and [safety](safety.md) the `safety.*` codes. [Engine]
 - **PLAN-33** Before any change, Bootwright MUST show the plan: actions by object,
   added and lost targets per binding, notes, blocked objects with reasons,
   compatibility results, sensitive effects and the acceptance id.
+  For each consumer show the effective source and override, current and
+  intended writer, change class, expected action and exact field or layer
+  path to edit. Show a changed creation-only route beside the active route.
+  Separate ordinary prerequisites from optional targeting bindings and
+  explain each cross-target dependency. Mark checks that require future
+  identities or a live service.
 - **PLAN-34** A command with `--dry-run` MUST reach the same decisions as the
   same command without it.
 
@@ -296,12 +286,28 @@ shows as notes.
 
 ### Scope
 
-- **PLAN-38** Where `--kind`, `--name` or `--selector` limits an apply, the
-  plan MUST hold the steps of the selected objects, of the add-on runs that
-  target them, and of every step that those need.
+- **PLAN-38** An unscoped apply MUST include the entire blueprint. A scoped
+  apply MUST start with the selected objects and include every transitive
+  prerequisite. Selecting a binding selects its runs. Add the other runs
+  targeting the originally selected objects only with `--with-bindings`.
+  Never expand optional consumers of an added prerequisite. Include mandatory
+  installation prerequisites, required capabilities, selected transfers and
+  their authority even when they reach other targets.
+  An explicit `AddonBinding` selection of the managed Git service MUST
+  end at service readiness, before Git authorization and transfer. This
+  lets the operator enroll the [management account](../gitops/git.md#managed-server-contract)
+  on a blank instance.
+  Selecting `GitServer` configures access. A full apply includes transfer.
+  Neither selection reopens a direct writer after adoption.
 - **PLAN-39** Where a scope limits an apply, Bootwright MUST decide each step
   of the plan by the same table and the same checks as an apply without a
   scope.
+
+- **PLAN-46** Bootwright MUST keep the resolved goals, inclusion reasons and
+  binding selection with the operation. Track owner and native identity by
+  target generation and step. A transfer changes the active writer only
+  after verified adoption. A disconnected engine never authorizes a direct
+  write. Recheck the granted scope whenever target labels or rights change.
 
 A scope is resolved against the applicable pinned commit ([cli](../cli/cli.md)). A scope
 never skips a dependency or a check. A `done` step that a selected
@@ -314,7 +320,9 @@ matches nothing is refused by the command line ([cli](../cli/cli.md)).
 - **PLAN-40** Without `--observe`, `diff` MUST show what the next `apply`
   would do, object by object, from the records, pins for unfinished
   work and available head commits for new work. Show pending changes
-  separately. Do not observe.
+  separately. Do not observe. An unfinished apply determines the scope
+  of `diff`, including with `--observe`. Never preview an unfinished
+  retirement as an apply.
 - **PLAN-41** `diff` MUST show the steps that would act, the objects that a
   changed `immutable` field would block, the changed `initial` fields, the
   folders that the next apply would add to Git, each seed value that
@@ -353,11 +361,8 @@ Proves: PLAN-8, PLAN-10.
 
 - Given every step of `hub-east` and of the add-on run `git-server` on it is
   `done`
-- When the operator runs
-  `bootwright secret generate --name git-read-token --renew` and then
-  `bootwright apply`
-- Then the request of each step that reads `git-read-token` differs, for
-  example the `tokens` step of `git-server` on `hub-east`
+- When the operator replaces the GitLab Owner credential and applies
+- Then the request of the managed GitServer changes
 - And the install of `hub-east` and every step that does not read that Secret
   keep an equal request and are skipped
 
@@ -423,7 +428,7 @@ Proves: PLAN-38, PLAN-39.
 
 - Given every object is `done`, and a commit sets the profile input of the
   binding `ceph-tuning` to `latency-performance`
-- When the operator runs `bootwright apply --kind Machine -l role=ceph`
+- When the operator runs `bootwright apply --kind Machine -l role=ceph --with-bindings`
 - Then the selector is resolved against the pinned commit, and the plan holds
   the seven Ceph Machines, the `ceph-tuning` add-on runs on them, and the
   steps that they need
@@ -431,8 +436,35 @@ Proves: PLAN-38, PLAN-39.
   and skipped, and no step of `ceph-stretch` or of an OpenShift cluster is in
   the plan
 
+### PLAN-S9 Provision one cluster
+
+Proves: PLAN-38, PLAN-39, PLAN-46.
+
+- Given the full platform, select only `OpenShiftCluster/ocp-east`
+- Then the plan includes its physical machines and install prerequisites
+  but no `platform-apps`, publication or hub merely because of its labels
+- With `--with-bindings`, show the path from `platform-apps` through its
+  repository to GitLab, the hosting cluster and its required capabilities
+- And an unchanged retry retains that exact selection
+
+### PLAN-S10 A missing publication pin
+
+Proves: PLAN-47.
+
+Pin a publication and omit the repository of a subsequent route.
+The plan fails without partially updating requests. Restoring that pin
+and retrying produces the same requests as a fresh plan.
+
+### PLAN-S11 Preview an interrupted operation
+
+Proves: PLAN-40, PLAN-44, APPLY-5.
+
+Interrupt a scoped apply. Refuse an apply for a conflicting selection
+before contacting a driver. Both `diff` and `diff --observe` show
+the original pinned scope without changing the operation journal.
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `plan.cycle` | refused | PLAN-24 | Remove one need of the named cycle from `blueprint`, for example an `afterRefs` entry or an input, with `bootwright context update`, and run the command again. |
+| `plan.cycle` | refused | PLAN-24 | Remove one need of the named cycle from `blueprint`, for example a `dependsOn.sameTargetRefs` entry or an input, with `bootwright context update`, and run the command again. |

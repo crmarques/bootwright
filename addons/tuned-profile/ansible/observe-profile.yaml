@@ -4,10 +4,8 @@
   become: true
   gather_facts: false
   any_errors_fatal: true
-
   environment:
     LC_ALL: C
-
   tasks:
     - name: Read system state
       ansible.builtin.import_tasks: read-profile.yaml
@@ -16,7 +14,6 @@
   hosts: localhost
   connection: local
   gather_facts: false
-
   tasks:
     - name: Compare the observed profile with the request
       ansible.builtin.copy:

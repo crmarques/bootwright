@@ -6,7 +6,7 @@ metadata:
 spec:
   addon:
     name: openshift-virtualization
-    version: 0.1.0
+    version: 0.1.1
 
   steps:
     - name: operator

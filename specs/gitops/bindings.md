@@ -1,34 +1,10 @@
 # Bindings
 
-An `AddonBinding` puts one add-on, in one version, on a set of objects, with
-inputs. This file says how a binding selects its targets and how each target
-gets its own add-on run. It covers inputs, outputs of other bindings, overrides,
-order between bindings, changes to a binding, and add-on runs on machines.
-
 - **Area:** `bindings` (rules `BINDINGS-n`, codes `bindings.*`)
-- **Owns:** the `AddonBinding` kind; targets and add-on runs; the identity of an
-  add-on run; inputs, `inputs.from`, `overrides`, `afterRefs` and `afterAllRefs`; the change
-  classes of binding values; machine targets
+- **Owns:** `AddonBinding` target selection, input resolution, delivery ownership and
+  ordering
 - **Related:** [packages](packages.md), [git](git.md), [engine](engine.md),
-  [versions](versions.md), [fleet](fleet.md), [objects](../api/objects.md),
-  [plan](../lifecycle/plan.md), [destroy](../lifecycle/destroy.md)
-
-## Scope
-
-- The `Addon` descriptor, its inputs and value types, `requires`, `delivers`,
-  `repeatable`, and when an add-on run starts: [packages](packages.md).
-- Folders and names in Git, the layouts of `gitOps.path`, a new package
-  version in Git: [git](git.md).
-- The bootstrap set, Application files, `GitOpsBinding` coverage:
-  [engine](engine.md).
-- Hops: [versions](versions.md). How a fleet target reaches its active hub:
-  [fleet](fleet.md).
-- Selectors, target sets, references and change classes:
-  [objects](../api/objects.md).
-- The step model, where order comes from, cycles: [plan](../lifecycle/plan.md).
-  The order of checks in `validate`: [input](../lifecycle/input.md).
-- The Secret types that an input accepts: [secrets](../trust/secrets.md).
-- Removing an add-on run: [destroy](../lifecycle/destroy.md).
+  [plan](../lifecycle/plan.md)
 
 ## Model
 
@@ -40,8 +16,8 @@ order between bindings, changes to a binding, and add-on runs on machines.
 | selected add-on run | An add-on run whose target a binding selects, with the identity of BINDINGS-4. |
 | inputs | `values`, `objects` and `secrets`, the three groups that the add-on declares, plus `from`: an output of another binding's add-on run on the same target. |
 | override | Inputs for some of the targets. Later entries win. |
-| `afterRefs` | Other bindings whose add-on runs on this target go first. |
-| `afterAllRefs` | Other bindings whose entire target sets must finish first. |
+| `dependsOn.sameTargetRefs` | Other bindings whose add-on runs on this target go first. |
+| `dependsOn.allTargetRefs` | Other bindings whose entire target sets must finish first. |
 
 The [data-foundation binding](../../examples/cloud-platform/input-files/addon-bindings/data-foundation.yaml)
 selects the four OpenShift clusters. Each cluster gets its own add-on
@@ -99,22 +75,23 @@ run and review the new identity before any potentially duplicate effect.
 
 A Secret input that names a Secret of another type is refused by
 [secrets](../trust/secrets.md). An input given in `values` and also in `from`
-counts as given twice. An optional input that a binding leaves out takes the
-add-on's default. The type `addressRanges`, and which parts of a Secret may
-reach Git, are rules of [packages](packages.md).
+counts as given twice. Omit an absent optional input from the step. The pinned renderer or
+playbook decides its default. Show any resulting value and its source
+when available without revealing Secrets. See [packages](packages.md#inputs) for `addressRanges` and the separation
+of Secret placement from Git content.
 
 ### Outputs of another binding
 
 The [`git-server` binding](../../examples/cloud-platform/input-files/addon-bindings/git-server.yaml)
 reads the block storage class that the `data-foundation` add-on run delivers
 on `hub-east` through `inputs.from.storageClass`. Its `bindingRef` is
-`data-foundation` and its `output` is `blockStorageClass`.
+`data-foundation` and its `outputRef` is `blockStorageClass`.
 
 - **BINDINGS-11** Bootwright MUST fill an input named under `inputs.from` with
   the output of the add-on run of the `bindingRef` binding on the same target.
 - **BINDINGS-12** If the `bindingRef` binding has no add-on run on that
-  target, its add-on does not deliver that output, a Secret output names a
-  value input, or a value output names a Secret input, Bootwright MUST refuse
+  target, its add-on does not deliver that output, or its type or Secret
+  parts do not match the consuming input, Bootwright MUST refuse
   the input before any change (`bindings.invalid`).
 - **BINDINGS-13** Bootwright MUST start an add-on run that reads an output
   only after the add-on run that delivers the output is done.
@@ -151,25 +128,49 @@ An override has no `kind`: it selects among the binding's own targets.
 ### Order between bindings
 
 - **BINDINGS-19** Bootwright MUST start an add-on run of a binding with
-  `afterRefs` only after the add-on run of each named binding on the same
+  `dependsOn.sameTargetRefs` only after the add-on run of each named binding on the same
   target is done.
-- **BINDINGS-20** For `afterAllRefs` Bootwright MUST wait for every selected
+- **BINDINGS-20** For `dependsOn.allTargetRefs` Bootwright MUST wait for every selected
   run of each named binding, even where an add-on run exists on the same target.
   Bootwright MUST refuse an empty prerequisite set, a missing same-target run,
   or a repeated reference within or between the lists (`bindings.invalid`).
   A missing local run never expands to a wait on unrelated targets.
 
-Use `afterRefs` to order hops ([versions](versions.md)). A capability the
+Use `dependsOn.sameTargetRefs` to order hops ([versions](versions.md)). A capability the
 consumer actually needs belongs in `requires`, with `onInput` for a bound
 object. Both lists order Bootwright operations only. Once Git owns a step,
 stage dependent changes in separate promotions or let the native controller
 order them. A cycle gives `plan.cycle` and an unknown name gives
 `input.unknown-reference`.
 
+### Direct delivery
+
+- **BINDINGS-30** For an add-on with ordinary Kubernetes steps, the binding
+  MUST select exactly one of `gitOps` and `direct`. Only a package with
+  `supportsDirect: true` targeting an `OpenShiftCluster` permits `direct`.
+  Refuse other combinations with `bindings.invalid`. An engine package or
+  a package without Kubernetes steps accepts neither placement.
+- **BINDINGS-31** The binding MUST declare the package, targets, placement
+  and direct grant explicitly. Show the selected owner, winning input or
+  override, change class and owning field or Git path for each step and
+  target. A direct run reads its pinned package and effective inputs on
+  each operation. Verify its [access and readiness](engine.md#direct-delivery)
+  before completion.
+- **BINDINGS-32** Changing `direct` to `gitOps` on an existing target MUST
+  propose an explicit, reviewed [transfer](engine.md#direct-delivery).
+  Block switching back, including by omission, outage or a changed
+  selector. Keep the last verified owner until the transfer is proved.
+- **BINDINGS-33** For each [external requirement](packages.md#external-requirements)
+  with a literal input, the binding MUST identify the responsible operator
+  and recovery procedure in `externalServices` under the requirement name.
+  For an input from a producer, use that binding's recorded ownership and
+  recovery chain instead. Reject missing, extra or conflicting declarations
+  with `bindings.invalid`. Check after resolving each target's overrides.
+
 ### Git
 
 - **BINDINGS-21** Bootwright MUST refuse a binding before any change when its
-  add-on has a step that the engine applies and `gitOps.repositoryRef` is
+  add-on has a Git-delivered step and `gitOps.repositoryRef` is
   missing (`bindings.invalid`).
 - **BINDINGS-22** Bootwright MUST refuse a binding before any change when it
   has a `gitOps` block and nothing of its add-on goes to Git, or when
@@ -186,10 +187,11 @@ The `GitOpsBinding` that each target needs is in [engine](engine.md).
 
 ### Changes to a binding
 
-Each input goes either to Git or to Bootwright, never to both. The add-on says
-which, and `catalog addon info` shows it. Its change class follows from that.
+A package declares how each input is used. The effective delivery choice
+selects the writer. An input read by a direct Kubernetes step is live until
+transfer. Private placements and playbooks remain under Bootwright control.
 
-- **BINDINGS-24** When an input that a `k8s` step reads changes after
+- **BINDINGS-24** When an input that a Git-delivered `k8s` step reads changes after
   Bootwright wrote that step's folder for a target, Bootwright MUST NOT write
   the new value to Git.
 - **BINDINGS-25** When such an input changes, Bootwright MUST report the note
@@ -197,7 +199,9 @@ which, and `catalog addon info` shows it. Its change class follows from that.
   the value.
 - **BINDINGS-26** When an input that a playbook step or a `placeSecrets` step
   reads changes, Bootwright MUST observe that step on each affected target and
-  plan its change under the [retry rules](packages.md).
+  plan its change under the [retry rules](packages.md). For a shared plain
+  value report both the Git note and the playbook action with their
+  respective source paths. Never rewrite a layer to update a playbook.
 
 A value that goes to Git is a first value: Git owns it after the first write.
 A new target gets the binding's current first values. A changed package
@@ -308,17 +312,47 @@ Proves: BINDINGS-27, BINDINGS-28.
 
 Proves: BINDINGS-19, BINDINGS-20.
 
-- Given a portal binding ordered after the storage binding by `afterRefs`
+- Given a portal binding ordered after the storage binding by `dependsOn.sameTargetRefs`
 - When storage selects only hubs and the portal selects workload clusters
 - Then `validate` refuses with `bindings.invalid` naming each uncovered cluster
-- And only an explicit `afterAllRefs` would wait for all hubs
+- And only an explicit `dependsOn.allTargetRefs` would wait for all hubs
+
+### BINDINGS-S10 Standalone installation and later transfer
+
+Proves: BINDINGS-30, BINDINGS-31, BINDINGS-32.
+
+- Given an administrator declares a direct `cert-manager` binding on one cluster
+- When the operator applies twice without a Git server
+- Then the first apply verifies the operator and webhook, and the second
+  verifies the recorded objects without another installation
+- When the operator replaces `direct` with `gitOps` and the first sync fails
+- Then the transfer remains pending and no competing writer starts
+
+### BINDINGS-S11 A prerequisite has no owner
+
+Proves: BINDINGS-33.
+
+- Given `git-server` with a literal database host and no corresponding
+  entry in `externalServices`
+- When the operator validates the blueprint
+- Then validation refuses with `bindings.invalid` and identifies the missing owner
+
+### BINDINGS-S12 Shared value changes after publication
+
+Proves: BINDINGS-24, BINDINGS-25, BINDINGS-26, BINDINGS-31.
+
+- Given one plain input consumed by a seeded Kubernetes step and a playbook
+- And an operator edited its value in the layer after publication
+- When a binding override changes the input for one target
+- Then the plan shows the winning override and a live playbook change for that target
+- And it identifies the Git-owned path and preserves the edit
 
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
 | `bindings.not-delivered` | refused | BINDINGS-14; a KubeVirt provider's `requires[]` on its host cluster ([providers](../base/providers.md)); a cluster that a `GitOpsBinding` reaches without an engine ([engine](engine.md)); a fleet hub without `fleetHub` or `gitOpsEngine` ([fleet](fleet.md)) | Bind an add-on that delivers the capability to that object (for a provider: to its host cluster), or take the object out of the binding or the destination. |
-| `bindings.invalid` | refused | BINDINGS-3, BINDINGS-5, BINDINGS-8, BINDINGS-9, BINDINGS-12, BINDINGS-15, BINDINGS-20, BINDINGS-21, BINDINGS-22, BINDINGS-23. An `AddonBinding` does not fit its `Addon` or the other bindings: target kind, an object in two bindings, inputs and address ranges ([packages](packages.md)), overrides, or the `gitOps` block. | Correct the binding as the message says (`bootwright catalog addon info` lists the target kind and the inputs), then run `bootwright validate`. |
+| `bindings.invalid` | refused | BINDINGS-3, BINDINGS-5, BINDINGS-8, BINDINGS-9, BINDINGS-12, BINDINGS-15, BINDINGS-20, BINDINGS-21, BINDINGS-22, BINDINGS-23, BINDINGS-30, BINDINGS-33. An `AddonBinding` does not fit its `Addon` or the other bindings: target kind, an object in two bindings, inputs and address ranges ([packages](packages.md)), overrides, or the `gitOps` block. | Correct the binding as the message says (`bootwright catalog addon info` lists the target kind and the inputs), then run `bootwright validate`. |
 
 ## Fields
 
@@ -336,7 +370,16 @@ to Git and `live` when it reaches Bootwright (see
 | `spec.targets.kind` | string | yes | | immutable | The kind of the targets: `OpenShiftCluster`, `CephCluster`, `Machine` or `Fleet` (BINDINGS-7). It equals the add-on's target kind. |
 | `spec.targets.names` | list of strings | one of `names`, `selector` | | live | The targets, by the names of objects of `spec.targets.kind`. |
 | `spec.targets.selector` | selector | one of `names`, `selector` | | live | The targets by label. |
-| `spec.gitOps` | object | when a step of the add-on goes to Git | | immutable | Where the content of the add-on goes in Git. |
+| `spec.direct` | object | direct delivery | | immutable | Bootwright applies the package on demand. Exclusive with `gitOps`. BINDINGS-32 permits transfer. |
+| `spec.direct.access` | object | yes | | live | Explicit administration or restricted access as in [GitOpsBinding](engine.md#gitopsbinding). |
+| `spec.direct.access.admin` | boolean | one of | | live | Only `true`. Exclusive with delegated fields. |
+| `spec.direct.access.namespaces[]` | string list | with `kinds` | | live | Allowed workload namespaces. |
+| `spec.direct.access.defaultNamespace` | string | several namespaces | sole namespace | live | A member of the allowlist. |
+| `spec.direct.access.kinds[].group` | string | with `namespaces` | | live | Exact API group or `core`. |
+| `spec.direct.access.kinds[].kind` | string | with `namespaces` | | live | Exact namespaced kind. |
+| `spec.gitOps` | object | Git delivery | | immutable | Where the content goes in Git. BINDINGS-32 permits transfer into this arm. |
+| `spec.externalServices.<name>.owner` | string | operator-supplied | | live | Responsible team or role, by name. |
+| `spec.externalServices.<name>.recovery` | string | operator-supplied | | live | Non-secret procedure identifier available independently of the service. |
 | `spec.gitOps.repositoryRef` | string | yes | | immutable | The name of the `GitRepository` of the add-on's folders. Never `blueprint`. |
 | `spec.gitOps.path` | string | when the add-on has a step with `source: repository` | | immutable | A folder in the repository, only for an add-on that has a step with `source: repository` ([packages](packages.md)), such as `git-content`. Form: [git](git.md). |
 | `spec.gitOps.perCluster` | boolean | no | `false` | immutable | With `path`: use the per-cluster layout under the path. |
@@ -345,10 +388,10 @@ to Git and `live` when it reaches Bootwright (see
 | `spec.inputs.secrets` | map of input name to `Secret` name | per add-on | | initial or live | Secrets. Each one has the Secret type that the add-on declares for the input. |
 | `spec.inputs.from` | map of input name to source | no | | initial or live | An input filled with an output of another binding's add-on run on the same target. |
 | `spec.inputs.from.<input>.bindingRef` | string | yes | | initial or live | The name of the `AddonBinding` whose add-on run delivers the output. |
-| `spec.inputs.from.<input>.output` | string | yes | | initial or live | An output that the other add-on delivers. |
+| `spec.inputs.from.<input>.outputRef` | string | yes | | initial or live | An output that the other add-on delivers. |
 | `spec.overrides[]` | list | no | | initial or live | Inputs for some targets. Later entries win. |
 | `spec.overrides[].targets.names` | list of strings | one of `names`, `selector` | | live | Targets of the binding, by name. |
 | `spec.overrides[].targets.selector` | selector | one of `names`, `selector` | | live | Applied only to the binding's own targets. |
 | `spec.overrides[].inputs` | the form of `spec.inputs` | yes | | initial or live | Inputs that replace the binding's inputs of the same name for these targets. |
-| `spec.afterRefs[]` | list of strings | no | | live | Names of `AddonBinding` objects whose add-on runs on the same target go first. |
-| `spec.afterAllRefs[]` | list of strings | no | | live | Names of `AddonBinding` objects whose runs on **all** their targets go first. |
+| `spec.dependsOn.sameTargetRefs[]` | list of strings | no | | live | Names of `AddonBinding` objects whose add-on runs on the same target go first. |
+| `spec.dependsOn.allTargetRefs[]` | list of strings | no | | live | Names of `AddonBinding` objects whose runs on **all** their targets go first. |

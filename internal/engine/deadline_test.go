@@ -1,0 +1,99 @@
+package engine
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/crmarques/bootwright/internal/plan"
+)
+
+type waitingDriver struct{ fixture }
+
+func (d *waitingDriver) Act(ctx context.Context, _ plan.Step, _ Record) error {
+	d.calls++
+	ReportCheck(ctx, Child, true)
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func TestTimeoutBlocksOnlyDependents(t *testing.T) {
+	e := operation()
+	e.Operation.Plan.Steps[0].Timeout = "50ms"
+	d := &waitingDriver{fixture{state: "absent"}}
+	e.Drivers["a"] = d
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	err := e.Execute(ctx, e.Preview(ctx, true))
+	if err == nil || ctx.Err() != nil || !strings.Contains(err.Error(), "50ms") || d.calls != 1 {
+		t.Fatalf("missing native time limit: %v", err)
+	}
+	var stalled *CheckProgress
+	if !errors.As(err, &stalled) || !strings.Contains(stalled.Check, "child") || stalled.Next == "" || stalled.Step != "a" {
+		t.Fatal(err)
+	}
+	records := e.State.Records
+	if records["a"].Outcome != "unknown" || records["b"].Outcome != "" || records["c"].Outcome != "done" {
+		t.Fatal(records)
+	}
+	if next := e.Preview(ctx, true); next[0].Decision != "blocked" {
+		t.Fatal("unproven timeout was retried")
+	}
+}
+
+func TestInvalidDeadlineStopsBeforeIntent(t *testing.T) {
+	for _, value := range []string{"broken", "0s", "-1m"} {
+		e := operation()
+		e.Operation.Plan.Steps[2].Timeout = value
+		if e.Execute(t.Context(), e.Preview(t.Context(), true)) == nil || e.State.Last != nil {
+			t.Fatal("invalid deadline reached execution")
+		}
+	}
+}
+
+func (d *waitingDriver) Remove(ctx context.Context, s plan.Step, r Record) error {
+	return d.Act(ctx, s, r)
+}
+
+func TestRetirementDeadlineRetainsIdentity(t *testing.T) {
+	step := plan.Step{ID: "vm", Action: "destroy", Request: "req", Timeout: "50ms"}
+	d := &waitingDriver{fixture{state: "present"}}
+	run := Retirement{
+		State:     &State{Records: map[string]Record{"vm": {Identity: "vm", Request: "req", Outcome: "done"}}},
+		Operation: &Operation{ID: "remove", Command: "destroy", Plan: &plan.Plan{Steps: []plan.Step{step}}},
+		Drivers:   map[string]Driver{"vm": d}, Save: func(*State) error { return nil },
+	}
+	ctx, stop := context.WithTimeout(t.Context(), 3*time.Second)
+	defer stop()
+	decisions, err := run.Preview(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = run.Execute(ctx, decisions)
+	rec := run.State.Records["vm"]
+	if err == nil || !strings.Contains(err.Error(), "50ms") || rec.Outcome != "retiring" || rec.Identity != "vm" || run.Operation.Complete {
+		t.Fatal("retirement lost outstanding intent", err)
+	}
+}
+
+type deniedCheck struct {
+	fixture
+	check Check
+}
+
+func (d *deniedCheck) Observe(ctx context.Context, s plan.Step, r Record) (Observation, error) {
+	ReportCheck(ctx, d.check, false)
+	return Observation{}, errors.New("private response")
+}
+func TestBlockedPreviewChecks(t *testing.T) {
+	for _, check := range []Check{Subscription, Storage, Child} {
+		e := operation()
+		e.Drivers["a"] = &deniedCheck{check: check}
+		d := e.Preview(t.Context(), true)[0]
+		if d.Decision != "blocked" || d.Progress.Step != "a" || d.Progress.Next == "" || strings.Contains(d.Progress.Error(), "private") {
+			t.Fatal(d)
+		}
+	}
+}

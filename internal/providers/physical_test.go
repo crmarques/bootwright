@@ -1,0 +1,148 @@
+package providers
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"strings"
+	"testing"
+
+	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/workspace"
+)
+
+type controller struct {
+	t               *testing.T
+	uuid, mac, path string
+}
+
+func (f *controller) Local(_ context.Context, book string, vars any) ([]byte, error) {
+	f.t.Helper()
+	v := vars.(map[string]any)
+	const prefix = "bootwright_substrate_physical_"
+	paths := v[prefix+"material"].(map[string]string)
+	f.path = paths["controllerPassword"]
+	data, err := os.ReadFile(f.path)
+	if err != nil || string(data) != "fake" || paths["controllerCA"] == "" || book != "substrate/baremetal_machine_observe.yml" {
+		f.t.Fatal("private handoff")
+	}
+	var drives []Drive
+	if v[prefix+"request"].(map[string]any)["readDisks"] == true {
+		drives = []Drive{{Serial: "alpha", WWN: "0x5000000000000001", Size: 8192}, {Serial: "bravo", WWN: "0x5000000000000002", Size: 8192}}
+	}
+	return json.Marshal(map[string]any{"evidence": map[string]any{"drives": drives, "request": v[prefix+"digest"], "absent": false, "postcondition": true, "uuid": f.uuid, "serial": "synthetic", "addresses": []string{f.mac}, "power": "Off"}})
+}
+
+func TestPhysicalProof(t *testing.T) {
+	ctx := t.Context()
+	c := &controller{t: t, uuid: "11111111-1111-1111-1111-111111111111", mac: "00:00:5e:00:53:01"}
+	h := &api.BareMetalHostSpec{BMC: api.MachineBMC{Address: "https://example.test/redfish/v1/Systems/1"}, NICs: []api.PhysicalNIC{{Name: "eth0", MACAddress: c.mac}}}
+	h.BMC.CredentialsRef = "bmc"
+	h.BMC.TLS = &api.BMCTLS{TrustBundleRef: "ca"}
+	read := func(login, bundle string) (map[string][]byte, map[string][]byte, error) {
+		if login != "bmc" || bundle != "ca" {
+			t.Fatal("incorrect references")
+		}
+		return map[string][]byte{"username": []byte("test"), "password": []byte("fake")}, map[string][]byte{"ca.crt": []byte("synthetic")}, nil
+	}
+	s := plan.Step{ID: "Machine/node", Object: "Machine/node", Request: strings.Repeat("a", 64)}
+	store := workspace.Store{Root: t.TempDir()}
+	makeRun := func() engine.Execution {
+		d := newPhysical(store, "test", s.Object, &api.MachineHardware{}, h, c, read)
+		d.identity = func() (controllerIdentity, error) {
+			return controllerIdentity{uuid: "44444444-4444-4444-4444-444444444444", addresses: []string{"00:00:5e:00:53:02"}}, nil
+		}
+		return engine.Execution{Operation: &engine.Operation{ID: "test", Plan: &plan.Plan{Steps: []plan.Step{s}}}, State: &engine.State{}, Drivers: map[string]engine.Driver{s.ID: d}, Save: func(*engine.State) error { return nil }}
+	}
+	h.UUID = "33333333-3333-3333-3333-333333333333"
+	mismatch := makeRun()
+	if d := mismatch.Preview(ctx, true)[0]; d.Decision == "create" {
+		t.Fatal("ignored inventory UUID", d)
+	}
+	h.UUID, h.SerialNumber = "", "different"
+	mismatch = makeRun()
+	if d := mismatch.Preview(ctx, true)[0]; d.Decision == "create" {
+		t.Fatal("ignored inventory serial", d)
+	}
+	h.SerialNumber = ""
+	run := makeRun()
+	hw := &api.MachineHardware{RootDisk: &api.RootDisk{Discover: &api.DiskDiscovery{}}}
+	if _, err := Discover(ctx, run, "node", hw); err == nil {
+		t.Fatal("ambiguous inventory")
+	}
+	hw.RootDisk.Discover.Match = &api.DiskMatch{Model: "absent"}
+	if _, err := Discover(ctx, run, "node", hw); err == nil {
+		t.Fatal("empty selection")
+	}
+	hw.RootDisk = &api.RootDisk{SerialNumber: "alpha"}
+	if inventory, err := Discover(ctx, run, "node", hw); err != nil || inventory.Root.Serial != "alpha" || inventory.Claim == "" {
+		t.Fatal(inventory, err)
+	}
+	preview := run.Preview(ctx, true)
+	if preview[0].Decision != "create" {
+		t.Fatal(preview)
+	}
+	if _, err := os.Stat(c.path); !os.IsNotExist(err) {
+		t.Fatal("credential retained")
+	}
+	c.uuid = "22222222-2222-2222-2222-222222222222"
+	if err := run.Execute(ctx, preview); err == nil {
+		t.Fatal("swapped after preview")
+	}
+	run = makeRun()
+	if err := run.Execute(ctx, run.Preview(ctx, true)); err != nil {
+		t.Fatal(err)
+	}
+	if d := run.Preview(ctx, true)[0]; d.Decision != "unchanged" {
+		t.Fatal(d)
+	}
+	driver := run.Drivers[s.ID].(*physical)
+	get := driver.identity
+	for _, identity := range []controllerIdentity{
+		{uuid: strings.ToUpper(c.uuid)},
+		{addresses: []string{strings.ToUpper(c.mac)}},
+	} {
+		driver.identity = func() (controllerIdentity, error) { return identity, nil }
+		if d := run.Preview(ctx, true)[0]; d.Reason != "safety.controller-target" {
+			t.Fatal(d)
+		}
+	}
+	driver.identity = get
+	rec := run.State.Records[s.ID]
+	if err := driver.Remove(ctx, s, rec); err != nil {
+		t.Fatal(err)
+	}
+	if o, err := driver.Observe(ctx, s, rec); o.State != "absent" || err != nil {
+		t.Fatal(o, err)
+	}
+	claims, err := VerifySurvivors(&run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decisions := run.Preview(ctx, true)
+	if decisions[0].Decision != "unchanged" || len(claims.machines) != 1 {
+		t.Fatal(decisions)
+	}
+	if present, err := store.CheckClaim(driver.proof); err != nil || present {
+		t.Fatal("preview took the claim", err)
+	}
+	if err = claims.Restore(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if present, err := store.CheckClaim(driver.proof); err != nil || !present {
+		t.Fatal("missing reverified claim", err)
+	}
+	rec.Receipts = []engine.Receipt{{Kind: "disk", UID: "changed"}}
+	run.State.Records[s.ID] = rec
+	if run.Preview(ctx, true)[0].Decision != "blocked" {
+		t.Fatal("lost receipt accepted")
+	}
+	rec.Receipts = nil
+	run.State.Records[s.ID] = rec
+	c.mac = "00:00:5e:00:53:02"
+	if d := run.Preview(ctx, true)[0]; d.Reason != "safety.identity-mismatch" {
+		t.Fatal(d)
+	}
+}

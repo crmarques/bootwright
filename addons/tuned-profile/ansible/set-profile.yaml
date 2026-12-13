@@ -4,10 +4,8 @@
   become: true
   gather_facts: false
   any_errors_fatal: true
-
   environment:
     LC_ALL: C
-
   tasks:
     - name: Read system state
       ansible.builtin.import_tasks: read-profile.yaml

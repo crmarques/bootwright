@@ -1,5 +1,5 @@
 apiVersion: bootwright.io/v1alpha1
-kind: InfraProvider
+kind: MachineProvider
 metadata:
   name: kubevirt-ocp-west
 
@@ -36,20 +36,16 @@ spec:
         memoryMiB: 65536
         diskGiB: 200
 
-  segments:
-    - name: virtual-cluster-machine
-      untaggedNetworkRef: machine-west
-
-      kubevirt:
+    networkAttachments:
+      - name: virtual-cluster-machine
+        untaggedNetworkRef: machine-west
         hostNetwork:
           apiGroup: k8s.ovn.org
           kind: ClusterUserDefinedNetwork
           name: virtual-cluster-machine
 
-    - name: virtual-cluster-ceph-public
-      untaggedNetworkRef: ceph-public
-
-      kubevirt:
+      - name: virtual-cluster-ceph-public
+        untaggedNetworkRef: ceph-public
         hostNetwork:
           apiGroup: k8s.ovn.org
           kind: ClusterUserDefinedNetwork

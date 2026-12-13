@@ -1,0 +1,289 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"golang.org/x/crypto/ssh"
+
+	"github.com/crmarques/bootwright/internal/controller/privilege"
+	"github.com/crmarques/bootwright/internal/runner"
+	"github.com/crmarques/bootwright/internal/workspace"
+)
+
+type enrollmentFixture struct {
+	offlineRunner
+	called bool
+}
+
+func (f *enrollmentFixture) Enroll(_ context.Context, initial, login runner.SSH, password []byte) error {
+	if initial.User != "installer" || login.User != "root" || login.HostKey != initial.HostKey || len(password) != 0 {
+		return runner.EnrollFailed
+	}
+	f.called = true
+	return nil
+}
+
+func TestMachineTrust(t *testing.T) {
+	ctx := t.Context()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	var logins atomic.Int32
+	received := make(chan string, 1)
+	config := &ssh.ServerConfig{PublicKeyCallback: func(_ ssh.ConnMetadata, k ssh.PublicKey) (*ssh.Permissions, error) { logins.Add(1); return nil, nil }}
+	_, key, _ := ed25519.GenerateKey(nil)
+	signer, _ := ssh.NewSignerFromKey(key)
+	config.AddHostKey(signer)
+	go func() {
+		for {
+			conn, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer conn.Close()
+				client, chans, reqs, err := ssh.NewServerConn(conn, config)
+				if err != nil {
+					return
+				}
+				defer client.Close()
+				go ssh.DiscardRequests(reqs)
+				for incoming := range chans {
+					ch, r, err := incoming.Accept()
+					if err != nil {
+						return
+					}
+					for request := range r {
+						if request.Type != "exec" {
+							request.Reply(false, nil)
+							continue
+						}
+						request.Reply(true, nil)
+						if strings.Contains(string(request.Payload), "mapfile") {
+							payload, _ := io.ReadAll(ch)
+							received <- string(payload)
+							ch.Write([]byte("received\n"))
+							ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Code uint32 }{23}))
+							ch.Close()
+							break
+						}
+						ch.Write([]byte("0\n"))
+						ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Code uint32 }{0}))
+						ch.Close()
+						break
+					}
+				}
+			}()
+		}
+	}()
+	dir := t.TempDir()
+	file := func(name, data string) {
+		if err := os.WriteFile(filepath.Join(dir, name+".yaml"), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	env, err := os.ReadFile("../../examples/standalone/input-files/environment.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file("environment", string(env))
+	file("host", fmt.Sprintf(`apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: host
+
+spec:
+  os:
+    provided: {}
+
+  access:
+    ssh:
+      user: root
+      privilege: root
+      port: %d
+      keyPairRef: login
+
+  network:
+    contacts:
+      - name: ssh
+        address: 127.0.0.1
+`, l.Addr().(*net.TCPAddr).Port))
+	file("login", `apiVersion: bootwright.io/v1alpha1
+kind: Secret
+metadata:
+  name: login
+
+spec:
+  type: sshKeyPair
+  generate: {}
+`)
+	var output bytes.Buffer
+	app := App{Store: workspace.Store{Root: t.TempDir(), Account: "tester"}, Out: &output, Err: &output}
+	run := func(ok bool, opts ...string) string {
+		t.Helper()
+		output.Reset()
+		code := app.Run(ctx, append(opts, "-o", "json"))
+		if (code == 0) != ok {
+			t.Fatalf("%v: %d %s", opts, code, output.String())
+		}
+		return output.String()
+	}
+	run(true, "context", "init", "--from-dir", dir, "--name", "test", "--yes")
+	run(true, "secret", "generate", "--context", "test", "--yes")
+	args := []string{"machine", "trust", "--context", "test", "--name", "host"}
+	out := run(true, append(args, "--dry-run")...)
+	if !strings.Contains(out, ssh.FingerprintSHA256(signer.PublicKey())) {
+		t.Fatal(out)
+	}
+	run(false, append(args, "--yes")...)
+	run(false, "apply", "--context", "test", "--yes")
+	if logins.Load() != 0 {
+		t.Fatal("credential offered before acceptance")
+	}
+	var preview struct {
+		Operation struct {
+			AcceptanceID string `json:"acceptanceId"`
+		} `json:"operation"`
+	}
+	if err := json.Unmarshal([]byte(out), &preview); err != nil || preview.Operation.AcceptanceID == "" {
+		t.Fatal(out)
+	}
+	session := []string{"machine", "exec", "--context", "test", "--name", "host", "--sudo", "--", "printf", "a b", ""}
+	if app.Run(ctx, session) != 255 || logins.Load() != 0 {
+		t.Fatal("session permitted without pin")
+	}
+	run(true, append(args, "--accept", preview.Operation.AcceptanceID)...)
+	output.Reset()
+	if code := app.Run(ctx, session); code != 23 || output.String() != "received\n" {
+		t.Fatal(code, output.String())
+	}
+	if got := <-received; got != "6\x00/usr/bin/sudo\x00-n\x00--\x00printf\x00a b\x00\x00complete\x00" {
+		t.Fatalf("argv: %q", got)
+	}
+	run(true, "apply", "--context", "test", "--yes")
+	if logins.Load() == 0 {
+		t.Fatal("missing login proof")
+	}
+	delegate := app
+	var audit []string
+	delegate.delegate = &delegation{account: privilege.Account{Name: "root", UID: 0}, audit: func(_ context.Context, op, machine, grant, outcome string) error {
+		audit = append(audit, strings.Join([]string{op, machine, grant, outcome}, "/"))
+		return nil
+	}}
+	policy := `apiVersion: bootwright.io/v1alpha1
+kind: SessionAccessPolicy
+metadata:
+  name: test
+
+spec:
+  grants:
+    - name: read
+      subjects:
+        - user: root
+      targets:
+        - kind: Machine
+          names:
+            - host
+      remoteUser: root
+      exec:
+        commands:
+          - - /usr/bin/uptime
+
+    - name: restricted
+      subjects:
+        - user: root
+      targets:
+        - kind: Machine
+          selector:
+            matchLabels:
+              support: allowed
+      remoteUser: root
+      rsh: {}
+`
+	path := filepath.Join(t.TempDir(), "policy.yaml")
+	if err = os.WriteFile(path, []byte(policy), 0600); err != nil {
+		t.Fatal(err)
+	}
+	run(true, "policy", "set", "--context", "test", "--from-file", path, "--yes")
+	granted := []string{"machine", "exec", "--context", "test", "--name", "host", "--", "/usr/bin/uptime"}
+	output.Reset()
+	if code := delegate.Run(ctx, granted); code != 23 || output.String() != "received\n" {
+		t.Fatal(code, output.String(), audit)
+	}
+	if got := <-received; got != "1\x00/usr/bin/uptime\x00complete\x00" {
+		t.Fatal(got)
+	}
+	if len(audit) != 1 || audit[0] != "machine exec/host/read/admitted" {
+		t.Fatal(audit)
+	}
+	baseline := logins.Load()
+	for _, line := range [][]string{
+		{"machine", "exec", "--name", "host", "--", "/usr/bin/uptime"},
+		{"machine", "exec", "--context", "test", "--name", "host", "--ssh-user=", "--", "/usr/bin/uptime"},
+		{"machine", "exec", "--context", "test", "--name", "host", "--sudo", "--", "/usr/bin/uptime"},
+		{"machine", "exec", "--context", "test", "--name", "host", "--", "/usr/bin/uptime", "-p"},
+		{"machine", "rsh", "--context", "test", "--name", "host"},
+		{"policy", "delete", "--context", "test", "--yes"},
+		{"apply", "--context", "test", "--yes"},
+	} {
+		if code := delegate.Run(ctx, line); code != 255 || logins.Load() != baseline || !strings.HasSuffix(audit[len(audit)-1], "/denied") {
+			t.Fatal(line, code, audit)
+		}
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "host.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated := strings.Replace(string(data), "  name: host", "  name: host\n  labels:\n    support: allowed", 1)
+	file("host", updated)
+	file("second", strings.Replace(string(data), "  name: host", "  name: second", 1))
+	run(true, "context", "update", "--context", "test", "--from-dir", dir, "--yes")
+	for _, line := range [][]string{
+		{"machine", "rsh", "--context", "test", "--name", "host"},
+		{"machine", "exec", "--context", "test", "--name", "host,second", "--", "/usr/bin/uptime"},
+	} {
+		if code := delegate.Run(ctx, line); code != 255 || logins.Load() != baseline {
+			t.Fatal(line, code, audit)
+		}
+	}
+	fixture := &enrollmentFixture{}
+	app.Local = fixture
+	before := logins.Load()
+	opts := []string{"machine", "enroll", "--context", "test", "--name", "host", "--ssh-user", "installer"}
+	run(true, append(opts, "--dry-run")...)
+	if fixture.called || before != logins.Load() {
+		t.Fatal("dry-run enrolled")
+	}
+	if report := run(true, append(opts, "--yes")...); !fixture.called || logins.Load() <= before || !strings.Contains(report, `"verified":true`) {
+		t.Fatal(report)
+	}
+	active, err := app.Store.Open("test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hosts, err := active.Hosts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := logins.Load()
+	hosts.Hosts[0].Port = 22
+	if err = active.SaveHosts(hosts); err != nil {
+		t.Fatal(err)
+	}
+	if app.Run(ctx, session) != 255 || logins.Load() != count {
+		t.Fatal("different endpoint used same pin")
+	}
+}

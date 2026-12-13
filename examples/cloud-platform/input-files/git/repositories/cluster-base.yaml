@@ -5,7 +5,7 @@ metadata:
 
 spec:
   description: The version of each cluster.
-  serverRef: gitlab
+  serverRef: platform-git
   project: platform/cluster-base
   branch: main
 

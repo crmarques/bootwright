@@ -7,7 +7,7 @@ spec:
   vlan: 101
   mtu: 1500
 
-  sites:
+  siteRefs:
     - dc1
 
   ipv4:

@@ -1,0 +1,173 @@
+package engine
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/plan"
+)
+
+type disappearing struct {
+	fixture
+	attempts int
+}
+
+func (d *disappearing) Remove(_ context.Context, _ plan.Step, r Record) error {
+	d.attempts++
+	d.state = "unknown"
+	return errors.New("lost reply")
+}
+
+func TestRetirementResumesByObservation(t *testing.T) {
+	ctx := t.Context()
+	d := &disappearing{fixture: fixture{state: "present"}}
+	step := plan.Step{ID: "machine", Action: "destroy", Request: "initial"}
+	state := &State{Records: map[string]Record{step.ID: {Object: step.ID, Request: step.Request, Creator: "apply", Identity: step.ID, Outcome: "done"}}}
+	op := &Operation{ID: "first", Command: "destroy", Plan: &plan.Plan{Steps: []plan.Step{step}}}
+	r := Retirement{Operation: op, State: state, Drivers: map[string]Driver{step.ID: d}, Save: func(*State) error { return nil }}
+	approved, err := r.Preview(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = r.Execute(ctx, approved); err == nil || d.attempts != 1 || state.Records[step.ID].Outcome != "retiring" {
+		t.Fatal("lost unverified removal", err)
+	}
+	if _, err = r.Preview(ctx); err == nil {
+		t.Fatal("retried unknown removal")
+	}
+	d.state = "absent"
+	next := *op
+	next.ID, next.ContinuedFrom = "second", op.ID
+	r.Operation = &next
+	approved, err = r.Preview(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = r.Execute(ctx, approved); err != nil || d.attempts != 1 || len(state.Records) > 0 || state.Retired[step.ID][0].Identity != step.ID {
+		t.Fatal(err)
+	}
+}
+
+func TestForgetIsNotProofOfAbsence(t *testing.T) {
+	ctx := t.Context()
+	step := plan.Step{ID: "machine", Action: "forget", Request: "initial"}
+	state := &State{Records: map[string]Record{step.ID: {Object: step.ID, Request: step.Request, Outcome: "unknown"}}}
+	op := &Operation{ID: "forget", Command: "forget", Plan: &plan.Plan{Steps: []plan.Step{step}}}
+	run := Retirement{Operation: op, State: state, Save: func(*State) error { return nil }}
+	preview, err := run.Preview(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = run.Execute(ctx, preview); err != nil {
+		t.Fatal(err)
+	}
+	apply := Execution{State: state, Operation: op, Drivers: map[string]Driver{step.ID: &fixture{state: "absent"}}}
+	if d := apply.Preview(ctx, true)[0]; d.Decision != "blocked" {
+		t.Fatal(d)
+	}
+}
+
+func TestBlockedPreviewStopsIndependentEffects(t *testing.T) {
+	run := operation()
+	run.Drivers["a"].(*fixture).state = "foreign"
+	if err := run.Execute(t.Context(), run.Preview(t.Context(), true)); err == nil || run.Drivers["c"].(*fixture).calls != 0 {
+		t.Fatal("acted on a blocked preview")
+	}
+}
+
+func TestRetirementReplanProtectsTransitivePrerequisites(t *testing.T) {
+	old := &Operation{ID: "original", Command: "destroy", Plan: &plan.Plan{Steps: []plan.Step{
+		{ID: "workload", Needs: []string{"cluster"}},
+		{ID: "cluster", Needs: []string{"machine"}},
+		{ID: "machine", Request: "a"},
+	}}}
+	state := State{Last: old, Records: map[string]Record{"workload": {Outcome: "retiring"}, "machine": {Outcome: "done"}}}
+	next := &Operation{ID: "replacement", Command: "destroy", ReplannedFrom: old.ID, Plan: &plan.Plan{Steps: append([]plan.Step(nil), old.Plan.Steps...)}}
+	if err := state.checkPlan(next); err != nil {
+		t.Fatal(err)
+	}
+	next.Plan.Steps[2].Request = "other"
+	if err := state.checkPlan(next); err == nil {
+		t.Fatal("retirement replan changed an indirect prerequisite")
+	}
+}
+
+func TestDetachedRunRemainsIsolated(t *testing.T) {
+	ctx := t.Context()
+	step := plan.Step{ID: "addon", Action: "detach", Request: "request", Binding: &api.BindingPlan{}}
+	d := &disappearing{fixture: fixture{state: "present"}}
+	state := &State{Records: map[string]Record{step.ID: {Request: step.Request, Outcome: "done", Identity: step.ID, Attempt: 2}}}
+	op := &Operation{ID: "retire", Command: "destroy", Plan: &plan.Plan{Steps: []plan.Step{step}}}
+	r := Retirement{State: state, Operation: op, Drivers: map[string]Driver{step.ID: d}, Save: func(*State) error { return nil }}
+	if _, err := r.Preview(ctx); err == nil {
+		t.Fatal("unverified receiver")
+	}
+	r.Receivers = map[string]string{step.ID: "operator"}
+	approved, err := r.Preview(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = r.Execute(ctx, approved); err != nil {
+		t.Fatal(err)
+	}
+	rec := state.Retired[step.ID][0]
+	if rec.Disposition != "detach" || rec.Receiver != "operator" || rec.Outcome != "detached" || rec.Attempt != 2 || d.attempts != 0 {
+		t.Fatal(rec)
+	}
+	e := Execution{State: state, Operation: op, Drivers: r.Drivers}
+	if e.Preview(ctx, true)[0].Reason != "safety.isolation-required" {
+		t.Fatal("automatic adoption")
+	}
+}
+
+type interruptedWithdrawal struct {
+	disappearing
+	commit string
+	calls  int
+}
+
+func (d *interruptedWithdrawal) Withdrawal() string { return d.commit }
+func (d *interruptedWithdrawal) Detach(_ context.Context, _ plan.Step, r Record) error {
+	if r.Withdrawal != "reviewed" || r.Attempt != 3 || r.Outcome != "retiring" {
+		return errors.New("lost retirement intent")
+	}
+	d.calls++
+	if d.calls == 1 {
+		return errors.New("interrupted after Git accepted withdrawal")
+	}
+	return nil
+}
+
+func TestResumeReviewedWithdrawal(t *testing.T) {
+	ctx := t.Context()
+	d := &interruptedWithdrawal{commit: "reviewed"}
+	d.state = "present"
+	s := plan.Step{ID: "child", Action: "detach", Request: "recipe", Binding: &api.BindingPlan{}}
+	state := &State{Records: map[string]Record{s.ID: {Request: s.Request, Outcome: "done", Identity: s.ID, Attempt: 3}}}
+	run := Retirement{State: state, Drivers: map[string]Driver{s.ID: d}, Receivers: map[string]string{s.ID: "operator"}, Save: func(*State) error { return nil }}
+	attempt := func(id string) error {
+		op := &Operation{ID: id, Command: "destroy", Plan: &plan.Plan{Steps: []plan.Step{s}}}
+		if state.Last != nil {
+			op.ContinuedFrom = state.Last.PlanID()
+		}
+		run.Operation = op
+		decisions, err := run.Preview(ctx)
+		if err != nil {
+			return err
+		}
+		return run.Execute(ctx, decisions)
+	}
+	if attempt("initial") == nil || d.calls != 1 || state.Records[s.ID].Withdrawal != "reviewed" {
+		t.Fatal("intent lost")
+	}
+	d.commit = "other"
+	if attempt("substitution") == nil || d.calls != 1 {
+		t.Fatal("changed target accepted")
+	}
+	d.commit = "reviewed"
+	if err := attempt("retry"); err != nil || d.calls != 2 || state.Retired[s.ID][0].Attempt != 3 {
+		t.Fatal(err)
+	}
+}

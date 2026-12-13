@@ -10,10 +10,23 @@ import (
 
 type schema = map[string]any
 
-// JSONSchema describes one kind or, for an empty kind, the complete v1alpha1
-// document set. It checks structure. Selectors, cross-field constraints and
-// external references still require validation.
-func JSONSchema(kind Kind) ([]byte, error) {
+// SchemaView specifies when the schema runs relative to default resolution.
+type SchemaView string
+
+const (
+	Authored  SchemaView = "authored"
+	Effective SchemaView = "effective"
+)
+
+// JSONSchema describes complete documents. Use SchemaFor for the editor view.
+func JSONSchema(kind Kind) ([]byte, error) { return SchemaFor(kind, Effective) }
+
+// SchemaFor shares field names, enum sets, explicit settings and required
+// flags with the decoder. Cross-document constraints need separate checks.
+func SchemaFor(kind Kind, view SchemaView) ([]byte, error) {
+	if view != Authored && view != Effective {
+		return nil, errors.New("unknown schema view")
+	}
 	kinds := Kinds()
 	if kind != "" {
 		if kind.Location() == "" {
@@ -23,65 +36,95 @@ func JSONSchema(kind Kind) ([]byte, error) {
 	}
 	variants := make([]schema, 0, len(kinds))
 	for _, k := range kinds {
-		env := typeSchema(reflect.TypeFor[Object](), false)
+		mode := schemaMode{policy: k == SessionAccessPolicy}
+		env := mode.build(reflect.TypeFor[Object]())
 		props := env["properties"].(schema)
 		props["kind"] = schema{"const": k}
 		props["apiVersion"] = schema{"const": APIVersion}
-		props["spec"] = typeSchema(documents[k].spec, false)
+		mode.authored = view == Authored && k.Location() == Input && k != Environment
+		props["spec"] = mode.build(documents[k].spec)
 		variants = append(variants, env)
 	}
 	return json.Marshal(schema{"$schema": "https://json-schema.org/draft/2020-12/schema", "oneOf": variants})
 }
 
-func typeSchema(t reflect.Type, partial bool) schema {
+type schemaMode struct {
+	authored bool
+	defaults bool
+	policy   bool
+}
+
+func (m schemaMode) build(t reflect.Type) schema {
 	if t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
 	switch t.Kind() {
 	case reflect.Struct:
 		properties := schema{}
-		var required []string
+		var required, arms []string
 		for _, f := range fields(t) {
 			choices := f.choices
-			if explicit := f.Tag.Get("explicit"); partial && explicit != "" {
+			explicit := f.Tag.Get("explicit")
+			if m.defaults && explicit != "" {
 				if explicit == "*" {
 					continue
 				}
 				except := strings.Split(explicit, ",")
 				choices = slices.DeleteFunc(slices.Clone(choices), func(s string) bool { return slices.Contains(except, s) })
 			}
-			property := typeSchema(f.Type, partial)
+			child := m
+			if explicit == "*" {
+				child.authored = false
+			}
+			prop := child.build(f.Type)
+			if f.Tag.Get("arm") == "true" {
+				arms = append(arms, f.name)
+			}
 			if strings.HasSuffix(f.name, "Refs") {
-				property["uniqueItems"] = true
+				prop["uniqueItems"] = true
+				prop["items"].(schema)["pattern"] = `\S`
+			} else if f.name == "name" || strings.HasSuffix(f.name, "Ref") {
+				prop["pattern"] = `\S`
 			}
 			if len(choices) > 0 {
-				property["enum"] = choices
+				prop["enum"] = choices
 			}
 			if f.optional {
-				property = schema{"anyOf": []schema{property, {"type": "null"}}}
-			} else if !partial {
+				if !m.policy {
+					prop = schema{"anyOf": []schema{prop, {"type": "null"}}}
+				}
+			} else if !m.defaults && (!m.authored || explicit == "*") {
 				required = append(required, f.name)
 			}
-			properties[f.name] = property
+			properties[f.name] = prop
 		}
 		obj := schema{"type": "object", "properties": properties, "additionalProperties": false}
 		if len(required) > 0 {
 			obj["required"] = required
 		}
+		if !m.defaults {
+			if len(arms) > 1 {
+				onePresent(obj, arms...)
+			}
+			m.constrain(t, obj, properties)
+		}
 		return obj
 	case reflect.Slice:
-		return schema{"type": "array", "items": typeSchema(t.Elem(), partial)}
+		// Lists replace as a whole. Their entries cannot inherit a second list.
+		m.authored = false
+		return schema{"type": "array", "items": m.build(t.Elem())}
 	case reflect.Map:
 		if t == reflect.TypeFor[map[Kind]map[string]any]() {
 			kinds := schema{}
 			for k, doc := range documents {
 				if k != Environment && doc.location == Input {
-					kinds[string(k)] = typeSchema(doc.spec, true)
+					kinds[string(k)] = schemaMode{defaults: true}.build(doc.spec)
 				}
 			}
 			return schema{"type": "object", "properties": kinds, "additionalProperties": false}
 		}
-		return schema{"type": "object", "additionalProperties": typeSchema(t.Elem(), partial)}
+		m.authored = false
+		return schema{"type": "object", "additionalProperties": m.build(t.Elem())}
 	case reflect.String:
 		return schema{"type": "string"}
 	case reflect.Bool:
@@ -94,5 +137,100 @@ func typeSchema(t reflect.Type, partial bool) schema {
 		return schema{}
 	default:
 		panic("unsupported API field type " + t.String())
+	}
+}
+
+// Presence means a non-null selection, consistent with decoding.
+func onePresent(obj schema, names ...string) {
+	options := make([]schema, 0, len(names))
+	for _, name := range names {
+		options = append(options, schema{"required": []string{name}, "properties": schema{name: schema{"not": schema{"type": "null"}}}})
+	}
+	obj["oneOf"] = options
+}
+
+func nonNull(s schema) schema {
+	if options, ok := s["anyOf"].([]schema); ok {
+		return options[0]
+	}
+	return s
+}
+
+func (m schemaMode) constrain(t reflect.Type, obj, props schema) {
+	switch t {
+	case reflect.TypeFor[TargetSet](), reflect.TypeFor[Selection]():
+		if !m.authored {
+			onePresent(obj, "names", "selector")
+		}
+		names := nonNull(props["names"].(schema))
+		names["minItems"], names["uniqueItems"] = 1, true
+	case reflect.TypeFor[SessionSubject]():
+		onePresent(obj, "user", "group")
+	case reflect.TypeFor[SessionGrant]():
+		onePresent(obj, "exec", "rsh")
+		targets := props["targets"].(schema)["items"].(schema)
+		targets["properties"].(schema)["kind"] = schema{"enum": []Kind{Machine, OpenShiftCluster, CephCluster}}
+	case reflect.TypeFor[GitOpsBindingSpec]():
+		props["destination"].(schema)["properties"].(schema)["kind"] = schema{"enum": []Kind{OpenShiftCluster, Fleet}}
+	case reflect.TypeFor[AddonBindingSpec]():
+		obj["not"] = schema{"required": []string{"direct", "gitOps"}, "properties": schema{"direct": schema{"type": "object"}, "gitOps": schema{"type": "object"}}}
+		props["targets"].(schema)["properties"].(schema)["kind"] = schema{"enum": []Kind{Machine, OpenShiftCluster, CephCluster, Fleet}}
+	case reflect.TypeFor[GitServerSpec]():
+		onePresent(obj, "managed", "external")
+	case reflect.TypeFor[MachineImageSpec]():
+		onePresent(obj, "artifact", "url")
+	case reflect.TypeFor[CephClientSpec]():
+		if !m.authored {
+			onePresent(obj, "poolRef", "filesystemRef", "subvolumeRef")
+		}
+	case reflect.TypeFor[KubeVirtProvider]():
+		onePresent(obj, "hostClusterRef", "kubeconfigRef")
+	case reflect.TypeFor[HostGroup]():
+		onePresent(obj, "target", "inputRef")
+		nonNull(props["target"].(schema))["const"] = true
+	case reflect.TypeFor[SubscriptionInputs]():
+		onePresent(obj, "catalogSource", "catalogImage")
+	case reflect.TypeFor[CephNFSExportSpec]():
+		if !m.authored {
+			onePresent(obj, "filesystemRef", "subvolumeRef")
+		}
+	case reflect.TypeFor[ResourceCheck](), reflect.TypeFor[ConditionCheck]():
+		onePresent(obj, "name", "selector")
+	case reflect.TypeFor[FieldCheck]():
+		target := schema{}
+		onePresent(target, "name", "selector")
+		obj["allOf"] = []schema{target}
+		onePresent(obj, "values", "valueFrom")
+	case reflect.TypeFor[KubernetesStep]():
+		// A transferable step must remain safe to seed even under direct delivery.
+		obj["if"] = schema{"required": []string{"secrets"}, "properties": schema{"secrets": schema{"type": "array"}}}
+		obj["then"] = schema{"required": []string{"applyBy"}, "properties": schema{"applyBy": schema{"const": "bootwright"}}}
+	case reflect.TypeFor[Step]():
+		onePresent(obj, "k8s", "ansible", "placeSecrets")
+	case reflect.TypeFor[CapabilityOutput]():
+		onePresent(obj, "value", "inputRef", "fromStep")
+	case reflect.TypeFor[PlacedSecret]():
+		onePresent(obj, "inputRef", "fromStep")
+	case reflect.TypeFor[Check](), reflect.TypeFor[FailureCheck]():
+		onePresent(obj, "condition", "field", "exists")
+	case reflect.TypeFor[ProjectAccess]():
+		nonNull(props["admin"].(schema))["const"] = true
+		onePresent(obj, "admin", "namespaces")
+		obj["if"] = schema{"required": []string{"namespaces"}, "properties": schema{"namespaces": schema{"type": "array"}}}
+		obj["then"] = schema{"required": []string{"kinds"}, "properties": schema{"kinds": schema{"type": "array", "minItems": 1}, "namespaces": schema{"minItems": 1}}}
+		obj["else"] = schema{"properties": schema{"defaultNamespace": schema{"type": "null"}, "kinds": schema{"type": "null"}}}
+		nonNull(props["namespaces"].(schema))["uniqueItems"] = true
+		obj["allOf"] = []schema{{
+			"if":   schema{"required": []string{"namespaces"}, "properties": schema{"namespaces": schema{"type": "array", "minItems": 2}}},
+			"then": schema{"required": []string{"defaultNamespace"}, "properties": schema{"defaultNamespace": schema{"type": "string", "minLength": 1}}},
+		}}
+
+	case reflect.TypeFor[SessionAccessPolicySpec]():
+		props["grants"].(schema)["maxItems"] = 128
+	case reflect.TypeFor[CephRBDImageSpec]():
+		props["sizeBytes"].(schema)["minimum"] = 1
+	case reflect.TypeFor[SecretGeneration]():
+		length := nonNull(props["bytes"].(schema))
+		length["minimum"], length["maximum"] = 16, 1024
 	}
 }

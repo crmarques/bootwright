@@ -1,0 +1,21 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitOpsBinding
+metadata:
+  name: infra-basic
+
+spec:
+  repositoryRef: infra-basic
+  engineRef: argocd
+  readCredentialsRef: east-reader
+
+  destination:
+    kind: OpenShiftCluster
+    names:
+      - ocp-east
+
+  access:
+    admin: true
+
+  initialSyncPolicy:
+    selfHeal: true
+    prune: false

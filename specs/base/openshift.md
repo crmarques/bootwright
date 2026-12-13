@@ -1,14 +1,10 @@
 # OpenShift clusters
 
-Bootwright installs an `OpenShiftCluster` with the agent-based installer and
-prepares it for GitOps hand-off. It also manages worker membership.
-
 - **Area:** `openshift` (rules `OPENSHIFT-n`, codes `openshift.*`)
-- **Owns:** cluster installation and recovery, installer state and credentials, initial placement, worker joins and departures, cluster removal
-- **Related:** [machines](machines.md), [providers](providers.md), [networks](networks.md), [services](services.md), [controller](controller.md), [versions](../gitops/versions.md), [objects](../api/objects.md), [plan](../lifecycle/plan.md), [safety](../lifecycle/safety.md), [destroy](../lifecycle/destroy.md), [secrets](../trust/secrets.md)
-
-See [versions](../gitops/versions.md) for upgrades and rebuilds, [packages](../gitops/packages.md)
-for add-ons and [access](../trust/access.md) for sessions and `cluster oc`.
+- **Owns:** `OpenShiftCluster` agent-based installation, readiness, worker membership
+  and removal
+- **Related:** [machines](machines.md), [networks](networks.md),
+  [versions](../gitops/versions.md), [engine](../gitops/engine.md)
 
 ## Model
 
@@ -55,7 +51,7 @@ spec:
 
     agent:
       redfishVirtualMedia:
-        artifactServerEndpoint:
+        artifactServer:
           serverRef: artifact-server
           endpointRef: ip-https
 
@@ -125,26 +121,50 @@ the [state checks](../lifecycle/state.md) for former writers.
 
 - **OPENSHIFT-1** Bootwright MUST install an `OpenShiftCluster` only with the
   agent-based installer of its install version.
+- **OPENSHIFT-50** Bootwright MUST reject a standard `stable`, `fast`,
+  `candidate` or `eus` channel that targets an earlier minor release than
+  the selected version. Apply this check to installation, rendered targets
+  and replay hops. A matching or later channel still needs [release
+  verification](../gitops/versions.md). Custom channels require the same
+  vendor review.
 - **OPENSHIFT-2** If the cluster has a number of `controlPlane` nodes other
   than 1, 3, 4 or 5, `validate` MUST refuse the cluster (`openshift.invalid`).
 - **OPENSHIFT-3** If a cluster with one `controlPlane` node declares a
   `worker` or `infra` node, `validate` MUST refuse the cluster
   (`openshift.invalid`).
-- **OPENSHIFT-4** If a Machine is a node of two clusters, or a node's Machine
-  is not `clusterInstalled`, `validate` MUST refuse the cluster
-  (`openshift.invalid`).
+- **OPENSHIFT-4** `validate` MUST require every node to reference a
+  `clusterInstalled` Machine and every such Machine to belong to exactly one
+  cluster (`openshift.invalid`). Node names and Machine references must be
+  unique in the cluster. A change to either identity requires explicit
+  retirement and replacement.
 - **OPENSHIFT-5** If an endpoint source does not fit the platform, as the
   table below lists, `validate` MUST refuse the cluster (`openshift.invalid`).
 
 | Platform | Nodes | Endpoint sources accepted |
 | --- | --- | --- |
-| `baremetal`, `vsphere` | more than one | `installer` only, and `api-int` has the address of `api`. |
+| `baremetal`, `vsphere` | more than one | `installer` only, and `apiInternal` has the address of `api`. |
 | `none` | more than one | `external` or `loadBalancer`. |
 | `none` | one | `node` or `external`. |
 
 - **OPENSHIFT-6** If a virtual IP of the `installer` source is outside every
   machine network of the cluster, or `api` and `ingress` share an address,
   `validate` MUST refuse the cluster (`openshift.invalid`).
+- **OPENSHIFT-47** Each endpoint MUST have a single address source.
+  `installer` and `external` require a literal address. `node` uses the
+  only node's address and `loadBalancer` resolves the referenced named
+  address. For those two sources refuse a literal override. An omitted
+  `apiInternal` inherits the complete `api` endpoint. Its DNS name remains
+  `api-int`. Validate all resolved addresses before boot. If a formerly
+  unique load balancer address becomes ambiguous, require an explicit
+  selection and refuse silent retargeting (`openshift.invalid`).
+- **OPENSHIFT-48** For each required spread rule Bootwright MUST prove that
+  the nodes of that role fit on distinct hosts or at distinct declared
+  sites, as requested. Enforce and verify actual placement before allowing
+  install or join. For physical hosts use hardware identities and verified
+  site assignments. For guests use native scheduling constraints and the
+  underlying host identities and sites. Block when unsupported, unverifiable
+  or unsatisfied (`providers.host-not-ready`). A preferred rule permits
+  co-location and reports the resulting placement.
 - **OPENSHIFT-7** If the machine networks, the cluster network, the service
   network and the endpoint addresses are not of one address family,
   `validate` MUST refuse the cluster (`openshift.invalid`).
@@ -171,14 +191,15 @@ and `baremetal` otherwise.
 - **OPENSHIFT-12** Bootwright MUST give the pull secret, the SSH key, the
   trust bundles and the registry logins to the installer only in its input
   files, and MUST NOT put them in a process argument or a process environment.
-- **OPENSHIFT-13** Where `spec.install.registries.mirror` is declared,
-  Bootwright MUST add to the installer's `imageDigestSources`, before the
-  declared entries, the release and payload repositories mapped to that
-  Registry endpoint with `NeverContactSource`, and MUST add the Registry's CA
-  to the cluster's additional trust bundle.
-- **OPENSHIFT-14** Bootwright MUST publish the boot image of an install or of
-  a `join` step only at a random, private path of the artifact server, over
-  HTTPS.
+- **OPENSHIFT-13** Bootwright MUST resolve `spec.install.registries.sources`
+  through Registry objects. Render ordered mirrors and their source policy
+  into the installer's `imageDigestSources`. Scope credentials and CA bundles
+  to their declared endpoints. Keep the release pull secret separate.
+- **OPENSHIFT-14** Bootwright MUST protect every install or `join` image
+  as private content. For a [BMC](machines.md#trust-of-the-bmc), require
+  verified HTTPS and a random, private path on the selected artifact
+  server. Prove media trust before publication. For a guest, use only
+  the authenticated private media path of its [provider](providers.md).
 - **OPENSHIFT-15** When the `install` or `join` step ends, or when the cluster
   is removed, Bootwright MUST delete the published boot image.
 
@@ -247,6 +268,8 @@ Two nodes that share a BMC or a media slot wait for each other
 ([plan](../lifecycle/plan.md)). The install writes the disk of each node: a
 `data-loss` effect. On a physical node it is the disk that the Machine names
 by serial number or WWN, after the check of [SAFETY-6](../lifecycle/safety.md).
+For a VM allocated by this plan, [creation approval](../lifecycle/safety.md#identities-first-learned-during-execution)
+binds the pending disk identity to the approved creation request.
 
 ### An install with an unknown outcome
 
@@ -280,8 +303,17 @@ by serial number or WWN, after the check of [SAFETY-6](../lifecycle/safety.md).
   transitions in a verified [ReleasePath](../gitops/versions.md) during
   replay, add-on runs and [hand-off](../gitops/engine.md).
 
-After the install, Git and the cluster's operators own node labels, time
-sources, the kubelet and trust, so those fields are `initial`.
+After installation the cluster operators manage node labels, time sources,
+the kubelet and trust. A GitOps owner manages only the content transferred
+to it. The corresponding installation fields are `initial`.
+
+- **OPENSHIFT-49** Bootwright MUST resolve vCenter credentials by provider
+  and named vCenter. Require exactly one entry per vCenter used by a vSphere
+  cluster and reject unrelated entries. Verify the recorded cluster, vCenter
+  and vendor Secret identities before an authorized credential change.
+  Bootwright alone rotates the existing `kube-system/vsphere-creds` Secret
+  via the vendor interface under [rotation](../trust/secrets.md#rotation).
+  Verify every consumer and preserve working access through interruption.
 
 ### A change after the install
 
@@ -297,24 +329,59 @@ upgrades a running cluster. If the input version differs from the Git
 target, even a preview requires an explicit [rebuild choice](../gitops/versions.md).
 For an installed cluster the choice acknowledges the difference only.
 
+### Multi-disk vSphere guests
+
+Use the recorded root VMDK UUID as the Agent Installer `wwn` hint with
+`disk.EnableUUID` enabled. Require a distinct, full NAA identifier for
+each backing. Block an ambiguous disk set before generating boot media.
+Verify the full WWN in the guest during platform qualification.
+
 ### Adding a worker
 
-- **OPENSHIFT-39** When a declared `worker` or `infra` node of an installed
-  cluster has no `Node`, `apply` MUST add it with the vendor's node-image
-  flow, in a `join` step.
-  Rests on DEC-77.
+- **OPENSHIFT-39** When a new `worker` or `infra` node of an installed
+  cluster has no `Node`, `apply` MUST verify that the Machine is new and
+  its disk is fresh before starting a vendor node-image `join`. A missing
+  `Node` for a known member alone never proves a fresh Machine. Observe
+  any previous join and require verified replacement or removal evidence
+  before a new attempt (`safety.unknown-state`).
 - **OPENSHIFT-40** During `join`, Bootwright MUST approve a certificate
   request only after binding its key and requester to the verified Machine
   and current join attempt. Check the signer, subject, usages and any
   alternative names against the expected role and node addresses.
   A matching node name alone is insufficient.
-  Rests on DEC-77.
 - **OPENSHIFT-41** Bootwright MUST leave unrelated or unproved certificate
   requests pending and report them (`openshift.request-not-approved`).
-  Rests on DEC-77.
 - **OPENSHIFT-42** When a `join` step is done, Bootwright MUST put the node's
   declared labels and taints on it, under the rules of the `placement` step.
-  Rests on DEC-77.
+
+#### Review of a physical join
+
+Keep the installation receipt and each added member separate. Recompute the
+original cluster identity before admitting a new worker. A changed control
+plane, a reused Machine, a missing member or a replacement Node blocks the
+operation. A join never runs the initial cluster installer.
+
+Stage the output of `oc adm node-image create` on the controller under
+`/dev/shm/bootwright-join-<attempt>`. The operator delivers the private image
+once through a trusted console, checking the approved machine and disk
+before boot. The attempt is the SHA-256 of the JSON array of owner ID,
+step ID and original creator operation ID. Keep the directory private and
+remove the medium after boot. Never generate a second image on retry.
+
+For each client and serving CSR supply an independent, protected JSON
+receipt at `/etc/bootwright/joins/<owner>/<attempt>-<role>.json`. Include
+`attempt`, `clusterID`, `machineIdentity`, `hostname`, `imageSHA256`,
+`role` (`client` or `serving`), `name`, `uid`, `requester`, `keySHA256`
+(SHA-256 of DER SubjectPublicKeyInfo), `checked` and `expires`. Obtain the
+key and boot evidence from the trusted console independently of the CSR.
+For the serving request also confirm `mediaRemoved` after ejecting the
+image and removing its private directory. Limit validity to 15 minutes. Verify the CSR signature, requester, signer,
+usages, node subject and network names. Update only that CSR's approval
+subresource with UID and resource version preconditions. After a lost
+reply, read the same CSR again. Check the issued leaf certificate against
+the approved key, node identity, role, addresses and validity window.
+Require a Ready node with the expected machine UUID and address before applying placement.
+Keep a receipt for each verified approval and the resulting node UID.
 
 ### A node that leaves
 
@@ -435,11 +502,44 @@ Proves: OPENSHIFT-43.
 - And Bootwright reports `apply.step-failed` with the drain's message
 - And it deletes no node and does not remove the Machine
 
+### OPENSHIFT-S9 Missing member and placement checks
+
+Proves: OPENSHIFT-4, OPENSHIFT-39, OPENSHIFT-48.
+
+- Given three control-plane VMs with required host spread and only two eligible hosts
+- When the operator applies the cluster
+- Then Bootwright blocks before installing it
+- And after correcting capacity, deletion of a previously joined worker's Node alone never authorizes a new join
+
+### OPENSHIFT-S10 One source per endpoint
+
+Proves: OPENSHIFT-6, OPENSHIFT-47.
+
+- Given an API endpoint referencing a load balancer address
+- When the operator also supplies an address literal
+- Then validation refuses the ambiguous endpoint before installation
+
+### OPENSHIFT-S11 A vCenter credential changes
+
+Proves: OPENSHIFT-49.
+
+- Given a running vSphere cluster with recorded vCenter and Secret identities
+- When the credential changes and the Secret UID differs
+- Then Bootwright refuses the write and preserves the existing credential
+
+### OPENSHIFT-S12 An outdated update channel
+
+Proves: OPENSHIFT-50.
+
+- Given a cluster at `4.22.22` with channel `stable-4.18`
+- When the operator validates the blueprint
+- Then Bootwright refuses the earlier minor channel before installation
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `openshift.invalid` | refused | An `OpenShiftCluster` breaks a rule of this file: topology, nodes, endpoints, networks, a TPM for disk encryption, or a node entry removed without its Machine (OPENSHIFT-2 to OPENSHIFT-8, OPENSHIFT-44). | Correct the field that the message names, then run `bootwright validate`. |
+| `openshift.invalid` | refused | An `OpenShiftCluster` breaks a rule of this file: topology, nodes, endpoints, networks, a TPM for disk encryption, or a node entry removed without its Machine (OPENSHIFT-2 to OPENSHIFT-8, OPENSHIFT-44, OPENSHIFT-50). | Correct the field that the message names, then run `bootwright validate`. |
 | `openshift.installer-version-mismatch` | refused | OPENSHIFT-10 | Add the installer of the install version to the catalog, or repair its declared source. Then run the command again. |
 | `openshift.dns-not-ready` | blocked | OPENSHIFT-22 | Make the DNS names answer with the declared addresses only. Then run `bootwright apply`. |
 | `openshift.request-not-approved` | note | OPENSHIFT-41 | Verify the requester, key and node identity. Leave any unproved request pending. |
@@ -448,38 +548,41 @@ Proves: OPENSHIFT-43.
 
 ### OpenShiftCluster
 
-One OpenShift cluster: its release, nodes, endpoints, networks and install inputs. A field is `immutable` unless the table says otherwise.
+Each cluster declares its release, nodes, endpoints, networks and install
+inputs. A field is `immutable` unless the table says otherwise. Key nodes by
+name, taints by key and effect, and vCenter access by provider and vCenter.
+Reordering these entries changes no identity.
 
 | Field | Type | Req | Default | Change | Meaning |
 | --- | --- | --- | --- | --- | --- |
 | `spec.release.version` | string | yes | | initial | The release of an install (`major.minor.patch`), unless `--release-rebuild direct` takes the version from Git ([versions](../gitops/versions.md)). |
 | `spec.release.channel` | string | no | `stable-<major>.<minor>` | initial | The update channel that the install sets. |
 | `spec.install.platform.baremetal.provisioningNetwork` | string | no | `disabled` | | `disabled`, `managed` or `unmanaged`. The `baremetal` block selects the platform `baremetal`. |
-| `spec.install.platform.vsphere.vcenterCredentials[].server` | string | yes | | | A vCenter of the nodes' provider. The `vsphere` block selects the platform `vsphere`. |
-| `spec.install.platform.vsphere.vcenterCredentials[].credentialsRef` | string | yes | | live | A `usernamePassword` Secret that the cluster uses for that vCenter. A new version is written to the cluster's vSphere credentials Secret the vendor's way. |
+| `spec.install.platform.vsphere` | object | no | | | Empty. Selects vSphere. |
+| `spec.access.vCenterCredentials[].providerRef` | string | yes | | immutable | The nodes' `MachineProvider`. |
+| `spec.access.vCenterCredentials[].vCenterRef` | string | yes | | immutable | One of its named `vsphere.vcenters`. |
+| `spec.access.vCenterCredentials[].credentialsRef` | string | yes | | live | A `usernamePassword` Secret that the cluster uses for that vCenter. A new version is written to the cluster's vSphere credentials Secret the vendor's way. |
 | `spec.install.platform.none` | object | no | | | Empty. Selects the platform `none`. At most one platform block is set. Without one, the platform defaults from the nodes and endpoints. |
-| `spec.install.endpoints.<slot>.address` | string | for `installer`, `external` | `api-int`: the address of `api` | | The IP address of the slot `api`, `api-int` or `ingress`. |
-| `spec.install.endpoints.<slot>.source.type` | string | no | `installer`; `node` for one node; `api-int`: the source of `api` | | `installer`, `external`, `loadBalancer` or `node`. |
+| `spec.install.endpoints.<slot>.address` | string | for `installer`, `external` | `apiInternal` inherits `api` when omitted | | The IP address of the slot `api`, `apiInternal` or `ingress`. |
+| `spec.install.endpoints.<slot>.source.type` | string | no | `installer`; `node` for one node; `apiInternal` inherits `api` when omitted | | `installer`, `external`, `loadBalancer` or `node`. |
 | `spec.install.endpoints.<slot>.source.loadBalancerRef` | string | with `loadBalancer` | | | The `LoadBalancer` that gives the address. |
 | `spec.install.endpoints.<slot>.source.bindAddressRef` | string | with a `LoadBalancer` that has several addresses | the only address | | The `name` of one `bindAddresses` entry of that `LoadBalancer`. |
-| `spec.install.agent.redfishVirtualMedia.artifactServerEndpoint.serverRef` | string | when a BMC fetches media | | initial | The `ArtifactServer` that serves the boot image. |
-| `spec.install.agent.redfishVirtualMedia.artifactServerEndpoint.endpointRef` | string | no | the only endpoint | initial | The HTTPS endpoint of that server. |
+| `spec.install.agent.redfishVirtualMedia.artifactServer.serverRef` | string | when a BMC fetches media | | initial | The `ArtifactServer` that serves the boot image. |
+| `spec.install.agent.redfishVirtualMedia.artifactServer.endpointRef` | string | no | the only endpoint | initial | The HTTPS endpoint of that server. |
 | `spec.install.pullSecretRef` | string | yes | | initial | A `dockerConfigJson` Secret. |
 | `spec.install.nodeSSH.keyPairRef` | string | yes | | initial | An `sshKeyPair` Secret. Its public part goes to every node. |
 | `spec.install.additionalTrustBundleRefs` | string[] | no | `[]` | initial | `caBundle` Secrets that the cluster trusts. |
 | `spec.install.additionalTrustBundlePolicy` | string | no | the installer's | initial | `Always` or `Proxyonly`. Needs a trust bundle. |
-| `spec.install.proxy.proxyRef` | string | no | none | initial | The `Proxy` that the cluster uses. |
-| `spec.install.proxy.endpointRef` | string | with a managed Proxy that has several endpoints | | initial | One endpoint of that `Proxy` ([services](services.md)). |
-| `spec.install.proxy.noProxy` | list of strings | no | `[]` | initial | Names, domains and CIDRs that the cluster reaches without the proxy; written to `proxy.noProxy` of `install-config.yaml`. |
+| `spec.install.egressProfileRef` | string | no | direct | initial | Select one EgressProfile. Null suppresses inheritance. |
 | `spec.install.ntp[].serverRef` | string | yes, in the entry | | initial | An `NTPServer` that the nodes use. When `spec.install.ntp` is absent, the OS default stays. |
 | `spec.install.ntp[].endpointRef` | string | with a managed NTPServer that has several endpoints | | initial | One endpoint of that `NTPServer` ([services](services.md)). |
-| `spec.install.registries.mirror.registryRef` | string | no | | initial | The `Registry` that mirrors the release (OPENSHIFT-13). |
-| `spec.install.registries.mirror.endpointRef` | string | no | the only endpoint | initial | The endpoint of that `Registry`. |
-| `spec.install.registries.imageDigestSources[].source` | string | yes | | initial | A source repository. |
-| `spec.install.registries.imageDigestSources[].mirrors` | string[] | yes | | initial | Its mirrors, in order. |
-| `spec.install.registries.imageDigestSources[].sourcePolicy` | string | no | | initial | `NeverContactSource` or `AllowContactingSource`. |
-| `spec.install.registries.credentials[].registry` | string | yes | | initial | A registry host, with an optional port. |
-| `spec.install.registries.credentials[].credentialsRef` | string | yes | | initial | A `usernamePassword` or `dockerConfigJson` Secret, added to the pull secret. |
+| `spec.install.registries.sources[].registryRef` | string | yes | | initial | Canonical Registry. |
+| `spec.install.registries.sources[].endpointRef` | string | no | | initial | Managed endpoint. |
+| `spec.install.registries.sources[].repositoryPrefix` | string | no | | initial | Relative repository prefix. |
+| `spec.install.registries.sources[].sourcePolicy` | string | no | | initial | `AllowContactingSource` or `NeverContactSource`. |
+| `spec.install.registries.sources[].mirrors[].registryRef` | string | yes | | initial | Ordered mirror Registry. |
+| `spec.install.registries.sources[].mirrors[].endpointRef` | string | no | | initial | Managed mirror endpoint. |
+| `spec.install.registries.sources[].mirrors[].repositoryPrefix` | string | no | | initial | Relative destination prefix. |
 | `spec.networking.machineNetworkRefs` | string[] | no | the Networks of the nodes' install addresses | | The `Network` objects of the machine network. |
 | `spec.networking.clusterNetwork[].cidr` | string | no | `10.128.0.0/14` (IPv6 `fd01::/48`) | | The pod network. |
 | `spec.networking.clusterNetwork[].hostPrefix` | integer | no | `23` (IPv6 `64`) | | The prefix of each node's part. |
@@ -491,11 +594,16 @@ One OpenShift cluster: its release, nodes, endpoints, networks and install input
 | `spec.security.diskEncryption.unlock.tpm2` | object | with encryption | | | Empty. TPM 2.0 unlocks the disk. |
 | `spec.security.diskEncryption.roles` | string[] | no | every role | | `controlPlane`, `worker`, `infra`. |
 | `spec.kubelet.autoSizingReserved` | boolean | no | `false` | initial | Size each node's system reservation from its capacity. |
+| `spec.placement.spread[].role` | string | yes | | initial | `controlPlane`, `worker` or `infra`. Each role and domain pair is unique. |
+| `spec.placement.spread[].across` | string | yes | | initial | `host` or `site`. One member of this role per domain. |
+| `spec.placement.spread[].enforcement` | string | no | `preferred` | initial | `preferred` or `required`. Affects new placements only. |
 | `spec.nodes[].name` | string | yes | | | A DNS label, unique in the cluster. |
 | `spec.nodes[].fqdn` | string | no | `<name>.<cluster>.<clusters domain>` | | The node's host name. |
 | `spec.nodes[].role` | string | yes | | | `controlPlane`, `worker` or `infra`. |
 | `spec.nodes[].machineRef` | string | yes | | | The `Machine` of the node. |
 | `spec.nodes[].labels` | map | no | | initial | Kubernetes labels for the node. |
-| `spec.nodes[].taints[]` | object | no | | initial | `key`, `effect` (`NoSchedule`, `PreferNoSchedule`, `NoExecute`), optional `value`. |
+| `spec.nodes[].taints[].key` | string | yes | | initial | Kubernetes taint key. |
+| `spec.nodes[].taints[].effect` | string | yes | | initial | `NoSchedule`, `PreferNoSchedule` or `NoExecute`. The key and effect pair must be unique on this node. |
+| `spec.nodes[].taints[].value` | string | no | empty | initial | Kubernetes label value for the taint. |
 
 Adding a `worker` or `infra` entry to `spec.nodes` is `live` (OPENSHIFT-39). Adding a `controlPlane` entry is `immutable` (OPENSHIFT-38). An entry leaves only in the commit that removes its Machine (OPENSHIFT-44).

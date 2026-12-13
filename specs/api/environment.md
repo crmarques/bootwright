@@ -1,30 +1,9 @@
-# Environment
-
-The `Environment` kind declares what all objects of one environment share:
-its sites, its DNS domains and its defaults. It also names the versions of
-kustomize and Helm, the two build tools that build step folders on the
-controller. `blueprint` holds exactly one `Environment`, and every object in
-`blueprint` is part of the environment.
+# Environment settings
 
 - **Area:** `environment` (rules `ENVIRONMENT-n`; no codes of its own)
-- **Owns:** the fields of `Environment`; the DNS domains and the sites; how shared defaults fill omitted fields; which kustomize and Helm build a step folder
-- **Related:** [objects](objects.md), [kinds](kinds.md), [input](../lifecycle/input.md), [controller](../base/controller.md), [machines](../base/machines.md), [os](../base/os.md), [engine](../gitops/engine.md), [compatibility](../gitops/compatibility.md), [trust](../trust/trust.md)
-
-## Scope
-
-Out of this file:
-
-- The envelope, names, references, strict input, change classes, and which value wins over a default: [objects](objects.md).
-- How `validate` reads input and prints `--effective`: [input](../lifecycle/input.md).
-- The client tools of each product version: [controller](../base/controller.md).
-- The controller as a declared Machine (`spec.access.local`): [controller](../base/controller.md).
-- Mirrors and other services: [services](../base/services.md).
-- Sources, the order in which Bootwright uses them, and the catalog: [trust](../trust/trust.md).
-- How a step folder of the bootstrap set is built and applied: [engine](../gitops/engine.md).
-- The request of a step: [plan](../lifecycle/plan.md).
-- The lifecycle login on a machine: [os](../base/os.md) and [access](../trust/access.md).
-- The fields of the objects that receive defaults: the file that owns each kind ([kinds](kinds.md)).
-- Secret types and values: [secrets](../trust/secrets.md).
+- **Owns:** `Environment` sites, DNS domains, shared defaults and build tools
+- **Related:** [objects](objects.md), [input](../lifecycle/input.md),
+  [controller](../base/controller.md), [engine](../gitops/engine.md)
 
 ## Model
 
@@ -59,32 +38,21 @@ spec:
     - name: dc2
     - name: dc3
 
+  # The lifecycle login on every Machine that Bootwright installs.
   remoteMachinesAccessKey:
     keyPairRef: bootwright-machine-key
 
   defaults:
     OpenShiftCluster:
       install:
-        proxy:
-          proxyRef: default
-
-          noProxy:
-            - .example.test
-            - 192.0.2.0/24
-            - 198.51.100.0/24
+        egressProfileRef: platform
 
         ntp:
           - serverRef: default-01
           - serverRef: default-02
 
     MachineInstallProfile:
-      proxy:
-        proxyRef: default
-
-        noProxy:
-          - .example.test
-          - 192.0.2.0/24
-          - 198.51.100.0/24
+      egressProfileRef: platform
 
       ntp:
         - serverRef: default-01
@@ -143,15 +111,30 @@ names live under that domain.
   changes, Bootwright MUST treat it as a change of each value that it gives
   to an object, with the change class of the field that holds that value.
 
+The `Environment` schema lists the permitted fields for each kind under
+`spec.defaults`. Omitted fields at that path require explicit declaration
+on the consuming object if needed. A missing alternative stays inactive.
+
 `validate --effective` shows each object with its defaults filled in. A
 default never holds a secret value: a field that needs one names a `Secret`.
 An object keeps a default away with `null`: an install profile that must
-connect directly declares `proxy: null`.
+connect directly declares `egressProfileRef: null`.
+
+- **ENVIRONMENT-19** Bootwright MUST require the author to select the
+  provider type, machine OS and access mode, installation method and
+  service mode where applicable. Inherit eligible fields only inside
+  the selected alternative. A default cannot activate a different one.
+  Apply the [explicit-field restrictions](objects.md#defaults) before merging.
+- **ENVIRONMENT-20** Bootwright MUST preserve authored bytes separately
+  from the decoded result. For every supplied, inherited or suppressed
+  value retain its source file, line and path. Add the owning table as
+  origin for field-table defaults at effective validation. Pass origins
+  through planning without including values in diagnostics.
 
 ### Build tools
 
-Bootwright builds a step folder with kustomize or Helm in two cases: when it
-applies an add-on run of the bootstrap set itself ([engine](../gitops/engine.md)),
+Bootwright builds a step folder with kustomize or Helm when it executes
+a direct or bootstrap step ([engine](../gitops/engine.md)),
 and when it checks that a folder builds ([compatibility](../gitops/compatibility.md)).
 After the hand-off the engine builds the same folder with its own tools. The
 aim is the same result from both builds.
@@ -201,7 +184,7 @@ Proves: ENVIRONMENT-2, ENVIRONMENT-3.
 Proves: ENVIRONMENT-5, ENVIRONMENT-6, ENVIRONMENT-7, ENVIRONMENT-8.
 
 - Given the `defaults` of the example
-- And the `MachineInstallProfile` `rhel-ceph-node` omits `ntp` and declares `proxy: null`
+- And the `MachineInstallProfile` `rhel-ceph-node` omits `ntp` and declares `egressProfileRef: null`
 - And the cluster `ocp-east` declares its own `install.ntp` list with one server
 - When the operator runs `bootwright validate --effective`
 - Then `rhel-ceph-node` shows the servers `default-01` and `default-02`, and no proxy
@@ -260,6 +243,17 @@ Proves: ENVIRONMENT-18.
 - Given a Machine that Bootwright installs, and an `Environment` without `remoteMachinesAccessKey`
 - When the operator runs `bootwright validate`
 - Then Bootwright refuses the input with `input.invalid`
+
+### ENVIRONMENT-S9 Scope and provenance
+
+Proves: ENVIRONMENT-8, ENVIRONMENT-10, ENVIRONMENT-19, ENVIRONMENT-20.
+
+- Given a default managed port and a Registry declaring only `external`
+- Then the port has no effect and the service stays external
+- Given a token with an invalid inherited length
+- Then the diagnostic names the consuming field and the Environment file,
+  line and `spec.defaults.Secret.generate.bytes`
+- And editing a sibling preserves an explicitly null proxy
 
 ## Diagnostics
 

@@ -39,6 +39,10 @@ spec:
             enabled: true
             secretName: gitlab-tls
 
+        certificates:
+          customCAs:
+            - secret: gitlab-trust
+
         psql:
           host: {{ .Values.databaseHost | quote }}
           port: 5432

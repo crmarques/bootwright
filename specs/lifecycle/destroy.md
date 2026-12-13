@@ -1,27 +1,10 @@
 # Destroy and forget
 
-`destroy` retires selected infrastructure, workloads or add-on runs.
-`forget` relinquishes management without changing native objects. Verified
-access and routing replacements follow [apply](apply.md).
-
 - **Area:** `destroy` (rules `DESTROY-n`, codes `destroy.*`)
-- **Owns:** selection, dependents, parts, order, a member leaving its
-  cluster, the place of an erase in the removal order, removing an add-on run,
-  Git and the Git server at removal, `destroy --all`, `forget`, how to replace
-  or reset something
-- **Related:** [plan](plan.md), [apply](apply.md), [safety](safety.md),
-  [state](state.md), [machines](../base/machines.md),
-  [ceph](../base/ceph.md), [openshift](../base/openshift.md),
-  [engine](../gitops/engine.md), [git](../gitops/git.md),
-  [bindings](../gitops/bindings.md), [output](../cli/output.md),
-  [commands](../cli/commands.md), [decisions](../decisions.md)
-
-## Scope
-
-[Plan](plan.md) defines observations and dependencies. [Safety](safety.md)
-defines holds, proof and consent. Each domain owns its removal procedure.
-[Apply](apply.md) defines continuation, timeouts and interruptions.
-[State](state.md) owns context deletion.
+- **Owns:** `destroy` selection, dependency order, disposition of retained effects and
+  `forget`
+- **Related:** [plan](plan.md), [safety](safety.md), [apply](apply.md),
+  [state](state.md)
 
 ## Model
 
@@ -52,7 +35,7 @@ What a selected object takes with it (its parts):
 | `Machine` | Its installed system and registration; for a virtual Machine, the virtual machine and its disks; the media that its steps inserted; the erase of each disk that declares one; its claim. |
 | `GitOpsBinding` | The root Application and both projects of each pair that it wires, with the engine's Git credential of a cluster that no other pair on that server uses. Dependents: every add-on run with a `k8s` step through it. |
 | `GitRepository` | Nothing on the server or the controller (`DESTROY-31`); `git repo delete` removes the copy. Dependents: each `GitOpsBinding` and `AddonBinding` that names it. |
-| `GitServer` | The add-on run that it names (`DESTROY-34`, `DESTROY-35`). Dependents: every `GitRepository` on it. |
+| `GitServer` | Preserve an external server and its projects. For managed Git, the add-on run that it names (`DESTROY-34`, `DESTROY-35`). Dependents: every `GitRepository` on it. |
 | `GitOpsEngine` | The add-on run of its binding. Dependents: each `GitOpsBinding` that names it. |
 
 What counts as a dependent (`DESTROY-1`). An object that is not selected
@@ -60,7 +43,7 @@ depends on a selected one when:
 
 | Dependent | Example |
 | --- | --- |
-| It references the selected object. | A Machine on a selected `Network` or `InfraProvider`. |
+| It references the selected object. | A Machine on a selected `Network` or `MachineProvider`. |
 | It is a KubeVirt Machine on a selected host cluster. | `hub-east-worker-03` on `ocp-east`. |
 | It is an add-on run that binds the selected object as an input object. | The four `data-foundation` add-on runs bind `ceph-stretch`. |
 | It is an add-on run that reads an output of a selected add-on run (`inputs.from`), or requires a capability that only the selected add-on run delivers on its target. | `git-server` on `hub-east` reads `blockStorageClass` from `data-foundation`. |
@@ -227,6 +210,42 @@ cephadm's own confirmation of the loss that the operator already accepted.
 - **DESTROY-29** Bootwright MUST follow the [outage rules](apply.md).
   An unconfirmed Git withdrawal blocks every dependent removal.
 
+#### Reviewed withdrawal
+
+For an active root, prepare one reviewed commit whose sole change is
+deleting all the selected run's child entries. Keep the original branch
+head as its only parent. The administrator must independently review
+the candidate under the [Git publication rules](../gitops/git.md) and
+hold competing writers and reconciliation changes through withdrawal.
+Bind each tracking review to the same `withdrawal` commit and confirm
+`writersHeld`. Observe the watched branch through both accounts and
+publish with the original lease. Retry at the exact reviewed revision.
+Require the recorded root to observe that revision with pruning disabled
+before stopping child sync. Detach without cascade. For removal require
+explicit `cascadeApproved` and a complete, exclusive live inventory.
+
+For an external Ceph export, retain the original attempt and sealed output
+identities. A separate `revokeAccess` approval is required to invoke
+the pinned package's `undo` after the connection and Secret are gone.
+Check the vendor observation again after undo. Leave access in place
+on detach, conflicting keys or missing evidence.
+
+#### Direct inventory review
+
+Before direct retirement, the independent operator records a short-lived
+review under `/etc/bootwright/retirements/<context ID>/<step hash>.json`.
+The hash is SHA-256 of the JSON string for the recorded step ID. Bind
+`context`, `step`, `request`, `clusterID` and `disposition` to the record.
+Set `checked` and `expires` in RFC 3339 format, at most 15 minutes apart.
+Map each recorded Kubernetes resource key to its observed `uid` and
+`resourceVersion` under `resources`. For detach record `receiver` and
+`accessVerified` after testing the receiving principal. For removal
+confirm `exclusive` and `consumersStopped` after fencing other writers and
+checking native consumers. Keep the fence through completion. A changed
+inventory needs a new review. A retry may omit a previously deleted
+resource from live observations only after durable removal intent.
+Retirement never infers an inverse for a vendor-managed resource.
+
 ### Disks
 
 - **DESTROY-30** Bootwright MUST start the erase of a disk only after the
@@ -250,6 +269,7 @@ the operator commits a change of `onRemoval`. There is no flag for it.
   alone or with its cluster, Bootwright MUST freeze Git writes, sync every repository and
   verify the saved Git objects and independent recovery material before
   removing storage. Record final branch heads and policy identities.
+  Report the coverage of independent service backups before consent.
 - **DESTROY-35** If that sync back fails for a repository, Bootwright MUST
   list the removal as a `data-loss` effect that names the repository and its
   last synced commit (`destroy.last-sync-failed`).
@@ -260,9 +280,6 @@ the operator commits a change of `onRemoval`. There is no flag for it.
   require an independently recoverable point and renewed acceptance of
   known exposure and any unknown interval. Mark copies as stale and
   require [disaster recovery](state.md).
-
-Report the coverage of separate GitLab service backups before asking for
-consent.
 
 ### Records and the report
 
@@ -326,6 +343,15 @@ above:
 
 An ordinary teardown leaves declarations available for the next `apply`.
 Explicit run retirement survives a renewed selector match.
+
+### Direct delivery
+
+- **DESTROY-47** Bootwright MUST retire direct packages by their recorded
+  target generation, delivery owner and exact native inventory. Require
+  explicit disposition, consumer checks and consent. Never withdraw a Git
+  entry for a direct-only run or delete a resource owned by a live engine.
+  During a pending transfer, settle ownership first. Preserve external
+  services, host clusters and foreign projects regardless of scope.
 
 ## Scenarios
 
@@ -430,6 +456,15 @@ Proves: DESTROY-19, DESTROY-20, DESTROY-21, DESTROY-23.
 - And its workloads, credentials and external effects remain
 - And a rebuild restores only the retained run
 - And a replaced child UID blocks removal even if the name is unchanged
+
+### DESTROY-S9 An interrupted transfer
+
+Proves: DESTROY-47.
+
+- Given a direct run whose hand-off stopped after the child began syncing
+- When the operator asks to remove the run
+- Then unresolved ownership blocks removal until verification identifies
+  the active writer and the native resources covered by consent
 
 ## Diagnostics
 

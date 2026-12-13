@@ -6,11 +6,9 @@
   hosts: localhost
   connection: local
   gather_facts: false
-
   vars:
     admin: "{{ hostvars[groups['ceph_admin'][0]] }}"
     source_packages: "{{ groups['ceph_hosts'] | map('extract', hostvars, 'packages_at_source') | list }}"
-
   tasks:
     - name: Record completion, absence or partial work
       ansible.builtin.copy:

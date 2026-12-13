@@ -79,17 +79,13 @@ metadata:
 spec:
   grants:
     - name: diagnostics
-
       subjects:
         - group: support
-
       targets:
         - kind: Machine
           names:
             - node
-
       remoteUser: lifecycle
-
       exec:
         commands:
           - - /usr/bin/uptime
@@ -102,6 +98,8 @@ spec:
 		strings.Replace(grant, "/usr/bin/uptime", "/usr/bin/../bin/uptime", 1),
 		strings.Replace(grant, "- /usr/bin/uptime", "[]", 1),
 		grant + "\n      rsh: {}\n",
+		grant + "\n      rsh: null\n",
+		strings.Replace(grant, "- group: support", "- group: support\n          user: null", 1),
 		strings.Replace(grant, `exec:
         commands:
           - - /usr/bin/uptime`, `rsh:

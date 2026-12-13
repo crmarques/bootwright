@@ -22,13 +22,13 @@ document and follow a list without counting punctuation.
   markers under a key. Keep the first child directly below its parent.
 - **YAML-4** Writers MUST group adjacent scalars and empty collections.
   Leave one blank line between fields when either opens a nonempty map
-  or list. Keep these related fields together at any depth.
+  or list, with the following exceptions.
+  - Keep all direct fields of a list item together, even when a field
+    opens a map or list. Apply the usual rules inside those child blocks.
   - Keep a leading `apiVersion`, `kind` and `metadata` together.
   - In a [target set](objects.md), group `kind` with `names` or `selector`.
     In a label expression, group `key`, `operator` and `values`. These two
     exceptions apply only when the map has exactly the listed keys.
-    Apply the usual spacing inside child maps and between records.
-  - Keep the directives of each Ansible task together.
 - **YAML-5** Writers MUST separate list records with one blank line when
   either has multiple fields or a nested block. Keep scalar lists and
   single-line items compact. Put the blank line before any introductory
@@ -37,7 +37,7 @@ document and follow a list without counting punctuation.
   Bootwright MUST NOT reformat an operator's existing files to impose this
   style. Preserve the content of literal and folded strings.
 
-## Example
+## Examples
 
 The [fleet policies binding](../../examples/cloud-platform/input-files/addon-bindings/fleet-policies.yaml)
 keeps `kind` and `names` together because they identify the target cluster.
@@ -52,7 +52,7 @@ metadata:
 spec:
   addon:
     name: git-content
-    version: 0.1.0
+    version: 0.1.1
 
   targets:
     kind: OpenShiftCluster
@@ -63,8 +63,27 @@ spec:
     repositoryRef: governance
     path: policies
 
-  afterRefs:
-    - cluster-management
+  dependsOn:
+    sameTargetRefs:
+      - cluster-management
+```
+
+Each host in the [Ceph cluster](../../examples/cloud-platform/input-files/clusters/ceph-stretch/cluster.yaml)
+keeps its machine and its labels together. A blank line marks the next host.
+
+```yaml
+hosts:
+  - machineRef: ceph-dc1-01
+    labels:
+      - _admin
+      - mon
+      - mgr
+      - osd
+      - monitoring
+
+  - machineRef: ceph-dc1-03
+    labels:
+      - osd
 ```
 
 ## Scenarios
@@ -97,3 +116,12 @@ Proves: YAML-4, YAML-5.
 - Then `selector` follows `kind` directly
 - And each expression keeps `key`, `operator` and `values` together
 - And one blank line separates the expressions
+
+### YAML-S4 A list of hosts
+
+Proves: YAML-4, YAML-5.
+
+- Given a cluster with multiple hosts and a list of labels on each host
+- When Bootwright writes the hosts
+- Then `labels` follows `machineRef` directly on each host
+- And one blank line separates hosts, with no blank lines between labels

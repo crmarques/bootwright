@@ -25,6 +25,6 @@ spec:
       matchLabels:
         role: workload
 
-  syncPolicy:
+  initialSyncPolicy:
     selfHeal: true
     prune: false

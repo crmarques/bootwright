@@ -6,10 +6,7 @@ metadata:
 spec:
   clusterRef: ceph-stretch
   metadataPoolRef: cephfs-metadata
-
-  # The first data pool is the default one.
-  dataPoolRefs:
-    - cephfs-data
+  defaultDataPoolRef: cephfs-data
 
   subvolumeGroups:
     - name: csi

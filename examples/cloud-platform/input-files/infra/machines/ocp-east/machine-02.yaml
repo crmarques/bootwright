@@ -4,25 +4,10 @@ metadata:
   name: ocp-east-02
 
 spec:
-  site: dc1
+  siteRef: dc1
 
   hardware:
-    providerRef: openshift-bare-metal
-
-    bmc:
-      address: https://bmc-ocp-east-02.example.test/redfish/v1/Systems/1
-
-      tls:
-        trustBundleRef: example-ocp-bmc-ca
-
-    nics:
-      - name: eno1
-        macAddress: 00:00:5e:00:53:03
-        segmentRef: machine-east
-
-      - name: eno2
-        macAddress: 00:00:5e:00:53:04
-        segmentRef: machine-east
+    hostRef: ocp-east-02
 
     rootDisk:
       serialNumber: EXAMPLE-OCP-EAST-02-ROOT

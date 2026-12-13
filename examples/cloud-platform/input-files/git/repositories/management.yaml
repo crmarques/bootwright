@@ -5,7 +5,7 @@ metadata:
 
 spec:
   description: The Git server and cluster management on the hubs.
-  serverRef: gitlab
+  serverRef: platform-git
   project: platform/management
   branch: main
 

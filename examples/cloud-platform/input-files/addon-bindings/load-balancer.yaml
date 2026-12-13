@@ -9,7 +9,7 @@ metadata:
 spec:
   addon:
     name: metallb
-    version: 0.1.0
+    version: 0.1.1
 
   targets:
     kind: OpenShiftCluster
@@ -32,7 +32,6 @@ spec:
     - targets:
         names:
           - ocp-east
-
       inputs:
         values:
           addresses:
@@ -41,7 +40,6 @@ spec:
     - targets:
         names:
           - ocp-west
-
       inputs:
         values:
           addresses:

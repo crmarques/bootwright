@@ -1,5 +1,8 @@
 # nmstate
 
+An `AddonBinding` can select `direct` with an explicit access grant or
+`gitOps` with a repository for this package.
+
 This add-on installs the Kubernetes NMState operator on an OpenShift cluster
 and starts it. With it, a person can declare the network of the nodes as
 Kubernetes resources, for example a node network configuration policy.

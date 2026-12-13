@@ -1,50 +1,9 @@
 # Controller
 
-The controller is the host where Bootwright is installed and runs. This file
-governs what `install` prepares on it, who may run Bootwright there, where logs
-go, and `uninstall`. It also governs the client tools of each product version,
-the FIPS needs of the controller and the controller as a declared Machine.
-
 - **Area:** `controller` (rules `CONTROLLER-n`, codes `controller.*`)
-- **Owns:** what `install` and `uninstall` do; the host packages, the Ansible
-  runtime and the default add-ons on the controller; the sync timer template
-  units; who may run Bootwright; the log directory; the clients (OpenShift
-  installer and client, `oc-mirror`, `virtctl`, `govc`); the FIPS needs of the
-  controller;
-  the controller as a Machine
-- **Related:** [architecture](../architecture.md),
-  [machines](machines.md), [services](services.md),
-  [providers](providers.md), [openshift](openshift.md),
-  [environment](../api/environment.md), [versions](../gitops/versions.md),
-  [git](../gitops/git.md), [safety](../lifecycle/safety.md),
-  [destroy](../lifecycle/destroy.md), [state](../lifecycle/state.md),
-  [trust](../trust/trust.md), [access](../trust/access.md),
-  [commands](../cli/commands.md)
-
-## Scope
-
-Out of this file:
-
-- The `Machine` kind, `provided`, local access and the proxy of a Machine:
-  [machines](machines.md).
-- Ports, firewall and containers of a service placed on the controller:
-  [services](services.md).
-- The timer instance of each context, when it fires and what a sync does:
-  [git](../gitops/git.md).
-- The `context` commands, `logs`, backup and restore:
-  [state](../lifecycle/state.md).
-- Sources, TLS, the order of sources and the `catalog` commands:
-  [trust](../trust/trust.md). The package format:
-  [packages](../gitops/packages.md).
-- The override of the Helm and kustomize versions:
-  [environment](../api/environment.md).
-- Which OpenShift version an operation installs:
-  [versions](../gitops/versions.md).
-- Sessions to machines and clusters, `cluster oc`, `cluster kubectl` and
-  `SessionAccessPolicy`: [access](../trust/access.md).
-- Holds, busy refusals and the controller host as a non-target:
-  [safety](../lifecycle/safety.md).
-- The proxy of each outside connection of a command: [cli](../cli/cli.md).
+- **Owns:** Controller installation, permissions, client tools, logs, FIPS and removal
+- **Related:** [machines](machines.md), [trust](../trust/trust.md),
+  [access](../trust/access.md), [git](../gitops/git.md)
 
 ## Model
 
@@ -57,7 +16,7 @@ serves every context on it.
 | Host packages | The packages that Bootwright needs on the controller, from the host's own repositories. |
 | Ansible runtime | The runtime that runs playbooks. It ships inside the Bootwright build. |
 | Default add-ons | The packages that ship inside the build, added to the catalog. |
-| Sync timer units | The systemd template units from which each context gets its own sync timer ([git](../gitops/git.md)). |
+| Sync timer units | Systemd templates for contexts with published repositories ([git](../gitops/git.md)). |
 | Store | `/var/lib/bootwright`: the contexts, the catalog and the claims on physical machines. |
 | Tool cache | The clients that steps need, kept by tool name and version. A step adds an entry when it first needs it. |
 | Log directory | `/var/log/bootwright`: the logs of operations, `install` and `uninstall`. |
@@ -83,7 +42,9 @@ it.
 The controller host is the Machine with `spec.access.local`, and
 [machines](machines.md) allows at most one such Machine. Declaring it lets a
 service or a libvirt provider be placed on it. Bootwright reaches it locally,
-without SSH. It is `provided`: Bootwright never installs it.
+without SSH. Use `spec.os.provided` and declare dial targets under
+`spec.network.contacts`. Installing a service never gives Bootwright control
+of the host's addresses.
 
 ```yaml
 # excerpt of examples/cloud-platform/input-files/infra/machines/controller.yaml
@@ -105,13 +66,14 @@ spec:
 | Effect | Vendor tool or resource |
 | --- | --- |
 | Add host packages | The host's `dnf` with the host's repositories. Presence is read with `rpm`. |
-| Sync timer units | systemd template service and timer units. [git](../gitops/git.md) enables one timer instance per context from them. |
+| Sync timer units | systemd template service and timer units. [git](../gitops/git.md) enables a timer only while the context has a published repository. |
 | Run playbooks | The `ansible-core` runtime of the build. |
 | OpenShift installer, `oc`, `kubectl` | The OpenShift client and installer downloads of Red Hat, for one version. `kubectl` comes in the client archive. |
 | FIPS installer | The OpenShift installer that Red Hat publishes for FIPS mode, for one version. |
 | `oc-mirror` | The OpenShift mirror plugin download of Red Hat, for one version. |
 | `virtctl` | The KubeVirt release download. |
-| `govc` | The govmomi release download. |
+| `govc` | The govmomi release download for steps that explicitly require the CLI. |
+| pyVmomi | The vSphere adapter uses the SDK pinned in the [controller runtime](../../internal/controller/runtimelock/lock.json). |
 | Read the FIPS state | The kernel flag `/proc/sys/crypto/fips_enabled` of the controller. |
 
 ## Ownership proof
@@ -145,7 +107,8 @@ only what CONTROLLER-29 names.
   add-on of the build to the catalog and MUST NOT remove or replace any
   catalog entry.
 - **CONTROLLER-6** When `install` runs, Bootwright MUST add the sync timer
-  template units.
+  template units. Installation alone starts no timer. An infrastructure-only
+  context needs neither a published Git repository nor a sync instance.
 - **CONTROLLER-7** When the host already has everything that `install`
   prepares for this build, Bootwright MUST report "Nothing to do." and MUST
   NOT change anything or use the network.
@@ -157,7 +120,17 @@ only what CONTROLLER-29 names.
   (`safety.context-busy`).
 - **CONTROLLER-10** If this build of Bootwright has not completely prepared
   the controller, Bootwright MUST refuse every command except `install`,
-  `uninstall`, `version`, `help`, `completion`, `explain` and `schema`.
+  `uninstall`, `version`, `help`, `completion`, `explain`, `schema` and
+  offline `validate --from-dir` without a context. This CI check uses
+  the build's public packages and requires no access to controller state.
+
+Use a root-owned executable and protected parent directories. Preparation
+binds the SHA-256 of that executable and the runtime tree in a private
+installation receipt. Job files stay outside the prepared tree. The
+controller uses one `bootwright-sync@` instance per context and published
+repository so each branch can have its own interval. The service receives
+validated names and runs only `git repo sync`. Credentials stay in the
+controller keyring.
 
 An upgrade of Bootwright is a new build, then `install`. The new build
 continues from the records of the contexts ([plan](../lifecycle/plan.md)).
@@ -193,7 +166,6 @@ No rule reads a log, so losing the logs changes no outcome.
   the default version that the build names for that tool.
 - **CONTROLLER-18** When a step copies a release into a Registry, Bootwright
   MUST use the `oc-mirror` of that release's version.
-  Rests on DEC-93.
 - **CONTROLLER-19** When the catalog holds an artifact named
   `<tool>-<version>`, Bootwright MUST use it as the client of that tool and
   version.

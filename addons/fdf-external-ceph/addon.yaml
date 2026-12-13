@@ -4,8 +4,9 @@ metadata:
   name: fdf-external-ceph
 
 spec:
-  version: 0.1.0
+  version: 0.1.1
   description: IBM Fusion Data Foundation on one OpenShift cluster, in external mode on a Ceph cluster that Bootwright manages.
+  supportsDirect: true
 
   target:
     kind: OpenShiftCluster
@@ -47,7 +48,6 @@ spec:
 
   flow:
     - name: operator
-
       k8s:
         path: k8s/operator
 
@@ -55,18 +55,15 @@ spec:
           - catalogImage
           - channel
           - startingCSV
-
       # The vendor ships its own catalog image, so the step holds a
       # CatalogSource, and Bootwright compares the image of that catalog.
       approve:
         - namespace: openshift-storage
           subscription: odf-operator
-
           expect:
             catalogImage: catalogImage
             channel: channel
             startingCSV: startingCSV
-
       ready:
         - condition:
             apiVersion: apiextensions.k8s.io/v1
@@ -81,7 +78,6 @@ spec:
             kind: ConfigMap
             namespace: openshift-storage
             name: rook-ceph-external-cluster-script-config
-
       failed:
         - condition:
             apiVersion: operators.coreos.com/v1alpha1
@@ -90,16 +86,13 @@ spec:
             name: odf-operator
             type: ResolutionFailed
             status: "True"
-
           for: 15m
-
       timeout: 30m
 
     # Runs the vendor export script on one admin host of the bound Ceph
     # cluster. The undo removes only the Ceph users that carry the mark of
     # this add-on run.
     - name: ceph-details
-
       ansible:
         playbook: ansible/export-ceph-details.yaml
         observe: ansible/observe-ceph-details.yaml
@@ -123,37 +116,34 @@ spec:
 
         outputs:
           - name: details
-            secret: true
+            type: opaque
+            parts:
+              - details
 
           - name: cephUsers
-
+            type: list
       timeout: 15m
 
     # The secret output never reaches Git. Bootwright places it as the Secret
     # that the operator reads in external mode.
     - name: details-secret
-
       placeSecrets:
         - fromStep:
             stepRef: ceph-details
             outputRef: details
-
           namespace: openshift-storage
           name: rook-ceph-external-cluster-details
           key: external_cluster_details
-
       timeout: 5m
 
     # A Helm chart, because the StorageCluster has a member only when the
     # Multicloud Object Gateway is off.
     - name: ceph-connection
-
       k8s:
         path: k8s/ceph-connection
 
         values:
           - multiCloudGateway
-
       ready:
         - field:
             apiVersion: ocs.openshift.io/v1
@@ -175,12 +165,10 @@ spec:
             name: ocs-external-storagecluster
             type: ReconcileComplete
             status: "True"
-
       timeout: 1h
 
   delivers:
     - capability: dataFoundation
-
       ready:
         - exists:
             apiVersion: storage.k8s.io/v1
@@ -191,7 +179,6 @@ spec:
             apiVersion: storage.k8s.io/v1
             kind: StorageClass
             name: ocs-external-storagecluster-cephfs
-
       # The external mode names its storage classes after the StorageCluster.
       outputs:
         - name: blockStorageClass

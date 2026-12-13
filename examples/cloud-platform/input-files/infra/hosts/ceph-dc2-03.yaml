@@ -1,0 +1,30 @@
+apiVersion: bootwright.io/v1alpha1
+kind: BareMetalHost
+metadata:
+  name: ceph-dc2-03
+
+spec:
+  providerRef: bare-metal
+
+  bmc:
+    address: https://bmc-ceph-dc2-03.example.test/redfish/v1/Systems/1
+
+    tls:
+      trustBundleRef: ceph-bmc-ca-bundle
+
+  nics:
+    - name: ens65f0
+      macAddress: 00:00:5e:00:53:61
+      attachmentRef: ceph-network
+
+    - name: ens65f1
+      macAddress: 00:00:5e:00:53:62
+      attachmentRef: ceph-network
+
+    - name: ens66f0
+      macAddress: 00:00:5e:00:53:63
+      attachmentRef: ceph-network
+
+    - name: ens66f1
+      macAddress: 00:00:5e:00:53:64
+      attachmentRef: ceph-network

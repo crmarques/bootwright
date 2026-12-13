@@ -1,20 +1,10 @@
 # State
 
-A context records what the operator requested, what actually ran and what
-can be recovered. A Git head alone answers only the first question.
-
 - **Area:** `state` (rules `STATE-n`, codes `state.*`)
-- **Owns:** context identity, `blueprint`, marks, records, operations,
-  `status`, `logs`, `get`, backup, restore and recovery points
-- **Related:** [plan](plan.md), [apply](apply.md), [safety](safety.md),
-  [compatibility](../gitops/compatibility.md), [output](../cli/output.md)
-
-## Scope
-
-[Plan](plan.md) owns steps, [safety](safety.md) owns identity and holds,
-[Git](../gitops/git.md) owns synchronization and publication, and
-[secrets](../trust/secrets.md) owns credentials. [Destroy](destroy.md)
-defines retirement. [CLI](../cli/cli.md) defines flags and consent.
+- **Owns:** Contexts, blueprint history, operation evidence, status, backup, restore and
+  reconstruction
+- **Related:** [plan](plan.md), [safety](safety.md), [git](../gitops/git.md),
+  [secrets](../trust/secrets.md)
 
 ## Model
 
@@ -81,6 +71,13 @@ A comment-only commit changes the tree without changing an object.
 Review and [publish](../gitops/git.md) local changes against a fresh head.
 Merges and reverts wait for explicit `apply`.
 
+- **STATE-71** For an unpublished layer declared by the pinned blueprint,
+  Bootwright MUST allow `context update --repository <name> --from-dir <dir> --local`
+  to initialize its empty copy before the first plan. Review the complete
+  tree and pin its commit. Preserve existing files when adding generated
+  content. Refuse conflicts before publication. A local update cannot bypass
+  freshness checks for a published branch.
+
 ### The marks
 
 - **STATE-23** When an ordinary unscoped `apply` ends with every object
@@ -110,7 +107,8 @@ says when the compatible mark moves.
 - **STATE-29** Bootwright MUST publish each durable transition atomically.
   Interrupted writes leave the prior complete state or the new complete
   state. Recovery observes any unresolved intent before more effects.
-  Retain only version ids for Secret values in records.
+  Reject stale snapshots before publishing either operation history or
+  current records. Retain only version ids for Secret values in records.
 
 [Plan](plan.md) owns effect records and [destroy](destroy.md) their removal.
 
@@ -242,7 +240,10 @@ name inherits no session grant.
   controller without connectivity to the production targets. Use only the
   independent archive, keys and declared external backups. Test the complete
   deployment, restored identities, a known data sample, service access,
-  release versions and a subsequent Git-only change. Record elapsed time,
+  release versions and a subsequent change through each active owner. Test
+  a scoped blueprint edit for infrastructure and a Git-only merge for
+  transferred content. With no published dependencies verify recovery
+  without any remote Git call. Record elapsed time,
   the latest recovered change and failures. Report a rehearsal only for
   the point actually tested.
 
@@ -283,12 +284,41 @@ name inherits no session grant.
 | What failed | Recovery steps |
 | --- | --- |
 | Controller | Fence its previous instance. Restore the context. Verify surviving native identities and Git heads. Preserve transferred resources and prove credentials before use. |
-| Git service | Prove loss and fence the former writer before replacement. Bootstrap its dependencies from the selected copies. Restore repository history and access rules, renew invalid tokens and verify authenticated access by every surviving engine before releasing reconciliation. |
+| Git service | For external Git wait for the operator to restore it and reverify identity and access. For managed Git prove loss and fence the former writer before replacement. Bootstrap its dependencies from the selected copies. Restore repository history and access rules, renew invalid tokens and verify authenticated access by every surviving engine before releasing reconciliation. |
 | Both | Combine the preceding paths from independent material. Verify each required external service and key can be reached without the lost platform. |
 | Network only | Follow the [outage rules](apply.md). A timeout cannot promote another writer. |
 
-A Git repository restores its tracked content. GitLab users, merge requests,
-service secrets and other metadata require their own vendor backup. The
+For controller loss alone, `verifyInPlace` in a backup lists the objects
+that require live verification. The `selected` commits come from a completed
+apply of the whole graph. Archived branch heads may contain newer drafts.
+Keep those drafts separate while verifying the selected commits. Match each `backups[].service` to the full `Kind/name`
+of a managed Git server, Ceph cluster or OpenShift cluster. These references
+describe the external copies. They do not establish that the data survived.
+A successful check leaves the running resources and Git branches in place.
+Report a missing service or changed native receipt as `state.recovery-incomplete`.
+Do not authorize a new installation through this path.
+
+For simultaneous loss, restore each managed Git service’s metadata and
+secrets through its vendor procedure and verify a data sample. Keep the former writers fenced
+and both levels of reconciliation suspended. The policy administrator
+may then supply `/etc/bootwright/recoveries/<owner ID>/<point ID>.json`
+for one create-only pass of `apply --recover`. Record `ownerId`, `pointId`,
+`selected`, `checked` and `expires` (RFC 3339, at most 15 minutes apart).
+Confirm `lossConfirmed`, `writersFenced`, `reconciliationHeld`,
+`independentCopyVerified` and `vendorRestoreVerified`. Map each managed
+GitServer identity to its backup reference in `backups`. Supply normal
+publication reviews with the actual project IDs and an empty base for
+each lost branch. Existing branches must match the selected revision.
+
+The pass checks every repository before writing, records the approved
+intent and creates only missing managed branches under an empty lease.
+A retry observes every branch again. A missing external branch, changed
+project, advanced branch or unreachable server blocks the pass. Remove
+the temporary review and repeat recovery to verify all surviving effects
+and engine access before releasing the independent hold.
+
+Git history restores tracked content. Accounts, review history, service
+secrets and other metadata require a separate vendor backup. The
 same applies to hub and workload data. With no surviving copies or keys,
 a fresh installation can only start from newly supplied inputs.
 
@@ -313,7 +343,22 @@ a fresh installation can only start from newly supplied inputs.
   keyring, no records, no operations and no host-key trust.
   Rests on DEC-85.
 
-Import missing layers with `git repo import` once their server answers.
+For the DEC-85 rehearsal a controller administrator supplies a private,
+root-owned `/etc/bootwright/reconstruction/<owner-id>.json` after verifying
+the old controller is isolated. Include `context` (the independently known
+ID), `name`, `isolationProof` (the external fencing receipt identifier),
+`checked` and `expires` (UTC RFC 3339 timestamps). Under `repositories`,
+key each independently verified read grant by repository name. Supply
+`url`, `branch`, `commit`, `username`, `password` and optionally `ca` (PEM).
+Use a short-lived read-only credential per project. The received blueprint
+cannot choose a new destination for a credential. The administrator's
+attestation is a trust input. Bootwright does not perform the fencing.
+
+Preview with `--dry-run` and repeat from a terminal to confirm the exact
+commits. No credential, server access grant, native ownership record or
+publication receipt is imported. An unavailable layer is reported separately.
+Import missing layers with `git repo import` once their server answers and
+their identity and access have been proved.
 
 | Thing | Without a backup |
 | --- | --- |
@@ -432,6 +477,15 @@ Proves: STATE-56, STATE-62, STATE-63, STATE-64.
   id and pending changes appear. Neither branch nor `blueprint` changes.
 - After branch review and repair, the operator retries and approves release
 - Then [hand-off](../gitops/engine.md) verifies both levels on the approved commits
+
+### STATE-S10 Preload content for the first install
+
+Proves: STATE-8, STATE-15, STATE-21, STATE-71.
+
+- Given an unpublished platform layer and a local blueprint
+- When the operator loads a reviewed application folder through a local update
+- Then the first plan names that commit, keeps the application files and
+  blocks a conflicting generated file before publication
 
 ## Diagnostics
 

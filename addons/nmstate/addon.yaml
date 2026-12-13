@@ -4,8 +4,9 @@ metadata:
   name: nmstate
 
 spec:
-  version: 0.1.0
+  version: 0.1.1
   description: Installs the Kubernetes NMState operator, so that node networks can be declared as Kubernetes resources.
+  supportsDirect: true
 
   target:
     kind: OpenShiftCluster
@@ -27,7 +28,6 @@ spec:
 
   flow:
     - name: operator
-
       k8s:
         path: k8s/operator
 
@@ -35,18 +35,15 @@ spec:
           - catalogSource
           - channel
           - startingCSV
-
       # The Subscription is Manual. Bootwright approves only the first install plan,
       # and only when it matches these three values.
       approve:
         - namespace: openshift-nmstate
           subscription: kubernetes-nmstate-operator
-
           expect:
             catalogSource: catalogSource
             channel: channel
             startingCSV: startingCSV
-
       ready:
         - condition:
             apiVersion: apiextensions.k8s.io/v1
@@ -58,10 +55,8 @@ spec:
     # The NMState resource starts the handler and the webhook of the operator.
     # This step waits for both.
     - name: instance
-
       k8s:
         path: k8s/instance
-
       ready:
         - condition:
             apiVersion: nmstate.io/v1
@@ -80,7 +75,6 @@ spec:
 
   delivers:
     - capability: nmstate
-
       ready:
         - condition:
             apiVersion: nmstate.io/v1

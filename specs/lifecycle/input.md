@@ -1,33 +1,10 @@
 # Input and validation
 
-This file covers how Bootwright turns the input files of `blueprint` into
-objects, and how it checks them before any change. It sets which files are
-read, the order of the checks and the code that each check raises. It also
-covers the `validate` command with its flags `--from-dir` and `--effective`.
-
 - **Area:** `input` (rules `INPUT-n`, codes `input.*`)
-- **Owns:** which files become objects, strict parsing, the order of the
-  input checks and the code of each check, what validation may read,
-  `validate`, `--from-dir`, `--effective`
-- **Related:** [objects](../api/objects.md), [kinds](../api/kinds.md),
-  [environment](../api/environment.md), [plan](plan.md), [apply](apply.md),
-  [bindings](../gitops/bindings.md), [output](../cli/output.md),
-  [commands](../cli/commands.md)
-
-## Scope
-
-- The envelope, names, labels, selectors, references, strict input, defaults
-  and change classes: [objects](../api/objects.md).
-- The recommended layout of `blueprint`: [kinds](../api/kinds.md).
-- The fields of each kind and the rules across objects of one kind: the file
-  that owns the kind.
-- How an operation pins its commits: [plan](plan.md). The order of one
-  `apply`: [apply](apply.md).
-- How `blueprint` gets a new commit (`context update`): [state](state.md).
-  Sync back and the copy: [git](../gitops/git.md).
-- The compatibility check, which reads Git: [compatibility](../gitops/compatibility.md).
-- The text and JSON form of the result, and the exit codes:
-  [output](../cli/output.md).
+- **Owns:** Blueprint file discovery, strict decoding, validation order and `validate`
+  output
+- **Related:** [objects](../api/objects.md), [kinds](../api/kinds.md), [plan](plan.md),
+  [compatibility](../gitops/compatibility.md)
 
 ## Model
 
@@ -56,7 +33,7 @@ metadata:
 spec:
   addon:
     name: gitlab
-    version: 0.1.0
+    version: 0.2.0
 
   targets:
     kind: OpenShiftCluster
@@ -67,7 +44,7 @@ spec:
     from:
       storageClass:
         bindingRef: data-foundation
-        output: blockStorageClass
+        outputRef: blockStorageClass
 ```
 
 If `blueprint` had no binding named `data-foundation`, stage 4 would raise
@@ -93,9 +70,9 @@ Stage 7 would then skip the check of that `from` input.
 - **INPUT-6** Bootwright MUST produce the same objects and the same
   diagnostics whatever the order of the files, and of the Secrets inside one
   file.
-- **INPUT-7** A diagnostic about input MUST name its source (repository and
-  commit, or folder; file, line and field path) and MUST NOT repeat an
-  authored value.
+- **INPUT-7** An input diagnostic MUST name the repository and commit or
+  the supplied folder. Include the file, line and field path as far as
+  decoding permits. Never repeat an authored value.
 
 An authored value may be a credential typed into the wrong place. So a
 diagnostic names where the value is, never the value. Anchors, aliases, tags,
@@ -110,15 +87,15 @@ duplicate keys and the other rules of strict input are owned by
 | Stage | What is checked | Rule owner | Code |
 | --- | --- | --- | --- |
 | 1. Read | Every input file reads as YAML, with no anchor, alias or custom tag. No file is a link. A file holds one object, except a file that holds only Secrets. No key is repeated. | this file, [objects](../api/objects.md) | `input.invalid` |
-| 2. Schema | The envelope; `apiVersion`; a kind that lives in `blueprint`; no unknown field (`OBJECTS-1`); authored types, names and labels; one object per kind and name, and no `OpenShiftCluster` and `CephCluster` with the same name; exactly one `Environment`. | [objects](../api/objects.md), [environment](../api/environment.md), the field table of each kind | `input.invalid` |
-| 3. Defaults | Validate partial `Environment` defaults, then resolve omitted fields. Check required fields and types on the effective object. An explicit `null` suppresses inheritance. | [objects](../api/objects.md), [environment](../api/environment.md) | `input.invalid` |
-| 4. References | Every object reference names a declared object of the kind that the field fixes, and every entry reference names an entry of the list that its field table names ([objects](../api/objects.md)). So does every name in a target set, and every object and Secret that a binding names in `inputs.objects`, `inputs.secrets`, `inputs.from.<input>.bindingRef`, `afterRefs` or `afterAllRefs`. A Secret that a field of a kind names has a type that the field accepts. | [objects](../api/objects.md), [secrets](../trust/secrets.md), the field table of each kind | `input.unknown-reference`; `secrets.invalid` for a Secret of a type that the field does not accept |
+| 2. Schema | The [authored schema](../cli/cli.md), `apiVersion`; a kind that lives in `blueprint`; no unknown field (`OBJECTS-1`); authored types, names and labels; one object per kind and name, and no `OpenShiftCluster` and `CephCluster` with the same name; exactly one `Environment`. | [objects](../api/objects.md), [environment](../api/environment.md), the field table of each kind | `input.invalid` |
+| 3. Defaults | Validate partial `Environment` defaults, then resolve omitted fields. Check the effective schema, including required fields. Retain origins from the authored files. An explicit `null` suppresses inheritance. | [objects](../api/objects.md), [environment](../api/environment.md) | `input.invalid` |
+| 4. References | Every object reference names a declared object of the kind that the field fixes, and every entry reference names an entry of the list that its field table names ([objects](../api/objects.md)). So does every name in a target set, and every object and Secret that a binding names in `inputs.objects`, `inputs.secrets`, `inputs.from.<input>.bindingRef`, `dependsOn.sameTargetRefs` or `dependsOn.allTargetRefs`. A Secret that a field of a kind names has a type that the field accepts. | [objects](../api/objects.md), [secrets](../trust/secrets.md), the field table of each kind | `input.unknown-reference`; `secrets.invalid` for a Secret of a type that the field does not accept |
 | 5. Packages | The catalog holds the add-on name and version that each binding names. | [packages](../gitops/packages.md) | `packages.not-in-catalog` |
 | 6. Selectors | Every target set resolves against the objects that were read. A `selector` with no entries is refused (`input.invalid`). A selector that matches nothing gives only the note `objects.empty-selection`. The `overrides` of a binding stay inside its selection. | [objects](../api/objects.md), [bindings](../gitops/bindings.md) | `input.invalid`; `bindings.invalid` for an override outside its selection; `objects.empty-selection` (note) |
-| 7. Add-on inputs | Each binding fits its `Addon`: the target kind, input names, required inputs, value types (`addressRanges` included), object kinds, Secret types, the same-target runs that supply `from` and `afterRefs`, the requested outputs, nonempty sets for `afterAllRefs`, and no authority Secret as an input. | [packages](../gitops/packages.md), [bindings](../gitops/bindings.md), [secrets](../trust/secrets.md) | `bindings.invalid`; `secrets.invalid` for a Secret type that the input does not accept or an authority Secret as an input |
+| 7. Add-on inputs | Each binding fits its `Addon`: the target kind, input names, required inputs, value types (`addressRanges` included), object kinds, Secret types, the same-target runs that supply `from` and `dependsOn.sameTargetRefs`, the requested outputs, nonempty sets for `dependsOn.allTargetRefs`, and no authority Secret as an input. Resolve named external prerequisites or their producers. Check the selected delivery mode and its authority. Validate output types and required parts before an effect. | [packages](../gitops/packages.md), [bindings](../gitops/bindings.md), [secrets](../trust/secrets.md) | `bindings.invalid`; `secrets.invalid` for a Secret type that the input does not accept or an authority Secret as an input |
 | 8. Kind checks | The rules across objects that the file of a kind states, for example addresses inside their networks, or two Machines with the same hardware identity. | the file of each kind, [safety](safety.md) | the `<area>.invalid` code of the kind's file, or `input.invalid` for a file that has none; `services.host-not-supported` for the host rule of [services](../base/services.md); `safety.duplicate-hardware` for two Machines with the same hardware identity |
-| 9. Capabilities | Something delivers each capability that a target needs: the `requires` of an add-on (with `onInput` too), and the `requires` of a KubeVirt `InfraProvider` on its host cluster. The binding that a `GitOpsEngine` names delivers `gitOpsEngine`. Each cluster that a `GitOpsBinding` reaches gets an engine from its `engineRef`, and each hub of a `Fleet` has `fleetHub` and `gitOpsEngine` delivered ([engine](../gitops/engine.md), [fleet](../gitops/fleet.md)). | [bindings](../gitops/bindings.md), [providers](../base/providers.md), [engine](../gitops/engine.md), [fleet](../gitops/fleet.md) | `bindings.not-delivered`; `engine.invalid` for an engine binding that does not deliver `gitOpsEngine` |
-| 10. Engine wiring | Each `k8s` step has a `GitOpsBinding` for its cluster and repository. A repository reaches a cluster through at most one `GitOpsBinding`. The templates of the bootstrap set use no sync wave and no hook. No two steps get the same name in Git. No two binding paths in one repository overlap. | [engine](../gitops/engine.md), [git](../gitops/git.md) | `engine.not-bound`; `engine.invalid` for the other engine checks; `git.invalid` for step names and binding paths |
+| 9. Capabilities | Something delivers each capability that a target needs: the `requires` of an add-on (with `onInput` too), and the `requires` of a KubeVirt `MachineProvider` on its host cluster. The binding that a `GitOpsEngine` names delivers `gitOpsEngine`. Each cluster that a `GitOpsBinding` reaches gets an engine from its `engineRef`, and each hub of a `Fleet` has `fleetHub` and `gitOpsEngine` delivered ([engine](../gitops/engine.md), [fleet](../gitops/fleet.md)). | [bindings](../gitops/bindings.md), [providers](../base/providers.md), [engine](../gitops/engine.md), [fleet](../gitops/fleet.md) | `bindings.not-delivered`; `engine.invalid` for an engine binding that does not deliver `gitOpsEngine` |
+| 10. Engine wiring | Each Git-delivered `k8s` step, including future transfers from the bootstrap set, has one `GitOpsBinding` per cluster and repository. Engine installation and direct-only steps require no Git wiring. Check their own authorization. Reject collisions among generated identities, including projects and Applications. A repository reaches a cluster through at most one `GitOpsBinding`. The templates of the bootstrap set use no sync wave and no hook. No two steps get the same name in Git. No two binding paths in one repository overlap. | [engine](../gitops/engine.md), [git](../gitops/git.md) | `engine.not-bound`; `engine.invalid` for the other engine checks; `git.invalid` for step names and binding paths |
 | 11. Order | The dependencies between steps form no cycle. | [plan](plan.md) | `plan.cycle` |
 
 - **INPUT-9** Bootwright MUST report every error that a stage finds in every
@@ -138,6 +115,17 @@ A file that does not read may hide any object, so the later stages cannot be
 judged. After stage 1, an error is reported once, where it starts, and not
 again in the checks that follow from it.
 
+- **INPUT-22** For each target, Bootwright MUST apply overrides in order,
+  then check effective address ranges against the network reachable by
+  that target and the chosen advertisement method. Check collisions with
+  reserved addresses and other runs of the same binding as well as other
+  bindings. Reject ambiguous claims in a shared address space. For isolated
+  networks require proof of isolation before permitting reuse.
+- **INPUT-23** Bootwright MUST check derived names against every other writer
+  in the same cluster, namespace, API group and kind. Check project, path
+  and Application names after expansion. Reject an invalid name or duplicate
+  at stage 10. Verify live ownership again before writing.
+
 ### The `validate` command
 
 - **INPUT-15** `validate` MUST NOT change the context, its copies, the
@@ -153,7 +141,9 @@ again in the checks that follow from it.
   folder and the catalog of the controller, and MUST NOT need a context.
 - **INPUT-20** Where `--effective` is given and `validate` finds no error,
   Bootwright MUST print every object with its defaults filled in, in the
-  envelope form.
+  envelope form. For clients selecting or suppressing an egress profile,
+  include `egress` entries with the policy and field origin. Show canonical
+  repositories and allowed pull routes in `imageSources`. Never print credentials.
 - **INPUT-21** Where `--effective` is given, Bootwright MUST print the kinds
   in the order of [kinds](../api/kinds.md), and the objects of one kind
   ordered by name.
@@ -234,9 +224,30 @@ Proves: INPUT-15, INPUT-20, INPUT-21.
 - And the input file in `blueprint` stays unchanged
 - And the printed objects follow the kind order of [kinds](../api/kinds.md), and the `GitRepository` objects are ordered by name, `cluster-base` before `infra-basic`.
 
+### INPUT-S7 Two allocation errors
+
+Proves: INPUT-8, INPUT-12, INPUT-22, INPUT-23.
+
+- Given a pool override on the west cluster that repeats the east pool
+  outside the west network and two steps with the same Application name
+- When the operator validates the blueprint
+- Then the independent failures identify the affected targets and no step acts
+
+### INPUT-S8 File order and disconnected validation
+
+Proves: INPUT-3, INPUT-4, INPUT-6, INPUT-9, INPUT-11, INPUT-13.
+
+With the catalog available offline, move two invalid bindings into
+different subdirectories, interchange their file extensions `.yaml` and
+`.yml` and add an unrelated text file. Validation identifies both broken
+references by object and field. Only source locations and display order
+change. Checks that need either missing object are skipped. No credential
+or server access occurs.
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `input.invalid` | refused | INPUT-5; stages 1 and 2; a `selector` with no entries (stage 6); a rule across objects of a kind file that has no `.invalid` code (stage 8) | Correct the named file and field in a folder, run `bootwright context update --from-dir <dir>`, then run `bootwright validate`. |
-| `input.unknown-reference` | refused | Stage 4: a reference names no declared object of its kind, or no entry of its list | Declare the object or the entry, or correct the name, run `bootwright context update --from-dir <dir>`, then run `bootwright validate`. |
+| `input.limit` | refused | A supplied tree or recovery archive exceeds a supported size limit. | Inspect the reported limit and select a complete input or verified backup within it. |
+| `input.invalid` | refused | INPUT-5; stages 1 and 2; a `selector` with no entries (stage 6); a rule across objects of a kind file that has no `.invalid` code (stage 8) | Correct the named file and field. Run `bootwright validate --from-dir <dir>` before updating a context. |
+| `input.unknown-reference` | refused | Stage 4: a reference names no declared object of its kind, or no entry of its list | Declare the missing target or correct the reference. Run `bootwright validate --from-dir <dir>` before updating a context. |

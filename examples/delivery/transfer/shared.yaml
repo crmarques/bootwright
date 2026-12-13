@@ -1,0 +1,11 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitServer
+metadata:
+  name: shared
+
+spec:
+  external:
+    url: https://git.example.test
+    trustBundleRef: git-ca
+    readCredentialsRef: controller-read
+    writeCredentialsRef: controller-write

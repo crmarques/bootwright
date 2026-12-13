@@ -27,8 +27,8 @@
       ceph_defaults_ceph_origin: ibm
       ceph_defaults_upgrade_ceph_packages: true
       ceph_defaults_ceph_pkgs:
-        - "cephadm-{{ bw.inputs.packagesVersion }}"
-        - "ceph-common-{{ bw.inputs.packagesVersion }}"
+        - "cephadm-{{ bw.inputs.to.hostPackageVersion }}"
+        - "ceph-common-{{ bw.inputs.to.hostPackageVersion }}"
       ceph_defaults_configure_firewalld: false
       set_insecure_registries: false
     # A repository that the Ceph cluster declares replaces only the base
@@ -58,10 +58,10 @@
     - name: Refuse a package version that is not an RPM version and release
       ansible.builtin.assert:
         that:
-          - bw.inputs.packagesVersion is string
-          - bw.inputs.packagesVersion is match('^[0-9][A-Za-z0-9._+~^]*-[A-Za-z0-9._+~^]+$')
+          - bw.inputs.to.hostPackageVersion is string
+          - bw.inputs.to.hostPackageVersion is match('^[0-9][A-Za-z0-9._+~^]*-[A-Za-z0-9._+~^]+$')
         fail_msg: >-
-          packagesVersion must be the version and release of the packages,
+          hostPackageVersion must be the version and release of the packages,
           for example 20.2.1-405.el9cp, without an epoch.
         quiet: true
 
@@ -75,7 +75,7 @@
           - ansible_facts.packages[item] | length == 1
           - >-
             (ansible_facts.packages[item][0].version ~ '-' ~ ansible_facts.packages[item][0].release)
-            in [bw.inputs.fromPackagesVersion, bw.inputs.packagesVersion]
+            in [bw.inputs.from.hostPackageVersion, bw.inputs.to.hostPackageVersion]
         quiet: true
       loop: "{{ ceph_packages }}"
 
@@ -90,7 +90,7 @@
       when: >-
         (ansible_facts.packages[item] | default([]) | map(attribute='version')
          | zip(ansible_facts.packages[item] | default([]) | map(attribute='release'))
-         | map('join', '-') | list) != [bw.inputs.packagesVersion]
+         | map('join', '-') | list) != [bw.inputs.to.hostPackageVersion]
 
     # The vendor documents running its preflight playbook from its own
     # folder. It runs here against this host only, with a local connection.
@@ -118,10 +118,10 @@
           - >-
             (ansible_facts.packages[item] | default([]) | map(attribute='version')
              | zip(ansible_facts.packages[item] | default([]) | map(attribute='release'))
-             | map('join', '-') | list) == [bw.inputs.packagesVersion]
+             | map('join', '-') | list) == [bw.inputs.to.hostPackageVersion]
         fail_msg: >-
           {{ item }} on {{ inventory_hostname }} is not at
-          {{ bw.inputs.packagesVersion }} after the vendor's preflight playbook.
+          {{ bw.inputs.to.hostPackageVersion }} after the vendor's preflight playbook.
           Check that the package repository of the cluster offers that version.
         quiet: true
       loop: "{{ ceph_packages }}"
@@ -142,7 +142,7 @@
           - upgrade
           - start
           - --image
-          - "{{ bw.inputs.image }}"
+          - "{{ bw.inputs.to.daemonImage }}"
       when: at_source and not transition.in_progress
       changed_when: true
 
@@ -158,7 +158,7 @@
         status_wait.rc == 0 and status_wait.stdout | length > 0 and
         (not (status_wait.stdout | from_json).in_progress
          or (status_wait.stdout | from_json).is_paused
-         or (status_wait.stdout | from_json).target_image != bw.inputs.image
+         or (status_wait.stdout | from_json).target_image not in bw.inputs.to.verifiedImages
          or 'Error' in ((status_wait.stdout | from_json).message | default('')))
       retries: 660
       delay: 30

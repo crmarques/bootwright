@@ -1,0 +1,148 @@
+"""Render domain XML and check actual libvirt guards with a read-only fixture."""
+
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from jinja2 import StrictUndefined, Template
+
+COLLECTIONS = Path(__file__).resolve().parents[1] / "ansible/collections"
+sys.path.insert(0, str(COLLECTIONS))
+from ansible_collections.bootwright.core.plugins.action import substrate_libvirt_machine_protocol as protocol
+from ansible_collections.bootwright.core.plugins.module_utils import substrate_libvirt as native
+
+
+from ansible_collections.bootwright.core.plugins.modules import libvirt_network as network
+
+
+class NetworkTests(unittest.TestCase):
+    def test_network(self):
+        for mode in ("nat", "bridge"):
+            with self.subTest(mode=mode):
+                self.lifecycle(mode)
+
+    def lifecycle(self, mode):
+        creator = "op-" + "a" * 32
+        host = dict(identity=dict(context="lab", ownershipId="ctx-" + "d" * 32, object="vms"),
+                    uri="qemu:///system", routing=dict(managedDevices=["br-test"]))
+        key = "11111111-2222-8333-8444-555555555555"
+        net = dict(name="bootwright-lab-test", uuid=key, bridge="br-test", forward=mode,
+                   mtu=1500, address="192.0.2.1/24", managed=True)
+        template = COLLECTIONS / "ansible_collections/bootwright/core/roles/substrate_libvirt_host/templates/network.xml.j2"
+        xml = Template(template.read_text(), undefined=StrictUndefined).render(
+            item=net, bootwright_substrate_host_request=host, bootwright_substrate_host_values=dict(creator=creator))
+        state = dict(doc="", active=False, auto=False, guest=False, swapped=False)
+        writes = []
+
+        def run(args, **kwargs):
+            self.assertEqual(args[:3], [native.VIRSH, "--connect", host["uri"]])
+            action = args[3]
+            if action == "net-dumpxml":
+                doc = state["doc"]
+                if state["swapped"] and "--inactive" in args:
+                    doc = doc.replace("br-test", "replacement")
+                return int(not doc), doc, ""
+            if action == "net-list":
+                return 0, "", ""
+            if action == "net-info":
+                return 0, ("Active:         %s\nAutostart:      %s\n" % tuple(
+                    "yes" if state[k] else "no" for k in ("active", "auto"))), ""
+            if action == "list":
+                self.assertIn("--all", args)
+                return 0, key if state["guest"] else "", ""
+            if action == "dumpxml":
+                definition = '<interface><source network="%s"/></interface>' % net["name"] if "--inactive" in args else ""
+                return 0, f"<domain><uuid>{key}</uuid><devices>{definition}</devices></domain>", ""
+            writes.append(action)
+            if action == "net-define":
+                state["doc"] = Path(args[4]).read_text()
+            else:
+                self.assertEqual(args[4], key)
+                if action == "net-start":
+                    state["active"] = True
+                elif action == "net-autostart":
+                    state["auto"] = True
+                elif action == "net-destroy":
+                    state["active"] = False
+                elif action == "net-undefine":
+                    state["doc"] = ""
+                else:
+                    self.fail(action)
+            return 0, "", ""
+
+        def invoke(op, who=creator):
+            return network.reconcile(run, dict(provider=host, network=net), who, xml, op)
+
+        with (patch.object(network, "isolated"), patch.object(native, "bridge_mtu", return_value=1500),
+              patch.object(native, "bridge_present", side_effect=lambda name: mode == "bridge" or state["active"]),
+              patch.object(native, "host_conflicts", return_value=([], [], True))):
+            self.assertTrue(invoke("observe")[1]["absent"])
+            self.assertTrue(invoke("apply")[0])
+            self.assertFalse(invoke("apply")[0])
+            self.assertEqual(invoke("observe")[1]["system"], key)
+            with self.assertRaises(ValueError):
+                invoke("destroy", "op-" + "b" * 32)
+            state["swapped"] = True
+            with self.assertRaises(ValueError):
+                invoke("destroy")
+            state.update(swapped=False, guest=True)
+            with self.assertRaises(ValueError):
+                invoke("destroy")
+            state["guest"] = False
+            self.assertEqual(writes, ["net-define", "net-start", "net-autostart"])
+            self.assertTrue(invoke("destroy")[1]["absent"])
+            self.assertFalse(invoke("destroy")[0])
+            self.assertEqual(writes[-2:], ["net-destroy", "net-undefine"])
+
+
+class DomainTests(unittest.TestCase):
+    def test_identity_and_disks(self):
+        template = COLLECTIONS / "ansible_collections/bootwright/core/roles/substrate_libvirt_machine/templates/domain.xml.j2"
+        creator = "op-" + "a" * 32
+        owner = "ctx-" + "b" * 32
+        uuid = "80000000-0000-8000-8000-000000000000"
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        disks = [
+            dict(name="root", target="vda", sizeGiB=30),
+            dict(name="data", target="sda", media="hdd", bus="scsi", rotationRate=7200, sizeGiB=50, serial="bw0123456789abcdef01"),
+        ]
+        for disk in disks:
+            path = Path(directory.name) / (disk["name"] + ".qcow2")
+            path.touch()
+            disk["path"] = str(path)
+        req = dict(domain="bootwright-lab-guest", uuid=uuid, identity=dict(context="lab", object="guest", ownershipId=owner),
+                   uri="qemu:///system", vcpu=2, memoryMiB=4096, disks=disks, tpm=True,
+                   interfaces=[dict(network="", bridge="br-lab", macAddress="02:00:00:12:34:56")])
+        xml = Template(template.read_text(), undefined=StrictUndefined).render(
+            bootwright_substrate_machine_request=req, bootwright_substrate_machine_values=dict(creator=creator))
+
+        def check(document):
+            def run(argv, **kwargs):
+                if argv[0] == native.QEMU_IMG:
+                    size = next(d["sizeGiB"] for d in disks if d["path"] == argv[-1])
+                    return 0, json.dumps({"virtual-size": size << 30}), ""
+                self.assertEqual(argv[0], native.VIRSH)
+                return 0, {"dumpxml": document, "domstate": "shut off", "domname": req["domain"]}[argv[3]], ""
+
+            observed = native.observe_machine(run, req, creator=creator)
+            observed["definition"], _ = native.definition_fields(run, req["uri"], req["domain"], req["identity"], uuid, creator=creator)
+            observed["uuidHolder"] = native.uuid_holder(run, req["uri"], uuid, req["domain"])
+            evidence, failure = protocol.concluded(dict(observed=True, request=req, storage=True,
+                                                        observation=observed, digest="d" * 64))
+            self.assertIsNone(failure)
+            return evidence["postcondition"]
+
+        self.assertTrue(check(xml))
+        for old, new in [(owner, "ctx-" + "a" * 32), (creator, "op-" + "e" * 32), ("br-lab", "br-other"),
+                         ("root.qcow2", "other.qcow2"), ("7200", "1"), ("4096", "2048"),
+                         ("</devices>", "<disk device='cdrom'/></devices>")]:
+            with self.subTest(field=old):
+                self.assertFalse(check(xml.replace(old, new)))
+
+
+if __name__ == "__main__":
+    unittest.main()

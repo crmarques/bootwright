@@ -12,7 +12,6 @@ patches:
       version: v1
       kind: ClusterResourceQuota
       name: team-default
-
     patch: |-
       - op: replace
         path: /spec/quota/hard/requests.cpu

@@ -1,44 +1,10 @@
 # Networks
 
-`Network` declares one layer-2 network that Machines attach to. It has a VLAN,
-subnets and gateways, an MTU capability and the sites that reach it.
-`NetworkConfig` declares, as a native NMState template, how the interfaces of
-a Machine attach to those networks. This file also states what `validate`
-checks across objects: overlaps, addresses inside their network, VLAN ids and
-MTU.
-
 - **Area:** `networks` (rules `NETWORKS-n`, codes `networks.*`)
-- **Owns:** The kinds `Network` and `NetworkConfig`. Which addresses, VLANs,
-  bonds and MTU values are valid together. The install address. The checks of
-  the fields of a managed libvirt Network. Every overlap of a Ceph or
-  OpenShift network with a Network.
+- **Owns:** `Network` and `MachineNetworkConfig` addressing, NMState, VLANs, MTU and
+  cross-cluster overlap checks
 - **Related:** [machines](machines.md), [providers](providers.md),
-  [os](os.md), [services](services.md), [ceph](ceph.md),
-  [openshift](openshift.md), [objects](../api/objects.md),
-  [environment](../api/environment.md), [input](../lifecycle/input.md),
-  [safety](../lifecycle/safety.md)
-
-## Scope
-
-Out of this file:
-
-- The NICs, the choice of a `NetworkConfig` and the static addresses are
-  fields of a Machine: [machines](machines.md).
-- How an installer reads the NMState of a Machine: [os](os.md) and
-  [openshift](openshift.md).
-- Segments, what a provider connects a NIC to, and the hypervisor Machine:
-  [providers](providers.md).
-- What Bootwright creates for a managed Network on the hypervisor Machine, how
-  it proves ownership and how it removes it: [providers](providers.md).
-- DNS servers and their endpoints: [services](services.md).
-- The network fields of a Ceph or OpenShift cluster: [ceph](ceph.md) and
-  [openshift](openshift.md). This file owns only their overlap checks against
-  Networks.
-- Address ranges of an add-on input: [packages](../gitops/packages.md).
-- Names, references and change classes: [objects](../api/objects.md). Sites
-  and the check of a site name: [environment](../api/environment.md). The
-  order of validation: [input](../lifecycle/input.md). The step model:
-  [plan](../lifecycle/plan.md).
+  [openshift](openshift.md), [ceph](ceph.md)
 
 ## Model
 
@@ -49,11 +15,12 @@ declaration and checks other objects against it. A Network with a `libvirt`
 arm is managed: Bootwright defines it for virtual Machines on the hypervisor
 Machine. The hypervisor Machine is the Machine that the provider's
 `spec.libvirt.machineRef` names ([providers](providers.md)). A managed Network
-is a segment of its provider under its own name.
+is an attachment of its provider under its own name.
 
-A `NetworkConfig` is a reusable NMState template with an optional list of DNS
-servers. A Machine selects one with `spec.network.configRef` and cannot change
-it: a Machine with another interface layout selects another `NetworkConfig`.
+A `MachineNetworkConfig` supplies reusable NMState and optional DNS servers.
+A Machine selects at most one template through `spec.network.configRef`.
+This [initial field](machines.md#machine) affects installation. Editing
+the reference leaves the installed interfaces in place.
 The static addresses of a Machine are declared on the Machine, never in
 NMState. Each one lies in one Network, and that Network gives its prefix
 length.
@@ -77,7 +44,7 @@ spec:
   vlan: 101
   mtu: 1500
 
-  sites:
+  siteRefs:
     - dc1
 
   ipv4:
@@ -106,21 +73,31 @@ spec:
 - **NETWORKS-4** If a Network declares `ipv6` and an `mtu` below 1280,
   `validate` MUST refuse it.
 - **NETWORKS-5** Bootwright MUST NOT create, change or remove anything on
-  behalf of a Network without a `libvirt` arm.
+  behalf of a Network without a `libvirt` arm. The presence of this block
+  sets ownership and is immutable. Show it explicitly in the plan. A
+  VLAN edit can update an external declaration after revalidation, but
+  cannot retag a managed bridge in place.
 - **NETWORKS-6** If two Networks share a site and declare the same `vlan`, or
   have overlapping CIDRs of one family, `validate` MUST refuse both and name
-  both. A Network without `sites` shares a site with every Network.
+  both. A Network without `siteRefs` shares a site with every Network.
 
 ### Addresses and VLANs of a Machine
 
-A static address is an address that a Machine assigns to an interface. An
-address with no interface is a contact and configures nothing.
+An entry in `Machine.spec.network.addresses` assigns an IP to an interface.
+An entry in `contacts` configures nothing and reserves no address.
 
-- **NETWORKS-7** If a static address of a Machine lies in no Network, in more
-  than one Network, or only in Networks that the site of the Machine does not
-  reach, `validate` MUST refuse the Machine.
-- **NETWORKS-8** If a Machine declares no `site`, Bootwright MUST match its
-  static addresses only against Networks that declare no `sites`.
+- **NETWORKS-7** For each static address, `validate` MUST filter Networks by
+  reachability from the Machine's site, then require exactly one matching
+  prefix. Isolated sites may reuse a prefix on separate Networks.
+- **NETWORKS-35** Before effects Bootwright MUST check the entire selected
+  deployment for conflicting assignments, including declarations outside
+  a scoped operation. Reserve each canonical IP in its reachable Network
+  once across Machines, managed addresses, cluster VIPs and advertised
+  service pools. Count a reference to an existing address or the internal
+  API alias of a cluster only once. Refuse collisions (`networks.invalid`).
+  Repeat the check on rendered address pools before publication.
+- **NETWORKS-8** If a Machine declares no `siteRef`, Bootwright MUST match its
+  static addresses only against Networks that declare no `siteRefs`.
 - **NETWORKS-9** Bootwright MUST give the interface of a static address the
   prefix length of the Network that holds the address.
 - **NETWORKS-10** If a static IPv4 address in a prefix shorter than /31 is the
@@ -133,9 +110,11 @@ The stack is the interface itself and every interface below it through VLAN
 parents, bond ports and bridge ports.
 
 - **NETWORKS-12** If a static address of a Machine lies in a Network that the
-  segment of its NIC (`nics[].segmentRef`) does not carry, untagged or tagged,
-  `validate` MUST refuse the Machine.
-- **NETWORKS-13** If two ports of one bond are NICs that name segments that
+  attachment of its NIC (`nics[].attachmentRef`) does not carry in the
+  required mode, `validate` MUST refuse the Machine. A VLAN interface
+  requires a tagged network. Without a VLAN interface the guest must
+  receive the network untagged, even when its provider uses a VLAN.
+- **NETWORKS-13** If two ports of one bond are NICs that name attachments that
   carry different Networks, `validate` MUST refuse the Machine.
 
 A failover of such a bond would move the Machine to another network.
@@ -168,7 +147,7 @@ VLAN parent or bond, else 1500.
 
 [os](os.md) says why the installer needs one static IPv4 address.
 
-### NetworkConfig
+### Interface configuration
 
 - **NETWORKS-20** Bootwright MUST pass every key of the composed NMState to
   NMState unchanged.
@@ -186,10 +165,10 @@ Validation reads only these paths:
 | `routes.config[]` | `destination`, `next-hop-address`, `next-hop-interface` and `state`. A zero-prefix destination is a default route. |
 | `dns-resolver.config.server` | The name servers. |
 
-- **NETWORKS-21** If the NMState of a `NetworkConfig` breaks the shape of the
+- **NETWORKS-21** If the NMState of a `MachineNetworkConfig` breaks the shape of the
   table, for example with a duplicate interface name or an interface without
   `type`, `validate` MUST refuse it.
-- **NETWORKS-22** If the NMState of a `NetworkConfig` holds a static address
+- **NETWORKS-22** If the NMState of a `MachineNetworkConfig` holds a static address
   in `ipv4.address` or `ipv6.address`, `validate` MUST refuse it.
 - **NETWORKS-23** If a static address is assigned to an interface whose
   family is disabled or uses DHCP or autoconfiguration, `validate` MUST refuse
@@ -204,10 +183,10 @@ Validation reads only these paths:
 An ethernet interface binds to the NIC of its `interfaceMatches` entry, else
 to the NIC of its own name.
 
-- **NETWORKS-26** Where a `NetworkConfig` declares `dns`, Bootwright MUST put
+- **NETWORKS-26** Where a `MachineNetworkConfig` declares `dns`, Bootwright MUST put
   the addresses of the listed servers, in the order listed, into
   `dns-resolver.config.server` of the composed NMState.
-- **NETWORKS-27** If a `NetworkConfig` declares `dns` and its NMState holds
+- **NETWORKS-27** If a `MachineNetworkConfig` declares `dns` and its NMState holds
   `dns-resolver.config.server`, `validate` MUST refuse it.
 
 Without `dns`, the resolver stays as the NMState says.
@@ -223,7 +202,7 @@ Without `dns`, the resolver stays as the NMState says.
 
 ### Managed libvirt Networks
 
-- **NETWORKS-30** If `libvirt.providerRef` names an `InfraProvider` without a
+- **NETWORKS-30** If `libvirt.providerRef` names a `MachineProvider` without a
   libvirt arm, `validate` MUST refuse the Network.
 - **NETWORKS-31** If `libvirt.hostAddress` lies outside the `cidr` of its
   family, breaks NETWORKS-3, or is missing where the Network declares no
@@ -253,7 +232,7 @@ Proves: NETWORKS-7, NETWORKS-9, NETWORKS-11, NETWORKS-16, NETWORKS-19.
 
 - Given the Network `machine-east` (VLAN 101, `192.0.2.64/26`, gateway
   `192.0.2.65`, site `dc1`)
-- And a Machine of site `dc1` with the NetworkConfig `machine-east` and the
+- And a Machine of site `dc1` with the MachineNetworkConfig `machine-east` and the
   one address `192.0.2.70` on `bond0.101`
 - When the operator runs `bootwright validate`
 - Then Bootwright accepts the Machine
@@ -286,7 +265,7 @@ Proves: NETWORKS-11.
 Proves: NETWORKS-14, NETWORKS-15.
 
 - Given the Network `ceph-public` with `mtu: 9000`
-- And a Ceph Machine with the NetworkConfig `ceph-network`, whose `bond0.200`
+- And a Ceph Machine with the MachineNetworkConfig `ceph-network`, whose `bond0.200`
   has `mtu: 9000` and an address in `ceph-public`
 - When the operator runs `bootwright validate`
 - Then Bootwright accepts the Machine
@@ -328,25 +307,51 @@ Proves: NETWORKS-28.
 - Then Bootwright refuses with `networks.invalid`
 - And the message names `ceph-stretch`, `ceph-cluster` and `ceph-public`
 
+### NETWORKS-S8 Duplicate assignments before first boot
+
+Proves: NETWORKS-7, NETWORKS-35.
+
+- Given two Machines assigning the same IP on one Network
+- When the operator selects either Machine
+- Then validation refuses both assignments before a write
+- And the same IP on disjoint Networks at isolated sites is legal
+
+### NETWORKS-S9 One template, different NICs
+
+Proves: NETWORKS-21, NETWORKS-24, NETWORKS-25.
+
+- Given two Machines that use one MachineNetworkConfig
+- When the second Machine lacks an ethernet NIC required by the template
+- Then validation identifies the Machine and refuses the unmatched interface
+
+### NETWORKS-S10 A VLAN changes
+
+Proves: NETWORKS-5.
+
+- Given a managed bridge and an external Network
+- When the operator changes the VLAN of each
+- Then the plan blocks the immutable bridge change
+- And revalidates the external declaration without configuring its switch
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `networks.invalid` | refused | A Network, NetworkConfig or a Machine's interfaces break a rule of this file; the message names the rule and both objects | Correct the field that the message names in `blueprint`, run `bootwright context update`, then run `bootwright validate`. |
+| `networks.invalid` | refused | A Network, MachineNetworkConfig or a Machine's interfaces break a rule of this file; the message names the rule and both objects | Correct the field that the message names in `blueprint`, run `bootwright context update`, then run `bootwright validate`. |
 
 ## Fields
 
 ### Network
 
-One layer-2 network, outside Bootwright or managed by Bootwright. On a
-Network with a `libvirt` arm, `vlan`, `mtu`, `ipv4` and `ipv6` are
-`immutable`.
+A Network represents one layer-2 network. Adding or removing `libvirt`
+changes ownership and is immutable. For a managed Network, `vlan`, `mtu`,
+`ipv4` and `ipv6` are also immutable. Treat `siteRefs` as a set.
 
 | Field | Type | Req | Default | Change | Meaning |
 | --- | --- | --- | --- | --- | --- |
 | `spec.vlan` | integer, 1 to 4094 | no | none | live | The 802.1Q VLAN id. Absent: the network is untagged. |
 | `spec.mtu` | integer, 576 to 65536 | no | 1500 | live | The MTU capability of the network. |
-| `spec.sites` | list of strings | no | every site | live | The sites that reach the network. |
+| `spec.siteRefs` | list of strings | no | every site | live | The sites that reach the network. |
 | `spec.ipv4` | object | no | none | live | The IPv4 subnet. |
 | `spec.ipv4.cidr` | string | yes with `ipv4` | | live | The IPv4 prefix. |
 | `spec.ipv4.gateway` | string | no | none | live | The IPv4 gateway. |
@@ -354,14 +359,14 @@ Network with a `libvirt` arm, `vlan`, `mtu`, `ipv4` and `ipv6` are
 | `spec.ipv6.cidr` | string | yes with `ipv6` | | live | The IPv6 prefix. |
 | `spec.ipv6.gateway` | string | no | none | live | The IPv6 gateway. |
 | `spec.libvirt` | object | no | none | immutable | Present: Bootwright manages the network ([providers](providers.md)). Absent: the network exists outside Bootwright. |
-| `spec.libvirt.providerRef` | string | yes with the arm | | immutable | The `InfraProvider` with a libvirt arm. |
+| `spec.libvirt.providerRef` | string | yes with the arm | | immutable | The `MachineProvider` with a libvirt arm. |
 | `spec.libvirt.bridge` | string | yes with the arm | | immutable | The bridge name. With `vlan`, the trunk bridge. |
 | `spec.libvirt.forward` | string | no | `nat` | immutable | `nat` or `none`. With `vlan`, whether traffic of the leg is masqueraded. |
 | `spec.libvirt.hostAddress` | string | no | the IPv4 `gateway`, else the IPv6 `gateway` | immutable | The address of the hypervisor Machine on the bridge, or on the leg. |
 | `spec.libvirt.taggedNetworkRefs` | list of strings | no | none | immutable | Networks with `vlan` that virtual Machines may stack on this bridge. |
 | `spec.libvirt.routedNetworkRefs` | list of strings | no | none | immutable | With `vlan`, the tagged managed Networks of the same provider that the hypervisor Machine routes to and from this one. |
 
-### NetworkConfig
+### MachineNetworkConfig
 
 The NMState template and the DNS servers of a Machine. Every field is
 `initial`: Bootwright uses it when it installs the Machine.
@@ -369,7 +374,7 @@ The NMState template and the DNS servers of a Machine. Every field is
 ```yaml
 # excerpt of examples/cloud-platform/input-files/infra/network-configs/machine-east.yaml
 apiVersion: bootwright.io/v1alpha1
-kind: NetworkConfig
+kind: MachineNetworkConfig
 metadata:
   name: machine-east
 
@@ -384,7 +389,6 @@ spec:
         type: ethernet
         state: up
         controller: bond0
-
         ipv4:
           enabled: false
 
@@ -392,21 +396,18 @@ spec:
         type: ethernet
         state: up
         controller: bond0
-
         ipv4:
           enabled: false
 
       - name: bond0
         type: bond
         state: up
-
         link-aggregation:
           mode: active-backup
 
           port:
             - eno1
             - eno2
-
         ipv4:
           enabled: false
 
@@ -414,11 +415,9 @@ spec:
         type: vlan
         state: up
         mtu: 1500
-
         vlan:
           base-iface: bond0
           id: 101
-
         ipv4:
           enabled: true
           dhcp: false

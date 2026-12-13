@@ -7,33 +7,10 @@ metadata:
     role: ceph
 
 spec:
-  site: dc1
+  siteRef: dc1
 
   hardware:
-    providerRef: bare-metal
-
-    bmc:
-      address: https://bmc-ceph-dc1-01.example.test/redfish/v1/Systems/1
-
-      tls:
-        trustBundleRef: ceph-bmc-ca-bundle
-
-    nics:
-      - name: ens65f0
-        macAddress: 00:00:5e:00:53:11
-        segmentRef: ceph-network
-
-      - name: ens65f1
-        macAddress: 00:00:5e:00:53:12
-        segmentRef: ceph-network
-
-      - name: ens66f0
-        macAddress: 00:00:5e:00:53:13
-        segmentRef: ceph-network
-
-      - name: ens66f1
-        macAddress: 00:00:5e:00:53:14
-        segmentRef: ceph-network
+    hostRef: ceph-dc1-01
 
     rootDisk:
       discover:

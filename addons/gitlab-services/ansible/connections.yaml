@@ -1,0 +1,67 @@
+---
+- name: Check bucket selection and endpoint before using the credentials
+  ansible.builtin.assert:
+    that:
+      - item.value.name == bw.inputs.bucketPrefix ~ '-' ~ (item.key | lower)
+      - bw.inputs.gateway is match('^[a-z0-9]+[a-z0-9.-]*[a-z0-9]$(?!\n)')
+      - bw.objects | length == 13
+  loop: "{{ bw.objects | dict2items }}"
+
+- name: Prepare the exact connection file bytes
+  no_log: true
+  vars:
+    access: "{{ lookup('ansible.builtin.file', bw.secrets.storage.username) }}"
+    secret: "{{ lookup('ansible.builtin.file', bw.secrets.storage.password) }}"
+    storage_connection:
+      provider: AWS
+      region: us-east-1
+      aws_access_key_id: "{{ access }}"
+      aws_secret_access_key: "{{ secret }}"
+      endpoint: "https://{{ bw.inputs.gateway }}"
+      path_style: true
+      aws_signature_version: 4
+    database:
+      password: "{{ lookup('ansible.builtin.file', bw.secrets.database.password) | b64encode }}"
+      client.crt: "{{ lookup('ansible.builtin.file', bw.secrets.clientTLS['tls.crt'], rstrip=false) | b64encode }}"
+      client.key: "{{ lookup('ansible.builtin.file', bw.secrets.clientTLS['tls.key'], rstrip=false) | b64encode }}"
+      ca.crt: "{{ lookup('ansible.builtin.file', bw.secrets.trust['ca.crt'], rstrip=false) | b64encode }}"
+  ansible.builtin.set_fact:
+    connections:
+      databasePassword: "{{ database | to_json(sort_keys=true) }}"
+      redisPassword: "{{ lookup('ansible.builtin.file', bw.secrets.redis.token) }}"
+      objectStorageConnection: "{{ storage_connection | to_nice_yaml }}"
+      backupStorageConfig: |
+        [default]
+        access_key = {{ access }}
+        secret_key = {{ secret }}
+        host_base = {{ bw.inputs.gateway }}
+        host_bucket = {{ bw.inputs.gateway }}
+        use_https = True
+        check_ssl_certificate = True
+        check_ssl_hostname = True
+
+- name: Export only to the private step output directory
+  no_log: true
+  when: not observe_only
+  ansible.builtin.copy:
+    content: "{{ item.value }}"
+    dest: "{{ bw.outputs }}/{{ item.key }}"
+    mode: "0600"
+  loop: "{{ connections | dict2items }}"
+
+- name: Verify existing outputs without writing credentials
+  no_log: true
+  when: observe_only
+  ansible.builtin.set_fact:
+    matches: >-
+      {{ (matches | default(true)) and item.key in (bw.recordedOutputs | default({}))
+         and lookup('ansible.builtin.file', bw.recordedOutputs[item.key], rstrip=false) == item.value }}
+  loop: "{{ connections | dict2items }}"
+
+- name: Report only the result of the comparison
+  when: observe_only
+  ansible.builtin.copy:
+    content: "{{ 'present' if matches else 'absent' if not bw.recordedOutputs | default({}) else 'partial' }}"
+    dest: "{{ bw.outputs }}/observation"
+    mode: "0600"
+  changed_when: false

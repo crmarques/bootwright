@@ -1,29 +1,10 @@
 # Machines
 
-A `Machine` declares one physical or virtual machine, how it gets its
-operating system and which disks Bootwright may use.
-
 - **Area:** `machines` (rules `MACHINES-n`, codes `machines.*`)
-- **Owns:** hardware identity, site, OS selection, root-disk discovery,
-  firmware, power and media commands, disk clearing and removal
-- **Related:** [providers](providers.md), [os](os.md),
-  [networks](networks.md), [controller](controller.md),
-  [safety](../lifecycle/safety.md), [destroy](../lifecycle/destroy.md),
-  [access](../trust/access.md), [trust](../trust/trust.md)
-
-## Scope
-
-- [Safety](../lifecycle/safety.md) covers physical claims, duplicate
-  identities, pre-write checks (`SAFETY-6`), power, holds and sensitive effects.
-- [Providers](providers.md) create and remove virtual Machines.
-- [OS](os.md) covers RHEL installation, registration, host keys and login.
-- [OpenShift](openshift.md) and [Ceph](ceph.md) assign cluster roles.
-- [Networks](networks.md) covers addresses, NMState and cross-object checks.
-- [Destroy](../lifecycle/destroy.md) covers selection, ordering, cluster
-  departure and `forget`.
-- See [access](../trust/access.md) and [trust](../trust/trust.md) for
-  sessions, `machine enroll` and `machine trust`.
-- Add-ons that target a Machine: [bindings](../gitops/bindings.md).
+- **Owns:** `BareMetalHost` inventory and `Machine` claims, OS selection, disks,
+  discovery, firmware, power and erase
+- **Related:** [providers](providers.md), [networks](networks.md), [os](os.md),
+  [safety](../lifecycle/safety.md)
 
 ## Model
 
@@ -31,19 +12,21 @@ A cluster or service assigns a role to a Machine by referencing it.
 
 | Way (`spec.os`) | Who writes the operating system | What Bootwright does with the Machine |
 | --- | --- | --- |
-| `install` | Bootwright, with the RHEL installer ([os](os.md)). | Identifies or creates it, installs it, reaches it, removes it. |
+| `install` | Bootwright, by [media or full clone](os.md). | Identifies or creates it, installs it, reaches it, removes it. |
 | `clusterInstalled` | The cluster's installer ([openshift](openshift.md)). | Identifies or creates it and boots the cluster's installer on it. |
+| `uninstalled` | No installer. | Allocate a blank VM, verify its owner and disks, and leave it off. |
 | `provided` | Whoever provides the machine. | Only reaches it with a declared login and runs add-ons on it. |
 
 | Provider | The Machine is | Hardware fields |
 | --- | --- | --- |
-| bare metal | A physical machine behind a Redfish BMC. Bootwright never creates it. | `bmc`, `firmware`, `nics` with MAC addresses, `rootDisk`, `dataDisks`, `workerImageRef` |
-| libvirt, KubeVirt | A virtual machine that the provider creates. | `profileRef`, `nics` without MAC addresses |
-| vSphere | A virtual machine that the provider creates. | `profileRef`, `nics` with optional MAC addresses |
+| bare metal | A physical machine behind a Redfish BMC. Bootwright never creates it. | `hostRef`, `firmware`, `rootDisk`, `dataDisks`, `maintenanceImageRef` |
+| libvirt, KubeVirt | A virtual machine that the provider creates. | `providerRef`, `profileRef`, `nics` without MAC addresses |
+| vSphere | A virtual machine that the provider creates. | `providerRef`, `profileRef`, `nics` with optional MAC addresses |
 | none | A `provided` machine that no provider manages, for example the controller. | none |
 
 The [full machine declaration](../../examples/cloud-platform/input-files/infra/machines/ceph-stretch/machine-01.yaml)
-includes the other NICs, data disk and cluster address.
+includes disk and network intent. The [host inventory](../../examples/cloud-platform/input-files/infra/hosts/ceph-dc1-01.yaml)
+supplies its BMC and physical NICs.
 
 ```yaml
 apiVersion: bootwright.io/v1alpha1
@@ -55,21 +38,10 @@ metadata:
     role: ceph
 
 spec:
-  site: dc1
+  siteRef: dc1
 
   hardware:
-    providerRef: bare-metal
-
-    bmc:
-      address: https://bmc-ceph-dc1-01.example.test/redfish/v1/Systems/1
-
-      tls:
-        trustBundleRef: ceph-bmc-ca-bundle
-
-    nics:
-      - name: ens65f0
-        macAddress: 00:00:5e:00:53:11
-        segmentRef: ceph-network
+    hostRef: ceph-dc1-01
 
     rootDisk:
       discover:
@@ -79,6 +51,11 @@ spec:
     dataDisks:
       - serialNumber: EXAMPLE-CEPH-DC1-01-D01
         wwn: "0x5000c500000000d1"
+        sizeBytes: 3840755982336
+        onRemoval: metadataClear
+
+      - serialNumber: EXAMPLE-CEPH-DC1-01-D02
+        wwn: "0x5000c500000000d2"
         sizeBytes: 3840755982336
         onRemoval: metadataClear
 
@@ -94,9 +71,14 @@ spec:
       - name: ssh
         address: 198.51.100.11
         interface: bond0.200
+
+      - name: cluster
+        address: 203.0.113.11
+        interface: bond0.201
 ```
 
-The BMC login comes from the provider's default here (`ceph-bmc-credentials`).
+The [host](../../examples/cloud-platform/input-files/infra/hosts/ceph-dc1-01.yaml)
+supplies its NICs and BMC URL. It inherits its login from its provider.
 
 ## Vendor tools
 
@@ -109,7 +91,7 @@ The BMC login comes from the provider's default here (`ceph-bmc-credentials`).
 | Power a physical machine | Redfish `ComputerSystem.Reset`: `On`, `GracefulShutdown`, `ForceOff`, `GracefulRestart`, `ForceRestart` |
 | Power a libvirt machine | `virsh start`, `shutdown`, `destroy`, `reboot`, `reset` |
 | Power a KubeVirt machine | The `start`, `stop` and `restart` subresources of the `VirtualMachine`, as `virtctl` uses them |
-| Power a vSphere machine | vCenter `PowerOnVM`, `ShutdownGuest`, `PowerOffVM`, `RebootGuest`, `ResetVM`, through `govc vm.power` |
+| Power a vSphere machine | vCenter `PowerOnVM`, `ShutdownGuest`, `PowerOffVM`, `RebootGuest`, `ResetVM`, through the pinned pyVmomi SDK |
 | Restart a BMC | Redfish `Manager.Reset` |
 | Erase a disk | A RAM-only Linux worker booted from the RHEL boot media, which writes and reads back the disk through the kernel block device |
 
@@ -127,30 +109,27 @@ The BMC login comes from the provider's default here (`ceph-bmc-credentials`).
 ### Who installs the operating system
 
 - **MACHINES-1** Bootwright MUST refuse a Machine whose `spec.os` holds
-  none, or more than one, of `install`, `clusterInstalled` and `provided`.
-- **MACHINES-2** Bootwright MUST refuse a Machine with `install` or
-  `clusterInstalled` that names no `spec.hardware.providerRef`.
+  none, or more than one, of `install`, `clusterInstalled`, `uninstalled` and `provided`.
+- **MACHINES-2** For each Machine except `provided`, Bootwright MUST require
+  exactly one of `spec.hardware.hostRef` for physical inventory or
+  `spec.hardware.providerRef` with `profileRef` for a VM. Only a VM may
+  request NICs on Machine. A provided Machine has no hardware block.
 - **MACHINES-3** Where `clusterInstalled` is declared, Bootwright MUST NOT
   write the machine's operating system itself; it boots the cluster's
   installer on it.
 - **MACHINES-4** Where `provided` is declared, Bootwright MUST NOT power the
   machine on; [safety](../lifecycle/safety.md) forbids the other effects.
-  Rests on DEC-79.
 - **MACHINES-5** Where `provided` is declared on a Machine that is not the
   controller, Bootwright MUST change its host name, time, registration and
   firewall only through an add-on run that a binding declares. On the
   controller Machine, the steps of [services](services.md),
   [providers](providers.md) and [controller](controller.md) act directly.
-  Rests on DEC-79.
-  Rests on DEC-92.
 - **MACHINES-6** When `destroy` removes a `provided` Machine, Bootwright
   MUST keep the machine and drop only its records and the add-on runs on it.
-  Rests on DEC-79.
 - **MACHINES-7** Bootwright MUST refuse `spec.access` on a Machine that is
   not `provided`.
 - **MACHINES-8** Bootwright MUST refuse a `provided` Machine whose
   `spec.access` holds none, or both, of `local` and `ssh`.
-  Rests on DEC-79.
 - **MACHINES-9** Bootwright MUST refuse `spec.access.local` on more than one
   Machine of the environment.
 
@@ -158,19 +137,39 @@ An installed Machine gets its login from its install. The SSH host keys of
 an installed Machine are generated by Bootwright ([os](os.md)). A cluster
 member is reached through its cluster ([access](../trust/access.md)).
 
+- **MACHINES-55** A Machine with `spec.os.uninstalled` MUST use a virtual
+  provider and a machine profile. Refuse a BMC, OS configuration, login,
+  guest network settings, add-on or cluster membership (`input.invalid`).
+  Hardware NIC attachments are allowed. Verify allocation, the owner mark,
+  native VM and disk identities, unused disks and a stopped guest before
+  recording completion. Re-observe the same VM on retry. Never reformat,
+  attach installation media or power it on as part of allocation.
+- **MACHINES-56** Bootwright MUST keep contacts separate from interface
+  assignments. Names are unique across both lists. Before using a changed
+  contact, re-prove the recorded Machine identity and connection trust.
+  Reordering entries changes no assignment. Only the installation owner
+  configures interfaces. A `provided` Machine may declare contacts only.
+
 ### Hardware by provider
+
+- **MACHINES-57** A BareMetalHost MUST name a bare-metal MachineProvider.
+  Resolve its controller, credentials, trust and NICs before planning.
+  Refuse two machines claiming the same host and inventory entries sharing
+  an endpoint, UUID, serial or MAC. Recheck expected identity and the recorded
+  hardware proof on resume, recovery and release. Credential rotation grants
+  no authority to substitute hardware.
 
 - **MACHINES-10** Bootwright MUST refuse a hardware field that the Machine's
   provider does not admit (table in [Model](#model)), and name the field and
   the provider.
-- **MACHINES-11** Bootwright MUST refuse a bare-metal Machine with `install`
-  or `clusterInstalled` that has no `bmc.address`, no BMC credentials, no NIC,
-  or a NIC without `macAddress`.
+- **MACHINES-11** A BareMetalHost MUST have `spec.bmc.address`, a BMC login
+  declared locally or inherited from its provider and at least one NIC.
+  Each NIC requires `macAddress`.
 - **MACHINES-12** Bootwright MUST refuse a BMC address that is not
   `https://<host>[:<port>]/redfish/v1/Systems/<id>` or the same with
   `http://`, and MUST NOT rewrite the address.
 - **MACHINES-13** Bootwright MUST refuse an `http://` BMC address unless the
-  Machine declares `bmc.tls.verification: unverified`.
+  BareMetalHost declares `bmc.tls.verification: unverified`.
 - **MACHINES-14** Bootwright MUST refuse a libvirt, KubeVirt or vSphere
   Machine without `profileRef`.
 - **MACHINES-15** Bootwright MUST refuse two NICs of one Machine with the
@@ -181,17 +180,19 @@ member is reached through its cluster ([access](../trust/access.md)).
 - **MACHINES-16** Bootwright MUST verify the TLS certificate of a BMC
   against `tls.trustBundleRef`, else the provider's
   `spec.baremetal.defaults.bmc.tls.trustBundleRef`, else the system trust,
-  unless the Machine declares `tls.verification: unverified`.
+  unless the BareMetalHost declares `tls.verification: unverified`.
 - **MACHINES-17** Bootwright MUST connect to a BMC directly at the host of
   `bmc.address`, never through a proxy, and MUST NOT follow a redirect to
   another host.
-- **MACHINES-18** Before it inserts media, Bootwright MUST make the BMC
-  verify the TLS certificate of the artifact server, unless the Machine
-  declares `virtualMedia.verification: unverified`.
+- **MACHINES-18** Bootwright MUST require the BMC to verify the artifact
+  server's TLS certificate before publishing or attaching private media.
+  A Machine may opt out only for an image proved free of secrets. Refuse
+  `virtualMedia.verification: unverified` for `clusterInstalled`, private
+  images and images whose content is unproved (`input.invalid`).
   `[hardware]`
-- **MACHINES-19** If a BMC can neither verify the artifact server already
-  nor import its CA certificate, Bootwright MUST block the Machine before it
-  inserts media (`machines.media-trust-unavailable`).
+- **MACHINES-19** Where verification is required and a BMC can neither
+  verify the artifact server nor import its CA certificate, Bootwright
+  MUST block the Machine before publishing or inserting media (`machines.media-trust-unavailable`).
 - **MACHINES-20** Bootwright MUST refuse `unverified` in a default of a
   provider or of the environment; it is valid only on the Machine itself.
 
@@ -220,7 +221,9 @@ A new or changed `unverified` value is a `trust` effect
   `onInstall` and `onRemoval` are both `retain` and that no other object
   names.
 - **MACHINES-26** Bootwright MUST refuse a `dataDisks` entry whose serial
-  number or WWN is also the root disk's, or another entry's.
+  number or WWN is also the root disk's, or another entry's. Key data disks
+  by serial number and NICs by name. Reordering either list changes no
+  identity, permission or removal policy.
 - **MACHINES-27** Bootwright MUST refuse `onInstall: metadataClear` on a
   Machine that is not `install`.
 - **MACHINES-28** Bootwright MUST refuse an `onRemoval` other than `retain`
@@ -228,7 +231,7 @@ A new or changed `unverified` value is a `trust` effect
   or whose BMC is `unverified`.
 - **MACHINES-29** Bootwright MUST refuse a bare-metal `clusterInstalled`
   Machine with an erasing `onRemoval` or with `rootDisk.discover`, and no
-  `workerImageRef`.
+  `maintenanceImageRef`.
 - **MACHINES-30** During the install of a Machine with `install`, after the
   identity proof of `SAFETY-6` and before the installer writes the root disk,
   Bootwright MUST clear each data disk with `onInstall: metadataClear` as
@@ -236,7 +239,11 @@ A new or changed `unverified` value is a `trust` effect
 
 No field takes a device path. A disk that is not listed is never touched.
 Each disk that an install overwrites or clears, or that an erase names, is
-its own `data-loss` effect, with the machine UUID and the disk's serial number.
+its own `data-loss` effect. Identify a physical target by system UUID
+and disk serial number or WWN. For a virtual target use native machine
+and disk IDs. When allocation is part of this plan, use the approved
+creation request until verified receipts supply those IDs, following
+[creation and recovery checks](../lifecycle/safety.md#identities-first-learned-during-execution).
 
 ### Root-disk discovery
 
@@ -248,16 +255,35 @@ its own `data-loss` effect, with the machine UUID and the disk's serial number.
 - **MACHINES-33** If the BMC inventory lacks disk identities or sizes,
   Bootwright MUST use the RAM-only inventory image (MACHINES-48) or block
   discovery if the image or permission to boot it is missing.
+  If inventory requires a boot, a read-only preview MUST report the need
+  for a separate authorized `machine discover`. After discovery, present
+  the actual identities for fresh approval before installation.
 - **MACHINES-34** After Bootwright recorded a root disk, it MUST install
   only on that disk, also when a later discovery selects another one.
 - **MACHINES-35** `machine discover` MUST NOT boot the inventory image on a
   Machine whose system is recorded as installed.
 
+The controller reports the claim digest and selected disk through
+`machine discover --name <list>`. This read-only path requires verified
+Redfish access and a complete inventory of fixed direct drives. It never
+boots a host. An incomplete inventory blocks this path. Installation
+checks the approved identities again.
+
 A fresh root disk needs positive evidence tied to the current machine and
 disk identities. Accept a provider's verified creation of an unused disk or
 a read-only inspection proving a blank target, using trusted inventory or
 the RAM-only image. A disk list alone proves neither. Conflicting evidence
-blocks installation. [Safety](../lifecycle/safety.md) still requires consent
+blocks installation.
+
+The controller can consume a trusted inspection record from
+`/etc/bootwright/inventory/<context-id>/<machine>.json`. The inventory
+service installs this regular file under root ownership. It must include
+the current claim identity, inspection and expiry times, root serial,
+WWN and size, and the result of the blank-disk inspection. A missing
+identity, an expired inspection or a mismatch blocks the write. A new
+disk requires a fresh inspection.
+
+[Safety](../lifecycle/safety.md) still requires consent
 for the write and a final identity check.
 
 ### Firmware
@@ -305,6 +331,12 @@ of [safety](../lifecycle/safety.md) applies.
 - **MACHINES-45** `machine media eject` MUST eject only media whose address
   Bootwright recorded at insertion, and MUST NOT eject other media.
 
+For interrupted OpenShift installation, a successful insertion records
+the address digest or native image identity in a private file inside
+the attempt's work area. Ejection requires the same context, attempt,
+machine, hardware identity and image. An empty slot needs no change.
+A missing receipt for an occupied slot requires operator inspection.
+
 The refusal of the controller host (`safety.controller-target`), the power
 rules of steps, the claim and holds: [safety](../lifecycle/safety.md). Steps
 that use one BMC or one media slot never run together ([plan](../lifecycle/plan.md)).
@@ -320,7 +352,7 @@ that use one BMC or one media slot never run together ([plan](../lifecycle/plan.
   longer declares, from the request in its record.
 - **MACHINES-48** Bootwright MUST boot the inventory image and the erase
   worker from the `MachineImage` of the install profile for `install`, or of
-  `workerImageRef` for `clusterInstalled`, served by the `ArtifactServer` of
+  `maintenanceImageRef` for `clusterInstalled`, served by the `ArtifactServer` of
   the Machine's install, as its record names them. When the install, the
   inventory image or the erase worker of a Machine first uses a
   `MachineImage` and an `ArtifactServer` endpoint, Bootwright MUST record both
@@ -351,6 +383,7 @@ sanitization: the data stays readable to a tool that looks for it.
 | --- | --- |
 | bare metal, `install` or `clusterInstalled` | Erases the declared disks, ejects the media it inserted, powers the machine off, releases the claim. The machine and every retained disk stay. |
 | libvirt, KubeVirt, vSphere | Deletes the machine with its disks, as [providers](providers.md) says. A `data-loss` effect. |
+| `uninstalled` | Remove the verified owned VM and its recorded disks only through an approved provider removal. |
 | `provided` | MACHINES-6. |
 
 - **MACHINES-54** When `destroy` removes a cluster, Bootwright MUST keep that
@@ -435,17 +468,78 @@ Proves: MACHINES-4, MACHINES-6.
 - Then Bootwright removes the add-on run and its records
 - And it does not power the machine on or off, erase it or change it
 
+### MACHINES-S9 Allocate one blank guest
+
+Proves: MACHINES-1, MACHINES-55.
+
+- Given an `uninstalled` libvirt Machine with a profile and no guest settings
+- When a creation reply is lost and the approved operation resumes
+- Then Bootwright verifies the owned, stopped VM and disk IDs before completion
+- And it starts neither an installer nor a second guest
+
+### MACHINES-S10 A changed SSH contact
+
+Proves: MACHINES-56.
+
+- Given a provided Machine with a new address under its existing contact name
+- When the endpoint presents an unrecognized host key
+- Then Bootwright blocks access without assigning any address or accepting the new identity
+
+### MACHINES-S11 Private media cannot skip verification
+
+Proves: MACHINES-18, MACHINES-19.
+
+- Given a declared exception for a proven secret-free inventory image
+- When the Machine is selected for an OpenShift install or join
+- Then validation refuses that exception before any private image is published
+- And only media proven free of secrets can use a separately approved exception
+
+### MACHINES-S12 Exclusive host inventory
+
+Proves: MACHINES-2, MACHINES-11, MACHINES-57.
+
+- Given a physical Machine referencing one host with two wired ports
+- When another Machine claims that host, or a host duplicates a port MAC
+- Then validation fails before a provider acts
+- And an unexpected system UUID at the same URL blocks recovery
+
+### MACHINES-S13 Verified BMC defaults
+
+Proves: MACHINES-11, MACHINES-16, MACHINES-17, PROVIDERS-10.
+
+Give a host an explicit login and a provider with a different login and
+a default CA. The connection uses the host login and provider CA directly.
+A redirect to another host stops the request before forwarding credentials.
+Removing both login references fails validation.
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
+| `machines.discovery-unavailable` | refused | The selected target cannot supply the requested hardware inventory. | Check the Machine, its host claim and provider access before repeating `machine discover`. |
 | `machines.invalid` | refused | MACHINES-1, 2, 7 to 15, 20, 24 to 29, 39 | Fix the field that the message names in the input file, then run the command again. |
-| `machines.media-trust-unavailable` | blocked | MACHINES-19 | Make the BMC trust the CA of the artifact server, or declare `virtualMedia.verification: unverified` on the Machine. Then run `bootwright apply`. |
+| `machines.media-trust-unavailable` | blocked | MACHINES-19 | Make the BMC trust the CA of the artifact server. Then run `bootwright apply`. |
 | `machines.disk-ambiguous` | blocked | MACHINES-32 | Narrow `rootDisk.discover.match`, or declare `rootDisk.serialNumber` and `rootDisk.sizeBytes`. Then run `bootwright apply`. |
 | `machines.power-refused` | refused | MACHINES-41 | Power the machine with its owner's own tools. |
 | `machines.erase-incomplete` | failed | MACHINES-52: an erase or the install clear of MACHINES-30 did not read back complete. | Run `bootwright machine check --name <m>`, then the same command again. If Bootwright cannot reach the Machine, run `forget`. |
 
 ## Fields
+
+### BareMetalHost
+
+| Field | Type | Req | Default | Change | Meaning |
+| --- | --- | --- | --- | --- | --- |
+| `spec.providerRef` | string | yes | | immutable | A bare-metal MachineProvider. |
+| `spec.uuid` | string | no | observed | immutable | Expected system UUID. |
+| `spec.serialNumber` | string | no | observed | immutable | Expected system serial number. |
+| `spec.bmc.address` | string | on bare metal | | immutable | The Redfish address of one `ComputerSystem` (MACHINES-12). |
+| `spec.bmc.credentialsRef` | string | on bare metal, unless the provider declares a default | the provider's default | live | The BMC login. A `usernamePassword` Secret. |
+| `spec.bmc.tls.verification` | string | no | `verified` | live | `verified` or `unverified`, for the controller's connection to the BMC. A new or changed `unverified` value is a `trust` effect. |
+| `spec.bmc.tls.trustBundleRef` | string | no | the provider's default, else the system trust | live | The CA of the BMC. A `caBundle` Secret. Refused with `unverified`. |
+| `spec.bmc.virtualMedia.verification` | string | no | `verified` | live | `verified` or `unverified`, for the BMC's connection to the artifact server under MACHINES-18. A new or changed `unverified` value is a `trust` effect. |
+| `spec.nics[].name` | string | yes | | immutable | Unique physical port name. |
+| `spec.nics[].macAddress` | string | yes | | immutable | Expected physical MAC address in lower case with colons. |
+| `spec.nics[].attachmentRef` | string | no | the provider's only attachment | immutable | The attachment of the provider that the NIC is attached to. |
 
 ### Machine
 
@@ -454,20 +548,16 @@ network addresses and the way its operating system arrives.
 
 | Field | Type | Req | Default | Change | Meaning |
 | --- | --- | --- | --- | --- | --- |
-| `spec.site` | string | no | | immutable | A site of `Environment.spec.sites` ([environment](../api/environment.md)). [ceph](ceph.md) says when a member needs it. |
-| `spec.hardware.providerRef` | string | with `install` or `clusterInstalled` | | immutable | The `InfraProvider` of the machine. |
+| `spec.siteRef` | string | no | | immutable | A site of `Environment.spec.sites` ([environment](../api/environment.md)). [ceph](ceph.md) says when a member needs it. |
+| `spec.hardware.hostRef` | string | physical | | immutable | Exclusive claim on a BareMetalHost. |
+| `spec.hardware.providerRef` | string | virtual | | immutable | VM MachineProvider. |
 | `spec.hardware.profileRef` | string | on libvirt, KubeVirt, vSphere | | immutable | A machine profile of the provider ([providers](providers.md)). Refused on bare metal. |
-| `spec.hardware.bmc.address` | string | on bare metal | | immutable | The Redfish address of one `ComputerSystem` (MACHINES-12). |
-| `spec.hardware.bmc.credentialsRef` | string | on bare metal, unless the provider declares a default | the provider's default | live | The BMC login. A `usernamePassword` Secret. |
-| `spec.hardware.bmc.tls.verification` | string | no | `verified` | live | `verified` or `unverified`, for the controller's connection to the BMC. A new or changed `unverified` value is a `trust` effect. |
-| `spec.hardware.bmc.tls.trustBundleRef` | string | no | the provider's default, else the system trust | live | The CA of the BMC. A `caBundle` Secret. Refused with `unverified`. |
-| `spec.hardware.bmc.virtualMedia.verification` | string | no | `verified` | live | `verified` or `unverified`, for the BMC's connection to the artifact server. A new or changed `unverified` value is a `trust` effect. |
 | `spec.hardware.firmware.mode` | string | no | `enforce` | initial | `enforce` sets and proves; `prove` only compares. |
 | `spec.hardware.firmware.secureBoot` | boolean | no | | initial | The declared Secure Boot state. |
 | `spec.hardware.firmware.biosAttributes` | map | no | | initial | BIOS attribute names to a string, integer or boolean, passed as they are. |
 | `spec.hardware.nics[].name` | string | yes | | immutable | The name of the NIC in this Machine. On a virtual machine it is the interface name. |
-| `spec.hardware.nics[].macAddress` | string | on bare metal | | immutable | The MAC address, lower case, with colons. Refused on libvirt and KubeVirt, which derive it. Optional on vSphere. |
-| `spec.hardware.nics[].segmentRef` | string | no | the provider's only segment | immutable | The segment of the provider that the NIC is attached to. |
+| `spec.hardware.nics[].macAddress` | string | optional on vSphere | | immutable | Virtual MAC, assigned by the provider if omitted. |
+| `spec.hardware.nics[].attachmentRef` | string | no | the provider's only attachment | immutable | The attachment of the provider that the NIC is attached to. |
 | `spec.hardware.rootDisk.wwn` | string | one form of three | | immutable | The WWN of the root disk: `0x` and 16 or 32 lower-case hex digits. |
 | `spec.hardware.rootDisk.serialNumber` | string | one form of three | | immutable | The serial number of the root disk. Needs `sizeBytes`. |
 | `spec.hardware.rootDisk.sizeBytes` | integer | with `serialNumber` | | immutable | The exact size of the root disk, in bytes. |
@@ -481,23 +571,25 @@ network addresses and the way its operating system arrives.
 | `spec.hardware.dataDisks[].sizeBytes` | integer | yes | | immutable | The exact size of the data disk, in bytes. |
 | `spec.hardware.dataDisks[].onInstall` | string | no | `retain` | initial | `retain` or `metadataClear`. Only `install` permits `metadataClear`. |
 | `spec.hardware.dataDisks[].onRemoval` | string | no | `retain` | live | `retain`, `metadataClear` or `logicalOverwrite`. |
-| `spec.hardware.workerImageRef` | string | with `clusterInstalled` and an erase or `rootDisk.discover` | | live | The `MachineImage` that the inventory image and the erase worker boot from (MACHINES-48). |
+| `spec.hardware.maintenanceImageRef` | string | with `clusterInstalled` and an erase or `rootDisk.discover` | | live | The `MachineImage` that the inventory image and the erase worker boot from (MACHINES-48). |
+| `spec.os.install` | object | one of four | | immutable | Bootwright installs the OS selected by the profile. |
 | `spec.os.install.profileRef` | string | with `install` | | initial | The `MachineInstallProfile` of the install ([os](os.md)). |
-| `spec.os.clusterInstalled` | object | one of three | | immutable | `{}`. The cluster's installer writes the system. |
-| `spec.os.provided` | object | one of three | | immutable | `{}`. The machine is only reached. |
-| `spec.network.configRef` | string | no | | initial | The `NetworkConfig` of the machine. Refused with `provided`. |
+| `spec.os.clusterInstalled` | object | one of four | | immutable | `{}`. The cluster's installer writes the system. |
+| `spec.os.uninstalled` | object | one of four | | immutable | Empty. Allocate a VM with no installed system (MACHINES-55). |
+| `spec.os.provided` | object | one of four | | immutable | `{}`. The machine is only reached. |
+| `spec.network.configRef` | string | no | | initial | The `MachineNetworkConfig` of the machine. Refused with `provided`. |
 | `spec.network.installAddressRef` | string | no | as [networks](networks.md) selects the install address | initial | The `name` of an entry of `spec.network.addresses[]` that the install uses. |
-| `spec.network.addresses[].name` | string | yes | | initial | A name, unique in this Machine. Without a declared `fqdn` address, Bootwright adds one: `<Machine name>.<machines domain>`. |
-| `spec.network.addresses[].address` | string | yes | | initial | An IP address, or a DNS name for an address without an interface. |
-| `spec.network.addresses[].interface` | string | no | | initial | The interface that gets the address. Without it, the address is only a contact. |
+| `spec.network.addresses[].name` | string | yes | | initial | An assignment name unique in this Machine. |
+| `spec.network.addresses[].address` | string | yes | | initial | A static IP address. |
+| `spec.network.addresses[].interface` | string | yes | | initial | The interface that gets the address. |
+| `spec.network.contacts[].name` | string | yes | | live | A contact name. When `fqdn` is absent, derive it from the Machine name and machines domain. |
+| `spec.network.contacts[].address` | string | yes | | live | An IP address or DNS name used to reach the Machine. No interface assignment. |
 | `spec.network.interfaceMatches[].interface` | string | yes | | initial | An interface name of the system. |
 | `spec.network.interfaceMatches[].nicRef` | string | yes | | initial | The NIC of this Machine that has that interface. |
 | `spec.access.local` | object | one of two, with `provided` | | live | `{}`. This Machine is the controller host: Bootwright runs commands on it directly. |
-| `spec.access.ssh.addressRef` | string | no | `ssh`, else `fqdn` | live | The `name` of an entry of `spec.network.addresses[]`: the address of the login. |
+| `spec.access.ssh.addressRef` | string | no | `ssh`, else `fqdn` | live | The `name` of an entry of `spec.network.contacts[]` used for the login. |
 | `spec.access.ssh.port` | integer | no | `22` | live | The SSH port. |
 | `spec.access.ssh.user` | string | with `ssh` | | live | The account of the lifecycle login. |
 | `spec.access.ssh.keyPairRef` | string | with `ssh` | | live | The key pair of the lifecycle login. An `sshKeyPair` Secret. |
 | `spec.access.ssh.privilege` | string | no | `sudo` | live | `root` (the user is `root`) or `sudo` (sudo without a password). |
-| `spec.proxy.proxyRef` | string | no | | live | The `Proxy` that Bootwright's own traffic from this Machine uses. With `provided` only. |
-| `spec.proxy.endpointRef` | string | no | | live | One endpoint of a managed `Proxy`. Required when it has several ([services](services.md)); refused for an external one. |
-| `spec.proxy.noProxy` | list of strings | no | `[]` | live | Names and CIDRs that this Machine reaches without the proxy. |
+| `spec.egressProfileRef` | string | no | direct | live | Select one EgressProfile. Null suppresses inheritance. |

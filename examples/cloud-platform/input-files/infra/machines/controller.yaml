@@ -15,17 +15,11 @@ spec:
   # Bootwright's own traffic from the controller goes through the proxy,
   # except to these names and ranges: the platform's own ranges, which hold the
   # artifact server and the Ceph public network.
-  proxy:
-    proxyRef: default
-
-    noProxy:
-      - .example.test
-      - 192.0.2.0/24
-      - 198.51.100.0/24
+  egressProfileRef: platform
 
   # Contacts only: the artifact server endpoints name `ip` and `dns-alias`.
   network:
-    addresses:
+    contacts:
       - name: fqdn
         address: controller.example.test
 

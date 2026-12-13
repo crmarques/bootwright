@@ -32,7 +32,6 @@ spec:
       - name: {{ $bridge }}
         type: ovs-bridge
         state: up
-
         bridge:
           allow-extra-patch-ports: true
 
@@ -57,10 +56,8 @@ spec:
 
       - name: {{ $port | quote }}
         state: up
-
         ipv4:
           enabled: false
-
         ipv6:
           enabled: false
       {{- end }}

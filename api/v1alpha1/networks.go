@@ -2,17 +2,20 @@ package v1alpha1
 
 import (
 	"errors"
+	"fmt"
 	"net/netip"
+	"regexp"
+	"strings"
 )
 
 // NetworkSpec declares the addresses and link capability of a network.
 type NetworkSpec struct {
-	VLAN    *int            `json:"vlan,omitempty"`
-	MTU     *int            `json:"mtu,omitempty"`
-	Sites   []string        `json:"sites,omitzero"`
-	IPv4    *Subnet         `json:"ipv4,omitempty"`
-	IPv6    *Subnet         `json:"ipv6,omitempty"`
-	Libvirt *LibvirtNetwork `json:"libvirt,omitempty"`
+	VLAN     *int            `json:"vlan,omitempty"`
+	MTU      *int            `json:"mtu,omitempty"`
+	SiteRefs []string        `json:"siteRefs,omitzero"`
+	IPv4     *Subnet         `json:"ipv4,omitempty"`
+	IPv6     *Subnet         `json:"ipv6,omitempty"`
+	Libvirt  *LibvirtNetwork `json:"libvirt,omitempty" explicit:"*"`
 }
 
 type Subnet struct {
@@ -29,14 +32,74 @@ type LibvirtNetwork struct {
 	RoutedNetworkRefs []string `json:"routedNetworkRefs,omitzero"`
 }
 
-// NetworkConfigSpec keeps the native NMState document intact. Its static
+// MachineNetworkConfigSpec keeps the native NMState document intact. Its static
 // addresses come from MachineNetwork during composition.
-type NetworkConfigSpec struct {
+type MachineNetworkConfigSpec struct {
 	DNS     []ServerReference `json:"dns,omitzero"`
 	NMState map[string]any    `json:"nmstate"`
 }
 
+func usableIP(ip netip.Addr) bool {
+	return ip.IsValid() && ip.Zone() == "" && !ip.Is4In6() && !ip.IsUnspecified() && !ip.IsMulticast()
+}
+
+func validHost(host string) bool {
+	ip, err := netip.ParseAddr(host)
+	if err == nil {
+		return usableIP(ip)
+	}
+	return validDomain(host)
+}
+
+var bridgeName = regexp.MustCompile(`^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,14}$`)
+
+// LibvirtAddress selects the single family configured on the host.
+func (s NetworkSpec) LibvirtAddress() (netip.Addr, string) {
+	if s.Libvirt == nil {
+		return netip.Addr{}, ""
+	}
+	host := s.Libvirt.HostAddress
+	subnets := []*Subnet{s.IPv4, s.IPv6}
+	for _, sub := range subnets {
+		if host == "" && sub != nil {
+			host = sub.Gateway
+		}
+	}
+	ip, err := netip.ParseAddr(host)
+	if err == nil && usableIP(ip) {
+		for _, sub := range subnets {
+			if sub == nil {
+				continue
+			}
+			prefix, err := netip.ParsePrefix(sub.CIDR)
+			if err == nil && prefix.Contains(ip) && (!ip.Is4() || prefix.Bits() >= 31 || ip != prefix.Addr() && prefix.Contains(ip.Next())) {
+				return ip, sub.CIDR
+			}
+		}
+	}
+	return netip.Addr{}, ""
+}
+
 func (s NetworkSpec) validate() error {
+	if l := s.Libvirt; l != nil {
+		if !bridgeName.MatchString(l.Bridge) {
+			return errors.New("spec.libvirt.bridge must name a host bridge")
+		}
+		if s.VLAN != nil && (s.IPv6 != nil || s.MTU != nil && *s.MTU != 1500 || strings.Contains(l.Bridge, ".") || len(fmt.Sprintf("%s.%d", l.Bridge, *s.VLAN)) > 15) {
+			return errors.New("tagged libvirt networks require IPv4, MTU 1500 and a valid VLAN device name")
+		}
+		if len(l.RoutedNetworkRefs) > 0 && s.VLAN == nil {
+			return errors.New("spec.libvirt.routedNetworkRefs requires a tagged Network")
+		}
+	}
+
+	seen := make(map[string]bool)
+	for _, site := range s.SiteRefs {
+		if !validName(site) || seen[site] {
+			return errors.New("spec.siteRefs requires distinct site names")
+		}
+		seen[site] = true
+	}
 	if s.IPv4 == nil && s.IPv6 == nil {
 		return errors.New("spec requires ipv4 or ipv6")
 	}
@@ -71,7 +134,7 @@ func (s Subnet) validPrefix(ipv4 bool) bool {
 		return true
 	}
 	gateway, err := netip.ParseAddr(s.Gateway)
-	if err != nil || !prefix.Contains(gateway) {
+	if err != nil || !usableIP(gateway) || !prefix.Contains(gateway) {
 		return false
 	}
 	// Both endpoints of a /31 are usable. Larger subnets reserve their ends.

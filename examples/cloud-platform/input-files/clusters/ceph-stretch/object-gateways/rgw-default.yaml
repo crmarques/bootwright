@@ -5,7 +5,7 @@ metadata:
 
 spec:
   clusterRef: ceph-stretch
-  serviceID: default
+  serviceRef: rgw.default
   realm: default
   zoneGroup: default
   zone: default
@@ -18,7 +18,14 @@ spec:
 
   authentication:
     ldap:
-      ldapServerRef: ceph-ldap
+      serverRef: ceph-ldap
+      bindDN: "CN=svc ceph,OU=Service Accounts,DC=example,DC=test"
+      bindPasswordRef: ceph-ldap-bind-password
+
+      users:
+        baseDN: "OU=People,DC=example,DC=test"
+        nameAttribute: sAMAccountName
+        filter: "(memberOf=CN=ceph-object-users,OU=Groups,DC=example,DC=test)"
 
     sts:
       keyRef: ceph-stretch-rgw-default-sts-key

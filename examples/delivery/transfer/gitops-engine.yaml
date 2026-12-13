@@ -1,0 +1,29 @@
+# The engine of the platform. Bootwright applies this add-on itself, so the
+# binding has no gitOps block. The engine trusts the Git server through
+# git-ca.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: gitops-engine
+
+spec:
+  addon:
+    name: openshift-gitops
+    version: 0.2.0
+
+  targets:
+    kind: OpenShiftCluster
+    names:
+      - ocp-east
+
+  inputs:
+    values:
+      catalogSource: redhat-operators
+      channel: gitops-1.20
+      startingCSV: openshift-gitops-operator.v1.20.0
+      # This example delegates cluster-wide platform administration.
+      grantClusterAdmin: true
+      gitHost: git.example.test
+
+    secrets:
+      gitTrustBundle: git-ca

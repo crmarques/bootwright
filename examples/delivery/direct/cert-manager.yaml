@@ -1,0 +1,24 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: cert-manager
+
+spec:
+  addon:
+    name: cert-manager
+    version: 0.1.1
+
+  targets:
+    kind: OpenShiftCluster
+    names:
+      - ocp-east
+
+  direct:
+    access:
+      admin: true
+
+  inputs:
+    values:
+      catalogSource: redhat-operators
+      channel: stable-v1
+      startingCSV: cert-manager-operator.v1.19.0

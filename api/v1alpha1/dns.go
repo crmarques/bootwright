@@ -1,0 +1,120 @@
+package v1alpha1
+
+import (
+	"cmp"
+	"errors"
+	"maps"
+	"net/netip"
+	"slices"
+)
+
+// DNSRecord describes the answers for a name in a managed resolver.
+type DNSRecord struct {
+	Addresses []string `json:"addresses"`
+	Name      string   `json:"name"`
+	Subtree   bool     `json:"subtree,omitempty"`
+}
+
+// DNSRecords uses the same installation address reservations as the installer.
+func DNSRecords(objects []Object) ([]DNSRecord, []string, error) {
+	g, err := newInfrastructure(objects)
+	if err != nil {
+		return nil, nil, err
+	}
+	var machines, clusters string
+	for _, o := range objects {
+		if e, ok := o.Spec.(*EnvironmentSpec); ok {
+			machines = cmp.Or(e.Domains.Machines, e.Domains.Base)
+			clusters = cmp.Or(e.Domains.Clusters, e.Domains.Base)
+		}
+	}
+	if machines == "" {
+		return nil, nil, errors.New("DNS requires environment domains")
+	}
+	records := map[string]DNSRecord{}
+	add := func(name, address string, subtree bool) {
+		ip, err := netip.ParseAddr(address)
+		if err != nil || !usableIP(ip) {
+			return
+		}
+		r := records[name]
+		r.Name, r.Subtree = name, subtree
+		r.Addresses = append(r.Addresses, ip.String())
+		records[name] = r
+	}
+	var zones []string
+	for _, o := range objects {
+		name := o.Metadata.Name
+		switch s := o.Spec.(type) {
+		case *MachineSpec:
+			if s.Network == nil {
+				continue
+			}
+			for _, a := range s.Network.Addresses {
+				add(name+"."+machines, a.Address, false)
+			}
+			for _, a := range s.Network.Contacts {
+				add(name+"."+machines, a.Address, false)
+			}
+		case *OpenShiftClusterSpec:
+			zone := name + "." + clusters
+			zones = append(zones, zone)
+			for _, node := range s.Nodes {
+				add(cmp.Or(node.FQDN, node.Name+"."+zone), g.installNetworks[node.MachineRef].ip.String(), false)
+			}
+			var slots OpenShiftEndpoints
+			if s.Install.Endpoints != nil {
+				slots = *s.Install.Endpoints
+			}
+			if slots.APIInternal == nil {
+				slots.APIInternal = slots.API
+			}
+			for label, e := range map[string]*OpenShiftEndpoint{"api": slots.API, "api-int": slots.APIInternal, "apps": slots.Ingress} {
+				address := ""
+				switch e.sourceType(len(s.Nodes) == 1) {
+				case "node":
+					address = g.installNetworks[s.Nodes[0].MachineRef].ip.String()
+				case "loadBalancer":
+					lb, _ := lookup[LoadBalancerSpec](g.index, LoadBalancer, e.Source.LoadBalancerRef)
+					for _, bind := range lb.BindAddresses {
+						if bind.Name == e.Source.BindAddressRef || e.Source.BindAddressRef == "" && len(lb.BindAddresses) == 1 {
+							address = bind.Address
+						}
+					}
+				default:
+					address = e.Address
+				}
+				add(label+"."+zone, address, label == "apps")
+			}
+		case *CephObjectGatewaySpec:
+			cluster, ok := lookup[CephClusterSpec](g.index, CephCluster, s.ClusterRef)
+			if !ok {
+				continue
+			}
+			fqdn := s.EndpointName(name, clusters)
+			for _, service := range cluster.Orchestration.Services {
+				nested, _ := service["spec"].(map[string]any)
+				if service["service_type"] != "ingress" || nested["backend_service"] != s.ServiceRef {
+					continue
+				}
+				value, _ := nested["virtual_ip"].(string)
+				if p, err := netip.ParsePrefix(value); err == nil {
+					value = p.Addr().String()
+				}
+				add(fqdn, value, false)
+			}
+		}
+	}
+	var result []DNSRecord
+	for _, name := range slices.Sorted(maps.Keys(records)) {
+		r := records[name]
+		if !validDomain(r.Name) {
+			return nil, nil, errors.New("invalid derived DNS name")
+		}
+		slices.Sort(r.Addresses)
+		r.Addresses = slices.Compact(r.Addresses)
+		result = append(result, r)
+	}
+	slices.Sort(zones)
+	return result, zones, nil
+}

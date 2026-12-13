@@ -1,0 +1,10 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitServer
+metadata:
+  name: shared
+
+spec:
+  external:
+    url: https://github.com
+    readCredentialsRef: controller-read
+    writeCredentialsRef: controller-write

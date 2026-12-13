@@ -1,0 +1,36 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: git-server
+
+spec:
+  addon:
+    name: gitea
+    version: 0.1.0
+
+  targets:
+    kind: OpenShiftCluster
+    names:
+      - hub-east
+
+  gitOps:
+    repositoryRef: management
+
+  externalServices:
+    dns:
+      owner: network-operations
+      recovery: restore-service-dns
+
+  inputs:
+    values:
+      host: git.example.test
+
+    secrets:
+      tls: gitea-tls
+      encryptionKey: gitea-encryption
+      trustBundle: internal-ca-bundle
+
+    from:
+      storageClass:
+        bindingRef: data-foundation
+        outputRef: blockStorageClass

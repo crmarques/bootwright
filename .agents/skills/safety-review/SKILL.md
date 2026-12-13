@@ -14,6 +14,8 @@ Use code inspection and isolated fixtures under [agent guidance](../../../AGENTS
   redirected source and a proposed change to the checker itself. See
   [trust](../../../specs/trust/trust.md) and [publication](../../../specs/gitops/compatibility.md).
 - **Identity.** Replace a resource under the same name between plan and action.
+  For new allocations trace the approved request to the returned identity.
+  Challenge it with an unrelated existing disk after a lost reply.
   Inspect the last ownership check, actual target set, consumer checks,
   authorization and handling of inconclusive evidence. For deletion,
   include implicit effects of cascading, finalizers and shared dependencies.
@@ -21,7 +23,8 @@ Use code inspection and isolated fixtures under [agent guidance](../../../AGENTS
 - **Custody.** Trace each secret through tooling, temporary files, process
   arguments, logs, errors, copies and backup. Use synthetic values. Test
   interruption between creating a replacement, migrating the last reader
-  and revoking the old credential. See [secrets](../../../specs/trust/secrets.md).
+  and revoking the old credential. Exercise expired fetch access and
+  renewal of a CA under the same name with one consumer offline. See [secrets](../../../specs/trust/secrets.md).
 - **Durability.** Interrupt before a remote result is recorded. Reopen state
   from the last durable write. Check how a second invocation distinguishes
   absence, incomplete work, foreign ownership and uncertainty. See

@@ -1,0 +1,9 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Registry
+metadata:
+  name: ceph-vendor
+
+spec:
+  external:
+    url: https://cp.icr.io
+    credentialsRef: ceph-registry-credentials

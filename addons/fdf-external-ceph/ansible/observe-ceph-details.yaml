@@ -4,10 +4,8 @@
   gather_facts: false
   become: true
   any_errors_fatal: true
-
   vars_files:
     - users.yaml
-
   tasks:
     - name: Observe identity and ownership
       ansible.builtin.import_tasks: read-users.yaml
@@ -16,7 +14,6 @@
   hosts: localhost
   connection: local
   gather_facts: false
-
   tasks:
     - name: Record only the state of the user set
       ansible.builtin.copy:

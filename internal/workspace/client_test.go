@@ -1,0 +1,52 @@
+package workspace
+
+import (
+	"archive/tar"
+	"compress/gzip"
+	"io"
+	"os"
+	"testing"
+)
+
+func TestVersionedClient(t *testing.T) {
+	s := Store{Root: t.TempDir()}
+	source := func(w io.Writer) error {
+		z := gzip.NewWriter(w)
+		a := tar.NewWriter(z)
+		for _, name := range []string{"oc", "kubectl"} {
+			if err := a.WriteHeader(&tar.Header{Name: name, Mode: 0755, Size: int64(len(name))}); err != nil {
+				return err
+			}
+			if _, err := io.WriteString(a, name); err != nil {
+				return err
+			}
+		}
+		if err := a.Close(); err != nil {
+			return err
+		}
+		return z.Close()
+	}
+	_, err := s.AddArtifact(t.Context(), "openshift-clients-4.21.1", "fixture", "", source, func(Artifact) (bool, error) { return true, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := s.Client("oc", "4.21.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Client("oc", "4.21.2"); err == nil {
+		t.Fatal("used another release")
+	}
+	if err = os.Chmod(file, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(file, []byte("xx"), 0500); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Chmod(file, 0500); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Client("kubectl", "4.21.1"); err == nil {
+		t.Fatal("trusted altered sibling")
+	}
+}

@@ -1,0 +1,105 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/crmarques/bootwright/internal/workspace"
+)
+
+var invalidSource = errors.New("trust.content-unavailable: expected a verified HTTPS download")
+
+func artifactURL(raw string, private bool) (*url.URL, error) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.Fragment != "" || !private && (u.User != nil || u.RawQuery != "") {
+		return nil, invalidSource
+	}
+	return u, nil
+}
+
+func download(ctx context.Context, source *url.URL, dst io.Writer) error {
+	// Never put a credential-bearing URL into errors, tracing or a Referer.
+	transport := &http.Transport{DisableCompression: true, TLSHandshakeTimeout: 30 * time.Second, ResponseHeaderTimeout: time.Minute}
+	defer transport.CloseIdleConnections()
+	client := http.Client{Transport: transport, Timeout: 2 * time.Hour, CheckRedirect: func(r *http.Request, via []*http.Request) error {
+		if r.URL.Scheme != "https" || len(via) >= 10 {
+			return invalidSource
+		}
+		r.Header.Del("Referer")
+		if !strings.EqualFold(r.URL.Host, via[0].URL.Host) {
+			r.Header.Del("Authorization")
+		}
+		return nil
+	}}
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, source.String(), nil)
+	if err != nil {
+		return invalidSource
+	}
+	resp, err := client.Do(request)
+	if err != nil {
+		return invalidSource
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return invalidSource
+	}
+	if _, err = io.Copy(dst, resp.Body); err != nil {
+		return invalidSource
+	}
+	return nil
+}
+
+func (c *command) artifacts(ctx context.Context) error {
+	if c.path == "catalog artifact list" {
+		entries, err := c.Store.Artifacts(false)
+		c.result = entries
+		return err
+	}
+	inputs := 0
+	for _, v := range []string{c.file, c.url, c.urlFile} {
+		if v != "" {
+			inputs++
+		}
+	}
+	if c.name == "" || inputs != 1 {
+		return invalid("choose --name and exactly one of --from-file, --from-url or --from-url-file")
+	}
+	origin := "local file"
+	source := func(w io.Writer) error { return c.Reader.CopyArtifact(ctx, c.file, w) }
+	if c.file == "" {
+		raw := c.url
+		if c.urlFile != "" {
+			var data []byte
+			var err error
+			if c.urlFile == "-" {
+				if c.In == nil {
+					return invalidSource
+				}
+				data, err = io.ReadAll(io.LimitReader(c.In, 65537))
+			} else {
+				data, err = c.Reader.ReadPrivate(ctx, c.urlFile)
+			}
+			if err != nil || len(data) > 65536 {
+				return invalidSource
+			}
+			defer clear(data)
+			raw = strings.TrimSpace(string(data))
+		}
+		u, err := artifactURL(raw, c.urlFile != "")
+		if err != nil {
+			return err
+		}
+		origin = "https://" + u.Host
+		source = func(w io.Writer) error { return download(ctx, u, w) }
+	}
+	a, err := c.Store.AddArtifact(ctx, c.name, origin, c.sha, source, func(a workspace.Artifact) (bool, error) {
+		return !c.dry, c.authorize(a)
+	})
+	c.result = a
+	return err
+}

@@ -21,10 +21,12 @@ type Kind string
 const (
 	Environment           Kind = "Environment"
 	Secret                Kind = "Secret"
-	InfraProvider         Kind = "InfraProvider"
+	BareMetalHost         Kind = "BareMetalHost"
+	EgressProfile         Kind = "EgressProfile"
+	MachineProvider       Kind = "MachineProvider"
 	Machine               Kind = "Machine"
 	Network               Kind = "Network"
-	NetworkConfig         Kind = "NetworkConfig"
+	MachineNetworkConfig  Kind = "MachineNetworkConfig"
 	MachineImage          Kind = "MachineImage"
 	MachineInstallProfile Kind = "MachineInstallProfile"
 	Entitlement           Kind = "Entitlement"
@@ -101,10 +103,12 @@ type documentType struct {
 var documents = map[Kind]documentType{
 	Environment:           {Input, reflect.TypeFor[EnvironmentSpec]()},
 	Secret:                {Input, reflect.TypeFor[SecretSpec]()},
-	InfraProvider:         {Input, reflect.TypeFor[InfraProviderSpec]()},
+	BareMetalHost:         {Input, reflect.TypeFor[BareMetalHostSpec]()},
+	EgressProfile:         {Input, reflect.TypeFor[EgressProfileSpec]()},
+	MachineProvider:       {Input, reflect.TypeFor[MachineProviderSpec]()},
 	Machine:               {Input, reflect.TypeFor[MachineSpec]()},
 	Network:               {Input, reflect.TypeFor[NetworkSpec]()},
-	NetworkConfig:         {Input, reflect.TypeFor[NetworkConfigSpec]()},
+	MachineNetworkConfig:  {Input, reflect.TypeFor[MachineNetworkConfigSpec]()},
 	MachineImage:          {Input, reflect.TypeFor[MachineImageSpec]()},
 	MachineInstallProfile: {Input, reflect.TypeFor[MachineInstallProfileSpec]()},
 	Entitlement:           {Input, reflect.TypeFor[EntitlementSpec]()},

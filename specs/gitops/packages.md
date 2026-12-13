@@ -1,22 +1,10 @@
 # Add-on packages
 
-An add-on package adds a capability that Bootwright can bind to objects. This
-file defines the package format and its `Addon` kind: inputs, steps, checks,
-capabilities, identity, the `catalog addon` commands and the default add-ons.
-
 - **Area:** `packages` (rules `PACKAGES-n`, codes `packages.*`)
-- **Owns:** the package files; the `Addon` kind; target kinds; inputs and value types; the step types `k8s`, `ansible` and `placeSecrets`; checks and `approve`; the `sync` block; what a playbook receives; `requires`, `delivers` and `repeatable`; `undo`; identity and packing; the `catalog addon` commands; the default add-ons.
-- **Related:** [bindings](bindings.md), [git](git.md), [engine](engine.md), [plan](../lifecycle/plan.md), [trust](../trust/trust.md), [secrets](../trust/secrets.md)
-
-## Scope
-
-- Targets, binding inputs and add-on runs: [bindings](bindings.md); fleet
-  targets: [fleet](fleet.md); hops and OLM upgrades: [versions](versions.md).
-- What Bootwright writes to Git: [git](git.md); the bootstrap set and the
-  hand-off: [engine](engine.md); removal: [destroy](../lifecycle/destroy.md).
-- The step model: [plan](../lifecycle/plan.md); the catalog store:
-  [trust](../trust/trust.md); Secret types and parts: [secrets](../trust/secrets.md);
-  logins: [access](../trust/access.md); the build tools: [environment](../api/environment.md).
+- **Owns:** `Addon` format, inputs, capabilities, steps, readiness, default packages and
+  `catalog addon` commands
+- **Related:** [bindings](bindings.md), [engine](engine.md), [versions](versions.md),
+  [trust](../trust/trust.md)
 
 ## Model
 
@@ -40,14 +28,14 @@ chart. The package declares the checks that gate each step.
 Adding a package to the catalog admits executable code. The binding selects
 its targets. Restrict inputs, host groups and privilege to the declared work
 ([trust](../trust/trust.md)). Each rendered resource must also fit the
-destination project's [access policy](engine.md).
+destination's [access policy](engine.md), including during direct delivery.
 
 ## Vendor tools
 
 | Effect | Vendor tool or resource |
 | --- | --- |
 | Build a step folder | kustomize or Helm, on the controller, offline |
-| Apply the content of a `k8s` step | An Argo CD Application of the engine; for the bootstrap set and `applyBy: bootwright`, the cluster's API ([engine](engine.md)) |
+| Apply the content of a `k8s` step | An Argo CD Application for Git delivery. The cluster API for direct delivery, the bootstrap set and engine installation. ([engine](engine.md)) |
 | Run a playbook | `ansible-playbook` from the Ansible that ships with Bootwright |
 | Approve the first install plan | The OLM `InstallPlan`: `spec.approved: true` |
 | Read a check, place a Secret | The Kubernetes API of the target cluster |
@@ -82,14 +70,18 @@ destination project's [access policy](engine.md).
   - two steps share a name, a reference points at nothing, or a `fromStep`
     names a step that does not come earlier;
   - a kustomize step lists a value of type `list`, `object` or
-    `addressRanges`, or a Secret input whose type has no public part;
+    `addressRanges`, or a Kubernetes template requests a Secret input outside
+    the controller-only trust rule (PACKAGES-6);
   - a step type, a check or `approve` is not allowed for the target kind;
-  - an input goes both to Git and to Bootwright (PACKAGES-5), or an output
-    of `delivers` names an input that goes to Git;
+  - an output of `delivers` names an input that goes to Git;
   - `applyBy: bootwright` appears in an add-on that does not deliver
     `gitOpsEngine`, or a `k8s` step of an add-on that delivers it lacks it;
-  - an add-on delivers `gitServer` without the outputs `url`,
-    `writeCredentials`, `readCredentials` and `trustBundle`, or delivers
+  - `supportsDirect: true` appears without package-sourced Kubernetes
+    steps, on a target other than `OpenShiftCluster`, with a repository
+    source, or on the engine or Git service package;
+  - an export is ambiguous, an output or requirement is ill-typed, or a
+    required service has no supported check;
+  - an add-on delivers `gitServer` without its required `host` string and `trustBundle` CA input and output, or delivers
     `gitOpsEngine` without the output `namespace`.
 
 ### Target kinds
@@ -113,20 +105,47 @@ Inputs come in three groups: `values`, `objects` and `secrets`. A value of
 type `addressRanges` is a list of IP ranges, each a CIDR (`192.0.2.96/28`)
 or `first-last` (`192.0.2.100-192.0.2.109`).
 
-- **PACKAGES-5** Bootwright MUST write to Git only the inputs that a `k8s`
-  step with `applyBy: gitOps` lists. Every other input reaches only
-  Bootwright: playbooks, `placeSecrets`, `hosts` and `applyBy: bootwright`.
-- **PACKAGES-6** When a `k8s` step lists a Secret input under `k8s.secrets`,
-  Bootwright MUST write as first values only the public parts that
-  [secrets](../trust/secrets.md) lists: in a Helm step as the map `<input>`
-  of those parts, in a kustomize step as the keys `<input>.<part>` of the
-  ConfigMap `inputs`.
-  Rests on DEC-87.
+- **PACKAGES-5** Bootwright MUST seed only non-secret values and target
+  facts. A Git-deliverable `k8s` step cannot consume Secret inputs, even
+  before handover or under direct delivery. Use `placeSecrets` for the
+  exact cluster, namespace and name. Workloads reference that Secret.
+  Reject rendered Secret and SealedSecret objects regardless of project access.
+- **PACKAGES-6** Only a `gitOpsEngine` step with `applyBy: bootwright`
+  may list `k8s.secrets`. Bootwright MUST restrict these inputs to
+  `caBundle` and supply only `ca.crt` to the local renderer for engine
+  trust. The rendered trust configuration stays outside Git. Apply the
+  [keyring and placement rules](../trust/secrets.md) to all other uses.
 - **PACKAGES-7** When `validate` reads a binding value of type
   `addressRanges`, Bootwright MUST refuse it with `bindings.invalid`
   ([bindings](bindings.md)) if a range is malformed, lies in no declared
   `Network`, or holds a Machine address, a virtual IP of a cluster, a range
-  that another binding gives, or a pod or service network of a cluster.
+  given to another run, or a pod or service network of a cluster.
+  Check each effective range [after overrides](../lifecycle/input.md)
+  across targets of the same binding. Verify reachability on the target
+  network for the selected advertisement method. Compare addresses within the same
+  routing domain. Repeat the checks on rendered content before publication.
+
+- **PACKAGES-45** During validation, Bootwright MUST check resolved string
+  inputs against any explicit top-level property `enum` in the packaged
+  Helm chart's `values.schema.json`. Report the binding, target and input
+  name on mismatch. Helm remains responsible for the full schema check
+  when rendering the selected content.
+
+### External requirements
+
+- **PACKAGES-41** A package with an external requirement MUST declare a
+  unique name, a required string input and a supported read-only check.
+  Resolve the input from its [binding](bindings.md#direct-delivery).
+  Include a producer's dependencies in the graph before planning.
+  A required service cannot depend on the Git endpoint it enables.
+- **PACKAGES-42** During execution Bootwright MUST verify access from the
+  consumer's network with the selected credentials before relying on a
+  service. Use the [service contract](git.md#the-server) for DNS and TLS,
+  authenticated database and cache access, and required bucket access.
+  Check the approved route again at activation. Never probe during
+  offline validation. Missing live proof blocks dependent work
+  (`apply.step-failed`) and identifies the responsible operator or producer.
+  Report missing recovery material separately.
 
 ### Steps
 
@@ -136,7 +155,8 @@ or `first-last` (`192.0.2.100-192.0.2.109`).
   observation of the rendered request. Transfer to branch tracking has
   separate [hand-off checks](engine.md).
 
-The `sync` block seeds the step's Application file. A step with
+The `sync` block seeds a Git-delivered step's Application file. Direct
+delivery uses only the apply method from that block. A step with
 `applyBy: bootwright` stays outside Git ([engine](engine.md)). A `k8s`
 step has no `undo` of its own. A `placeSecrets` step observes each Secret,
 owner mark and version. [Retirement](../lifecycle/destroy.md) governs
@@ -158,11 +178,16 @@ A `path` names fields with dots and one entry of a list with `[n]`:
 that cluster: a key of the ConfigMap `inputs` in a kustomize folder, a member
 of the chart's values in a Helm folder ([git](git.md)).
 
-`approve` names a Subscription by `namespace` and `subscription`, also one
-that an OLM operator creates. `expect` maps fields to value inputs of the
-same step: `startingCSV` (the CSV that the install plan installs), exactly
-one of `catalogSource` (the `source` of the Subscription) and `catalogImage`
-(the image of that catalog source), and optionally `channel`.
+`approve` names a Subscription by `namespace` and `subscription`, including
+one created by an operator. `expect` maps `startingCSV`, optional `channel`
+and exactly one catalog field to string inputs of the same step.
+
+- `catalogSource` names an existing catalog. The Subscription supplies
+  its namespace.
+- `catalogImage` gives the full image reference pinned by SHA-256 digest.
+  Check literal values at binding admission and effective values after
+  rendering. The same step must render the selected gRPC CatalogSource
+  with that image.
 
 - **PACKAGES-9** Bootwright MUST read every `ready`, `failed` and `approve`
   check from the live API of the target cluster. Engine health alone cannot
@@ -175,9 +200,11 @@ one of `catalogSource` (the `source` of the Subscription) and `catalogImage`
   of the binding) and the [OLM checks](versions.md) pass, Bootwright MUST
   approve that exact plan and MUST NOT approve a later
   one, except as [engine](engine.md) says for the engine's own add-on run.
-- **PACKAGES-12** If the Subscription is not `installPlanApproval: Manual`,
-  an expected value cannot be read, or the first install plan does not match
-  it, Bootwright MUST block the add-on run with `packages.approve-mismatch`.
+- **PACKAGES-12** Bootwright MUST require `installPlanApproval: Manual`,
+  match the live Subscription to the rendered catalog name and namespace,
+  and check any pinned image against the live CatalogSource. The first
+  InstallPlan must identify the same catalog for the expected CSV. Missing
+  evidence or a mismatch MUST block approval with `packages.approve-mismatch`.
 
 ### Playbooks
 
@@ -201,9 +228,12 @@ The facts of a target or of a bound object:
 | Kind | Facts |
 | --- | --- |
 | `OpenShiftCluster` | `name`, `appsDomain`, `apiUrl`, `releaseChannel`, `releaseVersion` (from the input file) |
-| `CephCluster` | `name`, `fsid`, `allDaemons` (complete sorted native roster), `imageDaemons` (nonempty subset sharing the Ceph release image, such as `mon.a`), `packagesRepository` (the declared `spec.packages.repository`, or empty) |
+| `CephCluster` | `name`, `fsid`, `allDaemons` (complete sorted native roster), `imageDaemons` (nonempty subset sharing the Ceph release image, such as `mon.a`), `packagesRepository` (the declared `spec.sources.packageRepository.url`, or empty) |
 | `CephPool` | `name`, `nativeName`, `cluster` |
 | `CephFilesystem` | `name`, `cluster` |
+| `CephObjectBucket` | `name`, `cluster` |
+| `LDAPServer` | `name`, `urls` and optional `realm` |
+| `OIDCProvider` | `name` and `issuerURL` |
 | `Machine` | `name`, `address` (where Bootwright reaches it) |
 | `Fleet` | `name` |
 
@@ -244,7 +274,7 @@ The facts of a target or of a bound object:
 - **PACKAGES-20** If a completed action playbook lacks any declared output,
   Bootwright MUST record the step `failed` (`apply.step-failed`).
 - **PACKAGES-21** Bootwright MUST keep a secret output only in the keyring, as
-  the produced value `<binding>.<output>` of the target ([secrets](../trust/secrets.md)).
+  a version keyed by stable run identity, step and output name ([secrets](../trust/secrets.md)).
   Persist outputs by attempt before the post-action observation. Supply
   only this step's matching outputs for verification, retry or undo. During
   migration preserve the old request and its output versions until the
@@ -276,8 +306,8 @@ also apply. An observer never starts or reverses a native operation.
   effect ([safety](../lifecycle/safety.md)).
 - **PACKAGES-26** For each `placeSecrets` entry, Bootwright MUST create the
   Kubernetes Secret `namespace`/`name` with one key per part, named like the
-  part (a step output is one part, named after the output), or named `key`
-  where the entry sets it.
+  part, or named `key` when the entry remaps its sole part. Reject `key`
+  on a source with multiple parts.
 - **PACKAGES-27** Bootwright MUST list each Secret that a `placeSecrets` step
   places where it was not before as a `trust` effect
   ([safety](../lifecycle/safety.md)).
@@ -301,15 +331,30 @@ what remains, including shared dependencies and effects without an undo.
 - **PACKAGES-31** Where `repeatable: true`, Bootwright MUST make the binding's
   name part of the identity of each add-on run.
 
-A value output fills a value input. An output that names a Secret input, or a
-secret output of a step, fills only a Secret input whose type matches.
+- **PACKAGES-43** Bootwright MUST require distinct capability names and
+  distinct exported output names across the whole package. Infer `string`
+  for a literal and the exact type and parts for a forwarded input or step
+  output. Never export an object input. A consumer requires the same
+  type and, for `opaque`, the same set of parts. Refuse Secret-to-value
+  conversion and keep all generated Secret parts outside Git.
+- **PACKAGES-44** Bootwright MUST check the declared signature of each
+  built-in capability before admission. `gitOpsEngine.namespace` and
+  `gitServer.url` are strings. `gitServer.trustBundle` is `caBundle`.
+  Read and write credentials must each be `token` or `usernamePassword`.
+  Verify the actual outputs before marking a run complete. A missing
+  or malformed value fails the step (`apply.step-failed`).
+
+The output file holds raw bytes for a single Secret part or a string.
+For a multipart Secret it holds a JSON object keyed by part name with
+base64-encoded bytes. Other values use JSON of the declared type.
+An expiry output is an RFC 3339 string. Verify parts against the
+[Secret type](../trust/secrets.md) before exposing a value to a consumer.
+
 Bootwright itself reads `gitServer` ([git](git.md)) and `gitOpsEngine`
 ([engine](engine.md)); the output `namespace` of `gitOpsEngine` is the engine's namespace.
 A `gitServer` add-on grants its writer only the managed projects and branches,
-with force pushes disabled by default ([publish](git.md)). Its credentials
-are Secrets of type `usernamePassword` or `token`; Bootwright and the engine
-send a token as the password of HTTPS basic authentication, with the user
-name `git`. A `gitOpsEngine` add-on must bring a changed trust bundle to the
+with force pushes disabled by default ([publish](git.md)). The controller resolves the host and trust bundle from the approved binding. Engines use [separate grants](engine.md#the-project-and-the-git-credential).
+For a token, use the password of HTTPS basic authentication and user `git`. A `gitOpsEngine` add-on must bring a changed trust bundle to the
 running engine when its flow runs again.
 
 ### Identity and the catalog
@@ -328,30 +373,34 @@ running engine when its flow runs again.
   controller names a name and version, Bootwright MUST refuse
   `catalog addon delete` of it with `destroy.in-use`.
 - **PACKAGES-36** Bootwright MUST show in `catalog addon info`, for each
-  input, whether it goes to Git or to Bootwright.
+  input, its readers and owner for each supported delivery choice.
 - **PACKAGES-37** When the operator runs `catalog addon export`, Bootwright
   MUST write the files of the package, unchanged, into a missing or empty
   output folder, and MUST NOT write into a folder that holds a file (`cli.usage`).
 
 ### The default add-ons
 
-All thirteen have version `0.1.0`.
+Each linked descriptor owns the exact version, step order, inputs, outputs
+and direct delivery support. The capability columns describe dependencies
+between add-ons. External services and storage remain separate prerequisites.
 
-| Add-on | Target | Requires | Delivers | Steps |
+| Add-on | Target | Requires | Delivers | Purpose |
 | --- | --- | --- | --- | --- |
-| `nmstate` | OpenShiftCluster | | `nmstate` | `operator` (k8s, approve), `instance` (k8s) |
-| `secondary-networks` | OpenShiftCluster | `nmstate` | `secondaryNetworks` | `networks` (k8s, Helm: one node network policy per bridge, one cluster user-defined network per network) |
-| `fdf-external-ceph` | OpenShiftCluster | | `dataFoundation` (outputs `blockStorageClass`, `fileStorageClass`) | `operator` (k8s, approve), `ceph-details` (ansible on a Ceph admin host: runs the verified vendor export script and adds the mark from `bw.addonRun.id` on each Ceph user it creates, a stop on a rotated key, a completeness check and the two storage-class parameters; its `undo` removes only marked users), `details-secret` (placeSecrets), `ceph-connection` (k8s, Helm: the optional input `multiCloudGateway` turns the Multicloud Object Gateway off) |
-| `openshift-virtualization` | OpenShiftCluster | | `virtualization` | `operator` (k8s, approve), `instance` (k8s) |
-| `metallb` | OpenShiftCluster | | `loadBalancer` | `operator` (k8s, approve), `instance` (k8s), `pool` (k8s, Helm) |
-| `cert-manager` | OpenShiftCluster | | `certManager` | `operator` (k8s, approve) |
-| `gitlab` | OpenShiftCluster | `certManager`, `dataFoundation` | `gitServer` (outputs `url`, `writeCredentials`, `readCredentials`, `trustBundle`) | `operator` (k8s, approve), `secrets` (placeSecrets for the root password, TLS, database, Redis and object storage), `instance` (k8s, external database, Redis and object storage), `tokens` (ansible, registers credentials and records `writeTokenId`, `readTokenId` and expiry for [rotation](../trust/secrets.md)) |
-| `openshift-gitops` | OpenShiftCluster | | `gitOpsEngine` (output `namespace`: `openshift-gitops`) | `operator` (k8s, approve), `instance` (k8s); both `applyBy: bootwright` |
-| `acm` | OpenShiftCluster | | `fleetHub` | `operator` (k8s, approve), `hub` (k8s, Helm, approve: the `multicluster-engine` Subscription that the ACM operator creates) |
-| `openshift-release` | OpenShiftCluster | | | `release` (k8s, `selfHeal: false`, server-side apply; `ready`: the newest update history entry is `Completed` at the folder's version; `failed`: `ReleaseAccepted=False`) |
-| `git-content` | OpenShiftCluster, repeatable | | | `content` (k8s, `source: repository`) |
-| `tuned-profile` | Machine | | `tunedProfile` | `profile` (ansible) |
-| `ceph-upgrade` | CephCluster, repeatable | | | `upgrade` (ansible, no `undo`; inputs `fromImage`, `fromPackagesVersion`, `image`, `packagesVersion`; the packages come from the cluster's `packagesRepository`) |
+| [`nmstate`](../../addons/nmstate/addon.yaml) | OpenShiftCluster |  | `nmstate` | Install the operator and its instance. |
+| [`secondary-networks`](../../addons/secondary-networks/addon.yaml) | OpenShiftCluster | `nmstate` | `secondaryNetworks` | Create node network policies and user-defined networks. |
+| [`fdf-external-ceph`](../../addons/fdf-external-ceph/addon.yaml) | OpenShiftCluster |  | `dataFoundation` | Connect external Ceph and export block and file storage classes. See PACKAGES-46. |
+| [`openshift-virtualization`](../../addons/openshift-virtualization/addon.yaml) | OpenShiftCluster |  | `virtualization` | Install the operator and virtualization instance. |
+| [`metallb`](../../addons/metallb/addon.yaml) | OpenShiftCluster |  | `loadBalancer` | Install the operator, instance and layer-2 address pool. |
+| [`cert-manager`](../../addons/cert-manager/addon.yaml) | OpenShiftCluster |  | `certManager` | Install the certificate manager. |
+| [`gitea`](../../addons/gitea/addon.yaml) | OpenShiftCluster |  | `gitServer` | Run a rootless instance with persistent storage and HTTPS. See [GIT-62](git.md#gitea-adapter). |
+| [`gitlab-services`](../../addons/gitlab-services/addon.yaml) | OpenShiftCluster | `dataFoundation` | `gitlabServices` | Provide PostgreSQL, Redis and typed connection outputs. Wait for the Ceph buckets. |
+| [`gitlab`](../../addons/gitlab/addon.yaml) | OpenShiftCluster | `certManager`, `dataFoundation` | `gitServer` | Install the operator and instance under [GIT-5](git.md#gitlab-adapter). |
+| [`openshift-gitops`](../../addons/openshift-gitops/addon.yaml) | OpenShiftCluster |  | `gitOpsEngine` | Install the retained [engine](engine.md) and export its namespace. |
+| [`acm`](../../addons/acm/addon.yaml) | OpenShiftCluster |  | `fleetHub` | Install the hub and approve its initial multicluster engine installation. |
+| [`openshift-release`](../../addons/openshift-release/addon.yaml) | OpenShiftCluster |  |  | Request and verify the [OpenShift release](versions.md). |
+| [`git-content`](../../addons/git-content/addon.yaml) | OpenShiftCluster, repeatable |  |  | Apply a selected repository folder. |
+| [`tuned-profile`](../../addons/tuned-profile/addon.yaml) | Machine |  | `tunedProfile` | Apply a tuning profile. |
+| [`ceph-upgrade`](../../addons/ceph-upgrade/addon.yaml) | CephCluster, repeatable |  |  | Perform one [Ceph release transition](versions.md#ceph-and-machine-upgrades) without undo. |
 
 - **PACKAGES-38** Bootwright MUST ship the default add-ons of the table inside
   its build, in the package format of this file.
@@ -360,6 +409,13 @@ All thirteen have version `0.1.0`.
 - **PACKAGES-40** Bootwright MUST deliver the secondary networks of an
   OpenShift cluster only through the `secondary-networks` add-on.
   Rests on DEC-74.
+- **PACKAGES-46** For `fdf-external-ceph`, Bootwright MUST hold the verified
+  Ceph FSID under [SAFETY-38](../lifecycle/safety.md) across observation,
+  export or undo, read-back and publication of the result. Verify the
+  vendor script under PACKAGES-23, mark only users created by the run
+  and stop on unexpected key rotation. Verify export completeness and
+  both storage-class parameters before placing credentials. Undo may
+  remove only verified, unshared users created by this run.
 
 ## Scenarios
 
@@ -368,7 +424,7 @@ All thirteen have version `0.1.0`.
 Proves: PACKAGES-34.
 
 - Given the binding `load-balancer` names `metallb` `0.2.0`, and the catalog
-  holds only `metallb` `0.1.0`
+  holds only `metallb` `0.1.1`
 - When the operator runs `bootwright apply`
 - Then Bootwright refuses before any change with `packages.not-in-catalog`
 
@@ -421,6 +477,40 @@ Proves: PACKAGES-14.
 - When the release image inventory returns no daemon names
 - Then the operation blocks before any package or daemon changes
 
+### PACKAGES-S7 Ambiguous exports and incompatible outputs
+
+Proves: PACKAGES-2, PACKAGES-43, PACKAGES-44.
+
+- Given a second capability exporting `url` on the Git server package
+- When an administrator admits the package
+- Then Bootwright refuses it with `packages.invalid`
+- And replacing the trust bundle with a writer token also fails admission
+
+### PACKAGES-S8 Two sites select one address range
+
+Proves: PACKAGES-7.
+
+- Given east and west targets of the same binding and a range on the eastern LAN
+- When a second override assigns that range on the isolated western LAN
+- Then validation names the western target and refuses the unreachable range
+
+### PACKAGES-S9 A pre-Git service is unavailable
+
+Proves: PACKAGES-41, PACKAGES-42.
+
+- Given an admitted Git service with an operator-supplied database
+- When validation passes but the runtime cannot authenticate to the database
+- Then Bootwright blocks the dependent installation and reports the service
+  and its recovery owner without printing credentials
+
+### PACKAGES-S10 Unsupported chart selection
+
+Proves: PACKAGES-45.
+
+- Given the GitLab package with its pinned operator and supported chart list
+- When a binding selects a chart version outside that list
+- Then validation names the affected target and `chartVersion` before any host changes
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
@@ -444,13 +534,18 @@ The descriptor of a package, in `<name>/addon.yaml`. Every field is
 | `spec.version` | string | yes | | | The package version. Bootwright compares versions only for equality. |
 | `spec.description` | string | no | | | One sentence about the add-on. |
 | `spec.target.kind` | enum | yes | | | `OpenShiftCluster`, `Fleet`, `CephCluster` or `Machine`. |
+| `spec.supportsDirect` | boolean | no | `false` | | Allows a binding to request direct Kubernetes delivery. |
 | `spec.repeatable` | boolean | no | `false` | | Several bindings may put the add-on on one object. |
 | `spec.inputs.{values,objects,secrets}[].name` | string | yes | | | The name of the input, unique among all inputs. |
 | `spec.inputs.values[].type` | enum | yes | | | `string`, `integer`, `boolean`, `list` (a YAML list), `object` (a YAML map) or `addressRanges`. |
-| `spec.inputs.objects[].kind` | enum | yes | | | `OpenShiftCluster`, `CephCluster`, `Machine`, `CephPool` or `CephFilesystem`. An object input of a Ceph resource kind makes the add-on run wait for that resource to be done. |
+| `spec.inputs.objects[].kind` | enum | yes | | | `OpenShiftCluster`, `CephCluster`, `Machine`, `CephPool`, `CephFilesystem`, `CephObjectBucket`, `LDAPServer` or `OIDCProvider`. An object input of a Ceph resource kind makes the add-on run wait for that resource to be done. |
 | `spec.inputs.secrets[].type` | enum | yes | | | The Secret type of [secrets](../trust/secrets.md) that the bound Secret must have. |
+| `spec.inputs.secrets[].parts` | string list | for `opaque` | | | Exact set of part names. Other Secret types define their parts. |
 | `spec.inputs.*[].required` | boolean | no | `true` | | Whether a binding must give the input. |
 | `spec.inputs.*[].description` | string | no | | | Text for `catalog addon info`. |
+| `spec.externalRequirements[].name` | string | yes | | | A unique DNS label identifying a service. |
+| `spec.externalRequirements[].inputRef` | string | yes | | | A required string input identifying the service or bucket prefix. |
+| `spec.externalRequirements[].check` | enum | yes | | | `dnsTLS`, `postgresql`, `redis` or `s3`. |
 | `spec.requires[].capability` | string | yes | | | A capability that must be delivered first. |
 | `spec.requires[].onInput` | string | no | | | An object input: the capability must be delivered on the bound object. Absent: on the target. |
 | `spec.flow[]` | list | yes | | | The ordered steps. At least one. |
@@ -460,9 +555,9 @@ The descriptor of a package, in `<name>/addon.yaml`. Every field is
 | `spec.flow[].k8s.source` | enum | no | `package` | | `package`: the step folder comes from the package (`k8s.path`). `repository`: the step applies a folder that people keep in the GitOps repository of the binding ([git](git.md)); the package holds no folder for it. At most one such step per add-on. |
 | `spec.flow[].k8s.path` | string | with `package` | | | The folder `k8s/<step>` of the package. |
 | `spec.flow[].k8s.values[]` | list | no | | | Value inputs written as first values. |
-| `spec.flow[].k8s.secrets[]` | list | no | | | Secret inputs whose public parts are written as first values. |
+| `spec.flow[].k8s.secrets[]` | list | no | | | Controller-only engine trust inputs of type `caBundle` (PACKAGES-6). |
 | `spec.flow[].k8s.target.facts[]` | list | no | | | Target facts written as first values. |
-| `spec.flow[].k8s.applyBy` | enum | no | `gitOps` | | `gitOps`: written to Git, applied by the engine. `bootwright`: applied by Bootwright, never in Git ([engine](engine.md)). |
+| `spec.flow[].k8s.applyBy` | enum | no | `gitOps` | | `gitOps` follows the binding's placement, including an eligible direct selection. `bootwright` is reserved for the engine package ([engine](engine.md)). |
 | `spec.flow[].k8s.sync.{selfHeal,prune,serverSideApply}` | boolean | no | `serverSideApply`: `false` | | First settings of the step's Application file. Absent `selfHeal` or `prune`: [engine](engine.md) decides. `serverSideApply`: the engine applies with server-side apply. |
 | `spec.flow[].ansible` | map | one of | | | An `ansible` step. |
 | `spec.flow[].ansible.playbook` | string | yes | | | A playbook under `ansible/`. |
@@ -479,8 +574,9 @@ The descriptor of a package, in `<name>/addon.yaml`. Every field is
 | `spec.flow[].ansible.target.facts[]` | list | no | | | Target facts given in `bw.target`. |
 | `spec.flow[].ansible.{values,objects,secrets}[]` | list | no | | | Value, object and Secret inputs given in `bw.inputs`, `bw.objects` and `bw.secrets`. |
 | `spec.flow[].ansible.outputs[].name` | string | yes | | | The name of an output. |
-| `spec.flow[].ansible.outputs[].secret` | boolean | no | `false` | | The output is kept in the keyring. |
-| `spec.flow[].ansible.outputs[].expiryOf` | string | no | | | A Secret input of the step. The output then holds the time, as an RFC 3339 date-time, at which the value that the step registered in a product expires ([secrets](../trust/secrets.md)). |
+| `spec.flow[].ansible.outputs[].type` | enum | yes | | | A value type or [Secret type](../trust/secrets.md). All Secret outputs stay in the keyring. |
+| `spec.flow[].ansible.outputs[].parts` | string list | for `opaque` | | | The exact Secret part names. |
+| `spec.flow[].ansible.outputs[].expiryOf` | string | no | | | A Secret input of the step. Requires a `string` output holding the time, as an RFC 3339 date-time, at which the value that the step registered in a product expires ([secrets](../trust/secrets.md)). |
 | `spec.flow[].placeSecrets[]` | list | one of | | | The Secrets that the step places. |
 | `spec.flow[].placeSecrets[].inputRef` | string | one of | | | A Secret input. |
 | `spec.flow[].placeSecrets[].fromStep.{stepRef,outputRef}` | string | one of | | | An earlier `ansible` step and one of its secret outputs. |
@@ -488,13 +584,33 @@ The descriptor of a package, in `<name>/addon.yaml`. Every field is
 | `spec.flow[].placeSecrets[].key` | string | no | | | The key of a value with one part. |
 | `spec.flow[].approve[].{namespace,subscription}` | string | yes | | | The namespace and the name of the Subscription. |
 | `spec.flow[].approve[].expect` | map | yes | | | Keys of [approve](#checks-and-approve), each mapped to a value input of the step. |
-| `spec.flow[].ready[]` | list | no | | | [Checks](#checks-and-approve) that must hold for the step to be done. |
-| `spec.flow[].failed[]` | list | no | | | Checks that fail the step. |
-| `spec.flow[].{ready,failed}[].{condition,field,exists}` | map | one of | | | One check per entry, with the fields that [Checks and approve](#checks-and-approve) gives. |
+| `spec.flow[].approve[].expect.startingCSV` | string | yes | | | Name of the starting CSV input. |
+| `spec.flow[].approve[].expect.{catalogSource,catalogImage}` | string | one of | | | Name of the existing catalog or pinned image input. |
+| `spec.flow[].approve[].expect.channel` | string | no | | | Name of the channel input. |
+| `spec.flow[].ready[]` | list | no | | | [Checks](#add-on-check) that must hold for the step to be done. |
+| `spec.flow[].failed[]` | list | no | | | [Checks](#add-on-check) that fail the step. |
 | `spec.flow[].failed[].for` | duration | yes | | | How long the check must hold. |
 | `spec.delivers[].capability` | string | yes | | | The capability, in lower camel case. |
-| `spec.delivers[].ready[]` | list | no | | | Checks that prove the capability, one of `condition`, `field` and `exists` per entry. Not for `CephCluster` and `Machine`. |
-| `spec.delivers[].outputs[].name` | string | yes | | | The name that other bindings read. |
+| `spec.delivers[].ready[]` | list | no | | | [Checks](#add-on-check) that prove the capability. Not for `CephCluster` and `Machine`. |
+| `spec.delivers[].outputs[].name` | string | yes | | | Unique across all capabilities. The name that other bindings read through `outputRef`. |
 | `spec.delivers[].outputs[].value` | string | one of | | | A fixed value. |
 | `spec.delivers[].outputs[].inputRef` | string | one of | | | An input of the add-on that does not go to Git. |
 | `spec.delivers[].outputs[].fromStep.{stepRef,outputRef}` | string | one of | | | An output of an earlier step. |
+
+### Add-on check
+
+Each entry of `spec.flow[].ready`, `spec.flow[].failed` and
+`spec.delivers[].ready` selects one [check](#checks-and-approve).
+
+| Field | Type | Req | Default | Change | Meaning |
+| --- | --- | --- | --- | --- | --- |
+| `{condition,field,exists}` | object | one of | | | What to verify. |
+| `{condition,field,exists}.{apiVersion,kind}` | string | yes | | | Exact resource type. |
+| `{condition,field,exists}.namespace` | string | no | | | Resource namespace. |
+| `{condition,field,exists}.name` | string | one of | | | One named resource. |
+| `{condition,field,exists}.selector.matchLabels` | map | with selector | | | Instead of a name, match every label. |
+| `condition.{type,status}` | string | yes | | | Required condition and status. |
+| `condition.reason` | string | no | | | Further restrict the condition. |
+| `field.path` | string | yes | | | Field of each resource. |
+| `field.values` | string list | one of | | | Accepted values. |
+| `field.valueFrom` | string | one of | | | Read the expected value from pinned content. |

@@ -1,0 +1,189 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+
+	"github.com/crmarques/bootwright/addons"
+	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/desiredstate"
+	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
+	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/plan"
+)
+
+func (c *command) load(ctx context.Context) (*blueprint.Admission, string, error) {
+	var files []desiredstate.SourceFile
+	input := c.dir
+	if c.dir != "" {
+		src, err := c.Reader.ReadDirectory(ctx, c.dir)
+		if err != nil {
+			return nil, "", err
+		}
+		files = src.Files
+	} else {
+		active, err := c.Store.Open(c.context)
+		if err != nil {
+			return nil, "", err
+		}
+		c.context = active.Name
+		input, files, err = active.Read(ctx)
+		if err != nil {
+			return nil, "", err
+		}
+	}
+	var packages []addons.Package
+	var err error
+	if c.Controller != nil && c.dir != "" && c.context == "" {
+		packages, err = addons.Catalog()
+	} else {
+		packages, err = c.Store.Packages()
+	}
+	// Directory validation is also a nonprivileged CI entry point. A
+	// private controller catalog cannot grant access to extra packages.
+	if c.dir != "" && errors.Is(err, os.ErrPermission) {
+		packages, err = addons.Catalog()
+	}
+	if err != nil {
+		return nil, input, err
+	}
+	b, err := blueprint.Resolve(ctx, files, packages)
+	if err != nil {
+		return nil, input, fmt.Errorf("input.invalid: %s: %w", input, err)
+	}
+	c.selectorNotes(b)
+	return b, input, nil
+}
+
+func (c *command) selectorNotes(b *blueprint.Admission) {
+	for _, field := range b.EmptySelections {
+		c.notes = append(c.notes, diagnostic{Code: "objects.empty-selection", Class: "note", Message: field + " matched no objects"})
+	}
+}
+
+func (c *command) validate(ctx context.Context) error {
+	b, input, err := c.load(ctx)
+	if err != nil {
+		return err
+	}
+	if _, err = plan.Build(b, nil, false); err != nil {
+		return err
+	}
+	result := map[string]any{"input": input, "count": len(b.Objects)}
+	if len(b.Bindings) > 0 {
+		result["bindings"] = b.Bindings
+	}
+	if c.effective {
+		result["objects"] = b.Objects
+		if e := b.EgressSelections(); len(e) > 0 {
+			result["egress"] = e
+		}
+		if len(b.ImageSources) > 0 {
+			result["imageSources"] = b.ImageSources
+		}
+	}
+	c.result = result
+	return nil
+}
+
+func (c *command) scope() (*api.TargetSet, error) {
+	if c.kind == "" {
+		if c.name != "" || c.selector != "" || c.bindings || c.path == "get" {
+			return nil, invalid("a selection requires --kind")
+		}
+		return nil, nil
+	}
+	if api.Kind(c.kind).Location() != api.Input || c.name != "" && c.selector != "" {
+		return nil, invalid("choose a blueprint kind and one of --name or --selector")
+	}
+	set := &api.TargetSet{Kind: api.Kind(c.kind)}
+	if c.name != "" {
+		for _, name := range strings.Split(c.name, ",") {
+			if name == "" || strings.ContainsAny(name, " \t\n") || slices.Contains(set.Names, name) {
+				return nil, invalid("invalid name list")
+			}
+			set.Names = append(set.Names, name)
+		}
+	} else if c.selector != "" {
+		sel, err := api.ParseSelector(c.selector)
+		if err != nil {
+			return nil, invalid(err.Error())
+		}
+		set.Selector = sel
+	} else if c.path != "get" {
+		return nil, invalid("--kind requires --name or --selector")
+	}
+	return set, nil
+}
+
+func (c *command) selected(ctx context.Context) (*blueprint.Admission, string, *api.TargetSet, error) {
+	set, err := c.scope()
+	if err != nil {
+		return nil, "", nil, err
+	}
+	b, head, err := c.load(ctx)
+	if err != nil {
+		return nil, "", nil, err
+	}
+	if set != nil {
+		for _, name := range set.Names {
+			if !slices.ContainsFunc(b.Objects, func(o api.Object) bool { return o.Kind == set.Kind && o.Metadata.Name == name }) {
+				return nil, "", nil, fmt.Errorf("cli.unknown-object: %s/%s", set.Kind, name)
+			}
+		}
+		if c.path != "get" && !slices.ContainsFunc(b.Objects, set.Matches) {
+			return nil, "", nil, errors.New("cli.empty-selection")
+		}
+	}
+	return b, head, set, nil
+}
+
+func (c *command) get(ctx context.Context) error {
+	b, head, set, err := c.selected(ctx)
+	if err != nil {
+		return err
+	}
+	active, err := c.Store.Open(c.context)
+	if err != nil {
+		return err
+	}
+	state, err := active.Records()
+	if err != nil {
+		return err
+	}
+	recovery, err := active.Recovery()
+	if err != nil {
+		return err
+	}
+	list := []map[string]any{}
+	for _, o := range b.Objects {
+		if o.Kind == set.Kind && (set.Names == nil && set.Selector == nil || set.Matches(o)) {
+			outcome := "unknown"
+			records := map[string]engine.Record{}
+			for id, r := range state.Records {
+				if r.Object != o.Identity() {
+					continue
+				}
+				if recovery != nil {
+					r.Outcome = "unknown"
+				}
+				if len(records) == 0 || outcome == "done" || r.Outcome == "unknown" {
+					outcome = r.Outcome
+				}
+				records[id] = r
+			}
+			item := map[string]any{"kind": o.Kind, "name": o.Metadata.Name, "outcome": outcome}
+			if c.output == "yaml" {
+				item["declared"] = o
+				item["records"] = records
+			}
+			list = append(list, item)
+		}
+	}
+	c.result = map[string]any{"commit": head, "objects": list}
+	return nil
+}

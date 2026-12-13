@@ -1,27 +1,10 @@
 # Infrastructure services
 
-Eight kinds declare the basic services of the platform: `Proxy`, `DNSServer`,
-`NTPServer`, `ArtifactServer`, `Registry`, `LoadBalancer`, `OIDCProvider` and
-`LDAPServer`. Bootwright builds five of them as containers on a Machine. For
-`Proxy`, `DNSServer`, `NTPServer` and `Registry` it can also use an existing
-one. It only uses the other three. This file also owns how a managed mirror is
-filled.
-
 - **Area:** `services` (rules `SERVICES-n`, codes `services.*`)
-- **Owns:** which services Bootwright builds and which it only uses; what each service serves; where a managed service may run; its ports and its firewall service; how a consumer selects a service; mirrors as declared sources and the fill of a managed mirror; the fields of the eight kinds.
-- **Related:** [machines](machines.md), [networks](networks.md), [os](os.md), [openshift](openshift.md), [ceph-resources](ceph-resources.md), [controller](controller.md), [versions](../gitops/versions.md), [safety](../lifecycle/safety.md), [trust](../trust/trust.md), [secrets](../trust/secrets.md), [environment](../api/environment.md)
-
-## Scope
-
-Out of this file:
-
-- The Machine and its addresses: [machines](machines.md). Networks and their CIDRs: [networks](networks.md).
-- The fields with which a Machine, an install profile or a cluster selects a service, and how a cluster uses a mirror: [machines](machines.md), [os](os.md), [openshift](openshift.md).
-- Secret types, generated certificates and the check that a stored value fits its use: [secrets](../trust/secrets.md). The classes of sensitive effects: [safety](../lifecycle/safety.md).
-- Image references, declared sources and the record of what was used: [trust](../trust/trust.md).
-- The controller as a declared Machine, client tools of a product version, and `install`: [controller](controller.md).
-- Release folders and versions in Git: [versions](../gitops/versions.md). The Git server: [git](../gitops/git.md).
-- How a Ceph object gateway uses `LDAPServer` and `OIDCProvider`: [ceph-resources](ceph-resources.md).
+- **Owns:** Managed and external services, client routing through `EgressProfile` and
+  image mirrors
+- **Related:** [machines](machines.md), [networks](networks.md),
+  [secrets](../trust/secrets.md), [trust](../trust/trust.md)
 
 ## Model
 
@@ -36,10 +19,11 @@ Out of this file:
 | `OIDCProvider` | uses only | token sign-in for Ceph | none |
 | `LDAPServer` | uses only | directory sign-in for Ceph | none |
 
-`Proxy`, `DNSServer`, `NTPServer` and `Registry` have `spec.management`:
-`managed` (Bootwright builds it) or `external` (it exists, and Bootwright only
-reads its declaration). An `ArtifactServer` is always managed. A
-`LoadBalancer`, an `OIDCProvider` and an `LDAPServer` are always external.
+`Proxy`, `DNSServer`, `NTPServer` and `Registry` each select one block.
+With `spec.managed` Bootwright runs the service. With `spec.external` it
+reads the connection settings for an existing service. An `ArtifactServer`
+is always managed. A `LoadBalancer`, an `OIDCProvider` and an `LDAPServer`
+are always external.
 
 A consumer selects a service by the name of its object, and a managed service
 also by an endpoint. It reaches a managed service at the address of that
@@ -94,6 +78,17 @@ gives `unknown`, never `absent`.
 
 ### Kinds and placement
 
+- **SERVICES-57** For a Proxy, DNSServer, NTPServer or Registry, the
+  declaration MUST select exactly one of `managed` and `external`. Defaults
+  may fill safe fields only inside the selected block. Refuse an inherited
+  mode, placement, source or trust exception. A mode switch is immutable.
+- **SERVICES-58** Bootwright MUST resolve each endpoint by its stable name
+  and `addressRef` on the selected Machine. Require unique names and fail
+  unresolved selections before provisioning. Where a sole endpoint becomes
+  ambiguous, require an explicit `endpointRef`. If no endpoints are declared,
+  require a specific non-wildcard bind IP and use it for readiness. An
+  ArtifactServer always needs at least one named endpoint.
+
 - **SERVICES-1** Bootwright MUST run a managed service as one container under
   one systemd unit, on the network of its Machine, so that the declared bind
   address and port are the real sockets.
@@ -103,7 +98,6 @@ gives `unknown`, never `absent`.
   is not the controller and whose operating system Bootwright does not install
   (`install`), Bootwright MUST refuse the command with
   `services.host-not-supported`.
-  Rests on DEC-92.
 
 A `provided` Machine and a cluster member stay in the hands of whoever
 provides them. Bootwright opens ports only on a system that it installed or
@@ -113,18 +107,22 @@ on the controller, which `install` prepares.
   install it with the package manager of the Machine before it builds the
   service.
 - **SERVICES-5** Bootwright MUST pull the image of a managed service through
-  the proxy of its Machine: `spec.proxy` for the controller, else the
-  `spec.proxy` of the Machine's `MachineInstallProfile`.
+  the proxy of its Machine: `spec.egressProfileRef` for the controller, else the
+  `spec.egressProfileRef` of the Machine's `MachineInstallProfile`.
 
 The pull follows `TRUST-1`. An image is a tag or a digest, as
 [trust](../trust/trust.md) states. Without `image`, the Bootwright build
-supplies the default image of the kind.
+supplies the default image of the kind. Use a fully qualified registry,
+repository and explicit version. The controller resolves each tag once
+per operation and includes the digest in the approved request. Reuse it
+on continuation and recovery. A changed digest requires a new trust
+decision under [TRUST-31](../trust/trust.md).
 
 ### Addresses and ports
 
-- **SERVICES-6** Where `bindAddress` is absent, Bootwright MUST bind the one IP
-  address that every endpoint names, `::` when the endpoints are several IPv6
-  addresses, and `0.0.0.0` in every other case.
+- **SERVICES-6** Without `bindAddress`, Bootwright MUST require at least one
+  endpoint. Bind the shared IP if all endpoints name one address, `::`
+  for several IPv6 addresses, and `0.0.0.0` otherwise.
 - **SERVICES-7** If `bindAddress` is a wildcard (`0.0.0.0` or `::`) and no
   endpoint is declared, or if it is not a wildcard and an endpoint names
   another IP address, Bootwright MUST refuse the input with `input.invalid`.
@@ -167,7 +165,9 @@ for `DNSServer`, and UDP 123 for `NTPServer`.
   Bootwright MUST restart the service.
 - **SERVICES-17** When `destroy` removes a managed service, Bootwright MUST
   remove only its unit, container, firewall service and service directory,
-  and MUST NOT follow a link or remove an image.
+  and MUST NOT follow a link or remove an image. Once removal begins,
+  retry MUST verify the same creator, claim and remaining resources.
+  The partially removed service need no longer answer requests.
 - **SERVICES-18** Bootwright MUST read a managed service as `absent` only when
   its unit, container, firewall service and service directory are all absent
   by positive proof.
@@ -177,7 +177,14 @@ answers each of its records over UDP and TCP, an NTPServer returns a time
 reply, a Registry answers an authenticated `GET /v2/`, and an ArtifactServer
 answers over HTTPS.
 
-### Proxy
+### Client routing
+
+- **SERVICES-60** An EgressProfile MUST select a Proxy and one unambiguous endpoint. Each bypass entry MUST be a distinct host, domain suffix or CIDR.
+- **SERVICES-61** The consumer MUST select one complete profile by reference. An explicit null suppresses inheritance and selects direct access. Profile changes follow each consumer's change class.
+- **SERVICES-62** A registry consumer MUST use only pull access. A mirror route MUST preserve the approved origin and digest. With `NeverContactSource` require at least one mirror and refuse uncovered content before installation.
+- **SERVICES-63** Clients MUST own directory bind credentials, filters and OIDC registration. A shared provider supplies server identity and trust.
+
+### Proxy behavior
 
 - **SERVICES-19** Bootwright MUST configure a managed Proxy and a managed
   NTPServer to serve only the client set: loopback, the CIDR of each declared
@@ -194,7 +201,7 @@ answers over HTTPS.
 - **SERVICES-23** Bootwright MUST configure a managed Proxy without client
   authentication and without a cache.
 
-### DNSServer
+### DNS resolution
 
 - **SERVICES-24** Bootwright MUST configure a managed DNSServer with a record
   for the name of each declared Machine, for the API name, internal API name
@@ -213,7 +220,7 @@ answers over HTTPS.
 - **SERVICES-29** Bootwright MUST NOT change the resolver of the Machine of a
   managed DNSServer.
 
-### NTPServer
+### Time synchronization
 
 - **SERVICES-30** Bootwright MUST NOT let a managed NTPServer change the clock
   of its Machine.
@@ -223,12 +230,12 @@ answers over HTTPS.
 
 Readiness of an NTPServer proves that it answers, not that it is synchronized.
 
-### Registry
+### Image distribution
 
 - **SERVICES-32** Bootwright MUST serve a managed Registry over HTTPS only.
 - **SERVICES-33** Bootwright MUST make a managed Registry require
   authentication, with a password file that it derives from the
-  `usernamePassword` Secret of `credentialsRef`.
+  `usernamePassword` Secret of `pullCredentialsRef`. The public endpoint is read-only. Reserve `credentialsRef` for isolated mirror fills.
 - **SERVICES-34** Before the readiness check sends the credential, Bootwright
   MUST verify that the Registry presents the declared certificate.
 - **SERVICES-35** When `destroy` removes a managed Registry, Bootwright MUST
@@ -238,7 +245,7 @@ Readiness of an NTPServer proves that it answers, not that it is synchronized.
 The class is defined in [safety](../lifecycle/safety.md). After a rebuild the
 Registry starts empty, and the fill of the mirror refills it.
 
-### ArtifactServer
+### Artifact delivery
 
 - **SERVICES-36** Bootwright MUST serve an ArtifactServer over HTTPS only.
 - **SERVICES-37** Bootwright MUST let a step that publishes into an
@@ -252,10 +259,10 @@ Registry starts empty, and the fill of the mirror refills it.
 - **SERVICES-41** Before a publication counts as done, Bootwright MUST fetch
   its first byte through the real port with verified TLS.
 
-Private content is the secret install material of a Machine. Only the
-installer fetches it, over verified TLS ([os](os.md)). Where a Machine
-declares `virtualMedia.verification: unverified`, its BMC fetches the install
-image, which holds no secret, without verification.
+Private content includes the [installer's private files](os.md) and every
+[OpenShift install or join image](openshift.md). Fetch it only over verified
+TLS. The [media exception](machines.md#trust-of-the-bmc) applies exclusively
+to images proven free of secrets.
 
 ### Serving certificates
 
@@ -287,11 +294,16 @@ cycle, refused as `plan.cycle`. An external service gives no order.
 - **SERVICES-47** If an `LDAPServer` declares a URL that does not start with
   `ldaps://`, Bootwright MUST refuse the input with `input.invalid`.
 - **SERVICES-48** Where an external Proxy or Registry declares
-  `tlsVerification: unverified`, Bootwright MUST list that declaration as a
-  `trust` effect.
+  `external.tls.verification` as `unverified`, Bootwright MUST list the
+  exception as a `trust` effect.
 - **SERVICES-49** When a Registry or an ArtifactServer becomes a declared
   source of content for the first time, Bootwright MUST list it as a `trust`
   effect.
+
+- **SERVICES-59** Before trusting a token the consumer MUST verify
+  the issuer against the exact `issuerURL` in addition to verifying TLS.
+  A trusted site that reports a different issuer never satisfies the check.
+  Keep network checks in the consumer's readiness step.
 
 ### Mirrors
 
@@ -299,7 +311,6 @@ cycle, refused as `plan.cycle`. An external service gives no order.
   Bootwright MUST copy that release into the Registry with the vendor's mirror
   tool, keeping the release signatures with the release, before the install
   of the cluster starts.
-  Rests on DEC-93.
 - **SERVICES-51** Bootwright MUST mirror only the releases selected by
   [release planning](../gitops/versions.md). An installation needs the
   input release, or the Git target for `direct`. A `replay` also needs each
@@ -390,6 +401,32 @@ Proves: SERVICES-15.
 - Then Bootwright records the service as `unknown` and blocks what needs it with `safety.unknown-state`
 - And the next `apply` observes the service before it acts
 
+### SERVICES-S8 A trusted server presents a different issuer
+
+Proves: SERVICES-59.
+
+- Given an OIDC provider with a trusted certificate
+- When its advertised issuer differs from the configured URL
+- Then the consumer refuses sign-in
+
+### SERVICES-S9 An isolated time service
+
+Proves: SERVICES-3, SERVICES-6, SERVICES-7, SERVICES-30, SERVICES-57, SERVICES-58.
+
+- Given a local controller with a contact IP and one managed NTPServer
+- When the operator applies its blueprint with no published repository
+- Then the endpoint answers without a clock change, publication or hand-off
+- And omitting both the endpoint and the bind address is refused
+
+### SERVICES-S10 Separate credentials and client routes
+
+Proves: SERVICES-60, SERVICES-61, SERVICES-62, SERVICES-63.
+
+- Given two gateways sharing one directory and consumers sharing a profile
+- When one client overrides its bind filter and suppresses inherited egress
+- Then only that client changes and the server retains its original trust
+- And a disconnected image source without a mirror is refused
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
@@ -400,24 +437,33 @@ Proves: SERVICES-15.
 
 ## Fields
 
-Change class: `management` and `machineRef` are `immutable`. Every other
+The mode and `machineRef` are `immutable`. Every other
 field is `live`. A new version of a Secret counts as a change of the field
 that names it.
 
 ### Fields of every managed service
 
-`management` exists on `Proxy`, `DNSServer`, `NTPServer` and `Registry`. The
-other fields apply to an `ArtifactServer` and to a managed `Proxy`,
-`DNSServer`, `NTPServer` and `Registry`, and are forbidden when `external`.
+The next table applies to Proxy, DNSServer, NTPServer and Registry.
+Single-mode services declare their own fields below. Endpoint lists are
+keyed by name. Reordering an endpoint list changes no selection.
 
 | Field | Type | Req | Default | Change | Meaning |
 | --- | --- | --- | --- | --- | --- |
-| `spec.management` | string | yes, where it exists | | immutable | `managed` or `external`. `ArtifactServer` is always managed; `LoadBalancer`, `OIDCProvider` and `LDAPServer` are always external; these four have no such field. |
-| `spec.machineRef` | string | managed | | immutable | The Machine that runs the service. See SERVICES-3. |
-| `spec.image` | string | no | build default | live | Image reference, a tag or a digest. |
-| `spec.bindAddress` | string | no | derived | live | IP address to bind. See SERVICES-6. |
-| `spec.endpoints[].name` | string | yes | | live | Name of the endpoint, unique in the object. An `ArtifactServer` needs at least one. |
-| `spec.endpoints[].addressRef` | string | yes | | live | Name of an address that the Machine declares. |
+| `spec.managed` | object | one of two | | immutable | Deploy the service on a Machine. |
+| `spec.external` | object | one of two | | immutable | Use a pre-existing service. |
+| `spec.managed.machineRef` | string | managed | | immutable | The Machine that runs the service. See SERVICES-3. |
+| `spec.managed.image` | string | no | build default | live | Image reference, a tag or a digest. |
+| `spec.managed.bindAddress` | string | no | derived | live | IP address to bind. See SERVICES-6. |
+| `spec.managed.endpoints[].name` | string | yes | | live | Name of the endpoint, unique in the object. |
+| `spec.managed.endpoints[].addressRef` | string | yes | | live | Name of an assignment or contact on the Machine. |
+
+### EgressProfile
+
+| Field | Type | Req | Default | Change | Meaning |
+| --- | --- | --- | --- | --- | --- |
+| `spec.proxyRef` | string | yes | | live | The Proxy used by clients selecting this profile. |
+| `spec.endpointRef` | string | no | sole endpoint | live | Required with multiple managed endpoints. |
+| `spec.noProxy` | list of strings | no | | live | Explicit host names, domain suffixes and CIDRs reached directly. |
 
 ### Proxy
 
@@ -426,13 +472,13 @@ an existing proxy.
 
 | Field | Type | Req | Default | Change | Meaning |
 | --- | --- | --- | --- | --- | --- |
-| `spec.port` | integer | no | `3128` | live | Port, 1 to 65535. Managed only. |
-| `spec.allowedDestinations[]` | string list | no | all remote | live | A name, a `.domain` suffix (the domain and every name below it) or an IP address, each with an optional `:port`. Without a port: 80 and 443. Managed only. |
-| `spec.connection.httpProxy` | string | external | | live | URL of the proxy for HTTP: scheme, host and port; no user, path, query or fragment. |
-| `spec.connection.httpsProxy` | string | external | | live | The same, for HTTPS. At least one of the two is required. |
-| `spec.connection.credentialsRef` | string | no | | live | `usernamePassword` Secret that the proxy asks for. External only. |
-| `spec.connection.trustBundleRef` | string | no | system trust | live | `caBundle` Secret that verifies the proxy. External only. |
-| `spec.connection.tlsVerification` | string | no | `verified` | live | `verified` or `unverified`. External only. `unverified` is a `trust` effect (SERVICES-48). |
+| `spec.managed.port` | integer | no | `3128` | live | Port, 1 to 65535. Managed only. |
+| `spec.managed.allowedDestinations[]` | string list | no | all remote | live | A name, a `.domain` suffix (the domain and every name below it) or an IP address, each with an optional `:port`. Without a port: 80 and 443. Managed only. |
+| `spec.external.httpProxy` | string | at least one of the two URLs | | live | URL of the proxy for HTTP: scheme, host and port; no user, path, query or fragment. |
+| `spec.external.httpsProxy` | string | at least one of the two URLs | | live | The same, for HTTPS. At least one of the two is required. |
+| `spec.external.credentialsRef` | string | no | | live | `usernamePassword` Secret that the proxy asks for. External only. |
+| `spec.external.tls.trustBundleRef` | string | no | system trust | live | `caBundle` Secret that verifies the proxy. External only. |
+| `spec.external.tls.verification` | string | no | `verified` | live | `verified` or `unverified`. External only. `unverified` is a `trust` effect (SERVICES-48). |
 
 ### DNSServer
 
@@ -441,10 +487,10 @@ exists.
 
 | Field | Type | Req | Default | Change | Meaning |
 | --- | --- | --- | --- | --- | --- |
-| `spec.address` | string | external | | live | IP address of the resolver. The port is 53. |
-| `spec.forwarders[]` | string list | no | none | live | IP addresses of resolvers for queries outside every forward zone. Managed only. |
-| `spec.forwardZones[].domain` | string | yes | | live | Lower-case DNS suffix, no wildcard, no trailing dot, unique. Managed only. |
-| `spec.forwardZones[].forwarders[]` | string list | yes | | live | IP addresses that answer this zone. At least one. |
+| `spec.external.address` | string | external | | live | IP address of the resolver. The port is 53. |
+| `spec.managed.forwarders[]` | string list | no | none | live | IP addresses of resolvers for queries outside every forward zone. Managed only. |
+| `spec.managed.forwardZones[].domain` | string | yes | | live | Lower-case DNS suffix, no wildcard, no trailing dot, unique. Managed only. |
+| `spec.managed.forwardZones[].forwarders[]` | string list | yes | | live | IP addresses that answer this zone. At least one. |
 
 ### NTPServer
 
@@ -453,8 +499,8 @@ that exists.
 
 | Field | Type | Req | Default | Change | Meaning |
 | --- | --- | --- | --- | --- | --- |
-| `spec.address` | string | external | | live | IP address or DNS name of the time server. The port is 123. |
-| `spec.upstreamSources[]` | string list | no | none | live | IP addresses or DNS names that a managed NTPServer follows. Managed only. |
+| `spec.external.address` | string | external | | live | IP address or DNS name of the time server. The port is 123. |
+| `spec.managed.upstreamSources[]` | string list | no | none | live | IP addresses or DNS names that a managed NTPServer follows. Managed only. |
 
 ### ArtifactServer
 
@@ -462,6 +508,11 @@ A managed file server over HTTPS that consumers publish into.
 
 | Field | Type | Req | Default | Change | Meaning |
 | --- | --- | --- | --- | --- | --- |
+| `spec.machineRef` | string | managed | | immutable | The Machine that runs the service. See SERVICES-3. |
+| `spec.image` | string | no | build default | live | Image reference, a tag or a digest. |
+| `spec.bindAddress` | string | no | derived | live | IP address to bind. See SERVICES-6. |
+| `spec.endpoints[].name` | string | yes | | live | Name of the endpoint, unique in the object. An `ArtifactServer` needs at least one. |
+| `spec.endpoints[].addressRef` | string | yes | | live | Name of an assignment or contact on the Machine. |
 | `spec.tls.secretRef` | string | yes | | live | `tlsCertificate` Secret that the server presents. |
 | `spec.tls.minVersion` | string | no | `TLSv1.2` | live | `TLSv1.2` or `TLSv1.3`. |
 | `spec.port` | integer | no | `8443` | live | Port, 1 to 65535. |
@@ -473,13 +524,16 @@ A managed Registry stores pushed images until `destroy`. Consumers reach it at
 
 | Field | Type | Req | Default | Change | Meaning |
 | --- | --- | --- | --- | --- | --- |
-| `spec.port` | integer | no | `5000` | live | Port, 1 to 65535. Managed only. |
-| `spec.tls.secretRef` | string | managed | | live | `tlsCertificate` Secret that the Registry presents. Managed only. |
-| `spec.tls.minVersion` | string | no | `TLSv1.2` | live | `TLSv1.2` or `TLSv1.3`. Managed only. |
-| `spec.credentialsRef` | string | managed | | live | Managed: `usernamePassword` Secret of the push and pull login. External: `usernamePassword` or `dockerConfigJson`, optional. |
-| `spec.trustBundleRef` | string | no | system trust | live | `caBundle` Secret that consumers use to verify the Registry. |
-| `spec.url` | string | external | | live | Location of the Registry, without credentials. |
-| `spec.tlsVerification` | string | no | `verified` | live | `verified` or `unverified`. External only. `unverified` is a `trust` effect (SERVICES-48). |
+| `spec.managed.port` | integer | no | `5000` | live | Port, 1 to 65535. |
+| `spec.managed.tls.secretRef` | string | yes | | live | `tlsCertificate` Secret presented by the Registry. |
+| `spec.managed.tls.minVersion` | string | no | `TLSv1.2` | live | `TLSv1.2` or `TLSv1.3`. |
+| `spec.managed.credentialsRef` | string | yes | | live | `usernamePassword` Secret for the mirror writer. |
+| `spec.managed.pullCredentialsRef` | string | yes | | live | Separate read-only `usernamePassword` for consumers. |
+| `spec.managed.trustBundleRef` | string | no | system trust | live | `caBundle` Secret for clients of this Registry. |
+| `spec.external.url` | string | yes | | live | HTTPS endpoint without credentials. |
+| `spec.external.credentialsRef` | string | no | | live | `usernamePassword` or `dockerConfigJson` Secret. |
+| `spec.external.tls.trustBundleRef` | string | no | system trust | live | `caBundle` Secret used for verification. |
+| `spec.external.tls.verification` | string | no | `verified` | live | `verified` or `unverified`. An exception is a `trust` effect (SERVICES-48). |
 
 ### LoadBalancer
 
@@ -509,12 +563,7 @@ always on.
 | --- | --- | --- | --- | --- | --- |
 | `spec.urls[]` | string list | yes | | live | `ldaps://host[:port]` URLs, in order of use, unique. No path, user, query or fragment. |
 | `spec.trustBundleRef` | string | no | system trust | live | `caBundle` Secret that verifies the directory. |
-| `spec.bindDN` | string | yes | | live | The DN that a consumer binds as. |
-| `spec.bindPasswordRef` | string | yes | | live | `token` Secret whose part `token` is the password of `bindDN`. |
-| `spec.users.baseDN` | string | yes | | live | Search base of the users. |
-| `spec.users.nameAttribute` | string | yes | | live | Attribute that a sign-in name matches, for example `uid` or `sAMAccountName`. |
-| `spec.users.filter` | string | no | none | live | Extra LDAP filter in balanced parentheses. It holds no `@USERNAME@` token. |
-| `spec.activeDirectory.realm` | string | no | | live | Declares an Active Directory domain with this realm. |
+| `spec.activeDirectory.realm` | string | with `activeDirectory` | | live | Declares an Active Directory domain with this realm. |
 
 ```yaml
 apiVersion: bootwright.io/v1alpha1
@@ -528,13 +577,6 @@ spec:
     - ldaps://dc-02.example.test:636
 
   trustBundleRef: ceph-ldap-ca-bundle
-  bindDN: "CN=svc ceph,OU=Service Accounts,DC=example,DC=test"
-  bindPasswordRef: ceph-ldap-bind-password
-
-  users:
-    baseDN: "OU=People,DC=example,DC=test"
-    nameAttribute: sAMAccountName
-    filter: "(memberOf=CN=ceph-object-users,OU=Groups,DC=example,DC=test)"
 
   activeDirectory:
     realm: EXAMPLE.TEST

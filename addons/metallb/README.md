@@ -1,5 +1,8 @@
 # metallb
 
+An `AddonBinding` can select `direct` with an explicit access grant or
+`gitOps` with a repository for this package.
+
 MetalLB gives services of type `LoadBalancer` an address on a bare-metal
 OpenShift cluster. This add-on installs it in layer-2 mode.
 

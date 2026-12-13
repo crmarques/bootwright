@@ -32,9 +32,12 @@ spec:
     pullSecretRef: openshift-pull-secret
 
     registries:
-      credentials:
-        - registry: cp.icr.io
-          credentialsRef: ceph-registry-credentials
+      sources:
+        - registryRef: openshift-vendor
+          repositoryPrefix: openshift-release-dev
+
+        - registryRef: ceph-vendor
+          repositoryPrefix: cp/ibm-ceph
 
     nodeSSH:
       keyPairRef: hub-east-cluster-admin-ssh-key
@@ -49,6 +52,12 @@ spec:
 
     serviceNetwork:
       - 198.19.32.0/20
+
+  placement:
+    spread:
+      - role: controlPlane
+        across: host
+        enforcement: required
 
   nodes:
     - name: master-01

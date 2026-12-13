@@ -1,0 +1,13 @@
+# The managed Git server. The binding git-server installs GitLab on hub-east;
+# the address is the DNS name that the certificate gitlab-tls covers.
+apiVersion: bootwright.io/v1alpha1
+kind: GitServer
+metadata:
+  name: platform-git
+
+spec:
+  managed:
+    addonBindingRef: git-server
+    url: https://git.example.test
+    namespace: platform
+    managementTokenRef: gitlab-owner-token

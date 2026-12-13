@@ -38,7 +38,7 @@ metadata:
 spec:
   addon:
     name: git-content
-    version: 0.1.0
+    version: 0.1.1
 
   targets:
     kind: OpenShiftCluster
@@ -46,8 +46,9 @@ spec:
       matchLabels:
         role: workload
 
-  afterRefs:
-    - governance-quotas
+  dependsOn:
+    sameTargetRefs:
+      - governance-quotas
 
   gitOps:
     repositoryRef: platform
@@ -65,7 +66,7 @@ metadata:
 spec:
   addon:
     name: git-content
-    version: 0.1.0
+    version: 0.1.1
 
   targets:
     kind: OpenShiftCluster
@@ -93,7 +94,7 @@ The add-on has no inputs.
 ## What it delivers
 
 No capability and no output. The step `content` is done when the engine has
-applied the folder at the commit that holds it. A binding can use `afterRefs` to
+applied the folder at the commit that holds it. A binding can use `dependsOn.sameTargetRefs` to
 order another add-on after this one on the same target.
 
 ## What a removal leaves behind

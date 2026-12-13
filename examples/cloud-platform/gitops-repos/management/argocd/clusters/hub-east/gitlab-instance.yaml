@@ -5,7 +5,7 @@ metadata:
   namespace: openshift-gitops
 
 spec:
-  project: management
+  project: layer-management
 
   source:
     repoURL: https://git.example.test/platform/management.git

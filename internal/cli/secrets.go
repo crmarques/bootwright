@@ -1,0 +1,248 @@
+package cli
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"io"
+	"maps"
+	"os"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/desiredstate"
+)
+
+func (c *command) generate(ctx context.Context) error {
+	var names []string
+	if c.name != "" {
+		for _, n := range strings.Split(c.name, ",") {
+			if n == "" || strings.ContainsAny(n, " \t\n") || slices.Contains(names, n) {
+				return invalid("invalid Secret names")
+			}
+			names = append(names, n)
+		}
+	}
+	active, err := c.Store.Open(c.context)
+	if err != nil {
+		return err
+	}
+	c.context = active.Name
+	b, head, err := c.load(ctx)
+	if err != nil {
+		return err
+	}
+	changes, err := active.Generate(b.Objects, names, c.renew, true)
+	if err != nil {
+		return err
+	}
+	c.result = map[string]any{"commit": head, "generate": changes}
+	if len(changes) == 0 {
+		return nil
+	}
+	if err = c.authorize(c.result); err != nil || c.dry {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	current, err := active.Head(ctx)
+	if err != nil {
+		return err
+	}
+	if current != head {
+		return errors.New("blueprint changed during review")
+	}
+	_, err = active.Generate(b.Objects, names, c.renew, false)
+	return err
+}
+
+func (c *command) listSecrets(ctx context.Context) error {
+	b, _, err := c.load(ctx)
+	if err != nil {
+		return err
+	}
+	active, err := c.Store.Open(c.context)
+	if err != nil {
+		return err
+	}
+	ring, err := active.Keyring()
+	if err != nil {
+		return err
+	}
+	list := []map[string]any{}
+	if c.produced {
+		for _, name := range slices.Sorted(maps.Keys(ring)) {
+			prefix, rest, _ := strings.Cut(name, "/")
+			object, _, ok := strings.Cut(rest, "/")
+			if !ok || prefix == "outputs" {
+				continue
+			}
+			v := ring.Current(name)
+			list = append(list, map[string]any{"object": prefix + "/" + object, "parts": slices.Sorted(maps.Keys(v.Parts)), "version": v.ID})
+		}
+		c.result = map[string]any{"produced": list}
+		return nil
+	}
+	used := map[string]bool{}
+	for _, refs := range b.Needs {
+		for _, ref := range refs {
+			used[ref] = true
+		}
+	}
+	for _, o := range b.Objects {
+		if spec, ok := o.Spec.(*api.SecretSpec); ok {
+			status := "missing"
+			v := ring.Current(o.Metadata.Name)
+			if v.ID != "" {
+				status = "present"
+			}
+			if !used[o.Identity()] {
+				status = "unused"
+			}
+			row := map[string]any{"name": o.Metadata.Name, "type": spec.Type, "status": status, "parts": slices.Sorted(maps.Keys(v.Parts))}
+			if !v.Expires.IsZero() {
+				row["expires"] = v.Expires
+			}
+			list = append(list, row)
+		}
+	}
+	c.result = map[string]any{"secrets": list}
+	return nil
+}
+
+func (c *command) setSecret(ctx context.Context) error {
+	if (c.name == "") == (c.of == "") {
+		return invalid("select --name or --of")
+	}
+	active, err := c.Store.Open(c.context)
+	if err != nil {
+		return err
+	}
+	c.context = active.Name
+	b, head, err := c.load(ctx)
+	if err != nil {
+		return err
+	}
+	name, spec, err := c.secretSpec(b.Objects)
+	if err != nil {
+		return err
+	}
+	var data []byte
+	if c.file != "" {
+		data, err = c.Reader.ReadPrivate(ctx, c.file)
+		if err != nil {
+			return errors.New("secrets.value-invalid: cannot read owner-only file")
+		}
+	} else {
+		if os.Getenv("SUDO_UID") != "" {
+			return errors.New("secrets.reveal-logged: use an owner-only file")
+		}
+		if c.In == nil {
+			return invalid("provide a private file or standard input")
+		}
+		data, err = io.ReadAll(io.LimitReader(c.In, desiredstate.MaxFileBytes+1))
+		if err != nil || len(data) > desiredstate.MaxFileBytes {
+			return errors.New("secrets.value-invalid")
+		}
+	}
+	defer clear(data)
+	prior, err := active.Set(name, spec, c.part, c.expires, data, "", true)
+	if err != nil {
+		return err
+	}
+	if err = c.authorize(map[string]string{"set": name, "commit": head}); err != nil || c.dry {
+		return err
+	}
+	current, err := active.Head(ctx)
+	if err != nil {
+		return err
+	}
+	if current != head {
+		return errors.New("blueprint changed during review")
+	}
+	_, err = active.Set(name, spec, c.part, c.expires, data, prior, false)
+	c.result = map[string]string{"name": name, "status": "present"}
+	return err
+}
+
+func (c *command) secretSpec(objects []api.Object) (string, *api.SecretSpec, error) {
+	for _, o := range objects {
+		if o.Kind == api.Secret && c.name == o.Metadata.Name {
+			return c.name, o.Spec.(*api.SecretSpec), nil
+		}
+		if c.of != o.Identity() {
+			continue
+		}
+		var parts []string
+		switch spec := o.Spec.(type) {
+		case *api.OpenShiftClusterSpec:
+			parts = []string{"kubeconfig", "kubeadmin-password", "installer-state"}
+		case *api.CephClusterSpec:
+			parts = []string{"admin-keyring", "admin-config"}
+		case *api.CephClientSpec:
+			parts = []string{"key"}
+		case *api.MachineSpec:
+			if spec.OS.Install != nil {
+				parts = []string{"ssh-host-keys"}
+			}
+		}
+		if len(parts) == 1 && c.part == "" {
+			c.part = parts[0]
+		}
+		if !slices.Contains(parts, c.part) {
+			return "", nil, invalid("expected a produced part of the selected object")
+		}
+		// Produced parts can be recovered independently, one opaque value at a time.
+		return c.of + "/" + c.part, &api.SecretSpec{Type: "opaque", Parts: []string{c.part}}, nil
+	}
+	return "", nil, errors.New("cli.unknown-object: undeclared credential")
+}
+
+func (c *command) showSecret(ctx context.Context) error {
+	if (c.name == "") == (c.of == "") || c.part == "" {
+		return invalid("select --name or --of and --part")
+	}
+	if c.outputFile == "" && os.Getenv("SUDO_UID") != "" {
+		return errors.New("secrets.reveal-logged: use --output-file")
+	}
+	b, _, err := c.load(ctx)
+	if err != nil {
+		return err
+	}
+	active, err := c.Store.Open(c.context)
+	if err != nil {
+		return err
+	}
+	name, spec, err := c.secretSpec(b.Objects)
+	if err != nil {
+		return err
+	}
+	data, err := active.Reveal(name, c.part, spec.Type)
+	if err != nil {
+		return err
+	}
+	defer clear(data)
+	if c.outputFile != "" {
+		if err = c.Writer.File(ctx, c.outputFile, data); err != nil {
+			return err
+		}
+		c.result = map[string]string{"part": c.part, "file": c.outputFile}
+		return nil
+	}
+	if c.output == "text" {
+		if _, err = c.Out.Write(data); err != nil {
+			return errors.New("credential output failed")
+		}
+		c.path = ""
+		return nil
+	}
+	content, encoding := string(data), "utf-8"
+	if !utf8.Valid(data) {
+		content, encoding = base64.StdEncoding.EncodeToString(data), "base64"
+	}
+	c.result = map[string]string{"content": content, "encoding": encoding}
+	return nil
+}

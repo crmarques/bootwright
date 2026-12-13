@@ -11,7 +11,7 @@ metadata:
 spec:
   addon:
     name: fdf-external-ceph
-    version: 0.1.0
+    version: 0.1.1
 
   targets:
     kind: OpenShiftCluster
@@ -41,7 +41,6 @@ spec:
     - targets:
         names:
           - ocp-east
-
       inputs:
         objects:
           rbdPool: fdf-ocp-east-rbd
@@ -49,7 +48,6 @@ spec:
     - targets:
         names:
           - ocp-west
-
       inputs:
         objects:
           rbdPool: fdf-ocp-west-rbd
@@ -57,7 +55,6 @@ spec:
     - targets:
         names:
           - hub-east
-
       inputs:
         objects:
           rbdPool: fdf-hub-east-rbd
@@ -65,7 +62,6 @@ spec:
     - targets:
         names:
           - hub-west
-
       inputs:
         objects:
           rbdPool: fdf-hub-west-rbd

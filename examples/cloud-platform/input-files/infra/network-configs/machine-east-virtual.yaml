@@ -1,7 +1,7 @@
 # The virtual machines of hub-east: eth0 on the machine network, eth1 on the
 # Ceph public network.
 apiVersion: bootwright.io/v1alpha1
-kind: NetworkConfig
+kind: MachineNetworkConfig
 metadata:
   name: machine-east-virtual
 
@@ -16,11 +16,9 @@ spec:
         type: ethernet
         state: up
         mtu: 1500
-
         ipv4:
           enabled: true
           dhcp: false
-
         ipv6:
           enabled: false
 
@@ -28,11 +26,9 @@ spec:
         type: ethernet
         state: up
         mtu: 1500
-
         ipv4:
           enabled: true
           dhcp: false
-
         ipv6:
           enabled: false
 

@@ -5,7 +5,7 @@ metadata:
   namespace: openshift-gitops
 
 spec:
-  project: cluster-base
+  project: layer-cluster-base
 
   source:
     repoURL: https://git.example.test/platform/cluster-base.git

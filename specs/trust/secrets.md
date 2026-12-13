@@ -1,40 +1,10 @@
 # Secrets
 
-This file governs the `Secret` kind and the values behind it: the types and
-their parts, how Bootwright generates a value, the keyring, versions and
-expiry, produced values, and the Secrets that Bootwright places in a cluster.
-It also owns the `secret` commands. A `Secret` object never holds a value. It
-says only that a value exists and what shape the value has.
-
 - **Area:** `secrets` (rules `SECRETS-n`, codes `secrets.*`)
-- **Owns:** the Secret types and parts, public parts, `spec.generate`
-  (authorities, signed certificates, bundles), the keyring, versions, expiry,
-  produced values, placed Secrets, rotation, the `secret` commands
+- **Owns:** `Secret` types, parts, generation, encrypted storage, placement, rotation
+  and `secret` commands
 - **Related:** [trust](trust.md), [access](access.md),
-  [objects](../api/objects.md), [plan](../lifecycle/plan.md),
-  [apply](../lifecycle/apply.md), [safety](../lifecycle/safety.md),
-  [state](../lifecycle/state.md), [packages](../gitops/packages.md),
-  [engine](../gitops/engine.md)
-
-## Scope
-
-- The registration of RHEL machines (`Entitlement`): [os](../base/os.md).
-- TLS verification of sources, SSH host keys and `machine trust`:
-  [trust](trust.md).
-- Sessions, `machine enroll`, `cluster oc` and Bootwright's identity on a
-  cluster: [access](access.md).
-- The `placeSecrets` step, the secret inputs of a binding, and how a playbook
-  gets a value: [packages](../gitops/packages.md) and
-  [bindings](../gitops/bindings.md).
-- The engine's Git credential: [engine](../gitops/engine.md).
-- Which produced values an install makes: [openshift](../base/openshift.md)
-  and [ceph](../base/ceph.md).
-- How a new Secret version enters the request of a step, when a produced
-  value is stored, notes, and the change classes:
-  [plan](../lifecycle/plan.md) and [objects](../api/objects.md).
-- The backup and restore of the keyring: [state](../lifecycle/state.md).
-- The classes of sensitive effects, the acceptance id and holds:
-  [safety](../lifecycle/safety.md).
+  [packages](../gitops/packages.md), [git](../gitops/git.md)
 
 ## Model
 
@@ -47,7 +17,6 @@ in the keyring of the context.
 | --- | --- |
 | type | One of seven. It fixes the parts. It is always declared, never guessed. |
 | part | One named value of a Secret, for example `password`. |
-| public part | A part the type table permits in Git. Names alone never confer permission. All parts of `opaque` and all produced credentials remain secret. Rests on DEC-87. |
 | keyring | The encrypted store of values of one context. |
 | version | One stored value of a Secret, with a random version id. A new value is a new version. |
 | authority | A generated `tlsCertificate` Secret that signs other certificates. |
@@ -57,15 +26,15 @@ in the keyring of the context.
 
 Types and parts:
 
-| Type | Parts | Public parts | Generated as | Kubernetes type when placed |
-| --- | --- | --- | --- | --- |
-| `token` | `token` | none | random token | `Opaque` |
-| `usernamePassword` | `username`, `password` | `username` | user name and random password | `kubernetes.io/basic-auth` |
-| `caBundle` | `ca.crt` | `ca.crt` | bundle of authorities | `Opaque` |
-| `tlsCertificate` | `tls.crt`, `tls.key`, optional `ca.crt` | `tls.crt`, `ca.crt` | authority, or certificate signed by an authority | `kubernetes.io/tls` |
-| `sshKeyPair` | `ssh-privatekey`, `ssh-publickey` | `ssh-publickey` | key pair | `kubernetes.io/ssh-auth` |
-| `dockerConfigJson` | `.dockerconfigjson` | none | not generated | `kubernetes.io/dockerconfigjson` |
-| `opaque` | the parts in `spec.parts` | none | not generated | `Opaque` |
+| Type | Parts | Generated as | Kubernetes type when placed |
+| --- | --- | --- | --- |
+| `token` | `token` | random token | `Opaque` |
+| `usernamePassword` | `username`, `password` | user name and random password | `kubernetes.io/basic-auth` |
+| `caBundle` | `ca.crt` | bundle of authorities | `Opaque` |
+| `tlsCertificate` | `tls.crt`, `tls.key`, optional `ca.crt` | authority, or certificate signed by an authority | `kubernetes.io/tls` |
+| `sshKeyPair` | `ssh-privatekey`, `ssh-publickey` | key pair | `kubernetes.io/ssh-auth` |
+| `dockerConfigJson` | `.dockerconfigjson` | not generated | `kubernetes.io/dockerconfigjson` |
+| `opaque` | the parts in `spec.parts` | not generated | `Opaque` |
 
 The [example Secrets](../../examples/cloud-platform/input-files/secrets/)
 include an internal authority. The Git server receives only its certificate
@@ -80,7 +49,7 @@ Produced values, by kind of object:
 | `CephCluster` | `admin-keyring`, `admin-config` | `cephadm bootstrap` | [ceph](../base/ceph.md) |
 | `CephClient` | `key` | Ceph (`ceph auth add`) | [ceph-resources](../base/ceph-resources.md) |
 | `Machine` that Bootwright installs | `ssh-host-keys` | Bootwright, for the installer | [os](../base/os.md) |
-| target of an add-on run | `<binding>.<output>`: a secret output of a playbook step | the package's playbook | [packages](../gitops/packages.md) |
+| target of an add-on run | A typed secret result keyed by run identity, target generation, step, output and version | the package's playbook | [packages](../gitops/packages.md) |
 
 ## Rules
 
@@ -106,9 +75,16 @@ Produced values, by kind of object:
 - **SECRETS-5** If a Secret has no value in the keyring, Bootwright MUST NOT
   take one from another context, a file or the environment of the process.
 
-A record and an operation hold only the version id of a value. A public part
-reaches Git only as a first value of a package's template, through a binding
-input ([packages](../gitops/packages.md)). After that, Git owns the copy.
+- **SECRETS-61** No part of a Secret may enter Git, including a username,
+  public key or certificate. Bootwright MUST keep the source value in the
+  controller keyring and restrict delivery to the declared consumer.
+  Git may hold declarations, references and non-secret generation settings.
+  Never copy values into templates, overlays, patches or encrypted manifests.
+  Check content before writing Git objects, accepting a revision or
+  publishing it. Reject recognizable private key blocks, Secret and
+  SealedSecret manifests and Kustomize secret generators (`secrets.invalid`). Template review still
+  needs to check free text and external history. See
+  [package inputs](../gitops/packages.md#inputs) and DEC-87.
 
 ### Declared credentials
 
@@ -244,10 +220,14 @@ without a backup ([state](../lifecycle/state.md)).
 
 ### Placed Secrets
 
-- **SECRETS-35** Bootwright MUST write a Kubernetes Secret into a cluster
-  itself only for a `placeSecrets` step of a package or for the engine's Git
-  credential. What a vendor installer writes from its inputs is not a placed
-  Secret.
+- **SECRETS-35** Bootwright MUST restrict its Kubernetes Secret writes to
+  declared `placeSecrets` steps, repository-scoped engine grants and a
+  verified [vCenter rotation](../base/openshift.md) of the existing vendor
+  credentials Secret. For rotation prove the cluster, provider, vCenter and
+  existing Secret identities and update only the selected credential.
+  Installer outputs stay under their own authority. Scope each placement
+  to the intended cluster and namespace. Grant access only to the workloads
+  and service accounts that consume it. A Git reader needs no keyring access.
 - **SECRETS-36** When a `placeSecrets` step places a Secret, Bootwright MUST
   give it the Kubernetes type that the table in [Model](#model) gives for its
   Secret type; a secret output of a step is placed as `Opaque`.
@@ -290,13 +270,92 @@ by another controller remain with that controller.
   or revocation remains `unknown`. Report missing proofs and the original
   command. Never repeat issuance or revocation blindly.
 - **SECRETS-44** For managed Git, Bootwright MUST fetch using the last
-  verified active credential until the replacement works. Record
-  `writeTokenId`, `readTokenId` and expiry from the package's `tokens`
-  step. Test authenticated push and fetch with the appropriate new tokens
-  and each engine's read of its repositories. Only then retire the exact
-  previous native ids through the GitLab API with a separate short-lived
-  administrative grant. Verify retirement and close the grant on every
-  exit. Ordinary repository tokens cannot administer credentials.
+  verified credential until its replacement works. Keep native namespace
+  and grant identities and expiry or renewal deadlines in encrypted
+  [GitServer](../gitops/git.md#managed-server-contract) outputs. Test
+  authenticated push, fetch and each engine's repository access with the
+  replacement grants. After SECRETS-42, use the adapter's management
+  authority to retire only the recorded prior grants and verify retirement.
+  Ordinary repository credentials cannot administer grants.
+
+- **SECRETS-58** During CA renewal Bootwright MUST pin both authority
+  versions. Build temporary trust from their public certificates in
+  protected operation state. Distribute combined trust to every client and
+  verify it before switching serving certificates. Require a rollout
+  receipt from each [Git-owned client](../base/openshift.md), including the
+  running cluster. Respect its writer. Verify all new connections and the
+  independent recovery copy before removing old trust. Resume at the last
+  proved boundary. Keep temporary version IDs out of the blueprint.
+- **SECRETS-59** When no verified fetch credential works, Bootwright MUST
+  block ordinary work before synchronizing. Allow only a separate
+  `git repo repair-access --server <name>` operation using independently
+  authorized access, the recorded server and project identities and
+  explicit consent. Repair managed credentials with a short-lived grant.
+  For an external service verify operator-supplied replacements without
+  administering the service. Never publish, change routing, infer server loss
+  or authorize deployment from cached intent during repair. Restore fetch,
+  verify closure of any temporary grant, then require a fresh sync before
+  new work. Track offline readers as pending and reverify each through its
+  own connection before retirement. Preserve every working credential.
+  Refuse uncertain identity or scope.
+- **SECRETS-60** Bootwright MUST verify that each engine grant can read
+  its intended project and cannot reach other projects or write. Scope
+  each grant by server, project and engine identity. Keep controller
+  credentials separate. Rotate grants under SECRETS-41 through SECRETS-44.
+
+Rotate a CA bundle with a full `apply`. The first pass distributes
+combined trust and keeps existing serving certificates pinned. After
+observing the client rollout, record `context`, `bundle`, `previous`,
+`next`, `phase` (`switch`), `checked` and `expires` under
+`/etc/bootwright/authorities/<owner ID>/<bundle>.json`. Map every
+consumer step to the verified native identity under `consumers`.
+The policy administrator checks Git-managed rollouts independently.
+After verifying all server and client connections, repeat with `phase`
+set to `retire` and `copy` naming a verified backup point. Each review
+lasts at most 15 minutes. Never include key material in a receipt.
+
+To renew a Git management token, use a full `apply` with unchanged
+repositories. The preparation pass records both grant generations,
+project consumers and previous native IDs before issuing new grants.
+Repeat `apply` with renewed publication reviews. A successful read and
+a dry-run push to the selected commit check the replacement credentials.
+Keep the original grants until the full graph verifies and an independently
+retrieved backup covers the current encrypted keyring. Before retirement
+the policy administrator records `context`, `server`, `previous`, `next`,
+`copy` (the verified point ID), `externalHoldersCleared`, `checked` and
+`expires` in `/etc/bootwright/rotations/<owner ID>/<server>.json`.
+The window lasts at most 15 minutes. Review retirement with a fresh
+`apply`. Changing a protected branch is never part of a credential test.
+
+For an external server, install the new read credential with
+`secret set`. Obtain a separate root-controlled review at
+`/etc/bootwright/repairs/<context-id>/<server>.json`. The review names
+`context`, `server`, `secret`, the new `version`, RFC 3339 timestamps
+`checked` and `expires`, and `readOnly` set to true. Its `projects` map
+must cover each recorded repository by name with `projectID`, `url`,
+`branch` and exact `head`. Never include the credential value.
+Review `git repo repair-access --server <name> --dry-run` and accept the
+same scope. The repair changes only controller fetch access. Keep the
+previous versions until all readers have been verified.
+
+For a managed server the same review sets `managed` and `readOnly` to
+true. Omit `secret`. Use a new `version` identifier for this repair
+and an approval lifetime of at most 15 minutes. Verify the recorded
+project IDs and exact branch heads independently. Review one read-only grant per project and any
+temporary administration permission. The controller needs the pinned
+management credential, recorded namespace identity and server trust bundle.
+
+After consent the adapter checks ownership and protection, creates a
+project reader and verifies its scope. GitLab uses a temporary group
+grant and verifies its revocation. Gitea uses a restricted collaborator
+and checks its accessible repositories. The controller encrypts the
+reader credentials and fetches every reviewed head into disposable
+storage before changing the reader selection.
+Use the same version to resume an interrupted repair. An existing token
+without a matching encrypted copy requires independent investigation.
+Keep previous grants until all consumers have been checked. This operation
+does not replace writers or engine credentials. A new publication uses
+its own reviewed grants.
 
 ### The `secret` commands
 
@@ -370,30 +429,24 @@ Proves: SECRETS-28.
 
 Proves: SECRETS-39, SECRETS-40, SECRETS-50, SECRETS-41, SECRETS-42, SECRETS-43, SECRETS-44.
 
-- Given the hand-off of `hub-east` is done and `git-read-token` is placed as
-  the engine's Git credential on all four clusters
-- When the operator runs
-  `bootwright secret generate --name git-read-token --renew`
-- Then nothing changes on GitLab or on a cluster
-- When the operator then runs `bootwright apply`
-- Then the `tokens` step of the `git-server` add-on run acts again and
-  registers the new value
-- And the old token still works when one engine cannot fetch
-- When the command is interrupted and repeated with a newer proposal pending
-- Then it observes the registered id and original proposal, verifies each
-  engine, and retires only the old id after independent backup
+- Given an active GitLab reader and independent engine grants
+- When the operator supplies a new Owner credential version and approves
+  the replacement controller grants
+- Then GitLab issues distinct new reader and writer tokens
+- And an interrupted operation checks saved IDs before continuing
+- And the former grants stay available until all consumers and backups are verified
 
 ### SECRETS-S4 A token near its end
 
 Proves: SECRETS-29, SECRETS-31, SECRETS-32.
 
-- Given the `tokens` step recorded an expiry date for `git-write-token`
+- Given GitServer recorded an expiry date for the writer
   that is 20 days away
 - When the operator runs `bootwright apply`
-- Then the plan shows `secrets.expires-soon` for `git-write-token`
+- Then the plan shows `secrets.expires-soon` for the writer
 - Given the date has passed
 - When the operator runs `bootwright apply`
-- Then each object whose step needs `git-write-token` is blocked with
+- Then each object whose step needs the writer is blocked with
   `secrets.expired`, and the other objects continue
 
 ### SECRETS-S5 An authority given to a binding
@@ -427,6 +480,35 @@ Proves: SECRETS-56.
   `bootwright secret delete --name gitlab-root-password`
 - Then Bootwright refuses with `destroy.in-use` and names the add-on run
 
+### SECRETS-S8 Recover access with the server intact
+
+Proves: SECRETS-32, SECRETS-43, SECRETS-59, SECRETS-60.
+
+- Given both controller grants expired and one engine is unreachable
+- When the operator authorizes repair on the proved Git server
+- Then only access is repaired, a new plan requires current heads and
+  the offline consumer remains pending
+- And a different server at the recorded URL blocks repair
+
+### SECRETS-S9 Trust crosses a hand-off
+
+Proves: SECRETS-18, SECRETS-41, SECRETS-42, SECRETS-58.
+
+- Given one CA name and a Git-managed client using a separately placed trust bundle
+- When the operator renews the CA and a rollout stalls
+- Then the old certificate remains usable until both authorities are trusted
+- And retirement waits for each verified connection and independent backup
+
+### SECRETS-S10 Trust bootstrap without a Git copy
+
+Proves: SECRETS-1, SECRETS-4, SECRETS-61, PACKAGES-5, PACKAGES-6.
+
+A controller-only engine step reads the pinned CA certificate. Git staging
+has no keyring reader and produces the same commits before and after CA
+rotation. Reject a Git-deliverable template requesting any Secret input,
+even under direct delivery. Reject a rendered Kubernetes Secret even
+under an administrative grant.
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
@@ -434,7 +516,7 @@ Proves: SECRETS-56.
 | `secrets.value-missing` | refused | SECRETS-28 | Run `secret set` with the saved value, then the same command. |
 | `secrets.expired` | blocked | SECRETS-32 | Run `secret generate --renew`, or `secret set --expires` with a new value, then `apply`. |
 | `secrets.expires-soon` | note | SECRETS-31 | Plan a renewal: `secret generate --renew` or `secret set`, then `apply`. |
-| `secrets.invalid` | refused | SECRETS-8, SECRETS-9, SECRETS-14, SECRETS-20, or a field that the Secret's type does not use ([Fields](#secret)) | Name a Secret that fits, as the message says: a type that the field accepts, an authority only in `issuerRef` or `authorityRefs`, the bundle or a signed certificate elsewhere, one key pair per role. Then run `bootwright validate`. |
+| `secrets.invalid` | refused | SECRETS-8, SECRETS-9, SECRETS-14, SECRETS-20, SECRETS-61, or a field that the Secret's type does not use ([Fields](#secret)) | Remove inline values and use a keyring reference. Match the required type and reserve authorities for `issuerRef` or `authorityRefs`. Use one key pair per role. Then run `bootwright validate`. |
 | `secrets.value-invalid` | refused | SECRETS-45, SECRETS-47, SECRETS-48 | Fix the value or the file as the message says, then run `secret set` again. |
 | `secrets.value-unfit` | blocked | An unsafe rotation without credential overlap, or a stored value unsuitable for a step due to wrong length or characters, a key that does not match, an expired or CA certificate, or a certificate that does not cover an endpoint | Complete the vendor transition shown, or supply a suitable replacement. Preview `bootwright apply --replan <operation> --dry-run` for changed pins. |
 | `secrets.reveal-logged` | refused | SECRETS-55 | Run `secret show` with `--output-file`, or `secret set` with `--from-file`. |

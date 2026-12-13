@@ -17,6 +17,6 @@ spec:
       matchLabels:
         role: hub
 
-  syncPolicy:
+  initialSyncPolicy:
     selfHeal: true
     prune: false

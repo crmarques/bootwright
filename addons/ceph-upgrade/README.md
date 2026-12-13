@@ -2,7 +2,7 @@
 
 This add-on moves a Ceph cluster to one release. One binding is one hop:
 one upgrade from the running release to the next one. Hops of one cluster
-are ordered with `afterRefs`.
+are ordered with `dependsOn.sameTargetRefs`.
 
 ## What it does
 
@@ -23,10 +23,12 @@ prefix for this cluster. A later release never restarts an earlier hop.
 
 | Name | Group | Type | Required | Where it goes | Meaning |
 | --- | --- | --- | --- | --- | --- |
-| `fromImage` | values | string | yes | reaches Bootwright | Expected source image, resolved by the planner. |
-| `fromPackagesVersion` | values | string | yes | reaches Bootwright | Expected source package version and release. |
-| `image` | values | string | yes | reaches Bootwright | The Ceph container image of the release of this hop, as a tag or a digest. |
-| `packagesVersion` | values | string | yes | reaches Bootwright | The version and release of the `cephadm` and `ceph-common` packages of that release, for example `20.2.1-405.el9cp`, without an epoch. |
+| `from` | values | object | yes | Bootwright | Installed `daemonImage` and `hostPackageVersion`. |
+| `to` | values | object | yes | Bootwright | Target `daemonImage` and `hostPackageVersion`. |
+
+Declare image names relative to the cluster image source. Execution requires
+verified full repository digests for both releases. The two packages
+`cephadm` and `ceph-common` move together.
 
 The runner supplies the FSID, package repository, `allDaemons` and
 `imageDaemons`. The first list covers the full inventory. The second lists
@@ -38,8 +40,8 @@ inventory before invoking a hop.
 ## What it delivers
 
 No capability and no outputs. When the step is done, every daemon sharing the
-Ceph release image runs `image`, and every Ceph host has the packages at
-`packagesVersion`.
+Ceph release image runs `to.daemonImage`, and every Ceph host has the packages at
+`to.hostPackageVersion`.
 
 ## What a removal leaves behind
 

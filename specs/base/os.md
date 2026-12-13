@@ -1,22 +1,10 @@
 # Operating systems
 
-Bootwright installs Red Hat Enterprise Linux (RHEL) with Anaconda or a
-vSphere template, applies updates and manages registration with Red Hat
-or Satellite.
-
 - **Area:** `os` (rules `OS-n`, codes `os.*`)
-- **Owns:** the install with Anaconda and a Kickstart; the template clone of a vSphere Machine; what an installed system holds (the owner mark, the SSH host keys, the lifecycle login, the network); the update mode of an install; registration and unregistration
-- **Related:** [machines](machines.md), [providers](providers.md), [networks](networks.md), [services](services.md), [environment](../api/environment.md), [plan](../lifecycle/plan.md), [safety](../lifecycle/safety.md), [destroy](../lifecycle/destroy.md), [trust](../trust/trust.md), [secrets](../trust/secrets.md), [access](../trust/access.md), [bindings](../gitops/bindings.md), [decisions](../decisions.md)
-
-## Scope
-
-[Machines](machines.md) and [providers](providers.md) cover hardware and
-virtual machine lifecycle. [Networks](networks.md) and [services](services.md)
-supply install dependencies. [Environment](../api/environment.md) owns the
-lifecycle key. See [safety](../lifecycle/safety.md), [access](../trust/access.md)
-and [trust](../trust/trust.md) for ownership, enrollment and host keys.
-[OpenShift](openshift.md) installs its nodes. [Ceph](ceph.md) owns its
-registry login and licence acceptance.
+- **Owns:** `MachineImage`, `MachineInstallProfile` and `Entitlement` for RHEL
+  installation, registration and updates
+- **Related:** [machines](machines.md), [providers](providers.md),
+  [environment](../api/environment.md), [trust](../trust/trust.md)
 
 ## Model
 
@@ -26,8 +14,9 @@ registry login and licence acceptance.
 | `MachineInstallProfile` | The RHEL version, the image, the package source, the update mode, the proxy and time servers, the partitioning, the packages, the security settings and the registration. | A Machine with `spec.os.install.profileRef`. |
 | `Entitlement` | How a RHEL system registers: the organization, the activation key, and an optional Satellite. | A `MachineInstallProfile`. |
 
-One [install step](../lifecycle/plan.md) requires the Machine, its profile's
-`ArtifactServer` and the managed services it uses. The order is fixed.
+One [install step](../lifecycle/plan.md) requires the Machine and its
+managed dependencies. The media method also requires an `ArtifactServer`.
+The order is fixed.
 
 1. Make an install id and record it as intent. Generate the SSH host keys.
 2. Derive the Kickstart and build the install image with `mkksiso`.
@@ -58,9 +47,11 @@ spec:
 
   installer:
     imageRef: rhel-boot
-    artifactServerRef: artifact-server
-    artifactServerEndpointRef: ip-https
     packageSource: subscription
+
+    artifactServer:
+      serverRef: artifact-server
+      endpointRef: ip-https
 
   subscription:
     entitlementRef: rhel
@@ -143,9 +134,10 @@ never prove absence. See [recovery](../lifecycle/state.md).
 
 ### Install
 
-- **OS-1** Bootwright MUST install the OS of a Machine whose OS is `install`
-  with Anaconda, driven by a Kickstart that it derives from the pinned desired
-  state alone.
+- **OS-1** For `spec.os.install`, Bootwright MUST select exactly one profile
+  method. Use Anaconda with a Kickstart derived from the pinned declaration
+  for `installer`. Use [a full clone](#template-clone) for `vsphereClone`.
+  Media, Kickstart and installer boot rules apply only to `installer`.
 - **OS-2** Bootwright MUST build the install image from the declared
   `MachineImage` with Lorax `mkksiso`, with the Kickstart inside it.
 - **OS-3** Bootwright MUST NOT put a secret value in the Kickstart or in the
@@ -155,6 +147,16 @@ never prove absence. See [recovery](../lifecycle/state.md).
 - **OS-5** When a field of the profile, the image or the Entitlement changes
   after an install, Bootwright MUST report `apply.initial-field-changed` and
   MUST NOT install again.
+- **OS-59** During planning Bootwright MUST show the resolved media digest
+  and source of each `MachineImage`. Compare both with the recorded values.
+  Treat changed bytes at the same URL as a changed input. Before using the
+  image, verify it against the approved digest and block on a mismatch.
+
+  A verified URL image is stored as `machine-image-<sha256>`. When the
+  declaration pins a digest, use matching catalog bytes first. For an
+  unpinned URL, hash the current response when planning a new operation.
+  Limit redirects to HTTPS on the same authority. Keep the URL query
+  out of diagnostics and catalog metadata.
 - **OS-6** Bootwright MUST set the host name of the installed system to the
   Machine's fully qualified name ([machines](machines.md)).
 - **OS-7** Bootwright MUST lock the root account of the installed system.
@@ -210,23 +212,32 @@ Bootwright off from the system.
 
 ### Template clone
 
-- **OS-19** Where the vSphere placement of a Machine declares `template`,
+Record powered-off allocation separately from guest enrollment. Pin the
+vCenter, template object, instance UUID and root backing revision at
+preview. Recheck them before the full clone. Pass only the owned clone's
+disk and instance receipts to the first boot. Never fall back to an
+installer when a clone or its guest proof is unavailable.
+
+- **OS-19** Where the profile selects `vsphereClone.template`,
   Bootwright MUST install the Machine as a full clone of that template
   ([providers](providers.md)) and MUST NOT boot the RHEL installer on it.
-  Rests on DEC-94.
 - **OS-20** Bootwright MUST give a clone its generated host keys, the
   lifecycle login, the network and the owner mark as cloud-init guestinfo,
   and MUST NOT use vSphere guest customization.
-  Rests on DEC-94.
 - **OS-21** Where the profile of a clone names an `Entitlement`, Bootwright
   MUST register the clone after its first boot with
   `subscription-manager register` over the lifecycle login.
-  Rests on DEC-94.
 
-The template gives the partitioning, the packages and the security settings.
-A clone then takes the update mode and the proof of an install of this file,
-so a template without FIPS or disk encryption fails the proof where the
-profile asks for them.
+- **OS-57** For a clone, `validate` MUST require a vSphere Machine and
+  reject `installer`, `partitioning` and `customizations`. Resolve the template
+  in the placement's vCenter and pin its identity before creation. Block a
+  changed template. The template supplies packages and security settings.
+  Verify its OS version, required FIPS and encryption, and all install proof
+  under OS-45 before completion. No media or artifact server is needed.
+- **OS-58** For a Satellite registration, Bootwright MUST use an authenticated
+  HTTPS content URL on the declared Satellite or Capsule host, verified
+  against its selected trust bundle. Reject a different host, credentials in
+  the URL, or a missing bundle (`input.invalid`).
 
 ### Owner mark, host keys and lifecycle login
 
@@ -264,7 +275,6 @@ as [state](../lifecycle/state.md) describes.
   consumer UUID that `subscription-manager identity` reports.
 - **OS-33** Bootwright MUST use an `Entitlement` only to register a RHEL
   system that Bootwright installs.
-  Rests on DEC-75.
 
 On a Satellite, the activation key also selects the content view and the
 lifecycle environment.
@@ -292,7 +302,7 @@ lifecycle environment.
   Rests on DEC-78.
 
 A later update is a hop: one binding of a `repeatable` add-on whose target
-kind is `Machine`, ordered with `afterRefs`. The default add-ons hold no OS
+kind is `Machine`, ordered with `dependsOn.sameTargetRefs`. The default add-ons hold no OS
 update add-on. Versions are compared for equality only. The update keeps
 every check of the vendor tool on ([trust](../trust/trust.md)).
 
@@ -300,10 +310,11 @@ every check of the vendor tool on ([trust](../trust/trust.md)).
 
 - **OS-40** Where `security.fips.enabled` is `true`, Bootwright MUST boot the
   installer with `fips=1`.
-- **OS-41** Where `security.fips.enabled` is `true`, Bootwright MUST generate
+- **OS-41** Where `security.fips.enabled` or `vsphereClone.requireFIPS`
+  is `true`, Bootwright MUST generate
   only host keys of a FIPS-approved type and MUST NOT generate an Ed25519 key.
-- **OS-42** If `security.fips.enabled` is `true` and the lifecycle key is an
-  Ed25519 key, Bootwright MUST refuse the profile (`os.invalid`).
+- **OS-42** Where either method requires FIPS and the lifecycle key is
+  Ed25519, Bootwright MUST refuse the profile (`os.invalid`).
 - **OS-43** Where `security.diskEncryption` is declared, Bootwright MUST make
   the installer encrypt the root disk with LUKS2, bind it to the TPM2 with
   clevis, and put the recovery passphrase in a second key slot.
@@ -374,7 +385,7 @@ The classes are defined in [safety](../lifecycle/safety.md).
 
 | Effect | Class |
 | --- | --- |
-| An install on the root disk of a Machine. The effect names the machine's UUID and the root disk's serial number or WWN. | `data-loss` |
+| An install on a root disk. Use the [Machine's disk proof](machines.md#disks), including the creation request for a new VM. | `data-loss` |
 | A new or changed `MachineImage` URL, `repositories.configure` URL or key URL, or Satellite host name. | `trust` |
 | Taking back an installed system that carries this context's owner mark and has no record. | `trust` |
 
@@ -439,6 +450,32 @@ Proves: OS-4, OS-47, OS-48.
 - And if the owner mark with the recorded install id answers, the install continues without a new installer boot
 - And if nothing answers, the step stays `unknown` and no installer boots
 
+### OS-S7 Full clone with no installer
+
+Proves: OS-1, OS-19, OS-57.
+
+- Given a vSphere Machine whose install profile requires an encrypted clone
+- When the operator applies the profile without media or an artifact server
+- Then the VM is cloned only from the pinned template
+- And a missing LUKS2 binding prevents completion
+
+### OS-S8 An unrelated registration host
+
+Proves: OS-58.
+
+- Given a Satellite registration whose content URL points to a different host
+- When the operator validates the profile
+- Then validation refuses that route before registration
+
+### OS-S9 Install media changes at a stable URL
+
+Proves: OS-5, OS-59.
+
+- Given a MachineImage whose URL still points at the same file name
+- When a plan resolves a different digest
+- Then it reports the changed image without reinstalling an existing host
+- And a later mismatch with the approved digest blocks installation
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
@@ -456,6 +493,7 @@ is a declared source ([trust](../trust/trust.md)). Every field is `initial`.
 
 | Field | Type | Req | Default | Change | Meaning |
 | --- | --- | --- | --- | --- | --- |
+| `spec.sha256` | string | no | | | Lowercase SHA-256 of the image. When set, verify the bytes before staging or booting and refuse a mismatch. |
 | `spec.artifact` | string | one of | | | The name of a catalog artifact (`catalog artifact add`). |
 | `spec.url` | string | one of | | | An `https` URL of the media. |
 | `spec.trustBundleRef` | string | no | | | A `caBundle` Secret that verifies the server of `spec.url`. Only with `spec.url`. |
@@ -479,15 +517,18 @@ gives the defaults ([environment](../api/environment.md)).
 | Field | Type | Req | Default | Change | Meaning |
 | --- | --- | --- | --- | --- | --- |
 | `spec.os.version` | string | yes | | | The RHEL release as `<major>.<minor>`, for example `9.8`. |
+| `spec.installer` | object | one of two | | | Install from media. |
+| `spec.vsphereClone` | object | one of two | | | Make a full vSphere clone. |
+| `spec.vsphereClone.template` | string | yes | | | Absolute inventory path in the selected vCenter. |
+| `spec.vsphereClone.requireFIPS` | boolean | no | `false` | | Require a FIPS-enabled template. |
+| `spec.vsphereClone.requireDiskEncryption` | boolean | no | `false` | | Require a LUKS2 root device bound to TPM 2.0. |
 | `spec.installer.imageRef` | string | yes | | | The `MachineImage` that the installer boots. |
-| `spec.installer.artifactServerRef` | string | yes | | | The managed `ArtifactServer` that serves the install image and the private files. |
-| `spec.installer.artifactServerEndpointRef` | string | when | | | The endpoint of that ArtifactServer that the BMC and the installer use. Required when it has several ([services](services.md)). |
+| `spec.installer.artifactServer.serverRef` | string | yes | | | The managed `ArtifactServer` that serves the install image and the private files. |
+| `spec.installer.artifactServer.endpointRef` | string | when | | | The endpoint of that ArtifactServer that the BMC and the installer use. Required when it has several ([services](services.md)). |
 | `spec.installer.packageSource` | string | no | `image` | | `image`: packages come from the install media. `subscription`: packages come from the content that the activation key selects; needs `spec.subscription.entitlementRef`. |
-| `spec.subscription.entitlementRef` | string | no | | | The `Entitlement` that the installer registers with. When absent, nothing is registered. |
+| `spec.subscription.entitlementRef` | string | no | | | The `Entitlement` that the installer registers with. Clones register after their first boot. Omit for an unregistered system. |
 | `spec.updates.policy` | string | no | `release` | | `none`, `release` or `latest` (OS-34 to OS-36). |
-| `spec.proxy.proxyRef` | string | no | | | The `Proxy` for the installer, the registration and the repositories of the installed system. When absent, the system connects directly. |
-| `spec.proxy.endpointRef` | string | when | | | One endpoint of a managed Proxy. Required when it has several ([services](services.md)); refused for an external one. |
-| `spec.proxy.noProxy` | list of strings | no | `[]` | | Host names, domains and CIDRs that bypass the proxy. |
+| `spec.egressProfileRef` | string | no | direct | install | Select one EgressProfile. Null suppresses inheritance. |
 | `spec.ntp[].serverRef` | string | yes, in the entry | | | An `NTPServer` that the installed system uses. When `spec.ntp` is absent, the vendor's default stays. |
 | `spec.ntp[].endpointRef` | string | when | | | One endpoint of a managed NTPServer. Required when it has several ([services](services.md)); refused for an external one. |
 | `spec.partitioning.home` | string | no | `automatic` | | `automatic`: the installer's automatic layout, with its own `/home`. `none`: no separate `/home`. |

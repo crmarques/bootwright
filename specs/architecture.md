@@ -13,93 +13,99 @@ reconciling when the controller is offline.
 ## Model
 
 ```
-blueprint copy ─┐
-GitOps copies ───┼─► planner ─► step engine ─► runner ─► vendor tools ─► native objects
-keyring, catalog ┘       ▲            │
-                         └─ records ◄─┘
-GitOps copies ─► validate ─► publish ─► Git server ─► engine ─► Kubernetes
-verified recovery point ─► restore context ─► observe survivors ─► planner
+blueprint + catalog ─► admission ─► planner ◄─ pinned GitOps copies
+                                      │
+                                      ▼
+                 records ◄────► step engine ◄────► drivers ─► native tools and APIs
+
+approved publication ─► Git server ─► GitOps engine ─► Kubernetes
+verified recovery point ─► restore context ─► plan ─► verify survivors
 ```
 
-### The parts
+### Responsibilities
 
-| Part | Contract | It never | Owner of the detail |
-| --- | --- | --- | --- |
-| Command line | Reads flags, shows the plan, asks once, prints the result and the diagnostics. Turns one command into work of the other parts. | Decides what a step does; prints a secret value, except through `secret show`. | [cli](cli/cli.md), [output](cli/output.md), [commands](cli/commands.md) |
-| Context store | Holds the context id, the records, the operations and their logs, the sources that each operation used, and the host-key trust of one context. | Holds a secret value; is written to Git. | [state](lifecycle/state.md) |
-| Git copies | Manage history, protected publication, one-time seeding, explicit retirement and local marks. | Overwrite a user edit or replace published history without authorization. | [Git](gitops/git.md), [compatibility](gitops/compatibility.md) |
-| Planner | Pins the commits, reads and validates the input files, asks each built-in kind and each binding for its steps, orders the steps, observes the native object of each step, runs the compatibility check, and lists the sensitive effects with the acceptance id. | Changes a native object. | [input](lifecycle/input.md), [plan](lifecycle/plan.md) |
-| Step engine | Hold affected objects. Observe, prove safety, record intent, act, verify and record the outcome. Run independent steps concurrently. | Infer a step's behavior from an object kind. | [apply](lifecycle/apply.md), [destroy](lifecycle/destroy.md), [safety](lifecycle/safety.md) |
-| Built-in kinds | One part per kind, for example `Machine`, `OpenShiftCluster`, `CephCluster`, the services and the Ceph resources. Each turns its objects into steps, names its vendor tool and states its ownership proof. | Orders the steps of another kind. | The files under `base/` |
-| Add-on packages | Bootwright reads `addon.yaml` of a package and turns each add-on run into steps: `k8s`, `ansible` and `placeSecrets`. | Adds logic to `addon.yaml`: it has no loops, conditions or templates. | [packages](gitops/packages.md), [bindings](gitops/bindings.md) |
-| Runner | Carries out one act, observe or undo of one step with one vendor tool, and returns one result. | Chooses a step, a target or a version; retries on its own; decides between `failed` and `unknown`. | This file |
-| Keyring | Stores the values of `Secret` objects and the produced values of one context, encrypted. | Gives a value to anything but a step that reads it, `secret show` and the encrypted backup. | [secrets](trust/secrets.md) |
-| Catalog | Stores the packages and artifacts that the operator added and the default add-ons that `install` adds, with their SHA-256. Every context on the controller shares it. | Downloads content during an operation. | [trust](trust/trust.md), [packages](gitops/packages.md) |
-
-Each kind of data has one part that writes it; the other parts only read it.
-For example, only the step engine writes records, and only the Git copies
-commit. The claims on physical machines belong to the controller, beside the
-catalog ([safety](lifecycle/safety.md)).
-
-### The runner
-
-The runner drives a vendor tool in one of these ways:
-
-| Way | Used for |
-| --- | --- |
-| An Ansible playbook, started on the controller | Every effect on a machine over SSH: the operating system, the services, `cephadm`. The calls to a provider or a BMC: Redfish, libvirt, vSphere, the KubeVirt API. Every `ansible` step of a package. |
-| The vendor's Kubernetes client, with the administrator kubeconfig | The `k8s` steps that Bootwright applies itself, the Argo CD Applications, the root Applications, projects and placed Secrets, and the reads of the `ready` and `failed` checks. |
-| Helm and kustomize, on the controller, offline | Building a step folder. |
-| Git | Publish, sync back and import. |
-| The vendor's installer | The OpenShift agent-based installer, which makes the install media on the controller. |
-
-The same runner serves a built-in kind and a package. A built-in kind ships
-its playbooks inside the Bootwright build. A package carries its playbooks in
-its `ansible/` folder. Both get their request in the same form.
-
-### What runs where
-
-| Place | What runs there | How Bootwright reaches it |
+| Component | Authority | Boundary |
 | --- | --- | --- |
-| Controller | Every part above. The Ansible environment and the timer of each context, which `install` prepares. Helm and kustomize, which ship with the build. The client tools of each product version ([controller](base/controller.md)). | The operator runs `bootwright` there. |
-| Provider or BMC endpoint | Redfish, libvirt, vSphere, or the KubeVirt API on a host cluster. | From the controller, at the endpoint that the `InfraProvider` or the `Machine` declares. |
-| Machine | The vendor installer during an install, then the installed system, the services, `cephadm`, the Ceph daemons and the playbooks of add-on runs. | Over SSH with the lifecycle login, with a host key that Bootwright supplied at the install or that `machine trust` recorded ([access](trust/access.md)). |
-| Cluster | The cluster's own operators, the engine, the Git server (an add-on run on one cluster), and the content that the engine applies from Git. | Through the cluster's API, with the administrator kubeconfig from the keyring. |
-| Git server | The published repositories. | Over HTTPS with the declared write token. The engines and the sync back use the read token. |
+| [CLI](cli/cli.md) | Parse the request, present the plan, collect consent and report outcomes. | Leave step decisions to the execution engine. |
+| [Context store](lifecycle/state.md) | Persist context identity, operations, evidence, marks and host trust. | Keep secret values in the encrypted [keyring](trust/secrets.md). |
+| [Catalog](trust/trust.md) | Share identified packages and artifacts across contexts. | Admit content before an operation uses it. |
+| Admission | Resolve identities, dependencies, capabilities and delivery routes. | Reject ambiguous or conflicting owners. |
+| [Planner](lifecycle/plan.md) | Pin inputs and order admitted steps and prerequisites. | Planning leaves native state unchanged. |
+| Built-in kinds and [add-ons](gitops/packages.md) | Describe steps, vendor actions, evidence and dependencies. | Each owns its own effects. The planner orders work across owners. |
+| [Step engine](lifecycle/apply.md) | Preview effects with drivers, prove authority, record intent, invoke actions and verify results. | Only the engine assigns step outcomes and updates step records. |
+| Runner | Execute one planned observation, action or undo through a supported interface. | Return evidence to the engine. Never choose targets, versions or retries independently. |
+| [Git copies](gitops/git.md) | Maintain history, seed content and publish approved changes. | Preserve operator edits and protected history. |
+| [GitOps engine](gitops/engine.md) | Reconcile transferred content on the cluster. | Use only the granted repositories and destinations. |
 
-The engine and the Git server are vendor products that packages install.
-Bootwright owns the root Applications, projects, Git credentials and
-placed Secrets. The [engine contract](gitops/engine.md) follows
-[DEC-97](decisions.md) for continued control of the engine package.
+### Execution locations
 
-### Two ways for Kubernetes content
+The controller runs the CLI, planner, step engine and runner. [Controller
+setup](base/controller.md) supplies the execution environment. The
+[safety contract](lifecycle/safety.md) governs physical claims shared
+across contexts.
 
-Most Kubernetes content goes to Git, and the engine applies it. Bootwright
-applies the engine package directly under that proposal. The other direct
-paths are the bootstrap set required before Git is available and the
-[release replay](gitops/versions.md) procedure.
-The [engine contract](gitops/engine.md) requires equivalent rendering and
-a verified transfer of control for bootstrap content. Replay submits only
-the selected update requests and required signatures.
+- **Infrastructure.** Resolve provider endpoints from
+  [MachineProvider](base/providers.md) and physical controllers from
+  [BareMetalHost](base/machines.md). Vendor installers and playbooks use
+  the authorized [machine or cluster identity](trust/access.md).
+  Each domain lists its supported tools and ownership evidence.
+- **Kubernetes.** The controller builds step folders offline. The [renderer](../internal/renderer/render.go)
+  invokes Helm or Kustomize within the approved grant. The controller drives
+  the API for direct delivery, engine installation, the
+  [bootstrap set](gitops/engine.md) and [release replay](gitops/versions.md).
+  Transfer requires equivalent rendering and verified reconciliation.
+- **Git.** The [server adapter](../addons/gitserver/contract.go) handles
+  managed namespaces, repositories, protection and grants. The controller
+  retains approvals, encryption, Git transport, publication and recovery.
+  [External Git](gitops/git.md#the-server) remains operator-administered.
 
-### How the product grows
+### Extension boundaries
 
-- A new capability on a cluster, a Ceph cluster or a machine is a package.
-  Its author writes `addon.yaml`, Kubernetes templates and, when needed,
-  playbooks. Bootwright itself does not change.
-- A new provider type, or a new product that Bootwright builds itself, comes
-  with a new Bootwright build. It uses the same step model and the same
-  runner.
-- A new version of a product needs no new rule in Bootwright. Versions come
-  from the input files and from Git ([versions](gitops/versions.md)).
+A [package](gitops/packages.md) supplies a descriptor, templates and
+optional playbooks. Adding one uses the existing step model. A new
+machine backend or a trusted management adapter requires a controller
+build under the current design. Only a matching shipped package can
+select a managed Git adapter. Admission checks the shipped digest and
+capability. The [registry](../addons/gitserver/registry/registry.go)
+binds each shipped server version to one factory at execution. Adding
+a server requires a matching package and factory. An imported package
+cannot register one.
+See [DEC-5 and DEC-117](decisions.md) and the
+[server contract](gitops/git.md#the-server).
 
 ## Rules
+
+### Component interfaces
+
+- **ARCHITECTURE-10** Admission MUST resolve domain identities, dependencies
+  and delivery destinations once per blueprint. Planning, rendering and
+  driver binding consume those decisions. Only a new admission may change
+  the selection. Native identity and authority still require live proof.
+- **ARCHITECTURE-11** The planner and execution engine MUST remain independent
+  of the CLI, concrete providers, workspace and vendor tools. The engine
+  owns the [driver contract](../internal/engine/engine.go). Each driver
+  observes or acts on the given step within the caller's deadline. Only
+  typed, recognized refusals may select a specific diagnostic. Treat other
+  observation errors as unknown.
+- **ARCHITECTURE-12** Drivers MUST supply native evidence for sensitive
+  effects. Gather the evidence in plan order before consent. The CLI
+  presents the review and collects authorization. Presentation must
+  preserve the evidence used to compute the acceptance ID.
+
+Keep policy at the boundary that can enforce it. A new vendor implements
+the affected capability at the [binding point](../internal/providers/bind.go).
+A new delivery rule belongs in admission. A new execution outcome belongs
+in the engine. Indexes of Git content belong to one pinned tree and may
+be discarded after the operation.
 
 ### Vendor tools and steps
 
 - **ARCHITECTURE-1** Bootwright MUST do every effect on a product through the
   documented tool, command or resource that the product's vendor offers for
-  that effect.
+  that effect. Use published APIs for management. A vendor shell or
+  toolbox does not make private models, internal services or direct
+  database writes a supported interface. Record the supported release,
+  required permissions and recovery procedure before qualification.
 - **ARCHITECTURE-2** Bootwright MUST drive a vendor tool for a built-in kind
   and for a package through the same runner.
 - **ARCHITECTURE-3** The runner MUST NOT start a step, use a target or use a
@@ -129,9 +135,8 @@ is `done` ([secrets](trust/secrets.md)). Recovery depends on the last independen
 - **ARCHITECTURE-7** Bootwright MUST realize an object only with the provider
   that its declaration names and MUST NOT fall back to another one.
 
-One flow for all versions of a product is a principle of
-[product](product.md). A difference between versions is data: in the input
-files, in a package, or in Git.
+[PRODUCT-8](product.md) governs release differences. Changes to a release
+or provider require a new plan.
 
 ### Nothing resident
 
@@ -139,16 +144,19 @@ files, in a package, or in Git.
   on the controller other than the sync back that the timer of each context
   starts.
 - **ARCHITECTURE-9** Bootwright MUST NOT install a service, an agent or a
-  timer of its own on a machine or in a cluster.
+  timer of its own on a machine or in a cluster. This includes executable
+  helpers invoked indirectly by native services. Generated configuration
+  and passive ownership metadata may remain. Verify independent operation
+  under [PRODUCT-13 and PRODUCT-14](product.md).
 
-Between operator commands the timer refreshes copies. Only the engine
+Between commands the timer refreshes published copies when any exist. Only the engine
 converges Kubernetes resources from Git.
 
 ## Scenarios
 
 ### ARCHITECTURE-S1 A built-in kind and an add-on run in one plan
 
-Proves: ARCHITECTURE-2.
+Proves: ARCHITECTURE-2, ARCHITECTURE-3.
 
 - Given the seven Machines of `ceph-stretch`, and the binding `ceph-tuning`
   of the add-on `tuned-profile` on the Machines with the label `role: ceph`
@@ -158,6 +166,7 @@ Proves: ARCHITECTURE-2.
 - And the runner starts the install playbooks and the playbook `profile` in
   the same way
 - And each step has a record of the same form
+- And a request for a target outside the plan is rejected before execution
 
 ### ARCHITECTURE-S2 The result of a playbook is lost
 
@@ -174,14 +183,13 @@ Proves: ARCHITECTURE-4.
 
 Proves: ARCHITECTURE-5, ARCHITECTURE-6.
 
-- Given the step `tokens` of the add-on run of the binding `git-server` on
-  `hub-east`, which reads `git-write-token`
+- Given a playbook step with a declared database password input
 - When the step runs
 - Then the playbook gets the value as a private file
 - And after the step ends, no file with the value remains on the controller
 - And the record holds the version id of the value, never the value
 
-### ARCHITECTURE-S4 Nothing runs between commands
+### ARCHITECTURE-S4 Only scheduled sync runs between commands
 
 Proves: ARCHITECTURE-8, ARCHITECTURE-9.
 
@@ -217,3 +225,19 @@ Proves: ARCHITECTURE-7.
 - And Bootwright creates none of them through `kubevirt-ocp-west` or any other
   provider
 - And `hub-west` and its Machines continue
+
+### ARCHITECTURE-S7 Driver refusal
+
+Proves: ARCHITECTURE-11.
+
+A driver wraps a typed refusal with local context. The engine preserves
+the approved diagnostic code. An ordinary vendor error containing the
+same text yields `safety.unknown-state`. Neither result permits a write.
+
+### ARCHITECTURE-S8 A reviewed source changes
+
+Proves: ARCHITECTURE-12, SAFETY-19, SAFETY-20.
+
+Review a service update with a new image digest. The effect includes
+the old and proposed digests. Formatting the review twice leaves its
+acceptance ID unchanged. A different proposed digest changes the ID.

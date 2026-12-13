@@ -5,10 +5,8 @@
   hosts: ceph
   become: true
   gather_facts: false
-
   vars_files:
     - users.yaml
-
   tasks:
     - name: Observe the original target and every expected user
       ansible.builtin.import_tasks: read-users.yaml

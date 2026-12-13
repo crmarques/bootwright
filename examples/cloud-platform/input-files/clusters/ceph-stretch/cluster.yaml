@@ -7,354 +7,325 @@ metadata:
     role: ceph
 
 spec:
-  image: cp.icr.io/cp/ibm-ceph/ceph-9-rhel9:v9.9.1-27200
+  release:
+    daemonImage: ceph-9-rhel9:v9.9.1-27200
+    hostPackageVersion: "20.2.1-405.el9cp"
 
-  # The cephadm and ceph-common packages of the install image's release,
-  # from the vendor's repository.
-  packages:
-    version: "20.2.1-405.el9cp"
-
-  registry:
-    credentialsRef: ceph-registry-credentials
-
-  license:
-    accept: true
-
-  callHome: enabled
-
-  ssh:
-    user: bootwright
-    # FIPS refuses Ed25519: this key pair is rsa or ecdsaP256.
-    keyPairRef: ceph-stretch-cephadm-ssh-key
-
-  bootstrapMachineRef: ceph-dc1-01
-
-  publicNetworkRefs:
-    - ceph-public
-    - ceph-dc3-arbiter-public
-
-  clusterNetworkRefs:
-    - ceph-cluster
-
-  fips: true
+  sources:
+    images:
+      registryRef: ceph-vendor
+      repositoryPrefix: cp/ibm-ceph
 
   # Pinned auxiliary images of the release.
-  images:
-    alertmanager: cp.icr.io/cp/ibm-ceph/prometheus-alertmanager:v0.27.0
-    grafana: cp.icr.io/cp/ibm-ceph/grafana-rhel10:11.3.1
-    haproxy: cp.icr.io/cp/ibm-ceph/haproxy-rhel10:2.8.10
-    keepalived: cp.icr.io/cp/ibm-ceph/keepalived-rhel10:2.2.8
-    nginx: cp.icr.io/cp/ibm-ceph/nginx-126-rhel10:1.26.3
-    node_exporter: cp.icr.io/cp/ibm-ceph/prometheus-node-exporter:v1.8.2
-    oauth2_proxy: cp.icr.io/cp/ibm-ceph/oauth2-proxy-rhel10:v7.14.0
-    prometheus: cp.icr.io/cp/ibm-ceph/prometheus:v2.55.1
-
-  # Data sites dc1 and dc2 come from the site of each Machine; the arbiter
-  # in dc3 runs only a monitor.
-  stretch:
-    dataSites:
-      - dc1
-      - dc2
-
-    tiebreakerMachineRef: ceph-dc3-arbiter
-
-  hosts:
-    - machineRef: ceph-dc1-01
-
-      labels:
-        - _admin
-        - mon
-        - mgr
-        - osd
-        - monitoring
-
-    - machineRef: ceph-dc1-02
-
-      labels:
-        - _admin
-        - mon
-        - mgr
-        - osd
-        - monitoring
-
-    - machineRef: ceph-dc1-03
-
-      labels:
-        - osd
-
-    - machineRef: ceph-dc2-01
-
-      labels:
-        - _admin
-        - mon
-        - mgr
-        - osd
-        - monitoring
-
-    - machineRef: ceph-dc2-02
-
-      labels:
-        - _admin
-        - mon
-        - mgr
-        - osd
-        - monitoring
-
-    - machineRef: ceph-dc2-03
-
-      labels:
-        - osd
-
-    - machineRef: ceph-dc3-arbiter
-
-      labels:
-        - mon
-
-  # cephadm service specifications, passed to the orchestrator as written.
-  # mon, mgr and the other services place by the labels above; each osd
-  # service names its host. Only the mon label is on the arbiter, so it gets
-  # only a monitor.
-  services:
-    - service_type: mon
-
-      placement:
-        label: mon
-
-    - service_type: mgr
-
-      placement:
-        label: mgr
-
-    # One OSD service per data host. Each disk is named by the WWN that its
-    # Machine declares. The OSDs are encrypted and unlocked by the TPM.
-    - service_type: osd
-      service_id: data-ceph-dc1-01
-
-      placement:
-        hosts:
-          - ceph-dc1-01.machines.example.test
-
-      spec:
-        data_devices:
-          paths:
-            - /dev/disk/by-id/wwn-0x5000c500000000d1
-            - /dev/disk/by-id/wwn-0x5000c500000000d2
+  auxiliaryImages:
+    alertmanager: prometheus-alertmanager:v0.27.0
+    grafana: grafana-rhel10:11.3.1
+    haproxy: haproxy-rhel10:2.8.10
+    keepalived: keepalived-rhel10:2.2.8
+    nginx: nginx-126-rhel10:1.26.3
+    node_exporter: prometheus-node-exporter:v1.8.2
+    oauth2_proxy: oauth2-proxy-rhel10:v7.14.0
+    prometheus: prometheus:v2.55.1
+
+  topology:
+    bootstrapMachineRef: ceph-dc1-01
+
+    # Data sites dc1 and dc2 come from the site of each Machine; the arbiter
+    # in dc3 runs only a monitor.
+    stretch:
+      dataSiteRefs:
+        - dc1
+        - dc2
+
+      tiebreakerMachineRef: ceph-dc3-arbiter
+
+    hosts:
+      - machineRef: ceph-dc1-01
+        labels:
+          - _admin
+          - mon
+          - mgr
+          - osd
+          - monitoring
+
+      - machineRef: ceph-dc1-02
+        labels:
+          - _admin
+          - mon
+          - mgr
+          - osd
+          - monitoring
+
+      - machineRef: ceph-dc1-03
+        labels:
+          - osd
+
+      - machineRef: ceph-dc2-01
+        labels:
+          - _admin
+          - mon
+          - mgr
+          - osd
+          - monitoring
+
+      - machineRef: ceph-dc2-02
+        labels:
+          - _admin
+          - mon
+          - mgr
+          - osd
+          - monitoring
+
+      - machineRef: ceph-dc2-03
+        labels:
+          - osd
+
+      - machineRef: ceph-dc3-arbiter
+        labels:
+          - mon
+
+  networking:
+    publicNetworkRefs:
+      - ceph-public
+      - ceph-dc3-arbiter-public
+
+    clusterNetworkRefs:
+      - ceph-cluster
+
+  security:
+    fips: true
+
+  access:
+    ssh:
+      user: bootwright
+      # FIPS refuses Ed25519: this key pair is rsa or ecdsaP256.
+      keyPairRef: ceph-stretch-cephadm-ssh-key
+
+    dashboard:
+      adminRef: ceph-stretch-dashboard-admin
+
+      # Dashboard sign-on through the identity provider.
+      oidc:
+        providerRef: ceph-oidc
+        clientId: ceph
+        clientSecretRef: ceph-stretch-signon-client-secret
+        cookieSecretRef: ceph-stretch-signon-cookie-secret
+
+        # Members of the vendor's oauth2-proxy service document, as written.
+        serviceSpec:
+          provider_display_name: Example SSO
+          redirect_url: https://ceph-mgmt.ceph-stretch.clusters.example.test:9443/oauth2/callback
+
+          allowlist_domains:
+            - .example.test
 
-        encrypted: true
-        tpm2: true
-
-    - service_type: osd
-      service_id: data-ceph-dc1-02
-
-      placement:
-        hosts:
-          - ceph-dc1-02.machines.example.test
-
-      spec:
-        data_devices:
-          paths:
-            - /dev/disk/by-id/wwn-0x5000c500000000d3
-            - /dev/disk/by-id/wwn-0x5000c500000000d4
-
-        encrypted: true
-        tpm2: true
-
-    - service_type: osd
-      service_id: data-ceph-dc1-03
-
-      placement:
-        hosts:
-          - ceph-dc1-03.machines.example.test
-
-      spec:
-        data_devices:
-          paths:
-            - /dev/disk/by-id/wwn-0x5000c500000000d5
-            - /dev/disk/by-id/wwn-0x5000c500000000d6
-
-        encrypted: true
-        tpm2: true
-
-    - service_type: osd
-      service_id: data-ceph-dc2-01
-
-      placement:
-        hosts:
-          - ceph-dc2-01.machines.example.test
-
-      spec:
-        data_devices:
-          paths:
-            - /dev/disk/by-id/wwn-0x5000c500000000d7
-            - /dev/disk/by-id/wwn-0x5000c500000000d8
-
-        encrypted: true
-        tpm2: true
-
-    - service_type: osd
-      service_id: data-ceph-dc2-02
-
-      placement:
-        hosts:
-          - ceph-dc2-02.machines.example.test
-
-      spec:
-        data_devices:
-          paths:
-            - /dev/disk/by-id/wwn-0x5000c500000000d9
-            - /dev/disk/by-id/wwn-0x5000c500000000da
-
-        encrypted: true
-        tpm2: true
-
-    - service_type: osd
-      service_id: data-ceph-dc2-03
-
-      placement:
-        hosts:
-          - ceph-dc2-03.machines.example.test
-
-      spec:
-        data_devices:
-          paths:
-            - /dev/disk/by-id/wwn-0x5000c500000000db
-            - /dev/disk/by-id/wwn-0x5000c500000000dc
-
-        encrypted: true
-        tpm2: true
-
-    - service_type: prometheus
-
-      placement:
-        label: monitoring
-
-      spec:
-        retention_time: 30d
-        retention_size: 10GB
-
-    - service_type: grafana
-
-      placement:
-        label: monitoring
-
-      spec:
-        anonymous_access: false
-
-    - service_type: alertmanager
-
-      placement:
-        label: monitoring
-
-    - service_type: node-exporter
-
-      placement:
-        label: osd
-
-    - service_type: ceph-exporter
-
-      placement:
-        label: osd
-
-    - service_type: mds
-      service_id: cephfs
-
-      placement:
-        label: osd
-
-    - service_type: rgw
-      service_id: default
-
-      placement:
-        label: osd
-        count_per_host: 1
-
-      spec:
-        rgw_frontend_port: 8080
-
-    # The S3 endpoint: HAProxy ends TLS on a virtual IP of ceph-public.
-    - service_type: ingress
-      service_id: rgw.default
-
-      placement:
-        label: osd
-
-      spec:
-        backend_service: rgw.default
-        virtual_ip: 198.51.100.51/24
-        frontend_port: 443
-        monitor_port: 1967
-        first_virtual_router_id: 52
-        ssl: true
-
-        virtual_interface_networks:
-          - 198.51.100.0/24
-
-    # The management gateway in front of the dashboard and the monitoring
-    # stack, with a keepalived-only virtual IP. enable_auth sends its requests
-    # through the oauth2-proxy service that signOn deploys.
-    - service_type: mgmt-gateway
-
-      placement:
-        label: monitoring
-
-      spec:
-        port: 9443
-        virtual_ip: 198.51.100.50
-        enable_auth: true
-
-    - service_type: ingress
-      service_id: mgmt-gateway
-
-      placement:
-        label: monitoring
-
-      spec:
-        backend_service: mgmt-gateway
-        virtual_ip: 198.51.100.50
-        keepalive_only: true
-        first_virtual_router_id: 51
-
-        virtual_interface_networks:
-          - 198.51.100.0/24
-
-  # Certificates that Bootwright fills into the service documents.
-  serviceSecrets:
-    - service: ingress.rgw.default
-      path: /spec/ssl_cert
-      secretRef: ceph-stretch-rgw-default-tls
-      part: tls.crt
-
-    - service: ingress.rgw.default
-      path: /spec/ssl_key
-      secretRef: ceph-stretch-rgw-default-tls
-      part: tls.key
-
-    - service: mgmt-gateway
-      path: /spec/ssl_cert
-      secretRef: ceph-stretch-mgmt-gateway-tls
-      part: tls.crt
-
-    - service: mgmt-gateway
-      path: /spec/ssl_key
-      secretRef: ceph-stretch-mgmt-gateway-tls
-      part: tls.key
-
-  logins:
-    dashboardRef: ceph-stretch-dashboard-admin
     monitoringRef: ceph-stretch-monitoring-admin
     grafanaRef: ceph-stretch-grafana-admin
 
-  # Dashboard sign-on through the identity provider.
-  signOn:
-    oidcProviderRef: ceph-oidc
-    clientId: ceph
-    clientSecretRef: ceph-stretch-signon-client-secret
-    cookieSecretRef: ceph-stretch-signon-cookie-secret
+  orchestration:
+    preflightPackageVersion: 5.0.3-1.el9cp
 
-    # Members of the vendor's oauth2-proxy service document, as written.
-    serviceSpec:
-      provider_display_name: Example SSO
-      redirect_url: https://ceph-mgmt.ceph-stretch.clusters.example.test:9443/oauth2/callback
+    # The gateway binds its realm and zone before RGW and its ingress start.
+    # mon, mgr and the other services place by the labels above; each osd
+    # service names its host. Only the mon label is on the arbiter, so it gets
+    # only a monitor.
+    services:
+      - service_type: mon
+        placement:
+          label: mon
 
-      allowlist_domains:
-        - .example.test
+      - service_type: mgr
+        placement:
+          label: mgr
+
+      # One OSD service per data host. Each disk is named by the WWN that its
+      # Machine declares. The OSDs are encrypted and unlocked by the TPM.
+      - service_type: osd
+        service_id: data-ceph-dc1-01
+        placement:
+          hosts:
+            - ceph-dc1-01.machines.example.test
+        spec:
+          data_devices:
+            paths:
+              - /dev/disk/by-id/wwn-0x5000c500000000d1
+              - /dev/disk/by-id/wwn-0x5000c500000000d2
+
+          encrypted: true
+          tpm2: true
+
+      - service_type: osd
+        service_id: data-ceph-dc1-02
+        placement:
+          hosts:
+            - ceph-dc1-02.machines.example.test
+        spec:
+          data_devices:
+            paths:
+              - /dev/disk/by-id/wwn-0x5000c500000000d3
+              - /dev/disk/by-id/wwn-0x5000c500000000d4
+
+          encrypted: true
+          tpm2: true
+
+      - service_type: osd
+        service_id: data-ceph-dc1-03
+        placement:
+          hosts:
+            - ceph-dc1-03.machines.example.test
+        spec:
+          data_devices:
+            paths:
+              - /dev/disk/by-id/wwn-0x5000c500000000d5
+              - /dev/disk/by-id/wwn-0x5000c500000000d6
+
+          encrypted: true
+          tpm2: true
+
+      - service_type: osd
+        service_id: data-ceph-dc2-01
+        placement:
+          hosts:
+            - ceph-dc2-01.machines.example.test
+        spec:
+          data_devices:
+            paths:
+              - /dev/disk/by-id/wwn-0x5000c500000000d7
+              - /dev/disk/by-id/wwn-0x5000c500000000d8
+
+          encrypted: true
+          tpm2: true
+
+      - service_type: osd
+        service_id: data-ceph-dc2-02
+        placement:
+          hosts:
+            - ceph-dc2-02.machines.example.test
+        spec:
+          data_devices:
+            paths:
+              - /dev/disk/by-id/wwn-0x5000c500000000d9
+              - /dev/disk/by-id/wwn-0x5000c500000000da
+
+          encrypted: true
+          tpm2: true
+
+      - service_type: osd
+        service_id: data-ceph-dc2-03
+        placement:
+          hosts:
+            - ceph-dc2-03.machines.example.test
+        spec:
+          data_devices:
+            paths:
+              - /dev/disk/by-id/wwn-0x5000c500000000db
+              - /dev/disk/by-id/wwn-0x5000c500000000dc
+
+          encrypted: true
+          tpm2: true
+
+      - service_type: prometheus
+        placement:
+          label: monitoring
+        spec:
+          retention_time: 30d
+          retention_size: 10GB
+
+      - service_type: grafana
+        placement:
+          label: monitoring
+        spec:
+          anonymous_access: false
+
+      - service_type: alertmanager
+        placement:
+          label: monitoring
+
+      - service_type: node-exporter
+        placement:
+          label: osd
+
+      - service_type: ceph-exporter
+        placement:
+          label: osd
+
+      - service_type: mds
+        service_id: cephfs
+        placement:
+          label: osd
+
+      - service_type: rgw
+        service_id: default
+        placement:
+          label: osd
+          count_per_host: 1
+        spec:
+          rgw_frontend_port: 8080
+
+      # The S3 endpoint: HAProxy ends TLS on a virtual IP of ceph-public.
+      - service_type: ingress
+        service_id: rgw.default
+        placement:
+          label: osd
+        spec:
+          backend_service: rgw.default
+          virtual_ip: 198.51.100.51/24
+          frontend_port: 443
+          monitor_port: 1967
+          first_virtual_router_id: 52
+          ssl: true
+
+          virtual_interface_networks:
+            - 198.51.100.0/24
+
+      # The management gateway in front of the dashboard and the monitoring
+      # stack, with a keepalived-only virtual IP. enable_auth sends its requests
+      # through the oauth2-proxy service for dashboard login.
+      - service_type: mgmt-gateway
+        placement:
+          label: monitoring
+        spec:
+          port: 9443
+          virtual_ip: 198.51.100.50
+          enable_auth: true
+
+      - service_type: ingress
+        service_id: mgmt-gateway
+        placement:
+          label: monitoring
+        spec:
+          backend_service: mgmt-gateway
+          virtual_ip: 198.51.100.50
+          keepalive_only: true
+          first_virtual_router_id: 51
+
+          virtual_interface_networks:
+            - 198.51.100.0/24
+
+    # Certificates that Bootwright fills into the service documents.
+    serviceSecrets:
+      - serviceRef: ingress.rgw.default
+        path: /spec/ssl_cert
+        secretRef: ceph-stretch-rgw-default-tls
+        part: tls.crt
+
+      - serviceRef: ingress.rgw.default
+        path: /spec/ssl_key
+        secretRef: ceph-stretch-rgw-default-tls
+        part: tls.key
+
+      - serviceRef: mgmt-gateway
+        path: /spec/ssl_cert
+        secretRef: ceph-stretch-mgmt-gateway-tls
+        part: tls.crt
+
+      - serviceRef: mgmt-gateway
+        path: /spec/ssl_key
+        secretRef: ceph-stretch-mgmt-gateway-tls
+        part: tls.key
+
+  vendor:
+    license:
+      accept: true
+
+    callHome: enabled

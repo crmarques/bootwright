@@ -8,7 +8,7 @@ metadata:
 spec:
   addon:
     name: git-content
-    version: 0.1.0
+    version: 0.1.1
 
   targets:
     kind: OpenShiftCluster
@@ -17,8 +17,9 @@ spec:
         role: workload
 
   # The administrative project provides the namespace first.
-  afterRefs:
-    - governance-quotas
+  dependsOn:
+    sameTargetRefs:
+      - governance-quotas
 
   gitOps:
     repositoryRef: platform

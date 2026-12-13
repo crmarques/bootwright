@@ -5,6 +5,7 @@ import (
 	"math"
 	"reflect"
 	"testing"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -48,7 +49,6 @@ result:
 
 diagnostics:
   - code: apply.waiting-for-git
-
     next:
       - bootwright status
       - bootwright apply
@@ -113,6 +113,43 @@ targets:
 	}
 }
 
+// YAML-S4. The exception applies to the item's fields, not its child maps.
+func TestListRecordSpacing(t *testing.T) {
+	type host struct {
+		MachineRef string         `json:"machineRef"`
+		Labels     []string       `json:"labels"`
+		Settings   map[string]any `json:"settings,omitzero"`
+		Enabled    bool           `json:"enabled"`
+	}
+	hosts := []host{
+		{MachineRef: "one", Labels: []string{"mon", "mgr"}, Settings: map[string]any{
+			"name": "group", "values": []string{"a", "b"},
+		}, Enabled: true},
+		{MachineRef: "two", Labels: []string{"osd"}},
+	}
+	const want = `- machineRef: one
+  labels:
+    - mon
+    - mgr
+  settings:
+    name: group
+
+    values:
+      - a
+      - b
+  enabled: true
+
+- machineRef: two
+  labels:
+    - osd
+  enabled: false
+`
+	got, err := Marshal(hosts)
+	if err != nil || string(got) != want {
+		t.Fatalf("Marshal error %v, got\n%s\nwant\n%s", err, got, want)
+	}
+}
+
 func TestSelectionRequiresCompleteMatch(t *testing.T) {
 	// The kind and selector in a larger readiness check stay separate.
 	check := map[string]any{
@@ -172,5 +209,14 @@ func TestUnsupportedValue(t *testing.T) {
 		if out, err := Marshal(v); err == nil || len(out) != 0 {
 			t.Errorf("expected failure without partial output for %T", v)
 		}
+	}
+}
+
+func TestTimestamp(t *testing.T) {
+	stamp := time.Date(2026, 1, 1, 12, 30, 1, 12000000, time.UTC)
+	data, err := Marshal(map[string]any{"observedAt": stamp})
+	var result map[string]string
+	if err != nil || yaml.Unmarshal(data, &result) != nil || result["observedAt"] != stamp.Format(time.RFC3339Nano) {
+		t.Fatalf("lost observation time %s %v", data, err)
 	}
 }

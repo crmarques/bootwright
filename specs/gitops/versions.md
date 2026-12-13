@@ -1,7 +1,7 @@
 # Releases and upgrades
 
-Git declares the target. An upgrade request records intent. A native
-completion record proves which release a particular cluster reached.
+The delivery owner determines the upgrade target. A request records intent.
+Native completion evidence proves the release a cluster reached.
 
 - **Area:** `versions` (rules `VERSIONS-n`, codes `versions.*`)
 - **Owns:** release selection, `ReleasePath`, operator versions and upgrade hops
@@ -16,7 +16,7 @@ completion record proves which release a particular cluster reached.
 | OpenShift without `openshift-release` | `OpenShiftCluster.spec.release` | Bootwright leaves the running release alone. |
 | OpenShift with `openshift-release` | Input release unless the operator chooses `direct` | A reviewed change to the release folder requests an update through the Cluster Version Operator. |
 | Git-managed OLM operator | Subscription and catalog in the selected tree | An authorized person or policy approves a matching InstallPlan. |
-| Ceph | `CephCluster` image and packages, followed by declared hops | One `ceph-upgrade` binding per transition. |
+| Ceph | `CephCluster.spec.release`, followed by declared hops | One `ceph-upgrade` binding per transition. |
 | Installed RHEL machine | [OS contract](../base/os.md) | A machine upgrade binding. No default package provides one. |
 
 ## Rules
@@ -51,6 +51,11 @@ completion record proves which release a particular cluster reached.
   resolved artifacts before acting. A conflicting choice on resume MUST
   fail with `versions.rebuild-way-conflict`. Replanning cannot change the
   method of an installation already in progress.
+
+For different rebuild strategies on independent clusters, use separate
+scoped operations. If mandatory dependencies put both mismatches in one
+plan, split the work at a verified prerequisite boundary or stop until one
+reviewed choice is valid for both. Show the exact scope of each choice.
 
 ### Replay
 
@@ -105,7 +110,7 @@ spec:
   for the selected release. Bootwright MUST NOT force an update or grant
   administrator acknowledgements on the operator's behalf.
 - **VERSIONS-12** For a disconnected upgrade the operator MUST supply
-  the vendor image and signature material in Git. Intermediate signatures
+  the vendor image reference by digest and signature material in Git. Intermediate signatures
   live under `signatures/<to>/` beside `replay.yaml`. Bootwright MUST
   accept only the vendor signature ConfigMaps there and let the native
   updater verify them. Final signatures accompany the live release folder.
@@ -125,6 +130,35 @@ The updater owns its status. Mark retained resources with `Delete=false`.
 Keep administrator acknowledgements out of replay inputs. A Git revert
 cannot undo an installed upgrade.
 
+### Rebuild evidence
+
+For a new installation whose Git and input versions differ, supply a
+root-owned JSON review at
+`/etc/bootwright/releases/<context-id>/<cluster>.json`. Keep the file and
+its parent directories outside Git and protected from untrusted writes.
+The independent reviewer checks vendor support, payload availability,
+signatures, and the installer and client archives before issuing the
+review. Bootwright matches the review to the following inputs.
+
+| Fields | Required value |
+| --- | --- |
+| `context`, `cluster` | Context ID and target name |
+| `blueprint`, `repository`, `commit` | Exact blueprint commit, layer name and layer commit |
+| `method` | `direct` or `replay` |
+| `checked`, `expires` | UTC timestamps in RFC 3339 format enclosing the current time |
+| `available`, `signaturesVerified`, `supported` | Each must be true |
+| `connected` | True for connected replay. A disconnected request requires VERSIONS-11 and the evidence proposed in VERSIONS-12. Refuse it while DEC-90 is open. |
+| `build.version`, `build.image` | Initial release and full payload pullspec pinned by SHA-256 |
+| `build.artifacts` | Map of catalog names to SHA-256 hashes without a prefix. Include the initial `openshift-install-<version>` or `openshift-install-fips-<version>` and `openshift-clients-<version>` for every release visited. |
+| `build.steps` | For replay, each Git step in order with its resolved `image`. Omit for direct installation. |
+
+An expired review can be renewed for the same build. A new digest, method
+or route cannot replace an in-progress installation. The controller checks
+the live update recommendation before each request. When the response is
+lost, it reads the native updater and the recorded request before deciding
+whether to wait, record completion or stop for inspection. A running
+installation never uses the rebuild flag as upgrade authorization.
+
 ### OLM operators
 
 - **VERSIONS-15** On installation, including a rebuild, Bootwright MUST
@@ -135,9 +169,10 @@ cannot undo an installed upgrade.
   the desired install version and catalog in Git in step with the approved
   upgrade. Bootwright MUST NOT approve later InstallPlans for those
   operators. The engine's own [upgrade](engine.md) has a separate owner.
-- **VERSIONS-17** Bootwright MUST use the catalog sources of the add-on
-  folders and MUST NOT generate a separate inventory of cluster catalogs.
-  Rests on DEC-89.
+- **VERSIONS-17** The Subscription selects its catalog by `source` and
+  `sourceNamespace`. An add-on that supplies the CatalogSource MUST pin
+  its image by SHA-256 digest in the same [step folder](packages.md#checks-and-approve).
+  Bootwright MUST NOT generate a separate cluster catalog inventory.
 - **VERSIONS-18** `diff --observe` and a live `git repo check` MUST compare
   the completed cluster release and each installed CSV to Git, report
   `versions.running-differs-from-git` on disagreement and identify any
@@ -146,11 +181,16 @@ cannot undo an installed upgrade.
 ### Ceph and machine upgrades
 
 - **VERSIONS-19** Each Ceph upgrade MUST declare a single transition through
-  a `ceph-upgrade` binding. The pair `fromImage` and `fromPackagesVersion`
-  identifies the source. `image` and `packagesVersion` identify the target.
+  a `ceph-upgrade` binding. Each of `from` and `to` pairs a relative
+  `daemonImage` with its `hostPackageVersion`. Registry routes are separate
+  from the release identity and cannot authorize a new transition.
   Bootwright MUST resolve image identities and validate a single ordered
-  chain from the install pair through `afterRefs`. The playbook receives
-  both images pinned by digest. A repeated, unsupported,
+  chain from the install pair through `dependsOn.sameTargetRefs`. The playbook receives
+  both images pinned by digest. For each endpoint the verifier supplies
+  `daemonImage` for the selected pull and `verifiedImages` for observation.
+  Include the recorded canonical image and only declared locations verified
+  for that FSID, repository and digest. Blueprint inputs cannot supply this
+  evidence. A repeated, unsupported,
   disconnected or ambiguous transition MUST block planning.
 - **VERSIONS-20** Before starting an upgrade Bootwright MUST confirm native
   identity, the installed source and any active vendor action. A completed
@@ -218,6 +258,16 @@ Proves: VERSIONS-19, VERSIONS-20, VERSIONS-21, VERSIONS-22, VERSIONS-23.
 Given verified A → B → C on one FSID, another `apply` on C invokes neither
 upgrade. A replacement cluster at A requires both hops before pools start.
 A change of FSID during a hop stops all writes.
+
+### VERSIONS-S6 A catalog selected by the step
+
+Proves: VERSIONS-15, VERSIONS-16, VERSIONS-17.
+
+An existing catalog is selected by name and namespace. A step supplying
+its own catalog fails validation if the image uses a tag alone or the
+Subscription selects a different catalog. A changed live digest or a CSV
+resolved from another catalog blocks approval. A matching first plan
+may proceed. A later plan stays pending.
 
 ## Diagnostics
 

@@ -40,7 +40,6 @@ spec:
   flow:
     - name: operator
       timeout: 30m
-
       k8s:
         path: k8s/operator
 
@@ -48,16 +47,13 @@ spec:
           - catalogSource
           - channel
           - startingCSV
-
       approve:
         - namespace: open-cluster-management
           subscription: acm-operator-subscription
-
           expect:
             catalogSource: catalogSource
             channel: channel
             startingCSV: startingCSV
-
       ready:
         - condition:
             apiVersion: apiextensions.k8s.io/v1
@@ -72,7 +68,6 @@ spec:
     # the annotation are the expected values.
     - name: hub
       timeout: 45m
-
       k8s:
         path: k8s/hub
 
@@ -81,16 +76,13 @@ spec:
           - engineChannel
           - engineStartingCSV
           - availabilityConfig
-
       approve:
         - namespace: multicluster-engine
           subscription: multicluster-engine
-
           expect:
             catalogSource: catalogSource
             channel: engineChannel
             startingCSV: engineStartingCSV
-
       ready:
         - field:
             apiVersion: operator.open-cluster-management.io/v1
@@ -104,7 +96,6 @@ spec:
 
   delivers:
     - capability: fleetHub
-
       ready:
         - field:
             apiVersion: operator.open-cluster-management.io/v1

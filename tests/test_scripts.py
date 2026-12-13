@@ -1,0 +1,102 @@
+"""Offline checks for the embedded controller and package automation."""
+
+import ipaddress
+import hashlib
+import sys
+from unittest.mock import Mock
+import runpy
+import subprocess
+from unittest.mock import patch
+import unittest
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class ScriptTests(unittest.TestCase):
+    def test_libvirt_boot_needs_only_native_tools(self):
+        sys.path.insert(0, str(ROOT / "ansible/collections"))
+        from ansible_collections.bootwright.core.plugins.module_utils import libvirt_firewall_ready
+        unit = libvirt_firewall_ready.unit_content("test.service", "test").decode()
+        self.assertIn("After=firewalld.service", unit)
+        self.assertIn("Before=virtnetworkd.service", unit)
+        self.assertIn("ExecStartPre=/usr/bin/gdbus wait --system --timeout=60 org.fedoraproject.FirewallD1", unit)
+        self.assertIn("ExecStart=/usr/bin/firewall-cmd --state", unit)
+        self.assertNotIn("python", unit)
+
+    def test_automation_sources(self):
+        for folder in ("ansible", "addons"):
+            for source in sorted((ROOT / folder).rglob("*")):
+                if not source.is_file() or "templates" in source.parts:
+                    continue
+                if folder == "addons" and "ansible" not in source.parts:
+                    continue
+                with self.subTest(source=source.relative_to(ROOT)):
+                    if source.suffix == ".py":
+                        compile(source.read_bytes(), str(source), "exec")
+                    elif source.suffix in {".yaml", ".yml"}:
+                        for document in yaml.compose_all(source.read_text(), Loader=yaml.SafeLoader):
+                            self.check_collections(document, set())
+                    elif source.suffix == ".sh":
+                        subprocess.run(["bash", "-n", str(source)], check=True)
+
+    def check_collections(self, node, seen):
+        if node is None or id(node) in seen:
+            return
+        seen.add(id(node))
+        if isinstance(node, yaml.CollectionNode) and node.value:
+            self.assertFalse(node.flow_style, f"inline collection on line {node.start_mark.line + 1}")
+            for item in node.value:
+                self.check_collections(item[1] if isinstance(item, tuple) else item, seen)
+
+    def test_probe_endpoints_require_local_addresses(self):
+        path = ROOT / "ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/host_addresses.py"
+        module = runpy.run_path(str(path))
+        address = "192.0.2.5"
+        local = {ipaddress.ip_address(address), ipaddress.ip_address("2001:db8::1")}
+        resolve = module["local_endpoints"]
+        with patch("socket.getaddrinfo") as lookup:
+            self.assertEqual(resolve(address, address, local), [address])
+            lookup.assert_not_called()
+            lookup.return_value = [(None, None, None, None, (address, 0))]
+            self.assertEqual(resolve("media.example.test", "0.0.0.0", local), [address])
+            with self.assertRaises(ValueError):
+                resolve("media.example.test", "2001:db8::1", local)
+            lookup.return_value.append((None, None, None, None, ("192.0.2.99", 0)))
+            with self.assertRaises(ValueError):
+                resolve("media.example.test", "0.0.0.0", local)
+
+    def test_machine_inventory_and_eject(self):
+        with patch.object(sys, "dont_write_bytecode", True), patch.object(
+            sys, "path", [str(ROOT / "ansible/collections"), *sys.path]
+        ):
+            from ansible_collections.bootwright.core.plugins.module_utils import (
+                redfish_control, redfish_root_disk, redfish_storage,
+            )
+
+        client = Mock()
+        url = "https://media.example.test/private/image"
+        digest = hashlib.sha256(url.encode()).hexdigest()
+        client.media_state.return_value = (True, url)
+        redfish_control.require_media(client, digest)
+        for other in ("", url + "-changed"):
+            client.media_state.return_value = (True, other)
+            with self.assertRaises(redfish_control.ControllerError):
+                redfish_control.require_media(client, digest)
+        disk = dict(Status=dict(State="Enabled"), Removable=False, SerialNumber="serial", CapacityBytes=8192)
+        with patch.object(redfish_storage, "plain_drives", return_value=[disk]):
+            result = redfish_root_disk.inventory(client)
+            self.assertEqual(result[0]["serialNumber"], "serial")
+            self.assertNotIn("blank", result[0])
+            disk["Removable"] = True
+            with self.assertRaises(redfish_root_disk.Refused):
+                redfish_root_disk.inventory(client)
+
+    def test_toolchain_launcher(self):
+        subprocess.run(["sh", "-n", str(ROOT / "scripts/go")], check=True)
+
+
+if __name__ == "__main__":
+    unittest.main()

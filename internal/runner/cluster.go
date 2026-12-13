@@ -1,0 +1,107 @@
+package runner
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"os"
+	"os/exec"
+	"strings"
+
+	"go.yaml.in/yaml/v3"
+
+	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/nativeexec"
+)
+
+var InvalidAccess = diagnostics.ErrAccessNotReady
+
+// Only static, self-contained administrator credentials are admissible.
+// No exec plugins, file paths, proxies, impersonation or insecure overrides.
+func ValidateAccess(data []byte, endpoint string) error {
+	var cfg struct {
+		APIVersion  string `yaml:"apiVersion"`
+		Kind        string
+		Current     string `yaml:"current-context"`
+		Preferences map[string]any
+		Clusters    []struct {
+			Name    string
+			Cluster map[string]any
+		}
+		Users []struct {
+			Name string
+			User map[string]any
+		}
+		Contexts []struct {
+			Name    string
+			Context map[string]string
+		}
+	}
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	decoder.KnownFields(true)
+	if decoder.Decode(&cfg) != nil || decoder.Decode(new(any)) != io.EOF || cfg.APIVersion != "v1" || cfg.Kind != "Config" || len(cfg.Clusters) != 1 || len(cfg.Contexts) != 1 || len(cfg.Users) != 1 || cfg.Current == "" || cfg.Contexts[0].Name != cfg.Current {
+		return InvalidAccess
+	}
+	context := cfg.Contexts[0].Context
+	user, cluster := cfg.Users[0], cfg.Clusters[0]
+	if context["cluster"] != cluster.Name || context["user"] != user.Name || cluster.Name == "" || user.Name == "" || len(context) != 2 || len(cluster.Cluster) != 2 || cluster.Cluster["server"] != endpoint || !strings.HasPrefix(endpoint, "https://") {
+		return InvalidAccess
+	}
+	required := func(m map[string]any, key string) bool { v, _ := m[key].(string); return v != "" }
+	if !required(cluster.Cluster, "certificate-authority-data") {
+		return InvalidAccess
+	}
+	if len(user.User) == 1 && required(user.User, "token") || len(user.User) == 2 && required(user.User, "client-certificate-data") && required(user.User, "client-key-data") {
+		return nil
+	}
+	return InvalidAccess
+}
+
+type Cluster struct {
+	config []byte
+	binary string
+}
+
+func OpenCluster(config []byte, endpoint, binary string) (Cluster, error) {
+	if err := ValidateAccess(config, endpoint); err != nil {
+		return Cluster{}, err
+	}
+	binary, err := nativeexec.Qualify(binary)
+	if err != nil {
+		return Cluster{}, err
+	}
+	return Cluster{config, binary}, nil
+}
+func (c Cluster) Command(ctx context.Context, in []byte, args ...string) ([]byte, error) {
+	paths, cleanup, err := Lend(map[string][]byte{"kubeconfig": c.config})
+	if err != nil {
+		return nil, err
+	}
+	defer cleanup()
+	dir, err := os.MkdirTemp("", "bootwright-oc-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	cmd := exec.CommandContext(ctx, c.binary, append([]string{"--request-timeout=30s"}, args...)...)
+	cmd.Env = []string{"LC_ALL=C", "HOME=" + dir, "PATH=/usr/bin:/bin", "KUBECONFIG=" + paths["kubeconfig"]}
+	cmd.Dir = dir
+	cmd.Stdin = bytes.NewReader(in)
+	var out limitedOutput
+	cmd.Stdout = &out
+	if err = cmd.Run(); err != nil {
+		return nil, errors.New("cluster command failed")
+	}
+	return out, nil
+}
+
+type limitedOutput []byte
+
+func (o *limitedOutput) Write(p []byte) (int, error) {
+	if len(*o)+len(p) > 32<<20 {
+		return 0, errors.New("cluster response too large")
+	}
+	*o = append(*o, p...)
+	return len(p), nil
+}

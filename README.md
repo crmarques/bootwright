@@ -1,32 +1,74 @@
 # Bootwright
 
-Bootwright is designed to build a private cloud from a blank start, hand
-Kubernetes workloads to GitOps and let an operator repeat the process after
-a loss. The controller runs on demand. Argo CD keeps reconciling between
-Bootwright operations.
+Bootwright is an on-demand infrastructure orchestrator in development.
+A local `blueprint` describes anything from [one service](examples/standalone/README.md)
+to a [multi-site private cloud](examples/cloud-platform/README.md).
+The goal is to provision the selected resources and their dependencies in
+one approved `apply`, verify the result and resume interrupted work from
+saved evidence.
 
-**Current scope** includes the [specifications](specs/README.md), a
-[typed Go API](api/v1alpha1/README.md), [add-on packages](addons) and a
-[worked platform example](examples/cloud-platform/README.md). The CLI,
-planner, execution and live recovery rehearsals are still ahead.
-The [plan](PLAN.md) describes the end-to-end rehearsal. The
-[backlog](BACKLOG.md) lists open work by priority and the evidence
-needed to close each item.
+GitOps is optional. [Choose managed GitLab or Gitea, or connect existing
+GitHub or GitLab repositories](examples/git-servers/README.md). Managed
+services require one-time management enrollment. For a GitOps deployment,
+the plan includes publication, Argo CD installation and transfer of
+selected Kubernetes content. After transfer, the engine should continue
+reconciling that content while Bootwright is offline. For permanent
+withdrawal, use the [operator handover checklist](HANDOVER.md) to verify
+independent access, renewals and recovery before retiring the controller.
 
-## Follow one installation
+**Implementation status.** The [Go API](api/v1alpha1/README.md),
+[specifications](specs/README.md), packages and offline examples are available.
+Build the CLI with `make build`. Run `bin/bootwright validate --from-dir
+examples/cloud-platform/input-files` to inspect the binding order and
+`bin/bootwright schema --kind Machine` to export the authored schema.
+Local contexts keep blueprint commits and encrypted credentials. Scoped
+previews cover infrastructure, add-on flows and GitOps dependencies.
+The [blank VM rehearsal](examples/blank-vm/README.md) exercises creation,
+replay, controller recovery, power operations and removal through the CLI against a local
+KubeVirt API fixture. The [libvirt lab](examples/libvirt-lab/README.md)
+shows managed networks, a shared VLAN trunk and a stopped guest. [Other offline tests](PLAN.md#runtime-implementation)
+cover SSH trust, hardware claims, managed services and Git layer edits.
+The cloud example has drivers for all 212 planned steps. Offline tests
+cover package rendering, GitOps seed commits, authenticated Git transfers,
+online blueprint review, history repair and native Ceph request validation. The [release blockers](PLAN.md#release-blockers)
+include live verification of OS and cluster installation, GitLab bootstrap,
+handoff, upgrades and disaster recovery. The command reference
+describes the target contract. Use `--help` for currently wired commands.
+See [PLAN.md](PLAN.md) for acceptance cases and [BACKLOG.md](BACKLOG.md)
+for unverified outcomes.
+
+## Prepare a controller
+
+Offline validation of a directory and schema export run without installation.
+For operations, put the built executable in a root-owned path on a supported
+controller, for example `/usr/local/bin/bootwright`. Its parent directories
+must also be protected against unprivileged writes. Review the changes with
+`bootwright install --dry-run` before running `bootwright install`.
+The command checks host packages, prepares the pinned Python environment,
+admits shipped add-ons and installs inactive systemd templates.
+A different build requires another installation. The controller checks
+the build and runtime before opening a context.
+
+Use an isolated host for acceptance. The [setup tests](internal/controller/setup_test.go)
+exercise the embedded runtime with temporary directories and simulated host
+package and service managers. Live installation and timer activation still
+need verification.
+
+## Choose the outcome
 
 | Operation | What the operator controls | Contract |
 | --- | --- | --- |
 | Declare | A local `blueprint` Git repository holds the infrastructure, bindings and references to secrets. Keep secret values in the keyring and packages in the catalog. | [Inputs](specs/api/kinds.md) and [validation](specs/lifecycle/input.md) |
-| Provision | Review the pinned plan. Bootwright provisions machines, services and clusters, including the dependencies of the managed Git server. The first install can start before that server exists. | [Planning](specs/lifecycle/plan.md) and [apply](specs/lifecycle/apply.md) |
-| Hand over | Bootwright seeds the layers, verifies that the engine can read them and checks each child's readiness before the root takes control. Bootwright retains roots, projects and Git credentials. | [Publication](specs/gitops/git.md) and [hand-off](specs/gitops/engine.md) |
+| Provision | Review the pinned plan. For one component, select it by kind and name. Include optional targeting add-ons with `--with-bindings`. For the whole blueprint omit the selection. Infrastructure-only work can finish here. | [Planning](specs/lifecycle/plan.md) and [apply](specs/lifecycle/apply.md) |
+| Hand over when requested | Supply external dependencies or declare their producers. Bootwright seeds the layers, verifies that the engine can read them and checks each child's readiness before the root takes control. Bootwright retains roots, projects and Git credentials. | [Publication](specs/gitops/git.md) and [hand-off](specs/gitops/engine.md) |
 | Change | Merge workload changes in the owning GitOps layer. Review and apply infrastructure changes in `blueprint`. Preserve edited values and record the route for upgrades. Retire resources explicitly. | [Compatibility](specs/gitops/compatibility.md), [versions](specs/gitops/versions.md) and [removal](specs/lifecycle/destroy.md) |
-| Recover | Choose current intent for a rebuild or an independently saved recovery point for a restore. Verify surviving resources and restore data with its owners. Test a new Git change afterwards. | [State and recovery](specs/lifecycle/state.md) and [ownership](specs/lifecycle/safety.md) |
+| Recover | Choose current intent for a rebuild or an independently saved recovery point for a restore. Verify surviving resources and restore data with its owners. Prove another blueprint change and a Git-only change for transferred content. | [State and recovery](specs/lifecycle/state.md) and [ownership](specs/lifecycle/safety.md) |
 
 `blueprint` is the reserved input repository. No GitOps engine applies it.
 The [example input directory](examples/cloud-platform/input-files) supplies
 its initial tree. The [example layer repositories](examples/cloud-platform/gitops-repos)
-show the separate content Argo CD consumes.
+show the separate content Argo CD consumes. The [delivery example](examples/delivery/README.md)
+shows how one directly managed operator can move to an existing Git service.
 
 ## Rules that guide the design
 
@@ -43,8 +85,8 @@ show the separate content Argo CD consumes.
 Read the [product principles](specs/product.md) and [architecture](specs/architecture.md)
 first. The [spec map](specs/README.md) points to each rule, field table,
 diagnostic and scenario. The [decision log](specs/decisions.md) separates
-accepted choices from open proposals, including whether Bootwright should
-continue to install and upgrade the engine package (`DEC-97`).
+accepted choices from open proposals. Bootwright manages the engine package
+under DEC-97.
 
 ## Work on Bootwright
 
@@ -55,4 +97,6 @@ Python 3 with PyYAML and Go with the [pinned toolchain](scripts/go) and
 [module](go.mod) available. The race detector needs a supported C toolchain.
 With Helm installed, `make docs-check` also verifies the YAML layout of
 rendered charts. With dependencies cached, the checks run offline and use
-no platform.
+no platform. With the pinned Ansible runtime on `PATH`, run
+`python3 -I tests/test_machine_ports.py` to validate the OpenShift
+installation tasks against the provider argument schemas on localhost.

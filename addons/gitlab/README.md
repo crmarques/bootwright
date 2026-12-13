@@ -1,20 +1,30 @@
-# Managed GitLab
+# Managed GitLab on OpenShift
 
-This package installs the GitLab Operator and its GitLab instance on one
-OpenShift cluster. It registers the credentials that the controller and the
-engines use. The controller owns publication, access checks, hand-off and
-rotation under [the Git contract](../../specs/gitops/git.md).
+The `gitlab` add-on installs the [GitLab Operator](https://docs.gitlab.com/operator/installation/)
+from its namespaced OpenShift manifest in `gitlab-system`. The operator
+reconciles the GitLab resource after bootstrap. Bootwright uses GitLab's
+HTTPS API for [group and project access](../../specs/gitops/git.md#the-server).
 
-**This is an unqualified example.** GitLab describes the [OLM installation
-method](https://docs.gitlab.com/operator/installation/) as experimental.
-Check the catalog, install mode, supported OpenShift release, CSV and the
-operator's chart version list before choosing an installation method. The
-example names and versions are placeholders.
+## Pinned release
 
-[Chart 10.6.1 maps to GitLab 19.6.1](https://docs.gitlab.com/charts/installation/version_mappings/).
-The [chart 10 release](https://docs.gitlab.com/charts/releases/10_0/) removed
-the bundled database, Redis and MinIO and changed the default to Gateway
-API. This package selects Ingress explicitly for the OpenShift router.
+- [Operator 3.6.1](https://gitlab.com/gitlab-org/cloud-native/gitlab-operator/-/releases/3.6.1)
+  supports charts `10.6.1`, `10.5.9` and `10.4.11`. The example selects
+  [10.6.1 for GitLab 19.6.1](https://docs.gitlab.com/charts/installation/version_mappings/).
+- The [release artifact](https://gitlab.com/api/v4/projects/18899486/packages/generic/gitlab-operator/3.6.1/gitlab-operator-openshift-namespaced-3.6.1.yaml)
+  has SHA-256 `10128135eba46ee382df697aa979f71472969d3ddfd1c734844967aef8c2070f`.
+  The [local copy](k8s/operator/release.yaml) contains all 23 resources,
+  reformatted with the server-owned CRD status omitted. See the
+  [Apache 2.0 license](k8s/operator/LICENSE.txt). No remote manifest
+  fetch or catalog subscription is required during installation.
+- Install cert-manager first. Review cluster-scoped RBAC, SCCs, the CRD
+  and admission webhook even though the controller watches one namespace.
+  Wait for the CRD, serving certificate and controller. The instance
+  uses OpenShift Ingress and its existing metrics provider.
+- For an upgrade, review the new vendor release and chart mapping. Compare
+  the normalized resources with the upstream artifact, update the schema,
+  package version and example together, then promote through the active
+  Git layer after compatibility checks. Keep the operator and CR under
+  their existing owners.
 
 ## Dependencies and inputs
 
@@ -24,18 +34,15 @@ bring Git back. The binding supplies the following values.
 
 | Input | What must be ready |
 | --- | --- |
-| `catalogSource`, `channel`, `startingCSV` | OLM must offer this first installation. The add-on requires the `certManager` capability. |
 | `chartVersion` | The installed operator must support the chosen chart. |
 | `host` | DNS points to the OpenShift router. The certificate, GitServer URL, engine trust configuration and Application URLs use this same host. |
 | `storageClass` | Gitaly uses the `dataFoundation` block storage class. |
 | `databaseHost` | The [external PostgreSQL service](https://docs.gitlab.com/charts/advanced/external-db/) accepts `gitlab` on port 5432 for `gitlabhq_production` with the required extensions, certificate chain and hostname verification. |
 | `redisHost` | The [external Redis service](https://docs.gitlab.com/charts/advanced/external-redis/) accepts authenticated TLS connections on port 6379. |
 | `bucketPrefix` | The [S3 service](https://docs.gitlab.com/charts/advanced/external-object-storage/) provides a separate bucket per enabled object type and separate backup and restore buckets. Render the instance chart to obtain the exact names under `global.appConfig`. |
-| `group` | Dedicated private top-level group. Every managed project must belong to it. Only the controller reads this value directly. |
 
-Every value except `group` seeds a Git folder. Git owns subsequent values.
-Secret inputs stay in the keyring. The `secrets` step places the first six
-below in `gitlab-system`.
+Value inputs seed the instance folder. Git owns subsequent values.
+Secret inputs stay in the keyring. The `secrets` step places the following inputs in `gitlab-system`.
 
 | Secret input | Type and use |
 | --- | --- |
@@ -45,8 +52,6 @@ below in `gitlab-system`.
 | `redisPassword` | `opaque`, part `password` for Redis. |
 | `objectStorageConnection` | `opaque`, part `connection` with the GitLab consolidated object storage connection, including endpoint and credentials. |
 | `backupStorageConfig` | `opaque`, part `config` with the separate Toolbox S3 configuration. |
-| `writeToken` | `token` scoped to `write_repository`, used by Bootwright. |
-| `readToken` | `token` scoped to `read_repository`, used by the engines and sync back. |
 | `trustBundle` | `caBundle` trusted by Git clients. |
 
 The template assumes the GitLab components trust the external services'
@@ -58,36 +63,40 @@ any of these.
 
 ## Access and renewal
 
-The `tokens` step creates the group and a dedicated nonadministrator
-`gitops-automation` account as Maintainer. It records a mark derived from the
-add-on run on both. The controller must keep both the account and group
-exclusive to managed projects. The branch defaults permit Maintainer pushes
-and merges with force pushes disabled. Give people proposal rights only.
-Enforce review and pre-publication checks on each project, including
-administrator control of every `argocd/` path. A separate, short-lived
-administrative grant handles project setup and protection. It never goes to
-an engine. A force publish needs an approved temporary exception and
-verified restoration of branch protection.
+Use the [first installation procedure](../../examples/cloud-platform/README.md#authorize-the-first-group).
+The owner supplies a dedicated expiring personal access token with `api`
+scope. Use an account with permission to create the group and no unrelated
+memberships. Keep it separate from the initial root account. GitLab
+[removed the OAuth password grant](https://docs.gitlab.com/update/deprecations/#resource-owner-password-credentials-grant-is-deprecated)
+in 19.0. The initial password is for first login only.
 
-The observer verifies the group, membership, policy, token identities,
-scopes and expiry using read-only Rails access. It rejects unexpected
-ownership or policy and blocks on ambiguous evidence. A missing pair or an
-incomplete registration can be retried with the same request. Existing
-matching tokens are reused. The result includes `url`, `writeTokenId`,
-`readTokenId`, `writeTokenExpiry` and `readTokenExpiry`. The `gitServer`
-capability exposes the URL, `writeCredentials`, `readCredentials` and
-`trustBundle`.
+The controller verifies the current account, personal token, direct Owner
+membership, group ID, marker, visibility and default branch protections.
+It uses [group access tokens](https://docs.gitlab.com/api/group_access_tokens/)
+for three distinct purposes.
 
-The step requests a 365-day lifetime. During
-[rotation](../../specs/trust/secrets.md) it registers the new generation and
-leaves the previous grants active. Only after the controller verifies the new
-grants and every surviving reader does it retire the previous ids. An
-interrupted rotation needs both generations preserved until that check.
+| Purpose | Role | Scope | Requested expiry |
+| --- | --- | --- | --- |
+| Controller fetch | Reporter | `read_repository` | 90 days |
+| Controller push | Maintainer | `write_repository` | 90 days |
+| One administrative operation | Maintainer | `api` | Next UTC date, revoked immediately after use |
+
+Each engine receives a separate [project deploy token](https://docs.gitlab.com/api/deploy_tokens/)
+with only `read_repository`. No API token is sent to an engine. Restrict
+membership and repository creation to authorized operators. Require
+independent review of protected branches and watched paths.
+
+Use a new Owner credential version to request fresh controller credentials
+before expiry. Keep the existing grants until every consumer and backup
+has been verified. Review and retire superseded IDs through GitLab.
+A live group or token without its corresponding encrypted receipt requires
+investigation. Restore the receipt or resolve the exact unused grant in
+GitLab before retrying. Never recover by silently adopting a matching name.
 
 ## Retirement and recovery
 
 Block removal while another cluster or repository relies on the server.
-The token step has no undo. Retire outstanding grants and protect backups
+Retire outstanding grants and protect backups
 before removing the service. Instance and namespace removal can destroy
 repositories and Gitaly volumes depending on storage policy. External
 services, their data, buckets and operator CRDs can survive. Never connect a
@@ -101,9 +110,9 @@ schedules no backups.
 
 ## Qualification still required
 
-Verify OLM bundle and chart compatibility, the router and client trust,
-the chart's external-service TLS options and storage keys, the deployment
-and Ingress names, and the `status.phase` value against the selected release.
-Test the Toolbox Rails calls against that version, including membership and
-policy queries, token lifetime limits, interrupted registration and renewal.
-No cluster, GitLab server, backup or restore was exercised.
+Qualify the server with the intended OpenShift release, cert-manager,
+security policy, chart images, router, storage, external services and TLS.
+Test first publication, independent engine access, revocation after
+interruption, renewal, [handover](../../HANDOVER.md) and restore in a live
+rehearsal. Offline rendering and simulated API responses cannot prove
+those outcomes.

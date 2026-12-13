@@ -1,20 +1,14 @@
 # Kinds
 
-This file lists every kind of the Bootwright API by who writes it. For each kind it gives the purpose and the file that owns it. It also gives the recommended layout of `blueprint`. It is a reference. It states no rule and no field: each kind's owner file holds both.
-
 - **Area:** none
-- **Owns:** which kinds exist; who writes each kind and where it lives; the owner file of each kind; the recommended layout of `blueprint`
-- **Related:** [objects](objects.md), [environment](environment.md), [input](../lifecycle/input.md), [packages](../gitops/packages.md), [git](../gitops/git.md), [access](../trust/access.md)
-
-## Scope
-
-- The envelope, names, labels, selectors, references, change classes and the places where objects live: [objects](objects.md).
-- The fields of a kind and the rules about it: the owner file in the tables below.
-- How Bootwright reads the input files and checks them: [input](../lifecycle/input.md).
+- **Owns:** Kind index by author, storage location and contract owner, with a
+  recommended blueprint layout
+- **Related:** [objects](objects.md), [input](../lifecycle/input.md)
 
 ## Model
 
-Every kind has one writer and one place where its objects live. [objects](objects.md) defines the places.
+Each kind has one [authoring location](objects.md). The writer can change
+after seeding.
 
 | Writer | Place | Kinds |
 | --- | --- | --- |
@@ -39,10 +33,11 @@ The operator declares these kinds as input files in `blueprint`.
 
 | Kind | Purpose | Owner file |
 | --- | --- | --- |
-| `InfraProvider` | Where machines come from (bare metal, libvirt, vSphere, KubeVirt) and how Bootwright reaches it. | [providers](../base/providers.md) |
-| `Machine` | One machine, physical or virtual: provider, hardware identity, disks, site, and who installs its operating system. | [machines](../base/machines.md) |
+| `MachineProvider` | Where machines come from (bare metal, libvirt, vSphere, KubeVirt) and how Bootwright reaches it. | [providers](../base/providers.md) |
+| `BareMetalHost` | Physical inventory and BMC identity claimed by a Machine. | [machines](../base/machines.md) |
+| `Machine` | One physical host claim or VM request, with disks, site and OS ownership. | [machines](../base/machines.md) |
 | `Network` | A network: subnets, gateways, VLAN, MTU capability and sites. | [networks](../base/networks.md) |
-| `NetworkConfig` | How the interfaces of a machine attach to networks, with its routes and DNS servers. | [networks](../base/networks.md) |
+| `MachineNetworkConfig` | How the interfaces of a machine attach to networks, with its routes and DNS servers. | [networks](../base/networks.md) |
 
 **Operating system**
 
@@ -57,6 +52,7 @@ The operator declares these kinds as input files in `blueprint`.
 | Kind | Purpose | Owner file |
 | --- | --- | --- |
 | `Proxy` | An HTTP and HTTPS proxy for the platform. | [services](../base/services.md) |
+| `EgressProfile` | A proxy endpoint and bypass policy for clients. | [services](../base/services.md) |
 | `DNSServer` | A DNS server for machines and clusters. | [services](../base/services.md) |
 | `NTPServer` | A time server. | [services](../base/services.md) |
 | `ArtifactServer` | A server that gives files, such as installation media, to machines. | [services](../base/services.md) |
@@ -94,11 +90,11 @@ The operator declares these kinds as input files in `blueprint`.
 
 | Kind | Purpose | Owner file |
 | --- | --- | --- |
-| `AddonBinding` | An add-on in one version, on a set of targets, with its inputs. | [bindings](../gitops/bindings.md) |
-| `GitServer` | The Git server that holds the repositories. Bootwright builds it through a binding. | [git](../gitops/git.md) |
+| `AddonBinding` | An add-on version, its targets, inputs and delivery owner. | [bindings](../gitops/bindings.md) |
+| `GitServer` | The external or managed Git service that holds the published repositories. | [git](../gitops/git.md) |
 | `GitRepository` | One repository on a Git server. | [git](../gitops/git.md) |
 | `GitOpsEngine` | The engines on a set of clusters. | [engine](../gitops/engine.md) |
-| `GitOpsBinding` | Which engine applies which repository to which clusters. | [engine](../gitops/engine.md) |
+| `GitOpsBinding` | The repository, engine, destinations, permissions and initial sync policy of a GitOps grant. | [engine](../gitops/engine.md) |
 | `Fleet` | A set of clusters with their active and passive hubs. | [fleet](../gitops/fleet.md) |
 
 ### Kind a package author writes
@@ -134,6 +130,7 @@ environment.yaml
 secrets/<topic>.yaml
 entitlements/<name>.yaml
 infra/providers/<name>.yaml
+infra/hosts/<name>.yaml
 infra/networks/<name>.yaml
 infra/network-configs/<name>.yaml
 infra/os/<name>.yaml                          MachineImage, MachineInstallProfile

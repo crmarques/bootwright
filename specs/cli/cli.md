@@ -1,26 +1,10 @@
 # Command line
 
-This file governs how an operator writes a Bootwright command: the grammar,
-the global flags, the selection flags, how a command asks, and the flags
-`--yes`, `--accept` and `--dry-run`. It also governs the context and the proxy
-of a command, and the commands that only give information: `version`, `help`,
-`completion`, `explain` and `schema`.
-
 - **Area:** `cli` (rules `CLI-n`, codes `cli.*`)
-- **Owns:** The grammar; global and selection flags; the question and the consent flags; the context of a command; the proxy of a command; the information commands.
-- **Related:** [commands](commands.md), [output](output.md), [safety](../lifecycle/safety.md), [state](../lifecycle/state.md), [objects](../api/objects.md), [plan](../lifecycle/plan.md), [access](../trust/access.md), [services](../base/services.md), [machines](../base/machines.md), [kinds](../api/kinds.md)
-
-## Scope
-
-- The command tree, the own flags and the mark of each command: [commands](commands.md).
-- What each command does: the file that [commands](commands.md) names for it.
-- Text output, the JSON document, outcomes, exit codes, diagnostic classes: [output](output.md).
-- Sensitive effects, the acceptance id and how it is checked, holds: [safety](../lifecycle/safety.md).
-- What a context holds and what the `context` commands do: [state](../lifecycle/state.md).
-- What a scope adds to a plan: [plan](../lifecycle/plan.md).
-- Selectors inside objects, names, labels: [objects](../api/objects.md).
-- The sessions, the session policy and the commands that pass a command on: [access](../trust/access.md).
-- The declared `Proxy` object: [services](../base/services.md).
+- **Owns:** Command grammar, global flags, selection, context, proxy, preview and
+  consent
+- **Related:** [commands](commands.md), [output](output.md),
+  [plan](../lifecycle/plan.md), [safety](../lifecycle/safety.md)
 
 ## Model
 
@@ -142,6 +126,10 @@ show in process lists and in shell history.
 - **CLI-18** `bootwright schema` MUST print one JSON Schema document (draft
   2020-12) with the envelope, the types, the allowed values and the closed
   field sets of all kinds, or of the one kind that `--kind` names.
+  Default to `--view authored` for editing. Allow omission of inheritable
+  fields. `--view effective` enforces completeness after inheritance.
+  Both preserve required envelope fields, explicit choices, policy restrictions
+  and conditional alternatives. Reject other views with `cli.usage`.
 
 The schema does not state rules between objects, such as references and
 capabilities. Only `validate` decides whether input is valid.
@@ -170,6 +158,11 @@ capabilities. Only `validate` decides whether input is valid.
 The selector forms map to `matchLabels` and `matchExpressions` of
 [objects](../api/objects.md). A selector inside an object that selects nothing
 is a note that [objects](../api/objects.md) owns.
+
+- **CLI-41** Bootwright MUST allow `--with-bindings` only on `apply` with
+  an explicit kind and a name list or selector. Reject other uses with
+  `cli.usage`. The [plan](../lifecycle/plan.md#scope) expands the selection.
+  Include this flag in preview, continuation and acceptance identity.
 
 ### Asking and consent
 
@@ -221,10 +214,10 @@ accepts while its plan stays the same.
   environment.
 - **CLI-39** A command that belongs to a context MUST make each outside HTTP
   or HTTPS connection from the controller through the `Proxy` that
-  `spec.proxy.proxyRef` of the controller Machine names, except a connection
+  profile selected by `spec.egressProfileRef` names, except a connection
   that the file of its kind makes directly, such as a connection to a BMC
   ([machines](../base/machines.md)). It MUST connect directly to a destination
-  in the `spec.proxy.noProxy` of that Machine or when no proxy is declared,
+  in `spec.noProxy` of that profile or when no proxy is declared,
   and MUST NOT read `HTTPS_PROXY` or `NO_PROXY`.
 
 The proxy of a context is part of its desired state, so a shell variable
@@ -302,7 +295,7 @@ Proves: CLI-13, CLI-35.
 
 Proves: CLI-38, CLI-39.
 
-- Given `HTTPS_PROXY` set in the shell, and the Machine `controller` whose `spec.proxy.proxyRef` names the `Proxy` `default`
+- Given `HTTPS_PROXY` set in the shell, and the Machine `controller` whose egress profile selects the `Proxy` `default`
 - When the operator runs `bootwright catalog artifact add --name rhel-media --from-url <url>`
 - Then Bootwright fetches the file through `HTTPS_PROXY`
 - And `bootwright apply` in the context ignores `HTTPS_PROXY` and uses the `Proxy` `default`
@@ -314,6 +307,15 @@ Proves: CLI-13, CLI-16.
 - Given any controller, with or without a context
 - When the operator runs `bootwright explain --code cli.empty-selection`
 - Then Bootwright prints the class `refused`, the situation and the next step
+
+### CLI-S9 A scoped request
+
+Proves: CLI-18, CLI-41.
+
+- Given the same blueprint, the authored schema permits an inherited field
+  that the effective schema requires
+- When `apply --with-bindings` has no selection, it fails with `cli.usage`
+- And the flag is accepted on `apply --kind Machine --name node --with-bindings`
 
 ## Diagnostics
 

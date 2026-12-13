@@ -15,7 +15,6 @@ spec:
 
   flow:
     - name: release
-
       k8s:
         path: k8s/release
 
@@ -32,7 +31,6 @@ spec:
         sync:
           selfHeal: false
           serverSideApply: true
-
       # Done when the newest entry of the update history has the version that
       # Git names now, and that entry is complete. "Completed" alone is not
       # enough: right after a change the newest entry is still the old,
@@ -53,7 +51,6 @@ spec:
 
             values:
               - Completed
-
       # Failed when the updater does not accept the release, for example
       # because an administrator acknowledgement is missing. The step then
       # stops at once with the updater's message.
@@ -64,8 +61,6 @@ spec:
             name: version
             type: ReleaseAccepted
             status: "False"
-
           for: 5m
-
       # An upgrade of a cluster with three machines can take hours.
       timeout: 4h

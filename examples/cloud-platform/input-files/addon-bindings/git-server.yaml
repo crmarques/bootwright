@@ -10,7 +10,7 @@ metadata:
 spec:
   addon:
     name: gitlab
-    version: 0.1.0
+    version: 0.2.0
 
   targets:
     kind: OpenShiftCluster
@@ -20,22 +20,33 @@ spec:
   gitOps:
     repositoryRef: management
 
+  externalServices:
+    dns:
+      owner: network-operations
+      recovery: restore-service-dns
+
+    database:
+      owner: database-operations
+      recovery: restore-git-database
+
+    cache:
+      owner: application-operations
+      recovery: restore-git-cache
+
+    storage:
+      owner: storage-operations
+      recovery: restore-git-buckets
+
   inputs:
     values:
-      catalogSource: certified-operators
-      channel: stable
-      startingCSV: gitlab-operator-kubernetes.v3.6.1
       chartVersion: "10.6.1"
       host: git.example.test
       databaseHost: postgres.services.example.test
       redisHost: redis.services.example.test
       bucketPrefix: cloud-gitlab
-      group: platform
 
     secrets:
       rootPassword: gitlab-root-password
-      writeToken: git-write-token
-      readToken: git-read-token
       databasePassword: gitlab-database-password
       redisPassword: gitlab-redis-password
       objectStorageConnection: gitlab-storage-connection
@@ -46,4 +57,4 @@ spec:
     from:
       storageClass:
         bindingRef: data-foundation
-        output: blockStorageClass
+        outputRef: blockStorageClass

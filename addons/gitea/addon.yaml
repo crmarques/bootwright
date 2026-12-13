@@ -1,0 +1,80 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: gitea
+
+spec:
+  version: 0.1.0
+  description: Dedicated rootless Gitea on persistent storage with an HTTPS route.
+
+  target:
+    kind: OpenShiftCluster
+
+  inputs:
+    values:
+      - name: host
+        type: string
+
+      - name: storageClass
+        type: string
+
+    secrets:
+      - name: tls
+        type: tlsCertificate
+
+      - name: encryptionKey
+        type: token
+
+      - name: trustBundle
+        type: caBundle
+
+  externalRequirements:
+    - name: dns
+      inputRef: host
+      check: dnsTLS
+
+  flow:
+    - name: namespace
+      k8s:
+        path: k8s/namespace
+
+    - name: credentials
+      placeSecrets:
+        - inputRef: tls
+          namespace: gitea-system
+          name: gitea-tls
+
+        - inputRef: encryptionKey
+          namespace: gitea-system
+          name: gitea-encryption
+
+    - name: instance
+      timeout: 30m
+      k8s:
+        path: k8s/instance
+
+        values:
+          - host
+          - storageClass
+      ready:
+        - condition:
+            apiVersion: apps/v1
+            kind: Deployment
+            namespace: gitea-system
+            name: gitea
+            type: Available
+            status: "True"
+
+  delivers:
+    - capability: gitServer
+      ready:
+        - condition:
+            apiVersion: apps/v1
+            kind: Deployment
+            namespace: gitea-system
+            name: gitea
+            type: Available
+            status: "True"
+      outputs:
+        - name: trustBundle
+          inputRef: trustBundle

@@ -1,0 +1,293 @@
+package providers
+
+import (
+	"cmp"
+	"errors"
+	"net"
+	"slices"
+	"strconv"
+	"strings"
+
+	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/delivery"
+)
+
+var installUnverified = errors.New("installer identity or inputs unverified")
+
+type installNode struct {
+	spec    api.OpenShiftNode
+	machine *api.MachineSpec
+	host    string
+	net     nodeNetwork
+	tpm     bool
+}
+
+type installDocuments struct {
+	install, agent object
+	manifests      []object
+	nodes          []installNode
+	rendezvous     string
+}
+
+func (p *runtime) mediaServer(ref api.ServerReference) (string, string, string, error) {
+	svc, ok := p.index["ArtifactServer/"+ref.ServerRef].Spec.(*api.ArtifactServerSpec)
+	if !ok {
+		return "", "", "", layoutError
+	}
+	machine, ok := p.index["Machine/"+svc.MachineRef].Spec.(*api.MachineSpec)
+	if !ok || machine.Access == nil || machine.Access.Local == nil {
+		return "", "", "", layoutError
+	}
+	addr, err := api.ServiceAddress(p.b.Objects, api.ManagedService{MachineRef: svc.MachineRef, BindAddress: svc.BindAddress, Endpoints: svc.Endpoints}, ref.EndpointRef)
+	if err != nil {
+		return "", "", "", err
+	}
+	return "https://" + net.JoinHostPort(addr, strconv.Itoa(orDefault(svc.Port, 8443))), "/var/lib/bootwright-hosted/" + p.active.Name + "/services/artifact-server/" + ref.ServerRef + "/public", svc.TLS.SecretRef, nil
+}
+
+func (d *installDocuments) manifest(file, version, kind, name string, spec object) {
+	doc := object{"apiVersion": version, "kind": kind, "metadata": object{"name": name}, "spec": spec}
+	d.manifests = append(d.manifests, object{"apiVersion": version, "kind": kind, "file": file, "name": name, "content": doc})
+}
+
+func (p *runtime) documents(name string) (installDocuments, error) {
+	d := installDocuments{manifests: []object{}}
+	o := p.index["OpenShiftCluster/"+name]
+	spec, ok := o.Spec.(*api.OpenShiftClusterSpec)
+	if !ok {
+		return d, layoutError
+	}
+	apps, ok := delivery.TargetFact(p.b, o, "appsDomain")
+	if !ok {
+		return d, layoutError
+	}
+	domain := strings.TrimPrefix(apps, "apps."+name+".")
+	in := spec.Install
+	var hosts []object
+	nodes := slices.Clone(spec.Nodes)
+	slices.SortFunc(nodes, func(a, b api.OpenShiftNode) int { return strings.Compare(a.Name, b.Name) })
+	masters := 0
+	networks := map[string]bool{}
+	for _, node := range nodes {
+		machine, ok := p.index["Machine/"+node.MachineRef].Spec.(*api.MachineSpec)
+		if !ok || machine.Hardware == nil {
+			return d, layoutError
+		}
+		nw, err := p.network(node.MachineRef)
+		if err != nil {
+			return d, err
+		}
+		role := "worker"
+		if node.Role == "controlPlane" {
+			role = "master"
+			masters++
+			if d.rendezvous == "" {
+				d.rendezvous = nw.Install
+			}
+		}
+		host := cmp.Or(node.FQDN, node.Name+"."+name+"."+domain)
+		entry := object{"hostname": host, "role": role, "interfaces": nw.Interfaces, "networkConfig": nw.State}
+		if disk := machine.Hardware.RootDisk; disk != nil && disk.Discover == nil {
+			hint := object{}
+			if disk.SerialNumber != "" {
+				hint["serialNumber"] = disk.SerialNumber
+			}
+			if disk.WWN != "" {
+				hint["wwn"] = disk.WWN
+			}
+			if len(hint) == 0 {
+				return d, installUnverified
+			}
+			entry["rootDeviceHints"] = hint
+		}
+		hosts = append(hosts, entry)
+		tpm := false
+		if spec.Security != nil && spec.Security.DiskEncryption != nil {
+			roles := spec.Security.DiskEncryption.Roles
+			tpm = len(roles) == 0 || slices.Contains(roles, node.Role)
+		}
+		d.nodes = append(d.nodes, installNode{node, machine, host, nw, tpm})
+		if spec.Networking == nil || len(spec.Networking.MachineNetworkRefs) == 0 {
+			for _, obj := range p.b.Objects {
+				n, ok := obj.Spec.(*api.NetworkSpec)
+				if !ok || len(n.SiteRefs) > 0 && !slices.Contains(n.SiteRefs, machine.SiteRef) {
+					continue
+				}
+				for _, subnet := range []*api.Subnet{n.IPv4, n.IPv6} {
+					if subnet == nil {
+						continue
+					}
+					_, block, err := net.ParseCIDR(subnet.CIDR)
+					if err == nil && block.Contains(net.ParseIP(nw.Install)) {
+						networks[obj.Metadata.Name] = true
+					}
+				}
+			}
+		}
+	}
+	if masters == 0 {
+		return d, layoutError
+	}
+	d.agent = object{"apiVersion": "v1beta1", "kind": "AgentConfig", "metadata": object{"name": name}, "rendezvousIP": d.rendezvous, "hosts": hosts}
+	if len(in.NTP) > 0 {
+		servers, err := p.servers("NTPServer", in.NTP)
+		if err != nil {
+			return d, err
+		}
+		d.agent["additionalNTPSources"] = servers
+	}
+	networking := object{"networkType": "OVNKubernetes"}
+	var refs []string
+	if cfg := spec.Networking; cfg != nil {
+		refs = cfg.MachineNetworkRefs
+		if len(cfg.ClusterNetwork) > 0 {
+			networking["clusterNetwork"] = cfg.ClusterNetwork
+		}
+		if len(cfg.ServiceNetwork) > 0 {
+			networking["serviceNetwork"] = cfg.ServiceNetwork
+		}
+		if cfg.OVNKubernetesConfig != nil {
+			d.manifest("bootwright-00-ovn-network.yaml", "operator.openshift.io/v1", "Network", "cluster", object{"defaultNetwork": object{"type": "OVNKubernetes", "ovnKubernetesConfig": cfg.OVNKubernetesConfig}})
+		}
+	}
+	if len(refs) == 0 {
+		for ref := range networks {
+			refs = append(refs, ref)
+		}
+		slices.Sort(refs)
+	}
+	var subnets []object
+	for _, ref := range refs {
+		n, ok := p.index["Network/"+ref].Spec.(*api.NetworkSpec)
+		if !ok {
+			return d, layoutError
+		}
+		for _, sub := range []*api.Subnet{n.IPv4, n.IPv6} {
+			if sub != nil {
+				subnets = append(subnets, object{"cidr": sub.CIDR})
+			}
+		}
+	}
+	if len(subnets) == 0 {
+		return d, layoutError
+	}
+	networking["machineNetwork"] = subnets
+	platform := object{"none": object{}}
+	if in.Platform != nil && in.Platform.VSphere != nil {
+		return d, installUnverified
+	}
+	if len(nodes) > 1 && (in.Platform == nil || in.Platform.None == nil) {
+		e := in.Endpoints
+		if e == nil || e.API == nil || e.Ingress == nil || e.API.Address == "" || e.Ingress.Address == "" {
+			return d, layoutError
+		}
+		bm := object{"apiVIPs": []string{e.API.Address}, "ingressVIPs": []string{e.Ingress.Address}}
+		if in.Platform != nil && in.Platform.Baremetal != nil {
+			if v := in.Platform.Baremetal.ProvisioningNetwork; v != "" {
+				bm["provisioningNetwork"] = strings.ToUpper(v[:1]) + v[1:]
+			}
+		}
+		platform = object{"baremetal": bm}
+	}
+	d.install = object{"apiVersion": "v1", "baseDomain": domain, "metadata": object{"name": name}, "controlPlane": object{"name": "master", "replicas": masters}, "compute": []object{{"name": "worker", "replicas": len(nodes) - masters}}, "networking": networking, "platform": platform, "pullSecret": "", "sshKey": ""}
+	if spec.Security != nil && spec.Security.FIPS != nil {
+		d.install["fips"] = orDefault(spec.Security.FIPS.Enabled, false)
+	}
+	if in.AdditionalTrustBundlePolicy != "" {
+		d.install["additionalTrustBundlePolicy"] = in.AdditionalTrustBundlePolicy
+	}
+	if spec.Kubelet != nil && orDefault(spec.Kubelet.AutoSizingReserved, false) {
+		for _, role := range []string{"master", "worker"} {
+			if role == "worker" && len(nodes) == masters {
+				continue
+			}
+			d.manifest("bootwright-kubelet-"+role+".yaml", "machineconfiguration.openshift.io/v1", "KubeletConfig", "bootwright-"+role, object{"autoSizingReserved": true, "machineConfigPoolSelector": object{"matchLabels": object{"pools.operator.machineconfiguration.openshift.io/" + role: ""}}})
+		}
+	}
+	return d, nil
+}
+
+func (p *runtime) tool(name, version string) (string, error) {
+	if client, ok := p.tools.Load(name + "/" + version); ok {
+		return client.(string), nil
+	}
+	if p.store.Root == "" {
+		return "", missingSource
+	}
+	client, err := p.store.Client(name, version)
+	if err != nil {
+		return "", err
+	}
+	p.tools.Store(name+"/"+version, client)
+	return client, nil
+}
+func (p *runtime) oc(cluster string) (string, error) {
+	return p.clusterTool(cluster, "oc")
+}
+func (p *runtime) clusterTool(cluster, tool string) (string, error) {
+	c, ok := p.index["OpenShiftCluster/"+cluster].Spec.(*api.OpenShiftClusterSpec)
+	if !ok {
+		return "", installUnverified
+	}
+	version := p.installationVersion(cluster, c.Release.Version)
+	state, err := p.active.Records()
+	if err != nil {
+		return "", err
+	}
+	rec := state.Records["OpenShiftCluster/"+cluster]
+	if rec.Outcome == "done" {
+		// A rebuild flag must not change the client of a running cluster.
+		for _, receipt := range rec.Receipts {
+			if receipt.Kind == "OpenShiftRelease" && receipt.Basis == rec.Identity {
+				version = receipt.Name
+			}
+		}
+	}
+	return p.tool(tool, version)
+}
+
+// A build inherits only the selected route. Never pass the controller's
+// process environment or credentials embedded in a proxy URL.
+func (p *runtime) proxy(ref string) (object, object, string, error) {
+	profile, ok := p.index["EgressProfile/"+ref].Spec.(*api.EgressProfileSpec)
+	if !ok {
+		return nil, nil, "", layoutError
+	}
+	spec, ok := p.index["Proxy/"+profile.ProxyRef].Spec.(*api.ProxySpec)
+	if !ok {
+		return nil, nil, "", layoutError
+	}
+	var http, https, ca string
+	if v := spec.External; v != nil {
+		if v.CredentialsRef != "" || v.TLS != nil && v.TLS.Verification == "unverified" {
+			return nil, nil, "", installUnverified
+		}
+		http, https = v.HTTPProxy, v.HTTPSProxy
+		if v.TLS != nil {
+			ca = v.TLS.TrustBundleRef
+		}
+	} else {
+		m := spec.Managed
+		addr, err := api.ServiceAddress(p.b.Objects, m.ManagedService, profile.EndpointRef)
+		if err != nil {
+			return nil, nil, "", err
+		}
+		http = "http://" + net.JoinHostPort(addr, strconv.Itoa(orDefault(m.Port, 3128)))
+		https = http
+	}
+	config, build := object{}, object{}
+	if http != "" {
+		config["httpProxy"] = http
+		build["HTTP_PROXY"] = http
+	}
+	if https != "" {
+		config["httpsProxy"] = https
+		build["HTTPS_PROXY"] = https
+	}
+	if len(profile.NoProxy) > 0 {
+		value := strings.Join(profile.NoProxy, ",")
+		config["noProxy"] = value
+		build["NO_PROXY"] = value
+	}
+	return config, build, ca, nil
+}

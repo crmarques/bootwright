@@ -1,4 +1,7 @@
-# secondary-networks 0.1.0
+# secondary-networks 0.1.1
+
+An `AddonBinding` can select `direct` with an explicit access grant or
+`gitOps` with a repository for this package.
 
 This add-on gives an OpenShift cluster secondary networks of the topology
 `Localnet`. Pods and virtual machines in the selected namespaces attach to

@@ -4,7 +4,7 @@ metadata:
   name: hub-west-master-02
 
 spec:
-  site: dc2
+  siteRef: dc2
 
   hardware:
     providerRef: kubevirt-ocp-west
@@ -12,10 +12,10 @@ spec:
 
     nics:
       - name: eth0
-        segmentRef: virtual-cluster-machine
+        attachmentRef: virtual-cluster-machine
 
       - name: eth1
-        segmentRef: virtual-cluster-ceph-public
+        attachmentRef: virtual-cluster-ceph-public
 
   os:
     clusterInstalled: {}

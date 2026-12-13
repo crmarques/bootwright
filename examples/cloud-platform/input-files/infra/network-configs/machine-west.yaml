@@ -1,7 +1,7 @@
 # The bare-metal OpenShift nodes of dc2: two NICs in an active-backup bond,
 # the machine network on VLAN 102 and the Ceph public network on VLAN 200.
 apiVersion: bootwright.io/v1alpha1
-kind: NetworkConfig
+kind: MachineNetworkConfig
 metadata:
   name: machine-west
 
@@ -18,10 +18,8 @@ spec:
         controller: bond0
         mtu: 1500
         profile-name: bond0-eno1
-
         ipv4:
           enabled: false
-
         ipv6:
           enabled: false
 
@@ -31,10 +29,8 @@ spec:
         controller: bond0
         mtu: 1500
         profile-name: bond0-eno2
-
         ipv4:
           enabled: false
-
         ipv6:
           enabled: false
 
@@ -42,7 +38,6 @@ spec:
         type: bond
         state: up
         mtu: 1500
-
         link-aggregation:
           mode: active-backup
 
@@ -52,10 +47,8 @@ spec:
           port:
             - eno1
             - eno2
-
         ipv4:
           enabled: false
-
         ipv6:
           enabled: false
 
@@ -64,15 +57,12 @@ spec:
         state: up
         mtu: 1500
         profile-name: vlan102
-
         vlan:
           base-iface: bond0
           id: 102
-
         ipv4:
           enabled: true
           dhcp: false
-
         ipv6:
           enabled: false
 
@@ -81,15 +71,12 @@ spec:
         state: up
         mtu: 1500
         profile-name: vlan200-ceph-public
-
         vlan:
           base-iface: bond0
           id: 200
-
         ipv4:
           enabled: true
           dhcp: false
-
         ipv6:
           enabled: false
 

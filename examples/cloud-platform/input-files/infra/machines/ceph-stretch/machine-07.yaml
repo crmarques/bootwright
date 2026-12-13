@@ -10,13 +10,13 @@ metadata:
     role: ceph
 
 spec:
-  site: dc3
+  siteRef: dc3
 
   os:
     provided: {}
 
   network:
-    addresses:
+    contacts:
       - name: ssh
         address: 192.0.2.133
 

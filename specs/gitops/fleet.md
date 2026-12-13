@@ -1,22 +1,9 @@
-# Fleet
-
-A Fleet names a set of clusters with their hubs: one active hub, any number of passive hubs, and the member clusters that the hubs manage. Bootwright checks the declaration. Where a binding targets a Fleet, the Fleet decides which engine applies the content. Bootwright starts no failover, imports no member into a hub and does not recover the fleet after a site is lost.
+# Fleet management
 
 - **Area:** `fleet` (rules `FLEET-n`, codes `fleet.*`)
-- **Owns:** the `Fleet` kind; the checks of its hubs; how a fleet target of a binding resolves and where its content goes in Git; what Bootwright does not do for a fleet.
-- **Related:** [bindings](bindings.md), [engine](engine.md), [git](git.md), [packages](packages.md), [objects](../api/objects.md), [apply](../lifecycle/apply.md), [safety](../lifecycle/safety.md), [decisions](../decisions.md)
-
-## Scope
-
-Out of this file:
-
-- The fields of a binding, the check that its `targets.kind` matches the target kind of its add-on, and its add-on runs: [bindings](bindings.md).
-- The engine, the `GitOpsBinding` kind and how its `destination.kind: Fleet` resolves, the root Application and the hand-off: [engine](engine.md).
-- The target kind `Fleet` of an add-on, the step types it allows, and its target facts: [packages](packages.md).
-- How Bootwright writes to a repository, and the rest of its layout: [git](git.md).
-- References to objects that do not exist, and selectors: [objects](../api/objects.md).
-- The acceptance id of a sensitive effect: [safety](../lifecycle/safety.md).
-- The rebuild of a lost cluster or Git server: [apply](../lifecycle/apply.md).
+- **Owns:** `Fleet` hubs and members, active destination selection and safe changes of
+  hub
+- **Related:** [bindings](bindings.md), [engine](engine.md), [packages](packages.md)
 
 ## Model
 
@@ -28,7 +15,10 @@ A hub is an OpenShift cluster that manages other clusters. A Fleet groups the hu
 | Passive hub | A hub that is ready to take over. A person fails over to it. |
 | Member cluster | An OpenShift cluster that a hub manages. |
 
-A Fleet itself creates no native object, no step and no record. Bootwright reads it in two ways: it checks the hubs, and it follows the active hub for a binding that targets the Fleet.
+A Fleet declares topology. Checking or recording that declaration creates
+no native resources and proves no promotion. Bindings that target the
+Fleet resolve through the verified active hub. Their records track
+delivery separately from the declaration.
 
 Per-cluster add-ons stay bound to their clusters. The hub places fleet content on the member clusters by label. Bootwright does not do that.
 
@@ -71,6 +61,12 @@ Bootwright drives none of these for a Fleet.
 - **FLEET-2** If a hub of a Fleet has no add-on run that delivers `fleetHub`, or none that delivers `gitOpsEngine`, Bootwright MUST refuse the input before any change with `bindings.not-delivered` ([bindings](bindings.md)).
   Rests on DEC-82.
 - **FLEET-3** Bootwright MUST NOT put an add-on run on a cluster because that cluster is a hub or a member of a Fleet.
+
+- **FLEET-19** Bootwright MUST compare effective membership across Fleets
+  and refuse conflicting active hubs for one member before changes
+  (`fleet.hub-listed-twice`). Show which bindings follow the active hub and
+  which remain pinned to a named cluster. A site label or a changed
+  declaration proves neither reachability nor failover.
 
 ### Failover and members
 
@@ -123,14 +119,27 @@ Bootwright never treats a passive hub declaration as a restoration test.
   Rests on DEC-83.
 - **FLEET-15** Bootwright MUST NOT write the labels of a member cluster to a hub.
   Rests on DEC-83.
-- **FLEET-16** Bootwright MUST NOT set up disaster recovery between the sites of a fleet.
-  Rests on DEC-84.
-- **FLEET-17** Bootwright MUST NOT back up a hub.
-  Rests on DEC-84.
-- **FLEET-18** Bootwright MUST NOT build a second Git server on a passive hub.
-  Rests on DEC-84.
 
-A person, or content in Git, joins a member cluster to a hub, sets the labels that a `Placement` reads, and runs the vendor's recovery. After Git server loss, use `apply --recover <point-id>` with the verified [recovery material](../lifecycle/state.md).
+### Site recovery
+
+- **FLEET-16** Bootwright MUST leave replication, fencing, failover and
+  failback to the vendor controllers and operator. For the multi-site
+  example, GitOps manages the IBM Fusion Data Foundation and ACM Metro-DR
+  custom resources. Review changes in Git. Verify live fencing and
+  replication before authorizing recovery. A merged change, a stretched
+  storage cluster or a passive hub alone proves no recovery capability.
+- **FLEET-17** Bootwright MUST leave hub backup and restore to the
+  supported vendor procedure. Before claiming site recovery, rehearse
+  restoration of management state and member access independently of
+  workload recovery.
+- **FLEET-18** Bootwright MUST NOT infer a second Git server from a passive
+  hub. Qualify the storage mode, hub recovery procedure and reachable Git
+  endpoint for the surviving site. Verify access to the intended revision
+  and required credentials before resuming reconciliation.
+
+DEC-84 applies per deployment. After Git server loss, use the verified
+[recovery material](../lifecycle/state.md) and `apply --recover <point-id>`
+for controller recovery.
 
 ## Scenarios
 
@@ -200,6 +209,24 @@ Proves: FLEET-11, FLEET-12.
 - Given the operator names a new active hub while the old one is unreachable
 - When no independent evidence proves the old hub is fenced
 - Then the move is blocked and no new child or Git commit is created
+
+### FLEET-S8 Overlapping selectors
+
+Proves: FLEET-19.
+
+- Given two Fleets with different active hubs
+- When a member gains a label matching both
+- Then validation names both Fleets and the member before any route changes
+
+### FLEET-S9 Qualify site recovery independently
+
+Proves: FLEET-11, FLEET-16, FLEET-17, FLEET-18.
+
+Rehearse site loss and return with the vendor controllers. Verify the
+Git-managed policies, one active writer, workload data integrity, restored
+hub state, member access and the surviving Git endpoint. Withhold the
+recovery claim if Git is unavailable even when the workload starts.
+The live rehearsal is required for each supported topology.
 
 ## Diagnostics
 

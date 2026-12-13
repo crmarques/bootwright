@@ -4,7 +4,7 @@ metadata:
   name: git-content
 
 spec:
-  version: 0.1.0
+  version: 0.1.1
   description: Apply a folder of a GitOps repository on the selected clusters.
 
   target:
@@ -21,6 +21,5 @@ spec:
     # fill it. No ready check: the step is done when the engine has applied the
     # folder.
     - name: content
-
       k8s:
         source: repository

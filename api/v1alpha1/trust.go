@@ -57,7 +57,7 @@ func (s SecretSpec) validate() error {
 		return fmt.Errorf("this Secret type cannot use spec.generate")
 	}
 	if g.Bytes != nil && (s.Type != "usernamePassword" && s.Type != "token" || *g.Bytes < 16 || *g.Bytes > 1024) {
-		return fmt.Errorf("spec.generate.bytes requires a token or password and a length of 16 to 1024")
+		return violation{"spec.generate.bytes", "requires a token or password and a length of 16 to 1024"}
 	}
 	if g.Username != nil && s.Type != "usernamePassword" {
 		return fmt.Errorf("spec.generate.username requires usernamePassword")

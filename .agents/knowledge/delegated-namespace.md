@@ -8,7 +8,8 @@ into that directory would require a cluster-scoped permission.
 
 The [application binding](../../examples/cloud-platform/input-files/addon-bindings/platform-apps.yaml)
 orders the governance step first on each workload cluster. For a missing
-namespace, inspect that prerequisite and the two projects in the
+namespace, inspect that prerequisite and the `root-platform` and
+`layer-platform` projects in the
 [example hand-off](../../examples/cloud-platform/README.md#example-hand-off-on-ocp-east)
 before considering wider access.
 

@@ -1,4 +1,7 @@
-# fdf-external-ceph 0.1.0
+# fdf-external-ceph 0.1.1
+
+An `AddonBinding` can select `direct` with an explicit access grant or
+`gitOps` with a repository for this package.
 
 This add-on installs IBM Fusion Data Foundation on one OpenShift cluster. It
 runs in external mode: the storage lives on a Ceph cluster that Bootwright

@@ -1,0 +1,283 @@
+// Package runner invokes a single embedded playbook with a private inventory,
+// a verified Python runtime and an acknowledged result channel.
+package runner
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/crmarques/bootwright/ansible"
+	protocol "github.com/crmarques/bootwright/internal/adapterprotocol"
+	"github.com/crmarques/bootwright/internal/controller/runtimelock"
+	"github.com/crmarques/bootwright/internal/nativefs"
+)
+
+type operationKey struct{}
+
+// WithOperationLock keeps subsequent applies out until the lifecycle
+// supervisor has also finished draining its process tree.
+func WithOperationLock(ctx context.Context, lock *os.File) context.Context {
+	return context.WithValue(ctx, operationKey{}, lock)
+}
+
+type Ansible struct {
+	mu          sync.Mutex
+	dir, python string
+	installed   bool
+}
+
+func (a *Ansible) Close() error {
+	if a.dir == "" || a.installed {
+		return nil
+	}
+	err := os.RemoveAll(a.dir)
+	a.dir = ""
+	return err
+}
+
+// Stage an invocation-private runtime. Every archive is checked before
+// Python opens it. The host's pip and user site are never used.
+func (a *Ansible) stage(ctx context.Context) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.dir != "" {
+		return nil
+	}
+	root, err := os.MkdirTemp("/tmp", "bootwright-")
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if a.dir == "" {
+			os.RemoveAll(root)
+		}
+	}()
+	if err = Prepare(ctx, root, "/usr/bin/python3"); err != nil {
+		return err
+	}
+	a.dir = root
+	a.python = filepath.Join(root, "runtime/bin/python3")
+	return nil
+}
+
+// Installed uses only the controller's verified build directory. Job
+// secrets and temporary files never enter the shared runtime.
+func (a *Ansible) Installed(root string) {
+	a.dir = root
+	a.python = filepath.Join(root, "runtime/bin/python3")
+	a.installed = true
+}
+
+func Prepare(ctx context.Context, root, interpreter string) error {
+	lock, err := runtimelock.Embedded()
+	if err != nil {
+		return err
+	}
+	python := filepath.Join(root, "runtime/bin/python3")
+	run := func(binary string, args ...string) (string, error) {
+		cmd := exec.CommandContext(ctx, binary, append([]string{"-I", "-B"}, args...)...)
+		cmd.Dir = root
+		cmd.Env = []string{"PATH=/usr/bin:/usr/sbin", "HOME=" + root, "TMPDIR=" + root, "PIP_CONFIG_FILE=/dev/null"}
+		data, err := cmd.Output()
+		return strings.TrimSpace(string(data)), err
+	}
+	abi, err := run(interpreter, "-c", "import sys; print('%s.%s' % sys.version_info[:2])")
+	if err != nil {
+		return err
+	}
+	files, ok := lock.Files(abi)
+	if !ok {
+		return errors.New("host Python ABI unavailable in runtime lock")
+	}
+	if _, err = run(interpreter, "-m", "venv", "--without-pip", "runtime"); err != nil {
+		return err
+	}
+	installer := lock.Installer()
+	for _, f := range append(files, installer) {
+		data, err := fs.ReadFile(runtimelock.Carried(), f.Filename)
+		if err != nil || int64(len(data)) != f.Size || fmt.Sprintf("%x", sha256.Sum256(data)) != f.SHA256 {
+			return fmt.Errorf("missing or invalid locked wheel %s", f.Filename)
+		}
+		if err = os.WriteFile(filepath.Join(root, f.Filename), data, 0600); err != nil {
+			return err
+		}
+	}
+	args := []string{"-c", "import runpy,sys; sys.path.insert(0,sys.argv.pop(1)); runpy.run_module('pip',run_name='__main__')", filepath.Join(root, installer.Filename), "--isolated", "--disable-pip-version-check", "install", "--no-cache-dir", "--no-index", "--no-deps", "--no-compile"}
+	for _, f := range files {
+		args = append(args, f.Filename)
+	}
+	if _, err = run(python, args...); err != nil {
+		return fmt.Errorf("prepare offline Ansible runtime: %w", err)
+	}
+	for name, data := range ansible.Automation() {
+		path := filepath.Join(root, name)
+		if err = os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			return err
+		}
+		if err = os.WriteFile(path, data, 0600); err != nil {
+			return err
+		}
+	}
+	if _, err = run(python, "-c", "import ansible, pyVmomi, yaml"); err != nil {
+		return errors.New("controller runtime did not load")
+	}
+	return nil
+}
+
+func (a *Ansible) Local(ctx context.Context, playbook string, variables any) ([]byte, error) {
+	return a.run(ctx, playbook, variables, nil, nil)
+}
+
+func (a *Ansible) Prepared(ctx context.Context, playbook string, variables any, record func([]byte) error) ([]byte, error) {
+	if record == nil {
+		return nil, errors.New("missing preparation recorder")
+	}
+	return a.run(ctx, playbook, variables, nil, record)
+}
+
+func (a *Ansible) run(ctx context.Context, playbook string, variables any, target map[string]any, record func([]byte) error) (reply []byte, runErr error) {
+	if !filepath.IsLocal(playbook) {
+		return nil, errors.New("invalid playbook")
+	}
+	if needsScratch(playbook) {
+		vars, release, err := prepareScratch("/var/lib", nativefs.Ownership{Owners: nativefs.RootOwner}, variables)
+		if err != nil {
+			return nil, err
+		}
+		defer func() {
+			if err := release(); err != nil {
+				reply = nil
+				runErr = errors.Join(runErr, err)
+			}
+		}()
+		variables = vars
+	}
+	data, err := ansible.ExtraVariables(variables)
+	if err != nil {
+		return nil, err
+	}
+	timeout := 20 * time.Minute
+	if strings.HasPrefix(playbook, "containercluster/") || strings.HasPrefix(playbook, "managedos/") || strings.HasPrefix(playbook, "storage/") {
+		timeout = 4 * time.Hour
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	if err = a.stage(ctx); err != nil {
+		return nil, err
+	}
+	job, err := os.MkdirTemp("/tmp", "bootwright-job-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(job)
+	vars := filepath.Join(job, "vars.json")
+	if err = os.WriteFile(vars, data, 0600); err != nil {
+		return nil, err
+	}
+	inventory := filepath.Join(job, "inventory.json")
+	hosts, err := lifecycleInventory(playbook, variables, target)
+	if err != nil {
+		return nil, err
+	}
+	if err = os.WriteFile(inventory, hosts, 0600); err != nil {
+		return nil, err
+	}
+	lock, _ := ctx.Value(operationKey{}).(*os.File)
+	result := protocol.Run(ctx, protocol.Invocation{
+		Lock:    lock,
+		Program: a.python, Automation: a.dir, Playbook: playbook,
+		Environment: []string{"HOME=" + job, "LANG=C.UTF-8", "LC_ALL=C.UTF-8"},
+		LocalTemp:   filepath.Join(job, "local"), RemoteTemp: filepath.Join(job, "remote"), Scratch: job,
+		Variables: vars, Inventory: inventory, Command: exec.Command, Output: io.Discard,
+		Lifecycle: true, Admission: protocol.Lifecycle, StopOnBreach: true,
+	}, &handoff{record: record})
+	if result.Kind != protocol.Completed {
+		return nil, fmt.Errorf("playbook did not return verified evidence (%d)", result.Kind)
+	}
+	return json.Marshal(struct {
+		Evidence   json.RawMessage `json:"evidence"`
+		Projection json.RawMessage `json:"projection,omitempty"`
+	}{result.Evidence, result.Projection})
+}
+
+func lifecycleInventory(playbook string, variables any, target map[string]any) ([]byte, error) {
+	name := "managed"
+	local := target == nil
+	if local {
+		name = "localhost"
+		target = map[string]any{"ansible_connection": "local"}
+	}
+	group := map[string]any{"hosts": map[string]any{name: target}}
+	children := map[string]any{"bootwright_target": group}
+	if strings.HasPrefix(playbook, "containercluster/install_") {
+		fields, _ := variables.(map[string]any)
+		request, _ := fields["bootwright_cluster_install_request"].(map[string]any)
+		nodes, _ := request["nodes"].([]map[string]any)
+		if !local || len(nodes) == 0 {
+			return nil, errors.New("cluster installer requires local node inventory")
+		}
+		// Host aliases isolate per-node facts for the controller's machine
+		// ports. Input names and addresses must never select a connection.
+		aliases := make(map[string]any, len(nodes))
+		for i := range nodes {
+			aliases[fmt.Sprintf("bootwright_node_%03d", i)] = map[string]any{
+				"ansible_host": "localhost", "ansible_connection": "local",
+				"bootwright_controller_host": name, "bootwright_node_index": i,
+			}
+		}
+		children["bootwright_nodes"] = map[string]any{"hosts": aliases}
+	}
+	return json.Marshal(map[string]any{"all": map[string]any{"children": children}})
+}
+
+type handoff struct {
+	loaded, completed, prepared bool
+	record                      func([]byte) error
+}
+
+func (h *handoff) Judge(ctx context.Context, r protocol.Record, m protocol.Moment) protocol.Verdict {
+	if ctx.Err() != nil || !m.Open || h.completed {
+		return protocol.Verdict{}
+	}
+	switch r.Phase {
+	case "loaded":
+		if h.loaded || m.Exited {
+			return protocol.Verdict{}
+		}
+		return protocol.Verdict{Valid: true, Acknowledge: true}
+	case "prepared":
+		if !h.loaded || h.prepared || h.record == nil || m.Exited || len(r.Preparation) == 0 {
+			return protocol.Verdict{}
+		}
+		if err := h.record(r.Preparation); err != nil {
+			return protocol.Verdict{Valid: true, Failure: err}
+		}
+		h.prepared = true
+		return protocol.Verdict{Valid: true, Acknowledge: true}
+	case "group":
+		return protocol.Verdict{Valid: h.loaded}
+	case "completed":
+		if !h.loaded || h.record != nil && !h.prepared {
+			return protocol.Verdict{}
+		}
+		h.completed = true
+		return protocol.Verdict{Valid: h.loaded}
+	case "refused":
+		return protocol.Verdict{Valid: h.loaded, Failure: errors.New("native step refused")}
+	}
+	return protocol.Verdict{}
+}
+func (h *handoff) Acknowledged(protocol.Record) { h.loaded = true }
+func (*handoff) Spare() bool                    { return false }
+func (*handoff) Drain(bool) time.Duration       { return 5 * time.Second }

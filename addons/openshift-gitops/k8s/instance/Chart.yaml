@@ -1,5 +1,5 @@
 apiVersion: v2
 name: openshift-gitops-instance
-description: The Argo CD instance openshift-gitops, its cluster-admin binding and a default project that allows nothing.
+description: The Argo CD instance openshift-gitops, an optional cluster-admin binding and a default project that allows nothing.
 type: application
-version: 0.1.0
+version: 0.2.0

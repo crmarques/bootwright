@@ -1,5 +1,5 @@
 apiVersion: bootwright.io/v1alpha1
-kind: InfraProvider
+kind: MachineProvider
 metadata:
   name: bare-metal
 
@@ -10,12 +10,9 @@ spec:
       bmc:
         credentialsRef: ceph-bmc-credentials
 
-  segments:
-    # Both Ceph networks reach the hosts tagged, over one bond.
-    - name: ceph-network
-
-      taggedNetworkRefs:
-        - ceph-public
-        - ceph-cluster
-
-      baremetal: {}
+    networkAttachments:
+      # Both Ceph networks reach the hosts tagged, over one bond.
+      - name: ceph-network
+        taggedNetworkRefs:
+          - ceph-public
+          - ceph-cluster

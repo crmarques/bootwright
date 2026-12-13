@@ -1,0 +1,400 @@
+package providers
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/delivery"
+	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/runner"
+)
+
+type clusterCommand interface {
+	Command(context.Context, []byte, ...string) ([]byte, error)
+}
+type cluster struct {
+	clusterCommand
+	id string
+}
+type object = map[string]any
+
+func pathValue(v any, path string) any {
+	for _, part := range strings.Split(path, ".") {
+		key, index, ok := strings.Cut(part, "[")
+		fields, _ := v.(object)
+		v = fields[key]
+		if ok {
+			list, _ := v.([]any)
+			n, err := strconv.Atoi(strings.TrimSuffix(index, "]"))
+			if err != nil || n < 0 || n >= len(list) || !strings.HasSuffix(index, "]") {
+				return nil
+			}
+			v = list[n]
+		}
+	}
+	return v
+}
+func textField(o object, key string) string { v, _ := pathValue(o, key).(string); return v }
+func metadata(o object) object              { m, _ := o["metadata"].(object); return m }
+func uid(o object) string                   { return textField(o, "metadata.uid") }
+func resource(o object) api.ResourceCheck {
+	return api.ResourceCheck{APIVersion: textField(o, "apiVersion"), Kind: textField(o, "kind"), Namespace: textField(o, "metadata.namespace"), Name: textField(o, "metadata.name")}
+}
+func (c cluster) get(ctx context.Context, r api.ResourceCheck) (object, error) {
+	return c.getWithOptions(ctx, r)
+}
+func (c cluster) getWithOptions(ctx context.Context, r api.ResourceCheck, options ...string) (object, error) {
+	m := object{"name": r.Name}
+	if r.Namespace != "" {
+		m["namespace"] = r.Namespace
+	}
+	data, err := json.Marshal(object{"metadata": m, "apiVersion": r.APIVersion, "kind": r.Kind})
+	if err != nil || r.Name == "" {
+		return nil, runner.InvalidAccess
+	}
+	answer, err := c.Command(ctx, data, append([]string{"get", "--ignore-not-found", "-f", "-", "-o", "json"}, options...)...)
+	if err != nil || len(bytes.TrimSpace(answer)) == 0 {
+		return nil, err
+	}
+	var o object
+	if json.Unmarshal(answer, &o) != nil || uid(o) == "" || resource(o) != r || metadata(o)["deletionTimestamp"] != nil {
+		return nil, diagnostics.ErrIdentityMismatch
+	}
+	return o, nil
+}
+
+var selectorPart = regexp.MustCompile(`^[a-zA-Z0-9_.-]+(/[a-zA-Z0-9_.-]+)?$`)
+
+func (c cluster) list(ctx context.Context, r api.ResourceCheck) ([]object, error) {
+	if r.Selector == nil {
+		o, err := c.get(ctx, r)
+		if err != nil || o == nil {
+			return nil, err
+		}
+		return []object{o}, nil
+	}
+	var selector []string
+	for _, k := range slices.Sorted(maps.Keys(r.Selector.MatchLabels)) {
+		v := r.Selector.MatchLabels[k]
+		if !selectorPart.MatchString(k) || !selectorPart.MatchString(v) {
+			return nil, runner.InvalidAccess
+		}
+		selector = append(selector, k+"="+v)
+	}
+	if len(selector) == 0 || !selectorPart.MatchString(r.Kind) || !selectorPart.MatchString(r.APIVersion) {
+		return nil, runner.InvalidAccess
+	}
+	group, version, ok := strings.Cut(r.APIVersion, "/")
+	kind := r.Kind
+	if ok {
+		kind += "." + version + "." + group
+	}
+	args := []string{"get", kind, "-l", strings.Join(selector, ","), "-o", "json"}
+	if r.Namespace != "" {
+		args = append(args, "--namespace="+r.Namespace)
+	}
+	raw, err := c.Command(ctx, nil, args...)
+	if err != nil {
+		return nil, err
+	}
+	var list struct{ Items []object }
+	if json.Unmarshal(raw, &list) != nil || list.Items == nil {
+		return nil, runner.InvalidAccess
+	}
+	for _, o := range list.Items {
+		actual := resource(o)
+		if uid(o) == "" || actual.Kind != r.Kind || actual.APIVersion != r.APIVersion || actual.Namespace != r.Namespace {
+			return nil, runner.InvalidAccess
+		}
+		labels, _ := metadata(o)["labels"].(object)
+		for k, v := range r.Selector.MatchLabels {
+			if labels[k] != v {
+				return nil, runner.InvalidAccess
+			}
+		}
+	}
+	return list.Items, nil
+}
+func condition(o object, typ, status, reason string) bool {
+	list, _ := pathValue(o, "status.conditions").([]any)
+	for _, item := range list {
+		v, _ := item.(object)
+		if v["type"] == typ && v["status"] == status && (reason == "" || v["reason"] == reason) {
+			return true
+		}
+	}
+	return false
+}
+
+func (c cluster) check(ctx context.Context, ch api.Check, values map[string]string, anyMatch bool) (bool, error) {
+	var r api.ResourceCheck
+	switch {
+	case ch.Exists != nil:
+		r = *ch.Exists
+	case ch.Condition != nil:
+		r = ch.Condition.ResourceCheck
+	case ch.Field != nil:
+		r = ch.Field.ResourceCheck
+	default:
+		return false, runner.InvalidAccess
+	}
+	list, err := c.list(ctx, r)
+	engine.ReportCheck(ctx, engine.Readiness, err == nil && len(list) > 0)
+	if err != nil || len(list) == 0 {
+		return false, err
+	}
+	for _, o := range list {
+		match := true
+		if q := ch.Condition; q != nil {
+			match = condition(o, q.Type, q.Status, q.Reason)
+		}
+		if f := ch.Field; f != nil {
+			allowed := f.Values
+			if f.ValueFrom != "" {
+				v, ok := values[f.ValueFrom]
+				if !ok {
+					return false, errors.New("missing pinned check input")
+				}
+				allowed = []string{v}
+			}
+			v := pathValue(o, f.Path)
+			match = v != nil && slices.Contains(allowed, fmt.Sprint(v))
+		}
+		if match == anyMatch {
+			return match, nil
+		}
+	}
+	return !anyMatch, nil
+}
+func (c cluster) ready(ctx context.Context, checks []api.Check, values map[string]string) (bool, error) {
+	for _, ch := range checks {
+		if yes, err := c.check(ctx, ch, values, false); err != nil || !yes {
+			return false, err
+		}
+	}
+	return true, nil
+}
+func (c cluster) wait(ctx context.Context, set resources) error {
+	step, values := set.step, set.values
+	since := map[int]time.Time{}
+	for {
+		for i, f := range step.Failed {
+			yes, err := c.check(ctx, f.Check, values, true)
+			if err != nil {
+				return err
+			}
+			if !yes {
+				delete(since, i)
+				continue
+			}
+			if since[i].IsZero() {
+				since[i] = time.Now()
+			}
+			limit, _ := time.ParseDuration(f.For)
+			if time.Since(since[i]) >= limit {
+				return errors.New("apply.step-failed")
+			}
+		}
+		approved := true
+		for _, a := range set.approvals {
+			engine.ReportCheck(ctx, engine.Subscription, false)
+			err := c.subscription(ctx, a, true)
+			if errors.Is(err, engine.AwaitingInput) {
+				approved = false
+				engine.ReportCheck(ctx, engine.Subscription, true)
+			} else if err != nil {
+				return err
+			}
+		}
+		ready, err := c.ready(ctx, step.Ready, values)
+		if err != nil {
+			return err
+		}
+		if !approved {
+			engine.ReportCheck(ctx, engine.Subscription, true)
+		}
+		if approved && ready && len(since) == 0 {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(3 * time.Second):
+		}
+	}
+}
+
+func (r *runtime) clusterClient(ctx context.Context, name string) (cluster, error) {
+	return r.clientAt(ctx, name, "")
+}
+func (r *runtime) clientAt(ctx context.Context, name, version string) (cluster, error) {
+	id := "OpenShiftCluster/" + name
+	data, err := r.produced(id, "kubeconfig")
+	if err != nil {
+		return cluster{}, err
+	}
+	endpoint, ok := delivery.TargetFact(r.b, r.index[id], "apiUrl")
+	if !ok {
+		return cluster{}, runner.InvalidAccess
+	}
+	var binary string
+	if version == "" {
+		binary, err = r.oc(name)
+	} else {
+		binary, err = r.tool("oc", version)
+	}
+	if err != nil {
+		return cluster{}, err
+	}
+	client, err := runner.OpenCluster(data, endpoint, binary)
+	if err != nil {
+		return cluster{}, err
+	}
+	c := cluster{clusterCommand: client}
+	return c, nil
+}
+func (r *runtime) access(ctx context.Context, name string) (cluster, error) {
+	id := "OpenShiftCluster/" + name
+	c, err := r.clusterClient(ctx, name)
+	if err != nil {
+		return c, err
+	}
+	version, err := c.get(ctx, api.ResourceCheck{APIVersion: "config.openshift.io/v1", Kind: "ClusterVersion", Name: "version"})
+	if err != nil {
+		return c, err
+	}
+	c.id = textField(version, "spec.clusterID")
+	if c.id == "" || !condition(version, "Available", "True", "") {
+		return cluster{}, runner.InvalidAccess
+	}
+	if _, err = c.owner(ctx, digest([]string{r.active.ID, name})); err != nil {
+		return cluster{}, err
+	}
+	state, err := r.active.Records()
+	if err != nil {
+		return cluster{}, err
+	}
+	rec := state.Records[id]
+	if rec.Outcome != "done" || rec.Identity != c.id {
+		return cluster{}, diagnostics.ErrIdentityMismatch
+	}
+	return c, nil
+}
+
+func (d *packageStep) clusterName() string {
+	return d.run.ClusterName()
+}
+func (d *packageStep) grant() (api.ProjectAccess, error) {
+	if direct := d.run.Binding.Direct; direct != nil {
+		return direct.Access, nil
+	}
+	if d.step.K8s != nil && d.step.K8s.ApplyBy == "bootwright" {
+		yes := true
+		return api.ProjectAccess{Admin: &yes}, nil
+	}
+	id := d.b.GitOpsBindingID(d.clusterName(), d.binding.RepositoryRef)
+	if g, ok := d.index[id].Spec.(*api.GitOpsBindingSpec); ok && g.RepositoryRef == d.binding.RepositoryRef {
+		return g.Access, nil
+	}
+	return api.ProjectAccess{}, diagnostics.ErrAccessNotReady
+}
+func (d *packageStep) release() string {
+	name := d.run.Binding.Addon.Name
+	if d.run.Package.Repeatable != nil && *d.run.Package.Repeatable {
+		name += "-" + d.binding.BindingRef
+	}
+	return name + "-" + d.step.Name
+}
+func (d *packageStep) placed() ([]object, map[string]string, error) {
+	var result []object
+	versions := map[string]string{}
+	for _, s := range d.step.PlaceSecrets {
+		var data map[string][]byte
+		var err error
+		typ := "Opaque"
+		if s.FromStep != nil {
+			data, err = d.fromStep(d.binding.ID(), d.run, *s.FromStep)
+		} else {
+			data, err = d.input(s.InputRef)
+			for _, input := range d.run.Package.Inputs.Secrets {
+				if input.Name == s.InputRef {
+					typ = cmp.Or(map[string]string{"tlsCertificate": "kubernetes.io/tls", "usernamePassword": "kubernetes.io/basic-auth", "dockerConfigJson": "kubernetes.io/dockerconfigjson", "sshKeyPair": "kubernetes.io/ssh-auth"}[input.Type], "Opaque")
+				}
+			}
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		if len(data) == 0 || s.Key != "" && len(data) != 1 {
+			return nil, nil, errors.New("missing placed Secret parts")
+		}
+		parts := map[string][]byte{}
+		for name, value := range data {
+			parts[cmp.Or(s.Key, name)] = value
+		}
+		version, err := d.placementVersion(s)
+		if err != nil {
+			return nil, nil, err
+		}
+		key := keyOf(api.ResourceCheck{APIVersion: "v1", Kind: "Secret", Name: s.Name, Namespace: s.Namespace})
+		if versions[key] != "" {
+			return nil, nil, errors.New("duplicate Secret placement")
+		}
+		versions[key] = version
+		result = append(result, object{"apiVersion": "v1", "kind": "Secret", "type": typ, "metadata": object{"name": s.Name, "namespace": s.Namespace, "annotations": object{"bootwright.io/owner": d.runID()}}, "data": parts})
+	}
+	return result, versions, nil
+}
+
+// Version evidence is derived only from a keyring pin or a recorded
+// producer attempt. Never derive public identifiers from secret bytes.
+func (d *packageStep) placementVersion(p api.PlacedSecret) (string, error) {
+	producer, ref := d.binding.ID(), p.FromStep
+	if ref == nil {
+		_, key, err := delivery.ResolveInput(d.b, d.run, p.InputRef)
+		if err == nil && key != "" && d.op.SecretVersions[key] != "" {
+			return digest([]string{key, d.op.SecretVersions[key]}), nil
+		}
+		if !errors.Is(err, delivery.PendingInput) {
+			return "", engine.AwaitingInput
+		}
+		from := d.run.Binding.Inputs.From[p.InputRef]
+		producer = (api.BindingGoal{BindingRef: from.BindingRef, TargetKind: d.run.Target.Kind, TargetName: d.run.Target.Metadata.Name}).ID()
+		source, ok := d.b.Runs[producer]
+		if !ok {
+			return "", engine.AwaitingInput
+		}
+		for _, cap := range source.Package.Delivers {
+			for _, out := range cap.Outputs {
+				if out.Name == from.OutputRef && out.FromStep != nil {
+					ref = out.FromStep
+				}
+			}
+		}
+	}
+	if ref == nil {
+		return "", engine.AwaitingInput
+	}
+	state, err := d.active.Records()
+	if err != nil {
+		return "", err
+	}
+	id := producer + "/" + ref.StepRef
+	rec := state.Records[id]
+	if rec.Outcome != "done" || rec.Request != d.steps[id].Request || attempt(rec) == "" {
+		return "", engine.AwaitingInput
+	}
+	return digest([]string{id, ref.OutputRef, attempt(rec)}), nil
+}

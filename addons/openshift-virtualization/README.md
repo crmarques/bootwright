@@ -1,5 +1,8 @@
 # openshift-virtualization
 
+An `AddonBinding` can select `direct` with an explicit access grant or
+`gitOps` with a repository for this package.
+
 ## What it installs
 
 OpenShift Virtualization (KubeVirt), so that the cluster can run virtual

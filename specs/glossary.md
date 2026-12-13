@@ -1,23 +1,9 @@
 # Glossary
 
-This file fixes the words of the Bootwright specs. Each word has one meaning
-and one spelling. The last column of each table lists the words that a spec
-never writes for that meaning. The first table holds the words an operator
-meets; the second holds the words of the design.
-
 - **Area:** none
-- **Owns:** the meaning of every fixed word, the words never written for it,
-  and the words that are never used
-- **Related:** [product](product.md), [architecture](architecture.md),
-  [objects](api/objects.md), [kinds](api/kinds.md), [decisions](decisions.md)
-
-## Scope
-
-- The fields and the rules of each kind: [kinds](api/kinds.md) and the files
-  that it names.
-- The names of commands and flags: [commands](cli/commands.md).
-- The diagnostic classes and exit codes: [output](cli/output.md).
-- The state of a decision: [decisions](decisions.md).
+- **Owns:** Operator and design terminology
+- **Related:** [kinds](api/kinds.md), [commands](cli/commands.md),
+  [output](cli/output.md), [decisions](decisions.md)
 
 ## Words an operator meets
 
@@ -39,7 +25,8 @@ meets; the second holds the words of the design.
 | copy | Bootwright's own clone of a repository on the controller. Owner: [git](gitops/git.md). | mirror, cache |
 | declared source | An endpoint named in desired state that content comes from: the vendor's default, a mirror, a Satellite, a registry. Owner: [trust](trust/trust.md). | none |
 | desired state | What the pinned commits of `blueprint` and of the GitOps repositories declare. | none |
-| direct | Rebuild by installing the version that Git names now. Owner: [versions](gitops/versions.md). | none |
+| direct delivery | The binding keeps an eligible package under on-demand Bootwright control. Owner: [bindings](gitops/bindings.md). | none |
+| direct rebuild | Rebuild by installing the version that Git names now. Owner: [versions](gitops/versions.md). | none |
 | engine | The GitOps engine on a cluster. Kind `GitOpsEngine`. Owner: [engine](gitops/engine.md). | GitOps server, controller |
 | environment | The platform that one context declares and builds. Owner: [environment](api/environment.md). | estate, site (a site is a location) |
 | fleet | A named set of clusters with their hubs. Kind `Fleet`. Owner: [fleet](gitops/fleet.md). | none |
@@ -51,7 +38,7 @@ meets; the second holds the words of the design.
 | import | Take the server's history as the copy. Owner: [git](gitops/git.md). | none |
 | input file | A YAML file in `blueprint` declaring one object or a group of Secrets. Owner: [input](lifecycle/input.md). | manifest, descriptor |
 | keyring | The context's encrypted store of Secret values. Owner: [secrets](trust/secrets.md). | vault, secret store |
-| layer | The purpose of one GitOps repository: `cluster-base`, `infra-basic`, `management`, `platform`, `governance`. `blueprint` is not a layer. Owner: [git](gitops/git.md). | tier |
+| layer | The purpose of one GitOps repository, for example `cluster-base`, `infra-basic`, `management`, `platform`, `governance`. `blueprint` is not a layer. Owner: [git](gitops/git.md). | tier |
 | Machine | A declared machine, physical or virtual. Owner: [machines](base/machines.md). | node (a node is a member of a cluster), host (allowed only in "controller host", "Ceph host", "host cluster") |
 | object | One declared API object: a kind and a name. Owner: [objects](api/objects.md). | resource (keep "resource" for Kubernetes resources) |
 | OLM operator | A Kubernetes operator installed through the Operator Lifecycle Manager. | "operator" alone |
@@ -61,7 +48,7 @@ meets; the second holds the words of the design.
 | part | One named value of a Secret, for example `password`. Owner: [secrets](trust/secrets.md). | key (a key is cryptographic) |
 | placed Secret | A Kubernetes Secret that Bootwright writes into a cluster from the keyring. Owner: [secrets](trust/secrets.md). | none |
 | plan | The ordered steps of one operation, with what each one does. Owner: [plan](lifecycle/plan.md). | none |
-| provider | Where machines come from: bare metal, libvirt, vSphere, KubeVirt. Kind `InfraProvider`. Owner: [providers](base/providers.md). | substrate |
+| provider | Where machines come from: bare metal, libvirt, vSphere, KubeVirt. Kind `MachineProvider`. Owner: [providers](base/providers.md). | substrate |
 | publish | Push a copy to the Git server. Owner: [git](gitops/git.md). | none |
 | recovery point | A named snapshot of effective requests, Git history, artifacts, credentials and data references. Its evidence states what is verified. Owner: [state](lifecycle/state.md). | none |
 | replay | Install the input release and follow the selected [ReleasePath](gitops/versions.md) to the Git target. | none |

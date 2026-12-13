@@ -1,0 +1,10 @@
+---
+- name: Produce private GitLab connection files
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Assemble connections
+      ansible.builtin.import_tasks: connections.yaml
+      vars:
+        observe_only: false

@@ -21,7 +21,7 @@ func Decode(data []byte) ([]Object, error) {
 	if err != nil {
 		return nil, err
 	}
-	return materialize(docs, nil)
+	return materialize(docs, nil, nil)
 }
 
 type document struct {
@@ -65,7 +65,7 @@ func parse(data []byte) ([]document, error) {
 				}
 				doc.Kind = Kind(v.Value)
 			case "metadata":
-				if err := readValue(v, nil, reflect.ValueOf(&doc.Metadata).Elem(), "metadata", false); err != nil {
+				if err := (reader{}).readValue(v, nil, reflect.ValueOf(&doc.Metadata).Elem(), "metadata", false); err != nil {
 					return nil, err
 				}
 				if !validName(doc.Metadata.Name) {
@@ -86,6 +86,11 @@ func parse(data []byte) ([]document, error) {
 		if doc.Kind == "" || doc.APIVersion == "" || doc.Metadata.Name == "" || doc.spec == nil {
 			return nil, invalid(root, "document", "apiVersion, kind, metadata and spec are required")
 		}
+		if doc.Kind == SessionAccessPolicy {
+			if err := rejectPolicyNull(root, "document"); err != nil {
+				return nil, err
+			}
+		}
 		if len(out) > 0 && (doc.Kind != Secret || out[0].Kind != Secret) {
 			return nil, invalid(root, "kind", "only Secrets may share a file")
 		}
@@ -95,6 +100,29 @@ func parse(data []byte) ([]document, error) {
 		return nil, errors.New("empty input file")
 	}
 	return out, nil
+}
+
+// Policy never inherits from an Environment. Reject nulls before optional
+// fields lose the distinction between an omission and a deliberate null.
+func rejectPolicyNull(n *yaml.Node, path string) error {
+	if n.Tag == "!!null" {
+		return invalid(n, path, "null is forbidden in controller policy")
+	}
+	for i, v := range n.Content {
+		var child string
+		if n.Kind == yaml.MappingNode {
+			if i%2 == 0 {
+				continue
+			}
+			child = path + "." + n.Content[i-1].Value
+		} else {
+			child = fmt.Sprintf("%s[%d]", path, i)
+		}
+		if err := rejectPolicyNull(v, child); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Validate the syntax tree before following any aliases or decoding open
@@ -155,7 +183,7 @@ func checkTree(n *yaml.Node, depth int) error {
 }
 
 func invalid(node *yaml.Node, path, reason string) error {
-	return fmt.Errorf("line %d, %s: %s", node.Line, path, reason)
+	return &InputIssue{Code: "input.invalid", Line: node.Line, Field: path, Reason: reason}
 }
 
 func member(node *yaml.Node, name string) *yaml.Node {
@@ -199,43 +227,114 @@ func fields(t reflect.Type) []field {
 
 type validator interface{ validate() error }
 
+// A validator that checks a nested value can identify the precise field
+// without including any submitted value in its diagnostic.
+type violation struct{ path, reason string }
+
+func (v violation) Error() string { return v.path + ": " + v.reason }
+
+type reader struct {
+	origins           map[string]FieldOrigin
+	file, environment string
+	kind              Kind
+	inherited         bool
+}
+
+func (r reader) record(n *yaml.Node, path string) {
+	if r.origins == nil {
+		return
+	}
+	source := FieldOrigin{File: r.file, Line: n.Line, Path: path, Suppressed: n.Tag == "!!null"}
+	if r.inherited {
+		source.File = r.environment
+		source.Path = "spec.defaults." + string(r.kind) + strings.TrimPrefix(path, "spec")
+		source.Inherited = true
+	}
+	r.origins[path] = source
+}
+
+// Open native payloads keep their own field names and list indices.
+func (r reader) recordChildren(n *yaml.Node, path string) {
+	if r.origins == nil {
+		return
+	}
+	for i := 0; i < len(n.Content); i++ {
+		var child string
+		if n.Kind == yaml.MappingNode {
+			child = fmt.Sprintf("%s[%q]", path, n.Content[i].Value)
+			i++
+		} else {
+			child = fmt.Sprintf("%s[%d]", path, i)
+		}
+		item := n.Content[i]
+		r.record(item, child)
+		r.recordChildren(item, child)
+	}
+}
+
+func (r reader) diagnostic(n *yaml.Node, path string, err error) error {
+	message := err.Error()
+	if problem, ok := err.(violation); ok {
+		path, message = problem.path, problem.reason
+	}
+	// A validator may report a whole block when several fields interact.
+	// Mention the inherited block without exposing dynamic map keys.
+	if r.environment != "" && !r.origins[path].Inherited {
+		for field, source := range r.origins {
+			if source.Inherited && (strings.HasPrefix(field, path+".") || strings.HasPrefix(field, path+"[")) {
+				return fmt.Errorf("line %d, %s: %s (includes defaults from %s, spec.defaults.%s)", n.Line, path, message, r.environment, r.kind)
+			}
+		}
+	}
+	if source, ok := r.origins[path]; ok {
+		if source.Inherited {
+			return fmt.Errorf("%s (from %s, line %d, %s): %s", path, source.File, source.Line, source.Path, message)
+		}
+		return &InputIssue{Code: "input.invalid", Line: source.Line, Field: path, Reason: message}
+	}
+	return invalid(n, path, message)
+}
+
 // readValue follows declared struct fields exactly. yaml.v3's implicit string
 // conversions and encoding/json's case-insensitive matches are both unwanted.
-func readValue(n, defaults *yaml.Node, v reflect.Value, path string, partial bool) error {
+func (r reader) readValue(n, defaults *yaml.Node, v reflect.Value, path string, partial bool) error {
 	if v.Kind() == reflect.Pointer {
 		v.Set(reflect.New(v.Type().Elem()))
 		v = v.Elem()
 	}
-	if err := assign(n, defaults, v, path, partial); err != nil {
+	r.record(n, path)
+	if err := r.assign(n, defaults, v, path, partial); err != nil {
 		return err
 	}
 	if !partial && v.CanAddr() {
 		if check, ok := v.Addr().Interface().(validator); ok {
 			if err := check.validate(); err != nil {
-				return invalid(n, path, err.Error())
+				return r.diagnostic(n, path, err)
 			}
 		}
 	}
 	return nil
 }
 
-func assign(n, defaults *yaml.Node, v reflect.Value, path string, partial bool) error {
+func (r reader) assign(n, defaults *yaml.Node, v reflect.Value, path string, partial bool) error {
 	switch v.Kind() {
 	case reflect.Struct:
 		if n.Kind != yaml.MappingNode {
 			return invalid(n, path, "expected an object")
 		}
-		return readStruct(n, defaults, v, path, partial)
+		return r.readStruct(n, defaults, v, path, partial)
 	case reflect.Slice:
 		if n.Kind != yaml.SequenceNode {
 			return invalid(n, path, "expected a list")
 		}
 		v.Set(reflect.MakeSlice(v.Type(), len(n.Content), len(n.Content)))
+		var problems []error
 		for i, item := range n.Content {
-			if err := readValue(item, nil, v.Index(i), fmt.Sprintf("%s[%d]", path, i), partial); err != nil {
-				return err
+			if err := r.readValue(item, nil, v.Index(i), fmt.Sprintf("%s[%d]", path, i), partial); err != nil {
+				problems = append(problems, err)
 			}
 		}
+		return errors.Join(problems...)
 	case reflect.Map:
 		if n.Kind != yaml.MappingNode {
 			return invalid(n, path, "expected a map")
@@ -244,13 +343,14 @@ func assign(n, defaults *yaml.Node, v reflect.Value, path string, partial bool) 
 		for i := 0; i < len(n.Content); i += 2 {
 			key, item := n.Content[i].Value, n.Content[i+1]
 			value := reflect.New(v.Type().Elem()).Elem()
-			if err := readValue(item, nil, value, path+"[]", partial); err != nil {
-				return err
+			if err := r.readValue(item, nil, value, fmt.Sprintf("%s[%q]", path, key), partial); err != nil {
+				return invalid(item, path+"[]", "invalid map entry")
 			}
 			v.SetMapIndex(reflect.ValueOf(key).Convert(v.Type().Key()), value)
 		}
 	case reflect.Interface:
 		// Only fields explicitly declared as provider or package data are open.
+		r.recordChildren(n, path)
 		var x any
 		if err := n.Decode(&x); err != nil {
 			return invalid(n, path, "invalid data")
@@ -281,52 +381,74 @@ func assign(n, defaults *yaml.Node, v reflect.Value, path string, partial bool) 
 	return nil
 }
 
-func readStruct(n, defaults *yaml.Node, v reflect.Value, path string, partial bool) error {
+func (r reader) readStruct(n, defaults *yaml.Node, v reflect.Value, path string, partial bool) error {
 	fs := fields(v.Type())
+	var problems []error
 	for i := 0; i < len(n.Content); i += 2 {
 		key := n.Content[i]
 		if !slices.ContainsFunc(fs, func(f field) bool { return f.name == key.Value }) {
-			return invalid(key, path, "unknown field")
+			problems = append(problems, invalid(key, path, "unknown field"))
 		}
 	}
 	for _, f := range fs {
 		value, fallback := member(n, f.name), member(defaults, f.name)
 		fieldPath := path + "." + f.name
-		if value == nil && fallback != nil {
+		child := r
+		if value == nil && fallback != nil && f.Tag.Get("arm") != "true" {
+			child.inherited = true
 			value, fallback = fallback, nil
-			fieldPath = "spec.defaults." + strings.TrimPrefix(fieldPath, "spec.")
+		}
+		if value != nil && partial && f.Tag.Get("explicit") == "*" {
+			problems = append(problems, invalid(value, fieldPath, "sensitive setting requires an explicit declaration"))
+			continue
+		}
+		if value != nil && value.Tag == "!!null" {
+			child.record(value, fieldPath)
 		}
 		if value == nil || value.Tag == "!!null" {
 			if !f.optional && (!partial || value != nil) {
-				return invalid(n, fieldPath, "required field is missing")
+				problems = append(problems, invalid(n, fieldPath, "required field is missing"))
 			}
 			continue
 		}
 		// Sensitive effects must be visible at their declaration (OBJECTS-26).
 		if explicit := f.Tag.Get("explicit"); partial && explicit != "" &&
 			(explicit == "*" || slices.Contains(strings.Split(explicit, ","), value.Value)) {
-			return invalid(value, fieldPath, "sensitive setting requires an explicit declaration")
+			problems = append(problems, invalid(value, fieldPath, "sensitive setting requires an explicit declaration"))
+			continue
+		}
+		if (f.name == "name" || strings.HasSuffix(f.name, "Ref")) && value.Tag == "!!str" && strings.TrimSpace(value.Value) == "" {
+			problems = append(problems, invalid(value, fieldPath, "empty name or reference"))
+			continue
 		}
 		if f.choices != nil && !slices.Contains(f.choices, value.Value) {
-			return invalid(value, fieldPath, "value outside allowed set")
+			problems = append(problems, invalid(value, fieldPath, "value outside allowed set"))
+			continue
 		}
 		target := v.FieldByIndex(f.Index)
-		if err := readValue(value, fallback, target, fieldPath, partial); err != nil {
-			return err
+		if err := child.readValue(value, fallback, target, fieldPath, partial); err != nil {
+			problems = append(problems, err)
+			continue
 		}
 		if strings.HasSuffix(f.name, "Refs") {
 			refs, ok := target.Interface().([]string)
 			if !ok {
-				return invalid(value, fieldPath, "expected reference list")
+				problems = append(problems, invalid(value, fieldPath, "expected reference list"))
+				continue
 			}
 			seen := make(map[string]bool, len(refs))
 			for _, ref := range refs {
+				if strings.TrimSpace(ref) == "" {
+					problems = append(problems, invalid(value, fieldPath, "empty reference"))
+					continue
+				}
 				if seen[ref] {
-					return invalid(value, fieldPath, "duplicate reference")
+					problems = append(problems, invalid(value, fieldPath, "duplicate reference"))
+					continue
 				}
 				seen[ref] = true
 			}
 		}
 	}
-	return nil
+	return errors.Join(problems...)
 }

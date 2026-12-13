@@ -18,12 +18,14 @@ Read its field table with the [shared grammar](../../../specs/api/objects.md).
    list entry or a package output.
 2. Match the public spelling in [v1alpha1](../../../api/v1alpha1), including
    JSON tags and nested types. Test omitted, null, empty, zero and false
-   where they differ. Check both authored and effective intent for defaults.
+   where they differ. Compare both schema views with the field table.
+   Show that inherited values point to their source, explicit nulls survive
+   edits and defaults cannot select an alternative or confer a grant.
 3. Pair a valid example with the nearest invalid input. Include the field
    path and a useful diagnostic. Exercise duplicate keys, unexpected fields
    and wrong scalar types at decode time. Test cross-object references and
    effects separately at their owning boundary.
-4. Check the applicable example under [cloud-platform](../../../examples/cloud-platform/README.md).
+4. Exercise the [standalone](../../../examples/standalone/README.md), [delivery](../../../examples/delivery/README.md) or [platform](../../../examples/cloud-platform/README.md) example that uses the change.
    Run `./scripts/go test ./api/v1alpha1/...` and, for fixture changes,
    `python3 -I tests/test_contracts.py -v`.
 

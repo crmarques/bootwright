@@ -4,7 +4,6 @@
   become: true
   gather_facts: false
   any_errors_fatal: true
-
   tasks:
     - name: Check the FSID, active operation and installed images
       ansible.builtin.import_tasks: read-cluster.yaml
@@ -14,7 +13,6 @@
   become: true
   gather_facts: false
   any_errors_fatal: true
-
   tasks:
     - name: Read the installed Ceph packages
       ansible.builtin.package_facts:
@@ -26,7 +24,7 @@
           - ansible_facts.packages[item] | length == 1
           - >-
             (ansible_facts.packages[item][0].version ~ '-' ~ ansible_facts.packages[item][0].release)
-            in [bw.inputs.fromPackagesVersion, bw.inputs.packagesVersion]
+            in [bw.inputs.from.hostPackageVersion, bw.inputs.to.hostPackageVersion]
         quiet: true
       loop:
         - cephadm
@@ -36,14 +34,14 @@
       ansible.builtin.set_fact:
         packages_at_target: >-
           {{ (ansible_facts.packages['cephadm'][0].version ~ '-' ~ ansible_facts.packages['cephadm'][0].release)
-              == bw.inputs.packagesVersion and
+              == bw.inputs.to.hostPackageVersion and
              (ansible_facts.packages['ceph-common'][0].version ~ '-' ~ ansible_facts.packages['ceph-common'][0].release)
-              == bw.inputs.packagesVersion }}
+              == bw.inputs.to.hostPackageVersion }}
         packages_at_source: >-
           {{ (ansible_facts.packages['cephadm'][0].version ~ '-' ~ ansible_facts.packages['cephadm'][0].release)
-              == bw.inputs.fromPackagesVersion and
+              == bw.inputs.from.hostPackageVersion and
              (ansible_facts.packages['ceph-common'][0].version ~ '-' ~ ansible_facts.packages['ceph-common'][0].release)
-              == bw.inputs.fromPackagesVersion }}
+              == bw.inputs.from.hostPackageVersion }}
 
     - name: Require completed package work for a daemon upgrade already underway
       ansible.builtin.assert:

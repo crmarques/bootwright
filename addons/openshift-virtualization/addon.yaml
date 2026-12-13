@@ -4,8 +4,9 @@ metadata:
   name: openshift-virtualization
 
 spec:
-  version: 0.1.0
+  version: 0.1.1
   description: OpenShift Virtualization, for running virtual machines on the cluster.
+  supportsDirect: true
 
   target:
     kind: OpenShiftCluster
@@ -29,7 +30,6 @@ spec:
     - name: operator
       # The operator takes a long time to install on a new cluster.
       timeout: 45m
-
       k8s:
         path: k8s/operator
 
@@ -37,16 +37,13 @@ spec:
           - catalogSource
           - channel
           - startingCSV
-
       approve:
         - namespace: openshift-cnv
           subscription: hco-operatorhub
-
           expect:
             catalogSource: catalogSource
             channel: channel
             startingCSV: startingCSV
-
       ready:
         - condition:
             apiVersion: apiextensions.k8s.io/v1
@@ -57,10 +54,8 @@ spec:
 
     - name: instance
       timeout: 45m
-
       k8s:
         path: k8s/instance
-
       ready:
         - condition:
             apiVersion: hco.kubevirt.io/v1beta1
@@ -80,7 +75,6 @@ spec:
 
   delivers:
     - capability: virtualization
-
       # The same two checks as the instance step: the capability needs a healthy HyperConverged.
       ready:
         - condition:

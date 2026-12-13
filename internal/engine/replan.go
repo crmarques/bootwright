@@ -1,0 +1,116 @@
+package engine
+
+import (
+	"errors"
+	"maps"
+	"reflect"
+	"slices"
+	"strings"
+
+	"github.com/crmarques/bootwright/internal/plan"
+)
+
+func (o *Operation) PlanID() string {
+	if o.ContinuedFrom != "" {
+		return o.ContinuedFrom
+	}
+	return o.ID
+}
+
+type Changes struct {
+	Added     []string `json:"added,omitempty"`
+	Removed   []string `json:"removed,omitempty"`
+	Changed   []string `json:"changed,omitempty"`
+	Protected []string `json:"protected,omitempty"`
+}
+
+// Compare preserves the entire prerequisite chain of any unresolved effect.
+// A replan cannot silently turn an uncertain write into an unrelated create.
+func (s *State) Compare(next *Operation) Changes {
+	previous := s.Last
+	var changes Changes
+	protected := map[string]bool{}
+	// Retirement visits consumers first. Walk edges explicitly so the
+	// protected closure is independent of execution order.
+	needs := map[string][]string{}
+	var pending []string
+	for _, step := range previous.Plan.Steps {
+		needs[step.ID] = step.Needs
+		if rec := s.Records[step.ID]; rec.Outcome != "" && rec.Outcome != "done" {
+			pending = append(pending, step.ID)
+		}
+	}
+	for len(pending) > 0 {
+		n := len(pending) - 1
+		id := pending[n]
+		pending = pending[:n]
+		if !protected[id] {
+			protected[id] = true
+			pending = append(pending, needs[id]...)
+		}
+	}
+	proposed := map[string]plan.Step{}
+	for _, step := range next.Plan.Steps {
+		proposed[step.ID] = step
+	}
+	for _, old := range previous.Plan.Steps {
+		step, found := proposed[old.ID]
+		delete(proposed, old.ID)
+		name, secret := strings.CutPrefix(old.Object, "Secret/")
+		if !found {
+			changes.Removed = append(changes.Removed, old.ID)
+		} else if !reflect.DeepEqual(old, step) || secret && previous.SecretVersions[name] != next.SecretVersions[name] {
+			changes.Changed = append(changes.Changed, old.ID)
+		} else {
+			continue
+		}
+		if protected[old.ID] {
+			changes.Protected = append(changes.Protected, old.ID)
+		}
+	}
+	changes.Added = slices.Sorted(maps.Keys(proposed))
+	return changes
+}
+
+// PendingPlan selects the only journal a preview or execution may resume.
+// A diff asks for the matching apply. Reject a conflicting scope before
+// fetching inputs, observing native resources or accepting a replacement.
+func (s *State) PendingPlan(command, scope, replan string) (*Operation, error) {
+	old := s.Last
+	if old == nil || old.Complete {
+		if replan != "" {
+			return nil, errors.New("apply.replan-required: no matching unfinished plan")
+		}
+		return nil, nil
+	}
+	if old.Command != command || old.Scope != scope {
+		return nil, errors.New("apply.replan-required: use the original command and scope")
+	}
+	if replan != "" && replan != old.PlanID() {
+		return nil, errors.New("apply.replan-required: name the original unfinished plan")
+	}
+	return old, nil
+}
+
+func (s *State) checkPlan(next *Operation) error {
+	old, err := s.PendingPlan(next.Command, next.Scope, next.ReplannedFrom)
+	if err != nil {
+		return err
+	}
+	if old == nil {
+		if next.ContinuedFrom != "" {
+			return errors.New("apply.replan-required: no matching unfinished plan")
+		}
+		return nil
+	}
+	if next.ReplannedFrom != "" && next.ContinuedFrom == "" && next.ID != old.ID {
+		if len(s.Compare(next).Protected) > 0 {
+			return errors.New("apply.pending-object: protected attempt or prerequisite changed")
+		}
+		return nil
+	}
+	if next.ID != old.ID && next.ContinuedFrom != old.PlanID() || old.Commit != next.Commit || !maps.Equal(old.Commits, next.Commits) || !maps.Equal(old.SecretVersions, next.SecretVersions) || !reflect.DeepEqual(old.Plan, next.Plan) {
+		return errors.New("apply.pending-object: continuation must use the pinned plan")
+	}
+	return nil
+}

@@ -1,43 +1,10 @@
 # Trust
 
-This file covers where Bootwright takes content from and why it trusts that
-content. Trust comes from the source. Content is trusted when it comes from a
-declared source over verified TLS, or from the catalog that the operator fills.
-The file also says what is still checked and recorded, how Git content stays
-data, and how Bootwright knows the SSH host key of a machine.
-
 - **Area:** `trust` (rules `TRUST-n`, codes `trust.*`)
-- **Owns:** declared sources, TLS verification, the vendor's own checks, image
-  references, the catalog with `catalog artifact` and `catalog verify`, what
-  an operation records about content, changed content, Git content as data,
-  who administers what, what never goes to Git, SSH host identity and
-  `machine trust`
-- **Related:** [safety](../lifecycle/safety.md), [secrets](secrets.md),
-  [access](access.md), [packages](../gitops/packages.md),
-  [services](../base/services.md), [controller](../base/controller.md),
-  [state](../lifecycle/state.md), [commands](../cli/commands.md)
-
-## Scope
-
-- The classes of sensitive effects and the acceptance id:
-  [safety](../lifecycle/safety.md). This file lists only its own `trust`
-  effects.
-- Secret values, CA bundles as Secrets, the keyring and placed Secrets:
-  [secrets](secrets.md).
-- Sessions, `machine enroll` and `SessionAccessPolicy`: [access](access.md).
-- The package format, the `catalog addon` commands, and the rule that no
-  package content is downloaded during an operation:
-  [packages](../gitops/packages.md).
-- Mirrors, artifact servers and registries as objects, and how Bootwright
-  fills a managed mirror: [services](../base/services.md).
-- The client tools of a product version, and how a catalog artifact stands
-  for one: [controller](../base/controller.md).
-- The TLS modes of a BMC and of its virtual media: [machines](../base/machines.md).
-- The SSH host keys that Bootwright generates for an install: [os](../base/os.md).
-- Release folders in Git, and upgrades through the cluster's updater:
-  [versions](../gitops/versions.md).
-- Where operations and their records are kept, and the backup:
-  [state](../lifecycle/state.md).
+- **Owns:** Declared sources, TLS verification, catalog integrity, SSH host identity and
+  administrative boundaries
+- **Related:** [services](../base/services.md), [secrets](secrets.md),
+  [access](access.md), [safety](../lifecycle/safety.md)
 
 ## Model
 
@@ -45,9 +12,9 @@ Content is every file or image that a step uses and that Bootwright did not
 make itself. This covers OS media, RPM packages, container images, installers,
 client tools, add-on packages and Git content.
 
-Bootwright trusts content because of where it comes from. It never asks the
-operator for a digest, a checksum or a signature. Content can come from two
-trusted origins:
+Source trust and content identity serve different purposes. Optional
+[media checksums](../base/os.md#machineimage) and catalog hashes verify
+bytes. They grant no authority to use an undeclared source.
 
 | Origin | What it is | Why it is trusted |
 | --- | --- | --- |
@@ -82,15 +49,16 @@ and the default add-ons. The build asks nothing of the operator.
   declared source. It MUST verify TLS to that source, unless desired state
   declares an exception for that one connection (TRUST-8).
 
-- **TRUST-2** Bootwright MUST NOT require the operator to type a digest, a
-  checksum or a signature of content.
+- **TRUST-2** Bootwright MUST record content identity automatically.
+  Verify optional pins where supported. Never require a manually entered
+  checksum as a substitute for source trust or vendor verification.
 
 A reference in desired state names an endpoint. A URL names its host, and an
 image names its registry. The endpoint is a declared source in three cases:
 it is the vendor's default endpoint for that content; an object declares it
 as a mirror, Satellite, registry or artifact server; or a field of desired
 state names it as the source of that content, for example
-`MachineImage.spec.url` or `CephCluster.spec.packages.repository`.
+`MachineImage.spec.url` or `CephCluster.spec.sources.packageRepository.url`.
 
 - **TRUST-3** If a planned step needs content that no catalog entry holds,
   and its reference names an endpoint that is not a declared source,
@@ -141,7 +109,13 @@ never writes an insecure registry or a relaxed image policy. It never sets
 - **TRUST-11** Bootwright MUST NOT install an RPM signing key itself.
 
 A key reaches a host only through the vendor's repository definition, with
-its check on.
+its check on. For independent Ceph package verification, the controller
+administrator supplies the vendor public keys in `/etc/bootwright/trust/rpm/ceph`
+and the operating system public keys in `/etc/bootwright/trust/rpm/platform`.
+Each root-owned directory holds one to eight ASCII-armored public key
+files ending in `.asc`, each at most 64 KiB. Refuse links, untrusted
+ownership, writable paths and missing key sets. Use these keys for
+verification only. Keep them out of Git and the host RPM keyring.
 
 - **TRUST-12** Bootwright MUST NOT embed a vendor key, a key fingerprint or a
   token in its build.
@@ -368,9 +342,9 @@ Proves: TRUST-3.
 
 Proves: TRUST-19.
 
-- Given the catalog holds the package `gitlab` version `0.1.0`
+- Given the catalog holds the package `gitlab` version `0.2.0`
 - When the operator runs `catalog addon add` with a changed
-  `gitlab-0.1.0.tar.gz`
+  `gitlab-0.2.0.tar.gz`
 - Then Bootwright refuses with `trust.catalog-key-taken`
 - And the catalog entry and its SHA-256 do not change
 
@@ -378,7 +352,7 @@ Proves: TRUST-19.
 
 Proves: TRUST-32.
 
-- Given a restored operation records the SHA-256 of `gitlab` `0.1.0`
+- Given a restored operation records the SHA-256 of `gitlab` `0.2.0`
 - And the new controller's catalog holds different bytes for that version
 - When an operator runs `bootwright apply` with a binding to that package
 - Then Bootwright refuses with `trust.package-changed` and both identities
