@@ -16,7 +16,7 @@ is a label for people. It is never an identity and never proves ownership.
 | `domains` | The DNS zones for Machine names and for cluster names. |
 | `sites` | The locations that other objects name, for example `dc1`. |
 | `remoteMachinesAccessKey` | The key pair of the lifecycle login that Bootwright uses on Machines. |
-| `buildTools` | The versions of kustomize and Helm that build step folders. |
+| `buildTools` | The versions of Kustomize and Helm that build step folders. |
 | `defaults` | Values that objects of one kind get when they omit them. |
 
 A mirror is a declared service, not a field of `Environment`.
@@ -133,33 +133,20 @@ connect directly declares `egressProfileRef: null`.
 
 ### Build tools
 
-Bootwright builds a step folder with kustomize or Helm when it executes
+Bootwright builds a step folder with Kustomize or Helm when it executes
 a direct or bootstrap step ([engine](../gitops/engine.md)),
 and when it checks that a folder builds ([compatibility](../gitops/compatibility.md)).
 After the hand-off the engine builds the same folder with its own tools. The
 aim is the same result from both builds.
 
-- **ENVIRONMENT-14** Bootwright MUST build every step folder on the
-  controller with the kustomize and the Helm of the versions in
-  `spec.buildTools`, or with the version that ships with the Bootwright build
-  for a tool whose version is not declared.
-  Rests on DEC-81.
-- **ENVIRONMENT-15** Where a version of a tool is declared, Bootwright MUST
-  look for it in the catalog as the artifact named `<tool>-<version>`, for
-  example `helm-3.17.1`.
-  Rests on DEC-81.
-- **ENVIRONMENT-16** If a declared version of a tool cannot be obtained from
-  the catalog or a declared source, Bootwright MUST block each add-on run
-  whose step folder needs that tool, with `trust.content-unavailable`.
-  Rests on DEC-81.
-- **ENVIRONMENT-17** Bootwright MUST NOT treat a change of a version in
-  `spec.buildTools` as a change of the request of a done step.
-  Rests on DEC-81.
-
-[trust](../trust/trust.md) says in which order Bootwright uses the catalog
-and the declared sources. A difference between the tools of Bootwright and
-those of the engine shows as an Application that is out of sync after the
-hand-off. The operator then declares the versions that the engine uses.
+- **ENVIRONMENT-14** Bootwright MUST select Helm and Kustomize only for
+  steps that use them, following [controller](../base/controller.md#client-tools).
+- **ENVIRONMENT-15** An explicit version MUST select that exact compatible
+  catalog artifact. Use `helm-<version>` or `kustomize-<version>`.
+- **ENVIRONMENT-16** An unavailable or incompatible override MUST block
+  rendering. Never substitute a host installation for an override.
+- **ENVIRONMENT-17** Changing `spec.buildTools` alone MUST NOT change a done
+  step's request. Recheck rendering before a new transfer.
 
 ### Lifecycle login
 
@@ -222,10 +209,9 @@ Proves: ENVIRONMENT-9, ENVIRONMENT-10.
 Proves: ENVIRONMENT-14, ENVIRONMENT-15, ENVIRONMENT-16.
 
 - Given `spec.buildTools.helm: 3.17.1`, and a catalog without `helm-3.17.1`
-- And the vendor's source does not answer
-- When the operator runs `bootwright apply`
-- Then the add-on run of `secondary-networks` on `ocp-east` is blocked with `trust.content-unavailable`
-- And every add-on run that needs no Helm build continues
+- When the operator selects a Helm step with `bootwright apply`
+- Then the plan stops with `trust.content-unavailable` before writing
+- And a separate selection that needs no Helm build can proceed
 
 ### ENVIRONMENT-S7 A new tool version and a done step
 
@@ -279,6 +265,6 @@ changes the objects that use it (ENVIRONMENT-13).
 | `spec.sites[].name` | string | yes | | live | A DNS label, unique in the list. Other objects name the site by it. |
 | `spec.sites[].description` | string | no | | live | A text for people. |
 | `spec.remoteMachinesAccessKey.keyPairRef` | string | when | | live | A `Secret` of type `sshKeyPair`: the key pair of the lifecycle login. Required when Bootwright installs a Machine (ENVIRONMENT-18). |
-| `spec.buildTools.kustomize` | string | no | the build's version | live | An exact version, for example `5.6.0`. No `v` prefix, no `latest`, no range. |
-| `spec.buildTools.helm` | string | no | the build's version | live | An exact version, for example `3.17.1`, in the same form. |
+| `spec.buildTools.kustomize` | string | no | controller policy | live | An exact version, for example `5.6.0`. No `v` prefix, no `latest`, no range. |
+| `spec.buildTools.helm` | string | no | controller policy | live | An exact version, for example `3.17.1`, in the same form. |
 | `spec.defaults.<Kind>` | object | no | none | live | A partial `spec` of the kind `<Kind>`. It may leave out the kind's required fields. |

@@ -57,7 +57,7 @@ Produced values, by kind of object:
 
 - **SECRETS-1** Bootwright MUST NOT let a secret value appear in a Git
   repository, a record, a log, a plan or any output, except the output of
-  `secret show`.
+  `secret reveal`.
 - **SECRETS-2** Bootwright MUST NOT write a digest of a secret value
   anywhere outside the keyring.
 - **SECRETS-3** Bootwright MUST give a secret value to a vendor tool or a
@@ -87,6 +87,16 @@ Produced values, by kind of object:
   [package inputs](../gitops/packages.md#inputs) and DEC-87.
 
 ### Declared credentials
+
+`secret describe --name <name>` reports versions, expiry and direct
+consumers without reading values into the output. Use `secret reveal`
+for an audited read of one part. `secret rekey` changes keyring encryption.
+
+For a managed GitServer, stage a new management token with `secret set`
+and preview `secret rotate --name <name> --dry-run`. Review the new
+grants, verify all consumers with a full apply and review retirement of
+the previous grants. Other credential types use their own renewal or
+replacement procedure. Rotation cannot approve unrelated changes.
 
 - **SECRETS-6** Bootwright MUST take every credential that can be chosen
   before an install from a declared Secret, for example the Ceph dashboard
@@ -154,7 +164,7 @@ A step gets the bundle, or a certificate that the authority signed.
 ### The keyring
 
 Each context has one keyring. `context init` creates it. The keyring and the
-key that opens it stay on the controller; `context backup` carries them
+key that opens it stay on the controller; `recovery backup` carries them
 ([state](../lifecycle/state.md)).
 
 - **SECRETS-22** Bootwright MUST keep every stored value encrypted and
@@ -202,6 +212,12 @@ material before using it again.
   note about a condition of the operation ([plan](../lifecycle/plan.md)).
 - **SECRETS-32** If a step needs a value whose expiry date has passed,
   Bootwright MUST block the object of that step (`secrets.expired`).
+  `secret list` reports the same expiry window for current declared and
+  produced values. Preserve the separate use and availability status.
+  Unknown expiry never implies an unexpired credential. A partial update
+  that retains other parts must preserve the previous expiry unless
+  the operator explicitly supplies a new date. Always enforce the
+  earliest certificate deadline.
 
 ### Produced values
 
@@ -288,7 +304,7 @@ by another controller remain with that controller.
   proved boundary. Keep temporary version IDs out of the blueprint.
 - **SECRETS-59** When no verified fetch credential works, Bootwright MUST
   block ordinary work before synchronizing. Allow only a separate
-  `git repo repair-access --server <name>` operation using independently
+  `git repair-access --server <name>` operation using independently
   authorized access, the recorded server and project identities and
   explicit consent. Repair managed credentials with a short-lived grant.
   For an external service verify operator-supplied replacements without
@@ -334,7 +350,7 @@ For an external server, install the new read credential with
 `checked` and `expires`, and `readOnly` set to true. Its `projects` map
 must cover each recorded repository by name with `projectID`, `url`,
 `branch` and exact `head`. Never include the credential value.
-Review `git repo repair-access --server <name> --dry-run` and accept the
+Review `git repair-access --server <name> --dry-run` and accept the
 same scope. The repair changes only controller fetch access. Keep the
 previous versions until all readers have been verified.
 
@@ -378,21 +394,21 @@ its own reviewed grants.
   Recover a lost version or explicitly renew it under the rotation rules.
 - **SECRETS-50** `secret generate --renew` MUST give a new version to each
   selected Secret that has `spec.generate`.
-- **SECRETS-51** `secret show` MUST reveal exactly one part of the current
+- **SECRETS-51** `secret reveal` MUST reveal exactly one part of the current
   version of a declared Secret or of a produced value.
-- **SECRETS-52** When `secret show` reveals a part, Bootwright MUST log the
+- **SECRETS-52** When `secret reveal` reveals a part, Bootwright MUST log the
   reveal without the value.
-- **SECRETS-53** `secret show --output-file` MUST create the file readable
+- **SECRETS-53** `secret reveal --output-file` MUST create the file readable
   only by its owner.
-- **SECRETS-54** In document mode, `secret show` MUST put the part in
+- **SECRETS-54** In document mode, `secret reveal` MUST put the part in
   `result.content` and its encoding in `result.encoding`: `utf-8` when the
   bytes are valid UTF-8, otherwise `base64`.
 - **SECRETS-55** If Bootwright runs under `sudo` with I/O logging of output
-  or input on, Bootwright MUST refuse `secret show` without `--output-file`
+  or input on, Bootwright MUST refuse `secret reveal` without `--output-file`
   and `secret set` from standard input (`secrets.reveal-logged`).
 - **SECRETS-56** `secret delete` MUST refuse while a record or
   SECRETS-25 protects a version of the Secret (`destroy.in-use`).
-- **SECRETS-57** `secret rotate-key` MUST encrypt the whole keyring under a
+- **SECRETS-57** `secret rekey` MUST encrypt the whole keyring under a
   new key, so that the old key no longer opens it.
 
 `secret list` shows each declared Secret with its type, its parts, its expiry
@@ -518,9 +534,9 @@ under an administrative grant.
 | `secrets.expires-soon` | note | SECRETS-31 | Plan a renewal: `secret generate --renew` or `secret set`, then `apply`. |
 | `secrets.invalid` | refused | SECRETS-8, SECRETS-9, SECRETS-14, SECRETS-20, SECRETS-61, or a field that the Secret's type does not use ([Fields](#secret)) | Remove inline values and use a keyring reference. Match the required type and reserve authorities for `issuerRef` or `authorityRefs`. Use one key pair per role. Then run `bootwright validate`. |
 | `secrets.value-invalid` | refused | SECRETS-45, SECRETS-47, SECRETS-48 | Fix the value or the file as the message says, then run `secret set` again. |
-| `secrets.value-unfit` | blocked | An unsafe rotation without credential overlap, or a stored value unsuitable for a step due to wrong length or characters, a key that does not match, an expired or CA certificate, or a certificate that does not cover an endpoint | Complete the vendor transition shown, or supply a suitable replacement. Preview `bootwright apply --replan <operation> --dry-run` for changed pins. |
-| `secrets.reveal-logged` | refused | SECRETS-55 | Run `secret show` with `--output-file`, or `secret set` with `--from-file`. |
-| `secrets.keyring-unreadable` | refused | SECRETS-26 | Run `bootwright context restore --from-file <file> --replace` with the latest backup of this context. |
+| `secrets.value-unfit` | blocked | An unsafe rotation without credential overlap, or a stored value unsuitable for a step due to wrong length or characters, a key that does not match, an expired or CA certificate, or a certificate that does not cover an endpoint | Complete the vendor transition shown, or supply a suitable replacement. Preview `bootwright operation replan --id <operation> --dry-run` for changed pins. |
+| `secrets.reveal-logged` | refused | SECRETS-55 | Run `secret reveal` with `--output-file`, or `secret set` with `--from-file`. |
+| `secrets.keyring-unreadable` | refused | SECRETS-26 | Run `bootwright recovery restore --from-file <file> --replace` with the latest backup of this context. |
 
 ## Fields
 

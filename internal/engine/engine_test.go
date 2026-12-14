@@ -163,6 +163,21 @@ func TestReplanPreservesUnresolvedDependencies(t *testing.T) {
 	}
 }
 
+func TestContinuationLocksToolBytes(t *testing.T) {
+	old := Operation{Command: "apply", ID: "first", Tools: map[string]ToolPin{"helm": {Version: "4.2.2", SHA256: "old"}}}
+	state := State{Last: &old}
+	next := old
+	next.ID = "retry"
+	next.ContinuedFrom = old.ID
+	if err := state.checkPlan(&next); err != nil {
+		t.Fatal(err)
+	}
+	next.Tools = map[string]ToolPin{"helm": {Version: "4.2.2", SHA256: "new"}}
+	if state.checkPlan(&next) == nil {
+		t.Fatal("tool substitution on continuation")
+	}
+}
+
 func TestImmutableChangesBlockBeforeObservation(t *testing.T) {
 	e := operation()
 	e.State.Records = map[string]Record{"b": {Request: "old", Immutable: "external"}}

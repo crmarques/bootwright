@@ -62,6 +62,11 @@ func TestLifecycle(t *testing.T) {
 	run(0, "context", "init", "--name", "lab", "--from-dir", dir, "--yes")
 	run(0, "context", "use", "--name", "lab")
 	run(0, "validate")
+	// Check a real multi-repository graph with credentials deliberately absent.
+	report := run(1, "preflight", "--offline", "-o", "json")
+	if !strings.Contains(report, `"status":"blocked"`) || !strings.Contains(report, `"status":"unverified"`) || strings.Contains(report, "acceptanceId") {
+		t.Fatal("offline readiness lost blockers or granted consent")
+	}
 	run(2, "apply", "--release-rebuild", "invalid", "--dry-run")
 	initial := run(0, "apply", "--dry-run", "-o", "json")
 	if !strings.Contains(initial, `"releaseTargets":`) {
@@ -79,22 +84,31 @@ func TestLifecycle(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(layer, "README.md"), []byte("one"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	run(3, "context", "update", "--repository", "management", "--from-dir", layer, "--yes")
-	run(0, "context", "update", "--repository", "management", "--from-dir", layer, "--local", "--yes")
-	run(0, "git", "repo", "list")
-	run(2, "git", "repo", "publish", "--name", "unknown", "--dry-run")
-	run(2, "git", "repo", "import", "--dry-run")
-	run(3, "git", "repo", "delete", "--name", "management", "--yes")
-	run(3, "git", "repo", "import", "--name", "management", "--dry-run")
-	if output := run(3, "git", "repo", "publish", "--name", "management", "--yes"); !strings.Contains(output, "git.server-required") {
+	run(3, "git", "update", "--name", "management", "--from-dir", layer, "--yes")
+	run(0, "git", "update", "--name", "management", "--from-dir", layer, "--local", "--yes")
+	run(0, "git", "list")
+	var status struct {
+		Result struct {
+			Desired     map[string]struct{ Head string }
+			Recoverable struct{ Due bool }
+		}
+	}
+	if err := json.Unmarshal([]byte(run(0, "status", "-o", "json")), &status); err != nil || status.Result.Desired["management"].Head == "" || !status.Result.Recoverable.Due {
+		t.Fatal("missing local layer or recovery status", err)
+	}
+	run(2, "git", "publish", "--name", "unknown", "--dry-run")
+	run(2, "git", "import", "--dry-run")
+	run(3, "git", "delete", "--name", "management", "--yes")
+	run(3, "git", "import", "--name", "management", "--dry-run")
+	if output := run(3, "git", "publish", "--name", "management", "--yes"); !strings.Contains(output, "git.server-required") {
 		t.Fatal(output)
 	}
-	run(2, "git", "repo", "sync", "--name", "unknown", "--yes")
-	run(2, "git", "repo", "sync", "--name", "management,management", "--yes")
-	if s := run(0, "git", "repo", "sync", "--name", "management", "--yes", "-o", "json"); !strings.Contains(s, "not-published") {
+	run(2, "git", "sync", "--name", "unknown", "--yes")
+	run(2, "git", "sync", "--name", "management,management", "--yes")
+	if s := run(0, "git", "sync", "--name", "management", "--yes", "-o", "json"); !strings.Contains(s, "not-published") {
 		t.Fatal(s)
 	}
-	run(0, "git", "repo", "log", "--name", "management")
+	run(0, "git", "log", "--name", "management")
 	dirOut := t.TempDir()
 	for _, repo := range []string{"management", "blueprint"} {
 		out := filepath.Join(dirOut, repo)
@@ -103,7 +117,7 @@ func TestLifecycle(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		args := []string{"git", "repo", "clone", "--name", repo, "--output-dir", out}
+		args := []string{"git", "clone", "--name", repo, "--output-dir", out}
 		run(0, args...)
 		run(2, args...)
 		for _, command := range [][]string{{"status", "--porcelain"}, {"remote"}} {
@@ -119,7 +133,7 @@ func TestLifecycle(t *testing.T) {
 		t.Fatal("lost file in layer clone")
 	}
 	for _, repo := range []string{"governance", "cluster-base", "management", "infra-basic", "platform"} {
-		run(0, "context", "update", "--repository", repo, "--from-dir", "../../examples/cloud-platform/gitops-repos/"+repo, "--local", "--yes")
+		run(0, "git", "update", "--name", repo, "--from-dir", "../../examples/cloud-platform/gitops-repos/"+repo, "--local", "--yes")
 	}
 	copy, err := app.Store.Open("lab")
 	if err != nil {
@@ -130,10 +144,10 @@ func TestLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	candidate := "blueprint=" + head
-	run(2, "git", "repo", "check", "--candidate", "blueprint="+head[:12])
-	run(2, "git", "repo", "check", "--candidate", candidate, "--candidate", candidate)
-	run(2, "git", "repo", "check", "--name", "unknown")
-	check := run(1, "git", "repo", "check", "--name", "management", "--candidate", candidate, "-o", "json")
+	run(2, "git", "check", "--candidate", "blueprint="+head[:12])
+	run(2, "git", "check", "--candidate", candidate, "--candidate", candidate)
+	run(2, "git", "check", "--name", "unknown")
+	check := run(1, "git", "check", "--name", "management", "--candidate", candidate, "-o", "json")
 	if !strings.Contains(check, `"blueprint":"candidate"`) || !strings.Contains(check, `"management":"local"`) || !strings.Contains(check, "compatibility.source-unknown") || strings.Contains(check, `"installed"`) {
 		t.Fatal(check)
 	}
@@ -202,7 +216,7 @@ func TestLifecycle(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(draft, "bad.yaml"), []byte("bad: ["), 0600); err != nil {
 		t.Fatal(err)
 	}
-	run(0, "context", "update", "--from-dir", draft, "--yes")
+	run(0, "git", "update", "--from-dir", draft, "--yes")
 	run(3, "validate")
 }
 
@@ -237,6 +251,13 @@ func TestApplyGeneratedSecret(t *testing.T) {
 	ring, err := c.Keyring()
 	if err != nil || len(ring["example"]) != 1 {
 		t.Fatal("failed replay")
+	}
+	out.Reset()
+	if app.Run(t.Context(), strings.Fields("secret describe --context lab --name example -o json")) != 0 || !strings.Contains(out.String(), ring.Current("example").ID) || strings.Contains(out.String(), "parts") || bytes.Contains(out.Bytes(), ring.Current("example").Parts["token"]) {
+		t.Fatal("secret metadata not isolated")
+	}
+	if app.Run(t.Context(), strings.Fields("secret rotate --context lab --name example --yes")) == 0 {
+		t.Fatal("ordinary token accepted for Git grant rotation")
 	}
 	for _, args := range [][]string{
 		{"secret", "generate", "--context", "lab", "--name", "example", "--renew", "--yes"},
@@ -276,7 +297,7 @@ func TestRevealProducedPart(t *testing.T) {
 	run(0, "secret", "set", "--of", "OpenShiftCluster/ocp-east", "--part", "kubeconfig", "--from-file", file, "--yes")
 	run(0, "secret", "list", "--produced")
 	target := file + ".out"
-	show := []string{"secret", "show", "--of", "OpenShiftCluster/ocp-east", "--part", "kubeconfig", "--output-file", target}
+	show := []string{"secret", "reveal", "--of", "OpenShiftCluster/ocp-east", "--part", "kubeconfig", "--output-file", target}
 	run(0, show...)
 	run(3, show...)
 	if data, err := os.ReadFile(target); err != nil || !bytes.Equal(value, data) {

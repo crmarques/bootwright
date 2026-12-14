@@ -168,7 +168,13 @@ func (d cephInstall) Observe(ctx context.Context, s plan.Step, r engine.Record) 
 		return none, err
 	}
 	change := j.objectChange()
-	if r.ApprovedPin != "" && r.ApprovedPin != j.pin && !(r.Outcome == "done" && change.prior(r) && change.previous(r) != change.config.UID) {
+	// A core job can cross a pin only for a new verified image. A
+	// dependent unit must still prove its exact native identity below.
+	rotated := d.resource != nil || slices.ContainsFunc(r.Receipts, func(prior engine.Receipt) bool {
+		return prior.Kind == "CephImage" && prior.Basis == r.Identity && prior.UID != j.upgrade
+	})
+	advance := rotated && j.upgrade != "" && r.Outcome == "done" && r.Request == s.Request && r.Immutable == s.Immutable && r.ApprovedPin != j.pin
+	if r.ApprovedPin != "" && r.ApprovedPin != j.pin && !advance && !(r.Outcome == "done" && change.prior(r) && change.previous(r) != change.config.UID) {
 		return none, unverifiedCeph
 	}
 	if change.prior(r) {
@@ -213,7 +219,7 @@ func (d cephInstall) Observe(ctx context.Context, s plan.Step, r engine.Record) 
 		return none, unverifiedCeph
 	}
 	fsid := textField(live, "fsid")
-	result := engine.Observation{State: "present", Verified: true, Identity: fsid, Pin: j.pin}
+	result := engine.Observation{State: "present", Verified: true, Identity: fsid, Pin: j.pin, Advanced: advance}
 	if d.resource != nil {
 		if change.member != "" {
 			return change.observe(s.Object, live, result, r)
@@ -237,6 +243,9 @@ func (d cephInstall) Observe(ctx context.Context, s plan.Step, r engine.Record) 
 		return none, err
 	}
 	for _, prior := range r.Receipts {
+		if advance && (prior.Kind == "CephImage" || prior.Kind == "CephRelease") && prior.Basis == fsid {
+			continue
+		}
 		if !slices.Contains(result.Receipts, prior) {
 			return engine.Observation{State: "foreign"}, nil
 		}
@@ -252,6 +261,7 @@ func (d cephInstall) roster(ctx context.Context, j cephJob, e object, previous [
 	c := j.layout.core
 	fsid := textField(c, "fsid")
 	out := []engine.Receipt{{Kind: "CephCluster", Name: d.cluster, UID: textField(e, "incarnation"), Basis: fsid}, {Kind: "CephImage", Name: d.cluster, UID: textField(c, "image"), Basis: fsid}}
+	out = append(out, engine.Receipt{Kind: "CephRelease", Name: j.release.DaemonImage, UID: j.release.HostPackageVersion, Basis: fsid})
 	if rule := textField(c, "stretch.rule"); rule != "" {
 		if pathValue(e, "stretch.enabled") != true {
 			return nil, unverifiedCeph

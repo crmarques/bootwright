@@ -9,7 +9,6 @@ import (
 	"io"
 	"path/filepath"
 	"runtime/debug"
-	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -20,6 +19,7 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate/inputfs"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/providers"
 	"github.com/crmarques/bootwright/internal/services"
 	"github.com/crmarques/bootwright/internal/workspace"
 	"github.com/crmarques/bootwright/internal/workspace/invokerfs"
@@ -28,17 +28,20 @@ import (
 )
 
 type App struct {
-	delegate   *delegation
-	Controller *controller.Host
-	Writer     invokerfs.Writer
-	Local      services.LocalRunner
-	Store      workspace.Store
-	Reader     inputfs.Reader
-	In         io.Reader
-	Out, Err   io.Writer
+	reviewController func(*workspace.Point) (providers.ControllerReview, error)
+	delegate         *delegation
+	Controller       *controller.Host
+	Writer           invokerfs.Writer
+	Local            services.LocalRunner
+	Store            workspace.Store
+	Reader           inputfs.Reader
+	In               io.Reader
+	Out, Err         io.Writer
 }
 
 type options struct {
+	offline                          bool
+	id, user, action                 string
 	force                            bool
 	target, disposition              string
 	source, destination              string
@@ -50,6 +53,7 @@ type options struct {
 	kind, name, selector             string
 	dir, file, repo, message         string
 	candidates                       []string
+	candidateCommits                 map[string]string
 	part, expires, sha               string
 	view, shell, version             string
 	operation, logPath               string
@@ -67,15 +71,25 @@ type options struct {
 }
 
 type command struct {
-	deniedTarget  string
-	operationInfo *operationInfo
-	finished      bool
+	lifecycle                              string
+	savedScope                             *api.TargetSet
+	expectedOperation                      string
+	rotationSecret                         string
+	isolation                              *providers.ControllerReview
+	oldMember, newMember, oldDisk, newDisk string
+	deniedTarget                           string
+	operationInfo                          *operationInfo
+	finished                               bool
 	App
 	options
-	path   string
-	result any
-	notes  []diagnostic
-	code   int
+	helpTarget *cobra.Command
+	current    *cobra.Command
+	incomplete bool
+	shown      string
+	path       string
+	result     any
+	notes      []diagnostic
+	code       int
 }
 
 func outputError(err error) error {
@@ -102,10 +116,22 @@ func (a App) Run(ctx context.Context, args []string) int {
 		return 255
 	}
 	root := c.commands()
+	if a.delegate == nil && len(args) > 0 && (args[0] == cobra.ShellCompRequestCmd || args[0] == cobra.ShellCompNoDescRequestCmd) {
+		completeFlags(root)
+	} else if a.delegate == nil {
+		presentation := *c
+		if target, help := presentation.presentation(root, args); help {
+			return presentation.showHelp(target, false)
+		}
+	}
 	root.SetArgs(args)
 	root.SetOut(a.Out)
 	root.SetErr(a.Err)
 	cmd, err := root.ExecuteContextC(ctx)
+	c.current = cmd
+	if c.helpTarget != nil && a.delegate == nil && err == nil {
+		return c.showHelp(c.helpTarget, c.incomplete)
+	}
 	if d := c.delegate; d != nil && !d.admitted {
 		c.notes = nil
 		if c.path == "" {
@@ -120,8 +146,11 @@ func (a App) Run(ctx context.Context, args []string) int {
 		if err == nil {
 			return 0
 		}
-		c.path = strings.TrimPrefix(cmd.CommandPath(), "bootwright ")
-		err = invalid(err.Error())
+		c.path = commandPath(cmd)
+		if a.delegate == nil {
+			c.presentation(root, args)
+		}
+		err = parserError(err)
 	}
 	return c.report(err)
 }
@@ -129,25 +158,39 @@ func (a App) Run(ctx context.Context, args []string) int {
 func (c *command) commands() *cobra.Command {
 	root := &cobra.Command{Use: "bootwright", Short: "Provision infrastructure and manage GitOps delivery", SilenceUsage: true, SilenceErrors: true}
 	missingVerb := func(cmd *cobra.Command, _ []string) error {
-		c.path = strings.TrimPrefix(cmd.CommandPath(), "bootwright ")
-		if c.output == "text" {
-			if err := cmd.Help(); err != nil {
-				return err
-			}
-		}
-		return invalid("select a command")
+		c.path = commandPath(cmd)
+		c.helpTarget, c.incomplete = cmd, true
+		return c.displayOptions()
 	}
-	root.Args, root.RunE = cobra.NoArgs, missingVerb
+	root.Args, root.RunE = checkWords, missingVerb
+	root.SetHelpFunc(func(cmd *cobra.Command, _ []string) { c.helpTarget = cmd })
+	root.SetHelpCommand(&cobra.Command{Use: "help", Short: "Show command help", RunE: func(cmd *cobra.Command, args []string) error {
+		target, rest, err := root.Find(args)
+		if err != nil || len(rest) > 0 || target == cmd {
+			return invalid("choose a command listed by bootwright --help")
+		}
+		c.helpTarget = target
+		return c.displayOptions()
+	}})
 	root.CompletionOptions.DisableDefaultCmd = true
 	root.PersistentFlags().StringVarP(&c.output, "output", "o", "text", "Output format (text, json, yaml)")
 	root.PersistentFlags().StringVar(&c.color, "color", "auto", "Color mode (auto, always, never)")
 	group := func(parent *cobra.Command, name, description string) *cobra.Command {
-		cmd := &cobra.Command{Use: name, Short: description, Args: cobra.NoArgs, RunE: missingVerb}
+		cmd := &cobra.Command{Use: name, Short: description, Args: checkWords, RunE: missingVerb}
 		parent.AddCommand(cmd)
 		return cmd
 	}
 	add := func(parent *cobra.Command, name, description string, run func(context.Context) error) *pflag.FlagSet {
 		cmd := group(parent, name, description)
+		if parent.Name() == "access" && name == "check" {
+			cmd.Args = func(cmd *cobra.Command, args []string) error {
+				if len(args) > 0 && cmd.ArgsLenAtDash() != 0 {
+					return invalid("pass the exact command after --")
+				}
+				c.argv = args
+				return nil
+			}
+		}
 		if (parent.Name() == "machine" || parent.Name() == "cluster") && (name == "exec" || name == "oc" || name == "kubectl") {
 			cmd.Use = name + " -- <command> [args...]"
 			cmd.Args = func(cmd *cobra.Command, args []string) error {
@@ -160,8 +203,8 @@ func (c *command) commands() *cobra.Command {
 		}
 		cmd.RunE = func(cmd *cobra.Command, args []string) error {
 			c.path = strings.TrimPrefix(cmd.CommandPath(), "bootwright ")
-			if !slices.Contains([]string{"text", "json", "yaml"}, c.output) || !slices.Contains([]string{"auto", "always", "never"}, c.color) {
-				return invalid("unknown output or color")
+			if err := c.displayOptions(); err != nil {
+				return err
 			}
 			if c.delegate != nil {
 				if !canDelegate(c.path) {
@@ -171,16 +214,19 @@ func (c *command) commands() *cobra.Command {
 					return invalid("delegated commands require --context and the configured login")
 				}
 			}
+			if err := c.checkUsage(cmd); err != nil {
+				return err
+			}
 			return c.controlled(cmd.Context(), run)
 		}
 		return cmd.Flags()
 	}
-	named := func(f *pflag.FlagSet) { f.StringVar(&c.name, "name", "", "Object name") }
+	named := func(f *pflag.FlagSet) { f.StringVar(&c.name, "name", "", "Name of the selected resource") }
 	contextFlag := func(f *pflag.FlagSet) { f.StringVar(&c.context, "context", "", "Context (default current)") }
 	folder := func(f *pflag.FlagSet) { f.StringVar(&c.dir, "from-dir", "", "Source directory") }
 	consent := func(f *pflag.FlagSet) {
 		f.BoolVar(&c.dry, "dry-run", false, "Preview without changing anything")
-		f.BoolVar(&c.yes, "yes", false, "Accept ordinary changes")
+		f.BoolVar(&c.yes, "yes", false, "Confirm ordinary changes only")
 	}
 	sensitive := func(f *pflag.FlagSet) {
 		consent(f)
@@ -192,21 +238,67 @@ func (c *command) commands() *cobra.Command {
 		f.StringVar(&c.name, "name", "", "Comma-separated names")
 		f.StringVarP(&c.selector, "selector", "l", "", "Label selector")
 	}
-	consent(add(root, "install", "Prepare the controller for this build", c.setup))
-	consent(add(root, "uninstall", "Remove an unused controller installation", c.setup))
+	controllers := group(root, "controller", "Manage the Bootwright controller")
+	consent(add(controllers, "install", "Prepare the controller for this build", c.setup))
+	consent(add(controllers, "uninstall", "Remove an unused controller installation", c.setup))
+	add(controllers, "status", "Show the installed controller identity", c.controllerInfo)
+	add(controllers, "check", "Verify controller and runtime integrity", c.controllerInfo)
+	repos := group(root, "git", "Manage desired-state repositories")
+	recovery := group(root, "recovery", "Manage backups and disaster recovery")
 	f := add(root, "validate", "Validate the current blueprint or a local folder", c.validate)
 	folder(f)
 	contextFlag(f)
 	f.BoolVar(&c.effective, "effective", false, "Include the resolved objects")
+	f = add(root, "preflight", "Check readiness without changing infrastructure", c.preflight)
+	scope(f)
+	f.BoolVar(&c.offline, "offline", false, "Use local evidence only (default)")
+	f.BoolVar(&c.observe, "observe", false, "Include native observations")
+	f.BoolVar(&c.bindings, "with-bindings", false, "Include bindings of the selected targets")
 	f = add(root, "get", "List the declared objects of a kind", c.get)
 	scope(f)
 	f = add(root, "apply", "Reconcile a blueprint or a selected scope", c.apply)
 	scope(f)
 	sensitive(f)
-	f.StringVar(&c.releaseRebuild, "release-rebuild", "", "Choose replay or direct when Git and the installation version differ")
-	f.StringVar(&c.replan, "replan", "", "Review a replacement for an unfinished operation")
-	f.StringVar(&c.recoverPoint, "recover", "", "Reobserve a restored recovery point")
+	f.StringVar(&c.releaseRebuild, "release-rebuild", "", "Select direct, replay or comma-separated cluster=method routes for new installations")
 	f.BoolVar(&c.bindings, "with-bindings", false, "Include bindings of the selected targets")
+	identified := func(f *pflag.FlagSet) {
+		contextFlag(f)
+		f.StringVar(&c.id, "id", "", "Recorded ID")
+	}
+	ops := group(root, "operation", "Inspect and resume recorded operations")
+	contextFlag(add(ops, "list", "List operations, newest first", c.operations))
+	identified(add(ops, "show", "Show the recorded scope and outcomes", c.operations))
+	f = add(ops, "resume", "Continue a pinned apply or destroy", c.operations)
+	identified(f)
+	sensitive(f)
+	f = add(ops, "replan", "Review a new plan for the unfinished scope", c.operations)
+	identified(f)
+	sensitive(f)
+	f.StringVar(&c.releaseRebuild, "release-rebuild", "", "Select direct or replay routes for a new installation")
+	maint := group(root, "maintenance", "Coordinate attended infrastructure maintenance")
+	contextFlag(add(maint, "status", "Show pending maintenance and its ID", c.maintenance))
+	for _, item := range []struct{ verb, summary string }{{"resume", "Verify a prepared replacement"}, {"cancel", "Release a hold after proving the original membership"}} {
+		f = add(maint, item.verb, item.summary, c.maintenance)
+		identified(f)
+		sensitive(f)
+	}
+	replace := group(maint, "replace", "Review and verify a member or disk replacement")
+	for _, verb := range []string{"member", "disk"} {
+		f = add(replace, verb, "Review and verify an attended "+verb+" replacement", c.replaceMember)
+		contextFlag(f)
+		sensitive(f)
+		named(f)
+		if verb == "member" {
+			f.StringVar(&c.kind, "kind", "", "CephCluster or OpenShiftCluster")
+			f.StringVar(&c.oldMember, "from", "", "Recorded machine name")
+			f.StringVar(&c.newMember, "to", "", "Prepared successor machine name")
+		} else {
+			f.StringVar(&c.kind, "kind", "", "CephCluster")
+			f.StringVar(&c.oldMember, "machine", "", "Host of the data disk")
+			f.StringVar(&c.oldDisk, "from", "", "Failed data disk serial")
+			f.StringVar(&c.newDisk, "to", "", "Replacement disk serial")
+		}
+	}
 	f = add(root, "destroy", "Retire recorded resources after checking dependents", c.retire)
 	contextFlag(f)
 	sensitive(f)
@@ -214,7 +306,6 @@ func (c *command) commands() *cobra.Command {
 	f.StringVar(&c.kind, "kind", "", "Blueprint kind")
 	f.StringVar(&c.target, "target", "", "Select one recorded target of a single add-on binding")
 	f.StringVar(&c.disposition, "disposition", "", "Choose retain, detach or remove for selected add-on runs")
-	f.StringVar(&c.replan, "replan", "", "Compare a replacement with the unfinished retirement")
 	f.BoolVar(&c.all, "all", false, "Select all recorded managed resources")
 	f.BoolVar(&c.undeclared, "undeclared", false, "Select records absent from the blueprint")
 	f = add(root, "forget", "Relinquish management without touching the native resource", c.retire)
@@ -237,7 +328,7 @@ func (c *command) commands() *cobra.Command {
 		for _, verb := range []string{"rsh", "exec"} {
 			description := "Open an interactive shell"
 			if verb == "exec" {
-				description = "Run one argument vector on the selected machines"
+				description = "Run a command on the selected machines"
 			}
 			f = add(parent, verb, description, c.session)
 			contextFlag(f)
@@ -283,8 +374,9 @@ func (c *command) commands() *cobra.Command {
 	f = add(machines, "check", "Read the recorded machine's identity, power and media", c.power)
 	contextFlag(f)
 	named(f)
+	power := group(machines, "power", "Manage host power")
 	for _, verb := range []string{"start", "stop", "restart"} {
-		f = add(machines, verb, "Request "+verb+" and verify the resulting power state", c.power)
+		f = add(power, verb, "Request "+verb+" and verify the resulting power state", c.power)
 		contextFlag(f)
 		named(f)
 		consent(f)
@@ -309,35 +401,55 @@ func (c *command) commands() *cobra.Command {
 	named(f)
 	folder(f)
 	consent(f)
-	f.StringVar(&c.fromGit, "from-git", "", "Reconstruct from an independently verified HTTPS blueprint repository")
+	add(contexts, "current", "Show the current context", c.contextInfo)
+	contextFlag(add(contexts, "show", "Describe context identity and repository ownership", c.contextInfo))
+	f = add(recovery, "reconstruct", "Reconstruct local copies from trusted Git history", c.reconstruct)
+	named(f)
+	consent(f)
+	f.StringVar(&c.fromGit, "from-git", "", "Reconstruct from verified HTTPS Git (attended only)")
 	f.StringVar(&c.ownerID, "owner-id", "", "Independently retained owner ID for Git reconstruction")
-	f = add(contexts, "update", "Replace the tree with a reviewed folder", c.change)
+	f = add(repos, "update", "Replace the tree with a reviewed folder", c.change)
 	contextFlag(f)
 	folder(f)
 	consent(f)
-	f.StringVar(&c.repo, "repository", "blueprint", "Repository name")
+	f.StringVar(&c.repo, "name", "blueprint", "Repository name")
 	f.StringVar(&c.message, "message", "", "Commit message")
 	f.BoolVar(&c.local, "local", false, "Keep the commit local")
 	f = add(contexts, "delete", "Remove a context after releasing all owned resources", c.deleteContext)
 	named(f)
 	sensitive(f)
-	f = add(contexts, "backup", "Write an encrypted recovery archive", c.backup)
+	f = add(recovery, "backup", "Write an encrypted recovery archive", c.backup)
 	contextFlag(f)
 	f.StringVar(&c.outputFile, "output-file", "", "New recovery archive")
 	f.StringVar(&c.evidence, "evidence", "", "Recovery receipts and data backup references")
-	f = add(contexts, "restore", "Restore an authenticated recovery archive", c.restore)
+	f = add(recovery, "restore", "Restore an authenticated recovery archive", c.restore)
 	sensitive(f)
 	f.StringVar(&c.file, "from-file", "", "Recovery archive")
 	f.BoolVar(&c.replace, "replace", false, "Recover a matching context and preserve its newer evidence")
+	contextFlag(add(recovery, "status", "Inspect coverage, gaps and activation holds", c.recoveryStatus))
+	for _, item := range []struct{ verb, summary string }{{"inspect", "Authenticate and inspect the recovery manifest"}, {"verify", "Check archive integrity and local dependencies"}} {
+		f = add(recovery, item.verb, item.summary, c.archive)
+		f.StringVar(&c.file, "from-file", "", "Encrypted archive")
+	}
+	f = add(recovery, "activate", "Verify and activate a restored point", c.activate)
+	contextFlag(f)
+	sensitive(f)
+	f.StringVar(&c.recoverPoint, "point", "", "Restored point ID")
 	named(add(contexts, "use", "Select the current context", c.use))
 	add(contexts, "list", "List contexts", func(ctx context.Context) error { entries, err := c.Store.List(ctx); c.result = entries; return err })
 	f = add(root, "schema", "Print the JSON schema", func(ctx context.Context) error {
+		if c.view != "authored" && c.view != "effective" {
+			return invalid("choose authored or effective for --view")
+		}
+		if c.kind != "" && api.Kind(c.kind).Location() == "" {
+			return invalid("choose a known API kind for --kind")
+		}
 		b, err := api.SchemaFor(api.Kind(c.kind), api.SchemaView(c.view))
 		if err != nil {
 			return invalid(err.Error())
 		}
 		c.path = ""
-		_, err = fmt.Fprintln(c.Out, string(b))
+		_, err = fmt.Fprintln(c.Out, strings.TrimRight(string(b), "\n"))
 		return err
 	})
 	f.StringVar(&c.kind, "kind", "", "Limit output to one kind")
@@ -372,6 +484,9 @@ func (c *command) commands() *cobra.Command {
 	})
 	f = add(root, "completion", "Print shell completions", func(ctx context.Context) error {
 		shell := c.shell
+		if shell != "bash" && shell != "zsh" && shell != "fish" && shell != "powershell" {
+			return invalid("choose bash, zsh, fish or powershell for --shell")
+		}
 		c.path = ""
 		switch shell {
 		case "bash":
@@ -380,13 +495,12 @@ func (c *command) commands() *cobra.Command {
 			return root.GenZshCompletion(c.Out)
 		case "fish":
 			return root.GenFishCompletion(c.Out, true)
-		case "powershell":
+		default:
 			return root.GenPowerShellCompletion(c.Out)
 		}
-		return invalid("choose bash, zsh, fish or powershell")
 	})
-	f.StringVar(&c.shell, "shell", "", "Shell name")
-	repos := group(group(root, "git", "Inspect Git copies"), "repo", "Inspect local repositories")
+	f.StringVar(&c.shell, "shell", "", "Shell (bash, zsh, fish, powershell)")
+
 	contextFlag(add(repos, "list", "Show local repository heads", c.repositories))
 	f = add(repos, "delete", "Remove an undeclared local copy after reviewing its history", c.deleteLayer)
 	contextFlag(f)
@@ -422,15 +536,15 @@ func (c *command) commands() *cobra.Command {
 	contextFlag(f)
 	f.IntVar(&c.limit, "limit", 50, "Maximum number of commits")
 	f.StringVar(&c.logPath, "path", "", "Filter commits by path")
-	catalog := group(root, "catalog", "Inspect the controller catalog")
-	packages := group(catalog, "addon", "Inspect available add-ons")
+	catalog := group(root, "catalog", "Manage add-ons and artifacts")
+	packages := group(catalog, "addon", "Manage add-on packages")
 	add(packages, "list", "List admitted packages", c.catalog)
 	f = add(packages, "add", "Admit a versioned add-on", c.addPackage)
 	folder(f)
 	consent(f)
 	f.StringVar(&c.file, "from-file", "", "Package archive (.tar.gz)")
 	f.StringVar(&c.sha, "sha256", "", "Required SHA-256 of the archive")
-	f = add(packages, "info", "Show the inputs and flow of an add-on", c.catalog)
+	f = add(packages, "show", "Show the inputs and flow of an add-on", c.catalog)
 	named(f)
 	f.StringVar(&c.version, "version", "", "Package version")
 	f = add(packages, "export", "Export an admitted package to a new directory", c.exportPackage)
@@ -442,6 +556,7 @@ func (c *command) commands() *cobra.Command {
 	consent(f)
 	f.StringVar(&c.version, "version", "", "Package version")
 	files := group(catalog, "artifact", "Manage installation media and tools")
+	named(add(files, "show", "Show a local artifact", c.artifacts))
 	add(files, "list", "List local artifacts", c.artifacts)
 	f = add(files, "add", "Verify and admit an artifact", c.artifacts)
 	named(f)
@@ -454,7 +569,13 @@ func (c *command) commands() *cobra.Command {
 	named(f)
 	consent(f)
 	add(catalog, "verify", "Verify packages and artifacts", c.catalog)
-	policy := group(root, "policy", "Manage the controller's local session policy")
+	policy := group(root, "access", "Manage the controller's local session policy")
+	f = add(policy, "check", "Evaluate delegated machine access without opening a session", c.accessCheck)
+	contextFlag(f)
+	named(f)
+	f.StringVar(&c.user, "user", "", "Local account")
+	f.StringVar(&c.kind, "kind", "", "Machine")
+	f.StringVar(&c.action, "action", "", "rsh or exec")
 	f = add(policy, "set", "Review and replace the access policy for a context", c.policy)
 	contextFlag(f)
 	consent(f)
@@ -464,6 +585,13 @@ func (c *command) commands() *cobra.Command {
 	contextFlag(f)
 	consent(f)
 	secrets := group(root, "secret", "Manage credentials in the context keyring")
+	f = add(secrets, "describe", "Inspect credential versions, usage and expiry", c.describeSecret)
+	named(f)
+	contextFlag(f)
+	f = add(secrets, "rotate", "Coordinate managed Git grants for a staged management token", c.rotateSecret)
+	named(f)
+	contextFlag(f)
+	sensitive(f)
 	f = add(secrets, "set", "Store a declared credential from a private file or standard input", c.setSecret)
 	named(f)
 	contextFlag(f)
@@ -480,7 +608,7 @@ func (c *command) commands() *cobra.Command {
 	f = add(secrets, "list", "List declared credentials and their availability", c.listSecrets)
 	contextFlag(f)
 	f.BoolVar(&c.produced, "produced", false, "List credentials produced by native objects")
-	f = add(secrets, "show", "Reveal one credential part and record the access", c.showSecret)
+	f = add(secrets, "reveal", "Reveal one credential part and record the access", c.showSecret)
 	named(f)
 	contextFlag(f)
 	f.StringVar(&c.of, "of", "", "Producing Kind/name")
@@ -490,9 +618,10 @@ func (c *command) commands() *cobra.Command {
 	named(f)
 	contextFlag(f)
 	consent(f)
-	f = add(secrets, "rotate-key", "Re-encrypt the context keyring", c.rotateKey)
+	f = add(secrets, "rekey", "Re-encrypt the context keyring", c.rotateKey)
 	contextFlag(f)
 	consent(f)
+	root.InitDefaultHelpCmd()
 	strictFlags(root)
 	return root
 }
@@ -507,7 +636,7 @@ func (c *command) catalog(ctx context.Context) error {
 		c.result = map[string]any{"packages": packages, "artifacts": artifacts}
 		return err
 	}
-	if c.path == "catalog addon info" {
+	if c.path == "catalog addon show" {
 		if c.name == "" {
 			return invalid("--name required")
 		}
@@ -538,7 +667,7 @@ func (v *single) Set(s string) error {
 func strictFlags(cmd *cobra.Command) {
 	for _, set := range []*pflag.FlagSet{cmd.PersistentFlags(), cmd.Flags()} {
 		set.VisitAll(func(f *pflag.Flag) {
-			if _, ok := f.Value.(*single); !ok {
+			if _, ok := f.Value.(*single); !ok && f.Name != "candidate" {
 				f.Value = &single{Value: f.Value}
 			}
 		})
@@ -574,7 +703,7 @@ func (c *command) report(err error) int {
 			code, class, c.code = "cli.usage", "usage", 2
 		} else if errors.Is(err, context.Canceled) {
 			code, class, c.code = "apply.interrupted", "failed", 130
-		} else if prefix, _, _ := strings.Cut(err.Error(), ":"); strings.Contains(prefix, ".") && !strings.ContainsAny(prefix, " /") {
+		} else if prefix, _, _ := strings.Cut(err.Error(), ":"); codePattern.MatchString(prefix) {
 			code = prefix
 		}
 		if c.finished {
@@ -595,6 +724,7 @@ func (c *command) report(err error) int {
 		}
 		var mismatch *rebuildRequired
 		if errors.As(err, &mismatch) {
+			d.Message, _, _ = strings.Cut(d.Message, "\n")
 			d.Details = map[string]any{"alternatives": mismatch.alternatives, "clusters": mismatch.targets}
 			d.Next = mismatch.next
 		}
@@ -625,6 +755,9 @@ func (c *command) report(err error) int {
 		c.code = 255
 	}
 	ds = append(ds, c.notes...)
+	for i := range ds {
+		c.guidance(&ds[i])
+	}
 	doc := document{"v1alpha1", c.path, c.code == 0, c.code, c.operationInfo, c.result, ds}
 	switch c.output {
 	case "json":
@@ -636,29 +769,10 @@ func (c *command) report(err error) int {
 			return 1
 		}
 	default:
-		if err != nil {
-			for _, entry := range ds[:len(ds)-len(c.notes)] {
-				fmt.Fprintln(c.Err, entry.Message)
-				if entry.Next != "" {
-					fmt.Fprintln(c.Err, "Next", entry.Next)
-				}
-			}
-		}
-		for _, note := range c.notes {
-			fmt.Fprintln(c.Err, note.Code, note.Message)
-		}
+		c.printDiagnostics(ds)
 		if err == nil || c.finished {
-			if c.finished && c.operationInfo != nil {
-				fmt.Fprintln(c.Out, "Operation", c.operationInfo.ID)
-			}
-			if c.result != nil && writeYAML(c.Out, c.result) != nil {
+			if err := c.printResult(); err != nil {
 				return 1
-			}
-			if c.finished && err == nil {
-				fmt.Fprintln(c.Out, "Next command    none")
-			}
-			if c.dry {
-				fmt.Fprintln(c.Out, "Dry run. Nothing changed.")
 			}
 		}
 	}

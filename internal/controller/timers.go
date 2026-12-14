@@ -27,7 +27,7 @@ After=network-online.target
 Type=oneshot
 UMask=0077
 EnvironmentFile=/var/lib/bootwright/sync/%i
-ExecStart=` + h.exe + ` git repo sync --context ${BW_CONTEXT} --name ${BW_REPO} --yes
+ExecStart=` + h.exe + ` git sync --context ${BW_CONTEXT} --name ${BW_REPO} --yes
 `,
 		timerTemplate: unitOwner + `[Unit]
 Description=Refresh the Bootwright copy for %i

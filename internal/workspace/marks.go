@@ -82,18 +82,24 @@ func (c Context) CompatibilityCurrent(ctx context.Context, name string, s Branch
 	if err != nil {
 		return false
 	}
+	return compatibleWith(name, s, func(other string) (string, error) {
+		copy, ok := copies[other]
+		if !ok {
+			return "", nil
+		}
+		return copy.Head(ctx)
+	})
+}
+
+func compatibleWith(name string, s BranchStatus, lookup func(string) (string, error)) bool {
+	if name == api.Blueprint || s.Compatible == "" || s.Checked[name] != s.Compatible || s.Checked[api.Blueprint] == "" {
+		return false
+	}
 	for other, id := range s.Checked {
 		if other == name {
 			continue
 		}
-		copy, ok := copies[other]
-		if !ok && id == "" {
-			continue
-		}
-		if !ok {
-			return false
-		}
-		if actual, err := copy.Head(ctx); err != nil || actual != id {
+		if actual, err := lookup(other); err != nil || actual != id {
 			return false
 		}
 	}

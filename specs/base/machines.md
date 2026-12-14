@@ -306,11 +306,11 @@ for the write and a final identity check.
 
 | Command | Bare metal | libvirt | KubeVirt | vSphere |
 | --- | --- | --- | --- | --- |
-| `machine start` | `On` | `virsh start` | `start` | `PowerOnVM` |
-| `machine stop` | `GracefulShutdown` | `virsh shutdown` | `stop` | `ShutdownGuest` |
-| `machine stop --hard` | `ForceOff` | `virsh destroy` | `stop` with no grace period | `PowerOffVM` |
-| `machine restart` | `GracefulRestart` | `virsh reboot` | `restart` | `RebootGuest` |
-| `machine restart --hard` | `ForceRestart` | `virsh reset` | `restart` with no grace period | `ResetVM` |
+| `machine power start` | `On` | `virsh start` | `start` | `PowerOnVM` |
+| `machine power stop` | `GracefulShutdown` | `virsh shutdown` | `stop` | `ShutdownGuest` |
+| `machine power stop --hard` | `ForceOff` | `virsh destroy` | `stop` with no grace period | `PowerOffVM` |
+| `machine power restart` | `GracefulRestart` | `virsh reboot` | `restart` | `RebootGuest` |
+| `machine power restart --hard` | `ForceRestart` | `virsh reset` | `restart` with no grace period | `ResetVM` |
 | `machine media eject` | `EjectMedia` | `virsh change-media --eject` | remove the CD-ROM disk | disconnect the CD-ROM |
 | `machine bmc restart` | `Manager.Reset` | refused | refused | refused |
 
@@ -426,7 +426,7 @@ Proves: MACHINES-32.
 Proves: MACHINES-41.
 
 - Given a `provided` Machine that is not the controller
-- When the operator runs `bootwright machine stop --name <m>`
+- When the operator runs `bootwright machine power stop --name <m>`
 - Then Bootwright refuses with `machines.power-refused` and changes nothing
 
 ### MACHINES-S5 A Ceph machine is removed with an erase

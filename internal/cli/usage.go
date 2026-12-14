@@ -1,0 +1,165 @@
+package cli
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/spf13/cobra"
+)
+
+func checkWords(cmd *cobra.Command, args []string) error {
+	if len(args) == 0 {
+		return nil
+	}
+	if !cmd.HasSubCommands() {
+		return invalid("unexpected positional argument, use the named flags shown below")
+	}
+	cmd.SuggestionsMinimumDistance = 2
+	msg := fmt.Sprintf("unknown command %q for %s", args[0], cmd.CommandPath())
+	if len(args[0]) > 64 {
+		return invalid("unknown command for " + cmd.CommandPath())
+	}
+	if choices := cmd.SuggestionsFor(args[0]); len(choices) > 0 && len(choices) <= 3 {
+		msg += ". Did you mean " + strings.Join(choices, " or ") + "?"
+	}
+	return invalid(msg)
+}
+
+// Check the command shape before opening a controller, elevating privileges
+// or reading a context. Checks that depend on state stay in the handler.
+func (c *command) checkUsage(cmd *cobra.Command) error {
+	if isSession(c.path) && c.output != "text" {
+		return invalid("sessions require --output text")
+	}
+	if c.name != "" {
+		names := map[string]bool{}
+		for name := range strings.SplitSeq(c.name, ",") {
+			if name == "" || names[name] || strings.ContainsAny(name, " \t\n\r") {
+				return invalid("use distinct comma-separated names without spaces for --name")
+			}
+			names[name] = true
+		}
+		if len(names) > 1 {
+			switch c.path {
+			case "get", "apply", "preflight", "destroy", "forget", "machine exec", "machine cp", "machine trust", "machine discover", "machine power start", "machine power stop", "machine power restart", "machine media eject", "machine bmc restart", "secret generate", "git publish", "git sync", "git check":
+			default:
+				return invalid("select one resource with --name")
+			}
+		}
+	}
+	required := ""
+	switch c.path {
+	case "apply", "get", "preflight":
+		if c.offline && c.observe {
+			return invalid("--offline and --observe are mutually exclusive")
+		}
+		_, err := c.scope()
+		return err
+	case "destroy", "forget":
+		return c.checkRetirement()
+	case "maintenance replace member", "maintenance replace disk":
+		return c.checkReplacement()
+	case "operation show", "operation resume", "operation replan", "maintenance resume", "maintenance cancel":
+		required = "id"
+	case "recovery activate":
+		required = "point"
+	case "recovery reconstruct":
+		if c.yes {
+			return invalid("reconstruction requires attended approval")
+		}
+		required = "name from-git owner-id"
+	case "access check":
+		if c.kind != "Machine" || c.action != "rsh" && c.action != "exec" || (c.action == "exec") != (len(c.argv) > 0) || len(c.argv) > 0 && c.argv[0] == "" {
+			return invalid("use --kind Machine with --action rsh or --action exec -- <command>")
+		}
+		required = "name user"
+	case "context init", "secret describe", "secret rotate", "catalog artifact show":
+		required = "name"
+	case "recovery inspect", "recovery verify":
+		required = "from-file"
+	case "git update":
+		if strings.ContainsAny(c.repo, ", \t\n\r") {
+			return invalid("select one repository with --name")
+		}
+		required = "from-dir"
+	case "recovery backup":
+		required = "output-file"
+	case "recovery restore", "access set":
+		required = "from-file"
+	case "git check":
+		c.candidateCommits = map[string]string{}
+		for _, pair := range c.candidates {
+			name, id, ok := strings.Cut(pair, "=")
+			if !ok || name == "" || len(id) != 40 || strings.Trim(id, "0123456789abcdef") != "" || c.candidateCommits[name] != "" {
+				return invalid("use --candidate name=commit once per repository with a full 40-digit hexadecimal commit ID")
+			}
+			c.candidateCommits[name] = id
+		}
+	case "git log":
+		if c.limit < 1 {
+			return invalid("--limit must be positive")
+		}
+		required = "name"
+	case "git clone":
+		required = "name output-dir"
+	case "git repair-access":
+		required = "server"
+	case "catalog addon add":
+		if (c.dir == "") == (c.file == "") {
+			return invalid("choose either --from-dir or --from-file")
+		}
+	case "catalog addon export":
+		required = "name version output-dir"
+	case "catalog addon delete":
+		required = "name version"
+	case "catalog artifact add":
+		if !oneOf(c.file, c.url, c.urlFile) {
+			return invalid("choose exactly one of --from-file, --from-url or --from-url-file")
+		}
+		required = "name"
+	case "secret set", "secret reveal":
+		if !oneOf(c.name, c.of) {
+			return invalid("choose either --name or --of")
+		}
+		if c.path == "secret reveal" {
+			required = "part"
+		}
+	case "machine cp":
+		required = "name from to"
+	case "machine exec":
+		if !oneOf(c.name, c.selector) {
+			return invalid("choose either --name or --selector")
+		}
+	case "machine enroll":
+		if c.sshID != "" && c.askPassword {
+			return invalid("choose either --ssh-id-file or --ssh-ask-password")
+		}
+		required = "name"
+	case "context use", "context delete", "secret delete", "git import", "git delete", "catalog addon show", "catalog artifact delete":
+		required = "name"
+	default:
+		if strings.HasPrefix(c.path, "machine ") || strings.HasPrefix(c.path, "cluster ") {
+			required = "name"
+		}
+	}
+	var missing []string
+	for _, name := range strings.Fields(required) {
+		if !cmd.Flags().Changed(name) {
+			missing = append(missing, "--"+name)
+		}
+	}
+	if len(missing) > 0 {
+		return invalid("required: " + strings.Join(missing, ", "))
+	}
+	return nil
+}
+
+func oneOf(values ...string) bool {
+	n := 0
+	for _, v := range values {
+		if v != "" {
+			n++
+		}
+	}
+	return n == 1
+}

@@ -34,7 +34,7 @@ What a selected object takes with it (its parts):
 | `AddonBinding` | Every recorded add-on run of the binding, limited by `--target` when given. Apply the explicit [disposition](#retiring-an-add-on-run). |
 | `Machine` | Its installed system and registration; for a virtual Machine, the virtual machine and its disks; the media that its steps inserted; the erase of each disk that declares one; its claim. |
 | `GitOpsBinding` | The root Application and both projects of each pair that it wires, with the engine's Git credential of a cluster that no other pair on that server uses. Dependents: every add-on run with a `k8s` step through it. |
-| `GitRepository` | Nothing on the server or the controller (`DESTROY-31`); `git repo delete` removes the copy. Dependents: each `GitOpsBinding` and `AddonBinding` that names it. |
+| `GitRepository` | Nothing on the server or the controller (`DESTROY-31`); `git delete` removes the copy. Dependents: each `GitOpsBinding` and `AddonBinding` that names it. |
 | `GitServer` | Preserve an external server and its projects. For managed Git, the add-on run that it names (`DESTROY-34`, `DESTROY-35`). Dependents: every `GitRepository` on it. |
 | `GitOpsEngine` | The add-on run of its binding. Dependents: each `GitOpsBinding` that names it. |
 
@@ -70,7 +70,7 @@ depends on a selected one when:
 - **DESTROY-5** When `--undeclared` is given with `--kind` and `--name` of a
   declared object, Bootwright MUST also select the owned parts of that object
   that its declaration no longer names, as the file of the kind lists them.
-  Rests on DEC-98.
+  See DEC-98.
 
 A name that is neither declared at the pinned commit nor recorded is refused
 by the command line ([cli](../cli/cli.md)). The parts of a `CephCluster` that
@@ -313,7 +313,7 @@ an unattended `forget` is refused by [cli](../cli/cli.md).
 - **DESTROY-43** Bootwright MUST list every `forget` as a `data-loss` effect,
   with its own line for each disk with a declared erase that will not be
   erased, for each Ceph data host, and for each produced value that the
-  `forget` removes from the keyring, naming `secret show --of <Kind>/<name>`
+  `forget` removes from the keyring, naming `secret reveal --of <Kind>/<name>`
   to save it first.
 - **DESTROY-44** If a selected Machine has not left a cluster that this
   context still records, Bootwright MUST refuse the `forget` and name

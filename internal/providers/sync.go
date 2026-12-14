@@ -75,7 +75,7 @@ type ReviewedPush struct {
 	pin    string
 }
 
-func PlanPush(ctx context.Context, store workspace.Store, active workspace.Context, r engine.Record, candidate *plan.Plan, commits map[string]string, base string) (*ReviewedPush, error) {
+func PlanPush(ctx context.Context, store workspace.Store, active workspace.Context, r engine.Record, candidate *plan.Plan, commits map[string]string, base string, checks CopyReport) (*ReviewedPush, error) {
 	d, err := recordedPublication(ctx, store, active, r)
 	if err != nil {
 		return nil, err
@@ -87,12 +87,18 @@ func PlanPush(ctx context.Context, store workspace.Store, active workspace.Conte
 	if !ok || s.Action != "publish" {
 		return nil, workspace.Diverged
 	}
-	d.op.Plan, d.op.Commits = candidate, commits
+	d.op.Plan, d.op.Commits, d.op.Commit = candidate, commits, commits["blueprint"]
+	for _, check := range checks.Releases {
+		d.op.ReleaseTargets = append(d.op.ReleaseTargets, check.Target)
+	}
+	if err = d.checkTransitions(ctx); err != nil {
+		return nil, err
+	}
 	repo, err := d.review(ctx, r)
 	if err != nil {
 		return nil, err
 	}
-	if *repo.proof.Base != base || repo.proof.ProjectID != r.Receipts[0].UID {
+	if !repo.proof.matchesCopies(d.name, candidate, checks) || *repo.proof.Base != base || repo.proof.ProjectID != r.Receipts[0].UID {
 		return nil, reviewRequired
 	}
 	obs, err := d.Observe(ctx, s, r)

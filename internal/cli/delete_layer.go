@@ -24,10 +24,8 @@ func (c *command) deleteLayer(ctx context.Context) error {
 		return err
 	}
 	defer release()
-	if point, err := active.Recovery(); err != nil {
+	if err = active.RequireActive(); err != nil {
 		return err
-	} else if point != nil {
-		return errors.New("state.recovery-required")
 	}
 	state, err := active.Records()
 	if err != nil {

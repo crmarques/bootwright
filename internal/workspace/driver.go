@@ -33,14 +33,15 @@ func (d SecretDriver) Observe(ctx context.Context, s plan.Step, r engine.Record)
 		}
 		return engine.Observation{State: "absent", Stopped: true}, ctx.Err()
 	}
-	if !v.Expires.IsZero() && !v.Expires.After(time.Now()) {
+	now := time.Now()
+	if v.Expired(now) {
 		return engine.Observation{}, diagnostics.ErrExpiredValue
 	}
 	if v.Type != d.Spec.Type {
 		return engine.Observation{}, invalidValue
 	}
 	o := engine.Observation{State: "present", Identity: v.ID, Verified: true}
-	if !v.Expires.IsZero() && time.Until(v.Expires) <= 30*24*time.Hour {
+	if v.ExpiresSoon(now) {
 		o.Note = "secrets.expires-soon"
 	}
 	if v.Type == "caBundle" && r.Identity != "" {

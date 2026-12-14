@@ -365,3 +365,25 @@ func checkGitBootstrap(t *testing.T, b *blueprint.Admission, token string) {
 		t.Fatal("full plan lost transfer", err)
 	}
 }
+
+func TestToolVersionIsNotDesiredState(t *testing.T) {
+	b := example(t, "cloud-platform")
+	before, err := Build(b, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range b.Objects {
+		if env, ok := o.Spec.(*api.EnvironmentSpec); ok {
+			env.BuildTools = &api.BuildTools{Helm: "3.17.1", Kustomize: "5.6.0"}
+		}
+	}
+	after, err := Build(b, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, s := range before.Steps {
+		if next := after.Steps[i]; next.ID != s.ID || s.Request != next.Request || s.Initial != next.Initial || s.Immutable != next.Immutable {
+			t.Fatal("tool-only change invalidated", s.ID)
+		}
+	}
+}

@@ -14,7 +14,7 @@ import (
 )
 
 // MachineClaim identifies a physical system, never ownership of the hardware.
-// The controller retains these facts independently of any context backup.
+// The controller retains these facts independently of any recovery backup.
 type MachineClaim struct {
 	Context   string   `json:"context"`
 	Machine   string   `json:"machine"`

@@ -24,6 +24,9 @@ func (c *command) discover(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if err = active.RequireActive(); err != nil {
+		return err
+	}
 	state, err := active.Records()
 	if err != nil {
 		return err
@@ -43,7 +46,7 @@ func (c *command) discover(ctx context.Context) error {
 		return err
 	}
 	op := &engine.Operation{Commit: head, Plan: p}
-	drivers, err := providers.Bind(c.Store, active, b, op, c.Local, false)
+	drivers, err := providers.Bind(ctx, c.Store, active, b, op, c.Local, false)
 	if err != nil {
 		return err
 	}

@@ -10,7 +10,7 @@
 
 A command line has one of two forms:
 
-- `bootwright <noun> [<noun>] <verb> [flags]`, for example `bootwright git repo sync`;
+- `bootwright <noun> [<noun>] <verb> [flags]`, for example `bootwright git sync`;
 - `bootwright <verb> [flags]`, for example `bootwright apply`.
 
 Every value is a flag. There are no positional words, except the payload after
@@ -23,23 +23,27 @@ potentially sensitive effects **S**. **X** covers utilities and direct
 sessions outside the lifecycle plan. Commands passed to a remote shell or
 vendor client can change the platform. Commands marked C or S have `--dry-run` and
 `--yes`. Every command marked S also has `--accept`, except `forget` and
-`context init --from-git`. [commands](commands.md) does not repeat these
+`recovery reconstruct --from-git`. [commands](commands.md) does not repeat these
 three flags.
 
-Retrying the same scope resumes pinned work. Use `--replan <operation>`
-to review a new plan against current intent. Use `apply --recover <point-id>`
-to restore the effective state of a [recovery point](../lifecycle/state.md).
-The options are mutually exclusive. Neither authorizes a sensitive effect.
+Use `operation list` and `operation show --id <id>` to inspect a run.
+For an unfinished apply or destroy, `operation resume --id <id>` reuses
+the recorded scope and pins. Repeating the same command and scope also
+resumes the work. Use `operation replan --id <id> --dry-run` to review
+current intent for that scope. The ID identifies the latest attempt.
+`recovery activate --point <point-id>` handles a restored
+[recovery point](../lifecycle/state.md). Each path requires its own consent.
 
 A command is **attended** when standard input and standard output are
 terminals and the output is `text`. Otherwise it is **unattended**. A command
 with `-o json` or `-o yaml` is always unattended.
 
-A command **belongs to no context** when it is one of: `install`,
-`uninstall`, every `catalog` command, `version`, `help`, `completion`,
+A command **belongs to no context** when it is one of: `controller install`,
+`controller uninstall`, every `catalog` command, `version`, `help`, `completion`,
 `explain`, `schema`, `context init`, `context use`, `context list`,
-`context delete` and `context restore`. Every other command belongs to a
-context. A `policy` command acts on the session policy of its context
+`context current`, `context delete`, `recovery inspect`, `recovery verify`,
+`recovery reconstruct`, `controller check`, `controller status` and `recovery restore`. Every other command belongs to a
+context. An `access` command acts on the session policy of its context
 ([access](../trust/access.md)).
 
 `validate --from-dir` needs no context: it uses the named or current context
@@ -49,7 +53,7 @@ when there is one, and runs without one otherwise ([input](../lifecycle/input.md
 | --- | --- | --- |
 | `--context <name>` | a context name | The context of a command that belongs to a context. Default: the current context. |
 | `-o, --output` | `text`, `json`, `yaml` | The form of the output. Default `text`. |
-| `--color` | `auto`, `always`, `never` | Default `auto`: color only when standard output is a terminal. JSON and YAML never have color. |
+| `--color` | `auto`, `always`, `never` | Default `auto` colors terminal streams unless `NO_COLOR` is set or `TERM=dumb`. JSON and YAML never have color. |
 | `-h, --help` | | Prints the help of the command. |
 | `--kind <Kind>` | an API kind | The kind of the objects that the command selects. |
 | `--name <a,b>` | names | The objects, by name. |
@@ -67,6 +71,23 @@ CLI-1.
 
 ## Rules
 
+### Workflow boundaries
+
+- **CLI-44** Root help MUST group provisioning, inspection, environment,
+  infrastructure, lifecycle, administration and reference commands.
+  Every group alone displays its own help. Retired spellings are invalid.
+- **CLI-42** Resuming or replanning by ID MUST recover the recorded
+  selection without expanding its scope. A stale ID or different operation
+  refuses before any effect. Activation, rotation and maintenance MUST use
+  the same evidence and approval gates as the underlying lifecycle action.
+- **CLI-43** Preflight MUST keep local and native checks distinct. Check
+  the selected plan, local bindings and credential readiness. Only
+  `--observe` requests native observations. Report checks as `passed`,
+  `unverified` or `blocked`. A completed check with blockers exits 1. Exit 0 with unverified
+  checks leaves those checks outstanding. Never issue execution consent
+  from preflight. Inspection and access checks never lend credentials.
+
+
 ### Grammar
 
 - **CLI-1** If a command line names a command, a flag or a fixed flag value
@@ -76,7 +97,7 @@ CLI-1.
   command: only `sudo` runs it, and help and completion never show it.
 - **CLI-2** Bootwright MUST refuse a positional word with `cli.usage`, except
   the words after `--` of `machine exec`, `cluster exec`, `cluster oc` and
-  `cluster kubectl`.
+  `cluster kubectl`. `access check` accepts an exact command after `--` for evaluation.
 - **CLI-3** When a command line has `--` and the command is not refused,
   Bootwright MUST pass every word after it unchanged to the remote command or
   the vendor client, a Bootwright flag included. [access](../trust/access.md)
@@ -107,10 +128,17 @@ show in process lists and in shell history.
   its default, and the mark of the command.
 - **CLI-11** `bootwright help` MUST print the top-level help: the lifecycle
   verbs and the nouns, each with its one-line summary and mark. The help of
-  one command is `bootwright <command> --help`.
+  one command is `bootwright <command> --help` or `bootwright help <command>`.
+  Group related commands by task. Keep the paths in the command table stable.
+  Boolean switches default to off and optional values to unset unless their
+  help names another default.
 - **CLI-12** If a command line names no command, or names a noun without a
   verb, Bootwright MUST refuse it with `cli.usage` and print the help of that
-  level.
+  level. Text matches explicit help on stdout with no extra error. Exit 2
+  distinguishes an incomplete invocation from successful help. In document
+  mode return plain help in `result.help` with the corresponding status.
+  A malformed or incomplete leaf reports the specific problem, its synopsis
+  and a command to open its help before accessing the controller.
 - **CLI-13** `version`, `help`, `completion`, `explain` and `schema` MUST NOT
   read a context or contact the network.
 - **CLI-14** `bootwright version` MUST print the version and the build id of
@@ -159,7 +187,7 @@ The selector forms map to `matchLabels` and `matchExpressions` of
 [objects](../api/objects.md). A selector inside an object that selects nothing
 is a note that [objects](../api/objects.md) owns.
 
-- **CLI-41** Bootwright MUST allow `--with-bindings` only on `apply` with
+- **CLI-41** Bootwright MUST allow `--with-bindings` only on `apply` and `preflight` with
   an explicit kind and a name list or selector. Reject other uses with
   `cli.usage`. The [plan](../lifecycle/plan.md#scope) expands the selection.
   Include this flag in preview, continuation and acceptance identity.
@@ -184,9 +212,9 @@ is a note that [objects](../api/objects.md) owns.
 - **CLI-30** Bootwright MUST NOT take `--yes` as the acceptance of a sensitive
   effect (`SAFETY-4`), as the choice of a target or of a `--release-rebuild`
   way, or as the acceptance of a changed host key.
-- **CLI-31** On `forget` and `context init --from-git`, Bootwright MUST take
+- **CLI-31** On `forget` and `recovery reconstruct --from-git`, Bootwright MUST take
   the acceptance id only from the operator's answer at the question.
-- **CLI-32** If `forget` or `context init --from-git` is unattended,
+- **CLI-32** If `forget` or `recovery reconstruct --from-git` is unattended,
   Bootwright MUST refuse it with `cli.not-confirmed` before any change.
 - **CLI-33** When `--dry-run` is given, Bootwright MUST show what the command
   would do, with the acceptance id when there are sensitive effects, ignore
@@ -255,7 +283,7 @@ Proves: CLI-25, CLI-29.
 Proves: CLI-25, CLI-30, CLI-33.
 
 - Given a script and a copy of `governance` that has diverged from the server
-- When it runs `bootwright git repo publish --name governance --force --dry-run`
+- When it runs `bootwright git publish --name governance --force --dry-run`
 - Then Bootwright prints the plan and the acceptance id `3f9a1c0b2e7d` and changes nothing
 - And the same command with `--dry-run --accept 3f9a1c0b2e7d` also changes nothing
 - And the same command with `--yes` and no id is refused with `safety.acceptance-required`
@@ -317,13 +345,30 @@ Proves: CLI-18, CLI-41.
 - When `apply --with-bindings` has no selection, it fails with `cli.usage`
 - And the flag is accepted on `apply --kind Machine --name node --with-bindings`
 
+### CLI-S10 Help at any depth
+
+Proves: CLI-4, CLI-9, CLI-10, CLI-11, CLI-12.
+
+- `machine` and `git` each print the same text as their `--help`.
+- `machine check` names the missing `--name` and shows the usage.
+- `machine exec --name example -- tool --help` passes `--help` to the tool.
+- `--color always -o json machine --help` returns one uncolored document.
+
+### CLI-S11 Inspect and resume
+
+Proves: CLI-42, CLI-43, CLI-44.
+
+- Given a scoped interrupted apply with a newer unapproved draft
+- When an operator inspects the operation and previews resume by its ID
+- Then use the original selection and pins. Reject a different ID.
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `cli.usage` | usage | CLI-1 to CLI-6, CLI-12, CLI-17, CLI-19, CLI-20, CLI-36: an unknown command or flag, or a wrong value. Also, in other files: words after `--` of `cluster oc` or `cluster kubectl` that name a credential or an endpoint or start with `login`, `logout`, `config` or `plugin`, a delegated command without `--context` or with an `--ssh-*` flag ([access](../trust/access.md)), and an output folder that is not empty for `git repo clone` or `catalog addon export` ([git](../gitops/git.md), [packages](../gitops/packages.md)). | Run `bootwright <command> --help` and correct the command line. |
+| `cli.usage` | usage | CLI-1 to CLI-6, CLI-12, CLI-17, CLI-19, CLI-20, CLI-36: an unknown command or flag, or a wrong value. Also, in other files: words after `--` of `cluster oc` or `cluster kubectl` that name a credential or an endpoint or start with `login`, `logout`, `config` or `plugin`, a delegated command without `--context` or with an `--ssh-*` flag ([access](../trust/access.md)), and an output folder that is not empty for `git clone` or `catalog addon export` ([git](../gitops/git.md), [packages](../gitops/packages.md)). | Run `bootwright <command> --help` and correct the command line. |
 | `cli.defect` | defect | CLI-40: Bootwright hit a bug. | Run `bootwright logs --operation <id>` and report the defect with the operation id. |
 | `cli.empty-selection` | refused | CLI-22: a selector on a command marked C, S or X matches no object. | Run `bootwright get --kind <Kind> -l <selector>` to see what matches, then correct the selector or the labels. |
 | `cli.unknown-object` | refused | CLI-21 and [access](../trust/access.md): a `--name` or selector names no declared object (or, for `destroy` and `forget`, no declared or recorded object). | Run `bootwright get --kind <Kind>` for the declared names and correct `--name`. |
 | `cli.no-context` | refused | CLI-35: no context is named or current, or the named one does not exist. | Run `bootwright context list`, then `bootwright context use --name <name>` or pass `--context`. When none exists, run `bootwright context init --name <name>`. |
-| `cli.not-confirmed` | refused | CLI-28, CLI-29, CLI-32: the operator answered no or typed a wrong acceptance id at the question, an unattended command has neither `--yes` nor `--accept`, or an attended-only command runs unattended. | Run the command at a terminal with text output and answer `yes` or type the acceptance id. In a script, add `--yes` or `--accept <id>` where the command accepts it; `forget` and `context init --from-git` never run unattended. |
+| `cli.not-confirmed` | refused | CLI-28, CLI-29, CLI-32: the operator answered no or typed a wrong acceptance id at the question, an unattended command has neither `--yes` nor `--accept`, or an attended-only command runs unattended. | Run the command at a terminal with text output and answer `yes` or type the acceptance id. In a script, add `--yes` or `--accept <id>` where the command accepts it; `forget` and `recovery reconstruct --from-git` never run unattended. |

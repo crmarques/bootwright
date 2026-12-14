@@ -24,7 +24,7 @@ engine or repository sync timer.
 
 For a later change, set `spec.managed.upstreamSources` in [time.yaml](input-files/time.yaml)
 to reachable sources. Commit the complete input tree with
-`bootwright context update --from-dir input-files --local`, review
+`bootwright git update --from-dir input-files --local`, review
 `bootwright diff --observe` and apply again. Back up the context and
 independent recovery material. After a restore, verify the endpoint and
 exercise another blueprint change. To retire the service, review

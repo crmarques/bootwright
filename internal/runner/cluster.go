@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 
@@ -74,6 +75,28 @@ func OpenCluster(config []byte, endpoint, binary string) (Cluster, error) {
 	return Cluster{config, binary}, nil
 }
 func (c Cluster) Command(ctx context.Context, in []byte, args ...string) ([]byte, error) {
+	return c.run(ctx, in, append([]string{"--request-timeout=30s"}, args...)...)
+}
+
+// VirtualizationVersion probes only the client and the configured host.
+// virtctl lacks the oc request-timeout flag.
+func VirtualizationVersion(ctx context.Context, config []byte, binary string) ([]byte, error) {
+	var data struct {
+		Clusters []struct{ Cluster struct{ Server string } }
+	}
+	if yaml.Unmarshal(config, &data) != nil || len(data.Clusters) != 1 {
+		return nil, InvalidAccess
+	}
+	client, err := OpenCluster(config, data.Clusters[0].Cluster.Server, binary)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	return client.run(ctx, nil, "version")
+}
+
+func (c Cluster) run(ctx context.Context, in []byte, args ...string) ([]byte, error) {
 	paths, cleanup, err := Lend(map[string][]byte{"kubeconfig": c.config})
 	if err != nil {
 		return nil, err
@@ -84,7 +107,7 @@ func (c Cluster) Command(ctx context.Context, in []byte, args ...string) ([]byte
 		return nil, err
 	}
 	defer os.RemoveAll(dir)
-	cmd := exec.CommandContext(ctx, c.binary, append([]string{"--request-timeout=30s"}, args...)...)
+	cmd := exec.CommandContext(ctx, c.binary, args...)
 	cmd.Env = []string{"LC_ALL=C", "HOME=" + dir, "PATH=/usr/bin:/bin", "KUBECONFIG=" + paths["kubeconfig"]}
 	cmd.Dir = dir
 	cmd.Stdin = bytes.NewReader(in)

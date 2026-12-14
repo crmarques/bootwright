@@ -9,10 +9,12 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate"
+	"github.com/crmarques/bootwright/internal/workspace"
 )
 
 func (c *command) generate(ctx context.Context) error {
@@ -59,6 +61,74 @@ func (c *command) generate(ctx context.Context) error {
 	return err
 }
 
+func expiryFields(row map[string]any, v workspace.Version, now time.Time) {
+	if v.ID == "" {
+		return
+	}
+	if v.Expires.IsZero() {
+		row["expiry"] = "unknown"
+		return
+	}
+	row["expires"] = v.Expires
+	switch {
+	case v.Expired(now):
+		row["expiry"] = "expired"
+	case v.ExpiresSoon(now):
+		row["expiry"] = "expires-soon"
+	default:
+		row["expiry"] = "unexpired"
+	}
+}
+
+func (c *command) describeSecret(ctx context.Context) error {
+	b, _, err := c.load(ctx)
+	if err != nil {
+		return err
+	}
+	name, spec, err := c.secretSpec(b.Objects)
+	if err != nil {
+		return err
+	}
+	a, err := c.Store.Open(c.context)
+	if err != nil {
+		return err
+	}
+	ring, err := a.Keyring()
+	if err != nil {
+		return err
+	}
+	consumers := []string{}
+	for id, refs := range b.Needs {
+		if slices.Contains(refs, "Secret/"+name) {
+			consumers = append(consumers, id)
+		}
+	}
+	slices.Sort(consumers)
+	versions := []map[string]any{}
+	now := time.Now()
+	for _, v := range ring[name] {
+		row := map[string]any{"id": v.ID, "type": v.Type, "current": v.ID == ring.Current(name).ID}
+		expiryFields(row, v, now)
+		versions = append(versions, row)
+	}
+	c.result = map[string]any{"name": name, "type": spec.Type, "consumers": consumers, "versions": versions}
+	return nil
+}
+
+func (c *command) rotateSecret(ctx context.Context) error {
+	b, _, err := c.load(ctx)
+	if err != nil {
+		return err
+	}
+	for _, o := range b.Objects {
+		if server, ok := o.Spec.(*api.GitServerSpec); ok && server.Managed != nil && server.Managed.ManagementTokenRef == c.name {
+			c.rotationSecret, c.name, c.lifecycle = c.name, "", "apply"
+			return c.apply(ctx)
+		}
+	}
+	return invalid("select a managed GitServer management credential with --name")
+}
+
 func (c *command) listSecrets(ctx context.Context) error {
 	b, _, err := c.load(ctx)
 	if err != nil {
@@ -72,6 +142,7 @@ func (c *command) listSecrets(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	now := time.Now()
 	list := []map[string]any{}
 	if c.produced {
 		for _, name := range slices.Sorted(maps.Keys(ring)) {
@@ -81,7 +152,9 @@ func (c *command) listSecrets(ctx context.Context) error {
 				continue
 			}
 			v := ring.Current(name)
-			list = append(list, map[string]any{"object": prefix + "/" + object, "parts": slices.Sorted(maps.Keys(v.Parts)), "version": v.ID})
+			row := map[string]any{"object": prefix + "/" + object, "parts": slices.Sorted(maps.Keys(v.Parts)), "version": v.ID}
+			expiryFields(row, v, now)
+			list = append(list, row)
 		}
 		c.result = map[string]any{"produced": list}
 		return nil
@@ -103,9 +176,7 @@ func (c *command) listSecrets(ctx context.Context) error {
 				status = "unused"
 			}
 			row := map[string]any{"name": o.Metadata.Name, "type": spec.Type, "status": status, "parts": slices.Sorted(maps.Keys(v.Parts))}
-			if !v.Expires.IsZero() {
-				row["expires"] = v.Expires
-			}
+			expiryFields(row, v, now)
 			list = append(list, row)
 		}
 	}

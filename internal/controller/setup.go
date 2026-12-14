@@ -34,6 +34,38 @@ type receipt struct {
 	Digest  string
 }
 
+type Status struct {
+	Installed    bool   `json:"installed"`
+	Build        string `json:"build,omitempty"`
+	Runtime      string `json:"runtime,omitempty"`
+	MatchesBuild bool   `json:"matchesBuild"`
+}
+
+// Status reads the installation receipt. Enter verifies the runtime itself.
+func (h *Host) Status() (Status, error) {
+	exists, err := h.directory(h.store.Root, false)
+	if err != nil || !exists {
+		return Status{}, err
+	}
+	path := filepath.Join(h.store.Root, "installation.json")
+	if _, err = h.guard.Walk(path); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return Status{}, nil
+		}
+		return Status{}, err
+	}
+	data, err := os.ReadFile(path)
+	var r receipt
+	if err != nil || json.Unmarshal(data, &r) != nil || r.Build == "" || !strings.HasPrefix(r.Runtime, "runtime-") || filepath.Base(r.Runtime) != r.Runtime {
+		return Status{}, NotInstalled
+	}
+	build, err := h.build()
+	if err != nil {
+		return Status{}, err
+	}
+	return Status{Installed: true, Build: r.Build, Runtime: r.Runtime, MatchesBuild: build == r.Build}, nil
+}
+
 func (h *Host) runtimePath(build string) (string, error) {
 	data, err := os.ReadFile(filepath.Join(h.store.Root, "installation.json"))
 	var r receipt

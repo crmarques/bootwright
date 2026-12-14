@@ -21,6 +21,11 @@ type Version struct {
 	Parts   map[string][]byte
 }
 
+func (v Version) Expired(now time.Time) bool { return !v.Expires.IsZero() && !now.Before(v.Expires) }
+func (v Version) ExpiresSoon(now time.Time) bool {
+	return now.Before(v.Expires) && !v.Expires.After(now.Add(30*24*time.Hour))
+}
+
 type Keyring map[string][]Version
 
 var unreadable = diagnostics.ErrKeyringUnreadable
@@ -128,6 +133,9 @@ func (c Context) RotateKey() error {
 		return err
 	}
 	defer unlock()
+	if err = c.CheckReplacement(); err != nil {
+		return err
+	}
 	key, data, err := c.sealed()
 	if err != nil {
 		return err

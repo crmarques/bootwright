@@ -9,6 +9,7 @@ import (
 	"io"
 	"maps"
 	"net/url"
+	"reflect"
 	"strings"
 	"time"
 
@@ -44,6 +45,7 @@ type Evidence struct {
 }
 
 type PriorPoint struct {
+	Gaps          []string     `json:"gaps,omitempty"`
 	KeyringSHA256 string       `json:"keyringSHA256,omitempty"`
 	SHA256        string       `json:"sha256"`
 	Captured      time.Time    `json:"capturedAt"`
@@ -95,10 +97,12 @@ func (c Context) history(ctx context.Context, pass []byte, e Evidence) (map[stri
 	if p := status.Point; p.ID != "" {
 		prior[p.ID] = PriorPoint{SHA256: status.SHA256, Captured: p.Created}
 	}
+	seen := map[string]bool{}
 	for _, b := range e.Backups {
-		if !location(b.Service) || !location(b.Reference) || !location(b.Location) || !validTime(b.Captured) {
+		if seen[b.Service] || !location(b.Service) || !location(b.Reference) || !location(b.Location) || !validTime(b.Captured) {
 			return nil, incomplete
 		}
+		seen[b.Service] = true
 	}
 	if r := e.Copy; r != nil {
 		p, ok := prior[r.ID]
@@ -109,16 +113,17 @@ func (c Context) history(ctx context.Context, pass []byte, e Evidence) (map[stri
 		if err != nil || a.Point.ID != r.ID || a.Point.Owner != c.ID || a.Point.Name != c.Name {
 			return nil, incomplete
 		}
-		if p.Copy != nil && p.Copy.Verified.After(r.Verified) {
+		if p.Copy != nil && (p.Copy.Verified.After(r.Verified) || p.Copy.Verified.Equal(r.Verified) && !reflect.DeepEqual(p.Copy, r)) {
 			return nil, incomplete
 		}
+		p.Gaps = a.Point.Gaps
 		p.KeyringSHA256 = fmt.Sprintf("%x", sha256.Sum256(a.Keyring))
 		p.Copy = r
 		prior[r.ID] = p
 	}
 	if r := e.Rehearsal; r != nil {
 		p, ok := prior[r.ID]
-		if !ok || p.Copy == nil || !validTime(r.Tested) || r.Tested.Before(p.Copy.Verified) || r.Duration <= 0 || r.Result != "passed" && r.Result != "failed" || r.Recovered == "" || p.Rehearsal != nil && r.Tested.Before(p.Rehearsal.Tested) {
+		if !ok || p.Copy == nil || !validTime(r.Tested) || r.Tested.Before(p.Copy.Verified) || r.Duration <= 0 || r.Result != "passed" && r.Result != "failed" || strings.TrimSpace(r.Recovered) == "" || r.Result == "passed" && (len(r.Gaps) > 0 || len(p.Gaps) > 0) || p.Rehearsal != nil && (r.Tested.Before(p.Rehearsal.Tested) || r.Tested.Equal(p.Rehearsal.Tested) && !reflect.DeepEqual(p.Rehearsal, r)) {
 			return nil, incomplete
 		}
 		p.Rehearsal = r

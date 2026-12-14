@@ -2,7 +2,7 @@ package cli
 
 import (
 	"context"
-	"errors"
+
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/providers"
@@ -22,12 +22,10 @@ func (c *command) repairAccess(ctx context.Context) error {
 		return err
 	}
 	defer unlock()
-	if point, err := active.Recovery(); err != nil {
+	if err = active.RequireActive(); err != nil {
 		return err
-	} else if point != nil {
-		return errors.New("state.recovery-required")
 	}
 	return providers.RepairAccess(ctx, c.Store, active, c.name, func(effects []map[string]any) error {
-		return c.sensitive(active.ID, c.name, nil, effects, map[string]any{"server": c.name, "next": "git repo sync", "engineReaders": "pending"})
+		return c.sensitive(active.ID, c.name, nil, effects, map[string]any{"server": c.name, "next": "git sync", "engineReaders": "pending"})
 	}, c.dry)
 }

@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -13,37 +14,74 @@ import (
 	"github.com/crmarques/bootwright/internal/engine"
 )
 
+var damagedRecords = errors.New("safety.unknown-state: current records and operation history disagree, preserve both and verify a recovery archive")
+
 func (c Context) Records() (*engine.State, error) {
-	data, err := os.ReadFile(filepath.Join(c.dir, "records"))
-	if errors.Is(err, os.ErrNotExist) {
-		return &engine.State{}, nil
+	// A reader can cross the two atomic renames. Retry a disagreement once
+	// without waiting for a writer. Never synthesize an empty ownership ledger.
+	for range 2 {
+		data, err := os.ReadFile(filepath.Join(c.dir, "records"))
+		if errors.Is(err, os.ErrNotExist) {
+			if c.checkJournal(&engine.State{}) != nil {
+				continue
+			}
+			return &engine.State{}, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		var state engine.State
+		if json.Unmarshal(data, &state) != nil || state.Records == nil || state.Last == nil || state.Last.Plan == nil || !operationID.MatchString(state.Last.ID) {
+			return nil, damagedRecords
+		}
+		journal, err := os.ReadFile(filepath.Join(c.dir, "operations", state.Last.ID+".json"))
+		if err == nil && bytes.Equal(journal, data) {
+			state.Revision = sha256.Sum256(data)
+			return &state, nil
+		}
 	}
-	if err != nil {
-		return nil, err
-	}
-	var state engine.State
-	if json.Unmarshal(data, &state) != nil || state.Records == nil || state.Last == nil || state.Last.Plan == nil {
-		return nil, errors.New("safety.unknown-state: unreadable operation records")
-	}
-	state.Revision = sha256.Sum256(data)
-	return &state, nil
+	return nil, damagedRecords
 }
 
-func (c Context) Save(state *engine.State) error {
+// Recovery includes only its selected state. Recreate its matching operation
+// snapshot before activating the directory, without inventing log events.
+func (c Context) restoreRecords(state *engine.State) error {
 	data, err := json.Marshal(state)
 	if err != nil {
 		return err
 	}
+	dir := filepath.Join(c.dir, "operations")
+	if err = os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	if err = writeFile(filepath.Join(dir, state.Last.ID+".json"), data); err != nil {
+		return err
+	}
+	return writeFile(filepath.Join(c.dir, "records"), data)
+}
+
+func (c Context) Save(state *engine.State) error {
+	_, err := c.SaveWithEvent(state)
+	return err
+}
+
+// SaveWithEvent returns the same event that was appended to the operation log.
+// Callers can display it after releasing the records lock.
+func (c Context) SaveWithEvent(state *engine.State) (Event, error) {
+	data, err := json.Marshal(state)
+	if err != nil {
+		return Event{}, err
+	}
 	op := state.Last
 	if op == nil || !operationID.MatchString(op.ID) {
-		return errors.New("invalid operation identity")
+		return Event{}, errors.New("invalid operation identity")
 	}
 	// Compare before publishing *either* history or current state. The
 	// long-lived operations lock alone cannot reject a stale snapshot
 	// handed back after its original holder exited.
 	unlock, err := c.lock("records", false)
 	if err != nil {
-		return err
+		return Event{}, err
 	}
 	defer unlock()
 	path := filepath.Join(c.dir, "records")
@@ -52,23 +90,26 @@ func (c Context) Save(state *engine.State) error {
 	if err == nil {
 		revision = sha256.Sum256(prior)
 	} else if !os.IsNotExist(err) {
-		return err
+		return Event{}, err
+	} else if c.checkJournal(&engine.State{}) != nil {
+		return Event{}, damagedRecords
 	}
 	if revision != state.Revision {
-		return errors.New("safety.unknown-state: operation records changed")
+		return Event{}, errors.New("safety.unknown-state: operation records changed")
 	}
 	dir := filepath.Join(c.dir, "operations")
 	if err = os.MkdirAll(dir, 0700); err != nil {
-		return err
+		return Event{}, err
 	}
 	if err = writeFile(filepath.Join(dir, op.ID+".json"), data); err != nil {
-		return err
+		return Event{}, err
 	}
 	if err = writeFile(path, data); err != nil {
-		return err
+		return Event{}, err
 	}
 	state.Revision = sha256.Sum256(data)
-	return c.appendEvent(state)
+	event := latestEvent(state)
+	return event, c.appendEvent(event)
 }
 
 func (c Context) Hold() (func(), error) { return c.lock("operations", false) }
@@ -82,7 +123,7 @@ type Event struct {
 	Outcome   string    `json:"outcome"`
 }
 
-func (c Context) appendEvent(state *engine.State) error {
+func latestEvent(state *engine.State) Event {
 	op := state.Last
 	event := Event{Time: time.Now().UTC(), Operation: op.ID, Outcome: "started"}
 	if op.Complete {
@@ -104,7 +145,11 @@ func (c Context) appendEvent(state *engine.State) error {
 			}
 		}
 	}
-	file, err := os.OpenFile(filepath.Join(c.dir, "operations", op.ID+".log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+	return event
+}
+
+func (c Context) appendEvent(event Event) error {
+	file, err := os.OpenFile(filepath.Join(c.dir, "operations", event.Operation+".log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
 	if err != nil {
 		return err
 	}

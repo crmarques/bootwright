@@ -97,7 +97,7 @@ destination's [access policy](engine.md), including during direct delivery.
   one target kind of the table above.
 - **PACKAGES-4** Where an add-on names the target kind `Fleet`, Bootwright
   MUST read its checks from the API of the fleet's active hub ([fleet](fleet.md)).
-  Rests on DEC-82.
+  See DEC-82.
 
 ### Inputs
 
@@ -372,7 +372,7 @@ running engine when its flow runs again.
 - **PACKAGES-35** If a binding or a `metadata.yaml` of any context on the
   controller names a name and version, Bootwright MUST refuse
   `catalog addon delete` of it with `destroy.in-use`.
-- **PACKAGES-36** Bootwright MUST show in `catalog addon info`, for each
+- **PACKAGES-36** Bootwright MUST show in `catalog addon show`, for each
   input, its readers and owner for each supported delivery choice.
 - **PACKAGES-37** When the operator runs `catalog addon export`, Bootwright
   MUST write the files of the package, unchanged, into a missing or empty
@@ -542,7 +542,7 @@ The descriptor of a package, in `<name>/addon.yaml`. Every field is
 | `spec.inputs.secrets[].type` | enum | yes | | | The Secret type of [secrets](../trust/secrets.md) that the bound Secret must have. |
 | `spec.inputs.secrets[].parts` | string list | for `opaque` | | | Exact set of part names. Other Secret types define their parts. |
 | `spec.inputs.*[].required` | boolean | no | `true` | | Whether a binding must give the input. |
-| `spec.inputs.*[].description` | string | no | | | Text for `catalog addon info`. |
+| `spec.inputs.*[].description` | string | no | | | Text for `catalog addon show`. |
 | `spec.externalRequirements[].name` | string | yes | | | A unique DNS label identifying a service. |
 | `spec.externalRequirements[].inputRef` | string | yes | | | A required string input identifying the service or bucket prefix. |
 | `spec.externalRequirements[].check` | enum | yes | | | `dnsTLS`, `postgresql`, `redis` or `s3`. |

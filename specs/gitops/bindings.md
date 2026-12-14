@@ -53,7 +53,7 @@ departing target by kind, name and binding, including override changes.
 
 - **BINDINGS-7** Where `spec.targets.kind` is `Fleet`, Bootwright MUST plan one
   add-on run per selected fleet, and none per member cluster.
-  Rests on DEC-82.
+  See DEC-82.
 
 So a new object that matches a selector gets its add-on run at the next
 `apply`, with no change to the binding. A selector that matches nothing is the
@@ -352,7 +352,7 @@ Proves: BINDINGS-24, BINDINGS-25, BINDINGS-26, BINDINGS-31.
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
 | `bindings.not-delivered` | refused | BINDINGS-14; a KubeVirt provider's `requires[]` on its host cluster ([providers](../base/providers.md)); a cluster that a `GitOpsBinding` reaches without an engine ([engine](engine.md)); a fleet hub without `fleetHub` or `gitOpsEngine` ([fleet](fleet.md)) | Bind an add-on that delivers the capability to that object (for a provider: to its host cluster), or take the object out of the binding or the destination. |
-| `bindings.invalid` | refused | BINDINGS-3, BINDINGS-5, BINDINGS-8, BINDINGS-9, BINDINGS-12, BINDINGS-15, BINDINGS-20, BINDINGS-21, BINDINGS-22, BINDINGS-23, BINDINGS-30, BINDINGS-33. An `AddonBinding` does not fit its `Addon` or the other bindings: target kind, an object in two bindings, inputs and address ranges ([packages](packages.md)), overrides, or the `gitOps` block. | Correct the binding as the message says (`bootwright catalog addon info` lists the target kind and the inputs), then run `bootwright validate`. |
+| `bindings.invalid` | refused | BINDINGS-3, BINDINGS-5, BINDINGS-8, BINDINGS-9, BINDINGS-12, BINDINGS-15, BINDINGS-20, BINDINGS-21, BINDINGS-22, BINDINGS-23, BINDINGS-30, BINDINGS-33. An `AddonBinding` does not fit its `Addon` or the other bindings: target kind, an object in two bindings, inputs and address ranges ([packages](packages.md)), overrides, or the `gitOps` block. | Correct the binding as the message says (`bootwright catalog addon show` lists the target kind and the inputs), then run `bootwright validate`. |
 
 ## Fields
 

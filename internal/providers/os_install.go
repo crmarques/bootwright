@@ -235,6 +235,9 @@ func (j osJob) invoke(ctx context.Context, run preparingRunner, keys map[string]
 
 func (d osInstall) Observe(ctx context.Context, s plan.Step, r engine.Record) (engine.Observation, error) {
 	var none engine.Observation
+	if err := d.installed(ctx, s, r); err != nil {
+		return none, err
+	}
 	j, err := d.prepare(ctx, s, r)
 	if err != nil {
 		return none, err

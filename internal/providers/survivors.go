@@ -62,11 +62,24 @@ func VerifySurvivors(run *engine.Execution) (RecoveredClaims, error) {
 	if len(run.State.Records) != len(op.Plan.Steps) || len(op.Plan.Steps) == 0 {
 		return claims, lostEvidence
 	}
+	verified := workspace.VerifiedCheckpoint(run.State, op)
+	pinsMatch := func(pins map[string]string) bool {
+		if !verified {
+			return maps.Equal(pins, op.SecretVersions)
+		}
+		// Scoped records may have used a strict subset of the full pins.
+		for key, id := range pins {
+			if id == "" || op.SecretVersions[key] != id {
+				return false
+			}
+		}
+		return true
+	}
 	sources := maps.Clone(run.Drivers)
 	for _, s := range op.Plan.Steps {
 		r := run.State.Records[s.ID]
 		if sources[s.ID] == nil || r.Outcome != "done" || r.Identity == "" || r.Request != s.Request || r.Immutable != s.Immutable ||
-			r.Commit != op.Commit || r.Action != s.Action || r.Object != s.Object || !slices.Equal(r.Needs, s.Needs) || !maps.Equal(r.Pins, op.SecretVersions) {
+			!verified && r.Commit != op.Commit || r.Action != s.Action || r.Object != s.Object || !slices.Equal(r.Needs, s.Needs) || !pinsMatch(r.Pins) {
 			return claims, lostEvidence
 		}
 	}

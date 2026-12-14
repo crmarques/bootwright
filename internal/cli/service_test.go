@@ -115,7 +115,7 @@ func TestTimeServiceLifecycle(t *testing.T) {
 	}
 	run("diff", "--context", "test", "--exit-code")
 	dir := timeInputs(t, "time.example.test")
-	run("context", "update", "--context", "test", "--from-dir", dir, "--yes")
+	run("git", "update", "--context", "test", "--from-dir", dir, "--yes")
 	run("apply", "--context", "test", "--yes")
 	run("apply", "--context", "test", "--yes")
 	if fixture.writes != 2 || len(fixture.sources) != 1 {
@@ -138,7 +138,7 @@ func TestTimeServiceLifecycle(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	run("context", "update", "--context", "test", "--from-dir", without, "--yes")
+	run("git", "update", "--context", "test", "--from-dir", without, "--yes")
 	destroy := []string{"destroy", "--context", "test", "--undeclared", "--yes"}
 	if app.Run(t.Context(), destroy) == 0 || !fixture.stopped || fixture.removals != 1 {
 		t.Fatal("lost the interrupted stop")
@@ -148,7 +148,18 @@ func TestTimeServiceLifecycle(t *testing.T) {
 		t.Fatal("removed a replacement unit")
 	}
 	fixture.foreign = false
-	run(destroy...)
+	pending, err := app.Store.Open("test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	interrupted, err := pending.Records()
+	if err != nil || interrupted.Last == nil || interrupted.Last.Complete {
+		t.Fatal("missing interrupted destroy", err)
+	}
+	id := interrupted.Last.ID
+	run("operation", "show", "--context", "test", "--id", id)
+	run("operation", "replan", "--context", "test", "--id", id, "--dry-run")
+	run("operation", "resume", "--context", "test", "--id", id, "--yes")
 	if !fixture.removed || fixture.removals != 2 {
 		t.Fatal("undeclared service still present")
 	}
@@ -211,7 +222,7 @@ func TestCustomServiceSourceRequiresExactConsent(t *testing.T) {
 	}
 	run(3, "apply", "--yes")
 	prepare("b")
-	run(0, "context", "update", "--from-dir", dir, "--yes")
+	run(0, "git", "update", "--from-dir", dir, "--yes")
 	run(3, "apply", "--accept", id)
 	if fixture.writes != 0 {
 		t.Fatal("stale consent authorized write")

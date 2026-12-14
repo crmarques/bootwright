@@ -18,16 +18,12 @@ import (
 // A candidate blueprint determines which branches exist. Resolve every
 // object ID in its own copy before checking the combined graph.
 func (c *command) checkRepositories(ctx context.Context) error {
-	candidates := map[string]string{}
-	for _, pair := range c.candidates {
-		name, id, ok := strings.Cut(pair, "=")
-		if !ok || name == "" || id == "" || candidates[name] != "" {
-			return invalid("expected one name=commit per candidate")
-		}
-		candidates[name] = id
-	}
+	candidates := c.candidateCommits
 	active, err := c.Store.Open(c.context)
 	if err != nil {
+		return err
+	}
+	if err = active.RequireActive(); err != nil {
 		return err
 	}
 	var result copyCheck
@@ -93,10 +89,19 @@ func checkCopies(ctx context.Context, store workspace.Store, active workspace.Co
 	if err != nil {
 		return fail("blueprint or package admission failed")
 	}
+	p, err := plan.Build(b, nil, false)
+	if err != nil {
+		return fail("cannot resolve rebuild dependencies")
+	}
+	var scope map[string]bool
+	if selected != "" && candidates[api.Blueprint] == "" {
+		names := append(strings.Split(selected, ","), slices.Sorted(maps.Keys(candidates))...)
+		scope = p.RepositoryScope(b, names)
+	}
 	for _, o := range b.Objects {
 		spec, ok := o.Spec.(*api.GitRepositorySpec)
 		name := o.Metadata.Name
-		if !ok || name == api.Blueprint {
+		if !ok || name == api.Blueprint || scope != nil && !scope[name] {
 			continue
 		}
 		layer, exists, e := active.Layer(ctx, name, spec.Branch)
@@ -115,10 +120,6 @@ func checkCopies(ctx context.Context, store workspace.Store, active workspace.Co
 		if _, ok := commits[name]; !ok {
 			return invalid("unknown repository")
 		}
-	}
-	p, err := plan.Build(b, nil, false)
-	if err != nil {
-		return fail("cannot resolve rebuild dependencies")
 	}
 	state, err := active.Records()
 	if err != nil {

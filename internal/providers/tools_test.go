@@ -1,0 +1,126 @@
+package providers
+
+import (
+	"io"
+	"testing"
+	"time"
+
+	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/renderer"
+	"github.com/crmarques/bootwright/internal/workspace"
+)
+
+func TestClientAdmissionAndContinuation(t *testing.T) {
+	p := runtime{store: workspace.Store{Root: t.TempDir()}}
+	add := func(name string) string {
+		t.Helper()
+		artifact, err := p.store.AddArtifact(t.Context(), name, "fixture", "", func(out io.Writer) error { _, e := io.WriteString(out, name); return e }, func(workspace.Artifact) (bool, error) { return true, nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return artifact.Digest
+	}
+	hash := add("openshift-clients-4.21.1")
+	policy := toolPolicy{Running: map[string]approvedClient{"4.21.2": {Version: "4.21.1", SHA256: hash}, "4.22.1": {Version: "4.21.1", SHA256: hash}}}
+	for _, key := range []string{"openshift-clients/4.21.2", "running/4.22.1", "openshift-install/4.21.2"} {
+		if _, err := p.clientPin(policy, key, engine.ToolPin{}); err == nil {
+			t.Fatalf("unexpected alternative %s", key)
+		}
+	}
+	pin, err := p.clientPin(policy, "running/4.21.2", engine.ToolPin{})
+	if err != nil || pin.ArtifactSHA256 != hash {
+		t.Fatal(err, pin)
+	}
+	add("openshift-clients-4.21.2")
+	next, err := p.clientPin(policy, "running/4.21.2", engine.ToolPin{})
+	if err != nil || next.Version != "4.21.2" {
+		t.Fatal(err, next)
+	}
+	same, err := p.clientPin(policy, "running/4.21.2", pin)
+	if err != nil || same != pin {
+		t.Fatal(err, same)
+	}
+	policy.Revoked = []string{hash}
+	if _, err = p.clientPin(policy, "running/4.21.2", pin); err == nil {
+		t.Fatal("revoked pin")
+	}
+	if _, err = p.clientPin(toolPolicy{}, "running/4.21.2", pin); err == nil {
+		t.Fatal("withdrawn pair")
+	}
+}
+
+func TestVirtClientHostPair(t *testing.T) {
+	output := []byte("Client Version: version.Info{GitVersion:\"v1.10.0\"}\nServer Version: version.Info{GitVersion:\"v1.10.1\"}\n")
+	pin := engine.ToolPin{Version: "1.10.0", ServerVersion: "v1.10.1"}
+	if !matchesHost(output, pin) || matchesHost(nil, pin) {
+		t.Fatal("host verification")
+	}
+	pin.ServerVersion = "v1.10.0"
+	if matchesHost(output, pin) {
+		t.Fatal("wrong host accepted")
+	}
+}
+
+func TestRenderParityAtHandover(t *testing.T) {
+	deployment := object{"apiVersion": "apps/v1", "kind": "Deployment", "metadata": object{"namespace": "gitops", "name": "repo-server", "uid": "deployment", "generation": 3}, "spec": object{"replicas": 2}, "status": object{"replicas": 2, "readyReplicas": 2, "availableReplicas": 2, "updatedReplicas": 2, "observedGeneration": 3}}
+	c := &testCluster{objects: map[string]object{keyOf(resource(deployment)): deployment}}
+	s := plan.Step{ID: "transfer", Action: "adopt", Candidate: &plan.Content{Renderer: "helm", Digest: "folder"}, Binding: &api.BindingPlan{RepositoryRef: "base"}}
+	p := &plan.Plan{Steps: []plan.Step{s}}
+	profile := renderer.Profile{Release: "app", Version: "1.35.0", APIs: []string{"v1"}}
+	pins := map[string]engine.ToolPin{"helm": {Version: "4.2.2", SHA256: "binary"}}
+	objects := []object{{"a": "one"}, {"b": []string{"two", "three"}}}
+	e, err := evidence(s, profile, pins, objects)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checks := CopyReport{Renders: map[string]RenderEvidence{s.ID: e}}
+	proof := publicationReview{Expires: time.Now().Add(time.Minute), Renders: map[string]renderReview{}}
+	if proof.matchesCopies("base", p, checks) {
+		t.Fatal("no independent render")
+	}
+	r := renderReview{Controller: e, Engine: e.Resources, InstanceUID: "argo", Deployment: "repo-server", DeploymentUID: "deployment", Generation: 3}
+	proof.Renders[s.ID] = r
+	a := routeAccess{cluster: cluster{c, "cluster"}, instance: engine.Receipt{UID: "argo"}, reviewedRepository: reviewedRepository{proof: proof}}
+	d := childStep{route: gitRoute{namespace: "gitops"}}
+	if !proof.matchesCopies("base", p, checks) || d.parity(t.Context(), a, s, e) != nil {
+		t.Fatal("matching review refused")
+	}
+	swapped, err := renderer.Digest([]object{objects[1], objects[0]})
+	if err != nil || swapped != e.Resources {
+		t.Fatal("document order")
+	}
+	objects[1]["b"] = []string{"three", "two"}
+	if changed, err := renderer.Digest(objects); err != nil || changed == e.Resources {
+		t.Fatal("ignored list order")
+	}
+	profile.Version = "1.36.0"
+	changed, err := evidence(s, profile, pins, objects)
+	if err != nil || changed.Profile == e.Profile || d.parity(t.Context(), a, s, changed) == nil {
+		t.Fatal("changed capabilities")
+	}
+	metadata(deployment)["generation"] = 4
+	if d.parity(t.Context(), a, s, e) == nil {
+		t.Fatal("stale rollout")
+	}
+	r.Engine = "different"
+	proof.Renders[s.ID] = r
+	if proof.matchesCopies("base", p, checks) || c.writes != 0 {
+		t.Fatal("divergent render or unexpected write")
+	}
+}
+
+func TestCurrentReleaseForRendering(t *testing.T) {
+	rec := engine.Record{Outcome: "done", Identity: "current", Receipts: []engine.Receipt{
+		{Kind: "OpenShiftRelease", Name: "4.21.1", Basis: "current"},
+		{Kind: "KubernetesAPI", Name: "v1", UID: "v1.34.0", Basis: "current"},
+	}}
+	if _, _, err := recordedCapabilities(rec, verifiedRelease(rec)); err != nil {
+		t.Fatal(err)
+	}
+	rec.Receipts[0].Basis = "another"
+	if _, _, err := recordedCapabilities(rec, verifiedRelease(rec)); err == nil {
+		t.Fatal("unverified profile accepted")
+	}
+}

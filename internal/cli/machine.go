@@ -22,6 +22,9 @@ func (c *command) trustMachine(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if err = active.RequireActive(); err != nil {
+		return err
+	}
 	before, err := active.Hosts()
 	if err != nil {
 		return err
@@ -69,6 +72,9 @@ func (c *command) trustMachine(ctx context.Context) error {
 		return err
 	}
 	defer unlock()
+	if err = active.RequireActive(); err != nil {
+		return err
+	}
 	current, err := active.Hosts()
 	if err != nil || !reflect.DeepEqual(before, current) {
 		return errors.New("host trust changed during review")

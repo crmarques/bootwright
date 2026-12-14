@@ -91,20 +91,26 @@ func (c *command) validate(ctx context.Context) error {
 }
 
 func (c *command) scope() (*api.TargetSet, error) {
+	if c.savedScope != nil {
+		return c.savedScope, nil
+	}
 	if c.kind == "" {
 		if c.name != "" || c.selector != "" || c.bindings || c.path == "get" {
 			return nil, invalid("a selection requires --kind")
 		}
 		return nil, nil
 	}
-	if api.Kind(c.kind).Location() != api.Input || c.name != "" && c.selector != "" {
-		return nil, invalid("choose a blueprint kind and one of --name or --selector")
+	if api.Kind(c.kind).Location() != api.Input {
+		return nil, invalid("choose a blueprint --kind such as Machine or OpenShiftCluster")
+	}
+	if c.name != "" && c.selector != "" {
+		return nil, invalid("--name and --selector cannot be combined")
 	}
 	set := &api.TargetSet{Kind: api.Kind(c.kind)}
 	if c.name != "" {
 		for _, name := range strings.Split(c.name, ",") {
 			if name == "" || strings.ContainsAny(name, " \t\n") || slices.Contains(set.Names, name) {
-				return nil, invalid("invalid name list")
+				return nil, invalid("use distinct comma-separated names without spaces for --name")
 			}
 			set.Names = append(set.Names, name)
 		}
@@ -171,9 +177,10 @@ func (c *command) get(ctx context.Context) error {
 				if recovery != nil {
 					r.Outcome = "unknown"
 				}
-				if len(records) == 0 || outcome == "done" || r.Outcome == "unknown" {
-					outcome = r.Outcome
+				if len(records) == 0 {
+					outcome = ""
 				}
+				outcome = combinedOutcome(outcome, r.Outcome)
 				records[id] = r
 			}
 			item := map[string]any{"kind": o.Kind, "name": o.Metadata.Name, "outcome": outcome}

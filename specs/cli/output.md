@@ -16,11 +16,20 @@ A command prints in one of two modes:
 | document | `-o json` or `-o yaml` | Exactly one document. | Nothing. |
 
 Both modes carry the same facts. Text is for a person; the document is for a
-program.
+program. Use one blank line between help sections, no padding at line ends
+and one final newline. Group commands by task and steps by object. Keep
+identifiers and sensitive effects intact. Lead with object and step counts.
+Summarize initial Git files by repository. Preserve paths, digests and
+dependency lists in the document. Show the command for retrieving details. Show a reviewed preview only once.
+Keep raw session streams, revealed bytes, completion scripts and schema
+documents free of presentation formatting. Explicit help and incomplete
+command groups follow [CLI-12](cli.md).
 
-A **lifecycle command** is `apply`, `destroy` or `forget`. One execution of it
-is an operation, with an id such as `op-41`. Its text output has these parts,
-in this order:
+The **lifecycle commands** are `apply`, `destroy` and `forget`.
+`operation resume` and `operation replan` use the same presentation for
+the underlying action. `recovery activate` uses it when applying a restored
+point. Keep the invoked path in `command`. Each execution receives an
+operation ID. Its text output has these parts in order.
 
 | Part | Holds |
 | --- | --- |
@@ -130,24 +139,44 @@ The document has these fields, in this order:
 | Field | Type | When | Meaning |
 | --- | --- | --- | --- |
 | `schemaVersion` | string | always | `v1alpha1`. |
-| `command` | string | always | The command path, for example `apply` or `git repo sync`. |
+| `command` | string | always | The command path, for example `apply` or `git sync`. |
 | `ok` | boolean | always | `true` only when `exitCode` is 0. |
 | `exitCode` | integer | always | The exit code of the process. |
 | `operation.id` | string | for an operation | The id of the operation. |
 | `operation.commits` | map of string to string | for an operation | The pinned commit of `blueprint` and of each GitOps repository, by repository name. |
 | `operation.continuedFrom` | string | on continuation | ID of the operation that pinned the plan. |
 | `operation.targetCommits[]` | list | when a recovery point spans commits | Overrides by target and step, each with `kind`, `name`, `step`, `repository` and `commit`. |
-| `operation.replannedFrom` | string | on an explicit replan | Previous operation ID. |
+| `operation.replannedFrom` | string | on an explicit replan | ID of the plan superseded by this attempt. |
 | `operation.recoveryPoint` | string | during disaster recovery | Selected point ID. |
 | `operation.acceptanceId` | string | when the plan has sensitive effects | The acceptance id of the plan. |
-| `result` | object or null | always | The command's own data. `null` when the command was refused. |
+| `result` | object or null | always | Command data, including lists. A refused request returns `null`. |
 | `diagnostics` | list | always | The diagnostics, with the fields of [Diagnostic fields](#diagnostic-fields). Empty when there are none. |
+
+For `preflight`, report `mode`, `counts` and per-step `checks`. A completed
+check with blockers returns the report and exits 1. A refusal before
+checking exits 3. `recovery verify` returns the authenticated manifest
+with known coverage gaps even when it refuses recovery.
+
+`operation list` orders attempts by newest start time first, then by ID.
+`operation show` returns the attempt, pinned commits, named scope fields
+and recorded step outcomes. Use the latest unfinished attempt ID for
+resume or replan. A prior attempt's success cannot prove a step in a
+later interrupted operation.
 
 For `status`, `result.desired` lists repository heads, `result.applied`
 lists target commits and observed child revisions, and `result.recoverable`
 reports the recovery point, evidence times and outstanding changes defined
 by [state](../lifecycle/state.md). Missing evidence is explicitly unknown.
-Order entries by repository and target. Never include key material.
+Key `desired` by repository. Show the local head separately from the
+last sync observation, applied mark and compatible mark. Count commits
+after the applied mark only for an ancestor. Indicate divergence otherwise.
+Key `applied` by step and include the object, recorded outcome and time.
+Only completed steps claim an applied blueprint commit or observed child
+revisions. Preserve raw historical receipts under `state`. Never infer a
+live sync or release from those receipts. `recoverable.latestIndependentCopy`
+refers to the newest captured point with verified retrieval. An omitted
+copy means unknown. `operationLockHeld` describes local lock contention.
+It cannot establish whether remote work is running. Never include key material.
 
 For `apply` and `destroy` the result contains the following fields.
 
@@ -207,9 +236,9 @@ any available pins in `operation`. The `result` is `null`.
 | Code | Meaning |
 | --- | --- |
 | 0 | Success, including a successful preview or no work to do. |
-| 1 | Not all done: a step failed, an object is blocked, an outcome is `unknown`, or Bootwright hit a defect. Also: a check command found something (`diff --exit-code`, `git repo check`, `catalog verify`). |
+| 1 | Not all done: a step failed, an object is blocked, an outcome is `unknown`, or Bootwright hit a defect. Also: a check command found something (`preflight`, `diff --exit-code`, `git check`, `catalog verify`). |
 | 2 | Usage error. |
-| 3 | Refused before any change. |
+| 3 | Refused before any change, including incomplete coverage in `recovery verify`. |
 | 4 | Healthy, but something waits for an outside condition. Run the same command later. |
 | 130 | Interrupted. |
 | other | `machine rsh`, `machine exec`, `cluster rsh`, `cluster exec`, `cluster oc` and `cluster kubectl`: these six commands return the remote status. Every usage error or refusal by Bootwright of these commands exits with 255. |
@@ -284,12 +313,12 @@ detail of one product or one host is a new message, not a new code.
   Bootwright MUST escape it once: backslash as `\\`, newline as `\n`,
   carriage return as `\r`, tab as `\t`, another control character as
   `\uNNNN`, and an invalid UTF-8 byte as `\xNN`.
-- **OUTPUT-27** When `secret show` writes a value in text mode, Bootwright
+- **OUTPUT-27** When `secret reveal` writes a value in text mode, Bootwright
   MUST write its exact bytes, without the escaping of OUTPUT-26.
 
 Outside text includes the output of a vendor tool, names and values from Git,
 and facts read from a host. Escaping keeps such text from moving the cursor
-or faking a line of Bootwright's own output. `secret show` is the only command
+or faking a line of Bootwright's own output. `secret reveal` is the only command
 that prints a secret value (`SECRETS-1`).
 
 ## Scenarios

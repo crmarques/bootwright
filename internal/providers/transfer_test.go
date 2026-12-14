@@ -90,6 +90,19 @@ func TestExactRevisionAndTracking(t *testing.T) {
 	if !synced(app, "exact", "directory") || !tracks(app, child) {
 		t.Fatal("valid root rejected")
 	}
+	metadata(app)["uid"] = "original"
+	want := marked("Application", "root-demo", "argo", "owner")
+	receipt := engine.Receipt{Kind: "Root", Name: "demo", UID: "original", Basis: "exact"}
+	record := engine.Record{Outcome: "done", Identity: "cluster/original", Receipts: []engine.Receipt{receipt}}
+	if !backupApplication(record, receipt, "cluster", app, want, "exact", "Directory") ||
+		backupApplication(record, receipt, "cluster", app, want, "previous", "Directory") {
+		t.Fatal("backup did not bind the observed revision")
+	}
+	metadata(app)["uid"] = "other"
+	receipt.UID = uid(app)
+	if backupApplication(record, receipt, "cluster", app, want, "exact", "Directory") {
+		t.Fatal("backup accepted a replacement root")
+	}
 	if synced(app, "other", "directory") || synced(app, "exact", "helm") {
 		t.Fatal("unverified root accepted")
 	}

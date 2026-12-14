@@ -101,6 +101,10 @@ Bootwright recovery point if future automation is wanted. Native changes
 can invalidate that point. Before any return, reconcile desired state with
 the live identities, changes and credentials and review a fresh plan.
 Never replay stale ownership records against a changed platform.
+If reactivating Bootwright, fence the previous writer and obtain a fresh
+[controller review](specs/lifecycle/state.md#controller-review) after
+local restore, before the recovery preview. Keep the independent
+handover exercise separate from this optional controller recovery.
 
 ## Qualification limits
 

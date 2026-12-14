@@ -150,7 +150,7 @@ updater, which checks the release signatures
 The catalog belongs to the controller, and its contexts share it. It holds
 packages ([packages](../gitops/packages.md)) and artifacts. An artifact is a
 file that is not a package: OS install media, an installer or a client tool.
-`install` adds the default add-ons that ship inside the Bootwright build
+`controller install` adds the default add-ons that ship inside the Bootwright build
 ([controller](../base/controller.md)).
 
 The key of a package is its name and version. The key of an artifact is its
@@ -372,7 +372,7 @@ Proves: TRUST-15, TRUST-31.
 
 Proves: TRUST-36, TRUST-38.
 
-- Given the context was made with `context init --from-git`, so it has no
+- Given the context was made with `recovery reconstruct --from-git`, so it has no
   trusted host key for `ceph-dc1-01`
 - When the operator runs `machine trust --name ceph-dc1-01 --dry-run`
 - Then Bootwright shows the fingerprint as a `trust` effect, with an

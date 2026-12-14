@@ -75,7 +75,7 @@ func TestRecovery(t *testing.T) {
 	}
 	pass := []byte("synthetic passphrase for recovery")
 	var archive []byte
-	point, err := s.WriteBackup(ctx, c, pass, Evidence{}, func(data []byte) error { archive = data; return nil })
+	point, err := s.WriteBackup(ctx, c, pass, Evidence{}, nil, func(data []byte) error { archive = data; return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func TestRestoreMatchingContext(t *testing.T) {
 	}
 	var data []byte
 	pass := []byte("test archive")
-	_, err = store.WriteBackup(ctx, c, pass, Evidence{}, func(b []byte) error { data = b; return nil })
+	_, err = store.WriteBackup(ctx, c, pass, Evidence{}, nil, func(b []byte) error { data = b; return nil })
 	if err != nil {
 		t.Fatal(err)
 	}

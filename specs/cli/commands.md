@@ -19,48 +19,74 @@ The marks:
 A command marked C or S also takes `--dry-run` and `--yes`, and for S
 `--accept <id>` except for the two attended-only commands. See [CLI](cli.md).
 
-`K` is a kind, `<n>` is one name, `<list>` is a comma-separated list of names
-and `<sel>` is a label selector.
+`<kind>` is a kind, `<name>` is one name, `<list>` is a comma-separated list of names
+and `<selector>` is a label selector.
 
 ## Lifecycle
 
 | Command | Does | Mark | Owner |
 | --- | --- | --- | --- |
 | `validate [--from-dir <dir>] [--effective]` | Checks the input offline and prints what each binding selects. `--from-dir` checks a folder before it is committed. `--effective` prints the objects with their defaults. | R | [input](../lifecycle/input.md) |
-| `apply [--kind K (--name <list> \| -l <sel>) [--with-bindings]] [--release-rebuild replay\|direct] [--replan <operation> \| --recover <point-id>]` | Applies selected intent, resumes pinned work, replans or restores a recovery point. Never retires workloads. | C, S | [apply](../lifecycle/apply.md) |
-| `destroy (--all \| --kind K --name <list> \| --undeclared [--kind K [--name <list>]]) [--target <name>] [--disposition retain\|detach\|remove] [--replan <operation>]` | Retires selected objects. Select a disposition for individual or undeclared add-ons. | C, S | [destroy](../lifecycle/destroy.md) |
-| `forget --kind K --name <list>` | Drops the records of objects that can no longer be reached. Removes nothing. Attended only: it has no `--accept`. | S | [destroy](../lifecycle/destroy.md) |
+| `preflight [--offline \| --observe] [--kind <kind> (--name <list> \| -l <selector>) [--with-bindings]]` | Checks readiness of the selected plan. Default offline. | R | [plan](../lifecycle/plan.md) |
+| `apply [--kind <kind> (--name <list> \| -l <selector>) [--with-bindings]] [--release-rebuild <method-or-cluster-list>]` | Applies selected intent, or resumes pinned work. Never retires workloads. | C, S | [apply](../lifecycle/apply.md) |
+| `destroy (--all \| --kind <kind> --name <list> \| --undeclared [--kind <kind> [--name <list>]]) [--target <name>] [--disposition retain\|detach\|remove]` | Retires selected objects. Select a disposition for individual or undeclared add-ons. | C, S | [destroy](../lifecycle/destroy.md) |
+| `forget --kind <kind> --name <list>` | Drops the records of objects that can no longer be reached. Removes nothing. Attended only: it has no `--accept`. | S | [destroy](../lifecycle/destroy.md) |
 | `diff [--observe] [--exit-code]` | Shows what the next `apply` would do. `--observe` also reads the native objects. | R | [plan](../lifecycle/plan.md) |
 | `status` | Reports operations, hand-off, desired and applied commits, the recoverable point, outstanding changes and the next action. | R | [state](../lifecycle/state.md) |
 | `logs [--operation <id>] [--follow]` | Reads the log of an operation. | R | [state](../lifecycle/state.md) |
-| `get --kind K [--name <list> \| -l <sel>]` | Lists the objects of a kind with their outcome. `-o yaml` gives the declared object and what Bootwright recorded. | R | [state](../lifecycle/state.md) |
+| `get --kind <kind> [--name <list> \| -l <selector>]` | Lists the objects of a kind with their outcome. `-o yaml` gives the declared object and what Bootwright recorded. | R | [state](../lifecycle/state.md) |
+
+## Maintenance and operations
+
+| Command | Does | Mark | Owner |
+| --- | --- | --- | --- |
+| `maintenance status` | Shows pending maintenance and the replacement ID. | R | [plan](../lifecycle/plan.md) |
+| `maintenance replace member --kind <kind> --name <cluster> --from <old> --to <new>` | Reviews and verifies one member replacement. | C, S | [plan](../lifecycle/plan.md) |
+| `maintenance replace disk --kind CephCluster --name <cluster> --machine <machine> --from <serial> --to <serial>` | Reviews and verifies one data disk replacement. | C, S | [plan](../lifecycle/plan.md) |
+| `maintenance resume --id <id>` | Rechecks the pending replacement using its recorded selection. | C, S | [plan](../lifecycle/plan.md) |
+| `maintenance cancel --id <id>` | Releases a prepared hold after verified native preservation. | S | [plan](../lifecycle/plan.md) |
+| `operation list` | Lists recorded operations, newest first. | R | [state](../lifecycle/state.md) |
+| `operation show --id <id>` | Shows recorded scope and step outcomes. | R | [state](../lifecycle/state.md) |
+| `operation resume --id <id>` | Resumes the matching unfinished apply or destroy. | C, S | [apply](../lifecycle/apply.md) |
+| `operation replan --id <id> [--release-rebuild <method-or-cluster-list>]` | Reviews a replacement plan for the recorded scope. | C, S | [apply](../lifecycle/apply.md) |
+
+## Recovery
+
+| Command | Does | Mark | Owner |
+| --- | --- | --- | --- |
+| `recovery backup --output-file <file> [--evidence <file>]` | Checks published revisions read-only and writes an encrypted archive with evidence and coverage gaps. | X | [state](../lifecycle/state.md) |
+| `recovery restore --from-file <file> [--replace]` | Rebuilds a context from a backup. With `--replace`, restores a matching context while preserving newer evidence. | S | [state](../lifecycle/state.md) |
+| `recovery reconstruct --name <name> --from-git <url> --owner-id <id>` | Reconstructs Git copies after controller loss. Credentials and ownership require separate proof. Attended only: it has no `--accept`. | S | [state](../lifecycle/state.md) |
+| `recovery status` | Shows the latest point, independent copy and pending activation. | R | [state](../lifecycle/state.md) |
+| `recovery inspect --from-file <file>` | Authenticates an archive and displays the manifest. | R | [state](../lifecycle/state.md) |
+| `recovery verify --from-file <file>` | Verifies archived local dependencies and checks coverage gaps. | R | [state](../lifecycle/state.md) |
+| `recovery activate --point <id>` | Reobserves survivors and activates the restored point after approval. | S | [state](../lifecycle/state.md) |
 
 ## Context
 
 | Command | Does | Mark | Owner |
 | --- | --- | --- | --- |
-| `context init --name <n> [--from-dir <dir>]` | Creates the context, its id, its keyring and `blueprint` with a first commit. | C | [state](../lifecycle/state.md) |
-| `context init --name <n> --from-git <url> --owner-id <id>` | Reconstructs Git copies after controller loss. Credentials and ownership require separate proof. Attended only: it has no `--accept`. | S | [state](../lifecycle/state.md) |
-| `context update [--repository <name>] --from-dir <dir> [--message <text>] [--local]` | Makes the tree of a copy equal to a folder, as one commit. `--local` commits to the copy only. | C | [state](../lifecycle/state.md) |
-| `context use --name <n>` | Sets the current context. | X | [state](../lifecycle/state.md) |
+| `context init --name <name> [--from-dir <dir>]` | Creates the context, its id, its keyring and `blueprint` with a first commit. | C | [state](../lifecycle/state.md) |
+| `context use --name <name>` | Sets the current context. | X | [state](../lifecycle/state.md) |
+| `context current` | Prints the current context and identity. | R | [state](../lifecycle/state.md) |
+| `context show` | Shows context metadata, repositories and management boundaries. | R | [state](../lifecycle/state.md) |
 | `context list` | Lists the contexts with their context id, and marks the current one. | R | [state](../lifecycle/state.md) |
-| `context delete --name <n>` | Deletes a context. Refused while it owns anything. | S | [state](../lifecycle/state.md) |
-| `context backup --output-file <f> [--evidence <f>]` | Writes an encrypted backup with its recovery manifest and any supplied evidence. | X | [state](../lifecycle/state.md) |
-| `context restore --from-file <f> [--replace]` | Rebuilds a context from a backup. With `--replace`, restores a matching context while preserving newer evidence. | S | [state](../lifecycle/state.md) |
+| `context delete --name <name>` | Deletes a context. Refused while it owns anything. | S | [state](../lifecycle/state.md) |
 
 ## Git
 
 | Command | Does | Mark | Owner |
 | --- | --- | --- | --- |
-| `git repo list` | Lists the repositories with server, branch, head, state against the server, time of the last sync, applied mark and compatible mark. | R | [git](../gitops/git.md) |
-| `git repo log --name <n> [--path <p>] [--limit <n>]` | Shows the history, with the two marks. | R | [git](../gitops/git.md) |
-| `git repo clone --name <n> --output-dir <dir>` | Makes a working clone for a person. | X | [git](../gitops/git.md) |
-| `git repo sync [--name <list>]` | Syncs back now and prints the state of each repository. | C | [git](../gitops/git.md) |
-| `git repo publish [--name <list>] [--force]` | Pushes the copy, also to a server that `apply` built again. `--force` puts the copy back over a diverged server. | C; `--force` S | [git](../gitops/git.md) |
-| `git repo repair-access --server <name>` | Repairs lost Git access without publication or deployment. | S | [secrets](../trust/secrets.md) |
-| `git repo import --name <n>` | Takes the server's history as the copy. | C; S if commits of the copy would be lost | [git](../gitops/git.md) |
-| `git repo check [--name <list>] [--candidate <name>=<commit> ...]` | Checks local copies or a candidate set before deployment. Repeat `--candidate` once per changed repository. | R | [compatibility](../gitops/compatibility.md) |
-| `git repo delete --name <n>` | Removes the copy of a repository that is no longer declared. Never touches the server. | C; S if the server lacks commits | [git](../gitops/git.md) |
+| `git update [--name <name>] --from-dir <dir> [--message <text>] [--local]` | Makes the tree of a copy equal to a folder, as one commit. `--local` commits to the copy only. | C | [state](../lifecycle/state.md) |
+| `git list` | Lists the repositories with server, branch, head, state against the server, time of the last sync, applied mark and compatible mark. | R | [git](../gitops/git.md) |
+| `git log --name <name> [--path <path>] [--limit <count>]` | Shows the history, with the two marks. | R | [git](../gitops/git.md) |
+| `git clone --name <name> --output-dir <dir>` | Makes a working clone for a person. | X | [git](../gitops/git.md) |
+| `git sync [--name <list>]` | Syncs back now and prints the state of each repository. | C | [git](../gitops/git.md) |
+| `git publish [--name <list>] [--force]` | Pushes the copy, also to a server that `apply` built again. `--force` puts the copy back over a diverged server. | C; `--force` S | [git](../gitops/git.md) |
+| `git repair-access --server <name>` | Repairs lost Git access without publication or deployment. | S | [secrets](../trust/secrets.md) |
+| `git import --name <name>` | Takes the server's history as the copy. | C; S if commits of the copy would be lost | [git](../gitops/git.md) |
+| `git check [--name <list>] [--candidate <name>=<commit> ...]` | Checks local copies or a candidate set before deployment. Repeat `--candidate` once per changed repository. | R | [compatibility](../gitops/compatibility.md) |
+| `git delete --name <name>` | Removes the copy of a repository that is no longer declared. Never touches the server. | C; S if the server lacks commits | [git](../gitops/git.md) |
 
 ## Catalog
 
@@ -68,41 +94,44 @@ The catalog belongs to the controller and is shared by its contexts.
 
 | Command | Does | Mark | Owner |
 | --- | --- | --- | --- |
-| `catalog addon add (--from-file <tgz> \| --from-dir <dir>) [--sha256 <hex>]` | Adds a package and records its SHA-256. `--from-dir` packs the folder first. | C | [packages](../gitops/packages.md) |
+| `catalog addon add (--from-file <archive> \| --from-dir <dir>) [--sha256 <hex>]` | Adds a package and records its SHA-256. `--from-dir` packs the folder first. | C | [packages](../gitops/packages.md) |
 | `catalog addon list` | Lists the packages in the catalog. | R | [packages](../gitops/packages.md) |
-| `catalog addon info --name <n> [--version <v>]` | Shows the inputs and steps of a package, and where each input goes: Git or Bootwright. | R | [packages](../gitops/packages.md) |
-| `catalog addon export --name <n> --version <v> --output-dir <dir>` | Unpacks a package into a folder. | X | [packages](../gitops/packages.md) |
-| `catalog addon delete --name <n> --version <v>` | Deletes a package. Refused while a binding or a `metadata.yaml` of any context names that version. | C | [packages](../gitops/packages.md) |
-| `catalog artifact add --name <n> (--from-file <f> \| --from-url <url> \| --from-url-file <f>) [--sha256 <hex>]` | Adds a file that a step needs: OS install media, an installer, a client tool. `--from-url-file` reads a URL that holds a credential from a file, or `-` for standard input. | C | [trust](../trust/trust.md) |
+| `catalog addon show --name <name> [--version <version>]` | Shows the inputs and steps of a package, and where each input goes: Git or Bootwright. | R | [packages](../gitops/packages.md) |
+| `catalog addon export --name <name> --version <version> --output-dir <dir>` | Unpacks a package into a folder. | X | [packages](../gitops/packages.md) |
+| `catalog addon delete --name <name> --version <version>` | Deletes a package. Refused while a binding or a `metadata.yaml` of any context names that version. | C | [packages](../gitops/packages.md) |
+| `catalog artifact add --name <name> (--from-file <file> \| --from-url <url> \| --from-url-file <file>) [--sha256 <hex>]` | Adds a file that a step needs: OS install media, an installer, a client tool. `--from-url-file` reads a URL that holds a credential from a file, or `-` for standard input. | C | [trust](../trust/trust.md) |
+| `catalog artifact show --name <name>` | Shows a local artifact. | R | [trust](../trust/trust.md) |
 | `catalog artifact list` | Lists the artifacts in the catalog. | R | [trust](../trust/trust.md) |
-| `catalog artifact delete --name <n>` | Deletes an artifact. | C | [trust](../trust/trust.md) |
+| `catalog artifact delete --name <name>` | Deletes an artifact. | C | [trust](../trust/trust.md) |
 | `catalog verify` | Hashes every entry again and compares. | R | [trust](../trust/trust.md) |
 
 ## Secrets
 
 | Command | Does | Mark | Owner |
 | --- | --- | --- | --- |
-| `secret set (--name <n> \| --of <Kind>/<name>) [--part <p>] [--from-file <f>] [--expires <date>]` | Stores a value, from a file or from standard input. `--of` stores a produced value of an object, for example a saved kubeconfig. | C | [secrets](../trust/secrets.md) |
+| `secret set (--name <name> \| --of <Kind>/<name>) [--part <part>] [--from-file <file>] [--expires <date>]` | Stores a value, from a file or from standard input. `--of` stores a produced value of an object, for example a saved kubeconfig. | C | [secrets](../trust/secrets.md) |
 | `secret generate [--name <list>] [--renew]` | Generates declared values that are missing. `--renew` replaces them. | C | [secrets](../trust/secrets.md) |
+| `secret describe --name <name>` | Lists consumers, versions and expiration without values. | R | [secrets](../trust/secrets.md) |
+| `secret rotate --name <name>` | Coordinates managed Git grant rotation using a staged management credential. | C, S | [secrets](../trust/secrets.md) |
 | `secret list [--produced]` | Lists the declared Secrets with type, parts, expiry and `present`, `missing` or `unused`. `--produced` lists the produced values by object. | R | [secrets](../trust/secrets.md) |
-| `secret show (--name <n> \| --of <Kind>/<name>) --part <p> [--output-file <f>]` | Reveals one part. The only reveal command. | R (reveal) | [secrets](../trust/secrets.md) |
-| `secret delete --name <n>` | Removes a value. Refused while a record uses it. | C | [secrets](../trust/secrets.md) |
-| `secret rotate-key` | Encrypts the keyring under a new key. | C | [secrets](../trust/secrets.md) |
+| `secret reveal (--name <name> \| --of <Kind>/<name>) --part <part> [--output-file <file>]` | Reveals one part. The only reveal command. | R (reveal) | [secrets](../trust/secrets.md) |
+| `secret delete --name <name>` | Removes a value. Refused while a record uses it. | C | [secrets](../trust/secrets.md) |
+| `secret rekey` | Encrypts the keyring under a new key. | C | [secrets](../trust/secrets.md) |
 
 ## Machines
 
 | Command | Does | Mark | Owner |
 | --- | --- | --- | --- |
-| `machine rsh --name <m> [--ssh-user <u>] [--ssh-id-file <f>]` | Opens a shell on the machine. | X | [access](../trust/access.md) |
-| `machine exec (--name <list> \| -l <sel>) [--ssh-user <u>] [--ssh-id-file <f>] [--sudo] -- <command>` | Runs a command on many machines, with the output prefixed by machine. | X | [access](../trust/access.md) |
-| `machine cp --name <list> --from <src> --to <dst> [--overwrite] [--ssh-user <u>] [--ssh-id-file <f>]` | Copies files to machines. | C | [access](../trust/access.md) |
-| `machine enroll --name <m> [--ssh-user <u>] [--ssh-id-file <f> \| --ssh-ask-password]` | Sets up the declared lifecycle login on a `provided` machine. | C | [access](../trust/access.md) |
+| `machine rsh --name <machine> [--ssh-user <user>] [--ssh-id-file <file>]` | Opens a shell on the machine. | X | [access](../trust/access.md) |
+| `machine exec (--name <list> \| -l <selector>) [--ssh-user <user>] [--ssh-id-file <file>] [--sudo] -- <command>` | Runs a command on many machines, with the output prefixed by machine. | X | [access](../trust/access.md) |
+| `machine cp --name <list> --from <src> --to <dst> [--overwrite] [--ssh-user <user>] [--ssh-id-file <file>]` | Copies files to machines. | C | [access](../trust/access.md) |
+| `machine enroll --name <machine> [--ssh-user <user>] [--ssh-id-file <file> \| --ssh-ask-password]` | Sets up the declared lifecycle login on a `provided` machine. | C | [access](../trust/access.md) |
 | `machine trust --name <list>` | Records the SSH host key of a machine whose key Bootwright did not make at install: a `provided` machine, or an installed one whose host-key trust was lost. | S | [trust](../trust/trust.md) |
 | `machine discover --name <list>` | Reads the hardware and disk inventory. | C | [machines](../base/machines.md) |
-| `machine check --name <m>` | Reads power, hardware and media state through the provider. | R | [machines](../base/machines.md) |
-| `machine start --name <list>` | Powers machines on. The controller host is never a target. | C | [machines](../base/machines.md) |
-| `machine stop --name <list> [--hard]` | Powers machines off. The controller host is never a target. | C | [machines](../base/machines.md) |
-| `machine restart --name <list> [--hard]` | Restarts machines. The controller host is never a target. | C | [machines](../base/machines.md) |
+| `machine check --name <machine>` | Reads power, hardware and media state through the provider. | R | [machines](../base/machines.md) |
+| `machine power start --name <list>` | Powers machines on. The controller host is never a target. | C | [machines](../base/machines.md) |
+| `machine power stop --name <list> [--hard]` | Powers machines off. The controller host is never a target. | C | [machines](../base/machines.md) |
+| `machine power restart --name <list> [--hard]` | Restarts machines. The controller host is never a target. | C | [machines](../base/machines.md) |
 | `machine media eject --name <list>` | Ejects the virtual media through the BMC. | C | [machines](../base/machines.md) |
 | `machine bmc restart --name <list>` | Restarts the BMC of each machine through the BMC. | C | [machines](../base/machines.md) |
 
@@ -113,34 +142,38 @@ session refuses them ([access](../trust/access.md)).
 
 | Command | Does | Mark | Owner |
 | --- | --- | --- | --- |
-| `cluster rsh --name <c> [--node <n>] [--ssh-user <u>] [--ssh-id-file <f>]` | Opens a shell on a node of the cluster. | X | [access](../trust/access.md) |
-| `cluster exec --name <c> [--node <list>] [--ssh-user <u>] [--ssh-id-file <f>] [--sudo] -- <command>` | Runs a command on nodes of the cluster. | X | [access](../trust/access.md) |
-| `cluster oc --name <c> -- <args>` | Runs the vendor client `oc` of the cluster's version with Bootwright's identity. | X | [access](../trust/access.md) |
-| `cluster kubectl --name <c> -- <args>` | Runs the vendor client `kubectl` of the cluster's version with Bootwright's identity. | X | [access](../trust/access.md) |
+| `cluster rsh --name <cluster> [--node <name>] [--ssh-user <user>] [--ssh-id-file <file>]` | Opens a shell on a node of the cluster. | X | [access](../trust/access.md) |
+| `cluster exec --name <cluster> [--node <list>] [--ssh-user <user>] [--ssh-id-file <file>] [--sudo] -- <command>` | Runs a command on nodes of the cluster. | X | [access](../trust/access.md) |
+| `cluster oc --name <cluster> -- <args>` | Runs the vendor client `oc` of the cluster's version with Bootwright's identity. | X | [access](../trust/access.md) |
+| `cluster kubectl --name <cluster> -- <args>` | Runs the vendor client `kubectl` of the cluster's version with Bootwright's identity. | X | [access](../trust/access.md) |
 
 ## Controller and general
 
 | Command | Does | Mark | Owner |
 | --- | --- | --- | --- |
-| `install` | Prepares the controller host: packages, runtime, timer units, the default add-ons in the catalog. | C | [controller](../base/controller.md) |
-| `uninstall` | Removes Bootwright from the controller host. Refused while any context exists. | C | [controller](../base/controller.md) |
-| `policy set --from-file <f>` | Sets the `SessionAccessPolicy`. Acts on the policy of the context of `--context` (default: the current context). Host administrator only. | C | [access](../trust/access.md) |
-| `policy show` | Shows the `SessionAccessPolicy`. Acts on the policy of the context of `--context` (default: the current context). Host administrator; through the delegated entry, only the caller's own grants ([access](../trust/access.md)). | R | [access](../trust/access.md) |
-| `policy delete` | Deletes the `SessionAccessPolicy`. Acts on the policy of the context of `--context` (default: the current context). Host administrator only. | C | [access](../trust/access.md) |
+| `controller status` | Shows the installed controller and runtime identity. | R | [controller](../base/controller.md) |
+| `controller check` | Checks the installation and runtime integrity. | R | [controller](../base/controller.md) |
+| `controller install` | Prepares the controller host: packages, runtime, timer units, the default add-ons in the catalog. | C | [controller](../base/controller.md) |
+| `controller uninstall` | Removes Bootwright from the controller host. Refused while any context exists. | C | [controller](../base/controller.md) |
+| `access check --user <user> --kind Machine --name <name> --action rsh` | Tests delegated shell permission. | R | [access](../trust/access.md) |
+| `access check --user <user> --kind Machine --name <name> --action exec -- <command>` | Tests the exact command without executing it. | R | [access](../trust/access.md) |
+| `access set --from-file <file>` | Sets the `SessionAccessPolicy`. Acts on the policy of the context of `--context` (default: the current context). Host administrator only. | C | [access](../trust/access.md) |
+| `access show` | Shows the `SessionAccessPolicy`. Acts on the policy of the context of `--context` (default: the current context). Host administrator; through the delegated entry, only the caller's own grants ([access](../trust/access.md)). | R | [access](../trust/access.md) |
+| `access delete` | Deletes the `SessionAccessPolicy`. Acts on the policy of the context of `--context` (default: the current context). Host administrator only. | C | [access](../trust/access.md) |
 | `version` | Prints the version of Bootwright. | X | [cli](cli.md) |
 | `help` | Prints the top-level help. | X | [cli](cli.md) |
-| `completion --shell <s>` | Prints the shell completion script. | X | [cli](cli.md) |
-| `explain --code <c>` | Prints the diagnostics row of a code. | X | [cli](cli.md) |
-| `schema [--kind <K>] [--view authored\|effective]` | Prints the authored or effective JSON schema of the kinds. | X | [cli](cli.md) |
+| `completion --shell <shell>` | Prints the shell completion script. | X | [cli](cli.md) |
+| `explain --code <code>` | Prints the diagnostics row of a code. | X | [cli](cli.md) |
+| `schema [--kind <kind>] [--view authored\|effective]` | Prints the authored or effective JSON schema of the kinds. | X | [cli](cli.md) |
 
 ## Not in the tree
 
 The tree has no `render`, `sbom`, `history`, `rebind-host`,
 `cluster update-admin-creds`, `cluster kubeconfig`, `cluster keyring`,
-`git repo info`, `git repo status`, `git server ...` or `catalog media`
+`git info`, `git status`, `git server ...` or `catalog media`
 command, and no sign-on suspend or resume command. No command has the flags
 `--until`, `--stage`, `--keep-going`, `--parallelism` or `--authorize`. To
-read a history, use `git repo log` and `status`. Install media are artifacts
+read a history, use `git log` and `status`. Install media are artifacts
 of the catalog. The delegated entry `__bootwright_delegate` of
 [access](../trust/access.md) is the one unlisted command: only `sudo` runs
 it, and help and completion never show it.

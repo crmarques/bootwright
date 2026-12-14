@@ -21,6 +21,19 @@ func TestDiffHonorsPendingScope(t *testing.T) {
 		}
 	}
 	run("context", "init", "--name", "test", "--from-dir", "../../examples/standalone/input-files", "--yes")
+	run("context", "use", "--name", "test")
+	run("context", "current")
+	run("context", "show")
+	run("maintenance", "status")
+	for _, mode := range []string{"--offline", "--observe"} {
+		run("preflight", mode, "--kind", "NTPServer", "--name", "time", "-o", "json")
+		if mode == "--offline" && !strings.Contains(out.String(), `"status":"unverified"`) {
+			t.Fatal("reported offline observations", out.String())
+		}
+		if !strings.Contains(out.String(), "NTPServer/time") || strings.Contains(out.String(), "acceptanceId") || fixture.writes != 0 {
+			t.Fatal(out.String())
+		}
+	}
 	run("apply", "--context", "test", "--kind", "NTPServer", "--name", "time", "--yes")
 	active, err := app.Store.Open("test")
 	if err != nil {
@@ -45,8 +58,33 @@ func TestDiffHonorsPendingScope(t *testing.T) {
 			t.Fatal(out.String())
 		}
 	}
+	id := state.Last.ID
+	for _, verb := range []string{"list", "show", "resume", "replan"} {
+		args := []string{"operation", verb, "-o", "json"}
+		if verb != "list" {
+			args = append(args, "--id", id)
+		}
+		if verb == "resume" || verb == "replan" {
+			args = append(args, "--dry-run")
+		}
+		run(args...)
+		if !strings.Contains(out.String(), "operation "+verb) || (verb == "list" || verb == "show") && !strings.Contains(out.String(), id) || verb != "list" && !strings.Contains(out.String(), "NTPServer") {
+			t.Fatalf("%v: %s", args, out.String())
+		}
+	}
+	for _, line := range []string{"operation resume --id op-stale --yes", "operation replan --id op-stale --yes", "operation show --id ../records", "maintenance resume --id bad --yes", "maintenance cancel --id bad --yes", "preflight"} {
+		out.Reset()
+		if app.Run(t.Context(), strings.Fields(line)) != 3 {
+			t.Fatalf("%s: %s", line, out.String())
+		}
+	}
 	after, err := active.Records()
 	if err != nil || after.Revision != state.Revision || fixture.writes != 1 {
 		t.Fatal("preview changed records or service", err)
+	}
+	run("operation", "resume", "--id", id, "--yes")
+	after, err = active.Records()
+	if err != nil || !after.Last.Complete || after.Last.Scope != state.Last.Scope || after.Last.ID == id || fixture.writes != 1 {
+		t.Fatal("resume lost scope or repeated writes", err)
 	}
 }

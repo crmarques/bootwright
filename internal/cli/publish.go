@@ -119,6 +119,9 @@ func (c *command) publishCopies(ctx context.Context, active workspace.Context, p
 	if err != nil {
 		return err
 	}
+	if state.Replacement != nil {
+		return pendingReplacement
+	}
 	if proposal == nil && state.Last != nil && !state.Last.Complete {
 		return errors.New("apply.pending-object")
 	}
@@ -219,7 +222,7 @@ func (c *command) publishCopies(ctx context.Context, active workspace.Context, p
 				row.Displaced = comparison.Displaced
 				effect := map[string]any{"class": "data-loss", "object": record.Object, "head": target, "server": base, "project": record.Receipts[0].UID, "route": record.Receipts[0].Name, "lost": row.Displaced, "commits": row.Commits, "packages": row.Packages}
 				if len(row.Displaced) > 0 {
-					replacement, err := providers.PlanReplacement(ctx, c.Store, view, record, result.plan, result.Commits, base)
+					replacement, err := providers.PlanReplacement(ctx, c.Store, view, record, result.plan, result.Commits, base, result.Checks)
 					if err != nil && !c.dry {
 						return onlineError(err)
 					}
@@ -233,7 +236,7 @@ func (c *command) publishCopies(ctx context.Context, active workspace.Context, p
 				effects = append(effects, effect)
 			}
 			if !c.dry && len(row.Displaced) == 0 {
-				push, err := providers.PlanPush(ctx, c.Store, view, record, result.plan, result.Commits, base)
+				push, err := providers.PlanPush(ctx, c.Store, view, record, result.plan, result.Commits, base, result.Checks)
 				if err != nil {
 					return onlineError(err)
 				}

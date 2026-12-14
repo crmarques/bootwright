@@ -37,13 +37,26 @@ func TestPublishedBlueprintReview(t *testing.T) {
 		}
 	}
 	backend := cgi.Handler{Path: filepath.Join(strings.TrimSpace(string(git)), "git-http-backend"), Env: []string{"GIT_PROJECT_ROOT=" + root, "GIT_HTTP_EXPORT_ALL=1", "GIT_CONFIG_NOSYSTEM=1", "HOME=/dev/null"}}
-	var calls atomic.Int32
+	var calls, reads atomic.Int32
+	var verifying, interrupt atomic.Bool
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
 		_, pass, _ := r.BasicAuth()
 		if pass != "test-editor" && (pass != "test-reader" || strings.HasSuffix(r.URL.Path, "/git-receive-pack")) {
 			w.WriteHeader(403)
 			return
+		}
+		if verifying.Load() {
+			discovery := r.URL.Query().Get("service") == "git-upload-pack"
+			if pass != "test-reader" || !discovery && !strings.HasSuffix(r.URL.Path, "/git-upload-pack") {
+				t.Error("backup attempted a non-reader operation")
+				w.WriteHeader(403)
+				return
+			}
+			if discovery && reads.Add(1) > 1 && interrupt.Load() {
+				w.WriteHeader(503)
+				return
+			}
 		}
 		backend.ServeHTTP(w, r)
 	}))
@@ -106,8 +119,28 @@ func TestPublishedBlueprintReview(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := engine.Record{Action: "publish", Object: "GitRepository/blueprint", Outcome: "done", Commit: head, Pins: pins, Receipts: []engine.Receipt{{Kind: "GitBranch", Name: remote.URL + "#main", UID: "42", Basis: head}}}
-	if err = c.Save(&engine.State{Last: &engine.Operation{ID: "op-" + strings.Repeat("b", 32), Plan: &plan.Plan{}, Complete: true}, Records: map[string]engine.Record{r.Object: r}}); err != nil {
+	if err = c.Save(&engine.State{Last: &engine.Operation{ID: "op-" + strings.Repeat("b", 32), Plan: &plan.Plan{}, Command: "apply", Commit: head, Commits: map[string]string{api.Blueprint: head}, Complete: true}, Records: map[string]engine.Record{r.Object: r}}); err != nil {
 		t.Fatal(err)
+	}
+	backup := func(fail bool) workspace.Point {
+		t.Helper()
+		reads.Store(0)
+		interrupt.Store(fail)
+		verifying.Store(true)
+		defer verifying.Store(false)
+		app.In = strings.NewReader("test archive passphrase")
+		run(0, "recovery", "backup", "--output-file", filepath.Join(t.TempDir(), "archive"))
+		status, err := c.BackupStatus(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return status.Point
+	}
+	if p := backup(false); p.GitOpsChecked.IsZero() || len(p.Gaps) != 0 || reads.Load() != 2 {
+		t.Fatalf("backup did not verify the published revision, reads=%d gaps=%v", reads.Load(), p.Gaps)
+	}
+	if p := backup(true); !p.GitOpsChecked.IsZero() || len(p.Gaps) == 0 || reads.Load() < 2 {
+		t.Fatal("lost the second read without a gap", p.Gaps)
 	}
 	file := filepath.Join(input, "infra-basic.yaml")
 	raw, err := os.ReadFile(file)
@@ -119,7 +152,7 @@ func TestPublishedBlueprintReview(t *testing.T) {
 	}
 	update := func(want int, flags ...string) string {
 		t.Helper()
-		return run(want, append([]string{"context", "update", "--from-dir", input}, flags...)...)
+		return run(want, append([]string{"git", "update", "--from-dir", input}, flags...)...)
 	}
 	preview := update(0, "--dry-run")
 	if !strings.Contains(preview, head) || preview != update(0, "--dry-run") {
@@ -140,14 +173,20 @@ func TestPublishedBlueprintReview(t *testing.T) {
 	if err != nil || local == head {
 		t.Fatal("local change lost")
 	}
-	run(0, "git", "repo", "publish", "--dry-run")
-	run(3, "git", "repo", "publish", "--yes")
-	if result := run(0, "git", "repo", "import", "--name", "blueprint", "--dry-run"); !strings.Contains(result, local) || !strings.Contains(result, "acceptanceId") {
+	run(0, "git", "publish", "--dry-run")
+	run(3, "git", "publish", "--yes")
+	if result := run(0, "git", "import", "--name", "blueprint", "--dry-run"); !strings.Contains(result, local) || !strings.Contains(result, "acceptanceId") {
 		t.Fatal(result)
 	}
-	run(3, "git", "repo", "import", "--name", "blueprint", "--yes")
+	run(3, "git", "import", "--name", "blueprint", "--yes")
 	if h, _ := c.Head(ctx); h != local {
 		t.Fatal("lost local change without acceptance")
+	}
+	if err = c.Publish(ctx, remote, head, local); err != nil {
+		t.Fatal(err)
+	}
+	if p := backup(false); !p.GitOpsChecked.IsZero() || len(p.Gaps) == 0 || reads.Load() != 1 {
+		t.Fatal("treated an advanced branch as the verified checkpoint", p.Gaps)
 	}
 }
 
@@ -173,7 +212,7 @@ func TestDeleteOrphanedCopy(t *testing.T) {
 	run := func(want int, options ...string) string {
 		t.Helper()
 		out.Reset()
-		if code := app.Run(ctx, append([]string{"git", "repo", "delete", "--context", "lab", "--name", "platform", "-o", "json"}, options...)); code != want {
+		if code := app.Run(ctx, append([]string{"git", "delete", "--context", "lab", "--name", "platform", "-o", "json"}, options...)); code != want {
 			t.Fatalf("exit %d %s", code, out.String())
 		}
 		var result struct{ Operation operationInfo }

@@ -13,7 +13,7 @@ import (
 )
 
 func (c *command) power(ctx context.Context) error {
-	verb := strings.TrimPrefix(c.path, "machine ")
+	verb := strings.TrimPrefix(strings.TrimPrefix(c.path, "machine "), "power ")
 	if verb == "media eject" {
 		verb = "eject-media"
 	}
@@ -25,6 +25,9 @@ func (c *command) power(ctx context.Context) error {
 	}
 	active, err := c.Store.Open(c.context)
 	if err != nil {
+		return err
+	}
+	if err = active.RequireActive(); err != nil {
 		return err
 	}
 	c.context = active.Name
@@ -49,6 +52,9 @@ func (c *command) power(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if state.Replacement != nil {
+		return pendingReplacement
+	}
 	machines := map[string]*api.MachineSpec{}
 	for _, o := range b.Objects {
 		if !scope.Matches(o) {
@@ -68,7 +74,7 @@ func (c *command) power(ctx context.Context) error {
 		return err
 	}
 	op := &engine.Operation{Commit: head, Plan: graph}
-	drivers, err := providers.Bind(c.Store, active, b, op, c.Local, false)
+	drivers, err := providers.Bind(ctx, c.Store, active, b, op, c.Local, false)
 	if err != nil {
 		return err
 	}

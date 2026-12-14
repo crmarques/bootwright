@@ -32,7 +32,7 @@ type delegation struct {
 
 func canDelegate(path string) bool {
 	switch path {
-	case "machine rsh", "machine exec", "cluster rsh", "cluster exec", "policy show":
+	case "machine rsh", "machine exec", "cluster rsh", "cluster exec", "access show":
 		return true
 	}
 	return false
@@ -214,6 +214,20 @@ func (c *command) admissionEvidence(ctx context.Context, active workspace.Contex
 
 func (c *command) admit(ctx context.Context, active workspace.Context, b *blueprint.Admission, names, args []string) error {
 	d := c.delegate
+	approved := map[string]string{}
+	if err := c.checkGrants(ctx, active, b, d, names, args, approved); err != nil {
+		return err
+	}
+	for _, name := range names {
+		if err := d.audit(ctx, c.path, name, approved[name], "admitted"); err != nil {
+			return denied
+		}
+	}
+	d.admitted = true
+	return nil
+}
+
+func (c *command) checkGrants(ctx context.Context, active workspace.Context, b *blueprint.Admission, d *delegation, names, args []string, approved map[string]string) error {
 	doc, err := c.Store.Policy(active)
 	if err != nil {
 		return denied
@@ -230,7 +244,6 @@ func (c *command) admit(ctx context.Context, active workspace.Context, b *bluepr
 	if err != nil {
 		return err
 	}
-	approved := map[string]string{}
 	for _, name := range names {
 		c.deniedTarget = name
 		machine := evidence["Machine/"+name]
@@ -242,7 +255,7 @@ func (c *command) admit(ctx context.Context, active workspace.Context, b *bluepr
 		if err != nil {
 			return denied
 		}
-		clusterOK := strings.HasPrefix(c.path, "machine ")
+		clusterOK := c.path == "access check" || strings.HasPrefix(c.path, "machine ")
 		for _, o := range b.Objects {
 			if o.Kind == api.Machine || !member(o, name) {
 				continue
@@ -277,11 +290,47 @@ func (c *command) admit(ctx context.Context, active workspace.Context, b *bluepr
 			return denied
 		}
 	}
-	for _, name := range names {
-		if err := d.audit(ctx, c.path, name, approved[name], "admitted"); err != nil {
+
+	return nil
+}
+
+func (c *command) accessCheck(ctx context.Context) error {
+	u, err := user.Lookup(c.user)
+	if err != nil {
+		return denied
+	}
+	uid, err := strconv.Atoi(u.Uid)
+	if err != nil || uid <= 0 {
+		return denied
+	}
+	groups, err := u.GroupIds()
+	if err != nil {
+		return denied
+	}
+	d := &delegation{account: privilege.Account{Name: u.Username, UID: uid}}
+	for _, g := range groups {
+		id, err := strconv.ParseUint(g, 10, 32)
+		if err != nil {
 			return denied
 		}
+		d.account.Groups = append(d.account.Groups, uint32(id))
 	}
-	d.admitted = true
+	active, err := c.Store.Open(c.context)
+	if err != nil {
+		return err
+	}
+	c.context = active.Name
+	if err = active.RequireActive(); err != nil {
+		return err
+	}
+	b, _, err := c.load(ctx)
+	if err != nil {
+		return err
+	}
+	approved := map[string]string{}
+	if err = c.checkGrants(ctx, active, b, d, []string{c.name}, c.argv, approved); err != nil {
+		return err
+	}
+	c.result = map[string]any{"user": u.Username, "machine": c.name, "action": c.action, "grant": approved[c.name], "allowed": true}
 	return nil
 }

@@ -229,6 +229,15 @@ func (g *graph) builtin(o api.Object) error {
 				s.Needs = append(slices.Clone(s.Needs), allocate.ID)
 			}
 		}
+		if spec.OS.Install != nil {
+			s.Initial, err = stepRequest(s, spec.OS.Install)
+			if err != nil {
+				return err
+			}
+			normalized := *spec
+			normalized.OS.Install = &api.MachineInstall{}
+			o.Spec = &normalized
+		}
 		if spec.OS.ClusterInstalled != nil && spec.Hardware.HostRef != "" {
 			s.Action = "claim"
 		} else if spec.OS.Provided == nil {
@@ -291,6 +300,14 @@ func (g *graph) builtin(o api.Object) error {
 	case *api.CephClusterSpec:
 		s.Timeout = "6h"
 		s.Action = "install"
+		s.Initial, err = stepRequest(s, []any{spec.Release, spec.Orchestration.PreflightPackageVersion})
+		if err != nil {
+			return err
+		}
+		normalized := *spec
+		normalized.Release = api.CephRelease{}
+		normalized.Orchestration.PreflightPackageVersion = ""
+		o.Spec = &normalized
 	case *api.CephReplicationSpec:
 		s.Timeout = "6h"
 		s.Action = "configure"
@@ -308,7 +325,14 @@ func (g *graph) builtin(o api.Object) error {
 		s.Action = "configure"
 	case *api.CephPlacementPolicySpec, *api.CephPoolSpec, *api.CephRBDImageSpec, *api.CephClientSpec, *api.CephFilesystemSpec, *api.CephSubvolumeSpec, *api.CephObjectGatewaySpec, *api.CephObjectUserSpec, *api.CephObjectBucketSpec, *api.CephNFSExportSpec, *api.CephSMBResourceSpec:
 		s.Action = "configure"
-	case *api.BareMetalHostSpec, *api.EgressProfileSpec, *api.EnvironmentSpec, *api.EntitlementSpec, *api.MachineNetworkConfigSpec, *api.MachineInstallProfileSpec, *api.OIDCProviderSpec, *api.LDAPServerSpec, *api.LoadBalancerSpec:
+	case *api.EnvironmentSpec:
+		// Execution tools are pinned separately from every consumer's desired state.
+		env := *spec
+		env.BuildTools = nil
+		o.Spec = &env
+		g.declarations[key] = o
+		return nil
+	case *api.BareMetalHostSpec, *api.EgressProfileSpec, *api.EntitlementSpec, *api.MachineNetworkConfigSpec, *api.MachineInstallProfileSpec, *api.OIDCProviderSpec, *api.LDAPServerSpec, *api.LoadBalancerSpec:
 		g.declarations[key] = o
 		return nil
 	case *api.MachineProviderSpec:
@@ -354,36 +378,47 @@ func (g *graph) builtin(o api.Object) error {
 // The consumer pins the declaration and depends on the credentials it reads.
 func (g *graph) resolveDeclarations() error {
 	for id, s := range g.steps {
-		inputs := map[string]any{}
 		var deps []string
-		var expand func(string)
-		expand = func(key string) {
+		live, initial := map[string]any{}, map[string]any{}
+		var expand func(string, bool)
+		expand = func(key string, creation bool) {
 			o, ok := g.declarations[key]
 			if !ok {
-				deps = append(deps, key)
+				if !slices.Contains(deps, key) {
+					deps = append(deps, key)
+				}
 				return
+			}
+			inputs := live
+			if s.Initial != "" && (creation || o.Kind == api.MachineInstallProfile || strings.HasPrefix(s.Object, "OpenShiftCluster/")) {
+				inputs = initial
+				creation = true
 			}
 			if _, seen := inputs[key]; seen {
 				return
 			}
 			inputs[key] = o.Spec
-			for _, d := range g.b.Needs[key] {
-				expand(d)
+			for _, dep := range g.b.Needs[key] {
+				expand(dep, creation)
 			}
 		}
 		for _, key := range s.Needs {
-			expand(key)
+			expand(key, false)
 		}
-		if len(inputs) > 0 {
-			pin := &s.Request
-			if s.Initial != "" {
-				pin = &s.Initial
+		for _, part := range []struct {
+			pin    *string
+			inputs map[string]any
+		}{{&s.Request, live}, {&s.Initial, initial}} {
+			if len(part.inputs) == 0 {
+				continue
 			}
-			raw, err := json.Marshal([]any{*pin, inputs})
+			raw, err := json.Marshal([]any{*part.pin, part.inputs})
 			if err != nil {
 				return err
 			}
-			*pin = fmt.Sprintf("%x", sha256.Sum256(raw))
+			*part.pin = fmt.Sprintf("%x", sha256.Sum256(raw))
+		}
+		if len(live)+len(initial) > 0 {
 			s.Needs = deps
 			g.steps[id] = s
 		}

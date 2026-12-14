@@ -210,14 +210,14 @@ func TestNativeKubeVirt(t *testing.T) {
 	if err = os.WriteFile(path, bytes.Replace(data, []byte("diskGiB: 16"), []byte("diskGiB: 32"), 1), 0600); err != nil {
 		t.Fatal(err)
 	}
-	run(0, "context", "update", "--from-dir", revised, "--yes")
+	run(0, "git", "update", "--from-dir", revised, "--yes")
 	run(0, "apply", "--dry-run")
 	if !strings.Contains(out.String(), "apply.initial-field-changed") {
 		t.Fatal("no initial value note", out.String())
 	}
 	run(0, "apply", "--yes")
 	archive := filepath.Join(t.TempDir(), "backup")
-	run(0, "context", "backup", "--output-file", archive)
+	run(0, "recovery", "backup", "--output-file", archive)
 	active, err := app.Store.Open("test")
 	if err != nil {
 		t.Fatal(err)
@@ -234,8 +234,9 @@ func TestNativeKubeVirt(t *testing.T) {
 		t.Fatal(err)
 	}
 	app.Store.Root = t.TempDir()
-	consent := run(0, "context", "restore", "--from-file", archive, "--dry-run")
-	run(0, "context", "restore", "--from-file", archive, "--accept", consent)
+	app.reviewController = isolatedController
+	consent := run(0, "recovery", "restore", "--from-file", archive, "--dry-run")
+	run(0, "recovery", "restore", "--from-file", archive, "--accept", consent)
 	run(0, "context", "use", "--name", "test")
 	if len(status.Point.Survivors) == 0 || len(status.Point.Gaps) != 0 {
 		t.Fatal(status.Point)
@@ -244,26 +245,26 @@ func TestNativeKubeVirt(t *testing.T) {
 	previous := vm
 	vm = nil
 	mu.Unlock()
-	if approval := run(0, "apply", "--recover", status.Point.ID, "--dry-run"); approval != "" {
+	if approval := run(0, "recovery", "activate", "--point", status.Point.ID, "--dry-run"); approval != "" {
 		t.Fatal("approved replacement of a missing survivor")
 	}
 	mu.Lock()
 	vm = previous
 	mu.Unlock()
-	id := run(0, "apply", "--recover", status.Point.ID, "--dry-run")
+	id := run(0, "recovery", "activate", "--point", status.Point.ID, "--dry-run")
 	if id == "" {
 		t.Fatal(out.String())
 	}
-	run(0, "apply", "--recover", status.Point.ID, "--accept", id)
+	run(0, "recovery", "activate", "--point", status.Point.ID, "--accept", id)
 	run(0, "machine", "check", "--name", "guest")
 	if !strings.Contains(out.String(), `"media":"none"`) || !strings.Contains(out.String(), `"power":"off"`) {
 		t.Fatal(out.String())
 	}
 	run(3, "machine", "bmc", "restart", "--name", "guest", "--yes")
-	run(0, "machine", "start", "--name", "guest", "--dry-run")
-	run(0, "machine", "start", "--name", "guest", "--yes")
-	run(0, "machine", "restart", "--name", "guest", "--hard", "--yes")
-	run(0, "machine", "stop", "--name", "guest", "--yes")
+	run(0, "machine", "power", "start", "--name", "guest", "--dry-run")
+	run(0, "machine", "power", "start", "--name", "guest", "--yes")
+	run(0, "machine", "power", "restart", "--name", "guest", "--hard", "--yes")
+	run(0, "machine", "power", "stop", "--name", "guest", "--yes")
 	id = run(0, "destroy", "--kind", "Machine", "--name", "guest", "--dry-run")
 	if id == "" {
 		t.Fatal("disk removal missing consent")

@@ -67,7 +67,7 @@ func (c *command) changeLayer(ctx context.Context, active workspace.Context, fil
 }
 
 func (c *command) repositories(ctx context.Context) error {
-	log := c.path == "git repo log"
+	log := c.path == "git log"
 	if log && (c.name == "" || c.limit < 1) {
 		return invalid("--name and a positive limit are required")
 	}

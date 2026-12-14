@@ -57,6 +57,9 @@ func fixture(t *testing.T) (*Host, *[]string) {
 func TestControllerLifecycle(t *testing.T) {
 	h, calls := fixture(t)
 	ctx := t.Context()
+	if status, err := h.Status(); err != nil || status.Installed {
+		t.Fatalf("before install: %+v %v", status, err)
+	}
 	approvals := 0
 	approve := func(p Changes) error { approvals++; return nil }
 	if _, err := h.Enter(ctx, &runner.Ansible{}); !errors.Is(err, NotInstalled) {
@@ -71,6 +74,9 @@ func TestControllerLifecycle(t *testing.T) {
 	}
 	if _, err = h.Setup(ctx, false, false, approve); err != nil {
 		t.Fatal(err)
+	}
+	if status, err := h.Status(); err != nil || !status.Installed || !status.MatchesBuild || status.Runtime == "" {
+		t.Fatalf("after install: %+v %v", status, err)
 	}
 	if approvals != 1 || !slices.Equal(*calls, []string{"dnf -y install git", "systemctl daemon-reload"}) {
 		t.Fatal(approvals, *calls)

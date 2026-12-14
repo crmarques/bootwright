@@ -37,7 +37,7 @@ func (g *graph) immutable(o api.Object) (string, error) {
 			fixed = []any{"baremetal"}
 		}
 	case *api.MachineSpec:
-		fixed = []any{s.SiteRef, s.OS}
+		fixed = []any{s.SiteRef, s.OS.Install != nil, s.OS.ClusterInstalled != nil, s.OS.Provided != nil, s.OS.Uninstalled != nil}
 		h := s.Hardware
 		if h == nil {
 			break
@@ -105,7 +105,7 @@ func (g *graph) immutable(o api.Object) (string, error) {
 	case *api.CephObjectBucketSpec:
 		fixed = []any{s.ClusterRef, s.ObjectGatewayRef, s.OwnerRef}
 	case *api.CephClusterSpec:
-		fixed = []any{s.Release, s.Orchestration.PreflightPackageVersion, s.Topology.BootstrapMachineRef, s.Topology.Stretch, s.Networking.PublicNetworkRefs, s.Networking.ClusterNetworkRefs, s.Security.FIPS != nil && *s.Security.FIPS, s.Vendor}
+		fixed = []any{s.Topology.BootstrapMachineRef, s.Topology.Stretch, s.Networking.PublicNetworkRefs, s.Networking.ClusterNetworkRefs, s.Security.FIPS != nil && *s.Security.FIPS, s.Vendor}
 	default:
 		return "", nil
 	}

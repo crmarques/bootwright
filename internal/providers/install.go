@@ -22,7 +22,6 @@ import (
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/services"
-	"github.com/crmarques/bootwright/internal/workspace"
 )
 
 type preparingRunner interface {
@@ -354,10 +353,7 @@ func (d clusterInstall) node(ctx context.Context, j *installJob, n installNode, 
 		j.installValues["serial"+suffix] = base64.StdEncoding.EncodeToString([]byte(allocation))
 		node["substrate"], node["physical"], node["controllerKind"] = "kubevirt", false, "kubevirt"
 		port["endpoint"], port["mediaVolume"], controller["endpoint"] = endpoint, host.name+"-media", endpoint
-		j.installValues["virtctl"], err = d.tool("virtctl", workspace.VirtctlRelease)
-		if err != nil {
-			return nil, err
-		}
+
 		if k.HostClusterRef != "" {
 			j.installParts[user], err = host.host.issueConfig(ctx, write, "4h")
 		} else {
@@ -368,6 +364,14 @@ func (d clusterInstall) node(ctx context.Context, j *installJob, n installNode, 
 		if err != nil {
 			return nil, err
 		}
+		tool, err := d.virtClient(ctx, host.host.name, j.installParts[user])
+		if err != nil {
+			return nil, err
+		}
+		if selected := j.installValues["virtctl"]; selected != "" && selected != tool {
+			return nil, unavailableTool
+		}
+		j.installValues["virtctl"] = tool
 	default:
 		return nil, installUnverified
 	}
@@ -428,6 +432,9 @@ func (d clusterInstall) verify(ctx context.Context, c cluster, r engine.Record) 
 	return d.verifyInstalled(ctx, c, r, false)
 }
 func (d clusterInstall) verifyInstalled(ctx context.Context, c cluster, r engine.Record, replayed bool) (engine.Observation, error) {
+	return d.verifyRoster(ctx, c, r, replayed, false)
+}
+func (d clusterInstall) verifyRoster(ctx context.Context, c cluster, r engine.Record, replayed, replacing bool) (engine.Observation, error) {
 	var result engine.Observation
 	version, err := c.get(ctx, api.ResourceCheck{Kind: "ClusterVersion", APIVersion: "config.openshift.io/v1", Name: "version"})
 	if err != nil {
@@ -475,7 +482,7 @@ func (d clusterInstall) verifyInstalled(ctx context.Context, c cluster, r engine
 		}
 		receipts = append(receipts, engine.Receipt{Kind: "Node", Name: n.host, UID: uid(node), Basis: id})
 	}
-	if len(r.Receipts) == 0 || advanced {
+	if replacing || len(r.Receipts) == 0 || advanced {
 		v, apis, err := liveCapabilities(ctx, c)
 		if err != nil {
 			return result, err
@@ -498,7 +505,7 @@ func (d clusterInstall) verifyInstalled(ctx context.Context, c cluster, r engine
 			return entry.Kind == "OpenShiftRelease" || entry.Kind == "KubernetesAPI"
 		})
 	}
-	if len(r.Receipts) > 0 && !slices.Equal(stable(receipts), stable(r.Receipts)) {
+	if !replacing && len(r.Receipts) > 0 && !slices.Equal(stable(receipts), stable(r.Receipts)) {
 		return engine.Observation{State: "foreign"}, nil
 	}
 	result = engine.Observation{State: "present", Verified: true, Identity: id, Receipts: receipts, Pin: r.ApprovedPin, Advanced: advanced}

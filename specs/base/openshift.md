@@ -392,7 +392,7 @@ Keep a receipt for each verified approval and the resulting node UID.
   isolation, permanent loss, native safety checks and approval of data loss.
 - **OPENSHIFT-44** If a node entry leaves `spec.nodes` while its Machine stays
   declared, `validate` MUST refuse the cluster (`openshift.invalid`).
-  Rests on DEC-98.
+  See DEC-98.
 
 Only `destroy` of the Machine removes a node. OPENSHIFT-44 directs the
 operator to remove both declarations in one `blueprint` commit and run

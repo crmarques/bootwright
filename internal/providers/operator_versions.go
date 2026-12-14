@@ -3,6 +3,7 @@ package providers
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/engine"
@@ -60,7 +61,7 @@ func OperatorDifferences(ctx context.Context, run engine.Execution) []string {
 		if err != nil {
 			continue
 		}
-		for _, obj := range set.objects {
+		for _, obj := range set.observedObjects() {
 			key := name + "/" + keyOf(resource(obj))
 			if seen[key] {
 				continue
@@ -75,4 +76,18 @@ func OperatorDifferences(ctx context.Context, run engine.Execution) []string {
 		}
 	}
 	return notes
+}
+
+// Include subscriptions created from embedded specifications for read-only
+// comparisons. These references must never enter the native write set.
+func (set resources) observedObjects() []object {
+	objects := slices.Clip(set.objects)
+	for _, t := range set.approvals {
+		ref := t.subscription
+		if slices.ContainsFunc(objects, func(o object) bool { return resource(o) == ref }) {
+			continue
+		}
+		objects = append(objects, object{"kind": ref.Kind, "apiVersion": ref.APIVersion, "metadata": object{"name": ref.Name, "namespace": ref.Namespace}, "spec": object{"startingCSV": t.csv}})
+	}
+	return objects
 }

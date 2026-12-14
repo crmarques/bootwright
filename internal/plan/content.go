@@ -61,11 +61,10 @@ func (p *Plan) PinContent(b *blueprint.Admission, commits map[string]string, rea
 			if repo == "" || b.GitOpsBindingID(s.Target, repo) != s.Object {
 				return errors.New("engine.invalid: missing admitted route")
 			}
-			commit, ok := commits[repo]
+			_, ok := commits[repo]
 			if !ok {
 				return fmt.Errorf("git.invalid: missing repository pin for %s", repo)
 			}
-			s.Request = fmt.Sprintf("%x", sha256.Sum256([]byte(s.Request+"\x00"+commit)))
 		}
 		if s.Action == "publish" || s.Action == "stage" {
 			commit, ok := commits[strings.TrimPrefix(s.Object, "GitRepository/")]
@@ -98,6 +97,7 @@ func (p *Plan) PinContent(b *blueprint.Admission, commits map[string]string, rea
 			if recorded(s.ID) {
 				return fmt.Errorf("git.invalid: recorded step %s has no layer", s.ID)
 			}
+			s.Request = fmt.Sprintf("%x", sha256.Sum256([]byte(s.Request+"\x00"+s.Candidate.Digest)))
 			continue
 		}
 		flow := b.Runs[s.Binding.ID()].Package.Flow
@@ -122,7 +122,7 @@ func (p *Plan) PinContent(b *blueprint.Admission, commits map[string]string, rea
 		}
 		s.Candidate = &Content{Path: selected.Path, Renderer: selected.Renderer, Digest: digest, Existing: selected.Existing,
 			Edited: selected.Existing && s.Candidate.Digest != "" && s.Candidate.Digest != digest}
-		s.Request = fmt.Sprintf("%x", sha256.Sum256([]byte(s.Request+"\x00"+commit+"\x00"+digest)))
+		s.Request = fmt.Sprintf("%x", sha256.Sum256([]byte(s.Request+"\x00"+digest)))
 	}
 	p.Steps = steps
 	return nil

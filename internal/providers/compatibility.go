@@ -15,10 +15,14 @@ import (
 )
 
 type CopyReport struct {
-	Rendered    int               `json:"rendered"`
-	Failures    []Finding         `json:"failures"`
-	Installed   map[string]string `json:"installed,omitempty"`
-	Differences []string          `json:"differences,omitempty"`
+	Readiness   Readiness                   `json:"readiness"`
+	Releases    map[string]ReleaseReadiness `json:"releases,omitempty"`
+	Renders     map[string]RenderEvidence   `json:"renders,omitempty"`
+	Tools       map[string]engine.ToolPin   `json:"tools,omitempty"`
+	Rendered    int                         `json:"rendered"`
+	Failures    []Finding                   `json:"failures"`
+	Installed   map[string]string           `json:"installed,omitempty"`
+	Differences []string                    `json:"differences,omitempty"`
 }
 
 type Finding struct {
@@ -31,7 +35,7 @@ type Finding struct {
 // cannot cause a connection to a cluster named by an untrusted blueprint.
 func CheckCopies(ctx context.Context, store workspace.Store, active workspace.Context, b *blueprint.Admission, p *plan.Plan, commits map[string]string, live bool) (CopyReport, error) {
 	report := CopyReport{Failures: []Finding{}}
-	op := &engine.Operation{Plan: p, Commits: commits}
+	op := &engine.Operation{Plan: p, Commit: commits[api.Blueprint], Commits: commits}
 	if live {
 		if err := active.PinCredentials(op, false); err != nil {
 			return report, err
@@ -45,9 +49,14 @@ func CheckCopies(ctx context.Context, store workspace.Store, active workspace.Co
 	if err != nil {
 		return report, err
 	}
-	op.ReleaseTargets, err = ReleaseTargets(ctx, active, b, op, state)
+	op.ReleaseTargets, err = ReleaseTargets(ctx, store, active, b, op, state)
 	if err != nil {
 		return report, err
+	}
+	report.Releases = map[string]ReleaseReadiness{}
+	for _, t := range op.ReleaseTargets {
+		rec := state.Records["OpenShiftCluster/"+t.Cluster]
+		report.Releases[t.Cluster] = ReleaseReadiness{Target: t, Installed: verifiedRelease(rec), LastObserved: rec.ObservedAt, Transition: "unknown", Direct: rt.assessRoute(ctx, t, "direct"), Replay: rt.assessRoute(ctx, t, "replay")}
 	}
 	matching := func(id string) bool {
 		r := state.Records[id]
@@ -56,11 +65,14 @@ func CheckCopies(ctx context.Context, store workspace.Store, active workspace.Co
 	fail := func(id, level, why string) { report.Failures = append(report.Failures, Finding{id, level, why}) }
 	for _, o := range b.Objects {
 		id := o.Identity()
+		if rt.steps[id].ID == "" {
+			continue
+		}
 		rec := state.Records[id]
 		switch spec := o.Spec.(type) {
 		case *api.OpenShiftClusterSpec:
 			verified := false
-			if live {
+			if matching(id) {
 				name := o.Metadata.Name
 				report.Installed[name] = "unknown"
 				if c, err := rt.access(ctx, name); err == nil {
@@ -68,6 +80,14 @@ func CheckCopies(ctx context.Context, store workspace.Store, active workspace.Co
 					version, err := c.get(ctx, api.ResourceCheck{APIVersion: "config.openshift.io/v1", Kind: "ClusterVersion", Name: "version"})
 					if actual := textField(version, "status.history[0].version"); err == nil && actual != "" && textField(version, "status.history[0].state") == "Completed" {
 						report.Installed[name] = actual
+						if a, ok := report.Releases[name]; ok {
+							a.Installed = actual
+							a.Transition = transition(version, a.Target)
+							report.Releases[name] = a
+							if a.Transition == "fail" {
+								fail(id, "plan", "versions.release-not-accepted: proposed update lacks a current recommendation")
+							}
+						}
 						if target := rt.releaseTarget(name); target.Version != "" && (target.Version != actual || target.Image != "" && target.Image != textField(version, "status.history[0].image")) {
 							report.Differences = append(report.Differences, "versions.running-differs-from-git: "+name+" completed "+actual+", Git requests "+target.Version)
 						}
@@ -89,7 +109,14 @@ func CheckCopies(ctx context.Context, store workspace.Store, active workspace.Co
 		case *api.CephClusterSpec:
 			verified := false
 			if matching(id) {
-				proof, proofErr := rt.cephImage(ctx, id, rec.Identity, spec.Release)
+				release := spec.Release
+				chain, e := rt.completed(ctx, id, state)
+				if e != nil {
+					fail(id, "plan", "compatibility.source-unknown: Ceph upgrade history incomplete")
+					continue
+				}
+				release, _ = observedCephRelease(release, rec, chain)
+				proof, proofErr := rt.cephImage(ctx, id, rec.Identity, release)
 				if proofErr == nil {
 					for _, r := range rec.Receipts {
 						repo, hash, ok := strings.Cut(r.UID, "@")
@@ -157,6 +184,17 @@ func CheckCopies(ctx context.Context, store workspace.Store, active workspace.Co
 			fail(s.ID, "whole", "render or destination validation failed")
 			continue
 		}
+		if renderedStep(s) {
+			e, err := evidence(s, profile, op.Tools, objects)
+			if err != nil {
+				fail(s.ID, "whole", "renderer evidence unavailable")
+				continue
+			}
+			if report.Renders == nil {
+				report.Renders = map[string]RenderEvidence{}
+			}
+			report.Renders[s.ID] = e
+		}
 		report.Rendered++
 		values, err := stepValues(candidate)
 		set := resources{step: d.step, objects: objects, values: values}
@@ -168,7 +206,7 @@ func CheckCopies(ctx context.Context, store workspace.Store, active workspace.Co
 		} else if err != nil {
 			fail(s.ID, "contract", "invalid effective resource or approval")
 		}
-		for _, obj := range objects {
+		for _, obj := range set.observedObjects() {
 			r := resource(obj)
 			r.APIVersion, _, _ = strings.Cut(r.APIVersion, "/")
 			key := name + "/" + keyOf(r)
@@ -187,6 +225,8 @@ func CheckCopies(ctx context.Context, store workspace.Store, active workspace.Co
 			}
 		}
 	}
+	report.summarize()
+	report.Tools = op.Tools
 	return report, ctx.Err()
 }
 
@@ -204,6 +244,9 @@ func (rt *runtime) checkPublication(ctx context.Context, name string, spec *api.
 			continue
 		}
 		id := o.Identity()
+		if rt.steps[id].ID == "" {
+			continue
+		}
 		rec := state.Records[id]
 		if rec.Outcome != "done" || len(rec.Receipts) != 1 || rec.Request != rt.steps[id].Request {
 			return false

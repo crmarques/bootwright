@@ -64,6 +64,11 @@ func (g *graph) flow(binding api.BindingPlan) error {
 			return fmt.Errorf("missing action for %s", s.ID)
 		}
 		request := []any{s.Candidate, run.Binding.Addon, run.Binding.Direct, run.Binding.GitOps, g.stepInputs(f, run)}
+		// The seed supplies only the first folder. Pin the effective rendering
+		// in PinContent, keeping package, routing and access in the contract.
+		if s.Candidate != nil && binding.RepositoryRef != "" && s.Action != "k8s" {
+			request = []any{s.FlowStep, s.Candidate.Path, s.Candidate.Renderer, run.Binding.Addon, run.Binding.Direct, run.Binding.GitOps, authority}
+		}
 		if err := g.add(s, request); err != nil {
 			return err
 		}

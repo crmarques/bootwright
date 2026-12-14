@@ -98,7 +98,7 @@ func verifyRepair(ctx context.Context, store workspace.Store, active workspace.C
 		return nil, nil, err
 	}
 	candidate := ring.Current(proof.Secret)
-	if candidate.ID != proof.Version {
+	if candidate.ID != proof.Version || candidate.Expired(time.Now()) {
 		return nil, nil, reviewRequired
 	}
 	var changes []workspace.ReaderRepair

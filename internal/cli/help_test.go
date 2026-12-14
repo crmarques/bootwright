@@ -16,7 +16,7 @@ func TestOfflineHelp(t *testing.T) {
 		contains string
 	}{
 		{nil, 2, "Usage:"},
-		{[]string{"git", "repo"}, 2, "clone"},
+		{[]string{"git"}, 2, "clone"},
 		{[]string{"--help"}, 0, "apply"},
 		{[]string{"help"}, 0, "apply"},
 		{[]string{"version"}, 0, "bootwright.io/v1alpha1"},

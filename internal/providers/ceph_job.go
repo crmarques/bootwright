@@ -30,9 +30,11 @@ type cephInstall struct {
 	resource *api.Object
 }
 type cephJob struct {
+	release                 api.CephRelease
 	layout                  cephLayout
 	keys, packages, cluster map[string][]byte
 	units                   []nativeUnit
+	upgrade                 string
 	pin                     string
 }
 
@@ -95,6 +97,44 @@ func (d cephInstall) prepareScope(ctx context.Context) (cephJob, error) {
 				return j, engine.AwaitingInput
 			}
 		}
+	}
+	j.release = spec.Release
+	record := state.Records[id]
+	if record.Outcome == "done" {
+		live := *spec
+		if record.Initial != "" && record.Initial != d.steps[id].Initial {
+			prior, e := d.historical(ctx, record.CreationCommit, d.op.SecretVersions)
+			if e != nil {
+				return j, e
+			}
+			baseline, ok := prior.index[id].Spec.(*api.CephClusterSpec)
+			if !ok || prior.steps[id].Initial != record.Initial {
+				return j, unverifiedCeph
+			}
+			live.Release = baseline.Release
+			live.Orchestration.PreflightPackageVersion = baseline.Orchestration.PreflightPackageVersion
+		}
+		chain, e := d.completed(ctx, id, state)
+		if e != nil {
+			return j, e
+		}
+		j.release, j.upgrade = observedCephRelease(live.Release, record, chain)
+		live.Release = j.release
+		if j.upgrade != "" {
+			_, hash, ok := strings.Cut(j.upgrade, "@")
+			end := strings.IndexAny(live.Release.DaemonImage, ":@")
+			if !ok || end <= 0 {
+				return j, unverifiedCeph
+			}
+			live.Release.DaemonImage = live.Release.DaemonImage[:end] + "@" + hash
+		}
+		spec = &live
+		rt := newRuntime(d.active, d.b, d.op)
+		rt.store = d.store
+		entry := rt.index[id]
+		entry.Spec = spec
+		rt.index[id] = entry
+		d.runtime = rt
 	}
 	j.layout, err = d.layout(d.active.ID)
 	if err != nil {
@@ -184,7 +224,10 @@ func (d cephInstall) prepareScope(ctx context.Context) (cephJob, error) {
 	if err = d.cephRoutes(c, packs, spec.Networking.EgressProfileRef, j.packages); err != nil {
 		return j, err
 	}
-	if err = d.bindImages(ctx, &j, id, spec); err != nil {
+	if err = d.bindImages(ctx, &j, id, spec); err == nil && j.upgrade != "" && c["image"] != j.upgrade {
+		return j, unverifiedCeph
+	}
+	if err != nil {
 		return j, err
 	}
 	return j, nil

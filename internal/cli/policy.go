@@ -87,7 +87,7 @@ func (c *command) policy(ctx context.Context) error {
 		return err
 	}
 	c.context = active.Name
-	if c.path == "policy show" {
+	if c.path == "access show" {
 		doc, err := c.Store.Policy(active)
 		if err != nil {
 			return err
@@ -114,7 +114,7 @@ func (c *command) policy(ctx context.Context) error {
 		return err
 	}
 	defer unlock()
-	if c.path == "policy delete" {
+	if c.path == "access delete" {
 		if err = c.authorize(map[string]any{"deletePolicy": active.Name, "contextID": active.ID}); err != nil || c.dry {
 			return err
 		}

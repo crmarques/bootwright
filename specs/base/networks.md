@@ -337,7 +337,7 @@ Proves: NETWORKS-5.
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `networks.invalid` | refused | A Network, MachineNetworkConfig or a Machine's interfaces break a rule of this file; the message names the rule and both objects | Correct the field that the message names in `blueprint`, run `bootwright context update`, then run `bootwright validate`. |
+| `networks.invalid` | refused | A Network, MachineNetworkConfig or a Machine's interfaces break a rule of this file; the message names the rule and both objects | Correct the field that the message names in `blueprint`, run `bootwright git update`, then run `bootwright validate`. |
 
 ## Fields
 

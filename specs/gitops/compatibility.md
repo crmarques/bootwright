@@ -23,11 +23,11 @@ its dependencies, including consumers of changed shared templates.
 | Publication | All three on the complete candidate | Block deployment on missing or failed evidence. |
 | Sync back | 1 and 2 on new commits | Report differences. |
 | `apply` including preview | 1 and 2 on affected runs, 3 before reconstruction | Block failed dependencies, or the whole rebuild. |
-| `git repo check` | All three on requested copies and dependencies | Report without mutation. |
+| `git check` | All three on requested copies and dependencies | Report without mutation. |
 
 The **compatible mark** is the newest commit of a GitOps repository that
 passed levels 1 and 2 at a sync back. It is information for a person:
-`git repo list` and `git repo log` show it. No operation builds from it.
+`git list` and `git log` show it. No operation builds from it.
 `blueprint` holds no step folder, so it has no compatible mark.
 
 First writes check the prospective tree. Staged steps check the prepared
@@ -116,6 +116,18 @@ without disclosing a value or giving a candidate copy a credential.
   Never let held intent authorize an incompatible deployment. Recheck every
   affected commit if a base moves.
 
+### Evidence and scope
+
+Report candidate compatibility, live state and release rebuild routes
+separately. A missing observation leaves the affected check unknown.
+A passing release route covers installer artifacts and the selected
+path only. Check data, access and backups through the
+[recovery manifest](../lifecycle/state.md#recovery-manifest).
+A named repository check includes affected consumers and their
+prerequisites. A changed blueprint requires full admission.
+Recheck the enrolled destination and native recommendation before
+publishing a release change. A candidate cannot redirect live access.
+
 ### Before publication
 
 - **COMPATIBILITY-16** The operator MUST establish a protected merge or push
@@ -140,6 +152,33 @@ on the exact transition before releasing the record. Each intermediate
 set needs its own proof. An expired or mismatched record grants no
 authority. The controller rechecks the remote ref before and after writing.
 A lost response is recoverable only at the approved result.
+
+For each child step, `git check` reports `checks.renders` keyed by
+step ID. The independent reviewer supplies the following fields under
+`renders` in the same protected review.
+
+| Field | Evidence |
+| --- | --- |
+| `controller` | The checked `profile` and `resources` digests. The profile binds step, folder, grant, release name, target capabilities and exact tool pin. |
+| `engine` | Digest of the engine's pre-sync manifests from the same commit and options. Never copy the controller digest as evidence. |
+| `instanceUID` | Live ArgoCD instance UID. |
+| `deployment`, `deploymentUID`, `generation` | Name, UID and observed generation of its serving repo-server Deployment. |
+
+Use an isolated, sync-disabled validation Application with the reviewed
+source, destination and options when the child does not exist. Obtain
+`argocd app manifests` at the exact revision in a trusted job. Pipe the
+output to `./scripts/go run ./scripts/tools/renderdigest` in a trusted
+checkout. Pass the grant JSON file as its sole argument for a restricted
+project. The [digest](../../internal/renderer/digest.go) ignores document
+order and preserves array order and values. Check tool configuration,
+admission and engine identity independently. Invalidate review on any
+change, including configuration mounted outside the Deployment.
+
+Staging can precede the engine render. [ENGINE-21](engine.md) requires
+matching evidence before child creation and promotion. Explicit pushes
+and history replacements check the reviewed candidate without taking
+credentials or connection details from its files. This review places
+no ongoing dependency on Bootwright in the cluster.
 
 For a [staged layer](git.md#what-bootwright-writes) whose candidate differs
 from the reviewed base, include `stagingBranch` in the review. Its value
@@ -232,13 +271,13 @@ For a disagreement between a package and Git, choose one repair.
   give both alternatives. Use `next` for inspection and `details.alternatives`
   for mutually exclusive commands.
 - **COMPATIBILITY-31** After confirmed Git server loss, Bootwright MUST
-  name `context update --repository <name> --from-dir <dir> --local` as the
+  name `git update --name <name> --from-dir <dir> --local` as the
   local repair. Recheck the changed set and obtain fresh recovery approval
   before restoring it. A network outage alone never authorizes recovery.
 
-### `git repo check`
+### `git check`
 
-- **COMPATIBILITY-32** `git repo check` MUST run all levels at the copied
+- **COMPATIBILITY-32** `git check` MUST run all levels at the copied
   heads unless `--candidate <name>=<commit>` selects replacement commits.
   Repeat it once per proposed repository, including `blueprint` if needed.
   Use full commit ids available locally. Reject duplicate names, unknown
@@ -253,14 +292,14 @@ For a disagreement between a package and Git, choose one repair.
   provided route must validate. Never select a method. [Apply](versions.md)
   requires an explicit choice.
 
-- **COMPATIBILITY-35** Without `--candidate`, `git repo check` MUST report each cluster where a
+- **COMPATIBILITY-35** Without `--candidate`, `git check` MUST report each cluster where a
   version that Git names differs from the installed version, the OpenShift
   release and each OLM operator, with the note
   `versions.running-differs-from-git` ([versions](versions.md)).
-- **COMPATIBILITY-36** If a cluster gives no answer, `git repo check` MUST
+- **COMPATIBILITY-36** If a cluster gives no answer, `git check` MUST
   report its installed versions as `unknown`.
 
-`git repo check` reports each failed level as `compatibility.not-compatible`;
+`git check` reports each failed level as `compatibility.not-compatible`;
 a version difference is a note and fails nothing. It reads the copy as it is
 and says when the copy was last synced.
 
@@ -343,12 +382,12 @@ Proves: COMPATIBILITY-4, COMPATIBILITY-26, COMPATIBILITY-31.
 
 - Given `hub-east` is lost, so the `gitlab` server is lost
 - And `gitlab/common/instance/` in `management` fails level 2
-- When the operator runs `bootwright apply --recover <point-id>`
+- When the operator runs `bootwright recovery activate --point <point-id>`
 - Then the `git-server` add-on run is blocked, the install of `hub-east`
   does not start, and the `next` names
-  `context update --repository management --from-dir <dir> --local`
+  `git update --name management --from-dir <dir> --local`
 - When the operator repairs the folder locally and approves a new checked point
-- Then `apply --recover <point-id>` reads that point without the server
+- Then `recovery activate --point <point-id>` reads that point without the server
   and builds `hub-east` and the server again
 
 ### COMPATIBILITY-S7 A check on request
@@ -356,7 +395,7 @@ Proves: COMPATIBILITY-4, COMPATIBILITY-26, COMPATIBILITY-31.
 Proves: COMPATIBILITY-32, COMPATIBILITY-33, COMPATIBILITY-35.
 
 - Given Git names `4.22.30` for `ocp-east`, and `ocp-east` runs `4.22.27`
-- When the operator runs `bootwright git repo check --name cluster-base`
+- When the operator runs `bootwright git check --name cluster-base`
 - Then the note `versions.running-differs-from-git` shows both versions for
   `ocp-east`, and the note fails nothing
 - And the copy and the compatible mark of `cluster-base` do not change
@@ -381,10 +420,19 @@ Proves: COMPATIBILITY-16, COMPATIBILITY-17, COMPATIBILITY-37.
 - Then no child uses the incompatible pair and approval of the old base expires
 - And checks repeat for every target using the template before promotion
 
+### COMPATIBILITY-S10 Independent renderer proof
+
+Proves: COMPATIBILITY-16, COMPATIBILITY-17.
+
+- Given a staged child and a protected review of its exact commit
+- When the engine changes a field or the repo-server rolls out again
+- Then handover stops before child creation or promotion
+- And a fresh matching review permits the remaining identity and health checks
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `compatibility.not-compatible` | blocked | COMPATIBILITY-25 | Repair Git: revert the commit, or add a package version that follows Git and name it in the binding and in `metadata.yaml`. After confirmed loss, commit the repair with `context update --repository <name> --from-dir <dir> --local`. Then run the same command again. |
+| `compatibility.not-compatible` | blocked | COMPATIBILITY-25 | Repair Git: revert the commit, or add a package version that follows Git and name it in the binding and in `metadata.yaml`. After confirmed loss, commit the repair with `git update --name <name> --from-dir <dir> --local`. Then run the same command again. |
 | `compatibility.source-unknown` | blocked | COMPATIBILITY-15 | Make the declared source answer, then run the same command again. |
-| `compatibility.commit-not-compatible` | note | COMPATIBILITY-21 | Repair Git before an `apply` needs the folder. `git repo check` shows the details. |
+| `compatibility.commit-not-compatible` | note | COMPATIBILITY-21 | Repair Git before an `apply` needs the folder. `git check` shows the details. |

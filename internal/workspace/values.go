@@ -128,6 +128,9 @@ func (c Context) Set(name string, spec *api.SecretSpec, part, expires string, da
 		return "", err
 	}
 	defer unlock()
+	if err = c.CheckReplacement(); err != nil {
+		return "", err
+	}
 	k, err := c.Keyring()
 	if err != nil {
 		return "", err
@@ -158,6 +161,9 @@ func (c Context) Set(name string, spec *api.SecretSpec, part, expires string, da
 	v, err := validatedVersion(spec, parts, expires)
 	if err != nil {
 		return "", err
+	}
+	if part != "" && len(parts) > 1 && expires == "" && !old.Expires.IsZero() && (v.Expires.IsZero() || old.Expires.Before(v.Expires)) {
+		v.Expires = old.Expires
 	}
 	if dry {
 		return old.ID, nil

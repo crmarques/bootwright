@@ -62,9 +62,9 @@ Only [destroy](destroy.md) retires managed workloads and infrastructure.
 ### Continuation and replanning
 
 - **APPLY-3** Bootwright MUST complete validation, observation of unresolved
-  attempts and planning before the first effect. Any in-scope OpenShift
-  release mismatch requires an explicit [release choice](../gitops/versions.md)
-  even for a running cluster. Reuse a choice only for that exact pinned
+  attempts and planning before the first effect. An in-scope OpenShift
+  release mismatch on a new installation requires an explicit [release choice](../gitops/versions.md)
+  before installation. Reuse a choice only for that exact pinned
   continuation. Choosing a route never schedules an installation.
 - **APPLY-4** When a started `apply` or `destroy` ends unfinished, the same
   command and scope MUST continue its recorded plan. Show the original
@@ -78,16 +78,16 @@ Only [destroy](destroy.md) retires managed workloads and infrastructure.
   A context with one shared operation journal treats a second writer
   as overlapping until the unfinished plan completes. Independent
   steps in that plan and disjoint contexts can still run concurrently.
-  Recovery and explicit retirement require their own evidence. For a
-  scoped `--recover`, validate the entire point and include all required
-  dependencies. Keep the recovery requirement for unresolved targets.
-- **APPLY-6** With `--replan <operation>`, Bootwright MUST compare a fresh
+  Recovery and explicit retirement require their own evidence. For
+  `recovery activate --point`, validate the entire point and include all
+  required dependencies. Keep the recovery requirement for unresolved targets.
+- **APPLY-6** With `operation replan --id <operation>`, Bootwright MUST compare a fresh
   plan for the same command and scope against that unfinished operation.
   Show changed inputs, dependencies, targets and effects. Recheck completed
   dependencies. Supersede the old plan only after the replacement has
   passed validation and is durably accepted. Preserve prior ownership and
-  unresolved attempts across replacement. Use the original plan id as
-  `--replan` input and `replannedFrom`. An accepted replacement supplies
+  unresolved attempts across replacement. Resolve the current
+  unfinished attempt ID to its original plan ID for `replannedFrom`. An accepted replacement supplies
   the new plan id for subsequent continuations.
 - **APPLY-7** Replanning MUST NOT change a partial step's request or its
   prerequisites, retry an unknown effect, revoke a transfer, or reuse
@@ -261,7 +261,7 @@ Proves: APPLY-22.
 - Given the observations of `hub-east` and of its six KubeVirt Machines
   answer `absent`, and their records say `done`
 - And the old Git service is fenced and a verified point is available
-- When the operator runs `bootwright apply --recover <point-id>`
+- When the operator runs `bootwright recovery activate --point <point-id>`
 - Then Bootwright plans to build the Machines, `hub-east`, its engine, and
   `data-foundation`, `cert-manager` and `git-server` on it again
 - And after verifying the replacement it restores the selected repositories,
@@ -287,7 +287,7 @@ Proves: APPLY-4, APPLY-5, APPLY-6, APPLY-7.
 - When the operator repeats `bootwright apply`
 - Then Bootwright checks the existing export and shows the new commit as pending
 - And a different overlapping selection is refused with `apply.replan-required`
-- When the operator runs `bootwright apply --replan op-41 --dry-run`
+- When the operator runs `bootwright operation replan --id op-41 --dry-run`
 - Then the plan shows the changed dependency and preserves the unresolved
   export without retrying it or superseding `op-41`
 
@@ -305,9 +305,9 @@ Proves: APPLY-3, APPLY-23, APPLY-24, APPLY-25.
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
 | `apply.interrupted` | failed | APPLY-13 through APPLY-15. The operator interrupted the operation. Exit 130 takes precedence over ordinary failure. | Inspect the recorded outcomes and resume the same operation to observe uncertain steps. |
-| `apply.replan-required` | refused | APPLY-5 | Inspect the named operation with `bootwright status`. Restore missing pins and repeat the original command, or preview that command with `--replan <operation> --dry-run`. |
+| `apply.replan-required` | refused | APPLY-5 | Inspect the named operation with `bootwright status`. Restore missing pins and repeat the original command, or preview that command with `operation replan --id <operation> --dry-run`. |
 | `apply.immutable-field-changed` | blocked | An `immutable` field of a `present` thing changed ([plan](plan.md)). | Restore the value in `blueprint` and run `bootwright apply`. Or run the `destroy` command that the message names, then `bootwright apply`. |
-| `apply.pending-object` | blocked | Changed partial request, moved Git base, interrupted manual-retry effect, unresolved disposition or incomplete credential migration. | Resolve the named effect or disposition. For a moved Git base, preview `--replan <operation> --dry-run`. Finish a partial request with its original command or retire it explicitly. |
+| `apply.pending-object` | blocked | Changed partial request, moved Git base, interrupted manual-retry effect, unresolved disposition or incomplete credential migration. | Resolve the named effect or disposition. For a moved Git base, preview `operation replan --id <operation> --dry-run`. Finish a partial request with its original command or retire it explicitly. |
 | `apply.step-failed` | failed | APPLY-8; APPLY-12 with proof that nothing of the attempt still works; also a firmware setting that does not read back ([machines](../base/machines.md)), a Ceph resource whose read-back differs ([ceph-resources](../base/ceph-resources.md)), a release origin that cannot be read ([services](../base/services.md)), a push that the server refuses ([git](../gitops/git.md)), a host package that the repositories cannot supply ([controller](../base/controller.md)), and a host validation or install that the installer reports as failed ([openshift](../base/openshift.md)). | Read the message and `bootwright logs --operation <id>`, fix the cause, and run the same command again. |
 | `apply.dependency-not-done` | blocked | APPLY-9 | Handle the diagnostic of the step that the message names, then run `bootwright apply` again. |
 | `apply.waiting-for-git` | waiting | APPLY-19; also a step of `destroy` that needs the Git server ([destroy](destroy.md)). | Run the same command again when the Git server answers. For confirmed loss, follow [recovery](state.md). |

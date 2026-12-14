@@ -207,20 +207,6 @@ func (p *runtime) documents(name string) (installDocuments, error) {
 	return d, nil
 }
 
-func (p *runtime) tool(name, version string) (string, error) {
-	if client, ok := p.tools.Load(name + "/" + version); ok {
-		return client.(string), nil
-	}
-	if p.store.Root == "" {
-		return "", missingSource
-	}
-	client, err := p.store.Client(name, version)
-	if err != nil {
-		return "", err
-	}
-	p.tools.Store(name+"/"+version, client)
-	return client, nil
-}
 func (p *runtime) oc(cluster string) (string, error) {
 	return p.clusterTool(cluster, "oc")
 }
@@ -236,11 +222,12 @@ func (p *runtime) clusterTool(cluster, tool string) (string, error) {
 	}
 	rec := state.Records["OpenShiftCluster/"+cluster]
 	if rec.Outcome == "done" {
-		// A rebuild flag must not change the client of a running cluster.
-		for _, receipt := range rec.Receipts {
-			if receipt.Kind == "OpenShiftRelease" && receipt.Basis == rec.Identity {
-				version = receipt.Name
-			}
+		version = verifiedRelease(rec)
+		if version == "" {
+			return "", installUnverified
+		}
+		if !p.sealed || p.op.Tools["running/"+version].Version != "" {
+			return p.selectedClient(tool, "running/"+version)
 		}
 	}
 	return p.tool(tool, version)

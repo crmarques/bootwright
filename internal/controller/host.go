@@ -22,7 +22,7 @@ import (
 )
 
 var (
-	NotInstalled   = errors.New("controller.not-installed: run bootwright install")
+	NotInstalled   = errors.New("controller.not-installed: run bootwright controller install")
 	unsupported    = errors.New("controller.unsupported")
 	foreign        = errors.New("safety.foreign: controller path is not private or belongs to another installation")
 	busy           = errors.New("safety.context-busy")

@@ -74,9 +74,9 @@ machine.
 - **SAFETY-11** When a take back is accepted, Bootwright MUST record the
   thing with its native id before any other effect on it.
 
-A marked thing without a record exists after `context restore`, or on a new
+A marked thing without a record exists after `recovery restore`, or on a new
 controller that has no backup. [state](state.md) says what comes back for each
-kind, and how `context init --from-git` takes its context id.
+kind, and how `recovery reconstruct --from-git` takes its context id.
 
 ### Physical machines and disks
 
@@ -146,7 +146,7 @@ matching `--accept`. A sensitive effect needs more.
   nothing.
 
 A wrong id typed at the question is the answer no ([cli](../cli/cli.md)).
-`forget` and `context init --from-git` take the id only at the question, and
+`forget` and `recovery reconstruct --from-git` take the id only at the question, and
 [cli](../cli/cli.md) refuses them when they are unattended.
 
 Because the id covers the context id, an id from a lab context never accepts
@@ -186,7 +186,7 @@ person, the operator takes the id from `--dry-run` and passes `--accept <id>`.
 | `data-loss` | Replacing a [fleet route](../gitops/fleet.md) on a verified change of active hub. |
 | `data-loss` | Every `undo` playbook of a package. |
 | `data-loss` | Every `forget`. |
-| `data-loss` | `git repo publish --force`; a `git repo import` that makes commits unreachable; `git repo delete` of a copy that has commits the server lacks. |
+| `data-loss` | `git publish --force`; a `git import` that makes commits unreachable; `git delete` of a copy that has commits the server lacks. |
 | `data-loss` | Removing the managed Git server after its last sync back failed. |
 | `data-loss` | `context delete`. |
 | `trust` | A host key that `machine trust` records, new or changed; a new or changed declared exception to TLS verification; a Secret placed where it was not placed before. Host keys that Bootwright makes for its own install are not an effect. |
@@ -194,7 +194,7 @@ person, the operator takes the id from `--dry-run` and passes `--accept <id>`.
 | `trust` | New or wider direct delivery rights, a package transfer, widening a bucket policy or repairing Git access. |
 | `trust` | Creating or widening a GitOps project grant, including a new target, source, namespace, kind or administrative role. |
 | `trust` | Taking back a marked thing that has no record. |
-| `trust` | `context restore`, `context init --from-git`, replacement of a Git writer, resumption of branch tracking after recovery, or transfer to an external owner during detach. |
+| `trust` | `recovery restore`, `recovery reconstruct --from-git`, replacement of a Git writer, resumption of branch tracking after recovery, or transfer to an external owner during detach. |
 | `data-loss` | Displacing credentials or records, selecting an older recovery point, accepting uncovered changes or unrecoverable data, or removing externally managed contents with a cluster. |
 
 Each domain file lists its own effects with their class and links here.
@@ -238,13 +238,13 @@ that each step uses, including effects on another target.
   changed target invalidates the accepted effect.
 - **SAFETY-33** If another command holds an object, Bootwright MUST block that
   object with `safety.object-busy`.
-- **SAFETY-34** Bootwright MUST NOT take a hold for `context update`,
-  `secret set`, `secret generate`, `catalog ... add`, `git repo sync` or the
+- **SAFETY-34** Bootwright MUST NOT take a hold for `git update`,
+  `secret set`, `secret generate`, `catalog ... add`, `git sync` or the
   sync timer, because they only add input.
 - **SAFETY-35** While an operation runs in the context, Bootwright MUST
-  refuse `context backup`, `context restore`, `context delete`,
-  `git repo publish`, `git repo import`, `git repo delete` and
-  `secret rotate-key`.
+  refuse `recovery backup`, `recovery restore`, `context delete`,
+  `git publish`, `git import`, `git delete` and
+  `secret rekey`.
 - **SAFETY-36** Bootwright MUST record with each hold the command that holds
   it.
 - **SAFETY-37** When the process of a holding command is gone, the next
@@ -280,7 +280,7 @@ so new input never changes it.
   observation that gives an answer, never because of time, an acceptance or a
   new Bootwright build.
 
-`git repo publish --force` forces Git history under the acceptance id. It
+`git publish --force` forces Git history under the acceptance id. It
 skips no safety rule.
 
 ## Scenarios
@@ -308,7 +308,7 @@ Proves: SAFETY-4, SAFETY-19, SAFETY-20, SAFETY-22.
   showed the install on its root disk as a `data-loss` effect with the
   disk's serial number and the acceptance id `3f9a1c0b2e7d`
 - And then the root disk was replaced, and the operator declared the new
-  serial number with `context update`
+  serial number with `git update`
 - When a pipeline runs `bootwright apply --accept 3f9a1c0b2e7d`
 - Then the plan's list of sensitive effects names the new serial number
 - And Bootwright refuses with `safety.acceptance-required` before any change
@@ -333,11 +333,11 @@ Proves: SAFETY-3, SAFETY-8, SAFETY-39.
 Proves: SAFETY-5, SAFETY-33, SAFETY-34, SAFETY-35.
 
 - Given an `apply` that is installing the six data machines of `ceph-stretch`
-- When the operator runs `bootwright machine stop --name ceph-dc1-01`
+- When the operator runs `bootwright machine power stop --name ceph-dc1-01`
 - Then that command reports `safety.object-busy` and ends without acting
 - When the operator runs `bootwright secret set --name gitlab-root-password`
 - Then the value is stored, and the running apply keeps its pinned version
-- When the operator runs `bootwright context backup --output-file b.enc`
+- When the operator runs `bootwright recovery backup --output-file b.enc`
 - Then it is refused with `safety.context-busy`
 
 ### SAFETY-S5 Two contexts declare one server
@@ -373,7 +373,7 @@ Proves: SAFETY-9, SAFETY-10, SAFETY-11.
   operation
 - And the pool `fdf-hub-west-rbd` carries the context's owner mark but has no
   record
-- When the operator runs `bootwright apply --recover <point-id>`
+- When the operator runs `bootwright recovery activate --point <point-id>`
 - Then the plan shows "take back CephPool fdf-hub-west-rbd" as a `trust`
   effect, with its native id
 - And the pool is not changed until the operator accepts the acceptance id
@@ -415,13 +415,13 @@ Proves: SAFETY-6, SAFETY-19, SAFETY-24, SAFETY-44, SAFETY-45, SAFETY-46.
 | --- | --- | --- | --- |
 | `safety.isolation-required` | blocked | Independent proof of exclusive control is missing for a disk or a replacement controller. | Verify disk identity and isolation or fence the former controller. Renew the relevant evidence and review the plan again. |
 | `safety.acceptance-required` | refused | SAFETY-4, SAFETY-22: the plan has sensitive effects and no matching acceptance id was given. | Run the command with `--dry-run` and review the sensitive effects. Then run it again and type the id, or pass `--accept <id>`. |
-| `safety.context-busy` | refused | SAFETY-35: an operation runs, and this command changes what every operation rests on; also `install` while an operation runs in any context, and any operation, `install` or `uninstall` while `install` or `uninstall` works ([controller](../base/controller.md)). | Wait until `bootwright status` shows no running operation and no `install` or `uninstall` works, then run the command again. |
+| `safety.context-busy` | refused | SAFETY-35: an operation runs, and this command changes what every operation rests on; also `controller install` while an operation runs in any context, and any operation, `controller install` or `controller uninstall` while `controller install` or `controller uninstall` works ([controller](../base/controller.md)). | Wait until `bootwright status` shows no running operation and no `controller install` or `controller uninstall` works, then run the command again. |
 | `safety.object-busy` | blocked | SAFETY-5, SAFETY-33: another command holds the object. | Find the holding command with `bootwright status`. Run the same command again after it ends. |
 | `safety.claimed-elsewhere` | blocked | SAFETY-14: another context on this controller drives the physical machine. | Run `destroy` or `forget` for the Machine in the context that claims it, or remove the Machine from this `blueprint`. |
 | `safety.foreign` | blocked | SAFETY-2: a thing with the expected name exists, and its ownership proof does not hold. | Find its owner. Remove it with its owner's tools, or change the declared name or place. Then run `bootwright apply` again. |
 | `safety.unknown-state` | blocked | SAFETY-3, SAFETY-37, SAFETY-39: an observation gave no answer. | Restore access to the BMC, API or host that the message names, then run the same command again. If the thing is gone for good, run `bootwright forget --kind <K> --name <n>`. |
-| `safety.identity-mismatch` | blocked | SAFETY-6, SAFETY-16, SAFETY-18: a machine or a disk is not the recorded one. | Check the hardware. For a replaced disk, declare its new serial number or WWN with `bootwright context update`, then run `bootwright apply`. For a replaced machine, follow the replacement path in [destroy](destroy.md). |
-| `safety.duplicate-hardware` | refused | SAFETY-12: duplicate inventory identity, host claim, MAC address or disk identifier. | Correct the input files so that each identity is declared once, commit them with `bootwright context update`, then run the command again. |
-| `safety.machine-on` | blocked | SAFETY-26, SAFETY-27: a step needs a Machine off, or needs the guests on a network or trunk off, and Bootwright may not or could not power them off. | Run `bootwright machine stop --name <m>` for each Machine that the message names, or power it off by its own means when the message says Bootwright may not. Then run the same command again. |
+| `safety.identity-mismatch` | blocked | SAFETY-6, SAFETY-16, SAFETY-18: a machine or a disk is not the recorded one. | Check the hardware. For a replaced disk, declare its new serial number or WWN with `bootwright git update`, then run `bootwright apply`. For a replaced machine, follow the replacement path in [destroy](destroy.md). |
+| `safety.duplicate-hardware` | refused | SAFETY-12: duplicate inventory identity, host claim, MAC address or disk identifier. | Correct the input files so that each identity is declared once, commit them with `bootwright git update`, then run the command again. |
+| `safety.machine-on` | blocked | SAFETY-26, SAFETY-27: a step needs a Machine off, or needs the guests on a network or trunk off, and Bootwright may not or could not power them off. | Run `bootwright machine power stop --name <m>` for each Machine that the message names, or power it off by its own means when the message says Bootwright may not. Then run the same command again. |
 | `safety.controller-target` | refused | SAFETY-30, SAFETY-31: a step or command would install, erase, remove, power, change the media of or reset the BMC of the controller host. | Remove the controller from the selection, or correct its Machine declaration. Then run the command again. |
 | `safety.power-left-on` | note | SAFETY-29: Bootwright could not put a Machine back in the power state it found. | Power the Machine off by its own means if it must be off; Bootwright leaves it on. |

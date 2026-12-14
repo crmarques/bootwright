@@ -82,7 +82,7 @@ func (c *command) retirementSelection(b *blueprint.Admission, state *engine.Stat
 	if hasObjects && (c.disposition == "retain" || c.disposition == "detach") {
 		return nil, errors.New("destroy.disposition-required: ordinary resources only support removal")
 	}
-	if c.target != "" && len(targets) != 1 || len(targets) > 0 && !c.all && c.path == "destroy" && c.disposition == "" {
+	if c.target != "" && len(targets) != 1 || len(targets) > 0 && !c.all && c.verb() == "destroy" && c.disposition == "" {
 		return nil, errors.New("destroy.disposition-required")
 	}
 	var users []string
@@ -112,7 +112,7 @@ func (c *command) retirementSelection(b *blueprint.Admission, state *engine.Stat
 		}
 	}
 	for id, needs := range b.Needs {
-		if !c.all && c.path != "forget" {
+		if !c.all && c.verb() != "forget" {
 			check(id, needs)
 		}
 	}
@@ -138,7 +138,7 @@ func (c *command) retirementSelection(b *blueprint.Admission, state *engine.Stat
 			}
 		}
 		action := "destroy"
-		if c.path == "forget" {
+		if c.verb() == "forget" {
 			action = "forget"
 		} else if r.Recipe != nil {
 			if !c.all {
@@ -189,7 +189,7 @@ func (c *command) removal(ctx context.Context, active workspace.Context, r engin
 		return err
 	}
 	op := &engine.Operation{Plan: p, ID: r.Creator}
-	drivers, err := providers.Bind(c.Store, active, b, op, c.Local, false)
+	drivers, err := providers.Bind(ctx, c.Store, active, b, op, c.Local, false)
 	if err != nil {
 		return err
 	}
@@ -221,11 +221,15 @@ func (c *command) removal(ctx context.Context, active workspace.Context, r engin
 	return nil
 }
 
-func (c *command) retire(ctx context.Context) error {
+func (c *command) checkRetirement() error {
 	if c.all && (c.undeclared || c.name != "" || c.kind != "") || !c.all && !c.undeclared && (c.name == "" || c.kind == "") || c.name != "" && c.kind == "" || c.kind != "" && api.Kind(c.kind).Location() != api.Input {
 		return invalid("select --all, --kind with --name, or --undeclared with optional filters")
 	}
-	if c.path == "forget" && !c.dry && (!c.terminal() || c.output != "text") {
+	return nil
+}
+
+func (c *command) retire(ctx context.Context) error {
+	if c.verb() == "forget" && !c.dry && (!c.terminal() || c.output != "text") {
 		return errors.New("cli.not-confirmed: forget requires an attended terminal")
 	}
 	active, err := c.Store.Open(c.context)
@@ -235,6 +239,12 @@ func (c *command) retire(ctx context.Context) error {
 	state, err := active.Records()
 	if err != nil {
 		return err
+	}
+	if c.expectedOperation != "" && (state.Last == nil || state.Last.Complete || state.Last.ID != c.expectedOperation) {
+		return staleOperation
+	}
+	if state.Replacement != nil {
+		return pendingReplacement
 	}
 	if state.Rotation != nil || state.Last != nil && providers.TrustPending(state.Last) {
 		return errors.New("apply.pending-object: finish credential rotation before retirement")
@@ -247,11 +257,11 @@ func (c *command) retire(ctx context.Context) error {
 		return err
 	}
 	scope, _ := json.Marshal([]any{c.all, c.undeclared, c.kind, c.name, c.target, c.disposition})
-	prior, err := state.PendingPlan(c.path, string(scope), c.replan)
+	prior, err := state.PendingPlan(c.verb(), string(scope), c.replan)
 	if err != nil {
 		return err
 	}
-	if c.path == "destroy" && (prior == nil || c.replan != "") {
+	if c.verb() == "destroy" && (prior == nil || c.replan != "") {
 		if err = c.syncBefore(ctx, active, state); err != nil {
 			return err
 		}
@@ -261,7 +271,7 @@ func (c *command) retire(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	op := &engine.Operation{ID: fmt.Sprintf("op-%x", operationID()), Started: time.Now().UTC(), Account: c.Store.Account, Command: c.path, Commit: head, Commits: map[string]string{api.Blueprint: head}, Scope: string(scope)}
+	op := &engine.Operation{ID: fmt.Sprintf("op-%x", operationID()), Started: time.Now().UTC(), Account: c.Store.Account, Command: c.verb(), Commit: head, Commits: map[string]string{api.Blueprint: head}, Scope: string(scope)}
 	op.ReplannedFrom = c.replan
 	if prior != nil && c.replan == "" {
 		if prior.Commit != head {
@@ -275,7 +285,7 @@ func (c *command) retire(ctx context.Context) error {
 			return err
 		}
 	}
-	run := engine.Retirement{Receivers: map[string]string{}, State: state, Operation: op, Drivers: map[string]engine.Driver{}, Check: map[string]func(context.Context) error{}, Save: active.Save}
+	run := engine.Retirement{Receivers: map[string]string{}, State: state, Operation: op, Drivers: map[string]engine.Driver{}, Check: map[string]func(context.Context) error{}, Save: c.recordProgress(active)}
 	run.Cleanup = func(id string, r engine.Record) error {
 		name, machine := strings.CutPrefix(id, "Machine/")
 		if !machine {
@@ -373,7 +383,7 @@ func (c *command) retire(ctx context.Context) error {
 	if len(retained) > 0 {
 		preview["leftInPlace"] = retained
 	}
-	if c.path == "forget" {
+	if c.verb() == "forget" {
 		preview["mayStillExist"] = op.Plan.Goals
 	}
 	c.result = preview

@@ -9,6 +9,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/providers"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
@@ -22,6 +23,9 @@ func (c *command) syncRepositories(ctx context.Context) error {
 	state, err := active.Records()
 	if err != nil {
 		return err
+	}
+	if state.Replacement != nil {
+		return pendingReplacement
 	}
 	targets := map[string]engine.Record{api.Blueprint: {}}
 	for _, record := range state.Records {
@@ -68,10 +72,37 @@ func (c *command) syncBefore(ctx context.Context, active workspace.Context, stat
 	targets := map[string]engine.Record{}
 	for _, r := range state.Records {
 		if name, ok := strings.CutPrefix(r.Object, "GitRepository/"); ok && r.Action == "publish" && len(r.Receipts) > 0 {
-			if err := providers.CheckProtection(c.Store, active.ID, name); err != nil {
+			targets[name] = r
+		}
+	}
+	if len(targets) == 0 {
+		return nil
+	}
+	if c.verb() == "apply" && c.kind != "" {
+		// Refresh the authority before resolving scope. Recompute dependencies
+		// against the resulting blueprint, never the previous routing table.
+		if _, ok := targets[api.Blueprint]; ok {
+			if err := c.fetchCopies(ctx, active, []string{api.Blueprint}, targets, true); err != nil {
 				return err
 			}
-			targets[name] = r
+			delete(targets, api.Blueprint)
+		}
+		b, head, scope, err := c.selected(ctx)
+		if err != nil {
+			return err
+		}
+		p, err := plan.Build(b, scope, c.bindings)
+		if err != nil {
+			return err
+		}
+		pins, err := active.Pins(ctx, b.Objects, p, head)
+		if err != nil {
+			return err
+		}
+		for name := range targets {
+			if _, ok := pins[name]; !ok {
+				delete(targets, name)
+			}
 		}
 	}
 	if len(targets) == 0 {
@@ -86,10 +117,18 @@ func (c *command) fetchCopies(ctx context.Context, active workspace.Context, nam
 		return err
 	}
 	defer release()
+	if err = active.RequireActive(); err != nil {
+		return err
+	}
 	status := map[string]workspace.BranchStatus{}
 	copies := map[string]workspace.Context{}
 	var failed error
 	for _, name := range names {
+		if preflight {
+			if err := providers.CheckProtection(c.Store, active.ID, name); err != nil {
+				return err
+			}
+		}
 		record := targets[name]
 		if record.Object == "" {
 			status[name] = workspace.BranchStatus{State: "not-published"}
@@ -108,10 +147,10 @@ func (c *command) fetchCopies(ctx context.Context, active workspace.Context, nam
 			continue
 		}
 		if preflight && s.State == "ahead" {
-			failed = errors.New("git.sync-required: review local changes with git repo publish")
+			failed = errors.New("git.sync-required: review local changes with git publish")
 		}
 		if preflight && s.State == "fetch-required" {
-			failed = errors.New("git.sync-required: fetch the published branch with git repo sync")
+			failed = errors.New("git.sync-required: fetch the published branch with git sync")
 		}
 		if !c.dry && s.State == "in-sync" {
 			copies[name] = repo
@@ -124,6 +163,9 @@ func (c *command) fetchCopies(ctx context.Context, active workspace.Context, nam
 			continue
 		}
 		s := status[name]
+		if preflight && c.verb() == "apply" && c.kind != "" && name == api.Blueprint {
+			continue
+		}
 		if err = checkSynced(ctx, c.Store, active, repo, name, &s); err != nil {
 			failed = err
 		}
@@ -171,7 +213,7 @@ func checkSynced(ctx context.Context, store workspace.Store, active, repo worksp
 			return err
 		}
 		var result copyCheck
-		err = checkCopies(ctx, store, active, map[string]string{name: id}, "", &result)
+		err = checkCopies(ctx, store, active, map[string]string{name: id}, name, &result)
 		// The plan-level check for a rebuild is separate from whole and contract.
 		findings := result.Checks.Failures
 		if err != nil && len(findings) == 0 {

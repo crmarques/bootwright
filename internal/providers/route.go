@@ -113,6 +113,14 @@ func (d gitRoute) open(ctx context.Context) (routeAccess, error) {
 	if err != nil {
 		return result, err
 	}
+	bindingID := d.b.GitOpsBindingID(d.target, d.name)
+	for dest := range d.b.Destinations(bindingID) {
+		if dest.Cluster == d.target {
+			if err = d.verifyHub(ctx, dest.TargetID, c); err != nil {
+				return result, err
+			}
+		}
+	}
 	engineID := "GitOpsEngine/" + d.binding.EngineRef + " on OpenShiftCluster/" + d.target
 	eng := state.Records[engineID]
 	if eng.Outcome != "done" || !strings.HasPrefix(eng.Identity, c.id+"/"+d.namespace+"/") {

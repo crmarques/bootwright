@@ -49,16 +49,18 @@ type Driver interface {
 }
 
 type Record struct {
-	Withdrawal   string              `json:"withdrawal,omitempty"`
-	Continuation string              `json:"continuation,omitempty"`
-	Initial      string              `json:"initial,omitempty"`
-	Profile      *api.MachineProfile `json:"profile,omitempty"`
-	ServiceTag   string              `json:"serviceTag,omitempty"`
-	ServiceImage string              `json:"serviceImage,omitempty"`
-	Recipe       *plan.Step          `json:"recipe,omitempty"`
-	Sources      map[string]string   `json:"sources,omitempty"`
-	Receiver     string              `json:"receiver,omitempty"`
-	Disposition  string              `json:"disposition,omitempty"`
+	InstallRequest string              `json:"installRequest,omitempty"`
+	Withdrawal     string              `json:"withdrawal,omitempty"`
+	Continuation   string              `json:"continuation,omitempty"`
+	CreationCommit string              `json:"creationCommit,omitempty"`
+	Initial        string              `json:"initial,omitempty"`
+	Profile        *api.MachineProfile `json:"profile,omitempty"`
+	ServiceTag     string              `json:"serviceTag,omitempty"`
+	ServiceImage   string              `json:"serviceImage,omitempty"`
+	Recipe         *plan.Step          `json:"recipe,omitempty"`
+	Sources        map[string]string   `json:"sources,omitempty"`
+	Receiver       string              `json:"receiver,omitempty"`
+	Disposition    string              `json:"disposition,omitempty"`
 
 	ApprovedPin string            `json:"approvedPin,omitempty"`
 	Immutable   string            `json:"immutable,omitempty"`
@@ -106,10 +108,22 @@ type TrustTransition struct {
 	Consumers map[string]string `json:"consumers"`
 	Approval  string            `json:"approval,omitempty"`
 }
+
+// ToolPin identifies admitted bytes, never a controller-specific path.
+type ToolPin struct {
+	Version        string `json:"version"`
+	Source         string `json:"source"`
+	SHA256         string `json:"sha256,omitempty"`
+	Artifact       string `json:"artifact,omitempty"`
+	ArtifactSHA256 string `json:"artifactSHA256,omitempty"`
+	ServerVersion  string `json:"serverVersion,omitempty"`
+}
+
 type Operation struct {
+	Tools          map[string]ToolPin         `json:"tools,omitempty"`
 	Trust          map[string]TrustTransition `json:"trust,omitempty"`
 	Rebuilds       map[string]Rebuild         `json:"rebuilds,omitempty"`
-	ReleaseRebuild string                     `json:"releaseRebuild,omitempty"`
+	ReleaseRebuild map[string]string          `json:"releaseRebuild,omitempty"`
 	ReleaseTargets []ReleaseTarget            `json:"releaseTargets,omitempty"`
 	ContinuedFrom  string                     `json:"continuedFrom,omitempty"`
 	ReplannedFrom  string                     `json:"replannedFrom,omitempty"`
@@ -136,7 +150,36 @@ type GrantRotation struct {
 	Consumers   []string         `json:"consumers"`
 }
 
+type Replacement struct {
+	SourceIdentity    string    `json:"sourceIdentity"`
+	SuccessorIdentity string    `json:"successorIdentity"`
+	PrepareProof      string    `json:"prepareProof,omitempty"`
+	ID                string    `json:"id"`
+	Cluster           string    `json:"cluster"`
+	From              string    `json:"from"`
+	To                string    `json:"to"`
+	Disk              string    `json:"disk,omitempty"`
+	NewDisk           string    `json:"newDisk,omitempty"`
+	Role              string    `json:"role"`
+	Before            string    `json:"before"`
+	After             string    `json:"after"`
+	Generation        string    `json:"generation"`
+	Version           string    `json:"version"`
+	Image             string    `json:"image"`
+	Previous          []Receipt `json:"previous"`
+	Prepared          time.Time `json:"prepared,omitzero"`
+	Verified          time.Time `json:"verified,omitzero"`
+	Proof             string    `json:"proof,omitempty"`
+}
 type State struct {
+	Replacement           *Replacement  `json:"replacement,omitempty"`
+	Replacements          []Replacement `json:"replacements,omitempty"`
+	CancelledReplacements []Replacement `json:"cancelledReplacements,omitempty"`
+	// The most recent full observation survives scoped work. Coverage is
+	// checked against current receipts before a backup can use it.
+	Checkpoint         *Operation `json:"checkpoint,omitempty"`
+	CheckpointEvidence string     `json:"checkpointEvidence,omitempty"`
+
 	// Revision binds a writer to the last snapshot it read or published.
 	// It is local to this process and never travels in a backup.
 	Revision [32]byte            `json:"-"`
@@ -246,6 +289,9 @@ func (e Execution) executeStep(ctx context.Context, s plan.Step, rec Record, app
 	}
 	if rec.Initial == "" {
 		rec.Initial = s.Initial
+		if s.Initial != "" {
+			rec.CreationCommit = e.Operation.Commit
+		}
 	}
 	if rec.Profile == nil {
 		rec.Profile = s.Profile

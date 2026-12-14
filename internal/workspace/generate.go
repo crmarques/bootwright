@@ -175,6 +175,9 @@ func (c Context) Generate(objects []api.Object, names []string, renew, dry bool)
 		return nil, err
 	}
 	defer unlock()
+	if err = c.CheckReplacement(); err != nil {
+		return nil, err
+	}
 	k, err := c.Keyring()
 	if err != nil {
 		return nil, err

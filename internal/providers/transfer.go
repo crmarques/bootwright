@@ -63,8 +63,12 @@ func (d childStep) desired(ctx context.Context, s plan.Step, revision string) (o
 	if err != nil {
 		return nil, err
 	}
+	return d.desiredFrom(tree, revision)
+}
+
+func (d childStep) desiredFrom(tree map[string][]byte, revision string) (object, error) {
 	raw := tree[d.entry.Path]
-	if err = d.entry.Check(raw); err != nil {
+	if err := d.entry.Check(raw); err != nil {
 		return nil, err
 	}
 	var app object
@@ -126,13 +130,18 @@ func tracks(app, child object) bool {
 	return false
 }
 
-func (d childStep) verifyEffects(ctx context.Context, s plan.Step, r engine.Record, app object, before bool) ([]engine.Receipt, error) {
+func (d childStep) verifyEffects(ctx context.Context, s plan.Step, r engine.Record, a routeAccess, app object, before bool, checkParity bool) ([]engine.Receipt, error) {
 	set, err := d.resources(ctx, s, r)
 	if err != nil {
 		return nil, err
 	}
+	if checkParity {
+		if err = d.parity(ctx, a, s, set.render); err != nil {
+			return nil, err
+		}
+	}
 	var direct engine.Record
-	if s.Action == "adopt" {
+	if checkParity && s.Action == "adopt" {
 		state, err := d.active.Records()
 		if err != nil {
 			return nil, err
@@ -171,7 +180,7 @@ func (d childStep) verifyEffects(ctx context.Context, s plan.Step, r engine.Reco
 			return nil, transferConflict
 		}
 		receipt := engine.Receipt{Kind: "Kubernetes", Name: keyOf(ref), UID: uid(got), Basis: set.c.id}
-		if s.Action == "adopt" && !slices.Contains(direct.Receipts, receipt) {
+		if checkParity && s.Action == "adopt" && !slices.Contains(direct.Receipts, receipt) {
 			return nil, transferConflict
 		}
 		if !before && !tracks(app, got) {
@@ -184,6 +193,14 @@ func (d childStep) verifyEffects(ctx context.Context, s plan.Step, r engine.Reco
 			}
 		}
 		receipts = append(receipts, receipt)
+	}
+	if !checkParity {
+		if !reviewedInventory(s.ID, r.Receipts, receipts, a.proof) {
+			return nil, transferConflict
+		}
+		for i := range set.approvals {
+			set.approvals[i].delegated = true
+		}
 	}
 	if !before {
 		ok, err := set.c.ready(ctx, set.step.Ready, set.values)
@@ -258,7 +275,7 @@ func (d childStep) observe(ctx context.Context, s plan.Step, r engine.Record, a 
 		if err = d.canStage(ctx, a); err != nil {
 			return o, err
 		}
-		if _, err = d.verifyEffects(ctx, s, r, nil, true); err != nil {
+		if _, err = d.verifyEffects(ctx, s, r, a, nil, true, true); err != nil {
 			return o, err
 		}
 		o.State, o.Stopped = "absent", true
@@ -284,7 +301,7 @@ func (d childStep) observe(ctx context.Context, s plan.Step, r engine.Record, a 
 			return o, transferConflict
 		}
 	}
-	effects, err := d.verifyEffects(ctx, s, r, got, false)
+	effects, err := d.verifyEffects(ctx, s, r, a, got, false, !active)
 	if err != nil {
 		return o, err
 	}
@@ -315,7 +332,20 @@ func (d childStep) Observe(ctx context.Context, s plan.Step, r engine.Record) (e
 	if err != nil {
 		return engine.Observation{}, err
 	}
-	return d.observe(ctx, s, r, a, false)
+	state, err := d.active.Records()
+	if err != nil {
+		return engine.Observation{}, err
+	}
+	return d.observe(ctx, s, r, a, d.transferred(state, r))
+}
+
+// A promotion can mix new children with children already under a live root.
+// Only the new ones can enter initial handover again.
+func (d childStep) transferred(state *engine.State, r engine.Record) bool {
+	root := state.Records[d.route.id+"/activate"]
+	return r.Outcome == "done" && r.Identity != "" && slices.ContainsFunc(root.Receipts, func(receipt engine.Receipt) bool {
+		return receipt.Kind == "Child" && receipt.Name == d.entry.Path && receipt.UID == r.Identity
+	})
 }
 
 func waitApplication(ctx context.Context, c cluster, want object, revision, renderer string) (object, error) {
@@ -354,7 +384,7 @@ func (d childStep) Act(ctx context.Context, s plan.Step, r engine.Record) error 
 	if err = d.canStage(ctx, a); err != nil {
 		return err
 	}
-	if _, err = d.verifyEffects(ctx, s, r, nil, true); err != nil {
+	if _, err = d.verifyEffects(ctx, s, r, a, nil, true, true); err != nil {
 		return err
 	}
 	body, err := json.Marshal(want)
@@ -434,11 +464,12 @@ func (d activation) children(ctx context.Context, s plan.Step, a routeAccess, ac
 		if err != nil || child.route.id != d.id {
 			return nil, transferConflict
 		}
-		o, err := child.observe(ctx, st, rec, a, active)
+		owned := active || child.transferred(state, rec)
+		o, err := child.observe(ctx, st, rec, a, owned)
 		if err != nil {
 			return nil, err
 		}
-		if !o.Verified || o.Identity != rec.Identity || !sameTransfer(o.Receipts, rec.Receipts, active, a) {
+		if !o.Verified || o.Identity != rec.Identity || !sameTransfer(o.Receipts, rec.Receipts, owned, a) {
 			return nil, transferConflict
 		}
 		expected[child.entry.Path] = true

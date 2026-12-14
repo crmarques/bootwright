@@ -32,6 +32,9 @@ func (c Context) DeleteSecret(ctx context.Context, name string, approve func(str
 	if err != nil {
 		return err
 	}
+	if state.Replacement != nil {
+		return ErrReplacementPending
+	}
 	if c.checkJournal(state) != nil || state.Last != nil && !state.Last.Complete && state.Last.SecretVersions[name] != "" {
 		return inUse
 	}
@@ -75,8 +78,21 @@ func (r CatalogRemoval) referenced(o api.Object) bool {
 		return r.Version == "" && (s.Artifact == r.Name || s.URL != "" && s.SHA256 != "" && ImageArtifact(s.SHA256) == r.Name)
 	case *api.OpenShiftClusterSpec:
 		return r.Version == "" && r.release(s.Release.Version)
+	case *api.EnvironmentSpec:
+		if r.Version != "" {
+			return false
+		}
+		for tool, policy := range rendererPolicy {
+			version := RendererOverride(s, tool)
+			if version == "" {
+				version = policy.preferred
+			}
+			if r.Name == tool+"-"+version {
+				return true
+			}
+		}
 	case *api.MachineProviderSpec:
-		return r.Version == "" && s.KubeVirt != nil && r.Name == "virtctl-"+VirtctlRelease
+		return r.Version == "" && s.KubeVirt != nil && r.Name == "virtctl-"+DefaultVirtctlVersion
 	}
 	return false
 }
@@ -133,6 +149,11 @@ func (r CatalogRemoval) checkRecords(state *engine.State, pins map[string]bool) 
 			return inUse
 		}
 		pins[op.Commit] = true
+		for _, pin := range op.Tools {
+			if r.Version == "" && pin.Artifact == r.Name {
+				return inUse
+			}
+		}
 		for _, s := range op.Plan.Steps {
 			if r.Version != "" && s.PackageDigest == r.Digest {
 				return inUse

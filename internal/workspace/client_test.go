@@ -26,15 +26,15 @@ func TestVersionedClient(t *testing.T) {
 		}
 		return z.Close()
 	}
-	_, err := s.AddArtifact(t.Context(), "openshift-clients-4.21.1", "fixture", "", source, func(Artifact) (bool, error) { return true, nil })
+	a, err := s.AddArtifact(t.Context(), "openshift-clients-4.21.1", "fixture", "", source, func(Artifact) (bool, error) { return true, nil })
 	if err != nil {
 		t.Fatal(err)
 	}
-	file, err := s.Client("oc", "4.21.1")
+	file, err := s.Client("oc", "4.21.1", a.Digest)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.Client("oc", "4.21.2"); err == nil {
+	if _, err = s.Client("oc", "4.21.2", a.Digest); err == nil {
 		t.Fatal("used another release")
 	}
 	if err = os.Chmod(file, 0700); err != nil {
@@ -46,7 +46,7 @@ func TestVersionedClient(t *testing.T) {
 	if err = os.Chmod(file, 0500); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.Client("kubectl", "4.21.1"); err == nil {
+	if _, err = s.Client("kubectl", "4.21.1", a.Digest); err == nil {
 		t.Fatal("trusted altered sibling")
 	}
 }

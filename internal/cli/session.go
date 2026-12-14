@@ -124,9 +124,19 @@ func (c *command) session(ctx context.Context) error {
 				release()
 			}
 		}()
-		if point, e := active.Recovery(); e != nil || point != nil {
+		if active.RequireActive() != nil {
 			return denied
 		}
+		c.context = active.Name
+	} else {
+		active, err := c.Store.Open(c.context)
+		if err != nil {
+			return err
+		}
+		if err = active.RequireActive(); err != nil {
+			return err
+		}
+		c.context = active.Name
 	}
 	var names []string
 	var b *blueprint.Admission

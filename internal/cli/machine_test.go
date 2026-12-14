@@ -217,7 +217,7 @@ spec:
 	if err = os.WriteFile(path, []byte(policy), 0600); err != nil {
 		t.Fatal(err)
 	}
-	run(true, "policy", "set", "--context", "test", "--from-file", path, "--yes")
+	run(true, "access", "set", "--context", "test", "--from-file", path, "--yes")
 	granted := []string{"machine", "exec", "--context", "test", "--name", "host", "--", "/usr/bin/uptime"}
 	output.Reset()
 	if code := delegate.Run(ctx, granted); code != 23 || output.String() != "received\n" {
@@ -236,7 +236,7 @@ spec:
 		{"machine", "exec", "--context", "test", "--name", "host", "--sudo", "--", "/usr/bin/uptime"},
 		{"machine", "exec", "--context", "test", "--name", "host", "--", "/usr/bin/uptime", "-p"},
 		{"machine", "rsh", "--context", "test", "--name", "host"},
-		{"policy", "delete", "--context", "test", "--yes"},
+		{"access", "delete", "--context", "test", "--yes"},
 		{"apply", "--context", "test", "--yes"},
 	} {
 		if code := delegate.Run(ctx, line); code != 255 || logins.Load() != baseline || !strings.HasSuffix(audit[len(audit)-1], "/denied") {
@@ -250,7 +250,7 @@ spec:
 	updated := strings.Replace(string(data), "  name: host", "  name: host\n  labels:\n    support: allowed", 1)
 	file("host", updated)
 	file("second", strings.Replace(string(data), "  name: host", "  name: second", 1))
-	run(true, "context", "update", "--context", "test", "--from-dir", dir, "--yes")
+	run(true, "git", "update", "--context", "test", "--from-dir", dir, "--yes")
 	for _, line := range [][]string{
 		{"machine", "rsh", "--context", "test", "--name", "host"},
 		{"machine", "exec", "--context", "test", "--name", "host,second", "--", "/usr/bin/uptime"},

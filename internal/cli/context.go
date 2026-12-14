@@ -27,18 +27,16 @@ func (c *command) authorize(preview any) error {
 	if c.dry {
 		return nil
 	}
-	if c.output == "text" {
-		if err := writeYAML(c.Out, preview); err != nil {
-			return err
-		}
+	if !c.yes && !c.terminal() {
+		return errors.New("cli.not-confirmed: review --dry-run, then use --yes to confirm ordinary changes")
+	}
+	if err := c.previewText(preview); err != nil {
+		return err
 	}
 	if c.yes {
 		return nil
 	}
-	if !c.terminal() || c.output != "text" {
-		return errors.New("cli.not-confirmed: use --yes")
-	}
-	fmt.Fprint(c.Err, "Proceed? (yes/no) ")
+	fmt.Fprintf(c.Err, "Proceed with %s%s? [yes/no] ", c.path, c.promptScope())
 	var reply string
 	if _, err := fmt.Fscanln(c.In, &reply); err != nil || reply != "yes" && reply != "y" {
 		return errors.New("cli.not-confirmed")
@@ -50,9 +48,6 @@ func (c *command) change(ctx context.Context) error {
 	init := c.path == "context init"
 	if init && c.name == "" {
 		return invalid("--name required")
-	}
-	if init && (c.fromGit != "" || c.ownerID != "") {
-		return c.reconstruct(ctx)
 	}
 	if !init && c.dir == "" {
 		return invalid("--from-dir required")

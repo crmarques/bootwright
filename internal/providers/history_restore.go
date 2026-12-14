@@ -137,8 +137,13 @@ func PrepareHistory(ctx context.Context, p *workspace.Point, drivers map[string]
 	return h, nil
 }
 
-func (h *HistoryRestore) Restore(ctx context.Context) error {
-	return h.restore(ctx, func(r reviewedRepository) error { return r.copy.Publish(ctx, r.access.writer, "", r.target) })
+func (h *HistoryRestore) Restore(ctx context.Context, checkController func() error) error {
+	return h.restore(ctx, func(r reviewedRepository) error {
+		if err := checkController(); err != nil {
+			return err
+		}
+		return r.copy.Publish(ctx, r.access.writer, "", r.target)
+	})
 }
 
 func (h *HistoryRestore) restore(ctx context.Context, publish func(reviewedRepository) error) error {

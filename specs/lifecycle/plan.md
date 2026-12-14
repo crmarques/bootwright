@@ -315,6 +315,95 @@ step needs is observed and skipped like any other. A scope also narrows
 `--release-rebuild` ([versions](../gitops/versions.md)). A selection that
 matches nothing is refused by the command line ([cli](../cli/cli.md)).
 
+### Member replacement
+
+- **PLAN-60** Replacement MUST bind the old and new identities, cluster
+  generation, verified active release, reviewed final inventory and exact
+  effects. Infer no permission from a missing declaration or a reused name.
+  Keep temporary overlap outside both stable inventories. Suspend conflicting
+  operations until the outcome is proved. Apply [member safety](destroy.md#a-member-leaving)
+  and preserve provided machines. A failed check grants no destructive action.
+
+Use `maintenance replace` for one attended vendor procedure. A cluster must have
+a completed installation with retained identity receipts. Preserve the
+member's role, site and position in the list. A replacement machine needs
+a distinct name and verified hardware. Prepare it with a machine-scoped
+apply before changing the cluster membership. For a disk, change one
+serial and its persistent device mapping. Preserve the root device,
+all other devices and removal policy.
+
+```console
+bootwright maintenance replace member --kind CephCluster --name storage --from witness --to new-witness --dry-run
+bootwright maintenance replace disk --kind CephCluster --name storage --machine data --from old-serial --to new-serial --dry-run
+bootwright maintenance replace member --kind OpenShiftCluster --name compute --from worker-a --to worker-b --dry-run
+```
+
+1. Inspect `transition`, `phase`, `evidenceFile` and `requiredChecks`.
+   The operation binds the exact Git revisions, credential versions,
+   hardware records, cluster generation and completed release. The running
+   release wins over an older installation setting or a pending Git update.
+2. Supply independent evidence for `prepare`. Repeat the preview, review
+   the acceptance id, then replace `--dry-run` with `--accept <id>`. This
+   records the intent. Apply, retirement, power changes, synchronization
+   and publication are suspended while it is pending. Freeze local input
+   edits, imported heads, login changes and credential mutations as well.
+   Check the hold under the write lock. A matching restore may not displace
+   a pending transition or erase its history. Keep backup and local
+   inspection available. A pending transition is a recovery gap.
+3. Perform the [vendor procedure](../../PLAN.md#replacing-members-and-disks-after-an-upgrade).
+   Keep the previous writer fenced. Keep a provided host and its disks
+   intact. If interrupted, inspect the native state before continuing.
+   Do not replay a completed monitor change or disk removal.
+4. Find the pending ID with `maintenance status`. Preview
+   `maintenance resume --id <id> --dry-run` for `verify` with fresh
+   evidence. Bootwright reads
+   hardware, native identities, readiness and release receipts before
+   recording the new inventory. A different intent, missing evidence or
+   a failed observation leaves the prior records in force. A completed
+   swap never erases the old host or authorizes its reuse. Reject the old
+   Node UID under any name, an unrelated new node or a daemon still on a
+   retired Ceph host. Verify a single release identity and a stable,
+   available OpenShift release. A disk replacement preserves a required
+   WWN check, uses a different device and keeps the other devices intact.
+5. Run a full verification and capture a fresh independent backup.
+
+To abandon a prepared replacement, preview `maintenance cancel --id <id>
+--dry-run`. Keep the prepared draft in place until cancellation succeeds.
+Supply separate `cancel` evidence for stopped maintenance, the original
+identity, absence of the successor in the cluster, unchanged devices and
+health. Bootwright reobserves the original hardware and cluster against
+the recorded inventory. Missing or changed membership receipts keep the
+hold. After approval, record the cancellation separately and release only
+the hold. Reconcile the draft before the next apply. Cancellation performs
+no vendor rollback, disk changes or ownership transfer.
+
+The protected JSON file at
+`/etc/bootwright/replacements/<context-id>/<intent>.<phase>.json`
+contains `intent`, `phase`, `generation`, `version` and `image` matching
+the preview, RFC 3339 `checked` and `expires` at most 15 minutes apart,
+and `checks`. Each required check names the lowercase SHA-256 digest of
+its independent evidence. For `nodeUID` use the actual Node UID. The
+verification evidence must postdate preparation. Keep credentials out
+of the document. The controller trusts the independent verifier for
+quorum, backup, fencing, workload and vendor-specific safety checks.
+
+When workers joined later, a single retained blueprint must reproduce
+the original installation and every completed join. Verify every
+unaffected Node UID before folding the joins into the final cluster
+inventory. Preserve their separate receipts in history. Loss of quorum,
+a second concurrent replacement, same-name swaps and incomplete upgrades
+require vendor recovery.
+
+### Effective changes and recovery
+
+- **PLAN-61** After a transfer, a consumer MUST hash effective folder
+  content and its contract separately from the reviewed commit. Changing
+  only unused seed values MUST NOT trigger work. Keep exact commit pins
+  for publishing, proof, retry and recovery.
+- **PLAN-62** A completed full verification MUST retain a recovery selection
+  independently of later scoped operations. Never certify mixed or stale
+  receipts. Check external backups and secret recovery separately.
+
 ### diff
 
 - **PLAN-40** Without `--observe`, `diff` MUST show what the next `apply`
@@ -385,7 +474,7 @@ Proves: PLAN-5, PLAN-11, PLAN-26, PLAN-30.
 - Given an interrupted install in `op-40` and a later commit changing its disk
 - When the operator repeats `bootwright apply --dry-run`
 - Then the plan shows the original disk and the pending change separately
-- When the operator instead tries `bootwright apply --replan op-40`
+- When the operator instead tries `bootwright operation replan --id op-40`
 - Then a `partial` install blocks the changed request with `apply.pending-object`
 - And Bootwright writes to neither disk
 
@@ -463,8 +552,17 @@ Interrupt a scoped apply. Refuse an apply for a conflicting selection
 before contacting a driver. Both `diff` and `diff --observe` show
 the original pinned scope without changing the operation journal.
 
+### PLAN-S20 A member fails after an upgrade
+
+Proves: PLAN-60, PLAN-61, PLAN-62.
+
+- Given a cluster installed at X, verified at Y with Z proposed
+- When a worker fails, require explicit review against Y
+- Then an unproved replacement or missing fencing stops the operation
+- And a scoped repair cannot certify a new full recovery point or replay X
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `plan.cycle` | refused | PLAN-24 | Remove one need of the named cycle from `blueprint`, for example a `dependsOn.sameTargetRefs` entry or an input, with `bootwright context update`, and run the command again. |
+| `plan.cycle` | refused | PLAN-24 | Remove one need of the named cycle from `blueprint`, for example a `dependsOn.sameTargetRefs` entry or an input, with `bootwright git update`, and run the command again. |

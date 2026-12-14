@@ -65,8 +65,9 @@ func renderedTarget(objects []object) (engine.ReleaseTarget, error) {
 
 // ReleaseTargets reads each selected cluster's release binding even on
 // infrastructure-only scopes. Reading its layer never schedules publication.
-func ReleaseTargets(ctx context.Context, active workspace.Context, b *blueprint.Admission, op *engine.Operation, state *engine.State) ([]engine.ReleaseTarget, error) {
+func ReleaseTargets(ctx context.Context, store workspace.Store, active workspace.Context, b *blueprint.Admission, op *engine.Operation, state *engine.State) ([]engine.ReleaseTarget, error) {
 	rt := newRuntime(active, b, op)
+	rt.store = store
 	var targets []engine.ReleaseTarget
 	seen := map[string]bool{}
 	layers := map[string]delivery.Layer{}
@@ -159,7 +160,7 @@ func (p *runtime) releaseTarget(name string) engine.ReleaseTarget {
 	return engine.ReleaseTarget{}
 }
 func (p *runtime) installationVersion(name, baseline string) string {
-	if p.op != nil && p.op.ReleaseRebuild == "direct" {
+	if p.op != nil && p.op.ReleaseRebuild[name] == "direct" {
 		t := p.releaseTarget(name)
 		if t.Version != "" && t.Input == baseline {
 			return t.Version

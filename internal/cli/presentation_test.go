@@ -1,0 +1,252 @@
+package cli
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+	"go.yaml.in/yaml/v3"
+
+	"github.com/crmarques/bootwright/internal/controller"
+	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/workspace"
+)
+
+func captureCLI(t *testing.T, args ...string) (int, string, string) {
+	t.Helper()
+	var out, stderr bytes.Buffer
+	exit := (App{Out: &out, Err: &stderr}).Run(t.Context(), args)
+	return exit, out.String(), stderr.String()
+}
+
+func TestHelpTree(t *testing.T) {
+	var visit func(*cobra.Command, []string)
+	visit = func(cmd *cobra.Command, args []string) {
+		exit, out, stderr := captureCLI(t, append(args, "--help")...)
+		if exit != 0 || stderr != "" || !strings.Contains(out, "Usage:") || !strings.Contains(out, cmd.CommandPath()) || strings.Contains(out, "\n\n\n") || strings.Contains(out, " \n") || strings.TrimSpace(out)+"\n" != out || strings.Contains(out, "\x1b") {
+			t.Fatalf("bad help %v: %d %q %q", args, exit, out, stderr)
+		}
+		if strings.Contains(out, "__bootwright_delegate") {
+			t.Fatal("private entry in help")
+		}
+		cmd.Flags().VisitAll(func(f *pflag.Flag) {
+			if !strings.Contains(out, "--"+f.Name) {
+				t.Errorf("%v missing %s", args, f.Name)
+			}
+		})
+		if !cmd.HasSubCommands() && !strings.Contains(out, "Mode:") {
+			t.Errorf("%v missing mode", args)
+		}
+		if cmd.HasSubCommands() {
+			code, bare, errOut := captureCLI(t, args...)
+			if code != 2 || bare != out || errOut != "" {
+				t.Fatalf("incomplete %v: exit %d, stderr %q", args, code, errOut)
+			}
+			for _, sub := range cmd.Commands() {
+				if sub.Hidden || sub.Name() == "help" {
+					continue
+				}
+				if !strings.Contains(out, sub.Name()) {
+					t.Errorf("%v missing %s", args, sub.Name())
+				}
+				visit(sub, append(args, sub.Name()))
+			}
+		}
+	}
+	visit((&command{}).commands(), nil)
+}
+
+// Check the reverse direction too. Removing a handler must not leave an
+// advertised command or flag behind in the embedded reference.
+func TestPublishedGrammar(t *testing.T) {
+	data, err := os.ReadFile("../../specs/cli/commands.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := (&command{}).commands()
+	flag := regexp.MustCompile(`--[a-z][a-z0-9-]*`)
+	for line := range strings.SplitSeq(string(data), "\n") {
+		if !strings.HasPrefix(line, "| `") {
+			continue
+		}
+		form := strings.Split(line, "`")[1]
+		var words []string
+		for _, word := range strings.Fields(form) {
+			if strings.ContainsAny(word[:1], "[(-") {
+				break
+			}
+			words = append(words, word)
+		}
+		cmd, rest, err := root.Find(words)
+		if err != nil || len(rest) != 0 || cmd.HasSubCommands() {
+			t.Errorf("missing command %s", form)
+			continue
+		}
+		for _, name := range flag.FindAllString(form, -1) {
+			if cmd.Flags().Lookup(name[2:]) == nil {
+				t.Errorf("missing %s in %s", name, form)
+			}
+		}
+	}
+}
+
+func TestRetiredGrammar(t *testing.T) {
+	for _, line := range []string{
+		"git update --name one,two --from-dir folder", "git repo list", "context update --from-dir draft", "context backup", "context restore",
+		"context init --name test --from-git test", "apply --recover test", "apply --replan test",
+		"destroy --all --replan test", "policy show", "secret show --name test", "secret rotate-key",
+		"machine restart --name test", "install", "uninstall", "replace", "catalog addon info",
+		"preflight --offline --observe", "access check --user guest --kind Machine --name node --action exec",
+		"operation resume --id op-x --kind Machine", "maintenance replace disk --kind CephCluster --from old --to new",
+	} {
+		code, _, err := captureCLI(t, strings.Fields(line)...)
+		if code != 2 || !strings.Contains(err, "cli.usage") {
+			t.Errorf("%s: %d %s", line, code, err)
+		}
+	}
+}
+
+func TestUsageGuidance(t *testing.T) {
+	for _, args := range []string{"get", "machine check", "git clone --name test", "catalog addon add", "completion --shell wrong", "machine chek", "help typo", "get --color invalid", "get --bogus"} {
+		code, out, stderr := captureCLI(t, strings.Fields(args)...)
+		if code != 2 || out != "" || strings.Count(stderr, "cli.usage") != 1 || !strings.Contains(stderr, "Usage:") || !strings.Contains(stderr, "--help") {
+			t.Errorf("%s: %d %q %q", args, code, out, stderr)
+		}
+	}
+	for _, args := range []string{"machine --help -o json", "machine -o json", "get --bad -o json", "git log --limit invalid -o json"} {
+		code, out, stderr := captureCLI(t, strings.Fields(args+" --color always")...)
+		var doc document
+		if json.Unmarshal([]byte(out), &doc) != nil || doc.Exit != code || stderr != "" || strings.Contains(out, "\\u001b") || (strings.HasPrefix(args, "machine") && !strings.Contains(out, "Usage:")) {
+			t.Errorf("%s: %d %q %q", args, code, out, stderr)
+		}
+	}
+	_, plain, _ := captureCLI(t, "get", "--help")
+	code, forced, stderr := captureCLI(t, "get", "--bad", "--color", "always", "--help")
+	if code != 0 || stderr != "" || !strings.Contains(forced, "\x1b[") || strings.Contains(plain, "\x1b[") {
+		t.Fatalf("color and help precedence: %d %q %q", code, forced, stderr)
+	}
+}
+
+func TestOfflineUsageBeforeController(t *testing.T) {
+	for _, line := range []string{"get", "machine check", "git clone", "git check --candidate=", "machine check --name one,two", "machine power start --name x,", "cluster oc -- get nodes", "context init", "secret reveal --name one", "catalog addon export", "access set", "maintenance replace member", "destroy", "forget", "apply --kind Machine"} {
+		var out bytes.Buffer
+		code := (App{Controller: &controller.Host{}, Out: &out, Err: &out}).Run(t.Context(), strings.Fields(line))
+		if code != 2 && code != 255 || !strings.Contains(out.String(), "cli.usage") {
+			t.Errorf("%s: %d %s", line, code, out.String())
+		}
+	}
+	_, _, msg := captureCLI(t, "get", "---hidden=private-value")
+	if strings.Contains(msg, "private-value") {
+		t.Fatal(msg)
+	}
+	_, _, msg = captureCLI(t, "machine", "chek")
+	if !strings.Contains(msg, "Did you mean check?") {
+		t.Fatal(msg)
+	}
+	_, _, msg = captureCLI(t, "git", "log", "--limit", "private-value")
+	if strings.Contains(msg, "private-value") || !strings.Contains(msg, "--limit") {
+		t.Fatal(msg)
+	}
+}
+
+func TestHelpDoesNotConsumePayload(t *testing.T) {
+	c := &command{}
+	cmd, help := c.presentation(c.commands(), []string{"machine", "exec", "--name", "node", "--", "tool", "--help", "-o", "yaml", "--color", "always"})
+	if help || commandPath(cmd) != "machine exec" || c.output != "text" || c.color != "auto" {
+		t.Fatal("forwarded arguments changed local presentation")
+	}
+	code, out, stderr := captureCLI(t, "git", "-o", "yaml", "--color", "always")
+	var doc map[string]any
+	if code != 2 || stderr != "" || strings.Contains(out, "\x1b") || yaml.Unmarshal([]byte(out), &doc) != nil || doc["command"] != "git" {
+		t.Fatalf("%d %s %s", code, out, stderr)
+	}
+	_, out, stderr = captureCLI(t, "help", "git")
+	_, explicit, _ := captureCLI(t, "git", "-h")
+	if stderr != "" || out != explicit {
+		t.Fatal("help routes disagree")
+	}
+}
+
+func TestTextPlanAndResult(t *testing.T) {
+	var out, stderr bytes.Buffer
+	c := &command{App: App{Out: &out, Err: &stderr}, path: "apply", options: options{output: "text", context: "lab", yes: true}}
+	view := &reviewPlan{Objects: []reviewObject{{Kind: "Machine", Name: "node", Steps: []reviewStep{{Name: "provision", Decision: "create", Step: plan.Step{Request: "internal-digest"}}}}}, Effects: []map[string]any{{"class": "trust", "nativeId": "expected-id"}}}
+	preview := map[string]any{"plan": view, "acceptanceId": "0123456789ab"}
+	if err := c.authorize(preview); err != nil {
+		t.Fatal(err)
+	}
+	if c.report(nil) != 0 {
+		t.Fatal(stderr.String())
+	}
+	for _, field := range []string{"Machine/node", "provision  create", "expected-id", "0123456789ab"} {
+		if strings.Count(out.String(), field) != 1 {
+			t.Fatal(out.String())
+		}
+	}
+	if strings.Contains(out.String(), "internal-digest") {
+		t.Fatal(out.String())
+	}
+	out.Reset()
+	c.finish(view, &engine.State{}, &engine.Operation{ID: "op-test"})
+	if c.report(errors.New("apply.pending-object")) != 1 || !strings.Contains(out.String(), "Machine/node  blocked") || !strings.Contains(out.String(), "Next  bootwright apply --context lab --dry-run") {
+		t.Fatal(out.String())
+	}
+}
+
+func TestHumanOutputOffline(t *testing.T) {
+	var out, stderr bytes.Buffer
+	app := App{Local: offlineRunner{}, Store: workspace.Store{Root: t.TempDir(), Account: "tester"}, Out: &out, Err: &stderr}
+	for _, tc := range []struct{ args, contains string }{
+		{"context init --name lab --from-dir ../../examples/cloud-platform/input-files --yes", "lab"},
+		{"context use --name lab", "lab"}, {"context list", "* lab"},
+		{"get --kind Machine", "Machine/"}, {"secret list", "missing"}, {"secret list --produced", "No matching credentials"},
+		{"git list", "blueprint"}, {"git log --name blueprint", "blueprint"},
+		{"apply --dry-run", "Dry run. Nothing changed."}, {"status", "Next  bootwright apply --context lab --dry-run"},
+	} {
+		out.Reset()
+		stderr.Reset()
+		code := app.Run(t.Context(), strings.Fields(tc.args))
+		if code != 0 || !strings.Contains(out.String(), tc.contains) || strings.Contains(out.String(), "\n\n\n") || strings.Contains(out.String(), " \n") || strings.HasSuffix(out.String(), "\n\n") {
+			t.Fatalf("%s: %d %s %.400s", tc.args, code, stderr.String(), out.String())
+		}
+	}
+}
+
+func TestDisplaySafety(t *testing.T) {
+	if got := plain("a\\b\t\n\r\x1b\xff"); got != "a\\\\b\\t\\n\\r\\u001b\\xff" {
+		t.Fatalf("%q", got)
+	}
+	for _, tc := range [][3]string{{"failed", "waiting", "failed"}, {"done", "blocked", "blocked"}, {"unknown", "failed", "unknown"}} {
+		if combinedOutcome(tc[0], tc[1]) != tc[2] || combinedOutcome(tc[1], tc[0]) != tc[2] {
+			t.Fatal(tc)
+		}
+	}
+	c := &command{}
+	cmd, _, _ := c.commands().Find([]string{"git", "check"})
+	c.path = "git check"
+	if err := cmd.ParseFlags([]string{"--candidate", "one=" + strings.Repeat("a", 40), "--candidate", "two=" + strings.Repeat("b", 40)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.checkUsage(cmd); err != nil || len(c.candidateCommits) != 2 {
+		t.Fatal("missing candidates", err)
+	}
+}
+
+func TestFixedCompletions(t *testing.T) {
+	for _, tc := range []struct{ line, want string }{
+		{"get --kind", "Machine"}, {"maintenance replace disk --kind", "CephCluster"}, {"maintenance replace member --kind", "OpenShiftCluster"}, {"access check --action", "rsh"}, {"schema --view", "effective"}, {"--color", "never"}, {"machine --output", "json"}, {"completion --shell", "zsh"},
+	} {
+		args := append([]string{"__complete"}, strings.Fields(tc.line)...)
+		code, out, stderr := captureCLI(t, append(args, "")...)
+		if code != 0 || !strings.Contains(out, tc.want+"\n") || !strings.Contains(out, ":4\n") || strings.Contains(out, "__bootwright_delegate") {
+			t.Errorf("%s: %d %q %q", tc.line, code, out, stderr)
+		}
+	}
+}

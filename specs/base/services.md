@@ -101,7 +101,7 @@ gives `unknown`, never `absent`.
 
 A `provided` Machine and a cluster member stay in the hands of whoever
 provides them. Bootwright opens ports only on a system that it installed or
-on the controller, which `install` prepares.
+on the controller, which `controller install` prepares.
 
 - **SERVICES-4** When `podman` is missing on the Machine, Bootwright MUST
   install it with the package manager of the Machine before it builds the

@@ -36,17 +36,20 @@ var pointID = regexp.MustCompile("^point-[0-9a-f]{32}$")
 // Point is safe to present. No key material or archive contents are
 // returned by the CLI, including in failure diagnostics.
 type Point struct {
-	Previous  map[string]PriorPoint `json:"previous,omitempty"`
-	Backups   []ExternalBackup      `json:"backups,omitempty"`
-	ID        string                `json:"pointId"`
-	Name      string                `json:"context"`
-	Owner     string                `json:"ownerId"`
-	Created   time.Time             `json:"capturedAt"`
-	Selected  map[string]string     `json:"selected"`
-	Heads     map[string]string     `json:"heads"`
-	Packages  map[string]string     `json:"packages,omitempty"`
-	Survivors []string              `json:"verifyInPlace,omitempty"`
-	Gaps      []string              `json:"gaps,omitempty"`
+	Activation    string                `json:"activationId,omitempty"`
+	GitOpsChecked time.Time             `json:"gitOpsCheckedAt,omitzero"`
+	VerifiedAt    time.Time             `json:"verifiedAt,omitzero"`
+	Previous      map[string]PriorPoint `json:"previous,omitempty"`
+	Backups       []ExternalBackup      `json:"backups,omitempty"`
+	ID            string                `json:"pointId"`
+	Name          string                `json:"context"`
+	Owner         string                `json:"ownerId"`
+	Created       time.Time             `json:"capturedAt"`
+	Selected      map[string]string     `json:"selected"`
+	Heads         map[string]string     `json:"heads"`
+	Packages      map[string]string     `json:"packages,omitempty"`
+	Survivors     []string              `json:"verifyInPlace,omitempty"`
+	Gaps          []string              `json:"gaps,omitempty"`
 }
 
 type snapshot struct {
@@ -104,7 +107,7 @@ func decryptArchive(data, password []byte) (*snapshot, error) {
 	var a snapshot
 	dec := json.NewDecoder(bytes.NewReader(plain))
 	dec.DisallowUnknownFields()
-	if !json.Valid(plain) || dec.Decode(&a) != nil || !validName.MatchString(a.Point.Name) || !ownerID.MatchString(a.Point.Owner) || !pointID.MatchString(a.Point.ID) || a.Point.Created.IsZero() || a.State == nil {
+	if !json.Valid(plain) || dec.Decode(&a) != nil || !validName.MatchString(a.Point.Name) || !ownerID.MatchString(a.Point.Owner) || !pointID.MatchString(a.Point.ID) || a.Point.Activation != "" || a.Point.Created.IsZero() || a.State == nil {
 		return nil, invalidBackup
 	}
 	if _, err = decryptRing(a.Point.Owner, a.Key, a.Keyring); err != nil {
@@ -144,11 +147,12 @@ func (c Context) recoveryDigest(ctx context.Context) (string, error) {
 }
 
 type BackupStatus struct {
-	Point       Point  `json:"point"`
-	SHA256      string `json:"sha256"`
-	Inputs      string `json:"inputs"`
-	Due         bool   `json:"due"`
-	Independent bool   `json:"independentlyVerified"`
+	Point       Point       `json:"point"`
+	SHA256      string      `json:"sha256"`
+	Inputs      string      `json:"inputs"`
+	Due         bool        `json:"due"`
+	LatestCopy  *PriorPoint `json:"latestIndependentCopy,omitempty"`
+	Independent bool        `json:"independentlyVerified"`
 }
 
 func (c Context) BackupStatus(ctx context.Context) (BackupStatus, error) {
@@ -160,14 +164,46 @@ func (c Context) BackupStatus(ctx context.Context) (BackupStatus, error) {
 	if err != nil || json.Unmarshal(data, &status) != nil || status.Point.Owner != c.ID {
 		return status, invalidBackup
 	}
+	status.Independent = false
+	status.LatestCopy = nil
+	for id, prior := range status.Point.Previous {
+		if prior.Copy == nil || prior.Copy.ID != id || prior.Captured.IsZero() || !validTime(prior.Copy.Verified) || prior.Copy.Copied.Before(prior.Captured) || prior.Copy.Verified.Before(prior.Copy.Copied) {
+			continue
+		}
+		last := status.LatestCopy
+		if last == nil || prior.Captured.After(last.Captured) || prior.Captured.Equal(last.Captured) && id > last.Copy.ID {
+			status.LatestCopy = &prior
+		}
+	}
 	now, err := c.recoveryDigest(ctx)
 	status.Due = err != nil || status.Inputs != now || len(status.Point.Gaps) > 0
 	return status, err
 }
 
+// BackupObserver checks published routes against the completed operation
+// while the same local snapshot is held. Return safe diagnostics only.
+type BackupObserver func(context.Context, Store, Context, *blueprint.Admission, *engine.Operation, *engine.State) []string
+
+func (p *Point) observeGitOps(ctx context.Context, store Store, active Context, b *blueprint.Admission, state *engine.State, observe BackupObserver) {
+	if !slices.ContainsFunc(b.Objects, func(o api.Object) bool { return o.Kind == api.GitRepository }) {
+		return
+	}
+	op := selection(state)
+	if len(p.Gaps) > 0 || op == nil || op.Plan == nil || observe == nil || active.RequireActive() != nil {
+		p.Gaps = append(p.Gaps, "published revisions not observed")
+		return
+	}
+	gaps := observe(ctx, store, active, b, op, state)
+	if len(gaps) != 0 {
+		p.Gaps = append(p.Gaps, gaps...)
+		return
+	}
+	p.GitOpsChecked = time.Now().UTC()
+}
+
 // Publish only after a consistent snapshot. A failed output cannot move
 // the last local point. An independent verification is a separate event.
-func (s Store) WriteBackup(ctx context.Context, c Context, pass []byte, evidence Evidence, write func([]byte) error) (Point, error) {
+func (s Store) WriteBackup(ctx context.Context, c Context, pass []byte, evidence Evidence, observe BackupObserver, write func([]byte) error) (Point, error) {
 	var p Point
 	release, err := c.lock("operations", true)
 	if err != nil {
@@ -225,8 +261,9 @@ func (s Store) WriteBackup(ctx context.Context, c Context, pass []byte, evidence
 		return p, err
 	}
 	p.Selected = maps.Clone(p.Heads)
-	if op := a.State.Last; op != nil && op.Command == "apply" && op.Complete && op.Commits[api.Blueprint] == op.Commit && op.Commit != "" {
+	if op := selection(a.State); op != nil && op.Command == "apply" && op.Complete && op.Commits[api.Blueprint] == op.Commit && op.Commit != "" {
 		p.Selected = maps.Clone(op.Commits)
+		p.VerifiedAt = op.Ended
 	}
 	for name, hash := range p.Selected {
 		if hash == "" || p.Heads[name] == "" {
@@ -264,6 +301,9 @@ func (s Store) WriteBackup(ctx context.Context, c Context, pass []byte, evidence
 			a.Packages[packageKey(pkg)] = pkg.Archive()
 			p.Packages[packageKey(pkg)] = pkg.Digest
 		}
+	}
+	if b != nil && err == nil {
+		p.observeGitOps(ctx, s, c, b, a.State, observe)
 	}
 	a.Point = p
 	data, err := a.encrypt(pass)
@@ -313,7 +353,24 @@ func (s Store) InspectReplacement(ctx context.Context, data, pass []byte) (*Rest
 	return s.inspectBackup(ctx, data, pass, true)
 }
 
-func (s Store) inspectBackup(ctx context.Context, data, pass []byte, replace bool) (*Restore, error) {
+// ArchivePoint authenticates the manifest without admitting a restore target.
+// Verification exercises the same local dependency checks as restore.
+func (s Store) ArchivePoint(ctx context.Context, data, pass []byte, verify bool) (Point, error) {
+	var a *snapshot
+	var err error
+	if verify {
+		a, err = s.verifyArchive(ctx, data, pass)
+	} else {
+		a, err = decryptArchive(data, pass)
+	}
+	if err != nil {
+		return Point{}, err
+	}
+	defer clear(a.Key)
+	return a.Point, nil
+}
+
+func (s Store) verifyArchive(ctx context.Context, data, pass []byte) (*snapshot, error) {
 	a, err := decryptArchive(data, pass)
 	if err != nil {
 		return nil, err
@@ -366,6 +423,14 @@ func (s Store) inspectBackup(ctx context.Context, data, pass []byte, replace boo
 		}
 	} else if len(a.State.Records) > 0 {
 		return nil, invalidBackup
+	}
+	return a, nil
+}
+
+func (s Store) inspectBackup(ctx context.Context, data, pass []byte, replace bool) (*Restore, error) {
+	a, err := s.verifyArchive(ctx, data, pass)
+	if err != nil {
+		return nil, err
 	}
 	result := &Restore{store: s, archive: a, digest: fmt.Sprintf("%x", sha256.Sum256(data))}
 	if replace {
@@ -441,7 +506,7 @@ func (r *Restore) Activate(ctx context.Context) (Context, error) {
 			return empty, err
 		}
 	}
-	manifest, err := json.Marshal(p)
+	manifest, err := activationManifest(p)
 	if err != nil {
 		return empty, err
 	}
@@ -457,11 +522,7 @@ func (r *Restore) Activate(ctx context.Context) (Context, error) {
 		return empty, err
 	}
 	if a.State.Last != nil {
-		records, err := json.Marshal(a.State)
-		if err != nil {
-			return empty, err
-		}
-		if err = writeFile(filepath.Join(dir, "records"), records); err != nil {
+		if err = c.restoreRecords(a.State); err != nil {
 			return empty, err
 		}
 	}
@@ -489,13 +550,20 @@ func (r *Restore) Activate(ctx context.Context) (Context, error) {
 	return s.context(p.Name, p.Owner, target), syncDir(parent)
 }
 
+func activationManifest(p Point) ([]byte, error) {
+	p.Activation = "activation-" + randomID()
+	return json.Marshal(p)
+}
+
+var activationID = regexp.MustCompile("^activation-[0-9a-f]{32}$")
+
 func (c Context) Recovery() (*Point, error) {
 	data, err := os.ReadFile(filepath.Join(c.dir, "recovery"))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
 	var p Point
-	if err != nil || json.Unmarshal(data, &p) != nil || p.Owner != c.ID || p.Name != c.Name || !pointID.MatchString(p.ID) {
+	if err != nil || json.Unmarshal(data, &p) != nil || p.Owner != c.ID || p.Name != c.Name || !pointID.MatchString(p.ID) || !activationID.MatchString(p.Activation) {
 		return nil, invalidBackup
 	}
 	return &p, nil

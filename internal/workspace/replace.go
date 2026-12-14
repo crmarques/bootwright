@@ -95,6 +95,9 @@ func (r *Restore) reviewReplacement(ctx context.Context, c Context) (*Replacemen
 	if err != nil {
 		return nil, err
 	}
+	if current.Replacement != nil || current.Rotation != nil {
+		return nil, changedRecovery
+	}
 	archived := r.archive.State
 	if err = c.checkJournal(archived); err != nil {
 		return nil, err
@@ -221,11 +224,7 @@ func (r *Restore) restoreEvidence(ctx context.Context, c Context) error {
 		return err
 	}
 	if current.Last == nil && r.archive.State.Last != nil {
-		data, err := json.Marshal(r.archive.State)
-		if err != nil {
-			return err
-		}
-		if err = writeFile(filepath.Join(c.dir, "records"), data); err != nil {
+		if err = c.restoreRecords(r.archive.State); err != nil {
 			return err
 		}
 	}
@@ -266,7 +265,7 @@ func (r *Restore) restoreEvidence(ctx context.Context, c Context) error {
 			}
 		}
 	}
-	data, err := json.Marshal(r.archive.Point)
+	data, err := activationManifest(r.archive.Point)
 	if err != nil {
 		return err
 	}

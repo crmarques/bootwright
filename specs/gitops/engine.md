@@ -114,7 +114,7 @@ identity. Never claim ownership of the entire object.
 - **ENGINE-9** Where `spec.destination.kind` of a `GitOpsBinding` is `Fleet`,
   Bootwright MUST wire the repository only to the engine of the cluster that
   `spec.hubs.activeClusterRef` of each named or selected Fleet names.
-  Rests on DEC-82.
+  See DEC-82.
 
 - **ENGINE-42** Each consumer of a resolved cluster and repository MUST
   use the same admitted GitOpsBinding for the plan edge, Application and
@@ -143,6 +143,21 @@ engine's add-on run is not part of the bootstrap set and needs no
   dependencies also pass the [approval checks](packages.md). Verify
   renderer parity, project restrictions, credential scope and child
   health on the upgraded engine before resuming hand-offs.
+
+For engine upgrades, the independent reviewer supplies
+`/etc/bootwright/engine-upgrades/<context-id>/<cluster>.json`. Bind
+`cluster` to the cluster ID, `fromPackage` and `toPackage` to the package
+digests and `fromCSV` and `toCSV` to the transition. Verify `subscriptionUID`,
+`planUID`, `planDigest` and `expires` before manual approval. Compute
+the digest over the JSON array of CSV names, generation and resolved
+`status.plan` in that order. A subsequent generation cannot use the initial
+approval. Once a child owns a Subscription, Bootwright observes the
+installed CSV and pending plan without approving it.
+
+A transferred inventory records each resource key, UID and cluster ID.
+Removal, replacement and sensitive additions require `inventory` in
+the protected publication review. Key it by step ID and bind the
+digest of the previous and proposed Kubernetes receipt lists in order.
 
 ### Direct delivery
 
@@ -214,10 +229,9 @@ These rules cover all Kubernetes steps that Bootwright executes directly. A
 [release transition](versions.md) uses the vendor updater directly. Removal
 uses the [recorded identities](../lifecycle/destroy.md).
 
-- **ENGINE-17** When Bootwright builds a step folder, it MUST use the
-  kustomize and Helm that ship with the Bootwright build, or the versions
-  that [environment](../api/environment.md) declares instead.
-  Rests on DEC-81.
+- **ENGINE-17** Bootwright MUST use the [controller tool selection](../base/controller.md#client-tools)
+  for each step folder, including [environment](../api/environment.md) overrides.
+
 - **ENGINE-18** When Bootwright builds a Helm step folder, it MUST pass the
   [generated step name](git.md#names-in-git) as the release name even
   without an Application. Use the grant's destination namespace, or

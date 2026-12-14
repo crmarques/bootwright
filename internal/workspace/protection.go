@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// The write barrier survives a context restore. Acknowledged closures
+// The write barrier survives a recovery restore. Acknowledged closures
 // remain auditable and no ordinary publication can create a barrier.
 var barrierID = regexp.MustCompile("^[a-f0-9]{64}$")
 

@@ -51,26 +51,26 @@ spec:
 		}
 	}
 	write(policy)
-	preview := run(true, "policy", "set", "--from-file", file, "--dry-run", "-o", "json")
+	preview := run(true, "access", "set", "--from-file", file, "--dry-run", "-o", "json")
 	if !json.Valid([]byte(preview)) || !strings.Contains(preview, "ocp-east-01") || !strings.Contains(preview, "root") {
 		t.Fatal(preview)
 	}
-	empty := run(true, "policy", "show")
-	run(true, "policy", "set", "--from-file", file, "--yes")
-	installed := run(true, "policy", "show")
+	empty := run(true, "access", "show")
+	run(true, "access", "set", "--from-file", file, "--yes")
+	installed := run(true, "access", "show")
 	if !strings.Contains(installed, "/usr/bin/uptime") || strings.Contains(installed, "ocp-east-01") {
 		t.Fatal(installed)
 	}
 	for _, bad := range []string{strings.Replace(policy, "ocp-east", "missing", 1), strings.Replace(policy, "root", "bootwright-inexistent-user-217379", 1), policy + policy} {
 		write(bad)
-		run(false, "policy", "set", "--from-file", file, "--yes")
-		if run(true, "policy", "show") != installed {
+		run(false, "access", "set", "--from-file", file, "--yes")
+		if run(true, "access", "show") != installed {
 			t.Fatal("denial changed active policy")
 		}
 	}
 	for range 2 {
-		run(true, "policy", "delete", "--yes")
-		if run(true, "policy", "show") != empty {
+		run(true, "access", "delete", "--yes")
+		if run(true, "access", "show") != empty {
 			t.Fatal("policy retained")
 		}
 	}

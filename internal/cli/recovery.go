@@ -16,17 +16,39 @@ import (
 	"golang.org/x/term"
 
 	"github.com/crmarques/bootwright/internal/desiredstate"
+	"github.com/crmarques/bootwright/internal/providers"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
+func (c *command) checkController(point *workspace.Point) error {
+	if point == nil {
+		return nil
+	}
+	review := c.reviewController
+	if review == nil {
+		review = providers.ReviewController
+	}
+	evidence, err := review(point)
+	if err != nil {
+		return err
+	}
+	if c.isolation != nil && *c.isolation != evidence {
+		return errors.New("state.recovery-incomplete: controller isolation evidence changed during review")
+	}
+	c.isolation = &evidence
+	return nil
+}
+
 func (c *command) terminal() bool {
-	f, ok := c.In.(*os.File)
-	return ok && term.IsTerminal(int(f.Fd()))
+	return c.output == "text" && isTTY(c.In) && isTTY(c.Out)
 }
 
 func (c *command) password() ([]byte, error) {
 	if c.In == nil {
 		return nil, errors.New("backup passphrase required")
+	}
+	if isTTY(c.In) && !c.terminal() {
+		return nil, invalid("pipe the backup passphrase on standard input when output is redirected or structured")
 	}
 	if c.terminal() {
 		fmt.Fprint(c.Err, "Backup passphrase: ")
@@ -67,7 +89,7 @@ func (c *command) backup(ctx context.Context) error {
 			return err
 		}
 	}
-	p, err := c.Store.WriteBackup(ctx, active, pass, evidence, func(data []byte) error { return c.Writer.File(ctx, c.outputFile, data) })
+	p, err := c.Store.WriteBackup(ctx, active, pass, evidence, providers.ObserveBackup, func(data []byte) error { return c.Writer.File(ctx, c.outputFile, data) })
 	if err != nil {
 		return err
 	}
@@ -77,7 +99,17 @@ func (c *command) backup(ctx context.Context) error {
 
 func (c *command) sensitive(owner, scope string, p *workspace.Point, effects []map[string]any, preview map[string]any) error {
 	plan := map[string]any{"context": owner, "command": c.path, "scope": scope, "effects": effects}
+	if c.expectedOperation != "" {
+		plan["operationId"] = c.expectedOperation
+	}
+	if tools, ok := preview["tools"]; ok {
+		plan["tools"] = tools
+	}
 	if p != nil {
+		if c.isolation != nil {
+			plan["controllerReview"] = c.isolation
+			preview["controllerReview"] = c.isolation
+		}
 		plan["point"] = p.ID
 		preview["point"] = p
 	}
@@ -116,15 +148,15 @@ func (c *command) sensitive(owner, scope string, p *workspace.Point, effects []m
 		if c.accept != id {
 			return errors.New("safety.acceptance-required")
 		}
-		return nil
+		return c.previewText(preview)
 	}
-	if c.output != "text" || !c.terminal() {
+	if !c.terminal() {
 		return errors.New("safety.acceptance-required: review --dry-run and provide --accept")
 	}
-	if err = writeYAML(c.Out, preview); err != nil {
+	if err = c.previewText(preview); err != nil {
 		return err
 	}
-	fmt.Fprint(c.Err, "Enter the acceptance id to proceed: ")
+	fmt.Fprintf(c.Err, "Enter the acceptance ID for %s%s: ", c.path, c.promptScope())
 	var answer string
 	if _, err = fmt.Fscanln(c.In, &answer); err != nil || answer != id {
 		return errors.New("cli.not-confirmed")
@@ -181,7 +213,7 @@ func (c *command) rotateKey(ctx context.Context) error {
 	if _, err = active.Keyring(); err != nil {
 		return err
 	}
-	if err = c.authorize(map[string]any{"context": active, "action": "rotate-key"}); err != nil || c.dry {
+	if err = c.authorize(map[string]any{"context": active, "action": "rekey"}); err != nil || c.dry {
 		return err
 	}
 	if err = ctx.Err(); err != nil {

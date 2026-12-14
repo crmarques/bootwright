@@ -110,8 +110,8 @@ stage=$(mktemp -d)
 mkdir -p "$stage/governance/quotas/common" "$stage/platform/apps"
 cp -R gitops-repos/governance/quotas/common/content "$stage/governance/quotas/common/"
 cp gitops-repos/platform/apps/*.yaml "$stage/platform/apps/"
-bootwright context update --repository governance --from-dir "$stage/governance" --local
-bootwright context update --repository platform --from-dir "$stage/platform" --local
+bootwright git update --name governance --from-dir "$stage/governance" --local
+bootwright git update --name platform --from-dir "$stage/platform" --local
 bootwright apply --dry-run
 ```
 
@@ -276,6 +276,16 @@ new commit and that the live `shop/defaults` LimitRange reflects it. A
 namespace or role added through that folder must fail review. Order future
 cross-layer changes through separate promotions and readiness checks.
 The binding order controls Bootwright operations only.
+
+For a maintenance rehearsal, record the installed cluster IDs, release
+digests and member identities before the change. Complete the declared
+Ceph upgrade. Verify that repeating the plan observes the final release
+without replaying the first hop. Prepare a separate RHEL machine at the
+monitor-only site. Change the host entry and the tiebreaker reference
+together, then follow the [attended replacement procedure](../../specs/lifecycle/plan.md#member-replacement).
+Keep the original provided OS intact. Verify the monitor map, client
+access, GitOps health and the next recovery point. A proposed later release
+must remain pending throughout the repair.
 
 Qualify [site recovery](../../specs/gitops/fleet.md#site-recovery) separately.
 The target design uses IBM Fusion Data Foundation and ACM Metro-DR.

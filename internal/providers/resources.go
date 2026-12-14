@@ -18,7 +18,6 @@ import (
 	"github.com/crmarques/bootwright/internal/delivery"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
-	"github.com/crmarques/bootwright/internal/nativeexec"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/renderer"
 )
@@ -114,6 +113,7 @@ func stepValues(c delivery.Candidate) (map[string]string, error) {
 }
 
 type resources struct {
+	render     RenderEvidence
 	approvals  []approvalTarget
 	c          cluster
 	objects    []object
@@ -129,6 +129,9 @@ type resources struct {
 func (d *packageStep) resources(ctx context.Context, s plan.Step, r engine.Record) (resources, error) {
 	c, err := d.access(ctx, d.clusterName())
 	if err != nil {
+		return resources{}, err
+	}
+	if err = d.verifyHub(ctx, d.run.Target.Identity(), c); err != nil {
 		return resources{}, err
 	}
 	set := resources{c: c, step: d.step, identity: c.id + "/" + d.runID() + "/" + s.FlowStep}
@@ -162,7 +165,14 @@ func (d *packageStep) resources(ctx context.Context, s plan.Step, r engine.Recor
 	if err != nil {
 		return set, err
 	}
+	set.render, err = evidence(s, profile, d.op.Tools, set.objects)
+	if err != nil {
+		return set, err
+	}
 	err = set.validateRender(s)
+	if err == nil && d.run.Binding.Addon.Name == gitOpsNS && s.FlowStep == "operator" {
+		err = d.authorizeEngine(&set, s, r)
+	}
 	return set, err
 }
 
@@ -471,8 +481,8 @@ func (d directStep) Observe(ctx context.Context, s plan.Step, r engine.Record) (
 		return engine.Observation{}, err
 	}
 	if owned {
-		ok, err := set.c.ready(ctx, set.step.Ready, set.values)
-		if err != nil || !ok || r.Outcome != "done" || r.Identity != set.identity {
+		// Readiness belongs to the child after handover.
+		if r.Outcome != "done" || r.Identity != set.identity {
 			return engine.Observation{}, transferConflict
 		}
 		for _, receipt := range r.Receipts {
@@ -490,7 +500,11 @@ func (d directStep) Observe(ctx context.Context, s plan.Step, r engine.Record) (
 		if err != nil {
 			return o, err
 		}
-		return set.witnessDefaults(ctx, o, r)
+		observed, err := set.witnessDefaults(ctx, o, r)
+		if err == nil && observed.Verified {
+			observed.Receipts = append(observed.Receipts, engine.Receipt{Kind: "EnginePackage", Name: set.values["startingCSV"], UID: s.PackageDigest, Basis: set.c.id})
+		}
+		return observed, err
 	}
 	if d.gitOpsStep("instance") {
 		set.defaults, err = d.defaults(set)
@@ -545,7 +559,7 @@ func (d *packageStep) profile(ctx context.Context, c cluster, format string) (re
 	profile := renderer.Profile{Access: access, Release: d.release()}
 	switch format {
 	case "helm":
-		profile.Helm, err = nativeexec.Qualify("/usr/bin/helm")
+		profile.Helm, err = d.renderer(ctx, format)
 		if err != nil {
 			return profile, err
 		}
@@ -557,23 +571,16 @@ func (d *packageStep) profile(ctx context.Context, c cluster, format string) (re
 				return profile, e
 			}
 			id := "OpenShiftCluster/" + d.clusterName()
-			spec, ok := d.index[id].Spec.(*api.OpenShiftClusterSpec)
-			if !ok {
-				return profile, installUnverified
-			}
-			release := spec.Release.Version
-			if t := d.releaseTarget(d.clusterName()); t.Version != "" {
-				release = t.Version
-			}
+			release := verifiedRelease(state.Records[id])
 			profile.Version, profile.APIs, err = recordedCapabilities(state.Records[id], release)
 		}
 	case "kustomize":
-		profile.Kustomize, err = nativeexec.Qualify("/usr/bin/kustomize")
+		profile.Kustomize, err = d.renderer(ctx, format)
 		if err != nil {
 			return profile, err
 		}
 	}
-	return profile, nil
+	return profile, err
 }
 
 func liveCapabilities(ctx context.Context, c cluster) (string, []string, error) {
@@ -621,8 +628,9 @@ func recordedCapabilities(rec engine.Record, release string) (string, []string, 
 		version = r.UID
 		apis = append(apis, r.Name)
 	}
-	if !verified || rec.Outcome != "done" || rec.Identity == "" || len(apis) == 0 {
+	if release == "" || !verified || rec.Outcome != "done" || rec.Identity == "" || len(apis) == 0 {
 		return "", nil, installUnverified
 	}
-	return version, apis, nil
+	slices.Sort(apis)
+	return version, slices.Compact(apis), nil
 }

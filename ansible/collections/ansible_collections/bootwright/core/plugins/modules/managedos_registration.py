@@ -76,7 +76,7 @@ description:
     /etc/rhsm/ca/bootwright-satellite.pem, then run bootwright apply
     --context <c> again.
   - C(registration-unreachable) the installed system did not answer over its
-    pinned SSH connection; start Machine/<m> with bootwright machine start
+    pinned SSH connection; start Machine/<m> with bootwright machine power start
     --context <c> --name <m>, then run bootwright destroy --context <c> again.
   - C(transport) the registration session failed; run bootwright apply
     --context <c> again.

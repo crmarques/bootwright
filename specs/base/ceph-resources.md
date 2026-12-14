@@ -202,7 +202,7 @@ changes and removals use the owner’s signed HTTPS requests.
   A pool scope covers the pool and the data pools of its images. A file system scope covers that file system. A subvolume scope covers the path of that subvolume.
 - **CEPH-RESOURCES-26** Bootwright MUST keep the key that Ceph generates for a `CephClient` in the keyring as a produced value of the object, and MUST NOT replace it while the client exists.
 
-  `secret show --of CephClient/<name> --part key` reveals it.
+  `secret reveal --of CephClient/<name> --part key` reveals it.
 - **CEPH-RESOURCES-27** If `native` of a `CephNFSExport` serves NFSv3, UDP or Kerberos, Bootwright MUST refuse the input with `ceph-resources.invalid`.
   For an export without explicit access settings the controller uses
   read-only access, root squashing, an empty client list and no security

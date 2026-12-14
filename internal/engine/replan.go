@@ -109,7 +109,7 @@ func (s *State) checkPlan(next *Operation) error {
 		}
 		return nil
 	}
-	if next.ID != old.ID && next.ContinuedFrom != old.PlanID() || old.Commit != next.Commit || !maps.Equal(old.Commits, next.Commits) || !maps.Equal(old.SecretVersions, next.SecretVersions) || !reflect.DeepEqual(old.Plan, next.Plan) {
+	if next.ID != old.ID && next.ContinuedFrom != old.PlanID() || old.Commit != next.Commit || !maps.Equal(old.Commits, next.Commits) || !maps.Equal(old.SecretVersions, next.SecretVersions) || !maps.Equal(old.ReleaseRebuild, next.ReleaseRebuild) || !maps.Equal(old.Tools, next.Tools) || !reflect.DeepEqual(old.Plan, next.Plan) {
 		return errors.New("apply.pending-object: continuation must use the pinned plan")
 	}
 	return nil

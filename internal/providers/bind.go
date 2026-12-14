@@ -18,7 +18,7 @@ import (
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
-func Bind(store workspace.Store, active workspace.Context, b *blueprint.Admission, op *engine.Operation, local services.LocalRunner, continuing bool) (map[string]engine.Driver, error) {
+func Bind(ctx context.Context, store workspace.Store, active workspace.Context, b *blueprint.Admission, op *engine.Operation, local services.LocalRunner, continuing bool) (map[string]engine.Driver, error) {
 	if err := active.PinCredentials(op, continuing); err != nil {
 		return nil, err
 	}
@@ -26,6 +26,9 @@ func Bind(store workspace.Store, active workspace.Context, b *blueprint.Admissio
 	rt.store = store
 	recorded, err := active.Records()
 	if err != nil {
+		return nil, err
+	}
+	if err = rt.prepareTools(ctx, recorded); err != nil {
 		return nil, err
 	}
 	rt.allocated = map[string]*api.MachineProfile{}
@@ -295,8 +298,8 @@ func credentials(active workspace.Context, pins map[string]string) services.Cred
 			return nil, nil, services.PendingCredential
 		}
 		for _, v := range []workspace.Version{leaf, auth} {
-			if !v.Expires.IsZero() && !time.Now().Before(v.Expires) {
-				return nil, nil, diagnostics.ErrUnfitValue
+			if v.Expired(time.Now()) {
+				return nil, nil, diagnostics.ErrExpiredValue
 			}
 		}
 		return leaf.Parts, auth.Parts, nil

@@ -20,7 +20,7 @@ and physical machine claims are shared across contexts. The
 - **STATE-1** Without `--from-git`, `context init` MUST generate a random
   id of `ctx-` followed by 32 lower-case hexadecimal digits.
 - **STATE-2** The context id MUST survive every operation, including restore.
-- **STATE-3** Before any change, `context init` and `context restore` without
+- **STATE-3** Before any change, `context init` and `recovery restore` without
   `--replace` MUST refuse a duplicate name or id (`state.context-exists`).
 - **STATE-4** Bootwright MUST keep the context id, records, operations,
   keyring and host-key trust outside Git.
@@ -39,40 +39,40 @@ Keep a separate record of the id. Reusing a name alone grants no access.
   MUST create `blueprint` with one empty commit.
 - **STATE-10** `context init` MUST leave input checks to `validate` and
   the lifecycle commands ([input](input.md)).
-- **STATE-11** For a changed tree, `context update --from-dir` MUST commit
+- **STATE-11** For a changed tree, `git update --from-dir` MUST commit
   the folder as one change on the copy's branch.
-- **STATE-12** Before committing, `context update` MUST show each added,
+- **STATE-12** Before committing, `git update` MUST show each added,
   changed and removed object.
 - **STATE-13** If the folder's tree equals the head of the copy, `context
   update` MUST end without a commit and say that nothing changed.
-- **STATE-14** `context update` MUST record the operator's local account as
+- **STATE-14** `git update` MUST record the operator's local account as
   the author of the commit, and `--message` as its message when given.
 
 A comment-only commit changes the tree without changing an object.
 
-- **STATE-15** If `--repository` names a GitOps repository and `--local` is
-  not given, `context update` MUST refuse before any change
+- **STATE-15** If `--name` names a GitOps repository and `--local` is
+  not given, `git update` MUST refuse before any change
   (`state.local-required`).
 
-- **STATE-16** For a published `blueprint` without `--local`, `context update`
+- **STATE-16** For a published `blueprint` without `--local`, `git update`
   MUST sync back first and commit on that head.
 - **STATE-17** If sync back finds a `diverged` copy, it MUST refuse before any change
   (`git.diverged`).
-- **STATE-18** Without `--local`, `context update` MUST push a published
+- **STATE-18** Without `--local`, `git update` MUST push a published
   `blueprint` commit before returning.
 - **STATE-19** If the server is unreachable or refuses the push, the command
   MUST leave the copy unchanged and refuse (`git.server-required`).
-- **STATE-20** With `--local`, `context update` MUST commit only to the copy
+- **STATE-20** With `--local`, `git update` MUST commit only to the copy
   and MUST NOT contact the server.
 - **STATE-21** Bootwright MUST publish `blueprint` only if its `GitRepository`
   is declared.
-- **STATE-22** Bootwright MUST limit commits to `blueprint` to `context init` and `context update`.
+- **STATE-22** Bootwright MUST limit commits to `blueprint` to `context init` and `git update`.
 
 Review and [publish](../gitops/git.md) local changes against a fresh head.
 Merges and reverts wait for explicit `apply`.
 
 - **STATE-71** For an unpublished layer declared by the pinned blueprint,
-  Bootwright MUST allow `context update --repository <name> --from-dir <dir> --local`
+  Bootwright MUST allow `git update --name <name> --from-dir <dir> --local`
   to initialize its empty copy before the first plan. Review the complete
   tree and pin its commit. Preserve existing files when adding generated
   content. Refuse conflicts before publication. A local update cannot bypass
@@ -97,7 +97,11 @@ says when the compatible mark moves.
 ### Records
 
 - **STATE-27** If Bootwright cannot read a record, it MUST treat the step as
-  `unknown` until an observation answers.
+  `unknown` until an observation answers. A missing current state with
+  surviving operation snapshots is not a new context. Refuse ordinary
+  operations if the current state and its matching snapshot disagree.
+  Preserve both for investigation. Rehearse recovery on a blank controller
+  with a verified archive before returning authority.
 
 - **STATE-28** Bootwright MUST preserve per target the effective request
   and its `blueprint` commit for each completed step, including partial
@@ -146,7 +150,7 @@ holds a secret value (`SECRETS-1`).
   number of commits after it, and its compatible mark.
 - **STATE-39** `status` MUST show for each cluster and repository whether the
   hand-off happened.
-- **STATE-40** `status` MUST show the time of the last `context backup`, and
+- **STATE-40** `status` MUST show the time of the last `recovery backup`, and
   the changes known since then, and the [status views](#fields). Use `unknown`
   when evidence is unavailable. Label every cached observation with its time.
 
@@ -186,11 +190,17 @@ name inherits no session grant.
 
 ### Backup and restore
 
-- **STATE-50** `context backup --output-file <f>` MUST write a single
+- **STATE-50** `recovery backup --output-file <f>` MUST write a single
   authenticated encrypted archive from a consistent snapshot. Bind the
   [manifest](#fields) to its contents. Fetch current published heads and
   observe live child revisions read-only. Report failed observations or
-  missing objects as gaps. Reject a torn snapshot and preserve prior backups.
+  missing objects as gaps. Read heads before and after observing the
+  selected roots and children. Use recorded routes and credentials.
+  Verify application identity, tracking, health and exact synced revision.
+  If the local selection is incomplete or recovery is held, skip remote
+  reads and mark the published revisions unverified. Preserve a local
+  archive with gaps for diagnosis. Reject a torn local snapshot and
+  preserve prior backups.
 - **STATE-51** Bootwright MUST take the backup passphrase at the prompt or
   on standard input. Store independent access to it away from both the
   archive and the platform.
@@ -203,7 +213,7 @@ name inherits no session grant.
   retirement, credential rotation and data backup changes reported by the
   operator. A failed copy or fetch never advances the verified time.
 
-- **STATE-54** Before changing local state, `context restore --from-file <f>`
+- **STATE-54** Before changing local state, `recovery restore --from-file <f>`
   MUST authenticate and verify the archive, manifest and included content.
   Refuse unreadable files, unsupported contracts and conflicting catalog
   bytes under the same package name and version (`state.backup-unreadable`).
@@ -211,6 +221,10 @@ name inherits no session grant.
   point and replacing controller. Before acting against any target, require
   evidence the previous controller cannot act, such as verified isolation
   or revoked access. Never grant two controllers concurrent authority.
+  Give each activation a fresh random ID, including a repeat of the same
+  archive on the same host. Require a [controller review](#controller-review)
+  before remote observation or recovery. A restored context cannot initiate
+  sessions, discovery, trust enrollment or ordinary remote operations.
   In a rehearsal, isolate all routes to production instead.
 - **STATE-56** Restore MUST install missing archived packages and atomically
   activate the restored context with its recovery manifest. Do not contact
@@ -231,10 +245,16 @@ name inherits no session grant.
 - **STATE-60** Bootwright MUST distinguish a local backup from a verified
   independent copy. The operator stores the archive outside the controller and
   managed platform and tests retrieval and decryption with independent access.
-  `context backup --evidence <f>` accepts the [optional YAML](#fields)
+  `recovery backup --evidence <f>` accepts the [optional YAML](#fields)
   evidence alongside the required output file. Bind receipts to their
   original point. Refuse mismatched contexts, unknown points and invalid
-  archive identities (`state.recovery-incomplete`).
+  archive identities (`state.recovery-incomplete`). Never show an earlier
+  verified copy as verification of a new snapshot. Show the latest verified
+  point and its own rehearsal separately. Reject conflicting receipts at
+  equal timestamps, duplicate service references, failed rehearsals
+  presented as success and a passing rehearsal with unresolved gaps.
+  A pending operation, rotation or changed checkpoint is a gap even in a
+  context without infrastructure that must survive in place.
 
 - **STATE-61** The operator MUST rehearse loss on an isolated blank
   controller without connectivity to the production targets. Use only the
@@ -247,10 +267,37 @@ name inherits no session grant.
   the latest recovered change and failures. Report a rehearsal only for
   the point actually tested.
 
+### Controller review
+
+Before restoring, use `recovery inspect --from-file <file>` to authenticate
+the archive and read its manifest. `recovery verify --from-file <file>`
+also checks packaged dependencies, Git history and selected revisions in
+isolation. It exits 3 for coverage gaps and retains the manifest in the
+result. Neither command writes a context or tests external data restores.
+
+After local restore, inspect `recovery status` for the activation ID, destination
+and required file. The independent administrator verifies the destination
+and isolates the old writer, or isolates the exercise from all production
+routes. They install a protected JSON review at
+`/etc/bootwright/recoveries/<ownerId>/<pointId>.controller.json`.
+Use `ownerId`, `pointId`, `activationId` and `controller` from status,
+`mode` of `fenced` or `isolated-rehearsal`, `evidenceSHA256` of the
+independent report and RFC 3339 `checked` and `expires` no more than
+15 minutes apart. Keep the report outside the restored state. The verifier
+owns the truth of the isolation claim. A report digest alone proves no
+network condition.
+
+Bind the review to approval. Recheck the same live document under the
+operation lock, before each Git publication and before releasing the
+recovery hold. A missing, changed or expired review stops progress with
+`state.recovery-incomplete`. Inspect any partial effects before a new
+preview. The interval limits admission. It never authorizes automatic
+unfencing, promotion or a change of owner.
+
 ### Disaster recovery
 
 - **STATE-62** After restore or confirmed loss of the managed Git authority,
-  Bootwright MUST require `apply --recover <point-id>` before new lifecycle
+  Bootwright MUST require `recovery activate --point <point-id>` before new lifecycle
   effects (`state.recovery-required`). Use a point held by this context or
   restored from its archive. If Git alone was lost, the surviving controller
   can validate a new point from its preserved copies and effect records.
@@ -270,8 +317,8 @@ name inherits no session grant.
   branches before enabling automatic reconciliation. Keep them pinned if
   they differ. A held transfer leaves recovery unfinished. Show the original
   operation id and the affected children. After restoring authority, either
-  reconcile the branches through review and repeat `apply --recover` with
-  the same point, or preview and approve `apply --replan <operation>`.
+  reconcile the branches through review and repeat `recovery activate --point` with
+  the same point. An ordinary operation cannot bypass a recovery hold.
   Verify the chosen commits and obtain [consent](safety.md) before releasing
   either level. Keep pending blueprint changes separate until approved.
   Preserve healthy surviving children under Git.
@@ -302,7 +349,7 @@ For simultaneous loss, restore each managed Git service’s metadata and
 secrets through its vendor procedure and verify a data sample. Keep the former writers fenced
 and both levels of reconciliation suspended. The policy administrator
 may then supply `/etc/bootwright/recoveries/<owner ID>/<point ID>.json`
-for one create-only pass of `apply --recover`. Record `ownerId`, `pointId`,
+for one create-only pass of `recovery activate --point`. Record `ownerId`, `pointId`,
 `selected`, `checked` and `expires` (RFC 3339, at most 15 minutes apart).
 Confirm `lossConfirmed`, `writersFenced`, `reconciliationHeld`,
 `independentCopyVerified` and `vendorRestoreVerified`. Map each managed
@@ -324,7 +371,7 @@ a fresh installation can only start from newly supplied inputs.
 
 ### A controller without a backup
 
-- **STATE-66** `context init --from-git <url> --owner-id <id>` MUST create a
+- **STATE-66** `recovery reconstruct --name <name> --from-git <url> --owner-id <id>` MUST create a
   context with the given context id and `blueprint` from the URL only
   after verified isolation of the old controller. Require an independently
   known id. Reading a mark on a candidate object cannot establish that id.
@@ -332,14 +379,14 @@ a fresh installation can only start from newly supplied inputs.
 - **STATE-67** If the Git server at the URL does not answer, `context init
   --from-git` MUST refuse before any change (`git.server-required`).
   Rests on DEC-85.
-- **STATE-68** `context init --from-git` MUST import a copy of each GitOps
+- **STATE-68** `recovery reconstruct --from-git` MUST import a copy of each GitOps
   repository that the head of `blueprint` declares and whose server answers.
   Rests on DEC-85.
-- **STATE-69** The `trust` effect of `context init --from-git` MUST name the
+- **STATE-69** The `trust` effect of `recovery reconstruct --from-git` MUST name the
   context id and show the proof of isolation. Consent MUST NOT substitute
   for that proof.
   Rests on DEC-85.
-- **STATE-70** After `context init --from-git`, the context MUST have an empty
+- **STATE-70** After `recovery reconstruct --from-git`, the context MUST have an empty
   keyring, no records, no operations and no host-key trust.
   Rests on DEC-85.
 
@@ -357,7 +404,7 @@ attestation is a trust input. Bootwright does not perform the fencing.
 Preview with `--dry-run` and repeat from a terminal to confirm the exact
 commits. No credential, server access grant, native ownership record or
 publication receipt is imported. An unavailable layer is reported separately.
-Import missing layers with `git repo import` once their server answers and
+Import missing layers with `git import` once their server answers and
 their identity and access have been proved.
 
 | Thing | Without a backup |
@@ -378,10 +425,10 @@ their identity and access have been proved.
 
 Proves: STATE-1, STATE-8, STATE-11, STATE-12.
 
-- Given a controller where `install` has run and no context exists
+- Given a controller where `controller install` has run and no context exists
 - When the operator runs `bootwright context init --name cloud-platform --from-dir ./input-files`
 - Then the context gets a new `ctx-` id, and `blueprint` has one commit whose tree equals the folder
-- When the operator edits `addon-bindings/load-balancer.yaml` and runs `bootwright context update --from-dir ./input-files`
+- When the operator edits `addon-bindings/load-balancer.yaml` and runs `bootwright git update --from-dir ./input-files`
 - Then Bootwright shows `~ AddonBinding load-balancer`, asks once, and makes one commit
 - And no Git server is contacted, because `blueprint` is not published yet
 
@@ -390,7 +437,7 @@ Proves: STATE-1, STATE-8, STATE-11, STATE-12.
 Proves: STATE-19, STATE-20.
 
 - Given a published `blueprint`, and `hub-east`, which runs the Git server, is unreachable
-- When the operator runs `bootwright context update --from-dir ./input-files`
+- When the operator runs `bootwright git update --from-dir ./input-files`
 - Then the command refuses with `git.server-required`, and the copy is unchanged
 - When the operator runs the same command with `--local`
 - Then the commit is made in the copy only, and no Git server is contacted
@@ -410,10 +457,10 @@ Proves: STATE-23, STATE-24, STATE-35, STATE-37, STATE-38.
 Proves: STATE-2, STATE-50, STATE-55, STATE-56, STATE-57.
 
 - Given a backup of `cloud-platform` written after `op-40`, and a lost controller
-- When the operator runs `bootwright context restore --from-file cloud-platform.bwbackup` on a new controller after `install`
+- When the operator runs `bootwright recovery restore --from-file cloud-platform.bwbackup` on a new controller after `controller install`
 - Then Bootwright shows the `trust` effect, which states that the old controller is retired, and asks for its acceptance id
 - And the context has the same context id, and the catalog gains the packages that the bindings name
-- When the operator runs `bootwright apply --recover <point-id>`
+- When the operator runs `bootwright recovery activate --point <point-id>`
 - Then Bootwright observes every step before any effect
 - And offers to take back only marked objects from `op-41` whose native
   identity and provenance it verified
@@ -425,7 +472,7 @@ Proves: STATE-66, STATE-68, STATE-69, STATE-70.
 - Given a lost controller, no backup, a Git server that answers and the
   context id saved independently of the platform
 - And the operator can prove the old controller is isolated
-- When the operator runs `bootwright context init --name cloud-platform --from-git https://git.example.test/platform/blueprint.git --owner-id ctx-5d0c3e9a1f7b4c2e8a6d0b9f3e1c7a24`
+- When the operator runs `bootwright recovery reconstruct --name cloud-platform --from-git https://git.example.test/platform/blueprint.git --owner-id ctx-5d0c3e9a1f7b4c2e8a6d0b9f3e1c7a24`
 - Then Bootwright shows the isolation evidence and requests `trust` consent
 - After acceptance the context has that id, an empty keyring and copies of
   `blueprint` and of the five layers
@@ -453,7 +500,7 @@ Proves: STATE-40, STATE-28, STATE-60, STATE-62, STATE-63, STATE-64, STATE-65.
 - When the operator restores it to a clean controller after both services
   were lost
 - Then ordinary `apply` refuses with `state.recovery-required`
-- And `bootwright apply --recover <point-id> --dry-run` lists the pending
+- And `bootwright recovery activate --point <point-id> --dry-run` lists the pending
   upgrade, per-child revisions, last verified copy time and data gaps
 - And no upgrade runs and no restored root follows a newer branch
 - And a missing required image refuses recovery before any effect
@@ -471,7 +518,7 @@ Proves: STATE-50, STATE-53, STATE-29, STATE-61.
 
 Proves: STATE-56, STATE-62, STATE-63, STATE-64.
 
-- Given `apply --recover <point-id>` stopped after pinning a root and child
+- Given `recovery activate --point <point-id>` stopped after pinning a root and child
 - When the deployment branch advances and the operator retries that point
 - Then both pins hold, the transfer stays open and the original operation
   id and pending changes appear. Neither branch nor `blueprint` changes.
@@ -487,6 +534,24 @@ Proves: STATE-8, STATE-15, STATE-21, STATE-71.
 - Then the first plan names that commit, keeps the application files and
   blocks a conflicting generated file before publication
 
+### STATE-S11 Restored authority expires
+
+Proves: STATE-55, STATE-57, STATE-63.
+
+- Restore an archive twice in isolation. The first activation's review
+  cannot authorize the second. A wrong destination or a future check fails.
+- Remove the approval between preview and acceptance. Recovery stays held.
+  A new review requires a new acceptance. A direct session stays blocked.
+
+### STATE-S12 A branch moves during capture
+
+Proves: STATE-50, STATE-60.
+
+- Given a completed application and published head at the selected commit
+- When the child is unhealthy or the branch differs on the second read
+- Then preserve a local archive with a gap for the affected route
+- And omit `gitOpsCheckedAt` and refuse a passing rehearsal for that point.
+
 ## Diagnostics
 
 `git.diverged`, `git.server-required` and `destroy.in-use` are listed in
@@ -494,12 +559,12 @@ Proves: STATE-8, STATE-15, STATE-21, STATE-71.
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `state.context-exists` | refused | STATE-3, STATE-58 | For `context init`, choose another name; if the context id is the same, the context already lives on this controller: use it. For `context restore`, delete the other context first, or run it with `--replace` when the context ids are equal. |
+| `state.context-exists` | refused | STATE-3, STATE-58 | For `context init`, choose another name; if the context id is the same, the context already lives on this controller: use it. For `recovery restore`, delete the other context first, or run it with `--replace` when the context ids are equal. |
 | `state.local-required` | refused | STATE-15 | Change the GitOps repository through the Git server. While the server is lost, run the same command with `--local`. |
-| `state.recovery-required` | refused | STATE-62 | Run `bootwright status` and preview `bootwright apply --recover <point-id> --dry-run`. |
+| `state.recovery-required` | refused | STATE-62 | Run `bootwright status`, obtain the [controller review](#controller-review) after restore and preview `bootwright recovery activate --point <point-id> --dry-run`. |
 | `state.recovery-incomplete` | refused | STATE-60, STATE-63 | Correct the evidence, restore the missing material or select a complete point, then retry the named command. |
 | `state.backup-unreadable` | refused | STATE-54 | Give the right passphrase, or use a backup file that this Bootwright build can read. |
-| `state.backup-due` | note | STATE-53 | Run `bootwright context backup --output-file <f>` and store the file away from the controller. |
+| `state.backup-due` | note | STATE-53 | Run `bootwright recovery backup --output-file <f>` and store the file away from the controller. |
 
 ## Fields
 
@@ -510,6 +575,22 @@ Proves: STATE-8, STATE-15, STATE-21, STATE-71.
 | Desired | Local heads, last fetched heads, fetch failures and pending differences. |
 | Applied | Per-target and per-child evidence from STATE-28, including partial work. |
 | Recoverable | Point id, copied and verified times, last rehearsal and result, missing coverage and changes since the last verified independent copy. |
+
+### Recovery selection
+
+A completed full apply retains the selected commits, credential pins,
+operation evidence and a digest of the observed generation records.
+A full pass with no resource changes can advance the selection after
+a second observation under lock. A scoped command preserves it.
+The manifest distinguishes `verifiedAt` for the completed operation,
+`capturedAt` for local capture and `gitOpsCheckedAt` for successful
+observation of the published revisions. Omit the last field if there
+are no publications or verification failed. A verified copy preserves
+the original point's gaps. Retrieval alone cannot clear them.
+An interrupted operation, changed receipts, a pending replacement or
+incomplete rotation leaves a coverage gap. Preserve the previous
+independent archive until a new one is verified. Restoring Git alone
+cannot restore controller credentials, native ownership or application data.
 
 ### Recovery manifest
 

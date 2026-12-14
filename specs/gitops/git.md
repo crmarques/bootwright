@@ -2,7 +2,7 @@
 
 - **Area:** `git` (rules `GIT-n`, codes `git.*`)
 - **Owns:** `GitServer`, `GitRepository` and `AddonContent`, service enrollment, content
-  ownership, publication, sync and `git repo` commands
+  ownership, publication, sync and `git` commands
 - **Related:** [bindings](bindings.md), [compatibility](compatibility.md),
   [engine](engine.md), [state](../lifecycle/state.md)
 
@@ -40,7 +40,7 @@ and the [path-based layout](#a-step-with-source-repository) for `git-content`.
 | The Git server | A managed `gitServer` add-on or an existing HTTPS service. |
 | Create a managed project | The adapter uses the vendor API for private repositories and branch protection. The operator supplies an external project and its branch controls. |
 | Push and fetch credentials | Separate controller credentials. Every engine receives its own [repository grant](engine.md#the-project-and-the-git-credential). |
-| Sync back on a schedule | The systemd timer unit of the context, which runs `bootwright git repo sync --context <name> --yes`. |
+| Sync back on a schedule | The systemd timer unit of the context, which runs `bootwright git sync --context <name> --yes`. |
 
 ## Ownership proof
 
@@ -53,7 +53,7 @@ and the [path-based layout](#a-step-with-source-repository) for `git-content`.
 ### Ownership of Git content
 
 - **GIT-1** Bootwright MUST preserve published history and operator edits.
-  Only `git repo publish --force` with an acceptance id can replace
+  Only `git publish --force` with an acceptance id can replace
   published history. Tracked Application entries follow GIT-2.
 - **GIT-2** Bootwright MUST seed only steps proved new by the operation
   history. It MUST preserve existing files, including edits to common
@@ -182,20 +182,20 @@ The marks and context id stay in protected storage and recovery material
 
 - **GIT-7** When a GitOps repository is first declared at a pinned commit of
   `blueprint`, Bootwright MUST create its copy with one commit that holds no
-  file, on the declared branch, unless `context init --from-git` or
-  `git repo import` made the copy. Before the first plan the operator
+  file, on the declared branch, unless `recovery reconstruct --from-git` or
+  `git import` made the copy. Before the first plan the operator
   can [preload a layer](../lifecycle/state.md#blueprint-and-its-commits) with
-  `context update --repository <name> --from-dir <dir> --local`.
+  `git update --name <name> --from-dir <dir> --local`.
   Review the complete tree and pin the resulting commit. Preserve
   compatible existing content and block conflicts before publishing.
 - **GIT-8** Bootwright MUST read the content of a repository only from its
   copy, never from the server.
 - **GIT-9** While a repository is not published, or its Git server is lost,
-  Bootwright MUST commit only to the copy; so does `context update --local`
+  Bootwright MUST commit only to the copy; so does `git update --local`
   at any time ([state](../lifecycle/state.md)).
 - **GIT-10** While a repository is published and its server is not lost,
   Bootwright MUST advance the local branch for an operation or an online
-  `context update` only after the server has accepted that change.
+  `git update` only after the server has accepted that change.
 - **GIT-11** Bootwright MUST condition each branch update on the exact
   reviewed previous commit or proved absence of a new ref. If the branch
   moved, stop activation, retain the pins and report `apply.pending-object`.
@@ -211,7 +211,7 @@ The marks and context id stay in protected storage and recovery material
 - **GIT-13** Bootwright MUST name the operation and the step in the message
   of every commit that an operation makes.
 
-`context update` handles a refused push as [state](../lifecycle/state.md)
+`git update` handles a refused push as [state](../lifecycle/state.md)
 says. A branch update requires the [candidate checks](compatibility.md)
 even for an automated writer. After authority loss, require a checked recovery point and fencing.
 [Apply](../lifecycle/apply.md) governs an outage
@@ -277,12 +277,12 @@ commits that operations pushed included ([compatibility](compatibility.md)).
 
 ### Import
 
-- **GIT-28** When the operator runs `git repo import`, Bootwright MUST make
+- **GIT-28** When the operator runs `git import`, Bootwright MUST make
   the copy's branch equal to the server's branch.
 - **GIT-29** If an import makes commits of the copy unreachable, Bootwright
   MUST show a `data-loss` effect that names each of those commits.
 - **GIT-30** If the repository is not published, or its server does not
-  answer, `git repo import` MUST refuse (`git.server-required`).
+  answer, `git import` MUST refuse (`git.server-required`).
 
 An import repairs Git history only. Check server identity and branch policy
 before accepting it. Preserve operation pins and recheck compatibility.
@@ -407,10 +407,10 @@ cannot restore users, merge requests, unmirrored refs or changes after the
 selected copy. Restoring those requires a separate Git service backup and its
 secrets. Report the missing interval and outstanding restores.
 
-### The `git repo` commands
+### The `git` commands
 
 [commands](../cli/commands.md) lists the commands and their flags.
-`git repo list` and `git repo sync` show the state of each repository, as of
+`git list` and `git sync` show the state of each repository, as of
 the last sync back:
 
 | State | Meaning |
@@ -422,37 +422,37 @@ the last sync back:
 | `not-published` | The repository is not on the server yet. |
 | `unreachable` | The server did not answer. |
 
-- **GIT-46** `git repo list`, `git repo log` and `git repo clone` MUST read
+- **GIT-46** `git list`, `git log` and `git clone` MUST read
   only the copy and the result of the last sync back.
-- **GIT-47** `git repo log` MUST list the commits of the copy's branch,
+- **GIT-47** `git log` MUST list the commits of the copy's branch,
   newest first, and only those that change `--path` when it is given, at
   most `--limit` of them (default 50).
-- **GIT-48** `git repo sync` and `git repo publish` without `--name` MUST act
+- **GIT-48** `git sync` and `git publish` without `--name` MUST act
   on every declared repository.
-- **GIT-49** If the folder of `git repo clone --output-dir` exists and is not
+- **GIT-49** If the folder of `git clone --output-dir` exists and is not
   empty, Bootwright MUST refuse before it writes (`cli.usage`).
-- **GIT-50** When the repository is published, `git repo clone` MUST set the
+- **GIT-50** When the repository is published, `git clone` MUST set the
   server's address as the remote of the clone.
-- **GIT-51** When the operator runs `git repo publish --force`, Bootwright
+- **GIT-51** When the operator runs `git publish --force`, Bootwright
   MUST make the server's branch equal to the copy's branch, as a `data-loss`
   effect that names each server commit that is lost. This requires a
   [single-update grant](compatibility.md#before-publication) for the branch, an exact
   expected remote commit and the normal candidate checks. Restore and
   verify branch protections on every exit, including interruption recovery.
   Block further writes until protection is proved.
-- **GIT-52** If the operator runs `git repo publish` without `--force` on a
+- **GIT-52** If the operator runs `git publish` without `--force` on a
   diverged repository, Bootwright MUST refuse (`git.diverged`).
-- **GIT-53** If the server does not answer, `git repo publish` MUST refuse
+- **GIT-53** If the server does not answer, `git publish` MUST refuse
   (`git.server-required`).
-- **GIT-54** If the repository is still declared, `git repo delete` MUST
+- **GIT-54** If the repository is still declared, `git delete` MUST
   refuse (`destroy.in-use`).
-- **GIT-55** `git repo delete` MUST NOT change anything on the Git server.
+- **GIT-55** `git delete` MUST NOT change anything on the Git server.
 
-`git repo publish`, `git repo import` and `git repo delete` are refused while
+`git publish`, `git import` and `git delete` are refused while
 an operation runs in the context ([safety](../lifecycle/safety.md)).
-`git repo delete` of a copy with commits that the server lacks is a
+`git delete` of a copy with commits that the server lacks is a
 `data-loss` effect. While the server is lost, a person repairs a GitOps
-repository with `context update --repository <name> --from-dir <dir> --local`
+repository with `git update --name <name> --from-dir <dir> --local`
 ([state](../lifecycle/state.md)).
 
 ## Scenarios
@@ -486,7 +486,7 @@ Proves: GIT-18, GIT-23, GIT-28, GIT-29.
 - When the timer syncs back
 - Then the copy stays on its last commit and the state is `diverged`
 - And the next `apply` refuses with `git.diverged` and pushes nothing
-- When the operator runs `bootwright git repo import --name governance`
+- When the operator runs `bootwright git import --name governance`
 - Then the plan shows a `data-loss` effect that names the commits of the
   copy that become unreachable, and asks for the acceptance id
 
@@ -513,7 +513,7 @@ Proves: GIT-25, GIT-27.
 - Then each published repository shows `unreachable`, and no copy changes
 - And `bootwright apply` gives the note `git.server-unreachable` and uses the
   copies only for observation and already authorized independent work
-- And `git repo list` shows the time of the last sync back that succeeded
+- And `git list` shows the time of the last sync back that succeeded
 
 ### GIT-S6 A concurrent merge wins
 
@@ -600,12 +600,12 @@ grant. Repeating a completed bootstrap performs reads only.
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `git.sync-required` | refused | The published head and controller copy need synchronization before the requested operation. | Inspect `bootwright git repo list` and reconcile local and remote history before retrying. |
+| `git.sync-required` | refused | The published head and controller copy need synchronization before the requested operation. | Inspect `bootwright git list` and reconcile local and remote history before retrying. |
 | `git.protection-required` | refused | GIT-51. Protection or grant closure remains unverified after a replacement attempt. | Verify the branch policy and revocation with the independent reviewer before another write. |
 | `git.review-required` | refused | GIT-16 | Obtain independent review of this exact set of revisions and grants. |
-| `git.diverged` | refused | GIT-18, GIT-52, and `context update` of a published `blueprint` ([state](../lifecycle/state.md)) | Choose: `bootwright git repo import --name <n>` keeps the server's history; `bootwright git repo publish --name <n> --force` keeps the copy. |
+| `git.diverged` | refused | GIT-18, GIT-52, and `git update` of a published `blueprint` ([state](../lifecycle/state.md)) | Choose: `bootwright git import --name <n>` keeps the server's history; `bootwright git publish --name <n> --force` keeps the copy. |
 | `git.server-unreachable` | note | GIT-25 | Restore access and sync before starting new work. Check the last successful independent copy. |
-| `git.server-required` | refused | GIT-30, GIT-53, and `context update` or `context init --from-git` ([state](../lifecycle/state.md)): the command must reach the Git server, and the repository is not published, or the server does not answer or refuses the push. | Read the server's message. Run the same command when the server answers. To publish first, run `bootwright apply`. For `context update` while the server is lost, run it with `--local`. |
+| `git.server-required` | refused | GIT-30, GIT-53, and `git update` or `recovery reconstruct --from-git` ([state](../lifecycle/state.md)): the command must reach the Git server, and the repository is not published, or the server does not answer or refuses the push. | Read the server's message. Run the same command when the server answers. To publish first, run `bootwright apply`. For `git update` while the server is lost, run it with `--local`. |
 | `git.invalid` | refused | [PLAN-47](../lifecycle/plan.md), GIT-4, GIT-5, GIT-31, GIT-37, GIT-40, GIT-56, GIT-60. Missing pin or seed input, invalid server binding, repository name, reserved or overlapping path. | Correct the field that the message names, then run `bootwright validate`. |
 
 GIT-12 and GIT-15 raise `apply.step-failed` ([apply](../lifecycle/apply.md)), GIT-54
@@ -641,7 +641,7 @@ after its layer.
 
 | Field | Type | Req | Default | Change | Meaning |
 | --- | --- | --- | --- | --- | --- |
-| `spec.description` | string | no | | live | Text for people. `git repo list` and `get` show it. |
+| `spec.description` | string | no | | live | Text for people. `git list` and `get` show it. |
 | `spec.serverRef` | string | yes | | initial | The `GitServer` that holds the repository. |
 | `spec.project` | string | yes | | initial | Explicit project path on the server, for example `platform/infra-basic`. Unique on one server (GIT-37). |
 | `spec.branch` | string | no | `main` | initial | The branch that Bootwright writes and fetches, and that the engines follow. Excludes staging refs under GIT-3. |

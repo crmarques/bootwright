@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -52,4 +53,42 @@ func (c Context) lockFile(name string, readOnly bool) (*os.File, error) {
 
 // Input changes use Git compare-and-swap and can proceed during apply.
 // Only a consistent archive snapshot excludes a concurrent publication.
-func (c Context) EditCopy() (func(), error) { return c.lock("snapshot", true) }
+func (c Context) EditCopy() (func(), error) {
+	release, err := c.lock("snapshot", true)
+	if err != nil {
+		return nil, err
+	}
+	if err = c.CheckReplacement(); err != nil {
+		release()
+		return nil, err
+	}
+	return release, nil
+}
+
+var ErrReplacementPending = errors.New("apply.pending-object: complete the reviewed replacement before changing the context")
+
+// Check under the relevant snapshot, operation or keyring lock. Recording
+// a replacement takes all three locks, so a competing edit cannot slip in.
+func (c Context) CheckReplacement() error {
+	state, err := c.Records()
+	if err != nil {
+		return err
+	}
+	if state.Replacement != nil {
+		return ErrReplacementPending
+	}
+	return nil
+}
+
+// RequireActive prevents normal remote calls through restored credentials.
+// Recovery itself has its own, independently reviewed entry point.
+func (c Context) RequireActive() error {
+	point, err := c.Recovery()
+	if err != nil {
+		return err
+	}
+	if point != nil {
+		return errors.New("state.recovery-required: complete controller recovery before contacting targets")
+	}
+	return c.CheckReplacement()
+}

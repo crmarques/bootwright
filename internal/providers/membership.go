@@ -66,6 +66,9 @@ func ExpandWorkers(c workspace.Context, b *blueprint.Admission, op *engine.Opera
 			}
 			id := joinID(s.ID, n.spec)
 			machine := "Machine/" + n.spec.MachineRef
+			if slices.ContainsFunc(state.Replacements, func(x engine.Replacement) bool { return x.From != x.To && x.From == n.spec.MachineRef }) {
+				return membershipChanged
+			}
 			if n.spec.Role != "worker" && n.spec.Role != "infra" || n.tpm || len(state.Retired[id]) > 0 || len(state.Retired[machine]) > 0 || rt.steps[machine].Request == "" {
 				return membershipChanged
 			}

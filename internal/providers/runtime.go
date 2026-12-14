@@ -26,6 +26,7 @@ type runtime struct {
 	allocated map[string]*api.MachineProfile
 	store     workspace.Store
 	tools     sync.Map
+	sealed    bool
 	active    workspace.Context
 	b         *blueprint.Admission
 	op        *engine.Operation
@@ -66,7 +67,7 @@ func attempt(r engine.Record) string {
 	if r.Attempt == 0 || r.Creator == "" {
 		return ""
 	}
-	return fmt.Sprintf("%s-%d-%s", r.Creator, r.Attempt, r.Request)
+	return fmt.Sprintf("%s-%d-%s", r.Creator, r.Attempt, cmp.Or(r.InstallRequest, r.Request))
 }
 func (p *runtime) output(id, name string) ([]byte, error) {
 	state, err := p.active.Records()
@@ -426,12 +427,22 @@ func (d *playStep) job(ctx context.Context, s plan.Step, r engine.Record, observ
 			return j, err
 		}
 	}
+	// A completed hop is read-only. The admitted roster can change after
+	// maintenance. Its FSID and terminal image remain pinned in the receipt.
+	if observe && r.Outcome == "done" && d.run.Binding.Addon.Name == "ceph-upgrade" {
+		return j, nil
+	}
 	return j, verifyAttempt(r, playPin(j))
 }
 func (d *playStep) Observe(ctx context.Context, s plan.Step, r engine.Record) (engine.Observation, error) {
 	var o engine.Observation
 	if r.Request != "" && r.Request != s.Request {
-		return o, errors.New("changed playbook requires prior observation")
+		return d.changed(ctx, s, r)
+	}
+	if d.run.Binding.Addon.Name == "ceph-upgrade" && r.Outcome == "done" {
+		if prior, ok, err := d.superseded(ctx, s, r); ok || err != nil {
+			return prior, err
+		}
 	}
 	j, err := d.job(ctx, s, r, true)
 	if err != nil {
@@ -443,6 +454,12 @@ func (d *playStep) Observe(ctx context.Context, s plan.Step, r engine.Record) (e
 	}
 	o.Pin = playPin(j)
 	o.State = strings.TrimSpace(string(files["observation"]))
+	if d.run.Binding.Addon.Name == "ceph-upgrade" && r.Outcome == "done" {
+		if o.State != "present" || r.ApprovedPin == "" {
+			return o, unverifiedCeph
+		}
+		o.Pin = r.ApprovedPin
+	}
 	if d.run.Binding.Addon.Name == "ceph-upgrade" && r.ApprovedPin == "" && o.State != "absent" {
 		return o, unverifiedCeph
 	}
@@ -455,6 +472,16 @@ func (d *playStep) Observe(ctx context.Context, s plan.Step, r engine.Record) (e
 		}
 		o.Verified = true
 		o.Identity = d.runID() + "/" + s.FlowStep
+		if d.run.Binding.Addon.Name == "ceph-upgrade" {
+			to, ok := j.Values["to"].(api.PinnedRelease)
+			if !ok {
+				return engine.Observation{}, unverifiedCeph
+			}
+			o.Receipts = []engine.Receipt{{Kind: "CephUpgrade", UID: to.DaemonImage, Name: to.HostPackageVersion, Basis: j.Target["fsid"].(string)}}
+			if r.Outcome == "done" && !slices.Equal(r.Receipts, o.Receipts) {
+				return engine.Observation{}, unverifiedCeph
+			}
+		}
 	case "absent", "partial":
 		o.Stopped = true
 		o.RetrySafe = d.step.Ansible.Retry == "safe"

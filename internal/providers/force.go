@@ -49,23 +49,30 @@ func CheckProtection(store workspace.Store, owner, name string) error {
 }
 
 type Replacement struct {
+	checks                   CopyReport
 	access                   gitAccess
 	d                        publication
 	record                   engine.Record
 	base, target, prior, pin string
 }
 
-func PlanReplacement(ctx context.Context, store workspace.Store, active workspace.Context, r engine.Record, candidate *plan.Plan, commits map[string]string, base string) (*Replacement, error) {
+func PlanReplacement(ctx context.Context, store workspace.Store, active workspace.Context, r engine.Record, candidate *plan.Plan, commits map[string]string, base string, checks CopyReport) (*Replacement, error) {
 	d, err := recordedPublication(ctx, store, active, r)
 	if err != nil {
 		return nil, err
 	}
-	d.op.Plan, d.op.Commits = candidate, commits
+	d.op.Plan, d.op.Commits, d.op.Commit = candidate, commits, commits["blueprint"]
+	for _, check := range checks.Releases {
+		d.op.ReleaseTargets = append(d.op.ReleaseTargets, check.Target)
+	}
+	if err = d.checkTransitions(ctx); err != nil {
+		return nil, err
+	}
 	prior, err := checkProtection(store, active.ID, d.name)
 	if err != nil {
 		return nil, err
 	}
-	replacement := &Replacement{d: d, record: r, base: base, target: commits[d.name], prior: prior}
+	replacement := &Replacement{checks: checks, d: d, record: r, base: base, target: commits[d.name], prior: prior}
 	_, _, err = replacement.verify(ctx)
 	if err != nil {
 		return nil, err
@@ -91,9 +98,12 @@ func (p *Replacement) verify(ctx context.Context) (workspace.Context, workspace.
 	if err != nil {
 		return repo, writer, err
 	}
+	if err = d.checkTransitions(ctx); err != nil {
+		return repo, writer, err
+	}
 	receipt := p.record.Receipts[0]
 	hash := digest(proof)
-	if proof.validate(time.Now(), d.active.ID, d.name, a, d.op.Commits, ReviewPackages(d.op.Plan)) != nil || *proof.Base != p.base || p.base == "" || p.base == p.target || proof.ProjectID != receipt.UID || receipt.Name != a.reader.URL+"#"+a.reader.Branch || p.pin != "" && hash != p.pin || p.prior == hash {
+	if !proof.matchesCopies(d.name, d.op.Plan, p.checks) || proof.validate(time.Now(), d.active.ID, d.name, a, d.op.Commits, ReviewPackages(d.op.Plan)) != nil || *proof.Base != p.base || p.base == "" || p.base == p.target || proof.ProjectID != receipt.UID || receipt.Name != a.reader.URL+"#"+a.reader.Branch || p.pin != "" && hash != p.pin || p.prior == hash {
 		return repo, writer, reviewRequired
 	}
 	repo = d.active
@@ -156,6 +166,9 @@ func (p *Replacement) Publish(ctx context.Context) error {
 		return err
 	}
 	d := p.d
+	if err = d.checkTransitions(ctx); err != nil {
+		return err
+	}
 	if err = d.store.ArmProtection(d.active.ID, d.name, p.prior, p.pin); err != nil {
 		return err
 	}

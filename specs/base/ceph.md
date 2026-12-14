@@ -323,15 +323,15 @@ means `secret generate --renew` or `secret set`, then `apply` ([secrets](../trus
   `spec.orchestration.services` no longer names, except an `osd` service. Block removal
   while any dependent still uses the service. A gateway's own removal
   accounts for its recorded ingress and RGW services first.
-  Rests on DEC-98.
+  See DEC-98.
 - **CEPH-57** That command MUST also select each Ceph host that `spec.topology.hosts`
   no longer names, and each OSD on a remaining Ceph host whose device no
   `osd` service names.
-  Rests on DEC-98.
+  See DEC-98.
 - **CEPH-58** Bootwright MUST remove such an OSD with
   `ceph orch osd rm --replace` only after `ceph osd safe-to-destroy` passes
   for it.
-  Rests on DEC-98.
+  See DEC-98.
 
 One failed disk is replaced this way: a person moves the `osd` service from
 the old device to a newly declared disk of the Machine, `destroy --undeclared`
@@ -351,7 +351,7 @@ A host leaves before its Machine is destroyed or, after removal from
   (`destroy.leave-unsafe`).
 - **CEPH-61** When a Ceph host leaves because `spec.topology.hosts` no longer names
   it, Bootwright MUST NOT remove its Machine.
-  Rests on DEC-98.
+  See DEC-98.
 - **CEPH-62** Bootwright MUST run `ceph orch host rm` only after
   `ceph osd safe-to-destroy` passes for each OSD of the drained Ceph host.
 - **CEPH-63** If `ceph osd safe-to-destroy` does not pass within the time of

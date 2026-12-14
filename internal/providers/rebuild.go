@@ -33,11 +33,11 @@ type releaseReview struct {
 }
 
 func (r releaseReview) matches(now time.Time, owner string, op *engine.Operation, t engine.ReleaseTarget) bool {
-	return owner != "" && r.Context == owner && r.Blueprint == op.Commit && op.Commit != "" && r.Cluster == t.Cluster && r.Repository == t.Repository && r.Commit == t.Commit && r.Commit != "" && r.Method == op.ReleaseRebuild && r.Available && r.SignaturesVerified && r.Supported && (r.Method == "direct" || r.Connected) && !r.Checked.IsZero() && !now.Before(r.Checked) && now.Before(r.Expires)
+	return owner != "" && r.Context == owner && r.Blueprint == op.Commit && op.Commit != "" && r.Cluster == t.Cluster && r.Repository == t.Repository && r.Commit == t.Commit && r.Commit != "" && r.Method == op.ReleaseRebuild[t.Cluster] && r.Available && r.SignaturesVerified && r.Supported && (r.Method == "direct" || r.Connected) && !r.Checked.IsZero() && !now.Before(r.Checked) && now.Before(r.Expires)
 }
 func (p *runtime) reviewed(t engine.ReleaseTarget) (engine.Rebuild, error) {
 	var r releaseReview
-	file := filepath.Join("/etc/bootwright/releases", p.active.ID, t.Cluster+".json")
+	file := filepath.Join("/etc/bootwright/releases", p.active.ID, t.Cluster+"."+p.op.ReleaseRebuild[t.Cluster]+".json")
 	if protectedDocument(file, &r) != nil || !r.matches(time.Now(), p.active.ID, p.op, t) {
 		return engine.Rebuild{}, fmt.Errorf("compatibility.source-unknown: %s requires current release evidence for %s to %s at %s", t.Cluster, t.Input, t.Version, file)
 	}
@@ -72,11 +72,11 @@ func PinRebuilds(ctx context.Context, store workspace.Store, active workspace.Co
 		if t.Version == t.Input || rec.Outcome == "done" {
 			continue
 		}
-		if op.ReleaseRebuild != "direct" && op.ReleaseRebuild != "replay" {
+		if op.ReleaseRebuild[t.Cluster] != "direct" && op.ReleaseRebuild[t.Cluster] != "replay" {
 			return invalidTarget
 		}
 		var route api.ReleasePathSpec
-		if op.ReleaseRebuild == "replay" {
+		if op.ReleaseRebuild[t.Cluster] == "replay" {
 			tree, err := rt.tree(ctx, t.Repository)
 			if err != nil {
 				return err

@@ -1,8 +1,9 @@
 package workspace
 
 import (
-	"github.com/crmarques/bootwright/internal/desiredstate"
 	"testing"
+
+	"github.com/crmarques/bootwright/internal/desiredstate"
 )
 
 func TestMarks(t *testing.T) {
@@ -34,9 +35,23 @@ func TestMarks(t *testing.T) {
 	if a, b, err := layer.Marks(ctx); err != nil || a != id || b != id || !c.CompatibilityCurrent(ctx, "platform", s) {
 		t.Fatal(a, b, err)
 	}
+	if err = layer.SaveSyncStatus(s); err != nil {
+		t.Fatal(err)
+	}
+	check := func(ahead int, compatible string) {
+		t.Helper()
+		result, err := c.LocalRevisions(ctx)
+		row := result["blueprint"]
+		if err != nil || row.Applied != head || row.CommitsAfter == nil || *row.CommitsAfter != ahead ||
+			row.Diverged || result["platform"].Compatible != compatible {
+			t.Fatal(result, err)
+		}
+	}
+	check(0, id)
 	if _, err = c.Update(ctx, head, []desiredstate.SourceFile{desiredstate.NewSourceFile("note", []byte("edit"))}, "updated"); err != nil {
 		t.Fatal(err)
 	}
+	check(1, "")
 	if c.CompatibilityCurrent(ctx, "platform", s) {
 		t.Fatal("trusted stale blueprint")
 	}

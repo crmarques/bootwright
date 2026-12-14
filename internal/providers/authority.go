@@ -7,11 +7,12 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
-var trustPending = errors.New("apply.pending-object: verify the CA rollout for every consumer and repeat full apply")
+var trustPending = errors.New("apply.pending-object: verify the CA rollout for every consumer and repeat apply with all affected consumers")
 
 type authorityReview struct {
 	Context   string            `json:"context"`
@@ -42,6 +43,34 @@ func trustReceipt(ctx context.Context, c workspace.Context, name string, change 
 
 // Trust pins live only in protected operation records. Every client reads
 // the same two public certificates, including during a continuation.
+// PlanScopedTrust requires coverage of every enrolled and declared
+// consumer before allowing a scoped authority transition.
+func PlanScopedTrust(ctx context.Context, c workspace.Context, b *blueprint.Admission, op *engine.Operation, state *engine.State, available bool) error {
+	if !available {
+		return PlanTrust(ctx, c, op, state, false)
+	}
+	rt := newRuntime(c, b, op)
+	ring, err := c.Keyring()
+	if err != nil {
+		return err
+	}
+	for name, id := range op.SecretVersions {
+		key := "Secret/" + name
+		r := state.Records[key]
+		if r.Identity != "" && r.Identity != id && ring.Pinned(op.SecretVersions, name).Type == "caBundle" && !allConsumers(rt, state, key) {
+			return trustPending
+		}
+	}
+	if state.Last != nil && TrustPending(state.Last) {
+		for name, change := range state.Last.Trust {
+			if change.Phase != "retire" && !allConsumers(rt, state, "Secret/"+name) {
+				return trustPending
+			}
+		}
+	}
+	return PlanTrust(ctx, c, op, state, true)
+}
+
 func PlanTrust(ctx context.Context, c workspace.Context, op *engine.Operation, state *engine.State, full bool) error {
 	if state.Last != nil && TrustPending(state.Last) {
 		if !full || !state.Last.Complete {

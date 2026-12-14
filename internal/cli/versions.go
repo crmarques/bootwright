@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -29,13 +30,17 @@ func (t *rebuildRequired) Error() string {
 
 func (c *command) rebuildOptions(name string, targets []engine.ReleaseTarget) error {
 	cmd := "bootwright apply --context " + name
-	for _, option := range []struct{ flag, value string }{{"--kind", c.kind}, {"--name", c.name}, {"--selector", c.selector}, {"--replan", c.replan}, {"--recover", c.recoverPoint}} {
-		if option.value != "" {
-			cmd += " " + option.flag + " '" + strings.ReplaceAll(option.value, "'", "'\\''") + "'"
+	if c.replan != "" {
+		cmd = "bootwright operation replan --context " + name + " --id " + c.id
+	} else {
+		for _, option := range []struct{ flag, value string }{{"--kind", c.kind}, {"--name", c.name}, {"--selector", c.selector}} {
+			if option.value != "" {
+				cmd += " " + option.flag + " '" + strings.ReplaceAll(option.value, "'", "'\\''") + "'"
+			}
 		}
-	}
-	if c.bindings {
-		cmd += " --with-bindings"
+		if c.bindings {
+			cmd += " --with-bindings"
+		}
 	}
 	if c.dry {
 		cmd += " --dry-run"
@@ -43,53 +48,82 @@ func (c *command) rebuildOptions(name string, targets []engine.ReleaseTarget) er
 	if c.output != "text" {
 		cmd += " --output " + c.output
 	}
-	return &rebuildRequired{targets: targets, alternatives: []string{cmd + " --release-rebuild replay", cmd + " --release-rebuild direct"}, next: "bootwright git repo log --context " + name + " --name " + targets[0].Repository}
+	return &rebuildRequired{targets: targets, alternatives: []string{cmd + " --release-rebuild replay", cmd + " --release-rebuild direct"}, next: "bootwright git log --context " + name + " --name " + targets[0].Repository}
 }
 
 func (c *command) releases(ctx context.Context, active workspace.Context, b *blueprint.Admission, op *engine.Operation, state *engine.State, continuing bool) error {
-	if c.path != "apply" && !(c.path == "diff" && c.observe) {
+	if c.verb() != "apply" && !(c.verb() == "diff" && c.observe) {
 		return nil
 	}
-	targets, err := providers.ReleaseTargets(ctx, active, b, op, state)
+	targets, err := providers.ReleaseTargets(ctx, c.Store, active, b, op, state)
 	if err != nil {
 		return err
 	}
-	if c.path == "diff" {
+	if c.verb() == "diff" {
 		op.ReleaseTargets = targets
 		return nil
 	}
-	choice := c.releaseRebuild
 	conflict := errors.New("versions.rebuild-way-conflict")
+	if continuing && !slices.Equal(op.ReleaseTargets, targets) {
+		return conflict
+	}
+	var changed []engine.ReleaseTarget
+	for _, t := range targets {
+		if t.Version == t.Input {
+			continue
+		}
+		rec := state.Records["OpenShiftCluster/"+t.Cluster]
+		if rec.Outcome == "done" && (!continuing || op.ReleaseRebuild[t.Cluster] == "") {
+			c.notes = append(c.notes, diagnostic{Code: "versions.input-differs-from-git", Class: "note", Message: fmt.Sprintf("%s installed from %s, Git requests %s. Verify running state without rebuilding.", t.Cluster, t.Input, t.Version)})
+			continue
+		}
+		changed = append(changed, t)
+	}
+	choice, err := releaseChoices(c.releaseRebuild, changed)
+	if err != nil {
+		return err
+	}
 	if continuing {
-		if !slices.Equal(op.ReleaseTargets, targets) || choice != "" && choice != op.ReleaseRebuild {
+		if c.releaseRebuild != "" && !maps.Equal(choice, op.ReleaseRebuild) {
 			return conflict
 		}
 		choice = op.ReleaseRebuild
 	}
-	var changed []engine.ReleaseTarget
-	for _, t := range targets {
-		if t.Version != t.Input {
-			changed = append(changed, t)
-		}
-	}
-	if len(changed) > 0 && choice == "" {
+	if len(changed) > 0 && len(choice) != len(changed) {
 		return c.rebuildOptions(active.Name, changed)
 	}
-	if len(changed) == 0 && choice != "" {
-		c.notes = append(c.notes, diagnostic{Code: "versions.rebuild-way-unused", Class: "note", Message: "The selected input and Git releases agree"})
-		choice = ""
+	if len(changed) == 0 && c.releaseRebuild != "" {
+		c.notes = append(c.notes, diagnostic{Code: "versions.rebuild-way-unused", Class: "note", Message: "No new installation requires a route"})
 	}
 	if c.replan != "" {
 		for _, t := range state.Last.ReleaseTargets {
 			rec := state.Records["OpenShiftCluster/"+t.Cluster]
-			if rec.Outcome != "" && rec.Outcome != "done" && (choice != state.Last.ReleaseRebuild || !slices.Contains(targets, t)) {
+			if rec.Outcome != "" && rec.Outcome != "done" && (choice[t.Cluster] != state.Last.ReleaseRebuild[t.Cluster] || !slices.Contains(targets, t)) {
 				return conflict
 			}
 		}
 	}
-	for _, t := range changed {
-		c.notes = append(c.notes, diagnostic{Code: "versions.input-differs-from-git", Class: "note", Message: fmt.Sprintf("%s has input %s and Git target %s in %s. Rebuild method is %s.", t.Cluster, t.Input, t.Version, t.Repository, choice)})
-	}
 	op.ReleaseRebuild, op.ReleaseTargets = choice, targets
 	return providers.PinRebuilds(ctx, c.Store, active, b, op, state, continuing)
+}
+
+func releaseChoices(value string, targets []engine.ReleaseTarget) (map[string]string, error) {
+	if value == "" {
+		return nil, nil
+	}
+	result := map[string]string{}
+	if value == "direct" || value == "replay" {
+		for _, t := range targets {
+			result[t.Cluster] = value
+		}
+		return result, nil
+	}
+	for _, entry := range strings.Split(value, ",") {
+		name, method, _ := strings.Cut(entry, "=")
+		if (method != "direct" && method != "replay") || name == "" || result[name] != "" || !slices.ContainsFunc(targets, func(t engine.ReleaseTarget) bool { return t.Cluster == name }) {
+			return nil, invalid("expected direct, replay or unique cluster=method pairs for mismatched installations")
+		}
+		result[name] = method
+	}
+	return result, nil
 }

@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"os/user"
 	"slices"
 	"strings"
 	"testing"
@@ -86,6 +87,27 @@ spec:
 	}
 	if err = store.ReplacePolicy(active, &docs[0]); err != nil {
 		t.Fatal(err)
+	}
+	if u, e := user.Lookup("nobody"); e == nil && u.Uid != "0" {
+		spec := docs[0].Spec.(*api.SessionAccessPolicySpec)
+		spec.Grants[0].Subjects[0].User = u.Username
+		if err = store.ReplacePolicy(active, &docs[0]); err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		app := App{Store: store, Out: &out, Err: &out}
+		args := strings.Fields("access check --context lab --user nobody --kind Machine --name ocp-east-01 --action exec -o json -- /usr/bin/uptime")
+		if code := app.Run(ctx, args); code != 0 || !strings.Contains(out.String(), "diagnostics") || strings.Contains(out.String(), "uptime") {
+			t.Fatalf("check: %d %s", code, out.String())
+		}
+		out.Reset()
+		if code := app.Run(ctx, append(args, "--help")); code != 3 || strings.Contains(out.String(), "uptime") {
+			t.Fatalf("mismatch: %d %s", code, out.String())
+		}
+		spec.Grants[0].Subjects[0].User = "root"
+		if err = store.ReplacePolicy(active, &docs[0]); err != nil {
+			t.Fatal(err)
+		}
 	}
 	check := func(a workspace.Context, allowed bool, names []string, args ...string) {
 		t.Helper()

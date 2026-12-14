@@ -59,7 +59,7 @@ Bootwright drives none of these for a Fleet.
 
 - **FLEET-1** If a cluster appears more than once among the active hub and the passive hubs of a Fleet, Bootwright MUST refuse the input before any change.
 - **FLEET-2** If a hub of a Fleet has no add-on run that delivers `fleetHub`, or none that delivers `gitOpsEngine`, Bootwright MUST refuse the input before any change with `bindings.not-delivered` ([bindings](bindings.md)).
-  Rests on DEC-82.
+  See DEC-82.
 - **FLEET-3** Bootwright MUST NOT put an add-on run on a cluster because that cluster is a hub or a member of a Fleet.
 
 - **FLEET-19** Bootwright MUST compare effective membership across Fleets
@@ -67,6 +67,15 @@ Bootwright drives none of these for a Fleet.
   (`fleet.hub-listed-twice`). Show which bindings follow the active hub and
   which remain pinned to a named cluster. A site label or a changed
   declaration proves neither reachability nor failover.
+
+Before fleet delivery, verify a protected
+`/etc/bootwright/fleets/<context-id>/<fleet>.json` containing `context`,
+`fleet` (`Fleet/name`), `active` (hub cluster ID), `members` (names
+mapped to cluster IDs), `importOwner`, `fencing`, `recovery`, `checked`
+and `expires`. The verifier attests exclusive authority for at most
+15 minutes. For each member, read the accepted, available ACM
+`ManagedCluster` and match its `id.openshift.io` claim to the recorded
+OpenShift cluster ID. Keep the import under its named native owner.
 
 ### Failover and members
 
@@ -81,13 +90,13 @@ After a person fails over, the operator declares the new active hub in `blueprin
 A binding with `targets.kind: Fleet` names an add-on whose target kind is `Fleet`. Such an add-on has only `k8s` steps: [packages](packages.md) refuses the others. A `GitOpsBinding` with `destination.kind: Fleet` resolves to the engine of the active hub ([engine](engine.md)).
 
 - **FLEET-7** Where a binding targets a Fleet, Bootwright MUST resolve the target to the engine of the cluster that `spec.hubs.activeClusterRef` names.
-  Rests on DEC-82.
+  See DEC-82.
 - **FLEET-8** Where a binding targets a Fleet, Bootwright MUST write the content of each step to `<add-on>/fleets/<fleet>/<step>/` and its Application file to `argocd/clusters/<active hub>/`.
-  Rests on DEC-82.
+  See DEC-82.
 - **FLEET-9** When Bootwright writes the step folder of an add-on run on a Fleet, it MUST NOT write the name of a hub or of a member cluster into it.
-  Rests on DEC-82.
+  See DEC-82.
 - **FLEET-10** Where a binding targets a Fleet, Bootwright MUST count the active hub as part of the identity of each `k8s` step of its add-on run, so that a step on a new active hub has no record.
-  Rests on DEC-82.
+  See DEC-82.
 - **FLEET-11** Before acting on a new active hub, Bootwright MUST verify
   native evidence of one active writer, fencing of the former hub, member
   access and restored management state. Verify storage availability and
@@ -116,9 +125,9 @@ Bootwright never treats a passive hub declaration as a restoration test.
 ### What Bootwright does not do
 
 - **FLEET-14** Bootwright MUST NOT import a member cluster into a hub.
-  Rests on DEC-83.
+  See DEC-83.
 - **FLEET-15** Bootwright MUST NOT write the labels of a member cluster to a hub.
-  Rests on DEC-83.
+  See DEC-83.
 
 ### Site recovery
 
@@ -138,7 +147,7 @@ Bootwright never treats a passive hub declaration as a restoration test.
   and required credentials before resuming reconciliation.
 
 DEC-84 applies per deployment. After Git server loss, use the verified
-[recovery material](../lifecycle/state.md) and `apply --recover <point-id>`
+[recovery material](../lifecycle/state.md) and `recovery activate --point <point-id>`
 for controller recovery.
 
 ## Scenarios

@@ -24,24 +24,26 @@ var reviewRequired = diagnostics.ErrReviewRequired
 // The policy authority is independent of all Git trees, context archives,
 // operations, secrets and package code. A proposal cannot authorize itself.
 type publicationReview struct {
-	StagingBranch         string            `json:"stagingBranch,omitempty"`
-	Force                 *branchGrant      `json:"force,omitempty"`
-	EngineGrants          map[string]string `json:"engineGrants,omitempty"`
-	Context               string            `json:"context"`
-	Repository            string            `json:"repository"`
-	ProjectID             string            `json:"projectID"`
-	URL                   string            `json:"url"`
-	Branch                string            `json:"branch"`
-	Base                  *string           `json:"base"`
-	Commits               map[string]string `json:"commits"`
-	Credentials           map[string]string `json:"credentials"`
-	Packages              map[string]string `json:"packages"`
-	Checked               time.Time         `json:"checked"`
-	Expires               time.Time         `json:"expires"`
-	Protected             bool              `json:"protected"`
-	AdministratorReviewed bool              `json:"administratorReviewed"`
-	Compatible            bool              `json:"compatible"`
-	ScopedGrants          bool              `json:"scopedGrants"`
+	Inventory             map[string]string       `json:"inventory,omitempty"`
+	Renders               map[string]renderReview `json:"renders,omitempty"`
+	StagingBranch         string                  `json:"stagingBranch,omitempty"`
+	Force                 *branchGrant            `json:"force,omitempty"`
+	EngineGrants          map[string]string       `json:"engineGrants,omitempty"`
+	Context               string                  `json:"context"`
+	Repository            string                  `json:"repository"`
+	ProjectID             string                  `json:"projectID"`
+	URL                   string                  `json:"url"`
+	Branch                string                  `json:"branch"`
+	Base                  *string                 `json:"base"`
+	Commits               map[string]string       `json:"commits"`
+	Credentials           map[string]string       `json:"credentials"`
+	Packages              map[string]string       `json:"packages"`
+	Checked               time.Time               `json:"checked"`
+	Expires               time.Time               `json:"expires"`
+	Protected             bool                    `json:"protected"`
+	AdministratorReviewed bool                    `json:"administratorReviewed"`
+	Compatible            bool                    `json:"compatible"`
+	ScopedGrants          bool                    `json:"scopedGrants"`
 }
 
 func reviewFile(owner, repo string) (publicationReview, error) {
@@ -250,6 +252,9 @@ func (d publication) Act(ctx context.Context, s plan.Step, r engine.Record) erro
 		if err = d.beforePromotion(ctx, s, repo); err != nil {
 			return err
 		}
+	}
+	if err = d.checkTransitions(ctx); err != nil {
+		return err
 	}
 	if !time.Now().Before(repo.proof.Expires) {
 		return reviewRequired

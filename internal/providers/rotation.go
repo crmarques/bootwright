@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/plan"
 )
 
 var rotationPending = errors.New("apply.pending-object: complete the full Git credential rotation with unchanged project identities and a verified backup")
@@ -61,7 +62,7 @@ func (g gitServer) generation(version string) managedGrants {
 	return managedGrants{g.active, "git-server/" + id, digest([]string{id, m.ManagementTokenRef, version})}
 }
 
-func PlanRotation(ctx context.Context, run *engine.Execution, full bool) (*Rotation, error) {
+func PlanRotation(ctx context.Context, run *engine.Execution, available bool) (*Rotation, error) {
 	state := run.State
 	var change *Rotation
 	for _, step := range run.Operation.Plan.Steps {
@@ -81,7 +82,7 @@ func PlanRotation(ctx context.Context, run *engine.Execution, full bool) (*Rotat
 				return nil, rotationPending
 			}
 		}
-		if !full || change != nil || prior.Pins[ref] == "" || g.op.SecretVersions[ref] == "" || prior.Identity != g.spec.Managed.URL || prior.Request != step.Request {
+		if !available || change != nil || prior.Pins[ref] == "" || g.op.SecretVersions[ref] == "" || prior.Identity != g.spec.Managed.URL || prior.Request != step.Request {
 			return nil, rotationPending
 		}
 		access, err := g.managedBase()
@@ -115,14 +116,8 @@ func PlanRotation(ctx context.Context, run *engine.Execution, full bool) (*Rotat
 			jobs[id] = p
 		}
 		rec.Consumers = slices.Sorted(maps.Keys(jobs))
-		if len(jobs) == 0 || len(state.Records) != len(run.Operation.Plan.Steps) {
+		if len(jobs) == 0 || !allConsumers(g.runtime, state, step.ID) {
 			return nil, rotationPending
-		}
-		for _, s := range run.Operation.Plan.Steps {
-			r := state.Records[s.ID]
-			if r.Outcome != "done" || r.Request != s.Request || r.Commit != run.Operation.Commit {
-				return nil, rotationPending
-			}
 		}
 		if existing != nil {
 			rec.NewIDs = existing.NewIDs
@@ -224,4 +219,44 @@ func (r *Rotation) Retire(ctx context.Context, pin string) error {
 	}
 	r.run.State.Rotation = nil
 	return r.run.Save(r.run.State)
+}
+
+// Include consumers from both inventories. Omitting a previously enrolled
+// reader cannot authorize revocation of credentials still used by that reader.
+func allConsumers(rt *runtime, state *engine.State, key string) bool {
+	graph, err := plan.Build(rt.b, nil, false)
+	if err != nil {
+		return false
+	}
+	children := map[string][]string{}
+	for _, s := range graph.Steps {
+		for _, n := range s.Needs {
+			children[n] = append(children[n], s.ID)
+		}
+	}
+	for id, r := range state.Records {
+		for _, n := range r.Needs {
+			children[n] = append(children[n], id)
+		}
+	}
+	return coveredConsumers(children, rt.steps, state.Records, key)
+}
+func coveredConsumers(edges map[string][]string, steps map[string]plan.Step, records map[string]engine.Record, key string) bool {
+	seen := map[string]bool{}
+	queue := []string{key}
+	for len(queue) > 0 {
+		id := queue[0]
+		queue = queue[1:]
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		s, ok := steps[id]
+		r := records[id]
+		if !ok || r.Outcome != "done" || r.Request != s.Request || r.Immutable != s.Immutable || !slices.Equal(s.Needs, r.Needs) {
+			return false
+		}
+		queue = append(queue, edges[id]...)
+	}
+	return true
 }

@@ -42,7 +42,6 @@ Only this file holds a status. Other files cite a decision by its id.
 | DEC-18 | Check structure, contract and plan. Repair current intent in Git or in the binding. A separate recovery operation restores an approved point. | Silent rollback on failed validation. |
 | DEC-19 | A cluster starts at the declared release. A Git-managed release takes its subsequent target from the layer. | Treating an installation baseline edit as an upgrade. |
 | DEC-20 | One Ceph binding describes one transition. A new cluster follows the chain. Existing clusters resume from verified progress on their FSID. | Repeating completed hops or editing the installation version. |
-| DEC-21 | An input and Git release mismatch on any selected cluster requires an explicit `--release-rebuild replay\|direct` choice. | Defaults or reinstalling a running cluster. |
 | DEC-22 | Install the declared OLM version and track upgrades through Git and an authorized InstallPlan approver. | Replaying old Subscriptions. |
 | DEC-23 | The generic `git-content` add-on binds a repository and a path. A folder is applied only when a binding names it. | Applying every folder with the right shape. |
 | DEC-24 | Names: `Addon`, `Fleet`, `GitOpsEngine`. | `GitOpsServer`. |
@@ -54,6 +53,17 @@ Only this file holds a status. Other files cite a decision by its id.
 | DEC-30 | Vendor repositories are trusted, and so is what the operator adds to the catalog. | Digests and signatures that the operator types. |
 | DEC-31 | A fleet groups clusters with an active hub and passive hubs. DEC-82 covers how bindings target a fleet. | Per-cluster objects only. |
 | DEC-32 | Standing rules: no backward compatibility before 1.0; no rule keyed to a component version; no hard-coded keys; no lock that makes independent work wait; physical paths are accepted on real hardware only; Bootwright installs the host packages it needs; things that outlive Bootwright get neutral names; an MTU is a capability of a network; one object per file except grouped Secrets. | |
+| DEC-21 | Require an explicit rebuild route for each mismatched new installation. | Require rebuild choices on running clusters. |
+| DEC-71 | Pin each selected route on continuation. Observe installed releases independently. | Reinterpret a running cluster as a new install. |
+| DEC-78 | Model RHEL upgrades as explicit machine add-on hops. No default package provides these yet. | Delegate all upgrades externally or update implicitly on apply. |
+| DEC-80 | Offer `none`, `release` and `latest` for installation updates. | Add a fourth policy and a package-manager plug-in. |
+| DEC-82 | Allow Fleet targets on the verified active hub. The example still names its hub directly. | Defer Fleet targets until membership and site recovery are settled. |
+| DEC-83 | Have the operator or Git-managed content import members. | Supply an import package or leave member credentials on the hub. |
+| DEC-98 | Separate membership changes from installation and [replace members explicitly](lifecycle/plan.md#member-replacement). Preserve provided machines. | Infer a swap from missing declarations. |
+| DEC-99 | Set initial SSH sources in the install profile, preserving controller access. Use an add-on for later changes. | Configure access exclusively after installation. |
+| DEC-118 | Separate reviewed revisions from effective inputs, preserve transferred ownership and report candidate, transition and recovery evidence independently. | Regenerate Git content on every apply or synchronize in both directions. |
+| DEC-119 | Retain the last complete recovery selection independently of scoped operations. | Combine unrelated heads at backup time. |
+| DEC-81 | [Select compatible tools](base/controller.md#client-tools), pin exact bytes per operation and verify engine rendering before transfer. | One global version, arbitrary host tools or per-package pins. |
 | DEC-84 | [Qualify site recovery separately](gitops/fleet.md). For the multi-site example, GitOps manages IBM Fusion Data Foundation and ACM Metro-DR resources. Operators authorize recovery through the vendor procedures. | A fixed topology for every deployment or Bootwright performing failover. |
 | DEC-87 | Keep every [Secret](trust/secrets.md) part out of Git. The controller keyring holds values. Deliver only what each authorized consumer needs. | Publishing even certificates, public keys or usernames from Secrets. |
 | DEC-89 | Select the [catalog](gitops/versions.md#olm-operators) in the Subscription. Pin a package-supplied CatalogSource by image digest in the same step folder. | A separate cluster-wide catalog package. |
@@ -77,7 +87,7 @@ Only this file holds a status. Other files cite a decision by its id.
 | DEC-48 | One consent mechanism: sensitive effects are accepted with the plan's acceptance id, which is bound to the context and to the native identities. `--yes` never accepts them. | Six authorization tokens; typing object names. |
 | DEC-49 | `Environment` has no cluster selection lists. `CephConsumer` and `CustomPlaybook` are gone: a package does both jobs. | Keeping them. |
 | DEC-50 | Seven Secret types, optional generation and one encrypted keyring per context. Keep values out of Git. Limit direct Kubernetes writes to the cases in [secrets](trust/secrets.md), including vCenter renewal. | General Secret distribution. |
-| DEC-51 | An encrypted context backup and recovery manifest preserve applied inputs, pins, evidence and access. Verify independent copies and data recovery separately. | Equating Git history with a recoverable platform. |
+| DEC-51 | An encrypted recovery backup and recovery manifest preserve applied inputs, pins, evidence and access. Verify independent copies and data recovery separately. | Equating Git history with a recoverable platform. |
 | DEC-52 | Each diagnostic has a stable area, situation and class. | Embedding vendor error text in the identifier. |
 | DEC-53 | CLI: one `get` for every kind; no `render`, `sbom`, `history`, `--until`, `--stage`, `--keep-going`, `--parallelism`. | |
 | DEC-54 | A timer refreshes copies. Fresh operations sync before using new intent. Continuations preserve their pins. Read-only commands never sync. | A daemon; syncing only inside commands. |
@@ -92,12 +102,11 @@ Only this file holds a status. Other files cite a decision by its id.
 | DEC-63 | Bootwright approves the exact initial InstallPlan for a Git-managed operator. See DEC-97 for the engine. | Automatically approving upgrades. |
 | DEC-64 | Seed a folder once. Preserve edits and retirement decisions across recovery. A missing required folder fails compatibility. | Regenerating deleted content. |
 | DEC-65 | The rebuild way has no input field. | A field of the cluster as a standing value: it would be the default that DEC-21 rules out. |
-| DEC-66 | The default add-ons ship inside the Bootwright build, and `install` adds them to the catalog. | The operator packing and adding each default add-on. |
+| DEC-66 | The default add-ons ship inside the Bootwright build, and `controller install` adds them to the catalog. | The operator packing and adding each default add-on. |
 | DEC-67 | A disk that Bootwright installs on or erases is named by serial number or WWN. The component that writes checks the identity before its first write. | Device paths; a check only before boot. |
 | DEC-68 | A session policy selects its targets by name or by label selector. | Names only. |
 | DEC-69 | A playbook of a package reaches only the hosts of its `hosts` entries and `localhost`. A package whose playbook uses `delegate_to`, `local_action` or `add_host` is refused when it is added to the catalog. | Playbooks that build their own inventory. |
-| DEC-70 | Continue interrupted work on its original commits and inputs. Use `--replan` to review an explicit change of intent. | Implicitly switching to newer heads. |
-| DEC-71 | Check the release choice even on running clusters and previews. Preserve it on an unchanged continuation. | Restricting DEC-21 to fresh installs. |
+| DEC-70 | Continue interrupted work on its original commits and inputs. Use `operation replan --id` to review an explicit change of intent. | Implicitly switching to newer heads. |
 | DEC-72 | Follow transitive dependencies of Git across targets, including host virtualization. Reject unresolved cycles. | Bootstrapping every host add-on directly. |
 | DEC-73 | Record an explicit disposition for each retired binding and target. | Automatic pruning or losing the decision during a rebuild. |
 | DEC-76 | Review package and overlay changes together, verify all consumers and rehearse a cohort before wider promotion. | Overwriting common templates in place. |
@@ -137,16 +146,9 @@ The corresponding rules remain conditional until these choices are settled.
 | Id | Recommendation | Alternative |
 | --- | --- | --- |
 | DEC-74 | Deliver secondary networks through an add-on requiring `nmstate`. | Place them on `OpenShiftCluster`. |
-| DEC-78 | Model RHEL upgrades as explicit machine add-on hops. No default package provides these yet. | Delegate all upgrades externally or update implicitly on apply. |
-| DEC-80 | Offer `none`, `release` and `latest` for installation updates. | Add a fourth policy and a package-manager plug-in. |
-| DEC-81 | Use build-supplied renderers with an `Environment` override and check engine parity. | Pin per package or render only inside the cluster. |
-| DEC-82 | Allow Fleet targets on the verified active hub. The example still names its hub directly. | Defer Fleet targets until membership and site recovery are settled. |
-| DEC-83 | Have the operator or Git-managed content import members. | Supply an import package or leave member credentials on the hub. |
-| DEC-85 | Allow attended reconstruction from Git and an independently known owner ID. Re-prove each identity and replace missing credentials. This recovers only part of a context. | Require a complete context backup for every reconstruction. |
+| DEC-85 | Allow attended reconstruction from Git and an independently known owner ID. Re-prove each identity and replace missing credentials. This recovers only part of a context. | Require a complete recovery backup for every reconstruction. |
 | DEC-90 | Declare release image digests and signatures in Git when the update service is absent. | Generate them in Bootwright or require an update service. |
 | DEC-95 | Bind each delegation policy to a context ID. Require delegated callers to select that context explicitly. | Use controller-wide grants or match by context name. |
-| DEC-98 | Let Ceph hosts leave without reinstalling. Replace individual OSDs through explicit vendor removal. Retire OpenShift nodes with their machines. | Treat all member lifecycles alike. |
-| DEC-99 | Set initial SSH sources in the install profile, preserving controller access. Use an add-on for later changes. | Configure access exclusively after installation. |
 
 ## Later
 

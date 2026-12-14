@@ -19,6 +19,8 @@ const (
 // Resolve once from the effective folder. A live Subscription must never
 // choose its own approval criteria, even when it was created by an operator.
 type approvalTarget struct {
+	delegated             bool
+	upgrade               *engineUpgrade
 	subscription, catalog api.ResourceCheck
 	image, csv, channel   string
 }
@@ -161,7 +163,19 @@ func (c cluster) subscription(ctx context.Context, t approvalTarget, write bool)
 		if installed == t.csv {
 			return nil
 		}
-		return approvalMismatch
+		if t.delegated && !write {
+			csvRef := ref
+			csvRef.Kind = "ClusterServiceVersion"
+			csvRef.Name = installed
+			csv, err := c.get(ctx, csvRef)
+			if err != nil || textField(csv, "status.phase") != "Succeeded" {
+				return approvalMismatch
+			}
+			return nil
+		}
+		if t.upgrade == nil || t.upgrade.FromCSV != installed {
+			return approvalMismatch
+		}
 	}
 	ref.Kind = "InstallPlan"
 	ref.Name = textField(sub, "status.installPlanRef.name")
@@ -177,7 +191,14 @@ func (c cluster) subscription(ctx context.Context, t approvalTarget, write bool)
 	if uid(p) == "" || uid(p) != textField(sub, "status.installPlanRef.uid") || version == "" {
 		return approvalMismatch
 	}
-	if textField(p, "spec.approval") != "Manual" || pathValue(p, "spec.generation") != float64(1) {
+	if textField(p, "spec.approval") != "Manual" || t.delegated {
+		return approvalMismatch
+	}
+	if installed != "" {
+		if !t.upgrade.matches(sub, p, t.csv) {
+			return approvalMismatch
+		}
+	} else if pathValue(p, "spec.generation") != float64(1) {
 		return approvalMismatch
 	}
 	if len(names) != 1 || names[0] != t.csv || !t.matchesPlan(p) {

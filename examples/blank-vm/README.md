@@ -43,7 +43,7 @@ bootwright apply --kind Machine --name guest --dry-run
 
 After reviewing the preview, repeat the apply command without `--dry-run`.
 Verify that the VM stays off and that its root DataVolume succeeded. Apply
-again and confirm that no second VM or disk appears. Run `context backup`
+again and confirm that no second VM or disk appears. Run `recovery backup`
 before losing the controller. Store the archive and passphrase separately.
 See [recovery](../../specs/lifecycle/state.md) for the remaining checks
 before resuming on a new controller.

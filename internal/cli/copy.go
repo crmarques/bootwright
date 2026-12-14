@@ -27,10 +27,8 @@ func (c *command) changeLogin(ctx context.Context, action func(workspace.Context
 		return errors.New("safety.object-busy")
 	}
 	defer unlock()
-	if p, err := active.Recovery(); err != nil {
+	if err = active.RequireActive(); err != nil {
 		return err
-	} else if p != nil {
-		return errors.New("state.recovery-required")
 	}
 	state, err := active.Records()
 	if err != nil {

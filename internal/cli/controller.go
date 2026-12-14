@@ -26,7 +26,7 @@ func (c *command) controlled(ctx context.Context, run func(context.Context) erro
 	if os.Geteuid() != 0 {
 		return c.elevate(ctx)
 	}
-	if c.path == "install" || c.path == "uninstall" {
+	if c.path == "controller install" || c.path == "controller uninstall" || c.path == "controller status" {
 		return run(ctx)
 	}
 	local, ok := c.Local.(*runner.Ansible)
@@ -34,7 +34,7 @@ func (c *command) controlled(ctx context.Context, run func(context.Context) erro
 		return controller.NotInstalled
 	}
 	enter := c.Controller.Enter
-	if c.path == "catalog artifact delete" || c.path == "catalog addon delete" || c.path == "context init" && c.fromGit != "" {
+	if c.path == "catalog artifact delete" || c.path == "catalog addon delete" || c.path == "recovery reconstruct" {
 		enter = c.Controller.CatalogMaintenance
 	}
 	release, err := enter(ctx, local)
@@ -42,7 +42,7 @@ func (c *command) controlled(ctx context.Context, run func(context.Context) erro
 		return err
 	}
 	defer release()
-	if c.dry || c.path != "apply" && c.path != "destroy" && c.path != "forget" && !(strings.HasPrefix(c.path, "machine ") && c.path != "machine check") {
+	if c.dry || !auditOperation(c.path) {
 		return run(ctx)
 	}
 	if err = c.Controller.Log(ctx, c.path, "started"); err != nil {
@@ -56,11 +56,19 @@ func (c *command) controlled(ctx context.Context, run func(context.Context) erro
 	return errors.Join(err, c.Controller.Log(ctx, c.path, outcome))
 }
 
+func auditOperation(path string) bool {
+	switch path {
+	case "apply", "destroy", "forget", "recovery activate", "secret rotate", "operation resume", "operation replan", "maintenance resume", "maintenance cancel", "maintenance replace member", "maintenance replace disk":
+		return true
+	}
+	return strings.HasPrefix(path, "machine ") && path != "machine check"
+}
+
 func (c *command) setup(ctx context.Context) error {
 	if c.Controller == nil {
 		return controller.NotInstalled
 	}
-	changes, err := c.Controller.Setup(ctx, c.path == "uninstall", c.dry, func(plan controller.Changes) error { return c.authorize(plan) })
+	changes, err := c.Controller.Setup(ctx, c.path == "controller uninstall", c.dry, func(plan controller.Changes) error { return c.authorize(plan) })
 	if err != nil {
 		return err
 	}

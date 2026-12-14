@@ -163,7 +163,7 @@ never prove absence. See [recovery](../lifecycle/state.md).
 - **OS-8** Bootwright MUST turn off SSH password login on the installed system.
 - **OS-9** Where the profile declares `security.ssh.allowedSources`,
   Bootwright MUST make the Kickstart write firewalld rules that accept SSH
-  only from those sources and from the controller. Rests on DEC-99.
+  only from those sources and from the controller. See DEC-99.
 - **OS-10** Bootwright MUST make the last part of the Kickstart remove every
   copy of the Kickstart from the installed system.
 - **OS-11** Where the profile names a `Proxy`, Bootwright MUST write it into
@@ -283,23 +283,23 @@ lifecycle environment.
 
 - **OS-34** Where `spec.updates.policy` is `none`, Bootwright MUST NOT update
   packages after the installer ends.
-  Rests on DEC-80.
+  See DEC-80.
 - **OS-35** Where `spec.updates.policy` is `release`, Bootwright MUST pin the
   release to `spec.os.version` before it runs `dnf upgrade --refresh`.
-  Rests on DEC-80.
+  See DEC-80.
 - **OS-36** Where `spec.updates.policy` is `latest`, Bootwright MUST remove any
   release pin before it runs `dnf upgrade --refresh`.
-  Rests on DEC-80.
+  See DEC-80.
 - **OS-37** When an update changed packages, Bootwright MUST reboot the system
   before it proves the install.
-  Rests on DEC-80.
+  See DEC-80.
 - **OS-38** If `spec.updates.policy` is `release` or `latest` and the profile
   names no Entitlement and no `repositories.configure` entry, Bootwright MUST
   refuse the profile (`os.invalid`).
-  Rests on DEC-80.
+  See DEC-80.
 - **OS-39** Bootwright MUST NOT update the packages of an installed system
   after its install step, except through an add-on run on that Machine.
-  Rests on DEC-78.
+  See DEC-78.
 
 A later update is a hop: one binding of a `repeatable` add-on whose target
 kind is `Machine`, ordered with `dependsOn.sameTargetRefs`. The default add-ons hold no OS
@@ -481,7 +481,7 @@ Proves: OS-5, OS-59.
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
 | `os.invalid` | refused | OS-38, OS-42, OS-44, or a condition of a field table of this file | Correct the profile as the message says, then run `bootwright validate`. For an Ed25519 lifecycle key, declare an RSA or ECDSA key and run `bootwright secret generate --name <secret> --renew`. For updates, name an Entitlement or a `repositories.configure` entry, or set `spec.updates.policy: none`. |
-| `os.installer-unfinished` | blocked | OS-47 | Read the installer's message on the machine's console and fix the cause. Run `bootwright machine stop --name <m> --hard` and `bootwright forget --kind Machine --name <m>`. Remove a host that the installer registered with the Satellite's or Red Hat's own tools. Then run `bootwright apply`. |
+| `os.installer-unfinished` | blocked | OS-47 | Read the installer's message on the machine's console and fix the cause. Run `bootwright machine power stop --name <m> --hard` and `bootwright forget --kind Machine --name <m>`. Remove a host that the installer registered with the Satellite's or Red Hat's own tools. Then run `bootwright apply`. |
 | `os.install-not-proved` | failed | OS-46 | Fix what the message names, for example the content view or the declared version. Then run `bootwright destroy --kind Machine --name <m>` and `bootwright apply`. |
 
 ## Fields

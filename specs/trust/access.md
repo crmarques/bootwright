@@ -26,7 +26,7 @@ of caller use them:
 | `machine enroll` | Sets up the lifecycle login on a `provided` Machine. | The OpenSSH client; `sudo` and `visudo` on the Machine. |
 | `cluster rsh`, `cluster exec` | The same as `machine rsh` and `machine exec`, on a node. | The OpenSSH client. |
 | `cluster oc`, `cluster kubectl` | Runs the cluster's client with Bootwright's identity. | `oc` or `kubectl` of the cluster's version. |
-| `policy set`, `policy show`, `policy delete` | Manage the `SessionAccessPolicy` of a context. | `sudo` and the controller's name service (NSS). |
+| `access set`, `access show`, `access delete` | Manage the `SessionAccessPolicy` of a context. | `sudo` and the controller's name service (NSS). |
 
 A node is a member Machine of a cluster. The identities:
 
@@ -38,7 +38,7 @@ A node is a member Machine of a cluster. The identities:
   the keyring.
 
 ```yaml
-# not in the example: a policy is a file given to `policy set`, not an input file
+# not in the example: a policy is a file given to `access set`, not an input file
 apiVersion: bootwright.io/v1alpha1
 kind: SessionAccessPolicy
 metadata:
@@ -75,7 +75,7 @@ spec:
       rsh: {}
 ```
 
-`policy set`, `policy show` and `policy delete` act on the policy of the
+`access set`, `access show` and `access delete` act on the policy of the
 command's context ([cli](../cli/cli.md)). `metadata.name` does not choose the
 context.
 
@@ -204,32 +204,39 @@ refuses `--kubeconfig`, `--context`, `--cluster`, `--user`, `--server`,
 
 ### The policy
 
+Administrators can use `access check --user <user> --kind Machine
+--name <name> --action rsh` or `--action exec -- <command>`. The check
+evaluates the account, group membership, installed policy, applied target
+identity and configured login using the session admission rules. It
+neither opens a session nor returns credentials. The actual invocation
+must pass fresh checks, including sudo authorization.
+
 - **ACCESS-29** Bootwright MUST read a `SessionAccessPolicy` only from the
   policy store of the controller host, and MUST NOT put it in a context
   backup.
-- **ACCESS-30** Bootwright MUST refuse `policy set`, `policy delete`, and
-  `policy show` outside the delegated entry, for an account that is not an
+- **ACCESS-30** Bootwright MUST refuse `access set`, `access delete`, and
+  `access show` outside the delegated entry, for an account that is not an
   administrator of the controller host.
-- **ACCESS-31** When `policy set` runs, Bootwright MUST record the id of the
+- **ACCESS-31** When `access set` runs, Bootwright MUST record the id of the
   command's context with the policy.
   Rests on DEC-95.
-- **ACCESS-32** When `policy set` runs, Bootwright MUST refuse a document that
+- **ACCESS-32** When `access set` runs, Bootwright MUST refuse a document that
   breaks the schema, a subject that does not resolve, a target name that the
   head of the context's `blueprint` copy does not declare, or a grant whose
   `names` name a Machine with `spec.access.local`.
   Rests on DEC-95.
 - **ACCESS-33** Bootwright MUST replace the active policy in one step, and
-  MUST NOT change it when `policy set` refuses.
+  MUST NOT change it when `access set` refuses.
 - **ACCESS-34** While no policy is installed, the policy has no grant, or its
   recorded context id differs from the id of the context, Bootwright MUST
   deny every delegated session that starts, and MUST NOT end a session that
   is already open.
   Rests on DEC-95.
 
-`policy set --dry-run` checks the document in the same way, writes nothing,
+`access set --dry-run` checks the document in the same way, writes nothing,
 and prints each grant with its subjects and its expanded Machines.
-`policy show` prints the installed document as it is and expands nothing, so
-a stale target cannot break it. `policy delete` asks once, and succeeds when
+`access show` prints the installed document as it is and expands nothing, so
+a stale target cannot break it. `access delete` asks once, and succeeds when
 no policy exists.
 
 The [delegated entry](../../internal/cli/delegate.go) resolves the caller
@@ -254,7 +261,7 @@ with `visudo`. The path of the executable is an example.
 %platform-support ALL=(root) /usr/local/bin/bootwright __bootwright_delegate *
 ```
 
-- **ACCESS-35** When the caller of a session command or of `policy show` is
+- **ACCESS-35** When the caller of a session command or of `access show` is
   not an account that may run Bootwright on the controller, Bootwright MUST
   run the command again as `sudo -n <executable> __bootwright_delegate
   <command line>`, and MUST NOT open the session itself.
@@ -262,7 +269,7 @@ with `visudo`. The path of the executable is an example.
   MUST refuse it with `cli.usage`.
   Rests on DEC-95.
 - **ACCESS-37** Bootwright MUST admit only `machine exec`, `machine rsh`,
-  `cluster exec`, `cluster rsh` and `policy show` through the delegated
+  `cluster exec`, `cluster rsh` and `access show` through the delegated
   entry.
 - **ACCESS-38** Bootwright MUST refuse a delegated session to a Machine with
   `spec.access.local`.
@@ -294,7 +301,7 @@ with `visudo`. The path of the executable is an example.
 - **ACCESS-48** Bootwright MUST log each admission and each denial with the
   caller, the grant, the Machine and the operation, and MUST NOT log the
   output of the session.
-- **ACCESS-49** When `policy show` comes through the delegated entry,
+- **ACCESS-49** When `access show` comes through the delegated entry,
   Bootwright MUST print only the grants whose subjects match the caller.
   Rests on DEC-95.
 
@@ -395,7 +402,7 @@ Proves: ACCESS-32, ACCESS-33.
 
 - Given an active policy and a new file that names the Machine `ceph-dc9-01`,
   which `blueprint` does not declare
-- When the administrator runs `bootwright policy set --from-file sessions.yaml`
+- When the administrator runs `bootwright access set --from-file sessions.yaml`
 - Then Bootwright refuses and the active policy stays as it was
 
 ### ACCESS-S9 An unapplied label expands a selector
@@ -418,8 +425,8 @@ Proves: ACCESS-41, ACCESS-42.
 | `access.copy-unknown` | failed | ACCESS-17 | Read the destination on the Machine, then repeat the copy with `--overwrite`. |
 | `access.enroll-failed` | failed | The setup or the proof of ACCESS-20 failed. | Correct the cause in the message, then repeat `bootwright machine enroll`. It creates only what is missing. |
 | `access.not-applicable` | refused | ACCESS-18, ACCESS-28 | Use the command that the message names: `cluster rsh` or `cluster exec` for a Ceph cluster; `machine enroll` only for a `provided` Machine. |
-| `access.policy-invalid` | refused | ACCESS-32 | Correct the part of the document that the message names, then run `bootwright policy set` again. The active policy is unchanged. |
-| `access.denied` | refused | ACCESS-30, ACCESS-34, ACCESS-37, ACCESS-38, ACCESS-41, ACCESS-42 | Ask the administrator of the controller host to run the `policy` command, or to grant the part that the message names. |
+| `access.policy-invalid` | refused | ACCESS-32 | Correct the part of the document that the message names, then run `bootwright access set` again. The active policy is unchanged. |
+| `access.denied` | refused | ACCESS-30, ACCESS-34, ACCESS-37, ACCESS-38, ACCESS-41, ACCESS-42 | Ask the administrator of the controller host to run the `access show` command, or to grant the part that the message names. |
 
 ## Fields
 
@@ -427,7 +434,7 @@ Proves: ACCESS-41, ACCESS-42.
 
 One policy for one context: which local accounts of the controller may open
 which sessions. It is not an input file and never lives in Git. The
-administrator of the controller host sets it with `policy set`. Every field
+administrator of the controller host sets it with `access set`. Every field
 is `live`: it takes effect at the next admission.
 
 | Field | Type | Req | Default | Change | Meaning |
@@ -447,5 +454,5 @@ is `live`: it takes effect at the next admission.
 | `spec.grants[].exec.commands` | list of list of string | yes, in `exec` | | live | Argument vectors. The first word is a clean absolute path. Words match literally and in order. |
 | `spec.grants[].rsh` | object | one of | | live | `{}` grants an interactive shell as `remoteUser`. |
 
-Every value is a plain YAML string. `policy set` refuses a file with an
+Every value is a plain YAML string. `access set` refuses a file with an
 alias, an anchor, a null, an unknown field or a repeated key.

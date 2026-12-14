@@ -13,6 +13,10 @@ The [blueprint design](api/v1alpha1/design.md) explains machine
 inventory, network attachments, client identity, registries and Ceph releases.
 The [YAML layout](specs/api/yaml.md) keeps each list item's fields together.
 
+Use the [production scenario review](PRODUCTION.md) to choose failure
+drills, compare local evidence with live results and identify when
+an operator must take over.
+
 ## What works today
 
 The [Go API](api/v1alpha1/README.md) reads typed documents, retains the
@@ -60,20 +64,20 @@ passes typed objects and resolved dependencies to the [planner](internal/plan).
 The [CLI tests](internal/cli/cli_test.go) use private Git copies, review
 changes before committing and exercise scoped previews against the cloud
 example. A context may hold a draft that fails validation.
-Use `git repo clone --name blueprint --output-dir <dir>` to review its
+Use `git clone --name blueprint --output-dir <dir>` to review its
 history and edit a working copy. The same command accepts the name of
 a preloaded layer. Unpublished copies have no remote. The command refuses
 a populated destination.
 
-For an already published blueprint, preview `context update --from-dir
+For an already published blueprint, preview `git update --from-dir
 <dir> --dry-run`. The controller fetches into a temporary copy, checks the
 proposed revision and shows the server base and dependency commits. A
 [protected review](specs/gitops/compatibility.md#before-publication) is
 required to push. Only a verified server result advances the active copy.
-Use `--local` for an offline edit, then `git repo publish --dry-run` to
+Use `--local` for an offline edit, then `git publish --dry-run` to
 review pending fast-forwards. A diverged copy requires a separate decision.
 
-For a published repository, `git repo publish --force --dry-run` lists
+For a published repository, `git publish --force --dry-run` lists
 the displaced commits. A [single-use grant](specs/gitops/compatibility.md#before-publication)
 and fresh consent are required to replace them. A failed or interrupted
 push keeps publication blocked until the administrator proves the grant
@@ -219,6 +223,78 @@ replacement requests, lost approval replies, certificate identity and
 placement conflicts. Rehearse a real join and
 interruption before use. Guest and encrypted worker expansion remain blocked.
 
+### Replacing members and disks after an upgrade
+
+The [replacement command](internal/cli/replace.go) implements an attended
+transition under [DEC-98](specs/decisions.md#accepted). Prepare the successor
+separately. Review the final inventory, complete the supported native
+procedure and verify the resulting membership. Bootwright records the
+two approvals and observes the result. It issues no destructive vendor
+commands. See [the procedure and proof format](specs/lifecycle/plan.md#member-replacement).
+
+The first implementation handles one original bare-metal OpenShift member
+or a verified later worker, one Ceph host including a stretch
+tiebreaker, or one data device. Keep distinct machine names, one site per
+role and stable ordering. Concurrent failures, in-place identity reuse,
+incomplete join histories and unverified releases require separate
+qualification. The [offline tests](internal/providers/day2_test.go)
+exercise inventory and evidence checks. Live rehearsals remain open.
+
+**Choose the release from the surviving cluster.** If installed at X and
+upgraded to Y, repair at the verified completed Y. Keep X for reconstruction.
+A pending Git target Z grants no upgrade permission. For OpenShift verify
+cluster identity, completed payload and current pool configuration. For
+Ceph verify the cluster generation, FSID, completed hops, current daemon
+digest and compatible host packages. The [host layout](internal/providers/ceph_layout.go)
+and [image selection](internal/providers/ceph_job.go) currently read the
+installation release. Resolve the repair inputs independently. Suspend
+conflicting upgrades. An interrupted upgrade requires a vendor recovery
+assessment before resuming either operation.
+
+**Review and resume.** Keep the final membership in the blueprint. Use
+a dedicated replacement operation that compares the last verified inventory
+with the desired revision. Pin the cluster, old and new identities, role,
+hardware, version evidence, dependencies and authorized effects. A missing
+declaration, a changed serial number or a reused name grants no permission.
+Keep temporary overlap in the operation record. Ordinary `apply` and broad
+undeclared cleanup cannot initiate a swap. Preserve [removal safeguards](specs/lifecycle/destroy.md#a-member-leaving)
+and require separate authorization for erasure.
+
+| Case | Vendor procedure and completion evidence |
+| --- | --- |
+| Physical worker or infra node, including a failed boot disk | Check local volumes, virtual machines, disruption budgets and available capacity. Drain or prove isolation. Use the running cluster's [node-image flow](specs/base/openshift.md#adding-a-worker) for supported joins. Verify the new hardware, CSR keys, Node UID, pool convergence, placement and workloads. Retire the old membership explicitly. |
+| Control-plane server or system disk | Keep DEC-77's fixed membership guard. Route a single loss with quorum to the [matching etcd procedure](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/etcd/index). Require independent verification of the new member. Quorum loss enters disaster recovery. |
+| Ceph data disk, DB or WAL | Map every affected OSD to its host, persistent device IDs and service specification. Review automatic disk selection, capacity, encryption and shared-device impact. Use the supported [drive replacement](https://www.ibm.com/docs/en/storage-ceph/9.9.1?topic=osds-replacing-osd-drive) and verify safety before irreversible removal. Check recovery, placement and client I/O. |
+| Ceph server or OS disk | Distinguish [surviving disks from new media](https://www.ibm.com/docs/en/storage-ceph/9.9.1?topic=operations-handling-node-failure). Preserve surviving OSDs and keys. Move monitor, manager, gateway and administrative roles as needed. Loss of the original bootstrap host never authorizes another bootstrap. |
+| Provided tiebreaker moving to managed RHEL | Prepare a separate `Machine` with `spec.os.install` at an eligible third site. Transfer the monitor role as described below. Preserve the provided OS and its disks. |
+| Several failures or a returning server | Recalculate quorum, failure-domain budgets, capacity and fencing after each change. Quarantine returning identities. Stop for vendor recovery if another change could lose data or quorum. |
+
+**Stretch tiebreaker.** Retain one designated monitor-only tiebreaker in
+each stable topology and keep both data sites fixed. Preview the change to
+`spec.topology.hosts`, `spec.topology.stretch.tiebreakerMachineRef` and
+affected placements together. Preserve the old identity even when the
+desired revision omits it. Validate the new OS, network, credentials,
+location and package compatibility before changing monitor placement.
+
+For a [failed tiebreaker](https://www.ibm.com/docs/en/storage-ceph/9.9.1?topic=mode-replacing-tiebreaker-new-monitor),
+follow the installed vendor release's monitor procedure. Verify the new
+monitor in quorum before changing the designation, then verify the
+monitor map before retiring the former monitor. For a healthy OS migration,
+require a supported planned handoff for that release. Otherwise let the
+operator perform vendor-assisted maintenance and verify the result before
+accepting it. Never simulate failure to enable forced removal. Reconcile
+intended monitor placement and check stretch health, client endpoints,
+external storage access and affected GitOps resources.
+
+**Acceptance before release.** Exercise X → Y with Z pending, same-name
+hardware reuse, shared DB loss, unavailable disk keys, a second site
+failure and a healthy or failed arbiter. Interrupt each native change,
+including immediately after designation. Resume from observed identities
+without repeating effects. Prove a second `apply` is idle, no upgrade hop
+repeats and the next verified recovery point restores the new inventory.
+Extend [B2, B7, B14, B17, B19 and B21](BACKLOG.md) with this rehearsal.
+Keep unsupported platform and release combinations blocked.
+
 ### Retirement
 
 Select a recorded add-on run by binding and target. A
@@ -248,12 +324,10 @@ and each external service with independent project reviews.
 
 ### Controller tools
 
-The [client cache](internal/workspace/client.go) verifies the exact OpenShift
-archive and both clients. It accepts one pinned `virtctl` build. The
-[renderer profile](internal/providers/resources.go) still selects Helm and
-Kustomize from `/usr/bin`. The API validates `spec.buildTools`, but these
-settings have no effect yet. [DEC-81](specs/decisions.md#proposed) covers
-tool selection and parity with the GitOps engine.
+DEC-81 pins [controller tools](specs/base/controller.md#client-tools)
+per operation. Qualify each supported family against real vendor artifacts,
+host API versions and the deployed engine before production use. Exercise
+revocation during a retry and a mismatch in the independent render review.
 
 ### Release selection
 
@@ -310,7 +384,7 @@ authorization for every recorded project. It verifies fetch access in
 disposable copies before changing the controller's reader selection.
 For managed GitLab, [the recovery test](internal/providers/managed_repair_test.go)
 simulates failed revocation, retries without a second token and refuses a
-different project or grant. Run `git repo sync` before continuing.
+different project or grant. Run `git sync` before continuing.
 [Grant rotation](internal/providers/rotation.go) prepares replacement
 writer and reader grants and verifies every recorded publication.
 Retiring the old grants requires an independent copy and review.
@@ -394,11 +468,20 @@ Their records establish which settings the planner admitted, without
 claiming connectivity or changing a switch. An immutable change blocks
 both the offline comparison and execution.
 
+[Backup checks](internal/providers/backup.go) use the last completed
+selection and recorded reader access to check published heads and
+application revisions. If the local point is incomplete or the remote
+observations fail, keep the archive as evidence and retain the last
+complete independent copy for recovery.
+
 A local archive is limited to 32 MiB. It carries the local Git histories,
 operation state, SSH host pins, encrypted keyring and referenced packages. The passphrase
 must be stored independently. A copy receipt currently uses the same
-passphrase to open the earlier archive. Restore onto a blank controller or use `context restore --replace`
-for the same context identity. The [replacement tests](internal/cli/recovery_test.go)
+passphrase to open the earlier archive. Restore onto a blank controller or use `recovery restore --replace`
+for the same context identity. Inspect `status`. Before even previewing
+remote recovery, have an independent administrator verify fencing or
+rehearsal isolation and install the short-lived [controller review](specs/lifecycle/state.md#controller-review)
+for this activation. A new restore needs a new review. The [replacement tests](internal/cli/recovery_test.go)
 preserve an edited draft while reobserving the chosen point. The implementation
 keeps newer credential versions and refuses conflicting operation or
 retirement evidence. Context deletion checks native ownership, claims
@@ -413,7 +496,8 @@ identity, credential version and native receipt before reclaiming any
 machine. A missing service or changed revision blocks this path.
 
 For simultaneous loss, first fence old writers, hold reconciliation and
-restore vendor data and GitLab project identities independently. The
+restore vendor data and repository identities independently. Restoring
+missing managed history requires separate [publication and loss evidence](specs/lifecycle/state.md#disaster-recovery). The
 [history recovery step](internal/providers/history_restore.go) recreates
 only missing managed branches using the approved copy. Repeat recovery
 to verify the surviving graph. Exercise stale reviews, a lost push reply

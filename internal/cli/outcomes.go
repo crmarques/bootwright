@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
@@ -94,6 +95,19 @@ func outcome(s reviewStep, state *engine.State, op *engine.Operation) string {
 	return "blocked"
 }
 
+var outcomeOrder = []string{"unknown", "failed", "blocked", "waiting", "done", "unchanged"}
+
+func combinedOutcome(current, next string) string {
+	rank := slices.Index(outcomeOrder, next)
+	if rank < 0 {
+		return "unknown"
+	}
+	if current == "" || rank < slices.Index(outcomeOrder, current) {
+		return next
+	}
+	return current
+}
+
 // Determine outcomes from actual operation records. An earlier successful
 // run cannot establish the outcome of a newly interrupted attempt.
 func (c *command) finish(p *reviewPlan, state *engine.State, op *engine.Operation) {
@@ -105,7 +119,7 @@ func (c *command) finish(p *reviewPlan, state *engine.State, op *engine.Operatio
 		info.ID, info.Commits = op.ID, op.Commits
 		info.ContinuedFrom, info.ReplannedFrom, info.RecoveryPoint = op.ContinuedFrom, op.ReplannedFrom, c.recoverPoint
 	}
-	order := []string{"unknown", "failed", "blocked", "waiting", "done", "unchanged"}
+	order := outcomeOrder
 	results := make([]objectResult, 0, len(p.Objects))
 	for _, obj := range p.Objects {
 		rank := len(order) - 1
@@ -116,4 +130,32 @@ func (c *command) finish(p *reviewPlan, state *engine.State, op *engine.Operatio
 	}
 	c.finished = true
 	c.result = map[string]any{"objects": results}
+}
+
+type appliedStep struct {
+	Object    string            `json:"object"`
+	Outcome   string            `json:"outcome"`
+	Observed  time.Time         `json:"observedAt,omitzero"`
+	Blueprint string            `json:"blueprint,omitempty"`
+	Children  map[string]string `json:"childRevisions,omitempty"`
+}
+
+func appliedRevisions(s *engine.State) map[string]appliedStep {
+	result := map[string]appliedStep{}
+	for id, r := range s.Records {
+		step := appliedStep{Object: r.Object, Outcome: r.Outcome, Observed: r.ObservedAt}
+		if r.Outcome == "done" {
+			step.Blueprint = r.Commit
+			for _, receipt := range r.Receipts {
+				if receipt.Kind == "Revision" {
+					if step.Children == nil {
+						step.Children = map[string]string{}
+					}
+					step.Children[receipt.Name] = receipt.UID
+				}
+			}
+		}
+		result[id] = step
+	}
+	return result
 }

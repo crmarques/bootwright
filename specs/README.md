@@ -42,7 +42,7 @@ Each contract has one owner. Follow links to shared definitions.
 | [api/kinds.md](api/kinds.md) | All kinds, who writes each one, which file owns it, and the layout of `blueprint`. |
 | [api/environment.md](api/environment.md) | The `Environment` kind: sites, domains, shared defaults, the versions of the build tools. |
 | **Infrastructure** | |
-| [base/controller.md](base/controller.md) | The controller host: `install`, `uninstall`, client tools, who may run Bootwright, logs. |
+| [base/controller.md](base/controller.md) | The controller host: `controller install`, `controller uninstall`, client tools, who may run Bootwright, logs. |
 | [base/providers.md](base/providers.md) | `MachineProvider`: bare metal, libvirt, vSphere and KubeVirt, and how each creates and removes machines. |
 | [base/machines.md](base/machines.md) | `BareMetalHost` inventory and `Machine` claims, placement, disks, OS selection, discovery, power and erase. |
 | [base/networks.md](base/networks.md) | `Network` and `MachineNetworkConfig`: addresses, VLANs, bonds, MTU, DNS, gateway. |
@@ -88,7 +88,7 @@ Each contract has one owner. Follow links to shared definitions.
   meanings. Examples illustrate the contract. A scenario's `Proves:`
   line names the rules it exercises. A scenario alone supplies no test
   evidence. `[hardware]` requires verification on physical equipment.
-- Read `Rests on DEC-82.` as a dependency on a proposal. Check its
+- Read `See DEC-82.` as a dependency on a proposal. Check its
   [status](decisions.md) before relying on the affected behavior.
   Rule and scenario IDs are stable references, independent of reading order.
 

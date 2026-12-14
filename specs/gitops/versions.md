@@ -29,9 +29,8 @@ Native completion evidence proves the release a cluster reached.
   `ClusterVersion/version` at the selected Git commit. A missing recorded
   folder fails [compatibility](compatibility.md).
 - **VERSIONS-2** On every `apply`, including a preview, Bootwright MUST compare
-  each selected cluster's input version with the Git target. A mismatch
-  without an explicit choice MUST refuse the entire command before effects,
-  even when the cluster is running (`versions.rebuild-way-required`).
+  each selected cluster's input version with the Git target. A mismatched new installation
+  without an explicit route MUST stop before effects (`versions.rebuild-way-required`).
   A resumed operation retains its explicit choice for the same inputs.
 - **VERSIONS-3** The refusal MUST identify each affected cluster, repository,
   input and Git versions, explain both options, and show the original command
@@ -39,9 +38,9 @@ Native completion evidence proves the release a cluster reached.
   the two commands in `details.alternatives` and a read-only inspection
   command in `next`. No input field, approval or default supplies a choice.
 - **VERSIONS-4** `--release-rebuild replay|direct` MUST apply only to
-  mismatched installs in scope. On a running cluster it acknowledges the
-  difference for this operation and MUST NOT trigger installation or an
-  upgrade. Report `versions.input-differs-from-git` for that cluster.
+  mismatched installs in scope. For mixed routes use a comma-separated
+  list of `cluster=direct` or `cluster=replay` pairs. On a running cluster
+  the comparison MUST NOT trigger installation or an upgrade. Report `versions.input-differs-from-git` for that cluster.
   If no version differs, report `versions.rebuild-way-unused` for a supplied flag.
 - **VERSIONS-5** When seeding a new folder or installing with matching versions,
   Bootwright MUST use the input release. For an existing Git target,
@@ -52,10 +51,9 @@ Native completion evidence proves the release a cluster reached.
   fail with `versions.rebuild-way-conflict`. Replanning cannot change the
   method of an installation already in progress.
 
-For different rebuild strategies on independent clusters, use separate
-scoped operations. If mandatory dependencies put both mismatches in one
-plan, split the work at a verified prerequisite boundary or stop until one
-reviewed choice is valid for both. Show the exact scope of each choice.
+For example, `--release-rebuild east=direct,west=replay` chooses a
+different method for each new installation. Name each mismatch once.
+A single `direct` or `replay` applies to every new mismatch in scope.
 
 ### Replay
 
@@ -134,7 +132,7 @@ cannot undo an installed upgrade.
 
 For a new installation whose Git and input versions differ, supply a
 root-owned JSON review at
-`/etc/bootwright/releases/<context-id>/<cluster>.json`. Keep the file and
+`/etc/bootwright/releases/<context-id>/<cluster>.<method>.json`. Keep the file and
 its parent directories outside Git and protected from untrusted writes.
 The independent reviewer checks vendor support, payload availability,
 signatures, and the installer and client archives before issuing the
@@ -173,7 +171,7 @@ installation never uses the rebuild flag as upgrade authorization.
   `sourceNamespace`. An add-on that supplies the CatalogSource MUST pin
   its image by SHA-256 digest in the same [step folder](packages.md#checks-and-approve).
   Bootwright MUST NOT generate a separate cluster catalog inventory.
-- **VERSIONS-18** `diff --observe` and a live `git repo check` MUST compare
+- **VERSIONS-18** `diff --observe` and a live `git check` MUST compare
   the completed cluster release and each installed CSV to Git, report
   `versions.running-differs-from-git` on disagreement and identify any
   pending approval. A candidate check alone cannot prove installation.
@@ -197,6 +195,11 @@ installation never uses the rebuild flag as upgrade authorization.
   prefix is satisfied only when recorded transitions for that identity
   agree with the observed position. A later verified release MUST NOT
   cause an earlier upgrade to run again. A new cluster starts a new chain.
+  Verify each completed step against its recorded request, package and
+  FSID. Observe the terminal release against the current daemon inventory.
+  Retain the verified daemon image digest and package version with the
+  cluster when completed bindings are retired. A new installation must
+  never inherit a previous generation's completed prefix.
 - **VERSIONS-21** The package MUST verify the FSID before package changes,
   use the vendor's preflight procedure on every host and drive the daemon
   update through cephadm. It MUST wait for a matching active upgrade
@@ -223,10 +226,9 @@ installation never uses the rebuild flag as upgrade authorization.
 
 Proves: VERSIONS-1, VERSIONS-2, VERSIONS-3, VERSIONS-4.
 
-Given input 4.22.22 and Git 4.22.27, `bootwright apply` exits 3 before
+Given a new installation with input 4.22.22 and Git 4.22.27, `bootwright apply` exits 3 before
 effects. It offers `bootwright apply --release-rebuild direct` and
-`bootwright apply --release-rebuild replay`. Either choice leaves a healthy
-running installation alone.
+`bootwright apply --release-rebuild replay`. A running installation requires no choice.
 
 ### VERSIONS-S2 A reverted target
 

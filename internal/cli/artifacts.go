@@ -55,8 +55,17 @@ func download(ctx context.Context, source *url.URL, dst io.Writer) error {
 }
 
 func (c *command) artifacts(ctx context.Context) error {
-	if c.path == "catalog artifact list" {
+	if c.path == "catalog artifact list" || c.path == "catalog artifact show" {
 		entries, err := c.Store.Artifacts(false)
+		if err == nil && c.path == "catalog artifact show" {
+			for _, entry := range entries {
+				if entry.Name == c.name {
+					c.result = entry
+					return nil
+				}
+			}
+			return errors.New("trust.content-unavailable: artifact absent from catalog")
+		}
 		c.result = entries
 		return err
 	}

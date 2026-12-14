@@ -16,14 +16,12 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-const VirtctlRelease = "1.10.0"
-
 var clientBuild sync.Mutex
 
 // Client selects an admitted release artifact. Only exact regular members
 // are extracted. A cache hit must still match the verified catalog bytes.
-func (s Store) Client(tool, release string) (string, error) {
-	if !artifactName.MatchString(release) {
+func (s Store) Client(tool, release, expected string) (string, error) {
+	if len(expected) != 64 || !artifactName.MatchString(release) {
 		return "", badArtifact
 	}
 	artifact := tool
@@ -33,10 +31,7 @@ func (s Store) Client(tool, release string) (string, error) {
 		artifact = "openshift-clients"
 		members = []string{"oc", "kubectl"}
 	case "openshift-install", "openshift-install-fips":
-	case "virtctl":
-		if release != VirtctlRelease {
-			return "", badArtifact
-		}
+	case "virtctl", "helm", "kustomize":
 	default:
 		return "", badArtifact
 	}
@@ -46,7 +41,7 @@ func (s Store) Client(tool, release string) (string, error) {
 	if err != nil {
 		return "", badArtifact
 	}
-	if tool == "virtctl" && a.Digest != "a46a344917e7131c5bdebcc186804b16127b9b6606525e39beacfbb9e326e737" {
+	if a.Digest != expected {
 		return "", badArtifact
 	}
 	source, err := os.OpenFile(filepath.Join(s.artifactDir(), a.Name, "content"), os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
@@ -104,6 +99,12 @@ func (s Store) Client(tool, release string) (string, error) {
 				return "", badArtifact
 			}
 			name := path.Clean(hdr.Name)
+			if tool == "helm" {
+				if name != "linux-amd64/helm" {
+					continue
+				}
+				name = tool
+			}
 			if !slices.Contains(members, name) {
 				continue
 			}

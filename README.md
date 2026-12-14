@@ -37,13 +37,29 @@ describes the target contract. Use `--help` for currently wired commands.
 See [PLAN.md](PLAN.md) for acceptance cases and [BACKLOG.md](BACKLOG.md)
 for unverified outcomes.
 
+## Choose a workflow
+
+| Goal | Start with |
+| --- | --- |
+| Review local state and readiness | `context current`, `validate`, `preflight`, `diff` |
+| Review the target and provision | `preflight --observe`, `apply --dry-run`, `apply` |
+| Inspect or resume work | `status`, `operation list`, `operation show --id <id>`, `operation resume --id <id> --dry-run` |
+| Update desired state | `git update --from-dir ./blueprint --dry-run`, `git check` |
+| Replace a member or disk | `maintenance status`, `maintenance replace --help` |
+| Check backup coverage and restore | `recovery status`, `recovery verify --from-file <file>`, `recovery restore --help` |
+| Check the host and local access | `controller status`, `controller check`, `access check --help` |
+
+Prefix each command with `bootwright`. See the [command tree](specs/cli/commands.md)
+for selection flags and approval requirements. Offline preflight leaves
+native checks unverified.
+
 ## Prepare a controller
 
 Offline validation of a directory and schema export run without installation.
 For operations, put the built executable in a root-owned path on a supported
 controller, for example `/usr/local/bin/bootwright`. Its parent directories
 must also be protected against unprivileged writes. Review the changes with
-`bootwright install --dry-run` before running `bootwright install`.
+`bootwright controller install --dry-run` before running `bootwright controller install`.
 The command checks host packages, prepares the pinned Python environment,
 admits shipped add-ons and installs inactive systemd templates.
 A different build requires another installation. The controller checks
