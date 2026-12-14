@@ -299,13 +299,13 @@ func TestCephEgress(t *testing.T) {
 		t.Fatal("incorrect package or call home route", err)
 	}
 	for host, direct := range map[string]bool{"192.0.2.12": true, "192.0.3.12": false, "mirror.example.test:5050": true, "outsider.test": false, "badexample.test": false} {
-		p, err := rt.cephProxy("platform", "https://"+host+"/path")
+		p, err := rt.imageProxy("platform", "https://"+host+"/path")
 		if err != nil || (p == "") != direct {
 			t.Fatal(host, err)
 		}
 	}
 	rt.index["Proxy/default"] = api.Object{Spec: &api.ProxySpec{External: &api.ExternalProxy{HTTPSProxy: "http://proxy.example.test", CredentialsRef: "secret"}}}
-	if _, err := rt.cephProxy("platform", "https://outsider.test"); err == nil {
+	if _, err := rt.imageProxy("platform", "https://outsider.test"); err == nil {
 		t.Fatal("unsupported credentials bypassed proxy")
 	}
 }

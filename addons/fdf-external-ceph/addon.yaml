@@ -4,7 +4,7 @@ metadata:
   name: fdf-external-ceph
 
 spec:
-  version: 0.1.1
+  version: 0.1.2
   description: IBM Fusion Data Foundation on one OpenShift cluster, in external mode on a Ceph cluster that Bootwright manages.
   supportsDirect: true
 
@@ -24,6 +24,11 @@ spec:
       - name: startingCSV
         type: string
         description: The CSV that the first install plan installs.
+
+      - name: defaultStorageClass
+        type: boolean
+        required: false
+        description: Request the RBD storage class as the cluster default. Defaults to false.
 
       - name: multiCloudGateway
         type: boolean
@@ -143,6 +148,7 @@ spec:
         path: k8s/ceph-connection
 
         values:
+          - defaultStorageClass
           - multiCloudGateway
       ready:
         - field:

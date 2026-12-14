@@ -39,7 +39,7 @@ func directDestination(host string, entries []string) bool {
 
 // The image and Call Home clients accept a credential-free HTTP CONNECT endpoint.
 // Never silently switch to direct traffic for an unsupported proxy.
-func (p *runtime) cephProxy(ref, destination string) (string, error) {
+func (p *runtime) imageProxy(ref, destination string) (string, error) {
 	if ref == "" {
 		return "", nil
 	}
@@ -67,7 +67,7 @@ func (p *runtime) cephRegistry(spec *api.CephClusterSpec, location api.PullLocat
 	if err != nil {
 		return login, err
 	}
-	login.Proxy, err = p.cephProxy(spec.Networking.EgressProfileRef, "https://"+location.Repository)
+	login.Proxy, err = p.imageProxy(spec.Networking.EgressProfileRef, "https://"+location.Repository)
 	return login, err
 }
 
@@ -129,7 +129,7 @@ func (p *runtime) packageProxy(ref, destination string, packs object, private ma
 		}
 		return nil
 	}
-	proxy, err := p.cephProxy(ref, destination)
+	proxy, err := p.imageProxy(ref, destination)
 	if err != nil {
 		return err
 	}
@@ -142,7 +142,7 @@ func (p *runtime) cephRoutes(core, packs object, ref string, private map[string]
 		return err
 	}
 	if core["callHome"] == "enabled" {
-		route, err := p.cephProxy(ref, "https://esupport.ibm.com/connect/api/v1")
+		route, err := p.imageProxy(ref, "https://esupport.ibm.com/connect/api/v1")
 		if err != nil {
 			return err
 		}

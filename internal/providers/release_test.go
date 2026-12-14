@@ -53,3 +53,21 @@ func TestRegistryCredentialScope(t *testing.T) {
 		t.Fatal("used another endpoint's credentials")
 	}
 }
+
+func TestExportUsesControllerRoute(t *testing.T) {
+	rt := platformRuntime(t)
+	const ref = "icr.io/cpopen/isf-data-foundation-catalog@sha256:fixture"
+	login, err := rt.catalogLogin(ref)
+	if err != nil || login.Proxy == "" || len(login.Username)+len(login.Password) != 0 {
+		t.Fatal("missing controller proxy or leaked credentials", err)
+	}
+	profile := rt.index["EgressProfile/platform"].Spec.(*api.EgressProfileSpec)
+	profile.NoProxy = append(profile.NoProxy, "icr.io")
+	login, err = rt.catalogLogin(ref)
+	if err != nil || login.Proxy != "" {
+		t.Fatal("lost controller bypass", err)
+	}
+	if _, err := rt.catalogLogin("other.invalid/registry"); err == nil {
+		t.Fatal("untrusted catalog host")
+	}
+}

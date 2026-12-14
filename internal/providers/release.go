@@ -138,11 +138,37 @@ func (d *playStep) vendor(ctx context.Context, c cluster) ([]byte, error) {
 	if err != nil || len(actual) == 0 {
 		return nil, missingSource
 	}
-	verified, err := exportScript(ctx, runner.RegistryLogin{}, target.image, target.csv)
+	login, err := d.runtime.catalogLogin(target.image)
+	if err != nil {
+		return nil, err
+	}
+	verified, err := exportScript(ctx, login, target.image, target.csv)
 	if err != nil || !bytes.Equal(verified, actual) {
 		return nil, missingSource
 	}
 	return verified, nil
+}
+
+// The pinned catalog and accepted related images share icr.io. No
+// entitlement for another registry is forwarded to this public endpoint.
+func (p *runtime) catalogLogin(image string) (runner.RegistryLogin, error) {
+	var login runner.RegistryLogin
+	if !strings.HasPrefix(image, "icr.io/") {
+		return login, missingSource
+	}
+	for _, obj := range p.b.Objects {
+		m, ok := obj.Spec.(*api.MachineSpec)
+		if !ok || m.Access == nil || m.Access.Local == nil {
+			continue
+		}
+		proxy, err := p.imageProxy(m.EgressProfileRef, "https://"+image)
+		if err != nil {
+			return login, err
+		}
+		login.Proxy = proxy
+		break
+	}
+	return login, nil
 }
 
 func (p *runtime) registry(route api.PullLocation) (runner.RegistryLogin, error) {

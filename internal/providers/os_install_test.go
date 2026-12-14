@@ -57,3 +57,27 @@ func TestPlatformInstallProfiles(t *testing.T) {
 		t.Fatal("egress")
 	}
 }
+
+func TestSatelliteBypass(t *testing.T) {
+	rt := platformRuntime(t)
+	satellite := rt.index["Entitlement/rhel"].Spec.(*api.EntitlementSpec).RHSM.Satellite
+	satellite.Hostname = "satellite.example.test"
+	satellite.ContentBaseURL = "https://satellite.example.test/content"
+	profile := &api.MachineInstallProfileSpec{EgressProfileRef: "platform", Installer: &api.OSInstaller{PackageSource: "subscription"}, Subscription: &api.OSSubscription{EntitlementRef: "rhel"}}
+	d := osInstall{runtime: rt, profile: profile}
+	if !d.directSubscription() {
+		t.Fatal("explicit Satellite bypass refused")
+	}
+	satellite.ContentBaseURL = "https://uncovered.invalid/content"
+	if d.directSubscription() {
+		t.Fatal("allowed an unapproved package route")
+	}
+	satellite.ContentBaseURL = ""
+	if !d.directSubscription() {
+		t.Fatal("default Satellite content path refused")
+	}
+	satellite.Hostname = "uncovered.invalid"
+	if d.directSubscription() {
+		t.Fatal("registration bypassed required proxy")
+	}
+}

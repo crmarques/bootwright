@@ -552,7 +552,7 @@ systems and evidence of reconciliation.
 
 ### Release blockers
 
-[TestLifecycle](internal/cli/cli_test.go) binds all 236 steps of the
+[TestLifecycle](internal/cli/cli_test.go) binds all steps of the
 cloud example and rejects any attempt to contact a live system. Run
 `./scripts/go test -count=1 -v ./internal/cli -run '^TestLifecycle$'`
 to check coverage after changing the graph. A bound driver may still

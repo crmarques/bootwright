@@ -16,7 +16,7 @@ spec:
 
   managedResources:
     cephBlockPools:
-      defaultStorageClass: false
+      defaultStorageClass: {{ .Values.defaultStorageClass | default false }}
   {{- if and (hasKey .Values "multiCloudGateway") (not .Values.multiCloudGateway) }}
 
   # The Multicloud Object Gateway (NooBaa) is not deployed. Without this

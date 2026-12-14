@@ -448,7 +448,9 @@ between add-ons. External services and storage remain separate prerequisites.
 - **PACKAGES-46** For `fdf-external-ceph`, Bootwright MUST hold the verified
   Ceph FSID under [SAFETY-38](../lifecycle/safety.md) across observation,
   export or undo, read-back and publication of the result. Verify the
-  vendor script under PACKAGES-23, mark only users created by the run
+  vendor script under PACKAGES-23 using the controller's declared egress
+  route for catalog and image retrieval. Honor explicit bypasses and stop
+  on an unsupported route. Mark only users created by the run
   and stop on unexpected key rotation. Verify export completeness and
   both storage-class parameters before placing credentials. Undo may
   remove only verified, unshared users created by this run.

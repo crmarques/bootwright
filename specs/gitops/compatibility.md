@@ -339,13 +339,13 @@ COMPATIBILITY-26, COMPATIBILITY-27.
 Proves: COMPATIBILITY-7, COMPATIBILITY-22, COMPATIBILITY-25,
 COMPATIBILITY-30.
 
-- Given `infra-basic/fdf-external-ceph/metadata.yaml` names version `0.1.1`
+- Given `infra-basic/fdf-external-ceph/metadata.yaml` names version `0.1.2`
 - When the operator adds `fdf-external-ceph` `0.2.0` to the catalog, sets
   the `data-foundation` binding to `0.2.0`, and runs `bootwright apply`
 - Then every `data-foundation` add-on run that the plan executes is blocked
   with `compatibility.not-compatible`, before the first effect
 - And the diagnostic offers two repairs: bring the `0.2.0` templates to Git with
-  `metadata.yaml` at `0.2.0`, or name a version that follows Git (`0.1.1`)
+  `metadata.yaml` at `0.2.0`, or name a version that follows Git (`0.1.2`)
 - When a person promotes both reviewed revisions after a rehearsal
 - Then the next `apply` passes level 2 and executes only the necessary new work
 

@@ -6,7 +6,7 @@ metadata:
 spec:
   addon:
     name: fdf-external-ceph
-    version: 0.1.1
+    version: 0.1.2
 
   targets:
     kind: OpenShiftCluster

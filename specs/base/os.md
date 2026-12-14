@@ -173,6 +173,11 @@ never prove absence. See [recovery](../lifecycle/state.md).
   installer use it for the registration (`rhsm --proxy`) and for every package
   that the installer downloads.
 
+Apply the selected egress profile to each destination separately. When both
+Satellite registration and content are explicitly bypassed, a subscription
+installation uses direct verified TLS for both. Refuse an unsupported
+proxy route before boot, including a bypass for only one endpoint.
+
 The install address and its checks: [networks](networks.md). The installer
 brings up that one static IPv4 address from its boot options, before it
 fetches its files from the artifact server.

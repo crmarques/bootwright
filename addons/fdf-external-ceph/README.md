@@ -1,4 +1,4 @@
-# fdf-external-ceph 0.1.1
+# fdf-external-ceph 0.1.2
 
 An `AddonBinding` can select `direct` with an explicit access grant or
 `gitOps` with a repository for this package.
@@ -47,6 +47,7 @@ It also hides the output of the script, because the script prints every key.
 | `catalogImage` | values | string | yes | goes to Git | The IBM catalog image of the wanted release, by digest. |
 | `channel` | values | string | yes | goes to Git | The channel of the Subscription. |
 | `startingCSV` | values | string | yes | goes to Git | The CSV of the first install. |
+| `defaultStorageClass` | values | boolean | no | goes to Git | Ask the storage operator to make RBD the default. Defaults to false. Confirm there is no competing default before enabling. |
 | `multiCloudGateway` | values | boolean | no | goes to Git | Whether the Multicloud Object Gateway (NooBaa) runs. When absent it runs, which is the vendor's default. |
 | `storageCluster` | objects | CephCluster | yes | reaches Bootwright | The Ceph cluster that gives the storage. |
 | `rbdPool` | objects | CephPool | yes | reaches Bootwright | The block pool of this OpenShift cluster. Give one per cluster with an override. |

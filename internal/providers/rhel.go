@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"net/netip"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -95,6 +96,35 @@ func (n nodeNetwork) boot(i *anaconda.Installation) error {
 	return nil
 }
 
+// A Satellite bypass covers only its named registration and content
+// destinations. Never interpret an unsupported proxy as direct access.
+func (d osInstall) directSubscription() bool {
+	p := d.profile
+	if p.Subscription == nil || p.Installer == nil || p.Installer.PackageSource != "subscription" || p.VSphereClone != nil {
+		return false
+	}
+	if c := p.Customizations; c != nil && c.Repositories != nil && len(c.Repositories.Configure) > 0 {
+		return false
+	}
+	profile, ok := d.index["EgressProfile/"+p.EgressProfileRef].Spec.(*api.EgressProfileSpec)
+	if !ok {
+		return false
+	}
+	e, ok := d.index["Entitlement/"+p.Subscription.EntitlementRef].Spec.(*api.EntitlementSpec)
+	if !ok || e.RHSM.Satellite == nil {
+		return false
+	}
+	sat := e.RHSM.Satellite
+	if !directDestination(sat.Hostname, profile.NoProxy) {
+		return false
+	}
+	if sat.ContentBaseURL == "" {
+		return true
+	}
+	content, err := url.Parse(sat.ContentBaseURL)
+	return err == nil && content.Scheme == "https" && content.User == nil && content.Hostname() != "" && directDestination(content.Hostname(), profile.NoProxy)
+}
+
 type osDocuments struct {
 	boot                         anaconda.BootNetwork
 	request                      object
@@ -106,7 +136,10 @@ func (d osInstall) documents(root inspectedDisk) (osDocuments, error) {
 	var j osDocuments
 	p := d.profile
 	e := d.environment()
-	if p == nil || p.Installer == nil && (d.guest == nil || p.VSphereClone == nil) || p.EgressProfileRef != "" || e == nil || e.RemoteMachinesAccessKey == nil || d.guest == nil && !anaconda.ValidSerial(root.Serial) || !anaconda.ValidSize(root.Size) || !anaconda.ValidWWN(root.WWN) {
+	if p == nil || p.Installer == nil && (d.guest == nil || p.VSphereClone == nil) || e == nil || e.RemoteMachinesAccessKey == nil || d.guest == nil && !anaconda.ValidSerial(root.Serial) || !anaconda.ValidSize(root.Size) || !anaconda.ValidWWN(root.WWN) {
+		return j, installUnverified
+	}
+	if p.EgressProfileRef != "" && !d.directSubscription() {
 		return j, installUnverified
 	}
 	n, err := d.network(d.name)
