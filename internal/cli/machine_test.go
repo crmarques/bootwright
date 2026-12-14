@@ -232,6 +232,7 @@ spec:
 	baseline := logins.Load()
 	for _, line := range [][]string{
 		{"machine", "exec", "--name", "host", "--", "/usr/bin/uptime"},
+		{"machine", "exec", "--context=", "--name", "host", "--", "/usr/bin/uptime"},
 		{"machine", "exec", "--context", "test", "--name", "host", "--ssh-user=", "--", "/usr/bin/uptime"},
 		{"machine", "exec", "--context", "test", "--name", "host", "--sudo", "--", "/usr/bin/uptime"},
 		{"machine", "exec", "--context", "test", "--name", "host", "--", "/usr/bin/uptime", "-p"},

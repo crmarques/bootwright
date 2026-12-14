@@ -220,7 +220,7 @@ func (c *command) commands() *cobra.Command {
 				if !canDelegate(c.path) {
 					return denied
 				}
-				if c.context == "" || cmd.Flags().Changed("ssh-user") || cmd.Flags().Changed("ssh-id-file") || cmd.Flags().Changed("ssh-ask-password") {
+				if !cmd.Flags().Changed("context") || strings.TrimSpace(c.context) == "" || cmd.Flags().Changed("ssh-user") || cmd.Flags().Changed("ssh-id-file") || cmd.Flags().Changed("ssh-ask-password") {
 					return invalid("delegated commands require --context and the configured login")
 				}
 			}

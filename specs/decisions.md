@@ -67,6 +67,7 @@ Only this file holds a status. Other files cite a decision by its id.
 | DEC-84 | [Qualify site recovery separately](gitops/fleet.md). For the multi-site example, GitOps manages IBM Fusion Data Foundation and ACM Metro-DR resources. Operators authorize recovery through the vendor procedures. | A fixed topology for every deployment or Bootwright performing failover. |
 | DEC-87 | Keep every [Secret](trust/secrets.md) part out of Git. The controller keyring holds values. Deliver only what each authorized consumer needs. | Publishing even certificates, public keys or usernames from Secrets. |
 | DEC-89 | Select the [catalog](gitops/versions.md#olm-operators) in the Subscription. Pin a package-supplied CatalogSource by image digest in the same step folder. | A separate cluster-wide catalog package. |
+| DEC-95 | Bind each delegation policy to a context ID. Require delegated callers to select that context explicitly. | Use controller-wide grants or match by context name. |
 
 ## Decided
 
@@ -148,7 +149,6 @@ The corresponding rules remain conditional until these choices are settled.
 | DEC-74 | Deliver secondary networks through an add-on requiring `nmstate`. | Place them on `OpenShiftCluster`. |
 | DEC-85 | Allow attended reconstruction from Git and an independently known owner ID. Re-prove each identity and replace missing credentials. This recovers only part of a context. | Require a complete recovery backup for every reconstruction. |
 | DEC-90 | Declare release image digests and signatures in Git when the update service is absent. | Generate them in Bootwright or require an update service. |
-| DEC-95 | Bind each delegation policy to a context ID. Require delegated callers to select that context explicitly. | Use controller-wide grants or match by context name. |
 
 ## Later
 

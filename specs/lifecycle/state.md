@@ -180,7 +180,6 @@ records with the world, the operator uses `diff --observe` ([plan](plan.md)).
   timer.
 - **STATE-48** When `context delete` ends, Bootwright MUST have removed the
   `SessionAccessPolicy` of the context ([access](../trust/access.md)).
-  Rests on DEC-95.
 - **STATE-49** `context delete` MUST NOT change anything on a Git server, in
   the catalog or on a native object.
 

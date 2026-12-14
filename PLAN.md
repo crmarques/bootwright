@@ -420,7 +420,7 @@ requires verified sudo parentage and a named context.
 cover B9. They verify a permitted command and deny mixed batches, unapplied
 label grants and reused context names before lending credentials. An expanded
 cluster needs a completed join and a matching Node UID for every addition.
-DEC-95 remains a proposal. Qualify the installed sudo rule, account
+DEC-95 binds policy to the immutable context ID. Qualify the installed sudo rule, account
 directory and audit log on an isolated controller before enabling it.
 
 [Disk discovery](internal/providers/discover.go) uses Redfish or an

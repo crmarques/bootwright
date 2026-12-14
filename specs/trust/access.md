@@ -219,19 +219,16 @@ must pass fresh checks, including sudo authorization.
   administrator of the controller host.
 - **ACCESS-31** When `access set` runs, Bootwright MUST record the id of the
   command's context with the policy.
-  Rests on DEC-95.
 - **ACCESS-32** When `access set` runs, Bootwright MUST refuse a document that
   breaks the schema, a subject that does not resolve, a target name that the
   head of the context's `blueprint` copy does not declare, or a grant whose
   `names` name a Machine with `spec.access.local`.
-  Rests on DEC-95.
 - **ACCESS-33** Bootwright MUST replace the active policy in one step, and
   MUST NOT change it when `access set` refuses.
 - **ACCESS-34** While no policy is installed, the policy has no grant, or its
   recorded context id differs from the id of the context, Bootwright MUST
   deny every delegated session that starts, and MUST NOT end a session that
   is already open.
-  Rests on DEC-95.
 
 `access set --dry-run` checks the document in the same way, writes nothing,
 and prints each grant with its subjects and its expanded Machines.
@@ -267,7 +264,6 @@ with `visudo`. The path of the executable is an example.
   <command line>`, and MUST NOT open the session itself.
 - **ACCESS-36** If a delegated command does not name `--context`, Bootwright
   MUST refuse it with `cli.usage`.
-  Rests on DEC-95.
 - **ACCESS-37** Bootwright MUST admit only `machine exec`, `machine rsh`,
   `cluster exec`, `cluster rsh` and `access show` through the delegated
   entry.
@@ -303,7 +299,6 @@ with `visudo`. The path of the executable is an example.
   output of the session.
 - **ACCESS-49** When `access show` comes through the delegated entry,
   Bootwright MUST print only the grants whose subjects match the caller.
-  Rests on DEC-95.
 
 For `exec`, the operation is the whole argument vector with its `sudo`
 prefix: it matches a granted vector word for word and in order. A cluster
