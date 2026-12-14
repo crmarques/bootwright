@@ -52,7 +52,7 @@ examples/cloud-platform/
 | --- | --- | --- |
 | `cluster-base` | all four | `openshift-release`: the version of each cluster. |
 | `infra-basic` | all four | `nmstate`, `secondary-networks`, `fdf-external-ceph`, `openshift-virtualization`, `metallb`, `cert-manager`. |
-| `management` | the hubs | `gitlab`, `acm`. |
+| `management` | the hubs | `gitlab-services`, `gitlab`, `acm`. |
 | `platform` | the workload clusters | `apps`: content that people write. |
 | `governance` | both workload clusters and the active hub | Quotas and the `shop` namespace on the workloads, policies on the hub. The passive hub is eligible but has no child here. |
 
@@ -77,12 +77,15 @@ A missing file from a previously seeded step requires a decision.
 
 ## Before the first apply
 
-The operator must provide and back up the services in
-[the GitLab binding](input-files/addon-bindings/git-server.yaml).
-PostgreSQL, Redis and S3 must work without this GitLab instance. Prepare the
-database, dedicated object and backup buckets, certificate trust, and
-DNS routing for `git.example.test`. Populate each external password and
-connection in the keyring as declared in [git.yaml](input-files/secrets/git.yaml).
+Provide DNS routing for `git.example.test` and the Ceph object gateway.
+The [data services binding](input-files/addon-bindings/gitlab-services.yaml)
+deploys PostgreSQL and Redis on retained Data Foundation volumes. Ceph
+provides the dedicated S3 user and 13 buckets. Bootwright generates the
+[credentials](input-files/secrets/git.yaml) locally and passes connection
+outputs to the [GitLab binding](input-files/addon-bindings/git-server.yaml).
+The Owner token requires enrollment after GitLab starts. Verify DNS,
+trust and access from the controller and the hub. Back up service data
+and keys independently of the controller repository copies.
 The [package](../../addons/gitlab/README.md) gives the exact parts and
 qualification limits. It includes the namespaced GitLab Operator release
 manifest for OpenShift.
@@ -135,8 +138,11 @@ bootwright apply --kind AddonBinding --name git-server --dry-run
 bootwright apply --kind AddonBinding --name git-server
 ```
 
-Once GitLab is reachable at the verified URL, use the initial root login
-to provision a dedicated non-admin account allowed to create top-level
+Restrict public access during enrollment. Once GitLab is reachable at the
+verified URL, disable public sign-up, require two-factor authentication,
+check the administrator recovery method and verify the private project
+defaults through the [instance settings](https://docs.gitlab.com/api/settings/).
+Use the initial root login to provision a dedicated non-admin account allowed to create top-level
 groups. Secure the root login for emergency use. Sign in as the dedicated
 account and issue an expiring [personal access token](https://docs.gitlab.com/user/profile/personal_access_tokens/)
 with only `api` scope. Leave the new `platform` group for Bootwright to

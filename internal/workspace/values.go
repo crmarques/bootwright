@@ -135,7 +135,14 @@ func (c Context) Set(name string, spec *api.SecretSpec, part, expires string, da
 	if err != nil {
 		return "", err
 	}
+	state, err := c.Records()
+	if err != nil {
+		return "", err
+	}
 	old := k.Current(name)
+	if old.ID != "" && pinnedChange(state, name) {
+		return "", inUse
+	}
 	if !dry && old.ID != expected {
 		return "", errors.New("credential changed during review")
 	}

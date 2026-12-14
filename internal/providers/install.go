@@ -516,6 +516,9 @@ func (d clusterInstall) verifyRoster(ctx context.Context, c cluster, r engine.Re
 }
 
 func (d clusterInstall) Observe(ctx context.Context, s plan.Step, r engine.Record) (engine.Observation, error) {
+	if s.Action == "destroy" {
+		return d.stopCluster(ctx, s, r, false)
+	}
 	var none engine.Observation
 	c, err := d.clusterClient(ctx, d.name)
 	if err == nil {

@@ -10,10 +10,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
-// The fixture substitutes only the native call. Admission, scope, consent,
+// The fixture substitutes native calls and the independent stop review.
+// Admission, scope, consent,
 // request pinning, durable storage and creator checks are all real.
 type timeFixture struct {
 	t                *testing.T
@@ -142,6 +145,12 @@ func TestTimeServiceLifecycle(t *testing.T) {
 	destroy := []string{"destroy", "--context", "test", "--undeclared", "--yes"}
 	if app.Run(t.Context(), destroy) == 0 || !fixture.stopped || fixture.removals != 1 {
 		t.Fatal("lost the interrupted stop")
+	}
+	if app.Run(t.Context(), destroy) == 0 || fixture.removals != 1 {
+		t.Fatal("unreviewed worker released")
+	}
+	app.reviewWorker = func(s plan.Step, r engine.Record) bool {
+		return s.ID == "NTPServer/time" && r.StopRequired && r.Outcome == "retiring" && r.RetirementAttempt == 1 && r.RetirementPin != "" && fixture.stopped
 	}
 	fixture.foreign = true
 	if app.Run(t.Context(), destroy) == 0 || fixture.removals != 1 {

@@ -235,6 +235,9 @@ func (c Context) Generate(objects []api.Object, names []string, renew, dry bool)
 			if !requested[n] {
 				continue
 			}
+			if k.Current(n).ID != "" && pinnedChange(state, n) {
+				return nil, inUse
+			}
 			changes = append(changes, n)
 			if dry {
 				continue

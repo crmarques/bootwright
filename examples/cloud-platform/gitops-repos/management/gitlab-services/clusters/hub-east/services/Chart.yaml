@@ -1,0 +1,8 @@
+apiVersion: v2
+name: services
+version: 0.0.0
+
+dependencies:
+  - name: gitlab-services-services
+    version: 0.1.0
+    repository: file://../../../common/services

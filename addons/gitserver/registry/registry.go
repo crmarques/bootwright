@@ -11,7 +11,7 @@ import (
 )
 
 var serverAdapters = map[api.AddonRef]gitserver.Factory{
-	{Name: "gitlab", Version: "0.2.0"}: gitlab.New,
+	{Name: "gitlab", Version: "0.3.0"}: gitlab.New,
 	{Name: "gitea", Version: "0.1.0"}:  gitea.New,
 }
 

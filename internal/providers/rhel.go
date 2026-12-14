@@ -96,6 +96,7 @@ func (n nodeNetwork) boot(i *anaconda.Installation) error {
 }
 
 type osDocuments struct {
+	boot                         anaconda.BootNetwork
 	request                      object
 	keyRef, certRef, recoveryRef string
 	subscription                 *api.RHSMRegistration
@@ -126,6 +127,7 @@ func (d osInstall) documents(root inspectedDisk) (osDocuments, error) {
 	if err = n.boot(&i); err != nil {
 		return j, err
 	}
+	j.boot = anaconda.BootNetworkOf(i)
 	i.NTPServers, err = d.servers("NTPServer", p.NTP)
 	if err != nil {
 		return j, err

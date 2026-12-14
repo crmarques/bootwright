@@ -41,7 +41,7 @@ func exampleInputs(t *testing.T, dir string, omit ...string) map[string][]byte {
 func TestProvisioningModes(t *testing.T) {
 	all, docs := exampleDocuments(t)
 	service := exampleInputs(t, "standalone/input-files")
-	base := exampleInputs(t, "cloud-platform/input-files", "git/", "gitops/", "fleets/", "clusters/hub-", "infra/machines/hub-", "infra/providers/kubevirt-", "secrets/git.yaml")
+	base := exampleInputs(t, "cloud-platform/input-files", "git/", "gitops/", "fleets/", "clusters/hub-", "infra/machines/hub-", "infra/providers/kubevirt-", "secrets/git.yaml", "clusters/ceph-stretch/gitlab-buckets/")
 	for name := range base {
 		if strings.HasPrefix(name, "addon-bindings/") && !strings.HasPrefix(name, "addon-bindings/ceph-") {
 			delete(base, name)
@@ -55,7 +55,7 @@ func TestProvisioningModes(t *testing.T) {
 		{"multi-site", 8, 0, 0},
 		{"direct", 9, 0, 0},
 		{"transfer", 10, 1, 1},
-		{"complete", 37, 6, 1},
+		{"complete", 38, 6, 1},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			files := maps.Clone(base)
@@ -172,7 +172,7 @@ func TestRejectInvalidBlueprint(t *testing.T) {
 			m["AddonBinding/git-server"].Spec.(*AddonBindingSpec).Inputs.Secrets["trustBundle"] = "gitlab-owner-token"
 		}},
 		{"external service", "missing external service", func(m map[string]Object) {
-			delete(m["AddonBinding/git-server"].Spec.(*AddonBindingSpec).ExternalServices, "database")
+			delete(m["AddonBinding/git-server"].Spec.(*AddonBindingSpec).ExternalServices, "dns")
 		}},
 		{"range override", "addressRanges", func(m map[string]Object) {
 			b := m["AddonBinding/load-balancer"].Spec.(*AddonBindingSpec)

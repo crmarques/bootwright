@@ -263,6 +263,20 @@ so new input never changes it.
 
 ### Unfinished work
 
+Before dispatching a remote write, record the operation, request, attempt
+and approval pin. If completion is uncertain, require the independent
+operator to check the native job, queued work and remote descendants.
+While any may still execute, keep the attempt blocked. Once stopped, place
+a root-owned proof at `/etc/bootwright/stopped/<owner>/<step hash>.json`.
+The filename uses SHA-256 of the JSON-encoded step ID. Include `context`,
+`step`, `operation`, `attempt`, `request`, `pin`, `stopped` set to true,
+`checked` and `expires`. The proof lasts at most 15 minutes and applies
+only to this attempt. A fresh native observation must still authorize any
+retry. For interrupted removal or detachment, use the recorded
+`retirementAttempt` and `retirementPin` in the proof's `attempt` and `pin`
+fields. Keep the provisioning attempt intact. A stop proof grants no
+ownership or permission to erase.
+
 - **SAFETY-39** A step whose last attempt did not end cleanly MUST NOT act
   until an observation proves that nothing of that attempt still works: no
   local process, no open task at the provider, no remote worker.

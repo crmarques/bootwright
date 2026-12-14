@@ -10,7 +10,7 @@ metadata:
 spec:
   addon:
     name: gitlab
-    version: 0.2.0
+    version: 0.3.0
 
   targets:
     kind: OpenShiftCluster
@@ -25,32 +25,14 @@ spec:
       owner: network-operations
       recovery: restore-service-dns
 
-    database:
-      owner: database-operations
-      recovery: restore-git-database
-
-    cache:
-      owner: application-operations
-      recovery: restore-git-cache
-
-    storage:
-      owner: storage-operations
-      recovery: restore-git-buckets
-
   inputs:
     values:
       chartVersion: "10.6.1"
       host: git.example.test
-      databaseHost: postgres.services.example.test
-      redisHost: redis.services.example.test
-      bucketPrefix: cloud-gitlab
+      storageHost: rgw-default.ceph-stretch.clusters.example.test
 
     secrets:
       rootPassword: gitlab-root-password
-      databasePassword: gitlab-database-password
-      redisPassword: gitlab-redis-password
-      objectStorageConnection: gitlab-storage-connection
-      backupStorageConfig: gitlab-backup-config
       tls: gitlab-tls
       trustBundle: internal-ca-bundle
 
@@ -58,3 +40,31 @@ spec:
       storageClass:
         bindingRef: data-foundation
         outputRef: blockStorageClass
+
+      databaseHost:
+        bindingRef: gitlab-services
+        outputRef: databaseHost
+
+      redisHost:
+        bindingRef: gitlab-services
+        outputRef: redisHost
+
+      bucketPrefix:
+        bindingRef: gitlab-services
+        outputRef: bucketPrefix
+
+      databasePassword:
+        bindingRef: gitlab-services
+        outputRef: databasePassword
+
+      redisPassword:
+        bindingRef: gitlab-services
+        outputRef: redisPassword
+
+      objectStorageConnection:
+        bindingRef: gitlab-services
+        outputRef: objectStorageConnection
+
+      backupStorageConfig:
+        bindingRef: gitlab-services
+        outputRef: backupStorageConfig

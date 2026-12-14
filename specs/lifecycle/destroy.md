@@ -154,6 +154,15 @@ disable the cephadm module while the cluster answers, then run `cephadm
 rm-cluster --force --zap-osds --fsid <fsid>` on every host. `--force` is
 cephadm's own confirmation of the loss that the operator already accepted.
 
+The supported path requires exclusive hosts and one whole disk per LVM
+OSD. Match FSID, daemon names, OSD IDs, disk serials, sizes and declared
+WWNs on each host. Record intent before disabling the module and confirm
+its state before purging. Resume only against the same approved inventory.
+Skip verified absent hosts after confirmed disablement. Stop on partial
+or conflicting evidence. Remove the bootstrap host last and retire owned
+native child records with the parent only after every host proves absence.
+Replication and external consumers must be withdrawn separately.
+
 ### Retiring an add-on run
 
 - **DESTROY-19** Bootwright MUST require `--disposition` when
@@ -231,6 +240,16 @@ Check the vendor observation again after undo. Leave access in place
 on detach, conflicting keys or missing evidence.
 
 #### Direct inventory review
+
+Before cluster retirement, place a protected JSON review at
+`/etc/bootwright/retirements/<context ID>/<step hash>.json`. Use SHA-256
+of the JSON-encoded step ID. Bind `context`, `step`, `identity`, `request`
+and `inventory` (SHA-256 of the compact recorded receipts in order).
+Confirm `exclusive`, `consumersStopped`, `writersHeld` and `recoveryVerified`.
+Set `checked` and `expires` at most 30 minutes apart. Keep the hold through
+the final native check. Record a stable retirement ID separately from the
+provisioning attempt. Refuse an unknown disk, host, incarnation or consumer.
+Cluster retirement must never authorize a later Machine erase implicitly.
 
 Before direct retirement, the independent operator records a short-lived
 review under `/etc/bootwright/retirements/<context ID>/<step hash>.json`.

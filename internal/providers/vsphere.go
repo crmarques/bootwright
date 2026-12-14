@@ -357,7 +357,7 @@ func (d *sphereVM) Observe(ctx context.Context, s plan.Step, r engine.Record) (e
 		return none, err
 	}
 	if e.Absent {
-		if e.StagingDatastoreRef == "" || r.Creator != "" && s.Action != "destroy" {
+		if e.StagingDatastoreRef == "" {
 			return none, hostNotReady
 		}
 		approved := e.VCenterUUID
@@ -367,7 +367,10 @@ func (d *sphereVM) Observe(ctx context.Context, s plan.Step, r engine.Record) (e
 				return none, err
 			}
 		}
-		return engine.Observation{State: "absent", Stopped: true, Pin: approved}, nil
+		if r.Creator != "" && s.Action != "destroy" && !retryAllocation(s, r, approved) {
+			return none, hostNotReady
+		}
+		return absentAllocation(s, r, approved), nil
 	}
 	if r.Creator == "" || !systemUUID.MatchString(e.BIOSUUID) || e.InstanceUUID == "" || e.MoRef == "" || e.VMHome == "" || e.StagingDatastoreRef == "" || len(e.Disks) != len(d.disks) {
 		return none, hostNotReady
@@ -384,11 +387,19 @@ func (d *sphereVM) Observe(ctx context.Context, s plan.Step, r engine.Record) (e
 	if len(r.Receipts) > 0 && !slices.Equal(receipts, r.Receipts) {
 		return engine.Observation{State: "foreign"}, nil
 	}
-	return engine.Observation{State: "present", Verified: true, Identity: digest(receipts), Pin: e.VCenterUUID, Receipts: receipts}, nil
+	pin := e.VCenterUUID
+	if d.request["template"] != nil {
+		vc, _, _, err := templatePin(r.ApprovedPin)
+		if err != nil || vc != pin {
+			return none, hostNotReady
+		}
+		pin = r.ApprovedPin
+	}
+	return engine.Observation{State: "present", Verified: true, Identity: digest(receipts), Pin: pin, Receipts: receipts}, nil
 }
 
 func (d *sphereVM) Act(ctx context.Context, s plan.Step, r engine.Record) error {
-	if r.Attempt != 1 || r.Creator == "" || r.ApprovedPin == "" || r.Identity != "" {
+	if (r.Attempt != 1 && (r.Continuation != "retry-allocation" || !r.StopRequired)) || r.Creator == "" || r.ApprovedPin == "" || r.Identity != "" {
 		return hostNotReady
 	}
 	e, err := d.invoke(ctx, s, r, "apply")

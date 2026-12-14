@@ -1,0 +1,17 @@
+---
+- name: Verify authenticated GitLab prerequisites
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Verify endpoints and prepare private identity settings
+      no_log: true
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_playbook_python }}"
+          - -I
+          - -B
+          - "{{ playbook_dir }}/dependencies.py"
+          - apply
+        stdin: "{{ bw | to_json }}"
+      changed_when: true

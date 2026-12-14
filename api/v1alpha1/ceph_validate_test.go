@@ -197,7 +197,9 @@ func TestCephReplicationPairs(t *testing.T) {
 	c.Orchestration.Services = append(c.Orchestration.Services, map[string]any{"service_type": "mds", "service_id": "cephfs"})
 	c.Orchestration.ServiceSecrets = nil
 	c.Access.Dashboard.OIDC = nil
-	docs = slices.DeleteFunc(docs, func(o Object) bool { return o.Kind == CephObjectGateway })
+	docs = slices.DeleteFunc(docs, func(o Object) bool {
+		return o.Kind == CephObjectGateway || o.Kind == CephObjectUser || o.Kind == CephObjectBucket
+	})
 	peer.Orchestration.Services = append(peer.Orchestration.Services, map[string]any{"service_type": "rbd-mirror"})
 	mirror := &CephReplicationSpec{ClusterRef: "ceph-stretch", PeerClusterRef: "peer"}
 	docs = append(docs, cephObject(CephCluster, "peer", &peer), cephObject(CephReplication, "mirror", mirror))

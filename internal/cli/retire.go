@@ -85,6 +85,26 @@ func (c *command) retirementSelection(b *blueprint.Admission, state *engine.Stat
 	if c.target != "" && len(targets) != 1 || len(targets) > 0 && !c.all && c.verb() == "destroy" && c.disposition == "" {
 		return nil, errors.New("destroy.disposition-required")
 	}
+	// A native cluster purge removes owned Ceph resources in the same
+	// operation. Never fold external consumers or replication into it.
+	members := map[string][]string{}
+	grouped := map[string]bool{}
+	if c.verb() == "destroy" {
+		for parent := range selected {
+			if !strings.HasPrefix(parent, "CephCluster/") {
+				continue
+			}
+			ids, err := providers.OwnedCephResources(parent, state)
+			if err != nil {
+				return nil, err
+			}
+			members[parent] = ids
+			for _, id := range ids {
+				selected[id] = true
+				grouped[id] = true
+			}
+		}
+	}
 	var users []string
 	check := func(id string, needs []string) {
 		if selected[id] || !hasObjects && c.disposition == "retain" {
@@ -124,7 +144,7 @@ func (c *command) retirementSelection(b *blueprint.Admission, state *engine.Stat
 	visiting, done := map[string]bool{}, map[string]bool{}
 	var visit func(string) error
 	visit = func(id string) error {
-		if !selected[id] || done[id] {
+		if !selected[id] || done[id] || grouped[id] {
 			return nil
 		}
 		if visiting[id] {
@@ -147,7 +167,10 @@ func (c *command) retirementSelection(b *blueprint.Admission, state *engine.Stat
 		} else if r.Creator == "" {
 			action = "release"
 		}
-		step := plan.Step{ID: id, Object: r.Object, Action: action, Request: r.Request, Needs: r.Needs}
+		step := plan.Step{ID: id, RetireWith: members[id], Object: r.Object, Action: action, Request: r.Request, Needs: r.Needs, Initial: r.Initial, Immutable: r.Immutable}
+		if action == "destroy" && strings.HasPrefix(id, "Machine/") {
+			step.Timeout = "5h"
+		}
 		if r.Recipe != nil {
 			step.Target, step.Binding, step.PackageDigest = r.Recipe.Target, r.Recipe.Binding, r.Recipe.PackageDigest
 		}
@@ -205,7 +228,26 @@ func (c *command) removal(ctx context.Context, active workspace.Context, r engin
 		return errors.New("recorded request unavailable")
 	}
 	run.Drivers[s.ID] = drivers[s.ID]
+	for _, id := range s.RetireWith {
+		child := run.State.Records[id]
+		if err := c.removal(ctx, active, child, plan.Step{ID: id, Object: id, Request: child.Request}, run); err != nil {
+			return err
+		}
+	}
 	run.Check[s.ID] = func(ctx context.Context) error {
+		if len(s.RetireWith) > 0 && run.State.Records[s.ID].Outcome == "done" {
+			for _, id := range s.RetireWith {
+				rec := run.State.Records[id]
+				driver := run.Drivers[id]
+				if driver == nil || run.Check[id](ctx) != nil {
+					return errors.New("destroy.in-use: unverified cluster resource")
+				}
+				o, err := driver.Observe(ctx, plan.Step{ID: id, Object: id, Action: rec.Action, Request: rec.Request, Immutable: rec.Immutable}, rec)
+				if err != nil || !o.Verified || o.Identity != rec.Identity || o.Pin != rec.ApprovedPin || !slices.Equal(o.Receipts, rec.Receipts) {
+					return errors.New("destroy.in-use: unverified cluster resource")
+				}
+			}
+		}
 		for _, step := range p.Steps[:len(p.Steps)-1] {
 			rec := run.State.Records[step.ID]
 			if drivers[step.ID] == nil || rec.Identity == "" || rec.Request != step.Request {
@@ -286,6 +328,7 @@ func (c *command) retire(ctx context.Context) error {
 		}
 	}
 	run := engine.Retirement{Receivers: map[string]string{}, State: state, Operation: op, Drivers: map[string]engine.Driver{}, Check: map[string]func(context.Context) error{}, Save: c.recordProgress(active)}
+	run.CheckStopped = c.workerCheck(active.ID, run.Drivers)
 	run.Cleanup = func(id string, r engine.Record) error {
 		name, machine := strings.CutPrefix(id, "Machine/")
 		if !machine {
@@ -343,12 +386,16 @@ func (c *command) retire(ctx context.Context) error {
 			run.Check[s.ID] = func(ctx context.Context) error { return c.checkRecipe(ctx, active, rec, state) }
 		}
 		if s.Action == "destroy" {
+			for _, id := range s.RetireWith {
+				child := state.Records[id]
+				effects = append(effects, map[string]any{"class": "data-loss", "object": id, "identity": child.Identity, "request": child.Request, "inventory": child.Receipts, "step": s.ID, "action": "purge-with-cluster"})
+			}
 			if err = c.removal(ctx, active, rec, s, &run); err != nil {
 				return err
 			}
 		}
-		if s.Action == "forget" || s.Action == "destroy" && (strings.HasPrefix(s.ID, "Machine/") && rec.Action != "claim" || strings.HasPrefix(s.ID, "Registry/") || strings.HasPrefix(s.ID, "ArtifactServer/")) {
-			effects = append(effects, map[string]any{"class": "data-loss", "object": s.Object, "identity": rec.Identity, "request": rec.Request, "creator": rec.Creator, "action": s.Action})
+		if s.Action == "forget" || s.Action == "destroy" && (strings.HasPrefix(s.ID, "Machine/") || strings.HasPrefix(s.ID, "Ceph") || strings.HasPrefix(s.ID, "OpenShiftCluster/") || strings.HasPrefix(s.ID, "Registry/") || strings.HasPrefix(s.ID, "ArtifactServer/")) {
+			effects = append(effects, map[string]any{"class": "data-loss", "object": s.Object, "identity": rec.Identity, "request": rec.Request, "creator": rec.Creator, "action": s.Action, "step": s.ID, "inventory": rec.Receipts})
 		}
 	}
 	decisions, err := run.Preview(ctx)

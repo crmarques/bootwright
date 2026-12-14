@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -18,6 +19,7 @@ type Drive struct {
 	Size   int64  `json:"sizeBytes"`
 }
 type Inventory struct {
+	Source  string  `json:"source"`
 	Machine string  `json:"machine"`
 	UUID    string  `json:"uuid"`
 	Serial  string  `json:"serialNumber"`
@@ -37,6 +39,9 @@ func Discover(ctx context.Context, run engine.Execution, name string, hw *api.Ma
 	case *physical:
 		target = *d
 	case osInstall:
+		if d.hardware == nil {
+			return none, diskUnproved
+		}
 		target = *d.hardware
 	default:
 		return none, errors.New("machines.discovery-unavailable")
@@ -45,13 +50,32 @@ func Discover(ctx context.Context, run engine.Execution, name string, hw *api.Ma
 	if i < 0 {
 		return none, diskUnproved
 	}
+	source := "Redfish"
 	target.readDisks = true
 	rec := run.State.Records[id]
-	if _, err := target.Observe(ctx, run.Operation.Plan.Steps[i], rec); err != nil {
-		return none, err
+	step := run.Operation.Plan.Steps[i]
+	_, err := target.Observe(ctx, step, rec)
+	if err != nil || len(target.disks) == 0 {
+		// The management controller must still prove the host independently.
+		target.readDisks = false
+		if _, e := target.Observe(ctx, step, rec); e != nil {
+			return none, e
+		}
+		proof, e := inspectionFor(target.proof.Context, name)
+		if e != nil || target.power != "Off" {
+			return none, errors.New("machines.discovery-unavailable")
+		}
+		if _, e = proof.selectRoot(time.Now(), target.proof.Identity(), hw); e != nil {
+			return none, e
+		}
+		source = "inspection"
+		target.disks = nil
+		for _, disk := range proof.Disks {
+			target.disks = append(target.disks, Drive{disk.Serial, disk.WWN, disk.Model, disk.Size})
+		}
 	}
-	if len(target.disks) == 0 || len(target.disks) > 256 {
-		return none, errors.New("machines.discovery-unavailable")
+	if len(target.disks) > 256 {
+		return none, diskUnproved
 	}
 	var inspection rootInspection
 	for _, disk := range target.disks {
@@ -67,5 +91,5 @@ func Discover(ctx context.Context, run engine.Execution, name string, hw *api.Ma
 		}
 	}
 	root := Drive{selected.Serial, selected.WWN, selected.Model, selected.Size}
-	return Inventory{name, target.proof.UUID, target.proof.Serial, target.proof.Identity(), target.power, target.disks, root}, nil
+	return Inventory{source, name, target.proof.UUID, target.proof.Serial, target.proof.Identity(), target.power, target.disks, root}, nil
 }

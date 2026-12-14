@@ -113,6 +113,7 @@ func (c Context) PinCredentials(op *engine.Operation, continuing bool) error {
 		op.SecretVersions = map[string]string{}
 	}
 	var ring Keyring
+	var state *engine.State
 	for _, s := range op.Plan.Steps {
 		name, ok := strings.CutPrefix(s.Object, "Secret/")
 		if !ok {
@@ -134,7 +135,14 @@ func (c Context) PinCredentials(op *engine.Operation, continuing bool) error {
 				for _, part := range produced {
 					key := s.Object + "/" + part
 					id := ring.Current(key).ID
-					if id == "" {
+					if id != "" && state == nil {
+						var err error
+						state, err = c.Records()
+						if err != nil {
+							return err
+						}
+					}
+					if id == "" || retiredOutput(state, s.Object, key, id) {
 						id = randomID()
 					}
 					op.SecretVersions[key] = id

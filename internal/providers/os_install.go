@@ -235,6 +235,9 @@ func (j osJob) invoke(ctx context.Context, run preparingRunner, keys map[string]
 
 func (d osInstall) Observe(ctx context.Context, s plan.Step, r engine.Record) (engine.Observation, error) {
 	var none engine.Observation
+	if s.Action == "destroy" {
+		return d.retireOS(ctx, s, r, false)
+	}
 	if err := d.installed(ctx, s, r); err != nil {
 		return none, err
 	}

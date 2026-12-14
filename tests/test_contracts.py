@@ -118,7 +118,7 @@ class PlatformContracts(unittest.TestCase):
                         # same-cluster dependencies, independent of the VM host.
                         policy = dict(access["initialSyncPolicy"])
                         if cluster == "hub-east" and name in {
-                            "git-server", "cert-manager", "data-foundation"
+                            "git-server", "gitlab-services", "cert-manager", "data-foundation"
                         }:
                             policy["selfHeal"] = False
                         sync = step["k8s"].get("sync", {})
@@ -221,9 +221,12 @@ class GitLabReleaseTests(unittest.TestCase):
         package = root / "addons/gitlab"
         operator = package / "k8s/operator"
         descriptor = yaml.safe_load((package / "addon.yaml").read_text())["spec"]
-        self.assertEqual([s["name"] for s in descriptor["flow"]], ["operator", "secrets", "instance"])
+        self.assertEqual([s["name"] for s in descriptor["flow"]], ["operator", "dependencies", "secrets", "instance"])
         self.assertNotIn("approve", descriptor["flow"][0])
-        self.assertFalse((package / "ansible").exists())
+        check = descriptor["flow"][1]["ansible"]
+        self.assertTrue(check["target"]["access"])
+        for path in (check["playbook"], check["observe"]):
+            self.assertIn("dependencies.py", (package / path).read_text())
         docs = list(yaml.safe_load_all((operator / "release.yaml").read_text()))
         resources = {(item["kind"], item["metadata"]["name"]): item for item in docs}
         self.assertEqual(len(resources), len(docs))

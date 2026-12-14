@@ -54,6 +54,7 @@ and `<selector>` is a label selector.
 
 | Command | Does | Mark | Owner |
 | --- | --- | --- | --- |
+| `recovery export-git --name <name> --output-file <file> [--synced]` | Export one verified published branch and its history as a private Git bundle. | X | [state](../lifecycle/state.md) |
 | `recovery backup --output-file <file> [--evidence <file>]` | Checks published revisions read-only and writes an encrypted archive with evidence and coverage gaps. | X | [state](../lifecycle/state.md) |
 | `recovery restore --from-file <file> [--replace]` | Rebuilds a context from a backup. With `--replace`, restores a matching context while preserving newer evidence. | S | [state](../lifecycle/state.md) |
 | `recovery reconstruct --name <name> --from-git <url> --owner-id <id>` | Reconstructs Git copies after controller loss. Credentials and ownership require separate proof. Attended only: it has no `--accept`. | S | [state](../lifecycle/state.md) |

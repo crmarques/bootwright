@@ -61,6 +61,25 @@ alternatives.
   outage and age of recovered data. Preserve redacted evidence outside
   the failed domain. See [NIST recovery guidance](https://csrc.nist.gov/pubs/sp/800/184/final).
 
+### Managed Git recovery drill
+
+The [cloud example](examples/cloud-platform/README.md) uses a single
+GitLab deployment. The add-ons own installation and availability. Keep
+repository recovery independent of a running Git service.
+
+| Loss | Source and procedure | Release condition |
+| --- | --- | --- |
+| Git service only | Fence it, stop writers, compare the last protected publication with the last confirmed fetch, and [export the reviewed history](addons/gitlab/README.md#recovering-repository-history) from the controller. Keep any newer draft separate. | Fetch each selected commit from the rebuilt service as its intended reader. Prove that another layer is denied. |
+| Controller and Git | Restore the independently held encrypted archive in isolation. Verify the selected versions, keyring, machine identities and repository commits before restoring dependencies. Keep reconciliation paused. | Compare recovered data with an independent sample and recheck every root and child before releasing one writer. |
+| GitLab application data | Recover the database, repositories, object storage, application secrets and grants from compatible vendor backups at one point. If only Git history survives, bring up a clean instance and perform fresh Owner enrollment. | Verify the server, namespace, project IDs and protection rules. Require a separate trust decision for changed IDs. |
+
+A branch bundle covers reachable Git history. It omits other refs, LFS
+payloads, issues, access grants, application secrets and service volumes.
+Monitor `git sync` and independent backup age against the agreed loss
+window. Record the newest recovered commit and the first successful
+post-recovery change. A fresh deployment does not schedule vendor backups
+or authorize replacement identities automatically.
+
 ## Findings and design choices
 
 | Priority | Failure mechanism | Change and limit |

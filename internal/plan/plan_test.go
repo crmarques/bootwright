@@ -307,7 +307,7 @@ func TestManagedGitBootstrap(t *testing.T) {
 			t.Fatal(err)
 		}
 		files := slices.DeleteFunc(src.Files, func(f desiredstate.SourceFile) bool {
-			return slices.Contains([]string{"addon-bindings/git-server.yaml", "git/servers/platform-git.yaml", "secrets/git.yaml"}, f.Path())
+			return strings.HasPrefix(f.Path(), "clusters/ceph-stretch/gitlab-buckets/") || slices.Contains([]string{"addon-bindings/git-server.yaml", "addon-bindings/gitlab-services.yaml", "git/servers/platform-git.yaml", "secrets/git.yaml"}, f.Path())
 		})
 		replacement, err := (inputfs.Reader{}).ReadDirectory(t.Context(), "../../examples/git-servers/gitea")
 		if err != nil {
@@ -346,6 +346,13 @@ func checkGitBootstrap(t *testing.T, b *blueprint.Admission, token string) {
 		return p
 	}
 	install := scope(api.AddonBinding, "git-server")
+	if token == "gitlab-owner-token" {
+		for _, id := range []string{"CephObjectUser/gitlab", "CephObjectBucket/cloud-gitlab-backups", "CephObjectBucket/cloud-gitlab-restore", "Secret/gitlab-redis-tls"} {
+			if !slices.ContainsFunc(install.Steps, func(s Step) bool { return s.Object == id }) {
+				t.Errorf("missing bootstrap prerequisite %s", id)
+			}
+		}
+	}
 	last := install.Steps[len(install.Steps)-1]
 	if last.FlowStep != "instance" || last.Action != "bootstrap" {
 		t.Errorf("bootstrap ends at %s", last.ID)

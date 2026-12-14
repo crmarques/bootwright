@@ -49,18 +49,22 @@ type Driver interface {
 }
 
 type Record struct {
-	InstallRequest string              `json:"installRequest,omitempty"`
-	Withdrawal     string              `json:"withdrawal,omitempty"`
-	Continuation   string              `json:"continuation,omitempty"`
-	CreationCommit string              `json:"creationCommit,omitempty"`
-	Initial        string              `json:"initial,omitempty"`
-	Profile        *api.MachineProfile `json:"profile,omitempty"`
-	ServiceTag     string              `json:"serviceTag,omitempty"`
-	ServiceImage   string              `json:"serviceImage,omitempty"`
-	Recipe         *plan.Step          `json:"recipe,omitempty"`
-	Sources        map[string]string   `json:"sources,omitempty"`
-	Receiver       string              `json:"receiver,omitempty"`
-	Disposition    string              `json:"disposition,omitempty"`
+	RetirementAttempt int                 `json:"retirementAttempt,omitempty"`
+	RetirementPin     string              `json:"retirementPin,omitempty"`
+	StopRequired      bool                `json:"stopRequired,omitempty"`
+	RetirementID      string              `json:"retirementID,omitempty"`
+	InstallRequest    string              `json:"installRequest,omitempty"`
+	Withdrawal        string              `json:"withdrawal,omitempty"`
+	Continuation      string              `json:"continuation,omitempty"`
+	CreationCommit    string              `json:"creationCommit,omitempty"`
+	Initial           string              `json:"initial,omitempty"`
+	Profile           *api.MachineProfile `json:"profile,omitempty"`
+	ServiceTag        string              `json:"serviceTag,omitempty"`
+	ServiceImage      string              `json:"serviceImage,omitempty"`
+	Recipe            *plan.Step          `json:"recipe,omitempty"`
+	Sources           map[string]string   `json:"sources,omitempty"`
+	Receiver          string              `json:"receiver,omitempty"`
+	Disposition       string              `json:"disposition,omitempty"`
 
 	ApprovedPin string            `json:"approvedPin,omitempty"`
 	Immutable   string            `json:"immutable,omitempty"`
@@ -120,6 +124,7 @@ type ToolPin struct {
 }
 
 type Operation struct {
+	Credentials    map[string]TrustTransition `json:"credentials,omitempty"`
 	Tools          map[string]ToolPin         `json:"tools,omitempty"`
 	Trust          map[string]TrustTransition `json:"trust,omitempty"`
 	Rebuilds       map[string]Rebuild         `json:"rebuilds,omitempty"`
@@ -141,6 +146,7 @@ type Operation struct {
 }
 
 type GrantRotation struct {
+	Retired     map[string]int64 `json:"retired,omitempty"`
 	Server      string           `json:"server"`
 	Previous    string           `json:"previous"`
 	Next        string           `json:"next"`
@@ -200,10 +206,11 @@ type Decision struct {
 }
 
 type Execution struct {
-	State     *State
-	Operation *Operation
-	Drivers   map[string]Driver
-	Save      func(*State) error
+	CheckStopped func(plan.Step, Record) bool
+	State        *State
+	Operation    *Operation
+	Drivers      map[string]Driver
+	Save         func(*State) error
 }
 
 // One budget covers re-observation, action and confirmation. Built-ins
@@ -318,6 +325,7 @@ func (e Execution) executeStep(ctx context.Context, s plan.Step, rec Record, app
 		}
 		rec.Attempt++
 		rec.Outcome = "unknown"
+		rec.StopRequired = e.CheckStopped != nil && s.Action != "generate" && s.Action != "require"
 		if err := save(s.ID, rec); err != nil {
 			return false, err
 		}
@@ -326,6 +334,11 @@ func (e Execution) executeStep(ctx context.Context, s plan.Step, rec Record, app
 		}
 		driver := e.Drivers[s.ID]
 		actionErr := driver.Act(ctx, s, rec)
+		// A crashed controller cannot clear the pre-dispatch marker. An
+		// error from the remote transport cannot prove the worker stopped.
+		if rec.StopRequired && actionErr != nil && ctx.Err() == nil {
+			return false, errors.New("safety.unknown-state: verify worker termination before retry")
+		}
 		if ctx.Err() != nil {
 			return false, ctx.Err()
 		}
@@ -350,6 +363,7 @@ func (e Execution) executeStep(ctx context.Context, s plan.Step, rec Record, app
 	rec.Receipts = slices.Clone(o.Receipts)
 	rec.Identity = o.Identity
 	rec.Outcome = "done"
+	rec.StopRequired = false
 	if err := save(s.ID, rec); err != nil {
 		return false, err
 	}

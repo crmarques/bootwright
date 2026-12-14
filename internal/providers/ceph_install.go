@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -142,7 +143,7 @@ func (d cephInstall) Act(ctx context.Context, s plan.Step, r engine.Record) erro
 		return err
 	}
 	change := j.objectChange()
-	if j.pin != r.ApprovedPin || attempt(r) == "" || r.Attempt != 1 && change.member == "" || change.authorize(j, r) != nil {
+	if j.pin != r.ApprovedPin || attempt(r) == "" || r.Attempt != 1 && change.member == "" && !(d.resource == nil && r.Continuation == "resume-owned" && r.StopRequired) || change.authorize(j, r) != nil {
 		return unverifiedCeph
 	}
 	if d.resource == nil {
@@ -162,6 +163,12 @@ func (d cephInstall) Act(ctx context.Context, s plan.Step, r engine.Record) erro
 }
 
 func (d cephInstall) Observe(ctx context.Context, s plan.Step, r engine.Record) (engine.Observation, error) {
+	if s.Action == "destroy" {
+		return d.retireCeph(ctx, s, r, false)
+	}
+	return d.observeCeph(ctx, s, r)
+}
+func (d cephInstall) observeCeph(ctx context.Context, s plan.Step, r engine.Record) (engine.Observation, error) {
 	var none engine.Observation
 	j, err := d.prepare(ctx, s)
 	if err != nil {
@@ -211,6 +218,9 @@ func (d cephInstall) Observe(ctx context.Context, s plan.Step, r engine.Record) 
 	}
 	if live["owned"] != true || r.Creator == "" {
 		return engine.Observation{State: "foreign"}, nil
+	}
+	if d.resource == nil && resumableCeph(live, r, j.pin, s.Request) {
+		return engine.Observation{State: "partial", Stopped: true, RetrySafe: true, Pin: j.pin, Continuation: "resume-owned"}, nil
 	}
 	if change.pending(live, r, j.pin) {
 		return engine.Observation{State: "partial", Stopped: true, RetrySafe: true, Pin: j.pin}, nil
@@ -298,6 +308,10 @@ func (d cephInstall) roster(ctx context.Context, j cephJob, e object, previous [
 	allowed := map[string]bool{}
 	for _, host := range c["hosts"].([]object) {
 		allowed[textField(host, "name")] = true
+		devices, _ := host["devices"].([]object)
+		for _, device := range devices {
+			out = append(out, engine.Receipt{Kind: "CephDisk", Name: textField(host, "machine") + "/" + textField(device, "serial"), UID: fmt.Sprint(device["sizeBytes"]) + "/" + textField(device, "wwn"), Basis: fsid})
+		}
 	}
 	var prior string
 	core := 0

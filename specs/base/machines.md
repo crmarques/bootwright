@@ -281,7 +281,15 @@ service installs this regular file under root ownership. It must include
 the current claim identity, inspection and expiry times, root serial,
 WWN and size, and the result of the blank-disk inspection. A missing
 identity, an expired inspection or a mismatch blocks the write. A new
-disk requires a fresh inspection.
+disk requires a fresh inspection. Limit the evidence lifetime to 30 minutes.
+For a trusted RAM boot, [the read-only collector](../../scripts/inspect-root.py)
+uses the discovery helpers under `/run/discovery`. Supply `claim`, `uuid`,
+sorted `macs` and `rootSerial` as JSON on stdin from independently verified
+inventory. It checks the RAM boundary, hardware and disk sequence and reads
+the selected disk in full. It reports only all-zero disks without holders
+or partitions as blank. Authenticate the report, power off the host and
+place it in the protected inventory directory. Never infer blankness from
+Redfish or a missing filesystem signature.
 
 [Safety](../lifecycle/safety.md) still requires consent
 for the write and a final identity check.

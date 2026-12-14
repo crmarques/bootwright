@@ -1,0 +1,88 @@
+# GitLab on hub-east. It needs cert-manager and data-foundation there. The
+# storage class of its volumes is the block class that data-foundation
+# delivers on the same cluster. The certificate is signed by internal-ca;
+# clients get only internal-ca-bundle.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: git-server
+
+spec:
+  addon:
+    name: gitlab
+    version: 0.3.0
+
+  targets:
+    kind: OpenShiftCluster
+    names:
+      - hub-east
+
+  gitOps:
+    repositoryRef: management
+
+  externalServices:
+    dns:
+      owner: network-operations
+      recovery: restore-service-dns
+
+  inputs:
+    values:
+      chartVersion: "10.6.1"
+      host: git.example.test
+      storageHost: rgw-default.ceph-stretch.clusters.example.test
+
+      ldap:
+        host: dc-01.example.test
+        port: 636
+        uid: sAMAccountName
+        bindDN: cn=gitlab,ou=services,dc=example,dc=test
+        baseDN: ou=users,dc=example,dc=test
+        filter: "(objectClass=person)"
+
+      oidc:
+        issuerURL: https://sso.example.test/realms/ceph
+        clientID: gitlab
+
+    objects:
+      directory: ceph-ldap
+      identity: ceph-oidc
+
+    secrets:
+      ldapPassword: gitlab-directory-password
+      oidcSecret: gitlab-oidc-client
+      rootPassword: gitlab-root-password
+      tls: gitlab-tls
+      trustBundle: internal-ca-bundle
+
+    from:
+      storageClass:
+        bindingRef: data-foundation
+        outputRef: blockStorageClass
+
+      databaseHost:
+        bindingRef: gitlab-services
+        outputRef: databaseHost
+
+      redisHost:
+        bindingRef: gitlab-services
+        outputRef: redisHost
+
+      bucketPrefix:
+        bindingRef: gitlab-services
+        outputRef: bucketPrefix
+
+      databasePassword:
+        bindingRef: gitlab-services
+        outputRef: databasePassword
+
+      redisPassword:
+        bindingRef: gitlab-services
+        outputRef: redisPassword
+
+      objectStorageConnection:
+        bindingRef: gitlab-services
+        outputRef: objectStorageConnection
+
+      backupStorageConfig:
+        bindingRef: gitlab-services
+        outputRef: backupStorageConfig

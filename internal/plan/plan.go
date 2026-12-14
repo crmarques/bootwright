@@ -22,6 +22,7 @@ type Plan struct {
 }
 
 type Step struct {
+	RetireWith    []string            `json:"retireWith,omitempty"`
 	Initial       string              `json:"initial,omitempty"`
 	Profile       *api.MachineProfile `json:"profile,omitempty"`
 	ServiceTag    string              `json:"serviceTag,omitempty"`

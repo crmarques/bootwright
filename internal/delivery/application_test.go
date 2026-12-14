@@ -29,7 +29,7 @@ func TestApplications(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) != 40 {
+	if len(entries) != 42 {
 		t.Fatalf("generated %d entries", len(entries))
 	}
 	for _, app := range entries {

@@ -293,7 +293,7 @@ func (d *domain) Observe(ctx context.Context, s plan.Step, r engine.Record) (eng
 				return engine.Observation{}, diagnostics.ErrCapacityExceeded
 			}
 		}
-		return engine.Observation{State: "absent", Stopped: true, Pin: id}, nil
+		return absentAllocation(s, r, id), nil
 	}
 	if !e.Owned || e.System != id || e.Domain != d.guest["domain"] || r.Creator == "" || !e.Postcondition {
 		return engine.Observation{State: "foreign"}, nil

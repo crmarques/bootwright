@@ -13,6 +13,14 @@ import (
 //go:embed ansible.cfg collections
 var embedded embed.FS
 
+func CephRetirement() map[string][]byte {
+	books := map[string][]byte{}
+	for _, file := range []string{"retire.yml", "retire.py"} {
+		books[file], _ = embedded.ReadFile("collections/ansible_collections/bootwright/core/playbooks/storage/" + file)
+	}
+	return books
+}
+
 func CephResource() []byte {
 	data, _ := embedded.ReadFile("collections/ansible_collections/bootwright/core/playbooks/storage/resource.yml")
 	return data

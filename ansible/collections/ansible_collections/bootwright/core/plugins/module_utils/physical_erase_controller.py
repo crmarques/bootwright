@@ -447,15 +447,15 @@ class Controller:
     def build(self):
         state = self.load()
         boot.network_profiles(self.request["network"])
-        source = MEDIA / self.request["source"]["bootMedia"]["name"]
-        if source.parent != MEDIA:
+        source = Path(self.material["bootMediaPath"])
+        if not source.is_absolute() or source.name != "content":
             raise worker.Refusal("media-identity")
-        directory(MEDIA, False, None)
+        directory(source.parent, False)
         media = self.request["source"]["bootMedia"]
         descriptor = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
         try:
             info = os.fstat(descriptor)
-            if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022 or info.st_size != media["size"]:
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077 or info.st_size != media["size"]:
                 raise worker.Refusal("media-identity")
             digest = hashlib.sha256()
             while chunk := os.read(descriptor, 1024 * 1024):

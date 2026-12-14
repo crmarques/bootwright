@@ -1,0 +1,4 @@
+gitlab-services-services:
+  databaseImage: docker.io/library/postgres:17.6
+  redisImage: docker.io/library/redis:7.4.6
+  storageClass: ocs-external-storagecluster-ceph-rbd

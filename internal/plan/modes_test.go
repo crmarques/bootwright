@@ -32,7 +32,7 @@ func TestDirectAndExternalDelivery(t *testing.T) {
 		if strings.HasPrefix(path, "addon-bindings/") && !strings.HasPrefix(path, "addon-bindings/ceph-") {
 			continue
 		}
-		if slices.ContainsFunc([]string{"git/", "gitops/", "fleets/", "clusters/hub-", "infra/machines/hub-", "infra/providers/kubevirt-", "secrets/git.yaml"}, func(prefix string) bool { return strings.HasPrefix(path, prefix) }) {
+		if slices.ContainsFunc([]string{"git/", "gitops/", "fleets/", "clusters/hub-", "infra/machines/hub-", "infra/providers/kubevirt-", "secrets/git.yaml", "clusters/ceph-stretch/gitlab-buckets/"}, func(prefix string) bool { return strings.HasPrefix(path, prefix) }) {
 			continue
 		}
 		base = append(base, f)

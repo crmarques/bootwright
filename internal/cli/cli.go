@@ -19,6 +19,7 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate/inputfs"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/providers"
 	"github.com/crmarques/bootwright/internal/services"
 	"github.com/crmarques/bootwright/internal/workspace"
@@ -28,6 +29,7 @@ import (
 )
 
 type App struct {
+	reviewWorker     func(plan.Step, engine.Record) bool
 	reviewController func(*workspace.Point) (providers.ControllerReview, error)
 	delegate         *delegation
 	Controller       *controller.Host
@@ -37,6 +39,13 @@ type App struct {
 	Reader           inputfs.Reader
 	In               io.Reader
 	Out, Err         io.Writer
+}
+
+func (a App) workerCheck(owner string, drivers map[string]engine.Driver) func(plan.Step, engine.Record) bool {
+	if a.reviewWorker != nil {
+		return a.reviewWorker
+	}
+	return providers.CheckStopped(owner, drivers)
 }
 
 type options struct {
@@ -57,6 +66,7 @@ type options struct {
 	part, expires, sha               string
 	view, shell, version             string
 	operation, logPath               string
+	synced                           bool
 	outputFile, accept, recoverPoint string
 	replan, evidence, releaseRebuild string
 	fromGit, ownerID                 string
@@ -418,6 +428,11 @@ func (c *command) commands() *cobra.Command {
 	f = add(contexts, "delete", "Remove a context after releasing all owned resources", c.deleteContext)
 	named(f)
 	sensitive(f)
+	f = add(recovery, "export-git", "Export one published branch and its history as a private Git bundle", c.exportGit)
+	contextFlag(f)
+	named(f)
+	f.BoolVar(&c.synced, "synced", false, "Use the last confirmed server tip outside recovery holds")
+	f.StringVar(&c.outputFile, "output-file", "", "New owner-only Git bundle")
 	f = add(recovery, "backup", "Write an encrypted recovery archive", c.backup)
 	contextFlag(f)
 	f.StringVar(&c.outputFile, "output-file", "", "New recovery archive")

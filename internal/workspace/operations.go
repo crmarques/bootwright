@@ -19,6 +19,9 @@ func (c Context) Operation(id string) (*engine.State, error) {
 	if !operationID.MatchString(id) {
 		return nil, unknownOperation
 	}
+	if pending, _, err := c.pendingRecords(); err != nil || pending != nil && pending.Last.ID == id {
+		return pending, err
+	}
 	data, err := os.ReadFile(filepath.Join(c.dir, "operations", id+".json"))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, unknownOperation
@@ -57,9 +60,16 @@ func (c Context) Operations() ([]OperationSummary, error) {
 	if err != nil {
 		return nil, err
 	}
+	pending, _, err := c.pendingRecords()
+	if err != nil {
+		return nil, err
+	}
+	if pending != nil {
+		rows = append(rows, Summary(pending.Last))
+	}
 	for _, entry := range entries {
 		id, ok := strings.CutSuffix(entry.Name(), ".json")
-		if !ok {
+		if !ok || pending != nil && id == pending.Last.ID {
 			continue
 		}
 		s, err := c.Operation(id)

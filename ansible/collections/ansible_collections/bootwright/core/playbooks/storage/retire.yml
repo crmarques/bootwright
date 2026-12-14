@@ -1,0 +1,28 @@
+---
+- name: Retire a verified Ceph deployment on one pinned host
+  hosts: ceph_admin
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Check the inventory and execute the approved cephadm phase
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -I
+          - -B
+          - -c
+          - "{{ lookup('ansible.builtin.file', playbook_dir + '/retire.py') }}"
+        stdin: "{{ bw.inputs | to_json }}"
+        expand_argument_vars: false
+      register: result
+      changed_when: bw.inputs.phase != "observe"
+      no_log: true
+
+    - name: Return the verified host state
+      ansible.builtin.copy:
+        content: "{{ result.stdout }}"
+        dest: "{{ bw.outputs }}/response"
+        mode: "0600"
+      delegate_to: localhost
+      changed_when: false
+      no_log: true

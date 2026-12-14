@@ -29,6 +29,11 @@ func (e Execution) inspect(ctx context.Context, s plan.Step, rec Record) (Decisi
 		d.Reason = "safety.isolation-required"
 		return d, Observation{}
 	}
+	if rec.Outcome == "retiring" || rec.StopRequired && (e.CheckStopped == nil || !e.CheckStopped(s, rec)) {
+		d.Reason = "safety.unknown-state"
+		d.Note = "Prove the previous worker stopped before resuming the recorded attempt."
+		return d, Observation{}
+	}
 	if changedImmutable(s, rec) {
 		d.Reason = "apply.immutable-field-changed"
 		return d, Observation{}

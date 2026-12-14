@@ -306,7 +306,7 @@ func (d *virtMachine) Observe(ctx context.Context, s plan.Step, r engine.Record)
 	if err != nil {
 		return engine.Observation{}, err
 	}
-	if !e.Answered || e.KubeSystemUID != d.host.pin.Cluster {
+	if !e.Answered || e.Absent == nil || e.KubeSystemUID != d.host.pin.Cluster {
 		return engine.Observation{}, errors.New("safety.unknown-state")
 	}
 	if e.Foreign {
@@ -325,7 +325,7 @@ func (d *virtMachine) Observe(ctx context.Context, s plan.Step, r engine.Record)
 		if r.Identity != "" && s.Action != "destroy" {
 			return engine.Observation{}, diagnostics.ErrIdentityMismatch
 		}
-		return engine.Observation{State: "absent", Pin: pin, Stopped: true}, nil
+		return absentAllocation(s, r, pin), nil
 	}
 	if *e.Absent || !e.Owned || e.VirtualMachine != d.name || r.Creator == "" {
 		return engine.Observation{State: "foreign"}, nil

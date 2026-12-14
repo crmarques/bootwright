@@ -61,6 +61,14 @@ func (c *command) discover(ctx context.Context) error {
 		}
 		result = append(result, inventory)
 	}
-	c.result = map[string]any{"commit": head, "machines": result, "source": "Redfish", "requiresBlankInspection": true}
+	source := "Redfish"
+	for i, m := range result {
+		if i == 0 {
+			source = m.Source
+		} else if source != m.Source {
+			source = "mixed"
+		}
+	}
+	c.result = map[string]any{"commit": head, "machines": result, "source": source, "requiresBlankInspection": true}
 	return nil
 }

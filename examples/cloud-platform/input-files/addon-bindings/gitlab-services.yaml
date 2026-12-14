@@ -1,0 +1,54 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: gitlab-services
+
+spec:
+  addon:
+    name: gitlab-services
+    version: 0.1.0
+
+  targets:
+    kind: OpenShiftCluster
+    names:
+      - hub-east
+
+  gitOps:
+    repositoryRef: management
+
+  inputs:
+    values:
+      databaseImage: docker.io/library/postgres:17.6
+      redisImage: docker.io/library/redis:7.4.6
+      bucketPrefix: cloud-gitlab
+      gateway: rgw-default.ceph-stretch.clusters.example.test
+
+    objects:
+      artifacts: cloud-gitlab-artifacts
+      lfs: cloud-gitlab-lfs
+      uploads: cloud-gitlab-uploads
+      packages: cloud-gitlab-packages
+      externalDiffs: cloud-gitlab-externaldiffs
+      terraformState: cloud-gitlab-terraformstate
+      dependencyProxy: cloud-gitlab-dependencyproxy
+      ciSecureFiles: cloud-gitlab-cisecurefiles
+      agentPlanContent: cloud-gitlab-agentplancontent
+      ciCatalogBundles: cloud-gitlab-cicatalogbundles
+      duoSessionCapsules: cloud-gitlab-duosessioncapsules
+      backups: cloud-gitlab-backups
+      restore: cloud-gitlab-restore
+
+    secrets:
+      database: gitlab-database
+      administrator: gitlab-database-admin
+      databaseTLS: gitlab-database-tls
+      clientTLS: gitlab-client-tls
+      redis: gitlab-redis
+      redisTLS: gitlab-redis-tls
+      storage: gitlab-object-key
+      trust: internal-ca-bundle
+
+    from:
+      storageClass:
+        bindingRef: data-foundation
+        outputRef: blockStorageClass

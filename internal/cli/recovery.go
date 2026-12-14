@@ -65,6 +65,18 @@ func (c *command) password() ([]byte, error) {
 	return pass, nil
 }
 
+func (c *command) exportGit(ctx context.Context) error {
+	active, err := c.Store.Open(c.context)
+	if err != nil {
+		return err
+	}
+	hash, err := active.ExportPublished(ctx, c.name, c.synced, func(data []byte) error { return c.Writer.File(ctx, c.outputFile, data) })
+	if err != nil {
+		return err
+	}
+	c.result = map[string]any{"repository": c.name, "commit": hash, "outputFile": c.outputFile}
+	return nil
+}
 func (c *command) backup(ctx context.Context) error {
 	if c.outputFile == "" {
 		return invalid("--output-file required")

@@ -14,6 +14,20 @@ import (
 
 var inUse = errors.New("destroy.in-use")
 
+// Retain the credential generation used to resolve an interrupted write.
+// A new grant plan must not supersede a partially retired pair.
+func pinnedChange(s *engine.State, name string) bool {
+	if s.Rotation != nil || s.Last != nil && !s.Last.Complete && s.Last.SecretVersions[name] != "" {
+		return true
+	}
+	for _, r := range s.Records {
+		if (r.StopRequired || r.Outcome == "retiring" || r.Outcome == "unknown") && r.Pins[name] != "" {
+			return true
+		}
+	}
+	return false
+}
+
 // Retain all versions while a consumer, continuation or restore depends
 // on this name. Produced values are never addressed by this operation.
 func (c Context) DeleteSecret(ctx context.Context, name string, approve func(string, int) error, dry bool) error {
@@ -35,7 +49,7 @@ func (c Context) DeleteSecret(ctx context.Context, name string, approve func(str
 	if state.Replacement != nil {
 		return ErrReplacementPending
 	}
-	if c.checkJournal(state) != nil || state.Last != nil && !state.Last.Complete && state.Last.SecretVersions[name] != "" {
+	if c.checkJournal(state) != nil || pinnedChange(state, name) {
 		return inUse
 	}
 	for _, r := range state.Records {

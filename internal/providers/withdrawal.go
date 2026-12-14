@@ -217,6 +217,15 @@ func (w withdrawal) inspect(ctx context.Context, s plan.Step, r engine.Record) (
 	return v, nil
 }
 
+// Deleting the Application must not delegate data deletion or a second
+// cascade to a Kubernetes or storage controller outside this inventory.
+func protectedStorageKind(kind string) bool {
+	switch kind {
+	case "PersistentVolume", "PersistentVolumeClaim", "VolumeSnapshot", "VolumeSnapshotContent", "VolumeGroupSnapshot", "VolumeGroupSnapshotContent", "VolumeAttachment", "StorageClass", "StorageCluster", "StorageSystem", "CephCluster", "CephBlockPool", "CephFilesystem", "CephObjectStore", "ObjectBucket", "ObjectBucketClaim", "DataVolume", "VirtualMachine", "Application", "ApplicationSet":
+		return true
+	}
+	return false
+}
 func (v withdrawalView) inventory(ctx context.Context, s plan.Step, r engine.Record) error {
 	seen := map[string]bool{}
 	for _, rc := range r.Receipts {
@@ -229,7 +238,7 @@ func (v withdrawalView) inventory(ctx context.Context, s plan.Step, r engine.Rec
 		}
 		seen[rc.Name] = true
 		ref, err := recordedResource(rc.Name)
-		if err != nil || ref.Kind == "ClusterVersion" || ref.Kind == "Namespace" || ref.Kind == "CustomResourceDefinition" {
+		if err != nil || ref.Kind == "ClusterVersion" || ref.Kind == "Namespace" || ref.Kind == "CustomResourceDefinition" || s.Action == "remove" && protectedStorageKind(ref.Kind) {
 			return retirementBlocked
 		}
 		got, err := v.get(ctx, ref)

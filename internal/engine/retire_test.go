@@ -23,21 +23,30 @@ func (d *disappearing) Remove(_ context.Context, _ plan.Step, r Record) error {
 func TestRetirementResumesByObservation(t *testing.T) {
 	ctx := t.Context()
 	d := &disappearing{fixture: fixture{state: "present"}}
-	step := plan.Step{ID: "machine", Action: "destroy", Request: "initial"}
+	step := plan.Step{ID: "machine", Action: "destroy", Request: "initial", RetireWith: []string{"child"}}
 	state := &State{Records: map[string]Record{step.ID: {Object: step.ID, Request: step.Request, Creator: "apply", Identity: step.ID, Outcome: "done"}}}
+	state.Records["child"] = Record{Object: "child", Creator: "apply", Identity: "resource", Outcome: "done"}
 	op := &Operation{ID: "first", Command: "destroy", Plan: &plan.Plan{Steps: []plan.Step{step}}}
 	r := Retirement{Operation: op, State: state, Drivers: map[string]Driver{step.ID: d}, Save: func(*State) error { return nil }}
+	stopped := false
+	r.CheckStopped = func(_ plan.Step, rec Record) bool {
+		return stopped && rec.RetirementAttempt == 1 && rec.Operation == "first"
+	}
 	approved, err := r.Preview(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = r.Execute(ctx, approved); err == nil || d.attempts != 1 || state.Records[step.ID].Outcome != "retiring" {
+	if err = r.Execute(ctx, approved); err == nil || d.attempts != 1 || state.Records[step.ID].Outcome != "retiring" || state.Records["child"].Outcome != "done" {
 		t.Fatal("lost unverified removal", err)
 	}
 	if _, err = r.Preview(ctx); err == nil {
 		t.Fatal("retried unknown removal")
 	}
 	d.state = "absent"
+	if _, err = r.Preview(ctx); err == nil {
+		t.Fatal("absence alone released live worker")
+	}
+	stopped = true
 	next := *op
 	next.ID, next.ContinuedFrom = "second", op.ID
 	r.Operation = &next
@@ -45,7 +54,7 @@ func TestRetirementResumesByObservation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = r.Execute(ctx, approved); err != nil || d.attempts != 1 || len(state.Records) > 0 || state.Retired[step.ID][0].Identity != step.ID {
+	if err = r.Execute(ctx, approved); err != nil || d.attempts != 1 || len(state.Records) > 0 || state.Retired[step.ID][0].Identity != step.ID || len(state.Retired["child"]) != 1 || state.Retired["child"][0].RetirementID != "first" {
 		t.Fatal(err)
 	}
 }

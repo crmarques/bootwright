@@ -9,6 +9,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/trust"
 )
 
@@ -61,6 +62,18 @@ func (c Context) Outputs(producer, attempt string) (map[string][]byte, error) {
 	return k.Pinned(map[string]string{key: attempt}, key).Parts, nil
 }
 
+func retiredOutput(state *engine.State, producer, key, id string) bool {
+	if state == nil || id == "" {
+		return false
+	}
+	history := state.Retired[producer]
+	if len(history) == 0 {
+		return false
+	}
+	prior := history[len(history)-1]
+	return prior.Outcome == "removed" && prior.RetirementID != "" && prior.Object == producer && prior.Pins[key] == id
+}
+
 // SaveProduced commits newly created parts under their reserved identities.
 // No attempt can silently replace an operator-supplied value.
 func (c Context) SaveProduced(producer string, pins map[string]string, parts map[string][]byte) error {
@@ -81,12 +94,18 @@ func (c Context) SaveProduced(producer string, pins map[string]string, parts map
 			return invalidValue
 		}
 		if have := ring.Current(key); have.ID != "" {
-			if have.ID != pins[key] || !bytes.Equal(have.Parts[part], value) {
+			if have.ID == pins[key] {
+				if !bytes.Equal(have.Parts[part], value) {
+					return invalidValue
+				}
+				continue
+			}
+			state, e := c.Records()
+			if e != nil || !retiredOutput(state, producer, key, have.ID) || state.Records[producer].Pins[key] != pins[key] || state.Records[producer].Outcome != "unknown" || ring.Pinned(pins, key).ID != "" {
 				return invalidValue
 			}
-			continue
 		}
-		ring[key] = []Version{{ID: pins[key], Type: "opaque", Parts: map[string][]byte{part: value}}}
+		ring[key] = append(ring[key], Version{ID: pins[key], Type: "opaque", Parts: map[string][]byte{part: value}})
 	}
 	return c.save(ring)
 }

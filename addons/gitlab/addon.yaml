@@ -4,7 +4,7 @@ metadata:
   name: gitlab
 
 spec:
-  version: 0.2.0
+  version: 0.3.0
   description: GitLab, installed by the GitLab Operator, as the managed Git server of a context.
 
   target:
@@ -36,7 +36,36 @@ spec:
         type: string
         description: Prefix of the dedicated S3 buckets, including the backup and restore buckets.
 
+      - name: storageHost
+        type: string
+        description: Trusted HTTPS endpoint shared by object storage and Toolbox.
+
+      - name: ldap
+        type: object
+        required: false
+
+      - name: oidc
+        type: object
+        required: false
+
+    objects:
+      - name: directory
+        kind: LDAPServer
+        required: false
+
+      - name: identity
+        kind: OIDCProvider
+        required: false
+
     secrets:
+      - name: ldapPassword
+        type: token
+        required: false
+
+      - name: oidcSecret
+        type: token
+        required: false
+
       - name: rootPassword
         type: usernamePassword
         description: The first password of the root account. GitLab always names that account root.
@@ -127,9 +156,65 @@ spec:
             status: "True"
 
     # Secret values never go to Git. Bootwright places them itself.
+    - name: dependencies
+      timeout: 10m
+      ansible:
+        playbook: ansible/check.yaml
+        observe: ansible/observe.yaml
+        retry: safe
+
+        target:
+          access: true
+
+        values:
+          - host
+          - databaseHost
+          - redisHost
+          - bucketPrefix
+          - storageHost
+          - ldap
+          - oidc
+
+        objects:
+          - directory
+          - identity
+
+        secrets:
+          - tls
+          - trustBundle
+          - databasePassword
+          - redisPassword
+          - objectStorageConnection
+          - backupStorageConfig
+          - ldapPassword
+          - oidcSecret
+
+        outputs:
+          - name: ldapBind
+            type: opaque
+            parts:
+              - password
+
+          - name: provider
+            type: opaque
+            parts:
+              - provider
+
     - name: secrets
       timeout: 5m
       placeSecrets:
+        - fromStep:
+            stepRef: dependencies
+            outputRef: ldapBind
+          namespace: gitlab-system
+          name: gitlab-directory
+
+        - fromStep:
+            stepRef: dependencies
+            outputRef: provider
+          namespace: gitlab-system
+          name: gitlab-oidc
+
         - inputRef: rootPassword
           namespace: gitlab-system
           name: gitlab-initial-root-password
@@ -171,6 +256,8 @@ spec:
           - databaseHost
           - redisHost
           - bucketPrefix
+          - ldap
+          - oidc
 
         target:
           facts:

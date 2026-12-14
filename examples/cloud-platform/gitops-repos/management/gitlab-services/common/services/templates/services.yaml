@@ -1,0 +1,189 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init
+  namespace: gitlab-services
+
+data:
+  01-gitlab.sh: |
+    set -eu
+    psql -v ON_ERROR_STOP=1 --username postgres --dbname postgres <<'SQL'
+    \getenv gitlab_password GITLAB_PASSWORD
+    CREATE ROLE gitlab LOGIN PASSWORD :'gitlab_password';
+    CREATE DATABASE gitlabhq_production OWNER gitlab;
+    \connect gitlabhq_production
+    CREATE EXTENSION IF NOT EXISTS amcheck;
+    CREATE EXTENSION IF NOT EXISTS btree_gist;
+    CREATE EXTENSION IF NOT EXISTS pg_trgm;
+    SQL
+    printf '%s\n' 'local all all trust' \
+      'hostssl gitlabhq_production gitlab all scram-sha-256 clientcert=verify-full' \
+      > "$PGDATA/pg_hba.conf"
+{{- range $name := list "postgres" "redis" }}
+{{- $pg := eq $name "postgres" }}
+{{- $port := ternary 5432 6379 $pg }}
+{{- $image := ternary $.Values.databaseImage $.Values.redisImage $pg }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: gitlab-services
+
+spec:
+  clusterIP: None
+
+  selector:
+    app: {{ $name }}
+
+  ports:
+    - port: {{ $port }}
+      targetPort: {{ $port }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}
+  namespace: gitlab-services
+
+spec:
+  serviceName: {{ $name }}
+  replicas: 1
+
+  selector:
+    matchLabels:
+      app: {{ $name }}
+
+  template:
+    metadata:
+      labels:
+        app: {{ $name }}
+
+    spec:
+      automountServiceAccountToken: false
+
+      securityContext:
+        runAsNonRoot: true
+
+        seccompProfile:
+          type: RuntimeDefault
+
+      containers:
+        - name: {{ $name }}
+          image: {{ $image | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+
+            capabilities:
+              drop:
+                - ALL
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              umask 077
+              cp /tls/tls.key /tmp/server.key
+              chmod 0600 /tmp/server.key
+              {{- if $pg }}
+              exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/tls/tls.crt \
+                -c ssl_key_file=/tmp/server.key -c ssl_ca_file=/trust/ca.crt \
+                -c unix_socket_directories=/tmp
+              {{- else }}
+              {
+                echo 'port 0'
+                echo 'tls-port 6379'
+                echo 'tls-cert-file /tls/tls.crt'
+                echo 'tls-key-file /tmp/server.key'
+                echo 'tls-ca-cert-file /trust/ca.crt'
+                echo 'tls-auth-clients no'
+                echo 'dir /data'
+                echo 'appendonly yes'
+                echo 'maxmemory-policy noeviction'
+                printf 'requirepass %s\n' "$(cat /login/password)"
+              } | redis-server -
+              {{- end }}
+          {{- if $pg }}
+          env:
+            - name: PGDATA
+              value: /data/pgdata
+
+            - name: PGHOST
+              value: /tmp
+
+            - name: POSTGRES_PASSWORD_FILE
+              value: /admin/password
+
+            - name: GITLAB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: database
+                  key: password
+          {{- end }}
+          readinessProbe:
+            tcpSocket:
+              port: {{ $port }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+
+            - name: tls
+              mountPath: /tls
+              readOnly: true
+
+            - name: trust
+              mountPath: /trust
+              readOnly: true
+
+            {{- if $pg }}
+
+            - name: admin
+              mountPath: /admin
+              readOnly: true
+
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+            {{- else }}
+
+            - name: login
+              mountPath: /login
+              readOnly: true
+            {{- end }}
+
+      volumes:
+        - name: tls
+          secret:
+            secretName: {{ ternary "databasetls" "redistls" $pg }}
+
+        - name: trust
+          secret:
+            secretName: trust
+        {{- if $pg }}
+
+        - name: admin
+          secret:
+            secretName: administrator
+
+        - name: init
+          configMap:
+            name: postgres-init
+        {{- else }}
+
+        - name: login
+          secret:
+            secretName: redis
+        {{- end }}
+
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        storageClassName: {{ $.Values.storageClass | quote }}
+
+        accessModes:
+          - ReadWriteOnce
+
+        resources:
+          requests:
+            storage: {{ ternary "50Gi" "10Gi" $pg }}
+{{- end }}

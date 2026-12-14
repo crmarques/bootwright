@@ -20,6 +20,9 @@ func (c Context) Records() (*engine.State, error) {
 	// A reader can cross the two atomic renames. Retry a disagreement once
 	// without waiting for a writer. Never synthesize an empty ownership ledger.
 	for range 2 {
+		if pending, _, err := c.pendingRecords(); err != nil || pending != nil {
+			return pending, err
+		}
 		data, err := os.ReadFile(filepath.Join(c.dir, "records"))
 		if errors.Is(err, os.ErrNotExist) {
 			if c.checkJournal(&engine.State{}) != nil {
@@ -84,6 +87,15 @@ func (c Context) SaveWithEvent(state *engine.State) (Event, error) {
 		return Event{}, err
 	}
 	defer unlock()
+	pending, raw, err := c.pendingRecords()
+	if err != nil {
+		return Event{}, err
+	}
+	if pending != nil {
+		if err = c.publishRecords(pending.Last.ID, raw); err != nil {
+			return Event{}, err
+		}
+	}
 	path := filepath.Join(c.dir, "records")
 	prior, err := os.ReadFile(path)
 	var revision [sha256.Size]byte
@@ -101,10 +113,10 @@ func (c Context) SaveWithEvent(state *engine.State) (Event, error) {
 	if err = os.MkdirAll(dir, 0700); err != nil {
 		return Event{}, err
 	}
-	if err = writeFile(filepath.Join(dir, op.ID+".json"), data); err != nil {
+	if err = c.prepareRecords(revision, data); err != nil {
 		return Event{}, err
 	}
-	if err = writeFile(path, data); err != nil {
+	if err = c.publishRecords(op.ID, data); err != nil {
 		return Event{}, err
 	}
 	state.Revision = sha256.Sum256(data)

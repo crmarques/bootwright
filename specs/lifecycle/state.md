@@ -294,6 +294,23 @@ recovery hold. A missing, changed or expired review stops progress with
 preview. The interval limits admission. It never authorizes automatic
 unfencing, promotion or a change of owner.
 
+### Controller publication and repository export
+
+The durable `records.pending` intent commits the operation snapshot and
+its predecessor digest together. Readers use the matching pending version
+without repairing it. Under the records lock the next writer completes
+both projections before checking its own revision. Corrupt or unrelated
+projections block publication. Preserve them for independent inspection.
+
+`recovery export-git --name <repository> --output-file <file>` writes a
+private, unencrypted Git bundle. Verify the recorded publication receipt
+and branch before exporting its commit and reachable history. An explicit
+`--synced` selects the last confirmed remote tip only if it descends from
+the publication. Reject this override under any recovery hold. Under a
+recovery hold require the matching selected revision. Leave local drafts,
+other refs, credentials, remotes and hooks out. A repository bundle alone
+cannot prove service identity or authorize cutover.
+
 ### Disaster recovery
 
 - **STATE-62** After restore or confirmed loss of the managed Git authority,

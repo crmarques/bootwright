@@ -121,6 +121,10 @@ func PlanRotation(ctx context.Context, run *engine.Execution, available bool) (*
 		}
 		if existing != nil {
 			rec.NewIDs = existing.NewIDs
+			rec.Retired = maps.Clone(existing.Retired)
+			if !validRetirement(rec) {
+				return nil, rotationPending
+			}
 			if digest(rec) != digest(existing) {
 				return nil, rotationPending
 			}
@@ -202,7 +206,21 @@ func (r *Rotation) Review(ctx context.Context) (string, error) {
 
 	return digest(proof), nil
 }
+func validRetirement(g engine.GrantRotation) bool {
+	for role, id := range g.Retired {
+		if (role != "reader" && role != "writer") || id <= 0 || g.OldIDs[role] != id || len(g.NewIDs) != 2 || id == g.NewIDs["reader"] || id == g.NewIDs["writer"] {
+			return false
+		}
+	}
+	return true
+}
 func (r *Rotation) Retire(ctx context.Context, pin string) error {
+	if !validRetirement(r.Record) {
+		return grantRefused
+	}
+	if r.Record.Retired == nil {
+		r.Record.Retired = map[string]int64{}
+	}
 	for _, role := range []string{"reader", "writer"} {
 		if err := r.verify(ctx); err != nil {
 			return err
@@ -215,6 +233,15 @@ func (r *Rotation) Retire(ctx context.Context, pin string) error {
 		}
 		if err := r.adapter.Retire(ctx, r.Record.Previous, role, r.Record.OldIDs[role]); err != nil {
 			return err
+		}
+		// The adapter also verifies absence on replay. Never assume a
+		// completed revoke merely because its checkpoint survived.
+		if r.Record.Retired[role] == 0 {
+			r.Record.Retired[role] = r.Record.OldIDs[role]
+			r.run.State.Rotation = &r.Record
+			if err := r.run.Save(r.run.State); err != nil {
+				return err
+			}
 		}
 	}
 	r.run.State.Rotation = nil

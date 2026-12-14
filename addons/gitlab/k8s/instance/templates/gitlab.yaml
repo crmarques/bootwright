@@ -34,6 +34,7 @@ spec:
 
           annotations:
             route.openshift.io/termination: edge
+            haproxy.router.openshift.io/hsts_header: max-age=31536000
 
           tls:
             enabled: true
@@ -70,6 +71,41 @@ spec:
             key: password
 
         appConfig:
+          {{- with .Values.ldap }}
+          ldap:
+            servers:
+              main:
+                label: Corporate directory
+                host: {{ .host | quote }}
+                port: {{ .port }}
+                uid: {{ .uid | quote }}
+                bind_dn: {{ .bindDN | quote }}
+                base: {{ .baseDN | quote }}
+                user_filter: {{ .filter | quote }}
+                encryption: simple_tls
+                verify_certificates: true
+                allow_username_or_email_login: false
+                block_auto_created_users: true
+
+                password:
+                  secret: gitlab-directory
+                  key: password
+
+          {{- end }}
+          omniauth:
+            enabled: {{ if .Values.oidc }}true{{ else }}false{{ end }}
+            blockAutoCreatedUsers: true
+            autoLinkLdapUser: false
+            {{- if .Values.oidc }}
+
+            allowSingleSignOn:
+              - openid_connect
+
+            providers:
+              - secret: gitlab-oidc
+                key: provider
+            {{- end }}
+
           object_store:
             enabled: true
 

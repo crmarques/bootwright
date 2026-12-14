@@ -280,6 +280,17 @@ by another controller remain with that controller.
   If no independent copy covers the new version, leave both active and
   end with `apply.pending-object`. Record the [backup](../lifecycle/state.md)
   and its receipt between invocations, then repeat the original command.
+For a changed shared login, storage key or add-on service credential,
+verify overlap through the native owner. Place a protected review under
+`/etc/bootwright/services/<context ID>/<secret name>.json`. Include `context`,
+`secret`, `previous` and `next` version IDs, distinct `oldGrant` and
+`newGrant` identifiers, `overlap` set to true, the independent keyring
+`copy` ID, `consumers` mapping every enrolled dependent step to its native
+identity, `checked` and `expires`. Limit the window to 15 minutes. Renew
+the proof with the same grant IDs for interrupted work. This authorizes
+a switch only. Never revoke either grant based on this file. If the
+service accepts a single login, use the vendor maintenance procedure.
+
 - **SECRETS-43** After interruption Bootwright MUST observe native ids,
   version receipts and consumer access before continuing the pinned
   migration. Preserve working access on failure. An uncertain registration

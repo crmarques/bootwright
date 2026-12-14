@@ -33,7 +33,7 @@ type inspectedDisk struct {
 }
 
 func (i rootInspection) selectRoot(now time.Time, claim string, hw *api.MachineHardware) (inspectedDisk, error) {
-	if i.Claim != claim || claim == "" || i.Inspected.IsZero() || i.Inspected.After(now) || !now.Before(i.Expires) {
+	if i.Claim != claim || claim == "" || i.Inspected.IsZero() || i.Inspected.After(now) || !now.Before(i.Expires) || i.Expires.Sub(i.Inspected) > 30*time.Minute || len(i.Disks) > 256 {
 		return inspectedDisk{}, diskUnproved
 	}
 	disk, err := i.matchRoot(hw)
@@ -93,21 +93,28 @@ func (i rootInspection) matchRoot(hw *api.MachineHardware) (inspectedDisk, error
 }
 
 func rootProof(owner, name, claim string, hw *api.MachineHardware) (inspectedDisk, error) {
+	proof, err := inspectionFor(owner, name)
+	if err != nil {
+		return inspectedDisk{}, err
+	}
+	return proof.selectRoot(time.Now(), claim, hw)
+}
+func inspectionFor(owner, name string) (rootInspection, error) {
 	file := filepath.Join("/etc/bootwright/inventory", owner, name+".json")
 	guard := nativefs.Ownership{Owners: nativefs.RootOwner, Sticky: nativefs.StickyRefused}
 	st, err := guard.Walk(file)
 	if err != nil || !st.Mode().IsRegular() || st.Size() > 1<<20 {
-		return inspectedDisk{}, diskUnproved
+		return rootInspection{}, diskUnproved
 	}
 	data, err := os.ReadFile(file)
 	if err != nil {
-		return inspectedDisk{}, diskUnproved
+		return rootInspection{}, diskUnproved
 	}
 	var proof rootInspection
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if dec.Decode(&proof) != nil || dec.Decode(new(any)) != io.EOF {
-		return inspectedDisk{}, diskUnproved
+		return rootInspection{}, diskUnproved
 	}
-	return proof.selectRoot(time.Now(), claim, hw)
+	return proof, nil
 }

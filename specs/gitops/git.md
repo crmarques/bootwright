@@ -131,7 +131,14 @@ The marks and context id stay in protected storage and recovery material
   supported by that release. Keep the manifest local for bootstrap and
   transfer the same resources to Git. Do not install GitLab through OLM.
   Require a [supplier and recovery procedure](bindings.md#direct-delivery)
-  per external requirement.
+  per external requirement. Service topology belongs to the package.
+  The initial managed profile uses one PostgreSQL instance and one Redis
+  instance. It makes no availability guarantee. Preserve retained volumes
+  and existing credentials during repair. A Git copy protects selected
+  repository history, not the database, buckets, platform secrets or CI data.
+  Configure optional LDAPS and OIDC through object references and separate
+  client Secrets. Reject mismatched issuers, callbacks and endpoints. Keep
+  automatic identity linking and unrestricted account creation disabled.
   Before starting the instance, verify authenticated TLS access to the
   database, Redis and all required storage buckets using the package inputs.
   For a self-contained deployment, resolve these inputs from the

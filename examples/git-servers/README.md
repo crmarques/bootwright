@@ -25,6 +25,23 @@ contain the selected package. The checked-in example layers use GitLab.
 The [planner test](../../internal/plan/plan_test.go) exercises both
 variants, including the initial service before management enrollment.
 
+Remove `addon-bindings/gitlab-services.yaml` and the GitLab-only
+`clusters/ceph-stretch/gitlab-buckets/` directory when choosing Gitea or
+supplying your own data services. For GitLab with independent services,
+use the [binding](gitlab-external-services/git-server.yaml) and its
+[Secret declarations](gitlab-external-services/git.yaml). Supply
+their values privately before bootstrap.
+
+### Optional GitLab identity providers
+
+In a fresh cloud example replace `addon-bindings/git-server.yaml` with
+[the identity binding](gitlab-identity/git-server.yaml). Add
+[the token declarations](gitlab-identity/gitlab-auth.yaml) under `secrets/`.
+This example shares the declared directory and issuer with Ceph. Register
+a separate GitLab client, provision the two values through the keyring and
+verify the [callback and CA trust](../../addons/gitlab/README.md#dependencies-and-inputs).
+Regenerate the management layer before bootstrap.
+
 ## Existing service
 
 For an existing [GitHub](github-external.yaml) or [GitLab](gitlab-external.yaml)

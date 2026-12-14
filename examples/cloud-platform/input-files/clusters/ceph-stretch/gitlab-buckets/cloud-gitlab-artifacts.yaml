@@ -1,0 +1,9 @@
+apiVersion: bootwright.io/v1alpha1
+kind: CephObjectBucket
+metadata:
+  name: cloud-gitlab-artifacts
+
+spec:
+  clusterRef: ceph-stretch
+  objectGatewayRef: rgw-default
+  ownerRef: gitlab

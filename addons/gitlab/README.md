@@ -28,15 +28,17 @@ HTTPS API for [group and project access](../../specs/gitops/git.md#the-server).
 
 ## Dependencies and inputs
 
-The operator supplies the external services, access and DNS independently
-of this GitLab instance. Restore those dependencies before attempting to
-bring Git back. The binding supplies the following values.
+Use [gitlab-services](../gitlab-services/README.md) and the declared Ceph
+buckets for a simple deployment, or supply independent services. The
+add-ons own sizing, replication and availability. Restore dependencies
+before starting GitLab. Supply DNS independently in either mode.
 
 | Input | What must be ready |
 | --- | --- |
 | `chartVersion` | The installed operator must support the chosen chart. |
 | `host` | DNS points to the OpenShift router. The certificate, GitServer URL, engine trust configuration and Application URLs use this same host. |
 | `storageClass` | Gitaly uses the `dataFoundation` block storage class. |
+| `storageHost` | DNS name of the HTTPS S3 endpoint. Both the application and Toolbox credentials must identify this endpoint. |
 | `databaseHost` | The [external PostgreSQL service](https://docs.gitlab.com/charts/advanced/external-db/) accepts `gitlab` on port 5432 for `gitlabhq_production` with the required extensions, certificate chain and hostname verification. |
 | `redisHost` | The [external Redis service](https://docs.gitlab.com/charts/advanced/external-redis/) accepts authenticated TLS connections on port 6379. |
 | `bucketPrefix` | The [S3 service](https://docs.gitlab.com/charts/advanced/external-object-storage/) provides a separate bucket per enabled object type and separate backup and restore buckets. Render the instance chart to obtain the exact names under `global.appConfig`. |
@@ -53,6 +55,25 @@ Secret inputs stay in the keyring. The `secrets` step places the following input
 | `objectStorageConnection` | `opaque`, part `connection` with the GitLab consolidated object storage connection, including endpoint and credentials. |
 | `backupStorageConfig` | `opaque`, part `config` with the separate Toolbox S3 configuration. |
 | `trustBundle` | `caBundle` trusted by Git clients. |
+
+The `dependencies` step needs PyYAML in the qualified Ansible runtime and
+`psql`, `redis-cli` with TLS, `openssl` and `curl` with AWS SigV4 under
+`/usr/bin` on the controller. For the packaged services it also needs
+permission to forward their ports through `oc`. It checks DNS, the server
+certificate and key, PostgreSQL mutual TLS and extensions, Redis authentication
+and the 13 S3 buckets. Apply writes, reads and deletes a random probe object.
+Observation only reads. If a probe is interrupted, review orphan objects
+with the `bootwright-probe-` prefix before cleanup.
+
+For directory sign-in, bind `inputs.objects.directory` to an `LDAPServer`,
+`inputs.secrets.ldapPassword` to a token and `inputs.values.ldap` to the
+host, port, uid, bindDN, baseDN and filter. The LDAPS URL must match the
+declared server. For OpenID Connect bind `inputs.objects.identity` to an
+`OIDCProvider`, `inputs.secrets.oidcSecret` to a token and `inputs.values.oidc`
+to issuerURL and clientID. Register the callback at
+`https://<host>/users/auth/openid_connect/callback`. The package uses
+discovery and PKCE. Keep local administrator access during enrollment.
+Check that new identities await approval and cannot link existing accounts.
 
 The template assumes the GitLab components trust the external services'
 certificate authorities. Check their actual connections, credentials and
@@ -107,6 +128,30 @@ recovery point. To restore GitLab identities and application state, preserve
 the [GitLab backups and Rails secrets](https://docs.gitlab.com/charts/backup-restore/backup/)
 separately. The Toolbox credentials configure storage only. The package
 schedules no backups.
+
+### Recovering repository history
+
+1. Schedule `bootwright git sync`, monitor its last success and keep an
+   independently verified encrypted recovery archive off the controller.
+   Confirm the selected commits and backup date meet the recovery objective.
+2. After confirmed loss, fence the former service and hold reconciliation.
+   With a surviving controller, run `bootwright recovery export-git --name blueprint --output-file blueprint.bundle`
+   and repeat for each published layer. For newer upstream edits, export
+   a separate `--synced` bundle before restoring any archive. Compare
+   the two commits and verify the recovery selection independently.
+   Protect the unencrypted bundles as private Git history. Verify the single branch and commit with `git bundle list-heads`
+   and clone each into an isolated directory before using it.
+3. If the controller was lost too, authenticate and restore the independent
+   archive first. Export only the selected publication receipts. Keep newer
+   changes separate and avoid pulling current release tags during restore.
+4. Restore the original application and grants with matching vendor
+   backups when available. A fresh add-on installation requires isolated
+   storage, DNS, credentials and new Owner enrollment. Import the reviewed
+   history into empty repositories using native Git. Verify project IDs,
+   branch protections, reader isolation and every commit before cutover.
+   A replacement project needs a new trust decision. The existing history
+   repair path refuses a substituted identity. Keep writers held until the
+   cluster and data checks pass.
 
 ## Qualification still required
 

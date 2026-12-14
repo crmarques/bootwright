@@ -100,7 +100,7 @@ func (d cephInstall) prepareScope(ctx context.Context) (cephJob, error) {
 	}
 	j.release = spec.Release
 	record := state.Records[id]
-	if record.Outcome == "done" {
+	if record.Outcome == "done" || record.Outcome == "retiring" {
 		live := *spec
 		if record.Initial != "" && record.Initial != d.steps[id].Initial {
 			prior, e := d.historical(ctx, record.CreationCommit, d.op.SecretVersions)

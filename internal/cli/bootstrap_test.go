@@ -19,6 +19,11 @@ func TestBootstrapScopes(t *testing.T) {
 		if err := os.CopyFS(dir, os.DirFS(inputs)); err != nil {
 			t.Fatal(err)
 		}
+		for _, path := range []string{"addon-bindings/gitlab-services.yaml", "clusters/ceph-stretch/gitlab-buckets"} {
+			if err := os.RemoveAll(filepath.Join(dir, path)); err != nil {
+				t.Fatal(err)
+			}
+		}
 		for dest, source := range map[string]string{
 			"addon-bindings/git-server.yaml": "git-server.yaml",
 			"git/servers/platform-git.yaml":  "platform-git.yaml",

@@ -18,20 +18,35 @@ type Remover interface {
 }
 
 type Retirement struct {
-	State     *State
-	Operation *Operation
-	Receivers map[string]string
-	Drivers   map[string]Driver
-	Check     map[string]func(context.Context) error
-	Save      func(*State) error
-	Cleanup   func(string, Record) error
+	CheckStopped func(plan.Step, Record) bool
+	State        *State
+	Operation    *Operation
+	Receivers    map[string]string
+	Drivers      map[string]Driver
+	Check        map[string]func(context.Context) error
+	Save         func(*State) error
+	Cleanup      func(string, Record) error
 }
 
 func (r Retirement) inspect(ctx context.Context, s plan.Step) (Decision, error) {
+	rec := r.State.Records[s.ID]
+	if rec.StopRequired && (r.CheckStopped == nil || !r.CheckStopped(s, rec)) {
+		return Decision{}, errors.New("safety.unknown-state: verify worker termination before retirement")
+	}
+	return r.observe(ctx, s)
+}
+
+func (r Retirement) observe(ctx context.Context, s plan.Step) (Decision, error) {
 	rec, ok := r.State.Records[s.ID]
 	d := Decision{Step: s.ID, Decision: "retired", Pin: rec.Identity}
 	if !ok {
 		return d, nil
+	}
+	for _, id := range s.RetireWith {
+		child := r.State.Records[id]
+		if s.Action != "destroy" || id == s.ID || child.Object != id || child.Identity == "" || child.Creator == "" || child.Outcome != "done" || child.Recipe != nil {
+			return d, errors.New("destroy.in-use: invalid dependent inventory")
+		}
 	}
 	if s.Action == "forget" {
 		d.Decision = "forget"
@@ -75,6 +90,9 @@ func (r Retirement) inspect(ctx context.Context, s plan.Step) (Decision, error) 
 		d.Decision = "absent"
 	case o.State == "present" && o.Verified && o.Identity == rec.Identity:
 		d.Decision = "remove"
+		if s.Action == "destroy" && o.Pin != "" {
+			d.Pin = o.Pin
+		}
 		if s.Action == "remove" && s.Binding != nil {
 			if o.Pin == "" {
 				return d, errors.New("destroy.in-use: missing inventory proof")
@@ -180,9 +198,15 @@ func (r Retirement) retireStep(ctx context.Context, s plan.Step, approved Decisi
 		rec.Receiver = r.Receivers[s.ID]
 	}
 	rec.Operation = r.Operation.ID
-	// Add-on outputs and undo are bound to the provisioning attempt.
-	if s.Binding == nil {
-		rec.Attempt++
+	// Native installation material and add-on outputs both belong to the
+	// provisioning attempt. A retry must address the same withdrawal.
+	if rec.RetirementID == "" {
+		rec.RetirementID = r.Operation.ID
+	}
+	rec.StopRequired = r.CheckStopped != nil && (d.Decision == "remove" || d.Decision == "detach")
+	if rec.StopRequired {
+		rec.RetirementAttempt++
+		rec.RetirementPin = d.Pin
 	}
 	rec.Outcome = "retiring"
 	rec.ObservedAt = time.Now().UTC()
@@ -208,7 +232,12 @@ func (r Retirement) retireStep(ctx context.Context, s plan.Step, approved Decisi
 		if err = ctx.Err(); err != nil {
 			return err
 		}
-		after, err := r.inspect(ctx, s)
+		if actionErr != nil && rec.StopRequired {
+			return errors.New("safety.unknown-state: verify worker termination before resuming removal")
+		}
+		// Synchronous return lets this call inspect the postcondition.
+		// A restarted process must pass the durable worker gate first.
+		after, err := r.observe(ctx, s)
 		if err != nil || after.Decision != "absent" {
 			return errors.Join(errors.New("destroy: absence not proved"), err, actionErr)
 		}
@@ -221,6 +250,7 @@ func (r Retirement) retireStep(ctx context.Context, s plan.Step, approved Decisi
 			return err
 		}
 	}
+	rec.StopRequired = false
 	rec.Outcome = "removed"
 	if s.Action == "detach" {
 		rec.Outcome = "detached"
@@ -231,6 +261,14 @@ func (r Retirement) retireStep(ctx context.Context, s plan.Step, approved Decisi
 		rec.Outcome = "released"
 	}
 	rec.ObservedAt = time.Now().UTC()
+	// Publish all subordinate retirements with the parent's verified
+	// absence. No intermediate snapshot may orphan a native child.
+	for _, id := range s.RetireWith {
+		child := r.State.Records[id]
+		child.Operation, child.RetirementID, child.ObservedAt, child.Outcome = rec.Operation, rec.RetirementID, rec.ObservedAt, "removed"
+		r.State.Retired[id] = append(r.State.Retired[id], child)
+		delete(r.State.Records, id)
+	}
 	r.State.Retired[s.ID] = append(r.State.Retired[s.ID], rec)
 	delete(r.State.Records, s.ID)
 	if err = r.Save(r.State); err != nil {

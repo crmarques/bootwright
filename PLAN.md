@@ -17,6 +17,57 @@ Use the [production scenario review](PRODUCTION.md) to choose failure
 drills, compare local evidence with live results and identify when
 an operator must take over.
 
+## Planned workflows awaiting implementation
+
+### P07 Independent publication approval
+
+1. The repository administrator protects the branch, review policy and
+   verifier image separately. Give the verifier read-only access to the
+   proposed merge and its dependencies. Keep deployment keys, protected
+   outputs and the publication job outside the checking environment.
+2. Freeze the project IDs, old tips, prospective commits, package digests,
+   renderer binaries and target inventory. Run admission and `git check`
+   on that set. Rebuild every affected overlay in a clean sandbox without
+   hooks, network, secrets or candidate executable code. Include consumers
+   of changed shared files and indirect dependencies.
+3. Compare the rendered identities, permissions and destinations with the
+   enrolled scope. Require an independent administrator for changes to
+   grants, roots, shared paths or bootstrap order. Prove each engine can
+   read its layer and cannot read another layer or `blueprint`.
+4. A separate trusted publisher verifies the verifier identity and evidence,
+   then installs the short-lived [publication review](specs/gitops/compatibility.md#before-publication).
+   Re-read all tips and inputs before each conditional push. Recompute
+   approval after any change. Resume a partial promotion only at the same
+   checked set. Keep reconciliation held until the full set is verified.
+
+Acceptance requires rejection of a changed renderer, moved dependency,
+unapproved child, cross-project reader, forged review and interrupted
+promotion. Exercise both a first publication and a protected merge.
+
+### P12 Reconciliation after hub failover
+
+1. Inventory the old and proposed hub IDs, affected Fleet bindings, native
+   import owner, members, child UIDs, repository pins and reader grants.
+   Freeze writers and independently verify a recoverable data point.
+2. The operator performs the [site recovery](specs/gitops/fleet.md#site-recovery)
+   using ACM and Fusion Data Foundation. Require positive fencing of the
+   old hub, storage promotion and exclusive native import ownership. A
+   timeout or a changed Fleet declaration cannot authorize a transfer.
+3. Verify the new active hub and each ACM member ID. Record a protected
+   transition with the two hub IDs and immutable revisions. Stage the
+   affected roots and children paused. Leave named cluster bindings alone.
+4. Check destination, data sample and read scope before releasing one
+   reconciliation owner per target. Journal each verified transfer. On
+   restart re-read both sides and resume only the outstanding actions.
+   If authority is ambiguous, hold both writers and require fresh fencing.
+5. Before readmission, isolate the former hub, remove stale Applications
+   without cascading workload deletion, revoke its superseded grants and
+   verify it cannot write. Rejoin it as passive through the native owner.
+   Failback requires a separately approved transition.
+
+Acceptance covers a partition, a lost hub, duplicate imports, return of the
+old hub, interruption at every step and a new Git change with one writer.
+
 ## What works today
 
 The [Go API](api/v1alpha1/README.md) reads typed documents, retains the
@@ -372,9 +423,10 @@ cluster needs a completed join and a matching Node UID for every addition.
 DEC-95 remains a proposal. Qualify the installed sudo rule, account
 directory and audit log on an isolated controller before enabling it.
 
-[Disk discovery](internal/providers/discover.go) reads a verified Redfish
-inventory. It cannot prove that a disk is blank. A separate inspection
-must supply that fact. [Media release](internal/providers/insert.go) requires
+[Disk discovery](internal/providers/discover.go) uses Redfish or an
+independently supplied [RAM-only inventory](scripts/inspect-root.py).
+Installation requires a fresh proof of a blank root disk. The operator
+boots the trusted inspection image and authenticates the result. [Media release](internal/providers/insert.go) requires
 the interrupted OpenShift attempt and a completed insertion receipt. The
 adapter checks the private address digest or native volume identity at
 release. Missing evidence blocks ejection from an occupied slot.
@@ -442,7 +494,7 @@ systems and evidence of reconciliation.
 
 ### Release blockers
 
-[TestLifecycle](internal/cli/cli_test.go) binds all 212 steps of the
+[TestLifecycle](internal/cli/cli_test.go) binds all 236 steps of the
 cloud example and rejects any attempt to contact a live system. Run
 `./scripts/go test -count=1 -v ./internal/cli -run '^TestLifecycle$'`
 to check coverage after changing the graph. A bound driver may still
@@ -575,7 +627,7 @@ results so that the same checks can run after a change or a restore.
   Repeating the operation creates no duplicate resources. Run twice in
   separate contexts, first with empty generic folders ready for a merge,
   then with reviewed initial layer content and verified workloads. Record
-  what PostgreSQL, Redis, storage, DNS and trust were supplied independently.
+  which services the add-ons created, which inputs came from outside and how to recover each one.
 - **Transfer control.** Use one storage integration and one application.
   Interrupt the export and the hand-off. Merge a concurrent change and
   verify it cannot activate an unprepared child. Resume on the approved

@@ -82,6 +82,8 @@ func (c *command) checkUsage(cmd *cobra.Command) error {
 			return invalid("select one repository with --name")
 		}
 		required = "from-dir"
+	case "recovery export-git":
+		required = "name output-file"
 	case "recovery backup":
 		required = "output-file"
 	case "recovery restore", "access set":

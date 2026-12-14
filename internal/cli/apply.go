@@ -284,6 +284,9 @@ func (c *command) apply(ctx context.Context) error {
 		}
 	}
 	if !continuing && point == nil && c.verb() == "apply" {
+		if err = providers.PlanServiceCredentials(ctx, active, op, state); err != nil {
+			return err
+		}
 		if err = providers.PlanScopedTrust(ctx, active, b, op, state, !pending); err != nil {
 			return err
 		}
@@ -293,7 +296,7 @@ func (c *command) apply(ctx context.Context) error {
 			return err
 		}
 	}
-	run := engine.Execution{State: state, Operation: op, Drivers: drivers, Save: c.recordProgress(active)}
+	run := engine.Execution{State: state, Operation: op, Drivers: drivers, Save: c.recordProgress(active), CheckStopped: c.workerCheck(active.ID, drivers)}
 	verifyOnly := point != nil && c.verb() == "apply" && len(point.Survivors) > 0
 	var claims providers.RecoveredClaims
 	if verifyOnly {
@@ -389,6 +392,12 @@ func (c *command) apply(ctx context.Context) error {
 	}
 	if reviewedHead != "" && reviewedHead != op.Commit {
 		preview["preservedBlueprint"] = reviewedHead
+	}
+	if len(op.Credentials) > 0 {
+		preview["credentialChanges"] = op.Credentials
+		for _, name := range slices.Sorted(maps.Keys(op.Credentials)) {
+			effects = append(effects, map[string]any{"class": "access", "object": "Secret/" + name, "action": "switch", "transition": op.Credentials[name]})
+		}
 	}
 	if reviewedPins != nil && !maps.Equal(op.Commits, reviewedPins) {
 		preview["preservedHeads"] = reviewedPins
@@ -518,6 +527,9 @@ func (c *command) apply(ctx context.Context) error {
 		}
 	}
 	if point == nil {
+		if err = providers.VerifyServiceCredentials(ctx, active, op, state); err != nil {
+			return err
+		}
 		if err = providers.VerifyTrust(ctx, active, op, state); err != nil {
 			return err
 		}

@@ -28,7 +28,7 @@ replay, controller recovery, power operations and removal through the CLI agains
 KubeVirt API fixture. The [libvirt lab](examples/libvirt-lab/README.md)
 shows managed networks, a shared VLAN trunk and a stopped guest. [Other offline tests](PLAN.md#runtime-implementation)
 cover SSH trust, hardware claims, managed services and Git layer edits.
-The cloud example has drivers for all 212 planned steps. Offline tests
+The cloud example has drivers for all 236 planned steps. Offline tests
 cover package rendering, GitOps seed commits, authenticated Git transfers,
 online blueprint review, history repair and native Ceph request validation. The [release blockers](PLAN.md#release-blockers)
 include live verification of OS and cluster installation, GitLab bootstrap,

@@ -1,0 +1,9 @@
+apiVersion: bootwright.io/v1alpha1
+kind: CephObjectUser
+metadata:
+  name: gitlab
+
+spec:
+  clusterRef: ceph-stretch
+  objectGatewayRef: rgw-default
+  accessKeyRef: gitlab-object-key

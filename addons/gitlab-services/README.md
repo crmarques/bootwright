@@ -1,6 +1,6 @@
 # GitLab data services
 
-This package is a candidate for the [managed Git bootstrap](../../specs/gitops/git.md).
+This package provides data services for the [managed Git bootstrap](../../specs/gitops/git.md).
 It runs on the GitLab target. It requires the Data Foundation block storage
 class and a separate Ceph bucket for each object category, backup and restore.
 The declared buckets and their owner are infrastructure dependencies.
@@ -15,9 +15,9 @@ The connection playbook produces only private files. Its observer compares
 the pinned inputs against all four recorded outputs. Missing evidence after
 a previous attempt must block reuse until recovery. Retrying file generation
 does not modify servers or data. The service readiness checks do not prove
-authentication. Before deploying GitLab, the executor must independently
-verify database access, authenticated Redis TLS, and read and write access to
-the intended buckets with the actual credentials (GIT-5).
+authentication. Before deploying GitLab, its dependency step verifies
+database access, authenticated Redis TLS and read and write access to the
+intended buckets with the actual credentials (GIT-5).
 
 These are single-replica workloads. They require live qualification of the
 images, arbitrary UID support, TLS, storage, backups, restoration and rotation.
