@@ -1,0 +1,171 @@
+{
+  "format": 1,
+  "implemented": {
+    "gitlabProbes": [
+      "psql",
+      "redis-cli with TLS",
+      "openssl",
+      "curl with AWS SigV4"
+    ],
+    "runningClients": "same minor with independent digest approval"
+  },
+  "live-qualified": [],
+  "offline-tested": {
+    "cloud-platform": {
+      "addons": {
+        "ceph-tuning": {
+          "name": "tuned-profile",
+          "version": "0.1.0"
+        },
+        "ceph-upgrade-01": {
+          "from": {
+            "daemonImage": "ceph-9-rhel9:v9.9.1-27200",
+            "hostPackageVersion": "20.2.1-405.el9cp"
+          },
+          "name": "ceph-upgrade",
+          "to": {
+            "daemonImage": "ceph-9-rhel9:v9.9.2-27650",
+            "hostPackageVersion": "20.2.1-433.el9cp"
+          },
+          "version": "0.1.1"
+        },
+        "cert-manager": {
+          "channel": "stable-v1",
+          "name": "cert-manager",
+          "startingCSV": "cert-manager-operator.v1.19.0",
+          "version": "0.1.1"
+        },
+        "cluster-management": {
+          "channel": "release-2.16",
+          "engineChannel": "stable-2.11",
+          "engineStartingCSV": "multicluster-engine.v2.11.0",
+          "name": "acm",
+          "startingCSV": "advanced-cluster-management.v2.16.0",
+          "version": "0.1.0"
+        },
+        "cluster-release": {
+          "name": "openshift-release",
+          "version": "0.1.0"
+        },
+        "data-foundation": {
+          "catalogImage": "icr.io/cpopen/isf-data-foundation-catalog@sha256:2093b98971178a5859c38e50340c131420adeea3040b17d67ff17dda76e1bc4f",
+          "channel": "stable-4.22",
+          "name": "fdf-external-ceph",
+          "startingCSV": "odf-operator.v4.22.8",
+          "version": "0.1.1"
+        },
+        "fleet-policies": {
+          "name": "git-content",
+          "version": "0.1.1"
+        },
+        "git-server": {
+          "chartVersion": "10.6.1",
+          "manifestSHA256": "bd5832f03ad21bf424e93c848b3c6b4a619a48216d184aa1f6baf1feed9fe605",
+          "name": "gitlab",
+          "operator": "registry.gitlab.com/gitlab-org/cloud-native/gitlab-operator:3.6.1",
+          "version": "0.3.0"
+        },
+        "gitlab-services": {
+          "databaseImage": "docker.io/library/postgres:17.6",
+          "name": "gitlab-services",
+          "redisImage": "docker.io/library/redis:7.4.6",
+          "version": "0.1.0"
+        },
+        "gitops-engine": {
+          "channel": "gitops-1.20",
+          "name": "openshift-gitops",
+          "startingCSV": "openshift-gitops-operator.v1.20.0",
+          "version": "0.2.0"
+        },
+        "governance-quotas": {
+          "name": "git-content",
+          "version": "0.1.1"
+        },
+        "load-balancer": {
+          "channel": "stable",
+          "name": "metallb",
+          "startingCSV": "metallb-operator.v4.22.0-202611031655",
+          "version": "0.1.1"
+        },
+        "nmstate": {
+          "channel": "stable",
+          "name": "nmstate",
+          "startingCSV": "kubernetes-nmstate-operator.4.22.0-202611031655",
+          "version": "0.1.1"
+        },
+        "platform-apps": {
+          "name": "git-content",
+          "version": "0.1.1"
+        },
+        "secondary-networks": {
+          "name": "secondary-networks",
+          "version": "0.1.1"
+        },
+        "virtualization": {
+          "channel": "stable",
+          "name": "openshift-virtualization",
+          "startingCSV": "kubevirt-hyperconverged-operator.v4.22.0",
+          "version": "0.1.1"
+        }
+      },
+      "ceph": {
+        "daemonImage": "ceph-9-rhel9:v9.9.1-27200",
+        "hostPackageVersion": "20.2.1-405.el9cp"
+      },
+      "cephPreflight": "5.0.3-1.el9cp",
+      "openshift": {
+        "hub-east": {
+          "channel": "stable-4.22",
+          "git": "4.22.22",
+          "install": "4.22.22",
+          "openshift-clients": "4.22.22",
+          "openshift-install-fips": "4.22.22"
+        },
+        "hub-west": {
+          "channel": "stable-4.22",
+          "git": "4.22.22",
+          "install": "4.22.22",
+          "openshift-clients": "4.22.22",
+          "openshift-install-fips": "4.22.22"
+        },
+        "ocp-east": {
+          "channel": "stable-4.22",
+          "git": "4.22.22",
+          "install": "4.22.22",
+          "openshift-clients": "4.22.22",
+          "openshift-install-fips": "4.22.22"
+        },
+        "ocp-west": {
+          "channel": "stable-4.22",
+          "git": "4.22.22",
+          "install": "4.22.22",
+          "openshift-clients": "4.22.22",
+          "openshift-install-fips": "4.22.22"
+        }
+      },
+      "rhel": "rhel-9.8-x86_64-boot.iso"
+    },
+    "controller": {
+      "ansibleCore": "2.21.6",
+      "helm": "4.2.2",
+      "kustomize": "5.8.1",
+      "lockSHA256": "f4739abb72dd916d83089f39419dc6caf3d7119356a5bb3bcd8533097dbb97ef",
+      "pythonABIs": [
+        "3.14",
+        "3.12"
+      ],
+      "virtctl": "1.10.0"
+    },
+    "gitea-alternative": {
+      "image": "docker.gitea.com/gitea:28.4.0-rootless",
+      "name": "gitea",
+      "version": "0.1.0"
+    }
+  },
+  "unsupported": [
+    "cross-minor running clients",
+    "installer differing from installation release",
+    "GitLab chart outside the package schema",
+    "revoked tool digests"
+  ]
+}

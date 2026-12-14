@@ -36,6 +36,14 @@ examples/cloud-platform/
 
 ## The platform
 
+This is the production reference for [release qualification](../../QUALIFICATION.md).
+The [dependency test](../../internal/plan/reference_test.go) checks both
+virtualization chains, Ceph storage, the GitLab bootstrap sequence and
+GitOps adoption. Run `make check` after changing the example. Verify
+[placement](../../tests/test_contracts.py) and the selected versions together.
+The reference stops before Metro-DR policy deployment and independent
+management-plane recovery. ACM membership import remains attended.
+
 | Thing | Name | Notes |
 | --- | --- | --- |
 | Environment | `cloud-platform` | Sites `dc1`, `dc2`, `dc3`. |

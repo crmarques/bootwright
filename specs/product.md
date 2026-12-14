@@ -103,6 +103,18 @@ commands and dependencies for one topology.
   subsequent native changes before authorizing another Bootwright write.
   See the [handover checks](../HANDOVER.md).
 
+- **PRODUCT-15** The [reference manifest](../qualification.json) MUST
+  distinguish implemented paths, offline-tested combinations, live-qualified
+  releases and explicit exclusions. A change to an installation or Git
+  target requires a fresh comparison. A live qualification requires
+  independent evidence for that exact deployment and release.
+- **PRODUCT-16** [Acceptance exercises](../QUALIFICATION.md) MUST default
+  to reads and previews. Require an explicit phase and disposable context
+  identity for writes, separate consent for destructive tests and the
+  command's own approval. Collect only redacted outcomes. Never treat a
+  preview, a partial transition or a deliberate interruption as proof of
+  a completed deployment.
+
 ## Scenarios
 
 ### PRODUCT-S1 A first installation
@@ -167,3 +179,14 @@ Proves: PRODUCT-2, PRODUCT-8, PRODUCT-10.
 Plan two clusters at different supported releases using the same package
 contract. Each plan selects the declared tool and release data. Removing
 one required tool blocks its consumer without substituting another release.
+
+### PRODUCT-S8 Rehearse the reference deployment
+
+Proves: PRODUCT-15, PRODUCT-16.
+
+Select both workload clusters, their virtual hubs and the stretched
+storage cluster. Verify the [required dependency paths](../internal/plan/reference_test.go).
+Change one installer version without updating the manifest and confirm the
+comparison fails. In an isolated rehearsal verify a repeat with no writes.
+A missing child revision or a retirement approved for a different context
+must stop its phase without issuing a removal.

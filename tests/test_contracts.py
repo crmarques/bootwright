@@ -54,6 +54,41 @@ class PlatformContracts(unittest.TestCase):
             for path in INPUT.glob("addon-bindings/*.yaml")
         }
 
+    def test_reference_placement(self):
+        self.assertEqual(set(self.clusters), {"ocp-east", "ocp-west", "hub-east", "hub-west"})
+        sites = {site["name"] for site in read(INPUT / "environment.yaml")["spec"]["sites"]}
+        self.assertEqual(sites, {"dc1", "dc2", "dc3"})
+        machines = {}
+        for path in (INPUT / "infra/machines").rglob("*.yaml"):
+            for doc in yaml.safe_load_all(path.read_text()):
+                machines[doc["metadata"]["name"]] = doc["spec"]
+        for side, site in (("east", "dc1"), ("west", "dc2")):
+            host = "ocp-" + side
+            for cluster in (host, "hub-" + side):
+                nodes = read(INPUT / f"clusters/{cluster}/cluster.yaml")["spec"]["nodes"]
+                self.assertGreaterEqual(len(nodes), 3)
+                for node in nodes:
+                    machine = machines[node["machineRef"]]
+                    self.assertEqual(machine["siteRef"], site)
+                    backend = machine["hardware"]
+                    if cluster == host:
+                        self.assertTrue(backend["hostRef"])
+                    else:
+                        provider = read(INPUT / f"infra/providers/{backend['providerRef']}.yaml")
+                        self.assertEqual(provider["spec"]["kubevirt"]["hostClusterRef"], host)
+        storage = read(INPUT / "clusters/ceph-stretch/cluster.yaml")["spec"]["topology"]
+        stretch = storage["stretch"]
+        self.assertEqual(set(stretch["dataSiteRefs"]), {"dc1", "dc2"})
+        self.assertEqual(machines[stretch["tiebreakerMachineRef"]]["siteRef"], "dc3")
+        data_sites = {machines[h["machineRef"]]["siteRef"] for h in storage["hosts"]
+                      if "osd" in h.get("labels", [])}
+        self.assertEqual(data_sites, set(stretch["dataSiteRefs"]))
+        fleet = read(INPUT / "fleets/cloud-platform.yaml")["spec"]
+        self.assertEqual(fleet["hubs"], {"activeClusterRef": "hub-east", "passiveClusterRefs": ["hub-west"]})
+        self.assertEqual(targets({"kind": "OpenShiftCluster", **fleet["members"]}, self.clusters),
+                         {"ocp-east", "ocp-west"})
+        self.assertEqual(self.bindings["fleet-policies"]["targets"]["names"], ["hub-east"])
+
     def test_prerequisites(self):
         for name, binding in self.bindings.items():
             dependencies = binding.get("dependsOn", {})

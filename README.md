@@ -1,5 +1,8 @@
 # Bootwright
 
+See [lifecycle support](LIFECYCLE.md) and [release qualification](QUALIFICATION.md)
+for operation limits, version combinations and acceptance exercises.
+
 Bootwright is an on-demand infrastructure orchestrator in development.
 A local `blueprint` describes anything from [one service](examples/standalone/README.md)
 to a [multi-site private cloud](examples/cloud-platform/README.md).

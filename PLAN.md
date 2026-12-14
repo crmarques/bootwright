@@ -17,6 +17,21 @@ Use the [production scenario review](PRODUCTION.md) to choose failure
 drills, compare local evidence with live results and identify when
 an operator must take over.
 
+## Qualification and operating limits
+
+The [generated lifecycle matrix](LIFECYCLE.md) lists each kind's supported
+paths. [Release qualification](QUALIFICATION.md) records the compatibility
+manifest and executable acceptance phases. Review the [reference graph
+test](internal/plan/reference_test.go) and placement checks with every
+change to the cloud example. Keep live evidence independent of the source
+tree. For a failed successor, [maintenance recovery](specs/lifecycle/plan.md#member-replacement)
+requires positive native evidence before releasing the hold.
+
+P28 (Metro-DR deployment) and P29 (Git and management-plane survivability)
+are deferred for separate design. Keep the current single managed Git
+service and the existing active and passive hub roles. No automatic site
+failover or cross-site Git availability is implied.
+
 ## Planned workflows awaiting implementation
 
 ### P07 Independent publication approval

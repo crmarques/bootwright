@@ -3,6 +3,7 @@ package workspace
 import (
 	"archive/tar"
 	"compress/gzip"
+	"encoding/json"
 	"github.com/crmarques/bootwright/internal/engine"
 	"io"
 	"os"
@@ -64,5 +65,30 @@ func TestRendererSelection(t *testing.T) {
 	}
 	if _, _, err := s.Renderer(t.Context(), "helm", "", pin, nil); err == nil {
 		t.Fatal("cache tampering accepted")
+	}
+}
+
+func TestQualificationToolVersions(t *testing.T) {
+	raw, err := os.ReadFile("../../qualification.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manifest struct {
+		Offline struct {
+			Controller map[string]json.RawMessage `json:"controller"`
+		} `json:"offline-tested"`
+	}
+	if err = json.Unmarshal(raw, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	versions := map[string]string{"virtctl": DefaultVirtctlVersion}
+	for name, policy := range rendererPolicy {
+		versions[name] = policy.preferred
+	}
+	for name, want := range versions {
+		var version string
+		if json.Unmarshal(manifest.Offline.Controller[name], &version) != nil || version != want {
+			t.Fatalf("stale tool version for %s", name)
+		}
 	}
 }
