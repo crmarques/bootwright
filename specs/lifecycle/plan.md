@@ -110,6 +110,12 @@ has no continuation to preserve.
 
 ### Steps and requests
 
+- **PLAN-63** Every executable step MUST match a registered lifecycle
+  contract for its kind and action. Refuse unsupported transitions before
+  the first effect. The [generated matrix](../../LIFECYCLE.md) describes
+  the available paths. A supported path still requires the driver, ownership,
+  version, dependency, consent and live evidence checks for that operation.
+
 - **PLAN-6** Bootwright MUST do each effect of an operation only as the `act`
   or the `undo` of a step in the plan of that operation.
 - **PLAN-7** Bootwright MUST plan, run, record and undo a step of a built-in
@@ -393,6 +399,22 @@ unaffected Node UID before folding the joins into the final cluster
 inventory. Preserve their separate receipts in history. Loss of quorum,
 a second concurrent replacement, same-name swaps and incomplete upgrades
 require vendor recovery.
+
+- **PLAN-64** If the successor or its draft is unusable, `maintenance
+  recover --id <id> --dry-run` MUST reconstruct the original plan from
+  recorded history. Require a fresh, independent `recover` review with
+  the cancellation checks plus `vendorRecovery` and `successorIsolated`.
+  Bind approval to the unchanged hold, current draft head, tool and
+  credential selections. Reobserve the original hardware and cluster,
+  including release and full membership, before and after consent.
+  Record the recovery as a cancellation and preserve both drafts and all
+  credentials. No age, timeout or missing successor releases a hold.
+
+If a successor failed, isolate it and use the vendor procedure to restore
+the original state before recovery. For expired access, restore valid
+access through the native owner first. If the intended successor is
+already healthy, use `maintenance resume`. A mixed roster stays blocked.
+After recovery, review the draft and prepare a new replacement separately.
 
 ### Effective changes and recovery
 

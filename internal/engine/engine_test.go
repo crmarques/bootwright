@@ -307,3 +307,20 @@ func TestDeferredStageIsReadOnly(t *testing.T) {
 		}
 	}
 }
+
+type driftFixture struct{ fixture }
+
+func (f *driftFixture) Observe(_ context.Context, s plan.Step, _ Record) (Observation, error) {
+	return Observation{Identity: s.ID, State: "present", LiveDrift: true}, nil
+}
+func TestUnsupportedUpdateStopsBeforeFirstEffect(t *testing.T) {
+	run := operation()
+	s := &run.Operation.Plan.Steps[1]
+	s.Object, s.Action = "Machine/server", "provision"
+	run.State.Records = map[string]Record{s.ID: {Outcome: "done", Identity: s.ID, Request: s.Request}}
+	run.Drivers[s.ID] = &driftFixture{}
+	before := run.Preview(t.Context(), true)
+	if before[1].Decision != "blocked" || run.Execute(t.Context(), before) == nil || run.Drivers["a"].(*fixture).calls != 0 {
+		t.Fatal(before)
+	}
+}

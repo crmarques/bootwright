@@ -44,6 +44,7 @@ and `<selector>` is a label selector.
 | `maintenance replace member --kind <kind> --name <cluster> --from <old> --to <new>` | Reviews and verifies one member replacement. | C, S | [plan](../lifecycle/plan.md) |
 | `maintenance replace disk --kind CephCluster --name <cluster> --machine <machine> --from <serial> --to <serial>` | Reviews and verifies one data disk replacement. | C, S | [plan](../lifecycle/plan.md) |
 | `maintenance resume --id <id>` | Rechecks the pending replacement using its recorded selection. | C, S | [plan](../lifecycle/plan.md) |
+| `maintenance recover --id <id>` | Rechecks the recorded original inventory when the replacement draft cannot be used. | S | [plan](../lifecycle/plan.md) |
 | `maintenance cancel --id <id>` | Releases a prepared hold after verified native preservation. | S | [plan](../lifecycle/plan.md) |
 | `operation list` | Lists recorded operations, newest first. | R | [state](../lifecycle/state.md) |
 | `operation show --id <id>` | Shows recorded scope and step outcomes. | R | [state](../lifecycle/state.md) |

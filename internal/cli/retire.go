@@ -167,6 +167,12 @@ func (c *command) retirementSelection(b *blueprint.Admission, state *engine.Stat
 		} else if r.Creator == "" {
 			action = "release"
 		}
+		if action == "destroy" {
+			original := plan.Step{Object: r.Object, Action: r.Action}
+			if err := original.CheckRemoval(); err != nil {
+				return err
+			}
+		}
 		step := plan.Step{ID: id, RetireWith: members[id], Object: r.Object, Action: action, Request: r.Request, Needs: r.Needs, Initial: r.Initial, Immutable: r.Immutable}
 		if action == "destroy" && strings.HasPrefix(id, "Machine/") {
 			step.Timeout = "5h"

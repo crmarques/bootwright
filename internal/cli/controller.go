@@ -58,7 +58,7 @@ func (c *command) controlled(ctx context.Context, run func(context.Context) erro
 
 func auditOperation(path string) bool {
 	switch path {
-	case "apply", "destroy", "forget", "recovery activate", "secret rotate", "operation resume", "operation replan", "maintenance resume", "maintenance cancel", "maintenance replace member", "maintenance replace disk":
+	case "apply", "destroy", "forget", "recovery activate", "secret rotate", "operation resume", "operation replan", "maintenance resume", "maintenance recover", "maintenance cancel", "maintenance replace member", "maintenance replace disk":
 		return true
 	}
 	return strings.HasPrefix(path, "machine ") && path != "machine check"

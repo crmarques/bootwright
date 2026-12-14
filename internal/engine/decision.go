@@ -92,6 +92,10 @@ func (e Execution) inspect(ctx context.Context, s plan.Step, rec Record) (Decisi
 		case rec.Identity != "" && rec.Identity != o.Identity:
 			d.Reason = "safety.foreign"
 		case o.LiveDrift && rec.Outcome == "done":
+			if contract, err := s.Lifecycle(); err == nil && contract.Update == plan.Unsupported {
+				d.Reason = "apply.immutable-field-changed"
+				break
+			}
 			d.Decision = "update"
 		case !o.Verified:
 			d.Reason = "apply.pending-object"

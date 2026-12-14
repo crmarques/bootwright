@@ -72,7 +72,7 @@ func TestDiffHonorsPendingScope(t *testing.T) {
 			t.Fatalf("%v: %s", args, out.String())
 		}
 	}
-	for _, line := range []string{"operation resume --id op-stale --yes", "operation replan --id op-stale --yes", "operation show --id ../records", "maintenance resume --id bad --yes", "maintenance cancel --id bad --yes", "preflight"} {
+	for _, line := range []string{"operation resume --id op-stale --yes", "operation replan --id op-stale --yes", "operation show --id ../records", "maintenance resume --id bad --yes", "maintenance cancel --id bad --yes", "maintenance recover --id bad --yes", "preflight"} {
 		out.Reset()
 		if app.Run(t.Context(), strings.Fields(line)) != 3 {
 			t.Fatalf("%s: %s", line, out.String())

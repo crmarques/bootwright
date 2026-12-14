@@ -355,3 +355,87 @@ func TestCancelRequiresPreservedMembership(t *testing.T) {
 		t.Fatal("lost cancellation evidence or allowed replay")
 	}
 }
+
+func TestAbandonedMaintenance(t *testing.T) {
+	now := time.Now()
+	x := engine.Replacement{ID: digest("hold"), Prepared: now, Generation: "generation", Version: "release", Image: "image", Previous: []engine.Receipt{{Kind: "Node", Basis: "generation", UID: "original"}}}
+	v := ReplacementReview{Intent: x, Phase: "recover"}
+	proof := replacementEvidence{Intent: x.ID, Phase: "recover", Generation: x.Generation, Version: x.Version, Image: x.Image, Checked: now, Expires: now.Add(time.Minute), Checks: map[string]string{}}
+	for _, k := range v.checks() {
+		proof.Checks[k] = digest(k)
+	}
+	if !v.accepts(proof, now) || v.accepts(proof, proof.Expires) {
+		t.Fatal("review window")
+	}
+	delete(proof.Checks, "successorIsolated")
+	if v.accepts(proof, now) {
+		t.Fatal("unfenced replacement")
+	}
+	v.Evidence = "independent"
+	state := &engine.State{Replacement: &x}
+	if v.originalMembership(nil) || v.Record(state, now) == nil || state.Replacement == nil {
+		t.Fatal("missing native inventory")
+	}
+	v.preserved = v.originalMembership(x.Previous)
+	v.Intent.Before = "unreviewed"
+	if v.Record(state, now) == nil {
+		t.Fatal("changed hold")
+	}
+	v.Intent = x
+	if v.Record(state, now) != nil || state.Replacement != nil || len(state.CancelledReplacements) != 1 || len(state.Replacements) != 0 {
+		t.Fatal("recovery")
+	}
+	if v.Record(state, now) == nil {
+		t.Fatal("replayed recovery")
+	}
+}
+
+func TestMaintenanceReviewUsesOriginalGraph(t *testing.T) {
+	ctx := t.Context()
+	files, err := (inputfs.Reader{}).ReadDirectory(ctx, "../../examples/cloud-platform/input-files")
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := workspace.Store{Root: t.TempDir(), Account: "tester"}
+	active, err := store.Init(ctx, "lab", files.Files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := active.Head(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := &runtime{active: active, store: store}
+	old, err := rt.historical(ctx, before, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const cluster = "CephCluster/ceph-stretch"
+	step := old.steps[cluster]
+	// The proposed machine and both cluster declarations are now unavailable
+	// in the working draft. Recovery must use the recorded revision.
+	draft, err := (inputfs.Reader{}).ReadDirectory(ctx, "../../examples/standalone/input-files")
+	if err != nil {
+		t.Fatal(err)
+	}
+	head, err := active.Update(ctx, before, draft.Files, "preserve newer draft")
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := engine.Replacement{ID: digest("failed successor"), Cluster: cluster, Before: before, After: head, PrepareProof: "proof", Prepared: time.Now(), Generation: "original", SourceIdentity: "source", From: "ceph-dc3-arbiter", To: "missing"}
+	state := &engine.State{Replacement: &x, Records: map[string]engine.Record{cluster: {Commit: before, Request: step.Request, Immutable: step.Immutable, Identity: x.Generation, Outcome: "done"}}}
+	v, op, err := RecoverReplacement(ctx, store, active, state, nil)
+	if err != nil || v.Phase != "recover" || v.Evidence != "" || op.Commit != before || !slices.Contains(v.Required, "successorIsolated") {
+		t.Fatal("lost original review", err)
+	}
+	if err = v.Record(state, time.Now()); err == nil || state.Replacement == nil {
+		t.Fatal("released without proof")
+	}
+	if got, err := active.Head(ctx); err != nil || got != head {
+		t.Fatal("overwrote draft", err)
+	}
+	x.Before = head
+	if _, _, err = RecoverReplacement(ctx, store, active, state, nil); err == nil {
+		t.Fatal("accepted unrelated membership source")
+	}
+}

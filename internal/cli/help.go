@@ -78,7 +78,7 @@ var sections = map[string][]struct{ title, names string }{
 	"machine power": {{"Commands", "start stop restart"}},
 	"context":       {{"Commands", "init list current use show delete"}},
 	"operation":     {{"Commands", "list show resume replan"}},
-	"maintenance":   {{"Commands", "status replace resume cancel"}},
+	"maintenance":   {{"Commands", "status replace resume recover cancel"}},
 	"recovery":      {{"Archives", "backup export-git inspect verify"}, {"Recovery", "restore reconstruct activate status"}},
 	"secret":        {{"Inspect", "list describe reveal"}, {"Manage", "set generate rotate delete rekey"}},
 	"git": {

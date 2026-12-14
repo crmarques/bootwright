@@ -287,7 +287,7 @@ func (c *command) commands() *cobra.Command {
 	f.StringVar(&c.releaseRebuild, "release-rebuild", "", "Select direct or replay routes for a new installation")
 	maint := group(root, "maintenance", "Coordinate attended infrastructure maintenance")
 	contextFlag(add(maint, "status", "Show pending maintenance and its ID", c.maintenance))
-	for _, item := range []struct{ verb, summary string }{{"resume", "Verify a prepared replacement"}, {"cancel", "Release a hold after proving the original membership"}} {
+	for _, item := range []struct{ verb, summary string }{{"resume", "Verify a prepared replacement"}, {"recover", "Verify restored original membership from recorded history"}, {"cancel", "Release a hold after proving the original membership"}} {
 		f = add(maint, item.verb, item.summary, c.maintenance)
 		identified(f)
 		sensitive(f)

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/providers"
@@ -19,7 +20,8 @@ var pendingReplacement = workspace.ErrReplacementPending
 func (c *command) checkReplacement() error {
 	member := c.newMember != "" && c.oldDisk == "" && c.newDisk == "" && c.newMember != c.oldMember
 	disk := c.kind == "CephCluster" && c.newMember == "" && c.oldDisk != "" && c.newDisk != "" && c.oldDisk != c.newDisk
-	if c.name == "" || c.kind != "CephCluster" && c.kind != "OpenShiftCluster" || c.oldMember == "" || !member && !disk {
+	capability, ok := plan.Contract(api.Kind(c.kind))
+	if c.name == "" || !ok || capability.Replace != "attended" || c.oldMember == "" || !member && !disk {
 		return invalid("select one cluster with --kind and --name, distinct --from and --to values, and --machine for a disk")
 	}
 	return nil
@@ -88,6 +90,9 @@ func (c *command) replaceMember(ctx context.Context) error {
 		if point, e := active.Recovery(); e != nil || point != nil {
 			return empty, nil, errors.New("state.recovery-required")
 		}
+		if c.path == "maintenance recover" {
+			return providers.RecoverReplacement(ctx, c.Store, active, state, c.Local)
+		}
 		b, head, e := c.load(ctx)
 		if e != nil {
 			return empty, nil, e
@@ -131,7 +136,7 @@ func (c *command) replaceMember(ctx context.Context) error {
 		return pendingReplacement
 	}
 	again, op, err := check()
-	if err != nil || !reflect.DeepEqual(again, review) {
+	if err != nil || !reflect.DeepEqual(again, review) || !reflect.DeepEqual(checked.Tools, op.Tools) || !reflect.DeepEqual(checked.SecretVersions, op.SecretVersions) || !reflect.DeepEqual(checked.Commits, op.Commits) {
 		return errors.New("safety.unknown-state: replacement changed during review")
 	}
 	now := time.Now().UTC()

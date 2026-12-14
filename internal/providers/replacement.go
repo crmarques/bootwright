@@ -56,7 +56,10 @@ func (v ReplacementReview) checks() []string {
 	default:
 		keys = append(keys, "workloads", "localVolumes", "disruptionBudgets", "poolConfig")
 	}
-	if v.Phase == "cancel" {
+	if v.Phase == "recover" {
+		keys = append(keys, "vendorRecovery", "successorIsolated")
+	}
+	if v.Phase == "cancel" || v.Phase == "recover" {
 		return append(keys, "maintenanceStopped", "originalIdentity", "successorAbsent", "devicesUnchanged", "healthy")
 	}
 	if v.Phase == "verify" {
@@ -321,27 +324,8 @@ func ReviewReplacement(ctx context.Context, store workspace.Store, active worksp
 		return v, nil
 	}
 	if v.Phase == "cancel" {
-		// Re-observe the original inventory. The successor draft cannot prove
-		// that a maintenance procedure left the original cluster intact.
-		drivers, err := Bind(ctx, store, active, prior.b, prior.op, local, false)
-		if err != nil {
-			return v, err
-		}
-		for _, id := range []string{from, x.Cluster} {
-			r := state.Records[id]
-			if drivers[id] == nil || prior.steps[id].ID != id {
-				return v, unsafeSwap
-			}
-			observed, err := drivers[id].Observe(ctx, prior.steps[id], r)
-			if err != nil || !observed.Verified || observed.State != "present" || observed.Identity != r.Identity {
-				return v, unsafeSwap
-			}
-			if id == x.Cluster && !v.originalMembership(observed.Receipts) {
-				return v, unsafeSwap
-			}
-		}
-		v.preserved = true
-		return v, nil
+		err = v.observeOriginal(ctx, store, active, prior, state, local)
+		return v, err
 	}
 	if x.Disk != "" {
 		next = replacementRecord(next, target, op.Commit)
@@ -520,7 +504,10 @@ func (v ReplacementReview) Record(state *engine.State, now time.Time) error {
 		state.Replacement = &x
 		return nil
 	}
-	if v.Phase == "cancel" && v.preserved && state.Replacement != nil && state.Replacement.ID == x.ID {
+	if (v.Phase == "recover" || v.Phase == "cancel") && v.preserved && state.Replacement != nil && state.Replacement.ID == x.ID {
+		if v.Phase == "recover" && !reflect.DeepEqual(v.Intent, *state.Replacement) {
+			return unsafeSwap
+		}
 		x.Verified = now
 		state.CancelledReplacements = append(state.CancelledReplacements, x)
 		state.Replacement = nil

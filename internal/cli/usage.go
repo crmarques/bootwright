@@ -59,7 +59,7 @@ func (c *command) checkUsage(cmd *cobra.Command) error {
 		return c.checkRetirement()
 	case "maintenance replace member", "maintenance replace disk":
 		return c.checkReplacement()
-	case "operation show", "operation resume", "operation replan", "maintenance resume", "maintenance cancel":
+	case "operation show", "operation resume", "operation replan", "maintenance resume", "maintenance recover", "maintenance cancel":
 		required = "id"
 	case "recovery activate":
 		required = "point"

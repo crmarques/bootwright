@@ -19,6 +19,9 @@ import (
 )
 
 func Bind(ctx context.Context, store workspace.Store, active workspace.Context, b *blueprint.Admission, op *engine.Operation, local services.LocalRunner, continuing bool) (map[string]engine.Driver, error) {
+	if err := op.Plan.CheckLifecycle(); err != nil {
+		return nil, err
+	}
 	if err := active.PinCredentials(op, continuing); err != nil {
 		return nil, err
 	}

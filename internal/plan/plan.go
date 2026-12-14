@@ -128,6 +128,9 @@ func Build(b *blueprint.Admission, scope *api.TargetSet, withBindings bool) (*Pl
 	if err != nil {
 		return nil, err
 	}
+	if err := p.CheckLifecycle(); err != nil {
+		return nil, err
+	}
 	selected := make(map[string]bool, len(p.Steps))
 	for _, step := range p.Steps {
 		selected[step.ID] = true

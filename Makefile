@@ -42,3 +42,7 @@ wheels:
 
 build: wheels
 	$(GO) build -o bin/bootwright ./cmd/bootwright
+
+.PHONY: lifecycle
+lifecycle:
+	$(GO) run ./scripts/tools/lifecycle > LIFECYCLE.md
