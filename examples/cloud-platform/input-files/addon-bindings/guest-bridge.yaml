@@ -1,0 +1,27 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: guest-bridge
+
+spec:
+  addon:
+    name: guest-bridge
+    version: 0.1.0
+
+  targets:
+    kind: OpenShiftCluster
+    selector:
+      matchLabels:
+        role: workload
+
+  gitOps:
+    repositoryRef: infra-basic
+
+  inputs:
+    values:
+      namespace: virtual-clusters
+      attachment: virtual-cluster-ceph-public
+      bridge: br-ceph-public
+
+      namespaceLabels:
+        virtual-clusters: cloud-platform

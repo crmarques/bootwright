@@ -1,0 +1,77 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: acm-backup-storage
+
+spec:
+  version: 0.1.0
+  description: Connect ACM hub backups to an independent S3-compatible store through OADP.
+
+  target:
+    kind: OpenShiftCluster
+
+  inputs:
+    values:
+      - name: endpoint
+        type: string
+
+      - name: bucket
+        type: string
+
+      - name: region
+        type: string
+
+      - name: prefix
+        type: string
+
+    secrets:
+      - name: credentials
+        type: opaque
+        parts:
+          - cloud
+
+  requires:
+    - capability: fleetHub
+
+  flow:
+    - name: credentials
+      timeout: 5m
+      placeSecrets:
+        - inputRef: credentials
+          namespace: open-cluster-management-backup
+          name: cloud-credentials
+          key: cloud
+
+    - name: storage
+      timeout: 45m
+      k8s:
+        path: k8s/storage
+
+        values:
+          - endpoint
+          - bucket
+          - region
+          - prefix
+
+        sync:
+          selfHeal: false
+          prune: false
+      ready:
+        - condition:
+            apiVersion: oadp.openshift.io/v1alpha1
+            kind: DataProtectionApplication
+            namespace: open-cluster-management-backup
+            name: hub-backup
+            type: Reconciled
+            status: 'True'
+
+  delivers:
+    - capability: hubBackupStorage
+      ready:
+        - condition:
+            apiVersion: oadp.openshift.io/v1alpha1
+            kind: DataProtectionApplication
+            namespace: open-cluster-management-backup
+            name: hub-backup
+            type: Reconciled
+            status: 'True'

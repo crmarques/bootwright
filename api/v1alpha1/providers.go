@@ -85,6 +85,7 @@ type KubeVirtProvider struct {
 	HostClusterRef     string               `json:"hostClusterRef,omitempty" explicit:"*"`
 	KubeconfigRef      string               `json:"kubeconfigRef,omitempty" explicit:"*"`
 	Namespace          string               `json:"namespace" explicit:"*"`
+	NamespaceSource    string               `json:"namespaceSource,omitempty" enum:"managed,existing"`
 	NamespaceLabels    map[string]string    `json:"namespaceLabels,omitzero"`
 	Requires           []string             `json:"requires,omitzero"`
 	StorageClassName   string               `json:"storageClassName,omitempty"`
@@ -174,7 +175,10 @@ func (s MachineProviderSpec) validate() error {
 		if !exactlyOne(host.HostClusterRef != "", host.KubeconfigRef != "") {
 			return errors.New("spec.kubevirt requires one of hostClusterRef or kubeconfigRef")
 		}
-		if host.KubeconfigRef != "" && (host.NamespaceLabels != nil || host.Requires != nil) {
+		if host.NamespaceSource == "existing" && (len(host.NamespaceLabels) == 0 || host.Namespace == "default" || strings.HasPrefix(host.Namespace, "openshift") || strings.HasPrefix(host.Namespace, "kube-")) {
+			return errors.New("existing KubeVirt namespace must be dedicated and have explicit namespaceLabels")
+		}
+		if host.KubeconfigRef != "" && (host.NamespaceLabels != nil || host.Requires != nil || host.NamespaceSource != "") {
 			return errors.New("spec.kubevirt namespaceLabels and requires need hostClusterRef")
 		}
 		for label := range host.NamespaceLabels {

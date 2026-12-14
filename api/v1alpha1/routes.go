@@ -9,6 +9,22 @@ import (
 	"strings"
 )
 
+// MemberNames resolves the same selection for package prerequisites and Helm inputs.
+func (f FleetSpec) MemberNames(objects []Object) []string {
+	if f.Members == nil {
+		return nil
+	}
+	selection := TargetSet{Kind: OpenShiftCluster, Names: f.Members.Names, Selector: f.Members.Selector}
+	var names []string
+	for _, o := range objects {
+		if selection.Matches(o) {
+			names = append(names, o.Metadata.Name)
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
 // A Fleet runs at its active hub, but remains a distinct add-on target.
 func clusterFor(target Object) string {
 	if f, ok := target.Spec.(*FleetSpec); ok {
@@ -307,4 +323,27 @@ func (v *routeIndex) placement(r *bindingRun) error {
 		}
 	}
 	return nil
+}
+
+func hasHubRole(objects []Object, name, role string) bool {
+	found := false
+	for _, o := range objects {
+		f, ok := o.Spec.(*FleetSpec)
+		if !ok {
+			continue
+		}
+		if f.Hubs.ActiveClusterRef == name {
+			if role != "active" {
+				return false
+			}
+			found = true
+		}
+		if slices.Contains(f.Hubs.PassiveClusterRefs, name) {
+			if role != "passive" {
+				return false
+			}
+			found = true
+		}
+	}
+	return found
 }

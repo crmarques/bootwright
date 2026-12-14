@@ -2,4 +2,4 @@ apiVersion: v2
 name: acm-hub
 description: The MultiClusterHub, with the Subscription of the multicluster engine pinned to the declared version.
 type: application
-version: 0.1.0
+version: 0.1.1

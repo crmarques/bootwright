@@ -1,0 +1,5 @@
+apiVersion: v2
+name: user-defined-networks-networks
+description: Publish isolated OVN Layer2 or Layer3 networks to selected namespaces.
+type: application
+version: 0.1.0

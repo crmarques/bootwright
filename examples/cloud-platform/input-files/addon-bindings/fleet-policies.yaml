@@ -1,7 +1,5 @@
-# Policies that the active hub places on the member clusters by label. The
-# binding names the active hub: git-content targets OpenShiftCluster, and no
-# default add-on has the target kind Fleet. Bootwright imports no member into
-# the hub.
+# This git-content binding names a specific hub. Review it on hub transfer.
+# ACM places policies by member labels after the operator imports the members.
 apiVersion: bootwright.io/v1alpha1
 kind: AddonBinding
 metadata:

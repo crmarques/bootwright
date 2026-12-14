@@ -1,0 +1,19 @@
+# The sync option lets the engine apply this file while the operator's CRD is
+# still missing, for example when a rebuilt cluster syncs every step at once.
+# It is not a wave and not a hook.
+apiVersion: ocs.openshift.io/v1
+kind: StorageCluster
+metadata:
+  name: ocs-external-storagecluster
+  namespace: openshift-storage
+
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+
+spec:
+  externalStorage:
+    enable: true
+
+  managedResources:
+    cephBlockPools:
+      defaultStorageClass: false

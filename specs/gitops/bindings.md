@@ -101,10 +101,10 @@ a Secret output a Secret input of the same type ([packages](packages.md)).
 
 ### Required capabilities
 
-- **BINDINGS-14** If an add-on requires a capability on a target, or with
-  `onInput` on the object bound to that input, and no add-on run there
-  delivers it, Bootwright MUST refuse the input before any change
-  (`bindings.not-delivered`).
+- **BINDINGS-14** Resolve each required capability on the target, the
+  object named by `onInput`, or the hub or members selected by `onFleet`.
+  If any required target lacks a run delivering that capability, Bootwright
+  MUST refuse the input before any change (`bindings.not-delivered`).
 
 A required capability that nothing delivers is always an input error. It never
 makes an add-on run wait. When an add-on run starts is in

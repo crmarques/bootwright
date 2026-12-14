@@ -1,0 +1,5 @@
+apiVersion: v2
+name: fdf-dr-hub-operator
+description: Install Fusion Data Foundation Multicluster Orchestrator and its DR Hub dependency.
+type: application
+version: 0.1.0

@@ -1,0 +1,26 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "interval",
+    "mode"
+  ],
+  "properties": {
+    "interval": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*[mh]$",
+      "maxLength": 253
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "passive"
+      ]
+    },
+    "global": {
+      "type": "object",
+      "maxProperties": 0
+    }
+  }
+}

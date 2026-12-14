@@ -4,7 +4,7 @@ metadata:
   name: acm
 
 spec:
-  version: 0.1.0
+  version: 0.1.1
   description: Red Hat Advanced Cluster Management, the hub of a fleet.
 
   target:
@@ -31,6 +31,11 @@ spec:
       - name: engineStartingCSV
         type: string
         description: The CSV of the multicluster engine that its first install plan installs.
+
+      - name: clusterBackup
+        type: boolean
+        required: false
+        description: Enable the ACM cluster backup component and its OADP dependency.
 
       - name: availabilityConfig
         type: string
@@ -76,6 +81,7 @@ spec:
           - engineChannel
           - engineStartingCSV
           - availabilityConfig
+          - clusterBackup
       approve:
         - namespace: multicluster-engine
           subscription: multicluster-engine

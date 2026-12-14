@@ -1,0 +1,28 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: dr-hubs
+
+spec:
+  addon:
+    name: fdf-dr-hub
+    version: 0.1.0
+
+  targets:
+    kind: OpenShiftCluster
+    selector:
+      matchLabels:
+        role: hub
+
+  gitOps:
+    repositoryRef: management
+
+  inputs:
+    values:
+      catalogSource: isf-data-foundation-catalog
+      channel: stable-4.22
+      startingCSV: odf-multicluster-orchestrator.v4.22.0
+
+  dependsOn:
+    sameTargetRefs:
+      - data-foundation

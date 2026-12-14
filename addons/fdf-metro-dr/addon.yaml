@@ -1,0 +1,104 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: fdf-metro-dr
+
+spec:
+  version: 0.1.0
+  description: Pair two Fleet members through one synchronous external Ceph DR policy.
+
+  target:
+    kind: Fleet
+
+  inputs:
+    values:
+      - name: storageCluster
+        type: string
+
+  requires:
+    - capability: drHub
+      onFleet: activeHub
+
+    - capability: drStorage
+      onFleet: members
+
+    - capability: gitOpsEngine
+      onFleet: members
+
+  flow:
+    - name: peer
+      timeout: 45m
+      k8s:
+        path: k8s/peer
+
+        values:
+          - storageCluster
+
+        target:
+          facts:
+            - members
+
+        sync:
+          selfHeal: false
+          prune: false
+      ready:
+        - field:
+            apiVersion: multicluster.odf.openshift.io/v1alpha1
+            kind: MirrorPeer
+            name: metro
+            path: status.phase
+
+            values:
+              - Ready
+      failed:
+        - field:
+            apiVersion: multicluster.odf.openshift.io/v1alpha1
+            kind: MirrorPeer
+            name: metro
+            path: status.phase
+
+            values:
+              - Failed
+          for: 5m
+
+    - name: policy
+      timeout: 45m
+      k8s:
+        path: k8s/policy
+
+        target:
+          facts:
+            - members
+
+        sync:
+          selfHeal: false
+          prune: false
+      ready:
+        - condition:
+            apiVersion: ramendr.openshift.io/v1alpha1
+            kind: DRPolicy
+            name: metro
+            type: Validated
+            status: 'True'
+
+  delivers:
+    - capability: drPolicy
+      ready:
+        - field:
+            apiVersion: multicluster.odf.openshift.io/v1alpha1
+            kind: MirrorPeer
+            name: metro
+            path: status.phase
+
+            values:
+              - Ready
+
+        - condition:
+            apiVersion: ramendr.openshift.io/v1alpha1
+            kind: DRPolicy
+            name: metro
+            type: Validated
+            status: 'True'
+      outputs:
+        - name: policyName
+          value: metro

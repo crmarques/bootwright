@@ -55,7 +55,7 @@ func TestProvisioningModes(t *testing.T) {
 		{"multi-site", 8, 0, 0},
 		{"direct", 9, 0, 0},
 		{"transfer", 10, 1, 1},
-		{"complete", 38, 6, 1},
+		{"complete", 42, 6, 1},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			files := maps.Clone(base)
@@ -138,7 +138,7 @@ func TestScopedGoals(t *testing.T) {
 		t.Fatalf("unexpected optional runs %v: %v", plain, err)
 	}
 	expanded, err := deps.BindingGoals(objects, scope, true)
-	if err != nil || len(expanded) != 9 || !slices.Contains(expanded, BindingGoal{"platform-apps", OpenShiftCluster, "ocp-east"}) {
+	if err != nil || len(expanded) != 11 || !slices.Contains(expanded, BindingGoal{"platform-apps", OpenShiftCluster, "ocp-east"}) {
 		t.Fatalf("unexpected expanded goals %v: %v", expanded, err)
 	}
 	named, err := deps.BindingGoals(objects, &TargetSet{Kind: AddonBinding, Names: []string{"platform-apps"}}, false)

@@ -1,0 +1,30 @@
+{{- range .Values.networks }}
+{{- if ne (eq .topology "Layer3") (hasKey . "hostSubnet") }}{{ fail "only Layer3 requires a per-node hostSubnet prefix" }}{{ end }}
+---
+apiVersion: k8s.ovn.org/v1
+kind: ClusterUserDefinedNetwork
+metadata:
+  name: {{ .name | quote }}
+
+  labels:
+    app.kubernetes.io/part-of: user-defined-networks
+
+spec:
+  namespaceSelector:
+    matchLabels:
+      {{- toYaml .namespaceLabels | nindent 6 }}
+
+  network:
+    topology: {{ .topology }}
+
+    {{ lower .topology }}:
+      role: {{ .role }}
+
+      subnets:
+        {{- if eq .topology "Layer3" }}
+        - cidr: {{ .subnet | quote }}
+          hostSubnet: {{ int .hostSubnet }}
+        {{- else }}
+        - {{ .subnet | quote }}
+        {{- end }}
+{{- end }}

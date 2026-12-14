@@ -1,0 +1,107 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: fdf-dr-hub
+
+spec:
+  version: 0.1.0
+  description: Install Fusion Data Foundation Multicluster Orchestrator and its DR Hub dependency.
+
+  target:
+    kind: OpenShiftCluster
+
+  inputs:
+    values:
+      - name: catalogSource
+        type: string
+
+      - name: channel
+        type: string
+
+      - name: startingCSV
+        type: string
+
+  requires:
+    - capability: fleetHub
+    - capability: gitOpsEngine
+
+  flow:
+    - name: operator
+      timeout: 45m
+      k8s:
+        path: k8s/operator
+
+        values:
+          - catalogSource
+          - channel
+          - startingCSV
+
+        sync:
+          selfHeal: false
+          prune: false
+      approve:
+        - namespace: openshift-operators
+          subscription: odf-multicluster-orchestrator
+          expect:
+            catalogSource: catalogSource
+            channel: channel
+            startingCSV: startingCSV
+      ready:
+        - condition:
+            apiVersion: apiextensions.k8s.io/v1
+            kind: CustomResourceDefinition
+            name: mirrorpeers.multicluster.odf.openshift.io
+            type: Established
+            status: 'True'
+
+        - condition:
+            apiVersion: apiextensions.k8s.io/v1
+            kind: CustomResourceDefinition
+            name: drpolicies.ramendr.openshift.io
+            type: Established
+            status: 'True'
+
+        - condition:
+            apiVersion: apiextensions.k8s.io/v1
+            kind: CustomResourceDefinition
+            name: drclusters.ramendr.openshift.io
+            type: Established
+            status: 'True'
+
+        - condition:
+            apiVersion: apiextensions.k8s.io/v1
+            kind: CustomResourceDefinition
+            name: drplacementcontrols.ramendr.openshift.io
+            type: Established
+            status: 'True'
+
+  delivers:
+    - capability: drHub
+      ready:
+        - condition:
+            apiVersion: apiextensions.k8s.io/v1
+            kind: CustomResourceDefinition
+            name: mirrorpeers.multicluster.odf.openshift.io
+            type: Established
+            status: 'True'
+
+        - condition:
+            apiVersion: apiextensions.k8s.io/v1
+            kind: CustomResourceDefinition
+            name: drpolicies.ramendr.openshift.io
+            type: Established
+            status: 'True'
+
+        - condition:
+            apiVersion: apiextensions.k8s.io/v1
+            kind: CustomResourceDefinition
+            name: drclusters.ramendr.openshift.io
+            type: Established
+            status: 'True'
+
+        - condition:
+            apiVersion: apiextensions.k8s.io/v1
+            kind: CustomResourceDefinition
+            name: drplacementcontrols.ramendr.openshift.io
+            type: Established
+            status: 'True'

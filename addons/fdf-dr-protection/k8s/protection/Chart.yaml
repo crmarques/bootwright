@@ -1,0 +1,5 @@
+apiVersion: v2
+name: fdf-dr-protection-protection
+description: Enroll an existing ACM pull-model application in a DR policy.
+type: application
+version: 0.1.0

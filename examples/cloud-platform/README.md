@@ -59,7 +59,7 @@ management-plane recovery. ACM membership import remains attended.
 | Repository | Clusters | Content |
 | --- | --- | --- |
 | `cluster-base` | all four | `openshift-release`: the version of each cluster. |
-| `infra-basic` | all four | `nmstate`, `secondary-networks`, `fdf-external-ceph`, `openshift-virtualization`, `metallb`, `cert-manager`. |
+| `infra-basic` | all four | `nmstate`, `node-networks`, `guest-bridge`, `secondary-networks`, `fdf-external-ceph`, `openshift-virtualization`, `metallb`, `cert-manager`. |
 | `management` | the hubs | `gitlab-services`, `gitlab`, `acm`. |
 | `platform` | the workload clusters | `apps`: content that people write. |
 | `governance` | both workload clusters and the active hub | Quotas and the `shop` namespace on the workloads, policies on the hub. The passive hub is eligible but has no child here. |
@@ -302,7 +302,7 @@ access, GitOps health and the next recovery point. A proposed later release
 must remain pending throughout the repair.
 
 Qualify [site recovery](../../specs/gitops/fleet.md#site-recovery) separately.
-The target design uses IBM Fusion Data Foundation and ACM Metro-DR.
+The [Metro-DR rehearsal](../metro-dr/README.md) uses IBM Fusion Data Foundation and ACM.
 Manage the vendor custom resources through GitOps and place credentials
 separately from the controller keyring. The example does not supply a
 qualified DR policy. Verify storage support, fencing, workload recovery,

@@ -29,6 +29,9 @@ func (h *virtHost) grantObjects() []object {
 		return object{"apiVersion": version, "kind": kind, "metadata": m}
 	}
 	namespace := create("v1", "Namespace", ns)
+	if k.NamespaceSource == "existing" {
+		delete(metadata(namespace), "annotations")
+	}
 	if len(k.NamespaceLabels) > 0 {
 		metadata(namespace)["labels"] = k.NamespaceLabels
 	}
@@ -98,6 +101,9 @@ func (h *virtHost) grants(ctx context.Context, c cluster, create bool) ([]engine
 			return nil, err
 		}
 		if got == nil {
+			if ref.Kind == "Namespace" && h.provider.KubeVirt.NamespaceSource == "existing" {
+				return nil, hostNotReady
+			}
 			if !create {
 				return receipts, nil
 			}
@@ -176,7 +182,8 @@ func (h *virtHost) prepare(ctx context.Context, s plan.Step, r engine.Record) (e
 		return engine.Observation{}, diagnostics.ErrIdentityMismatch
 	}
 	if len(grants) != len(h.grantObjects()) {
-		if r.Outcome == "" && len(grants) != 0 {
+		existingNamespace := k.NamespaceSource == "existing" && len(grants) == 1 && grants[0].Kind == "Namespace"
+		if r.Outcome == "" && len(grants) != 0 && !existingNamespace {
 			return engine.Observation{State: "foreign"}, nil
 		}
 		return engine.Observation{State: "absent", Stopped: true, Pin: c.id, RetrySafe: true}, nil

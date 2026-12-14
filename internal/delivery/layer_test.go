@@ -64,3 +64,43 @@ func TestOperatorContent(t *testing.T) {
 	}
 	t.Fatal("repository binding missing")
 }
+
+func TestNetworkAllocationDrift(t *testing.T) {
+	files, err := (inputfs.Reader{}).ReadDirectory(t.Context(), "../../examples/cloud-platform/input-files")
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := addons.Catalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := blueprint.Resolve(t.Context(), files.Files, catalog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, binding := range b.Bindings {
+		run := b.Runs[binding.ID()]
+		if binding.BindingRef != "node-networks" {
+			continue
+		}
+		step := run.Package.Flow[0]
+		c, err := Prepare(b, binding, step)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.Resolve(IndexLayer(c.Files), true); err != nil {
+			t.Fatal(err)
+		}
+		key := c.Path + "/values.yaml"
+		changed := map[string][]byte{}
+		for path, data := range c.Files {
+			changed[path] = data
+		}
+		changed[key] = bytes.ReplaceAll(c.Files[key], []byte("br-ex"), []byte("br-other"))
+		if _, err := c.Resolve(IndexLayer(changed), true); err == nil || !strings.Contains(err.Error(), "network inputs") {
+			t.Fatal(err)
+		}
+		return
+	}
+	t.Fatal("missing network binding")
+}

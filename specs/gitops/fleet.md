@@ -41,7 +41,10 @@ spec:
         role: workload
 ```
 
-No binding of the example platform targets this Fleet. The binding `fleet-policies` names the hub `hub-east`. Its content is in `governance/policies/`, and the hub places it on the member clusters by label.
+The base cloud example binds `fleet-policies` to `hub-east`. Its
+`governance/policies/` content stays there across a Fleet change. The
+[Metro-DR profile](../../examples/metro-dr/README.md) binds registration,
+peering and workload protection to the Fleet instead.
 
 ## Vendor tools
 
@@ -51,7 +54,7 @@ No binding of the example platform targets this Fleet. The binding `fleet-polici
 | Place content on member clusters by label | The `Placement` resource of the hub, in content that people keep in Git. |
 | Fail over to a passive hub | The vendor's own procedure, done by a person. |
 
-Bootwright drives none of these for a Fleet.
+Bootwright delivers the declared resources. The native controllers and operator perform these actions.
 
 ## Rules
 
@@ -93,7 +96,10 @@ A binding with `targets.kind: Fleet` names an add-on whose target kind is `Fleet
   See DEC-82.
 - **FLEET-8** Where a binding targets a Fleet, Bootwright MUST write the content of each step to `<add-on>/fleets/<fleet>/<step>/` and its Application file to `argocd/clusters/<active hub>/`.
   See DEC-82.
-- **FLEET-9** When Bootwright writes the step folder of an add-on run on a Fleet, it MUST NOT write the name of a hub or of a member cluster into it.
+- **FLEET-9** When Bootwright writes the step folder of an add-on run on a Fleet, it MUST NOT inject hub names. Only a Helm step explicitly
+  requesting the `members` fact may receive the sorted member names. Require
+  the pinned list to match the current Fleet. A changed roster requires
+  a reviewed change in Git before applying the step.
   See DEC-82.
 - **FLEET-10** Where a binding targets a Fleet, Bootwright MUST count the active hub as part of the identity of each `k8s` step of its add-on run, so that a step on a new active hub has no record.
   See DEC-82.
@@ -149,6 +155,15 @@ Bootwright never treats a passive hub declaration as a restoration test.
 DEC-84 applies per deployment. After Git server loss, use the verified
 [recovery material](../lifecycle/state.md) and `recovery activate --point <point-id>`
 for controller recovery.
+
+- **FLEET-20** The [Metro-DR packages](../../examples/metro-dr/README.md)
+  MUST limit synchronous peering to two distinct managed members of one
+  Fleet and one policy. Leave generated DRClusters, S3 credentials and
+  controller-owned placement decisions to their native owners. Require
+  separate opt-in for passive restore. Reject an active schedule on a
+  passive hub or passive restore on a declared active hub. A declared
+  role never proves live ownership. No package may request activation,
+  fencing, failover or relocation as an installation side effect.
 
 ## Scenarios
 
@@ -236,6 +251,16 @@ Git-managed policies, one active writer, workload data integrity, restored
 hub state, member access and the surviving Git endpoint. Withhold the
 recovery claim if Git is unavailable even when the workload starts.
 The live rehearsal is required for each supported topology.
+
+### FLEET-S10 A protected pair
+
+Proves: FLEET-9, FLEET-16, FLEET-17, FLEET-20.
+
+Render the two selected members behind the active hub. Check that only
+the active hub gets the policy and the passive restore skips managed
+clusters. Replace a member in the blueprint without migrating the pinned
+layer. Reject the obsolete peer list. Verify protection, backup freshness
+and exclusive authority on a live deployment separately.
 
 ## Diagnostics
 

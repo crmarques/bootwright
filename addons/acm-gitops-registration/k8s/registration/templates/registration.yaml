@@ -1,0 +1,47 @@
+apiVersion: cluster.open-cluster-management.io/v1beta1
+kind: Placement
+metadata:
+  name: fleet-members
+  namespace: openshift-gitops
+
+spec:
+  clusterSets:
+    - {{ .Values.clusterSet | quote }}
+
+  predicates:
+    - requiredClusterSelector:
+        labelSelector:
+          matchExpressions:
+            - key: name
+              operator: In
+              values:
+                {{- range .Values.target.members }}
+                - {{ . | quote }}
+                {{- end }}
+
+  tolerations:
+    - key: cluster.open-cluster-management.io/unreachable
+      operator: Exists
+
+    - key: cluster.open-cluster-management.io/unavailable
+      operator: Exists
+
+---
+apiVersion: apps.open-cluster-management.io/v1beta1
+kind: GitOpsCluster
+metadata:
+  name: fleet-members
+  namespace: openshift-gitops
+
+spec:
+  managedServiceAccountRef: {{ .Values.managedServiceAccount | quote }}
+
+  argoServer:
+    cluster: local-cluster
+    argoNamespace: openshift-gitops
+
+  placementRef:
+    apiVersion: cluster.open-cluster-management.io/v1beta1
+    kind: Placement
+    name: fleet-members
+    namespace: openshift-gitops

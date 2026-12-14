@@ -172,6 +172,11 @@ func (m schemaMode) constrain(t reflect.Type, obj, props schema) {
 		targets["properties"].(schema)["kind"] = schema{"enum": []Kind{Machine, OpenShiftCluster, CephCluster}}
 	case reflect.TypeFor[GitOpsBindingSpec]():
 		props["destination"].(schema)["properties"].(schema)["kind"] = schema{"enum": []Kind{OpenShiftCluster, Fleet}}
+	case reflect.TypeFor[Requirement]():
+		obj["not"] = schema{"required": []string{"onFleet", "onInput"}}
+	case reflect.TypeFor[AddonTarget]():
+		obj["if"] = schema{"required": []string{"hubRole"}}
+		obj["then"] = schema{"properties": schema{"kind": schema{"const": OpenShiftCluster}}}
 	case reflect.TypeFor[AddonBindingSpec]():
 		obj["not"] = schema{"required": []string{"direct", "gitOps"}, "properties": schema{"direct": schema{"type": "object"}, "gitOps": schema{"type": "object"}}}
 		props["targets"].(schema)["properties"].(schema)["kind"] = schema{"enum": []Kind{Machine, OpenShiftCluster, CephCluster, Fleet}}

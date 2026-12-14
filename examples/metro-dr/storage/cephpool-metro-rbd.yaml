@@ -1,0 +1,11 @@
+apiVersion: bootwright.io/v1alpha1
+kind: CephPool
+metadata:
+  name: metro-rbd
+
+spec:
+  clusterRef: ceph-stretch
+  role: rbd
+
+  autoscale:
+    bulk: true

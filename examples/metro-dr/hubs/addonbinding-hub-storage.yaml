@@ -1,0 +1,40 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: hub-storage
+
+spec:
+  addon:
+    name: acm-backup-storage
+    version: 0.1.0
+
+  targets:
+    kind: OpenShiftCluster
+    selector:
+      matchLabels:
+        role: hub
+
+  gitOps:
+    repositoryRef: management
+
+  inputs:
+    values:
+      endpoint: https://backup.example.test
+      bucket: fleet-recovery
+      region: us-east-1
+      prefix: cloud-platform
+
+  overrides:
+    - targets:
+        names:
+          - hub-east
+      inputs:
+        secrets:
+          credentials: backup-east
+
+    - targets:
+        names:
+          - hub-west
+      inputs:
+        secrets:
+          credentials: backup-west

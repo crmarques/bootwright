@@ -1,0 +1,13 @@
+apiVersion: cluster.open-cluster-management.io/v1beta1
+kind: Restore
+metadata:
+  name: hub-passive
+  namespace: open-cluster-management-backup
+
+spec:
+  cleanupBeforeRestore: None
+  syncRestoreWithNewBackups: true
+  restoreSyncInterval: {{ .Values.interval | quote }}
+  veleroManagedClustersBackupName: skip
+  veleroCredentialsBackupName: latest
+  veleroResourcesBackupName: latest

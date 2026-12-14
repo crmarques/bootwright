@@ -99,7 +99,7 @@ func TestCephRetirementPins(t *testing.T) {
 	if _, e := purgeHost(host, r); e == nil || p.valid(now, "owner", s, r) {
 		t.Fatal("accepted substituted disk")
 	}
-	for _, kind := range []string{"PersistentVolumeClaim", "ObjectBucketClaim", "StorageCluster", "Application"} {
+	for _, kind := range []string{"PersistentVolumeClaim", "ObjectBucketClaim", "StorageCluster", "Application", "MirrorPeer", "DRPolicy", "DRCluster", "DRPlacementControl", "DataProtectionApplication", "BackupSchedule", "Restore", "MultiClusterHub", "GitOpsCluster", "Placement"} {
 		if !protectedStorageKind(kind) {
 			t.Fatal(kind)
 		}

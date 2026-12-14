@@ -36,9 +36,12 @@ func checkFiles(tree map[string]File, s *api.AddonSpec) error {
 			if chart == kustomize {
 				return fmt.Errorf("%s needs exactly one Helm chart or kustomization", step.Name)
 			}
+			if k.Target != nil && slices.Contains(k.Target.Facts, "members") && (!chart || s.Target.Kind != api.Fleet) {
+				return fmt.Errorf("%s: members requires a Fleet Helm chart", step.Name)
+			}
 			if kustomize && s.Inputs != nil {
 				for _, input := range s.Inputs.Values {
-					if slices.Contains(k.Values, input.Name) && slices.Contains([]string{"list", "object", "addressRanges"}, input.Type) {
+					if slices.Contains(k.Values, input.Name) && slices.Contains([]string{"list", "object", "addressRanges", "networkAttachments"}, input.Type) {
 						return fmt.Errorf("%s: structured input %s needs Helm", step.Name, input.Name)
 					}
 				}

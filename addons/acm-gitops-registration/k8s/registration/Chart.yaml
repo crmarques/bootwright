@@ -1,0 +1,5 @@
+apiVersion: v2
+name: acm-gitops-registration-registration
+description: Register Fleet members with the existing GitOps instance on the active hub.
+type: application
+version: 0.1.0

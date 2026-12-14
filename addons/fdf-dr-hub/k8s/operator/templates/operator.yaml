@@ -1,0 +1,13 @@
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata:
+  name: odf-multicluster-orchestrator
+  namespace: openshift-operators
+
+spec:
+  name: odf-multicluster-orchestrator
+  source: {{ .Values.catalogSource | quote }}
+  sourceNamespace: openshift-marketplace
+  channel: {{ .Values.channel | quote }}
+  startingCSV: {{ .Values.startingCSV | quote }}
+  installPlanApproval: Manual

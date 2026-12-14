@@ -159,6 +159,31 @@ func TestInitialApproval(t *testing.T) {
 		t.Fatal("later plan")
 	}
 }
+func TestExistingGuestNamespace(t *testing.T) {
+	h := &virtHost{owner: "ctx", name: "host", provider: &api.MachineProviderSpec{KubeVirt: &api.KubeVirtProvider{Namespace: "guests", NamespaceSource: "existing", NamespaceLabels: map[string]string{"tier": "demo"}}}}
+	store := &testCluster{objects: map[string]object{}}
+	c := cluster{store, "a"}
+	if _, err := h.grants(t.Context(), c, true); err == nil || len(store.objects) != 0 {
+		t.Fatal("missing namespace was created")
+	}
+	namespace := h.grantObjects()[0]
+	if metadata(namespace)["annotations"] != nil {
+		t.Fatal("controller claimed existing namespace")
+	}
+	metadata(namespace)["uid"] = "git-managed"
+	labels := object{"tier": "wrong", "extra": "value"}
+	metadata(namespace)["labels"] = labels
+	store.objects[keyOf(resource(namespace))] = namespace
+	if _, err := h.grants(t.Context(), c, true); err == nil || len(store.objects) != 1 {
+		t.Fatal("grants issued on label mismatch")
+	}
+	labels["tier"] = "demo"
+	receipts, err := h.grants(t.Context(), c, true)
+	if err != nil || len(receipts) != 4 || receipts[0].UID != "git-managed" {
+		t.Fatal(receipts, err)
+	}
+}
+
 func TestManagedVirtScope(t *testing.T) {
 	h := &virtHost{owner: "ctx", name: "host", provider: &api.MachineProviderSpec{KubeVirt: &api.KubeVirtProvider{Namespace: "guests", NamespaceLabels: map[string]string{"tier": "demo"}}}}
 	c := cluster{&testCluster{objects: map[string]object{}}, "a"}

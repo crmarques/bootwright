@@ -1,0 +1,30 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: network-policies
+
+spec:
+  version: 0.1.0
+  description: Apply native primary and secondary network policies.
+  supportsDirect: true
+
+  target:
+    kind: OpenShiftCluster
+
+  inputs:
+    values:
+      - name: policies
+        type: list
+
+  flow:
+    - name: policies
+      timeout: 45m
+      k8s:
+        path: k8s/policies
+
+        values:
+          - policies
+
+        sync:
+          selfHeal: false
+          prune: false

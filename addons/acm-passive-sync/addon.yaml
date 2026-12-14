@@ -1,0 +1,80 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: acm-passive-sync
+
+spec:
+  version: 0.1.0
+  description: Restore passive management state without activating managed clusters.
+
+  target:
+    kind: OpenShiftCluster
+    hubRole: passive
+
+  inputs:
+    values:
+      - name: interval
+        type: string
+
+      - name: mode
+        type: string
+
+  requires:
+    - capability: hubBackupStorage
+
+  flow:
+    - name: restore
+      timeout: 45m
+      k8s:
+        path: k8s/restore
+
+        values:
+          - interval
+          - mode
+
+        sync:
+          selfHeal: false
+          prune: false
+      ready:
+        - field:
+            apiVersion: cluster.open-cluster-management.io/v1beta1
+            kind: Restore
+            namespace: open-cluster-management-backup
+            name: hub-passive
+            path: status.phase
+
+            values:
+              - Enabled
+      failed:
+        - field:
+            apiVersion: cluster.open-cluster-management.io/v1beta1
+            kind: Restore
+            namespace: open-cluster-management-backup
+            name: hub-passive
+            path: status.phase
+
+            values:
+              - Error
+          for: 5m
+
+        - field:
+            apiVersion: cluster.open-cluster-management.io/v1beta1
+            kind: Restore
+            namespace: open-cluster-management-backup
+            name: hub-passive
+            path: status.phase
+
+            values:
+              - FinishedWithErrors
+          for: 5m
+
+        - field:
+            apiVersion: cluster.open-cluster-management.io/v1beta1
+            kind: Restore
+            namespace: open-cluster-management-backup
+            name: hub-passive
+            path: status.phase
+
+            values:
+              - Finished
+          for: 5m

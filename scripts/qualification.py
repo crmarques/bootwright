@@ -44,14 +44,17 @@ def manifest():
             installer += "-fips"
         clusters[name] = {"install": version, installer: version, "openshift-clients": version,
                           "git": desired["releaseVersion"], "channel": desired["releaseChannel"]}
-    addons = {}
-    for path in sorted(INPUT.glob("addon-bindings/*.yaml")):
+    def package_pins(path):
         spec = read(path)["spec"]
         addon = spec["addon"]
         values = spec.get("inputs", {}).get("values", {})
         keys = ("channel", "startingCSV", "catalogImage", "engineChannel", "engineStartingCSV",
                 "chartVersion", "databaseImage", "redisImage", "from", "to")
-        addons[path.stem] = {**addon, **{k: values[k] for k in keys if k in values}}
+        return {**addon, **{k: values[k] for k in keys if k in values}}
+
+    addons = {path.stem: package_pins(path) for path in sorted(INPUT.glob("addon-bindings/*.yaml"))}
+    metro = {path.stem.removeprefix("addonbinding-"): package_pins(path)
+             for path in sorted((ROOT / "examples/metro-dr").glob("*/addonbinding-*.yaml"))}
     gitlab = ROOT / "addons/gitlab/k8s/operator/release.yaml"
     addons["git-server"]["operator"] = image(gitlab, "gitlab-operator")
     addons["git-server"]["manifestSHA256"] = digest(gitlab)
@@ -63,6 +66,8 @@ def manifest():
     return {
         "format": 1,
         "offline-tested": {
+            "metro-dr": {"base": "cloud-platform", "bindings": metro,
+                         "evidence": "offline admission and rendering only"},
             "cloud-platform": {
                 "openshift": clusters,
                 "rhel": read(INPUT / "infra/os/rhel-boot.yaml")["spec"]["artifact"],

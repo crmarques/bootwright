@@ -15,6 +15,9 @@
       "type": "string",
       "minLength": 1
     },
+    "clusterBackup": {
+      "type": "boolean"
+    },
     "availabilityConfig": {
       "type": "string",
       "enum": ["High", "Basic"]

@@ -1,0 +1,60 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: guest-bridge
+
+spec:
+  version: 0.1.0
+  description: Publish an installation-time Linux bridge to a dedicated KubeVirt namespace.
+  supportsDirect: true
+
+  target:
+    kind: OpenShiftCluster
+
+  inputs:
+    values:
+      - name: namespace
+        type: string
+
+      - name: bridge
+        type: string
+
+      - name: attachment
+        type: string
+
+      - name: namespaceLabels
+        type: object
+
+  requires:
+    - capability: virtualization
+
+  flow:
+    - name: namespace
+      timeout: 45m
+      k8s:
+        path: k8s/namespace
+
+        values:
+          - namespace
+          - namespaceLabels
+
+        sync:
+          selfHeal: false
+          prune: false
+
+    - name: attachment
+      timeout: 45m
+      k8s:
+        path: k8s/attachment
+
+        values:
+          - namespace
+          - attachment
+          - bridge
+
+        sync:
+          selfHeal: false
+          prune: false
+
+  delivers:
+    - capability: guestBridge

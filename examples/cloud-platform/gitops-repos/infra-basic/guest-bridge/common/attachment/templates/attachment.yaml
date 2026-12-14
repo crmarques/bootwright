@@ -1,0 +1,11 @@
+apiVersion: k8s.cni.cncf.io/v1
+kind: NetworkAttachmentDefinition
+metadata:
+  name: {{ .Values.attachment | quote }}
+  namespace: {{ .Values.namespace | quote }}
+
+  annotations:
+    k8s.v1.cni.cncf.io/resourceName: {{ printf "bridge.network.kubevirt.io/%s" .Values.bridge | quote }}
+
+spec:
+  config: {{ dict "cniVersion" "0.3.1" "type" "cnv-bridge" "name" .Values.attachment "bridge" .Values.bridge "macspoofchk" true | toJson | quote }}

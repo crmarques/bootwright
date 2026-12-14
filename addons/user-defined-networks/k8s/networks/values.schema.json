@@ -1,0 +1,66 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "networks"
+  ],
+  "properties": {
+    "networks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+            "maxLength": 253
+          },
+          "topology": {
+            "enum": [
+              "Layer2",
+              "Layer3"
+            ]
+          },
+          "role": {
+            "enum": [
+              "Primary",
+              "Secondary"
+            ]
+          },
+          "namespaceLabels": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "subnet": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9.:]+/[0-9]{1,3}$",
+            "maxLength": 253
+          },
+          "hostSubnet": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 128
+          }
+        },
+        "required": [
+          "name",
+          "topology",
+          "role",
+          "namespaceLabels",
+          "subnet"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "global": {
+      "type": "object",
+      "maxProperties": 0
+    }
+  }
+}

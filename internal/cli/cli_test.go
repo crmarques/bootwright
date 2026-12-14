@@ -196,8 +196,8 @@ func TestLifecycle(t *testing.T) {
 	if missing != 0 {
 		t.Fatalf("unbound cloud steps: %v", gaps)
 	}
-	if applications != 42 {
-		t.Fatalf("expected 42 pinned Applications, found %d", applications)
+	if applications != 48 {
+		t.Fatalf("expected 48 pinned Applications, found %d", applications)
 	}
 	t.Logf("cloud example has %d planned steps, %d without an executable driver", len(steps), missing)
 	t.Logf("unbound by kind and action %v", gaps)

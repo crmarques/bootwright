@@ -441,7 +441,7 @@ def kind_refusal(network, attachment, members):
 
 
 def network_created(client, network, failures):
-    """Whether the ClusterUserDefinedNetwork reports its network created; one the credential may not read is not refused."""
+    """Require positive evidence that the declared ClusterUserDefinedNetwork exists and is ready."""
     where = "%s %s" % (network["attachment"], network["derived"])
     try:
         live = client.get(path("k8s.ovn.org", "v1", "clusteruserdefinednetworks", name=network["derived"]))
@@ -449,8 +449,6 @@ def network_created(client, network, failures):
         failures.append(failure("network-unread", where))
         return False
     except Answered as error:
-        if error.status in (401, 403):
-            return True
         failures.append(failure("network-unread", "%s HTTP %d" % (where, error.status)))
         return False
     if live is None:
@@ -458,8 +456,14 @@ def network_created(client, network, failures):
         return False
     conditions = (live.get("status") or {}).get("conditions") or []
     created = [c for c in conditions if isinstance(c, dict) and c.get("type") == "NetworkCreated"]
-    if created and created[0].get("status") != "True":
-        failures.append(failure("network-not-created", "%s %s" % (where, created[0].get("status"))))
+    config = (live.get("spec") or {}).get("network") or {}
+    localnet = config.get("localnet") or {}
+    if (config.get("topology") != "Localnet" or localnet.get("role") != "Secondary"
+            or (localnet.get("ipam") or {}).get("mode") != "Disabled"):
+        failures.append(failure("network-config-invalid", where))
+        return False
+    if len(created) != 1 or created[0].get("status") != "True":
+        failures.append(failure("network-not-created", where))
         return False
     return True
 

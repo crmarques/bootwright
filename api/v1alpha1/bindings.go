@@ -236,6 +236,10 @@ func expandBindings(objects, packages []Object) (*bindingGraph, error) {
 			}
 		}
 		for _, target := range targets {
+			if role := a.Target.HubRole; role != "" && !hasHubRole(objects, target.Metadata.Name, role) {
+				report("spec.targets", fmt.Errorf("%s must be a declared %s Fleet hub with no conflicting role", target.Identity(), role))
+				continue
+			}
 			if m, ok := target.Spec.(*MachineSpec); ok && m.OS.Uninstalled != nil {
 				report("spec.targets", fmt.Errorf("uninstalled target %s cannot run add-ons", target.Identity()))
 				continue
@@ -314,6 +318,19 @@ func (g *bindingGraph) link(r *bindingRun) error {
 				report(r.inputPath("secrets", name), "secrets.invalid", fmt.Errorf("incompatible Secret for input %s", name))
 			}
 		}
+		if d.typ == "networkAttachments" {
+			field := r.inputPath("values", name)
+			if _, indirect := inputs.From[name]; indirect {
+				report(field, "bindings.invalid", errors.New("networkAttachments require explicit network references"))
+			} else if v, ok := inputs.Values[name]; ok {
+				values, err := g.resolveAttachments(r, field, v.([]any))
+				if err != nil {
+					report(field, "bindings.invalid", err)
+				} else {
+					inputs.Values[name] = values
+				}
+			}
+		}
 		if v, ok := inputs.Values[name]; ok && d.typ == "addressRanges" {
 			g.ranges = append(g.ranges, rangeClaim{binding: r.name, field: r.inputPath("values", name), target: r.target, values: v.([]any)})
 		}
@@ -352,22 +369,38 @@ func (g *bindingGraph) link(r *bindingRun) error {
 		}
 	}
 	for _, req := range r.addon.Requires {
-		target := r.target.Identity()
+		field := "spec.targets"
+		targets := []string{r.target.Identity()}
 		if name := req.OnInput; name != "" {
-			target = string(declared[name].objectKind) + "/" + inputs.Objects[name]
-			if _, ok := g.index[target]; !ok {
-				continue // The object input already failed reference validation.
+			field = r.inputPath("objects", name)
+			targets[0] = string(declared[name].objectKind) + "/" + inputs.Objects[name]
+			if _, ok := g.index[targets[0]]; !ok {
+				continue
 			}
 		}
-		providers := g.capabilities[capabilityKey{target, req.Capability}]
-		if len(providers) == 0 {
-			field := "spec.targets"
-			if req.OnInput != "" {
-				field = r.inputPath("objects", req.OnInput)
+		if req.OnFleet != "" {
+			fleet, ok := r.target.Spec.(*FleetSpec)
+			if !ok {
+				return errors.New("onFleet requires a Fleet")
 			}
-			report(field, "bindings.not-delivered", fmt.Errorf("missing capability %s on %s", req.Capability, target))
+			targets = []string{"OpenShiftCluster/" + fleet.Hubs.ActiveClusterRef}
+			if req.OnFleet == "members" {
+				targets = nil
+				for _, name := range fleet.MemberNames(g.objects) {
+					targets = append(targets, "OpenShiftCluster/"+name)
+				}
+				if len(targets) == 0 {
+					report(field, "bindings.not-delivered", fmt.Errorf("missing Fleet members for capability %s", req.Capability))
+				}
+			}
 		}
-		r.needs = append(r.needs, providers...)
+		for _, target := range targets {
+			providers := g.capabilities[capabilityKey{target, req.Capability}]
+			if len(providers) == 0 {
+				report(field, "bindings.not-delivered", fmt.Errorf("missing capability %s on %s", req.Capability, target))
+			}
+			r.needs = append(r.needs, providers...)
+		}
 	}
 	return errors.Join(problems...)
 }

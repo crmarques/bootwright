@@ -75,6 +75,22 @@ spec:
           base-iface: bond0
           id: 200
         ipv4:
+          enabled: false
+        ipv6:
+          enabled: false
+
+      - name: br-ceph-public
+        type: linux-bridge
+        state: up
+        mtu: 1500
+        bridge:
+          options:
+            stp:
+              enabled: false
+
+          port:
+            - name: bond0.200
+        ipv4:
           enabled: true
           dhcp: false
         ipv6:

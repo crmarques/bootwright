@@ -87,5 +87,7 @@ deployment. If a phase fails, inspect `bootwright status` before retrying.
 A lost reply cannot authorize another write.
 
 The [production review](PRODUCTION.md) covers the required failure drills.
-Metro-DR policies and independent management-plane survival remain separate
-design work. Neither is an acceptance result of this reference.
+The [Metro-DR rehearsal](examples/metro-dr/README.md) covers admission,
+planning and rendering. Its example pins are recorded separately. The
+reference does not establish vendor support, management-plane survival
+or successful workload recovery.

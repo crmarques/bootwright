@@ -27,61 +27,96 @@ change to the cloud example. Keep live evidence independent of the source
 tree. For a failed successor, [maintenance recovery](specs/lifecycle/plan.md#member-replacement)
 requires positive native evidence before releasing the hold.
 
-P28 (Metro-DR deployment) and P29 (Git and management-plane survivability)
-are deferred for separate design. Keep the current single managed Git
-service and the existing active and passive hub roles. No automatic site
-failover or cross-site Git availability is implied.
+[Metro-DR](examples/metro-dr/README.md) packages cover P28 configuration
+with separate operator gates. P29 still needs a tested independent Git
+and management recovery design. A backup schedule or a passive role
+cannot establish availability.
 
 ## Planned workflows awaiting implementation
 
 ### P07 Independent publication approval
 
-1. The repository administrator protects the branch, review policy and
-   verifier image separately. Give the verifier read-only access to the
-   proposed merge and its dependencies. Keep deployment keys, protected
-   outputs and the publication job outside the checking environment.
-2. Freeze the project IDs, old tips, prospective commits, package digests,
-   renderer binaries and target inventory. Run admission and `git check`
-   on that set. Rebuild every affected overlay in a clean sandbox without
-   hooks, network, secrets or candidate executable code. Include consumers
-   of changed shared files and indirect dependencies.
-3. Compare the rendered identities, permissions and destinations with the
-   enrolled scope. Require an independent administrator for changes to
-   grants, roots, shared paths or bootstrap order. Prove each engine can
-   read its layer and cannot read another layer or `blueprint`.
-4. A separate trusted publisher verifies the verifier identity and evidence,
-   then installs the short-lived [publication review](specs/gitops/compatibility.md#before-publication).
-   Re-read all tips and inputs before each conditional push. Recompute
-   approval after any change. Resume a partial promotion only at the same
-   checked set. Keep reconciliation held until the full set is verified.
+[Publication checks](specs/gitops/compatibility.md#before-publication)
+already consume a protected record. The missing part is the independent
+producer, integration with branch protection and coordination across
+repositories. Use one verification contract across server adapters. Keep
+a thin provider-specific job for events, required checks and ref protection.
+A repository-local job alone could approve edits to itself. A human-only
+check cannot reliably repeat the render and dependency checks.
 
-Acceptance requires rejection of a changed renderer, moved dependency,
-unapproved child, cross-project reader, forged review and interrupted
-promotion. Exercise both a first publication and a protected merge.
+| Stage | Responsible party | Evidence and stop condition |
+| --- | --- | --- |
+| Enroll | Platform administrator | Pin server and project IDs, permitted refs, reviewer identities, protected runner image, policy and tool digests outside proposed Git content. Prove direct pushes and bypasses are denied. Block an unsupported server policy. |
+| Freeze | Read-only resolver | Record the actual prospective merge result, base or verified absence, blueprint, dependency commits, packages, target IDs and credential versions. Include every consumer of changed shared files. Invalidate the whole set on drift. |
+| Check | Isolated verifier | Run admission and `git check` in a clean, offline sandbox on immutable inputs. Disable hooks, plugins and candidate code. Compare identities, destinations, bootstrap order and permissions. No publish key, cluster credential or private input belongs here. |
+| Review | Independent administrator | Inspect the rendered diff and any changed source, access, root or dependency. Check negative reads against sibling projects and blueprint. Sign the exact set and expiry using a trusted service outside the sandbox. |
+| Stage | Trusted publisher | Verify signer, audience, freshness and exact set before installing the protected per-project record. Stage immutable candidate refs with conditional writes. No root follows a staging ref. |
+| Compare | Trusted engine observer | Use a sync-disabled validation Application at the staged revision. Verify the controller and engine digests independently, including repo-server identity and generation. Bind attestations to each intermediate set. No engine evidence means no activation. |
+| Promote | Trusted publisher | Hold affected reconciliation before the first watched write. Check all expected tips and grants before each conditional push. Read back every result, then release only after the complete set and engine evidence match. |
+| Recover | Operator | Persist old and new pins, evidence digests, holds and observed receipts outside the candidate. Resume unchanged work after observing each ref. On an unexpected tip, expired proof or uncertain hold, keep writers paused and request new review. Never force a rollback. |
+
+For the initial push, bind the grant to a verified absent branch and a
+specific initial commit. For subsequent changes, require the protected
+merge result and expected base. If the server rewrites the result after
+review, verify it again before activation. The installer verifies the
+signed envelope outside Bootwright, then writes only the fields accepted
+by [the current consumer](internal/providers/publication.go). Keep the
+signature and evidence independently auditable. The publisher cannot
+review its own proposals. Bind consent to one context and promotion.
+A retry may finish that promotion only while the original checks hold.
+
+Deliver in three increments. First produce a portable manifest and a
+read-only decision using fixtures for all server types. Next connect one
+protected merge and one initial publication to the independent installer.
+Finally exercise a multi-repository promotion with power loss before and
+after each push and release. A stale dependency, changed renderer, forged
+review, unapproved child or overbroad reader must block without publishing
+unchecked content. Confirm ordinary reviewed changes still work with the
+Bootwright controller offline.
 
 ### P12 Reconciliation after hub failover
 
-1. Inventory the old and proposed hub IDs, affected Fleet bindings, native
-   import owner, members, child UIDs, repository pins and reader grants.
-   Freeze writers and independently verify a recoverable data point.
-2. The operator performs the [site recovery](specs/gitops/fleet.md#site-recovery)
-   using ACM and Fusion Data Foundation. Require positive fencing of the
-   old hub, storage promotion and exclusive native import ownership. A
-   timeout or a changed Fleet declaration cannot authorize a transfer.
-3. Verify the new active hub and each ACM member ID. Record a protected
-   transition with the two hub IDs and immutable revisions. Stage the
-   affected roots and children paused. Leave named cluster bindings alone.
-4. Check destination, data sample and read scope before releasing one
-   reconciliation owner per target. Journal each verified transfer. On
-   restart re-read both sides and resume only the outstanding actions.
-   If authority is ambiguous, hold both writers and require fresh fencing.
-5. Before readmission, isolate the former hub, remove stale Applications
-   without cascading workload deletion, revoke its superseded grants and
-   verify it cannot write. Rejoin it as passive through the native owner.
-   Failback requires a separately approved transition.
+Prefer an independently hosted management hub where available. A pair of
+co-located virtual hubs reduces infrastructure cost but loses the active
+hub and one workload site together. Keep the [four-cluster rehearsal](examples/metro-dr/README.md)
+opt-in. Treat application recovery and hub replacement as separate events.
+Moving an application with a healthy hub needs no Fleet change.
 
-Acceptance covers a partition, a lost hub, duplicate imports, return of the
-old hub, interruption at every step and a new Git change with one writer.
+1. **Prepare.** Inventory hub and member IDs, import owner, Git endpoints,
+   trust, credentials, root and child UIDs, reviewed commits and backup age.
+   Agree on recovery time and acceptable age for management state, Git and
+   workload data separately. Exercise a restore without the original hub.
+2. **Contain.** Freeze promotion and affected reconciliations. Establish
+   whether the original writer can still act. Prove isolation independently
+   of the failed site. If the only Git endpoint was lost, restore it and
+   verify exact revisions and reader scope before resuming GitOps.
+3. **Recover management if necessary.** The operator uses ACM's documented
+   activation procedure. Suspend reconciliation of passive sync first.
+   Verify exclusive import ownership, every member ID, trusted storage
+   profiles and usable management state. Never infer takeover from a timeout.
+4. **Recover workloads separately.** The operator uses the vendor's
+   [site recovery](specs/gitops/fleet.md#site-recovery) procedure, including
+   storage fencing, application failover or relocation, data checks and
+   traffic routing. Hub activation alone authorizes no storage operation.
+5. **Reconcile.** Record a protected transition keyed by both hub IDs,
+   evidence expiry and immutable pins. Explicitly review named bindings
+   such as the backup schedule, Git server and policies. Update role-bound
+   targets with the Fleet declaration after the native transition. Keep
+   the old schedule and passive sync stopped until their replacements
+   have been reviewed. Move only Fleet content under FLEET-11 to FLEET-13.
+   Stage paused, journal each conditional transfer, recheck fencing and
+   release one verified owner.
+   Resume only after observing both sides. Keep ambiguous transfers held.
+6. **Readmit.** Keep a returning hub isolated until stale children are
+   removed without cascading deletes, superseded grants revoked and old
+   writes disproved. Rebuild passive sync from the new owner. Require
+   separate authorization for failback and a fresh protection check.
+
+The packages supply prerequisites. Automatic transfer of existing children
+remains open. Rehearse a partition, lost hub, duplicate imports, unavailable
+Git, stale backup, return of the former owner, interruption after every
+write and one subsequent Git change. Require independent native evidence
+for [B19](BACKLOG.md).
 
 ## What works today
 
@@ -233,6 +268,14 @@ scoped bootstrap with full application and covers a subsequent Git edit.
 only after the host proves the original claim. [Filesystem tests](tests/test_service_removal.py)
 interrupt directory removal and verify that a replacement directory and a
 link target survive. Native service and firewall checks still need a host.
+
+### OpenShift network handover
+
+Validate [network delivery](specs/gitops/packages.md#physical-and-virtual-network-delivery)
+on shared and dedicated uplinks. Check the installation route, port
+failover, storage source addresses, OVN bridge mappings, namespace
+selection and guest migration. Rehearse interrupting and rolling back
+a canary change while storage remains available. Repeat after an upgrade.
 
 ### Managed libvirt networks
 

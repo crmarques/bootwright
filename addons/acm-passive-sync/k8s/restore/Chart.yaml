@@ -1,0 +1,5 @@
+apiVersion: v2
+name: acm-passive-sync-restore
+description: Restore passive management state without activating managed clusters.
+type: application
+version: 0.1.0

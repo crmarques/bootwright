@@ -8,6 +8,7 @@ spec:
   kubevirt:
     hostClusterRef: ocp-east
     namespace: virtual-clusters
+    namespaceSource: existing
 
     # The secondary networks admit the namespaces that carry this label.
     namespaceLabels:
@@ -17,6 +18,7 @@ spec:
       - virtualization
       - dataFoundation
       - secondaryNetworks
+      - guestBridge
 
     storageClassName: ocs-external-storagecluster-ceph-rbd
 
@@ -47,6 +49,6 @@ spec:
       - name: virtual-cluster-ceph-public
         untaggedNetworkRef: ceph-public
         hostNetwork:
-          apiGroup: k8s.ovn.org
-          kind: ClusterUserDefinedNetwork
+          apiGroup: k8s.cni.cncf.io
+          kind: NetworkAttachmentDefinition
           name: virtual-cluster-ceph-public

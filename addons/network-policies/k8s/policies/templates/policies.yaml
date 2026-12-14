@@ -1,0 +1,18 @@
+{{- range .Values.policies }}
+{{- $multi := eq .kind "MultiNetworkPolicy" }}
+{{- if ne $multi (hasKey . "network") }}{{ fail "only MultiNetworkPolicy requires a namespace-local NAD name" }}{{ end }}
+---
+apiVersion: {{ ternary "k8s.cni.cncf.io/v1beta1" "networking.k8s.io/v1" $multi }}
+kind: {{ .kind }}
+metadata:
+  name: {{ .name | quote }}
+  namespace: {{ .namespace | quote }}
+  {{- if $multi }}
+
+  annotations:
+    k8s.v1.cni.cncf.io/policy-for: {{ .network | quote }}
+  {{- end }}
+
+spec:
+  {{- toYaml .spec | nindent 2 }}
+{{- end }}

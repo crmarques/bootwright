@@ -23,7 +23,8 @@ type AddonSpec struct {
 	Delivers             []Capability          `json:"delivers,omitzero"`
 }
 type AddonTarget struct {
-	Kind Kind `json:"kind" enum:"OpenShiftCluster,CephCluster,Machine,Fleet"`
+	HubRole string `json:"hubRole,omitempty" enum:"active,passive"`
+	Kind    Kind   `json:"kind" enum:"OpenShiftCluster,CephCluster,Machine,Fleet"`
 }
 type AddonInputs struct {
 	Values  []ValueInput  `json:"values,omitzero"`
@@ -37,7 +38,7 @@ type InputDefinition struct {
 }
 type ValueInput struct {
 	InputDefinition
-	Type string `json:"type" enum:"string,integer,boolean,list,object,addressRanges"`
+	Type string `json:"type" enum:"string,integer,boolean,list,object,addressRanges,networkAttachments"`
 }
 type ObjectInput struct {
 	InputDefinition
@@ -56,6 +57,7 @@ type ExternalRequirement struct {
 type Requirement struct {
 	Capability string `json:"capability"`
 	OnInput    string `json:"onInput,omitempty"`
+	OnFleet    string `json:"onFleet,omitempty" enum:"activeHub,members"`
 }
 type Step struct {
 	Name         string          `json:"name"`
@@ -266,6 +268,9 @@ func (a AnsibleStep) validate() error {
 }
 
 func (a AddonSpec) validate() error {
+	if a.Target.HubRole != "" && a.Target.Kind != OpenShiftCluster {
+		return errors.New("hubRole requires an OpenShiftCluster target")
+	}
 	if a.Version == "" || len(a.Flow) == 0 {
 		return errors.New("expected a package version and nonempty flow")
 	}
@@ -374,6 +379,9 @@ func (a AddonSpec) exports() (addonInputIndex, error) {
 		}
 	}
 	for _, r := range a.Requires {
+		if r.OnFleet != "" && (a.Target.Kind != Fleet || r.OnInput != "") {
+			return nil, errors.New("onFleet requires a Fleet target and excludes onInput")
+		}
 		if r.OnInput != "" && inputs[r.OnInput].group != "objects" {
 			return nil, errors.New("onInput must name an object input")
 		}
@@ -660,7 +668,7 @@ func (in addonInput) accepts(v any) bool {
 		return in.typ == "object"
 	case []any:
 		if in.typ != "addressRanges" {
-			return in.typ == "list"
+			return in.typ == "list" || in.typ == "networkAttachments" && len(value) > 0
 		}
 		for _, item := range value {
 			if _, ok := item.(string); !ok {

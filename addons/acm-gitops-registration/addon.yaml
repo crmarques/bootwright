@@ -1,0 +1,98 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: acm-gitops-registration
+
+spec:
+  version: 0.1.0
+  description: Register Fleet members with the existing GitOps instance on the active hub.
+
+  target:
+    kind: Fleet
+
+  inputs:
+    values:
+      - name: clusterSet
+        type: string
+
+      - name: managedServiceAccount
+        type: string
+
+  requires:
+    - capability: fleetHub
+      onFleet: activeHub
+
+    - capability: gitOpsEngine
+      onFleet: activeHub
+
+    - capability: gitOpsEngine
+      onFleet: members
+
+  flow:
+    - name: registration
+      timeout: 45m
+      k8s:
+        path: k8s/registration
+
+        values:
+          - clusterSet
+          - managedServiceAccount
+
+        target:
+          facts:
+            - members
+
+        sync:
+          selfHeal: false
+          prune: false
+      ready:
+        - condition:
+            apiVersion: apps.open-cluster-management.io/v1beta1
+            kind: GitOpsCluster
+            namespace: openshift-gitops
+            name: fleet-members
+            type: PlacementResolved
+            status: 'True'
+
+        - condition:
+            apiVersion: apps.open-cluster-management.io/v1beta1
+            kind: GitOpsCluster
+            namespace: openshift-gitops
+            name: fleet-members
+            type: ClustersRegistered
+            status: 'True'
+
+        - condition:
+            apiVersion: apps.open-cluster-management.io/v1beta1
+            kind: GitOpsCluster
+            namespace: openshift-gitops
+            name: fleet-members
+            type: Ready
+            status: 'True'
+
+  delivers:
+    - capability: fleetGitOps
+      ready:
+        - condition:
+            apiVersion: apps.open-cluster-management.io/v1beta1
+            kind: GitOpsCluster
+            namespace: openshift-gitops
+            name: fleet-members
+            type: PlacementResolved
+            status: 'True'
+
+        - condition:
+            apiVersion: apps.open-cluster-management.io/v1beta1
+            kind: GitOpsCluster
+            namespace: openshift-gitops
+            name: fleet-members
+            type: ClustersRegistered
+            status: 'True'
+
+        - condition:
+            apiVersion: apps.open-cluster-management.io/v1beta1
+            kind: GitOpsCluster
+            namespace: openshift-gitops
+            name: fleet-members
+            type: Ready
+            status: 'True'

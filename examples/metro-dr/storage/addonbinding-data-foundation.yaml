@@ -1,0 +1,44 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: data-foundation
+
+spec:
+  addon:
+    name: fdf-external-ceph
+    version: 0.1.1
+
+  targets:
+    kind: OpenShiftCluster
+    selector:
+      matchLabels:
+        role: hub
+
+  gitOps:
+    repositoryRef: infra-basic
+
+  inputs:
+    values:
+      catalogImage: icr.io/cpopen/isf-data-foundation-catalog@sha256:2093b98971178a5859c38e50340c131420adeea3040b17d67ff17dda76e1bc4f
+      channel: stable-4.22
+      startingCSV: odf-operator.v4.22.8
+      multiCloudGateway: false
+
+    objects:
+      storageCluster: ceph-stretch
+      filesystem: cephfs
+
+  overrides:
+    - targets:
+        names:
+          - hub-east
+      inputs:
+        objects:
+          rbdPool: fdf-hub-east-rbd
+
+    - targets:
+        names:
+          - hub-west
+      inputs:
+        objects:
+          rbdPool: fdf-hub-west-rbd

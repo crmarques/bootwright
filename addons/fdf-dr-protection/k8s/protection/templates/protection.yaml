@@ -1,0 +1,31 @@
+{{- if not (has .Values.preferredCluster .Values.target.members) }}
+{{- fail "preferredCluster must be a managed member of this Fleet" }}
+{{- end }}
+apiVersion: ramendr.openshift.io/v1alpha1
+kind: DRPlacementControl
+metadata:
+  name: {{ .Values.placement | quote }}
+  namespace: openshift-gitops
+
+  labels:
+    app.kubernetes.io/part-of: fdf-dr-protection
+
+spec:
+  preferredCluster: {{ .Values.preferredCluster | quote }}
+
+  drPolicyRef:
+    apiVersion: ramendr.openshift.io/v1alpha1
+    kind: DRPolicy
+    name: {{ .Values.policy | quote }}
+
+  placementRef:
+    apiVersion: cluster.open-cluster-management.io/v1beta1
+    kind: Placement
+    namespace: openshift-gitops
+    name: {{ .Values.placement | quote }}
+
+  pvcSelector:
+    matchLabels:
+      {{- range $key, $value := .Values.pvcLabels }}
+      {{ $key | quote }}: {{ $value | quote }}
+      {{- end }}

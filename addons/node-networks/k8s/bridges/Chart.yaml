@@ -1,0 +1,5 @@
+apiVersion: v2
+name: node-networks-bridges
+description: Configure OVN bridge mappings and dedicated uplinks using NMState.
+type: application
+version: 0.1.0

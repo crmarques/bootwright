@@ -221,6 +221,10 @@ func (w withdrawal) inspect(ctx context.Context, s plan.Step, r engine.Record) (
 // cascade to a Kubernetes or storage controller outside this inventory.
 func protectedStorageKind(kind string) bool {
 	switch kind {
+	case "NetworkAttachmentDefinition", "NodeNetworkConfigurationPolicy", "ClusterUserDefinedNetwork", "UserDefinedNetwork":
+		return true
+	case "MirrorPeer", "DRPolicy", "DRCluster", "DRPlacementControl", "DataProtectionApplication", "BackupSchedule", "Restore", "MultiClusterHub", "GitOpsCluster", "Placement":
+		return true
 	case "PersistentVolume", "PersistentVolumeClaim", "VolumeSnapshot", "VolumeSnapshotContent", "VolumeGroupSnapshot", "VolumeGroupSnapshotContent", "VolumeAttachment", "StorageClass", "StorageCluster", "StorageSystem", "CephCluster", "CephBlockPool", "CephFilesystem", "CephObjectStore", "ObjectBucket", "ObjectBucketClaim", "DataVolume", "VirtualMachine", "Application", "ApplicationSet":
 		return true
 	}

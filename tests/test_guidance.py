@@ -143,6 +143,17 @@ class Guidance(unittest.TestCase):
         # Use the values passed to each subchart in the example. The initial
         # GitOps installation gets its Git host and trust from the controller.
         profiles = {
+            "user-defined-networks-networks": [{"networks": [
+                dict(name="tenant", namespaceLabels={"tenant": "test"}, role="Secondary",
+                     topology="Layer2", subnet="10.11.0.0/24"),
+                dict(name="private", namespaceLabels={"private": "test"}, role="Primary",
+                     topology="Layer3", subnet="10.12.0.0/16", hostSubnet=24)
+            ]}],
+            "network-policies-policies": [{"policies": [
+                dict(name="deny", namespace="test", kind=kind,
+                     spec={"podSelector": {"matchLabels": {"role": "internal"}}}, **extra)
+                for kind, extra in (("NetworkPolicy", {}), ("MultiNetworkPolicy", {"network": "tenant"}))
+            ]}],
             "gitea-instance": [{"host": "git.example.test", "storageClass": "block"}],
             "gitlab-services-services": [
                 {"databaseImage": "postgres:17.6", "redisImage": "redis:7.4.6", "storageClass": "block"}
@@ -156,6 +167,32 @@ class Guidance(unittest.TestCase):
             if path.name == "values.yaml" and "gitops-repos" in path.parts:
                 for name, values in yaml.safe_load((ROOT / path).read_text()).items():
                     profiles.setdefault(name, []).append(values)
+        for path in (ROOT / "examples/metro-dr").glob("*/addonbinding-*.yaml"):
+            spec = yaml.safe_load(path.read_text())["spec"]
+            addon = spec["addon"]["name"]
+            descriptor = yaml.safe_load((ROOT / "addons" / addon / "addon.yaml").read_text())
+            for step in descriptor["spec"]["flow"]:
+                k8s = step.get("k8s")
+                if not k8s:
+                    continue
+                chart = ROOT / "addons" / addon / k8s["path"] / "Chart.yaml"
+                if not chart.exists():
+                    continue
+                values = spec["inputs"]["values"]
+                inputs = {key: values[key] for key in k8s.get("values", []) if key in values}
+                for name, ref in spec["inputs"].get("from", {}).items():
+                    if name in k8s.get("values", []):
+                        producer = next((ROOT / "examples/metro-dr").glob(
+                            f"*/addonbinding-{ref['bindingRef']}.yaml"))
+                        package = yaml.safe_load(producer.read_text())["spec"]["addon"]["name"]
+                        provided = yaml.safe_load((ROOT / "addons" / package / "addon.yaml").read_text())
+                        inputs[name] = next(
+                            output["value"] for cap in provided["spec"]["delivers"]
+                            for output in cap.get("outputs", []) if output["name"] == ref["outputRef"]
+                        )
+                if "members" in k8s.get("target", {}).get("facts", []):
+                    inputs["target"] = {"members": ["ocp-east", "ocp-west"]}
+                profiles.setdefault(yaml.safe_load(chart.read_text())["name"], []).append(inputs)
         # Exercise the list form as well as the fixture's matchLabels.
         networks = profiles["secondary-networks-networks"]
         sample = networks[0]["networks"][0]

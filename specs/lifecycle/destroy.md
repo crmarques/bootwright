@@ -204,7 +204,10 @@ Replication and external consumers must be withdrawn separately.
 - **DESTROY-24** For `remove`, Bootwright MUST recheck tracked resources
   and ownership before using Argo CD's resources finalizer. Allow cascade
   only if its complete impact is approved. Verify each deletion or recorded
-  retention. An unexpected change stops the step.
+  retention. Refuse cascading removal of node network policies, network attachments,
+  user-defined networks, hub management, backup and DR
+  resources. Detach and use vendor procedures for decommissioning.
+  An unexpected change stops the step.
 - **DESTROY-25** Before hand-off, Bootwright MUST check for a transfer that
   completed during an interruption. Skip root withdrawal only if the entry
   was never exposed and no controller owns the child.

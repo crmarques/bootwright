@@ -23,6 +23,7 @@ It has two steps:
 | `startingCSV` | values | string | yes | goes to Git | The ACM CSV of the first install plan. |
 | `engineChannel` | values | string | yes | goes to Git | The channel of the multicluster engine. |
 | `engineStartingCSV` | values | string | yes | goes to Git | The engine CSV of the first install plan. |
+| `clusterBackup` | values | boolean | no | goes to Git | Enable the vendor backup component on each participating hub. Configure OADP separately with `acm-backup-storage`. |
 | `availabilityConfig` | values | string | no | goes to Git | `High` or `Basic`. Absent: ACM uses `High`. Use `Basic` on a single-node cluster. |
 
 ## Delivers

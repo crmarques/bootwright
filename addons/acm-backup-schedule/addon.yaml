@@ -1,0 +1,93 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: acm-backup-schedule
+
+spec:
+  version: 0.1.0
+  description: Schedule management state backups on the active ACM hub.
+
+  target:
+    kind: OpenShiftCluster
+    hubRole: active
+
+  inputs:
+    values:
+      - name: schedule
+        type: string
+
+      - name: retention
+        type: string
+
+  requires:
+    - capability: hubBackupStorage
+
+  flow:
+    - name: schedule
+      timeout: 45m
+      k8s:
+        path: k8s/schedule
+
+        values:
+          - schedule
+          - retention
+
+        sync:
+          selfHeal: false
+          prune: false
+      ready:
+        - field:
+            apiVersion: cluster.open-cluster-management.io/v1beta1
+            kind: BackupSchedule
+            namespace: open-cluster-management-backup
+            name: hub-backup
+            path: status.phase
+
+            values:
+              - Enabled
+      failed:
+        - field:
+            apiVersion: cluster.open-cluster-management.io/v1beta1
+            kind: BackupSchedule
+            namespace: open-cluster-management-backup
+            name: hub-backup
+            path: status.phase
+
+            values:
+              - BackupCollision
+          for: 5m
+
+        - field:
+            apiVersion: cluster.open-cluster-management.io/v1beta1
+            kind: BackupSchedule
+            namespace: open-cluster-management-backup
+            name: hub-backup
+            path: status.phase
+
+            values:
+              - FailedValidation
+          for: 5m
+
+        - field:
+            apiVersion: cluster.open-cluster-management.io/v1beta1
+            kind: BackupSchedule
+            namespace: open-cluster-management-backup
+            name: hub-backup
+            path: status.phase
+
+            values:
+              - Failed
+          for: 5m
+
+  delivers:
+    - capability: hubBackupSchedule
+      ready:
+        - field:
+            apiVersion: cluster.open-cluster-management.io/v1beta1
+            kind: BackupSchedule
+            namespace: open-cluster-management-backup
+            name: hub-backup
+            path: status.phase
+
+            values:
+              - Enabled

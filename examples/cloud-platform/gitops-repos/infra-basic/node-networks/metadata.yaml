@@ -1,0 +1,13 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: node-networks
+
+spec:
+  addon:
+    name: node-networks
+    version: 0.1.0
+
+  steps:
+    - name: bridges
+      renderer: helm

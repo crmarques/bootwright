@@ -1,0 +1,5 @@
+apiVersion: v2
+name: fdf-metro-dr-policy
+description: Pair two Fleet members through one synchronous external Ceph DR policy.
+type: application
+version: 0.1.0

@@ -1,0 +1,5 @@
+apiVersion: v2
+name: guest-bridge-attachment
+description: Publish an installation-time Linux bridge to a dedicated KubeVirt namespace.
+type: application
+version: 0.1.0

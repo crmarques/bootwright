@@ -10,6 +10,7 @@ import (
 
 // Each claim is one input after merging the overrides for one target.
 type rangeClaim struct {
+	network string
 	field   string
 	binding string
 	target  Object
@@ -53,6 +54,9 @@ func (g *infrastructure) validateAddressRanges(claims []rangeClaim) error {
 
 func (g *infrastructure) checkRangeClaim(c rangeClaim, reserved map[string][]addressInterval) error {
 	nets := g.clusterNetworks[c.target.Metadata.Name]
+	if c.network != "" {
+		nets = []string{c.network}
+	}
 	if c.target.Kind != OpenShiftCluster || len(nets) == 0 || len(c.values) == 0 {
 		return errors.New("addressRanges requires a nonempty list and a target with reachable machine networks")
 	}

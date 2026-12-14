@@ -6,6 +6,8 @@ for operation limits, version combinations and acceptance exercises.
 Bootwright is an on-demand infrastructure orchestrator in development.
 A local `blueprint` describes anything from [one service](examples/standalone/README.md)
 to a [multi-site private cloud](examples/cloud-platform/README.md).
+The [Metro-DR rehearsal](examples/metro-dr/README.md) adds ACM backup and
+Fusion Data Foundation protection to the multi-site example.
 The goal is to provision the selected resources and their dependencies in
 one approved `apply`, verify the result and resume interrupted work from
 saved evidence.

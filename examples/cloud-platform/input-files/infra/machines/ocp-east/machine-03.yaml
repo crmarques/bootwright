@@ -27,4 +27,4 @@ spec:
 
       - name: ceph-public
         address: 198.51.100.33
-        interface: bond0.200
+        interface: br-ceph-public

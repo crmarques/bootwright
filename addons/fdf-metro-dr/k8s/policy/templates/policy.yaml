@@ -1,0 +1,12 @@
+apiVersion: ramendr.openshift.io/v1alpha1
+kind: DRPolicy
+metadata:
+  name: metro
+
+spec:
+  schedulingInterval: 0m
+
+  drClusters:
+    {{- range .Values.target.members }}
+    - {{ . | quote }}
+    {{- end }}

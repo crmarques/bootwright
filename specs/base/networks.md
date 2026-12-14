@@ -30,6 +30,18 @@ carries. It limits the MTU that an interface may use. Bootwright never
 derives the MTU of an interface from it. A Machine that declares only
 contacts and no static address needs no Network.
 
+Use NMState to describe individual ports, bonded trunks or separate
+machine, storage and workload uplinks. Bind every physical port by its
+inventory MAC. A VLAN has one tagging point along each path. Keep storage
+off the machine default route. Declare a separate routed subnet for a
+remote Ceph monitor. Prove forward and return routing before membership
+changes. A change to the monitor address does not move quorum automatically.
+
+Use [network delivery](../gitops/packages.md#physical-and-virtual-network-delivery)
+for additional cluster networks. Select namespaces administratively.
+Validate node policy enactments, endpoint isolation, VM migration and
+storage reachability before expanding a rollout.
+
 A managed Network is one step. A Machine of its provider needs that step
 first, and `destroy` follows `DESTROY-1` for it. A Network without a `libvirt`
 arm has no step.

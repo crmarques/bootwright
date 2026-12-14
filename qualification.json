@@ -41,7 +41,7 @@
           "engineStartingCSV": "multicluster-engine.v2.11.0",
           "name": "acm",
           "startingCSV": "advanced-cluster-management.v2.16.0",
-          "version": "0.1.0"
+          "version": "0.1.1"
         },
         "cluster-release": {
           "name": "openshift-release",
@@ -81,6 +81,10 @@
           "name": "git-content",
           "version": "0.1.1"
         },
+        "guest-bridge": {
+          "name": "guest-bridge",
+          "version": "0.1.0"
+        },
         "load-balancer": {
           "channel": "stable",
           "name": "metallb",
@@ -93,13 +97,17 @@
           "startingCSV": "kubernetes-nmstate-operator.4.22.0-202611031655",
           "version": "0.1.1"
         },
+        "node-networks": {
+          "name": "node-networks",
+          "version": "0.1.0"
+        },
         "platform-apps": {
           "name": "git-content",
           "version": "0.1.1"
         },
         "secondary-networks": {
           "name": "secondary-networks",
-          "version": "0.1.1"
+          "version": "0.2.0"
         },
         "virtualization": {
           "channel": "stable",
@@ -160,6 +168,64 @@
       "image": "docker.gitea.com/gitea:28.4.0-rootless",
       "name": "gitea",
       "version": "0.1.0"
+    },
+    "metro-dr": {
+      "base": "cloud-platform",
+      "bindings": {
+        "cluster-management": {
+          "channel": "release-2.16",
+          "engineChannel": "stable-2.11",
+          "engineStartingCSV": "multicluster-engine.v2.11.0",
+          "name": "acm",
+          "startingCSV": "advanced-cluster-management.v2.16.0",
+          "version": "0.1.1"
+        },
+        "data-foundation": {
+          "catalogImage": "icr.io/cpopen/isf-data-foundation-catalog@sha256:2093b98971178a5859c38e50340c131420adeea3040b17d67ff17dda76e1bc4f",
+          "channel": "stable-4.22",
+          "name": "fdf-external-ceph",
+          "startingCSV": "odf-operator.v4.22.8",
+          "version": "0.1.1"
+        },
+        "dr-hubs": {
+          "channel": "stable-4.22",
+          "name": "fdf-dr-hub",
+          "startingCSV": "odf-multicluster-orchestrator.v4.22.0",
+          "version": "0.1.0"
+        },
+        "hub-schedule": {
+          "name": "acm-backup-schedule",
+          "version": "0.1.0"
+        },
+        "hub-storage": {
+          "name": "acm-backup-storage",
+          "version": "0.1.0"
+        },
+        "metro": {
+          "name": "fdf-metro-dr",
+          "version": "0.1.0"
+        },
+        "metro-storage": {
+          "catalogImage": "icr.io/cpopen/isf-data-foundation-catalog@sha256:2093b98971178a5859c38e50340c131420adeea3040b17d67ff17dda76e1bc4f",
+          "channel": "stable-4.22",
+          "name": "fdf-external-import",
+          "startingCSV": "odf-operator.v4.22.8",
+          "version": "0.1.0"
+        },
+        "passive-sync": {
+          "name": "acm-passive-sync",
+          "version": "0.1.0"
+        },
+        "protect-orders": {
+          "name": "fdf-dr-protection",
+          "version": "0.1.0"
+        },
+        "register-members": {
+          "name": "acm-gitops-registration",
+          "version": "0.1.0"
+        }
+      },
+      "evidence": "offline admission and rendering only"
     }
   },
   "unsupported": [

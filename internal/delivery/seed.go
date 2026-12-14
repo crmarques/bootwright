@@ -25,10 +25,14 @@ var PendingInput = errors.New("delivery requires a pinned credential or producer
 type ReadCA func(input string) ([]byte, error)
 
 type Candidate struct {
-	Existing bool
-	Path     string
-	Renderer string
-	Files    map[string][]byte
+	Existing     bool
+	Path         string
+	Renderer     string
+	Files        map[string][]byte
+	memberChart  string
+	fabricInputs []string
+	fabricChart  string
+	members      []string
 }
 
 func (c Candidate) Digest() (string, error) {
@@ -135,6 +139,20 @@ func prepare(b *blueprint.Admission, binding api.BindingPlan, step api.Step, rea
 		if err = c.write("Chart.yaml", wrapper); err != nil {
 			return c, err
 		}
+		if run.Package.Inputs != nil {
+			for _, input := range run.Package.Inputs.Values {
+				if input.Type == "networkAttachments" && values[input.Name] != nil {
+					c.fabricInputs = append(c.fabricInputs, input.Name)
+					c.fabricChart = chart.Name
+				}
+			}
+		}
+		if facts, ok := values["target"].(map[string]any); ok {
+			if members, ok := facts["members"].([]string); ok {
+				c.memberChart = chart.Name
+				c.members = members
+			}
+		}
 		if len(values) > 0 {
 			err = c.write("values.yaml", map[string]any{chart.Name: values})
 		}
@@ -174,6 +192,17 @@ func checkChoices(schema []byte, names []string, values map[string]any) error {
 	}
 	root, _ := doc.(map[string]any)
 	properties, _ := root["properties"].(map[string]any)
+	facts, _ := values["target"].(map[string]any)
+	if members, ok := facts["members"].([]string); ok {
+		target, _ := properties["target"].(map[string]any)
+		props, _ := target["properties"].(map[string]any)
+		items, _ := props["members"].(map[string]any)
+		minimum, _ := items["minItems"].(float64)
+		maximum, bounded := items["maxItems"].(float64)
+		if count := float64(len(members)); count < minimum || (bounded && count > maximum) {
+			return fmt.Errorf("bindings.invalid: %d Fleet members outside the packaged chart's allowed range", len(members))
+		}
+	}
 	for _, name := range names {
 		value, ok := values[name].(string)
 		if !ok {
@@ -201,17 +230,26 @@ func inputs(b *blueprint.Admission, run api.Run, k *api.KubernetesStep, helm boo
 			values[name] = value
 		}
 	}
-	if helm {
-		pkg := b.Packages[run.Binding.Addon]
-		if schema, ok := pkg.File(path.Join(k.Path, "values.schema.json")); ok {
-			if err := checkChoices(schema.Data, k.Values, values); err != nil {
-				return nil, err
-			}
-		}
-	}
 	if k.Target != nil {
-		facts := map[string]string{}
+		facts := map[string]any{}
 		for _, name := range k.Target.Facts {
+			if name == "members" {
+				f, ok := run.Target.Spec.(*api.FleetSpec)
+				if !ok || !helm || f.Members == nil {
+					return nil, errors.New("packages.invalid: members requires a Fleet with members and a Helm chart")
+				}
+				members := f.MemberNames(b.Objects)
+				for _, name := range members {
+					if name == f.Hubs.ActiveClusterRef || slices.Contains(f.Hubs.PassiveClusterRefs, name) {
+						return nil, errors.New("bindings.invalid: a Fleet member list cannot include a hub")
+					}
+				}
+				if len(members) == 0 {
+					return nil, errors.New("bindings.invalid: empty Fleet member list")
+				}
+				facts[name] = members
+				continue
+			}
 			v, ok := TargetFact(b, run.Target, name)
 			if !ok {
 				return nil, PendingInput
@@ -224,6 +262,14 @@ func inputs(b *blueprint.Admission, run api.Run, k *api.KubernetesStep, helm boo
 		}
 		if len(facts) > 0 {
 			values["target"] = facts
+		}
+	}
+	if helm {
+		pkg := b.Packages[run.Binding.Addon]
+		if schema, ok := pkg.File(path.Join(k.Path, "values.schema.json")); ok {
+			if err := checkChoices(schema.Data, k.Values, values); err != nil {
+				return nil, err
+			}
 		}
 	}
 	for _, name := range k.Secrets {

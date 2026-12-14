@@ -109,6 +109,7 @@ Only this file holds a status. Other files cite a decision by its id.
 | DEC-69 | A playbook of a package reaches only the hosts of its `hosts` entries and `localhost`. A package whose playbook uses `delegate_to`, `local_action` or `add_host` is refused when it is added to the catalog. | Playbooks that build their own inventory. |
 | DEC-70 | Continue interrupted work on its original commits and inputs. Use `operation replan --id` to review an explicit change of intent. | Implicitly switching to newer heads. |
 | DEC-72 | Follow transitive dependencies of Git across targets, including host virtualization. Reject unresolved cycles. | Bootstrapping every host add-on directly. |
+| DEC-74 | Separate physical uplinks, network publication and policy in add-ons. Require `nmstate` only for node configuration. | Place them on `OpenShiftCluster`. |
 | DEC-73 | Record an explicit disposition for each retired binding and target. | Automatic pruning or losing the decision during a rebuild. |
 | DEC-76 | Review package and overlay changes together, verify all consumers and rehearse a cohort before wider promotion. | Overwriting common templates in place. |
 | DEC-77 | Add workers through the [node-image flow](base/openshift.md#adding-a-worker). Keep the control plane fixed and require independent evidence of the requester and key for each CSR. | Fix all membership at installation. |
@@ -146,7 +147,6 @@ The corresponding rules remain conditional until these choices are settled.
 
 | Id | Recommendation | Alternative |
 | --- | --- | --- |
-| DEC-74 | Deliver secondary networks through an add-on requiring `nmstate`. | Place them on `OpenShiftCluster`. |
 | DEC-85 | Allow attended reconstruction from Git and an independently known owner ID. Re-prove each identity and replace missing credentials. This recovers only part of a context. | Require a complete recovery backup for every reconstruction. |
 | DEC-90 | Declare release image digests and signatures in Git when the update service is absent. | Generate them in Bootwright or require an update service. |
 

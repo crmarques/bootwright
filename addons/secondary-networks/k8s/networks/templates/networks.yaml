@@ -1,10 +1,17 @@
 {{- range .Values.networks }}
+{{- $positive := not (empty .namespaceSelector.matchLabels) }}
+{{- range .namespaceSelector.matchExpressions }}
+{{- if or (eq .operator "In") (eq .operator "Exists") }}{{ $positive = true }}{{ end }}
+{{- end }}
+{{- if not $positive }}{{ fail "network requires a positive namespace selector" }}{{ end }}
+{{- if ne (eq .tagging "Access") (hasKey . "vlan") }}{{ fail "Access requires one VLAN, Untagged forbids a VLAN" }}{{ end }}
+{{- if ne (eq .ipam.mode "Enabled") (hasKey .ipam "subnets") }}{{ fail "only enabled IPAM requires dedicated subnets" }}{{ end }}
 
 ---
 apiVersion: k8s.ovn.org/v1
 kind: ClusterUserDefinedNetwork
 metadata:
-  name: {{ .name }}
+  name: {{ .name | quote }}
 
   labels:
     app.kubernetes.io/part-of: secondary-networks
@@ -37,10 +44,23 @@ spec:
 
     localnet:
       role: Secondary
-      physicalNetworkName: {{ .name }}
+      physicalNetworkName: {{ .physicalNetworkName | quote }}
 
       ipam:
-        mode: Disabled
+        mode: {{ .ipam.mode }}
+      {{- with .ipam.subnets }}
+
+      subnets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .vlan }}
+
+      vlan:
+        mode: Access
+
+        access:
+          id: {{ . }}
+      {{- end }}
       {{- if hasKey . "mtu" }}
 
       mtu: {{ int .mtu }}

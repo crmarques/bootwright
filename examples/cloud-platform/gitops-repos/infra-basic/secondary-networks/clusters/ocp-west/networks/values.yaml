@@ -1,22 +1,10 @@
 secondary-networks-networks:
   networks:
     - name: virtual-cluster-machine
+      networkRef: machine-west
       topology: Localnet
-      bridgeMapping:
-        bridge: br-ex
-      mtu: 1500
-      ipam:
-        mode: Disabled
-      namespaceSelector:
-        matchLabels:
-          virtual-clusters: cloud-platform
-
-    - name: virtual-cluster-ceph-public
-      topology: Localnet
-      bridgeMapping:
-        bridge: br-ceph-public
-        interface: bond0.200
-        hostAddresses: bridge
+      physicalNetworkName: machine
+      tagging: Untagged
       mtu: 1500
       ipam:
         mode: Disabled

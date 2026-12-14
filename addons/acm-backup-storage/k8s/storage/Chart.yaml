@@ -1,0 +1,5 @@
+apiVersion: v2
+name: acm-backup-storage-storage
+description: Connect ACM hub backups to an independent S3-compatible store through OADP.
+type: application
+version: 0.1.0

@@ -1,0 +1,22 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: register-members
+
+spec:
+  addon:
+    name: acm-gitops-registration
+    version: 0.1.0
+
+  targets:
+    kind: Fleet
+    names:
+      - cloud-platform
+
+  gitOps:
+    repositoryRef: recovery
+
+  inputs:
+    values:
+      clusterSet: workloads
+      managedServiceAccount: fleet-pull

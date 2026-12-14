@@ -1,0 +1,58 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: node-networks
+
+spec:
+  version: 0.1.0
+  description: Configure OVN bridge mappings and dedicated uplinks using NMState.
+  supportsDirect: true
+
+  target:
+    kind: OpenShiftCluster
+
+  inputs:
+    values:
+      - name: bridges
+        type: networkAttachments
+
+  requires:
+    - capability: nmstate
+
+  flow:
+    - name: bridges
+      timeout: 45m
+      k8s:
+        path: k8s/bridges
+
+        values:
+          - bridges
+
+        sync:
+          selfHeal: false
+          prune: false
+      ready:
+        - condition:
+            apiVersion: nmstate.io/v1
+            kind: NodeNetworkConfigurationPolicy
+
+            selector:
+              matchLabels:
+                app.kubernetes.io/part-of: node-networks
+
+            type: Available
+            status: 'True'
+
+  delivers:
+    - capability: nodeNetworks
+      ready:
+        - condition:
+            apiVersion: nmstate.io/v1
+            kind: NodeNetworkConfigurationPolicy
+
+            selector:
+              matchLabels:
+                app.kubernetes.io/part-of: node-networks
+
+            type: Available
+            status: 'True'

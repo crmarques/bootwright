@@ -25,7 +25,7 @@ func TestManagedBootstrapFollowsHostCapabilitiesPerTarget(t *testing.T) {
 		t.Fatal(bootstrap)
 	}
 	slices.Sort(bootstrap)
-	want := []string{"cert-manager/hub-east", "data-foundation/hub-east", "data-foundation/ocp-east", "git-server/hub-east", "gitlab-services/hub-east", "nmstate/ocp-east", "secondary-networks/ocp-east", "virtualization/ocp-east"}
+	want := []string{"cert-manager/hub-east", "data-foundation/hub-east", "data-foundation/ocp-east", "git-server/hub-east", "gitlab-services/hub-east", "guest-bridge/ocp-east", "nmstate/ocp-east", "node-networks/ocp-east", "secondary-networks/ocp-east", "virtualization/ocp-east"}
 	if !slices.Equal(bootstrap, want) {
 		t.Fatalf("unexpected bootstrap set %v", bootstrap)
 	}

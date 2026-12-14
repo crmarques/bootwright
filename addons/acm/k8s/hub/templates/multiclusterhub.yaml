@@ -12,3 +12,10 @@ spec:
   {{- with .Values.availabilityConfig }}
   availabilityConfig: {{ . }}
   {{- end }}
+  {{- if .Values.clusterBackup }}
+
+  overrides:
+    components:
+      - name: cluster-backup
+        enabled: true
+  {{- end }}

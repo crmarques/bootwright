@@ -1,0 +1,144 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: fdf-external-import
+
+spec:
+  version: 0.1.0
+  description: Connect external Ceph from a vendor export with the Multicloud Object Gateway enabled.
+  supportsDirect: true
+
+  target:
+    kind: OpenShiftCluster
+
+  inputs:
+    values:
+      - name: catalogImage
+        type: string
+        description: The catalog image of the wanted release, by digest.
+
+      - name: channel
+        type: string
+        description: The channel of the odf-operator Subscription.
+
+      - name: startingCSV
+        type: string
+        description: The CSV that the first install plan installs.
+
+    secrets:
+      - name: details
+        type: opaque
+        parts:
+          - details
+
+  flow:
+    - name: operator
+      k8s:
+        path: k8s/operator
+
+        values:
+          - catalogImage
+          - channel
+          - startingCSV
+      approve:
+        - namespace: openshift-storage
+          subscription: odf-operator
+          expect:
+            catalogImage: catalogImage
+            channel: channel
+            startingCSV: startingCSV
+      ready:
+        - condition:
+            apiVersion: apiextensions.k8s.io/v1
+            kind: CustomResourceDefinition
+            name: storageclusters.ocs.openshift.io
+            type: Established
+            status: 'True'
+
+        - exists:
+            apiVersion: v1
+            kind: ConfigMap
+            namespace: openshift-storage
+            name: rook-ceph-external-cluster-script-config
+      failed:
+        - condition:
+            apiVersion: operators.coreos.com/v1alpha1
+            kind: Subscription
+            namespace: openshift-storage
+            name: odf-operator
+            type: ResolutionFailed
+            status: 'True'
+          for: 15m
+      timeout: 30m
+
+    - name: details-secret
+      placeSecrets:
+        - inputRef: details
+          namespace: openshift-storage
+          name: rook-ceph-external-cluster-details
+          key: external_cluster_details
+      timeout: 5m
+
+    - name: ceph-connection
+      k8s:
+        path: k8s/ceph-connection
+      ready:
+        - field:
+            apiVersion: ocs.openshift.io/v1
+            kind: StorageCluster
+            namespace: openshift-storage
+            name: ocs-external-storagecluster
+            path: status.phase
+
+            values:
+              - Ready
+
+        - condition:
+            apiVersion: ocs.openshift.io/v1
+            kind: StorageCluster
+            namespace: openshift-storage
+            name: ocs-external-storagecluster
+            type: ReconcileComplete
+            status: 'True'
+
+        - field:
+            apiVersion: noobaa.io/v1alpha1
+            kind: NooBaa
+            namespace: openshift-storage
+            name: noobaa
+            path: status.phase
+
+            values:
+              - Ready
+      timeout: 1h
+
+  delivers:
+    - capability: dataFoundation
+      ready:
+        - exists:
+            apiVersion: storage.k8s.io/v1
+            kind: StorageClass
+            name: ocs-external-storagecluster-ceph-rbd
+
+        - exists:
+            apiVersion: storage.k8s.io/v1
+            kind: StorageClass
+            name: ocs-external-storagecluster-cephfs
+      outputs:
+        - name: blockStorageClass
+          value: ocs-external-storagecluster-ceph-rbd
+
+        - name: fileStorageClass
+          value: ocs-external-storagecluster-cephfs
+
+    - capability: drStorage
+      ready:
+        - field:
+            apiVersion: noobaa.io/v1alpha1
+            kind: NooBaa
+            namespace: openshift-storage
+            name: noobaa
+            path: status.phase
+
+            values:
+              - Ready

@@ -1,0 +1,29 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: passive-sync
+
+spec:
+  addon:
+    name: acm-passive-sync
+    version: 0.1.0
+
+  targets:
+    kind: OpenShiftCluster
+    names:
+      - hub-west
+
+  gitOps:
+    repositoryRef: management
+
+  inputs:
+    values:
+      mode: passive
+      interval: 10m
+
+  dependsOn:
+    sameTargetRefs:
+      - dr-hubs
+
+    allTargetRefs:
+      - hub-schedule

@@ -1,0 +1,22 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: hub-schedule
+
+spec:
+  addon:
+    name: acm-backup-schedule
+    version: 0.1.0
+
+  targets:
+    kind: OpenShiftCluster
+    names:
+      - hub-east
+
+  gitOps:
+    repositoryRef: management
+
+  inputs:
+    values:
+      schedule: 0 * * * *
+      retention: 168h

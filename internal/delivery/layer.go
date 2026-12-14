@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"go.yaml.in/yaml/v3"
+
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/yamlformat"
 )
@@ -136,6 +138,28 @@ func (c Candidate) Resolve(layer Layer, recorded bool) (Candidate, error) {
 			return out, ambiguousContent
 		}
 		out.Files[meta] = current
+	}
+	if len(c.fabricInputs) > 0 && out.Existing {
+		key := path.Join(c.Path, "values.yaml")
+		var want, got map[string]map[string]any
+		if yaml.Unmarshal(c.Files[key], &want) != nil || yaml.Unmarshal(out.Files[key], &got) != nil || len(got) != 1 {
+			return out, ambiguousContent
+		}
+		for _, name := range c.fabricInputs {
+			if !reflect.DeepEqual(want[c.fabricChart][name], got[c.fabricChart][name]) {
+				return out, errors.New("git.invalid: review the network inputs in the blueprint and pinned overlay together")
+			}
+		}
+	}
+	if c.memberChart != "" && out.Existing {
+		var values map[string]struct {
+			Target struct {
+				Members []string `yaml:"members"`
+			} `yaml:"target"`
+		}
+		if yaml.Unmarshal(out.Files[path.Join(c.Path, "values.yaml")], &values) != nil || len(values) != 1 || !slices.Equal(c.members, values[c.memberChart].Target.Members) {
+			return out, errors.New("git.invalid: review the Fleet member list in the pinned Helm values before delivery")
+		}
 	}
 	if out.Existing && !hasCommon {
 		return out, missingContent

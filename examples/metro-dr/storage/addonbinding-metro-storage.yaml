@@ -1,0 +1,39 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: metro-storage
+
+spec:
+  addon:
+    name: fdf-external-import
+    version: 0.1.0
+
+  targets:
+    kind: OpenShiftCluster
+    selector:
+      matchLabels:
+        role: workload
+
+  gitOps:
+    repositoryRef: infra-basic
+
+  inputs:
+    values:
+      catalogImage: icr.io/cpopen/isf-data-foundation-catalog@sha256:2093b98971178a5859c38e50340c131420adeea3040b17d67ff17dda76e1bc4f
+      channel: stable-4.22
+      startingCSV: odf-operator.v4.22.8
+
+  overrides:
+    - targets:
+        names:
+          - ocp-east
+      inputs:
+        secrets:
+          details: metro-export-east
+
+    - targets:
+        names:
+          - ocp-west
+      inputs:
+        secrets:
+          details: metro-export-west

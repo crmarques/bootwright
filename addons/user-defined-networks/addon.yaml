@@ -1,0 +1,55 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: user-defined-networks
+
+spec:
+  version: 0.1.0
+  description: Publish isolated OVN Layer2 or Layer3 networks to selected namespaces.
+  supportsDirect: true
+
+  target:
+    kind: OpenShiftCluster
+
+  inputs:
+    values:
+      - name: networks
+        type: list
+
+  flow:
+    - name: networks
+      timeout: 45m
+      k8s:
+        path: k8s/networks
+
+        values:
+          - networks
+
+        sync:
+          selfHeal: false
+          prune: false
+      ready:
+        - condition:
+            apiVersion: k8s.ovn.org/v1
+            kind: ClusterUserDefinedNetwork
+
+            selector:
+              matchLabels:
+                app.kubernetes.io/part-of: user-defined-networks
+
+            type: NetworkCreated
+            status: 'True'
+
+  delivers:
+    - capability: userDefinedNetworks
+      ready:
+        - condition:
+            apiVersion: k8s.ovn.org/v1
+            kind: ClusterUserDefinedNetwork
+
+            selector:
+              matchLabels:
+                app.kubernetes.io/part-of: user-defined-networks
+
+            type: NetworkCreated
+            status: 'True'

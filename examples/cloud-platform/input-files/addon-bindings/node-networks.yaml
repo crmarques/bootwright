@@ -1,0 +1,38 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: node-networks
+
+spec:
+  addon:
+    name: node-networks
+    version: 0.1.0
+
+  targets:
+    kind: OpenShiftCluster
+    selector:
+      matchLabels:
+        role: workload
+
+  gitOps:
+    repositoryRef: infra-basic
+
+  inputs:
+    values:
+      bridges:
+        - name: machine
+          bridge: br-ex
+          networkRef: machine-east
+          tagging: Untagged
+
+  overrides:
+    - targets:
+        names:
+          - ocp-west
+      inputs:
+        values:
+          bridges:
+            - name: machine
+              bridge: br-ex
+              networkRef: machine-west
+              tagging: Untagged

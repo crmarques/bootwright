@@ -235,7 +235,7 @@ The facts of a target or of a bound object:
 | `LDAPServer` | `name`, `urls` and optional `realm` |
 | `OIDCProvider` | `name` and `issuerURL` |
 | `Machine` | `name`, `address` (where Bootwright reaches it) |
-| `Fleet` | `name` |
+| `Fleet` | `name` and, for Helm steps only, `members` (sorted managed cluster names, [FLEET-9](fleet.md)) |
 
 - **PACKAGES-13** Bootwright MUST give values to a playbook only as data that
   Ansible never templates. Supply only listed facts, inputs and necessary
@@ -322,7 +322,9 @@ what remains, including shared dependencies and effects without an undo.
 
 - **PACKAGES-28** Bootwright MUST start an add-on run only after each
   capability of `requires` is delivered on the same target, or, with
-  `onInput`, on the object bound to that input.
+  `onInput`, on the object bound to that input. A Fleet package may
+  instead require a capability on the active hub or every member via
+  `onFleet`. Reject an empty member set for a member requirement.
 - **PACKAGES-29** Bootwright MUST count a capability as delivered on a target
   only when the flow of the add-on run is done and every `ready` check of
   that capability holds.
@@ -378,6 +380,23 @@ running engine when its flow runs again.
   MUST write the files of the package, unchanged, into a missing or empty
   output folder, and MUST NOT write into a folder that holds a file (`cli.usage`).
 
+### Physical and virtual network delivery
+
+- **PACKAGES-47** For a `networkAttachments` input, resolve each `networkRef`
+  against a reachable Network before planning. Require unique network
+  names, a positive namespace selector, bounded MTU and a single tagging
+  point. Project the VLAN only for access tagging or host VLAN creation.
+  Reserve enabled IPAM subnets against all address claims. A pinned overlay
+  must retain the approved fabric references and allocation.
+- **PACKAGES-48** Separate node policy enactment from namespace publication.
+  Limit the initial policy rollout to one node at a time. Never capture and
+  relocate a live host address during reconciliation. A shared storage
+  uplink uses an installation-time bridge or a separate VM path. Keep
+  the default route on the machine network. Verify node state, network
+  readiness, storage source addresses and guest connectivity independently.
+  Refuse overlapping bridge ownership. Review removal with live consumers
+  drained before applying explicit absent state.
+
 ### The default add-ons
 
 Each linked descriptor owns the exact version, step order, inputs, outputs
@@ -387,8 +406,8 @@ between add-ons. External services and storage remain separate prerequisites.
 | Add-on | Target | Requires | Delivers | Purpose |
 | --- | --- | --- | --- | --- |
 | [`nmstate`](../../addons/nmstate/addon.yaml) | OpenShiftCluster |  | `nmstate` | Install the operator and its instance. |
-| [`secondary-networks`](../../addons/secondary-networks/addon.yaml) | OpenShiftCluster | `nmstate` | `secondaryNetworks` | Create node network policies and user-defined networks. |
 | [`fdf-external-ceph`](../../addons/fdf-external-ceph/addon.yaml) | OpenShiftCluster |  | `dataFoundation` | Connect external Ceph and export block and file storage classes. See PACKAGES-46. |
+| [`fdf-external-import`](../../addons/fdf-external-import/addon.yaml) | OpenShiftCluster |  | `dataFoundation`, `drStorage` | Connect external Ceph from a vendor export with the Multicloud Object Gateway enabled. |
 | [`openshift-virtualization`](../../addons/openshift-virtualization/addon.yaml) | OpenShiftCluster |  | `virtualization` | Install the operator and virtualization instance. |
 | [`metallb`](../../addons/metallb/addon.yaml) | OpenShiftCluster |  | `loadBalancer` | Install the operator, instance and layer-2 address pool. |
 | [`cert-manager`](../../addons/cert-manager/addon.yaml) | OpenShiftCluster |  | `certManager` | Install the certificate manager. |
@@ -397,6 +416,18 @@ between add-ons. External services and storage remain separate prerequisites.
 | [`gitlab`](../../addons/gitlab/addon.yaml) | OpenShiftCluster | `certManager`, `dataFoundation` | `gitServer` | Install the operator and instance under [GIT-5](git.md#gitlab-adapter). |
 | [`openshift-gitops`](../../addons/openshift-gitops/addon.yaml) | OpenShiftCluster |  | `gitOpsEngine` | Install the retained [engine](engine.md) and export its namespace. |
 | [`acm`](../../addons/acm/addon.yaml) | OpenShiftCluster |  | `fleetHub` | Install the hub and approve its initial multicluster engine installation. |
+| [`acm-backup-storage`](../../addons/acm-backup-storage/addon.yaml) | OpenShiftCluster | `fleetHub` | `hubBackupStorage` | Connect ACM hub backups to an independent S3-compatible store through OADP. |
+| [`acm-backup-schedule`](../../addons/acm-backup-schedule/addon.yaml) | OpenShiftCluster | `hubBackupStorage` | `hubBackupSchedule` | Schedule management state backups on the active ACM hub. |
+| [`acm-passive-sync`](../../addons/acm-passive-sync/addon.yaml) | OpenShiftCluster | `hubBackupStorage` |  | Restore passive management state without activating managed clusters. |
+| [`fdf-dr-hub`](../../addons/fdf-dr-hub/addon.yaml) | OpenShiftCluster | `fleetHub`, `gitOpsEngine` | `drHub` | Install Fusion Data Foundation Multicluster Orchestrator and its DR Hub dependency. |
+| [`fdf-metro-dr`](../../addons/fdf-metro-dr/addon.yaml) | Fleet | `drHub` on the active hub, `drStorage` and `gitOpsEngine` on each member | `drPolicy` | Pair two Fleet members through one synchronous external Ceph DR policy. |
+| [`fdf-dr-protection`](../../addons/fdf-dr-protection/addon.yaml) | Fleet, repeatable | `drPolicy`, `fleetGitOps` |  | Enroll an existing ACM pull-model application in a DR policy. |
+| [`acm-gitops-registration`](../../addons/acm-gitops-registration/addon.yaml) | Fleet | `fleetHub` and `gitOpsEngine` on the active hub, `gitOpsEngine` on each member | `fleetGitOps` | Register Fleet members with the existing GitOps instance on the active hub. |
+| [`secondary-networks`](../../addons/secondary-networks/addon.yaml) | OpenShiftCluster |  | `secondaryNetworks` | Publish Localnet secondary networks through OVN-Kubernetes. |
+| [`node-networks`](../../addons/node-networks/addon.yaml) | OpenShiftCluster | `nmstate` | `nodeNetworks` | Configure OVN bridge mappings and dedicated uplinks using NMState. |
+| [`guest-bridge`](../../addons/guest-bridge/addon.yaml) | OpenShiftCluster | `virtualization` | `guestBridge` | Publish an installation-time Linux bridge to a dedicated KubeVirt namespace. |
+| [`user-defined-networks`](../../addons/user-defined-networks/addon.yaml) | OpenShiftCluster |  | `userDefinedNetworks` | Publish isolated OVN Layer2 or Layer3 networks to selected namespaces. |
+| [`network-policies`](../../addons/network-policies/addon.yaml) | OpenShiftCluster |  |  | Apply native primary and secondary network policies. |
 | [`openshift-release`](../../addons/openshift-release/addon.yaml) | OpenShiftCluster |  |  | Request and verify the [OpenShift release](versions.md). |
 | [`git-content`](../../addons/git-content/addon.yaml) | OpenShiftCluster, repeatable |  |  | Apply a selected repository folder. |
 | [`tuned-profile`](../../addons/tuned-profile/addon.yaml) | Machine |  | `tunedProfile` | Apply a tuning profile. |
@@ -406,9 +437,14 @@ between add-ons. External services and storage remain separate prerequisites.
   its build, in the package format of this file.
 - **PACKAGES-39** When the content of a default add-on changes, Bootwright
   MUST ship it under a new version.
-- **PACKAGES-40** Bootwright MUST deliver the secondary networks of an
-  OpenShift cluster only through the `secondary-networks` add-on.
-  Rests on DEC-74.
+- **PACKAGES-40** Keep network configuration in independent add-ons (DEC-74).
+  Use `node-networks` for NMState, `secondary-networks` for Localnet,
+  `guest-bridge` for an existing Linux bridge and `user-defined-networks`
+  for isolated OVN Layer2 or Layer3 networks. Reserve primary network
+  selection at namespace creation. Put `network-policies` in a separate
+  governance route. Require explicit opt-in labels and restrict their
+  assignment to platform administrators. Verify enforcement on each
+  attachment before admitting traffic.
 - **PACKAGES-46** For `fdf-external-ceph`, Bootwright MUST hold the verified
   Ceph FSID under [SAFETY-38](../lifecycle/safety.md) across observation,
   export or undo, read-back and publication of the result. Verify the
@@ -511,6 +547,15 @@ Proves: PACKAGES-45.
 - When a binding selects a chart version outside that list
 - Then validation names the affected target and `chartVersion` before any host changes
 
+### PACKAGES-S11 Shared fabric
+
+Proves: PACKAGES-47, PACKAGES-48.
+
+Render two clusters on the same physical network with different reserved
+addresses. Reject a missing segment, a second tag, a reused IPAM subnet or
+a namespace selector admitting every project. Rehearse a reboot, loss of
+one bond port and an interrupted policy rollout before enabling production.
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
@@ -534,10 +579,11 @@ The descriptor of a package, in `<name>/addon.yaml`. Every field is
 | `spec.version` | string | yes | | | The package version. Bootwright compares versions only for equality. |
 | `spec.description` | string | no | | | One sentence about the add-on. |
 | `spec.target.kind` | enum | yes | | | `OpenShiftCluster`, `Fleet`, `CephCluster` or `Machine`. |
+| `spec.target.hubRole` | enum | no | | | `active` or `passive`. Only for an OpenShift cluster. Every Fleet listing the selected hub must declare this role. A missing or conflicting role blocks the binding. |
 | `spec.supportsDirect` | boolean | no | `false` | | Allows a binding to request direct Kubernetes delivery. |
 | `spec.repeatable` | boolean | no | `false` | | Several bindings may put the add-on on one object. |
 | `spec.inputs.{values,objects,secrets}[].name` | string | yes | | | The name of the input, unique among all inputs. |
-| `spec.inputs.values[].type` | enum | yes | | | `string`, `integer`, `boolean`, `list` (a YAML list), `object` (a YAML map) or `addressRanges`. |
+| `spec.inputs.values[].type` | enum | yes | | | `string`, `integer`, `boolean`, `list` (a YAML list), `object` (a YAML map), `addressRanges` or `networkAttachments` (see PACKAGES-47). |
 | `spec.inputs.objects[].kind` | enum | yes | | | `OpenShiftCluster`, `CephCluster`, `Machine`, `CephPool`, `CephFilesystem`, `CephObjectBucket`, `LDAPServer` or `OIDCProvider`. An object input of a Ceph resource kind makes the add-on run wait for that resource to be done. |
 | `spec.inputs.secrets[].type` | enum | yes | | | The Secret type of [secrets](../trust/secrets.md) that the bound Secret must have. |
 | `spec.inputs.secrets[].parts` | string list | for `opaque` | | | Exact set of part names. Other Secret types define their parts. |
@@ -547,7 +593,8 @@ The descriptor of a package, in `<name>/addon.yaml`. Every field is
 | `spec.externalRequirements[].inputRef` | string | yes | | | A required string input identifying the service or bucket prefix. |
 | `spec.externalRequirements[].check` | enum | yes | | | `dnsTLS`, `postgresql`, `redis` or `s3`. |
 | `spec.requires[].capability` | string | yes | | | A capability that must be delivered first. |
-| `spec.requires[].onInput` | string | no | | | An object input: the capability must be delivered on the bound object. Absent: on the target. |
+| `spec.requires[].onInput` | string | no | | | An object input: the capability must be delivered on the bound object. Mutually exclusive with `onFleet`. Without either field, use the target. |
+| `spec.requires[].onFleet` | enum | no | | | `activeHub` or `members`. Only for Fleet packages. |
 | `spec.flow[]` | list | yes | | | The ordered steps. At least one. |
 | `spec.flow[].name` | string | yes | | | A DNS label, unique in the flow. |
 | `spec.flow[].timeout` | duration | no | `30m` | | The time limit of the step. |
@@ -574,7 +621,7 @@ The descriptor of a package, in `<name>/addon.yaml`. Every field is
 | `spec.flow[].ansible.target.facts[]` | list | no | | | Target facts given in `bw.target`. |
 | `spec.flow[].ansible.{values,objects,secrets}[]` | list | no | | | Value, object and Secret inputs given in `bw.inputs`, `bw.objects` and `bw.secrets`. |
 | `spec.flow[].ansible.outputs[].name` | string | yes | | | The name of an output. |
-| `spec.flow[].ansible.outputs[].type` | enum | yes | | | A value type or [Secret type](../trust/secrets.md). All Secret outputs stay in the keyring. |
+| `spec.flow[].ansible.outputs[].type` | enum | yes | | | A value type except network attachments or a [Secret type](../trust/secrets.md). All Secret outputs stay in the keyring. |
 | `spec.flow[].ansible.outputs[].parts` | string list | for `opaque` | | | The exact Secret part names. |
 | `spec.flow[].ansible.outputs[].expiryOf` | string | no | | | A Secret input of the step. Requires a `string` output holding the time, as an RFC 3339 date-time, at which the value that the step registered in a product expires ([secrets](../trust/secrets.md)). |
 | `spec.flow[].placeSecrets[]` | list | one of | | | The Secrets that the step places. |

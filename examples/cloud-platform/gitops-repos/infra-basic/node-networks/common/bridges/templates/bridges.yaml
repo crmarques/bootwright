@@ -1,0 +1,66 @@
+{{- $seen := dict }}
+{{- range .Values.bridges }}
+{{- if hasKey $seen .bridge }}{{ fail "a bridge must have one owner" }}{{ end }}
+{{- $_ := set $seen .bridge true }}
+{{- if and (eq .bridge "br-ex") .interface }}{{ fail "cannot replace br-ex uplink" }}{{ end }}
+{{- if ne (eq .tagging "Host") (hasKey . "vlan") }}{{ fail "only Host requires a VLAN" }}{{ end }}
+{{- $port := default "" .interface }}
+{{- if .vlan }}
+{{- $port = printf "%s.%d" (required "host VLAN requires interface" .interface) (int .vlan) }}
+{{- if gt (len $port) 15 }}{{ fail "VLAN interface exceeds 15 characters" }}{{ end }}
+{{- end }}
+---
+apiVersion: nmstate.io/v1
+kind: NodeNetworkConfigurationPolicy
+metadata:
+  name: {{ .name | quote }}
+
+  labels:
+    app.kubernetes.io/part-of: node-networks
+
+spec:
+  maxUnavailable: 1
+  {{- with .nodeSelector }}
+
+  nodeSelector:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+
+  desiredState:
+    {{- if $port }}
+    interfaces:
+      {{- if .vlan }}
+      - name: {{ $port | quote }}
+        type: vlan
+        state: up
+        {{- with .mtu }}
+        mtu: {{ . }}
+        {{- end }}
+        vlan:
+          base-iface: {{ .interface | quote }}
+          id: {{ .vlan }}
+        ipv4:
+          enabled: false
+        ipv6:
+          enabled: false
+
+      {{- end }}
+      - name: {{ .bridge | quote }}
+        type: ovs-bridge
+        state: up
+        bridge:
+          allow-extra-patch-ports: true
+
+          options:
+            stp: false
+
+          port:
+            - name: {{ $port | quote }}
+
+    {{- end }}
+    ovn:
+      bridge-mappings:
+        - localnet: {{ .name | quote }}
+          bridge: {{ .bridge | quote }}
+          state: present
+{{- end }}

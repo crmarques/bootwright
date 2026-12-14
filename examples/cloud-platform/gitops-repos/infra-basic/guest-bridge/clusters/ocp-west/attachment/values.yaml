@@ -1,0 +1,4 @@
+guest-bridge-attachment:
+  namespace: virtual-clusters
+  attachment: virtual-cluster-ceph-public
+  bridge: br-ceph-public

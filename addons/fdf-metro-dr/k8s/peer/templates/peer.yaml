@@ -1,0 +1,17 @@
+apiVersion: multicluster.odf.openshift.io/v1alpha1
+kind: MirrorPeer
+metadata:
+  name: metro
+
+spec:
+  type: sync
+  manageS3: true
+
+  items:
+    {{- range $i, $member := .Values.target.members }}
+    {{- if $i }}{{ "\n" }}{{ end }}
+    - clusterName: {{ $member | quote }}
+      storageClusterRef:
+        name: {{ $.Values.storageCluster | quote }}
+        namespace: openshift-storage
+    {{- end }}

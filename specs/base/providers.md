@@ -110,7 +110,7 @@ ownership.
 | vSphere virtual machine | The owner mark in the machine's configuration, written in the task that creates or clones it. The recorded vCenter instance UUID, machine instance UUID and disk set. | The vCenter answers that no such machine exists. An unread inventory is `unknown`. |
 | vSphere installation media file | Its path under `isoStaging.folder`, recorded at upload, with the owner mark in its name. | The vCenter answers that no such file exists. An unread datastore is `unknown`. |
 | vSphere template, datastore, folder, portgroup | None: Bootwright never owns them. | Not asked. |
-| KubeVirt namespace, service account, role and binding | The owner mark on the namespace, and the namespace UID in the record. The other three are parts of the namespace. | The host cluster answers `NotFound`. |
+| KubeVirt namespace, service account, role and binding | The namespace UID and either the owner mark or verified existing namespace labels. The other three are parts of the namespace. | The host cluster answers `NotFound`. |
 | Namespace of a `kubeconfigRef` provider | None: Bootwright never owns it. | Not asked. |
 | KubeVirt virtual machine and its data volumes | The owner mark on the `VirtualMachine`, and its UID in the record. The data volumes are parts of the machine. | `NotFound`, or a complete listing without it. A failed listing is `unknown`. |
 
@@ -260,7 +260,9 @@ every tagged Network of that trunk.
 
 - **PROVIDERS-37** Where the provider declares `hostClusterRef`, Bootwright
   MUST create its namespace with the declared `namespaceLabels` and the owner
-  mark.
+  mark unless `namespaceSource` is `existing`. In that case require a
+  dedicated non-system namespace, matching labels and a stable UID.
+  The existing owner alone manages or removes the namespace.
 - **PROVIDERS-38** Bootwright MUST refuse a `namespaceLabels` key with the
   prefix `bootwright.io/`, with `input.invalid`.
 - **PROVIDERS-39** Where the provider declares `hostClusterRef`, Bootwright
@@ -468,6 +470,7 @@ by `name`.
 | `spec.kubevirt.hostClusterRef` | string | one of two | | immutable | The `OpenShiftCluster` that runs the virtual machines. |
 | `spec.kubevirt.kubeconfigRef` | string | one of two | | live | `Secret` of type `opaque` with the part `kubeconfig`: a cluster that is not in the environment. |
 | `spec.kubevirt.namespace` | string | yes | | immutable | A DNS label. With `hostClusterRef`, the namespace that Bootwright creates. With `kubeconfigRef`, an existing namespace that Bootwright only uses. |
+| `spec.kubevirt.namespaceSource` | enum | no | managed | initial | `managed` creates the namespace. `existing` requires a namespace provided independently. Verify labels and UID before granting access. Never create it in this mode. |
 | `spec.kubevirt.namespaceLabels` | map | no | `{}` | live | Labels of the namespace, for example the label that a secondary network selects. Only with `hostClusterRef`. |
 | `spec.kubevirt.requires[]` | list of string | no | `[]` | live | Capabilities that add-on runs deliver on the host cluster before the first virtual machine. Only with `hostClusterRef`. |
 | `spec.kubevirt.storageClassName` | string | no | | initial | The name of a Kubernetes storage class on the host cluster for the root disks. |

@@ -1,0 +1,30 @@
+apiVersion: oadp.openshift.io/v1alpha1
+kind: DataProtectionApplication
+metadata:
+  name: hub-backup
+  namespace: open-cluster-management-backup
+
+spec:
+  configuration:
+    velero:
+      defaultPlugins:
+        - aws
+        - openshift
+
+  backupLocations:
+    - velero:
+        provider: aws
+        default: true
+
+        credential:
+          name: cloud-credentials
+          key: cloud
+
+        objectStorage:
+          bucket: {{ .Values.bucket | quote }}
+          prefix: {{ .Values.prefix | quote }}
+
+        config:
+          region: {{ .Values.region | quote }}
+          s3ForcePathStyle: "true"
+          s3Url: {{ .Values.endpoint | quote }}

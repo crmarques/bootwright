@@ -271,7 +271,8 @@ func enumValues(path string, row fieldRow, tables map[string]fieldTable) []strin
 		row = tables["Secret"]["spec.type"]
 	}
 	if path == "spec.flow.ansible.outputs.type" {
-		return append(enumValues("spec.inputs.values.type", tables["Addon"]["spec.inputs.values.type"], tables), enumValues("spec.type", tables["Secret"]["spec.type"], tables)...)
+		values := enumValues("spec.inputs.values.type", tables["Addon"]["spec.inputs.values.type"], tables)
+		return append(slices.DeleteFunc(values, func(t string) bool { return t == "networkAttachments" }), enumValues("spec.type", tables["Secret"]["spec.type"], tables)...)
 	}
 	text := row.meaning
 	if strings.HasPrefix(row.typ, "`") {
