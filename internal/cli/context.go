@@ -116,7 +116,10 @@ func (c *command) change(ctx context.Context) error {
 	defer release()
 	next, err := active.Update(ctx, head, files, c.message)
 	c.result = map[string]any{"commit": next}
-	return err
+	if err != nil {
+		return err
+	}
+	return active.SaveFolderBase(next)
 }
 
 func compare(before, after []desiredstate.SourceFile) []string {

@@ -61,7 +61,10 @@ func (c *command) changeLayer(ctx context.Context, active workspace.Context, fil
 			head, err = layer.InitLayer(ctx, spec.Branch, files, c.message)
 		}
 		c.result = map[string]string{"repository": c.repo, "commit": head}
-		return err
+		if err != nil {
+			return err
+		}
+		return layer.SaveFolderBase(head)
 	}
 	return errors.New("unknown GitRepository")
 }
@@ -182,7 +185,7 @@ func (c *command) cloneRepository(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	data, err := active.Bundle(ctx, c.name)
+	data, head, err := active.CloneBundle(ctx, c.name)
 	if err != nil {
 		return err
 	}
@@ -205,7 +208,7 @@ func (c *command) cloneRepository(ctx context.Context) error {
 		return outputError(err)
 	}
 	c.result = map[string]string{"repository": c.name, "directory": c.dir}
-	return nil
+	return active.SaveCopyFolderBase(c.name, head)
 }
 
 func repositoryMarks(ctx context.Context, active, repo workspace.Context, name string, status workspace.BranchStatus) (map[string]string, error) {

@@ -65,7 +65,7 @@ type options struct {
 	candidateCommits                 map[string]string
 	part, expires, sha               string
 	view, shell, version             string
-	operation, logPath               string
+	operation, logPath, base         string
 	synced                           bool
 	outputFile, accept, recoverPoint string
 	replan, evidence, releaseRebuild string
@@ -425,6 +425,7 @@ func (c *command) commands() *cobra.Command {
 	f.StringVar(&c.repo, "name", "blueprint", "Repository name")
 	f.StringVar(&c.message, "message", "", "Commit message")
 	f.BoolVar(&c.local, "local", false, "Keep the commit local")
+	f.StringVar(&c.base, "base", "", "Commit the folder was made from (default recorded)")
 	f = add(contexts, "delete", "Remove a context after releasing all owned resources", c.deleteContext)
 	named(f)
 	sensitive(f)

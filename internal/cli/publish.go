@@ -35,11 +35,48 @@ func (c *command) updatePublished(ctx context.Context, active workspace.Context,
 		return onlineError(err)
 	}
 	defer proposal.Close()
+	if err = c.checkFolderBase(ctx, active, proposal, files); err != nil {
+		return err
+	}
 	before, err := proposal.View.Files(ctx, proposal.Base)
 	if err != nil {
 		return err
 	}
-	return c.publishCopies(ctx, active, proposal, compare(before, files))
+	if err = c.publishCopies(ctx, active, proposal, compare(before, files)); err != nil || c.dry || proposal.Target == proposal.Base {
+		return err
+	}
+	return active.SaveFolderBase(proposal.Target)
+}
+
+func (c *command) checkFolderBase(ctx context.Context, active workspace.Context, proposal *workspace.BlueprintProposal, files []desiredstate.SourceFile) error {
+	base := c.base
+	if base != "" {
+		id, err := proposal.View.ResolveAncestor(ctx, base, proposal.Base)
+		if err != nil {
+			return invalid("--base must name an ancestor of the synced head")
+		}
+		base = id
+	} else {
+		recorded, err := active.FolderBase()
+		if err != nil {
+			return err
+		}
+		if recorded == "" {
+			return errors.New("state.base-moved: no folder base is recorded; name the commit the folder was made from with --base")
+		}
+		base = recorded
+	}
+	moved, err := proposal.View.MovedPaths(ctx, base, proposal.Base, files)
+	if errors.Is(err, workspace.NotAncestor) {
+		return errors.New("state.base-moved: the recorded folder base is not an ancestor of the synced head")
+	}
+	if err != nil {
+		return err
+	}
+	if len(moved) > 0 {
+		return errors.New("state.base-moved: changed after the folder's base: " + strings.Join(moved, ", "))
+	}
+	return nil
 }
 
 func (c *command) publishRepositories(ctx context.Context) error {

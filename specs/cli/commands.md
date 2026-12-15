@@ -83,7 +83,7 @@ and `<selector>` is a label selector.
 
 | Command | Does | Mark | Owner |
 | --- | --- | --- | --- |
-| `git update [--name <name>] --from-dir <dir> [--message <text>] [--local]` | Makes the tree of a copy equal to a folder, as one commit. `--local` commits to the copy only. | C | [state](../lifecycle/state.md) |
+| `git update [--name <name>] --from-dir <dir> [--message <text>] [--local \| --base <commit>]` | Makes the tree of a copy equal to a folder, as one commit. `--local` commits to the copy only. `--base` names the commit the folder was made from. | C | [state](../lifecycle/state.md) |
 | `git list` | Lists the repositories with server, branch, head, state against the server, time of the last sync, applied mark and compatible mark. | R | [git](../gitops/git.md) |
 | `git log --name <name> [--path <path>] [--limit <count>]` | Shows the history, with the two marks. | R | [git](../gitops/git.md) |
 | `git clone --name <name> --output-dir <dir>` | Makes a working clone for a person. | X | [git](../gitops/git.md) |

@@ -133,8 +133,11 @@ func (s Store) Init(ctx context.Context, name string, files []desiredstate.Sourc
 		if _, err := c.git(ctx, nil, "init", "--bare", "--template=", "--initial-branch=main"); err != nil {
 			return err
 		}
-		_, err := c.Update(ctx, "", files, "Initialize blueprint")
-		return err
+		commit, err := c.Update(ctx, "", files, "Initialize blueprint")
+		if err != nil {
+			return err
+		}
+		return c.SaveFolderBase(commit)
 	})
 }
 

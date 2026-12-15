@@ -81,6 +81,9 @@ func (c *command) checkUsage(cmd *cobra.Command) error {
 		if strings.ContainsAny(c.repo, ", \t\n\r") {
 			return invalid("select one repository with --name")
 		}
+		if c.local && c.base != "" {
+			return invalid("use --local or --base, not both")
+		}
 		required = "from-dir"
 	case "recovery export-git":
 		required = "name output-file"
