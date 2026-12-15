@@ -105,6 +105,10 @@ func (c *command) guidance(d *diagnostic) {
 	}
 	if d.Code == "cli.no-context" && d.Next == "" {
 		d.Next = "bootwright context list"
+		if c.path == "git update" && c.context == "" && c.repo != "blueprint" {
+			d.Message += ". The --name flag selects a repository. Use --context to select the context."
+			d.Next = "bootwright git update --context <context> --from-dir <dir> --dry-run"
+		}
 	}
 	if d.Next != "" || d.Class == "note" {
 		return

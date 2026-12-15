@@ -102,7 +102,7 @@ var examples = map[string]string{
 	"get":                        "get --kind Machine -l site=east",
 	"maintenance replace member": "maintenance replace member --kind CephCluster --name storage --from node-1 --to node-2 --dry-run",
 	"maintenance replace disk":   "maintenance replace disk --kind CephCluster --name storage --machine node-1 --from old --to new --dry-run",
-	"git update":                 "git update --from-dir ./blueprint --dry-run",
+	"git update":                 "git update --context lab --from-dir ./blueprint --dry-run",
 	"recovery":                   "recovery inspect --from-file platform.bwbackup",
 	"preflight":                  "preflight --offline",
 	"context init":               "context init --name lab --from-dir ./input-files --default",

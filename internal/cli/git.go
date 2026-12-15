@@ -3,15 +3,23 @@ package cli
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
-func (c *command) changeLayer(ctx context.Context, active workspace.Context, files []desiredstate.SourceFile) error {
+// Resolve the target against the committed blueprint before reading a
+// replacement tree or advising the operator to use --local.
+func (c *command) changeLayer(ctx context.Context) error {
+	active, err := c.Store.Open(c.context)
+	if err != nil {
+		return err
+	}
 	c.context = active.Name
 	folder := c.dir
 	c.dir = ""
@@ -24,6 +32,16 @@ func (c *command) changeLayer(ctx context.Context, active workspace.Context, fil
 		if !ok || o.Metadata.Name != c.repo {
 			continue
 		}
+		if !c.local {
+			return diagnostics.NewFailureWithRemediation("state.local-required",
+				"Updating GitOps repository "+c.repo+" from a folder requires --local.", "",
+				"Use the Git server for a published repository. For a local copy, preview with --local --dry-run.")
+		}
+		src, err := c.Reader.Snapshot(ctx, folder)
+		if err != nil {
+			return err
+		}
+		files := src.Files
 		layer, exists, err := active.Layer(ctx, c.repo, spec.Branch)
 		if err != nil {
 			return err
@@ -37,8 +55,11 @@ func (c *command) changeLayer(ctx context.Context, active workspace.Context, fil
 			}
 		}
 		changes := compare(before, files)
-		c.result = map[string]any{"repository": c.repo, "branch": spec.Branch, "local": true, "changes": changes}
+		preview := map[string]any{"context": active.Name, "repository": c.repo, "branch": spec.Branch, "local": true, "changes": changes}
+		c.result = preview
 		if exists && len(changes) == 0 {
+			preview["status"] = "unchanged"
+			preview["commit"] = head
 			return nil
 		}
 		if err = c.authorize(c.result); err != nil || c.dry {
@@ -67,7 +88,13 @@ func (c *command) changeLayer(ctx context.Context, active workspace.Context, fil
 		}
 		return layer.SaveFolderBase(folder, head)
 	}
-	return errors.New("unknown GitRepository")
+	msg := fmt.Sprintf("Context %s has no repository named %q. Use --context to select a context and --name to select a repository.", active.Name, c.repo)
+	next := "bootwright git list --context " + active.Name
+	if c.repo == active.Name {
+		msg = "The value of --name matches the context. Omit --name to update its blueprint."
+		next = "bootwright git update --context " + active.Name + " --from-dir <dir> --dry-run"
+	}
+	return diagnostics.NewFailureWithRemediation("state.unknown-repository", msg, "", next)
 }
 
 func (c *command) repositories(ctx context.Context) error {

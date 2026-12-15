@@ -56,7 +56,11 @@ A comment-only commit changes the tree without changing an object.
 
 - **STATE-15** If `--name` names a GitOps repository and `--local` is
   not given, `git update` MUST refuse before any change
-  (`state.local-required`).
+  (`state.local-required`). Resolve the repository against the selected
+  context before suggesting `--local`. An undeclared repository MUST
+  be refused (`state.unknown-repository`) with guidance on selecting
+  the context and listing repositories. Never reinterpret `--name`
+  as permission to replace a different tree.
 
 - **STATE-16** For a published `blueprint` without `--local`, `git update`
   MUST sync back first and commit on that head after the base check of
@@ -702,6 +706,16 @@ Proves: STATE-77.
 - When the operator copies `./first` to `./third` and runs the command on `./third`
 - Then the command refuses with `state.base-moved` because no base is recorded for `./third`
 
+### STATE-S18 A context name supplied as a repository
+
+Proves: STATE-8, STATE-13, STATE-15, STATE-71.
+
+- Given a context `lab` initialized from `./draft` with a GitOps repository `apps`
+- When the operator runs `git update --context lab --name lab --from-dir ./draft` with or without `--local`
+- Then Bootwright reports `state.unknown-repository` and changes no copy
+- And `git update --context lab --from-dir ./draft` makes no new commit
+- And updating `--name apps` still requires `--local`
+
 ## Diagnostics
 
 `git.diverged`, `git.server-required` and `destroy.in-use` are listed in
@@ -711,7 +725,8 @@ Proves: STATE-77.
 | --- | --- | --- | --- |
 | `state.selection-failed` | blocked | STATE-5 | Check controller storage and account access, verify the id with `context list` and retry `context use --name <name>`. |
 | `state.context-exists` | refused | STATE-3, STATE-58 | For `context init`, choose another name; if the context id is the same, the context already lives on this controller: use it. For `recovery restore`, delete the other context first, or run it with `--replace` when the context ids are equal. |
-| `state.local-required` | refused | STATE-15 | Change the GitOps repository through the Git server. While the server is lost, run the same command with `--local`. |
+| `state.unknown-repository` | refused | STATE-15 | Use `--context` to select the context. Omit `--name` for the blueprint or choose a repository from `bootwright git list`. |
+| `state.local-required` | refused | STATE-15 | Use the Git server for published changes. To initialize or edit the local copy, preview with `--local --dry-run`. |
 | `state.recovery-required` | refused | STATE-62, STATE-73 | Run `bootwright status`, obtain the [controller review](#controller-review) after restore and preview `bootwright recovery activate --point <point-id> --dry-run`. |
 | `state.recovery-incomplete` | refused | STATE-60, STATE-63, STATE-74, STATE-75, STATE-76 | Correct the evidence, restore the missing material or select a complete point, then retry the named command. |
 | `state.recovery-blocked` | blocked | STATE-74, STATE-75: a recheck after effects found the evidence file missing or changed, or a branch moved. | Inspect the partial effects with `bootwright recovery status`, restore the admitted file or obtain a new review, then preview `bootwright recovery activate --point <point-id> --dry-run` again. |

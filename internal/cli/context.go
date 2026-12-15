@@ -53,8 +53,8 @@ func (c *command) change(ctx context.Context) error {
 	if !init && c.dir == "" {
 		return invalid("--from-dir required")
 	}
-	if !init && c.repo != api.Blueprint && !c.local {
-		return errors.New("state.local-required")
+	if !init && c.repo != api.Blueprint {
+		return c.changeLayer(ctx)
 	}
 	var files []desiredstate.SourceFile
 	if c.dir != "" {
@@ -98,9 +98,6 @@ func (c *command) change(ctx context.Context) error {
 			return errors.New("state.recovery-required")
 		}
 	}
-	if c.repo != api.Blueprint {
-		return c.changeLayer(ctx, active, files)
-	}
 	if !c.local {
 		state, err := active.Records()
 		if err != nil {
@@ -115,8 +112,10 @@ func (c *command) change(ctx context.Context) error {
 		return err
 	}
 	changes := compare(before, files)
-	c.result = map[string]any{"commit": head, "changes": changes}
+	preview := map[string]any{"context": active.Name, "repository": api.Blueprint, "commit": head, "changes": changes}
+	c.result = preview
 	if len(changes) == 0 {
+		preview["status"] = "unchanged"
 		return nil
 	}
 	if err = c.authorize(c.result); err != nil || c.dry {

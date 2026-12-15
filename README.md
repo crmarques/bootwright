@@ -101,6 +101,13 @@ Prefix each command with `bootwright`. See the [command tree](specs/cli/commands
 for selection flags and approval requirements. Offline preflight leaves
 native checks unverified.
 
+`context init --name lab --from-dir ./blueprint` creates the first
+blueprint commit. After editing the folder, preview it with
+`bootwright git update --context lab --from-dir ./blueprint --dry-run`.
+Omit `--name` to update the blueprint. To edit a separate GitOps
+repository, check `bootwright git list --context lab` and use its own
+folder with `--name <repository> --local`.
+
 ## Check controller readiness
 
 Run `bootwright controller check` to verify the host and the current
