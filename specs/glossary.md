@@ -40,6 +40,7 @@
 | input file | A YAML file in `blueprint` declaring one object or a group of Secrets. Owner: [input](lifecycle/input.md). | manifest, descriptor |
 | keyring | The context's encrypted store of Secret values. Owner: [secrets](trust/secrets.md). | vault, secret store |
 | layer | The purpose of one GitOps repository, for example `cluster-base`, `infra-basic`, `management`, `platform`, `governance`. `blueprint` is not a layer. Owner: [git](gitops/git.md). | tier |
+| lost | The recorded state of a Git server that is gone. Only a completed recovery activation ends it. Owner: [git](gitops/git.md). | down, unreachable |
 | Machine | A declared machine, physical or virtual. Owner: [machines](base/machines.md). | node (a node is a member of a cluster), host (allowed only in "controller host", "Ceph host", "host cluster" and the kind `BareMetalHost`) |
 | object | One declared API object: a kind and a name. Owner: [objects](api/objects.md). | resource (keep "resource" for Kubernetes resources) |
 | OLM operator | A Kubernetes operator installed through the Operator Lifecycle Manager. | "operator" alone |
@@ -74,13 +75,15 @@
 | claim | The controller-wide note that one context drives one physical machine. A second context is blocked on that machine. Used only for physical machines. Owner: [safety](lifecycle/safety.md). | none |
 | compatible mark | The newest commit of a repository that passed the compatibility check. Owner: [compatibility](gitops/compatibility.md). | none |
 | context id | A random id (`ctx-` and 32 hex digits) made by `context init`. An owner mark carries this id as one part of the ownership check. Owner: [state](lifecycle/state.md). | none |
-| freeze | A durable suspension of a context that only its named command releases: the maintenance freeze (owner `lifecycle/maintenance.md`) and the recovery freeze ([state](lifecycle/state.md)). A freeze never releases itself. | hold, lock |
+| controller administrator | The person with root on the controller who writes its protected evidence files and `/etc/bootwright/tools.json`. Bootwright cannot check that this person differs from the operator. Owner: [safety](lifecycle/safety.md#protected-evidence-files). | admin |
+| freeze | A durable suspension of a context that only its named command releases: the maintenance freeze ([maintenance](lifecycle/maintenance.md)) and the recovery freeze ([state](lifecycle/state.md)). A freeze never releases itself. | hold, lock |
 | hold | What a command puts on each object that it changes, for as long as it works on it. A second command reports a held object as busy. The next command releases a hold whose command's process is gone. Owner: [safety](lifecycle/safety.md). | lock, freeze |
 | native object | A thing that Bootwright creates outside itself with a vendor tool: a virtual machine, an installed system, a cluster, a pool. Owner: [safety](lifecycle/safety.md). | live object, real resource |
 | observation | A read-only look at a native object. Its answer is `present`, `absent`, `partial`, `foreign` or `unknown`. Owner: [plan](lifecycle/plan.md). | probe, refresh |
 | owner mark | The mark with the context id that Bootwright puts on a native object it creates. Owner: [safety](lifecycle/safety.md). | ownership label, tag |
 | ownership proof | The evidence required for that resource, usually a matching owner mark and recorded native id. Without a record, a mark requires separate identity and provenance checks before take-back. Owner: [safety](lifecycle/safety.md). | none |
 | produced value | A credential that a vendor tool creates and that nobody can declare before, for example an administrator kubeconfig. Bootwright keeps it in the keyring under its object. Owner: [secrets](trust/secrets.md). | none |
+| protected evidence file | A root-owned JSON file under `/etc/bootwright` that attests a fact Bootwright cannot observe itself. It is admitted once, before the effect it allows. Owner: [safety](lifecycle/safety.md#protected-evidence-files). | receipt, token |
 | receipt | One piece of verified evidence of an effect, kept in a record: the kind, name and native id of what a step produced or observed, for example the UUID of a BareMetalHost or the fingerprint of a host key, bound to the identity it was observed under. Owner: [plan](lifecycle/plan.md). | none |
 | record | What Bootwright keeps about one step: its request, its outcome, its receipts and the native ids it created. Owner: [plan](lifecycle/plan.md). | state file |
 | recorded | Said of a fact that Bootwright wrote to a record of the context, for example a recorded native id. A recorded state, such as a Git server recorded as lost, stays until a command changes it. Owner: [state](lifecycle/state.md). | none |
@@ -88,6 +91,7 @@
 | request | The inputs that decide whether a done step must act again. Owner: [plan](lifecycle/plan.md). | fingerprint, hash |
 | seed | The first content that Bootwright writes into a GitOps repository for a step proved new: its step folder, first values and Application file. People own seeded content afterwards ([GIT-2](gitops/git.md), [GIT-33](gitops/git.md)). Only non-secret values are seeded. Owner: [git](gitops/git.md). | none |
 | step executor | The component of Bootwright that previews, runs and records the steps of a plan. Owner: [architecture](architecture.md). | engine, step engine, execution engine |
+| stop proof | The protected evidence file that shows an unfinished attempt's process is gone. It is needed before a retry and is never enough alone. Owner: [safety](lifecycle/safety.md). | none |
 | take back | To record again a native object that carries this context's owner mark and has no record. It is a `trust` effect. Owner: [safety](lifecycle/safety.md). | adopt, claim |
 | transfer | Moving control of content from Bootwright to a GitOps engine (the hand-off), or of a thing to an external owner during detach. Owner: [engine](gitops/engine.md). | adoption |
 

@@ -229,6 +229,7 @@ what each effect names.
 | `trust` | Creating or widening a Ceph grant: a bucket policy, `CephClient` access, NFS clients, access type or squash, NVMe-oF hosts, or SMB access. | [ceph-resources](../base/ceph-resources.md) |
 | `trust` | Repairing Git access. | [secrets](../trust/secrets.md) |
 | `trust` | Taking back a marked thing that has no record. | [safety](#taking-back) |
+| `trust` | Recording an external Git server as lost during `recovery activate --point`. The effect names the server. | [git](../gitops/git.md) |
 | `trust` | `recovery restore`, `recovery reconstruct --from-git`, replacement of a Git writer, or resumption of branch tracking after recovery. | [state](state.md) |
 | `trust` | Transfer to an external owner during detach. | [destroy](destroy.md) |
 
@@ -319,7 +320,7 @@ diagnostic, plus a field table. A path holds the context id as
 | `fleets` | One active hub, the fencing of the former hub and its recovery. | [fleet](../gitops/fleet.md) |
 | `releases` | Vendor support and payloads of a release for a new installation. | [versions](../gitops/versions.md) |
 | `retirements` | The review of a cluster or a direct retirement. | [destroy](destroy.md) |
-| `replacements` | The checks of one member replacement phase. | [plan](plan.md) |
+| `replacements` | The checks of one member replacement phase. | [maintenance](maintenance.md) |
 | `stopped` | That an earlier attempt of a step no longer works. | [safety](#unfinished-work) |
 | `recoveries` | Fencing or isolation for a recovery activation. | [state](state.md) |
 | `reconstruction` | Isolation of the former controller for a reconstruction. | [state](state.md) |
@@ -635,13 +636,13 @@ Proves: SAFETY-36, SAFETY-37.
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `safety.isolation-required` | blocked | Independent proof of exclusive control is missing for a disk or a replacement controller. | Verify disk identity and isolation or fence the former controller. Renew the relevant evidence and review the plan again. |
+| `safety.isolation-required` | blocked | MACHINES-59, MACHINES-60: independent proof of exclusive control is missing for a disk or a replacement controller. | Verify disk identity and isolation or fence the former controller. Renew the relevant evidence and review the plan again. |
 | `safety.acceptance-required` | refused | SAFETY-4, SAFETY-22: the plan has sensitive effects and no matching acceptance id was given. | Run the command with `--dry-run` and review the sensitive effects. Then run it again and type the id, or pass `--accept <id>`. |
 | `safety.context-busy` | refused | SAFETY-35: an operation runs, and this command changes what every operation rests on; also `controller install` while an operation runs in any context, and any operation, `controller install` or `controller uninstall` while `controller install` or `controller uninstall` works ([controller](../base/controller.md)). | Wait until `bootwright status` shows no running operation and no `controller install` or `controller uninstall` works, then run the command again. |
 | `safety.object-busy` | blocked | SAFETY-5, SAFETY-33: another command holds the object. | Find the holding command with `bootwright status`. Run the same command again after it ends. |
 | `safety.claimed-elsewhere` | blocked | SAFETY-14: another context on this controller drives the physical machine. | Run `destroy` or `forget` for the Machine in the context that claims it, or remove the Machine from this `blueprint`. |
 | `safety.foreign` | blocked | SAFETY-2: a thing with the expected name exists, and its ownership proof does not hold. | Find its owner. Remove it with its owner's tools, or change the declared name or place. Then run `bootwright apply` again. |
-| `safety.unknown-state` | blocked | SAFETY-3, SAFETY-37, SAFETY-39, SAFETY-56: an observation gave no answer, or an unfinished attempt has no admitted stop proof. | Restore access to the BMC, API or host that the message names, then run the same command again. For a missing stop proof, check that nothing of the attempt still works and write the stop proof of SAFETY-56. After you confirm that the thing is gone for good, run `bootwright forget --kind <K> --name <n>`. |
+| `safety.unknown-state` | blocked | SAFETY-3, SAFETY-37, SAFETY-39, SAFETY-56, ARCHITECTURE-14: an observation gave no answer, or an unfinished attempt has no admitted stop proof. | Restore access to the BMC, API or host that the message names, then run the same command again. For a missing stop proof, check that nothing of the attempt still works and write the stop proof of SAFETY-56. After you confirm that the thing is gone for good, run `bootwright forget --kind <K> --name <n>`. |
 | `safety.identity-mismatch` | blocked | SAFETY-6, SAFETY-16, SAFETY-18: a machine or a disk is not the recorded one. | Check the hardware. For a replaced disk, declare its new serial number or WWN with `bootwright git update`, then run `bootwright apply`. For a replaced machine, follow the replacement path in [destroy](destroy.md). |
 | `safety.duplicate-hardware` | refused | SAFETY-12: duplicate inventory identity, host claim, MAC address or disk identifier. | Correct the input files so that each identity is declared once, commit them with `bootwright git update`, then run the command again. |
 | `safety.machine-on` | blocked | SAFETY-26, SAFETY-27: a step needs a Machine off, or needs the guests on a network or trunk off, and Bootwright may not or could not power them off. | Run `bootwright machine power stop --name <m>` for each Machine that the message names, or power it off by its own means when the message says Bootwright may not. Then run the same command again. |

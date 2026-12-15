@@ -155,7 +155,7 @@ separately.
 - **MAINTENANCE-17** Each phase MUST read its evidence from the protected
   evidence file `/etc/bootwright/replacements/<context-id>/<intent>.<phase>.json`,
   where `<phase>` is `prepare`, `verify`, `cancel` or `recover`. The file
-  follows the [protected evidence files](safety.md) contract, lives at most
+  follows the [protected evidence files](safety.md#protected-evidence-files) contract, lives at most
   15 minutes and has the fields of the table below. A missing, expired,
   changed or mismatched file blocks the phase (`safety.unknown-state`). The
   file attests checks done outside Bootwright, for quorum, backup, fencing,

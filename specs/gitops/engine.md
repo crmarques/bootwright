@@ -147,8 +147,8 @@ engine's add-on run is not part of the bootstrap set and needs no
 - **ENGINE-43** Before approving the InstallPlan of an engine upgrade
   (ENGINE-11), Bootwright MUST admit
   `/etc/bootwright/engine-upgrades/<context-id>/<cluster>.json`, a
-  protected evidence file as [safety](../lifecycle/safety.md)
-  `Protected evidence files` states, with the fields of
+  protected evidence file as [safety](../lifecycle/safety.md#protected-evidence-files)
+  states, with the fields of
   [Engine upgrade file](#engine-upgrade-file) and at most 15 minutes
   between `checked` and `expires`. It MUST compute `planDigest` over the
   JSON array of CSV names, generation and resolved `status.plan`, in that

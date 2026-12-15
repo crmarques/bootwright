@@ -73,8 +73,8 @@ Bootwright delivers the declared resources. The native controllers and operator 
 
 - **FLEET-21** Before each delivery of a binding that targets a Fleet,
   Bootwright MUST admit `/etc/bootwright/fleets/<context-id>/<fleet>.json`,
-  a protected evidence file as [safety](../lifecycle/safety.md)
-  `Protected evidence files` states, with the fields of [Fleets file](#fleets-file)
+  a protected evidence file as [safety](../lifecycle/safety.md#protected-evidence-files)
+  states, with the fields of [Fleets file](#fleets-file)
   and at most 15 minutes between `checked` and `expires`. Its `active` and
   `members` MUST equal the recorded cluster IDs of the declared active hub
   and members. For each member Bootwright MUST read the accepted, available

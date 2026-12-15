@@ -285,7 +285,7 @@ by another controller remain with that controller.
   MUST switch consumers only while a review at
   `/etc/bootwright/services/<context-id>/<secret>.json` matches the
   transition. The file is a protected evidence file of
-  [safety](../lifecycle/safety.md) (section `Protected evidence files`), with
+  [safety](../lifecycle/safety.md#protected-evidence-files), with
   the fields of the table below. It lasts at most 15 minutes. A review renewed
   for interrupted work keeps the same grant ids. The file authorizes a switch
   only: Bootwright never revokes a grant because of it. A missing, expired or
@@ -347,8 +347,7 @@ by another controller remain with that controller.
   (SECRETS-58). Bootwright MUST switch the serving certificates, and later
   remove the old trust, only while a review at
   `/etc/bootwright/authorities/<context-id>/<bundle>.json` matches that phase.
-  The file is a protected evidence file of [safety](../lifecycle/safety.md)
-  (section `Protected evidence files`), with the fields of the table below.
+  The file is a protected evidence file of [safety](../lifecycle/safety.md#protected-evidence-files), with the fields of the table below.
   It lasts at most 15 minutes. A renewed file for the same rollout keeps
   every other field. A missing, expired or mismatched file ends the pass
   with `apply.pending-object`.
@@ -369,7 +368,7 @@ by another controller remain with that controller.
   server only while a review at
   `/etc/bootwright/rotations/<context-id>/<server>.json` matches the
   rotation. The file is a protected evidence file of
-  [safety](../lifecycle/safety.md) (section `Protected evidence files`), with
+  [safety](../lifecycle/safety.md#protected-evidence-files), with
   the fields of the table below. It lasts at most 15 minutes. A missing,
   expired or mismatched file, or a `copy` that is not a verified backup of the
   current keyring, ends the operation with `apply.pending-object`.
@@ -419,7 +418,7 @@ by another controller remain with that controller.
 - **SECRETS-69** `git repair-access --server <name>` MUST act only while a
   review at `/etc/bootwright/repairs/<context-id>/<server>.json` matches the
   repair. The file is a protected evidence file of
-  [safety](../lifecycle/safety.md) (section `Protected evidence files`), with
+  [safety](../lifecycle/safety.md#protected-evidence-files), with
   the fields of the table below. It lasts at most 15 minutes. Bootwright
   reads it again after consent and acts only if its digest is unchanged. A
   missing, expired or mismatched file refuses the repair

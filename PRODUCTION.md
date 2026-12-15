@@ -54,7 +54,7 @@ alternatives.
   For a drill, isolate all routes to production before using rehearsal mode.
   Preview `recovery activate --point <point-id> --dry-run`. Review the exact effects
   before acceptance. If a check fails, maintain isolation, inspect partial
-  effects and obtain fresh evidence. Never clear a hold by editing records.
+  effects and obtain fresh evidence. Never clear the recovery freeze by editing records.
 - Before releasing clients, compare identities, credentials, protected
   repository revisions, root and child observations, storage consistency
   and application data. Exercise a reversible Git change and measure the
@@ -160,7 +160,7 @@ and [service ownership rules](specs/base/services.md).
 For an install at X, a completed upgrade to Y and a desired Z, **repair at
 verified Y**. Preserve X for reconstruction and defer Z. Use [attended
 replacement](specs/lifecycle/maintenance.md) for one supported
-change. Prepare the successor and its credentials before opening the hold.
+change. Prepare the successor and its credentials before starting the maintenance freeze.
 The operator performs the vendor procedure between preparation and
 verification. Bootwright does not evacuate workloads or erase failed disks
 through `maintenance replace`.

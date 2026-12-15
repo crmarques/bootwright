@@ -85,7 +85,7 @@ Only this file holds a status. Other files cite a decision by its id.
 | DEC-45 | Keep the context id outside Git. Check the owner mark and recorded native id. An object unable to carry a mark requires the recorded native id. Without a record, apply the [take-back rules](lifecycle/safety.md). | Ownership by name; the id in `blueprint`. |
 | DEC-46 | Every field has a change class: `live`, `immutable` or `initial`. | A change route per field; destroy and create by `apply`. |
 | DEC-47 | Use `destroy` for explicit retirement. Stop consumers before providers and verify ownership. `forget` only drops records. | Implicit cascade or removal on deselection. |
-| DEC-48 | One consent mechanism: sensitive effects are accepted with the plan's acceptance id, which is bound to the context and to the native identities. `--yes` never accepts them. | Six authorization tokens; typing object names. |
+| DEC-48 | One consent mechanism: every plan that changes something shows an acceptance id bound to the context, the scope, the pinned `blueprint` and GitOps commits, and the native identities of its sensitive effects. `--accept <id>` accepts a matching plan; `--yes` never accepts a sensitive effect. | Six authorization tokens; typing object names; an id over the effects only, which a merged commit leaves unchanged. |
 | DEC-49 | `Environment` has no cluster selection lists. `CephConsumer` and `CustomPlaybook` are gone: a package does both jobs. | Keeping them. |
 | DEC-50 | Seven Secret types, optional generation and one encrypted keyring per context. Keep values out of Git. Limit direct Kubernetes writes to the cases in [secrets](trust/secrets.md), including vCenter renewal. | General Secret distribution. |
 | DEC-51 | An encrypted recovery backup and recovery manifest preserve applied inputs, pins, evidence and access. Verify independent copies and data recovery separately. | Equating Git history with a recoverable platform. |
@@ -139,6 +139,8 @@ Only this file holds a status. Other files cite a decision by its id.
 | DEC-115 | Require native administration and recovery after permanent handover. Bootwright ownership bounds its own writes while in use. | Require the controller for routine operations or credential renewal. |
 | DEC-116 | Install the GitLab Operator from its namespaced OpenShift release manifest. Authorize REST operations with an independently issued Owner credential. | Experimental OLM installation, password grants or internal Rails services. |
 | DEC-117 | Select managed Git through a single binding and its trusted Git server adapter. Supply GitLab and Gitea. Use existing HTTPS repositories for external GitHub and GitLab. | A product switch in the planner or executing provider code from uploaded packages. |
+| DEC-120 | A defect exits 70 and outranks an interrupt, so automation never retries a result that may be wrong. | Exit 1 shared with blocked and failed. |
+| DEC-121 | Gate an add-on package that the build does not ship at its first run in each context, as a `trust` effect listing its `localhost` plays. Contexts separate data, not privilege, until DEC-102. | A gate at `catalog addon add`, which is shared by every context and has no context to bind the acceptance id to. |
 
 ## Proposed
 

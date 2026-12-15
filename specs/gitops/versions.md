@@ -137,8 +137,8 @@ versions the ordinary install path applies (VERSIONS-5).
 - **VERSIONS-24** Before a new installation whose Git and input versions
   differ, Bootwright MUST admit
   `/etc/bootwright/releases/<context-id>/<cluster>.<method>.json`, a
-  protected evidence file as [safety](../lifecycle/safety.md)
-  `Protected evidence files` states, with the fields of the table below
+  protected evidence file as [safety](../lifecycle/safety.md#protected-evidence-files)
+  states, with the fields of the table below
   and at most 15 minutes between `checked` and `expires`, and MUST match it
   to the operation as `Rebuild evidence` states. A missing, expired or
   mismatched file blocks the installation (`compatibility.source-unknown`).

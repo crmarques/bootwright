@@ -251,6 +251,7 @@ any available pins in `operation`. The `result` is `null`.
 - **OUTPUT-13** When a command ends with several reasons for an exit code,
   Bootwright MUST use the first applicable code in the order 2, 3, 70, 130,
   1, 4, 0. Session commands follow the remote status exception above.
+  See DEC-120.
 - **OUTPUT-14** Bootwright MUST NOT let a `note` change the exit code.
 - **OUTPUT-15** Bootwright MUST end each command with the exit code that
   [Exit codes](#exit-codes) gives for the way the command ended.

@@ -169,7 +169,7 @@ Replication and external consumers must be withdrawn separately.
   protected evidence file
   `/etc/bootwright/retirements/<context-id>/cluster/<step-hash>.json`,
   where `<step-hash>` is the lowercase SHA-256 of the JSON-encoded step ID.
-  The file follows the [protected evidence files](safety.md) contract, lives
+  The file follows the [protected evidence files](safety.md#protected-evidence-files) contract, lives
   at most 30 minutes and has the fields of the table below. A missing,
   expired, changed or mismatched file blocks the cluster
   (`destroy.review-required`).
@@ -252,7 +252,7 @@ Replication and external consumers must be withdrawn separately.
   MUST read the protected evidence file
   `/etc/bootwright/retirements/<context-id>/addon-run/<step-hash>.json`,
   where `<step-hash>` is the lowercase SHA-256 of the JSON-encoded recorded
-  step ID. The file follows the [protected evidence files](safety.md)
+  step ID. The file follows the [protected evidence files](safety.md#protected-evidence-files)
   contract, lives at most 15 minutes and has the fields of the table below.
   Bootwright MUST recheck that the file is present and has the same digest
   at every observation of the retirement. A missing, expired, changed or

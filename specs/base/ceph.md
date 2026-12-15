@@ -356,7 +356,7 @@ means `secret generate --renew` or `secret set`, then `apply` ([secrets](../trus
 A failed disk has two paths. Use `destroy --undeclared` when the declaration
 moves the `osd` service from the old device to another declared disk of the
 Machine: `destroy --undeclared` removes the old OSD, and the next `apply`
-creates the new one. Use [member replacement](../lifecycle/plan.md#member-replacement)
+creates the new one. Use [member replacement](../lifecycle/maintenance.md)
 (`maintenance replace disk`) when one attended procedure must change the serial
 number of one disk and keep its persistent device mapping, the root device and
 every other device.
@@ -578,7 +578,7 @@ These fields cannot be inherited from Environment defaults.
 | `spec.networking.clusterNetworkRefs` | list of strings | no | | immutable | `Network` objects: the networks for replication between OSDs. |
 | `spec.security.fips` | boolean | no | `false` | immutable | The cluster runs in FIPS mode. |
 | `spec.topology.stretch.dataSiteRefs` | list of strings | yes, in the block | | immutable | The two data sites, by `Environment` site name. |
-| `spec.topology.stretch.tiebreakerMachineRef` | string | yes, in the block | | immutable | A `Machine`: the tiebreaker. It is also an entry of `spec.topology.hosts`. Immutable except through [`maintenance replace`](../lifecycle/plan.md#member-replacement). |
+| `spec.topology.stretch.tiebreakerMachineRef` | string | yes, in the block | | immutable | A `Machine`: the tiebreaker. It is also an entry of `spec.topology.hosts`. Immutable except through [`maintenance replace`](../lifecycle/maintenance.md). |
 | `spec.orchestration.preflightPackageVersion` | string | yes | | initial | Exact RPM version-release of `cephadm-ansible` for the vendor preflight playbook. Supply this independently of the `cephadm` and `ceph-common` release. |
 | `spec.orchestration.services` | list of objects | yes | | live | Native cephadm documents keyed by CEPH-70. Keep gateway realm and zone settings in the gateway. |
 | `spec.orchestration.serviceSecrets[].serviceRef` | string | yes | | live | The service name: `<type>` or `<type>.<id>`. |

@@ -327,8 +327,7 @@ report digest alone proves no network condition.
 - **STATE-74** Before remote observation or recovery of a restored
   context, Bootwright MUST admit the controller review
   `/etc/bootwright/recoveries/<context-id>/<point-id>.controller.json`, a
-  protected evidence file as [safety](safety.md) `Protected evidence files`
-  states, with the fields of [Controller review file](#controller-review-file)
+  protected evidence file as [safety](safety.md#protected-evidence-files) states, with the fields of [Controller review file](#controller-review-file)
   and at most 15 minutes between `checked` and `expires`. A missing or
   invalid file refuses before any effect (`state.recovery-incomplete`).
   Bootwright MUST bind the file's digest to the acceptance of the
@@ -429,7 +428,7 @@ actual project IDs and an empty base for each lost branch.
 - **STATE-75** Before the one create-only pass of `recovery activate
   --point` after simultaneous loss, Bootwright MUST admit
   `/etc/bootwright/recoveries/<context-id>/<point-id>.json`, a protected
-  evidence file as [safety](safety.md) `Protected evidence files` states,
+  evidence file as [safety](safety.md#protected-evidence-files) states,
   with the fields of [Recovery pass file](#recovery-pass-file) and at most
   15 minutes between `checked` and `expires`. A missing or invalid file
   refuses before any effect (`state.recovery-incomplete`). The pass MUST
@@ -473,8 +472,7 @@ a fresh installation can only start from newly supplied inputs.
 
 - **STATE-76** Before `recovery reconstruct --from-git` makes any change,
   Bootwright MUST admit `/etc/bootwright/reconstruction/<context-id>.json`,
-  a protected evidence file as [safety](safety.md) `Protected evidence files`
-  states, with the fields of [Reconstruction file](#reconstruction-file),
+  a protected evidence file as [safety](safety.md#protected-evidence-files) states, with the fields of [Reconstruction file](#reconstruction-file),
   at most 15 minutes between `checked` and `expires`, and a `context` equal
   to `--owner-id`. Bootwright MUST read the short-lived read credential of
   each listed repository from standard input at run time, use it only for

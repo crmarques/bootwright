@@ -52,9 +52,9 @@ inspect the complete plan and obtain any necessary acceptance ID.
 | `handover` | Check repositories and observed drift. Match publication, child and owning root revisions. Complete the [independent rehearsal](HANDOVER.md) separately. |
 | `day2` | Prepare a reviewed change through its normal owner first. Apply and verify convergence. Repeat after reverting the change. |
 | `rotate` | Stage the management credential privately first. Pass `--name` and follow [rotation](specs/trust/secrets.md#rotation) through verified retirement. Preparation returns incomplete. Run a reviewed full apply to switch consumers, supply the independent retirement review, then repeat `rotate` with fresh consent. |
-| `replace` or `disk` | Prepare [maintenance](specs/lifecycle/maintenance.md) with cluster `--name`, `--from` and `--to`. Supply `--kind` for a member or `--machine` for a disk. Verify the hold. |
-| `verify-replacement` or `recover-maintenance` | After attended vendor work, pass the pending `--id`. Verify release of the hold only after the selected membership is proved. |
-| `restore` | Restore the archive independently on an isolated controller, then exercise activation with `--point`. Check the hold and observed state. Verify a data sample separately. |
+| `replace` or `disk` | Prepare [maintenance](specs/lifecycle/maintenance.md) with cluster `--name`, `--from` and `--to`. Supply `--kind` for a member or `--machine` for a disk. Verify the maintenance freeze. |
+| `verify-replacement` or `recover-maintenance` | After attended vendor work, pass the pending `--id`. Verify that the maintenance freeze ends only after the selected membership is proved. |
+| `restore` | Restore the archive independently on an isolated controller, then exercise activation with `--point`. Check the recovery freeze and observed state. Verify a data sample separately. |
 | `retire` | Select a single `--kind` and `--name`. Require an owned removal and verify retirement of the records. An add-on uses the remove disposition. |
 
 ### Authorization and evidence

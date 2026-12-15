@@ -140,8 +140,8 @@ publishing a release change. A candidate cannot redirect live access.
   candidates before publication. Automated writers use the same checks.
 - **COMPATIBILITY-38** Before each publication of a repository,
   Bootwright MUST admit `/etc/bootwright/reviews/<context-id>/<repository>.json`,
-  a protected evidence file as [safety](../lifecycle/safety.md)
-  `Protected evidence files` states, with the fields of [Review file](#review-file)
+  a protected evidence file as [safety](../lifecycle/safety.md#protected-evidence-files)
+  states, with the fields of [Review file](#review-file)
   and at most 15 minutes between `checked` and `expires`. The file MUST
   match the project identity, HTTPS URL, branch, observed base, exact
   candidate set, credential versions and packages of the transition. Each
@@ -204,8 +204,7 @@ a child or a recovery point needs it.
   Bootwright MUST block further publication of that repository
   (`git.protection-required`) until it admits
   `/etc/bootwright/closures/<context-id>/<repository>.json`, a protected
-  evidence file as [safety](../lifecycle/safety.md) `Protected evidence files`
-  states, with the fields of [Closure file](#closure-file), even when the
+  evidence file as [safety](../lifecycle/safety.md#protected-evidence-files) states, with the fields of [Closure file](#closure-file), even when the
   server already has the requested revision. A closure has no `expires`. It
   stays valid until the next approved replacement.
 
@@ -437,7 +436,7 @@ Proves: COMPATIBILITY-16, COMPATIBILITY-17.
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
 | `compatibility.not-compatible` | blocked | COMPATIBILITY-25 | Repair Git: revert the commit, or add a package version that follows Git and name it in the binding and in `metadata.yaml`. While the server is lost, commit the repair with `git update --name <name> --from-dir <dir> --local`. Then run the same command again. |
-| `compatibility.source-unknown` | blocked | COMPATIBILITY-15 | Make the declared source answer, then run the same command again. |
+| `compatibility.source-unknown` | blocked | COMPATIBILITY-15, TRUST-42 | Make the declared source answer, then run the same command again. |
 | `compatibility.commit-not-compatible` | note | COMPATIBILITY-21 | Repair Git before an `apply` needs the folder. `git check` shows the details. |
 
 ## Fields
