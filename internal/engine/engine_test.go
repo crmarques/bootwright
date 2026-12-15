@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -322,5 +323,24 @@ func TestUnsupportedUpdateStopsBeforeFirstEffect(t *testing.T) {
 	before := run.Preview(t.Context(), true)
 	if before[1].Decision != "blocked" || run.Execute(t.Context(), before) == nil || run.Drivers["a"].(*fixture).calls != 0 {
 		t.Fatal(before)
+	}
+}
+
+// PLAN-70, PLAN-S22. A live change of a CephPool blocks with its own code
+// and leaves the pool and its record alone.
+func TestCephPoolLiveChangeIsUpdateUnsupported(t *testing.T) {
+	run := operation()
+	s := &run.Operation.Plan.Steps[1]
+	s.Object, s.Action = "CephPool/rbd", "configure"
+	done := Record{Outcome: "done", Identity: s.ID, Request: s.Request}
+	run.State.Records = map[string]Record{s.ID: done}
+	pool := &driftFixture{}
+	run.Drivers[s.ID] = pool
+	preview := run.Preview(t.Context(), true)
+	if preview[1].Decision != "blocked" || preview[1].Reason != "apply.update-unsupported" || !strings.Contains(preview[1].Note, "CephPool") {
+		t.Fatal(preview)
+	}
+	if run.Execute(t.Context(), preview) == nil || pool.calls != 0 || !reflect.DeepEqual(run.State.Records[s.ID], done) {
+		t.Fatal("changed a pool without an update path")
 	}
 }

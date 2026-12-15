@@ -92,8 +92,14 @@ func (e Execution) inspect(ctx context.Context, s plan.Step, rec Record) (Decisi
 		case rec.Identity != "" && rec.Identity != o.Identity:
 			d.Reason = "safety.foreign"
 		case o.LiveDrift && rec.Outcome == "done":
+			// PLAN-70. A live change without an update path blocks and
+			// never falls back to replacement or removal.
 			if contract, err := s.Lifecycle(); err == nil && contract.Update == plan.Unsupported {
-				d.Reason = "apply.immutable-field-changed"
+				d.Reason = "apply.update-unsupported"
+				if d.Note == "" {
+					kind, _, _ := strings.Cut(s.Object, "/")
+					d.Note = "this build has no update path for " + kind
+				}
 				break
 			}
 			d.Decision = "update"
