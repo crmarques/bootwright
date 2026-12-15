@@ -57,7 +57,10 @@ func TestRebuildChoice(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, test := range []struct{ method, code string }{{"", "versions.rebuild-way-required"}, {"replay", "versions.release-not-accepted"}, {"direct", "compatibility.source-unknown"}} {
+	for _, test := range []struct {
+		method, code string
+		exit         int
+	}{{"", "versions.rebuild-way-required", 3}, {"replay", "versions.release-not-accepted", 1}, {"direct", "compatibility.source-unknown", 1}} {
 		buf.Reset()
 		args := []string{"apply", "--context", "lab", "--kind", "OpenShiftCluster", "--name", "ocp-east", "--dry-run", "-o", "json"}
 		if test.method != "" {
@@ -65,7 +68,7 @@ func TestRebuildChoice(t *testing.T) {
 		}
 		code := app.Run(ctx, args)
 		var doc document
-		if code != 3 || json.Unmarshal(buf.Bytes(), &doc) != nil || len(doc.Diagnostics) == 0 || doc.Diagnostics[0].Code != test.code {
+		if code != test.exit || json.Unmarshal(buf.Bytes(), &doc) != nil || len(doc.Diagnostics) == 0 || doc.Diagnostics[0].Code != test.code {
 			t.Fatalf("method %q exit %d: %.600s", test.method, code, buf.String())
 		}
 		if test.method == "" {

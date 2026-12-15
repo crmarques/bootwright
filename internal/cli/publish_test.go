@@ -158,7 +158,7 @@ func TestPublishedBlueprintReview(t *testing.T) {
 	if !strings.Contains(preview, head) || preview != update(0, "--dry-run") {
 		t.Fatal(preview)
 	}
-	if result := update(3, "--yes"); !strings.Contains(result, "git.review-required") {
+	if result := update(1, "--yes"); !strings.Contains(result, "git.review-required") {
 		t.Fatal(result)
 	}
 	if h, _ := c.Head(ctx); h != head {
@@ -174,7 +174,7 @@ func TestPublishedBlueprintReview(t *testing.T) {
 		t.Fatal("local change lost")
 	}
 	run(0, "git", "publish", "--dry-run")
-	run(3, "git", "publish", "--yes")
+	run(1, "git", "publish", "--yes")
 	if result := run(0, "git", "import", "--name", "blueprint", "--dry-run"); !strings.Contains(result, local) || !strings.Contains(result, "acceptanceId") {
 		t.Fatal(result)
 	}

@@ -9,6 +9,7 @@ import (
 	"io"
 	"path/filepath"
 	"runtime/debug"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -710,30 +711,46 @@ type document struct {
 	Diagnostics []diagnostic   `json:"diagnostics"`
 }
 
+// OUTPUT-15, the exit code of each class.
+var classExit = map[string]int{"usage": 2, "refused": 3, "blocked": 1, "failed": 1, "waiting": 4, "defect": 70}
+
+// OUTPUT-13, the first applicable exit code wins.
+var exitOrder = []int{2, 3, 70, 130, 1, 4, 0}
+
+// OUTPUT-22. The owning row states the class; the phase is the fallback for
+// a code without a row. OUTPUT-28: refused never follows a managed effect.
+func (c *command) classify(code, fallback string) string {
+	row, err := specs.Explain(code)
+	if err != nil || row.Class == "" || row.Class == "note" || row.Class == "refused" && c.finished {
+		return fallback
+	}
+	return row.Class
+}
+
 func (c *command) report(err error) int {
 	ds := []diagnostic{}
 	if err != nil {
 		code, class := "input.invalid", "refused"
-		c.code = 3
+		interrupted := false
 		if errors.Is(err, usage) {
-			code, class, c.code = "cli.usage", "usage", 2
+			code, class = "cli.usage", "usage"
 		} else if errors.Is(err, context.Canceled) {
-			code, class, c.code = "apply.interrupted", "failed", 130
+			code, class, interrupted = "apply.interrupted", "failed", true
 		} else if prefix, _, _ := strings.Cut(err.Error(), ":"); codePattern.MatchString(prefix) {
 			code = prefix
 		}
-		if c.finished {
+		if c.finished && class == "refused" {
 			class = "failed"
-			if c.code != 130 {
-				c.code = 1
-			}
-		} else {
+		}
+		if !c.finished {
 			c.result = nil
 		}
-		d := diagnostic{Code: code, Class: class, Message: err.Error()}
+		fallback := class
+		d := diagnostic{Code: code, Class: c.classify(code, fallback), Message: err.Error()}
 		var stalled *engine.CheckProgress
 		if errors.As(err, &stalled) {
 			d.Code = stalled.Code
+			d.Class = c.classify(d.Code, fallback)
 			d.Message = stalled.Error()
 			d.Details = map[string]any{"step": stalled.Step, "target": stalled.Target, "check": stalled.Check, "lastObservation": stalled.Last}
 			d.Next = stalled.Next
@@ -746,7 +763,7 @@ func (c *command) report(err error) int {
 		}
 		if issues := diagnostics.Of(err); len(issues) > 0 {
 			for _, issue := range issues {
-				entry := diagnostic{Code: issue.Code, Class: class, Message: issue.Message, Next: issue.Remediation}
+				entry := diagnostic{Code: issue.Code, Class: c.classify(issue.Code, fallback), Message: issue.Message, Next: issue.Remediation}
 				if loc := issue.Source; loc != nil {
 					path := loc.Path
 					if c.dir != "" {
@@ -766,6 +783,16 @@ func (c *command) report(err error) int {
 		} else {
 			ds = append(ds, d)
 		}
+		codes := []int{}
+		if interrupted {
+			codes = append(codes, 130)
+		}
+		for _, entry := range ds {
+			if exit, ok := classExit[entry.Class]; ok {
+				codes = append(codes, exit)
+			}
+		}
+		c.code = slices.MinFunc(codes, func(a, b int) int { return slices.Index(exitOrder, a) - slices.Index(exitOrder, b) })
 	}
 	if err != nil && isSession(c.path) {
 		c.code = 255

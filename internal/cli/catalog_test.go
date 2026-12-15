@@ -50,7 +50,7 @@ func TestArtifactLifecycle(t *testing.T) {
 	if strings.Contains(run(0, "catalog", "artifact", "list"), "image.iso") {
 		t.Fatal("artifact retained")
 	}
-	if s := run(3, "catalog", "artifact", "add", "--name", "bad", "--from-url", "http://example.test/private?token=never-print", "--yes"); strings.Contains(s, "never-print") {
+	if s := run(1, "catalog", "artifact", "add", "--name", "bad", "--from-url", "http://example.test/private?token=never-print", "--yes"); strings.Contains(s, "never-print") {
 		t.Fatal("exposed URL")
 	}
 	export := []string{"catalog", "addon", "export", "--name", "openshift-release", "--version", "0.1.0", "--output-dir", filepath.Join(t.TempDir(), "openshift-release")}

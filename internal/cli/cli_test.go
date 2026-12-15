@@ -201,7 +201,7 @@ func TestLifecycle(t *testing.T) {
 	}
 	t.Logf("cloud example has %d planned steps, %d without an executable driver", len(steps), missing)
 	t.Logf("unbound by kind and action %v", gaps)
-	run(3, "apply", "--yes")
+	run(1, "apply", "--yes")
 	active, err := app.Store.Open("lab")
 	if err != nil {
 		t.Fatal(err)

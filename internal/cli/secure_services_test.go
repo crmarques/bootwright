@@ -125,7 +125,7 @@ func TestGeneratedTLSAndRegistry(t *testing.T) {
 	for unit := range fixture.live {
 		fixture.live[unit] = strings.Repeat("0", 64)
 	}
-	run(3, "apply", "--yes")
+	run(1, "apply", "--yes")
 	if fixture.writes != 2 {
 		t.Fatal("replaced services after failed certificate verification")
 	}
