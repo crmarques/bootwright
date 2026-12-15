@@ -22,9 +22,9 @@ The [command table](commands.md) marks reads **R**, changes **C** and
 potentially sensitive effects **S**. **X** covers utilities and direct
 sessions outside the lifecycle plan. Commands passed to a remote shell or
 vendor client can change the platform. Commands marked C or S have `--dry-run` and
-`--yes`. Every command marked S also has `--accept`, except `forget` and
-`recovery reconstruct --from-git`. [commands](commands.md) does not repeat these
-three flags.
+`--yes`. Every command marked S, or marked C with a condition for S, also has
+`--accept`, except `forget` and `recovery reconstruct --from-git`.
+[commands](commands.md) does not repeat these three flags.
 
 Use `operation list` and `operation show --id <id>` to inspect a run.
 For an unfinished apply or destroy, `operation resume --id <id>` reuses
@@ -60,7 +60,7 @@ when there is one, and runs without one otherwise ([input](../lifecycle/input.md
 | `-l, --selector <expr>` | a Kubernetes label selector | The objects, by label. |
 | `--dry-run` | | Shows what the command would do and changes nothing. |
 | `--yes` | | Answers the ordinary question. |
-| `--accept <id>` | 12 hex digits | Accepts the sensitive effects of the plan with its acceptance id. |
+| `--accept <id>` | 12 hex digits | Accepts the plan whose acceptance id is `<id>`, with its sensitive effects. |
 
 `-o`, `--color` and `-h` are global: every command takes them. `--context` is
 taken by every command that belongs to a context. `--name` also names other
@@ -73,20 +73,19 @@ CLI-1.
 
 ### Workflow boundaries
 
-- **CLI-44** Root help MUST group provisioning, inspection, environment,
-  infrastructure, lifecycle, administration and reference commands.
-  Every group alone displays its own help. Retired spellings are invalid.
 - **CLI-42** Resuming or replanning by ID MUST recover the recorded
   selection without expanding its scope. A stale ID or different operation
-  refuses before any effect. Activation, rotation and maintenance MUST use
-  the same evidence and approval gates as the underlying lifecycle action.
+  refuses before any effect.
 - **CLI-43** Preflight MUST keep local and native checks distinct. Check
   the selected plan, local bindings and credential readiness. Only
   `--observe` requests native observations. Report checks as `passed`,
   `unverified` or `blocked`. A completed check with blockers exits 1. Exit 0 with unverified
   checks leaves those checks outstanding. Never issue execution consent
   from preflight. Inspection and access checks never lend credentials.
-
+- **CLI-45** Bootwright MUST apply to `recovery activate`, `secret rotate`
+  and the `maintenance` commands the same evidence checks and the same
+  consent ([SAFETY-4](../lifecycle/safety.md)) as to the `apply` or
+  `destroy` whose steps they run.
 
 ### Grammar
 
@@ -127,9 +126,16 @@ show in process lists and in shell history.
 - **CLI-10** The help of a command MUST list every flag of the command with
   its default, and the mark of the command.
 - **CLI-11** `bootwright help` MUST print the top-level help: the lifecycle
-  verbs and the nouns, each with its one-line summary and mark. The help of
+  verbs and the nouns, each with its one-line summary and mark, in these
+  groups and this order: Provisioning (`validate`, `preflight`, `diff`,
+  `apply`), Inspection (`get`, `status`, `logs`), Environment (`context`,
+  `git`, `secret`, `access`), Infrastructure (`machine`, `cluster`),
+  Lifecycle (`operation`, `maintenance`, `recovery`, `destroy`, `forget`),
+  Administration (`controller`, `catalog`) and Reference (`explain`,
+  `schema`, `completion`, `version`, `help`). The help of a noun groups its
+  own commands by task. The help of
   one command is `bootwright <command> --help` or `bootwright help <command>`.
-  Group related commands by task. Keep the paths in the command table stable.
+  Keep the paths in the command table stable.
   Boolean switches default to off and optional values to unset unless their
   help names another default.
 - **CLI-12** If a command line names no command, or names a noun without a
@@ -208,7 +214,9 @@ is a note that [objects](../api/objects.md) owns.
   with `cli.not-confirmed` and change nothing.
 - **CLI-29** If an unattended command has changes to make, no sensitive
   effect, and neither `--yes` nor `--accept`, Bootwright MUST refuse it with
-  `cli.not-confirmed` before any change.
+  `cli.not-confirmed` before any change. `--accept` with the plan's
+  acceptance id ([SAFETY-48](../lifecycle/safety.md)) or `--yes` accepts
+  such a plan.
 - **CLI-30** Bootwright MUST NOT take `--yes` as the acceptance of a sensitive
   effect (`SAFETY-4`), as the choice of a target or of a `--release-rebuild`
   way, or as the acceptance of a changed host key.
@@ -217,14 +225,17 @@ is a note that [objects](../api/objects.md) owns.
 - **CLI-32** If `forget` or `recovery reconstruct --from-git` is unattended,
   Bootwright MUST refuse it with `cli.not-confirmed` before any change.
 - **CLI-33** When `--dry-run` is given, Bootwright MUST show what the command
-  would do, with the acceptance id when there are sensitive effects, ignore
+  would do, with the acceptance id when the command takes `--accept` and
+  the plan changes something, ignore
   `--yes` and `--accept`, ask no question, and change no native object,
   record, copy, keyring or Git server.
 
 An unattended command with sensitive effects and no matching `--accept` is
 refused by [safety](../lifecycle/safety.md), which also checks the id against
 the plan. The id that `--dry-run` shows is the id that the same command
-accepts while its plan stays the same.
+accepts while its pinned commits, its resolved scope and its sensitive
+effects stay the same ([SAFETY-19](../lifecycle/safety.md)). A commit merged
+after the dry run changes the id.
 
 ### Contexts and the proxy
 
@@ -340,10 +351,14 @@ Proves: CLI-13, CLI-16.
 
 Proves: CLI-18, CLI-41.
 
-- Given the same blueprint, the authored schema permits an inherited field
-  that the effective schema requires
-- When `apply --with-bindings` has no selection, it fails with `cli.usage`
-- And the flag is accepted on `apply --kind Machine --name node --with-bindings`
+- Given a Machine field that a Machine may inherit from its defaults
+- When the operator runs `bootwright schema --kind Machine`
+- Then the field is optional in the printed schema
+- And with `--view effective` the same field is required
+- And `--view rendered` is refused with `cli.usage`
+- When the operator runs `bootwright apply --with-bindings` with no selection
+- Then Bootwright refuses it with `cli.usage`
+- And it accepts `bootwright apply --kind Machine --name node --with-bindings`
 
 ### CLI-S10 Help at any depth
 
@@ -356,17 +371,48 @@ Proves: CLI-4, CLI-9, CLI-10, CLI-11, CLI-12.
 
 ### CLI-S11 Inspect and resume
 
-Proves: CLI-42, CLI-43, CLI-44.
+Proves: CLI-42.
 
-- Given a scoped interrupted apply with a newer unapproved draft
-- When an operator inspects the operation and previews resume by its ID
-- Then use the original selection and pins. Reject a different ID.
+- Given `bootwright apply --kind OpenShiftCluster --name ocp-east` was
+  interrupted as operation `op-41`, and a newer commit was merged into
+  `blueprint`
+- When the operator runs `bootwright operation resume --id op-41 --dry-run`
+- Then the plan covers only `ocp-east` and uses the pins of `op-41`
+- When the operator runs `bootwright operation resume --id op-40` for an
+  operation that is not the latest unfinished attempt
+- Then Bootwright refuses it before any effect
+
+### CLI-S12 Preflight reports and never consents
+
+Proves: CLI-43.
+
+- Given a plan for `ocp-east` whose pull secret is missing from the keyring
+- When the operator runs `bootwright preflight --kind OpenShiftCluster --name ocp-east`
+- Then the credential check is `blocked` and the native checks are not run
+- And the report shows no acceptance id, and the exit code is 1
+- When the pull secret is stored and the operator runs the same command
+- Then the native checks are `unverified`, and the exit code is 0
+- And `--observe` is needed to run them
+
+### CLI-S13 A secret never on the command line
+
+Proves: CLI-7, CLI-37.
+
+- Given contexts `prod` and `lab` on one controller
+- When the operator runs `bootwright secret set --name gitlab-root-password --from-file pw`
+  in `lab`
+- Then the value is read from the file and stored in the keyring of `lab`
+  only
+- And `bootwright secret describe --name gitlab-root-password --context prod`
+  shows no new version
+- And `bootwright secret set --name gitlab-root-password --value pw` is
+  refused with `cli.usage`, because no flag takes a secret value
 
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `cli.usage` | usage | CLI-1 to CLI-6, CLI-12, CLI-17, CLI-19, CLI-20, CLI-36: an unknown command or flag, or a wrong value. Also, in other files: words after `--` of `cluster oc` or `cluster kubectl` that name a credential or an endpoint or start with `login`, `logout`, `config` or `plugin`, a delegated command without `--context` or with an `--ssh-*` flag ([access](../trust/access.md)), and an output folder that is not empty for `git clone` or `catalog addon export` ([git](../gitops/git.md), [packages](../gitops/packages.md)). | Run `bootwright <command> --help` and correct the command line. |
+| `cli.usage` | usage | CLI-1, CLI-2, CLI-4, CLI-5, CLI-6, CLI-12, CLI-17, CLI-18, CLI-19, CLI-20, CLI-36, CLI-41: an unknown command or flag, or a wrong value. Also, in other files: words after `--` of `cluster oc` or `cluster kubectl` that name a credential or an endpoint or start with `login`, `logout`, `config` or `plugin`, a delegated command without `--context` or with an `--ssh-*` flag ([access](../trust/access.md)), an output folder that is not empty for `git clone` or `catalog addon export` ([git](../gitops/git.md), [packages](../gitops/packages.md)), and `logs --follow -o yaml` ([output](output.md)). | Run `bootwright <command> --help` and correct the command line. |
 | `cli.defect` | defect | CLI-40: Bootwright hit a bug. | Run `bootwright logs --operation <id>` and report the defect with the operation id. |
 | `cli.empty-selection` | refused | CLI-22: a selector on a command marked C, S or X matches no object. | Run `bootwright get --kind <Kind> -l <selector>` to see what matches, then correct the selector or the labels. |
 | `cli.unknown-object` | refused | CLI-21 and [access](../trust/access.md): a `--name` or selector names no declared object (or, for `destroy` and `forget`, no declared or recorded object). | Run `bootwright get --kind <Kind>` for the declared names and correct `--name`. |

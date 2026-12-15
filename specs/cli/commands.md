@@ -14,10 +14,14 @@ The marks:
 | R (reveal) | The command reads only and reveals a secret value; [secrets](../trust/secrets.md) logs each reveal. |
 | C | The command changes something and asks once. |
 | S | The command may have sensitive effects. |
+| C; S when *condition* | The command changes something, and has a sensitive effect only when the condition holds. Only then does it need the acceptance id; otherwise `--yes` accepts it. |
 | X | Utility or direct session outside the lifecycle plan. Forwarded commands can change the target. |
 
-A command marked C or S also takes `--dry-run` and `--yes`, and for S
-`--accept <id>` except for the two attended-only commands. See [CLI](cli.md).
+A command marked C or S also takes `--dry-run` and `--yes`. A command marked
+S or "C; S when *condition*" also takes `--accept <id>`, which accepts a plan
+whose acceptance id matches, with or without sensitive effects, except the
+two attended-only commands, which take no `--accept`.
+See [CLI](cli.md) and [safety](../lifecycle/safety.md).
 
 `<kind>` is a kind, `<name>` is one name, `<list>` is a comma-separated list of names
 and `<selector>` is a label selector.
@@ -27,9 +31,9 @@ and `<selector>` is a label selector.
 | Command | Does | Mark | Owner |
 | --- | --- | --- | --- |
 | `validate [--from-dir <dir>] [--effective]` | Checks the input offline and prints what each binding selects. `--from-dir` checks a folder before it is committed. `--effective` prints the objects with their defaults. | R | [input](../lifecycle/input.md) |
-| `preflight [--offline \| --observe] [--kind <kind> (--name <list> \| -l <selector>) [--with-bindings]]` | Checks readiness of the selected plan. Default offline. | R | [plan](../lifecycle/plan.md) |
-| `apply [--kind <kind> (--name <list> \| -l <selector>) [--with-bindings]] [--release-rebuild <method-or-cluster-list>]` | Applies selected intent, or resumes pinned work. Never retires workloads. | C, S | [apply](../lifecycle/apply.md) |
-| `destroy (--all \| --kind <kind> --name <list> \| --undeclared [--kind <kind> [--name <list>]]) [--target <name>] [--disposition retain\|detach\|remove]` | Retires selected objects. Select a disposition for individual or undeclared add-ons. | C, S | [destroy](../lifecycle/destroy.md) |
+| `preflight [--offline \| --observe] [--kind <kind> (--name <list> \| -l <selector>) [--with-bindings]]` | Checks readiness of the selected plan. Default offline. | R | [cli](cli.md) |
+| `apply [--kind <kind> (--name <list> \| -l <selector>) [--with-bindings]] [--release-rebuild <method-or-cluster-list>]` | Applies selected intent, or resumes pinned work. Never retires workloads. | C; S when the plan has a sensitive effect | [apply](../lifecycle/apply.md) |
+| `destroy (--all \| --kind <kind> --name <list> \| --undeclared [--kind <kind> [--name <list>]]) [--target <name>] [--disposition retain\|detach\|remove]` | Retires selected objects. Select a disposition for individual or undeclared add-ons. | C; S when the plan has a sensitive effect | [destroy](../lifecycle/destroy.md) |
 | `forget --kind <kind> --name <list>` | Drops the records of objects that can no longer be reached. Removes nothing. Attended only: it has no `--accept`. | S | [destroy](../lifecycle/destroy.md) |
 | `diff [--observe] [--exit-code]` | Shows what the next `apply` would do. `--observe` also reads the native objects. | R | [plan](../lifecycle/plan.md) |
 | `status` | Reports operations, hand-off, desired and applied commits, the recoverable point, outstanding changes and the next action. | R | [state](../lifecycle/state.md) |
@@ -46,10 +50,10 @@ and `<selector>` is a label selector.
 | `maintenance resume --id <id>` | Rechecks the pending replacement using its recorded selection. | C, S | [plan](../lifecycle/plan.md) |
 | `maintenance recover --id <id>` | Rechecks the recorded original inventory when the replacement draft cannot be used. | S | [plan](../lifecycle/plan.md) |
 | `maintenance cancel --id <id>` | Releases a prepared hold after verified native preservation. | S | [plan](../lifecycle/plan.md) |
-| `operation list` | Lists recorded operations, newest first. | R | [state](../lifecycle/state.md) |
-| `operation show --id <id>` | Shows recorded scope and step outcomes. | R | [state](../lifecycle/state.md) |
-| `operation resume --id <id>` | Resumes the matching unfinished apply or destroy. | C, S | [apply](../lifecycle/apply.md) |
-| `operation replan --id <id> [--release-rebuild <method-or-cluster-list>]` | Reviews a replacement plan for the recorded scope. | C, S | [apply](../lifecycle/apply.md) |
+| `operation list` | Lists recorded operations, newest first. | R | [output](output.md) |
+| `operation show --id <id>` | Shows recorded scope and step outcomes. | R | [output](output.md) |
+| `operation resume --id <id>` | Resumes the matching unfinished apply or destroy. | C; S when the plan has a sensitive effect | [apply](../lifecycle/apply.md) |
+| `operation replan --id <id> [--release-rebuild <method-or-cluster-list>]` | Reviews a replacement plan for the recorded scope. | C; S when the plan has a sensitive effect | [apply](../lifecycle/apply.md) |
 
 ## Recovery
 
@@ -84,11 +88,11 @@ and `<selector>` is a label selector.
 | `git log --name <name> [--path <path>] [--limit <count>]` | Shows the history, with the two marks. | R | [git](../gitops/git.md) |
 | `git clone --name <name> --output-dir <dir>` | Makes a working clone for a person. | X | [git](../gitops/git.md) |
 | `git sync [--name <list>]` | Syncs back now and prints the state of each repository. | C | [git](../gitops/git.md) |
-| `git publish [--name <list>] [--force]` | Pushes the copy, also to a server that `apply` built again. `--force` puts the copy back over a diverged server. | C; `--force` S | [git](../gitops/git.md) |
+| `git publish [--name <list>] [--force]` | Pushes the copy, also to a server that `apply` built again. `--force` puts the copy back over a diverged server. | C; S when `--force` is given | [git](../gitops/git.md) |
 | `git repair-access --server <name>` | Repairs lost Git access without publication or deployment. | S | [secrets](../trust/secrets.md) |
-| `git import --name <name>` | Takes the server's history as the copy. | C; S if commits of the copy would be lost | [git](../gitops/git.md) |
+| `git import --name <name>` | Takes the server's history as the copy. | C; S when commits of the copy would be lost | [git](../gitops/git.md) |
 | `git check [--name <list>] [--candidate <name>=<commit> ...]` | Checks local copies or a candidate set before deployment. Repeat `--candidate` once per changed repository. | R | [compatibility](../gitops/compatibility.md) |
-| `git delete --name <name>` | Removes the copy of a repository that is no longer declared. Never touches the server. | C; S if the server lacks commits | [git](../gitops/git.md) |
+| `git delete --name <name>` | Removes the copy of a repository that is no longer declared. Never touches the server. | C; S when the server lacks commits | [git](../gitops/git.md) |
 
 ## Catalog
 
@@ -114,7 +118,7 @@ The catalog belongs to the controller and is shared by its contexts.
 | `secret set (--name <name> \| --of <Kind>/<name>) [--part <part>] [--from-file <file>] [--expires <date>]` | Stores a value, from a file or from standard input. `--of` stores a produced value of an object, for example a saved kubeconfig. | C | [secrets](../trust/secrets.md) |
 | `secret generate [--name <list>] [--renew]` | Generates declared values that are missing. `--renew` replaces them. | C | [secrets](../trust/secrets.md) |
 | `secret describe --name <name>` | Lists consumers, versions and expiration without values. | R | [secrets](../trust/secrets.md) |
-| `secret rotate --name <name>` | Coordinates managed Git grant rotation using a staged management credential. | C, S | [secrets](../trust/secrets.md) |
+| `secret rotate --name <name>` | Coordinates managed Git grant rotation using a staged management credential. | C; S when the plan has a sensitive effect | [secrets](../trust/secrets.md) |
 | `secret list [--produced]` | Lists the declared Secrets with type, parts, expiry and `present`, `missing` or `unused`. `--produced` lists the produced values by object. | R | [secrets](../trust/secrets.md) |
 | `secret reveal (--name <name> \| --of <Kind>/<name>) --part <part> [--output-file <file>]` | Reveals one part. The only reveal command. | R (reveal) | [secrets](../trust/secrets.md) |
 | `secret delete --name <name>` | Removes a value. Refused while a record uses it. | C | [secrets](../trust/secrets.md) |
@@ -129,11 +133,11 @@ The catalog belongs to the controller and is shared by its contexts.
 | `machine cp --name <list> --from <src> --to <dst> [--overwrite] [--ssh-user <user>] [--ssh-id-file <file>]` | Copies files to machines. | C | [access](../trust/access.md) |
 | `machine enroll --name <machine> [--ssh-user <user>] [--ssh-id-file <file> \| --ssh-ask-password]` | Sets up the declared lifecycle login on a `provided` machine. | C | [access](../trust/access.md) |
 | `machine trust --name <list>` | Records the SSH host key of a machine whose key Bootwright did not make at install: a `provided` machine, or an installed one whose host-key trust was lost. | S | [trust](../trust/trust.md) |
-| `machine discover --name <list>` | Reads the hardware and disk inventory. | C | [machines](../base/machines.md) |
+| `machine discover --name <list>` | Reads the Redfish hardware and disk inventory. Boots the RAM-only inventory image only when the BMC lacks disk identities, and never on an installed Machine. | C | [machines](../base/machines.md) |
 | `machine check --name <machine>` | Reads power, hardware and media state through the provider. | R | [machines](../base/machines.md) |
 | `machine power start --name <list>` | Powers machines on. The controller host is never a target. | C | [machines](../base/machines.md) |
-| `machine power stop --name <list> [--hard]` | Powers machines off. The controller host is never a target. | C | [machines](../base/machines.md) |
-| `machine power restart --name <list> [--hard]` | Restarts machines. The controller host is never a target. | C | [machines](../base/machines.md) |
+| `machine power stop --name <list> [--hard]` | Powers machines off. The controller host is never a target. | C; S for a recorded cluster member with `--hard` | [machines](../base/machines.md) |
+| `machine power restart --name <list> [--hard]` | Restarts machines. The controller host is never a target. | C; S for a recorded cluster member with `--hard` | [machines](../base/machines.md) |
 | `machine media eject --name <list>` | Ejects the virtual media through the BMC. | C | [machines](../base/machines.md) |
 | `machine bmc restart --name <list>` | Restarts the BMC of each machine through the BMC. | C | [machines](../base/machines.md) |
 

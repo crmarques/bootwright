@@ -34,7 +34,7 @@ operation ID. Its text output has these parts in order.
 | Part | Holds |
 | --- | --- |
 | Plan | The steps by object, what each binding selects, the notes, the blocked objects, the result of the compatibility check, and the sensitive effects, each with its class ([plan](../lifecycle/plan.md)). |
-| Acceptance id | Only when the plan has sensitive effects. |
+| Acceptance id | When the command takes `--accept` and the plan changes something ([SAFETY-47](../lifecycle/safety.md)). |
 | Question | Only when the command asks. |
 | Progress | The events of the steps, while they happen. |
 | Result | One line per object, with its outcome. |
@@ -96,11 +96,13 @@ waiting apply.waiting-for-git  GitServer/platform-git
   result and the next command to standard output, and diagnostics to standard
   error.
 - **OUTPUT-2** In document mode, Bootwright MUST write exactly one document to
-  standard output and MUST NOT write anything else to either stream.
+  standard output and MUST NOT write anything else to either stream, except
+  the event lines of OUTPUT-29.
 - **OUTPUT-3** Bootwright MUST carry the same results, outcomes and
   diagnostics in document mode as in text mode.
-- **OUTPUT-4** Bootwright MUST show progress only in text mode, only for
-  events that it observed, and with no guessed percentage or end time.
+- **OUTPUT-4** Bootwright MUST show progress only in text mode or through
+  OUTPUT-29, only for events that it observed, and with no guessed
+  percentage or end time.
 - **OUTPUT-5** Where Bootwright uses color, it MUST also write each outcome
   and each class as a word.
 
@@ -144,11 +146,11 @@ The document has these fields, in this order:
 | `exitCode` | integer | always | The exit code of the process. |
 | `operation.id` | string | for an operation | The id of the operation. |
 | `operation.commits` | map of string to string | for an operation | The pinned commit of `blueprint` and of each GitOps repository, by repository name. |
-| `operation.continuedFrom` | string | on continuation | ID of the operation that pinned the plan. |
+| `operation.continuedFrom` | string | on continuation | The operation id of the operation that pinned the plan. |
 | `operation.targetCommits[]` | list | when a recovery point spans commits | Overrides by target and step, each with `kind`, `name`, `step`, `repository` and `commit`. |
-| `operation.replannedFrom` | string | on an explicit replan | ID of the plan superseded by this attempt. |
+| `operation.replannedFrom` | string | on an explicit replan | The operation id of the attempt that this replan supersedes. |
 | `operation.recoveryPoint` | string | during disaster recovery | Selected point ID. |
-| `operation.acceptanceId` | string | when the plan has sensitive effects | The acceptance id of the plan. |
+| `operation.acceptanceId` | string | when the command takes `--accept` and the plan changes something | The acceptance id of the plan. |
 | `result` | object or null | always | Command data, including lists. A refused request returns `null`. |
 | `diagnostics` | list | always | The diagnostics, with the fields of [Diagnostic fields](#diagnostic-fields). Empty when there are none. |
 
@@ -175,7 +177,9 @@ Only completed steps claim an applied blueprint commit or observed child
 revisions. Preserve raw historical receipts under `state`. Never infer a
 live sync or release from those receipts. `recoverable.latestIndependentCopy`
 refers to the newest captured point with verified retrieval. An omitted
-copy means unknown. `operationLockHeld` describes local lock contention.
+copy means unknown. `operationLockHeld` is true while an operation of the
+context runs and publishes records by compare-and-swap
+([state](../lifecycle/state.md)), so another publication may have to retry.
 It cannot establish whether remote work is running. Never include key material.
 
 For `apply` and `destroy` the result contains the following fields.
@@ -236,15 +240,16 @@ any available pins in `operation`. The `result` is `null`.
 | Code | Meaning |
 | --- | --- |
 | 0 | Success, including a successful preview or no work to do. |
-| 1 | Not all done: a step failed, an object is blocked, an outcome is `unknown`, or Bootwright hit a defect. Also: a check command found something (`preflight`, `diff --exit-code`, `git check`, `catalog verify`). |
+| 1 | Not all done: a step failed, an object is blocked or an outcome is `unknown`. Also: a check command found something (`preflight`, `diff --exit-code`, `git check`, `catalog verify`). |
 | 2 | Usage error. |
 | 3 | Refused before any change, including incomplete coverage in `recovery verify`. |
 | 4 | Healthy, but something waits for an outside condition. Run the same command later. |
+| 70 | Bootwright hit a defect (class `defect`). Report it with the operation id. |
 | 130 | Interrupted. |
 | other | `machine rsh`, `machine exec`, `cluster rsh`, `cluster exec`, `cluster oc` and `cluster kubectl`: these six commands return the remote status. Every usage error or refusal by Bootwright of these commands exits with 255. |
 
 - **OUTPUT-13** When a command ends with several reasons for an exit code,
-  Bootwright MUST use the first applicable code in the order 2, 3, 130,
+  Bootwright MUST use the first applicable code in the order 2, 3, 70, 130,
   1, 4, 0. Session commands follow the remote status exception above.
 - **OUTPUT-14** Bootwright MUST NOT let a `note` change the exit code.
 - **OUTPUT-15** Bootwright MUST end each command with the exit code that
@@ -256,7 +261,9 @@ any available pins in `operation`. The `result` is `null`.
 
 The same command observes an `unknown` outcome first when it runs again
 ([plan](../lifecycle/plan.md)). So 1 and 4 together give 1: a script retries
-a 4 later, but a person must look at a 1.
+a 4 later, but a person must look at a 1. A defect comes before an
+interrupt: after a defect Bootwright's own result may be wrong, and a script
+must not take the run for an ordinary interrupted one that it can repeat.
 
 ### Diagnostic fields
 
@@ -281,7 +288,7 @@ a 4 later, but a person must look at a 1.
 | `failed` | A step failed after the operation began. | 1 |
 | `waiting` | Healthy; work waits for an outside condition. | 4 |
 | `note` | Information only. | none |
-| `defect` | A bug in Bootwright. | 1 |
+| `defect` | A bug in Bootwright. | 70 |
 
 ### Diagnostics
 
@@ -303,6 +310,9 @@ a 4 later, but a person must look at a 1.
   Include the line and field when available. Never echo an input value.
 - **OUTPUT-25** Bootwright MUST order diagnostics about input by repository,
   file and line, and diagnostics of an operation in plan order.
+- **OUTPUT-28** Bootwright MUST raise a code of class `refused` only before
+  the command's first managed effect. A stop after a managed effect has
+  class `blocked`, `failed` or `defect`.
 
 A code names a situation that the operator handles in its own way. A new
 detail of one product or one host is a new message, not a new code.
@@ -320,6 +330,18 @@ Outside text includes the output of a vendor tool, names and values from Git,
 and facts read from a host. Escaping keeps such text from moving the cursor
 or faking a line of Bootwright's own output. `secret reveal` is the only command
 that prints a secret value (`SECRETS-1`).
+
+### Progress for automation
+
+- **OUTPUT-29** With `-o json`, `logs --follow` MUST write to standard
+  output one JSON object on one line for each event that Bootwright
+  observes, as it happens, and then the final document. Each event line
+  holds `operation`, `time` (RFC 3339), `object`, `step` and `outcome`
+  when known. With `-o yaml`, Bootwright MUST refuse `logs --follow` with
+  `cli.usage`.
+
+`logs --follow -o json` is the progress channel for automation. Every other
+command in document mode stays silent until its one document.
 
 ## Scenarios
 
@@ -421,3 +443,40 @@ Proves: OUTPUT-13, OUTPUT-17.
 - Then the result shows `ocp-east` and `ocp-west` with the outcome `unknown`
 - And the next command is `bootwright apply --context cloud-platform`
 - And the exit code is 130, not 1
+
+### OUTPUT-S9 A defect beside a waiting step
+
+Proves: OUTPUT-13, OUTPUT-14, OUTPUT-15.
+
+- Given an apply where the steps of `load-balancer` on `ocp-east` wait for
+  the Git server, a `note` is raised for `hub-west`, and Bootwright then
+  reaches a state that its design excludes
+- When the operation ends
+- Then the diagnostics hold `apply.waiting-for-git`, the note and
+  `cli.defect` with the operation id
+- And the exit code is 70, not 4 or 1, and the note changes nothing
+
+### OUTPUT-S10 Progress for a pipeline
+
+Proves: OUTPUT-2, OUTPUT-29.
+
+- Given an `apply --yes -o json` that runs for hours as operation `op-41`
+- When a pipeline runs `bootwright logs --operation op-41 --follow -o json`
+- Then standard output gets one JSON line for each step event of `op-41`,
+  as it happens, and then one final document
+- And the `apply` itself writes nothing until its one document
+- And `bootwright logs --operation op-41 --follow -o yaml` is refused with
+  `cli.usage`
+
+### OUTPUT-S11 Refused only before an effect
+
+Proves: OUTPUT-28.
+
+- Given a plan with a `data-loss` effect and a pipeline that passes a wrong
+  `--accept` id
+- When the command runs
+- Then `safety.acceptance-required` has class `refused`, nothing changed and
+  the exit code is 3
+- When the same pipeline passes the right id and a step later loses its BMC
+  after the install started
+- Then `safety.unknown-state` has class `blocked` and the exit code is 1

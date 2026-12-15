@@ -18,7 +18,8 @@
 | hold | A record that one command is working on one object right now. |
 | intent record | A durable record written before every effect. It identifies the request and everything the effect touches. |
 | sensitive effect | An effect of class `data-loss` or `trust`. |
-| acceptance id | Twelve hex digits that name the exact sensitive effects of one plan in one context. |
+| acceptance id | Twelve hex digits that name the pins, the scope and the exact sensitive effects of one plan in one context. |
+| protected evidence file | A root-owned JSON file under `/etc/bootwright` that attests a check done outside Bootwright. |
 
 A name never proves ownership. Two contexts can declare the same names, for
 example a lab context that uses a clone of the production `blueprint`.
@@ -34,8 +35,8 @@ objects. This table gives the rule that every row follows.
 | --- | --- | --- |
 | A thing that can carry a mark: a virtual machine, an installed RHEL system, an OpenShift cluster, a Ceph cluster, a pool, a hand-off object, a placed Secret. | The owner mark with this context id and the matching recorded native id (UUID, FSID or cluster id). Without a record, follow [taking back](#taking-back) first. | The vendor tool answers that no thing with the recorded native id exists. Without a record: none with the expected name or place. |
 | A thing that cannot carry a mark: a registration, a Ceph user that Bootwright creates itself (`CephClient`). | The native id that Bootwright recorded when it created the thing. | The vendor tool answers that the recorded native id does not exist. |
-| A thing that a playbook creates outside a cluster, for example the Ceph users of `fdf-external-ceph`. | The mark that the playbook sets from `bw.addonRun.id` ([packages](../gitops/packages.md)). | The package decides. |
-| A Kubernetes resource of a step folder. | Before transfer, a recorded creation or authorized update with matching cluster id and resource UID. After transfer, [engine evidence](../gitops/engine.md) and explicit [retirement](destroy.md) are required for removal. Cluster ownership alone grants no rights over individual contents. | A successful lookup in the verified cluster proves absence of the recorded resource. A replacement UID conflicts. |
+| A thing that a playbook creates outside a cluster, for example the Ceph users of `fdf-external-ceph`. | The mark that the playbook sets from `bw.addonRun.id` ([packages](../gitops/packages.md)). | The package's read-only observer proves absence ([PACKAGES-19](../gitops/packages.md)); without that proof the answer is `unknown`. |
+| A Kubernetes resource of a step folder. | Before transfer, a recorded creation with matching cluster id and resource UID. An object that Bootwright updated but did not create is never deleted, only reported ([DESTROY-27](destroy.md)). After transfer, [engine evidence](../gitops/engine.md) and explicit [retirement](destroy.md) are required for removal. Cluster ownership alone grants no rights over individual contents. | A successful lookup in the verified cluster proves absence of the recorded resource. A replacement UID conflicts. |
 | A physical machine. | Never owned, because Bootwright does not create it. It is declared, identified by the hardware identity read at the first contact, and claimed. Bootwright owns the system that it installs on it. | Never absent. After its system is removed, the machine is released: the claim is dropped and the machine stays. |
 | A `provided` Machine. | Not owned. Bootwright reaches it and runs add-ons on it. | Never absent. Bootwright drops only its own records of it. |
 
@@ -126,9 +127,13 @@ matching `--accept`. A sensitive effect needs more.
   has accepted the acceptance id of the plan; `--yes` never accepts a
   sensitive effect.
 - **SAFETY-19** Bootwright MUST make the acceptance id from the first 12 hex
-  digits of the SHA-256 of a canonical encoding of the context id, command,
-  resolved scope, selected recovery point or disposition, and the ordered
-  list of sensitive effects with their target identities and inputs.
+  digits of the SHA-256 of a canonical encoding of exactly these fields, in
+  this order: the context id; the command path; the resolved scope,
+  including `--with-bindings`; the selected recovery point or disposition;
+  the pinned commit of `blueprint`; the pinned commit of every GitOps
+  repository that the plan uses, by repository name; and the ordered list of
+  sensitive effects, each with the class, object and identities that
+  SAFETY-20 names.
 - **SAFETY-20** Each sensitive effect in that list MUST name its class, its
   object and the identity it acts on. For [changed content](../trust/trust.md),
   include the reference, previous and proposed identities (both digests
@@ -137,13 +142,19 @@ matching `--accept`. A sensitive effect needs more.
 - **SAFETY-21** Bootwright MUST show every sensitive effect of a plan, with
   its class, and the acceptance id, before it asks.
 - **SAFETY-22** If the id given with `--accept` does not match the plan's
-  sensitive effects, Bootwright MUST refuse the command with
+  acceptance id, Bootwright MUST refuse the command with
   `safety.acceptance-required` before any change.
 - **SAFETY-23** Bootwright MUST NOT let an acceptance select a target or relax
   any check.
 - **SAFETY-24** With `--dry-run`, Bootwright MUST show the same sensitive
   effects and acceptance id that the command would act on, and change
   nothing.
+- **SAFETY-47** For a command that takes `--accept`, Bootwright MUST show an
+  acceptance id for every plan that changes something, with or without
+  sensitive effects.
+- **SAFETY-48** Bootwright MUST take `--accept <id>` as the acceptance of a
+  plan whose acceptance id equals `<id>`, with or without sensitive effects.
+  `--yes` accepts only a plan without sensitive effects (SAFETY-4).
 
 A wrong id typed at the question is the answer no ([cli](../cli/cli.md)).
 `forget` and `recovery reconstruct --from-git` take the id only at the question, and
@@ -151,8 +162,12 @@ A wrong id typed at the question is the answer no ([cli](../cli/cli.md)).
 
 Because the id covers the context id, an id from a lab context never accepts
 the same effects in production. Because it covers native identities, an id
-stops working after the hardware behind a name changes. To work without a
+stops working after the hardware behind a name changes. Because it covers the
+pinned commits, an id from a dry run stops working when a commit is merged
+into `blueprint` or a GitOps repository that the plan uses. To work without a
 person, the operator takes the id from `--dry-run` and passes `--accept <id>`.
+A continuation keeps the pins of its operation (`PLAN-1`), so a new commit
+does not change its id.
 
 ### Identities first learned during execution
 
@@ -175,29 +190,51 @@ person, the operator takes the id from `--dry-run` and passes `--accept <id>`.
 ### Classes of sensitive effects
 
 - **SAFETY-25** Bootwright MUST give every effect the class that this table
-  and the owning domain file state, and MUST NOT take a class from a package.
+  states, and MUST NOT take a class from a package. Where this table and a
+  domain file differ, the stricter class applies: a sensitive class is
+  stricter than an ordinary change. Where they name `data-loss` and `trust`
+  for one effect, Bootwright MUST list the effect under both classes.
 
-| Class | Effects |
-| --- | --- |
-| `data-loss` | Overwriting or erasing a disk. An OS install on a disk is one. |
-| `data-loss` | Removing content that the desired state and Git cannot create again: a cluster, a pool, a bucket, a file system, an RBD image, the disks of a virtual machine, registry content, the content of the Git server. |
-| `data-loss` | Removing an add-on run from a living cluster when it has a `k8s` step or a placed Secret. The effect names the add-on run and the cluster. |
-| `data-loss` | Ending a credential that was given to a holder outside the plan. |
-| `data-loss` | Replacing a [fleet route](../gitops/fleet.md) on a verified change of active hub. |
-| `data-loss` | Every `undo` playbook of a package. |
-| `data-loss` | Every `forget`. |
-| `data-loss` | `git publish --force`; a `git import` that makes commits unreachable; `git delete` of a copy that has commits the server lacks. |
-| `data-loss` | Removing the managed Git server after its last sync back failed. |
-| `data-loss` | `context delete`. |
-| `trust` | A host key that `machine trust` records, new or changed; a new or changed declared exception to TLS verification; a Secret placed where it was not placed before. Host keys that Bootwright makes for its own install are not an effect. |
-| `trust` | A non-default source added or changed, or changed content under a recorded reference even at a trusted endpoint. A package with conflicting bytes still fails [trust checks](../trust/trust.md). |
-| `trust` | New or wider direct delivery rights, a package transfer, widening a bucket policy or repairing Git access. |
-| `trust` | Creating or widening a GitOps project grant, including a new target, source, namespace, kind or administrative role. |
-| `trust` | Taking back a marked thing that has no record. |
-| `trust` | `recovery restore`, `recovery reconstruct --from-git`, replacement of a Git writer, resumption of branch tracking after recovery, or transfer to an external owner during detach. |
-| `data-loss` | Displacing credentials or records, selecting an older recovery point, accepting uncovered changes or unrecoverable data, or removing externally managed contents with a cluster. |
+This table is the single index of sensitive effects. The owner file states
+what each effect names.
 
-Each domain file lists its own effects with their class and links here.
+| Class | Effects | Owner |
+| --- | --- | --- |
+| `data-loss` | Overwriting or erasing a disk. | [machines](../base/machines.md) |
+| `data-loss` | An OS install on a disk. | [os](../base/os.md) |
+| `data-loss` | The install or a `join` step of an OpenShift node on its disk. | [openshift](../base/openshift.md) |
+| `data-loss` | Creating an OSD on a disk that holds no OSD of this cluster, removing an OSD for replacement, or removing a Ceph host as offline. | [ceph](../base/ceph.md) |
+| `data-loss` | Removing content that the desired state and Git cannot create again: a cluster, a pool, a bucket, a file system, an RBD image, the disks of a virtual machine, registry content, the content of the Git server. | [destroy](destroy.md) |
+| `data-loss` | Removing an add-on run from a living cluster when it has a `k8s` step or a placed Secret. The effect names the add-on run and the cluster. | [destroy](destroy.md) |
+| `data-loss` | Removing externally managed contents with a cluster. | [destroy](destroy.md) |
+| `data-loss` | A hard power stop or restart (`--hard`) of a Machine recorded as a member of an OpenShiftCluster or a CephCluster. The effect names the cluster. | [machines](../base/machines.md) |
+| `data-loss` | Ending a credential that was given to a holder outside the plan. | [secrets](../trust/secrets.md) |
+| `data-loss` | Replacing a [fleet route](../gitops/fleet.md) on a verified change of active hub. | [fleet](../gitops/fleet.md) |
+| `data-loss` | Every `undo` playbook of a package. | [packages](../gitops/packages.md) |
+| `data-loss` | Every `forget`. | [destroy](destroy.md) |
+| `data-loss` | `git publish --force`; a `git import` that makes commits unreachable; `git delete` of a copy that has commits the server lacks. | [git](../gitops/git.md) |
+| `data-loss` | Removing the managed Git server after its last sync back failed. | [destroy](destroy.md) |
+| `data-loss` | `context delete`. | [state](state.md) |
+| `data-loss` | Displacing credentials or records with `recovery restore --replace`. | [state](state.md) |
+| `data-loss` | Selecting an older recovery point, or accepting uncovered changes or unrecoverable data in a recovery. | [state](state.md) |
+| `trust` | A host key that `machine trust` records, new or changed. Host keys that Bootwright makes for its own install are not an effect. | [trust](../trust/trust.md) |
+| `trust` | A new or changed declared exception to TLS verification. | [trust](../trust/trust.md) |
+| `trust` | A new or changed CA bundle that verifies an endpoint, including a new version of a `caBundle` Secret. The effect names the old and new fingerprints and every affected endpoint. | [trust](../trust/trust.md) |
+| `trust` | A Secret placed where it was not placed before. | [secrets](../trust/secrets.md) |
+| `trust` | A non-default source added or changed, or changed content under a recorded reference even at a trusted endpoint. A package with conflicting bytes still fails [trust checks](../trust/trust.md). | [trust](../trust/trust.md) |
+| `trust` | The first run in this context of a package identity (name, version and SHA-256) that the build does not ship, or a binding whose package identity changes. The effect lists the package's `localhost` plays. | [trust](../trust/trust.md) |
+| `trust` | New or wider direct delivery rights, or a package transfer. | [engine](../gitops/engine.md) |
+| `trust` | Creating or widening a GitOps project grant, including a new target, source, namespace, kind or administrative role. | [engine](../gitops/engine.md) |
+| `trust` | Turning on `grantClusterAdmin` for a cluster. The effect names the cluster. | [engine](../gitops/engine.md) |
+| `trust` | Creating or widening a Ceph grant: a bucket policy, `CephClient` access, NFS clients, access type or squash, NVMe-oF hosts, or SMB access. | [ceph-resources](../base/ceph-resources.md) |
+| `trust` | Repairing Git access. | [secrets](../trust/secrets.md) |
+| `trust` | Taking back a marked thing that has no record. | [safety](#taking-back) |
+| `trust` | `recovery restore`, `recovery reconstruct --from-git`, replacement of a Git writer, or resumption of branch tracking after recovery. | [state](state.md) |
+| `trust` | Transfer to an external owner during detach. | [destroy](destroy.md) |
+
+The catalog is shared by every context on the controller, so adding a
+package to it is no effect. The `trust` gate on a package is its first run in
+each context.
 
 ### Power
 
@@ -232,7 +269,8 @@ that each step uses, including effects on another target.
 - **SAFETY-5** Bootwright MUST NOT let two commands act on the same object at
   the same time; the second command reports the object as busy and never
   waits.
-- **SAFETY-32** Every changing command MUST hold each object that it acts on,
+- **SAFETY-32** Every command marked C or S ([commands](../cli/commands.md)),
+  except those of SAFETY-34, MUST hold each object that it acts on,
   from before its first effect on that object until its last one ends. Under
   the holds, recheck ownership, dependencies and sensitive targets. A
   changed target invalidates the accepted effect.
@@ -261,21 +299,104 @@ so new input never changes it.
   targets. Hold it from observation through verification and recording.
   See [PACKAGES-46](../gitops/packages.md#the-default-add-ons).
 
+### Protected evidence files
+
+Some steps need a fact that Bootwright cannot observe itself, for example
+that a former hub is fenced or that a remote worker has stopped. A root
+administrator checks it outside Bootwright and attests it in a protected
+evidence file. Each owner gives each of its kinds one numbered rule that
+names the path, cites this section and states the maximum lifetime and the
+diagnostic, plus a field table. A path holds the context id as
+`<context-id>`.
+
+| Directory under `/etc/bootwright` | What a file attests | Owner |
+| --- | --- | --- |
+| `inventory` | The blank-disk inspection of a Machine's root disk. | [machines](../base/machines.md) |
+| `joins` | A node's client or serving certificate request. | [openshift](../base/openshift.md) |
+| `reviews` | The review of a Git publication. | [compatibility](../gitops/compatibility.md) |
+| `closures` | Branch protection restored after a publication exception. | [compatibility](../gitops/compatibility.md) |
+| `engine-upgrades` | The review of an engine upgrade. | [engine](../gitops/engine.md) |
+| `fleets` | One active hub, the fencing of the former hub and its recovery. | [fleet](../gitops/fleet.md) |
+| `releases` | Vendor support and payloads of a release for a new installation. | [versions](../gitops/versions.md) |
+| `retirements` | The review of a cluster or a direct retirement. | [destroy](destroy.md) |
+| `replacements` | The checks of one member replacement phase. | [plan](plan.md) |
+| `stopped` | That an earlier attempt of a step no longer works. | [safety](#unfinished-work) |
+| `recoveries` | Fencing or isolation for a recovery activation. | [state](state.md) |
+| `reconstruction` | Isolation of the former controller for a reconstruction. | [state](state.md) |
+| `services` | Overlap of a changed service credential. | [secrets](../trust/secrets.md) |
+| `authorities` | A phase of a CA rollout. | [secrets](../trust/secrets.md) |
+| `rotations` | A Git management credential rotation. | [secrets](../trust/secrets.md) |
+| `repairs` | A read-only Git access repair. | [secrets](../trust/secrets.md) |
+
+- **SAFETY-49** Before it uses a protected evidence file, Bootwright MUST
+  check that the file is a regular file of at most 1 MiB, owned by root,
+  with no group or other write permission; that no component of its path is
+  a symbolic link; and that every parent directory is owned by root with no
+  group or other write permission. It MUST decode the file as one JSON
+  object with no unknown member and no trailing data. A file that fails a
+  check counts as missing.
+- **SAFETY-50** Bootwright MUST admit a protected evidence file only when
+  its `context` is the context id, its subject fields match the exact
+  subject that Bootwright is about to act on, `checked` and `expires` are
+  RFC 3339 times, `checked` is not in the future, the current time is
+  before `expires`, and `expires` is at most the owner's maximum lifetime
+  after `checked`. Where the owner states no lifetime, it is 15 minutes.
+- **SAFETY-51** `expires` MUST limit admission only. Every later recheck
+  of the same file in the same operation MUST find a file with the same
+  SHA-256 digest as the admitted one. A missing or changed file stops
+  progress with the owner's diagnostic; an expiry after admission does not.
+- **SAFETY-52** Bootwright MUST NOT read a secret value from a protected
+  evidence file. A credential that a check needs comes from the keyring
+  ([secrets](../trust/secrets.md)).
+- **SAFETY-53** Bootwright MUST present a protected evidence file as a root
+  attestation of checks done outside Bootwright, never as a native
+  observation.
+- **SAFETY-54** Bootwright MUST apply the file and path checks of SAFETY-49
+  to the administrator inputs `/etc/bootwright/tools.json`
+  ([controller](../base/controller.md)) and `/etc/bootwright/trust/rpm/*`
+  ([trust](../trust/trust.md)). These inputs have no `context`, no subject
+  fields and no expiry, and a key file there is not JSON.
+
+Whoever is root on the controller can write these files, Bootwright and its
+playbooks included. Bootwright does not enforce that their author is
+independent of the operator (DEC-30, DEC-102).
+
 ### Unfinished work
 
-Before dispatching a remote write, record the operation, request, attempt
-and approval pin. If completion is uncertain, require the independent
-operator to check the native job, queued work and remote descendants.
-While any may still execute, keep the attempt blocked. Once stopped, place
-a root-owned proof at `/etc/bootwright/stopped/<owner>/<step hash>.json`.
-The filename uses SHA-256 of the JSON-encoded step ID. Include `context`,
-`step`, `operation`, `attempt`, `request`, `pin`, `stopped` set to true,
-`checked` and `expires`. The proof lasts at most 15 minutes and applies
-only to this attempt. A fresh native observation must still authorize any
-retry. For interrupted removal or detachment, use the recorded
-`retirementAttempt` and `retirementPin` in the proof's `attempt` and `pin`
-fields. Keep the provisioning attempt intact. A stop proof grants no
-ownership or permission to erase.
+If the completion of a remote write is uncertain, an administrator checks
+the native job, queued work and remote descendants. Once nothing of the
+attempt still works, the administrator writes the stop proof that SAFETY-56
+names. No Bootwright command writes it.
+
+- **SAFETY-55** Before it dispatches a remote write, Bootwright MUST record
+  the step's operation, request, attempt and approval pin.
+- **SAFETY-56** When the last attempt of a step that dispatched a remote
+  write did not end cleanly, Bootwright MUST NOT act on the step until it
+  admits a stop proof: a protected evidence file at
+  `/etc/bootwright/stopped/<context-id>/<step-hash>.json`, where
+  `<step-hash>` is the lowercase hex SHA-256 of the JSON-encoded step id.
+  The proof follows [Protected evidence files](#protected-evidence-files),
+  lasts at most 15 minutes, applies only to the recorded attempt and pin,
+  and has a `checked` time no earlier than the last observation of the step.
+  Without an admitted proof, Bootwright MUST block the step with
+  `safety.unknown-state`.
+- **SAFETY-57** A stop proof MUST be necessary and never sufficient: after
+  Bootwright admits it, a fresh native observation still decides whether
+  the step may act (SAFETY-39, SAFETY-43). A stop proof grants no ownership
+  and no permission to erase, and a stop proof for a removal leaves the
+  recorded provisioning attempt intact.
+
+| Field | Required value |
+| --- | --- |
+| `context` | The context id. |
+| `step` | The recorded step id. |
+| `operation` | The operation id of the recorded attempt. |
+| `attempt` | The recorded attempt number. For an interrupted removal or detachment, the recorded `retirementAttempt`. |
+| `request` | The recorded request digest of the step. |
+| `pin` | The recorded approval pin. For an interrupted removal or detachment, the recorded `retirementPin`. |
+| `stopped` | `true`. |
+| `checked` | RFC 3339 time of the check. |
+| `expires` | RFC 3339 time, at most 15 minutes after `checked`. |
 
 - **SAFETY-39** A step whose last attempt did not end cleanly MUST NOT act
   until an observation proves that nothing of that attempt still works: no
@@ -423,6 +544,93 @@ Proves: SAFETY-6, SAFETY-19, SAFETY-24, SAFETY-44, SAFETY-45, SAFETY-46.
 - After losing the VM creation reply, retry observes the same task
 - A different disk or a missing receipt stops the write
 
+### SAFETY-S11 A commit merged after the dry run
+
+Proves: SAFETY-19, SAFETY-22, SAFETY-47, SAFETY-48.
+
+- Given `bootwright apply --kind OpenShiftCluster --name ocp-east --dry-run`
+  showed ordinary changes only and the acceptance id `5d02e81c47aa`
+- And then a commit that changes an input of `ocp-east` was merged into
+  `blueprint`
+- When a pipeline runs
+  `bootwright apply --kind OpenShiftCluster --name ocp-east --accept 5d02e81c47aa`
+- Then the plan pins the new commit and shows another acceptance id
+- And Bootwright refuses with `safety.acceptance-required` before any change
+- When the pipeline runs a new dry run and passes its id with `--accept`
+- Then Bootwright starts the steps without a question
+
+### SAFETY-S12 A stop proof does not end an unknown state
+
+Proves: SAFETY-43, SAFETY-55, SAFETY-56, SAFETY-57.
+
+- Given an export of `ceph-stretch` whose worker connection was lost after
+  dispatch, so the step's record holds its operation, request, attempt and
+  pin and the outcome `unknown`
+- When the operator runs `bootwright apply` with no stop proof
+- Then Bootwright blocks the step with `safety.unknown-state` and does not
+  dispatch again
+- When an administrator writes a matching stop proof and the operator runs
+  `bootwright apply` again, and the native job observation times out
+- Then the step stays `unknown` and does not act
+- When the next observation shows the job ended
+- Then the step acts on the recorded attempt
+
+### SAFETY-S13 A protected evidence file that does not hold
+
+Proves: SAFETY-49, SAFETY-50, SAFETY-51.
+
+- Given a fleet review under `/etc/bootwright/fleets/<context-id>/` that is
+  writable by its group
+- When the operator runs `bootwright apply`
+- Then Bootwright treats the file as missing and reports the fleet owner's
+  diagnostic
+- When the file is root-owned and correct but names another context id
+- Then Bootwright does not admit it
+- When a correct file is admitted, and an administrator replaces it with
+  other content during the operation
+- Then the next recheck stops progress with the owner's diagnostic
+- And an admitted file that only reaches `expires` during the operation
+  does not stop it
+
+### SAFETY-S14 A step that targets the controller host
+
+Proves: SAFETY-30, SAFETY-31.
+
+- Given a Machine `edge-01` without `spec.access.local` whose recorded
+  system UUID equals the system UUID of the controller host
+- When the operator runs `bootwright apply --kind Machine --name edge-01`
+- Then Bootwright refuses with `safety.controller-target` before any change
+- And `bootwright machine power restart --name edge-01` is refused the same
+  way
+
+### SAFETY-S15 Power off only what Bootwright installed
+
+Proves: SAFETY-25, SAFETY-26, SAFETY-27, SAFETY-28.
+
+- Given a physical Machine `ocp-east-04` that is on and whose system
+  Bootwright did not install, and a `provided` Machine `bastion-01`
+- When `bootwright apply` reaches the install step of `ocp-east-04`
+- Then Bootwright does not power it off and inserts no media
+- And it blocks the Machine with `safety.machine-on`
+- And `bootwright machine power stop --name bastion-01` is refused
+- When the operator runs `bootwright machine power stop --name ceph-dc1-01 --hard`
+  on a recorded member of `ceph-stretch`
+- Then the plan shows a `data-loss` effect that names `ceph-stretch` and an
+  acceptance id, and `--yes` alone does not accept it
+
+### SAFETY-S16 A hold left by a command that is gone
+
+Proves: SAFETY-36, SAFETY-37.
+
+- Given an `apply` that held `ocp-west` and started its install step, and
+  whose process was killed
+- When the operator runs `bootwright status`
+- Then the hold names the `apply` that holds it
+- When the operator runs `bootwright apply` again
+- Then Bootwright releases the hold and records the install step as
+  `unknown`
+- And it observes the step before it acts
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
@@ -433,7 +641,7 @@ Proves: SAFETY-6, SAFETY-19, SAFETY-24, SAFETY-44, SAFETY-45, SAFETY-46.
 | `safety.object-busy` | blocked | SAFETY-5, SAFETY-33: another command holds the object. | Find the holding command with `bootwright status`. Run the same command again after it ends. |
 | `safety.claimed-elsewhere` | blocked | SAFETY-14: another context on this controller drives the physical machine. | Run `destroy` or `forget` for the Machine in the context that claims it, or remove the Machine from this `blueprint`. |
 | `safety.foreign` | blocked | SAFETY-2: a thing with the expected name exists, and its ownership proof does not hold. | Find its owner. Remove it with its owner's tools, or change the declared name or place. Then run `bootwright apply` again. |
-| `safety.unknown-state` | blocked | SAFETY-3, SAFETY-37, SAFETY-39: an observation gave no answer. | Restore access to the BMC, API or host that the message names, then run the same command again. If the thing is gone for good, run `bootwright forget --kind <K> --name <n>`. |
+| `safety.unknown-state` | blocked | SAFETY-3, SAFETY-37, SAFETY-39, SAFETY-56: an observation gave no answer, or an unfinished attempt has no admitted stop proof. | Restore access to the BMC, API or host that the message names, then run the same command again. For a missing stop proof, check that nothing of the attempt still works and write the stop proof of SAFETY-56. After you confirm that the thing is gone for good, run `bootwright forget --kind <K> --name <n>`. |
 | `safety.identity-mismatch` | blocked | SAFETY-6, SAFETY-16, SAFETY-18: a machine or a disk is not the recorded one. | Check the hardware. For a replaced disk, declare its new serial number or WWN with `bootwright git update`, then run `bootwright apply`. For a replaced machine, follow the replacement path in [destroy](destroy.md). |
 | `safety.duplicate-hardware` | refused | SAFETY-12: duplicate inventory identity, host claim, MAC address or disk identifier. | Correct the input files so that each identity is declared once, commit them with `bootwright git update`, then run the command again. |
 | `safety.machine-on` | blocked | SAFETY-26, SAFETY-27: a step needs a Machine off, or needs the guests on a network or trunk off, and Bootwright may not or could not power them off. | Run `bootwright machine power stop --name <m>` for each Machine that the message names, or power it off by its own means when the message says Bootwright may not. Then run the same command again. |
