@@ -91,6 +91,7 @@ type command struct {
 	deniedTarget                           string
 	operationInfo                          *operationInfo
 	finished                               bool
+	takesAccept                            bool
 	App
 	options
 	helpTarget *cobra.Command
@@ -214,6 +215,7 @@ func (c *command) commands() *cobra.Command {
 		}
 		cmd.RunE = func(cmd *cobra.Command, args []string) error {
 			c.path = strings.TrimPrefix(cmd.CommandPath(), "bootwright ")
+			c.takesAccept = cmd.Flags().Lookup("accept") != nil
 			if err := c.displayOptions(); err != nil {
 				return err
 			}

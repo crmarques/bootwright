@@ -34,7 +34,7 @@ operation ID. Its text output has these parts in order.
 | Part | Holds |
 | --- | --- |
 | Plan | The steps by object, what each binding selects, the notes, the blocked objects, the result of the compatibility check, and the sensitive effects, each with its class ([plan](../lifecycle/plan.md)). |
-| Acceptance id | When the command takes `--accept` and the plan changes something ([SAFETY-47](../lifecycle/safety.md)). |
+| Acceptance id | When the plan has sensitive effects ([SAFETY-21](../lifecycle/safety.md)), or when the command takes `--accept` and the plan changes something ([SAFETY-47](../lifecycle/safety.md)). A command such as `forget` that takes no `--accept` shows no id for a plan without sensitive effects. |
 | Question | Only when the command asks. |
 | Progress | The events of the steps, while they happen. |
 | Result | One line per object, with its outcome. |
@@ -150,7 +150,7 @@ The document has these fields, in this order:
 | `operation.targetCommits[]` | list | when a recovery point spans commits | Overrides by target and step, each with `kind`, `name`, `step`, `repository` and `commit`. |
 | `operation.replannedFrom` | string | on an explicit replan | The operation id of the attempt that this replan supersedes. |
 | `operation.recoveryPoint` | string | during disaster recovery | Selected point ID. |
-| `operation.acceptanceId` | string | when the command takes `--accept` and the plan changes something | The acceptance id of the plan. |
+| `operation.acceptanceId` | string | when the plan has sensitive effects, or the command takes `--accept` and the plan changes something | The acceptance id of the plan. |
 | `result` | object or null | always | Command data, including lists. A refused request returns `null`. |
 | `diagnostics` | list | always | The diagnostics, with the fields of [Diagnostic fields](#diagnostic-fields). Empty when there are none. |
 

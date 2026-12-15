@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/workspace"
@@ -109,5 +110,46 @@ func TestOrdinaryPlanTakesMatchingAcceptance(t *testing.T) {
 	run(0, "apply", "--accept", fresh)
 	if fixture.writes != 1 {
 		t.Fatal("matching acceptance did not start the plan")
+	}
+}
+
+// Proves: SAFETY-21, SAFETY-47
+// forget takes the id only at the question: an ordinary forget plan shows
+// no acceptance id, and a forget with a sensitive effect shows it.
+func TestForgetShowsAcceptanceIDOnlyForSensitiveEffects(t *testing.T) {
+	var out bytes.Buffer
+	fixture := &timeFixture{t: t}
+	app := App{Store: workspace.Store{Root: t.TempDir(), Account: "tester"}, Local: fixture, Out: &out, Err: &out}
+	run := func(args ...string) string {
+		t.Helper()
+		out.Reset()
+		if actual := app.Run(t.Context(), append(args, "-o", "json")); actual != 0 {
+			t.Fatalf("%v: %d %s", args, actual, out.String())
+		}
+		return out.String()
+	}
+	run("context", "init", "--name", "test", "--from-dir", "../../examples/standalone/input-files", "--yes")
+	run("context", "use", "--name", "test")
+	run("apply", "--yes")
+	preview := run("forget", "--kind", "NTPServer", "--name", "time", "--dry-run")
+	if !strings.Contains(preview, "sensitiveEffects") || !strings.Contains(preview, "acceptanceId") {
+		t.Fatal(preview)
+	}
+	for _, takes := range []bool{false, true} {
+		c := &command{path: "forget", takesAccept: takes}
+		c.dry = true
+		if err := c.sensitive("owner", "scope", nil, map[string]string{"blueprint": "a1"}, nil, map[string]any{}); err != nil {
+			t.Fatal(err)
+		}
+		if shown := c.operationInfo != nil && c.operationInfo.AcceptanceID != ""; shown != takes {
+			t.Fatalf("takes --accept %v, shows an id %v", takes, shown)
+		}
+	}
+	root := (&command{}).commands()
+	for name, takes := range map[string]bool{"forget": false, "apply": true} {
+		cmd, _, err := root.Find([]string{name})
+		if err != nil || (cmd.Flags().Lookup("accept") != nil) != takes {
+			t.Fatalf("%s: takes --accept should be %v", name, takes)
+		}
 	}
 }

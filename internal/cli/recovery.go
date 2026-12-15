@@ -112,7 +112,7 @@ func (c *command) backup(ctx context.Context) error {
 
 // SAFETY-19, SAFETY-47, SAFETY-48. The id covers the pins, so a merged
 // commit invalidates an earlier --accept. A plan without sensitive effects
-// still shows an id and takes --accept, --yes or the question.
+// shows an id only when the command takes --accept (SAFETY-47).
 func (c *command) sensitive(owner, scope string, p *workspace.Point, pins map[string]string, effects []map[string]any, preview map[string]any) error {
 	selected := c.disposition
 	if p != nil {
@@ -146,9 +146,11 @@ func (c *command) sensitive(owner, scope string, p *workspace.Point, pins map[st
 	}
 	id := fmt.Sprintf("%x", sha256.Sum256(data))[:12]
 	if len(effects) == 0 {
-		c.operationInfo = &operationInfo{AcceptanceID: id}
-		if c.output == "text" {
-			preview["acceptanceId"] = id
+		if c.takesAccept {
+			c.operationInfo = &operationInfo{AcceptanceID: id}
+			if c.output == "text" {
+				preview["acceptanceId"] = id
+			}
 		}
 		if c.dry || c.accept == "" {
 			return c.authorize(preview)
