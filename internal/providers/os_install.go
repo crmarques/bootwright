@@ -290,6 +290,9 @@ func (d osInstall) Act(ctx context.Context, s plan.Step, r engine.Record) error 
 	if j.pin != r.ApprovedPin {
 		return installUnverified
 	}
+	if err = d.consumeClearReview(s.ID); err != nil {
+		return err
+	}
 	if d.guest == nil {
 		if err = d.hardware.Act(ctx, s, r); err != nil {
 			return err

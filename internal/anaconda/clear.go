@@ -21,7 +21,8 @@ func (target ClearTarget) label() string {
 	return target.DeviceName
 }
 
-func clearTargetOrder(a, b ClearTarget) int {
+// CompareClearTargets defines the same order for review and installation.
+func CompareClearTargets(a, b ClearTarget) int {
 	if order := strings.Compare(a.DeviceName, b.DeviceName); order != 0 {
 		return order
 	}
@@ -40,7 +41,7 @@ func refusedClearTargets(input Installation) string {
 		seen[identity] = identity != ""
 	}
 	for index, target := range input.ClearTargets {
-		if index > 0 && clearTargetOrder(input.ClearTargets[index-1], target) >= 0 {
+		if index > 0 && CompareClearTargets(input.ClearTargets[index-1], target) >= 0 {
 			return "the clear targets are not in deviceName and serialNumber order"
 		}
 		bySerial := target.DeviceName == "" && target.WWN == ""
@@ -76,7 +77,14 @@ func clearLines(input Installation) []string {
 	}
 	lines = append(lines, clearReleaseLines(nodes)...)
 	for index, target := range input.ClearTargets {
-		lines = append(lines, clearWriteLines(target, "bootwright_clear_"+strconv.Itoa(index))...)
+		node := "bootwright_clear_" + strconv.Itoa(index)
+		// Holder release and an earlier clear can take time. Recheck the
+		// hardware snapshot and the selected device immediately before writing.
+		if input.LinuxDiscoveredWWN {
+			lines = append(lines, "bootwright_reprove_root")
+		}
+		lines = append(lines, clearProofLines(target, node)...)
+		lines = append(lines, clearWriteLines(target, node)...)
 	}
 	return append(lines,
 		`if ! udevadm settle; then`,

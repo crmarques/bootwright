@@ -5,6 +5,7 @@ import (
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -51,5 +52,69 @@ func TestDiskConsent(t *testing.T) {
 	root.Serial = "second"
 	if p.acceptsRoot(claim.Identity(), root) {
 		t.Fatal("swapped root")
+	}
+}
+
+// Proves: MACHINES-30, SAFETY-6, SAFETY-20.
+func TestInstallClearConsent(t *testing.T) {
+	const id = "Machine/node"
+	claim := workspace.MachineClaim{Context: "ctx", Machine: id, UUID: "example", Addresses: []string{"example"}}
+	h := &physical{proof: claim}
+	hw := &api.MachineHardware{DataDisks: []api.DataDisk{
+		{SerialNumber: "DATA-B", SizeBytes: 8192, OnInstall: "metadataClear"},
+		{SerialNumber: "DATA-A", SizeBytes: 4096, OnInstall: "metadataClear"},
+		{SerialNumber: "KEEP", SizeBytes: 4096, OnRemoval: "metadataClear"},
+	}}
+	d := osInstall{hardware: h, m: &api.MachineSpec{Hardware: hw}}
+	prior := diskReview{records: map[string]engine.Record{id: {Attempt: 1, Creator: "interrupted"}}}
+	if _, err := d.diskEffects(prior, engine.Decision{Step: id}); err != diskUnproved {
+		t.Fatal("unexpected review for an interrupted installation", err)
+	}
+	targets, err := d.clearTargets()
+	if err != nil || len(targets) != 2 {
+		t.Fatal(targets, err)
+	}
+	root := inspectedDisk{Serial: "ROOT", Size: 8192, Blank: true}
+	h.approveRoot(root, id)
+	if d.consumeClearReview(id) == nil {
+		t.Fatal("root review authorized data disks")
+	}
+	effects := h.reviewClears(id, targets)
+	if len(effects) != 2 || effects[0]["identity"] == effects[1]["identity"] {
+		t.Fatal(effects)
+	}
+	for i, e := range effects {
+		if e["class"] != "data-loss" || e["action"] != "clear-on-install" || e["method"] != "metadataClear" ||
+			e["object"] != id || e["machineUUID"] != claim.UUID || e["serialNumber"] != []string{"DATA-A", "DATA-B"}[i] || e["sizeBytes"] != targets[i].SizeBytes {
+			t.Fatal(e)
+		}
+	}
+	if d.consumeClearReview(id) != nil || d.consumeClearReview(id) == nil {
+		t.Fatal("expected exactly one use")
+	}
+	h.reviewClears(id, targets)
+	hw.DataDisks[0].SizeBytes *= 2
+	if d.consumeClearReview(id) == nil {
+		t.Fatal("changed disk size")
+	}
+	hw.DataDisks[0].SizeBytes /= 2
+	h.reviewClears(id, targets)
+	if d.consumeClearReview("Machine/other") == nil {
+		t.Fatal("changed consumer")
+	}
+	h.reviewClears(id, targets)
+	h.proof.UUID = "different"
+	if d.consumeClearReview(id) == nil {
+		t.Fatal("changed machine")
+	}
+	h.proof.UUID = claim.UUID
+	h.reviewClears(id, targets)
+	hw.DataDisks[0].OnInstall = "retain"
+	if d.consumeClearReview(id) == nil {
+		t.Fatal("changed target set")
+	}
+	hw.DataDisks[1].OnInstall = "retain"
+	if err := d.consumeClearReview(id); err != nil {
+		t.Fatal("retained disks need no clear approval", err)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/anaconda"
 	"github.com/crmarques/bootwright/internal/engine"
 )
 
@@ -46,7 +47,70 @@ func (d workerJoin) diskEffects(review diskReview, decision engine.Decision) ([]
 	return []object{effect}, nil
 }
 
+// Render and review exactly the same install-only targets. Removal policy
+// and the later Ceph initialization request grant no install permission.
+func (d osInstall) clearTargets() ([]anaconda.ClearTarget, error) {
+	var targets []anaconda.ClearTarget
+	for _, disk := range d.m.Hardware.DataDisks {
+		if disk.OnInstall != "metadataClear" {
+			continue
+		}
+		if d.guest != nil || d.hardware == nil || !anaconda.ValidSerial(disk.SerialNumber) || !anaconda.ValidSize(disk.SizeBytes) {
+			return nil, diskUnproved
+		}
+		t := anaconda.ClearTarget{SerialNumber: disk.SerialNumber, SizeBytes: disk.SizeBytes, WWN: disk.WWN, Intervals: anaconda.MetadataClearRegions(disk.SizeBytes)}
+		if disk.WWN != "" {
+			if !anaconda.ValidWWN(disk.WWN) {
+				return nil, diskUnproved
+			}
+			t.DeviceName = "/dev/disk/by-id/wwn-" + disk.WWN
+		}
+		targets = append(targets, t)
+	}
+	slices.SortFunc(targets, anaconda.CompareClearTargets)
+	return targets, nil
+}
+
+func (d *physical) clearReviewID(consumer string, targets []anaconda.ClearTarget) string {
+	return digest([]any{d.proof.Identity(), d.reviewedRoot, consumer, targets})
+}
+
+func (d *physical) reviewClears(consumer string, targets []anaconda.ClearTarget) []object {
+	var effects []object
+	d.reviewedClear = d.clearReviewID(consumer, targets)
+	for _, t := range targets {
+		effects = append(effects, object{"class": "data-loss", "object": d.proof.Machine, "consumer": consumer,
+			"action": "clear-on-install", "method": "metadataClear", "identity": digest([]any{d.reviewedClear, t}),
+			"machineUUID": d.proof.UUID, "macAddresses": slices.Clone(d.proof.Addresses),
+			"serialNumber": t.SerialNumber, "wwn": t.WWN, "sizeBytes": t.SizeBytes})
+	}
+	return effects
+}
+
+func (d osInstall) consumeClearReview(consumer string) error {
+	targets, err := d.clearTargets()
+	if err != nil {
+		return err
+	}
+	if d.hardware == nil {
+		return nil
+	}
+	reviewed := d.hardware.reviewedClear
+	d.hardware.reviewedClear = ""
+	if len(targets) == 0 && reviewed == "" {
+		return nil
+	}
+	if d.hardware.reviewedRoot == "" || reviewed != d.hardware.clearReviewID(consumer, targets) {
+		return diskUnproved
+	}
+	return nil
+}
+
 func (d osInstall) diskEffects(review diskReview, decision engine.Decision) ([]object, error) {
+	targets, err := d.clearTargets()
+	if err != nil {
+		return nil, err
+	}
 	if d.guest != nil {
 		alloc := d.steps[decision.Step+"/allocate"]
 		rec := review.records[alloc.ID]
@@ -55,11 +119,19 @@ func (d osInstall) diskEffects(review diskReview, decision engine.Decision) ([]o
 		}
 		return []object{{"class": "data-loss", "object": decision.Step, "action": "enroll", "allocation": alloc.Request, "identity": rec.Identity, "receipts": rec.Receipts, "pending": rec.Outcome == ""}}, nil
 	}
+	prior := review.records[decision.Step]
+	if len(targets) > 0 && (prior.Attempt != 0 || prior.Creator != "" || prior.Identity != "") {
+		return nil, diskUnproved
+	}
 	effect, err := d.hardware.review(d.name, decision.Step, d.m.Hardware)
 	if err != nil {
 		return nil, err
 	}
-	return []object{effect}, nil
+	effects := []object{effect}
+	if len(targets) > 0 {
+		effects = append(effects, d.hardware.reviewClears(decision.Step, targets)...)
+	}
+	return effects, nil
 }
 
 func (d clusterInstall) diskEffects(review diskReview, decision engine.Decision) ([]object, error) {

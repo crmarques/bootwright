@@ -1,10 +1,13 @@
 package providers
 
 import (
+	"os/exec"
 	"strings"
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -55,6 +58,63 @@ func TestPlatformInstallProfiles(t *testing.T) {
 	proxy, build, _, err := rt.proxy("platform")
 	if err != nil || proxy["httpsProxy"] == nil || build["NO_PROXY"] != proxy["noProxy"] {
 		t.Fatal("egress")
+	}
+}
+
+// Proves: MACHINES-30, MACHINES-49, SAFETY-6.
+func TestInstallClearSelection(t *testing.T) {
+	rt := platformRuntime(t)
+	const name = "ceph-dc1-01"
+	m := rt.index["Machine/"+name].Spec.(*api.MachineSpec)
+	profile := rt.index["MachineInstallProfile/"+m.OS.Install.ProfileRef].Spec.(*api.MachineInstallProfileSpec)
+	d := osInstall{runtime: rt, name: name, m: m, profile: profile, hardware: &physical{}}
+	root := inspectedDisk{Serial: "ROOT-001", WWN: "0x5000000000000001", Size: 500 << 30, Blank: true}
+	m.Hardware.DataDisks = []api.DataDisk{
+		{SerialNumber: "DATA-B", SizeBytes: 2 << 40, WWN: "0x5000000000000002", OnInstall: "metadataClear"},
+		{SerialNumber: "RETAIN", SizeBytes: 2 << 40, OnRemoval: "metadataClear"},
+		{SerialNumber: "DATA-A", SizeBytes: 2 << 40, OnInstall: "metadataClear"},
+	}
+	j, err := d.documents(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ks := textField(j.request, "kickstart")
+	_, script, ok := strings.Cut(ks, "%pre --erroronfail --interpreter=/bin/bash\n")
+	script, _, end := strings.Cut(script, "%end")
+	if !ok || !end {
+		t.Fatal("missing guarded installer script")
+	}
+	syntax := exec.CommandContext(t.Context(), "bash", "-n")
+	syntax.Stdin = strings.NewReader(script)
+	if out, err := syntax.CombinedOutput(); err != nil {
+		t.Fatalf("invalid installer script: %s", out)
+	}
+	if err := d.Act(t.Context(), plan.Step{}, engine.Record{Attempt: 2, Creator: "initial"}); err == nil {
+		t.Fatal("replayed installer")
+	}
+	firstWrite := strings.Index(ks, "dd if=/dev/zero")
+	for _, term := range []string{"bootwright_resolve 'DATA-A'", "/dev/disk/by-id/wwn-0x5000000000000002", "DATA-B"} {
+		if pos := strings.Index(ks, term); pos < 0 || pos >= firstWrite {
+			t.Errorf("missing proof before clearing: %s", term)
+		}
+	}
+	if strings.Contains(ks, "RETAIN") || !strings.Contains(ks, "does not read back as zeros") || strings.LastIndex(ks, "bootwright_reprove_root") < firstWrite {
+		t.Fatal("invalid clear or read-back scope")
+	}
+	disks := m.Hardware.DataDisks
+	disks[0], disks[2] = disks[2], disks[0]
+	next, err := d.documents(root)
+	if err != nil || ks != textField(next.request, "kickstart") {
+		t.Fatal("reordering changed the installation", err)
+	}
+	disks[0].SerialNumber = root.Serial
+	if _, err := d.documents(root); err == nil {
+		t.Fatal("root alias admitted")
+	}
+	disks[0].SerialNumber = "DATA-A"
+	d.guest = &sphereVM{}
+	if _, err := d.documents(root); err == nil {
+		t.Fatal("guest clear admitted")
 	}
 }
 

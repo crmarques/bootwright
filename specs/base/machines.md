@@ -244,7 +244,11 @@ A new or changed `unverified` value is a `trust` effect
 - **MACHINES-30** During the install of a Machine with `install`, after the
   identity proof of `SAFETY-6` and before the installer writes the root disk,
   Bootwright MUST clear each data disk with `onInstall: metadataClear` as
-  MACHINES-49 states, read-back included.
+  MACHINES-49 states, read-back included. Approve the exact set separately
+  from root installation and later OSD initialization. Limit clearing to the
+  first installation attempt for that Machine. Observation, continuation
+  after an uncertain write and ordinary reconciliation MUST NOT repeat it.
+  A new Machine installation requires a new review.
 
 No field takes a device path. A disk that is not listed is never touched.
 Each disk that an install overwrites or clears, or that an erase names, is
@@ -597,6 +601,16 @@ Proves: MACHINES-62.
 - When the new address reports another system UUID and the operator runs `bootwright apply`
 - Then Bootwright blocks the Machine with `safety.identity-mismatch` and keeps the recorded address and claim
 - And when the new address reports the recorded identity, the next `apply` uses it and moves the claim
+
+### MACHINES-S18 Install-time data disk reuse
+
+Proves: MACHINES-30, MACHINES-49, SAFETY-6, SAFETY-20.
+
+- Given a blank root, two declared disks marked for clearing and one retained disk
+- When the operator reviews a fresh physical installation
+- Then the installer lists the two clears separately from the root write
+- And a missing disk, changed target set or root alias blocks installation
+- And a later apply cannot repeat the clears on the installed Machine
 
 ## Diagnostics
 

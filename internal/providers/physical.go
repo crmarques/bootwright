@@ -21,6 +21,7 @@ type physical struct {
 	readDisks               bool
 	disks                   []Drive
 	reviewedRoot            string
+	reviewedClear           string
 	identity                func() (controllerIdentity, error)
 	store                   workspace.Store
 	local                   services.LocalRunner

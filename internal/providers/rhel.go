@@ -174,11 +174,9 @@ func (d osInstall) documents(root inspectedDisk) (osDocuments, error) {
 		args = append(args, "ifname="+nic["name"]+":"+nic["macAddress"])
 	}
 	slices.Sort(i.ExpectedMACs)
-	for _, disk := range d.m.Hardware.DataDisks {
-		if disk.OnInstall == "metadataClear" {
-			// The blank-root authorization cannot authorize destructive data erasure.
-			return j, diskUnproved
-		}
+	i.ClearTargets, err = d.clearTargets()
+	if err != nil {
+		return j, err
 	}
 	fips := false
 	enable, disable := []string{}, []string{}
