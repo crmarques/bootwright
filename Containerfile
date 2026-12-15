@@ -4,6 +4,10 @@ FROM ${GO_IMAGE} AS build
 WORKDIR /src
 COPY . .
 
+ARG BOOTWRIGHT_COMMIT
+ARG BOOTWRIGHT_SOURCE
+ARG BOOTWRIGHT_TAG
+
 RUN --mount=type=secret,id=build-env \
     --mount=type=secret,id=proxy-ca \
     --mount=type=cache,id=bootwright-module-downloads,target=/go/pkg/mod/cache/download \
@@ -22,7 +26,10 @@ RUN --mount=type=secret,id=build-env \
     CGO_ENABLED=0 GOPROXY=off GOFLAGS="-mod=readonly -trimpath" \
         make build WHEELS_CACHE=/root/.cache/bootwright-runtime-wheels; \
     rm -f /tmp/ca-bundle.pem; \
-    ./bin/bootwright --help >/dev/null
+    ./bin/bootwright --help >/dev/null; \
+    if test -n "$BOOTWRIGHT_COMMIT"; then \
+        test "$(./bin/bootwright version | awk '$1 == "Commit" {print $2}')" = "$BOOTWRIGHT_COMMIT"; \
+    fi
 
 FROM scratch AS binary
 COPY --from=build /src/bin/bootwright /bootwright

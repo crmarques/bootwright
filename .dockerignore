@@ -9,6 +9,7 @@
 !cmd
 !internal
 !scripts/go
+!scripts/build-info
 !scripts/tools
 !specs
 internal/controller/runtimelock/wheels/*.whl

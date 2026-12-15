@@ -44,8 +44,12 @@ WHEELS_CACHE ?= .cache/runtime-wheels
 wheels:
 	$(GO) run ./scripts/tools/runtimewheels -lock internal/controller/runtimelock/lock.json -dest internal/controller/runtimelock/wheels -cache "$(WHEELS_CACHE)"
 
+CLI_PACKAGE := github.com/crmarques/bootwright/internal/cli
 build: wheels
-	$(GO) build -o bin/bootwright ./cmd/bootwright
+	@set -eu; . ./scripts/build-info; \
+	$(GO) build -buildvcs=false -o bin/bootwright \
+		-ldflags "-X $(CLI_PACKAGE).buildCommit=$$commit -X $(CLI_PACKAGE).buildSource=$$source -X $(CLI_PACKAGE).buildTag=$$tag" \
+		./cmd/bootwright
 
 .PHONY: lifecycle
 lifecycle:

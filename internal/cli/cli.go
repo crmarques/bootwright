@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
-	"runtime/debug"
 	"slices"
 	"strings"
 
@@ -486,19 +485,8 @@ func (c *command) commands() *cobra.Command {
 		return nil
 	})
 	f.StringVar(&code, "code", "", "Diagnostic code")
-	add(root, "version", "Print version, build ID and API version", func(ctx context.Context) error {
-		v, id := "devel", "local"
-		if info, ok := debug.ReadBuildInfo(); ok {
-			if info.Main.Version != "" {
-				v = info.Main.Version
-			}
-			for _, s := range info.Settings {
-				if s.Key == "vcs.revision" {
-					id = s.Value
-				}
-			}
-		}
-		c.result = map[string]string{"version": v, "build": id, "apiVersion": api.APIVersion}
+	add(root, "version", "Print version, Git commit, source state and API version", func(ctx context.Context) error {
+		c.result = versionResult()
 		return nil
 	})
 	f = add(root, "completion", "Print shell completions", func(ctx context.Context) error {

@@ -229,7 +229,7 @@ func (c *command) body(b *strings.Builder, result any) error {
 		return nil
 	case map[string]string:
 		if c.path == "version" {
-			fmt.Fprintf(b, "%s  %s\nBuild       %s\nAPI         %s\n", c.title("Bootwright"), plain(v["version"]), plain(v["build"]), plain(v["apiVersion"]))
+			fmt.Fprintf(b, "%s  %s\nCommit      %s\nSource      %s\nAPI         %s\n", c.title("Bootwright"), plain(v["version"]), plain(v["build"]), plain(v["source"]), plain(v["apiVersion"]))
 			return nil
 		}
 	case []workspace.OperationSummary:

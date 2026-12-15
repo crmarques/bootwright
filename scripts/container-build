@@ -6,6 +6,9 @@ fail() {
     exit 1
 }
 
+# Capture the source before making output and staging directories.
+. ./scripts/build-info
+
 engine=${CONTAINER_ENGINE:-}
 out=${CONTAINER_OUT:-}
 [[ -n $engine ]] || fail "install Podman or Docker, or set CONTAINER_ENGINE"
@@ -34,6 +37,7 @@ for name in HTTP_PROXY HTTPS_PROXY NO_PROXY http_proxy https_proxy no_proxy \
 done
 
 args=(--file Containerfile --output "type=local,dest=$stage" --secret "id=build-env,src=$settings")
+args+=(--build-arg "BOOTWRIGHT_COMMIT=$commit" --build-arg "BOOTWRIGHT_SOURCE=$source" --build-arg "BOOTWRIGHT_TAG=$tag")
 if [[ -n ${GO_IMAGE:-} ]]; then args+=(--build-arg "GO_IMAGE=$GO_IMAGE"); fi
 if [[ -n ${PROXY_CA:-} ]]; then args+=(--secret "id=proxy-ca,src=$PROXY_CA"); fi
 "$engine" build "${args[@]}" .

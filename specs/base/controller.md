@@ -97,8 +97,10 @@ only what CONTROLLER-29 names.
   (Podman before Docker by default) to build the Linux CLI with the pinned
   Go toolchain and the same locked runtime as `make build`. Export only
   `bootwright` into `CONTAINER_OUT` (default `bin`). Pass proxy and module
-  settings as build secrets. A failed build or incomplete export MUST leave
-  any existing executable intact.
+  settings as build secrets. Capture the CLI-14 identity on the host and
+  check that the binary reports the supplied commit before export. Keep
+  Git metadata files out of the build context. A failed build or incomplete
+  export MUST leave any existing executable intact.
 
 ### Install
 
@@ -400,7 +402,8 @@ Proves: CONTROLLER-10, CONTROLLER-32, CONTROLLER-33.
 Proves: CONTROLLER-35.
 
 Build with an explicit engine and output directory on a host without Go.
-Run the exported CLI with `--help`. Repeat with an engine that fails or
+Run the exported CLI with `--help`. Outside the checkout, verify that
+`version` reports the host commit. Repeat with an engine that fails or
 exports no executable. Check that the previous binary still runs and the
 temporary settings and export directory have been removed.
 

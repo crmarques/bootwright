@@ -1,0 +1,41 @@
+#!/bin/sh
+# Source this on the host and again inside the Git-free build context.
+# Only the validated commit, source state and release tag cross that boundary.
+commit=${BOOTWRIGHT_COMMIT:-}
+source=${BOOTWRIGHT_SOURCE:-}
+tag=${BOOTWRIGHT_TAG:-}
+release='^v?[0-9]+[.][0-9]+[.][0-9]+(-[0-9A-Za-z.-]+)?([+][0-9A-Za-z.-]+)?$'
+if [ -e .git ]; then
+    source=
+    tag=
+    if ! commit=$(git rev-parse --verify HEAD 2>/dev/null); then
+        commit=
+        echo 'Bootwright: commit unknown. Run git rev-parse --verify HEAD in the build checkout.' >&2
+    elif ! changes=$(git status --porcelain --untracked-files=normal 2>/dev/null); then
+        echo 'Bootwright: source state unknown. Check git status in the build checkout.' >&2
+    elif [ -n "$changes" ]; then
+        source=modified
+    else
+        source=clean
+        tag=$(git tag --points-at "$commit" --sort=-version:refname 2>/dev/null |
+            grep -E "$release" | sed -n '1p') || tag=
+    fi
+fi
+
+# Keep linker inputs single tokens, including values supplied by an archive build.
+case "$commit" in
+    *[!0-9a-f]*) commit= ;;
+esac
+case "${#commit}" in
+    40|64) ;;
+    *) commit=; source= ;;
+esac
+case "$source" in
+    clean) ;;
+    modified) tag= ;;
+    *) source=; tag= ;;
+esac
+case "$tag" in
+    *[!0-9A-Za-z.+-]*) tag= ;;
+    ?*) printf '%s\n' "$tag" | grep -Eq "$release" || tag= ;;
+esac

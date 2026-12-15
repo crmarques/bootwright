@@ -44,6 +44,21 @@ for unverified outcomes.
 
 See the [optional global load balancer](addons/global-load-balancer/README.md) for shared application VIPs and its live qualification requirements.
 
+## Identify a build
+
+Run `bootwright version` when reporting an issue. With Git available on
+the build host, both Make targets record the full commit and the working
+tree state. A clean checkout at a release tag such as `v1.2.3` shows that
+tag. Other Git builds show `devel+<commit>` with `.dirty` if
+there were local changes. Keep the local diff for those builds. Without
+Git metadata, the commit and source state are `unknown`.
+
+For scripts, `bootwright version -o json` returns the commit in `result.build`
+and the tree state in `result.source`. These values travel with the binary.
+If the commit is unknown, run `git rev-parse --verify HEAD` and `git status`
+as the build user in the source directory. The container build reads these
+values on the host and keeps the Git directory out of the build context.
+
 ## Build the CLI in a container
 
 Run from the repository root with GNU Make, Bash and either Podman or

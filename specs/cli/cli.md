@@ -149,6 +149,12 @@ show in process lists and in shell history.
   read a context or contact the network.
 - **CLI-14** `bootwright version` MUST print the version and the build id of
   Bootwright and the API version that it reads (`bootwright.io/v1alpha1`).
+  Native and container builds from Git MUST record the full commit in
+  `build` and the working tree state in `source` (`clean` or `modified`).
+  A clean release tag at HEAD supplies the version. Otherwise report
+  `devel+<commit>` and append `.dirty` for local changes. Report missing
+  Git facts as `unknown`. Warn at build time when a checkout cannot be
+  read. Never inspect the checkout at runtime.
 - **CLI-15** `bootwright completion --shell <shell>` MUST print on standard
   output a script for `bash`, `zsh`, `fish` or `powershell` that completes
   commands, flags and fixed flag values.
@@ -322,13 +328,15 @@ Proves: CLI-1, CLI-31, CLI-32.
 
 ### CLI-S6 No current context
 
-Proves: CLI-13, CLI-35.
+Proves: CLI-13, CLI-14, CLI-35.
 
 - Given a controller with no current context
 - When the operator runs `bootwright status`
 - Then Bootwright refuses the command with `cli.no-context`
 - And `bootwright validate --from-dir input-files` checks the folder without a context
 - And `bootwright version` prints the version, the build id and `bootwright.io/v1alpha1`
+- And a development binary copied outside its checkout still identifies the
+  original commit and whether it included local changes, in text and JSON
 
 ### CLI-S7 Two proxy rules
 
