@@ -212,6 +212,15 @@ A new or changed `unverified` value is a `trust` effect
   MUST block the Machine as `unknown` (`safety.unknown-state`) and MUST NOT
   record its identity.
 
+- **MACHINES-62** When `spec.bmc.address` of a BareMetalHost changes, and
+  its Machine has a recorded identity, Bootwright MUST use the new address
+  only after the check of SAFETY-16 at the new address reports the recorded
+  system UUID and MAC set. In the same step it MUST move the claim of
+  SAFETY-13 to the new endpoint. Until then it MUST keep the recorded
+  address. If the new address reports another identity, Bootwright MUST block
+  the Machine (`safety.identity-mismatch`) and MUST NOT record the new
+  address.
+
 ### Disks
 
 - **MACHINES-24** Bootwright MUST refuse a bare-metal Machine with `install`
@@ -253,8 +262,9 @@ creation request until verified receipts supply those IDs, following
 - **MACHINES-32** If no disk, or more than one disk, matches, Bootwright
   MUST block the Machine (`machines.disk-ambiguous`) and MUST NOT pick one.
 - **MACHINES-33** If the BMC inventory lacks disk identities or sizes,
-  Bootwright MUST use the RAM-only inventory image (MACHINES-48) or block
-  discovery if the image or permission to boot it is missing.
+  Bootwright MUST use the RAM-only inventory image (MACHINES-48), after
+  SAFETY-26 proved the Machine off, or block discovery if the image or
+  permission to boot it is missing.
   If inventory requires a boot, a read-only preview MUST report the need
   for a separate authorized `machine discover`. After discovery, present
   the actual identities for fresh approval before installation.
@@ -263,33 +273,55 @@ creation request until verified receipts supply those IDs, following
 - **MACHINES-35** `machine discover` MUST NOT boot the inventory image on a
   Machine whose system is recorded as installed.
 
-The controller reports the claim digest and selected disk through
-`machine discover --name <list>`. This read-only path requires verified
-Redfish access and a complete inventory of fixed direct drives. It never
-boots a host. An incomplete inventory blocks this path. Installation
-checks the approved identities again.
+- **MACHINES-58** `machine discover --name <list>` MUST read Redfish first
+  and report the claim digest and the selected disk. It MUST boot the
+  inventory image only when MACHINES-33 needs it, and never on a Machine
+  that MACHINES-35 protects. It MUST require verified Redfish access and a
+  complete inventory of fixed direct drives, from Redfish or from the
+  image, and MUST block an incomplete inventory
+  (`machines.discovery-unavailable`). The boot is an ordinary change of the
+  plan; SAFETY-26 stops it on a Machine that is not off. Installation MUST
+  check the approved identities again.
+- **MACHINES-59** Before an install writes a root disk that Bootwright did
+  not create, Bootwright MUST hold positive evidence tied to the current
+  machine and disk identities: a provider's verified creation of an unused
+  disk, or a read-only inspection that proves the target blank, made from
+  trusted inventory or the RAM-only image. Bootwright MUST NOT infer
+  blankness from a disk list, from Redfish or from a missing filesystem
+  signature. If the evidence is missing or conflicts, Bootwright MUST block
+  the write (`safety.isolation-required`).
+- **MACHINES-60** Bootwright MUST take the inspection of MACHINES-59 from
+  `/etc/bootwright/inventory/<context-id>/<machine>.json` only if the file
+  passes the checks of [Protected evidence
+  files](../lifecycle/safety.md#protected-evidence-files). The file expires at
+  most 30 minutes after `checked`. A new disk needs a new file. If the file
+  is missing, unsafe, expired or bound to another context or claim digest,
+  or does not list a blank root disk that matches the declaration,
+  Bootwright MUST block the write (`safety.isolation-required`).
 
-A fresh root disk needs positive evidence tied to the current machine and
-disk identities. Accept a provider's verified creation of an unused disk or
-a read-only inspection proving a blank target, using trusted inventory or
-the RAM-only image. A disk list alone proves neither. Conflicting evidence
-blocks installation.
+| Field | Required value |
+| --- | --- |
+| `context` | The context id of the path. |
+| `claim` | The claim digest of the Machine: 64 lower-case hex digits, as `machine discover` reports it. |
+| `checked` | The RFC 3339 time of the inspection, not later than now. |
+| `expires` | An RFC 3339 time at most 30 minutes after `checked`. |
+| `disks[].serialNumber` | A serial number without surrounding space, unique in the file. At most 256 entries. |
+| `disks[].wwn` | The WWN of the disk, unique in the file, or absent. |
+| `disks[].model` | The model of the disk. |
+| `disks[].sizeBytes` | The size of the disk, above zero. |
+| `disks[].blank` | `true` only for a disk that the inspection read in full as all zero. Exactly one disk matches the declared root disk and has `true`. A listed data disk matches its declaration. |
 
-The controller can consume a trusted inspection record from
-`/etc/bootwright/inventory/<context-id>/<machine>.json`. The inventory
-service installs this regular file under root ownership. It must include
-the current claim identity, inspection and expiry times, root serial,
-WWN and size, and the result of the blank-disk inspection. A missing
-identity, an expired inspection or a mismatch blocks the write. A new
-disk requires a fresh inspection. Limit the evidence lifetime to 30 minutes.
-For a trusted RAM boot, [the read-only collector](../../scripts/inspect-root.py)
-uses the discovery helpers under `/run/discovery`. Supply `claim`, `uuid`,
-sorted `macs` and `rootSerial` as JSON on stdin from independently verified
-inventory. It checks the RAM boundary, hardware and disk sequence and reads
-the selected disk in full. It reports only all-zero disks without holders
-or partitions as blank. Authenticate the report, power off the host and
-place it in the protected inventory directory. Never infer blankness from
-Redfish or a missing filesystem signature.
+The controller administrator makes this file. In a trusted RAM boot of the
+host, the [read-only collector](../../scripts/inspect-root.py) uses the
+discovery helpers under `/run/discovery`. The administrator supplies `claim`,
+`uuid`, sorted `macs` and `rootSerial` as JSON on standard input, taken from
+independently verified inventory. The collector checks the RAM boundary, the
+hardware and the disk sequence and reads the selected disk in full. It
+reports only an all-zero disk without holders or partitions as blank. The
+administrator checks the report, powers off the host and installs the file in
+the protected directory. The file is a root attestation of checks done
+outside Bootwright, as the shared section states: Bootwright does not
+enforce the independence of its author.
 
 [Safety](../lifecycle/safety.md) still requires consent
 for the write and a final identity check.
@@ -338,6 +370,13 @@ of [safety](../lifecycle/safety.md) applies.
   identity against the record, and inserted media.
 - **MACHINES-45** `machine media eject` MUST eject only media whose address
   Bootwright recorded at insertion, and MUST NOT eject other media.
+
+- **MACHINES-61** When `machine power stop --hard` or `machine power
+  restart --hard` selects a Machine that the records show as a member of an
+  OpenShiftCluster or a CephCluster, Bootwright MUST list a `data-loss`
+  effect that names the cluster and the Machine, and MUST act only after the
+  operator accepted the acceptance id (SAFETY-4). Without `--hard`, and for
+  a Machine that is no member, the command stays an ordinary change.
 
 For interrupted OpenShift installation, a successful insertion records
 the address digest or native image identity in a private file inside
@@ -520,12 +559,51 @@ a default CA. The connection uses the host login and provider CA directly.
 A redirect to another host stops the request before forwarding credentials.
 Removing both login references fails validation.
 
+### MACHINES-S14 Discovery boots only a Machine that is off
+
+Proves: MACHINES-33, MACHINES-35, MACHINES-58.
+
+- Given a bare-metal Machine whose BMC lists no disk serial numbers, and a
+  second Machine recorded as installed
+- When the operator runs `bootwright machine discover --name <both>`
+- Then Bootwright reads Redfish first and proves the first Machine off before it boots
+  the inventory image on it
+- And it does not boot the installed Machine
+- And it reports the claim digest and the selected disk of the first Machine
+
+### MACHINES-S15 A stale blank-disk inspection
+
+Proves: MACHINES-59, MACHINES-60.
+
+- Given an inspection file for `ceph-dc1-01` whose `expires` has passed
+- When the operator runs `bootwright apply`
+- Then Bootwright blocks the install with `safety.isolation-required` and writes nothing to the disk
+- And a fresh file that lists the root disk as blank lets the next `apply` go on
+
+### MACHINES-S16 A hard power-off of a cluster member
+
+Proves: MACHINES-61.
+
+- Given `ceph-dc1-01` is recorded as a member of `ceph-stretch`
+- When the operator runs `bootwright machine power stop --name ceph-dc1-01 --hard --yes`
+- Then Bootwright refuses with `safety.acceptance-required` before any power command
+- And the same command with the acceptance id of its `data-loss` effect, which names `ceph-stretch`, powers the machine off
+
+### MACHINES-S17 A BMC address moves
+
+Proves: MACHINES-62.
+
+- Given `ceph-dc1-01` is recorded, and its host declares a new BMC address
+- When the new address reports another system UUID and the operator runs `bootwright apply`
+- Then Bootwright blocks the Machine with `safety.identity-mismatch` and keeps the recorded address and claim
+- And when the new address reports the recorded identity, the next `apply` uses it and moves the claim
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `machines.discovery-unavailable` | refused | The selected target cannot supply the requested hardware inventory. | Check the Machine, its host claim and provider access before repeating `machine discover`. |
-| `machines.invalid` | refused | MACHINES-1, 2, 7 to 15, 20, 24 to 29, 39 | Fix the field that the message names in the input file, then run the command again. |
+| `machines.discovery-unavailable` | refused | MACHINES-33, MACHINES-58: the selected target cannot supply the requested hardware inventory. | Check the Machine, its host claim and provider access before repeating `machine discover`. |
+| `machines.invalid` | refused | MACHINES-1, MACHINES-2, MACHINES-7, MACHINES-8, MACHINES-9, MACHINES-10, MACHINES-11, MACHINES-12, MACHINES-13, MACHINES-14, MACHINES-15, MACHINES-20, MACHINES-24, MACHINES-25, MACHINES-26, MACHINES-27, MACHINES-28, MACHINES-29, MACHINES-39 | Fix the field that the message names in the input file, then run the command again. |
 | `machines.media-trust-unavailable` | blocked | MACHINES-19 | Make the BMC trust the CA of the artifact server. Then run `bootwright apply`. |
 | `machines.disk-ambiguous` | blocked | MACHINES-32 | Narrow `rootDisk.discover.match`, or declare `rootDisk.serialNumber` and `rootDisk.sizeBytes`. Then run `bootwright apply`. |
 | `machines.power-refused` | refused | MACHINES-41 | Power the machine with its owner's own tools. |
@@ -540,7 +618,7 @@ Removing both login references fails validation.
 | `spec.providerRef` | string | yes | | immutable | A bare-metal MachineProvider. |
 | `spec.uuid` | string | no | observed | immutable | Expected system UUID. |
 | `spec.serialNumber` | string | no | observed | immutable | Expected system serial number. |
-| `spec.bmc.address` | string | on bare metal | | immutable | The Redfish address of one `ComputerSystem` (MACHINES-12). |
+| `spec.bmc.address` | string | on bare metal | | live | The Redfish address of one `ComputerSystem` (MACHINES-12). A change follows MACHINES-62. |
 | `spec.bmc.credentialsRef` | string | on bare metal, unless the provider declares a default | the provider's default | live | The BMC login. A `usernamePassword` Secret. |
 | `spec.bmc.tls.verification` | string | no | `verified` | live | `verified` or `unverified`, for the controller's connection to the BMC. A new or changed `unverified` value is a `trust` effect. |
 | `spec.bmc.tls.trustBundleRef` | string | no | the provider's default, else the system trust | live | The CA of the BMC. A `caBundle` Secret. Refused with `unverified`. |
@@ -560,9 +638,9 @@ network addresses and the way its operating system arrives.
 | `spec.hardware.hostRef` | string | physical | | immutable | Exclusive claim on a BareMetalHost. |
 | `spec.hardware.providerRef` | string | virtual | | immutable | VM MachineProvider. |
 | `spec.hardware.profileRef` | string | on libvirt, KubeVirt, vSphere | | immutable | A machine profile of the provider ([providers](providers.md)). Refused on bare metal. |
-| `spec.hardware.firmware.mode` | string | no | `enforce` | initial | `enforce` sets and proves; `prove` only compares. |
-| `spec.hardware.firmware.secureBoot` | boolean | no | | initial | The declared Secure Boot state. |
-| `spec.hardware.firmware.biosAttributes` | map | no | | initial | BIOS attribute names to a string, integer or boolean, passed as they are. |
+| `spec.hardware.firmware.mode` | string | no | `enforce` | immutable | `enforce` sets and proves; `prove` only compares. |
+| `spec.hardware.firmware.secureBoot` | boolean | no | | immutable | The declared Secure Boot state. |
+| `spec.hardware.firmware.biosAttributes` | map | no | | immutable | BIOS attribute names to a string, integer or boolean, passed as they are. |
 | `spec.hardware.nics[].name` | string | yes | | immutable | The name of the NIC in this Machine. On a virtual machine it is the interface name. |
 | `spec.hardware.nics[].macAddress` | string | optional on vSphere | | immutable | Virtual MAC, assigned by the provider if omitted. |
 | `spec.hardware.nics[].attachmentRef` | string | no | the provider's only attachment | immutable | The attachment of the provider that the NIC is attached to. |
@@ -577,7 +655,7 @@ network addresses and the way its operating system arrives.
 | `spec.hardware.dataDisks[].serialNumber` | string | yes | | immutable | The serial number of the data disk. |
 | `spec.hardware.dataDisks[].wwn` | string | no | | immutable | The WWN of the data disk. |
 | `spec.hardware.dataDisks[].sizeBytes` | integer | yes | | immutable | The exact size of the data disk, in bytes. |
-| `spec.hardware.dataDisks[].onInstall` | string | no | `retain` | initial | `retain` or `metadataClear`. Only `install` permits `metadataClear`. |
+| `spec.hardware.dataDisks[].onInstall` | string | no | `retain` | immutable | `retain` or `metadataClear`. Only `install` permits `metadataClear`. |
 | `spec.hardware.dataDisks[].onRemoval` | string | no | `retain` | live | `retain`, `metadataClear` or `logicalOverwrite`. |
 | `spec.hardware.maintenanceImageRef` | string | with `clusterInstalled` and an erase or `rootDisk.discover` | | live | The `MachineImage` that the inventory image and the erase worker boot from (MACHINES-48). |
 | `spec.os.install` | object | one of four | | immutable | Bootwright installs the OS selected by the profile. |
@@ -585,15 +663,15 @@ network addresses and the way its operating system arrives.
 | `spec.os.clusterInstalled` | object | one of four | | immutable | `{}`. The cluster's installer writes the system. |
 | `spec.os.uninstalled` | object | one of four | | immutable | Empty. Allocate a VM with no installed system (MACHINES-55). |
 | `spec.os.provided` | object | one of four | | immutable | `{}`. The machine is only reached. |
-| `spec.network.configRef` | string | no | | initial | The `MachineNetworkConfig` of the machine. Refused with `provided`. |
-| `spec.network.installAddressRef` | string | no | as [networks](networks.md) selects the install address | initial | The `name` of an entry of `spec.network.addresses[]` that the install uses. |
-| `spec.network.addresses[].name` | string | yes | | initial | An assignment name unique in this Machine. |
-| `spec.network.addresses[].address` | string | yes | | initial | A static IP address. |
-| `spec.network.addresses[].interface` | string | yes | | initial | The interface that gets the address. |
+| `spec.network.configRef` | string | no | | immutable | The `MachineNetworkConfig` of the machine. Refused with `provided`. |
+| `spec.network.installAddressRef` | string | no | as [networks](networks.md) selects the install address | immutable | The `name` of an entry of `spec.network.addresses[]` that the install uses. |
+| `spec.network.addresses[].name` | string | yes | | immutable | An assignment name unique in this Machine. |
+| `spec.network.addresses[].address` | string | yes | | immutable | A static IP address. |
+| `spec.network.addresses[].interface` | string | yes | | immutable | The interface that gets the address. |
 | `spec.network.contacts[].name` | string | yes | | live | A contact name. When `fqdn` is absent, derive it from the Machine name and machines domain. |
 | `spec.network.contacts[].address` | string | yes | | live | An IP address or DNS name used to reach the Machine. No interface assignment. |
-| `spec.network.interfaceMatches[].interface` | string | yes | | initial | An interface name of the system. |
-| `spec.network.interfaceMatches[].nicRef` | string | yes | | initial | The NIC of this Machine that has that interface. |
+| `spec.network.interfaceMatches[].interface` | string | yes | | immutable | An interface name of the system. |
+| `spec.network.interfaceMatches[].nicRef` | string | yes | | immutable | The NIC of this Machine that has that interface. |
 | `spec.access.local` | object | one of two, with `provided` | | live | `{}`. This Machine is the controller host: Bootwright runs commands on it directly. |
 | `spec.access.ssh.addressRef` | string | no | `ssh`, else `fqdn` | live | The `name` of an entry of `spec.network.contacts[]` used for the login. |
 | `spec.access.ssh.port` | integer | no | `22` | live | The SSH port. |

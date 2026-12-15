@@ -346,6 +346,11 @@ sealed to them then waits for the recovery passphrase at the console.
 - **OS-47** If the machine has not powered off when the timeout of the
   installer passes, Bootwright MUST record the step `unknown`
   (`os.installer-unfinished`).
+- **OS-60** Bootwright MUST turn an `unknown` install into `absent` only by
+  an observation that gives positive proof of the disk state: verified
+  absence of the VM or root disk, or a fresh root disk that MACHINES-59
+  accepts. `forget`, time, an acceptance or a power state never do. A new
+  install on that disk is a `data-loss` effect that needs its own acceptance.
 - **OS-48** When an observation of an install that is not recorded `done`
   finds the owner mark with this context id and the recorded install id while
   the proof is not complete, Bootwright MUST answer `partial` and MUST NOT
@@ -481,12 +486,21 @@ Proves: OS-5, OS-59.
 - Then it reports the changed image without reinstalling an existing host
 - And a later mismatch with the approved digest blocks installation
 
+### OS-S10 An unfinished installer is not forgotten
+
+Proves: OS-47, OS-60.
+
+- Given the installer of `ceph-dc1-03` did not power the machine off in time
+- When the operator powers the machine off, runs `bootwright forget --kind Machine --name ceph-dc1-03` and then `bootwright apply`
+- Then the next plan still treats the install as `unknown` and no installer boots
+- And a new install needs a fresh root disk proof and the acceptance id of its `data-loss` effect
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
 | `os.invalid` | refused | OS-38, OS-42, OS-44, or a condition of a field table of this file | Correct the profile as the message says, then run `bootwright validate`. For an Ed25519 lifecycle key, declare an RSA or ECDSA key and run `bootwright secret generate --name <secret> --renew`. For updates, name an Entitlement or a `repositories.configure` entry, or set `spec.updates.policy: none`. |
-| `os.installer-unfinished` | blocked | OS-47 | Read the installer's message on the machine's console and fix the cause. Run `bootwright machine power stop --name <m> --hard` and `bootwright forget --kind Machine --name <m>`. Remove a host that the installer registered with the Satellite's or Red Hat's own tools. Then run `bootwright apply`. |
+| `os.installer-unfinished` | blocked | OS-47, OS-60 | Read the installer's message on the machine's console and fix the cause. Power the machine off with `bootwright machine power stop --name <m>`, adding `--hard` if it does not stop. Then run `bootwright apply`: the install stays `unknown` and Bootwright observes it under OS-48. A new install needs positive proof of the disk state (OS-60) and the recorded `data-loss` acceptance; `forget` never replaces that proof. Remove a host that the installer registered with the Satellite's or Red Hat's own tools. |
 | `os.install-not-proved` | failed | OS-46 | Fix what the message names, for example the content view or the declared version. Then run `bootwright destroy --kind Machine --name <m>` and `bootwright apply`. |
 
 ## Fields

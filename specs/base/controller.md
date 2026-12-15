@@ -7,9 +7,8 @@
 
 ## Model
 
-`controller status` reads the installation receipt and compares the
-installed build with this executable. `controller check` also verifies
-the protected directories, runtime digest and systemd templates.
+`controller status` and `controller check` only read. CONTROLLER-32 and
+CONTROLLER-33 state what each reports.
 
 `controller install` prepares the controller once for a Bootwright build. It reads no
 desired state, so it works before any context exists. One prepared controller
@@ -123,9 +122,22 @@ only what CONTROLLER-29 names.
   (`safety.context-busy`).
 - **CONTROLLER-10** If this build of Bootwright has not completely prepared
   the controller, Bootwright MUST refuse every command except `controller install`,
-  `controller uninstall`, `controller status`, `version`, `help`, `completion`, `explain`, `schema` and
+  `controller uninstall`, `controller status`, `controller check`, `version`, `help`, `completion`, `explain`, `schema` and
   offline `validate --from-dir` without a context. This CI check uses
   the build's public packages and requires no access to controller state.
+
+- **CONTROLLER-32** `controller status` MUST only read the installation
+  receipt. It MUST report whether the controller is installed, the recorded
+  build and runtime, and whether the receipt matches this executable
+  (`matchesBuild`). With no receipt it reports not installed and still
+  succeeds.
+- **CONTROLLER-33** `controller check` MUST only read, and MUST work on a
+  controller that this build has not completely prepared. It MUST verify
+  that the store and log directories exist and are protected, that the
+  runtime tree matches the digest of the receipt, and that the installed sync
+  timer template units are those of this build. It MUST report the result of
+  each item and the fields of `controller status`. If an item fails, it MUST
+  name each failed item and refuse (`controller.not-installed`).
 
 Use a root-owned executable and protected parent directories. Preparation
 binds the SHA-256 of that executable and the runtime tree in a private
@@ -171,7 +183,13 @@ No rule reads a log, so losing the logs changes no outcome.
 - **CONTROLLER-18** A release copy MUST use its exact `oc-mirror`.
 - **CONTROLLER-19** Bootwright MUST honor the existing operation pin, then
   an exact renderer override, then the build default in the catalog. Only
-  an absent default permits a qualified `/usr/bin` renderer within policy.
+  when the catalog holds no entry and no pin or override names one may
+  Bootwright use the executable `/usr/bin/helm` or `/usr/bin/kustomize`,
+  and only if it is a root-owned regular file in protected directories and
+  its probed version belongs to a family that the build accepts. Bootwright
+  MUST pin its SHA-256 like any other client, MUST refuse it when its digest
+  is revoked, and MUST use no other tool of the host
+  (`trust.content-unavailable`).
 - **CONTROLLER-20** Bootwright MUST record selected versions, sources and
   SHA-256 digests separately from resource requests. Verify pins again
   on continuation. Revocation overrides a pin.
@@ -189,13 +207,32 @@ families and defaults. The [client policy](../../internal/providers/tools.go)
 defines the default host pair. Compatibility still requires
 successful rendering and [engine parity](../gitops/engine.md).
 
-An optional root-owned `/etc/bootwright/tools.json` holds `runningClients`
-keyed by verified release, `virtualization` keyed by MachineProvider name,
-and `revoked`, an array of SHA-256 digests. Each approved pair gives
-`version` and `sha256` of the vendor artifact. Virtualization entries also
-give `serverVersion` from the host. Approve a client pair only after
-checking every serving API version, including during a rolling update.
-Remove approval when that evidence changes.
+- **CONTROLLER-34** Bootwright MUST read the optional file
+  `/etc/bootwright/tools.json` only if it passes the file checks of
+  [Protected evidence files](../lifecycle/safety.md#protected-evidence-files)
+  and every field of the table below holds. An absent file means no approval
+  and no revocation. An unsafe or invalid file blocks the dependent work
+  (`trust.content-unavailable`). The file has no `context`, `checked` or
+  `expires`: it applies to every context on the controller and holds until
+  the controller administrator removes an entry. A digest in `revoked`
+  overrides every approval and pin (CONTROLLER-20).
+
+| Field | Required value |
+| --- | --- |
+| `runningClients` | A map from a verified release version to an approved client pair, or absent. |
+| `runningClients.<release>.version` | The patch version of the pair. It is of the same minor as the release. |
+| `runningClients.<release>.sha256` | The SHA-256 of the vendor artifact, 64 lower-case hex digits. It equals the digest of the catalog artifact of that version. |
+| `virtualization` | A map from a MachineProvider name to an approved `virtctl` pair, or absent. |
+| `virtualization.<provider>.version` | The version of the `virtctl` artifact. |
+| `virtualization.<provider>.sha256` | The SHA-256 of the `virtctl` artifact, 64 lower-case hex digits. |
+| `virtualization.<provider>.serverVersion` | The version that the virtualization host reports. |
+| `revoked` | An array of SHA-256 digests, 64 lower-case hex digits each, of executables or artifacts that are never used, or absent. |
+
+The controller administrator writes the file. The administrator approves a
+client pair only after checking every serving API version, including during a
+rolling update, and removes the approval when that evidence changes.
+Bootwright does not check that evidence. The file is a root attestation of
+checks done outside Bootwright, as the shared section states.
 
 ### FIPS
 
@@ -329,12 +366,32 @@ Proves: CONTROLLER-16, CONTROLLER-17, CONTROLLER-19, CONTROLLER-20, CONTROLLER-2
 - And a revoked pin or a changed virtualization host version blocks its use
 - And a new plan may select a different approved version
 
+### CONTROLLER-S10 An invalid tool policy
+
+Proves: CONTROLLER-34.
+
+- Given `/etc/bootwright/tools.json` is writable by its group, or holds a
+  `sha256` that is not 64 hex digits
+- When the operator runs `bootwright apply` for a cluster whose client
+  needs an approved pair
+- Then Bootwright blocks the dependent work with `trust.content-unavailable`
+- And it starts no download and uses no pair from the file
+
+### CONTROLLER-S11 A check on a half-prepared controller
+
+Proves: CONTROLLER-10, CONTROLLER-32, CONTROLLER-33.
+
+- Given a controller whose runtime tree no longer matches its receipt
+- When the operator runs `bootwright controller check`
+- Then Bootwright refuses with `controller.not-installed` and names the runtime tree
+- And it changes nothing, and `bootwright controller status` still reports the recorded build
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
 | `controller.unsupported` | refused | CONTROLLER-1 | Use an x86_64 Fedora or RHEL-family host with `dnf` and `rpm`. |
 | `controller.package-unavailable` | refused | CONTROLLER-3 | Fix the host's repositories or its registration, then run `bootwright controller install` again. |
-| `controller.not-installed` | refused | CONTROLLER-10 | Run `bootwright controller install`. |
+| `controller.not-installed` | refused | CONTROLLER-10, CONTROLLER-33 | Run `bootwright controller install`. |
 | `controller.root-required` | refused | CONTROLLER-12 | Run the command as root, or ask the host's administrator for `sudo`. |
 | `controller.fips-required` | refused | CONTROLLER-25 | Put the controller in FIPS mode, or declare the cluster without FIPS. |

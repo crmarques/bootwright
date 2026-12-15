@@ -259,10 +259,16 @@ Registry starts empty, and the fill of the mirror refills it.
 - **SERVICES-41** Before a publication counts as done, Bootwright MUST fetch
   its first byte through the real port with verified TLS.
 
-Private content includes the [installer's private files](os.md) and every
-[OpenShift install or join image](openshift.md). Fetch it only over verified
-TLS. The [media exception](machines.md#trust-of-the-bmc) applies exclusively
-to images proven free of secrets.
+- **SERVICES-64** Bootwright MUST treat as private content the
+  [installer's private files](os.md), every
+  [OpenShift install or join image](openshift.md) and every install image whose
+  Kickstart names a private path. Bootwright MUST publish such an image below
+  the same unguessable path (SERVICES-39) as the material that it names, and
+  MUST remove it with that material (SERVICES-40).
+
+Fetch private content only over verified TLS. The [media
+exception](machines.md#trust-of-the-bmc) applies exclusively to images proven
+free of secrets, which never include an image that SERVICES-64 makes private.
 
 ### Serving certificates
 
@@ -319,8 +325,7 @@ cycle, refused as `plan.cycle`. An external service gives no order.
 - **SERVICES-52** When the Registry already serves a release, Bootwright MUST
   change nothing for that release.
 - **SERVICES-53** Bootwright MUST give the credentials of the origin and of
-  the Registry only to the copy process, in a file that only it reads, and
-  MUST NOT put them on a command line.
+  the Registry to `oc-mirror` as [SECRETS-3](../trust/secrets.md) states.
 - **SERVICES-54** If the origin of a release cannot be read, Bootwright MUST
   fail the fill with `apply.step-failed` and the message of the vendor tool.
 - **SERVICES-55** Bootwright MUST decide what to copy from what the Registry
@@ -426,6 +431,15 @@ Proves: SERVICES-60, SERVICES-61, SERVICES-62, SERVICES-63.
 - When one client overrides its bind filter and suppresses inherited egress
 - Then only that client changes and the server retains its original trust
 - And a disconnected image source without a mirror is refused
+
+### SERVICES-S11 An install image names a private path
+
+Proves: SERVICES-39, SERVICES-40, SERVICES-64.
+
+- Given the RHEL install image of `ceph-dc1-01` holds a Kickstart that names a private path
+- When the operator runs `bootwright apply`
+- Then Bootwright publishes the image below the same random-token path as the private files
+- And no copy of the image stays on the artifact server after the install
 
 ## Diagnostics
 

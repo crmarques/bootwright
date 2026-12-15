@@ -19,8 +19,8 @@ is an attachment of its provider under its own name.
 
 A `MachineNetworkConfig` supplies reusable NMState and optional DNS servers.
 A Machine selects at most one template through `spec.network.configRef`.
-This [initial field](machines.md#machine) affects installation. Editing
-the reference leaves the installed interfaces in place.
+This [immutable field](machines.md#machine) affects installation. Editing
+the reference blocks the Machine, and no installed interface changes.
 The static addresses of a Machine are declared on the Machine, never in
 NMState. Each one lies in one Network, and that Network gives its prefix
 length.
