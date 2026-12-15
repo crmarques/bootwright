@@ -31,6 +31,11 @@ type BuildTools struct {
 	Helm      string `json:"helm,omitempty"`
 }
 
+var buildToolSelector = regexp.MustCompile("^(0|[1-9][0-9]*)([.](0|[1-9][0-9]*)){0,2}$")
+
+// ValidBuildToolSelector accepts canonical major, major.minor and exact versions.
+func ValidBuildToolSelector(value string) bool { return buildToolSelector.MatchString(value) }
+
 var releaseNumber = regexp.MustCompile("^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$")
 
 func (e EnvironmentSpec) validate() error {
@@ -51,8 +56,8 @@ func (e EnvironmentSpec) validate() error {
 	}
 	if e.BuildTools != nil {
 		for _, version := range []string{e.BuildTools.Kustomize, e.BuildTools.Helm} {
-			if version != "" && !releaseNumber.MatchString(version) {
-				return errors.New("build tool requires an exact version")
+			if version != "" && !ValidBuildToolSelector(version) {
+				return errors.New("build tool requires a quoted major, major.minor or major.minor.patch version")
 			}
 		}
 	}

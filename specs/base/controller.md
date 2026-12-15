@@ -202,9 +202,17 @@ No rule reads a log, so losing the logs changes no outcome.
   MUST check both client and host versions before upload. For `govc` use
   the build default.
 - **CONTROLLER-18** A release copy MUST use its exact `oc-mirror`.
-- **CONTROLLER-19** Bootwright MUST honor the existing operation pin, then
-  an exact renderer override, then the build default in the catalog. Only
-  when the catalog holds no entry and no pin or override names one may
+- **CONTROLLER-19** Bootwright MUST reuse an operation's exact renderer
+  version, source, artifact name and digests. For a new selection, use
+  the [build tool selector](../api/environment.md#build-tools) or, by
+  default, the major of the build's preferred release. Limit selection
+  to accepted minor families. A full version requires the exact name.
+  Otherwise choose the highest matching catalog name by numeric component,
+  with a missing component ordered below zero. Thus `helm-4.3.10` outranks
+  `helm-4.3.9`, then `helm-4.3`, then `helm-4.2.9`, then `helm-4`.
+  Probe only the winner. Its exact version MUST match the name and selector.
+  Invalid, changed or revoked content blocks use without downgrade. Only
+  when there is no matching entry, pin or override may
   Bootwright use the executable `/usr/bin/helm` or `/usr/bin/kustomize`,
   and only if it is a root-owned regular file in protected directories and
   its probed version belongs to a family that the build accepts. Bootwright
@@ -225,9 +233,21 @@ No rule reads a log, so losing the logs changes no outcome.
   an optional fallback and give a remedy without echoing probe output.
   Use the same explanation during controller inspection and planning.
 
-Use `catalog artifact add` for vendor archives. The OpenShift archive
-contains both `oc` and `kubectl`. Helm uses `linux-amd64/helm`, Kustomize
-uses `kustomize` and `virtctl` is a standalone binary. The [renderer policy](../../internal/workspace/tools.go) lists accepted
+Use `catalog artifact add` with the SHA-256 of the original download.
+The tool determines the format when consumed. Import stores bytes and
+does not run the tool. Prefer immutable full version names so operations
+can resume after the next patch is added.
+
+| Artifact name prefix | Format | Required executable members |
+| --- | --- | --- |
+| `helm-` | tar.gz | `linux-amd64/helm` |
+| `kustomize-` | tar.gz | `kustomize` |
+| `openshift-clients-` | tar.gz | `oc` and `kubectl` |
+| `openshift-install-` | tar.gz | `openshift-install` |
+| `openshift-install-fips-` | tar.gz | `openshift-install-fips` |
+| `virtctl-` | Raw binary | The entire file |
+
+The [renderer policy](../../internal/workspace/tools.go) lists accepted
 families and defaults. The [client policy](../../internal/providers/tools.go)
 defines the default host pair. Compatibility still requires
 successful rendering and [engine parity](../gitops/engine.md).
@@ -390,6 +410,9 @@ Proves: CONTROLLER-16, CONTROLLER-17, CONTROLLER-19, CONTROLLER-20, CONTROLLER-2
 - Then continuation uses the recorded versions and digests
 - And a revoked pin or a changed virtualization host version blocks its use
 - And a new plan may select a different approved version
+- Given `helm-4.3` reports 4.3.3 and an operation has pinned that artifact
+- When the operator adds `helm-4.3.10` and the environment selects `"4.3"`
+- Then a fresh plan selects 4.3.10 and a retry still requires the original 4.3.3 bytes
 
 ### CONTROLLER-S10 An invalid tool policy
 

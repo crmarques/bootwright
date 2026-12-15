@@ -4,35 +4,90 @@ import (
 	"archive/tar"
 	"compress/gzip"
 	"encoding/json"
-	"github.com/crmarques/bootwright/internal/engine"
 	"io"
 	"os"
 	"testing"
+
+	"github.com/crmarques/bootwright/internal/engine"
 )
+
+func addRenderer(t *testing.T, s Store, tool, version, reported string) {
+	member := tool
+	if tool == "helm" {
+		member = "linux-amd64/helm"
+	}
+	t.Helper()
+	_, err := s.AddArtifact(t.Context(), tool+"-"+version, "fixture", "", func(w io.Writer) error {
+		z := gzip.NewWriter(w)
+		a := tar.NewWriter(z)
+		data := "#!/bin/sh\necho v" + reported + "+g1234\n"
+		if err := a.WriteHeader(&tar.Header{Name: member, Mode: 0755, Size: int64(len(data))}); err != nil {
+			return err
+		}
+		if _, err := io.WriteString(a, data); err != nil {
+			return err
+		}
+		if err := a.Close(); err != nil {
+			return err
+		}
+		return z.Close()
+	}, func(Artifact) (bool, error) { return true, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Proves: CONTROLLER-19, CONTROLLER-20, CONTROLLER-23, ENVIRONMENT-15, ENVIRONMENT-16
+func TestRendererFamiliesAndPins(t *testing.T) {
+	s := Store{Root: t.TempDir()}
+	selectVersion := func(tool, selector, want string, prior engine.ToolPin) engine.ToolPin {
+		t.Helper()
+		_, pin, err := s.Renderer(t.Context(), tool, selector, prior, nil)
+		if err != nil || pin.Version != want || pin.SHA256 == "" || pin.ArtifactSHA256 == "" {
+			t.Fatalf("%s %q got %+v: %v", tool, selector, pin, err)
+		}
+		return pin
+	}
+	addRenderer(t, s, "kustomize", "5.8", "5.8.3")
+	prior := selectVersion("kustomize", "", "5.8.3", engine.ToolPin{})
+	if prior.Artifact != "kustomize-5.8" {
+		t.Fatal(prior)
+	}
+	addRenderer(t, s, "kustomize", "5.8.9", "5.8.9")
+	addRenderer(t, s, "kustomize", "5.8.10", "5.8.10")
+	addRenderer(t, s, "kustomize", "5.9.0", "5.9.0")
+	for _, selector := range []string{"", "5", "5.8"} {
+		selectVersion("kustomize", selector, "5.8.10", engine.ToolPin{})
+	}
+	selectVersion("kustomize", "5.8.9", "5.8.9", engine.ToolPin{})
+	if next := selectVersion("kustomize", "5.8", "5.8.3", prior); next != prior {
+		t.Fatal(next)
+	}
+	if _, _, err := s.Renderer(t.Context(), "kustomize", "5.8.3", engine.ToolPin{}, nil); err == nil {
+		t.Fatal("exact override accepted a partial artifact name")
+	}
+	addRenderer(t, s, "helm", "4", "4.3.3")
+	selectVersion("helm", "4", "4.3.3", engine.ToolPin{})
+	addRenderer(t, s, "helm", "4.2.9", "4.2.9")
+	addRenderer(t, s, "helm", "4.3.3", "4.3.3")
+	selectVersion("helm", "4.2", "4.2.9", engine.ToolPin{})
+	selected := selectVersion("helm", "4", "4.3.3", engine.ToolPin{})
+	if _, _, err := s.Renderer(t.Context(), "helm", "4", engine.ToolPin{}, []string{selected.ArtifactSHA256}); err == nil {
+		t.Fatal("revoked selection downgraded")
+	}
+	addRenderer(t, s, "helm", "4.3.4", "4.3.2")
+	if _, _, err := s.Renderer(t.Context(), "helm", "4", engine.ToolPin{}, nil); err == nil {
+		t.Fatal("invalid winner downgraded")
+	}
+	addRenderer(t, s, "helm", "3.20", "3.19.1")
+	if _, _, err := s.Renderer(t.Context(), "helm", "3.20", engine.ToolPin{}, nil); err == nil {
+		t.Fatal("accepted wrong minor")
+	}
+}
 
 func TestRendererSelection(t *testing.T) {
 	s := Store{Root: t.TempDir()}
-	add := func(version, reported string) {
-		t.Helper()
-		_, err := s.AddArtifact(t.Context(), "helm-"+version, "fixture", "", func(w io.Writer) error {
-			z := gzip.NewWriter(w)
-			a := tar.NewWriter(z)
-			data := "#!/bin/sh\necho v" + reported + "+g1234\n"
-			if err := a.WriteHeader(&tar.Header{Name: "linux-amd64/helm", Mode: 0755, Size: int64(len(data))}); err != nil {
-				return err
-			}
-			if _, err := io.WriteString(a, data); err != nil {
-				return err
-			}
-			if err := a.Close(); err != nil {
-				return err
-			}
-			return z.Close()
-		}, func(Artifact) (bool, error) { return true, nil })
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
+	add := func(version, reported string) { addRenderer(t, s, "helm", version, reported) }
 	for _, v := range []string{"3.17.1", "3.16.1", "3.17.2", "4.9.1"} {
 		if v != "3.17.1" {
 			add(v, "3.17.3")

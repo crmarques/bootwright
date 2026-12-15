@@ -158,6 +158,10 @@ func nonNull(s schema) schema {
 
 func (m schemaMode) constrain(t reflect.Type, obj, props schema) {
 	switch t {
+	case reflect.TypeFor[BuildTools]():
+		for _, key := range []string{"helm", "kustomize"} {
+			nonNull(props[key].(schema))["pattern"] = buildToolSelector.String()
+		}
 	case reflect.TypeFor[TargetSet](), reflect.TypeFor[Selection]():
 		if !m.authored {
 			onePresent(obj, "names", "selector")

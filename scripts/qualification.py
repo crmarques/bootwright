@@ -79,7 +79,7 @@ def manifest():
             "controller": {
                 "ansibleCore": lock["ansibleCore"], "pythonABIs": lock["pythonABIs"],
                 "lockSHA256": digest(runtime),
-                "helm": "4.2.2", "kustomize": "5.8.1", "virtctl": "1.10.0",
+                "helm": "4.3.3", "kustomize": "5.8.3", "virtctl": "1.10.0",
             },
         },
         "implemented": {

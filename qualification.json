@@ -155,8 +155,8 @@
     },
     "controller": {
       "ansibleCore": "2.21.6",
-      "helm": "4.2.2",
-      "kustomize": "5.8.1",
+      "helm": "4.3.3",
+      "kustomize": "5.8.3",
       "lockSHA256": "f4739abb72dd916d83089f39419dc6caf3d7119356a5bb3bcd8533097dbb97ef",
       "pythonABIs": [
         "3.14",

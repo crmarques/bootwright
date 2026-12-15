@@ -141,8 +141,10 @@ aim is the same result from both builds.
 
 - **ENVIRONMENT-14** Bootwright MUST select Helm and Kustomize only for
   steps that use them, following [controller](../base/controller.md#client-tools).
-- **ENVIRONMENT-15** An explicit version MUST select that exact compatible
-  catalog artifact. Use `helm-<version>` or `kustomize-<version>`.
+- **ENVIRONMENT-15** A three-part version MUST select the exact catalog
+  artifact. A quoted major or major.minor MUST restrict the selection to
+  compatible versions with that prefix. Use `helm-<version>` or
+  `kustomize-<version>` and follow CONTROLLER-19 for precedence.
 - **ENVIRONMENT-16** An unavailable or incompatible override MUST block
   rendering. Never substitute a host installation for an override.
 - **ENVIRONMENT-17** Changing `spec.buildTools` alone MUST NOT change a done
@@ -265,6 +267,6 @@ changes the objects that use it (ENVIRONMENT-13).
 | `spec.sites[].name` | string | yes | | live | A DNS label, unique in the list. Other objects name the site by it. |
 | `spec.sites[].description` | string | no | | live | A text for people. |
 | `spec.remoteMachinesAccessKey.keyPairRef` | string | when | | live | A `Secret` of type `sshKeyPair`: the key pair of the lifecycle login. Required when Bootwright installs a Machine (ENVIRONMENT-18). |
-| `spec.buildTools.kustomize` | string | no | controller policy | live | An exact version, for example `5.6.0`. No `v` prefix, no `latest`, no range. |
-| `spec.buildTools.helm` | string | no | controller policy | live | An exact version, for example `3.17.1`, in the same form. |
+| `spec.buildTools.kustomize` | string | no | controller policy | live | A major, minor family or exact version such as `"5"`, `"5.8"` or `"5.8.3"`. Decimal components only, without leading zeros. |
+| `spec.buildTools.helm` | string | no | controller policy | live | Same form, for example `"4"`, `"4.3"` or `"4.3.3"`. |
 | `spec.defaults.<Kind>` | object | no | none | live | A partial `spec` of the kind `<Kind>`. It may leave out the kind's required fields. |

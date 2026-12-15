@@ -152,17 +152,33 @@ For example, if the check requests the default Kustomize archive, verify
 the vendor tarball and use its independently approved SHA-256 digest.
 
 ```sh
-bootwright catalog artifact add --name kustomize-5.8.1 \
+bootwright catalog artifact add --name kustomize-5.8.3 \
   --from-file ./kustomize.tar.gz --sha256 "$KUSTOMIZE_SHA256"
 bootwright controller check
 ```
 
-The archive must contain the executable `kustomize` at its root. An
-exact `Environment.spec.buildTools.kustomize` selection needs the matching
-catalog version. Without an override or operation pin, the controller may
-use a qualified `/usr/bin/kustomize` if the default archive is absent.
-It never searches the shell's `PATH`. See [tool selection](specs/base/controller.md)
-for pins, accepted sources and the other client archives.
+For patch updates, import each approved renderer under its full version.
+In the Environment, quote the selector to preserve its numeric components.
+
+```yaml
+spec:
+  buildTools:
+    helm: "4.3"
+    kustomize: "5.8"
+```
+
+A new plan selects the highest matching approved patch. Use `"4"` for
+any supported Helm 4 family or `"4.3.3"` to require exactly that archive.
+With no override, the controller selects within its preferred major.
+Short catalog names such as `kustomize-5.8` work for a matching family,
+but a full name within the family takes precedence. Keep previous archives
+for pinned operations. Review `controller check` and `apply --dry-run`
+after imports. Replan if an unfinished operation needs different bytes.
+
+Only a missing default catalog selection permits a qualified system tool
+under `/usr/bin`. Bootwright never searches the shell's `PATH`.
+See [client tools](specs/base/controller.md#client-tools) for archive
+formats, accepted families and release-specific policies.
 
 Use an isolated host for acceptance. The [setup tests](internal/controller/setup_test.go)
 exercise the embedded runtime with temporary directories and simulated host

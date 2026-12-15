@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"fmt"
@@ -28,8 +29,8 @@ var rendererPolicy = map[string]struct {
 	families  []string
 	probe     []string
 }{
-	"helm":      {"4.2.2", []string{"3.17", "3.18", "3.19", "3.20", "4.0", "4.1", "4.2"}, []string{"version", "--short"}},
-	"kustomize": {"5.8.1", []string{"5.6", "5.7", "5.8"}, []string{"version"}},
+	"helm":      {"4.3.3", []string{"3.17", "3.18", "3.19", "3.20", "4.0", "4.1", "4.2", "4.3"}, []string{"version", "--short"}},
+	"kustomize": {"5.8.3", []string{"5.6", "5.7", "5.8"}, []string{"version"}},
 }
 
 func RendererOverride(env *api.EnvironmentSpec, tool string) string {
@@ -62,7 +63,7 @@ func (s Store) CatalogPin(artifact, version string) (engine.ToolPin, error) {
 	return engine.ToolPin{Version: version, Source: "catalog", Artifact: name, ArtifactSHA256: a.Digest}, nil
 }
 
-var reportedVersion = regexp.MustCompile(`^v?([0-9]+\.[0-9]+\.(?:0|[1-9][0-9]*))(?:\+[a-zA-Z0-9.-]+)?$`)
+var reportedVersion = regexp.MustCompile(`^v?((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))(?:\+[a-zA-Z0-9.-]+)?$`)
 
 func probeVersion(ctx context.Context, file string, args []string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -105,6 +106,50 @@ func fileDigest(file string) (string, error) {
 	return fmt.Sprintf("%x", h.Sum(nil)), nil
 }
 
+// Compare canonical decimal components without integer overflow. A matching
+// prefix sorts before a more specific name, e.g. 4.3 < 4.3.9 < 4.3.10.
+func compareToolVersions(a, b string) int {
+	return slices.CompareFunc(strings.Split(a, "."), strings.Split(b, "."), func(x, y string) int {
+		if n := cmp.Compare(len(x), len(y)); n != 0 {
+			return n
+		}
+		return strings.Compare(x, y)
+	})
+}
+
+func matchesToolVersion(version, selector string) bool {
+	return version == selector || strings.HasPrefix(version, selector+".")
+}
+
+func acceptedToolVersion(version string, families []string) bool {
+	return api.ValidBuildToolSelector(version) && slices.ContainsFunc(families, func(family string) bool {
+		return matchesToolVersion(version, family) || matchesToolVersion(family, version)
+	})
+}
+
+// Select by name before opening any content. Never run candidate binaries to
+// rank them, and never skip a broken winner in favor of an older release.
+func (s Store) selectCatalogVersion(tool, selector string, families []string) (string, error) {
+	if strings.Count(selector, ".") == 2 {
+		return selector, nil
+	}
+	entries, err := os.ReadDir(s.artifactDir())
+	if err != nil && !os.IsNotExist(err) {
+		return "", err
+	}
+	var best string
+	for _, entry := range entries {
+		version, ok := strings.CutPrefix(entry.Name(), tool+"-")
+		if !ok || !matchesToolVersion(version, selector) || !acceptedToolVersion(version, families) {
+			continue
+		}
+		if best == "" || compareToolVersions(version, best) > 0 {
+			best = version
+		}
+	}
+	return best, nil
+}
+
 // RendererError carries safe guidance for both readiness checks and execution.
 // Never forward a subprocess error, its output or controller scratch paths.
 type RendererError struct {
@@ -121,24 +166,47 @@ func (s Store) Renderer(ctx context.Context, tool, override string, prior engine
 	if !known {
 		return fail("Unknown renderer.", "Review the selected add-on and its renderer.")
 	}
-	version := policy.preferred
-	if override != "" {
-		version = override
-	}
-	if prior.Version != "" {
-		version = prior.Version
-	}
 	families := strings.Join(policy.families, ", ")
 	const restore = "Restore the approved pinned tool or review an operation replan."
 	const review = "Review the approved tool and revocations before replanning."
 	const verify = "Run bootwright catalog verify and check the approved archive and cached executable."
-	match := reportedVersion.FindStringSubmatch(version)
-	if match == nil || match[1] != version || !slices.Contains(policy.families, version[:strings.LastIndexByte(version, '.')]) {
-		remedy := "Review Environment.spec.buildTools." + tool + "."
-		if prior.Version != "" {
-			remedy = restore
+	selector := override
+	if selector == "" {
+		selector, _, _ = strings.Cut(policy.preferred, ".")
+	}
+	var version string
+	var err error
+	if prior.Version != "" {
+		if !acceptedToolVersion(prior.Version, policy.families) || strings.Count(prior.Version, ".") != 2 {
+			return fail("Unsupported pinned "+tool+" version.", restore)
 		}
-		return fail("Unsupported "+tool+" selection. Accepted families are "+families+".", remedy)
+		switch prior.Source {
+		case "system":
+			version = prior.Version
+		case "catalog":
+			var ok bool
+			version, ok = strings.CutPrefix(prior.Artifact, tool+"-")
+			if !ok || !acceptedToolVersion(version, policy.families) || !matchesToolVersion(prior.Version, version) {
+				return fail("Invalid "+tool+" artifact pin.", restore)
+			}
+		default:
+			return fail("Invalid "+tool+" source pin.", restore)
+		}
+	} else {
+		if !acceptedToolVersion(selector, policy.families) {
+			return fail("Unsupported "+tool+" selection. Accepted families are "+families+".", "Review Environment.spec.buildTools."+tool+".")
+		}
+		version, err = s.selectCatalogVersion(tool, selector, policy.families)
+		if err != nil {
+			return fail("Cannot inspect catalog for "+tool+".", verify)
+		}
+	}
+	selected := version != ""
+	if !selected {
+		version = policy.preferred
+		if override != "" && !matchesToolVersion(version, selector) {
+			version = selector
+		}
 	}
 	artifact := tool + "-" + version
 	remedy := "bootwright catalog artifact add --name " + artifact + " --from-file <archive.tar.gz> --sha256 <approved-hex>"
@@ -147,7 +215,6 @@ func (s Store) Renderer(ctx context.Context, tool, override string, prior engine
 	}
 	var pin engine.ToolPin
 	var file string
-	var err error
 	if prior.Source != "system" {
 		pin, err = s.CatalogPin(tool, version)
 		switch {
@@ -165,14 +232,14 @@ func (s Store) Renderer(ctx context.Context, tool, override string, prior engine
 			remedy = verify
 		case !os.IsNotExist(err):
 			return fail(artifact+" catalog metadata is invalid or unreadable.", verify)
-		case prior.Source != "" || override != "":
+		case selected || override != "":
 			return fail("Required catalog artifact "+artifact+" is missing.", remedy)
 		}
 	}
 	source := artifact
 	if file == "" {
 		if override != "" {
-			return fail("The pinned system "+tool+" conflicts with the exact catalog override.", restore)
+			return fail("The pinned system "+tool+" conflicts with the catalog selector.", restore)
 		}
 		source = "/usr/bin/" + tool
 		file, err = nativeexec.Qualify(source)
@@ -202,7 +269,7 @@ func (s Store) Renderer(ctx context.Context, tool, override string, prior engine
 	if err != nil {
 		return fail(source+" did not report a usable version. Accepted families are "+families+".", remedy)
 	}
-	if pin.Version != "" && pin.Version != actual {
+	if pin.Version != "" && !matchesToolVersion(actual, pin.Version) {
 		return fail(artifact+" reports version "+actual+" instead of "+pin.Version+".", verify)
 	}
 	pin.Version = actual
@@ -212,8 +279,8 @@ func (s Store) Renderer(ctx context.Context, tool, override string, prior engine
 	if prior.Version != "" && prior != pin {
 		return fail(source+" does not match the operation pin.", restore)
 	}
-	if override != "" && actual != override {
-		return fail(source+" does not match the exact renderer override.", review)
+	if override != "" && !matchesToolVersion(actual, override) {
+		return fail(source+" does not match the renderer selector.", review)
 	}
 	return file, pin, nil
 }
