@@ -3,6 +3,7 @@ package plan
 import (
 	"encoding/json"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -195,7 +196,8 @@ func edit(node any, tokens []string) any {
 
 // Rows that the table marks immutable and the identity does not hash. The
 // code is the fail-open side: a change goes through apply unblocked. Each
-// entry is reported for a fix of internal/plan/identity.go.
+// entry is reported for a fix of internal/plan/identity.go. An entry that the
+// identity hashes in every variant where it appears fails as stale.
 var identityGaps = map[string]string{
 	"MachineProvider spec.baremetal":                           "identity hashes only the arm name",
 	"MachineProvider spec.baremetal.networkAttachments[].name": "identity ignores attachment names",
@@ -206,10 +208,14 @@ var identityGaps = map[string]string{
 	"MachineProvider spec.vsphere.placements[].name":           "identity hashes only the arm name",
 }
 
-// Rows that the harness cannot change, with the reason: it cannot remove a
-// field that its Go type always holds.
+// Rows that the harness cannot change in a valid spec, with the reason. A key
+// "Kind/variant row" applies to one variant only. An entry that the identity
+// hashes in every variant where it appears fails as stale.
 var unhashable = map[string]string{
 	"OpenShiftCluster spec.security.diskEncryption.unlock.tpm2": "the type holds an empty struct that is always present",
+	"Machine/physical spec.hardware.nics[].name":                "a physical Machine refuses nics; the identity hashes the host's NICs",
+	"Machine/physical spec.hardware.nics[].macAddress":          "a physical Machine refuses nics; the identity hashes the host's NICs",
+	"Machine/physical spec.hardware.nics[].attachmentRef":       "a physical Machine refuses nics; the identity hashes the host's NICs",
 }
 
 func expandBraces(path string) []string {
@@ -307,15 +313,6 @@ func TestImmutableIdentityMatchesFieldTables(t *testing.T) {
 	type result struct{ hashed, all map[string]bool }
 	check := func(t *testing.T, kind api.Kind, results map[string]result) {
 		classes := changeClasses(t, string(kind))
-		hashed, all := map[string]bool{}, map[string]bool{}
-		for _, r := range results {
-			for path := range r.hashed {
-				hashed[path] = true
-			}
-			for path, isLeaf := range r.all {
-				all[path] = all[path] || isLeaf
-			}
-		}
 		type row struct {
 			name, class   string
 			exact, prefix *regexp.Regexp
@@ -323,7 +320,7 @@ func TestImmutableIdentityMatchesFieldTables(t *testing.T) {
 		var rows []row
 		for name, class := range classes {
 			for _, expanded := range expandBraces(name) {
-				pieces := regexp.MustCompile(`<[^>]+>`).Split(strings.ReplaceAll(expanded, "[]", "[]"), -1)
+				pieces := regexp.MustCompile(`<[^>]+>`).Split(expanded, -1)
 				for i := range pieces {
 					pieces[i] = regexp.QuoteMeta(pieces[i])
 				}
@@ -331,39 +328,79 @@ func TestImmutableIdentityMatchesFieldTables(t *testing.T) {
 				rows = append(rows, row{expanded, class, regexp.MustCompile("^" + pattern + "$"), regexp.MustCompile("^" + pattern + `(\.|\[\]|$)`)})
 			}
 		}
-		matched := map[string]bool{}
-		for _, r := range rows {
-			found := false
-			for path := range all {
-				if !r.exact.MatchString(path) {
-					continue
+		allowed := func(variant, name string) (string, string) {
+			for _, key := range []string{string(kind) + "/" + variant + " " + name, string(kind) + " " + name} {
+				if unhashable[key] != "" {
+					return key, "unhashable"
 				}
-				found = true
-				matched[path] = true
-				if unhashable[string(kind)+" "+r.name] != "" || identityGaps[string(kind)+" "+r.name] != "" {
-					continue
-				}
-				if r.class == "immutable" && !hashed[path] {
-					t.Errorf("%s: %s is immutable in the table but the identity ignores it", kind, path)
-				}
-				if r.class != "immutable" && hashed[path] {
-					t.Errorf("%s: %s is %q in the table but the identity hashes it", kind, path, r.class)
+				if identityGaps[key] != "" {
+					return key, "gap"
 				}
 			}
-			if !found && r.class == "immutable" {
-				t.Errorf("%s: the table row %s is not a field of the spec", kind, r.name)
+			return "", ""
+		}
+		used := map[string]bool{}
+		stale := map[string]bool{}
+		found := map[string]bool{}
+		for _, variant := range slices.Sorted(maps.Keys(results)) {
+			r := results[variant]
+			label := string(kind)
+			if variant != "" {
+				label += " (" + variant + ")"
+			}
+			for _, rw := range rows {
+				for path := range r.all {
+					if !rw.exact.MatchString(path) {
+						continue
+					}
+					found[rw.name] = true
+					if key, _ := allowed(variant, rw.name); key != "" {
+						used[key] = true
+						if _, seen := stale[key]; !seen {
+							stale[key] = true
+						}
+						if !r.hashed[path] {
+							stale[key] = false
+						}
+						continue
+					}
+					if rw.class == "immutable" && !r.hashed[path] {
+						t.Errorf("%s: %s is immutable in the table but the identity ignores it", label, path)
+					}
+					if rw.class != "immutable" && r.hashed[path] {
+						t.Errorf("%s: %s is %q in the table but the identity hashes it", label, path, rw.class)
+					}
+				}
+			}
+			for path := range r.hashed {
+				if !r.all[path] {
+					continue
+				}
+				covered := false
+				for _, rw := range rows {
+					covered = covered || rw.class == "immutable" && rw.prefix.MatchString(path)
+				}
+				if !covered {
+					t.Errorf("%s: the identity hashes %s but no immutable row covers it", label, path)
+				}
 			}
 		}
-		for path := range hashed {
-			if !all[path] {
-				continue
+		for _, rw := range rows {
+			if !found[rw.name] && rw.class == "immutable" {
+				t.Errorf("%s: the table row %s is not a field of the spec", kind, rw.name)
 			}
-			covered := false
-			for _, r := range rows {
-				covered = covered || r.class == "immutable" && r.prefix.MatchString(path)
-			}
-			if !covered {
-				t.Errorf("%s: the identity hashes %s but no immutable row covers it", kind, path)
+		}
+		for _, list := range []map[string]string{identityGaps, unhashable} {
+			for key := range list {
+				name, _, _ := strings.Cut(key, " ")
+				if name != string(kind) && !strings.HasPrefix(name, string(kind)+"/") {
+					continue
+				}
+				if !used[key] {
+					t.Errorf("stale allowlist entry %q: it matches no field of any variant", key)
+				} else if stale[key] {
+					t.Errorf("stale allowlist entry %q: the identity hashes it in every variant", key)
+				}
 			}
 		}
 	}

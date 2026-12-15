@@ -700,6 +700,8 @@ class Guidance(unittest.TestCase):
     def test_diagnostic_conditions_cite_rules(self):
         cites = re.compile(r"\b[A-Z]+(?:-[A-Z]+)*-\d+\b")
         ranges = re.compile(r"\b[A-Z]+(?:-[A-Z]+)*-\d+ to \S+")
+        rules = {i for i in self.spec_ids() if not re.search(r"-S\d+$", i)}
+        areas = {i.rsplit("-", 1)[0] for i in rules}
         offenders = []
         for path, text in sorted(self.specs.items()):
             section = text.partition("\n## Diagnostics\n")[2].split("\n## ", 1)[0]
@@ -707,8 +709,11 @@ class Guidance(unittest.TestCase):
                 if not line.startswith("| `"):
                     continue
                 code, _, when, _ = table_cells(line)
-                if not cites.search(when):
+                cited = cites.findall(when)
+                if not rules.intersection(cited):
                     offenders.append(f"{path}: {code} cites no rule")
+                for ref in sorted({c for c in cited if c.rsplit("-", 1)[0] in areas} - rules):
+                    offenders.append(f"{path}: {code} cites the undefined rule {ref}")
                 if ranges.search(when) or re.search(r"\b\d+ to \d+\b", when):
                     offenders.append(f"{path}: {code} uses a range")
         self.assertFalse(offenders, "Diagnostics When cells:\n" + "\n".join(offenders))

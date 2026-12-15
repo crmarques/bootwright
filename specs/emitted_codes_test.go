@@ -13,11 +13,25 @@ import (
 	"testing"
 )
 
-// A diagnostic code is area.situation, alone or before ": " in an error string.
-var codeShape = regexp.MustCompile(`^([a-z][a-z0-9]*)\.([a-z][a-z0-9]*(?:-[a-z0-9]+)*)(?::\s|$)`)
+// A diagnostic code is area.situation, alone or at the start of an error
+// string, before ": " or " ".
+var codeShape = regexp.MustCompile(`^([a-z][a-z0-9]*)\.([a-z][a-z0-9]*(?:-[a-z0-9]+)*)(?::\s|\s|$)`)
+
+// An error string that starts with a code: "area.code: ..." or "area.code ...".
+// It counts for an area that no spec owns yet.
+var errorStart = regexp.MustCompile(`^[a-z][a-z0-9]*\.[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?::\s|\s)\S`)
 
 // A call that builds a failure gives the code as its first argument.
 var failureCall = regexp.MustCompile(`(?i)failure|refus|diagnostic`)
+
+// Field path roots that start validation messages ("spec.dns must ...") and
+// are no diagnostic area. Each entry needs a reason.
+var fieldRoots = map[string]string{
+	"spec":     "a field path of a kind in a validation message",
+	"metadata": "a field path of a kind in a validation message",
+	"k8s":      "the k8s block of an Addon in a validation message",
+	"vlan":     "an NMState field path in a kickstart message",
+}
 
 // Codes that never reach an operator: the code is internal to one package, or
 // is rewritten before output. Each entry needs a reason.
@@ -74,7 +88,7 @@ func TestEveryEmittedCodeHasADiagnosticsRow(t *testing.T) {
 				return
 			}
 			match := codeShape.FindStringSubmatch(text)
-			if match == nil || (!asCode && !areas[match[1]]) {
+			if match == nil || (!asCode && !areas[match[1]] && (!errorStart.MatchString(text) || fieldRoots[match[1]] != "")) {
 				return
 			}
 			code := match[1] + "." + match[2]
@@ -123,6 +137,11 @@ func TestEveryEmittedCodeHasADiagnosticsRow(t *testing.T) {
 	slices.Sort(missing)
 	for _, line := range missing {
 		t.Errorf("emitted code without a Diagnostics row: %s", line)
+	}
+	for root := range fieldRoots {
+		if areas[root] {
+			t.Errorf("%s is a diagnostic area, so it is no field root", root)
+		}
 	}
 	for code := range internalCodes {
 		if _, ok := rows[code]; ok {
