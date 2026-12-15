@@ -91,6 +91,15 @@ only what CONTROLLER-29 names.
 
 ## Rules
 
+### Build
+
+- **CONTROLLER-35** `make container-build` MUST use `CONTAINER_ENGINE`
+  (Podman before Docker by default) to build the Linux CLI with the pinned
+  Go toolchain and the same locked runtime as `make build`. Export only
+  `bootwright` into `CONTAINER_OUT` (default `bin`). Pass proxy and module
+  settings as build secrets. A failed build or incomplete export MUST leave
+  any existing executable intact.
+
 ### Install
 
 - **CONTROLLER-1** If the host is not an x86_64 host of the Fedora or RHEL
@@ -385,6 +394,15 @@ Proves: CONTROLLER-10, CONTROLLER-32, CONTROLLER-33.
 - When the operator runs `bootwright controller check`
 - Then Bootwright refuses with `controller.not-installed` and names the runtime tree
 - And it changes nothing, and `bootwright controller status` still reports the recorded build
+
+### CONTROLLER-S12 Container build
+
+Proves: CONTROLLER-35.
+
+Build with an explicit engine and output directory on a host without Go.
+Run the exported CLI with `--help`. Repeat with an engine that fails or
+exports no executable. Check that the previous binary still runs and the
+temporary settings and export directory have been removed.
 
 ## Diagnostics
 

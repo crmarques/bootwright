@@ -1,0 +1,23 @@
+# Send only the CLI sources, build tools and embedded assets.
+*
+!Makefile
+!go.mod
+!go.sum
+!addons
+!ansible
+!api
+!cmd
+!internal
+!scripts/go
+!scripts/tools
+!specs
+internal/controller/runtimelock/wheels/*.whl
+**/__pycache__
+**/*.pyc
+**/*.log
+**/*.test
+**/*.tmp
+**/.env*
+**/*.key
+**/*.pem
+**/*.kubeconfig

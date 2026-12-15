@@ -23,7 +23,7 @@ independent access, renewals and recovery before retiring the controller.
 
 **Implementation status.** The [Go API](api/v1alpha1/README.md),
 [specifications](specs/README.md), packages and offline examples are available.
-Build the CLI with `make build`. Run `bin/bootwright validate --from-dir
+Build the CLI with `make build` or [use a container](#build-the-cli-in-a-container). Run `bin/bootwright validate --from-dir
 examples/cloud-platform/input-files` to inspect the binding order and
 `bin/bootwright schema --kind Machine` to export the authored schema.
 Local contexts keep blueprint commits and encrypted credentials. Scoped
@@ -43,6 +43,30 @@ See [PLAN.md](PLAN.md) for acceptance cases and [BACKLOG.md](BACKLOG.md)
 for unverified outcomes.
 
 See the [optional global load balancer](addons/global-load-balancer/README.md) for shared application VIPs and its live qualification requirements.
+
+## Build the CLI in a container
+
+Run from the repository root with GNU Make, Bash and either Podman or
+Docker with BuildKit. The container supplies Go and builds the Linux CLI
+for the builder architecture, including the locked controller runtime.
+
+```sh
+make container-build
+bin/bootwright --help
+```
+
+The target prefers Podman, falls back to Docker and writes
+`bin/bootwright`. Select another engine executable and output directory
+with `make container-build CONTAINER_ENGINE=docker CONTAINER_OUT=dist`.
+The exported file is then `dist/bootwright`. A failed build leaves the
+previous executable in place.
+
+The first build needs access to the pinned Go image, Go modules and
+locked Python wheels. Set `GO_IMAGE` to a trusted mirror of the pinned
+builder if needed. The target passes HTTP and HTTPS proxy settings,
+`NO_PROXY` (including lowercase variants) and Go module proxy and checksum
+settings as build secrets. Set `PROXY_CA` to a PEM file to add trust for
+a proxy during the build. Keep credentials out of Make command lines.
 
 ## Choose a workflow
 

@@ -13,6 +13,7 @@ test:
 	python3 -I -B tests/test_acceptance.py
 	python3 -I -B tests/test_production.py
 	python3 -I tests/test_scripts.py
+	python3 -I -B tests/test_container_build.py
 	python3 -I -B tests/test_service_removal.py
 	python3 -I -B tests/test_kubevirt_port.py
 	python3 -I -B tests/test_ceph_objects.py
@@ -49,3 +50,9 @@ build: wheels
 .PHONY: lifecycle
 lifecycle:
 	$(GO) run ./scripts/tools/lifecycle > LIFECYCLE.md
+
+.PHONY: container-build
+container-build: export CONTAINER_ENGINE ?= $(shell command -v podman || command -v docker)
+container-build: export CONTAINER_OUT ?= bin
+container-build:
+	@./scripts/container-build

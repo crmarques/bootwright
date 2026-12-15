@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+fail() {
+    echo "container-build: $*" >&2
+    exit 1
+}
+
+engine=${CONTAINER_ENGINE:-}
+out=${CONTAINER_OUT:-}
+[[ -n $engine ]] || fail "install Podman or Docker, or set CONTAINER_ENGINE"
+[[ -n $out ]] || fail "set CONTAINER_OUT to an output directory"
+[[ $out != *,* ]] || fail "CONTAINER_OUT cannot contain a comma"
+mkdir -p -- "$out"
+dest=$out/bootwright
+[[ ! -L $dest && ( ! -e $dest || -f $dest ) ]] || fail "$dest is not a regular file"
+
+# Keep exports on the destination filesystem for an atomic rename.
+settings=$(mktemp)
+stage=
+cleanup() {
+    rm -f -- "$settings"
+    if [[ -n $stage ]]; then rm -rf -- "$stage"; fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+stage=$(mktemp -d -- "$out/.container-build.XXXXXX")
+
+for name in HTTP_PROXY HTTPS_PROXY NO_PROXY http_proxy https_proxy no_proxy \
+            GOPROXY GOSUMDB GOPRIVATE GONOSUMDB GONOPROXY; do
+    value=${!name:-}
+    [[ $value != *$'\n'* && $value != *$'\r'* ]] || fail "$name must be a single line"
+    if [[ -n $value ]]; then printf '%s=%s\n' "$name" "$value" >>"$settings"; fi
+done
+
+args=(--file Containerfile --output "type=local,dest=$stage" --secret "id=build-env,src=$settings")
+if [[ -n ${GO_IMAGE:-} ]]; then args+=(--build-arg "GO_IMAGE=$GO_IMAGE"); fi
+if [[ -n ${PROXY_CA:-} ]]; then args+=(--secret "id=proxy-ca,src=$PROXY_CA"); fi
+"$engine" build "${args[@]}" .
+binary=$stage/bootwright
+[[ -f $binary && ! -L $binary && -s $binary && -x $binary ]] || fail "engine exported no executable bootwright"
+mv -fT -- "$binary" "$dest"
+echo "Built $dest"
