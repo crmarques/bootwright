@@ -92,7 +92,7 @@ func (c Context) SyncBranch(ctx context.Context, remote HTTPSRemote, published s
 		return s, nil
 	}
 	if dry {
-		s.State = "fetch-required"
+		s.State = "behind"
 		return s, nil
 	}
 	if _, err = c.transfer(ctx, remote, "fetch", "--quiet", "--no-auto-maintenance", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--", remote.URL, "refs/heads/"+remote.Branch); err != nil {

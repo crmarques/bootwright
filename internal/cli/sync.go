@@ -149,7 +149,7 @@ func (c *command) fetchCopies(ctx context.Context, active workspace.Context, nam
 		if preflight && s.State == "ahead" {
 			failed = errors.New("git.sync-required: review local changes with git publish")
 		}
-		if preflight && s.State == "fetch-required" {
+		if preflight && s.State == "behind" {
 			failed = errors.New("git.sync-required: fetch the published branch with git sync")
 		}
 		if !c.dry && s.State == "in-sync" {
