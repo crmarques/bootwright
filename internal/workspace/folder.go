@@ -17,34 +17,72 @@ const folderFile = "bootwright-folder.json"
 
 var NotAncestor = errors.New("commit is not an ancestor of the synced head")
 
-type folderBase struct {
-	Base string `json:"base"`
+type folderBases struct {
+	Folders map[string]string `json:"folders"`
 }
 
-func (c Context) SaveFolderBase(commit string) error {
+func folderKey(folder string) (string, error) {
+	if folder == "" {
+		return "", errors.New("folder required")
+	}
+	return filepath.Abs(folder)
+}
+
+func (c Context) folderBases() (folderBases, error) {
+	record := folderBases{Folders: map[string]string{}}
+	data, err := os.ReadFile(filepath.Join(c.repository, folderFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return record, nil
+	}
+	if err != nil {
+		return record, err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err = decoder.Decode(&record); err != nil {
+		return record, errors.New("invalid folder base record")
+	}
+	if record.Folders == nil {
+		record.Folders = map[string]string{}
+	}
+	for folder, base := range record.Folders {
+		if !filepath.IsAbs(folder) || filepath.Clean(folder) != folder || !commitID.MatchString(base) {
+			return record, errors.New("invalid folder base record")
+		}
+	}
+	return record, nil
+}
+
+func (c Context) SaveFolderBase(folder, commit string) error {
 	if !commitID.MatchString(commit) {
 		return errors.New("invalid commit")
 	}
-	data, err := json.Marshal(folderBase{commit})
+	key, err := folderKey(folder)
+	if err != nil {
+		return err
+	}
+	record, err := c.folderBases()
+	if err != nil {
+		return err
+	}
+	record.Folders[key] = commit
+	data, err := json.Marshal(record)
 	if err != nil {
 		return err
 	}
 	return writeFile(filepath.Join(c.repository, folderFile), data)
 }
 
-func (c Context) FolderBase() (string, error) {
-	data, err := os.ReadFile(filepath.Join(c.repository, folderFile))
-	if errors.Is(err, os.ErrNotExist) {
-		return "", nil
-	}
+func (c Context) FolderBase(folder string) (string, error) {
+	key, err := folderKey(folder)
 	if err != nil {
 		return "", err
 	}
-	var record folderBase
-	if err = json.Unmarshal(data, &record); err != nil || !commitID.MatchString(record.Base) {
-		return "", errors.New("invalid folder base record")
+	record, err := c.folderBases()
+	if err != nil {
+		return "", err
 	}
-	return record.Base, nil
+	return record.Folders[key], nil
 }
 
 func (c Context) ResolveAncestor(ctx context.Context, base, head string) (string, error) {
@@ -121,7 +159,7 @@ func (c Context) CloneBundle(ctx context.Context, name string) ([]byte, string, 
 	return nil, "", errors.New("invalid bundle")
 }
 
-func (c Context) SaveCopyFolderBase(name, commit string) error {
+func (c Context) SaveCopyFolderBase(name, folder, commit string) error {
 	copies, err := c.repositories()
 	if err != nil {
 		return err
@@ -130,5 +168,5 @@ func (c Context) SaveCopyFolderBase(name, commit string) error {
 	if !ok {
 		return errors.New("local repository unavailable")
 	}
-	return copy.SaveFolderBase(commit)
+	return copy.SaveFolderBase(folder, commit)
 }

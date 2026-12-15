@@ -124,6 +124,10 @@ func (s Store) CheckNew(name string) error {
 }
 
 func (s Store) Init(ctx context.Context, name string, files []desiredstate.SourceFile) (Context, error) {
+	return s.InitFolder(ctx, name, "", files)
+}
+
+func (s Store) InitFolder(ctx context.Context, name, folder string, files []desiredstate.SourceFile) (Context, error) {
 	var id [16]byte
 	rand.Read(id[:])
 	return s.createContext(ctx, name, fmt.Sprintf("ctx-%x", id), func(c Context) error {
@@ -137,7 +141,10 @@ func (s Store) Init(ctx context.Context, name string, files []desiredstate.Sourc
 		if err != nil {
 			return err
 		}
-		return c.SaveFolderBase(commit)
+		if folder == "" {
+			return nil
+		}
+		return c.SaveFolderBase(folder, commit)
 	})
 }
 

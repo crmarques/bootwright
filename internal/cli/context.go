@@ -70,7 +70,7 @@ func (c *command) change(ctx context.Context) error {
 		if err := c.authorize(map[string]any{"create": c.name, "files": len(files)}); err != nil || c.dry {
 			return err
 		}
-		created, err := c.Store.Init(ctx, c.name, files)
+		created, err := c.Store.InitFolder(ctx, c.name, c.dir, files)
 		c.result = created
 		return err
 	}
@@ -119,7 +119,7 @@ func (c *command) change(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return active.SaveFolderBase(next)
+	return active.SaveFolderBase(c.dir, next)
 }
 
 func compare(before, after []desiredstate.SourceFile) []string {

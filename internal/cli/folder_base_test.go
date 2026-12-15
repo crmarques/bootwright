@@ -19,7 +19,7 @@ import (
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
-// Proves: STATE-77, STATE-S13
+// Proves: STATE-77, STATE-S13, STATE-S17
 func TestGitUpdateRefusesMovedBase(t *testing.T) {
 	ctx := t.Context()
 	root := t.TempDir()
@@ -115,6 +115,8 @@ func TestGitUpdateRefusesMovedBase(t *testing.T) {
 	drafts := t.TempDir()
 	stale := filepath.Join(drafts, "stale")
 	run(0, "git", "clone", "--name", "blueprint", "--output-dir", stale)
+	first := filepath.Join(drafts, "first")
+	run(0, "git", "clone", "--name", "blueprint", "--output-dir", first)
 	peer := filepath.Join(root, "peer")
 	plain(root, "clone", "--quiet", project, peer)
 	merged := "\n# merged by a peer\n"
@@ -140,6 +142,7 @@ func TestGitUpdateRefusesMovedBase(t *testing.T) {
 		}
 	}
 	edit(stale)
+	edit(first)
 	update := func(want int, dir string, flags ...string) string {
 		t.Helper()
 		return run(want, append([]string{"git", "update", "--from-dir", dir}, flags...)...)
@@ -184,7 +187,14 @@ func TestGitUpdateRefusesMovedBase(t *testing.T) {
 	if preview := update(0, fresh, "--dry-run"); !strings.Contains(preview, c2) || !strings.Contains(preview, "infra-basic.yaml") {
 		t.Fatal(preview)
 	}
-	before := calls.Load()
+	for _, flags := range [][]string{{"--dry-run"}, {"--yes"}} {
+		if result := update(3, drafts+"/./first/", flags...); !strings.Contains(result, "state.base-moved") || !strings.Contains(result, "shared.yaml") {
+			t.Fatal(result)
+		}
+	}
+	if plain(project, "rev-parse", "main") != c2 || pushes.Load() != 0 {
+		t.Fatal("the base recorded for another folder let a stale folder revert the peer commit")
+	}
 	revert := filepath.Join(drafts, "revert")
 	if err = os.CopyFS(revert, os.DirFS(stale)); err != nil {
 		t.Fatal(err)
@@ -192,6 +202,10 @@ func TestGitUpdateRefusesMovedBase(t *testing.T) {
 	if err = os.WriteFile(filepath.Join(revert, "shared.yaml"), shared, 0600); err != nil {
 		t.Fatal(err)
 	}
+	if result := update(3, revert, "--dry-run"); !strings.Contains(result, "no base is recorded for this folder") {
+		t.Fatal(result)
+	}
+	before := calls.Load()
 	update(0, revert, "--local", "--yes")
 	if calls.Load() != before {
 		t.Fatal("local update contacted the server")

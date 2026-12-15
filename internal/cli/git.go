@@ -13,6 +13,7 @@ import (
 
 func (c *command) changeLayer(ctx context.Context, active workspace.Context, files []desiredstate.SourceFile) error {
 	c.context = active.Name
+	folder := c.dir
 	c.dir = ""
 	b, base, err := c.load(ctx)
 	if err != nil {
@@ -64,7 +65,7 @@ func (c *command) changeLayer(ctx context.Context, active workspace.Context, fil
 		if err != nil {
 			return err
 		}
-		return layer.SaveFolderBase(head)
+		return layer.SaveFolderBase(folder, head)
 	}
 	return errors.New("unknown GitRepository")
 }
@@ -208,7 +209,7 @@ func (c *command) cloneRepository(ctx context.Context) error {
 		return outputError(err)
 	}
 	c.result = map[string]string{"repository": c.name, "directory": c.dir}
-	return active.SaveCopyFolderBase(c.name, head)
+	return active.SaveCopyFolderBase(c.name, c.dir, head)
 }
 
 func repositoryMarks(ctx context.Context, active, repo workspace.Context, name string, status workspace.BranchStatus) (map[string]string, error) {

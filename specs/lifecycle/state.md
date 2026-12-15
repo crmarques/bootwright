@@ -74,10 +74,13 @@ A comment-only commit changes the tree without changing an object.
   (`state.base-moved`) when a commit after the folder's base changes a
   file in which the folder differs from the synced head. The base is the
   commit that `--base <commit>` names. Without `--base` it is the head
-  that the context recorded when it last wrote that copy to a folder with
-  `context init --from-dir` or `git clone`, or committed a folder with
-  `git update`. Without `--base` and without a recorded base,
-  `git update` MUST refuse (`state.base-moved`). A `--base` that is not
+  that the context recorded for that folder, keyed by the folder's
+  absolute, cleaned path, when `context init --from-dir` or `git clone`
+  last wrote the copy to that folder or `git update` last committed that
+  folder. Bootwright MUST NOT write this record into the folder. A record
+  kept for another folder MUST NOT serve as the base. Without `--base`
+  and without a record for that folder, `git update` MUST refuse
+  (`state.base-moved`). A `--base` that is not
   an ancestor of the synced head MUST refuse with `cli.usage`.
 
 A folder made from an older head would otherwise revert the commits that
@@ -680,6 +683,19 @@ Proves: STATE-29, STATE-72.
 - When both finish a step at the same moment
 - Then one publication wins the predecessor digest, and the other reads the new records and publishes on them
 - And neither operation waits for the other to end, and no record is lost
+
+### STATE-S17 A newer folder does not vouch for an older one
+
+Proves: STATE-77.
+
+- Given a published `blueprint` that the operator cloned at `c1` into `./first`
+- And a merged commit `c2` on the server changes `shared.yaml`
+- When the operator runs `bootwright git sync` and clones `c2` into `./second`
+- And edits `infra-basic.yaml` in `./first` and runs `bootwright git update --from-dir ./first`
+- Then the command checks `./first` against `c1`, refuses with `state.base-moved` and names `shared.yaml`
+- And nothing is pushed, so `c2` is not reverted
+- When the operator copies `./first` to `./third` and runs the command on `./third`
+- Then the command refuses with `state.base-moved` because no base is recorded for `./third`
 
 ## Diagnostics
 

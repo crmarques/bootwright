@@ -45,7 +45,7 @@ func (c *command) updatePublished(ctx context.Context, active workspace.Context,
 	if err = c.publishCopies(ctx, active, proposal, compare(before, files)); err != nil || c.dry || proposal.Target == proposal.Base {
 		return err
 	}
-	return active.SaveFolderBase(proposal.Target)
+	return active.SaveFolderBase(c.dir, proposal.Target)
 }
 
 func (c *command) checkFolderBase(ctx context.Context, active workspace.Context, proposal *workspace.BlueprintProposal, files []desiredstate.SourceFile) error {
@@ -57,12 +57,12 @@ func (c *command) checkFolderBase(ctx context.Context, active workspace.Context,
 		}
 		base = id
 	} else {
-		recorded, err := active.FolderBase()
+		recorded, err := active.FolderBase(c.dir)
 		if err != nil {
 			return err
 		}
 		if recorded == "" {
-			return errors.New("state.base-moved: no folder base is recorded; name the commit the folder was made from with --base")
+			return errors.New("state.base-moved: no base is recorded for this folder; name the commit the folder was made from with --base")
 		}
 		base = recorded
 	}
