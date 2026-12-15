@@ -55,7 +55,7 @@ Only this file holds a status. Other files cite a decision by its id.
 | DEC-32 | Standing rules: no backward compatibility before 1.0; no rule keyed to a component version; no hard-coded keys; no lock that makes independent work wait; physical paths are accepted on real hardware only; Bootwright installs the host packages it needs; things that outlive Bootwright get neutral names; an MTU is a capability of a network; one object per file except grouped Secrets. | |
 | DEC-21 | Require an explicit rebuild route for each mismatched new installation. | Require rebuild choices on running clusters. |
 | DEC-71 | Pin each selected route on continuation. Observe installed releases independently. | Reinterpret a running cluster as a new install. |
-| DEC-78 | Model RHEL upgrades as explicit machine add-on hops. No default package provides these yet. | Delegate all upgrades externally or update implicitly on apply. |
+| DEC-78 | Model RHEL upgrades as explicit machine add-on hops. Use `rhel-update` for a Satellite minor release pin and package update. | Delegate all upgrades externally or update implicitly on apply. |
 | DEC-80 | Offer `none`, `release` and `latest` for installation updates. | Add a fourth policy and a package-manager plug-in. |
 | DEC-82 | Allow Fleet targets on the verified active hub. The example still names its hub directly. | Defer Fleet targets until membership and site recovery are settled. |
 | DEC-83 | Have the operator or Git-managed content import members. | Supply an import package or leave member credentials on the hub. |

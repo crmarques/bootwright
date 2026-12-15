@@ -17,7 +17,7 @@ Native completion evidence proves the release a cluster reached.
 | OpenShift with `openshift-release` | Input release unless the operator chooses `direct` | A reviewed change to the release folder requests an update through the Cluster Version Operator. |
 | Git-managed OLM operator | Subscription and catalog in the selected tree | An authorized person or policy approves a matching InstallPlan. |
 | Ceph | `CephCluster.spec.release`, followed by declared hops | One `ceph-upgrade` binding per transition. |
-| Installed RHEL machine | [OS contract](../base/os.md) | A machine upgrade binding. No default package provides one. |
+| Installed RHEL machine | [OS contract](../base/os.md) | One binding per maintenance window. [rhel-update](../../addons/rhel-update/README.md) supports Satellite on RHEL 9. |
 
 ## Rules
 

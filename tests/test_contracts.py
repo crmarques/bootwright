@@ -1,8 +1,12 @@
 """Offline consistency checks for the published fixtures. Requires PyYAML."""
 
 import re
+import runpy
+import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock, Mock, patch
 
 import yaml
 
@@ -277,6 +281,148 @@ class GitLabReleaseTests(unittest.TestCase):
         example = root / "examples/cloud-platform/gitops-repos/management/gitlab/common/operator"
         for source in operator.glob("*.yaml"):
             self.assertEqual(source.read_bytes(), (example / source.name).read_bytes())
+
+
+# Proves: OS-39, OS-61, OS-62
+class SatelliteUpdate(unittest.TestCase):
+    def setUp(self):
+        code = runpy.run_path(str(ADDONS / "rhel-update/ansible/library/rhel_update.py"))
+        self.check = code["check_release"]
+        self.source = code["source"]
+        self.transaction = code["validate_transaction"]
+        self.error = code["Refusal"]
+        self.url = "https://satellite.example.test/pulp/content"
+        self.repo = SimpleNamespace(repofile="/etc/yum.repos.d/redhat.repo", sslverify=True,
+                                    gpgcheck=True, metalink=None, mirrorlist=None, sslclientcert="cert",
+                                    sslclientkey="key", baseurl=[self.url + "/org/env/view/content/dist/9.8"])
+        self.code = code
+
+    def test_minor_hop_is_explicit(self):
+        self.check("9.6", "9.8", True)
+        self.check("9.8", "9.8", False)
+        for current, target, allow in (("9.6", "9.8", False), ("9.10", "9.8", True),
+                                       ("8.9", "9.8", True), ("9.8", "9", True)):
+            with self.assertRaises(self.error):
+                self.check(current, target, allow)
+
+    def test_satellite_origin_and_view(self):
+        self.assertEqual(self.source(self.repo, self.url, "view"), ("org", "env"))
+        for field, value in (("sslverify", False), ("gpgcheck", False), ("mirrorlist", self.url),
+                             ("baseurl", [self.url + "/org/env/wrong/content/view/"]),
+                             ("baseurl", [self.url + "/org/env/view/../wrong/content/"]),
+                             ("baseurl", ["https://other.example.test/org/env/view/content/"])):
+            repo = SimpleNamespace(**(vars(self.repo) | {field: value}))
+            with self.assertRaises(self.error):
+                self.source(repo, self.url, "view")
+
+    def test_update_recovery_and_settled_replay(self):
+        request = dict(release="9.8", allowEarlierMinor=True, contentBaseURL=self.url, contentView="view")
+        update = self.code["update"]
+        old, new = "a" * 36, "b" * 36
+        installed = Mock(return_value="9.6")
+        rhsm = Mock()
+        pinned = Mock(return_value=False)
+        preflight = Mock()
+
+        def solve(request, current, commit=None):
+            if commit:
+                commit()
+                installed.return_value = request["release"]
+                return True
+            return False
+
+        solver = Mock(side_effect=solve)
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            update.__globals__, installed=installed, pinned=pinned, rhsm=rhsm, solve=solver, preflight=preflight
+        ):
+            path = Path(directory) / "receipt"
+            self.assertEqual(update("observe", request, path, old)["observation"], "absent")
+            self.assertFalse(path.exists())
+            rhsm.assert_called_once_with("identity")
+            preflight.side_effect = self.error("wrong view")
+            with self.assertRaises(self.error):
+                update("apply", request, path, old)
+            self.assertFalse(path.exists())
+            solver.assert_not_called()
+            preflight.side_effect = None
+            pinned.side_effect = [False, True]
+            self.assertTrue(update("apply", request, path, old)["reboot"])
+            rhsm.assert_called_with("release", "--set=9.8")
+            pinned.side_effect = None
+            pinned.return_value = True
+            self.assertEqual(update("observe", request, path, old)["observation"], "partial")
+            with self.assertRaises(self.error):
+                update("verify", request, path, old)
+            self.assertFalse(update("apply", request, path, new)["reboot"])
+            update("verify", request, path, new)
+            self.assertEqual(update("observe", request, path, new)["observation"], "present")
+            self.assertFalse(update("apply", request, path, new)["changed"])
+            self.assertEqual(solver.call_count, 2)
+            with self.assertRaises(self.error):
+                update("observe", dict(request, contentView="other"), path, new)
+
+            # Even on the exact minor, a fresh binding solves for all packages.
+            second = Path(directory) / "next"
+            def interrupted(request, current, commit):
+                commit()
+                raise InterruptedError
+
+            solver.side_effect = interrupted
+            with self.assertRaises(InterruptedError):
+                update("apply", request, second, new)
+            with self.assertRaises(self.error):
+                update("observe", request, second, new)
+            with self.assertRaises(self.error):
+                update("apply", request, second, new)
+            self.assertEqual(solver.call_count, 3)
+
+    def test_dnf_upgrades_all_and_checks_signatures_before_commit(self):
+        request = dict(release="9.8", contentBaseURL=self.url, contentView="view")
+        base = MagicMock()
+        dnf = MagicMock()
+        dnf.Base.return_value.__enter__.return_value = base
+        self.repo.id = "base"
+        base.repos.iter_enabled.return_value = [self.repo]
+        release = SimpleNamespace(version="9.8")
+        base.sack.query.return_value.available.return_value.filter.return_value = [release]
+        package = SimpleNamespace(name="bash", version="5", release="1.el9_8", reponame="base")
+        base.transaction = SimpleNamespace(install_set=[package], remove_set=[])
+        solve = self.code["solve"]
+        commit = Mock()
+        with patch.dict("sys.modules", {"dnf": dnf, "dnf.callback": SimpleNamespace(TransactionProgress=object)}), \
+             patch.dict(solve.__globals__, installed=lambda: "9.8", pinned=lambda target: True):
+            base.resolve.return_value = False
+            self.assertFalse(solve(request, "9.8", commit))
+            base.upgrade_all.assert_called_once_with()
+            self.assertEqual(self.repo.metadata_expire, 0)
+            self.assertFalse(self.repo.skip_if_unavailable)
+            base.resolve.return_value = True
+            base.package_signature_check.return_value = (1, "missing key")
+            with self.assertRaises(self.error):
+                solve(request, "9.8", commit)
+            commit.assert_not_called()
+            base.do_transaction.assert_not_called()
+            base.package_signature_check.return_value = (0, "")
+            self.assertTrue(solve(request, "9.8", commit))
+            commit.assert_called_once_with()
+            base.do_transaction.assert_called_once()
+            with self.assertRaises(self.error):
+                solve(request, "9.8")
+            base.do_transaction.assert_called_once()
+
+    def test_full_solver_result_is_checked(self):
+        package = SimpleNamespace(name="bash", version="5", release="1.el9_8", reponame="base")
+        release = SimpleNamespace(name="redhat-release", version="9.8", release="1.el9", reponame="base")
+        tx = SimpleNamespace(install_set=[package], remove_set=[])
+        self.transaction(tx, "9.8", "9.8", {"base"})
+        with self.assertRaises(self.error):
+            self.transaction(tx, "9.6", "9.8", {"base"})
+        tx.install_set.append(release)
+        self.transaction(tx, "9.6", "9.8", {"base"})
+        for field, value in (("release", "1.el9_9"), ("reponame", "other"), ("version", "9.9")):
+            bad = SimpleNamespace(**(vars(release) | {field: value}))
+            with self.assertRaises(self.error):
+                self.transaction(SimpleNamespace(install_set=[bad], remove_set=[]), "9.6", "9.8", {"base"})
 
 
 if __name__ == "__main__":

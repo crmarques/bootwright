@@ -1,0 +1,49 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: rhel-update
+
+spec:
+  version: 0.1.0
+  repeatable: true
+  description: Pin RHEL 9 to one Satellite minor and update all eligible packages before cluster installation.
+
+  target:
+    kind: Machine
+
+  inputs:
+    values:
+      - name: release
+        type: string
+
+      - name: allowEarlierMinor
+        type: boolean
+
+      - name: contentBaseURL
+        type: string
+
+      - name: contentView
+        type: string
+
+      - name: repositories
+        type: list
+        required: false
+
+  flow:
+    - name: update
+      timeout: 2h
+      ansible:
+        playbook: ansible/apply.yaml
+        observe: ansible/observe.yaml
+        retry: safe
+
+        hosts:
+          - group: machine
+            target: true
+
+        values:
+          - release
+          - allowEarlierMinor
+          - contentBaseURL
+          - contentView
+          - repositories

@@ -1,0 +1,28 @@
+---
+- name: Inspect the RHEL release and update receipt
+  hosts: machine
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  environment:
+    LC_ALL: C
+  tasks:
+    - name: Read registration, release and completion evidence
+      rhel_update:
+        operation: observe
+        run: "{{ bw.addonRun.id }}"
+        request: "{{ bw.inputs }}"
+      register: update_result
+      changed_when: false
+
+- name: Report the update state
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Write the observation
+      ansible.builtin.copy:
+        content: "{{ hostvars[groups['machine'][0]].update_result.observation }}"
+        dest: "{{ bw.outputs }}/observation"
+        mode: "0600"
+      changed_when: false

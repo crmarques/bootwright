@@ -1,0 +1,26 @@
+---
+- name: Update a registered RHEL machine before cluster installation
+  hosts: machine
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  environment:
+    LC_ALL: C
+  tasks:
+    - name: Pin the release and upgrade all eligible packages
+      rhel_update:
+        operation: apply
+        run: "{{ bw.addonRun.id }}"
+        request: "{{ bw.inputs }}"
+      register: update_result
+
+    - name: Boot the updated system
+      ansible.builtin.reboot:
+        reboot_timeout: 1200
+      when: update_result.reboot
+
+    - name: Verify the release, boot and settled package transaction
+      rhel_update:
+        operation: verify
+        run: "{{ bw.addonRun.id }}"
+        request: "{{ bw.inputs }}"

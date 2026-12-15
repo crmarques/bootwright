@@ -307,9 +307,19 @@ lifecycle environment.
   See DEC-78.
 
 A later update is a hop: one binding of a `repeatable` add-on whose target
-kind is `Machine`, ordered with `dependsOn.sameTargetRefs`. The default add-ons hold no OS
-update add-on. Versions are compared for equality only. The update keeps
-every check of the vendor tool on ([trust](../trust/trust.md)).
+kind is `Machine`, ordered with `dependsOn.sameTargetRefs`. The [rhel-update add-on](../../addons/rhel-update/README.md) supports
+one RHEL 9 minor and package update from Satellite.
+
+- **OS-61** The add-on MUST require an existing registration, the selected
+  Satellite content view and an offered exact minor. Refuse a downgrade,
+  a major change or an earlier minor without explicit permission. Keep
+  ownership and registration unchanged.
+- **OS-62** On approval the add-on MUST pin the release and upgrade all
+  eligible packages from that view with DNF. Verify the transaction before
+  committing it. After package changes reboot through the OS and prove
+  a new boot, the release, pin and a settled solver before allowing dependents.
+  A completed binding MUST NOT start another transaction when content changes.
+  An interrupted action with uncertain results requires operator review.
 
 ### FIPS and disk encryption
 
@@ -494,6 +504,16 @@ Proves: OS-47, OS-60.
 - When the operator powers the machine off, runs `bootwright forget --kind Machine --name ceph-dc1-03` and then `bootwright apply`
 - Then the next plan still treats the install as `unknown` and no installer boots
 - And a new install needs a fresh root disk proof and the acceptance id of its `data-loss` effect
+
+### OS-S11 A provided machine needs a Satellite update
+
+Proves: OS-39, OS-61, OS-62, BINDINGS-28.
+
+- Given a provided RHEL 9.6 machine and a binding allowing a move to 9.8
+- When the selected view offers 9.8 and the operator approves the hop
+- Then DNF updates all eligible packages before Ceph installation, including on a machine already at 9.8
+- And a different view or an unavailable release blocks the hop before pinning
+- And replay after a verified reboot leaves packages alone
 
 ## Diagnostics
 

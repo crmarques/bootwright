@@ -461,6 +461,7 @@ between add-ons. External services and storage remain separate prerequisites.
 | [`network-policies`](../../addons/network-policies/addon.yaml) | OpenShiftCluster |  |  | Apply native primary and secondary network policies. |
 | [`openshift-release`](../../addons/openshift-release/addon.yaml) | OpenShiftCluster |  |  | Request and verify the [OpenShift release](versions.md). |
 | [`git-content`](../../addons/git-content/addon.yaml) | OpenShiftCluster, repeatable |  |  | Apply a selected repository folder. |
+| [`rhel-update`](../../addons/rhel-update/addon.yaml) | Machine, repeatable |  |  | [Pin and update RHEL 9 from Satellite](../../addons/rhel-update/README.md) before cluster installation. |
 | [`tuned-profile`](../../addons/tuned-profile/addon.yaml) | Machine |  | `tunedProfile` | Apply a tuning profile. |
 | [`ceph-upgrade`](../../addons/ceph-upgrade/addon.yaml) | CephCluster, repeatable |  |  | Perform one [Ceph release transition](versions.md#ceph-and-machine-upgrades) without undo. |
 
