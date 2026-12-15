@@ -311,8 +311,8 @@ func (c *command) publishCopies(ctx context.Context, active workspace.Context, p
 		if !maps.Equal(now, initial) {
 			return workspace.Diverged
 		}
-		if err = pushes[n].Publish(ctx); err != nil {
-			return onlineError(err)
+		if err = c.pushed(ctx, pushes[n]); err != nil {
+			return err
 		}
 		n++
 		row.Published = true
@@ -339,6 +339,14 @@ func (c *command) publishCopies(ctx context.Context, active workspace.Context, p
 		}
 		return onlineError(active.AcceptBlueprint(ctx, proposal, reader))
 	}
+	return nil
+}
+
+func (c *command) pushed(ctx context.Context, p push) error {
+	if err := p.Publish(ctx); err != nil {
+		return onlineError(err)
+	}
+	c.finished = true
 	return nil
 }
 
