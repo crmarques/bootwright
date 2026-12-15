@@ -23,9 +23,9 @@ var grantRefused = gitserver.Refused
 var gitLabMissing = errors.New("git.invalid: GitLab resource unavailable")
 
 type groupAPI struct {
-	base, token string
-	group       int64
-	client      *http.Client
+	base, token, ownerUsername string
+	group                      int64
+	client                     *http.Client
 }
 
 func (g gitLab) api() (groupAPI, error) {
@@ -36,7 +36,7 @@ func (g gitLab) api() (groupAPI, error) {
 	}
 	transport := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}, DisableKeepAlives: true}
 	client := &http.Client{Transport: transport, Timeout: time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	return groupAPI{strings.TrimSuffix(g.URL, "/") + "/api/v4", g.Token, g.NamespaceID, client}, nil
+	return groupAPI{strings.TrimSuffix(g.URL, "/") + "/api/v4", g.Token, g.OwnerUsername, g.NamespaceID, client}, nil
 }
 
 // Never follow redirects, pagination URLs or include response bodies in errors.
@@ -123,7 +123,7 @@ func (a groupAPI) owner(ctx context.Context) (int64, error) {
 		Admin           bool `json:"is_admin"`
 	}
 	var pat apiToken
-	if a.call(ctx, "GET", "/user", nil, &user) != nil || user.ID <= 0 || user.Bot || user.Admin || user.Username == "" || user.Username == "root" || user.State != "active" ||
+	if a.call(ctx, "GET", "/user", nil, &user) != nil || user.ID <= 0 || user.Bot || user.Admin || user.Username == "" || user.Username == "root" || a.ownerUsername != "" && a.ownerUsername != user.Username || user.State != "active" ||
 		a.call(ctx, "GET", "/personal_access_tokens/self", nil, &pat) != nil || !pat.valid("api", 0) || pat.UserID != user.ID {
 		return 0, grantRefused
 	}

@@ -118,7 +118,10 @@ login, and the reverse.
 
 The managed GitLab Owner token comes from [GitLab enrollment](../gitops/git.md)
 after installation. Keep its named Secret without a `generate` block.
-The controller stores the issued token as a version with its expiry.
+The controller stores the verified token as a version with its expiry.
+Automatic enrollment reserves a version and protects the pending value
+in the encrypted keyring until verification. This is a planned producer
+under SECRETS-28.
 Ordinary generation cannot issue a server credential.
 
 `spec.generate` asks Bootwright to make the value. It is allowed on `token`,
@@ -195,8 +198,8 @@ provider can differ from the proposal until [rotation](#rotation) completes.
   value, and no record names a version of it, Bootwright MUST generate the
   value in that operation. The plan shows only the name and generation
   action. Pin the resulting version before its first use.
-- **SECRETS-28** If a plan needs a Secret that has no value, and SECRETS-27
-  does not allow Bootwright to generate it, Bootwright MUST refuse the command
+- **SECRETS-28** If a plan needs a Secret that has no value, and neither SECRETS-27
+  nor a planned GIT-6 enrollment provides it, Bootwright MUST refuse the command
   before any change (`secrets.value-missing`).
 
 [Plan](../lifecycle/plan.md) treats a new version as a change of the field

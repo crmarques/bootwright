@@ -149,7 +149,7 @@ buckets, platform secrets or CI data. For a self-contained deployment the
 those services, and the bootstrap set includes them. Each external
 requirement needs a [supplier and recovery procedure](bindings.md#direct-delivery).
 
-- **GIT-6** For managed GitLab, Bootwright MUST use the GitLab REST API
+- **GIT-6** After enrollment, Bootwright MUST use the GitLab REST API
   over verified HTTPS through its adapter. It MUST accept through
   `managementTokenRef` only an expiring personal `api` token of a dedicated
   non-administrator user that created the private top-level group and
@@ -166,15 +166,32 @@ requirement needs a [supplier and recovery procedure](bindings.md#direct-deliver
   Revoke it and verify closure on exit and before retry. Only the Owner
   manages group tokens. [Rotation](../trust/secrets.md) governs retirement.
 
-On first installation, an unscoped `apply` with an empty Owner slot MUST
-plan only the managed GitLab bindings awaiting enrollment and their
-prerequisites. Show this boundary in preflight, review and completion.
-Keep explicit scopes unchanged. Finish the installation phase without
-marking the full revision applied. Never defer a previously used credential,
-a rotation or recovery. After enrollment repeat `apply` for Git configuration,
-publication, transfer to GitOps and the remaining goals.
+The trusted GitLab binding selects enrollment through
+`inputs.values.management.enrollment`. Omission means `manual`.
 
-After first login, create a dedicated non-admin user allowed to create
+- In `automatic` mode the controller MUST require sensitive approval and
+  order enrollment after the verified instance and before Git configuration
+  in the same apply. Only the trusted adapter may use the documented
+  Toolbox user and token procedures on a fresh installation. Require a
+  verified cluster, instance UID, chart, Toolbox release and workload.
+  The binding supplies account metadata and a lifetime, never executable
+  content. Keep the initial administrator password separate.
+- Record intent under the operation's reserved Secret version. Create a
+  dedicated regular user with a random password, then an expiring personal
+  `api` token. Verify the account and token over HTTPS before exposing the
+  version to consumers. An uncertain write permits only read-back or
+  attended repair. Never reuse a matching username or automatically issue
+  a replacement for missing, revoked or expired credentials.
+- Toolbox access ends at enrollment. Recovery requires separate approval
+  of a fresh installation under GIT-45. A restored instance uses its
+  existing identity. An explicit service-only apply ends before enrollment.
+
+In `manual` mode a first unscoped apply with an empty Owner slot installs
+the service and prerequisites. Report enrollment pending without marking
+the full revision applied. After enrollment repeat apply for publication
+and transfer.
+
+For manual enrollment, create a dedicated non-admin user allowed to create
 groups. Use `secret enroll` with its numeric user ID and an owner-only file
 containing a temporary administrator API token, or supply an expiring
 Owner token with `secret set`. Enrollment MUST check the installed binding,
@@ -648,7 +665,9 @@ Proves: GIT-5, GIT-6.
 
 Start with an empty namespace. Verify that the namespaced operator becomes
 available and that its webhook accepts the pinned chart without an Owner
-token. Verify enrollment refuses an administrator as Owner and repeated
+token. In automatic mode verify service, enrollment, group and publication
+order, a rejected foreign account, interruption and a read-only replay.
+In manual mode verify enrollment refuses an administrator as Owner and repeated
 issuance. Enroll and repeat the full apply. Interrupt issuance after the
 first group token. Verify its saved ID before issuing the second. Refuse
 a changed group, missing token value, wider scope or unclosed temporary

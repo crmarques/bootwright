@@ -25,6 +25,9 @@ func CheckBindings(deps *api.Dependencies) error {
 	}
 	for _, plan := range deps.Bindings {
 		run := deps.Runs[plan.ID()]
+		if _, err := AutomaticManagement(run); err != nil {
+			return &api.ObjectProblem{Identity: "AddonBinding/" + plan.BindingRef, Field: "spec.inputs.values.management", Code: "bindings.invalid", Cause: err}
+		}
 		if run.Binding.Addon.Name != "global-load-balancer" || run.Binding.Inputs == nil {
 			continue
 		}

@@ -164,7 +164,7 @@ func (c Context) PinCredentials(op *engine.Operation, continuing bool) error {
 			}
 		}
 		id := ring.Current(name).ID
-		if id == "" && s.Action == "generate" {
+		if id == "" && (s.Action == "generate" || s.Action == "enroll") {
 			id = randomID()
 		}
 		op.SecretVersions[name] = id

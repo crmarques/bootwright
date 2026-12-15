@@ -116,7 +116,7 @@ The catalog belongs to the controller and is shared by its contexts.
 | Command | Does | Mark | Owner |
 | --- | --- | --- | --- |
 | `secret set (--name <name> \| --of <Kind>/<name>) [--part <part>] [--from-file <file>] [--expires <date>]` | Stores a value, from a file or from standard input. `--of` stores a produced value of an object, for example a saved kubeconfig. | C | [secrets](../trust/secrets.md) |
-| `secret enroll --name <name> --user <id> --from-file <file>` | Requests the first managed GitLab Owner token after installation using temporary administrator authorization. | S | [Git](../gitops/git.md) |
+| `secret enroll --name <name> --user <id> --from-file <file>` | In manual mode, requests the first managed GitLab Owner token after installation using temporary administrator authorization. | S | [Git](../gitops/git.md) |
 | `secret generate [--name <list>] [--renew]` | Generates declared values that are missing. `--renew` replaces them. | C | [secrets](../trust/secrets.md) |
 | `secret describe --name <name>` | Lists consumers, versions and expiration without values. | R | [secrets](../trust/secrets.md) |
 | `secret rotate --name <name>` | Coordinates managed Git grant rotation using a staged management credential. | C; S when the plan has a sensitive effect | [secrets](../trust/secrets.md) |

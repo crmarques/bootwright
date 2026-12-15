@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/crmarques/bootwright/addons"
 	"github.com/crmarques/bootwright/addons/gitserver"
 	"github.com/crmarques/bootwright/addons/gitserver/registry"
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -107,6 +108,17 @@ func (g gitServer) management(a gitAccess) (managedServer, error) {
 		}
 	}
 	config := gitserver.Config{URL: a.base, CA: a.reader.CA, Namespace: a.namespace, NamespaceID: id, Token: string(parts["token"]), Marker: "GitOps automation " + grants.key}
+	for _, binding := range g.b.Bindings {
+		if binding.BindingRef == g.spec.Managed.AddonBindingRef {
+			cfg, err := addons.AutomaticManagement(g.b.Runs[binding.ID()])
+			if err != nil {
+				return managedServer{}, err
+			}
+			if cfg != nil {
+				config.OwnerUsername = cfg.Account.Username
+			}
+		}
+	}
 	return managedServer{factory(config), id}, nil
 }
 

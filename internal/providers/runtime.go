@@ -38,7 +38,7 @@ type runtime struct {
 
 func (p *runtime) secret(ref string) (map[string][]byte, error) {
 	parts, _, err := p.read(ref, "")
-	if errors.Is(err, services.PendingCredential) && p.steps["Secret/"+ref].Action == "generate" {
+	if action := p.steps["Secret/"+ref].Action; errors.Is(err, services.PendingCredential) && (action == "generate" || action == "enroll") {
 		return nil, engine.AwaitingInput
 	}
 	return parts, err

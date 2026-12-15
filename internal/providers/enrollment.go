@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/crmarques/bootwright/addons"
 	"github.com/crmarques/bootwright/addons/gitserver"
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/delivery"
@@ -44,6 +45,16 @@ func firstOwner(b *blueprint.Admission, o api.Object, state *engine.State, ring 
 	return nil
 }
 
+func PendingOwners(b *blueprint.Admission, state *engine.State, ring workspace.Keyring) []string {
+	var names []string
+	for _, o := range b.Objects {
+		if firstOwner(b, o, state, ring) != nil {
+			names = append(names, o.Spec.(*api.GitServerSpec).Managed.ManagementTokenRef)
+		}
+	}
+	return names
+}
+
 func InstallationScope(b *blueprint.Admission, state *engine.State, ring workspace.Keyring) (*api.TargetSet, []string) {
 	var bindings, names []string
 	for _, o := range b.Objects {
@@ -51,6 +62,16 @@ func InstallationScope(b *blueprint.Admission, state *engine.State, ring workspa
 			continue
 		}
 		m := o.Spec.(*api.GitServerSpec).Managed
+		automatic := false
+		for _, binding := range b.Bindings {
+			if binding.BindingRef == m.AddonBindingRef {
+				cfg, _ := addons.AutomaticManagement(b.Runs[binding.ID()])
+				automatic = cfg != nil
+			}
+		}
+		if automatic {
+			continue
+		}
 		bindings = append(bindings, m.AddonBindingRef)
 		names = append(names, m.ManagementTokenRef)
 	}
@@ -101,6 +122,9 @@ func PrepareEnrollment(active workspace.Context, b *blueprint.Admission, head, n
 				continue
 			}
 			run := b.Runs[binding.ID()]
+			if cfg, err := addons.AutomaticManagement(run); err != nil || cfg != nil {
+				return Enrollment{}, nil, errors.New("git.invalid: use apply for automatic enrollment")
+			}
 			flow := run.Package.Flow
 			if len(flow) == 0 {
 				return Enrollment{}, nil, installFirst

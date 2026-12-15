@@ -136,7 +136,16 @@ func Bind(ctx context.Context, store workspace.Store, active workspace.Context, 
 				result[s.ID] = externalNetwork{}
 			}
 		case *api.SecretSpec:
-			result[s.ID] = workspace.SecretDriver{Context: active, Spec: spec, Pins: op.SecretVersions}
+			secret := workspace.SecretDriver{Context: active, Spec: spec, Pins: op.SecretVersions}
+			if s.Action == "enroll" {
+				driver, err := rt.ownerEnrollment(s, secret)
+				if err != nil {
+					return nil, err
+				}
+				result[s.ID] = driver
+			} else {
+				result[s.ID] = secret
+			}
 		case *api.MachineImageSpec:
 			if spec.Artifact != "" {
 				result[s.ID] = workspace.ArtifactDriver{Store: store, Name: spec.Artifact, Expected: spec.SHA256}

@@ -14,7 +14,9 @@ saved evidence.
 
 GitOps is optional. [Choose managed GitLab or Gitea, or connect existing
 GitHub or GitLab repositories](examples/git-servers/README.md). Managed
-services require one-time management enrollment. For a GitOps deployment,
+services require one-time management enrollment. Managed GitLab can
+[enroll the Owner during the first apply](addons/gitlab/README.md#access-and-renewal).
+For a GitOps deployment,
 the plan includes publication, Argo CD installation and transfer of
 selected Kubernetes content. After transfer, the engine should continue
 reconciling that content while Bootwright is offline. For permanent

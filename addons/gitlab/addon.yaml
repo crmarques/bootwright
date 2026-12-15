@@ -40,6 +40,11 @@ spec:
         type: string
         description: Trusted HTTPS endpoint shared by object storage and Toolbox.
 
+      - name: management
+        type: object
+        required: false
+        description: Initial management identity enrollment, handled only by the trusted Git server adapter.
+
       - name: ldap
         type: object
         required: false

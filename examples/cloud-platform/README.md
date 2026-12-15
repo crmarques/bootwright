@@ -91,7 +91,10 @@ deploys PostgreSQL and Redis on retained Data Foundation volumes. Ceph
 provides the dedicated S3 user and 13 buckets. Bootwright generates the
 [credentials](input-files/secrets/git.yaml) locally and passes connection
 outputs to the [GitLab binding](input-files/addon-bindings/git-server.yaml).
-The Owner token requires enrollment after GitLab starts. Verify DNS,
+This example uses manual enrollment after GitLab starts. To enroll during
+the first full apply, add the [automatic management block](../../addons/gitlab/README.md#access-and-renewal)
+to the binding before initialization. Review the privileged action and
+skip the manual account and token steps below. Verify DNS,
 trust and access from the controller and the hub. Back up service data
 and keys independently of the controller repository copies.
 The [package](../../addons/gitlab/README.md) gives the exact parts and

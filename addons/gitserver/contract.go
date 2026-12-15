@@ -16,6 +16,7 @@ const Unavailable = diagnostics.ErrServerUnreachable
 
 type Config struct {
 	URL, Namespace, Token, Marker string
+	OwnerUsername                 string
 	CA                            []byte
 	NamespaceID                   int64
 }
@@ -83,4 +84,27 @@ func Expiry(date string) (bool, error) {
 		return false, errors.New("secrets.expired")
 	}
 	return time.Until(expiry) <= 30*24*time.Hour, nil
+}
+
+// BootstrapOwner is available only to a trusted native server adapter. The
+// controller verifies the installation and reserves the write before Issue.
+// Verify is read-only and can be repeated after a lost verification response.
+type BootstrapOwner interface {
+	Issue(context.Context, Installation, Account) (IssuedOwner, error)
+	Verify(context.Context, Account, IssuedOwner) error
+}
+
+type Account struct {
+	Username, Email, DisplayName, Marker, Expires string
+}
+
+type IssuedOwner struct {
+	UserID, TokenID int64
+	Token           []byte
+}
+
+type Installation struct {
+	Reserve   func() error
+	Resources map[string]string
+	Command   func(context.Context, []byte, ...string) ([]byte, error)
 }

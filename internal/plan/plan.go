@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/crmarques/bootwright/addons"
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
 )
@@ -212,6 +213,28 @@ func (g *graph) builtin(o api.Object) error {
 			}
 		}
 	case *api.SecretSpec:
+		for _, server := range g.b.Objects {
+			gs, ok := server.Spec.(*api.GitServerSpec)
+			if !ok || gs.Managed == nil || gs.Managed.ManagementTokenRef != o.Metadata.Name {
+				continue
+			}
+			for _, binding := range g.b.Bindings {
+				if binding.BindingRef != gs.Managed.AddonBindingRef {
+					continue
+				}
+				run := g.b.Runs[binding.ID()]
+				cfg, err := addons.AutomaticManagement(run)
+				if err != nil {
+					return err
+				}
+				if cfg != nil {
+					s.Action, s.Target, s.Timeout = "enroll", server.Identity(), "15m"
+					s.Needs = append(s.Needs, binding.ID())
+					g.roots[key] = []string{key}
+					return g.add(s, []any{spec, cfg, gs.Managed, binding.ID()})
+				}
+			}
+		}
 		if spec.Generate != nil {
 			s.Action = "generate"
 		}

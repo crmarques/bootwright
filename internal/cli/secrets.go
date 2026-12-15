@@ -164,7 +164,7 @@ func (c *command) listSecrets(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	_, waiting := providers.InstallationScope(b, state, ring)
+	waiting := providers.PendingOwners(b, state, ring)
 	used := map[string]bool{}
 	for _, refs := range b.Needs {
 		for _, ref := range refs {

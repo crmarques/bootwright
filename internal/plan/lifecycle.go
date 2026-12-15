@@ -29,7 +29,7 @@ func Contract(kind api.Kind) (Lifecycle, bool) {
 	case api.MachineImage:
 		return Lifecycle{"verify", "download", "digest", no, no, "catalog", no}, true
 	case api.Secret:
-		return Lifecycle{"verify generate", "generated", "keyring", "rotation", no, "keyring", no}, true
+		return Lifecycle{"verify generate enroll", "generated", "keyring", "rotation", no, "keyring", no}, true
 	case api.DNSServer, api.NTPServer, api.Registry, api.Proxy, api.ArtifactServer:
 		return Lifecycle{"configure", "managed", "native", "driver", no, "reobserve", "managed"}, true
 	case api.OpenShiftCluster:

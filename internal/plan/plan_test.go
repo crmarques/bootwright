@@ -394,3 +394,45 @@ func TestToolVersionIsNotDesiredState(t *testing.T) {
 		}
 	}
 }
+
+// Proves: GIT-6
+func TestOwnerOrdering(t *testing.T) {
+	b := example(t, "cloud-platform")
+	for _, run := range b.Runs {
+		if run.Binding.Addon.Name == "gitlab" {
+			run.Binding.Inputs.Values["management"] = map[string]any{"enrollment": "automatic", "account": map[string]any{"username": "gitops-manager", "email": "example@example.test", "displayName": "GitOps Manager"}, "token": map[string]any{"lifetimeDays": 90}}
+		}
+	}
+	for _, service := range []bool{false, true} {
+		var scope *api.TargetSet
+		if service {
+			scope = &api.TargetSet{Kind: api.AddonBinding, Names: []string{"git-server"}}
+		}
+		p, err := Build(b, scope, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		instance := ""
+		issued, server := false, false
+		for _, s := range p.Steps {
+			if s.Object == "AddonBinding/git-server" && s.FlowStep == "instance" && s.Action == "bootstrap" {
+				instance = s.ID
+			}
+			if s.Object == "Secret/gitlab-owner-token" {
+				if instance == "" || s.Action != "enroll" || !slices.Contains(s.Needs, instance) {
+					t.Fatal("unverified enrollment order")
+				}
+				issued = true
+			}
+			if s.Object == "GitServer/platform-git" {
+				if !issued {
+					t.Fatal("server before enrollment")
+				}
+				server = true
+			}
+		}
+		if instance == "" || server == service || issued == service {
+			t.Fatal("scope crossed enrollment boundary")
+		}
+	}
+}

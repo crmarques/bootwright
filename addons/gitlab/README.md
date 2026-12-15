@@ -97,7 +97,40 @@ bootwright secret reveal --name "$ROOT_SECRET" --part password --output-file "$P
 Protect and remove the file after use. Change the password in GitLab
 after first login. Replacing the initial Secret does not rotate the login.
 
-After installation, `bootwright secret enroll` requests a 90-day
+For automatic first enrollment on chart `10.6.1`, set this block under
+`spec.inputs.values` in the GitLab binding. Reserve a new username and
+a monitored mailbox. The controller keeps this input out of Helm values.
+
+```yaml
+management:
+  enrollment: automatic
+
+  account:
+    username: gitops-manager
+    email: bootwright@example.test
+    displayName: GitOps Manager
+
+  token:
+    lifetimeDays: 90
+```
+
+Review the privileged action in a full apply. The controller checks the
+installation and the Toolbox pod, then runs a fixed
+[runner](https://docs.gitlab.com/administration/operations/rails_console/)
+procedure once to create the [user](https://docs.gitlab.com/user/profile/account/create_accounts/)
+and [token](https://docs.gitlab.com/user/profile/personal_access_tokens/#create-a-personal-access-token-programmatically).
+This requires pod exec access in the GitLab namespace. The controller
+verifies both identities through HTTPS before releasing the token to the
+Git adapter. Its lifetime is 1–90 days. All subsequent management uses REST.
+A service-only apply stops before enrollment.
+
+If verification fails after issuance, keep the controller keyring and
+operation records for read-only verification on resume. If the response
+was lost, inspect the account and revoke any orphaned credential before
+attended repair. Never clear the reservation to repeat issuance.
+
+Omit `management` for manual enrollment. After installation,
+`bootwright secret enroll` requests a 90-day
 personal `api` token through the [user tokens API](https://docs.gitlab.com/api/user_tokens/).
 Supply temporary administrator authorization for that command only and
 revoke it immediately afterward. You can also supply an expiring personal

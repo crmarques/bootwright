@@ -75,7 +75,12 @@ func OpenCluster(config []byte, endpoint, binary string) (Cluster, error) {
 	return Cluster{config, binary}, nil
 }
 func (c Cluster) Command(ctx context.Context, in []byte, args ...string) ([]byte, error) {
-	return c.run(ctx, in, append([]string{"--request-timeout=30s"}, args...)...)
+	timeout := "--request-timeout=30s"
+	// A remote process may need longer than a single API read to start.
+	if len(args) > 0 && args[0] == "exec" {
+		timeout = "--request-timeout=5m"
+	}
+	return c.run(ctx, in, append([]string{timeout}, args...)...)
 }
 
 // VirtualizationVersion probes only the client and the configured host.
