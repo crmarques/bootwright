@@ -71,14 +71,20 @@ Bootwright delivers the declared resources. The native controllers and operator 
   which remain pinned to a named cluster. A site label or a changed
   declaration proves neither reachability nor failover.
 
-Before fleet delivery, verify a protected
-`/etc/bootwright/fleets/<context-id>/<fleet>.json` containing `context`,
-`fleet` (`Fleet/name`), `active` (hub cluster ID), `members` (names
-mapped to cluster IDs), `importOwner`, `fencing`, `recovery`, `checked`
-and `expires`. The verifier attests exclusive authority for at most
-15 minutes. For each member, read the accepted, available ACM
-`ManagedCluster` and match its `id.openshift.io` claim to the recorded
-OpenShift cluster ID. Keep the import under its named native owner.
+- **FLEET-21** Before each delivery of a binding that targets a Fleet,
+  Bootwright MUST admit `/etc/bootwright/fleets/<context-id>/<fleet>.json`,
+  a protected evidence file as [safety](../lifecycle/safety.md)
+  `Protected evidence files` states, with the fields of [Fleets file](#fleets-file)
+  and at most 15 minutes between `checked` and `expires`. Its `active` and
+  `members` MUST equal the recorded cluster IDs of the declared active hub
+  and members. For each member Bootwright MUST read the accepted, available
+  ACM `ManagedCluster`, match its `id.openshift.io` claim to the recorded
+  cluster ID and keep the import under the native owner that `importOwner`
+  names. A missing, expired or mismatched file blocks the delivery
+  (`safety.unknown-state`).
+
+The verifier who writes the file attests exclusive authority of the active
+hub for at most 15 minutes.
 
 ### Failover and members
 
@@ -103,12 +109,15 @@ A binding with `targets.kind: Fleet` names an add-on whose target kind is `Fleet
   See DEC-82.
 - **FLEET-10** Where a binding targets a Fleet, Bootwright MUST count the active hub as part of the identity of each `k8s` step of its add-on run, so that a step on a new active hub has no record.
   See DEC-82.
-- **FLEET-11** Before acting on a new active hub, Bootwright MUST verify
-  native evidence of one active writer, fencing of the former hub, member
-  access and restored management state. Verify storage availability and
-  Git access for the affected services. A changed declaration, a timeout
-  or an acceptance id cannot prove any of these facts. If evidence is
-  incomplete, block the move with `safety.unknown-state`.
+- **FLEET-11** Before acting on a new active hub, Bootwright MUST take
+  from the attested fleets file (FLEET-21) only the facts it cannot
+  observe: one active writer and the fencing of the former hub (`fencing`),
+  restored management state (`recovery`) and the native owner of each
+  import (`importOwner`). By native observation it MUST verify the active
+  hub's recorded cluster ID, member access through each `ManagedCluster`,
+  storage availability and Git access for the affected services. A changed
+  declaration, a timeout or an acceptance id cannot prove any of these
+  facts. If a fact is unproved, block the move with `safety.unknown-state`.
 - **FLEET-12** For an approved move, Bootwright MUST stage the existing
   fleet content on the verified new hub under the [handover rules](engine.md).
   Recheck fencing immediately before any write. Move the verified
@@ -144,26 +153,33 @@ Bootwright never treats a passive hub declaration as a restoration test.
   replication before authorizing recovery. A merged change, a stretched
   storage cluster or a passive hub alone proves no recovery capability.
 - **FLEET-17** Bootwright MUST leave hub backup and restore to the
-  supported vendor procedure. Before claiming site recovery, rehearse
-  restoration of management state and member access independently of
-  workload recovery.
+  supported vendor procedure. It MUST NOT treat a passive hub, a hub backup
+  or a restored hub as evidence of member access or of restored management
+  state; before acting on a restored hub it verifies both under FLEET-11.
 - **FLEET-18** Bootwright MUST NOT infer a second Git server from a passive
-  hub. Qualify the storage mode, hub recovery procedure and reachable Git
-  endpoint for the surviving site. Verify access to the intended revision
-  and required credentials before resuming reconciliation.
+  hub. Before resuming reconciliation on a surviving site, Bootwright MUST
+  verify that the declared Git endpoint answers, serves the intended
+  revision and accepts the required credentials. Until then it MUST keep
+  the affected children pinned (`safety.unknown-state`).
+
+Before claiming site recovery, the operator rehearses restoration of
+management state and member access independently of workload recovery,
+and qualifies the storage mode, the hub recovery procedure and the
+reachable Git endpoint for the surviving site.
 
 DEC-84 applies per deployment. After Git server loss, use the verified
 [recovery material](../lifecycle/state.md) and `recovery activate --point <point-id>`
 for controller recovery.
 
-- **FLEET-20** The [Metro-DR packages](../../examples/metro-dr/README.md)
-  MUST limit synchronous peering to two distinct managed members of one
-  Fleet and one policy. Leave generated DRClusters, S3 credentials and
-  controller-owned placement decisions to their native owners. Require
-  separate opt-in for passive restore. Reject an active schedule on a
-  passive hub or passive restore on a declared active hub. A declared
-  role never proves live ownership. No package may request activation,
-  fencing, failover or relocation as an installation side effect.
+The [Metro-DR packages](../../examples/metro-dr/README.md) state their own
+contract, and their package tests check it: synchronous peering is limited
+to two distinct managed members of one Fleet and one policy. Generated
+DRClusters, S3 credentials and controller-owned placement decisions stay
+with their native owners. Passive restore needs a separate opt-in. The
+packages reject an active schedule on a passive hub and passive restore on
+a declared active hub. A declared role never proves live ownership. No
+package requests activation, fencing, failover or relocation as an
+installation side effect.
 
 ## Scenarios
 
@@ -228,11 +244,13 @@ Proves: FLEET-14, FLEET-15.
 
 ### FLEET-S7 An unreachable old hub
 
-Proves: FLEET-11, FLEET-12.
+Proves: FLEET-11, FLEET-12, FLEET-21.
 
 - Given the operator names a new active hub while the old one is unreachable
 - When no independent evidence proves the old hub is fenced
 - Then the move is blocked and no new child or Git commit is created
+- When the fleets file names the new hub but a member's `ManagedCluster` claims another cluster ID
+- Then the move stays blocked with `safety.unknown-state`
 
 ### FLEET-S8 Overlapping selectors
 
@@ -254,7 +272,7 @@ The live rehearsal is required for each supported topology.
 
 ### FLEET-S10 A protected pair
 
-Proves: FLEET-9, FLEET-16, FLEET-17, FLEET-20.
+Proves: FLEET-9, FLEET-16, FLEET-17.
 
 Render the two selected members behind the active hub. Check that only
 the active hub gets the policy and the passive restore skips managed
@@ -285,3 +303,16 @@ A Fleet names the hubs and the member clusters of one fleet.
 | `spec.members.selector` | selector | no | | live | The member `OpenShiftCluster` objects by label, as `matchLabels` or `matchExpressions`. Exactly one of `names` or `selector`. |
 
 A Fleet without `spec.members` has no member clusters.
+
+### Fleets file
+
+| Field | Required value |
+| --- | --- |
+| `context` | The context id. |
+| `fleet` | `Fleet/<name>`. |
+| `active` | The recorded cluster ID of the active hub. |
+| `members` | Map of each member name to its recorded cluster ID. |
+| `importOwner` | Name of the native owner that keeps the member imports. |
+| `fencing` | Identifier of the external evidence that the former hub cannot write, nonempty. |
+| `recovery` | Identifier of the external evidence that hub management state was restored, nonempty. |
+| `checked`, `expires` | RFC 3339 times at most 15 minutes apart. |

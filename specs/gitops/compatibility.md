@@ -130,39 +130,39 @@ publishing a release change. A candidate cannot redirect live access.
 
 ### Before publication
 
-- **COMPATIBILITY-16** The operator MUST establish a protected merge or push
-  check of the exact prospective result. A trusted runner checks changed
-  repositories together with dependency commits. Pin checker, policy and
-  renderers independently of the proposal. Never run candidate playbooks,
-  expose private values or grant the checking job write credentials.
+- **COMPATIBILITY-16** Bootwright MUST refuse to publish a candidate
+  unless its admitted review (COMPATIBILITY-38) records that a protected
+  merge or push check passed on the exact prospective result
+  (`git.review-required`).
 - **COMPATIBILITY-17** Bootwright MUST invalidate approval if a base or a
   checked input moves. Require administrator review of the watched directory,
   bootstrap dependencies and access changes. Block failing or unproved
   candidates before publication. Automated writers use the same checks.
+- **COMPATIBILITY-38** Before each publication of a repository,
+  Bootwright MUST admit `/etc/bootwright/reviews/<context-id>/<repository>.json`,
+  a protected evidence file as [safety](../lifecycle/safety.md)
+  `Protected evidence files` states, with the fields of [Review file](#review-file)
+  and at most 15 minutes between `checked` and `expires`. The file MUST
+  match the project identity, HTTPS URL, branch, observed base, exact
+  candidate set, credential versions and packages of the transition. Each
+  intermediate set needs its own file. Bootwright MUST NOT copy the file
+  into the blueprint or the recovery archive. It MUST recheck the remote
+  ref before and after writing, and MUST recover a lost response only at
+  the approved result. A missing, expired or mismatched file grants no
+  authority (`git.review-required`).
 
-The controller consumes independent review through a root-owned JSON file
-at `/etc/bootwright/reviews/<context-id>/<repository>.json`. Only the
-trusted policy service or administrator may install it. Keep it outside
-both the blueprint and the recovery archive. The [review record](../../internal/providers/publication.go)
-binds the project identity, HTTPS URL, branch, observed base (empty for
-proved absence), exact candidate set, credential versions and expiration.
-The checker must verify all three levels, administrator approval, project
+The operator establishes the protected merge or push check. A trusted
+runner checks changed repositories together with dependency commits, with
+checker, policy and renderers pinned independently of the proposal. It
+never runs candidate playbooks, exposes private values or holds write
+credentials. Only the trusted policy service or administrator installs the
+review, after verifying all three levels, administrator approval, project
 identity, exclusive grant scope, protected history and server enforcement
-on the exact transition before releasing the record. Each intermediate
-set needs its own proof. An expired or mismatched record grants no
-authority. The controller rechecks the remote ref before and after writing.
-A lost response is recoverable only at the approved result.
+on the exact transition.
 
 For each child step, `git check` reports `checks.renders` keyed by
-step ID. The independent reviewer supplies the following fields under
-`renders` in the same protected review.
-
-| Field | Evidence |
-| --- | --- |
-| `controller` | The checked `profile` and `resources` digests. The profile binds step, folder, grant, release name, target capabilities and exact tool pin. |
-| `engine` | Digest of the engine's pre-sync manifests from the same commit and options. Never copy the controller digest as evidence. |
-| `instanceUID` | Live ArgoCD instance UID. |
-| `deployment`, `deploymentUID`, `generation` | Name, UID and observed generation of its serving repo-server Deployment. |
+step ID. The independent reviewer supplies the [render evidence](#render-evidence)
+under `renders` in the same protected review.
 
 Use an isolated, sync-disabled validation Application with the reviewed
 source, destination and options when the child does not exist. Obtain
@@ -190,26 +190,29 @@ sets and verifies the exact staging policy before the push.
 A retry may reuse a staging ref only at that commit. Keep the ref while
 a child or a recovery point needs it.
 
-For [history replacement](git.md), keep the protected branch policy active.
-An external policy service must restrict its exception to the reviewed
-project, branch, current commit and replacement commit, for one update.
-In the review, `force` names a distinct keyring `secret` and `version`,
-sets `singleUpdate` to true and gives an RFC 3339 `expires` no later than
-the review expiration or 15 minutes after `checked`, whichever comes first.
-Ordinary publication rejects a review containing this exception.
-For managed Git, use the adapter to verify project identity, ownership,
-branch policy and closure of temporary grants before and after the
-attempt. Never widen force-push rights for all writers. A managed installation lacking
-an independent single-update mechanism cannot use this operation.
+- **COMPATIBILITY-39** For [history replacement](git.md), Bootwright MUST
+  require in the review a `force` exception with the fields of
+  [Review file](#review-file), and MUST refuse ordinary publication with a
+  review that holds one (`git.review-required`). Bootwright MUST NOT change
+  branch protection or widen force-push rights for any writer. For managed
+  Git it MUST verify through the adapter the project identity, ownership,
+  branch policy and closure of temporary grants before and after the
+  attempt. A managed installation that lacks an independent single-update
+  mechanism MUST refuse the operation.
+- **COMPATIBILITY-40** Bootwright MUST record the review digest before
+  attempting a replacement push. After any outcome, including interruption,
+  Bootwright MUST block further publication of that repository
+  (`git.protection-required`) until it admits
+  `/etc/bootwright/closures/<context-id>/<repository>.json`, a protected
+  evidence file as [safety](../lifecycle/safety.md) `Protected evidence files`
+  states, with the fields of [Closure file](#closure-file), even when the
+  server already has the requested revision. A closure has no `expires`. It
+  stays valid until the next approved replacement.
 
-The controller records the review digest before attempting the push.
-After any outcome, including interruption, the independent service
-checks branch protection and revokes the exception. It writes a root-owned
-`/etc/bootwright/closures/<context-id>/<repository>.json` with `review`
-equal to that digest, `protected` and `revoked` both true, and `checked`
-set to the time of verification. A missing or stale closure blocks
-publication even when the server already has the requested revision.
-Keep the closure available until the next approved replacement.
+The external policy service keeps the protected branch policy active and
+restricts its exception to the reviewed project, branch, current commit and
+replacement commit, for one update. After the attempt it checks branch
+protection, revokes the exception and writes the closure.
 
 For an import, identify the actual server head in `commits` and verify the
 recorded project, branch, reader grant and branch protection. Import reads
@@ -270,9 +273,9 @@ For a disagreement between a package and Git, choose one repair.
   identify the failed check and applicable repairs. For package mismatch
   give both alternatives. Use `next` for inspection and `details.alternatives`
   for mutually exclusive commands.
-- **COMPATIBILITY-31** After confirmed Git server loss, Bootwright MUST
-  name `git update --name <name> --from-dir <dir> --local` as the
-  local repair. Recheck the changed set and obtain fresh recovery approval
+- **COMPATIBILITY-31** While the Git server is [lost](git.md#git-server-loss),
+  Bootwright MUST name `git update --name <name> --from-dir <dir> --local`
+  as the local repair. Recheck the changed set and obtain fresh recovery approval
   before restoring it. A network outage alone never authorizes recovery.
 
 ### `git check`
@@ -433,6 +436,44 @@ Proves: COMPATIBILITY-16, COMPATIBILITY-17.
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `compatibility.not-compatible` | blocked | COMPATIBILITY-25 | Repair Git: revert the commit, or add a package version that follows Git and name it in the binding and in `metadata.yaml`. After confirmed loss, commit the repair with `git update --name <name> --from-dir <dir> --local`. Then run the same command again. |
+| `compatibility.not-compatible` | blocked | COMPATIBILITY-25 | Repair Git: revert the commit, or add a package version that follows Git and name it in the binding and in `metadata.yaml`. While the server is lost, commit the repair with `git update --name <name> --from-dir <dir> --local`. Then run the same command again. |
 | `compatibility.source-unknown` | blocked | COMPATIBILITY-15 | Make the declared source answer, then run the same command again. |
 | `compatibility.commit-not-compatible` | note | COMPATIBILITY-21 | Repair Git before an `apply` needs the folder. `git check` shows the details. |
+
+## Fields
+
+### Review file
+
+| Field | Required value |
+| --- | --- |
+| `context` | The context id. |
+| `repository`, `projectID`, `url`, `branch` | The repository name, its recorded project identity, HTTPS URL and watched branch. |
+| `base` | The observed head of the branch, or empty for proved absence. |
+| `commits` | The exact candidate commit of each repository in the set. |
+| `credentials` | The version of each controller credential that the transition uses. |
+| `packages` | The identity of each admitted package that the candidate uses. |
+| `protected`, `administratorReviewed`, `compatible`, `scopedGrants` | Each true. |
+| `checked`, `expires` | RFC 3339 times at most 15 minutes apart. |
+| `stagingBranch` | For a staged layer whose candidate differs from the base: `bootwright-stage-` followed by the candidate commit ID. |
+| `renders` | For each child step, the [render evidence](#render-evidence), keyed by step ID. |
+| `inventory` | For removal, replacement or a sensitive addition in a transferred inventory: the digests of the previous and proposed Kubernetes resource lists in order, keyed by step ID ([engine](engine.md)). |
+| `engineGrants` | For external Git: the version of each engine reader's `readCredentialsRef` Secret, keyed by target cluster. |
+| `force` | Only for history replacement: a distinct keyring `secret` and `version`, `singleUpdate` true, and an RFC 3339 `expires` no later than the file's `expires` or 15 minutes after `checked`, whichever comes first. |
+
+### Render evidence
+
+| Field | Required value |
+| --- | --- |
+| `controller` | The checked `profile` and `resources` digests. The profile binds step, folder, grant, release name, target capabilities and exact tool pin. |
+| `engine` | Digest of the engine's pre-sync manifests from the same commit and options. Never a copy of the controller digest. |
+| `instanceUID` | Live ArgoCD instance UID. |
+| `deployment`, `deploymentUID`, `generation` | Name, UID and observed generation of its serving repo-server Deployment. |
+
+### Closure file
+
+| Field | Required value |
+| --- | --- |
+| `context` | The context id. |
+| `review` | The digest of the review that the controller recorded before the attempt. |
+| `protected`, `revoked` | Each true. |
+| `checked` | RFC 3339 time of the verification, later than the start of the attempt. |

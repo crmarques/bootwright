@@ -71,8 +71,8 @@ The general rules are in [safety](../lifecycle/safety.md).
 | Project of a pair | The owner mark. | The next `apply` creates it again. |
 | Engine's Git credential | The owner mark. | The next `apply` places it again. |
 | Root Application | The owner mark. | The next `apply` creates it again ([ENGINE-34](#the-hand-off)). |
-| Child Application | Recorded cluster id, namespace, name, UID, source, project, destination and root tracking identity after adoption. | Before transfer, observe the staged request. After transfer the root reconciles it. |
-| Managed resource | Recorded cluster id, API group, kind, namespace, name, UID and managing child, or verified direct creation before transfer. | The responsible writer decides. An unknown or conflicting identity blocks adoption or removal. |
+| Child Application | Recorded cluster id, namespace, name, UID, source, project, destination and root tracking identity after transfer. | Before transfer, observe the staged request. After transfer the root reconciles it. |
+| Managed resource | Recorded cluster id, API group, kind, namespace, name, UID and managing child, or verified direct creation before transfer. | The responsible writer decides. An unknown or conflicting identity blocks transfer or removal. |
 
 The request records a creation intent before issuing a write. A matching
 name or cluster ownership alone cannot prove who owns an existing resource.
@@ -144,15 +144,21 @@ engine's add-on run is not part of the bootstrap set and needs no
   renderer parity, project restrictions, credential scope and child
   health on the upgraded engine before resuming hand-offs.
 
-For engine upgrades, the independent reviewer supplies
-`/etc/bootwright/engine-upgrades/<context-id>/<cluster>.json`. Bind
-`cluster` to the cluster ID, `fromPackage` and `toPackage` to the package
-digests and `fromCSV` and `toCSV` to the transition. Verify `subscriptionUID`,
-`planUID`, `planDigest` and `expires` before manual approval. Compute
-the digest over the JSON array of CSV names, generation and resolved
-`status.plan` in that order. A subsequent generation cannot use the initial
-approval. Once a child owns a Subscription, Bootwright observes the
-installed CSV and pending plan without approving it.
+- **ENGINE-43** Before approving the InstallPlan of an engine upgrade
+  (ENGINE-11), Bootwright MUST admit
+  `/etc/bootwright/engine-upgrades/<context-id>/<cluster>.json`, a
+  protected evidence file as [safety](../lifecycle/safety.md)
+  `Protected evidence files` states, with the fields of
+  [Engine upgrade file](#engine-upgrade-file) and at most 15 minutes
+  between `checked` and `expires`. It MUST compute `planDigest` over the
+  JSON array of CSV names, generation and resolved `status.plan`, in that
+  order, and MUST NOT use the file for a later generation. A missing,
+  expired or mismatched file blocks the approval
+  (`packages.approve-mismatch`). Once a child owns a Subscription,
+  Bootwright MUST observe the installed CSV and pending plan without
+  approving it.
+
+The independent reviewer writes the file for one transition.
 
 A transferred inventory records each resource key, UID and cluster ID.
 Removal, replacement and sensitive additions require `inventory` in
@@ -177,7 +183,7 @@ infrastructure packages. It needs no Git server, engine, layer or Application.
   rendering in the declared layer. Compare it with the new candidate
   before activating any child. Require ENGINE-21 and ENGINE-30 to 34,
   including native identity checks. Reject unrelated changes during
-  adoption. After interruption, inspect the pinned child and its resources
+  the transfer. After interruption, inspect the pinned child and its resources
   before resuming. An incomplete transfer authorizes no competing update.
   Once transferred, ENGINE-1 applies. A future outage cannot undo it.
 - **ENGINE-41** Bootwright MUST use the same [retirement rules](../lifecycle/destroy.md)
@@ -246,9 +252,10 @@ uses the [recorded identities](../lifecycle/destroy.md).
 
 - **ENGINE-21** When a directly executed step is destined for Git,
   Bootwright MUST check that controller and engine profiles render and
-  apply the same content with the same options. Verify the live engine
-  profile before transfer and refuse
-  unsupported renderer or admission differences
+  apply the same content with the same options, against the
+  [render evidence](compatibility.md#render-evidence) of the protected
+  review. Verify the live engine profile before child creation, promotion
+  and transfer, and refuse unsupported renderer or admission differences
   (`engine.invalid`).
 
 ### The project and the Git credential
@@ -292,8 +299,9 @@ uses the [recorded identities](../lifecycle/destroy.md).
   Require explicit repository, engine, destination and access in the same
   binding. Compare the resolved grant against the previous grant even
   when only target labels changed.
-  Include new targets. Show the cluster, repository and old and proposed
-  permissions. Before activation verify current content, project policy
+  Include new targets. Turning on `grantClusterAdmin` for a cluster, new
+  or existing, is a `trust` effect that names the cluster. Show the
+  cluster, repository and old and proposed permissions. Before activation verify current content, project policy
   and who can change the source or routing. A reduction must identify
   affected consumers and preserve the [retirement rules](../lifecycle/destroy.md).
 - **ENGINE-27** Bootwright MUST NOT write a project, an engine's Git
@@ -325,7 +333,7 @@ Disabling self-heal alone cannot fence future syncs. A later
   defer creating the child until Git is published. Before the child syncs,
   compare the directly applied resources with the rendered candidate and
   block unexpected changes, replacements, deletion or ownership conflict.
-  Permit only the verified tracking metadata change on adoption. Keep each
+  Permit only the verified tracking metadata change on transfer. Keep each
   child pinned until activation.
 
 [Package checks](packages.md) gate each step. For example, the FDF
@@ -354,7 +362,7 @@ children keep reconciling while new children are staged.
   approved revision and its tracking of each expected child. For each child
   verify identity, effective source URL, path, revision, renderer, project,
   destination, successful sync, health and native readiness. Verify each
-  directly applied object's UID and allowed changes after adoption. Record
+  directly applied object's UID and allowed changes after transfer. Record
   the exact revisions, identities and transfer before reporting success.
   A newer head needs fresh validation. A synced root alone never suffices.
 - **ENGINE-34** On interruption Bootwright MUST inspect the accepted Git
@@ -404,7 +412,7 @@ ENGINE-33.
 - And it creates the Application `metallb-operator`, pinned to the commit
   that holds its folder, and waits until the step is `done`
 - And when every step of `ocp-east` and `infra-basic` is `done`, it creates
-  `root-infra-basic`, verifies adoption and records each healthy child revision
+  `root-infra-basic`, verifies the transfer and records each healthy child revision
 
 ### ENGINE-S2 The Git server's add-on runs on `hub-east`
 
@@ -503,6 +511,18 @@ A route through that Fleet supplies the same binding and permissions to
 planning, rendering and execution. A second route for the same repository
 directly on the hub fails admission. An unrelated hub gains no grant.
 
+### ENGINE-S11 Cluster administrator rights for an engine
+
+Proves: ENGINE-3, ENGINE-26.
+
+- Given an engine binding that selects `hub-east` and `ocp-east` with vendor permissions
+- When the operator sets `grantClusterAdmin: true` and runs `bootwright apply --dry-run`
+- Then the plan shows one `trust` effect for each of `hub-east` and `ocp-east`, and an acceptance id
+- When the operator runs `bootwright apply --yes` without that id
+- Then the elevation is refused, and the engine's permissions do not change
+- When a new cluster later matches the binding
+- Then its elevation is a new `trust` effect that names that cluster
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
@@ -542,3 +562,15 @@ policy. It chooses no folders: `AddonBinding` objects do that.
 | `spec.readCredentialsRef` | string | external Git only | | live | A `token` or `usernamePassword` Secret for this pair alone. Select one named OpenShift cluster. |
 | `spec.initialSyncPolicy.selfHeal` | boolean | yes | | initial | First `selfHeal` of the Application files, unless the step's package or the Git server rule sets it. |
 | `spec.initialSyncPolicy.prune` | boolean | yes | | initial | First `prune` of the Application files, unless the step's package sets it. |
+
+### Engine upgrade file
+
+| Field | Required value |
+| --- | --- |
+| `context` | The context id. |
+| `cluster` | The recorded cluster ID. |
+| `fromPackage`, `toPackage` | The digests of the installed and the proposed engine package. |
+| `fromCSV`, `toCSV` | The installed and the proposed CSV of the transition. |
+| `subscriptionUID`, `planUID` | The UIDs of the live Subscription and InstallPlan. |
+| `planDigest` | SHA-256 of the JSON array of CSV names, generation and resolved `status.plan`, in that order. |
+| `checked`, `expires` | RFC 3339 times at most 15 minutes apart. |

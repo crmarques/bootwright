@@ -130,28 +130,38 @@ cannot undo an installed upgrade.
 
 ### Rebuild evidence
 
-For a new installation whose Git and input versions differ, supply a
-root-owned JSON review at
-`/etc/bootwright/releases/<context-id>/<cluster>.<method>.json`. Keep the file and
-its parent directories outside Git and protected from untrusted writes.
+The review guards a new installation whose Git and input versions differ:
+the cluster is built from a release that its inputs do not name. With equal
+versions the ordinary install path applies (VERSIONS-5).
+
+- **VERSIONS-24** Before a new installation whose Git and input versions
+  differ, Bootwright MUST admit
+  `/etc/bootwright/releases/<context-id>/<cluster>.<method>.json`, a
+  protected evidence file as [safety](../lifecycle/safety.md)
+  `Protected evidence files` states, with the fields of the table below
+  and at most 15 minutes between `checked` and `expires`, and MUST match it
+  to the operation as `Rebuild evidence` states. A missing, expired or
+  mismatched file blocks the installation (`compatibility.source-unknown`).
+
 The independent reviewer checks vendor support, payload availability,
 signatures, and the installer and client archives before issuing the
-review. Bootwright matches the review to the following inputs.
+review.
 
-| Fields | Required value |
+| Field | Required value |
 | --- | --- |
 | `context`, `cluster` | Context ID and target name |
 | `blueprint`, `repository`, `commit` | Exact blueprint commit, layer name and layer commit |
 | `method` | `direct` or `replay` |
-| `checked`, `expires` | UTC timestamps in RFC 3339 format enclosing the current time |
+| `checked`, `expires` | UTC timestamps in RFC 3339 format, at most 15 minutes apart, enclosing the time of admission |
 | `available`, `signaturesVerified`, `supported` | Each must be true |
 | `connected` | True for connected replay. A disconnected request requires VERSIONS-11 and the evidence proposed in VERSIONS-12. Refuse it while DEC-90 is open. |
 | `build.version`, `build.image` | Initial release and full payload pullspec pinned by SHA-256 |
 | `build.artifacts` | Map of catalog names to SHA-256 hashes without a prefix. Include the initial `openshift-install-<version>` or `openshift-install-fips-<version>` and `openshift-clients-<version>` for every release visited. |
 | `build.steps` | For replay, each Git step in order with its resolved `image`. Omit for direct installation. |
 
-An expired review can be renewed for the same build. A new digest, method
-or route cannot replace an in-progress installation. The controller checks
+An expired review can be renewed for the same build. Later checks of an
+admitted review require the same file digest, not an unexpired time. A new
+digest, method or route cannot replace an in-progress installation. The controller checks
 the live update recommendation before each request. When the response is
 lost, it reads the native updater and the recorded request before deciding
 whether to wait, record completion or stop for inspection. A running
@@ -163,10 +173,14 @@ installation never uses the rebuild flag as upgrade authorization.
   check the selected Subscription, catalog, channel and `startingCSV` against
   the first InstallPlan as specified in [packages](packages.md). A different
   version or unexpected dependency blocks approval.
-- **VERSIONS-16** For Git-managed operators the upgrade owner MUST keep
-  the desired install version and catalog in Git in step with the approved
-  upgrade. Bootwright MUST NOT approve later InstallPlans for those
-  operators. The engine's own [upgrade](engine.md) has a separate owner.
+- **VERSIONS-16** For Git-managed operators Bootwright MUST NOT approve
+  later InstallPlans, and MUST report the difference between the installed
+  CSV and the version that Git names under VERSIONS-18. The engine's own
+  [upgrade](engine.md) has a separate owner.
+
+The upgrade owner keeps the desired install version and catalog in Git in
+step with the approved upgrade.
+
 - **VERSIONS-17** The Subscription selects its catalog by `source` and
   `sourceNamespace`. An add-on that supplies the CatalogSource MUST pin
   its image by SHA-256 digest in the same [step folder](packages.md#checks-and-approve).

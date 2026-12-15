@@ -126,36 +126,31 @@ The marks and context id stay in protected storage and recovery material
 ### GitLab adapter
 
 - **GIT-5** The supplied GitLab package MUST install the pinned namespaced
-  OpenShift release manifest after cert-manager, wait for the CRD,
-  certificate and controller, and deploy a GitLab CR using a chart
-  supported by that release. Keep the manifest local for bootstrap and
-  transfer the same resources to Git. Do not install GitLab through OLM.
-  Require a [supplier and recovery procedure](bindings.md#direct-delivery)
-  per external requirement. Service topology belongs to the package.
-  The initial managed profile uses one PostgreSQL instance and one Redis
-  instance. It makes no availability guarantee. Preserve retained volumes
-  and existing credentials during repair. A Git copy protects selected
-  repository history, not the database, buckets, platform secrets or CI data.
-  Configure optional LDAPS and OIDC through object references and separate
-  client Secrets. Reject mismatched issuers, callbacks and endpoints. Keep
+  OpenShift release manifest after cert-manager, from its local copy and
+  not through OLM, and deploy a GitLab CR with a chart that release
+  supports. It MUST transfer the same resources to Git after bootstrap.
+  It MUST verify authenticated TLS access to the database, Redis and every
+  required bucket before starting the instance, and verify the served
+  endpoint from every consumer before hand-off. It MUST preserve retained
+  volumes, data services and existing credentials during repair, reject
+  mismatched LDAPS and OIDC issuers, callbacks and endpoints, and keep
   automatic identity linking and unrestricted account creation disabled.
-  Before starting the instance, verify authenticated TLS access to the
-  database, Redis and all required storage buckets using the package inputs.
-  For a self-contained deployment, resolve these inputs from the
-  `gitlab-services` binding on the GitLab target. Include its volumes,
-  bucket declarations and credentials in the bootstrap dependency graph.
-  Require the same probes and recovery evidence for managed dependencies.
-  Keep the data services and their persistent volumes across GitLab repairs.
-  Verify the actual endpoint once it is serving. Recheck from every
-  consumer before hand-off. A failing probe blocks dependents
-  (`apply.step-failed`).
+  A failing probe blocks dependents (`apply.step-failed`). The
+  [GitLab package](../../addons/gitlab/README.md) describes its inputs,
+  services and directory sign-in.
 
-- **GIT-6** For managed GitLab, the adapter MUST use the GitLab REST API over verified HTTPS.
-  A dedicated non-admin user supplies an expiring personal `api` token
-  through `managementTokenRef`. The account creates the private top-level group
-  and retains Owner access. Reject bot and administrator accounts.
-  On a fresh server, complete first login and
-  supply this credential before configuring Git. Never use the initial
+A Git copy protects selected repository history, not the GitLab database,
+buckets, platform secrets or CI data. For a self-contained deployment the
+[gitlab-services](../../addons/gitlab-services/README.md) binding supplies
+those services, and the bootstrap set includes them. Each external
+requirement needs a [supplier and recovery procedure](bindings.md#direct-delivery).
+
+- **GIT-6** For managed GitLab, Bootwright MUST use the GitLab REST API
+  over verified HTTPS through its adapter. It MUST accept through
+  `managementTokenRef` only an expiring personal `api` token of a dedicated
+  non-administrator user that created the private top-level group and
+  keeps Owner access, and MUST reject bot and administrator accounts
+  (`git.invalid`). Never use the initial
   password as an API credential or expose the Owner token to a package,
   Git client or engine. Verify the group identity, policy and membership.
   Store GitLab-issued group credentials separately for controller fetch
@@ -167,14 +162,22 @@ The marks and context id stay in protected storage and recovery material
   Revoke it and verify closure on exit and before retry. Only the Owner
   manages group tokens. [Rotation](../trust/secrets.md) governs retirement.
 
+On a fresh GitLab server the operator completes the first login and
+stores this credential before Bootwright configures Git.
+
 ### Gitea adapter
 
-- **GIT-62** For Gitea the operator MUST enroll a dedicated site administrator
-  on a dedicated instance for restricted service account creation. The
-  adapter uses the organization and repository APIs. It grants read and
-  write separately and limits protected branch pushes to the writer team.
-  Account retirement disables login and verifies the exact identity.
-  [Gitea](../../addons/gitea/README.md) describes installation and renewal.
+- **GIT-62** For Gitea, Bootwright MUST verify through the Gitea API that
+  the account of `managementTokenRef` is a site administrator, and MUST
+  refuse another account (`git.invalid`). It MUST use that account only to
+  create restricted service accounts, and the organization and repository
+  APIs for the rest. It MUST grant read and write separately and limit
+  protected branch pushes to the writer team. Account retirement MUST
+  disable login and verify the exact identity.
+
+The operator enrolls a dedicated site administrator on a dedicated
+instance. [Gitea](../../addons/gitea/README.md) describes installation and
+renewal.
 
 ### The copy
 
@@ -197,10 +200,12 @@ The marks and context id stay in protected storage and recovery material
   compatible existing content and block conflicts before publishing.
 - **GIT-8** Bootwright MUST read the content of a repository only from its
   copy, never from the server.
-- **GIT-9** While a repository is not published, or its Git server is lost,
+- **GIT-9** While a repository is not published, or its Git server is
+  [lost](#git-server-loss),
   Bootwright MUST commit only to the copy; so does `git update --local`
   at any time ([state](../lifecycle/state.md)).
-- **GIT-10** While a repository is published and its server is not lost,
+- **GIT-10** While a repository is published and its server is not
+  [lost](#git-server-loss),
   Bootwright MUST advance the local branch for an operation or an online
   `git update` only after the server has accepted that change.
 - **GIT-11** Bootwright MUST condition each branch update on the exact
@@ -397,6 +402,24 @@ new layer while its prerequisites are pending. If the change cannot safely
 pass through each intermediate state, split it into compatible changes or
 keep it blocked.
 
+### Git server loss
+
+- **GIT-64** Bootwright MUST record `lost` as a state of a `GitServer`, and
+  MUST treat the server as lost only while that state is recorded. It MUST
+  set `lost` for a managed server only when an observation answers `absent`
+  for the owned hosting objects of the run that `spec.managed.addonBindingRef`
+  names, and for an external server only through an attended `trust`
+  effect of `recovery activate --point` that names the server. `--yes`
+  never accepts that effect. A timeout, a refused connection, an
+  authentication failure or a network partition MUST NOT set it. Only a
+  completed `recovery activate --point` that verified the replacement
+  server under GIT-45 MUST clear it.
+
+While a server is lost, GIT-9 routes commits to the copy, and
+[APPLY-22](../lifecycle/apply.md), [STATE-62 and STATE-73](../lifecycle/state.md)
+and [COMPATIBILITY-31](compatibility.md) apply. `git list` and `status`
+show its repositories as `lost`.
+
 ### A rebuilt server
 
 - **GIT-45** Bootwright MUST fence the old writer before republishing after
@@ -428,6 +451,7 @@ the last sync back:
 | `diverged` | Neither branch continues the other, or a lost controller left the copy without commits. |
 | `not-published` | The repository is not on the server yet. |
 | `unreachable` | The server did not answer. |
+| `lost` | The server is recorded as lost (GIT-64). |
 
 - **GIT-46** `git list`, `git log` and `git clone` MUST read
   only the copy and the result of the last sync back.
@@ -444,9 +468,12 @@ the last sync back:
   MUST make the server's branch equal to the copy's branch, as a `data-loss`
   effect that names each server commit that is lost. This requires a
   [single-update grant](compatibility.md#before-publication) for the branch, an exact
-  expected remote commit and the normal candidate checks. Restore and
-  verify branch protections on every exit, including interruption recovery.
-  Block further writes until protection is proved.
+  expected remote commit and the normal candidate checks. Bootwright MUST
+  NOT change branch protection itself. On every exit, including
+  interruption recovery, it MUST verify through the closure file
+  (COMPATIBILITY-40) that the single-update exception is closed and that
+  branch protection is active. Until both are proved it MUST block further
+  writes to the repository (`git.protection-required`).
 - **GIT-52** If the operator runs `git publish` without `--force` on a
   diverged repository, Bootwright MUST refuse (`git.diverged`).
 - **GIT-53** If the server does not answer, `git publish` MUST refuse
@@ -603,17 +630,30 @@ first group token. Verify its saved ID before issuing the second. Refuse
 a changed group, missing token value, wider scope or unclosed temporary
 grant. Repeating a completed bootstrap performs reads only.
 
+### GIT-S21 A Git server is lost
+
+Proves: GIT-9, GIT-64.
+
+- Given a published `management` repository on the managed server of `hub-east`
+- When `hub-east` times out for an hour
+- Then the server is not lost, and `git list` shows `unreachable`
+- When the observation of `hub-east` and its Machines answers `absent`
+- Then the server is recorded as `lost`, and `bootwright apply` refuses with `state.recovery-required`
+- And `bootwright git update --name management --from-dir ./fix --local` commits to the copy only
+- When `bootwright recovery activate --point <point-id>` rebuilds and verifies the server
+- Then the `lost` state is cleared
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
 | `git.sync-required` | refused | The published head and controller copy need synchronization before the requested operation. | Inspect `bootwright git list` and reconcile local and remote history before retrying. |
-| `git.protection-required` | refused | GIT-51. Protection or grant closure remains unverified after a replacement attempt. | Verify the branch policy and revocation with the independent reviewer before another write. |
-| `git.review-required` | refused | GIT-16 | Obtain independent review of this exact set of revisions and grants. |
+| `git.protection-required` | blocked | GIT-51, COMPATIBILITY-40: protection or closure of the exception remains unverified after a replacement attempt. | Have the independent policy service verify the branch policy and the revocation of the exception and install the closure file, then run the same command again. |
+| `git.review-required` | refused | GIT-16, COMPATIBILITY-16, COMPATIBILITY-38, COMPATIBILITY-39 | Have the trusted policy service install a review of this exact set of revisions and grants at `/etc/bootwright/reviews/<context-id>/<repository>.json`, then run the same command again. |
 | `git.diverged` | refused | GIT-18, GIT-52, and `git update` of a published `blueprint` ([state](../lifecycle/state.md)) | Choose: `bootwright git import --name <n>` keeps the server's history; `bootwright git publish --name <n> --force` keeps the copy. |
 | `git.server-unreachable` | note | GIT-25 | Restore access and sync before starting new work. Check the last successful independent copy. |
 | `git.server-required` | refused | GIT-30, GIT-53, and `git update` or `recovery reconstruct --from-git` ([state](../lifecycle/state.md)): the command must reach the Git server, and the repository is not published, or the server does not answer or refuses the push. | Read the server's message. Run the same command when the server answers. To publish first, run `bootwright apply`. For `git update` while the server is lost, run it with `--local`. |
-| `git.invalid` | refused | [PLAN-47](../lifecycle/plan.md), GIT-4, GIT-5, GIT-31, GIT-37, GIT-40, GIT-56, GIT-60. Missing pin or seed input, invalid server binding, repository name, reserved or overlapping path. | Correct the field that the message names, then run `bootwright validate`. |
+| `git.invalid` | refused | [PLAN-47](../lifecycle/plan.md), GIT-4, GIT-5, GIT-6, GIT-31, GIT-37, GIT-40, GIT-56, GIT-60, GIT-62. Missing pin or seed input, invalid server binding, repository name, reserved or overlapping path. | Correct the field that the message names, then run `bootwright validate`. |
 
 GIT-12 and GIT-15 raise `apply.step-failed` ([apply](../lifecycle/apply.md)), GIT-54
 raises `destroy.in-use` ([destroy](../lifecycle/destroy.md)), and GIT-49

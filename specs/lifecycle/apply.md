@@ -170,7 +170,7 @@ The next operation observes each `unknown` step before it decides it.
   of a new repository needs no previous fetch.
 - **APPLY-21** When steps wait and no step is `failed`, `unknown` or blocked,
   Bootwright MUST end the command with exit code 4.
-- **APPLY-22** After positive proof of Git server loss, Bootwright MUST
+- **APPLY-22** When a Git server is [lost](../gitops/git.md#git-server-loss), Bootwright MUST
   require a [recovery point](state.md) before replacement.
   Planned teardown with a successful final sync and a preserved local
   authority follows [destroy](destroy.md).
