@@ -51,7 +51,7 @@ objects. This table gives the rule that every row follows.
   it MUST create it with the owner mark of its context.
 - **SAFETY-2** When an observation finds a native object with the expected
   name or place whose ownership proof does not hold, Bootwright MUST report it
-  as `foreign` and MUST NOT change, adopt or remove it.
+  as `foreign` and MUST NOT change, record as its own or remove it.
 - **SAFETY-3** When an observation gives no answer (no connection, a timeout,
   no permission, or an answer that does not make sense), Bootwright MUST treat
   the state as `unknown` and MUST NOT treat it as `absent`.

@@ -75,7 +75,7 @@ Record the prior identities and disposition through recovery. Never infer a
 new run from missing files, a rename or a renewed label match. Reactivation
 requires a reviewed [migration](#a-new-package-version) that explicitly
 names the old disposition and the new run. Resolve conflicting live
-identities first. A detached effect cannot be silently adopted.
+identities first. A detached effect cannot be silently taken back.
 
 The marks and context id stay in protected storage and recovery material
 ([state](../lifecycle/state.md)), and no secret value reaches Git
@@ -481,6 +481,10 @@ the last sync back:
 - **GIT-54** If the repository is still declared, `git delete` MUST
   refuse (`destroy.in-use`).
 - **GIT-55** `git delete` MUST NOT change anything on the Git server.
+- **GIT-65** If `preflight` finds a repository whose last publication did
+  not finish, or whose state is `ahead` or `behind`, Bootwright MUST refuse
+  it (`git.sync-required`) and name the repository. For `ahead` it MUST
+  name `git publish`, and for `behind` it MUST name `git sync`.
 
 `git publish`, `git import` and `git delete` are refused while
 an operation runs in the context ([safety](../lifecycle/safety.md)).
@@ -647,7 +651,7 @@ Proves: GIT-9, GIT-64.
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `git.sync-required` | refused | The published head and controller copy need synchronization before the requested operation. | Inspect `bootwright git list` and reconcile local and remote history before retrying. |
+| `git.sync-required` | refused | GIT-65 | Inspect `bootwright git list`, then run `bootwright git publish` for `ahead` or `bootwright git sync` for `behind`. Resolve an unfinished publication first. |
 | `git.protection-required` | blocked | GIT-51, COMPATIBILITY-40: protection or closure of the exception remains unverified after a replacement attempt. | Have the independent policy service verify the branch policy and the revocation of the exception and install the closure file, then run the same command again. |
 | `git.review-required` | blocked | GIT-16, COMPATIBILITY-16, COMPATIBILITY-38, COMPATIBILITY-39 | Have the trusted policy service install a review of this exact set of revisions and grants at `/etc/bootwright/reviews/<context-id>/<repository>.json`, then run the same command again. |
 | `git.diverged` | refused | GIT-18, GIT-52, and `git update` of a published `blueprint` ([state](../lifecycle/state.md)) | Choose: `bootwright git import --name <n>` keeps the server's history; `bootwright git publish --name <n> --force` keeps the copy. |
@@ -669,12 +673,12 @@ an authorized replacement (GIT-58). Access rotation must preserve identity.
 | Field | Type | Req | Default | Change | Meaning |
 | --- | --- | --- | --- | --- | --- |
 | `spec.managed` | object | one of | | immutable | Bootwright provisions the server. |
-| `spec.managed.addonBindingRef` | string | yes | | initial | The `AddonBinding` that installs the server. It selects exactly one `OpenShiftCluster`. Its add-on delivers `gitServer` with the `trustBundle` output. |
-| `spec.managed.namespace` | string | yes | | initial | Private top-level namespace. A group on GitLab or an organization on Gitea. |
+| `spec.managed.addonBindingRef` | string | yes | | immutable | The `AddonBinding` that installs the server. It selects exactly one `OpenShiftCluster`. Its add-on delivers `gitServer` with the `trustBundle` output. |
+| `spec.managed.namespace` | string | yes | | immutable | Private top-level namespace. A group on GitLab or an organization on Gitea. |
 | `spec.managed.managementTokenRef` | string | yes | | live | Dedicated supplied `token` Secret for the selected adapter. See GIT-6 and GIT-62. A new version selects a new pair of controller grants. |
-| `spec.managed.url` | string | yes | | initial | Stable HTTPS origin without a path for Bootwright and the engines. The operator makes its DNS name point to the server. |
+| `spec.managed.url` | string | yes | | immutable | Stable HTTPS origin without a path for Bootwright and the engines. The operator makes its DNS name point to the server. |
 | `spec.external` | object | one of | | immutable | Operator-managed service with existing projects. |
-| `spec.external.url` | string | yes | | initial | Credential-free HTTPS base URL. |
+| `spec.external.url` | string | yes | | immutable | Credential-free HTTPS base URL. |
 | `spec.external.readCredentialsRef` | string | yes | | live | Controller fetch Secret. |
 | `spec.external.writeCredentialsRef` | string | yes | | live | Separate controller publishing Secret. |
 | `spec.external.trustBundleRef` | string | no | system trust | live | A `caBundle` Secret for TLS verification. |
@@ -689,9 +693,9 @@ after its layer.
 | Field | Type | Req | Default | Change | Meaning |
 | --- | --- | --- | --- | --- | --- |
 | `spec.description` | string | no | | live | Text for people. `git list` and `get` show it. |
-| `spec.serverRef` | string | yes | | initial | The `GitServer` that holds the repository. |
-| `spec.project` | string | yes | | initial | Explicit project path on the server, for example `platform/infra-basic`. Unique on one server (GIT-37). |
-| `spec.branch` | string | no | `main` | initial | The branch that Bootwright writes and fetches, and that the engines follow. Excludes staging refs under GIT-3. |
+| `spec.serverRef` | string | yes | | immutable | The `GitServer` that holds the repository. |
+| `spec.project` | string | yes | | immutable | Explicit project path on the server, for example `platform/infra-basic`. Unique on one server (GIT-37). |
+| `spec.branch` | string | no | `main` | immutable | The branch that Bootwright writes and fetches, and that the engines follow. Excludes staging refs under GIT-3. |
 | `spec.syncBack.interval` | duration | no | `10m` | live | How often the context's timer syncs back the published repository (GIT-19). |
 
 ### AddonContent

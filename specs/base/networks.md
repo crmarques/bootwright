@@ -349,7 +349,7 @@ Proves: NETWORKS-5.
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `networks.invalid` | refused | A Network, MachineNetworkConfig or a Machine's interfaces break a rule of this file; the message names the rule and both objects | Correct the field that the message names in `blueprint`, run `bootwright git update`, then run `bootwright validate`. |
+| `networks.invalid` | refused | NETWORKS-1, NETWORKS-2, NETWORKS-3, NETWORKS-4, NETWORKS-6, NETWORKS-10, NETWORKS-11, NETWORKS-12, NETWORKS-13, NETWORKS-15, NETWORKS-17, NETWORKS-18, NETWORKS-19, NETWORKS-21, NETWORKS-22, NETWORKS-23, NETWORKS-24, NETWORKS-25, NETWORKS-27, NETWORKS-28, NETWORKS-29, NETWORKS-30, NETWORKS-31, NETWORKS-32, NETWORKS-33, NETWORKS-35: a Network, MachineNetworkConfig or a Machine's interfaces break a rule of this file; the message names the rule and both objects | Correct the field that the message names in `blueprint`, run `bootwright git update`, then run `bootwright validate`. |
 
 ## Fields
 

@@ -29,7 +29,9 @@ pinned versions and current contract unless the task changes them.
    For a changed contract, update the owning spec and any affected decisions
    first. For a defect, reproduce the existing contract's failure.
 2. Write a test at the narrowest boundary that can demonstrate the outcome.
-   Include refusal, interruption or replay when relevant. Match the
+   Include refusal, interruption or replay when relevant. Name each rule or
+   scenario that the test proves in a comment `// Proves: AREA-n` in Go or
+   `# Proves: AREA-n` in Python. Match the
    [API](api/v1alpha1/README.md), fixtures and documentation to the contract.
 3. Exercise the changed path. Inspect the full change for unintended effects
    and private material. Report the supporting rules, checks run and gaps
@@ -47,6 +49,7 @@ smallest relevant check while editing and `make check` before delivery.
 | `./scripts/go test -count=1 ./api/v1alpha1/...` | Wire types, invalid inputs, defaults and example documents |
 | `python3 -I tests/test_contracts.py -v` | Relationships in the example platform and shipped add-ons |
 | `make docs-check` | Specification and guidance consistency |
+| `python3 -I scripts/spec-coverage` | Reports rules with no scenario and IDs that no `Proves:` test comment names; never fails |
 | `make verify` | All checks including Go race detection before integration |
 
 ## Keep operations separate

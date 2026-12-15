@@ -410,3 +410,95 @@ func TestConstraintMutations(t *testing.T) {
 		}
 	}
 }
+
+type changeRow struct {
+	table, field, change string
+}
+
+// A table's introduction may give one class to every row with an empty Change.
+var kindClass = regexp.MustCompile("(?:[Ee]very field(?: below)? is|[Aa] field is) `(live|immutable|initial)`")
+
+// Tables whose fields have no class of their own, with the reason.
+var noChangeClass = map[string]string{
+	"Envelope":     "the envelope names the object; another name is another object (OBJECTS-9)",
+	"Target set":   "the field that holds a target set states the class",
+	"Add-on check": "a check is a field of Addon, whose introduction states immutable",
+}
+
+// Rows of these tables hold a class that depends on where an input goes.
+var conditionalChange = map[string]string{
+	"AddonBinding": "initial or live",
+}
+
+func tableCells(line string) []string {
+	parts := strings.Split(strings.ReplaceAll(line, `\|`, "\x00"), "|")
+	var cells []string
+	for _, part := range parts[1 : len(parts)-1] {
+		cells = append(cells, strings.TrimSpace(strings.ReplaceAll(part, "\x00", "|")))
+	}
+	return cells
+}
+
+func readChangeColumns(t *testing.T) (rows []changeRow, defaults map[string]string) {
+	t.Helper()
+	defaults = map[string]string{}
+	err := filepath.WalkDir("../../specs", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || filepath.Ext(path) != ".md" {
+			return err
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		_, section, ok := strings.Cut(string(b), "\n## Fields\n")
+		if !ok {
+			return nil
+		}
+		section, _, _ = strings.Cut(section, "\n## ")
+		for block := range strings.SplitSeq(section, "\n### ") {
+			title, rest, _ := strings.Cut(block, "\n")
+			title = strings.TrimPrefix(title, "### ")
+			intro, _, _ := strings.Cut(rest, "\n| Field |")
+			if match := kindClass.FindStringSubmatch(strings.Join(strings.Fields(intro), " ")); match != nil {
+				defaults[title] = match[1]
+			}
+			column := -1
+			for line := range strings.SplitSeq(rest, "\n") {
+				if strings.HasPrefix(line, "| Field |") {
+					column = slices.Index(tableCells(line), "Change")
+					continue
+				}
+				if column < 0 || !strings.HasPrefix(line, "| `") {
+					continue
+				}
+				cells := tableCells(line)
+				if len(cells) <= column {
+					t.Errorf("%s %s: row has no Change cell", title, cells[0])
+					continue
+				}
+				rows = append(rows, changeRow{title, strings.Trim(cells[0], "`"), cells[column]})
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rows, defaults
+}
+
+func TestChangeColumnHoldsDefinedClasses(t *testing.T) {
+	rows, defaults := readChangeColumns(t)
+	if len(rows) < 300 {
+		t.Fatalf("read only %d rows with a Change column", len(rows))
+	}
+	for _, row := range rows {
+		switch {
+		case row.change == "live" || row.change == "immutable" || row.change == "initial":
+		case row.change == "" && (defaults[row.table] != "" || noChangeClass[row.table] != ""):
+		case row.change != "" && row.change == conditionalChange[row.table]:
+		default:
+			t.Errorf("%s %s: Change %q is not live, immutable or initial, and the table gives no class", row.table, row.field, row.change)
+		}
+	}
+}

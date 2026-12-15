@@ -65,14 +65,25 @@ Stage 7 would then skip the check of that `from` input.
   as an input file.
 - **INPUT-4** Bootwright MUST NOT derive the kind, the name or the owner of
   an object from the path or the folder of its file.
-- **INPUT-5** If an input file is a symbolic link or is not valid YAML,
-  Bootwright MUST refuse the command with `input.invalid`.
+- **INPUT-5** If a file of a `blueprint` tree is a symbolic link, or an
+  input file is not valid YAML, Bootwright MUST refuse the command with
+  `input.invalid`.
 - **INPUT-6** Bootwright MUST produce the same objects and the same
   diagnostics whatever the order of the files, and of the Secrets inside one
   file.
 - **INPUT-7** An input diagnostic MUST name the repository and commit or
   the supplied folder. Include the file, line and field path as far as
   decoding permits. Never repeat an authored value.
+- **INPUT-24** If a supplied tree or a recovery archive exceeds a supported
+  size limit, Bootwright MUST refuse it (`input.limit`) before it reads
+  further, and the message MUST name the limit.
+- **INPUT-25** When the operator supplies a folder with `--from-dir`,
+  Bootwright MUST refuse the command before it reads an input file, and name
+  the path, if the path does not exist (`input.not-found`), if a component
+  of it is not a directory (`input.not-directory`), if a symbolic link lies
+  in the path or an input file is a symbolic link or has more than one hard
+  link (`input.symlink`), or if the folder cannot be read, or an entry that
+  can be an input file is not a regular file (`input.read`).
 
 An authored value may be a credential typed into the wrong place. So a
 diagnostic names where the value is, never the value. Anchors, aliases, tags,
@@ -248,6 +259,10 @@ or server access occurs.
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `input.limit` | refused | A supplied tree or recovery archive exceeds a supported size limit. | Inspect the reported limit and select a complete input or verified backup within it. |
+| `input.not-found` | refused | INPUT-25 | Check the path and name the folder that holds the input files. |
+| `input.not-directory` | refused | INPUT-25 | Name a folder, with no file as a component of the path. |
+| `input.symlink` | refused | INPUT-25 | Name a path with no symbolic link in it, such as the output of `realpath`, and replace each linked input file with a copy of the file. |
+| `input.read` | refused | INPUT-25 | Give the invoking account read access to the folder, or copy the folder to a local directory and name the copy. |
+| `input.limit` | refused | INPUT-24 | Inspect the reported limit and select a complete input or verified backup within it. |
 | `input.invalid` | refused | INPUT-5; stages 1 and 2; a `selector` with no entries (stage 6); a rule across objects of a kind file that has no `.invalid` code (stage 8) | Correct the named file and field. Run `bootwright validate --from-dir <dir>` before updating a context. |
-| `input.unknown-reference` | refused | Stage 4: a reference names no declared object of its kind, or no entry of its list | Declare the missing target or correct the reference. Run `bootwright validate --from-dir <dir>` before updating a context. |
+| `input.unknown-reference` | refused | INPUT-8, OBJECTS-21, OBJECTS-22, ENVIRONMENT-4: stage 4, a reference names no declared object of its kind, or no entry of its list | Declare the missing target or correct the reference. Run `bootwright validate --from-dir <dir>` before updating a context. |

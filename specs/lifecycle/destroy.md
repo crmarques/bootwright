@@ -207,7 +207,7 @@ Replication and external consumers must be withdrawn separately.
 | Disposition | Current effects | Rebuild |
 | --- | --- | --- |
 | `retain` | Keep the add-on run, prerequisites, credentials and active reconciliation. Require a complete recorded recipe. | Use the last effective binding and selected Git content even after deselection. |
-| `detach` | Release management after removing only the verified Application entries and tracking objects without cascade. Preserve workloads, credentials and external effects. Record the receiving owner and any remaining shared access. | Exclude the add-on run. Show surviving dependencies and forbid automatic adoption. |
+| `detach` | Release management after removing only the verified Application entries and tracking objects without cascade. Preserve workloads, credentials and external effects. Record the receiving owner and any remaining shared access. | Exclude the add-on run. Show surviving dependencies and forbid taking them back automatically. |
 | `remove` | Stop management and remove only the verified, exclusively owned effects below. | Exclude the retired run. Keep templates and overlays in Git. |
 
 - **DESTROY-21** Before detach or remove, Bootwright MUST verify the target generation
@@ -244,7 +244,8 @@ Replication and external consumers must be withdrawn separately.
   exclusive to a removed run, after their consumers stop. Ending external
   access needs separate [consent](safety.md).
 - **DESTROY-29** Bootwright MUST follow the [outage rules](apply.md).
-  An unconfirmed Git withdrawal blocks every dependent removal.
+  An unconfirmed Git withdrawal blocks every dependent removal. Bootwright
+  MUST also act as `Cluster retirement review` states.
 
 #### Add-on run retirement review
 
@@ -256,7 +257,9 @@ Replication and external consumers must be withdrawn separately.
   contract, lives at most 15 minutes and has the fields of the table below.
   Bootwright MUST recheck that the file is present and has the same digest
   at every observation of the retirement. A missing, expired, changed or
-  mismatched file blocks the run (`destroy.review-required`).
+  mismatched file blocks the run (`destroy.review-required`). Under an
+  active root, Bootwright MUST withdraw the run's entries as `Reviewed
+  withdrawal` states.
 
 | Field | Required value |
 | --- | --- |

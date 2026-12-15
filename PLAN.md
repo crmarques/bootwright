@@ -437,7 +437,7 @@ The [policy tests](internal/cli/policy_test.go) cover target expansion and
 preservation of an active policy after refusal. The [delegated entry](internal/cli/delegate.go)
 requires verified sudo parentage and a named context.
 [Admission tests](internal/cli/delegate_test.go) and [loopback SSH tests](internal/cli/machine_test.go)
-cover B9. They verify a permitted command and deny mixed batches, unapplied
+cover delegated sessions. They verify a permitted command and deny mixed batches, unapplied
 label grants and reused context names before lending credentials. An expanded
 cluster needs a completed join and a matching Node UID for every addition.
 DEC-95 binds policy to the immutable context ID. Qualify the installed sudo rule, account

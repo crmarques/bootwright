@@ -20,7 +20,10 @@ DOCS = {
     "BACKLOG.md",
     "CLAUDE.md",
     "HANDOVER.md",
+    "LIFECYCLE.md",
     "PLAN.md",
+    "PRODUCTION.md",
+    "QUALIFICATION.md",
     "README.md",
     ".agents",
     "specs",
@@ -105,6 +108,113 @@ def headings(body):
             anchor = f"{base}-{suffix}"
         anchors.add(anchor)
     return anchors
+
+
+RULE_START = re.compile(r"^- \*\*([A-Z-]+-\d+)\*\*")
+
+
+def rules(text):
+    """Yield (id, body) for each numbered rule of a spec's Rules section."""
+    section = text.partition("\n## Rules\n")[2].split("\n## ", 1)[0]
+    current = None
+    for line in section.split("\n"):
+        match = RULE_START.match(line)
+        if match:
+            if current:
+                yield current[0], "\n".join(current[1])
+            current = (match[1], [line])
+        elif current and (line.startswith(" ") or not line.strip()):
+            current[1].append(line)
+        elif line.strip() and current:
+            yield current[0], "\n".join(current[1])
+            current = None
+    if current:
+        yield current[0], "\n".join(current[1])
+
+
+def table_cells(line):
+    """Split a Markdown table row on unescaped pipes."""
+    parts = re.split(r"(?<!\\)\|", line.strip())[1:-1]
+    return [c.strip().replace("\\|", "|") for c in parts]
+
+
+def expand_braces(path):
+    match = re.search(r"\{([^}]*)\}", path)
+    if not match:
+        return [path]
+    head, tail = path[: match.start()], path[match.end():]
+    return [
+        item
+        for choice in match[1].split(",")
+        for item in expand_braces(head + choice.strip() + tail)
+    ]
+
+
+def field_pattern(path):
+    """Normalize a field path to dotted segments, with * for a map key."""
+    return re.sub(r"<[^>]+>", "*", path.replace("[]", "")).rstrip(".")
+
+
+def field_paths(specs):
+    """Every path of every field table of every spec, with braces expanded."""
+    paths = set()
+    for text in specs.values():
+        section = text.partition("\n## Fields\n")[2].split("\n## ", 1)[0]
+        for line in section.split("\n"):
+            if line.startswith("| `"):
+                for name in table_cells(line)[0].split(", "):
+                    paths.update(expand_braces(field_pattern(name.strip("` "))))
+    return paths
+
+
+def field_known(cited, paths):
+    """True when the cited path is a documented path, or a prefix of one."""
+    for path in expand_braces(field_pattern(cited)):
+        cited_re = "^" + re.escape(path).replace(r"\*", "[^.]+") + r"(\.|$)"
+        if not any(
+            known == path
+            or known.startswith(path + ".")
+            or re.match(cited_re, known)
+            or re.match(
+                "^" + re.escape(known).replace(r"\*", "[^.]+") + "$", path
+            )
+            for known in paths
+        ):
+            return False
+    return True
+
+
+def command_table(commands):
+    """Map each command path of commands.md to the flags its syntax shows."""
+    table = {}
+    for line in commands.split("\n"):
+        if not line.startswith("| `"):
+            continue
+        syntax = table_cells(line)[0].strip("`")
+        words = []
+        for token in syntax.split():
+            if not re.fullmatch(r"[a-z][a-z-]*", token):
+                break
+            words.append(token)
+        flags = re.findall(r"(?<![\w-])(--?[a-z][a-z-]*)", syntax)
+        table[" ".join(words)] = set(flags)
+    return table
+
+
+# The flags that cli.md "Model" gives to every command or to every command
+# that belongs to a context.
+GLOBAL_FLAGS = {
+    "--context", "-o", "--output", "--color", "-h", "--help", "--kind",
+    "--name", "-l", "--selector", "--dry-run", "--yes", "--accept",
+}
+# Fields cited in rules that belong to a native object, not to a Bootwright kind.
+NATIVE_FIELDS = {
+    "spec.backend_service": "a field of a cephadm service specification",
+    "status.history": "the status of the OpenShift ClusterVersion",
+    "status.plan": "the status of an OLM InstallPlan",
+}
+MARKS = {"R", "R (reveal)", "C", "S", "X"}
+CONDITIONAL_MARK = re.compile(r"C; S when \S.*")
 
 
 class Guidance(unittest.TestCase):
@@ -478,6 +588,163 @@ class Guidance(unittest.TestCase):
             if path != SPECS / "README.md":
                 cited.update(re.findall(r"Rests on (DEC-\d+)\.", body))
         self.assertEqual(cited, proposals, "Reconcile rule assumptions with the log")
+
+    def spec_ids(self):
+        """Every rule and scenario ID of the specs."""
+        ids = set()
+        for text in self.specs.values():
+            ids.update(RULE_START.match(line)[1] for line in text.split("\n") if RULE_START.match(line))
+            ids.update(re.findall(r"^### ([A-Z-]+-S\d+)\b", text, re.M))
+        return ids
+
+    def test_see_decisions_are_settled(self):
+        log = self.specs[SPECS / "decisions.md"]
+        status = {}
+        for section in log.split("\n## ")[1:]:
+            title, _, body = section.partition("\n")
+            for row in re.findall(r"^\| (DEC-\d+) \|", body, re.M):
+                status[row] = title.strip().lower()
+        offenders = []
+        for path, text in sorted(self.specs.items()):
+            if path == SPECS / "README.md":
+                continue
+            for ref in re.findall(r"\bSee (DEC-\d+)\b", text):
+                if status.get(ref) in {"proposed", "later"}:
+                    offenders.append(f"{path}: See {ref} is {status[ref]}")
+        self.assertFalse(offenders, "See cites an unsettled decision:\n" + "\n".join(offenders))
+
+    def test_rule_commands_exist(self):
+        table = command_table(self.specs[SPECS / "cli/commands.md"])
+        tops = {path.split()[0] for path in table}
+        offenders = []
+        for path, text in sorted(self.specs.items()):
+            for rule, body in rules(text):
+                for span in re.findall(r"`([^`\n]+)`", body):
+                    tokens = span.split()
+                    if tokens and tokens[0] == "bootwright":
+                        tokens = tokens[1:]
+                    # A lone word is more often a field or a noun than a command.
+                    if len(tokens) < 2 or tokens[0] not in tops or "..." in span:
+                        continue
+                    words = []
+                    for token in tokens:
+                        if not re.fullmatch(r"[a-z][a-z-]*", token):
+                            break
+                        words.append(token)
+                    name = " ".join(words)
+                    # A command group such as `maintenance replace` is a prefix.
+                    if name not in table and not any(c.startswith(name + " ") for c in table):
+                        offenders.append(f"{path} {rule}: `{span}` is not a command")
+                        continue
+                    if name not in table:
+                        continue
+                    for token in tokens[len(words):]:
+                        if token == "--":
+                            break
+                        flag = re.match(r"-{1,2}[a-z][a-z-]*", token)
+                        if flag and flag[0] not in table[name] | GLOBAL_FLAGS:
+                            offenders.append(f"{path} {rule}: `{span}` has no flag {flag[0]}")
+        self.assertFalse(offenders, "Rules cite commands that commands.md lacks:\n" + "\n".join(offenders))
+
+    def test_rule_fields_exist(self):
+        paths = field_paths(self.specs)
+        offenders = []
+        for path, text in sorted(self.specs.items()):
+            for rule, body in rules(text):
+                for cited in re.findall(r"`((?:spec|status)\.[^`\s]*)`", body):
+                    if cited.rstrip(".") in NATIVE_FIELDS or cited.split("[")[0] in NATIVE_FIELDS:
+                        continue
+                    if not field_known(cited, paths):
+                        offenders.append(f"{path} {rule}: `{cited}` is in no field table")
+        self.assertFalse(offenders, "Rules cite unknown fields:\n" + "\n".join(offenders))
+
+    def test_banned_words(self):
+        glossary = self.specs[SPECS / "glossary.md"]
+        section = glossary.split("## Banned words\n", 1)[1]
+        words = []
+        for line in section.split("\n## ", 1)[0].split("\n"):
+            if line.startswith("| ") and not line.startswith(("| Word", "| ---")):
+                words += [w.strip() for w in table_cells(line)[0].split(",")]
+        self.assertTrue(words)
+        banned = re.compile(
+            r"(?<![\w-])(?:%s)(?:s|ed|ing)?(?![\w-])" % "|".join(map(re.escape, words)),
+            re.I,
+        )
+        offenders = []
+        for path, text in sorted(self.specs.items()):
+            if path == SPECS / "glossary.md":
+                # The last column of a glossary table lists what not to write.
+                head, _, tail = text.partition("\n## Banned words\n")
+                text = "\n".join(
+                    re.sub(r"\|[^|]*\|$", "|", line) if line.startswith("| ") else line
+                    for line in head.split("\n")
+                ) + "\n## " + tail.partition("\n## ")[2]
+            text = re.sub(r"`[^`\n]*`", "", text)
+            text = re.sub(r"\]\([^)\s]*\)", "]", text)
+            for number, line in enumerate(text.split("\n"), 1):
+                for match in banned.finditer(line):
+                    offenders.append(f"{path}: {match[0]!r} in {line.strip()[:80]}")
+        self.assertFalse(offenders, "Banned words outside code spans:\n" + "\n".join(offenders))
+
+    def test_rule_sections_are_cited(self):
+        offenders = []
+        for path, text in sorted(self.specs.items()):
+            section = text.partition("\n## Rules\n")[2].split("\n## ", 1)[0]
+            body = " ".join(" ".join(b for _, b in rules(text)).split()).lower()
+            for title in re.findall(r"^#### (.+)$", section, re.M):
+                anchor = re.sub(r"[^\w -]", "", title.strip().lower()).replace(" ", "-")
+                if title.lower() not in body and f"(#{anchor})" not in body and f"#{anchor})" not in body:
+                    offenders.append(f"{path}: #### {title}")
+        self.assertFalse(offenders, "No numbered rule cites the heading:\n" + "\n".join(offenders))
+
+    def test_diagnostic_conditions_cite_rules(self):
+        cites = re.compile(r"\b[A-Z]+(?:-[A-Z]+)*-\d+\b")
+        ranges = re.compile(r"\b[A-Z]+(?:-[A-Z]+)*-\d+ to \S+")
+        offenders = []
+        for path, text in sorted(self.specs.items()):
+            section = text.partition("\n## Diagnostics\n")[2].split("\n## ", 1)[0]
+            for line in section.split("\n"):
+                if not line.startswith("| `"):
+                    continue
+                code, _, when, _ = table_cells(line)
+                if not cites.search(when):
+                    offenders.append(f"{path}: {code} cites no rule")
+                if ranges.search(when) or re.search(r"\b\d+ to \d+\b", when):
+                    offenders.append(f"{path}: {code} uses a range")
+        self.assertFalse(offenders, "Diagnostics When cells:\n" + "\n".join(offenders))
+
+    def test_backlog_references(self):
+        rows = set(re.findall(r"^\| (B\d+) \|", self.docs[Path("BACKLOG.md")], re.M))
+        offenders = []
+        for path, text in sorted(self.docs.items()):
+            if path.parent != Path("."):
+                continue
+            for ref in sorted(set(re.findall(r"\bB\d+\b", text)) - rows):
+                offenders.append(f"{path}: {ref}")
+        self.assertFalse(offenders, "References to missing BACKLOG rows:\n" + "\n".join(offenders))
+
+    def test_proves_comments_name_known_ids(self):
+        known = self.spec_ids()
+        offenders = []
+        for path in sorted(self.files):
+            if not (path.name.endswith("_test.go") or path.parts[0] == "tests" and path.suffix == ".py"):
+                continue
+            text = (ROOT / path).read_text(encoding="utf-8")
+            for match in re.finditer(r"^[ \t]*(?://|#) Proves: (.*)$", text, re.M):
+                for ref in re.split(r",\s*", match[1].strip().rstrip(".")):
+                    if ref not in known:
+                        offenders.append(f"{path}: {ref}")
+        self.assertFalse(offenders, "Proves comments name unknown IDs:\n" + "\n".join(offenders))
+
+    def test_command_marks(self):
+        offenders = []
+        for line in self.specs[SPECS / "cli/commands.md"].split("\n"):
+            if not line.startswith("| `"):
+                continue
+            command, _, mark, _ = table_cells(line)[:4]
+            if mark not in MARKS and not CONDITIONAL_MARK.fullmatch(mark):
+                offenders.append(f"{command}: {mark}")
+        self.assertFalse(offenders, "Marks that the legend does not define:\n" + "\n".join(offenders))
 
     def test_agent_indexes(self):
         for directory in (SKILLS, Path(".agents/knowledge")):

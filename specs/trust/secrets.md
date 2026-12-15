@@ -340,7 +340,8 @@ by another controller remain with that controller.
 - **SECRETS-60** Bootwright MUST verify that each engine grant can read
   its intended project and cannot reach other projects or write. Scope
   each grant by server, project and engine identity. Keep controller
-  credentials separate. Rotate grants under SECRETS-41 through SECRETS-44.
+  credentials separate. Rotate grants under SECRETS-41 through SECRETS-44 and as `Management
+  token rotation` states.
 
 - **SECRETS-63** A CA bundle rotates with a full `apply`. The first pass
   distributes combined trust and keeps the serving certificates pinned

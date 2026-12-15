@@ -136,8 +136,8 @@ The catalog belongs to the controller and is shared by its contexts.
 | `machine discover --name <list>` | Reads the Redfish hardware and disk inventory. Boots the RAM-only inventory image only when the BMC lacks disk identities, and never on an installed Machine. | C | [machines](../base/machines.md) |
 | `machine check --name <machine>` | Reads power, hardware and media state through the provider. | R | [machines](../base/machines.md) |
 | `machine power start --name <list>` | Powers machines on. The controller host is never a target. | C | [machines](../base/machines.md) |
-| `machine power stop --name <list> [--hard]` | Powers machines off. The controller host is never a target. | C; S for a recorded cluster member with `--hard` | [machines](../base/machines.md) |
-| `machine power restart --name <list> [--hard]` | Restarts machines. The controller host is never a target. | C; S for a recorded cluster member with `--hard` | [machines](../base/machines.md) |
+| `machine power stop --name <list> [--hard]` | Powers machines off. The controller host is never a target. | C; S when `--hard` is given for a recorded cluster member | [machines](../base/machines.md) |
+| `machine power restart --name <list> [--hard]` | Restarts machines. The controller host is never a target. | C; S when `--hard` is given for a recorded cluster member | [machines](../base/machines.md) |
 | `machine media eject --name <list>` | Ejects the virtual media through the BMC. | C | [machines](../base/machines.md) |
 | `machine bmc restart --name <list>` | Restarts the BMC of each machine through the BMC. | C | [machines](../base/machines.md) |
 

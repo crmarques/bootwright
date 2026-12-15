@@ -1,0 +1,426 @@
+package plan
+
+import (
+	"encoding/json"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"reflect"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	api "github.com/crmarques/bootwright/api/v1alpha1"
+)
+
+// Proves: OBJECTS-28
+//
+// Each kind that hashes an immutable identity states in its field table which
+// fields are `immutable`. The test changes one field of a fully populated spec
+// at a time and compares the effect on the digest with the table.
+
+func tableCells(line string) []string {
+	parts := strings.Split(strings.ReplaceAll(line, `\|`, "\x00"), "|")
+	var cells []string
+	for _, part := range parts[1 : len(parts)-1] {
+		cells = append(cells, strings.TrimSpace(strings.ReplaceAll(part, "\x00", "|")))
+	}
+	return cells
+}
+
+// changeClasses maps each field path of the table under heading to its class.
+// An empty cell takes the class that the introduction gives to the kind.
+func changeClasses(t *testing.T, heading string) map[string]string {
+	t.Helper()
+	classes := map[string]string{}
+	_ = filepath.WalkDir("../../specs", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || filepath.Ext(path) != ".md" {
+			return err
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		_, section, ok := strings.Cut(string(b), "\n## Fields\n")
+		if !ok {
+			return nil
+		}
+		section, _, _ = strings.Cut(section, "\n## ")
+		for block := range strings.SplitSeq(section, "\n### ") {
+			title, rest, _ := strings.Cut(block, "\n")
+			if strings.TrimPrefix(title, "### ") != heading {
+				continue
+			}
+			intro, _, _ := strings.Cut(rest, "\n| Field |")
+			intro = strings.Join(strings.Fields(intro), " ")
+			fallback := ""
+			if _, after, ok := strings.Cut(intro, "A field is `"); ok {
+				fallback, _, _ = strings.Cut(after, "`")
+			}
+			column := -1
+			for line := range strings.SplitSeq(rest, "\n") {
+				if strings.HasPrefix(line, "| Field |") {
+					column = slices.Index(tableCells(line), "Change")
+					continue
+				}
+				if column < 0 || !strings.HasPrefix(line, "| `") {
+					continue
+				}
+				cells := tableCells(line)
+				class := cells[column]
+				if class == "" {
+					class = fallback
+				}
+				for _, name := range strings.Split(cells[0], ", ") {
+					classes[strings.Trim(name, "`")] = class
+				}
+			}
+		}
+		return nil
+	})
+	if len(classes) == 0 {
+		t.Fatalf("no field table under %q", heading)
+	}
+	return classes
+}
+
+func fill(v reflect.Value, depth int) {
+	if depth > 16 {
+		return
+	}
+	switch v.Kind() {
+	case reflect.Pointer:
+		v.Set(reflect.New(v.Type().Elem()))
+		fill(v.Elem(), depth+1)
+	case reflect.Struct:
+		for i := range v.NumField() {
+			field := v.Type().Field(i)
+			if field.IsExported() && field.Tag.Get("json") != "-" {
+				fill(v.Field(i), depth+1)
+			}
+		}
+	case reflect.String:
+		v.SetString("x")
+	case reflect.Bool:
+		v.SetBool(true)
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		v.SetInt(7)
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		v.SetUint(7)
+	case reflect.Float32, reflect.Float64:
+		v.SetFloat(7)
+	case reflect.Slice:
+		s := reflect.MakeSlice(v.Type(), 1, 1)
+		fill(s.Index(0), depth+1)
+		v.Set(s)
+	case reflect.Map:
+		m := reflect.MakeMap(v.Type())
+		key, value := reflect.New(v.Type().Key()).Elem(), reflect.New(v.Type().Elem()).Elem()
+		fill(key, depth+1)
+		fill(value, depth+1)
+		m.SetMapIndex(key, value)
+		v.Set(m)
+	case reflect.Interface:
+		if v.NumMethod() == 0 {
+			v.Set(reflect.ValueOf(map[string]any{"k": "v"}))
+		}
+	}
+}
+
+func populated[T any]() *T {
+	spec := new(T)
+	fill(reflect.ValueOf(spec).Elem(), 0)
+	return spec
+}
+
+// nodes lists every path of a JSON tree. A list contributes its first element.
+func nodes(node any, path string, visit func(path string, node any)) {
+	visit(path, node)
+	switch node := node.(type) {
+	case map[string]any:
+		for key, child := range node {
+			nodes(child, path+"."+key, visit)
+		}
+	case []any:
+		if len(node) > 0 {
+			nodes(node[0], path+"[]", visit)
+		}
+	}
+}
+
+// edit returns a copy of the tree in which the node at tokens is changed: a
+// container is removed and a value takes another value.
+func edit(node any, tokens []string) any {
+	m := node.(map[string]any)
+	token := tokens[0]
+	key := strings.TrimSuffix(token, "[]")
+	copied := map[string]any{}
+	for k, v := range m {
+		copied[k] = v
+	}
+	child := m[key]
+	if len(tokens) == 1 && !strings.HasSuffix(token, "[]") {
+		switch child := child.(type) {
+		case string:
+			copied[key] = child + "-changed"
+		case float64:
+			copied[key] = child + 1
+		case bool:
+			copied[key] = !child
+		default:
+			delete(copied, key)
+		}
+		return copied
+	}
+	if !strings.HasSuffix(token, "[]") {
+		copied[key] = edit(child, tokens[1:])
+		return copied
+	}
+	list := child.([]any)
+	if len(tokens) == 1 {
+		switch element := list[0].(type) {
+		case string:
+			copied[key] = []any{element + "-changed"}
+		case float64:
+			copied[key] = []any{element + 1}
+		default:
+			delete(copied, key)
+		}
+		return copied
+	}
+	copied[key] = append([]any{edit(list[0], tokens[1:])}, list[1:]...)
+	return copied
+}
+
+// Rows that the table marks immutable and the identity does not hash. The
+// code is the fail-open side: a change goes through apply unblocked. Each
+// entry is reported for a fix of internal/plan/identity.go.
+var identityGaps = map[string]string{
+	"MachineProvider spec.baremetal":                           "identity hashes only the arm name",
+	"MachineProvider spec.baremetal.networkAttachments[].name": "identity ignores attachment names",
+	"MachineProvider spec.libvirt.networkAttachments[].name":   "identity ignores attachment names",
+	"MachineProvider spec.vsphere.networkAttachments[].name":   "identity ignores attachment names",
+	"MachineProvider spec.kubevirt.networkAttachments[].name":  "identity ignores attachment names",
+	"MachineProvider spec.vsphere.vcenters[].name":             "identity hashes only the arm name",
+	"MachineProvider spec.vsphere.placements[].name":           "identity hashes only the arm name",
+}
+
+// Rows that the harness cannot change, with the reason: it cannot remove a
+// field that its Go type always holds.
+var unhashable = map[string]string{
+	"OpenShiftCluster spec.security.diskEncryption.unlock.tpm2": "the type holds an empty struct that is always present",
+}
+
+func expandBraces(path string) []string {
+	before, rest, ok := strings.Cut(path, "{")
+	if !ok {
+		return []string{path}
+	}
+	choices, after, _ := strings.Cut(rest, "}")
+	var paths []string
+	for choice := range strings.SplitSeq(choices, ",") {
+		paths = append(paths, expandBraces(before+strings.TrimSpace(choice)+after)...)
+	}
+	return paths
+}
+
+// leaf reports a path that holds a value or an empty container.
+func leaf(node any) bool {
+	switch node := node.(type) {
+	case map[string]any:
+		return len(node) == 0
+	case []any:
+		return len(node) == 0
+	}
+	return true
+}
+
+func hashedPaths[T any](t *testing.T, kind api.Kind, variant string, prepare func(*T), index func() map[string]api.Object) (hashed, all map[string]bool) {
+	t.Helper()
+	build := func(spec *T) (digest string) {
+		// Removing the one arm that a spec holds makes it invalid, which the
+		// identity may not survive. That counts as a change.
+		defer func() {
+			if recover() != nil {
+				digest = "panic"
+			}
+		}()
+		g := graph{index: index()}
+		object := api.Object{Metadata: api.Metadata{Name: "subject"}, Spec: spec}
+		g.index[string(kind)+"/subject"] = object
+		digest, err := g.immutable(object)
+		if err != nil {
+			return "error: " + err.Error()
+		}
+		return digest
+	}
+	base := populated[T]()
+	prepare(base)
+	baseDigest := build(base)
+	if strings.HasPrefix(baseDigest, "error: ") {
+		t.Fatalf("%s %s: %s", kind, variant, baseDigest)
+	}
+	data, err := json.Marshal(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tree map[string]any
+	if err := json.Unmarshal(data, &tree); err != nil {
+		t.Fatal(err)
+	}
+	hashed, all = map[string]bool{}, map[string]bool{}
+	nodes(tree, "spec", func(path string, node any) {
+		if path == "spec" {
+			return
+		}
+		all[path] = leaf(node)
+		changed, err := json.Marshal(edit(tree, strings.Split(strings.TrimPrefix(path, "spec."), ".")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		spec := new(T)
+		if err := json.Unmarshal(changed, spec); err != nil {
+			t.Fatalf("%s %s %s: %v", kind, variant, path, err)
+		}
+		if build(spec) != baseDigest {
+			hashed[path] = true
+		}
+	})
+	return hashed, all
+}
+
+func TestImmutableIdentityMatchesFieldTables(t *testing.T) {
+	empty := func() map[string]api.Object { return map[string]api.Object{} }
+	environment := func() map[string]api.Object {
+		return map[string]api.Object{"Environment/env": {Metadata: api.Metadata{Name: "env"}, Spec: populated[api.EnvironmentSpec]()}}
+	}
+	host := func() map[string]api.Object {
+		return map[string]api.Object{"BareMetalHost/x": {Metadata: api.Metadata{Name: "x"}, Spec: populated[api.BareMetalHostSpec]()}}
+	}
+	binding := func() map[string]api.Object {
+		return map[string]api.Object{
+			"AddonBinding/x":         {Metadata: api.Metadata{Name: "x"}, Spec: populated[api.AddonBindingSpec]()},
+			"AddonBinding/x-changed": {Metadata: api.Metadata{Name: "x-changed"}, Spec: populated[api.AddonBindingSpec]()},
+		}
+	}
+	type result struct{ hashed, all map[string]bool }
+	check := func(t *testing.T, kind api.Kind, results map[string]result) {
+		classes := changeClasses(t, string(kind))
+		hashed, all := map[string]bool{}, map[string]bool{}
+		for _, r := range results {
+			for path := range r.hashed {
+				hashed[path] = true
+			}
+			for path, isLeaf := range r.all {
+				all[path] = all[path] || isLeaf
+			}
+		}
+		type row struct {
+			name, class   string
+			exact, prefix *regexp.Regexp
+		}
+		var rows []row
+		for name, class := range classes {
+			for _, expanded := range expandBraces(name) {
+				pieces := regexp.MustCompile(`<[^>]+>`).Split(strings.ReplaceAll(expanded, "[]", "[]"), -1)
+				for i := range pieces {
+					pieces[i] = regexp.QuoteMeta(pieces[i])
+				}
+				pattern := strings.Join(pieces, `[^.\[]+`)
+				rows = append(rows, row{expanded, class, regexp.MustCompile("^" + pattern + "$"), regexp.MustCompile("^" + pattern + `(\.|\[\]|$)`)})
+			}
+		}
+		matched := map[string]bool{}
+		for _, r := range rows {
+			found := false
+			for path := range all {
+				if !r.exact.MatchString(path) {
+					continue
+				}
+				found = true
+				matched[path] = true
+				if unhashable[string(kind)+" "+r.name] != "" || identityGaps[string(kind)+" "+r.name] != "" {
+					continue
+				}
+				if r.class == "immutable" && !hashed[path] {
+					t.Errorf("%s: %s is immutable in the table but the identity ignores it", kind, path)
+				}
+				if r.class != "immutable" && hashed[path] {
+					t.Errorf("%s: %s is %q in the table but the identity hashes it", kind, path, r.class)
+				}
+			}
+			if !found && r.class == "immutable" {
+				t.Errorf("%s: the table row %s is not a field of the spec", kind, r.name)
+			}
+		}
+		for path := range hashed {
+			if !all[path] {
+				continue
+			}
+			covered := false
+			for _, r := range rows {
+				covered = covered || r.class == "immutable" && r.prefix.MatchString(path)
+			}
+			if !covered {
+				t.Errorf("%s: the identity hashes %s but no immutable row covers it", kind, path)
+			}
+		}
+	}
+	t.Run("Machine", func(t *testing.T) {
+		virtual := func(m *api.MachineSpec) { m.Hardware.HostRef = "" }
+		physical := func(m *api.MachineSpec) { m.Hardware.HostRef = "x" }
+		a, b := &result{}, &result{}
+		a.hashed, a.all = hashedPaths(t, api.Machine, "virtual", virtual, empty)
+		b.hashed, b.all = hashedPaths(t, api.Machine, "physical", physical, host)
+		check(t, api.Machine, map[string]result{"virtual": *a, "physical": *b})
+	})
+	t.Run("MachineProvider", func(t *testing.T) {
+		results := map[string]result{}
+		arms := map[string]func(*api.MachineProviderSpec){
+			"libvirt":   func(s *api.MachineProviderSpec) { s.VSphere, s.KubeVirt, s.Baremetal = nil, nil, nil },
+			"vsphere":   func(s *api.MachineProviderSpec) { s.Libvirt, s.KubeVirt, s.Baremetal = nil, nil, nil },
+			"kubevirt":  func(s *api.MachineProviderSpec) { s.Libvirt, s.VSphere, s.Baremetal = nil, nil, nil },
+			"baremetal": func(s *api.MachineProviderSpec) { s.Libvirt, s.VSphere, s.KubeVirt = nil, nil, nil },
+		}
+		for name, prepare := range arms {
+			var r result
+			r.hashed, r.all = hashedPaths(t, api.MachineProvider, name, prepare, empty)
+			results[name] = r
+		}
+		check(t, api.MachineProvider, results)
+	})
+	t.Run("OpenShiftCluster", func(t *testing.T) {
+		var r result
+		r.hashed, r.all = hashedPaths(t, api.OpenShiftCluster, "", func(*api.OpenShiftClusterSpec) {}, environment)
+		check(t, api.OpenShiftCluster, map[string]result{"": r})
+	})
+	t.Run("GitServer", func(t *testing.T) {
+		results := map[string]result{}
+		var managed, external result
+		managed.hashed, managed.all = hashedPaths(t, api.GitServer, "managed", func(s *api.GitServerSpec) { s.External = nil }, binding)
+		external.hashed, external.all = hashedPaths(t, api.GitServer, "external", func(s *api.GitServerSpec) { s.Managed = nil }, empty)
+		results["managed"], results["external"] = managed, external
+		check(t, api.GitServer, results)
+	})
+	t.Run("GitRepository", func(t *testing.T) {
+		var r result
+		r.hashed, r.all = hashedPaths(t, api.GitRepository, "", func(*api.GitRepositorySpec) {}, empty)
+		check(t, api.GitRepository, map[string]result{"": r})
+	})
+	t.Run("CephObjectUser", func(t *testing.T) {
+		var r result
+		r.hashed, r.all = hashedPaths(t, api.CephObjectUser, "", func(*api.CephObjectUserSpec) {}, empty)
+		check(t, api.CephObjectUser, map[string]result{"": r})
+	})
+	t.Run("CephObjectBucket", func(t *testing.T) {
+		var r result
+		r.hashed, r.all = hashedPaths(t, api.CephObjectBucket, "", func(*api.CephObjectBucketSpec) {}, empty)
+		check(t, api.CephObjectBucket, map[string]result{"": r})
+	})
+	t.Run("CephCluster", func(t *testing.T) {
+		var r result
+		r.hashed, r.all = hashedPaths(t, api.CephCluster, "", func(*api.CephClusterSpec) {}, empty)
+		check(t, api.CephCluster, map[string]result{"": r})
+	})
+}

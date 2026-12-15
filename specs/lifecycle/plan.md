@@ -353,7 +353,7 @@ shows as notes.
   on a blank instance.
 - **PLAN-69** Selecting `GitServer` MUST configure access. A full apply
   includes transfer. A selection of the managed Git service or of
-  `GitServer` MUST NOT reopen a direct writer after adoption.
+  `GitServer` MUST NOT reopen a direct writer after transfer.
 - **PLAN-39** Where a scope limits an apply, Bootwright MUST decide each step
   of the plan by the same table and the same checks as an apply without a
   scope.
@@ -361,7 +361,7 @@ shows as notes.
 - **PLAN-46** Bootwright MUST keep the resolved goals, inclusion reasons and
   binding selection with the operation. Track owner and native identity by
   target generation and step. A transfer changes the active writer only
-  after verified adoption. A disconnected engine never authorizes a direct
+  after verified transfer. A disconnected engine never authorizes a direct
   write. Recheck the granted scope whenever target labels or rights change.
 
 A scope is resolved against the applicable pinned commit ([cli](../cli/cli.md)). A scope

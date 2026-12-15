@@ -348,7 +348,8 @@ Verify the full WWN in the guest during platform qualification.
   its disk is fresh before starting a vendor node-image `join`. A missing
   `Node` for a known member alone never proves a fresh Machine. Observe
   any previous join and require verified replacement or removal evidence
-  before a new attempt (`safety.unknown-state`).
+  before a new attempt (`safety.unknown-state`). For a physical `join`,
+  Bootwright MUST also act as `Review of a physical join` states.
 - **OPENSHIFT-40** During `join`, Bootwright MUST approve a certificate
   request only after binding its key and requester to the verified Machine
   and current join attempt. Check the signer, subject, usages and any
@@ -582,7 +583,7 @@ Proves: OPENSHIFT-14, OPENSHIFT-52, OPENSHIFT-53.
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `openshift.invalid` | refused | An `OpenShiftCluster` breaks a rule of this file: topology, nodes, endpoints, networks, a TPM for disk encryption, or a node entry removed without its Machine (OPENSHIFT-2 to OPENSHIFT-8, OPENSHIFT-44, OPENSHIFT-50). | Correct the field that the message names, then run `bootwright validate`. |
+| `openshift.invalid` | refused | An `OpenShiftCluster` breaks a rule of this file: topology, nodes, endpoints, networks, a TPM for disk encryption, or a node entry removed without its Machine (OPENSHIFT-2, OPENSHIFT-3, OPENSHIFT-4, OPENSHIFT-5, OPENSHIFT-6, OPENSHIFT-7, OPENSHIFT-8, OPENSHIFT-44, OPENSHIFT-47, OPENSHIFT-50). | Correct the field that the message names, then run `bootwright validate`. |
 | `openshift.installer-version-mismatch` | refused | OPENSHIFT-10 | Add the installer of the install version to the catalog, or repair its declared source. Then run the command again. |
 | `openshift.dns-not-ready` | blocked | OPENSHIFT-22 | Make the DNS names answer with the declared addresses only. Then run `bootwright apply`. |
 | `openshift.request-not-approved` | note | OPENSHIFT-41 | Verify the requester, key and node identity. Leave any unproved request pending. |

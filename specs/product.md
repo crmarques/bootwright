@@ -90,7 +90,7 @@ commands and dependencies for one topology.
   which dependencies were supplied externally and which writer controls
   each result. An empty GitOps path proves no workload was delivered.
 - **PRODUCT-13** A completed deployment MUST support permanent operation
-  without the Bootwright executable, workspace, keyring or scheduled jobs.
+  without the Bootwright executable, context, keyring or scheduled jobs.
   Installed services may depend on each other. They MUST NOT call back to
   Bootwright or require its code for restart, reconciliation, renewal,
   expansion, upgrade or restore. Reject Bootwright API objects and their

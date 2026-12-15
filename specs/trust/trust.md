@@ -331,6 +331,11 @@ console before accepting it.
 - **TRUST-39** If `machine trust` would record a host key that the context
   already trusts for another Machine, Bootwright MUST refuse the command.
 
+- **TRUST-45** If host-key material that the operator supplies or the
+  desired state declares is not exactly one complete host key of an accepted
+  type, or is a known-hosts entry that is hashed, a pattern, a marker, or
+  bound to another address than the Machine's SSH address, Bootwright MUST
+  refuse it (`trust.identity`) before it records any key.
 - **TRUST-40** When Bootwright installs a machine, it MUST replace the
   machine's entry in the host-key trust with the host keys that it made for
   that install.
@@ -499,5 +504,6 @@ Proves: TRUST-41, TRUST-37.
 | `trust.catalog-entry-changed` | failed | TRUST-25, TRUST-26, TRUST-27 | Run `catalog ... delete`, then `catalog ... add` with the right file. Then run the command again. |
 | `trust.content-changed` | note | TRUST-31 | Review the changed identity before accepting a new plan. |
 | `trust.package-changed` | refused | TRUST-32 | Restore the pinned package or migrate to a new version. |
+| `trust.identity` | refused | TRUST-45 | Supply one complete host key line for the Machine's SSH address, as its console shows it, and repeat the command. |
 | `trust.host-key-not-trusted` | blocked | TRUST-37, or a session meets a host key that is not trusted ([access](access.md)). | Check the machine. Then run `machine trust --name <m>` and accept the fingerprint. |
 | `trust.host-key-shared` | refused | TRUST-39 | Check both machines and give each its own host key. Then run `machine trust` again. |

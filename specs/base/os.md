@@ -547,7 +547,7 @@ gives the defaults ([environment](../api/environment.md)).
 | `spec.installer.packageSource` | string | no | `image` | | `image`: packages come from the install media. `subscription`: packages come from the content that the activation key selects; needs `spec.subscription.entitlementRef`. |
 | `spec.subscription.entitlementRef` | string | no | | | The `Entitlement` that the installer registers with. Clones register after their first boot. Omit for an unregistered system. |
 | `spec.updates.policy` | string | no | `release` | | `none`, `release` or `latest` (OS-34 to OS-36). |
-| `spec.egressProfileRef` | string | no | direct | install | Select one EgressProfile. Null suppresses inheritance. |
+| `spec.egressProfileRef` | string | no | direct | initial | Select one EgressProfile. Null suppresses inheritance. |
 | `spec.ntp[].serverRef` | string | yes, in the entry | | | An `NTPServer` that the installed system uses. When `spec.ntp` is absent, the vendor's default stays. |
 | `spec.ntp[].endpointRef` | string | when | | | One endpoint of a managed NTPServer. Required when it has several ([services](services.md)); refused for an external one. |
 | `spec.partitioning.home` | string | no | `automatic` | | `automatic`: the installer's automatic layout, with its own `/home`. `none`: no separate `/home`. |

@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Report which spec rules lack a scenario and which IDs no test claims.
+
+A test claims a rule or scenario with a comment `// Proves: AREA-n, AREA-Sn`
+in Go, or `# Proves: AREA-n` in Python. The report never fails the build.
+Run: python3 -I scripts/spec-coverage [--quiet]
+"""
+
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+RULE = re.compile(r"^- \*\*([A-Z-]+-\d+)\*\*", re.M)
+SCENARIO = re.compile(r"^### ([A-Z-]+-S\d+)\b", re.M)
+PROVES = re.compile(r"^[ \t]*(?://|#) Proves: (.*)$", re.M)
+
+
+def tracked():
+    data = subprocess.check_output(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        cwd=ROOT,
+    )
+    return [Path(os.fsdecode(p)) for p in data.split(b"\0") if p]
+
+
+def split_ids(text):
+    return [i for i in re.split(r",\s*", text.strip().rstrip(".")) if i]
+
+
+def main(quiet):
+    files = [p for p in tracked() if (ROOT / p).is_file()]
+    specs = {p: (ROOT / p).read_text(encoding="utf-8") for p in files
+             if p.suffix == ".md" and p.parts[0] == "specs"}
+    claimed = set()
+    for path in files:
+        if path.name.endswith("_test.go") or (path.parts[0] == "tests" and path.suffix == ".py"):
+            text = (ROOT / path).read_text(encoding="utf-8")
+            for match in PROVES.finditer(text):
+                claimed.update(split_ids(match[1]))
+    total = {"rules": 0, "no scenario": 0, "no test": 0}
+    for path, text in sorted(specs.items()):
+        rules = RULE.findall(text)
+        if not rules:
+            continue
+        scenarios = SCENARIO.findall(text)
+        proved = set()
+        for match in re.finditer(r"^Proves: (.*?)(?:\n\n|\Z)", text, re.M | re.S):
+            proved.update(split_ids(" ".join(match[1].split())))
+        no_scenario = [r for r in rules if r not in proved]
+        no_test = [i for i in rules + scenarios if i not in claimed]
+        total["rules"] += len(rules)
+        total["no scenario"] += len(no_scenario)
+        total["no test"] += len(no_test)
+        print(f"{path}: {len(rules)} rules, {len(scenarios)} scenarios, "
+              f"{len(no_scenario)} rules without a scenario, "
+              f"{len(no_test)} IDs without a test")
+        if not quiet:
+            if no_scenario:
+                print("  no scenario: " + ", ".join(no_scenario))
+            if no_test:
+                print("  no test:     " + ", ".join(no_test))
+    print(f"total: {total['rules']} rules, {total['no scenario']} without a scenario, "
+          f"{total['no test']} IDs without a test comment")
+
+
+if __name__ == "__main__":
+    main("--quiet" in sys.argv[1:])

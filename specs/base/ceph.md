@@ -257,6 +257,10 @@ before use. Reject any credential or destination that it cannot support.
 - **CEPH-40** Bootwright MUST record a cluster step `done` only when the
   health is `HEALTH_OK` or names nothing that the step created, every
   declared Ceph host is online, and every declared OSD is `up` and `in`.
+- **CEPH-78** When a read-only observation of the cluster finds a check of
+  CEPH-40 unmet, Bootwright MUST NOT record the cluster step `done` and MUST
+  report each unmet check as a note. A health check that names a pool or a
+  file system is `ceph.unhealthy`. Every other unmet check is `ceph.unready`.
 
 ### Interrupted bootstrap
 
@@ -541,6 +545,8 @@ Proves: CEPH-25, CEPH-32, CEPH-73, CEPH-74.
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
 | `ceph.invalid` | refused | Invalid hosts, networks, stretch topology, services, keys or login references under CEPH-1, CEPH-2, CEPH-3, CEPH-4, CEPH-5, CEPH-6, CEPH-7, CEPH-8, CEPH-9, CEPH-10, CEPH-11, CEPH-12, CEPH-13, CEPH-14, CEPH-15, CEPH-16, CEPH-17, CEPH-18, CEPH-19, CEPH-20, CEPH-21, CEPH-22, CEPH-70, CEPH-71 or CEPH-76. | Correct the field that the message names, then run `bootwright validate`. |
+| `ceph.unhealthy` | note | CEPH-78: a health check of the cluster names a pool or a file system. | Repair the pool or file system that the note names with the vendor's tools, then run `bootwright diff --observe`. |
+| `ceph.unready` | note | CEPH-40, CEPH-78: a daemon, an OSD, a service or a health check keeps the cluster from ready. | Wait for what the note names, or repair it, then run `bootwright diff --observe`. |
 | `ceph.disk-not-empty` | blocked | CEPH-39 | Check that the named disk holds nothing that is needed, then clear it the vendor's way or declare another disk, and run `bootwright apply`. |
 
 ## Fields
@@ -567,11 +573,11 @@ These fields cannot be inherited from Environment defaults.
 | `spec.sources.images.mirrors[].registryRef` | string | yes | | live | Ordered mirror Registry. |
 | `spec.sources.images.mirrors[].endpointRef` | string | no | | live | Managed mirror endpoint. |
 | `spec.sources.images.mirrors[].repositoryPrefix` | string | no | | live | Relative destination prefix. |
-| `spec.vendor.license.accept` | boolean | no | `false` | initial | The operator accepts the vendor's licence of the image. |
-| `spec.vendor.callHome` | `enabled`, `disabled` | no | `disabled` | initial | Whether the vendor's Call Home reporting runs. |
+| `spec.vendor.license.accept` | boolean | no | `false` | immutable | The operator accepts the vendor's licence of the image. |
+| `spec.vendor.callHome` | `enabled`, `disabled` | no | `disabled` | immutable | Whether the vendor's Call Home reporting runs. |
 | `spec.access.ssh.user` | string | no | `cephadm` | initial | The user that cephadm uses on the Ceph hosts. |
 | `spec.access.ssh.keyPairRef` | string | yes | | initial | A `Secret`: the key pair that cephadm uses on the Ceph hosts. Accepts `sshKeyPair`. |
-| `spec.topology.bootstrapMachineRef` | string | yes | | initial | A `Machine`: the bootstrap Machine, where `cephadm bootstrap` runs. It is one of the Ceph hosts. |
+| `spec.topology.bootstrapMachineRef` | string | yes | | immutable | A `Machine`: the bootstrap Machine, where `cephadm bootstrap` runs. It is one of the Ceph hosts. |
 | `spec.topology.hosts[].machineRef` | string | yes | | live | A `Machine`: a Ceph host. A new entry is added in place. A Ceph host leaves only through `destroy`. |
 | `spec.topology.hosts[].labels` | list of strings | no | | live | The cephadm labels of that Ceph host. |
 | `spec.networking.publicNetworkRefs` | list of strings | yes | | immutable | `Network` objects: the public networks of the cluster. |
