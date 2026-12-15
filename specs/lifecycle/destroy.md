@@ -163,6 +163,30 @@ or conflicting evidence. Remove the bootstrap host last and retire owned
 native child records with the parent only after every host proves absence.
 Replication and external consumers must be withdrawn separately.
 
+#### Cluster retirement review
+
+- **DESTROY-48** Before it retires a whole cluster, Bootwright MUST read the
+  protected evidence file
+  `/etc/bootwright/retirements/<context-id>/cluster/<step-hash>.json`,
+  where `<step-hash>` is the lowercase SHA-256 of the JSON-encoded step ID.
+  The file follows the [protected evidence files](safety.md) contract, lives
+  at most 30 minutes and has the fields of the table below. A missing,
+  expired, changed or mismatched file blocks the cluster
+  (`destroy.review-required`).
+
+| Field | Required value |
+| --- | --- |
+| `context` | The context id. |
+| `step`, `identity`, `request` | The step ID and the recorded native identity and request. |
+| `inventory` | The lowercase SHA-256 of the compact recorded receipts, in order. |
+| `exclusive`, `consumersStopped`, `writersHeld`, `recoveryVerified` | `true`. |
+| `checked`, `expires` | RFC 3339 times at most 30 minutes apart. |
+
+- **DESTROY-49** Bootwright MUST keep the hold of the cluster through the
+  final native check, record a stable retirement id separately from the
+  provisioning attempt, and refuse an unknown disk, host, incarnation or
+  consumer. A cluster retirement MUST NOT authorize a later Machine erase.
+
 ### Retiring an add-on run
 
 - **DESTROY-19** Bootwright MUST require `--disposition` when
@@ -222,51 +246,57 @@ Replication and external consumers must be withdrawn separately.
 - **DESTROY-29** Bootwright MUST follow the [outage rules](apply.md).
   An unconfirmed Git withdrawal blocks every dependent removal.
 
+#### Add-on run retirement review
+
+- **DESTROY-50** Before it detaches or removes an add-on run, Bootwright
+  MUST read the protected evidence file
+  `/etc/bootwright/retirements/<context-id>/addon-run/<step-hash>.json`,
+  where `<step-hash>` is the lowercase SHA-256 of the JSON-encoded recorded
+  step ID. The file follows the [protected evidence files](safety.md)
+  contract, lives at most 15 minutes and has the fields of the table below.
+  Bootwright MUST recheck that the file is present and has the same digest
+  at every observation of the retirement. A missing, expired, changed or
+  mismatched file blocks the run (`destroy.review-required`).
+
+| Field | Required value |
+| --- | --- |
+| `context` | The context id. |
+| `step`, `request` | The recorded step ID and request. |
+| `clusterID` | The recorded identity of the target cluster. |
+| `disposition` | `detach` or `remove`, as accepted. |
+| `checked`, `expires` | RFC 3339 times at most 15 minutes apart. |
+| `resources` | Each recorded Kubernetes resource key, mapped to its observed `uid` and `resourceVersion`. |
+| `receiver`, `accessVerified` | For `detach`: the receiving principal, and `true` after its access was tested. |
+| `exclusive`, `consumersStopped` | For `remove`: `true` after other writers were fenced and native consumers checked. |
+| `withdrawal`, `writersHeld` | Under an active root: the reviewed withdrawal commit (`DESTROY-52`), and `true` while competing writers are held. |
+| `cascadeApproved` | For `remove` with cascade: `true`. |
+| `revokeAccess` | For the `undo` of an external Ceph export (`DESTROY-53`): `true`. |
+
+- **DESTROY-51** Bootwright MUST keep the fence of other writers through
+  the end of the retirement and require a new review for a changed
+  inventory. A retry MAY omit a resource that is gone from the live
+  observation only after its durable removal intent. Bootwright MUST NOT
+  infer an inverse for a vendor-managed resource.
+
 #### Reviewed withdrawal
 
-For an active root, prepare one reviewed commit whose sole change is
-deleting all the selected run's child entries. Keep the original branch
-head as its only parent. The administrator must independently review
-the candidate under the [Git publication rules](../gitops/git.md) and
-hold competing writers and reconciliation changes through withdrawal.
-Bind each tracking review to the same `withdrawal` commit and confirm
-`writersHeld`. Observe the watched branch through both accounts and
-publish with the original lease. Retry at the exact reviewed revision.
-Require the recorded root to observe that revision with pruning disabled
-before stopping child sync. Detach without cascade. For removal require
-explicit `cascadeApproved` and a complete, exclusive live inventory.
-
-For an external Ceph export, retain the original attempt and sealed output
-identities. A separate `revokeAccess` approval is required to invoke
-the pinned package's `undo` after the connection and Secret are gone.
-Check the vendor observation again after undo. Leave access in place
-on detach, conflicting keys or missing evidence.
-
-#### Direct inventory review
-
-Before cluster retirement, place a protected JSON review at
-`/etc/bootwright/retirements/<context ID>/<step hash>.json`. Use SHA-256
-of the JSON-encoded step ID. Bind `context`, `step`, `identity`, `request`
-and `inventory` (SHA-256 of the compact recorded receipts in order).
-Confirm `exclusive`, `consumersStopped`, `writersHeld` and `recoveryVerified`.
-Set `checked` and `expires` at most 30 minutes apart. Keep the hold through
-the final native check. Record a stable retirement ID separately from the
-provisioning attempt. Refuse an unknown disk, host, incarnation or consumer.
-Cluster retirement must never authorize a later Machine erase implicitly.
-
-Before direct retirement, the independent operator records a short-lived
-review under `/etc/bootwright/retirements/<context ID>/<step hash>.json`.
-The hash is SHA-256 of the JSON string for the recorded step ID. Bind
-`context`, `step`, `request`, `clusterID` and `disposition` to the record.
-Set `checked` and `expires` in RFC 3339 format, at most 15 minutes apart.
-Map each recorded Kubernetes resource key to its observed `uid` and
-`resourceVersion` under `resources`. For detach record `receiver` and
-`accessVerified` after testing the receiving principal. For removal
-confirm `exclusive` and `consumersStopped` after fencing other writers and
-checking native consumers. Keep the fence through completion. A changed
-inventory needs a new review. A retry may omit a previously deleted
-resource from live observations only after durable removal intent.
-Retirement never infers an inverse for a vendor-managed resource.
+- **DESTROY-52** For an active root, Bootwright MUST withdraw a run's
+  entries in one commit whose sole change deletes all the selected run's
+  child entries and whose only parent is the original branch head. It MUST
+  publish that commit only after a review under the [Git publication rules](../gitops/git.md)
+  and only when every add-on run retirement review of the withdrawal names
+  the same `withdrawal` commit and confirms `writersHeld`. Observe the
+  watched branch through both accounts and publish with the original lease.
+  Retry at the exact reviewed revision. Require the recorded root to observe
+  that revision with pruning disabled before stopping child sync. Detach
+  without cascade. For removal require `cascadeApproved` and a complete,
+  exclusive live inventory.
+- **DESTROY-53** For an external Ceph export, Bootwright MUST keep the
+  original attempt and sealed output identities, and MUST invoke the pinned
+  package's `undo` only with `revokeAccess` in the review, after the
+  connection and Secret are gone. Observe the vendor state again after
+  `undo`. Leave access in place on detach, conflicting keys or missing
+  evidence.
 
 ### Disks
 
@@ -319,6 +349,25 @@ A record that stays `unknown` keeps its object, and the next `destroy`
 observes it first. When it can never be observed again, `forget` is the way
 out. Whole-environment teardown preserves retirement decisions.
 
+### Retirement records
+
+- **DESTROY-54** Bootwright MUST change the state of a retirement record
+  only as the table below states, and MUST decide each retirement step with
+  one of `remove`, `detach`, `retain`, `release` or `forget`. A terminal
+  record leaves the current records, so the step is `none`
+  ([plan](plan.md#states)), and stays in the retirement history.
+
+| Record state | Entered by | Left by |
+| --- | --- | --- |
+| `retiring` | Recorded removal or detachment intent before the first effect of the retirement, with a stable retirement id. The provisioning attempt is kept. | A verified result enters the terminal state. An uncertain or interrupted effect stays `retiring`, and nothing acts until `SAFETY-39` proves that the retirement attempt stopped (`safety.unknown-state`). |
+| `removed` | Verified absence after `destroy` or `--disposition remove`, and each part retired with its parent (`DESTROY-37`). | Terminal. After an ordinary teardown, the next `apply` may create the thing again. A run retired with `remove` is excluded from rebuilds (`DESTROY-20`). |
+| `detached` | Verified `detach` (`DESTROY-21`). | Terminal. Rebuilds exclude the run and never take it back (`DESTROY-20`). |
+| `forgotten` | `forget` (`DESTROY-41`). | Terminal. No creation at the target until isolation and absence are proved (`DESTROY-46`, `safety.isolation-required`). |
+| `released` | `release` of a record whose thing Bootwright did not create, such as a claim, with no native effect. | Terminal. |
+
+A `retain` decision changes no record state: the run stays `done` with its
+recorded recipe.
+
 ### Forget
 
 `forget` is for a thing that Bootwright cannot reach, for example a machine
@@ -361,6 +410,7 @@ above:
 | Change an `immutable` field | `destroy` the object and its dependents; `apply`. |
 | Remove an add-on run from one cluster | Review `destroy --kind AddonBinding --name <b> --target <cluster> --disposition remove --dry-run` and approve the exact run. |
 | Rebuild a lost object | `apply` after positive proof of absence. Git authority loss requires [recovery](state.md). |
+| Move a GitOps repository route | No supported sequence yet. The recorded route stays active ([GIT-58](../gitops/git.md)) until an authorized rebuild or replacement proves the new identity, history, grants and hand-off. `destroy` never deletes the repository (`DESTROY-31`). |
 | Retire the environment | `destroy --all`. |
 
 An ordinary teardown leaves declarations available for the next `apply`.
@@ -488,6 +538,31 @@ Proves: DESTROY-47.
 - Then unresolved ownership blocks removal until verification identifies
   the active writer and the native resources covered by consent
 
+### DESTROY-S10 An expired cluster retirement review
+
+Proves: DESTROY-48, DESTROY-49.
+
+- Given a cluster retirement review for `ocp-west` whose `expires` has passed
+- When the operator runs `bootwright destroy --kind OpenShiftCluster --name
+  ocp-west` with the acceptance id
+- Then Bootwright blocks `ocp-west` with `destroy.review-required` and shuts
+  down none of its Machines
+- When the operator writes a fresh review and runs the same command again
+- Then the retirement keeps the same retirement id, and it erases no disk of
+  the Machines of `ocp-west`
+
+### DESTROY-S11 A changed inventory during add-on run removal
+
+Proves: DESTROY-50, DESTROY-51.
+
+- Given an accepted `--disposition remove` of `load-balancer` on `ocp-east`,
+  with a review whose `resources` list the recorded objects
+- When a recorded resource gets a new `uid` before its deletion
+- Then Bootwright deletes nothing more and blocks the run with
+  `destroy.review-required`
+- And the fence of other writers stays in place until a new review is
+  written and the command completes
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
@@ -495,6 +570,7 @@ Proves: DESTROY-47.
 | `destroy.disposition-required` | refused | DESTROY-19 | Preview the named binding and target with `--disposition retain`, `--disposition detach` or `--disposition remove`. Separate unrelated objects first. |
 | `destroy.in-use` | refused | DESTROY-1, DESTROY-7, DESTROY-11; a delete, uninstall or `context delete` would remove something that a named object, binding, context or declaration still uses. | Add each named dependent to the selection, or remove it first (`destroy`, `forget`, a change of the input files, or `context delete`). For a control-plane member, destroy its cluster. Then run the same command again. |
 | `destroy.leave-unsafe` | refused | DESTROY-10, and the leave limits of [ceph](../base/ceph.md): the vendor's leave check fails, or the leave would remove the tiebreaker or go below the minimum of hosts. | Repair the cluster, wait until the vendor check passes, or add a host first; then run the same command again. |
+| `destroy.review-required` | blocked | DESTROY-48, DESTROY-50: the retirement review is missing, expired, changed or does not match the record or the live inventory. | Check the named object again, write a fresh review at the path that the message names with the fields of its table, and run the same command again. |
 | `destroy.still-member` | refused | DESTROY-44 | Run `destroy` for the Machine, so that it leaves its cluster first. |
 | `destroy.last-sync-failed` | note | DESTROY-35 | Read the named commits. Accept the loss, or repair the Git server and run the same command. |
 | `destroy.left-in-place` | note | DESTROY-38, and a registration that [os](../base/os.md) leaves in place: one of another consumer, or one of a system that does not answer at `destroy`. | Read the list. Remove each thing with its vendor tool when it must go. |

@@ -64,6 +64,7 @@ Each contract has one owner. Follow links to shared definitions.
 | [lifecycle/plan.md](lifecycle/plan.md) | The step model, requests and records, observation answers, order, `diff`. |
 | [lifecycle/apply.md](lifecycle/apply.md) | What one `apply` does, in which order, and how it fails, waits and rebuilds. |
 | [lifecycle/destroy.md](lifecycle/destroy.md) | What `destroy` and `forget` remove or drop, in which order, and what they refuse. |
+| [lifecycle/maintenance.md](lifecycle/maintenance.md) | Attended member and disk replacement: the `maintenance` commands, the maintenance freeze and the replacement evidence. |
 | [lifecycle/safety.md](lifecycle/safety.md) | Ownership proof, claims, holds, taking back, consent and the acceptance id, the classes of sensitive effects. |
 | [lifecycle/state.md](lifecycle/state.md) | What a context holds, `blueprint` and its commits, operations, backup, restore, `status`, `logs`, `get`. |
 | **Trust and access** | |

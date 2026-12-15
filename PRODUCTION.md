@@ -134,7 +134,7 @@ and the [controller](specs/base/controller.md).
 
 ### Machines, operating systems, networks and services
 
-Use the [replacement procedure](PLAN.md#replacing-members-and-disks-after-an-upgrade),
+Use the [replacement procedure](specs/lifecycle/maintenance.md),
 [provider contracts](specs/base/providers.md), [network rules](specs/base/networks.md)
 and [service ownership rules](specs/base/services.md).
 
@@ -159,7 +159,7 @@ and [service ownership rules](specs/base/services.md).
 
 For an install at X, a completed upgrade to Y and a desired Z, **repair at
 verified Y**. Preserve X for reconstruction and defer Z. Use [attended
-replacement](specs/lifecycle/plan.md#member-replacement) for one supported
+replacement](specs/lifecycle/maintenance.md) for one supported
 change. Prepare the successor and its credentials before opening the hold.
 The operator performs the vendor procedure between preparation and
 verification. Bootwright does not evacuate workloads or erase failed disks

@@ -59,7 +59,7 @@ Only this file holds a status. Other files cite a decision by its id.
 | DEC-80 | Offer `none`, `release` and `latest` for installation updates. | Add a fourth policy and a package-manager plug-in. |
 | DEC-82 | Allow Fleet targets on the verified active hub. The example still names its hub directly. | Defer Fleet targets until membership and site recovery are settled. |
 | DEC-83 | Have the operator or Git-managed content import members. | Supply an import package or leave member credentials on the hub. |
-| DEC-98 | Separate membership changes from installation and [replace members explicitly](lifecycle/plan.md#member-replacement). Preserve provided machines. | Infer a swap from missing declarations. |
+| DEC-98 | Separate membership changes from installation and [replace members explicitly](lifecycle/maintenance.md). Preserve provided machines. | Infer a swap from missing declarations. |
 | DEC-99 | Set initial SSH sources in the install profile, preserving controller access. Use an add-on for later changes. | Configure access exclusively after installation. |
 | DEC-118 | Separate reviewed revisions from effective inputs, preserve transferred ownership and report candidate, transition and recovery evidence independently. | Regenerate Git content on every apply or synchronize in both directions. |
 | DEC-119 | Retain the last complete recovery selection independently of scoped operations. | Combine unrelated heads at backup time. |

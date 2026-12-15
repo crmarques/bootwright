@@ -296,7 +296,7 @@ digests and member identities before the change. Complete the declared
 Ceph upgrade. Verify that repeating the plan observes the final release
 without replaying the first hop. Prepare a separate RHEL machine at the
 monitor-only site. Change the host entry and the tiebreaker reference
-together, then follow the [attended replacement procedure](../../specs/lifecycle/plan.md#member-replacement).
+together, then follow the [attended replacement procedure](../../specs/lifecycle/maintenance.md).
 Keep the original provided OS intact. Verify the monitor map, client
 access, GitOps health and the next recovery point. A proposed later release
 must remain pending throughout the repair.

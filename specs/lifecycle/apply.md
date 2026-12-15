@@ -72,23 +72,26 @@ Only [destroy](destroy.md) retires managed workloads and infrastructure.
   [consent](safety.md) for remaining effects. Record each invocation
   with a new id. `continuedFrom` names the operation that pinned this
   plan, including across repeated interruptions.
-- **APPLY-5** Bootwright MUST refuse a different overlapping request,
-  ambiguous continuation or missing pins before effects
-  (`apply.replan-required`). Disjoint work may start independently.
-  A context with one shared operation journal treats a second writer
-  as overlapping until the unfinished plan completes. Independent
-  steps in that plan and disjoint contexts can still run concurrently.
-  Recovery and explicit retirement require their own evidence. For
-  `recovery activate --point`, validate the entire point and include all
-  required dependencies. Keep the recovery requirement for unresolved targets.
+- **APPLY-5** Before the first effect, Bootwright MUST refuse
+  (`apply.replan-required`) a request whose resolved scope overlaps the
+  steps or objects of an unfinished operation and that is not its
+  continuation, an ambiguous continuation, and a continuation whose pins
+  are missing. A continuation is ambiguous when more than one unfinished
+  operation matches the command and scope. A request whose resolved scope
+  is disjoint from every unfinished operation MUST start as an independent
+  operation under the holds of [safety](safety.md). Concurrent operations
+  publish their records by records publication ([state](state.md)) and
+  never wait on each other.
 - **APPLY-6** With `operation replan --id <operation>`, Bootwright MUST compare a fresh
   plan for the same command and scope against that unfinished operation.
   Show changed inputs, dependencies, targets and effects. Recheck completed
   dependencies. Supersede the old plan only after the replacement has
   passed validation and is durably accepted. Preserve prior ownership and
-  unresolved attempts across replacement. Resolve the current
-  unfinished attempt ID to its original plan ID for `replannedFrom`. An accepted replacement supplies
-  the new plan id for subsequent continuations.
+  unresolved attempts across replacement. Record as `replannedFrom` the
+  operation id that pinned the replaced plan, also when the given id is a
+  later continuation of it. The accepted replacement's operation id becomes
+  the `continuedFrom` of its later continuations. `continuedFrom` and
+  `replannedFrom` hold operation ids.
 - **APPLY-7** Replanning MUST NOT change a partial step's request or its
   prerequisites, retry an unknown effect, revoke a transfer, or reuse
   consent for changed sensitive effects. Block that chain until resolved
@@ -96,7 +99,8 @@ Only [destroy](destroy.md) retires managed workloads and infrastructure.
   can retire incomplete work once its outcome and ownership are proved.
 
 A changed publication base blocks that step until explicit replanning.
-A plan that has not started carries no authority.
+A plan that has not started carries no authority. Explicit retirement and
+recovery keep their own evidence rules ([destroy](destroy.md), [state](state.md)).
 
 ### Failure
 
@@ -104,8 +108,8 @@ A plan that has not started carries no authority.
   `apply.step-failed` with the object, the step and the message of the vendor
   tool.
 - **APPLY-9** When an object does not start because a step that it needs is
-  `failed`, `unknown` or blocked ([plan](plan.md)), Bootwright MUST report
-  `apply.dependency-not-done` for that object.
+  `failed` or `unknown`, or is decided `blocked` ([plan](plan.md)),
+  Bootwright MUST report `apply.dependency-not-done` for that object.
 
 A failure stops only what needs it. Every other branch of the plan goes on,
 and the command then ends with exit code 1. No flag stops everything at the
@@ -141,9 +145,9 @@ The next operation observes each `unknown` step before it decides it.
 
 ### Rebuild
 
-- **APPLY-16** For a deliberate rebuild, Bootwright MUST plan from current
-  validated intent. Recreate only positively absent resources, observing
-  surviving dependencies and consumers. `unknown` never permits creation.
+- **APPLY-16** For a rebuild (a `done` step observed `absent`), Bootwright
+  MUST plan from current validated intent. Recreate only positively absent
+  resources, observing surviving dependencies and consumers. `unknown` never permits creation.
   Recovering a lost Git authority follows [disaster recovery](state.md).
 - **APPLY-17** Before a rebuild, Bootwright MUST check the complete selected
   set at [compatibility level 3](../gitops/compatibility.md). Include retained
@@ -300,16 +304,47 @@ Proves: APPLY-3, APPLY-23, APPLY-24, APPLY-25.
 - Then the second run verifies the same unit without any writes or publication
 - And changing an upstream source updates just the service
 
+### APPLY-S10 Two disjoint applies in one context
+
+Proves: APPLY-5.
+
+- Given an `apply --kind OpenShiftCluster --name ocp-east` that is installing
+  `ocp-east`
+- When the operator runs `bootwright apply --kind CephCluster --name
+  ceph-stretch` in the same context, and the resolved scopes share no step
+  and no object
+- Then the second apply starts as its own operation with its own id and runs
+  while the first goes on
+- And each publishes its records without waiting for the other
+- When the operator then runs `bootwright apply --kind Machine --name
+  ocp-east-01`, whose scope overlaps the unfinished install
+- Then Bootwright refuses it with `apply.replan-required` before any effect
+
+### APPLY-S11 A rebuild whose retained run fails compatibility
+
+Proves: APPLY-16, APPLY-17.
+
+- Given every step of `hub-west` is `done`, its six KubeVirt Machines observe
+  as `absent`, and the observation of its engine answers `unknown`
+- And the retained package bytes of `cert-manager` on `hub-west` fail
+  [compatibility level 3](../gitops/compatibility.md)
+- When the operator runs `bootwright apply`
+- Then the plan holds a rebuild of the six Machines from current intent and
+  no creation of the engine
+- And the compatibility failure is reported before the first effect, and no
+  Machine is created
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `apply.interrupted` | failed | APPLY-13 through APPLY-15. The operator interrupted the operation. Exit 130 takes precedence over ordinary failure. | Inspect the recorded outcomes and resume the same operation to observe uncertain steps. |
-| `apply.replan-required` | refused | APPLY-5 | Inspect the named operation with `bootwright status`. Restore missing pins and repeat the original command, or preview that command with `operation replan --id <operation> --dry-run`. |
-| `apply.immutable-field-changed` | blocked | An `immutable` field of a `present` thing changed ([plan](plan.md)). | Restore the value in `blueprint` and run `bootwright apply`. Or run the `destroy` command that the message names, then `bootwright apply`. |
-| `apply.pending-object` | blocked | Changed partial request, moved Git base, interrupted manual-retry effect, unresolved disposition or incomplete credential migration. | Resolve the named effect or disposition. For a moved Git base, preview `operation replan --id <operation> --dry-run`. Finish a partial request with its original command or retire it explicitly. |
+| `apply.interrupted` | failed | APPLY-13, APPLY-14, APPLY-15: the operator interrupted the operation. Exit 130 takes precedence over ordinary failure. | Inspect the recorded outcomes and resume the same operation to observe uncertain steps. |
+| `apply.replan-required` | refused | APPLY-5 | Inspect the named operation with `bootwright operation show --id <id>`. Restore missing pins and repeat the original command, or preview that command with `operation replan --id <operation> --dry-run`. |
+| `apply.immutable-field-changed` | blocked | PLAN-27: an `immutable` field of a `present` thing changed. | Restore the value in `blueprint` and run `bootwright apply`. Or run the `destroy` command that the message names, which removes the object and the data it holds, then `bootwright apply`. |
+| `apply.update-unsupported` | blocked | PLAN-70: a `live` field changed on a kind whose update path this build lacks. | Restore the value in `blueprint` and run `bootwright apply`, or keep the change pending until a build adds the update support that the message names. The object and its data stay as they are. |
+| `apply.pending-object` | blocked | PLAN-26, PLAN-30, MAINTENANCE-6: changed partial request, moved Git base, interrupted manual-retry effect, unresolved disposition, incomplete credential migration or a pending maintenance freeze ([maintenance](maintenance.md)). | Resolve the named effect or disposition. For a moved Git base, preview `operation replan --id <operation> --dry-run`. Finish a partial request with its original command or retire it explicitly. |
 | `apply.step-failed` | failed | APPLY-8; APPLY-12 with proof that nothing of the attempt still works; also a firmware setting that does not read back ([machines](../base/machines.md)), a Ceph resource whose read-back differs ([ceph-resources](../base/ceph-resources.md)), a release origin that cannot be read ([services](../base/services.md)), a push that the server refuses ([git](../gitops/git.md)), a host package that the repositories cannot supply ([controller](../base/controller.md)), and a host validation or install that the installer reports as failed ([openshift](../base/openshift.md)). | Read the message and `bootwright logs --operation <id>`, fix the cause, and run the same command again. |
 | `apply.dependency-not-done` | blocked | APPLY-9 | Handle the diagnostic of the step that the message names, then run `bootwright apply` again. |
 | `apply.waiting-for-git` | waiting | APPLY-19; also a step of `destroy` that needs the Git server ([destroy](destroy.md)). | Run the same command again when the Git server answers. For confirmed loss, follow [recovery](state.md). |
 | `apply.undeclared-owned` | note | APPLY-2; also a member that a Ceph resource no longer lists and that stays on the cluster ([ceph-resources](../base/ceph-resources.md)). | Review the listed targets. Choose the indicated disposition for each add-on run or the named `destroy` command for an owned object. |
-| `apply.initial-field-changed` | note | An `initial` field of a `present` thing changed ([plan](plan.md)). | Nothing. The new value is used when the thing is next created. For a value that Git owns, change it in Git. |
+| `apply.initial-field-changed` | note | PLAN-29: an `initial` field of a `present` thing changed. | Nothing. The new value is used when the thing is next created. For a value that Git owns, change it in Git. |

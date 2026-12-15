@@ -4,7 +4,7 @@
 - **Owns:** Pinned inputs, step requests, records, observations, dependencies, selection
   and `diff`
 - **Related:** [input](input.md), [safety](safety.md), [apply](apply.md),
-  [destroy](destroy.md)
+  [destroy](destroy.md), [maintenance](maintenance.md)
 
 ## Model
 
@@ -162,9 +162,9 @@ observing the recorded target and request. Uncertainty blocks duplication.
   failed, its effects are known and none of its workers is running.
 - **PLAN-16** If Bootwright cannot tell whether the effect of a step happened
   or is still going on, Bootwright MUST record the step as `unknown`.
-- **PLAN-17** When a step is `failed`, `unknown`, `waiting` or blocked,
-  Bootwright MUST NOT start any step that needs it, and MUST still decide and
-  run every independently authorized step whose checks pass.
+- **PLAN-17** When a step is `failed`, `unknown` or `waiting`, or is decided
+  `blocked`, Bootwright MUST NOT start any step that needs it, and MUST still
+  decide and run every independently authorized step whose checks pass.
 - **PLAN-18** When a command meets a step whose record is `unknown`, or whose
   last attempt did not end, Bootwright MUST observe that step before it
   decides anything about it.
@@ -173,6 +173,41 @@ A step that started remote work and then reached its time limit or was
 interrupted remains `unknown` until its outcome and termination are proved ([apply](apply.md)). The file
 of each kind states how its steps prove that nothing of an attempt still
 works; [safety](safety.md) states when that proof is needed.
+
+### States
+
+- **PLAN-65** Bootwright MUST change the state of a step record only by the
+  entries of the record state table below, and MUST decide each step of a plan
+  with exactly one of the decision values below. Bootwright MUST NOT record
+  `blocked`: it is a decision of the current plan, and the record keeps its
+  state.
+
+A step is **recorded** when its context holds a current record for it, in
+any state but `none`.
+
+| Record state | Entered by | Left by |
+| --- | --- | --- |
+| `none` | No current record: the step never recorded intent, or its record was retired or forgotten ([destroy](destroy.md#retirement-records)). | Recorded intent before the first effect (`PLAN-11`), which counts as `unknown` until an outcome is recorded; an accepted take-back (`SAFETY-11`). |
+| `done` | A verified result (`PLAN-13`); an equal `present` observation (`PLAN-26`). | Intent of a new attempt: an in-place change, a rebuild or a removal (`PLAN-11`). |
+| `failed` | A known failure with no running worker (`PLAN-15`). | Intent of a new attempt or of a removal (`PLAN-11`); an equal `present` observation (`PLAN-26`). |
+| `unknown` | Unfinished intent (`PLAN-11`), an uncertain effect (`PLAN-16`), a passed time limit (`APPLY-12`), an interrupt (`APPLY-15`), a gone holder (`SAFETY-37`). | An observation under `PLAN-18` and `SAFETY-39` that proves `done` or `failed`; then intent of a new attempt; `forget`. |
+| `waiting` | Work that needs the Git server while it does not answer (`APPLY-19`). | The next decision once the server answers (`PLAN-26`). |
+
+A removal or detachment moves a record through `retiring` to a terminal
+retirement state ([destroy](destroy.md#retirement-records)).
+
+| Decision | Meaning |
+| --- | --- |
+| `create` | Run `act` to create the thing: a first creation, a rebuild, a retry or the continuation of a `partial` step. |
+| `update` | Run `act` to change the thing in place (`PLAN-28`). |
+| `record` | Record a verified result or a taken-back identity without an effect. |
+| `unchanged` | Skip: the verified result equals the request. |
+| `prepare` | Wait in this plan for an output of a step that it needs. |
+| `blocked` | Do not act. The decision names its diagnostic code. |
+| `observe`, `review` | In a preview without observation only: the step is observed first, or its changed request is decided at execution. |
+
+Removal decisions (`remove`, `detach`, `retain`, `release`, `forget`) are in
+[destroy](destroy.md#retirement-records).
 
 ### Observation
 
@@ -217,15 +252,18 @@ same time. A hold of another command blocks one object, not the operation
   use the [release transition proofs](../gitops/versions.md) before this
   table. A current release alone cannot establish completed history.
 
+`SAFETY-39` applies to every row: a record whose last attempt did not end
+cleanly decides nothing until an observation proves that the attempt stopped.
+
 | Record | Observation | Request | Decision |
 | --- | --- | --- | --- |
 | none | `absent` | | Create. |
-| none | `present` (it carries this context's owner mark) | | Verify [take-back eligibility](safety.md), obtain consent, record the identity and check the requested result. Block if proof is missing. |
+| none | marked, no record: the thing carries this context's owner mark | | Take back under `SAFETY-9`, `SAFETY-10` and `SAFETY-11`: verify identity and provenance, obtain consent, record the identity and check the requested result. Block if proof is missing. The observation still gives one of the five answers (`PLAN-20`). |
 | any | `foreign` | | Block the object (`safety.foreign`). |
 | `done`, `failed`, `unknown` or `waiting` | `present` | equal | Skip. The record becomes `done`. |
-| `done`, `failed`, `unknown` or `waiting` | `present` | differs | By the change class of each changed field (`PLAN-27` to `PLAN-29`). |
-| `done` | `absent` | | Create again: this is a rebuild (`PLAN-31`). |
-| `failed`, `unknown` or `waiting` | `absent` | | Retry only when the pinned request permits it and any previous attempt has stopped. |
+| `done`, `failed`, `unknown` or `waiting` | `present` | differs | By the change class of each changed field (`PLAN-27`, `PLAN-28`, `PLAN-29`, `PLAN-70`). |
+| `done` | `absent` | | Create again: a rebuild (`PLAN-31`, `APPLY-16`, `APPLY-17`). A lost Git authority follows `APPLY-22` instead. |
+| `failed`, `unknown` or `waiting` | `absent` | | Retry only when the pinned request permits it and `SAFETY-39` proves that any previous attempt has stopped. |
 | none | `partial` | | Preserve the effect and block until the exact request is recovered. |
 | recorded | `partial` | equal to the recorded one | Continue at the declared safe boundary. |
 | recorded | `partial` | differs from the recorded one | Block the object (`apply.pending-object`). |
@@ -235,7 +273,13 @@ same time. A hold of another command blocks one object, not the operation
   `immutable`, Bootwright MUST block the object
   (`apply.immutable-field-changed`).
 - **PLAN-28** When the changed fields of a `present` thing include a `live`
-  field and no `immutable` field, Bootwright MUST change the thing in place.
+  field and no `immutable` field, Bootwright MUST change the thing in place,
+  except under `PLAN-70`.
+- **PLAN-70** When a `live` field of a `present` thing changed and the
+  [lifecycle contract](../../LIFECYCLE.md) of its kind has no update path in
+  this build, Bootwright MUST block the object (`apply.update-unsupported`)
+  and MUST NOT change or remove it. The diagnostic names the missing update
+  support.
 - **PLAN-29** When an `initial` field of a `present` thing changed,
   Bootwright MUST give the note `apply.initial-field-changed` and MUST NOT
   act because of that field.
@@ -260,7 +304,8 @@ lists the `apply.*` codes and [safety](safety.md) the `safety.*` codes. [Engine]
 
 - **PLAN-33** Before any change, Bootwright MUST show the plan: actions by object,
   added and lost targets per binding, notes, blocked objects with reasons,
-  compatibility results, sensitive effects and the acceptance id.
+  compatibility results and sensitive effects. Every plan that changes
+  something MUST show its acceptance id ([safety](safety.md)).
   For each consumer show the effective source and override, current and
   intended writer, change class, expected action and exact field or layer
   path to edit. Show a changed creation-only route beside the active route.
@@ -294,17 +339,21 @@ shows as notes.
 
 - **PLAN-38** An unscoped apply MUST include the entire blueprint. A scoped
   apply MUST start with the selected objects and include every transitive
-  prerequisite. Selecting a binding selects its runs. Add the other runs
-  targeting the originally selected objects only with `--with-bindings`.
-  Never expand optional consumers of an added prerequisite. Include mandatory
-  installation prerequisites, required capabilities, selected transfers and
-  their authority even when they reach other targets.
-  An explicit `AddonBinding` selection of the managed Git service MUST
-  end at service readiness, before Git authorization and transfer. This
-  lets the operator enroll the [management account](../gitops/git.md#managed-server-contract)
+  prerequisite.
+- **PLAN-66** Selecting a binding MUST select its runs. Bootwright MUST add
+  the other runs that target the originally selected objects only with
+  `--with-bindings`.
+- **PLAN-67** A scoped apply MUST NOT add an optional consumer of an added
+  prerequisite. It MUST include mandatory installation prerequisites,
+  required capabilities, selected transfers and their authority even when
+  they reach other targets.
+- **PLAN-68** An explicit `AddonBinding` selection of the managed Git
+  service MUST end at service readiness, before Git authorization and
+  transfer. This lets the operator enroll the [management account](../gitops/git.md#managed-server-contract)
   on a blank instance.
-  Selecting `GitServer` configures access. A full apply includes transfer.
-  Neither selection reopens a direct writer after adoption.
+- **PLAN-69** Selecting `GitServer` MUST configure access. A full apply
+  includes transfer. A selection of the managed Git service or of
+  `GitServer` MUST NOT reopen a direct writer after adoption.
 - **PLAN-39** Where a scope limits an apply, Bootwright MUST decide each step
   of the plan by the same table and the same checks as an apply without a
   scope.
@@ -320,101 +369,6 @@ never skips a dependency or a check. A `done` step that a selected
 step needs is observed and skipped like any other. A scope also narrows
 `--release-rebuild` ([versions](../gitops/versions.md)). A selection that
 matches nothing is refused by the command line ([cli](../cli/cli.md)).
-
-### Member replacement
-
-- **PLAN-60** Replacement MUST bind the old and new identities, cluster
-  generation, verified active release, reviewed final inventory and exact
-  effects. Infer no permission from a missing declaration or a reused name.
-  Keep temporary overlap outside both stable inventories. Suspend conflicting
-  operations until the outcome is proved. Apply [member safety](destroy.md#a-member-leaving)
-  and preserve provided machines. A failed check grants no destructive action.
-
-Use `maintenance replace` for one attended vendor procedure. A cluster must have
-a completed installation with retained identity receipts. Preserve the
-member's role, site and position in the list. A replacement machine needs
-a distinct name and verified hardware. Prepare it with a machine-scoped
-apply before changing the cluster membership. For a disk, change one
-serial and its persistent device mapping. Preserve the root device,
-all other devices and removal policy.
-
-```console
-bootwright maintenance replace member --kind CephCluster --name storage --from witness --to new-witness --dry-run
-bootwright maintenance replace disk --kind CephCluster --name storage --machine data --from old-serial --to new-serial --dry-run
-bootwright maintenance replace member --kind OpenShiftCluster --name compute --from worker-a --to worker-b --dry-run
-```
-
-1. Inspect `transition`, `phase`, `evidenceFile` and `requiredChecks`.
-   The operation binds the exact Git revisions, credential versions,
-   hardware records, cluster generation and completed release. The running
-   release wins over an older installation setting or a pending Git update.
-2. Supply independent evidence for `prepare`. Repeat the preview, review
-   the acceptance id, then replace `--dry-run` with `--accept <id>`. This
-   records the intent. Apply, retirement, power changes, synchronization
-   and publication are suspended while it is pending. Freeze local input
-   edits, imported heads, login changes and credential mutations as well.
-   Check the hold under the write lock. A matching restore may not displace
-   a pending transition or erase its history. Keep backup and local
-   inspection available. A pending transition is a recovery gap.
-3. Perform the [vendor procedure](../../PLAN.md#replacing-members-and-disks-after-an-upgrade).
-   Keep the previous writer fenced. Keep a provided host and its disks
-   intact. If interrupted, inspect the native state before continuing.
-   Do not replay a completed monitor change or disk removal.
-4. Find the pending ID with `maintenance status`. Preview
-   `maintenance resume --id <id> --dry-run` for `verify` with fresh
-   evidence. Bootwright reads
-   hardware, native identities, readiness and release receipts before
-   recording the new inventory. A different intent, missing evidence or
-   a failed observation leaves the prior records in force. A completed
-   swap never erases the old host or authorizes its reuse. Reject the old
-   Node UID under any name, an unrelated new node or a daemon still on a
-   retired Ceph host. Verify a single release identity and a stable,
-   available OpenShift release. A disk replacement preserves a required
-   WWN check, uses a different device and keeps the other devices intact.
-5. Run a full verification and capture a fresh independent backup.
-
-To abandon a prepared replacement, preview `maintenance cancel --id <id>
---dry-run`. Keep the prepared draft in place until cancellation succeeds.
-Supply separate `cancel` evidence for stopped maintenance, the original
-identity, absence of the successor in the cluster, unchanged devices and
-health. Bootwright reobserves the original hardware and cluster against
-the recorded inventory. Missing or changed membership receipts keep the
-hold. After approval, record the cancellation separately and release only
-the hold. Reconcile the draft before the next apply. Cancellation performs
-no vendor rollback, disk changes or ownership transfer.
-
-The protected JSON file at
-`/etc/bootwright/replacements/<context-id>/<intent>.<phase>.json`
-contains `intent`, `phase`, `generation`, `version` and `image` matching
-the preview, RFC 3339 `checked` and `expires` at most 15 minutes apart,
-and `checks`. Each required check names the lowercase SHA-256 digest of
-its independent evidence. For `nodeUID` use the actual Node UID. The
-verification evidence must postdate preparation. Keep credentials out
-of the document. The controller trusts the independent verifier for
-quorum, backup, fencing, workload and vendor-specific safety checks.
-
-When workers joined later, a single retained blueprint must reproduce
-the original installation and every completed join. Verify every
-unaffected Node UID before folding the joins into the final cluster
-inventory. Preserve their separate receipts in history. Loss of quorum,
-a second concurrent replacement, same-name swaps and incomplete upgrades
-require vendor recovery.
-
-- **PLAN-64** If the successor or its draft is unusable, `maintenance
-  recover --id <id> --dry-run` MUST reconstruct the original plan from
-  recorded history. Require a fresh, independent `recover` review with
-  the cancellation checks plus `vendorRecovery` and `successorIsolated`.
-  Bind approval to the unchanged hold, current draft head, tool and
-  credential selections. Reobserve the original hardware and cluster,
-  including release and full membership, before and after consent.
-  Record the recovery as a cancellation and preserve both drafts and all
-  credentials. No age, timeout or missing successor releases a hold.
-
-If a successor failed, isolate it and use the vendor procedure to restore
-the original state before recovery. For expired access, restore valid
-access through the native owner first. If the intended successor is
-already healthy, use `maintenance resume`. A mixed roster stays blocked.
-After recovery, review the draft and prepare a new replacement separately.
 
 ### Effective changes and recovery
 
@@ -535,7 +489,7 @@ Proves: PLAN-29, PLAN-35, PLAN-41.
 
 ### PLAN-S8 A scoped apply
 
-Proves: PLAN-38, PLAN-39.
+Proves: PLAN-38, PLAN-39, PLAN-66, PLAN-67.
 
 - Given every object is `done`, and a commit sets the profile input of the
   binding `ceph-tuning` to `latency-performance`
@@ -549,7 +503,7 @@ Proves: PLAN-38, PLAN-39.
 
 ### PLAN-S9 Provision one cluster
 
-Proves: PLAN-38, PLAN-39, PLAN-46.
+Proves: PLAN-38, PLAN-39, PLAN-46, PLAN-66, PLAN-67.
 
 - Given the full platform, select only `OpenShiftCluster/ocp-east`
 - Then the plan includes its physical machines and install prerequisites
@@ -572,16 +526,32 @@ Proves: PLAN-40, PLAN-44, APPLY-5.
 
 Interrupt a scoped apply. Refuse an apply for a conflicting selection
 before contacting a driver. Both `diff` and `diff --observe` show
-the original pinned scope without changing the operation journal.
+the original pinned scope without changing the operation record.
 
-### PLAN-S20 A member fails after an upgrade
+### PLAN-S21 A marked thing without a record
 
-Proves: PLAN-60, PLAN-61, PLAN-62.
+Proves: PLAN-26, PLAN-65, SAFETY-10.
 
-- Given a cluster installed at X, verified at Y with Z proposed
-- When a worker fails, require explicit review against Y
-- Then an unproved replacement or missing fencing stops the operation
-- And a scoped repair cannot certify a new full recovery point or replay X
+- Given a restored context with no record for `hub-east-worker-03`, and
+  the virtual machine `hub-east-worker-03` carries this context's owner mark
+- When the operator runs `bootwright apply --dry-run`
+- Then the plan shows a `trust` effect to take `hub-east-worker-03` back,
+  with an acceptance id
+- And when the operator runs `bootwright apply --yes`, Bootwright neither
+  changes nor removes `hub-east-worker-03`, and its record stays `none`
+
+### PLAN-S22 A live change that this build cannot make
+
+Proves: PLAN-65, PLAN-70.
+
+- Given `CephPool/rbd` is `done`, and its kind has no update path in this
+  build
+- When a commit changes a `live` field of `rbd`, and the operator runs
+  `bootwright apply`
+- Then `rbd` is blocked with `apply.update-unsupported`, which names the
+  missing update support and no `destroy` command
+- And the record of `rbd` stays `done`, and the pool and its data are
+  untouched
 
 ## Diagnostics
 

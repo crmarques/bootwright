@@ -44,14 +44,14 @@ and `<selector>` is a label selector.
 
 | Command | Does | Mark | Owner |
 | --- | --- | --- | --- |
-| `maintenance status` | Shows pending maintenance and the replacement ID. | R | [plan](../lifecycle/plan.md) |
-| `maintenance replace member --kind <kind> --name <cluster> --from <old> --to <new>` | Reviews and verifies one member replacement. | C, S | [plan](../lifecycle/plan.md) |
-| `maintenance replace disk --kind CephCluster --name <cluster> --machine <machine> --from <serial> --to <serial>` | Reviews and verifies one data disk replacement. | C, S | [plan](../lifecycle/plan.md) |
-| `maintenance resume --id <id>` | Rechecks the pending replacement using its recorded selection. | C, S | [plan](../lifecycle/plan.md) |
-| `maintenance recover --id <id>` | Rechecks the recorded original inventory when the replacement draft cannot be used. | S | [plan](../lifecycle/plan.md) |
-| `maintenance cancel --id <id>` | Releases a prepared hold after verified native preservation. | S | [plan](../lifecycle/plan.md) |
-| `operation list` | Lists recorded operations, newest first. | R | [output](output.md) |
-| `operation show --id <id>` | Shows recorded scope and step outcomes. | R | [output](output.md) |
+| `maintenance status` | Shows pending maintenance and the replacement ID. | R | [maintenance](../lifecycle/maintenance.md) |
+| `maintenance replace member --kind <kind> --name <cluster> --from <old> --to <new>` | Reviews and verifies one member replacement. | S | [maintenance](../lifecycle/maintenance.md) |
+| `maintenance replace disk --kind CephCluster --name <cluster> --machine <machine> --from <serial> --to <serial>` | Reviews and verifies one data disk replacement. | S | [maintenance](../lifecycle/maintenance.md) |
+| `maintenance resume --id <id>` | Rechecks the pending replacement using its recorded selection. | S | [maintenance](../lifecycle/maintenance.md) |
+| `maintenance recover --id <id>` | Rechecks the recorded original inventory when the replacement draft cannot be used. | S | [maintenance](../lifecycle/maintenance.md) |
+| `maintenance cancel --id <id>` | Ends a pending maintenance freeze after verified native preservation. | S | [maintenance](../lifecycle/maintenance.md) |
+| `operation list` | Lists recorded operations, newest first. | R | [state](../lifecycle/state.md) |
+| `operation show --id <id>` | Shows recorded scope and step outcomes. | R | [state](../lifecycle/state.md) |
 | `operation resume --id <id>` | Resumes the matching unfinished apply or destroy. | C; S when the plan has a sensitive effect | [apply](../lifecycle/apply.md) |
 | `operation replan --id <id> [--release-rebuild <method-or-cluster-list>]` | Reviews a replacement plan for the recorded scope. | C; S when the plan has a sensitive effect | [apply](../lifecycle/apply.md) |
 

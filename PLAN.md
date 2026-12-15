@@ -24,7 +24,7 @@ paths. [Release qualification](QUALIFICATION.md) records the compatibility
 manifest and executable acceptance phases. Review the [reference graph
 test](internal/plan/reference_test.go) and placement checks with every
 change to the cloud example. Keep live evidence independent of the source
-tree. For a failed successor, [maintenance recovery](specs/lifecycle/plan.md#member-replacement)
+tree. For a failed successor, [maintenance recovery](specs/lifecycle/maintenance.md)
 requires positive native evidence before releasing the hold.
 
 [Metro-DR](examples/metro-dr/README.md) packages cover P28 configuration
@@ -339,7 +339,7 @@ transition under [DEC-98](specs/decisions.md#accepted). Prepare the successor
 separately. Review the final inventory, complete the supported native
 procedure and verify the resulting membership. Bootwright records the
 two approvals and observes the result. It issues no destructive vendor
-commands. See [the procedure and proof format](specs/lifecycle/plan.md#member-replacement).
+commands. See [the procedure and proof format](specs/lifecycle/maintenance.md).
 
 The first implementation handles one original bare-metal OpenShift member
 or a verified later worker, one Ceph host including a stretch
@@ -349,51 +349,13 @@ incomplete join histories and unverified releases require separate
 qualification. The [offline tests](internal/providers/day2_test.go)
 exercise inventory and evidence checks. Live rehearsals remain open.
 
-**Choose the release from the surviving cluster.** If installed at X and
-upgraded to Y, repair at the verified completed Y. Keep X for reconstruction.
-A pending Git target Z grants no upgrade permission. For OpenShift verify
-cluster identity, completed payload and current pool configuration. For
-Ceph verify the cluster generation, FSID, completed hops, current daemon
-digest and compatible host packages. The [host layout](internal/providers/ceph_layout.go)
-and [image selection](internal/providers/ceph_job.go) currently read the
-installation release. Resolve the repair inputs independently. Suspend
-conflicting upgrades. An interrupted upgrade requires a vendor recovery
-assessment before resuming either operation.
-
-**Review and resume.** Keep the final membership in the blueprint. Use
-a dedicated replacement operation that compares the last verified inventory
-with the desired revision. Pin the cluster, old and new identities, role,
-hardware, version evidence, dependencies and authorized effects. A missing
-declaration, a changed serial number or a reused name grants no permission.
-Keep temporary overlap in the operation record. Ordinary `apply` and broad
-undeclared cleanup cannot initiate a swap. Preserve [removal safeguards](specs/lifecycle/destroy.md#a-member-leaving)
-and require separate authorization for erasure.
-
-| Case | Vendor procedure and completion evidence |
-| --- | --- |
-| Physical worker or infra node, including a failed boot disk | Check local volumes, virtual machines, disruption budgets and available capacity. Drain or prove isolation. Use the running cluster's [node-image flow](specs/base/openshift.md#adding-a-worker) for supported joins. Verify the new hardware, CSR keys, Node UID, pool convergence, placement and workloads. Retire the old membership explicitly. |
-| Control-plane server or system disk | Keep DEC-77's fixed membership guard. Route a single loss with quorum to the [matching etcd procedure](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/etcd/index). Require independent verification of the new member. Quorum loss enters disaster recovery. |
-| Ceph data disk, DB or WAL | Map every affected OSD to its host, persistent device IDs and service specification. Review automatic disk selection, capacity, encryption and shared-device impact. Use the supported [drive replacement](https://www.ibm.com/docs/en/storage-ceph/9.9.1?topic=osds-replacing-osd-drive) and verify safety before irreversible removal. Check recovery, placement and client I/O. |
-| Ceph server or OS disk | Distinguish [surviving disks from new media](https://www.ibm.com/docs/en/storage-ceph/9.9.1?topic=operations-handling-node-failure). Preserve surviving OSDs and keys. Move monitor, manager, gateway and administrative roles as needed. Loss of the original bootstrap host never authorizes another bootstrap. |
-| Provided tiebreaker moving to managed RHEL | Prepare a separate `Machine` with `spec.os.install` at an eligible third site. Transfer the monitor role as described below. Preserve the provided OS and its disks. |
-| Several failures or a returning server | Recalculate quorum, failure-domain budgets, capacity and fencing after each change. Quarantine returning identities. Stop for vendor recovery if another change could lose data or quorum. |
-
-**Stretch tiebreaker.** Retain one designated monitor-only tiebreaker in
-each stable topology and keep both data sites fixed. Preview the change to
-`spec.topology.hosts`, `spec.topology.stretch.tiebreakerMachineRef` and
-affected placements together. Preserve the old identity even when the
-desired revision omits it. Validate the new OS, network, credentials,
-location and package compatibility before changing monitor placement.
-
-For a [failed tiebreaker](https://www.ibm.com/docs/en/storage-ceph/9.9.1?topic=mode-replacing-tiebreaker-new-monitor),
-follow the installed vendor release's monitor procedure. Verify the new
-monitor in quorum before changing the designation, then verify the
-monitor map before retiring the former monitor. For a healthy OS migration,
-require a supported planned handoff for that release. Otherwise let the
-operator perform vendor-assisted maintenance and verify the result before
-accepting it. Never simulate failure to enable forced removal. Reconcile
-intended monitor placement and check stretch health, client endpoints,
-external storage access and affected GitOps resources.
+The [maintenance contract](specs/lifecycle/maintenance.md) holds the release
+choice (MAINTENANCE-4), the supported cases (MAINTENANCE-18) and the stretch
+tiebreaker rules (MAINTENANCE-20, MAINTENANCE-21). Known gap: the
+[host layout](internal/providers/ceph_layout.go) and
+[image selection](internal/providers/ceph_job.go) still read the installation
+release, so the repair inputs of MAINTENANCE-4 are not yet resolved
+independently.
 
 **Acceptance before release.** Exercise X → Y with Z pending, same-name
 hardware reuse, shared DB loss, unavailable disk keys, a second site

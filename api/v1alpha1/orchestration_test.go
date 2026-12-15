@@ -124,7 +124,7 @@ func TestProvisioningModes(t *testing.T) {
 	}
 }
 
-// PLAN-38. A mandatory prerequisite may still pull in another target.
+// PLAN-38, PLAN-66, PLAN-67. A mandatory prerequisite may still pull in another target.
 // Expansion applies only to the originally selected targets.
 func TestScopedGoals(t *testing.T) {
 	objects, packages := exampleDocuments(t)
