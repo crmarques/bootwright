@@ -71,13 +71,14 @@ A comment-only commit changes the tree without changing an object.
 
 - **STATE-77** For a published `blueprint` without `--local`, after sync
   back and before any change, `git update` MUST refuse
-  (`state.base-moved`) when a commit after the folder's base changes an
-  object, or a file that holds no object, in which the folder differs from
-  the synced head. The base is the commit that `--base <commit>` names.
-  Without `--base` it is the head that the context recorded when it last
-  wrote that copy to a folder with `git clone` or committed a folder with
-  `git update`. A `--base` that is not an ancestor of the synced head
-  MUST refuse with `cli.usage`.
+  (`state.base-moved`) when a commit after the folder's base changes a
+  file in which the folder differs from the synced head. The base is the
+  commit that `--base <commit>` names. Without `--base` it is the head
+  that the context recorded when it last wrote that copy to a folder with
+  `context init --from-dir` or `git clone`, or committed a folder with
+  `git update`. Without `--base` and without a recorded base,
+  `git update` MUST refuse (`state.base-moved`). A `--base` that is not
+  an ancestor of the synced head MUST refuse with `cli.usage`.
 
 A folder made from an older head would otherwise revert the commits that
 others merged since. Review and [publish](../gitops/git.md) local changes
