@@ -1,0 +1,371 @@
+{{- $plan := dict }}
+{{- include "glb.plan" (dict "values" .Values "plan" $plan) }}
+{{- $site := get .Values.sites .Values.target.name }}
+{{- range $path, $_ := .Files.Glob "applications/**" }}
+  {{- $parts := splitList "/" $path }}
+  {{- if or (ne (len $parts) 3) (not (regexMatch "^[a-z]([a-z0-9-]{0,28}[a-z0-9])?[.]yaml$" (base $path))) }}{{ fail "expected applications/<network>/<name>.yaml" }}{{ end }}
+  {{- $network := required "application network not declared" (get $.Values.networks (index $parts 1)) }}
+  {{- $apps := default (dict) $network.applications }}
+  {{- $name := trimSuffix ".yaml" (base $path) }}
+  {{- if hasKey $apps $name }}{{ fail "application already declared" }}{{ end }}
+  {{- $app := $.Files.Get $path | fromYaml }}
+  {{- include "glb.application" $app }}
+  {{- $_ := set $network "applications" (set $apps $name $app) }}
+{{- end }}
+{{- range $name, $net := .Values.networks }}
+{{- $id := printf "glb-%s" $name }}
+{{- $routes := include "glb.proxy" (dict "apps" $net.applications "net" $net "values" $.Values) }}
+{{- $election := dict }}
+{{- range $node, $ips := $site.nodes }}
+  {{- $address := get $ips $name }}
+  {{- $config := include "glb.router" (dict "node" $node "name" $name "address" $address "net" $net "values" $.Values "plan" $plan) }}
+  {{- $_ := set $election (printf "ip-%s" $node) $address }}
+  {{- $_ := set $election (printf "vr-%s" $node) $config }}
+{{- end }}
+{{- $scripts := $.Files.Glob "scripts/*.sh" }}
+{{- $revision := sha256sum (cat ($election | toJson) ($scripts.AsConfig) $net.bridge $net.cidr $net.gateway) | trunc 16 }}
+{{- if or (gt (len ($election | toJson)) 950000) (gt (len $routes) 950000) }}{{ fail "GLB configuration exceeds safe ConfigMap size" }}{{ end }}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ $id }}
+
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $id }}
+  namespace: {{ $id }}
+
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+
+automountServiceAccountToken: false
+---
+apiVersion: security.openshift.io/v1
+kind: SecurityContextConstraints
+metadata:
+  name: {{ $id }}
+
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+
+allowPrivilegedContainer: false
+allowPrivilegeEscalation: false
+allowHostNetwork: false
+allowHostPorts: false
+allowHostPID: false
+allowHostIPC: false
+allowHostDirVolumePlugin: false
+readOnlyRootFilesystem: true
+
+users:
+  - system:serviceaccount:{{ $id }}:{{ $id }}
+
+requiredDropCapabilities:
+  - ALL
+
+allowedCapabilities:
+  - NET_ADMIN
+  - NET_RAW
+  - NET_BIND_SERVICE
+
+runAsUser:
+  type: RunAsAny
+
+seLinuxContext:
+  type: MustRunAs
+
+fsGroup:
+  type: MustRunAs
+
+supplementalGroups:
+  type: RunAsAny
+
+seccompProfiles:
+  - runtime/default
+
+volumes:
+  - configMap
+  - emptyDir
+---
+apiVersion: k8s.cni.cncf.io/v1
+kind: NetworkAttachmentDefinition
+metadata:
+  name: {{ $id }}
+  namespace: {{ $id }}
+
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+
+spec:
+  config: {{ dict "cniVersion" "0.3.1" "name" $id "type" "bridge" "bridge" $net.bridge "ipam" (dict) | toJson | quote }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $id }}
+  namespace: {{ $id }}
+
+spec:
+  podSelector: {}
+
+  policyTypes:
+    - Ingress
+    - Egress
+
+  {{- if $net.monitoring }}
+
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: openshift-user-workload-monitoring
+      ports:
+        - protocol: TCP
+          port: 8405
+  {{- end }}
+
+  egress:
+    - to:
+        {{- range $i, $cluster := keys $.Values.sites | sortAlpha }}
+        {{- if $i }}{{ "\n" }}{{ end }}
+        - ipBlock:
+            cidr: {{ (get $.Values.sites $cluster).ingress }}/32
+        {{- end }}
+      ports:
+        - protocol: TCP
+          port: 443
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $id }}-routes
+  namespace: {{ $id }}
+
+data:
+  haproxy.cfg: |
+    {{- $routes | nindent 4 }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $id }}-{{ $revision }}
+  namespace: {{ $id }}
+
+immutable: true
+
+data:
+  {{- range $key, $content := $election }}
+  {{ $key }}: |-
+    {{- $content | trim | nindent 4 }}
+  {{- end }}
+  {{- range $path, $_ := $scripts }}
+  {{ base $path }}: |
+    {{- $.Files.Get $path | trim | nindent 4 }}
+  {{- end }}
+{{- if $net.monitoring }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ $id }}
+  namespace: {{ $id }}
+
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $id }}
+
+  podMetricsEndpoints:
+    - port: metrics
+      interval: 30s
+{{- end }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $id }}
+  namespace: {{ $id }}
+
+spec:
+  maxUnavailable: 1
+
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $id }}
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: {{ $id }}
+  namespace: {{ $id }}
+
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+
+spec:
+  minReadySeconds: 15
+
+  updateStrategy:
+    type: RollingUpdate
+
+    rollingUpdate:
+      maxUnavailable: 1
+      maxSurge: 0
+
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $id }}
+
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ $id }}
+
+      annotations:
+        k8s.v1.cni.cncf.io/networks: {{ $id }}@net1
+        openshift.io/required-scc: {{ $id }}
+
+    spec:
+      serviceAccountName: {{ $id }}
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 75
+
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchFields:
+                  - key: metadata.name
+                    operator: In
+                    values:
+                      {{- range $node, $_ := $site.nodes }}
+                      - {{ $node | quote }}
+                      {{- end }}
+
+      initContainers:
+        - name: network
+          image: {{ include "glb.image" $.Values.images.router | quote }}
+          command:
+            - /bin/sh
+            - /election/network.sh
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+
+            - name: SUBNET
+              value: {{ $net.cidr | quote }}
+
+            - name: GATEWAY
+              value: {{ $net.gateway | quote }}
+          securityContext:
+            {{- include "glb.security" "NET_ADMIN" | nindent 12 }}
+          volumeMounts:
+            - name: election
+              mountPath: /election
+              readOnly: true
+
+      containers:
+        - name: haproxy
+          image: {{ include "glb.image" $.Values.images.proxy | quote }}
+          command:
+            - /bin/sh
+            - /election/proxy.sh
+          {{- if $net.monitoring }}
+          env:
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+          ports:
+            - name: metrics
+              containerPort: 8405
+          {{- end }}
+          securityContext:
+            {{- include "glb.security" "NET_BIND_SERVICE" | nindent 12 }}
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+          readinessProbe:
+            exec:
+              command:
+                - /usr/bin/curl
+                - -fsS
+                - --noproxy
+                - "127.0.0.1"
+                - --max-time
+                - "1"
+                - http://127.0.0.1:8404/live
+
+            periodSeconds: 5
+            timeoutSeconds: 2
+          volumeMounts:
+            - name: routes
+              mountPath: /routes
+              readOnly: true
+
+            - name: election
+              mountPath: /election
+              readOnly: true
+
+            - name: proxy-run
+              mountPath: /run
+
+        - name: keepalived
+          image: {{ include "glb.image" $.Values.images.router | quote }}
+          command:
+            - /bin/sh
+            - /election/router.sh
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          securityContext:
+            {{- include "glb.security" "NET_ADMIN" | nindent 12 }}
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+          readinessProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -ec
+                - test "$(cat /run/proxy-health)" = 0 && kill -0 "$(cat /run/keepalived_vrrp.pid)"
+
+            periodSeconds: 5
+          volumeMounts:
+            - name: election
+              mountPath: /election
+              readOnly: true
+
+            - name: router-run
+              mountPath: /run
+
+      volumes:
+        - name: election
+          configMap:
+            name: {{ $id }}-{{ $revision }}
+
+        - name: routes
+          configMap:
+            name: {{ $id }}-routes
+
+        - name: proxy-run
+          emptyDir: {}
+
+        - name: router-run
+          emptyDir: {}
+{{ end -}}

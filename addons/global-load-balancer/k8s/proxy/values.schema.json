@@ -1,0 +1,271 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "ip": {
+      "type": "string",
+      "pattern": "^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])$"
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "repository",
+        "version",
+        "digest"
+      ],
+      "properties": {
+        "repository": {
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:[0-9]{1,5})?(/[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*)+$"
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^v?[0-9][a-zA-Z0-9_.-]*$"
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        }
+      }
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "target",
+    "images",
+    "sites",
+    "networks",
+    "distribution"
+  ],
+  "properties": {
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"
+        }
+      }
+    },
+    "images": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "proxy",
+        "router"
+      ],
+      "properties": {
+        "proxy": {
+          "$ref": "#/definitions/image"
+        },
+        "router": {
+          "$ref": "#/definitions/image"
+        }
+      }
+    },
+    "sites": {
+      "type": "object",
+      "minProperties": 2,
+      "maxProperties": 2,
+      "additionalProperties": false,
+      "patternProperties": {
+        "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)$": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "ingress",
+            "nodes"
+          ],
+          "properties": {
+            "ingress": {
+              "$ref": "#/definitions/ip"
+            },
+            "nodes": {
+              "type": "object",
+              "minProperties": 1,
+              "maxProperties": 32,
+              "additionalProperties": false,
+              "patternProperties": {
+                "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*)$": {
+                  "type": "object",
+                  "minProperties": 1,
+                  "maxProperties": 32,
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^([a-z][a-z0-9-]{0,28}[a-z0-9]|[a-z])$": {
+                      "$ref": "#/definitions/ip"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "networks": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 32,
+      "additionalProperties": false,
+      "patternProperties": {
+        "^([a-z][a-z0-9-]{0,28}[a-z0-9]|[a-z])$": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "bridge",
+            "cidr",
+            "gateway",
+            "virtualIPs"
+          ],
+          "properties": {
+            "bridge": {
+              "type": "string",
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,14}$"
+            },
+            "cidr": {
+              "type": "string",
+              "pattern": "^[0-9.]+/([1-9]|[12][0-9]|30)$"
+            },
+            "gateway": {
+              "$ref": "#/definitions/ip"
+            },
+            "virtualIPs": {
+              "type": "object",
+              "minProperties": 1,
+              "maxProperties": 64,
+              "additionalProperties": false,
+              "patternProperties": {
+                "^([a-z][a-z0-9-]{0,28}[a-z0-9]|[a-z])$": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "address"
+                  ],
+                  "properties": {
+                    "address": {
+                      "$ref": "#/definitions/ip"
+                    },
+                    "routerID": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 255
+                    },
+                    "weight": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 10000
+                    },
+                    "order": {
+                      "type": "array",
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "applications": {
+              "type": "object",
+              "minProperties": 0,
+              "maxProperties": 256,
+              "additionalProperties": false,
+              "patternProperties": {
+                "^([a-z][a-z0-9-]{0,28}[a-z0-9]|[a-z])$": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "virtualIPRef",
+                    "host",
+                    "mode",
+                    "healthPath",
+                    "destinations"
+                  ],
+                  "properties": {
+                    "virtualIPRef": {
+                      "type": "string"
+                    },
+                    "host": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$",
+                      "maxLength": 253
+                    },
+                    "mode": {
+                      "enum": [
+                        "activeActive",
+                        "singleActive"
+                      ]
+                    },
+                    "healthPath": {
+                      "type": "string",
+                      "pattern": "^/[a-zA-Z0-9._/-]*$"
+                    },
+                    "destinations": {
+                      "type": "object",
+                      "minProperties": 1,
+                      "maxProperties": 2,
+                      "additionalProperties": false,
+                      "patternProperties": {
+                        "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)$": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 256
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "monitoring": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "distribution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "policy",
+        "rebalance",
+        "delaySeconds"
+      ],
+      "properties": {
+        "policy": {
+          "enum": [
+            "balanced",
+            "weighted",
+            "manual"
+          ]
+        },
+        "rebalance": {
+          "enum": [
+            "immediate",
+            "delayed",
+            "manual"
+          ]
+        },
+        "delaySeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3500
+        }
+      }
+    },
+    "global": {
+      "type": "object",
+      "maxProperties": 0
+    }
+  }
+}

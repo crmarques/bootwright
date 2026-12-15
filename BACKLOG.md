@@ -59,6 +59,7 @@ Failure blocks a supported installation, hand-off, upgrade or operational change
 | B39 | [Record a lost Git server](specs/gitops/git.md) | A managed server whose hosting objects are observed `absent` is recorded `lost`. A timeout never sets it, and only a verified recovery activation clears it (GIT-64, GIT-S21). |
 | B40 | [Move a GitOps repository route](specs/lifecycle/destroy.md) | Define and rehearse a supported sequence with fencing and proof of the hand-off (GIT-58, DESTROY-31). |
 | B41 | [Bound the host renderer fallback](specs/base/controller.md#client-tools) | Without a catalog entry, only a root-owned, digest-pinned renderer from an accepted family in a protected directory is used, and any other host tool is refused (CONTROLLER-19, DEC-81). |
+| B49 | [Qualify shared application VIPs](specs/gitops/packages.md#packages-s12-shared-application-vips) | Confirm cross-cluster support, bridge isolation, one VIP owner, return paths, stale peers, partition fencing, site loss and staggered recovery. Rehearse a Git-only change with independent native observations. |
 
 ## Medium
 

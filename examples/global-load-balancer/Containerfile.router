@@ -1,0 +1,4 @@
+# Supply a reviewed Fedora base pinned by digest.
+ARG BASE
+FROM ${BASE}
+RUN dnf install -y keepalived iproute curl-minimal grep && dnf clean all

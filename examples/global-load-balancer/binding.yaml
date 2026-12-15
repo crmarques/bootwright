@@ -1,0 +1,113 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: global-load-balancer
+
+spec:
+  addon:
+    name: global-load-balancer
+    version: 0.1.1
+
+  targets:
+    kind: OpenShiftCluster
+    names:
+      - ocp-east
+      - ocp-west
+
+  gitOps:
+    repositoryRef: clusters-lifecycle
+
+  inputs:
+    values:
+      images:
+        proxy:
+          repository: registry.example.com/proxy
+          version: "3.2.28"
+          digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+        router:
+          repository: registry.example.com/router
+          version: "2.2.8"
+          digest: sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+
+      distribution:
+        policy: balanced
+        rebalance: delayed
+        delaySeconds: 300
+
+      sites:
+        ocp-east:
+          ingress: 198.51.100.11
+
+          nodes:
+            east-a:
+              blue: 192.0.2.11
+              green: 192.0.2.139
+
+            east-b:
+              blue: 192.0.2.12
+              green: 192.0.2.140
+
+            east-c:
+              blue: 192.0.2.13
+              green: 192.0.2.141
+
+        ocp-west:
+          ingress: 198.51.100.21
+
+          nodes:
+            west-a:
+              blue: 192.0.2.21
+              green: 192.0.2.149
+
+            west-b:
+              blue: 192.0.2.22
+              green: 192.0.2.150
+
+            west-c:
+              blue: 192.0.2.23
+              green: 192.0.2.151
+
+      networks:
+        blue:
+          bridge: br-blue
+          cidr: 192.0.2.0/25
+          gateway: 192.0.2.1
+
+          virtualIPs:
+            public:
+              address: 192.0.2.40
+
+            private:
+              address: 192.0.2.41
+
+          applications:
+            portal:
+              virtualIPRef: public
+              host: portal.blue.example.com
+              mode: activeActive
+              healthPath: /ready
+
+              destinations:
+                ocp-east: 50
+                ocp-west: 50
+
+        green:
+          bridge: br-green
+          cidr: 192.0.2.128/25
+          gateway: 192.0.2.129
+
+          virtualIPs:
+            applications:
+              address: 192.0.2.170
+
+          applications:
+            payments:
+              virtualIPRef: applications
+              host: payments.green.example.com
+              mode: singleActive
+              healthPath: /ready/active
+
+              destinations:
+                ocp-east: 1
+                ocp-west: 1

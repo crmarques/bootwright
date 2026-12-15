@@ -437,6 +437,7 @@ between add-ons. External services and storage remain separate prerequisites.
 | [`fdf-external-ceph`](../../addons/fdf-external-ceph/addon.yaml) | OpenShiftCluster |  | `dataFoundation` | Connect external Ceph and export block and file storage classes. See PACKAGES-46. |
 | [`fdf-external-import`](../../addons/fdf-external-import/addon.yaml) | OpenShiftCluster |  | `dataFoundation`, `drStorage` | Connect external Ceph from a vendor export with the Multicloud Object Gateway enabled. |
 | [`openshift-virtualization`](../../addons/openshift-virtualization/addon.yaml) | OpenShiftCluster |  | `virtualization` | Install the operator and virtualization instance. |
+| [`global-load-balancer`](../../addons/global-load-balancer/addon.yaml) | OpenShiftCluster |  |  | Publish HTTPS applications across shared networks. See [operating limits](../../addons/global-load-balancer/README.md). |
 | [`metallb`](../../addons/metallb/addon.yaml) | OpenShiftCluster |  | `loadBalancer` | Install the operator, instance and layer-2 address pool. |
 | [`cert-manager`](../../addons/cert-manager/addon.yaml) | OpenShiftCluster |  | `certManager` | Install the certificate manager. |
 | [`gitea`](../../addons/gitea/addon.yaml) | OpenShiftCluster |  | `gitServer` | Run a rootless instance with persistent storage and HTTPS. See [GIT-62](git.md#gitea-adapter). |
@@ -460,6 +461,22 @@ between add-ons. External services and storage remain separate prerequisites.
 | [`git-content`](../../addons/git-content/addon.yaml) | OpenShiftCluster, repeatable |  |  | Apply a selected repository folder. |
 | [`tuned-profile`](../../addons/tuned-profile/addon.yaml) | Machine |  | `tunedProfile` | Apply a tuning profile. |
 | [`ceph-upgrade`](../../addons/ceph-upgrade/addon.yaml) | CephCluster, repeatable |  |  | Perform one [Ceph release transition](versions.md#ceph-and-machine-upgrades) without undo. |
+
+- **PACKAGES-49** The global load balancer MUST isolate each declared
+  network in a dedicated namespace and schedule one proxy pair per enrolled
+  node on that network. Both sites MUST derive identical per-VIP elections
+  from the shared roster. Reject ambiguous addresses, identifiers or targets.
+  Operators MUST select the HAProxy and Keepalived repositories, version
+  tags and SHA-256 digests in the GitOps values. Both overlays MUST agree.
+  Pin initialization and runtime to the same Keepalived build. An image
+  change MUST roll the pods without changing the election order.
+- **PACKAGES-50** Keepalived owns VIP availability. HAProxy MUST admit
+  only the configured VIP and hostname combinations and require exactly
+  one eligible backend for single-active traffic. Neither may authorize
+  storage ownership or trigger application recovery. A partition can
+  produce two VIP owners. Verify fencing separately before serving writes.
+
+See DEC-122.
 
 - **PACKAGES-38** Bootwright MUST ship the default add-ons of the table inside
   its build, in the package format of this file.
@@ -586,6 +603,17 @@ Render two clusters on the same physical network with different reserved
 addresses. Reject a missing segment, a second tag, a reused IPAM subnet or
 a namespace selector admitting every project. Rehearse a reboot, loss of
 one bond port and an interrupted policy rollout before enabling production.
+
+### PACKAGES-S12 Shared application VIPs
+
+Proves: PACKAGES-49, PACKAGES-50.
+
+Render two sites with isolated networks. Check every candidate's full
+priority order and the distribution after removing one site. Reject a
+duplicate reservation, malformed image pin or unknown backend. Change
+each image in Git and compare the pod templates and priorities on both
+sites. Exercise a pod failure,
+a partition, recovery and a Git-only route edit on real infrastructure.
 
 ## Diagnostics
 

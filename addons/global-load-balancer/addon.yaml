@@ -1,0 +1,46 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: global-load-balancer
+
+spec:
+  version: 0.1.1
+  description: Distribute application VIPs over shared Layer 2 networks using HAProxy and Keepalived.
+
+  target:
+    kind: OpenShiftCluster
+
+  inputs:
+    values:
+      - name: images
+        type: object
+
+      - name: sites
+        type: object
+
+      - name: networks
+        type: object
+
+      - name: distribution
+        type: object
+        required: false
+
+  flow:
+    - name: proxy
+      timeout: 30m
+      k8s:
+        path: k8s/proxy
+
+        values:
+          - images
+          - sites
+          - networks
+          - distribution
+
+        target:
+          facts:
+            - name
+
+        sync:
+          selfHeal: false
+          prune: false

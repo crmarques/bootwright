@@ -1,0 +1,4 @@
+distribution:
+  policy: balanced
+  rebalance: delayed
+  delaySeconds: 300

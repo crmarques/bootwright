@@ -1,0 +1,154 @@
+# Shared application VIPs
+
+Use `global-load-balancer` for IPv4 HTTPS applications on two physical
+OpenShift clusters with shared Layer 2 networks. Each network gets its own
+namespace, bridge attachment and DaemonSet. Each enrolled node runs one
+HAProxy and one Keepalived container per network. Any number of application
+hostnames can share a VIP within the configuration size limit.
+
+Start with the [synthetic binding](../../examples/global-load-balancer/binding.yaml).
+This GitOps-only package is optional. The example reserves three nodes on
+each side and illustrates two isolated networks. The images are placeholders.
+Cross-cluster VRRP needs live qualification and vendor support review.
+
+## Before enabling
+
+1. Reserve a separate, existing Linux bridge for each VLAN on every
+   participant. Check cabling, bond state, tagging, MTU and MAC learning.
+   The add-on attaches an unnumbered Multus bridge interface named `net1`.
+   It does not modify the host uplink or configure VLANs. Never point it at
+   an OVN bridge. Order after the bridge provisioning binding if one exists.
+2. Reserve globally distinct addresses for all participants and VIPs.
+   Exclude them from DHCP, IPAM, MetalLB, machine and cluster allocations.
+   Allow VRRP protocol 112 between the listed peers and gratuitous ARP on the
+   shared segment. Verify return routing and anti-spoofing at both sites.
+   Traffic from the frontend subnet uses routing table 120 via its gateway.
+3. Provide distinct ingress IPv4 addresses reachable from the primary pod
+   network. Expose the shared hostname with a trusted certificate on every
+   intended destination. Use dedicated ingress shards or equivalent isolation
+   between environments. SNI filtering cannot verify the encrypted HTTP Host.
+   The NetworkPolicy restricts primary egress to the two ingress addresses.
+   Enforce separate VLAN ACLs for secondary traffic. Never use the global
+   hostname to resolve a backend.
+4. Build and approve digest-pinned Linux images. The sample
+   [proxy](../../examples/global-load-balancer/Containerfile.proxy) and
+   [router](../../examples/global-load-balancer/Containerfile.router) recipes
+   take an operator-approved base digest as the `BASE` build argument.
+   Use HAProxy 3.2 with OpenSSL, a trusted CA bundle at
+   `/etc/ssl/certs/ca-certificates.crt`, shell, cmp and curl. The router
+   needs Keepalived, iproute2, grep, shell and `/usr/bin/curl`. Check image
+   provenance, restricted execution and actual CNI behavior before rollout.
+5. Use the protected administrative cluster lifecycle layer. Reserve each
+   `glb-<network>` namespace and resource name for this binding. Each SCC
+   names one ServiceAccount. No token or host network is mounted. Only the
+   init and election containers run as root with network administration and
+   raw socket privileges. HAProxy runs non-root with low-port binding.
+   Restrict both namespace writers and changes to the entire Git layer.
+
+## Inputs and ownership
+
+| Input | Meaning |
+| --- | --- |
+| `sites` | Two maps keyed by the exact target names, one cluster per site. Each provides a private ingress address and `nodes` keyed by distinct Kubernetes node names. Each node maps every network name to its stable address. |
+| `networks` | Each network names a dedicated bridge, CIDR, gateway, `virtualIPs` and optional seed `applications`. Up to 32 nodes per site and 64 VIPs per network. |
+| `distribution.policy` | Default `balanced` spreads preferred owners by node load then site load. `weighted` assigns larger VIP weights first. `manual` requires a complete ordered list of node names in each VIP's `order`. |
+| `distribution.rebalance` | Default `delayed` allows preferred owners to preempt after `delaySeconds` (300 by default) plus a deterministic 0–29 second offset. `immediate` uses ordinary preemption. `manual` keeps the surviving owner until withdrawal. |
+| `virtualIPs` | Each key identifies a VIP with an `address`, optional `routerID` and placement `weight` or manual `order`. Reserve distinct VRIDs on the VLAN, including other appliances. Explicitly set an ID if generated IDs collide. |
+| `images` | Each of `proxy` and `router` requires `repository`, `version` and `digest`. |
+
+Preview with `bootwright apply --kind AddonBinding --name global-load-balancer --dry-run`.
+The controller seeds the chart and both overlays. Git owns all subsequent
+configuration. When enrolling a server, add its addresses to both overlays
+before expecting a pod. A DaemonSet selects only enrolled node identities.
+Each network has an independent election per VIP. The chart ranks local
+backups first and balances the surviving site's takeover preferences.
+These are election preferences. Runtime owners can differ after failures.
+
+## Git-only changes
+
+In the layer's `global-load-balancer/common/proxy` directory, add one file
+such as `applications/blue/catalog.yaml` for a new application on network
+`blue`. Change an existing seeded application in both cluster overlays
+or move it into a shared file in the same commit.
+
+```yaml
+virtualIPRef: public
+host: catalog.blue.example.com
+mode: activeActive
+healthPath: /ready
+
+destinations:
+  ocp-east: 70
+  ocp-west: 30
+```
+
+The weights here allocate connections among healthy backends. A
+`singleActive` application admits new connections only when exactly one
+destination passes the HTTPS readiness check. Require an authoritative
+active-role endpoint and independent write fencing. Readiness is sampled,
+and existing sessions can outlive a transition. ACM and the storage
+provider own recovery, relocation and fencing.
+
+Run `python3 -I common/proxy/verify.py` from the add-on folder in the
+GitOps checkout with Helm and PyYAML. It compares both overlays, renders
+both targets and lists each VIP's preference order. Pin the reviewed
+checker in CI. Review the rendered resources and run HAProxy and Keepalived
+configuration checks using the approved images. Promote the same revision
+to both sites, staggering disruptive infrastructure changes. Argo CD
+reconciles the resources. ConfigMap projection eventually delivers route
+changes. HAProxy validates and reloads them while draining old workers.
+New workers start backends down until health checks succeed. Allow for a
+brief gap for new connections. The election pods stay in place during
+route-only changes.
+
+## Upgrade the runtime images
+
+Seed both pins in `spec.inputs.values.images`. After handoff edit
+`global-load-balancer-proxy.images` in both
+`global-load-balancer/clusters/<cluster>/proxy/values.yaml` files in one
+review. Select `proxy` for HAProxy or `router` for Keepalived and its init
+container. Use a registry path without a tag, a quoted version tag starting
+with a digit or `v` and a digit, and the corresponding `sha256:` digest.
+Verify that the registry resolves the tag to the approved digest. The pod
+uses `repository:version@digest`. Changing the tag alone leaves the same
+binary running after rollout.
+
+Run the two-overlay check above. Sync one site first, wait for the DaemonSet
+rollout, check ownership and test traffic before syncing its peer. Each
+DaemonSet replaces at most one pod at once. Priorities stay fixed, but
+elections during restart can interrupt connections. Revert both pins in
+Git to roll back. Keep the last approved builds available for recovery.
+The add-on package version changes independently of these runtime pins.
+
+## Operation and recovery
+
+Set `monitoring: true` on an individual network for a PodMonitor.
+This needs the OpenShift user workload monitoring stack, an IPv4 pod IP
+and HAProxy built with Prometheus support. Metrics bind the primary pod
+address only. Allow the monitoring namespace through the primary policy.
+
+Verify every DaemonSet has the expected number of available pods. Check
+the pod logs, secondary addresses and actual VIP owner from outside
+each site. Probe the shared hostname and confirm traffic reaches the
+authorized backend. Alert on missing or duplicate owners, failed checks,
+rejected reloads and degraded redundancy. Run pod, node and site loss
+drills and test the loss of GitLab and both management hubs.
+
+The election container starts in FAULT and monitors the local HAProxy
+listener every two seconds. Three consecutive good probes enable the
+election. Three failures withdraw the VIPs through Keepalived file tracking.
+Loss of one backend changes only that application's eligibility.
+
+VRRP provides no quorum. Isolation can create two owners. Confirm the
+site isolation procedure before enabling protected traffic. Do not
+promote a writer or infer storage safety from VIP ownership. Recover
+application authority separately, isolate the stale advertiser, verify a
+single owner and only then restore traffic. Failing over a VIP can reset
+connections.
+
+To roll back, revert the reviewed Git change and verify native health on
+both sites. To retire a network, first drain traffic and withdraw DNS, then
+coordinate both sites. Pruning is disabled. Verify all advertisements
+have stopped before releasing IPs or explicitly removing obsolete
+ConfigMaps, attachments, SCCs and dedicated namespaces. The administrator
+retains the physical bridges, DNS records and network reservations.

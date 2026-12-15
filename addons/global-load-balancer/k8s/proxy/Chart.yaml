@@ -1,0 +1,5 @@
+apiVersion: v2
+name: global-load-balancer-proxy
+description: Per-network TLS forwarding and independent VRRP elections.
+type: application
+version: 0.1.1

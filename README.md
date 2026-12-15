@@ -42,6 +42,8 @@ describes the target contract. Use `--help` for currently wired commands.
 See [PLAN.md](PLAN.md) for acceptance cases and [BACKLOG.md](BACKLOG.md)
 for unverified outcomes.
 
+See the [optional global load balancer](addons/global-load-balancer/README.md) for shared application VIPs and its live qualification requirements.
+
 ## Choose a workflow
 
 | Goal | Start with |

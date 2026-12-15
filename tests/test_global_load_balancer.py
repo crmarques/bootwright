@@ -1,0 +1,355 @@
+"""Exercise the same chart on both sides of a shared network."""
+from copy import deepcopy
+from pathlib import Path
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+CHART = ROOT / "addons/global-load-balancer/k8s/proxy"
+EXAMPLE = ROOT / "examples/global-load-balancer/binding.yaml"
+
+
+def render(values, target="ocp-east", reject=False, chart=CHART):
+    result = subprocess.run(["helm", "template", "edge", str(chart), "-f", "-"],
+                            text=True, capture_output=True,
+                            input=yaml.safe_dump(dict(values, target=dict(name=target))))
+    if reject:
+        if result.returncode == 0:
+            raise AssertionError("unsafe configuration accepted")
+        return result.stderr
+    if result.returncode:
+        raise AssertionError(result.stderr)
+    return {(doc["kind"], doc["metadata"]["name"]): doc
+            for doc in yaml.safe_load_all(result.stdout) if doc}
+
+
+class GlobalLoadBalancer(unittest.TestCase):
+    def setUp(self):
+        self.values = yaml.safe_load(EXAMPLE.read_text())["spec"]["inputs"]["values"]
+
+    # Proves: PACKAGES-49
+    def test_isolated_daemonsets(self):
+        for target, site in self.values["sites"].items():
+            objects = render(self.values, target)
+            for name in self.values["networks"]:
+                key = "glb-" + name
+                daemon = objects["DaemonSet", key]
+                self.assertEqual(daemon["metadata"]["namespace"], key)
+                pod = daemon["spec"]["template"]["spec"]
+                self.assertFalse(pod.get("hostNetwork"))
+                self.assertFalse(pod["automountServiceAccountToken"])
+                self.assertEqual(len(pod["containers"]), 2)
+                terms = pod["affinity"]["nodeAffinity"]["requiredDuringSchedulingIgnoredDuringExecution"]
+                self.assertCountEqual(terms["nodeSelectorTerms"][0]["matchFields"][0]["values"], site["nodes"])
+
+    # Proves: PACKAGES-49
+    def test_git_image_updates_only_change_pod_images(self):
+        for role in ("proxy", "router"):
+            values = deepcopy(self.values)
+            pin = values["images"][role]
+            pin.update(repository="mirror.example.org:5000/team/" + role,
+                       version="v4.0.1-r2", digest="sha256:" + "f" * 64)
+            for site in values["sites"]:
+                before = render(self.values, site)
+                after = render(values, site)
+                for network in values["networks"]:
+                    pod = before["DaemonSet", "glb-" + network]["spec"]["template"]["spec"]
+                    current = self.values["images"][role]
+                    containers = pod["initContainers"] + pod["containers"]
+                    selected = [c for c in containers if c["image"] ==
+                                "{repository}:{version}@{digest}".format(**current)]
+                    self.assertEqual(len(selected), 2 if role == "router" else 1)
+                    for container in selected:
+                        container["image"] = "{repository}:{version}@{digest}".format(**pin)
+                self.assertEqual(before, after)
+
+    # Proves: PACKAGES-49
+    def test_distribution_and_site_loss(self):
+        from collections import Counter, defaultdict
+        values = self.values
+        values.pop("distribution")
+        for network in values["networks"].values():
+            for i, vip in enumerate(network["virtualIPs"].values()):
+                vip["routerID"] = 100 + i
+            base = int(network["gateway"].split(".")[-1])
+            for i in range(6 - len(network["virtualIPs"])):
+                network["virtualIPs"][f"vip-{i}"] = dict(address=f"192.0.2.{base+50+i}", routerID=50+i)
+        orders = defaultdict(dict)
+        for cluster, site in values["sites"].items():
+            objects = render(values, cluster)
+            for (kind, name), obj in objects.items():
+                if kind != "ConfigMap" or not obj.get("immutable"):
+                    continue
+                for node in site["nodes"]:
+                    config = obj["data"]["vr-" + node]
+                    for block in config.split("vrrp_instance ")[1:]:
+                        vip = re.search(r"virtual_ipaddress \{\s+(\S+)", block)[1]
+                        orders[vip][node] = int(re.search(r"priority (\d+)", block)[1])
+                        peers = re.search(r"unicast_peer \{([^}]+)", block)[1].split()
+                        self.assertEqual(len(set(peers)), 5)
+                        self.assertNotIn(obj["data"]["ip-" + node], peers)
+                        self.assertIn("preempt_delay 3", block)
+        self.assertEqual(len(orders), 12)
+        for candidates in orders.values():
+            self.assertEqual(len(set(candidates.values())), 6)
+        for sites in (["ocp-east"], ["ocp-west"], list(values["sites"])):
+            nodes = [node for site in sites for node in values["sites"][site]["nodes"]]
+            owners = Counter(max(nodes, key=priority.get) for priority in orders.values())
+            self.assertEqual(set(owners), set(nodes))
+            self.assertEqual(set(owners.values()), {12 // len(nodes)})
+
+    # Proves: PACKAGES-49
+    def test_review_committed_overlays(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            chart = shutil.copytree(CHART, root / "common/proxy")
+            for site in self.values["sites"]:
+                values = dict(self.values, target=dict(name=site))
+                path = root / "clusters" / site / "proxy/values.yaml"
+                path.parent.mkdir(parents=True)
+                path.write_text(yaml.safe_dump({"global-load-balancer-proxy": values}))
+            cmd = ["python3", "-I", str(chart / "verify.py")]
+            report = subprocess.run(cmd, text=True, capture_output=True)
+            self.assertEqual(report.returncode, 0, report.stderr)
+            self.assertEqual(len(report.stdout.splitlines()), 3)
+            path.write_text(path.read_text().replace("192.0.2.41", "192.0.2.42"))
+            report = subprocess.run(cmd, text=True, capture_output=True)
+            self.assertNotEqual(report.returncode, 0)
+            self.assertIn("disagree", report.stderr)
+
+    # Proves: PACKAGES-49
+    def test_manual_and_weighted(self):
+        nodes = sorted(node for s in self.values["sites"].values() for node in s["nodes"])
+        self.values["distribution"] = dict(policy="manual", rebalance="manual")
+        for net in self.values["networks"].values():
+            for vip in net["virtualIPs"].values():
+                vip["order"] = list(reversed(nodes))
+        objects = render(self.values, "ocp-west")
+        for (kind, _), obj in objects.items():
+            if kind == "ConfigMap" and obj.get("immutable"):
+                block = obj["data"]["vr-west-c"]
+                self.assertIn("priority 240", block)
+                self.assertIn("nopreempt", block)
+                self.assertNotIn("preempt_delay", block)
+        self.values["networks"]["blue"]["virtualIPs"]["public"]["order"].pop()
+        render(self.values, reject=True)
+        self.values["distribution"] = dict(policy="weighted", rebalance="immediate")
+        for net in self.values["networks"].values():
+            for vip in net["virtualIPs"].values():
+                del vip["order"]
+        self.values["networks"]["green"]["virtualIPs"]["applications"]["weight"] = 90
+        objects = render(self.values)
+        election = next(v["data"] for (kind, name), v in objects.items()
+                        if kind == "ConfigMap" and name.startswith("glb-green-") and v.get("immutable"))
+        self.assertIn("priority 240", election["vr-east-a"])
+        self.assertNotIn("preempt_delay", election["vr-east-a"])
+
+    # Proves: PACKAGES-49, PACKAGES-50
+    def test_fail_closed(self):
+        for key, value in (
+                ("networks.blue.virtualIPs.public.address", "192.0.2.11"),
+                ("networks.blue.virtualIPs.public.address", "192.0.2.128"),
+                ("networks.blue.gateway", "192.0.2.127"),
+                ("networks.green.bridge", "br-blue"),
+                ("networks.blue.bridge", "br-ex"),
+                ("networks.blue.cidr", "192.0.2.0/24"),
+                ("sites.ocp-west.nodes.west-a.blue", "192.0.2.11"),
+                ("sites.ocp-west.ingress", "192.0.2.40"),
+                ("networks.blue.applications.portal.destinations", {"unknown": 1}),
+                ("networks.blue.applications.portal.virtualIPRef", "absent"),
+                ("networks.blue.applications.portal.host", "bad\nbackend injected"),
+                ("images.proxy.version", "latest"),
+                ("images.router.digest", "sha256:abcd"),
+                ("images.router.repository", "example.org/router:stable"),
+                ("images.router", "registry.example.com/router:latest")):
+            with self.subTest(key=key):
+                values = deepcopy(self.values)
+                path = key.split(".")
+                parent = values
+                for part in path[:-1]:
+                    parent = parent[part]
+                parent[path[-1]] = value
+                render(values, reject=True)
+        render(self.values, target="unrelated", reject=True)
+        for vip in self.values["networks"]["blue"]["virtualIPs"].values():
+            vip["routerID"] = 42
+        render(self.values, reject=True)
+
+    # Proves: PACKAGES-49, PACKAGES-50
+    def test_git_only_route_change(self):
+        before = render(self.values)
+        with tempfile.TemporaryDirectory() as tmp:
+            chart = shutil.copytree(CHART, Path(tmp) / "chart")
+            path = chart / "applications/green/orders.yaml"
+            path.parent.mkdir(parents=True)
+            app = dict(self.values["networks"]["green"]["applications"]["payments"])
+            path.write_text(yaml.safe_dump(app))
+            render(self.values, reject=True, chart=chart)
+            app["host"] = "orders.green.example.com"
+            path.write_text(yaml.safe_dump(app))
+            after = render(self.values, chart=chart)
+            self.assertEqual(before.keys(), after.keys())
+            self.assertEqual([key for key in after if before[key] != after[key]],
+                             [("ConfigMap", "glb-green-routes")])
+            cfg = after["ConfigMap", "glb-green-routes"]["data"]["haproxy.cfg"]
+            for expected in ("dst 192.0.2.170", "req.ssl_sni -i orders.green.example.com",
+                             "reject unless { nbsrv(app_orders) eq 1 }",
+                             "verify required verifyhost orders.green.example.com"):
+                self.assertIn(expected, cfg)
+            for field, bad in (("healthPath", "/ok\nserver other"), ("mode", "anything"),
+                               ("destinations", {"ocp-west": "-1"})):
+                path.write_text(yaml.safe_dump(dict(app, **{field: bad})))
+                render(self.values, reject=True, chart=chart)
+
+    # Proves: PACKAGES-49
+    def test_health_gate(self):
+        # Drive the shipped supervisor with a local process and a deterministic
+        # sequence of probe outcomes. No interfaces or system files are touched.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            script = (CHART / "scripts/router.sh").read_text().replace("/run/proxy-health", str(root / "state"))
+            script = script.replace("/usr/bin/curl", "probe").replace("sleep 2", "sample")
+            setup = """
+keepalived() {
+    if [ "$1" != --config-test ]; then
+        exec sleep 5
+    fi
+}
+probe() {
+    case $i in
+        3|4|5) return 1 ;;
+        *) return 0 ;;
+    esac
+}
+sample() {
+    cat "$STATE"
+    i=$((i + 1))
+    if [ "$i" -eq 9 ]; then
+        kill "$router"
+        wait "$router" 2>/dev/null || true
+        exit 0
+    fi
+}
+i=0
+"""
+            result = subprocess.run(["sh", "-c", setup + script], capture_output=True, text=True,
+                                    env=dict(os.environ, STATE=str(root / "state"), NODE_NAME="fixture"),
+                                    check=True, timeout=10)
+            self.assertEqual(result.stdout.split(), list("110001110"))
+
+    # Proves: PACKAGES-49, PACKAGES-50
+    def test_native_configuration(self):
+        self.values["networks"]["blue"]["monitoring"] = True
+        for site in self.values["sites"]:
+            for (kind, name), obj in render(self.values, site).items():
+                if kind != "ConfigMap":
+                    continue
+                for key, config in obj["data"].items():
+                    if key.endswith(".sh"):
+                        subprocess.run(["sh", "-n"], input=config, text=True, check=True)
+                    if key == "haproxy.cfg" and os.getenv("GLB_HAPROXY"):
+                        with tempfile.NamedTemporaryFile(mode="w") as f:
+                            f.write(config)
+                            f.flush()
+                            subprocess.run([os.environ["GLB_HAPROXY"], "-c", "-f", f.name],
+                                           env=dict(os.environ, POD_IP="127.0.0.1"), check=True)
+                    if key.startswith("vr-"):
+                        self.assertIn("track_file local_proxy", config)
+                        self.assertNotIn("track_script", config)
+                        if not os.getenv("GLB_KEEPALIVED"):
+                            continue
+                        # Syntax-only host test. The live pod creates the file and net1.
+                        with tempfile.NamedTemporaryFile(mode="w") as f, tempfile.NamedTemporaryFile() as health:
+                            health.write(b"1\n")
+                            health.flush()
+                            f.write("global_defs {\n    dynamic_interfaces\n}\n")
+                            f.write(config.replace("/run/proxy-health", health.name) + "\n")
+                            f.flush()
+                            subprocess.run([os.environ["GLB_KEEPALIVED"], "-t", "-f", f.name], check=True)
+
+    # Proves: PACKAGES-50
+    @unittest.skipUnless(os.getenv("GLB_HAPROXY"), "requires HAProxy 3.2 and loopback")
+    def test_single_active_tls(self):
+        import http.server
+        import socket
+        import ssl
+        import threading
+        import time
+
+        host = "payments.green.example.com"
+        manifest = render(self.values)["ConfigMap", "glb-green-routes"]
+        cfg = manifest["data"]["haproxy.cfg"]
+
+        class Ingress(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                if self.path == "/ready/active":
+                    self.send_response(200 if self.server.active and self.headers.get("Host") == host else 503)
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(self.server.site)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cert = str(Path(tmp) / "ca.pem")
+            key = str(Path(tmp) / "key.pem")
+            subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                            "-days", "1", "-subj", "/CN=" + host, "-addext", "subjectAltName=DNS:" + host + ",DNS:unknown.example.com",
+                            "-keyout", key, "-out", cert], check=True, capture_output=True)
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.load_cert_chain(cert, key)
+            servers = []
+            for site, details in self.values["sites"].items():
+                server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Ingress)
+                self.addCleanup(server.server_close)
+                server.active, server.site = False, site.encode()
+                server.socket = context.wrap_socket(server.socket, server_side=True)
+                threading.Thread(target=server.serve_forever, daemon=True).start()
+                self.addCleanup(server.shutdown)
+                servers.append(server)
+                cfg = cfg.replace(details["ingress"] + ":443", "127.0.0.1:" + str(server.server_port))
+            with socket.socket() as listener:
+                listener.bind(("127.0.0.1", 0))
+                port = listener.getsockname()[1]
+            cfg = cfg.replace("0.0.0.0:443", "127.0.0.1:" + str(port)).replace("192.0.2.170", "127.0.0.1")
+            cfg = cfg.replace("/etc/ssl/certs/ca-certificates.crt", cert).replace("inter 3s", "inter 100ms")
+            cfg = cfg[:cfg.index("frontend local")] + cfg[cfg.index("frontend tls"):]
+            path = Path(tmp) / "haproxy.cfg"
+            path.write_text(cfg)
+            client = ssl.create_default_context(cafile=cert)
+
+            def request(sni=host):
+                try:
+                    with socket.create_connection(("127.0.0.1", port), timeout=1) as conn:
+                        with client.wrap_socket(conn, server_hostname=sni) as tls:
+                            tls.sendall(b"GET / HTTP/1.0\r\n\r\n")
+                            return tls.makefile("rb").read().split(b"\r\n\r\n")[-1]
+                except OSError:
+                    return b""
+
+            with subprocess.Popen([os.environ["GLB_HAPROXY"], "-db", "-f", str(path)],
+                                  stdout=subprocess.DEVNULL) as proxy:
+                try:
+                    for east, west, expected in ((False, False, b""), (True, False, b"ocp-east"),
+                                                 (True, True, b""), (False, True, b"ocp-west"),
+                                                 (False, False, b"")):
+                        servers[0].active, servers[1].active = east, west
+                        time.sleep(0.65)
+                        self.assertIsNone(proxy.poll())
+                        self.assertEqual(request(), expected)
+                        self.assertEqual(request("unknown.example.com"), b"")
+                finally:
+                    proxy.terminate()
+
+
+if __name__ == "__main__":
+    unittest.main()
