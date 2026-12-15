@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
@@ -146,6 +147,10 @@ func TestLifecycle(t *testing.T) {
 	}
 	head, err := copy.Head(t.Context())
 	if err != nil {
+		t.Fatal(err)
+	}
+	// Exercise the complete publication and transfer plan after enrollment.
+	if _, err := copy.Set("gitlab-owner-token", &api.SecretSpec{Type: "token"}, "", "", []byte("synthetic-owner"), "", false); err != nil {
 		t.Fatal(err)
 	}
 	candidate := "blueprint=" + head

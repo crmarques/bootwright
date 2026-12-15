@@ -14,6 +14,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate"
+	"github.com/crmarques/bootwright/internal/providers"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -159,6 +160,11 @@ func (c *command) listSecrets(ctx context.Context) error {
 		c.result = map[string]any{"produced": list}
 		return nil
 	}
+	state, err := active.Records()
+	if err != nil {
+		return err
+	}
+	_, waiting := providers.InstallationScope(b, state, ring)
 	used := map[string]bool{}
 	for _, refs := range b.Needs {
 		for _, ref := range refs {
@@ -171,6 +177,8 @@ func (c *command) listSecrets(ctx context.Context) error {
 			v := ring.Current(o.Metadata.Name)
 			if v.ID != "" {
 				status = "present"
+			} else if slices.Contains(waiting, o.Metadata.Name) {
+				status = "waiting"
 			}
 			if !used[o.Identity()] {
 				status = "unused"

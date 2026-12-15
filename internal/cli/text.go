@@ -607,6 +607,11 @@ func (c *command) recordProgress(active workspace.Context) func(*engine.State) e
 
 func (c *command) nextCommand() string {
 	if c.code == 0 {
+		if result, ok := c.result.(map[string]any); ok {
+			if next, ok := result["next"].(string); ok {
+				return next
+			}
+		}
 		return "none"
 	}
 	args := "bootwright " + c.path

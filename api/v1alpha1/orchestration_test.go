@@ -197,10 +197,10 @@ func TestRejectInvalidBlueprint(t *testing.T) {
 		{"project", "duplicate Git project", func(m map[string]Object) {
 			m["GitRepository/platform"].Spec.(*GitRepositorySpec).Project = "platform/infra-basic"
 		}},
-		{"generated Owner credential", "supplied management token", func(m map[string]Object) {
+		{"generated Owner credential", "token Secret without spec.generate", func(m map[string]Object) {
 			m["Secret/gitlab-owner-token"].Spec.(*SecretSpec).Generate = &SecretGeneration{}
 		}},
-		{"credential scope", "supplied management token", func(m map[string]Object) {
+		{"credential scope", "token Secret without spec.generate", func(m map[string]Object) {
 			m["GitServer/platform-git"].Spec.(*GitServerSpec).Managed.ManagementTokenRef = "gitlab-root-password"
 		}},
 		{"authority", "certificate authorities", func(m map[string]Object) {

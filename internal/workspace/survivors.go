@@ -51,7 +51,7 @@ func VerifiedCheckpoint(state *engine.State, op *engine.Operation) bool {
 }
 
 func CaptureCheckpoint(state *engine.State) {
-	if op := state.Last; op != nil && (op.Scope == "" || op.Scope == "[null,false]") && op.Command == "apply" && op.Complete && op.Commit != "" && op.Commits[api.Blueprint] == op.Commit {
+	if op := state.Last; op != nil && len(op.PendingEnrollment) == 0 && (op.Scope == "" || op.Scope == "[null,false]") && op.Command == "apply" && op.Complete && op.Commit != "" && op.Commits[api.Blueprint] == op.Commit {
 		snapshot := *op
 		snapshot.SecretVersions = maps.Clone(op.SecretVersions)
 		snapshot.Commits = maps.Clone(op.Commits)

@@ -178,3 +178,55 @@ func (c Context) Set(name string, spec *api.SecretSpec, part, expires string, da
 	k[name] = append(k[name], v)
 	return v.ID, c.save(k)
 }
+
+// EnrollToken holds the operation, snapshot and keyring locks through the
+// one-time exchange. Persist intent before POST so a lost reply cannot
+// cause a retry to mint a second credential.
+func (c Context) EnrollToken(name, marker, expiry string, issue func(func() error) ([]byte, error)) error {
+	release, err := c.Maintenance()
+	if err != nil {
+		return err
+	}
+	defer release()
+	ring, err := c.Keyring()
+	if err != nil {
+		return err
+	}
+	key := "outputs/enrollment/" + marker
+	if len(ring[name]) != 0 {
+		return errors.New("credential changed during review")
+	}
+	uncertain := errors.New("git.invalid: inspect and revoke any orphaned Owner token on the server before recovering with secret set")
+	if len(ring[key]) != 0 {
+		return uncertain
+	}
+	reserved := false
+	data, err := issue(func() error {
+		if reserved {
+			return uncertain
+		}
+		ring[key] = []Version{{ID: randomID(), Type: "opaque", Parts: map[string][]byte{"intent": []byte(name)}}}
+		if err := c.save(ring); err != nil {
+			return err
+		}
+		reserved = true
+		return nil
+	})
+	defer clear(data)
+	if !reserved && err != nil {
+		return err
+	}
+	if !reserved || err != nil {
+		return uncertain
+	}
+	v, err := validatedVersion(&api.SecretSpec{Type: "token"}, map[string][]byte{"token": data}, expiry)
+	if err != nil {
+		return uncertain
+	}
+	ring[name] = []Version{v}
+	delete(ring, key)
+	if c.save(ring) != nil {
+		return uncertain
+	}
+	return nil
+}

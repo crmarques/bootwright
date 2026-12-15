@@ -38,7 +38,7 @@ func (s GitServerSpec) validate() error {
 	var endpoint string
 	if m := s.Managed; m != nil {
 		if !validName(m.Namespace) || !validName(m.ManagementTokenRef) {
-			return errors.New("expected a top-level namespace and supplied management token reference")
+			return errors.New("expected a top-level namespace and a management token reference")
 		}
 		if !validName(m.AddonBindingRef) {
 			return errors.New("expected a managed Git server binding")

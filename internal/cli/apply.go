@@ -72,6 +72,18 @@ func (c *command) status(ctx context.Context) error {
 		result["next"] = "bootwright maintenance resume --context " + active.Name + " --id " + state.Replacement.ID + " --dry-run"
 	case state.Last != nil && !state.Last.Complete:
 		result["next"] = "bootwright operation show --context " + active.Name + " --id " + state.Last.ID
+	case state.Last != nil && state.Last.Commit == head && len(state.Last.PendingEnrollment) > 0:
+		ring, err := active.Keyring()
+		if err != nil {
+			return err
+		}
+		result["next"] = "bootwright apply --context " + active.Name + " --dry-run"
+		for _, name := range state.Last.PendingEnrollment {
+			if ring.Current(name).ID == "" {
+				result["next"] = enrollmentCommand(active.Name, name)
+				break
+			}
+		}
 	case state.Last == nil || state.Last.Commit != head:
 		result["next"] = "bootwright apply --context " + active.Name + " --dry-run"
 	case backup.Due:
@@ -218,6 +230,14 @@ func (c *command) apply(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		var enrollment []string
+		if scope == nil && point == nil && state.Rotation == nil && c.rotationSecret == "" && (c.verb() == "apply" || c.path == "preflight") {
+			ring, e := active.Keyring()
+			if e != nil {
+				return e
+			}
+			scope, enrollment = providers.InstallationScope(b, state, ring)
+		}
 		p, err := plan.Build(b, scope, c.bindings)
 		if err != nil {
 			return err
@@ -242,7 +262,7 @@ func (c *command) apply(ctx context.Context) error {
 		if err = pinLocalContent(ctx, working, b, p, commits, state); err != nil {
 			return err
 		}
-		op = &engine.Operation{Command: "apply", ReplannedFrom: c.replan, Account: c.Store.Account, Started: time.Now().UTC(), Commits: commits, ID: fmt.Sprintf("op-%x", operationID()), Commit: head, Scope: requested, Plan: p}
+		op = &engine.Operation{Command: "apply", ReplannedFrom: c.replan, Account: c.Store.Account, Started: time.Now().UTC(), Commits: commits, ID: fmt.Sprintf("op-%x", operationID()), Commit: head, Scope: requested, Plan: p, PendingEnrollment: enrollment}
 	}
 	if point != nil && c.verb() == "apply" {
 		if !slices.Equal(point.Survivors, workspace.Survivors(b.Objects)) || len(point.Gaps) > 0 || point.Selected[api.Blueprint] != op.Commit || !maps.Equal(point.Selected, op.Commits) {
@@ -344,6 +364,9 @@ func (c *command) apply(ctx context.Context) error {
 	if c.rotationSecret != "" {
 		return errors.New("apply.pending-object: review and apply pending consumer changes before retiring grants")
 	}
+	if len(op.PendingEnrollment) > 0 && c.dry {
+		c.enrollmentNote(op.PendingEnrollment)
+	}
 	if c.path == "preflight" {
 		return c.readiness(ctx, run, decisions)
 	}
@@ -356,6 +379,9 @@ func (c *command) apply(ctx context.Context) error {
 	}
 	view := review(op.Plan, decisions)
 	preview := map[string]any{"commits": op.Commits, "plan": view, "continuation": continuing}
+	if len(op.PendingEnrollment) > 0 {
+		preview["pendingEnrollment"] = op.PendingEnrollment
+	}
 	if c.verb() == "diff" && c.observe {
 		if notes := providers.OperatorDifferences(ctx, run); len(notes) > 0 {
 			preview["operatorDifferences"] = notes
@@ -450,8 +476,9 @@ func (c *command) apply(ctx context.Context) error {
 		}
 		return fmt.Errorf("safety.unknown-state: %d blocked steps, first %s", len(blocked), blocked[0])
 	}
-	if idle && (scope != nil || c.bindings || len(decisions) == 0 || state.Rotation != nil || providers.TrustPending(op)) {
+	if idle && (len(op.PendingEnrollment) > 0 || scope != nil || c.bindings || len(decisions) == 0 || state.Rotation != nil || providers.TrustPending(op)) {
 		c.finish(view, state, nil)
+		c.enrollmentNote(op.PendingEnrollment)
 		return nil
 	}
 	if !idle && len(effects) == 0 {
@@ -574,6 +601,10 @@ func (c *command) apply(ctx context.Context) error {
 	}
 	if state.Rotation != nil && point == nil {
 		return errors.New("apply.pending-object: verify an independent backup of the new credentials and repeat apply with all affected consumers to retire previous managed Git grants")
+	}
+	if op.Complete && len(op.PendingEnrollment) > 0 {
+		c.enrollmentNote(op.PendingEnrollment)
+		return nil
 	}
 	if point == nil && op.Command == "apply" && op.Complete && scope == nil && !c.bindings {
 		workspace.CaptureCheckpoint(state)

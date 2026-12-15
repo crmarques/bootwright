@@ -138,29 +138,38 @@ This example selects GitLab. For a fresh Gitea installation, use the
 [alternate binding and enrollment instructions](../git-servers/README.md)
 before initializing the context.
 
-On a fresh GitLab installation, start with the service and its prerequisites.
-Review the scope, required secrets and sensitive effects before execution.
+With an empty Owner slot, the first full apply selects the GitLab service
+and its prerequisites. `secret list` shows the token as `waiting`. Review
+the installation scope and sensitive effects before execution.
 
 ```sh
-bootwright apply --kind AddonBinding --name git-server --dry-run
-bootwright apply --kind AddonBinding --name git-server
+bootwright apply --dry-run
+bootwright apply
 ```
 
 Restrict public access during enrollment. Once GitLab is reachable at the
 verified URL, disable public sign-up, require two-factor authentication,
 check the administrator recovery method and verify the private project
 defaults through the [instance settings](https://docs.gitlab.com/api/settings/).
-Use the initial root login to provision a dedicated non-admin account allowed to create top-level
-groups. Secure the root login for emergency use. Sign in as the dedicated
-account and issue an expiring [personal access token](https://docs.gitlab.com/user/profile/personal_access_tokens/)
-with only `api` scope. Leave the new `platform` group for Bootwright to
-create. Supply the token from a protected file outside Git. Keep its value
-out of command arguments and logs.
+Create a dedicated non-admin account allowed to create top-level groups.
+Leave the `platform` group for Bootwright. Set `OWNER_USER_ID` to the account's
+numeric ID. Place a temporary administrator API token in an owner-only
+file outside Git. Review the URL, user ID, expiry and acceptance ID.
 
 ```sh
-bootwright secret set --name gitlab-owner-token --from-file "$OWNER_TOKEN_FILE"
-bootwright apply --kind GitServer --name platform-git --dry-run
-bootwright apply --kind GitServer --name platform-git
+bootwright secret enroll --name gitlab-owner-token --user "$OWNER_USER_ID" --from-file "$ADMIN_TOKEN_FILE" --dry-run
+bootwright secret enroll --name gitlab-owner-token --user "$OWNER_USER_ID" --from-file "$ADMIN_TOKEN_FILE"
+```
+
+Revoke the temporary administrator token immediately. If issuance was
+interrupted, inspect GitLab and revoke any orphaned token before manual
+recovery. For manual enrollment, sign in as the dedicated account, issue
+an expiring personal token with only `api` scope and use
+`bootwright secret set --name gitlab-owner-token --from-file "$OWNER_TOKEN_FILE"`.
+Keep both token values out of Git, arguments and logs.
+
+```sh
+bootwright secret describe --name gitlab-owner-token
 bootwright apply --dry-run
 ```
 

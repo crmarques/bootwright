@@ -128,6 +128,8 @@ type ToolPin struct {
 }
 
 type Operation struct {
+	PendingEnrollment []string `json:"pendingEnrollment,omitempty"`
+
 	Credentials    map[string]TrustTransition `json:"credentials,omitempty"`
 	Tools          map[string]ToolPin         `json:"tools,omitempty"`
 	Trust          map[string]TrustTransition `json:"trust,omitempty"`

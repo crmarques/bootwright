@@ -5,8 +5,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -54,6 +58,38 @@ func checkBootstrapPreview(t *testing.T, dir, token string) {
 	}
 	run(t, "context", "init", "--name", "lab", "--from-dir", dir, "--yes")
 	run(t, "context", "use", "--name", "lab")
+	// Proves: GIT-6
+	if token == "gitlab-owner-token" {
+		run(t, "secret", "list", "-o", "json")
+		if !strings.Contains(out.String(), `"status":"waiting"`) {
+			t.Fatal("expected waiting credential")
+		}
+		run(t, "apply", "--dry-run", "-o", "json")
+		if !strings.Contains(out.String(), `"pendingEnrollment":["gitlab-owner-token"]`) || !strings.Contains(out.String(), `"name":"git-server"`) || strings.Contains(out.String(), `"kind":"GitRepository"`) {
+			t.Fatal("fresh apply did not stop at the managed service boundary")
+		}
+		active, err := app.Store.Open("lab")
+		if err != nil {
+			t.Fatal(err)
+		}
+		out.Reset()
+		if app.Run(t.Context(), []string{"secret", "enroll", "--name", token, "--user", "42", "--from-file", "unused", "--dry-run"}) == 0 || !strings.Contains(out.String(), "install") {
+			t.Fatalf("enrollment before install: %s", out.String())
+		}
+		run(t, "context", "init", "--name", "enrollment", "--from-dir", dir, "--yes")
+		other, err := app.Store.Open("enrollment")
+		if err != nil {
+			t.Fatal(err)
+		}
+		verifyEnrollmentReview(t, app, other, token, &out)
+		if _, err = active.Set(token, &api.SecretSpec{Type: "token"}, "", "", []byte("synthetic-owner"), "", false); err != nil {
+			t.Fatal(err)
+		}
+		run(t, "apply", "--dry-run", "-o", "json")
+		if strings.Contains(out.String(), "pendingEnrollment") || !strings.Contains(out.String(), `"kind":"GitRepository"`) {
+			t.Fatal("enrollment did not restore the full plan")
+		}
+	}
 	for _, tc := range []struct{ kind, name string }{
 		{"OpenShiftCluster", "ocp-east"}, {"OpenShiftCluster", "hub-east"}, {"AddonBinding", "git-server"}, {"GitServer", "platform-git"},
 	} {
@@ -81,5 +117,48 @@ func checkBootstrapPreview(t *testing.T, dir, token string) {
 				t.Error("missing requested goal")
 			}
 		})
+	}
+}
+
+// Proves: GIT-6
+func verifyEnrollmentReview(t *testing.T, app App, active workspace.Context, name string, out *bytes.Buffer) {
+	t.Helper()
+	c := command{App: app}
+	c.context = active.Name
+	b, head, err := c.load(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = active.Generate(b.Objects, []string{"internal-ca", "internal-ca-bundle"}, false, false); err != nil {
+		t.Fatal(err)
+	}
+	ring, err := active.Keyring()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := plan.Build(b, &api.TargetSet{Kind: api.AddonBinding, Names: []string{"git-server"}}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := &engine.State{Records: map[string]engine.Record{}, Last: &engine.Operation{ID: "op-" + strings.Repeat("1", 32), Command: "apply", Commit: head, Complete: true, Plan: p, PendingEnrollment: []string{name}}}
+	for _, step := range p.Steps {
+		if step.Object == "AddonBinding/git-server" {
+			state.Records[step.ID] = engine.Record{Outcome: "done", Object: step.Object, Commit: head, Recipe: &step, Request: step.Request, Pins: map[string]string{"internal-ca-bundle": ring.Current("internal-ca-bundle").ID}}
+		}
+	}
+	if err = active.Save(state); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	args := []string{"secret", "enroll", "--context", active.Name, "--name", name, "--user", "42", "--from-file", "unused", "--dry-run", "-o", "json"}
+	if app.Run(t.Context(), args) != 0 || !strings.Contains(out.String(), `"acceptanceId"`) || !strings.Contains(out.String(), "https://git.example.test") {
+		t.Fatalf("review: %.600s", out.String())
+	}
+	if _, err = active.Generate(b.Objects, []string{"internal-ca", "internal-ca-bundle"}, true, false); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if app.Run(t.Context(), args) == 0 {
+		t.Fatal("accepted unverified CA replacement")
 	}
 }

@@ -204,7 +204,7 @@ func (v *routeIndex) server(name string, s *GitServerSpec) error {
 	owner := s.Managed.ManagementTokenRef
 	secret, ok := lookup[SecretSpec](v.index, Secret, owner)
 	if !ok || secret.Type != "token" || secret.Generate != nil {
-		return errors.New("managed Git requires a supplied management token")
+		return errors.New("managed Git requires a token Secret without spec.generate for the management credential")
 	}
 	for _, run := range v.runs {
 		for _, ref := range run.spec.Inputs.Secrets {

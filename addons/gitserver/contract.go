@@ -22,6 +22,12 @@ type Config struct {
 
 type Factory func(Config) Server
 
+// OwnerIssuer is optional. Reserve records durable intent immediately before
+// the one-time write. The caller owns storage of the returned token.
+type OwnerIssuer interface {
+	IssueOwner(ctx context.Context, userID int64, expiry string, reserve func() error) ([]byte, error)
+}
+
 type Server interface {
 	// Reconcile observes first. Writes require authorization and an absent
 	// resource. Persist one-time credentials before any further API call.

@@ -73,6 +73,8 @@ func (c *command) checkUsage(cmd *cobra.Command) error {
 			return invalid("use --kind Machine with --action rsh or --action exec -- <command>")
 		}
 		required = "name user"
+	case "secret enroll":
+		required = "name user from-file"
 	case "context init", "secret describe", "secret rotate", "catalog artifact show":
 		required = "name"
 	case "recovery inspect", "recovery verify":

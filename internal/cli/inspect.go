@@ -147,6 +147,10 @@ func (c *command) readiness(ctx context.Context, run engine.Execution, decisions
 		}
 		checks = append(checks, row)
 	}
+	for _, name := range run.Operation.PendingEnrollment {
+		counts["unverified"]++
+		checks = append(checks, map[string]string{"step": "Secret/" + name, "status": "unverified", "reason": "enroll after managed Git installation"})
+	}
 	c.result = map[string]any{"mode": mode, "counts": counts, "checks": checks, "commits": run.Operation.Commits, "tools": run.Operation.Tools}
 	if counts["blocked"] > 0 {
 		c.code = 1

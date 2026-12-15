@@ -116,6 +116,11 @@ login, and the reverse.
 
 ### Generation
 
+The managed GitLab Owner token comes from [GitLab enrollment](../gitops/git.md)
+after installation. Keep its named Secret without a `generate` block.
+The controller stores the issued token as a version with its expiry.
+Ordinary generation cannot issue a server credential.
+
 `spec.generate` asks Bootwright to make the value. It is allowed on `token`,
 `usernamePassword`, `tlsCertificate`, `caBundle` and `sshKeyPair`. Bootwright
 uses the controller's cryptographic random source.

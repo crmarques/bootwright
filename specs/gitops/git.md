@@ -162,8 +162,23 @@ requirement needs a [supplier and recovery procedure](bindings.md#direct-deliver
   Revoke it and verify closure on exit and before retry. Only the Owner
   manages group tokens. [Rotation](../trust/secrets.md) governs retirement.
 
-On a fresh GitLab server the operator completes the first login and
-stores this credential before Bootwright configures Git.
+On first installation, an unscoped `apply` with an empty Owner slot MUST
+plan only the managed GitLab bindings awaiting enrollment and their
+prerequisites. Show this boundary in preflight, review and completion.
+Keep explicit scopes unchanged. Finish the installation phase without
+marking the full revision applied. Never defer a previously used credential,
+a rotation or recovery. After enrollment repeat `apply` for Git configuration,
+publication, transfer to GitOps and the remaining goals.
+
+After first login, create a dedicated non-admin user allowed to create
+groups. Use `secret enroll` with its numeric user ID and an owner-only file
+containing a temporary administrator API token, or supply an expiring
+Owner token with `secret set`. Enrollment MUST check the installed binding,
+endpoint and trust, require sensitive approval, record intent before
+issuance and store only the GitLab-issued personal token and expiry in the
+declared Secret. Request only `api` for 90 days. Never persist administrator
+authorization. Revoke it after use. If issuance is uncertain, inspect and
+revoke any orphan in GitLab before using `secret set` to recover.
 
 ### Gitea adapter
 
@@ -628,8 +643,9 @@ the approved head requires no second push.
 Proves: GIT-5, GIT-6.
 
 Start with an empty namespace. Verify that the namespaced operator becomes
-available and that its webhook accepts the pinned chart. Supply the
-Owner credential through the private store. Interrupt issuance after the
+available and that its webhook accepts the pinned chart without an Owner
+token. Verify enrollment refuses an administrator as Owner and repeated
+issuance. Enroll and repeat the full apply. Interrupt issuance after the
 first group token. Verify its saved ID before issuing the second. Refuse
 a changed group, missing token value, wider scope or unclosed temporary
 grant. Repeating a completed bootstrap performs reads only.
@@ -651,6 +667,7 @@ Proves: GIT-9, GIT-64.
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
+| `git.enrollment-required` | note | GIT-6 | Enroll the Owner credential after installation and repeat apply. |
 | `git.sync-required` | refused | GIT-65 | Inspect `bootwright git list`, then run `bootwright git publish` for `ahead` or `bootwright git sync` for `behind`. Resolve an unfinished publication first. |
 | `git.protection-required` | blocked | GIT-51, COMPATIBILITY-40: protection or closure of the exception remains unverified after a replacement attempt. | Have the independent policy service verify the branch policy and the revocation of the exception and install the closure file, then run the same command again. |
 | `git.review-required` | blocked | GIT-16, COMPATIBILITY-16, COMPATIBILITY-38, COMPATIBILITY-39 | Have the trusted policy service install a review of this exact set of revisions and grants at `/etc/bootwright/reviews/<context-id>/<repository>.json`, then run the same command again. |
@@ -675,7 +692,7 @@ an authorized replacement (GIT-58). Access rotation must preserve identity.
 | `spec.managed` | object | one of | | immutable | Bootwright provisions the server. |
 | `spec.managed.addonBindingRef` | string | yes | | immutable | The `AddonBinding` that installs the server. It selects exactly one `OpenShiftCluster`. Its add-on delivers `gitServer` with the `trustBundle` output. |
 | `spec.managed.namespace` | string | yes | | immutable | Private top-level namespace. A group on GitLab or an organization on Gitea. |
-| `spec.managed.managementTokenRef` | string | yes | | live | Dedicated supplied `token` Secret for the selected adapter. See GIT-6 and GIT-62. A new version selects a new pair of controller grants. |
+| `spec.managed.managementTokenRef` | string | yes | | live | Dedicated `token` Secret supplied or enrolled after installation for the selected adapter. See GIT-6 and GIT-62. A new version selects a new pair of controller grants. |
 | `spec.managed.url` | string | yes | | immutable | Stable HTTPS origin without a path for Bootwright and the engines. The operator makes its DNS name point to the server. |
 | `spec.external` | object | one of | | immutable | Operator-managed service with existing projects. |
 | `spec.external.url` | string | yes | | immutable | Credential-free HTTPS base URL. |
