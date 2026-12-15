@@ -11,6 +11,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -67,12 +68,24 @@ func (c *command) change(ctx context.Context) error {
 		if err := c.Store.CheckNew(c.name); err != nil {
 			return err
 		}
-		if err := c.authorize(map[string]any{"create": c.name, "files": len(files)}); err != nil || c.dry {
+		preview := map[string]any{"create": c.name, "files": len(files)}
+		if c.makeDefault {
+			preview["default"] = true
+		}
+		if err := c.authorize(preview); err != nil || c.dry {
 			return err
 		}
 		created, err := c.Store.InitFolder(ctx, c.name, c.dir, files)
+		if err != nil {
+			return err
+		}
 		c.result = created
-		return err
+		if c.makeDefault {
+			if err := c.Store.Select(created); err != nil {
+				return diagnostics.NewFailureWithRemediation("state.selection-failed", "Created context "+created.Name+" ("+created.ID+") but could not confirm its selection.", "", "Check controller storage and the context ID, then run bootwright context use --name "+created.Name)
+			}
+		}
+		return nil
 	}
 	active, err := c.Store.Open(c.context)
 	if err != nil {

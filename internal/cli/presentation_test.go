@@ -250,3 +250,35 @@ func TestFixedCompletions(t *testing.T) {
 		}
 	}
 }
+
+// Proves: STATE-5, STATE-8, STATE-9
+func TestInitDefault(t *testing.T) {
+	var out, stderr bytes.Buffer
+	app := App{Store: workspace.Store{Root: t.TempDir(), Account: "tester"}, Out: &out, Err: &stderr}
+	run := func(args string, success bool, want string) {
+		t.Helper()
+		out.Reset()
+		stderr.Reset()
+		code := app.Run(t.Context(), strings.Fields("context init "+args))
+		if (code == 0) != success {
+			t.Fatalf("%s: %d %s %s", args, code, out.String(), stderr.String())
+		}
+		got, err := app.Store.OptionalContext("")
+		if err != nil || got.Name != want {
+			t.Fatalf("%s: selected %q, want %q: %v", args, got.Name, want, err)
+		}
+	}
+	run("--name first --default --yes", true, "first")
+	run("--name second --yes", true, "first")
+	run("--name third --default --dry-run -o json", true, "first")
+	if !strings.Contains(out.String(), `"default":true`) {
+		t.Fatal(out.String())
+	}
+	run("--name third --default", false, "first")
+	run("--name second --default --yes", false, "first")
+	run("--name third --default --from-dir ../../examples/cloud-platform/input-files --yes", true, "third")
+	app.Store.Account = "other"
+	if got, err := app.Store.OptionalContext(""); err != nil || got.Name != "" {
+		t.Fatalf("shared default: %v %v", got, err)
+	}
+}

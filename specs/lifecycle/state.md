@@ -24,7 +24,11 @@ and physical machine claims are shared across contexts. The
   `--replace` MUST refuse a duplicate name or id (`state.context-exists`).
 - **STATE-4** Bootwright MUST keep the context id, records, operations,
   keyring and host-key trust outside Git.
-- **STATE-5** `context use` MUST change only the invoking account's selection.
+- **STATE-5** `context use` and `context init --default` MUST select the
+  context by name and id for the invoking account alone. Preview the
+  selection with creation. Only select after successful creation.
+  Without the flag, leave the selection unchanged. If selection fails,
+  keep the created context and explain how to select it (`state.selection-failed`).
 - **STATE-6** `context list` MUST show each context's name, id, selection
   for this account and readability of its keyring and copies.
 - **STATE-7** An unreadable keyring or copy MUST NOT block another context.
@@ -513,11 +517,12 @@ their identity and access have been proved.
 
 ### STATE-S1 A first context and a change of the input
 
-Proves: STATE-1, STATE-8, STATE-11, STATE-12.
+Proves: STATE-1, STATE-5, STATE-8, STATE-11, STATE-12.
 
 - Given a controller where `controller install` has run and no context exists
-- When the operator runs `bootwright context init --name cloud-platform --from-dir ./input-files`
-- Then the context gets a new `ctx-` id, and `blueprint` has one commit whose tree equals the folder
+- When the operator runs `bootwright context init --name cloud-platform --from-dir ./input-files --default`
+- Then this account selects the new context
+- And the context gets a new `ctx-` id, and `blueprint` has one commit whose tree equals the folder
 - When the operator edits `addon-bindings/load-balancer.yaml` and runs `bootwright git update --from-dir ./input-files`
 - Then Bootwright shows `~ AddonBinding load-balancer`, asks once, and makes one commit
 - And no Git server is contacted, because `blueprint` is not published yet
@@ -704,6 +709,7 @@ Proves: STATE-77.
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
+| `state.selection-failed` | blocked | STATE-5 | Check controller storage and account access, verify the id with `context list` and retry `context use --name <name>`. |
 | `state.context-exists` | refused | STATE-3, STATE-58 | For `context init`, choose another name; if the context id is the same, the context already lives on this controller: use it. For `recovery restore`, delete the other context first, or run it with `--replace` when the context ids are equal. |
 | `state.local-required` | refused | STATE-15 | Change the GitOps repository through the Git server. While the server is lost, run the same command with `--local`. |
 | `state.recovery-required` | refused | STATE-62, STATE-73 | Run `bootwright status`, obtain the [controller review](#controller-review) after restore and preview `bootwright recovery activate --point <point-id> --dry-run`. |

@@ -72,7 +72,7 @@ and `<selector>` is a label selector.
 
 | Command | Does | Mark | Owner |
 | --- | --- | --- | --- |
-| `context init --name <name> [--from-dir <dir>]` | Creates the context, its id, its keyring and `blueprint` with a first commit. | C | [state](../lifecycle/state.md) |
+| `context init --name <name> [--from-dir <dir>] [--default]` | Creates the context, id, keyring and first `blueprint` commit. With `--default`, selects it for the invoking account. | C | [state](../lifecycle/state.md) |
 | `context use --name <name>` | Sets the current context. | X | [state](../lifecycle/state.md) |
 | `context current` | Prints the current context and identity. | R | [state](../lifecycle/state.md) |
 | `context show` | Shows context metadata, repositories and management boundaries. | R | [state](../lifecycle/state.md) |

@@ -90,6 +90,14 @@ func (s Store) Use(name string) error {
 	if err != nil {
 		return err
 	}
+	return s.Select(c)
+}
+
+// Select records the exact identity, even if the name is subsequently reused.
+func (s Store) Select(c Context) error {
+	if c.account != s.Account || c.dir != filepath.Join(s.Root, "contexts", c.Name) || !validName.MatchString(c.Name) || !ownerID.MatchString(c.ID) {
+		return errors.New("cli.unknown-context")
+	}
 	return writeFile(s.selection(), []byte(c.Name+"\n"+c.ID))
 }
 

@@ -49,6 +49,7 @@ func (a App) workerCheck(owner string, drivers map[string]engine.Driver) func(pl
 }
 
 type options struct {
+	makeDefault                      bool
 	offline                          bool
 	id, user, action                 string
 	force                            bool
@@ -412,6 +413,7 @@ func (c *command) commands() *cobra.Command {
 	f = add(contexts, "init", "Create a context with its first blueprint commit", c.change)
 	named(f)
 	folder(f)
+	f.BoolVar(&c.makeDefault, "default", false, "Select the new context for this account")
 	consent(f)
 	add(contexts, "current", "Show the current context", c.contextInfo)
 	contextFlag(add(contexts, "show", "Describe context identity and repository ownership", c.contextInfo))
