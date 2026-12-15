@@ -36,7 +36,8 @@ func TestReviewKeepsAcceptanceID(t *testing.T) {
 	}
 }
 
-// SAFETY-19. The same effects under another pinned commit need another id.
+// Proves: SAFETY-19
+// The same effects under another pinned commit need another id.
 func TestAcceptanceIDCoversPins(t *testing.T) {
 	c := &command{path: "apply"}
 	c.dry = true
@@ -59,7 +60,8 @@ func TestAcceptanceIDCoversPins(t *testing.T) {
 	}
 }
 
-// SAFETY-S11, SAFETY-47, SAFETY-48. An ordinary plan shows an id, --accept
+// Proves: SAFETY-S11, SAFETY-47, SAFETY-48
+// An ordinary plan shows an id, --accept
 // with that id starts it, and a merged commit makes the old id stale.
 func TestOrdinaryPlanTakesMatchingAcceptance(t *testing.T) {
 	var out bytes.Buffer

@@ -326,7 +326,8 @@ func TestUnsupportedUpdateStopsBeforeFirstEffect(t *testing.T) {
 	}
 }
 
-// PLAN-70, PLAN-S22. A live change of a CephPool blocks with its own code
+// Proves: PLAN-70, PLAN-S22
+// A live change of a CephPool blocks with its own code
 // and leaves the pool and its record alone.
 func TestCephPoolLiveChangeIsUpdateUnsupported(t *testing.T) {
 	run := operation()

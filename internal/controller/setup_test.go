@@ -230,7 +230,8 @@ func TestPreparedRuntime(t *testing.T) {
 	}
 }
 
-// CONTROLLER-33, CONTROLLER-S11. The check reads a half-prepared controller,
+// Proves: CONTROLLER-33, CONTROLLER-S11
+// The check reads a half-prepared controller,
 // names each failed item and changes nothing.
 func TestCheckNamesFailedItems(t *testing.T) {
 	ctx := t.Context()
