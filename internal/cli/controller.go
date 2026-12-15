@@ -26,7 +26,7 @@ func (c *command) controlled(ctx context.Context, run func(context.Context) erro
 	if os.Geteuid() != 0 {
 		return c.elevate(ctx)
 	}
-	if c.path == "controller install" || c.path == "controller uninstall" || c.path == "controller status" {
+	if c.path == "controller install" || c.path == "controller uninstall" || c.path == "controller status" || c.path == "controller check" {
 		return run(ctx)
 	}
 	local, ok := c.Local.(*runner.Ansible)

@@ -2,6 +2,8 @@ package cli
 
 import (
 	"context"
+	"errors"
+	"strings"
 
 	"github.com/crmarques/bootwright/internal/controller"
 	"github.com/crmarques/bootwright/internal/desiredstate"
@@ -13,12 +15,22 @@ func (c *command) controllerInfo(ctx context.Context) error {
 	if c.Controller == nil {
 		return controller.NotInstalled
 	}
+	if c.path == "controller check" {
+		check, err := c.Controller.Check()
+		if err != nil {
+			return err
+		}
+		c.result = check
+		if failed := check.Failed(); len(failed) > 0 {
+			return errors.New("controller.not-installed: " + strings.Join(failed, "; "))
+		}
+		return ctx.Err()
+	}
 	status, err := c.Controller.Status()
 	if err != nil {
 		return err
 	}
-	// controlled has already verified the runtime and unit files for check.
-	c.result = map[string]any{"controller": status, "integrityChecked": c.path == "controller check"}
+	c.result = map[string]any{"controller": status}
 	return ctx.Err()
 }
 

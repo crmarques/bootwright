@@ -229,3 +229,53 @@ func TestPreparedRuntime(t *testing.T) {
 		}
 	}
 }
+
+// CONTROLLER-33, CONTROLLER-S11. The check reads a half-prepared controller,
+// names each failed item and changes nothing.
+func TestCheckNamesFailedItems(t *testing.T) {
+	ctx := t.Context()
+	h, _ := fixture(t)
+	failed := func() []string {
+		t.Helper()
+		check, err := h.Check()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(check.Items) != 4 {
+			t.Fatal(check)
+		}
+		return check.Failed()
+	}
+	if got := failed(); len(got) != 4 {
+		t.Fatal("empty controller passed", got)
+	}
+	if _, err := os.Stat(h.store.Root); !os.IsNotExist(err) {
+		t.Fatal("check created the store")
+	}
+	if _, err := h.Setup(ctx, false, false, func(Changes) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if got := failed(); len(got) != 0 {
+		t.Fatal("prepared controller failed", got)
+	}
+	build, _ := h.build()
+	path, err := h.runtimePath(build)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(path, "unexpected"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := failed(); len(got) != 1 || !strings.HasPrefix(got[0], "runtime tree") {
+		t.Fatal("missed the changed runtime tree", got)
+	}
+	if _, err = h.Enter(ctx, &runner.Ansible{}); err != NotInstalled {
+		t.Fatal("changed runtime admitted an operation", err)
+	}
+	if status, err := h.Status(); err != nil || !status.Installed || status.Build != build {
+		t.Fatal("status lost the recorded build", status, err)
+	}
+	if _, err = os.Stat(filepath.Join(path, "unexpected")); err != nil {
+		t.Fatal("check changed the runtime tree")
+	}
+}

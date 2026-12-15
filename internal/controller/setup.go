@@ -66,6 +66,84 @@ func (h *Host) Status() (Status, error) {
 	return Status{Installed: true, Build: r.Build, Runtime: r.Runtime, MatchesBuild: build == r.Build}, nil
 }
 
+type CheckItem struct {
+	Item    string `json:"item"`
+	OK      bool   `json:"ok"`
+	Problem string `json:"problem,omitempty"`
+}
+
+type Check struct {
+	Status
+	Items []CheckItem `json:"items"`
+}
+
+// Failed names each item that did not pass.
+func (c Check) Failed() []string {
+	var failed []string
+	for _, item := range c.Items {
+		if !item.OK {
+			failed = append(failed, item.Item+" ("+item.Problem+")")
+		}
+	}
+	return failed
+}
+
+// Check only reads (CONTROLLER-33). It works on a controller that this
+// build has not completely prepared and reports every item on its own.
+func (h *Host) Check() (Check, error) {
+	unlock, err := h.lockHost(false, false)
+	if err != nil {
+		return Check{}, err
+	}
+	defer unlock()
+	var result Check
+	item := func(name string, err error) {
+		entry := CheckItem{Item: name, OK: err == nil}
+		if err != nil {
+			entry.Problem = err.Error()
+		}
+		result.Items = append(result.Items, entry)
+	}
+	result.Status, _ = h.Status()
+	for _, dir := range []struct{ name, path string }{{"store directory", h.store.Root}, {"log directory", h.logs}} {
+		exists, err := h.directory(dir.path, false)
+		if err == nil && !exists {
+			err = errors.New("missing")
+		} else if err != nil {
+			err = errors.New("not private to Bootwright")
+		}
+		item(dir.name, err)
+	}
+	item("runtime tree", h.runtimeTree())
+	var units Changes
+	err = h.inspectUnits(&units)
+	if err != nil {
+		err = errors.New("not owned by Bootwright")
+	} else if len(units.Units) > 0 {
+		err = fmt.Errorf("differ from this build: %s", strings.Join(units.Units, ", "))
+	}
+	item("sync timer units", err)
+	return result, nil
+}
+
+// runtimeTree compares the runtime tree with the digest of the receipt,
+// whichever build wrote it.
+func (h *Host) runtimeTree() error {
+	data, err := os.ReadFile(filepath.Join(h.store.Root, "installation.json"))
+	var r receipt
+	if _, walk := h.guard.Walk(filepath.Join(h.store.Root, "installation.json")); walk != nil || err != nil || json.Unmarshal(data, &r) != nil || !strings.HasPrefix(r.Runtime, "runtime-") || filepath.Base(r.Runtime) != r.Runtime {
+		return errors.New("no valid installation receipt")
+	}
+	path := filepath.Join(h.store.Root, r.Runtime)
+	if info, err := h.guard.Walk(path); err != nil || !info.IsDir() {
+		return errors.New("missing or not private")
+	}
+	if sum, err := treeDigest(path); err != nil || sum != r.Digest {
+		return errors.New("does not match the receipt")
+	}
+	return nil
+}
+
 func (h *Host) runtimePath(build string) (string, error) {
 	data, err := os.ReadFile(filepath.Join(h.store.Root, "installation.json"))
 	var r receipt
