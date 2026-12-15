@@ -125,7 +125,7 @@ func (c *command) sensitive(owner, scope string, p *workspace.Point, pins map[st
 		}
 	}
 	plan := [][2]any{{"context", owner}, {"command", c.path}, {"scope", scope}, {"withBindings", c.bindings}, {"selected", selected},
-		{"blueprint", pins[api.Blueprint]}, {"repositories", repositories}, {"effects", effects}}
+		{"blueprint", pins[api.Blueprint]}, {"repositories", repositories}}
 	if c.expectedOperation != "" {
 		plan = append(plan, [2]any{"operationId", c.expectedOperation})
 	}
@@ -139,6 +139,7 @@ func (c *command) sensitive(owner, scope string, p *workspace.Point, pins map[st
 		}
 		preview["point"] = p
 	}
+	plan = append(plan, [2]any{"effects", effects})
 	data, err := json.Marshal(plan)
 	if err != nil {
 		return err
