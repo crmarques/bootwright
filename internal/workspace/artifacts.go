@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -14,15 +15,18 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
 )
 
 type Artifact struct {
-	Name   string `json:"name"`
-	Digest string `json:"sha256"`
-	Size   int64  `json:"size"`
-	Origin string `json:"origin"`
+	Format  string             `json:"format"`
+	Members map[string]Payload `json:"members"`
+	Name    string             `json:"name"`
+	Digest  string             `json:"sha256"`
+	Size    int64              `json:"size"`
+	Origin  string             `json:"origin"`
 }
 
 var artifactName = regexp.MustCompile(`^[a-zA-Z0-9][-a-zA-Z0-9._+]{0,199}$`)
@@ -40,7 +44,7 @@ func (s Store) artifact(name string, verify bool) (Artifact, error) {
 	if err != nil {
 		return a, err
 	}
-	if json.Unmarshal(metadata, &a) != nil || a.Name != name || a.Size < 0 || len(a.Digest) != 64 {
+	if json.Unmarshal(metadata, &a) != nil || a.Name != name || a.Size < 0 || len(a.Digest) != 64 || !a.validRecipe() {
 		return Artifact{}, badArtifact
 	}
 	f, err := os.OpenFile(filepath.Join(dir, "content"), os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
@@ -59,7 +63,51 @@ func (s Store) artifact(name string, verify bool) (Artifact, error) {
 			return a, badArtifact
 		}
 	}
+	if m, ok := a.Members["media"]; ok && a.Format != "binary" && verify {
+		if err = verifyMedia(filepath.Join(dir, "media"), m); err != nil {
+			return Artifact{}, err
+		}
+	}
 	return a, nil
+}
+
+func verifyMedia(file string, m Payload) error {
+	f, err := os.OpenFile(file, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
+	if err != nil {
+		return badArtifact
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() != m.Size || info.Mode().Perm() != 0600 {
+		return badArtifact
+	}
+	h := sha256.New()
+	if _, err = io.Copy(h, f); err != nil || fmt.Sprintf("%x", h.Sum(nil)) != m.Digest {
+		return badArtifact
+	}
+	return nil
+}
+
+func (s Store) VerifiedArtifact(name, expected string) (Artifact, error) {
+	a, err := s.artifact(name, true)
+	if err != nil || expected != "" && a.Digest != expected {
+		return Artifact{}, badArtifact
+	}
+	if a.Format != "binary" {
+		if err = s.extract(a, ""); err != nil {
+			return Artifact{}, err
+		}
+	}
+	return a, nil
+}
+
+func (s Store) extract(a Artifact, dest string) error {
+	f, err := os.OpenFile(filepath.Join(s.artifactDir(), a.Name, "content"), os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
+	if err != nil {
+		return badArtifact
+	}
+	defer f.Close()
+	return a.replay(f, dest)
 }
 
 func (s Store) Artifacts(verify bool) ([]Artifact, error) {
@@ -76,7 +124,12 @@ func (s Store) Artifacts(verify bool) ([]Artifact, error) {
 		if strings.HasPrefix(d.Name(), ".new-") {
 			continue
 		}
-		a, err := s.artifact(d.Name(), verify)
+		var a Artifact
+		if verify {
+			a, err = s.VerifiedArtifact(d.Name(), "")
+		} else {
+			a, err = s.artifact(d.Name(), false)
+		}
 		if !d.IsDir() || err != nil {
 			failed = append(failed, d.Name())
 			continue
@@ -92,7 +145,14 @@ func (s Store) Artifacts(verify bool) ([]Artifact, error) {
 // Stage in private scratch for review. No catalog path exists until the
 // precise bytes are approved and checked a second time during publication.
 func (s Store) AddArtifact(ctx context.Context, name, origin, expected string, source func(io.Writer) error, approve func(Artifact) (bool, error)) (Artifact, error) {
+	return s.ImportArtifact(ctx, name, origin, expected, Packaging{}, source, approve)
+}
+
+func (s Store) ImportArtifact(ctx context.Context, name, origin, expected string, p Packaging, source func(io.Writer) error, approve func(Artifact) (bool, error)) (Artifact, error) {
 	a := Artifact{Name: name, Origin: origin}
+	if err := p.Validate(name); err != nil {
+		return a, err
+	}
 	if !artifactName.MatchString(name) {
 		return a, errors.New("invalid artifact name")
 	}
@@ -103,26 +163,31 @@ func (s Store) AddArtifact(ctx context.Context, name, origin, expected string, s
 	defer os.Remove(f.Name())
 	defer f.Close()
 	h := sha256.New()
-	if err = source(io.MultiWriter(f, h)); err != nil {
+	if err = source(&packageWriter{ctx: ctx, dst: io.MultiWriter(f, h), remaining: packageLimit(name)}); err != nil {
 		return a, err
 	}
 	a.Digest = fmt.Sprintf("%x", h.Sum(nil))
 	if expected != "" && expected != a.Digest {
-		return a, errors.New("artifact SHA-256 mismatch")
+		return a, errors.New("trust.sha256-mismatch: artifact SHA-256 mismatch")
 	}
 	a.Size, err = f.Seek(0, io.SeekCurrent)
 	if err != nil {
 		return a, err
 	}
+	if err = a.resolve(f, p, ""); err != nil {
+		return a, err
+	}
 	if existing, err := s.artifact(name, true); err == nil {
-		if existing.Digest != a.Digest {
-			return a, errors.New("different content for an admitted artifact")
+		if existing.Digest != a.Digest || existing.Format != a.Format || !maps.Equal(existing.Members, a.Members) {
+			return a, errors.New("trust.catalog-key-taken: different content or member selection for an admitted artifact")
 		}
 		return existing, nil
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return a, err
 	}
-	ok, err := approve(a)
+	preview := a
+	preview.Members = maps.Clone(a.Members)
+	ok, err := approve(preview)
 	if err != nil || !ok {
 		return a, err
 	}
@@ -160,6 +225,11 @@ func (s Store) AddArtifact(ctx context.Context, name, origin, expected string, s
 	if n != a.Size || fmt.Sprintf("%x", h.Sum(nil)) != a.Digest {
 		return a, badArtifact
 	}
+	if _, media := a.Members["media"]; media && a.Format != "binary" {
+		if err = a.replay(f, tmp); err != nil {
+			return a, err
+		}
+	}
 	data, err := json.Marshal(a)
 	if err != nil {
 		return a, err
@@ -183,20 +253,47 @@ type ArtifactDriver struct {
 	Name, Expected string
 }
 
-func (d ArtifactDriver) Observe(ctx context.Context, _ plan.Step, _ engine.Record) (engine.Observation, error) {
-	a, err := d.Store.artifact(d.Name, true)
-	if err != nil || d.Expected != "" && d.Expected != a.Digest {
-		return engine.Observation{}, badArtifact
+func (d ArtifactDriver) Observe(ctx context.Context, _ plan.Step, rec engine.Record) (engine.Observation, error) {
+	m, _, err := d.Store.InstallMedia(d.Name, d.Expected)
+	if err != nil {
+		return engine.Observation{}, err
 	}
-	return engine.Observation{State: "present", Verified: true, Identity: a.Digest, Pin: a.Digest, Note: "Catalog artifact " + d.Name + " SHA-256 " + a.Digest}, ctx.Err()
+	if rec.ApprovedPin != "" && rec.ApprovedPin != m.Pin {
+		return engine.Observation{}, diagnostics.ErrInitialFieldChanged
+	}
+	note := "Catalog artifact " + d.Name + " SHA-256 " + m.Source
+	if m.Member != "" {
+		note += " member " + m.Member + " SHA-256 " + m.Digest
+	}
+	return engine.Observation{State: "present", Verified: true, Identity: m.Digest, Pin: m.Pin, Note: note}, ctx.Err()
 }
 
 func (ArtifactDriver) Act(context.Context, plan.Step, engine.Record) error { return badArtifact }
 
-func (s Store) InstallMedia(name, expected string) (Artifact, string, error) {
+type Media struct {
+	Payload
+	Name, Source, Pin string
+}
+
+func (s Store) InstallMedia(name, expected string) (Media, string, error) {
 	a, err := s.artifact(name, true)
-	if err != nil || expected != "" && a.Digest != expected {
-		return Artifact{}, "", badArtifact
+	payload, ok := a.Members["media"]
+	if err != nil || !ok || expected != "" && payload.Digest != expected {
+		return Media{}, "", badArtifact
 	}
-	return a, filepath.Join(s.artifactDir(), name, "content"), nil
+	m := a.media()
+	file := "content"
+	if payload.Member != "" {
+		file = "media"
+	}
+	return m, filepath.Join(s.artifactDir(), name, file), nil
+}
+
+func (a Artifact) media() Media {
+	payload := a.Members["media"]
+	m := Media{Payload: payload, Name: a.Name, Source: a.Digest, Pin: payload.Digest}
+	if payload.Member != "" {
+		m.Pin = fmt.Sprintf("%x", sha256.Sum256([]byte(a.Digest+"/"+a.Format+"/"+payload.Member+"/"+payload.Digest)))
+	}
+	return m
 }

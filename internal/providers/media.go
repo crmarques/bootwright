@@ -134,6 +134,6 @@ func (d machineMedia) Act(ctx context.Context, s plan.Step, r engine.Record) err
 	if _, _, err := d.store.InstallMedia(name, sum); err == nil {
 		return nil
 	}
-	_, err := d.store.AddArtifact(ctx, name, "https://"+d.source.Host, sum, func(w io.Writer) error { return d.fetch(ctx, w) }, func(a workspace.Artifact) (bool, error) { return a.Digest == sum && a.Size > 0, nil })
+	_, err := d.store.ImportArtifact(ctx, name, "https://"+d.source.Host, sum, workspace.Packaging{Format: "binary"}, func(w io.Writer) error { return d.fetch(ctx, w) }, func(a workspace.Artifact) (bool, error) { return a.Digest == sum && a.Size > 0, nil })
 	return err
 }

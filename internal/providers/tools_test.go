@@ -1,7 +1,10 @@
 package providers
 
 import (
+	"archive/tar"
+	"compress/gzip"
 	"io"
+	"os"
 	"testing"
 	"time"
 
@@ -16,7 +19,27 @@ func TestClientAdmissionAndContinuation(t *testing.T) {
 	p := runtime{store: workspace.Store{Root: t.TempDir()}}
 	add := func(name string) string {
 		t.Helper()
-		artifact, err := p.store.AddArtifact(t.Context(), name, "fixture", "", func(out io.Writer) error { _, e := io.WriteString(out, name); return e }, func(workspace.Artifact) (bool, error) { return true, nil })
+		artifact, err := p.store.AddArtifact(t.Context(), name, "fixture", "", func(out io.Writer) error {
+			data, err := os.ReadFile("/usr/bin/true")
+			if err != nil {
+				return err
+			}
+			z := gzip.NewWriter(out)
+			a := tar.NewWriter(z)
+			for _, tool := range []string{"oc", "kubectl"} {
+				b := append(data, tool+name...)
+				if err = a.WriteHeader(&tar.Header{Name: tool, Mode: 0755, Size: int64(len(b))}); err != nil {
+					return err
+				}
+				if _, err = a.Write(b); err != nil {
+					return err
+				}
+			}
+			if err = a.Close(); err != nil {
+				return err
+			}
+			return z.Close()
+		}, func(workspace.Artifact) (bool, error) { return true, nil })
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -41,6 +64,15 @@ func TestClientAdmissionAndContinuation(t *testing.T) {
 	same, err := p.clientPin(policy, "running/4.21.2", pin)
 	if err != nil || same != pin {
 		t.Fatal(err, same)
+	}
+	for _, sum := range []string{pin.SHA256, pin.KubectlSHA256} {
+		policy.Revoked = []string{sum}
+		if sum == "" {
+			t.Fatal("unbound executable")
+		}
+		if _, err = p.clientPin(policy, "running/4.21.2", pin); err == nil {
+			t.Fatal("revoked executable")
+		}
 	}
 	policy.Revoked = []string{hash}
 	if _, err = p.clientPin(policy, "running/4.21.2", pin); err == nil {

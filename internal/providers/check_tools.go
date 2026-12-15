@@ -85,7 +85,7 @@ func CheckTools(ctx context.Context, store workspace.Store, active workspace.Con
 			tool = "oc"
 		}
 		if err == nil {
-			_, err = view.Client(tool, pin.Version, pin.ArtifactSHA256)
+			_, err = view.Client(tool, pin)
 		}
 		label := key
 		if tool == "oc" {

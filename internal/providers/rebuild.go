@@ -101,7 +101,7 @@ func PinRebuilds(ctx context.Context, store workspace.Store, active workspace.Co
 		}
 		artifacts := map[string]string{}
 		for _, name := range names {
-			a, _, err := store.InstallMedia(name, "")
+			a, err := store.VerifiedArtifact(name, "")
 			if err != nil {
 				return fmt.Errorf("compatibility.source-unknown: %s requires %s for %s to %s", t.Cluster, name, t.Input, t.Version)
 			}
@@ -140,7 +140,7 @@ func (d clusterInstall) checkBuild() error {
 		return installUnverified
 	}
 	for name, hash := range b.Artifacts {
-		if _, _, err := d.store.InstallMedia(name, hash); err != nil {
+		if _, err := d.store.VerifiedArtifact(name, hash); err != nil {
 			return err
 		}
 	}

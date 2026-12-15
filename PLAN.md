@@ -393,7 +393,15 @@ two private repositories, protected publication, reader isolation and
 rotation with a local vendor binary. Qualify both packages on OpenShift
 and each external service with independent project reviews.
 
-### Controller tools
+### Controller tools and installation media
+
+Verify the [catalog recipe](specs/trust/trust.md) with raw files and
+tar.gz, tar.xz and ZIP downloads. Test the same tool across formats,
+paired clients, ambiguous members, cache corruption and offline replay.
+For [installation media](specs/base/os.md), compare the downloaded and
+booted digests independently. Before production, reimport from retained
+vendor files on a clean controller and verify the mounted image on a
+disposable machine.
 
 DEC-81 pins [controller tools](specs/base/controller.md#client-tools)
 per operation. Qualify each supported family against real vendor artifacts,

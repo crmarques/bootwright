@@ -36,6 +36,7 @@ var pointID = regexp.MustCompile("^point-[0-9a-f]{32}$")
 // Point is safe to present. No key material or archive contents are
 // returned by the CLI, including in failure diagnostics.
 type Point struct {
+	Media         []Artifact            `json:"media,omitempty"`
 	Activation    string                `json:"activationId,omitempty"`
 	GitOpsChecked time.Time             `json:"gitOpsCheckedAt,omitzero"`
 	VerifiedAt    time.Time             `json:"verifiedAt,omitzero"`
@@ -280,6 +281,7 @@ func (s Store) WriteBackup(ctx context.Context, c Context, pass []byte, evidence
 		p.Gaps = append(p.Gaps, "local blueprint has unresolved inputs")
 	} else {
 		p.coverage(b.Objects, a.State)
+		p.captureMedia(s, b.Objects, a.State)
 		for _, run := range b.Runs {
 			pkg := b.Packages[run.Binding.Addon]
 			key := packageKey(pkg)
@@ -326,6 +328,27 @@ func (s Store) WriteBackup(ctx context.Context, c Context, pass []byte, evidence
 	return p, writeFile(filepath.Join(c.dir, "backup"), receipt)
 }
 
+// Keep recipes for approved catalog images available after controller loss.
+// Source downloads remain operator-owned and are never copied into backups.
+func (p *Point) captureMedia(s Store, objects []api.Object, state *engine.State) {
+	for _, o := range objects {
+		image, ok := o.Spec.(*api.MachineImageSpec)
+		if !ok || image.Artifact == "" {
+			continue
+		}
+		rec := state.Records[o.Identity()]
+		if rec.ApprovedPin == "" {
+			continue
+		}
+		a, err := s.artifact(image.Artifact, false)
+		if err != nil || a.media().Pin != rec.ApprovedPin {
+			p.Gaps = append(p.Gaps, o.Identity()+": approved catalog image recipe unavailable")
+			continue
+		}
+		p.Media = append(p.Media, a)
+	}
+}
+
 type Restore struct {
 	store       Store
 	archive     *snapshot
@@ -335,6 +358,10 @@ type Restore struct {
 
 func (r *Restore) Point() Point {
 	p := r.archive.Point
+	p.Media = slices.Clone(p.Media)
+	for i, m := range p.Media {
+		p.Media[i].Members = maps.Clone(m.Members)
+	}
 	p.Previous = maps.Clone(p.Previous)
 	p.Backups = slices.Clone(p.Backups)
 	p.Selected = maps.Clone(p.Selected)

@@ -11,13 +11,17 @@ import (
 func TestVersionedClient(t *testing.T) {
 	s := Store{Root: t.TempDir()}
 	source := func(w io.Writer) error {
+		data, err := os.ReadFile("/usr/bin/true")
+		if err != nil {
+			return err
+		}
 		z := gzip.NewWriter(w)
 		a := tar.NewWriter(z)
 		for _, name := range []string{"oc", "kubectl"} {
-			if err := a.WriteHeader(&tar.Header{Name: name, Mode: 0755, Size: int64(len(name))}); err != nil {
+			if err := a.WriteHeader(&tar.Header{Name: name, Mode: 0755, Size: int64(len(data))}); err != nil {
 				return err
 			}
-			if _, err := io.WriteString(a, name); err != nil {
+			if _, err := a.Write(data); err != nil {
 				return err
 			}
 		}
@@ -30,23 +34,34 @@ func TestVersionedClient(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Proves: CONTROLLER-36
+	// Proves: CONTROLLER-21, CONTROLLER-36
+	pin, err := s.CatalogPin("openshift-clients", "4.21.1")
+	if err != nil || pin.ArtifactSHA256 != a.Digest {
+		t.Fatal(pin, err)
+	}
+	changed := pin
+	changed.KubectlMember = "other/kubectl"
+	if _, err = s.Client("oc", changed); err == nil {
+		t.Fatal("member changed under the same download")
+	}
 	view, closeView, err := s.TemporaryClients()
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer closeView()
-	if _, err = view.Client("oc", "4.21.1", a.Digest); err != nil {
+	if _, err = view.Client("oc", pin); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(s.Root + "/clients"); !os.IsNotExist(err) {
 		t.Fatal("check populated the client cache")
 	}
-	file, err := s.Client("oc", "4.21.1", a.Digest)
+	file, err := s.Client("oc", pin)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.Client("oc", "4.21.2", a.Digest); err == nil {
+	changed = pin
+	changed.Version = "4.21.2"
+	if _, err = s.Client("oc", changed); err == nil {
 		t.Fatal("used another release")
 	}
 	if err = os.Chmod(file, 0700); err != nil {
@@ -58,10 +73,10 @@ func TestVersionedClient(t *testing.T) {
 	if err = os.Chmod(file, 0500); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = view.Client("oc", "4.21.1", a.Digest); err == nil {
+	if _, err = view.Client("oc", pin); err == nil {
 		t.Fatal("check accepted altered cached client")
 	}
-	if _, err = s.Client("kubectl", "4.21.1", a.Digest); err == nil {
+	if _, err = s.Client("kubectl", pin); err == nil {
 		t.Fatal("trusted altered sibling")
 	}
 }

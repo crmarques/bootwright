@@ -157,6 +157,20 @@ bootwright catalog artifact add --name kustomize-5.8.3 \
 bootwright controller check
 ```
 
+The [catalog](specs/trust/trust.md) accepts raw files, tar.gz, tar.xz
+and ZIP. Import a standalone tool or select an image from an archive.
+
+```sh
+bootwright catalog artifact add --name helm-4.3.3 \
+  --from-file ./helm --format binary --sha256 "$HELM_SHA256"
+bootwright catalog artifact add --name install-media \
+  --from-file ./images.zip --member images/boot.iso --sha256 "$ZIP_SHA256"
+bootwright catalog artifact show --name install-media
+```
+
+Use `install-media` in `MachineImage.spec.artifact` and the extracted
+image digest in `spec.sha256`. Retain the original ZIP and selection.
+
 For patch updates, import each approved renderer under its full version.
 In the Environment, quote the selector to preserve its numeric components.
 

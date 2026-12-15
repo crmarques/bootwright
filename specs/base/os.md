@@ -152,6 +152,10 @@ never prove absence. See [recovery](../lifecycle/state.md).
   Treat changed bytes at the same URL as a changed input. Before using the
   image, verify it against the approved digest and block on a mismatch.
 
+  For packaged `spec.artifact` media, `catalog artifact add --sha256`
+  identifies the download. `spec.sha256` always identifies the selected
+  image. Verify both before staging. A direct `spec.url` supplies raw media.
+
   A verified URL image is stored as `machine-image-<sha256>`. When the
   declaration pins a digest, use matching catalog bytes first. For an
   unpinned URL, hash the current response when planning a new operation.

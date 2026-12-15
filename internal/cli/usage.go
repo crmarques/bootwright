@@ -118,6 +118,9 @@ func (c *command) checkUsage(cmd *cobra.Command) error {
 	case "catalog addon delete":
 		required = "name version"
 	case "catalog artifact add":
+		if err := c.packaging.Validate(c.name); err != nil {
+			return invalid(err.Error())
+		}
 		if !oneOf(c.file, c.url, c.urlFile) {
 			return invalid("choose exactly one of --from-file, --from-url or --from-url-file")
 		}

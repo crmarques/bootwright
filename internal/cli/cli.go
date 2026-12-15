@@ -72,6 +72,7 @@ type options struct {
 	replan, evidence, releaseRebuild string
 	fromGit, ownerID                 string
 	of, url, urlFile                 string
+	packaging                        workspace.Packaging
 	all, undeclared                  bool
 	produced                         bool
 	limit                            int
@@ -580,7 +581,9 @@ func (c *command) commands() *cobra.Command {
 	f.StringVar(&c.file, "from-file", "", "Local artifact")
 	f.StringVar(&c.url, "from-url", "", "Public HTTPS URL")
 	f.StringVar(&c.urlFile, "from-url-file", "", "Private file containing an HTTPS URL or - for standard input")
-	f.StringVar(&c.sha, "sha256", "", "Expected SHA-256")
+	f.StringVar(&c.sha, "sha256", "", "Expected SHA-256 of the original file")
+	f.StringVar(&c.packaging.Format, "format", "auto", "Package format (auto, binary, tar.gz, tar.xz, zip)")
+	f.StringArrayVar(&c.packaging.Members, "member", nil, "Exact relative path (repeat for oc and kubectl, optionally name=path)")
 	f = add(files, "delete", "Remove an unused installation artifact", c.deleteCatalog)
 	named(f)
 	consent(f)
@@ -682,7 +685,7 @@ func (v *single) Set(s string) error {
 func strictFlags(cmd *cobra.Command) {
 	for _, set := range []*pflag.FlagSet{cmd.PersistentFlags(), cmd.Flags()} {
 		set.VisitAll(func(f *pflag.Flag) {
-			if _, ok := f.Value.(*single); !ok && f.Name != "candidate" {
+			if _, ok := f.Value.(*single); !ok && f.Name != "candidate" && f.Name != "member" {
 				f.Value = &single{Value: f.Value}
 			}
 		})

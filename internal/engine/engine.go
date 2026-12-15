@@ -115,6 +115,10 @@ type TrustTransition struct {
 
 // ToolPin identifies admitted bytes, never a controller-specific path.
 type ToolPin struct {
+	Format         string `json:"format,omitempty"`
+	Member         string `json:"member,omitempty"`
+	KubectlMember  string `json:"kubectlMember,omitempty"`
+	KubectlSHA256  string `json:"kubectlSHA256,omitempty"`
 	Version        string `json:"version"`
 	Source         string `json:"source"`
 	SHA256         string `json:"sha256,omitempty"`

@@ -171,7 +171,20 @@ name. In this section, `catalog ... add` means both `catalog addon add` and
 `catalog artifact add`.
 
 - **TRUST-17** When `catalog ... add` adds an entry, Bootwright MUST record
-  its SHA-256 and its size.
+  its SHA-256 and its size. For artifacts, record the resolved format,
+  selected member paths, payload sizes and SHA-256 values. Verify the
+  original file before unpacking. Never execute a tool during import.
+
+  `--format auto` (default) detects tar.gz, tar.xz and ZIP by content.
+  A raw file uses `binary`. An explicit format MUST match. Select a unique
+  basename per executable or a single ISO or IMG for media. Use an exact
+  relative `--member` path to resolve ambiguity or a different filename.
+  For paired clients repeat the flag once per output, using `oc=path`
+  and `kubectl=path` for renamed files. Reject unsafe or duplicate paths,
+  links, special files, missing selections and oversized expansions.
+  Write only selected files under controller-assigned names. Limit packages
+  to 10,000 entries, 3 GiB for tools (1 GiB per executable) and 32 GiB for
+  media. The package limits apply before and after decompression.
 
 - **TRUST-18** If `catalog ... add` gets `--sha256` and the computed SHA-256
   differs, Bootwright MUST refuse the add.
@@ -179,8 +192,11 @@ name. In this section, `catalog ... add` means both `catalog addon add` and
 - **TRUST-19** If `catalog ... add` gets other bytes under a key that the
   catalog holds, Bootwright MUST refuse the add.
 
-If the same bytes arrive again under the same key, the catalog does not
-change. So one key always maps to one SHA-256.
+Reimport is idempotent only with the same bytes and resolved selection.
+Retain the original file and the recipe from `catalog artifact show`
+for recovery. The backup manifest records the recipe for each approved
+catalog image. Tool pins travel with operation state. Backups exclude
+the downloaded files. Reimport them with the recorded selection.
 
 - **TRUST-20** When the operator runs `catalog artifact add --from-url`,
   Bootwright MUST download the whole file over verified TLS before it records

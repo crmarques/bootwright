@@ -106,7 +106,7 @@ func (c *command) artifacts(ctx context.Context) error {
 		origin = "https://" + u.Host
 		source = func(w io.Writer) error { return download(ctx, u, w) }
 	}
-	a, err := c.Store.AddArtifact(ctx, c.name, origin, c.sha, source, func(a workspace.Artifact) (bool, error) {
+	a, err := c.Store.ImportArtifact(ctx, c.name, origin, c.sha, c.packaging, source, func(a workspace.Artifact) (bool, error) {
 		return !c.dry, c.authorize(a)
 	})
 	c.result = a

@@ -90,26 +90,28 @@ func (d osInstall) prepare(ctx context.Context, s plan.Step, r engine.Record) (o
 		if !ok {
 			return j, installUnverified
 		}
-		artifact, expected := image.Artifact, image.SHA256
-		if artifact == "" {
-			id := "MachineImage/" + d.profile.Installer.ImageRef
-			state, err := d.active.Records()
-			if err != nil {
-				return j, err
-			}
-			rec := state.Records[id]
-			if rec.Outcome != "done" {
-				return j, engine.AwaitingInput
-			}
-			if rec.Request != d.steps[id].Request || rec.ApprovedPin != rec.Identity || len(rec.Identity) != 64 || expected != "" && expected != rec.Identity {
-				return j, installUnverified
-			}
-			expected = rec.Identity
-			artifact = workspace.ImageArtifact(expected)
-		}
-		a, aFile, err := d.store.InstallMedia(artifact, expected)
+		id := "MachineImage/" + d.profile.Installer.ImageRef
+		state, err := d.active.Records()
 		if err != nil {
 			return j, err
+		}
+		rec := state.Records[id]
+		if rec.Outcome != "done" {
+			return j, engine.AwaitingInput
+		}
+		if rec.Request != d.steps[id].Request || len(rec.Identity) != 64 || image.SHA256 != "" && image.SHA256 != rec.Identity {
+			return j, installUnverified
+		}
+		artifact := image.Artifact
+		if artifact == "" {
+			artifact = workspace.ImageArtifact(rec.Identity)
+		}
+		a, aFile, err := d.store.InstallMedia(artifact, rec.Identity)
+		if err != nil {
+			return j, err
+		}
+		if rec.ApprovedPin != a.Pin {
+			return j, installUnverified
 		}
 		j.request["bootMedia"] = object{"name": a.Name, "sha256": a.Digest, "size": a.Size}
 		file, imageName = aFile, a.Name

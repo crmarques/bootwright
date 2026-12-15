@@ -240,7 +240,7 @@ func (s Store) DeleteCatalog(ctx context.Context, name, version string, approve 
 	row := CatalogRemoval{Name: name, Version: version}
 	var dir string
 	if version == "" {
-		a, _, err := s.InstallMedia(name, "")
+		a, err := s.artifact(name, true)
 		if err != nil {
 			return err
 		}

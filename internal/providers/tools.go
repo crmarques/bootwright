@@ -143,7 +143,12 @@ func (p *runtime) clientPin(policy toolPolicy, key string, prior engine.ToolPin)
 		return engine.ToolPin{}, err
 	}
 	pin.ServerVersion = pair.ServerVersion
-	if pair.SHA256 != "" && pin.ArtifactSHA256 != pair.SHA256 || slices.Contains(policy.Revoked, pin.ArtifactSHA256) || prior.Version != "" && pin != prior {
+	if pair.SHA256 != "" && pin.ArtifactSHA256 != pair.SHA256 || prior.Version != "" && pin != prior {
+		return engine.ToolPin{}, unavailableTool
+	}
+	if slices.Contains(policy.Revoked, pin.ArtifactSHA256) ||
+		slices.Contains(policy.Revoked, pin.SHA256) ||
+		slices.Contains(policy.Revoked, pin.KubectlSHA256) {
 		return engine.ToolPin{}, unavailableTool
 	}
 	return pin, nil
@@ -274,7 +279,7 @@ func (p *runtime) selectedClient(name, key string) (string, error) {
 	if file, ok := p.tools.Load(cache + "/" + pin.ArtifactSHA256); ok {
 		return file.(string), nil
 	}
-	file, err := p.store.Client(name, pin.Version, pin.ArtifactSHA256)
+	file, err := p.store.Client(name, pin)
 	if err != nil {
 		return "", unavailableTool
 	}

@@ -60,7 +60,24 @@ func (s Store) CatalogPin(artifact, version string) (engine.ToolPin, error) {
 	if err != nil {
 		return engine.ToolPin{}, badArtifact
 	}
-	return engine.ToolPin{Version: version, Source: "catalog", Artifact: name, ArtifactSHA256: a.Digest}, nil
+	return a.toolPin(artifact, version)
+}
+
+func (a Artifact) toolPin(artifact, version string) (engine.ToolPin, error) {
+	target := artifact
+	if artifact == "openshift-clients" {
+		target = "oc"
+	}
+	m, ok := a.Members[target]
+	if !ok {
+		return engine.ToolPin{}, badArtifact
+	}
+	sibling := a.Members["kubectl"]
+	return engine.ToolPin{
+		Version: version, Source: "catalog", Artifact: a.Name, ArtifactSHA256: a.Digest,
+		Format: a.Format, Member: m.Member, SHA256: m.Digest,
+		KubectlMember: sibling.Member, KubectlSHA256: sibling.Digest,
+	}, nil
 }
 
 var reportedVersion = regexp.MustCompile(`^v?((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))(?:\+[a-zA-Z0-9.-]+)?$`)
@@ -169,7 +186,7 @@ func (s Store) Renderer(ctx context.Context, tool, override string, prior engine
 	families := strings.Join(policy.families, ", ")
 	const restore = "Restore the approved pinned tool or review an operation replan."
 	const review = "Review the approved tool and revocations before replanning."
-	const verify = "Run bootwright catalog verify and check the approved archive and cached executable."
+	const verify = "Run bootwright catalog verify and check the approved download and cached executable."
 	selector := override
 	if selector == "" {
 		selector, _, _ = strings.Cut(policy.preferred, ".")
@@ -209,7 +226,7 @@ func (s Store) Renderer(ctx context.Context, tool, override string, prior engine
 		}
 	}
 	artifact := tool + "-" + version
-	remedy := "bootwright catalog artifact add --name " + artifact + " --from-file <archive.tar.gz> --sha256 <approved-hex>"
+	remedy := "bootwright catalog artifact add --name " + artifact + " --from-file <file> --sha256 <approved-hex>"
 	if prior.Version != "" {
 		remedy = restore
 	}
@@ -220,14 +237,14 @@ func (s Store) Renderer(ctx context.Context, tool, override string, prior engine
 		switch {
 		case err == nil:
 			if slices.Contains(revoked, pin.ArtifactSHA256) {
-				return fail(artifact+" archive digest is revoked.", review)
+				return fail(artifact+" download digest is revoked.", review)
 			}
 			if prior.Version != "" && pin.ArtifactSHA256 != prior.ArtifactSHA256 {
-				return fail(artifact+" archive differs from the operation pin.", restore)
+				return fail(artifact+" download differs from the operation pin.", restore)
 			}
-			file, err = s.Client(tool, version, pin.ArtifactSHA256)
+			file, err = s.Client(tool, pin)
 			if err != nil {
-				return fail(artifact+" archive or cached executable failed verification.", verify)
+				return fail(artifact+" download or cached executable failed verification.", verify)
 			}
 			remedy = verify
 		case !os.IsNotExist(err):
@@ -255,10 +272,14 @@ func (s Store) Renderer(ctx context.Context, tool, override string, prior engine
 		}
 		pin.Source = "system"
 	}
-	pin.SHA256, err = fileDigest(file)
+	actualDigest, err := fileDigest(file)
 	if err != nil {
 		return fail("Cannot read the "+source+" executable digest.", remedy)
 	}
+	if pin.SHA256 != "" && pin.SHA256 != actualDigest {
+		return fail(source+" executable differs from the catalog.", verify)
+	}
+	pin.SHA256 = actualDigest
 	if slices.Contains(revoked, pin.SHA256) {
 		return fail(source+" executable digest is revoked.", review)
 	}

@@ -132,7 +132,7 @@ func synopsis(cmd *cobra.Command, width int) string {
 var flagLabels = map[string]string{
 	"from-dir": "dir", "output-dir": "dir", "from-file": "file", "output-file": "file",
 	"ssh-id-file": "file", "from-url": "url", "from-url-file": "file", "release-rebuild": "method",
-	"accept": "id", "selector": "selector", "candidate": "name=commit", "base": "commit", "output": "format", "color": "mode",
+	"accept": "id", "selector": "selector", "candidate": "name=commit", "member": "path", "format": "format", "base": "commit", "output": "format", "color": "mode",
 	"context": "name", "name": "name", "kind": "kind", "version": "version", "operation": "id",
 	"action": "action", "user": "user", "machine": "machine", "from": "source", "to": "destination", "id": "id", "point": "id", "shell": "shell", "view": "view", "code": "code",
 }
@@ -370,6 +370,8 @@ func completeFlags(cmd *cobra.Command) {
 		switch f.Name {
 		case "color":
 			values = []string{"auto", "always", "never"}
+		case "format":
+			values = []string{"auto", "binary", "tar.gz", "tar.xz", "zip"}
 		case "output":
 			values = []string{"text", "json", "yaml"}
 		case "shell":

@@ -223,7 +223,8 @@ No rule reads a log, so losing the logs changes no outcome.
   SHA-256 digests separately from resource requests. Verify pins again
   on continuation. Revocation overrides a pin.
 - **CONTROLLER-21** Bootwright MUST verify catalog bytes and extracted
-  executables before use. Cache by tool, version and archive digest.
+  executables before use. Pin the format, members and executable
+  digests alongside the source digest. Verify both clients as a pair.
 - **CONTROLLER-22** Bootwright MUST NOT search `PATH` for a client.
 - **CONTROLLER-23** Missing, changed, revoked or incompatible tools MUST
   block dependent work (`trust.content-unavailable`). Replan to change
@@ -234,18 +235,19 @@ No rule reads a log, so losing the logs changes no outcome.
   Use the same explanation during controller inspection and planning.
 
 Use `catalog artifact add` with the SHA-256 of the original download.
-The tool determines the format when consumed. Import stores bytes and
-does not run the tool. Prefer immutable full version names so operations
-can resume after the next patch is added.
+The [catalog](../trust/trust.md) handles packaging independently of
+version selection. Use a full version in each name for patch upgrades.
+Single tools accept raw Linux amd64 executables or archives. The paired
+clients require one archive. Executables in tar must have an execute bit.
 
-| Artifact name prefix | Format | Required executable members |
-| --- | --- | --- |
-| `helm-` | tar.gz | `linux-amd64/helm` |
-| `kustomize-` | tar.gz | `kustomize` |
-| `openshift-clients-` | tar.gz | `oc` and `kubectl` |
-| `openshift-install-` | tar.gz | `openshift-install` |
-| `openshift-install-fips-` | tar.gz | `openshift-install-fips` |
-| `virtctl-` | Raw binary | The entire file |
+| Artifact name prefix | Required executable names |
+| --- | --- |
+| `helm-` | `helm` (for example `linux-amd64/helm`) |
+| `kustomize-` | `kustomize` |
+| `openshift-clients-` | `oc` and `kubectl` |
+| `openshift-install-` | `openshift-install` |
+| `openshift-install-fips-` | `openshift-install-fips` |
+| `virtctl-` | `virtctl` |
 
 The [renderer policy](../../internal/workspace/tools.go) lists accepted
 families and defaults. The [client policy](../../internal/providers/tools.go)

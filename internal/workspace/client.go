@@ -1,19 +1,17 @@
 package workspace
 
 import (
-	"archive/tar"
-	"compress/gzip"
 	"crypto/sha256"
 	"fmt"
 	"io"
 	"os"
-	"path"
 	"path/filepath"
-	"slices"
 	"sync"
 	"syscall"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/crmarques/bootwright/internal/engine"
 )
 
 var clientBuild sync.Mutex
@@ -32,18 +30,16 @@ func (s Store) TemporaryClients() (Store, func(), error) {
 
 // Client selects an admitted release artifact. Only exact regular members
 // are extracted. A cache hit must still match the verified catalog bytes.
-func (s Store) Client(tool, release, expected string) (string, error) {
-	if len(expected) != 64 || !artifactName.MatchString(release) {
+func (s Store) Client(tool string, pin engine.ToolPin) (string, error) {
+	release := pin.Version
+	if !artifactName.MatchString(release) {
 		return "", badArtifact
 	}
 	artifact := tool
-	members := []string{tool}
 	switch tool {
 	case "oc", "kubectl":
 		artifact = "openshift-clients"
-		members = []string{"oc", "kubectl"}
-	case "openshift-install", "openshift-install-fips":
-	case "virtctl", "helm", "kustomize":
+	case "openshift-install", "openshift-install-fips", "virtctl", "helm", "kustomize":
 	default:
 		return "", badArtifact
 	}
@@ -53,86 +49,30 @@ func (s Store) Client(tool, release, expected string) (string, error) {
 	if err != nil {
 		return "", badArtifact
 	}
-	if a.Digest != expected {
+	resolved, err := a.toolPin(artifact, release)
+	resolved.ServerVersion = pin.ServerVersion
+	if err != nil || resolved != pin {
 		return "", badArtifact
 	}
-	source, err := os.OpenFile(filepath.Join(s.artifactDir(), a.Name, "content"), os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
-	if err != nil {
-		return "", badArtifact
-	}
-	defer source.Close()
 	parent := filepath.Join(s.Root, "clients", artifact, release)
 	final := filepath.Join(parent, a.Digest)
-	if s.clientScratch != "" {
-		parent = s.clientScratch
-	} else if err = os.MkdirAll(parent, 0700); err != nil {
-		return "", err
-	}
-	temp, err := os.MkdirTemp(parent, ".build-")
-	if err != nil {
-		return "", err
-	}
-	if s.clientScratch == "" {
-		defer os.RemoveAll(temp)
-	}
-	sums := map[string]string{}
-	extract := func(name string, in io.Reader) error {
-		if _, ok := sums[name]; ok {
-			return badArtifact
-		}
-		out, err := os.OpenFile(filepath.Join(temp, name), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0500)
-		if err != nil {
-			return err
-		}
-		defer out.Close()
-		h := sha256.New()
-		n, err := io.Copy(io.MultiWriter(h, out), io.LimitReader(in, (1<<30)+1))
-		if err != nil || n == 0 || n > 1<<30 {
-			return badArtifact
-		}
-		sums[name] = fmt.Sprintf("%x", h.Sum(nil))
-		return out.Sync()
-	}
-	archiveHash := sha256.New()
-	stream := io.TeeReader(source, archiveHash)
-	if tool == "virtctl" {
-		if err = extract(tool, stream); err != nil {
+	info, err := os.Lstat(final)
+	if os.IsNotExist(err) {
+		if s.clientScratch != "" {
+			parent = s.clientScratch
+		} else if err = os.MkdirAll(parent, 0700); err != nil {
 			return "", err
 		}
-	} else {
-		gz, err := gzip.NewReader(stream)
+		temp, err := os.MkdirTemp(parent, ".build-")
 		if err != nil {
-			return "", badArtifact
+			return "", err
 		}
-		defer gz.Close()
-		tr := tar.NewReader(io.LimitReader(gz, 3<<30))
-		for {
-			hdr, err := tr.Next()
-			if err == io.EOF {
-				break
-			}
-			if err != nil {
-				return "", badArtifact
-			}
-			name := path.Clean(hdr.Name)
-			if tool == "helm" {
-				if name != "linux-amd64/helm" {
-					continue
-				}
-				name = tool
-			}
-			if !slices.Contains(members, name) {
-				continue
-			}
-			if hdr.Typeflag != tar.TypeReg || hdr.Mode&0111 == 0 || extract(name, tr) != nil {
-				return "", badArtifact
-			}
+		if s.clientScratch == "" {
+			defer os.RemoveAll(temp)
 		}
-	}
-	if _, err = io.Copy(io.Discard, stream); err != nil || len(sums) != len(members) || fmt.Sprintf("%x", archiveHash.Sum(nil)) != a.Digest {
-		return "", badArtifact
-	}
-	if _, err = os.Lstat(final); os.IsNotExist(err) {
+		if err = s.extract(a, temp); err != nil {
+			return "", err
+		}
 		if s.clientScratch != "" {
 			return filepath.Join(temp, tool), nil
 		}
@@ -145,8 +85,13 @@ func (s Store) Client(tool, release, expected string) (string, error) {
 		if err = syncDir(parent); err != nil {
 			return "", err
 		}
+	} else if err != nil || !info.IsDir() {
+		return "", badArtifact
+	} else if err = s.extract(a, ""); err != nil {
+		// Recheck the approved member selection without writing another cached copy.
+		return "", err
 	}
-	for name, sum := range sums {
+	for name, payload := range a.Members {
 		file, err := os.OpenFile(filepath.Join(final, name), os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
 		if err != nil {
 			return "", badArtifact
@@ -159,7 +104,7 @@ func (s Store) Client(tool, release, expected string) (string, error) {
 		h := sha256.New()
 		_, err = io.Copy(h, file)
 		file.Close()
-		if err != nil || fmt.Sprintf("%x", h.Sum(nil)) != sum {
+		if err != nil || fmt.Sprintf("%x", h.Sum(nil)) != payload.Digest {
 			return "", badArtifact
 		}
 	}

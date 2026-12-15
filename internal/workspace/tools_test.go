@@ -4,12 +4,39 @@ import (
 	"archive/tar"
 	"compress/gzip"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"sync"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/engine"
 )
+
+var fixtureTool = sync.OnceValues(func() ([]byte, error) {
+	dir, err := os.MkdirTemp("", "bootwright-renderer-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	file := filepath.Join(dir, "renderer")
+	cmd := exec.Command("../../scripts/go", "build", "-ldflags=-s -w", "-o", file, "testdata/renderer.go")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return nil, fmt.Errorf("%w: %s", err, out)
+	}
+	return os.ReadFile(file)
+})
+
+func rendererBinary(t *testing.T, version string) []byte {
+	t.Helper()
+	b, err := fixtureTool()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return append(b[:len(b):len(b)], fmt.Sprintf("%32s", "v"+version+"+g1234")...)
+}
 
 func addRenderer(t *testing.T, s Store, tool, version, reported string) {
 	member := tool
@@ -20,11 +47,11 @@ func addRenderer(t *testing.T, s Store, tool, version, reported string) {
 	_, err := s.AddArtifact(t.Context(), tool+"-"+version, "fixture", "", func(w io.Writer) error {
 		z := gzip.NewWriter(w)
 		a := tar.NewWriter(z)
-		data := "#!/bin/sh\necho v" + reported + "+g1234\n"
+		data := rendererBinary(t, reported)
 		if err := a.WriteHeader(&tar.Header{Name: member, Mode: 0755, Size: int64(len(data))}); err != nil {
 			return err
 		}
-		if _, err := io.WriteString(a, data); err != nil {
+		if _, err := a.Write(data); err != nil {
 			return err
 		}
 		if err := a.Close(); err != nil {

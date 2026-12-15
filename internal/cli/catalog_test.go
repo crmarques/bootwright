@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"archive/zip"
 	"bytes"
 	"os"
 	"path/filepath"
@@ -41,6 +42,32 @@ func TestArtifactLifecycle(t *testing.T) {
 	run(3, add...)
 	if !strings.Contains(run(0, "catalog", "artifact", "list"), "image.iso") {
 		t.Fatal("missing artifact")
+	}
+	run(0, "catalog", "verify")
+	// Proves: TRUST-17, CONTROLLER-21
+	var buf bytes.Buffer
+	z := zip.NewWriter(&buf)
+	data, err := os.ReadFile("/usr/bin/true")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"bin/client", "bin/sibling"} {
+		w, err := z.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = w.Write(data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	write(buf.String())
+	pair := []string{"catalog", "artifact", "add", "--name", "openshift-clients-4.22.0", "--from-file", file, "--yes", "--format", "zip", "--member", "oc=bin/client", "--member", "kubectl=bin/sibling"}
+	run(0, pair...)
+	if text := run(0, "catalog", "artifact", "show", "--name", "openshift-clients-4.22.0"); !strings.Contains(text, "bin/sibling") {
+		t.Fatal(text)
 	}
 	run(0, "catalog", "verify")
 	del := []string{"catalog", "artifact", "delete", "--name", "image.iso"}

@@ -241,7 +241,7 @@ func TestDisplaySafety(t *testing.T) {
 
 func TestFixedCompletions(t *testing.T) {
 	for _, tc := range []struct{ line, want string }{
-		{"get --kind", "Machine"}, {"maintenance replace disk --kind", "CephCluster"}, {"maintenance replace member --kind", "OpenShiftCluster"}, {"access check --action", "rsh"}, {"schema --view", "effective"}, {"--color", "never"}, {"machine --output", "json"}, {"completion --shell", "zsh"},
+		{"get --kind", "Machine"}, {"maintenance replace disk --kind", "CephCluster"}, {"maintenance replace member --kind", "OpenShiftCluster"}, {"access check --action", "rsh"}, {"schema --view", "effective"}, {"--color", "never"}, {"machine --output", "json"}, {"completion --shell", "zsh"}, {"catalog artifact add --format", "tar.xz"},
 	} {
 		args := append([]string{"__complete"}, strings.Fields(tc.line)...)
 		code, out, stderr := captureCLI(t, append(args, "")...)

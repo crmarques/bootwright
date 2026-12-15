@@ -752,7 +752,7 @@ cannot restore controller credentials, native ownership or application data.
 | Identity | Unique point id, snapshot time, context name and id, trust and hardware records, native identities and ownership proofs. |
 | Intent | Full Git objects and refs including pinned commits. Keep desired heads separate from effective blueprint requests and observed child revisions. |
 | Effects | Unfinished operations with pins and attempt history, hand-offs, seeded paths, dispositions, generated outputs and completed release transitions. Store credential values only in the encrypted keyring. |
-| Dependencies | Exact packages and identities, artifact and release identities, tool versions, independent retrieval locations and access requirements. |
+| Dependencies | Exact packages and identities, artifact and release identities, [member selections and digests](../trust/trust.md), tool versions, independent retrieval locations and access requirements. |
 | Secrets | Keyring and key, required versions, expiry and rotation status. Exclude the archive passphrase. |
 | Data | External backup references, covered services, recovery times and known gaps for Git service metadata, hub state, storage and workloads. |
 
