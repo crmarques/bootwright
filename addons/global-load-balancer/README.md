@@ -1,7 +1,7 @@
 # Shared application VIPs
 
 Use `global-load-balancer` for IPv4 HTTPS applications on two physical
-OpenShift clusters with shared Layer 2 networks. Each network gets its own
+OpenShift clusters with shared Layer 2 networks. Each peer network gets its own
 namespace, bridge attachment and DaemonSet. Each enrolled node runs one
 HAProxy and one Keepalived container per network. Any number of application
 hostnames can share a VIP within the configuration size limit.
@@ -45,6 +45,49 @@ Cross-cluster VRRP needs live qualification and vendor support review.
    raw socket privileges. HAProxy runs non-root with low-port binding.
    Restrict both namespace writers and changes to the entire Git layer.
 
+## Shared ingress subnet
+
+By default the frontend subnet must exclude both backend addresses.
+Set `sharedIngressSubnet: true` on a network only when both ingresses
+share that subnet. Still use a separate Linux bridge and Multus attachment
+on that VLAN. The init container pins both ingress destinations to the IPv4
+gateway on `eth0` before adding the connected route on `net1`. It verifies
+both routes and refuses startup if either is missing. Test access from the
+primary pod network to both routers and check return paths before advertising.
+
+HAProxy selects the configured VIP and TLS SNI, then forwards the original
+TCP stream to port 443. Each ingress receives the original SNI and HTTP Host.
+The health probe has a separate TLS session and sends the configured host.
+
+## One peer address for several VLANs
+
+Each entry under `networks` defines a peer network. Its pods use `net1`
+for all VRRP messages. A VIP uses that link unless `networkRef` names
+an additional entry in the same group's `vipNetworks`. For example, add
+the following fields beside the peer network's bridge, CIDR and gateway.
+
+```yaml
+vipNetworks:
+  services:
+    bridge: br-services
+    cidr: 203.0.113.0/24
+    gateway: 203.0.113.1
+
+virtualIPs:
+  public:
+    address: 203.0.113.40
+    networkRef: services
+```
+
+Provide one dedicated Linux bridge per additional segment on every
+participant. Keepalived tracks the VIP link and assigns the floating
+address there only while elected. No permanent pod IP is needed on that
+link. Source routing tables 121 through 136 send replies through the
+corresponding gateway. Reserve VRIDs on the peer subnet, even for VIPs
+on different VLANs. Verify link loss, gratuitous ARP and return traffic on
+every segment. Peer reachability alone cannot prove a remote client path.
+Use separate bindings when applications need independent failure domains.
+
 ## Independent bindings
 
 Use one `AddonBinding` for a group of VIPs that can share image pins,
@@ -72,7 +115,7 @@ any old deployment that owns its addresses. Pruning is disabled.
 | Input | Meaning |
 | --- | --- |
 | `sites` | Two maps keyed by the exact target names, one cluster per site. Each provides a private ingress address and `nodes` keyed by distinct Kubernetes node names. Each node maps every network name to its stable address. |
-| `networks` | Each network names a dedicated bridge, CIDR, gateway, `virtualIPs` and optional seed `applications`. Up to 32 nodes per site and 64 VIPs per network. |
+| `networks` | Each peer network names a bridge, CIDR, gateway, `virtualIPs` and optional `vipNetworks` and `applications`. Up to 32 nodes per site and 64 VIPs per network. |
 | `distribution.policy` | Default `balanced` spreads preferred owners by node load then site load. `weighted` assigns larger VIP weights first. `manual` requires a complete ordered list of node names in each VIP's `order`. |
 | `distribution.rebalance` | Default `delayed` allows preferred owners to preempt after `delaySeconds` (300 by default) plus a deterministic 0–29 second offset. `immediate` uses ordinary preemption. `manual` keeps the surviving owner until withdrawal. |
 | `virtualIPs` | Each key identifies a VIP with an `address`, optional `routerID` and placement `weight` or manual `order`. Reserve distinct VRIDs on the VLAN, including other appliances. Explicitly set an ID if generated IDs collide. |

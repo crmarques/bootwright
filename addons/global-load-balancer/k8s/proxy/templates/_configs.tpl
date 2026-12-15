@@ -31,8 +31,14 @@ vrrp_instance vip_{{ $name }} {
     {{- end }}
     {{- end }}
     }
+    {{- $dev := get $.interfaces (default "" $vip.networkRef) }}
+    {{- if $vip.networkRef }}
+    track_interface {
+        {{ $dev }}
+    }
+    {{- end }}
     virtual_ipaddress {
-        {{ $vip.address }}/32 dev net1
+        {{ $vip.address }}/32 dev {{ $dev }}
     }
     track_file {
         local_proxy

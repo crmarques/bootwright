@@ -20,14 +20,24 @@
 {{- end }}
 {{- $routes := include "glb.proxy" (dict "apps" $net.applications "net" $net "values" $.Values) }}
 {{- $election := dict }}
+{{- $interfaces := dict "" "net1" }}
+{{- $nads := dict "" $id }}
+{{- $attachments := list (printf "%s@net1" $id) }}
+{{- range $i, $ref := keys ($net.vipNetworks | default dict) | sortAlpha }}
+  {{- $device := printf "net%d" (add 2 $i) }}
+  {{- $_ := set $interfaces $ref $device }}
+  {{- $nad := printf "vip-%s-%s" (sha256sum $id | trunc 16) $ref }}
+  {{- $_ := set $nads $ref $nad }}
+  {{- $attachments = append $attachments (printf "%s@%s" $nad $device) }}
+{{- end }}
 {{- range $node, $ips := $site.nodes }}
   {{- $address := get $ips $name }}
-  {{- $config := include "glb.router" (dict "node" $node "name" $name "address" $address "net" $net "values" $.Values "plan" $plan) }}
+  {{- $config := include "glb.router" (dict "node" $node "name" $name "address" $address "interfaces" $interfaces "net" $net "values" $.Values "plan" $plan) }}
   {{- $_ := set $election (printf "ip-%s" $node) $address }}
   {{- $_ := set $election (printf "vr-%s" $node) $config }}
 {{- end }}
 {{- $scripts := $.Files.Glob "scripts/*.sh" }}
-{{- $revision := sha256sum (cat ($election | toJson) ($scripts.AsConfig) $net.bridge $net.cidr $net.gateway) | trunc 16 }}
+{{- $revision := sha256sum (cat ($election | toJson) ($scripts.AsConfig) $net.bridge $net.cidr $net.gateway ($net.vipNetworks | toJson)) | trunc 16 }}
 {{- if or (gt (len ($election | toJson)) 950000) (gt (len $routes) 950000) }}{{ fail "GLB configuration exceeds safe ConfigMap size" }}{{ end }}
 ---
 apiVersion: v1
@@ -95,18 +105,22 @@ seccompProfiles:
 volumes:
   - configMap
   - emptyDir
+{{- range $ref, $nad := $nads }}
+{{- $link := $net }}
+{{- if $ref }}{{ $link = get $net.vipNetworks $ref }}{{ end }}
 ---
 apiVersion: k8s.cni.cncf.io/v1
 kind: NetworkAttachmentDefinition
 metadata:
-  name: {{ $id }}
+  name: {{ $nad }}
   namespace: {{ $id }}
 
   annotations:
     argocd.argoproj.io/sync-wave: "-2"
 
 spec:
-  config: {{ dict "cniVersion" "0.3.1" "name" $id "type" "bridge" "bridge" $net.bridge "ipam" (dict) | toJson | quote }}
+  config: {{ dict "cniVersion" "0.3.1" "name" $nad "type" "bridge" "bridge" $link.bridge "ipam" (dict) | toJson | quote }}
+{{- end }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -234,7 +248,7 @@ spec:
         app.kubernetes.io/name: {{ $id }}
 
       annotations:
-        k8s.v1.cni.cncf.io/networks: {{ $id }}@net1
+        k8s.v1.cni.cncf.io/networks: {{ join "," $attachments | quote }}
         openshift.io/required-scc: {{ $id }}
 
     spec:
@@ -275,6 +289,23 @@ spec:
 
             - name: GATEWAY
               value: {{ $net.gateway | quote }}
+            {{- with $net.vipNetworks }}
+
+            - name: VIP_NETWORKS
+              value: |-
+                {{- range $i, $ref := keys . | sortAlpha }}
+                {{- $link := get $net.vipNetworks $ref }}
+                {{ get $interfaces $ref }} {{ $link.cidr }} {{ $link.gateway }} {{ add 121 $i }}
+                {{- end }}
+            {{- end }}
+            {{- if $net.sharedIngressSubnet }}
+
+            - name: INGRESS_IPS
+              value: >-
+                {{- range $cluster, $backend := $.Values.sites }}
+                {{ $backend.ingress }}
+                {{- end }}
+            {{- end }}
           securityContext:
             {{- include "glb.security" "NET_ADMIN" | nindent 12 }}
           volumeMounts:

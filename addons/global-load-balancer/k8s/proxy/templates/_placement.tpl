@@ -48,22 +48,36 @@
   {{- end -}}
 {{- end -}}
 {{- range $name, $net := $v.networks -}}
-  {{- if or (has $net.bridge (list "br-ex" "br-int")) (hasKey $bridges $net.bridge) }}{{ fail "use a dedicated VLAN bridge per network" }}{{ end -}}
-  {{- $_ := set $bridges $net.bridge true -}}
-  {{- $cidr := splitList "/" $net.cidr -}}
-  {{- $base := int64 (include "glb.ip" (first $cidr)) -}}
-  {{- $size := int64 1 -}}
-  {{- range until (int (sub 32 (int (last $cidr)))) }}{{ $size = mul $size 2 }}{{ end -}}
-  {{- $end := sub (add $base $size) 1 -}}
-  {{- if or (ne (mod $base $size) (int64 0)) (eq $base (int64 0)) (ge $end (int64 3758096384)) }}{{ fail "invalid unicast subnet" }}{{ end -}}
-  {{- range $subnets }}{{ if and (le .base $end) (ge .end $base) }}{{ fail "overlapping GLB networks" }}{{ end }}{{ end -}}
-  {{- range $site := $sites -}}
-    {{- $ingress := int64 (include "glb.ip" $site.ingress) -}}
-    {{- if and (ge $ingress $base) (le $ingress $end) }}{{ fail "keep backend ingress outside the frontend subnets" }}{{ end -}}
+  {{- $links := dict "" $net -}}
+  {{- $ranges := dict -}}
+  {{- $claimed := dict -}}
+  {{- range $ref, $segment := $net.vipNetworks -}}
+    {{- $_ := set $links $ref $segment -}}
   {{- end -}}
-  {{- $reservation := dict "base" $base "end" $end "used" $used "address" $net.gateway -}}
-  {{- $subnets = append $subnets $reservation -}}
-  {{- include "glb.reserve" $reservation -}}
+  {{- range $ref, $link := $links -}}
+    {{- if or (has $link.bridge (list "br-ex" "br-int")) (hasKey $bridges $link.bridge) }}{{ fail "use a dedicated VLAN bridge per network" }}{{ end -}}
+    {{- $_ := set $bridges $link.bridge true -}}
+    {{- $cidr := splitList "/" $link.cidr -}}
+    {{- $base := int64 (include "glb.ip" (first $cidr)) -}}
+    {{- $size := int64 1 -}}
+    {{- range until (int (sub 32 (int (last $cidr)))) }}{{ $size = mul $size 2 }}{{ end -}}
+    {{- $end := sub (add $base $size) 1 -}}
+    {{- if or (ne (mod $base $size) (int64 0)) (eq $base (int64 0)) (ge $end (int64 3758096384)) }}{{ fail "invalid unicast subnet" }}{{ end -}}
+    {{- range $subnets }}{{ if and (le .base $end) (ge .end $base) }}{{ fail "overlapping GLB networks" }}{{ end }}{{ end -}}
+    {{- range $site := $sites -}}
+      {{- $ingress := int64 (include "glb.ip" $site.ingress) -}}
+      {{- if $link.sharedIngressSubnet -}}
+        {{- if or (le $ingress $base) (ge $ingress $end) }}{{ fail "sharedIngressSubnet requires both ingress addresses inside the frontend subnet" }}{{ end -}}
+      {{- else if and (ge $ingress $base) (le $ingress $end) -}}
+        {{- fail "keep backend ingress outside the frontend subnets unless sharedIngressSubnet is enabled" -}}
+      {{- end -}}
+    {{- end -}}
+    {{- $reservation := dict "base" $base "end" $end "used" $used "address" $link.gateway -}}
+    {{- $subnets = append $subnets $reservation -}}
+    {{- include "glb.reserve" $reservation -}}
+    {{- $_ := set $ranges $ref $reservation -}}
+  {{- end -}}
+  {{- $reservation := get $ranges "" -}}
   {{- range $site, $s := $sites -}}
     {{- range $node, $addrs := $s.nodes -}}
       {{- $address := required "missing participant address" (get $addrs $name) -}}
@@ -72,7 +86,10 @@
   {{- end -}}
   {{- $ids := dict -}}
   {{- range $vip, $cfg := $net.virtualIPs -}}
-    {{- include "glb.reserve" (set $reservation "address" $cfg.address) -}}
+    {{- $ref := default "" $cfg.networkRef -}}
+    {{- if not (hasKey $ranges $ref) }}{{ fail "unknown VIP networkRef" }}{{ end -}}
+    {{- $_ := set $claimed $ref true -}}
+    {{- include "glb.reserve" (set (get $ranges $ref) "address" $cfg.address) -}}
     {{- $key := printf "%s/%s" $name $vip -}}
     {{- $id := int (default (add 1 (mod (int64 (adler32sum (printf "%s/%s" $v.target.bindingName $key))) 255)) $cfg.routerID) -}}
     {{- if hasKey $ids (toString $id) }}{{ fail "VRID collision on one network, set a distinct routerID" }}{{ end -}}
@@ -81,6 +98,9 @@
     {{- if and $cfg.weight (ne $v.distribution.policy "weighted") }}{{ fail "VIP weights require weighted distribution" }}{{ end -}}
     {{- $job := dict "id" $id "key" $key "weight" $weight "order" $cfg.order -}}
     {{- $_ := set $queue (printf "%05d-%s" (sub 10000 $weight) $key) $job -}}
+  {{- end -}}
+  {{- range $ref, $_ := $net.vipNetworks -}}
+    {{- if not (hasKey $claimed $ref) }}{{ fail "unused VIP network" }}{{ end -}}
   {{- end -}}
 {{- end -}}
 

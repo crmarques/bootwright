@@ -4,7 +4,7 @@ metadata:
   name: global-load-balancer
 
 spec:
-  version: 0.2.0
+  version: 0.3.0
   repeatable: true
   description: Distribute application VIPs over shared Layer 2 networks using HAProxy and Keepalived.
 

@@ -33,6 +33,102 @@ class GlobalLoadBalancer(unittest.TestCase):
     def setUp(self):
         self.values = yaml.safe_load(EXAMPLE.read_text())["spec"]["inputs"]["values"]
 
+    # Proves: PACKAGES-49, PACKAGES-50
+    def test_shared_ingress_is_explicit_and_preserves_tls(self):
+        net = self.values["networks"]["blue"]
+        for site, address in zip(self.values["sites"].values(), ("192.0.2.61", "192.0.2.62")):
+            site["ingress"] = address
+        render(self.values, reject=True)
+        net["sharedIngressSubnet"] = True
+        for target in self.values["sites"]:
+            objects = render(self.values, target)
+            pod = objects["DaemonSet", "glb-edge--blue"]["spec"]["template"]["spec"]
+            env = {e["name"]: e.get("value") for e in pod["initContainers"][0]["env"]}
+            self.assertEqual(env["INGRESS_IPS"], "192.0.2.61 192.0.2.62")
+            cfg = objects["ConfigMap", "glb-edge--blue-routes"]["data"]["haproxy.cfg"]
+            self.assertIn("mode tcp", cfg)
+            self.assertIn("req.ssl_sni -i portal.blue.example.com", cfg)
+            self.assertNotIn("set-header", cfg)
+            for ip in env["INGRESS_IPS"].split():
+                self.assertIn(ip + ":443 weight 50 check", cfg)
+        for bad in ("192.0.2.40", "192.0.2.11", "192.0.2.0", "198.51.100.21"):
+            self.values["sites"]["ocp-west"]["ingress"] = bad
+            render(self.values, reject=True)
+
+    # Proves: PACKAGES-49
+    def test_backend_routes_fail_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "ip-node").write_text("192.0.2.11")
+            script = (CHART / "scripts/network.sh").read_text().replace("/election/", tmp + "/")
+            ip = root / "ip"
+            ip.write_text("""#!/bin/sh
+echo "$*" >> "$LOG"
+case "$*" in
+  "-4 route show default dev eth0") echo "$ROUTE" ;;
+  "-4 route get "*) echo "$4 via 198.51.100.1 dev $DEVICE src 198.51.100.2" ;;
+esac
+""")
+            ip.chmod(0o700)
+            log = root / "commands"
+            env = dict(os.environ, PATH=tmp + ":" + os.environ["PATH"], LOG=str(log), NODE_NAME="node",
+                       SUBNET="192.0.2.0/25", GATEWAY="192.0.2.1", INGRESS_IPS="192.0.2.61 192.0.2.62",
+                       ROUTE="default via 198.51.100.1 dev eth0", DEVICE="eth0")
+
+            def run(**changes):
+                return subprocess.run(["sh", "-e"], input=script, env=env | changes, text=True, capture_output=True)
+
+            self.assertEqual(run().returncode, 0)
+            for address in env["INGRESS_IPS"].split():
+                self.assertIn(f"route replace {address}/32 via 198.51.100.1 dev eth0", log.read_text())
+            self.assertEqual(run(VIP_NETWORKS="net2 203.0.113.0/24 203.0.113.1 121").returncode, 0)
+            self.assertIn("route replace default via 203.0.113.1 dev net2 table 121", log.read_text())
+            self.assertIn("rule add priority 121 from 203.0.113.0/24 table 121", log.read_text())
+            self.assertNotIn("address replace 203.0.113", log.read_text())
+            self.assertNotEqual(run(ROUTE="").returncode, 0)
+            self.assertNotEqual(run(DEVICE="net1").returncode, 0)
+            self.assertEqual(run(INGRESS_IPS="", ROUTE="").returncode, 0)
+
+    # Proves: PACKAGES-31, PACKAGES-49
+    def test_peer_addresses_cover_multiple_vip_segments_per_binding(self):
+        net = self.values["networks"]["blue"]
+        net["vipNetworks"] = {
+            "apps": dict(bridge="br-apps", cidr="203.0.113.0/25", gateway="203.0.113.1"),
+            "edge": dict(bridge="br-edge", cidr="203.0.113.128/25", gateway="203.0.113.129"),
+        }
+        net["virtualIPs"]["public"].update(networkRef="apps", address="203.0.113.41")
+        net["virtualIPs"]["private"].update(networkRef="edge", address="203.0.113.141")
+        for binding in ("primary", "secondary"):
+            for target, site in self.values["sites"].items():
+                objects = render(self.values, target, binding=binding)
+                name = f"glb-{binding}--blue"
+                pod = objects["DaemonSet", name]["spec"]["template"]
+                links = pod["metadata"]["annotations"]["k8s.v1.cni.cncf.io/networks"].split(",")
+                self.assertEqual(len(links), 3)
+                for i, link in enumerate(links, 1):
+                    nad, device = link.split("@")
+                    self.assertRegex(nad, "^[a-z0-9][-a-z0-9]{0,61}[a-z0-9]$")
+                    self.assertEqual(device, f"net{i}")
+                    obj = objects["NetworkAttachmentDefinition", nad]
+                    self.assertEqual(obj["metadata"]["namespace"], name)
+                env = {e["name"]: e.get("value") for e in pod["spec"]["initContainers"][0]["env"]}
+                self.assertEqual(env["VIP_NETWORKS"].splitlines(), [
+                    "net2 203.0.113.0/25 203.0.113.1 121", "net3 203.0.113.128/25 203.0.113.129 122"])
+                data, = [o["data"] for (kind, key), o in objects.items()
+                         if kind == "ConfigMap" and key.startswith(name) and "network.sh" in o["data"]]
+                for node, addresses in site["nodes"].items():
+                    cfg = data["vr-" + node]
+                    self.assertEqual(cfg.count("interface net1"), 2)
+                    self.assertEqual(cfg.count("unicast_src_ip " + addresses["blue"]), 2)
+                    self.assertIn("203.0.113.41/32 dev net2", cfg)
+                    self.assertIn("203.0.113.141/32 dev net3", cfg)
+        for field, value in (("cidr", net["cidr"]), ("bridge", net["bridge"]), ("gateway", "203.0.113.41")):
+            other = deepcopy(self.values)
+            other["networks"]["blue"]["vipNetworks"]["apps"][field] = value
+            render(other, reject=True)
+        net["virtualIPs"]["public"]["networkRef"] = "missing"
+        render(self.values, reject=True)
+
     # Proves: PACKAGES-31, PACKAGES-49
     def test_binding_isolates_every_resource(self):
         render(self.values, binding="x" * 27, reject=True)
@@ -266,7 +362,10 @@ i=0
 
     # Proves: PACKAGES-49, PACKAGES-50
     def test_native_configuration(self):
-        self.values["networks"]["blue"]["monitoring"] = True
+        net = self.values["networks"]["blue"]
+        net["monitoring"] = True
+        net["vipNetworks"] = {"apps": dict(bridge="br-apps", cidr="203.0.113.0/24", gateway="203.0.113.1")}
+        net["virtualIPs"]["public"].update(networkRef="apps", address="203.0.113.41")
         for site in self.values["sites"]:
             for (kind, name), obj in render(self.values, site).items():
                 if kind != "ConfigMap":
@@ -297,6 +396,13 @@ i=0
     # Proves: PACKAGES-50
     @unittest.skipUnless(os.getenv("GLB_HAPROXY"), "requires HAProxy 3.2 and loopback")
     def test_single_active_tls(self):
+        self.exercise_tls(False)
+
+    @unittest.skipUnless(os.getenv("GLB_HAPROXY"), "requires HAProxy 3.2 and loopback")
+    def test_active_active_preserves_host_and_sni(self):
+        self.exercise_tls(True)
+
+    def exercise_tls(self, active_active):
         import http.server
         import socket
         import ssl
@@ -304,6 +410,9 @@ i=0
         import time
 
         host = "payments.green.example.com"
+        if active_active:
+            app, = self.values["networks"]["green"]["applications"].values()
+            app["mode"] = "activeActive"
         manifest = render(self.values)["ConfigMap", "glb-edge--green-routes"]
         cfg = manifest["data"]["haproxy.cfg"]
 
@@ -318,7 +427,8 @@ i=0
                     return
                 self.send_response(200)
                 self.end_headers()
-                self.wfile.write(self.server.site)
+                if self.headers.get("Host") == host and self.connection.observed_sni == host:
+                    self.wfile.write(self.server.site)
 
         with tempfile.TemporaryDirectory() as tmp:
             cert = str(Path(tmp) / "ca.pem")
@@ -328,6 +438,7 @@ i=0
                             "-keyout", key, "-out", cert], check=True, capture_output=True)
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             context.load_cert_chain(cert, key)
+            context.set_servername_callback(lambda sock, name, ctx: setattr(sock, "observed_sni", name))
             servers = []
             for site, details in self.values["sites"].items():
                 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Ingress)
@@ -352,7 +463,7 @@ i=0
                 try:
                     with socket.create_connection(("127.0.0.1", port), timeout=1) as conn:
                         with client.wrap_socket(conn, server_hostname=sni) as tls:
-                            tls.sendall(b"GET / HTTP/1.0\r\n\r\n")
+                            tls.sendall(f"GET / HTTP/1.0\r\nHost: {sni}\r\n\r\n".encode())
                             return tls.makefile("rb").read().split(b"\r\n\r\n")[-1]
                 except OSError:
                     return b""
@@ -366,7 +477,10 @@ i=0
                         servers[0].active, servers[1].active = east, west
                         time.sleep(0.65)
                         self.assertIsNone(proxy.poll())
-                        self.assertEqual(request(), expected)
+                        if active_active and east and west:
+                            self.assertEqual({request() for _ in range(4)}, {b"ocp-east", b"ocp-west"})
+                        else:
+                            self.assertEqual(request(), expected)
                         self.assertEqual(request("unknown.example.com"), b"")
                 finally:
                     proxy.terminate()

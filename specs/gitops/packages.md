@@ -470,6 +470,15 @@ between add-ons. External services and storage remain separate prerequisites.
   proxy pair per enrolled node on that network. Both sites MUST derive
   identical per-VIP elections from the shared roster. Reject ambiguous
   addresses, identifiers or targets.
+  A frontend MUST use a separate subnet unless `sharedIngressSubnet`
+  explicitly selects the common subnet of both ingresses. In that mode
+  the init container MUST preserve both backend routes through the primary
+  pod interface and fail closed if either route cannot be verified.
+  A peer network MAY attach additional `vipNetworks` by name. Each
+  `virtualIPs` entry with a `networkRef` MUST use that attachment for
+  the floating address and return gateway. Without a reference it uses
+  the peer network. Keep unicast VRRP and router IDs on the peer network.
+  Reject unknown references, overlapping attachments and unused bridges.
   Limit the binding name to 26 characters so the Helm release name fits.
   Use static participant addresses and unicast VRRP. Bindings on the
   same clusters MUST reserve distinct participant addresses and VIPs
@@ -481,7 +490,8 @@ between add-ons. External services and storage remain separate prerequisites.
   change MUST roll the pods without changing the election order.
 - **PACKAGES-50** Keepalived owns VIP availability. HAProxy MUST admit
   only the configured VIP and hostname combinations and require exactly
-  one eligible backend for single-active traffic. Neither may authorize
+  one eligible backend for single-active traffic. Forward the original
+  TLS stream, preserving client SNI and the encrypted HTTP Host. Neither may authorize
   storage ownership or trigger application recovery. A partition can
   produce two VIP owners. Verify fencing separately before serving writes.
 
@@ -625,6 +635,14 @@ duplicate reservation, malformed image pin or unknown backend. Change
 each image in Git and compare the pod templates and priorities on both
 sites. Exercise a pod failure, a partition, recovery and a Git-only
 route edit on real infrastructure.
+For shared ingress, verify that both backend addresses use the primary
+pod interface after attaching the secondary address. Reject a partial
+overlap, a duplicate participant or a missing primary route. Confirm the
+original client hostname reaches both ingress routers.
+With multiple VIP segments on one peer roster, verify unicast stays on the
+peer interface, the elected addresses use their assigned links and a second
+binding creates separate pods. Test VIP movement and replies on each VLAN
+on live infrastructure.
 
 ## Diagnostics
 

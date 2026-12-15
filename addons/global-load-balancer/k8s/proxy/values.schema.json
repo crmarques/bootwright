@@ -132,6 +132,42 @@
             "virtualIPs"
           ],
           "properties": {
+            "vipNetworks": {
+              "description": "Additional VIP segments served by the same peers and pods.",
+              "type": "object",
+              "minProperties": 1,
+              "maxProperties": 16,
+              "additionalProperties": false,
+              "patternProperties": {
+                "^[a-z]([a-z0-9-]{0,28}[a-z0-9])?$": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "bridge",
+                    "cidr",
+                    "gateway"
+                  ],
+                  "properties": {
+                    "bridge": {
+                      "type": "string",
+                      "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,14}$"
+                    },
+                    "cidr": {
+                      "type": "string",
+                      "pattern": "^[0-9.]+/([1-9]|[12][0-9]|30)$"
+                    },
+                    "gateway": {
+                      "$ref": "#/definitions/ip"
+                    }
+                  }
+                }
+              }
+            },
+            "sharedIngressSubnet": {
+              "type": "boolean",
+              "default": false,
+              "description": "Both ingress IPs share this subnet. Preserve their routes on the primary pod interface."
+            },
             "bridge": {
               "type": "string",
               "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,14}$"
@@ -158,6 +194,11 @@
                   "properties": {
                     "address": {
                       "$ref": "#/definitions/ip"
+                    },
+                    "networkRef": {
+                      "description": "Name of a vipNetworks segment. Omit to advertise on the peer network.",
+                      "type": "string",
+                      "pattern": "^[a-z]([a-z0-9-]{0,28}[a-z0-9])?$"
                     },
                     "routerID": {
                       "type": "integer",
