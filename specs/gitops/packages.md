@@ -356,7 +356,9 @@ what remains, including shared dependencies and effects without an undo.
 - **PACKAGES-30** Bootwright MUST give to the `inputs.from` of another binding
   only the outputs that `delivers[].outputs` declares.
 - **PACKAGES-31** Where `repeatable: true`, Bootwright MUST make the binding's
-  name part of the identity of each add-on run.
+  name part of the identity of each add-on run. A repeatable Helm step
+  can request `bindingName` in `target.facts` to receive the binding's
+  metadata name as `target.bindingName`.
 
 - **PACKAGES-43** Bootwright MUST require distinct capability names and
   distinct exported output names across the whole package. Infer `string`
@@ -437,7 +439,7 @@ between add-ons. External services and storage remain separate prerequisites.
 | [`fdf-external-ceph`](../../addons/fdf-external-ceph/addon.yaml) | OpenShiftCluster |  | `dataFoundation` | Connect external Ceph and export block and file storage classes. See PACKAGES-46. |
 | [`fdf-external-import`](../../addons/fdf-external-import/addon.yaml) | OpenShiftCluster |  | `dataFoundation`, `drStorage` | Connect external Ceph from a vendor export with the Multicloud Object Gateway enabled. |
 | [`openshift-virtualization`](../../addons/openshift-virtualization/addon.yaml) | OpenShiftCluster |  | `virtualization` | Install the operator and virtualization instance. |
-| [`global-load-balancer`](../../addons/global-load-balancer/addon.yaml) | OpenShiftCluster |  |  | Publish HTTPS applications across shared networks. See [operating limits](../../addons/global-load-balancer/README.md). |
+| [`global-load-balancer`](../../addons/global-load-balancer/addon.yaml) | OpenShiftCluster, repeatable |  |  | Publish HTTPS applications across shared networks. See [operating limits](../../addons/global-load-balancer/README.md). |
 | [`metallb`](../../addons/metallb/addon.yaml) | OpenShiftCluster |  | `loadBalancer` | Install the operator, instance and layer-2 address pool. |
 | [`cert-manager`](../../addons/cert-manager/addon.yaml) | OpenShiftCluster |  | `certManager` | Install the certificate manager. |
 | [`gitea`](../../addons/gitea/addon.yaml) | OpenShiftCluster |  | `gitServer` | Run a rootless instance with persistent storage and HTTPS. See [GIT-62](git.md#gitea-adapter). |
@@ -463,9 +465,15 @@ between add-ons. External services and storage remain separate prerequisites.
 | [`ceph-upgrade`](../../addons/ceph-upgrade/addon.yaml) | CephCluster, repeatable |  |  | Perform one [Ceph release transition](versions.md#ceph-and-machine-upgrades) without undo. |
 
 - **PACKAGES-49** The global load balancer MUST isolate each declared
-  network in a dedicated namespace and schedule one proxy pair per enrolled
-  node on that network. Both sites MUST derive identical per-VIP elections
-  from the shared roster. Reject ambiguous addresses, identifiers or targets.
+  binding and network pair in a dedicated namespace and schedule one
+  proxy pair per enrolled node on that network. Both sites MUST derive
+  identical per-VIP elections from the shared roster. Reject ambiguous
+  addresses, identifiers or targets.
+  Limit the binding name to 26 characters so the Helm release name fits.
+  Use static participant addresses and unicast VRRP. Bindings on the
+  same clusters MUST reserve distinct participant addresses and VIPs
+  and distinct router IDs on a shared segment. Check both cluster overlays
+  and all affected bindings together before syncing a Git revision.
   Operators MUST select the HAProxy and Keepalived repositories, version
   tags and SHA-256 digests in the GitOps values. Both overlays MUST agree.
   Pin initialization and runtime to the same Keepalived build. An image
@@ -608,12 +616,14 @@ one bond port and an interrupted policy rollout before enabling production.
 
 Proves: PACKAGES-49, PACKAGES-50.
 
-Render two sites with isolated networks. Check every candidate's full
+Render two bindings with the same network name on both sites. Verify
+separate Git paths, namespaces, security grants and workloads. Refuse
+duplicate IPs or router IDs on a shared segment. Check every candidate's full
 priority order and the distribution after removing one site. Reject a
 duplicate reservation, malformed image pin or unknown backend. Change
 each image in Git and compare the pod templates and priorities on both
-sites. Exercise a pod failure,
-a partition, recovery and a Git-only route edit on real infrastructure.
+sites. Exercise a pod failure, a partition, recovery and a Git-only
+route edit on real infrastructure.
 
 ## Diagnostics
 

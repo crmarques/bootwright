@@ -15,10 +15,10 @@ CHART = ROOT / "addons/global-load-balancer/k8s/proxy"
 EXAMPLE = ROOT / "examples/global-load-balancer/binding.yaml"
 
 
-def render(values, target="ocp-east", reject=False, chart=CHART):
+def render(values, target="ocp-east", reject=False, chart=CHART, binding="edge"):
     result = subprocess.run(["helm", "template", "edge", str(chart), "-f", "-"],
                             text=True, capture_output=True,
-                            input=yaml.safe_dump(dict(values, target=dict(name=target))))
+                            input=yaml.safe_dump(dict(values, target=dict(name=target, bindingName=binding))))
     if reject:
         if result.returncode == 0:
             raise AssertionError("unsafe configuration accepted")
@@ -33,12 +33,27 @@ class GlobalLoadBalancer(unittest.TestCase):
     def setUp(self):
         self.values = yaml.safe_load(EXAMPLE.read_text())["spec"]["inputs"]["values"]
 
+    # Proves: PACKAGES-31, PACKAGES-49
+    def test_binding_isolates_every_resource(self):
+        render(self.values, binding="x" * 27, reject=True)
+        first = render(self.values)
+        second = render(self.values, binding="other")
+        self.assertTrue(first.keys().isdisjoint(second))
+        for (kind, name), obj in second.items():
+            self.assertTrue(name.startswith("glb-other--"))
+            if kind == "SecurityContextConstraints":
+                self.assertEqual(obj["users"], [f"system:serviceaccount:{name}:{name}"])
+            if kind == "DaemonSet":
+                pod = obj["spec"]["template"]
+                self.assertEqual(pod["spec"]["serviceAccountName"], name)
+                self.assertEqual(pod["metadata"]["annotations"]["openshift.io/required-scc"], name)
+
     # Proves: PACKAGES-49
     def test_isolated_daemonsets(self):
         for target, site in self.values["sites"].items():
             objects = render(self.values, target)
             for name in self.values["networks"]:
-                key = "glb-" + name
+                key = "glb-edge--" + name
                 daemon = objects["DaemonSet", key]
                 self.assertEqual(daemon["metadata"]["namespace"], key)
                 pod = daemon["spec"]["template"]["spec"]
@@ -59,7 +74,7 @@ class GlobalLoadBalancer(unittest.TestCase):
                 before = render(self.values, site)
                 after = render(values, site)
                 for network in values["networks"]:
-                    pod = before["DaemonSet", "glb-" + network]["spec"]["template"]["spec"]
+                    pod = before["DaemonSet", "glb-edge--" + network]["spec"]["template"]["spec"]
                     current = self.values["images"][role]
                     containers = pod["initContainers"] + pod["containers"]
                     selected = [c for c in containers if c["image"] ==
@@ -107,10 +122,10 @@ class GlobalLoadBalancer(unittest.TestCase):
     # Proves: PACKAGES-49
     def test_review_committed_overlays(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp) / "global-load-balancer-edge"
             chart = shutil.copytree(CHART, root / "common/proxy")
             for site in self.values["sites"]:
-                values = dict(self.values, target=dict(name=site))
+                values = dict(self.values, target=dict(name=site, bindingName="edge"))
                 path = root / "clusters" / site / "proxy/values.yaml"
                 path.parent.mkdir(parents=True)
                 path.write_text(yaml.safe_dump({"global-load-balancer-proxy": values}))
@@ -118,6 +133,12 @@ class GlobalLoadBalancer(unittest.TestCase):
             report = subprocess.run(cmd, text=True, capture_output=True)
             self.assertEqual(report.returncode, 0, report.stderr)
             self.assertEqual(len(report.stdout.splitlines()), 3)
+            other = shutil.copytree(root, root.parent / "global-load-balancer-other")
+            for overlay in other.glob("clusters/*/proxy/values.yaml"):
+                overlay.write_text(overlay.read_text().replace("bindingName: edge", "bindingName: other"))
+            conflict = subprocess.run(cmd, text=True, capture_output=True)
+            self.assertNotEqual(conflict.returncode, 0)
+            self.assertIn("conflict", conflict.stderr)
             path.write_text(path.read_text().replace("192.0.2.41", "192.0.2.42"))
             report = subprocess.run(cmd, text=True, capture_output=True)
             self.assertNotEqual(report.returncode, 0)
@@ -146,7 +167,7 @@ class GlobalLoadBalancer(unittest.TestCase):
         self.values["networks"]["green"]["virtualIPs"]["applications"]["weight"] = 90
         objects = render(self.values)
         election = next(v["data"] for (kind, name), v in objects.items()
-                        if kind == "ConfigMap" and name.startswith("glb-green-") and v.get("immutable"))
+                        if kind == "ConfigMap" and name.startswith("glb-edge--green-") and v.get("immutable"))
         self.assertIn("priority 240", election["vr-east-a"])
         self.assertNotIn("preempt_delay", election["vr-east-a"])
 
@@ -196,8 +217,8 @@ class GlobalLoadBalancer(unittest.TestCase):
             after = render(self.values, chart=chart)
             self.assertEqual(before.keys(), after.keys())
             self.assertEqual([key for key in after if before[key] != after[key]],
-                             [("ConfigMap", "glb-green-routes")])
-            cfg = after["ConfigMap", "glb-green-routes"]["data"]["haproxy.cfg"]
+                             [("ConfigMap", "glb-edge--green-routes")])
+            cfg = after["ConfigMap", "glb-edge--green-routes"]["data"]["haproxy.cfg"]
             for expected in ("dst 192.0.2.170", "req.ssl_sni -i orders.green.example.com",
                              "reject unless { nbsrv(app_orders) eq 1 }",
                              "verify required verifyhost orders.green.example.com"):
@@ -283,7 +304,7 @@ i=0
         import time
 
         host = "payments.green.example.com"
-        manifest = render(self.values)["ConfigMap", "glb-green-routes"]
+        manifest = render(self.values)["ConfigMap", "glb-edge--green-routes"]
         cfg = manifest["data"]["haproxy.cfg"]
 
         class Ingress(http.server.BaseHTTPRequestHandler):

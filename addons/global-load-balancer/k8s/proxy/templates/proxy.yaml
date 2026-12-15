@@ -13,7 +13,11 @@
   {{- $_ := set $network "applications" (set $apps $name $app) }}
 {{- end }}
 {{- range $name, $net := .Values.networks }}
-{{- $id := printf "glb-%s" $name }}
+{{- $binding := $.Values.target.bindingName }}
+{{- $id := printf "glb-%s--%s" $binding $name }}
+{{- if contains "--" $binding }}
+  {{- $id = printf "glbx-%s--%s" (sha256sum $binding | trunc 24) $name }}
+{{- end }}
 {{- $routes := include "glb.proxy" (dict "apps" $net.applications "net" $net "values" $.Values) }}
 {{- $election := dict }}
 {{- range $node, $ips := $site.nodes }}
@@ -155,6 +159,9 @@ kind: ConfigMap
 metadata:
   name: {{ $id }}-{{ $revision }}
   namespace: {{ $id }}
+
+  labels:
+    bootwright.io/network: {{ $name | quote }}
 
 immutable: true
 

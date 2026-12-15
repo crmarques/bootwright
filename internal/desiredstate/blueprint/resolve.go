@@ -62,6 +62,9 @@ func Resolve(ctx context.Context, files []desiredstate.SourceFile, packages []ad
 	if err != nil {
 		return nil, inputFailure(b.Locate(err))
 	}
+	if err := addons.CheckBindings(bindings); err != nil {
+		return nil, inputFailure(b.Locate(err))
+	}
 	for _, o := range b.Objects {
 		s, ok := o.Spec.(*api.GitServerSpec)
 		if !ok || s.Managed == nil {

@@ -39,11 +39,33 @@ Cross-cluster VRRP needs live qualification and vendor support review.
    needs Keepalived, iproute2, grep, shell and `/usr/bin/curl`. Check image
    provenance, restricted execution and actual CNI behavior before rollout.
 5. Use the protected administrative cluster lifecycle layer. Reserve each
-   `glb-<network>` namespace and resource name for this binding. Each SCC
+   `glb-<binding>--<network>` namespace and resource name. Each SCC
    names one ServiceAccount. No token or host network is mounted. Only the
    init and election containers run as root with network administration and
    raw socket privileges. HAProxy runs non-root with low-port binding.
    Restrict both namespace writers and changes to the entire Git layer.
+
+## Independent bindings
+
+Use one `AddonBinding` for a group of VIPs that can share image pins,
+participant nodes and Git ownership. Each network in that binding gets its
+own pods. For separate production and non-production workloads on the same
+cluster pair, create two bindings with distinct `metadata.name` values.
+Use at most 26 characters per binding so `global-load-balancer-<binding>-proxy`
+fits Helm's 53-character release name limit. Bindings may reuse network
+names and physical machines. Namespace, security grant, workload and Git
+identities include the binding name. Names containing `--` use a stable
+hash in the resource prefix to avoid ambiguous names.
+
+List only participating nodes in `sites`. Reserve one static IPv4 address
+per node, network and binding. Keepalived uses unicast peers. There is no
+dynamic allocation. On a shared VLAN reserve distinct participant IPs,
+VIPs and VRRP IDs across bindings. A shared bridge does not isolate
+network traffic. Use separate VLANs when that isolation is required.
+
+The binding name is part of the Git path and the default VRRP ID.
+Treat renames as replacement. Before activating a new binding, withdraw
+any old deployment that owns its addresses. Pruning is disabled.
 
 ## Inputs and ownership
 
@@ -56,7 +78,7 @@ Cross-cluster VRRP needs live qualification and vendor support review.
 | `virtualIPs` | Each key identifies a VIP with an `address`, optional `routerID` and placement `weight` or manual `order`. Reserve distinct VRIDs on the VLAN, including other appliances. Explicitly set an ID if generated IDs collide. |
 | `images` | Each of `proxy` and `router` requires `repository`, `version` and `digest`. |
 
-Preview with `bootwright apply --kind AddonBinding --name global-load-balancer --dry-run`.
+Preview with `bootwright apply --kind AddonBinding --name edge --dry-run`.
 The controller seeds the chart and both overlays. Git owns all subsequent
 configuration. When enrolling a server, add its addresses to both overlays
 before expecting a pod. A DaemonSet selects only enrolled node identities.
@@ -66,7 +88,7 @@ These are election preferences. Runtime owners can differ after failures.
 
 ## Git-only changes
 
-In the layer's `global-load-balancer/common/proxy` directory, add one file
+In the layer's `global-load-balancer-<binding>/common/proxy` directory, add one file
 such as `applications/blue/catalog.yaml` for a new application on network
 `blue`. Change an existing seeded application in both cluster overlays
 or move it into a shared file in the same commit.
@@ -90,8 +112,10 @@ and existing sessions can outlive a transition. ACM and the storage
 provider own recovery, relocation and fencing.
 
 Run `python3 -I common/proxy/verify.py` from the add-on folder in the
-GitOps checkout with Helm and PyYAML. It compares both overlays, renders
-both targets and lists each VIP's preference order. Pin the reviewed
+GitOps checkout with Helm and PyYAML. It compares both overlays per
+binding, renders both targets, lists each VIP's preference order and
+checks reservations across sibling GLB folders. Check other repositories
+and external devices separately. Pin the reviewed
 checker in CI. Review the rendered resources and run HAProxy and Keepalived
 configuration checks using the approved images. Promote the same revision
 to both sites, staggering disruptive infrastructure changes. Argo CD
@@ -105,7 +129,7 @@ route-only changes.
 
 Seed both pins in `spec.inputs.values.images`. After handoff edit
 `global-load-balancer-proxy.images` in both
-`global-load-balancer/clusters/<cluster>/proxy/values.yaml` files in one
+`global-load-balancer-<binding>/clusters/<cluster>/proxy/values.yaml` files in one
 review. Select `proxy` for HAProxy or `router` for Keepalived and its init
 container. Use a registry path without a tag, a quoted version tag starting
 with a digit or `v` and a digit, and the corresponding `sha256:` digest.

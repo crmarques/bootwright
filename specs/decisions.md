@@ -141,7 +141,7 @@ Only this file holds a status. Other files cite a decision by its id.
 | DEC-117 | Select managed Git through a single binding and its trusted Git server adapter. Supply GitLab and Gitea. Use existing HTTPS repositories for external GitHub and GitLab. | A product switch in the planner or executing provider code from uploaded packages. |
 | DEC-120 | A defect exits 70 and outranks an interrupt, so automation never retries a result that may be wrong. | Exit 1 shared with blocked and failed. |
 | DEC-121 | Gate an add-on package that the build does not ship at its first run in each context, as a `trust` effect listing its `localhost` plays. Contexts separate data, not privilege, until DEC-102. | A gate at `catalog addon add`, which is shared by every context and has no context to bind the acceptance id to. |
-| DEC-122 | Deliver application VIPs through independent per-network HAProxy and Keepalived DaemonSets. Derive VRRP preferences from the same reviewed roster at each site. | One privileged proxy on the node network, or a permanent Bootwright scheduler. |
+| DEC-122 | Use repeatable bindings with one HAProxy and Keepalived DaemonSet per binding and network. Derive unicast VRRP preferences from the same static roster at each site. | One privileged proxy on the node network, or a permanent Bootwright scheduler. |
 
 ## Proposed
 

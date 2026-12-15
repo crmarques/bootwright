@@ -116,7 +116,7 @@ func prepare(b *blueprint.Admission, binding api.BindingPlan, step api.Step, rea
 		}
 		c.Files[path.Join(folder, "metadata.yaml")] = data
 	}
-	values, err := inputs(b, run, k, c.Renderer == "helm", read)
+	values, err := inputs(b, run, binding.BindingRef, k, c.Renderer == "helm", read)
 	if err != nil {
 		return c, err
 	}
@@ -216,7 +216,7 @@ func checkChoices(schema []byte, names []string, values map[string]any) error {
 	return nil
 }
 
-func inputs(b *blueprint.Admission, run api.Run, k *api.KubernetesStep, helm bool, read ReadCA) (map[string]any, error) {
+func inputs(b *blueprint.Admission, run api.Run, bindingName string, k *api.KubernetesStep, helm bool, read ReadCA) (map[string]any, error) {
 	values := map[string]any{}
 	for _, name := range k.Values {
 		value, ref, err := ResolveInput(b, run, name)
@@ -233,6 +233,13 @@ func inputs(b *blueprint.Admission, run api.Run, k *api.KubernetesStep, helm boo
 	if k.Target != nil {
 		facts := map[string]any{}
 		for _, name := range k.Target.Facts {
+			if name == "bindingName" {
+				if !helm || bindingName == "" || run.Package == nil || run.Package.Repeatable == nil || !*run.Package.Repeatable {
+					return nil, errors.New("packages.invalid: bindingName requires a repeatable Helm step")
+				}
+				facts[name] = bindingName
+				continue
+			}
 			if name == "members" {
 				f, ok := run.Target.Spec.(*api.FleetSpec)
 				if !ok || !helm || f.Members == nil {

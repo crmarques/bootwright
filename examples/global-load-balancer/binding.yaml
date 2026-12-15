@@ -1,12 +1,12 @@
 apiVersion: bootwright.io/v1alpha1
 kind: AddonBinding
 metadata:
-  name: global-load-balancer
+  name: edge
 
 spec:
   addon:
     name: global-load-balancer
-    version: 0.1.1
+    version: 0.2.0
 
   targets:
     kind: OpenShiftCluster

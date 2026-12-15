@@ -4,7 +4,8 @@ metadata:
   name: global-load-balancer
 
 spec:
-  version: 0.1.1
+  version: 0.2.0
+  repeatable: true
   description: Distribute application VIPs over shared Layer 2 networks using HAProxy and Keepalived.
 
   target:
@@ -40,6 +41,7 @@ spec:
         target:
           facts:
             - name
+            - bindingName
 
         sync:
           selfHeal: false

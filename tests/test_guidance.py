@@ -306,7 +306,10 @@ class Guidance(unittest.TestCase):
         # Exercise the list form as well as the fixture's matchLabels.
         edge = yaml.safe_load((ROOT / "examples/global-load-balancer/binding.yaml").read_text())
         values = edge["spec"]["inputs"]["values"]
-        profiles["global-load-balancer-proxy"] = [dict(values, target={"name": name}) for name in values["sites"]]
+        profiles["global-load-balancer-proxy"] = [
+            dict(values, target={"name": name, "bindingName": edge["metadata"]["name"]})
+            for name in values["sites"]
+        ]
         values["networks"]["blue"]["monitoring"] = True
         networks = profiles["secondary-networks-networks"]
         sample = networks[0]["networks"][0]

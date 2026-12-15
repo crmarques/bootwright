@@ -74,7 +74,7 @@
   {{- range $vip, $cfg := $net.virtualIPs -}}
     {{- include "glb.reserve" (set $reservation "address" $cfg.address) -}}
     {{- $key := printf "%s/%s" $name $vip -}}
-    {{- $id := int (default (add 1 (mod (int64 (adler32sum $key)) 255)) $cfg.routerID) -}}
+    {{- $id := int (default (add 1 (mod (int64 (adler32sum (printf "%s/%s" $v.target.bindingName $key))) 255)) $cfg.routerID) -}}
     {{- if hasKey $ids (toString $id) }}{{ fail "VRID collision on one network, set a distinct routerID" }}{{ end -}}
     {{- $_ := set $ids (toString $id) true -}}
     {{- $weight := int (default 1 $cfg.weight) -}}

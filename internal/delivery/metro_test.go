@@ -30,7 +30,7 @@ func TestFleetMembers(t *testing.T) {
 			continue
 		}
 		run := api.Run{Target: o}
-		vals, err := inputs(b, run, k, true, nil)
+		vals, err := inputs(b, run, "test", k, true, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -49,7 +49,7 @@ func TestFleetMembers(t *testing.T) {
 				t.Fatal("accepted wrong member count", names)
 			}
 		}
-		if _, err := inputs(b, run, k, false, nil); err == nil {
+		if _, err := inputs(b, run, "test", k, false, nil); err == nil {
 			t.Fatal("encoded roster as a scalar")
 		}
 		return

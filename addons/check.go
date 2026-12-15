@@ -39,6 +39,9 @@ func checkFiles(tree map[string]File, s *api.AddonSpec) error {
 			if k.Target != nil && slices.Contains(k.Target.Facts, "members") && (!chart || s.Target.Kind != api.Fleet) {
 				return fmt.Errorf("%s: members requires a Fleet Helm chart", step.Name)
 			}
+			if k.Target != nil && slices.Contains(k.Target.Facts, "bindingName") && (!chart || s.Repeatable == nil || !*s.Repeatable) {
+				return fmt.Errorf("%s: bindingName requires a repeatable Helm step", step.Name)
+			}
 			if kustomize && s.Inputs != nil {
 				for _, input := range s.Inputs.Values {
 					if slices.Contains(k.Values, input.Name) && slices.Contains([]string{"list", "object", "addressRanges", "networkAttachments"}, input.Type) {
