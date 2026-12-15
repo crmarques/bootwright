@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/controller"
+	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/desiredstate/inputfs"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
@@ -90,4 +91,46 @@ func TestControllerCheckSelection(t *testing.T) {
 	if got := run("json", ""); got.exit != 1 || !strings.Contains(got.out, "context selection") {
 		t.Fatal("stale selection passed", got)
 	}
+}
+
+// Proves: CONTROLLER-19, CONTROLLER-23, CONTROLLER-37
+func TestMissingRendererGuidance(t *testing.T) {
+	store := workspace.Store{Root: t.TempDir(), Account: "tester"}
+	src, err := (inputfs.Reader{}).ReadDirectory(t.Context(), "../../examples/cloud-platform/input-files")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, f := range src.Files {
+		data := f.Bytes()
+		if bytes.Contains(data, []byte("\nkind: Environment\n")) {
+			src.Files[i] = desiredstate.NewSourceFile(f.Path(), bytes.Replace(data, []byte("\nspec:\n"), []byte("\nspec:\n  buildTools:\n    kustomize: 5.7.2\n\n"), 1))
+		}
+	}
+	if _, err = store.Init(t.Context(), "lab", src.Files); err != nil {
+		t.Fatal(err)
+	}
+	if err = store.Use("lab"); err != nil {
+		t.Fatal(err)
+	}
+	const want = "bootwright catalog artifact add --name kustomize-5.7.2"
+	var out, stderr bytes.Buffer
+	app := App{Store: store, Local: offlineRunner{}, Out: &out, Err: &stderr}
+	for _, args := range []string{"git check --name blueprint", "apply --dry-run", "apply --dry-run -o json"} {
+		out.Reset()
+		stderr.Reset()
+		code := app.Run(t.Context(), strings.Fields(args))
+		result := strings.Join(strings.Fields(out.String()+stderr.String()), " ")
+		if code != 1 || !strings.Contains(result, want) || !strings.Contains(result, "trust.content-unavailable") || strings.Contains(result, "/usr/bin/kustomize") {
+			t.Errorf("%s: %d %.500s", args, code, result)
+		}
+	}
+	var report controller.Check
+	c := command{App: app}
+	c.checkContext(t.Context(), &report)
+	for _, item := range report.Items {
+		if strings.Contains(item.Remedy, want) {
+			return
+		}
+	}
+	t.Errorf("missing check guidance: %+v", report.Failed())
 }

@@ -739,6 +739,12 @@ func (c *command) report(err error) int {
 		}
 		fallback := class
 		d := diagnostic{Code: code, Class: c.classify(code, fallback), Message: err.Error()}
+		var renderer *workspace.RendererError
+		if errors.As(err, &renderer) {
+			d.Code = "trust.content-unavailable"
+			d.Class = c.classify(d.Code, fallback)
+			d.Message, d.Next = renderer.Problem, renderer.Remedy
+		}
 		var stalled *engine.CheckProgress
 		if errors.As(err, &stalled) {
 			d.Code = stalled.Code

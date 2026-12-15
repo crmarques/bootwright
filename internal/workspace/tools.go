@@ -105,14 +105,21 @@ func fileDigest(file string) (string, error) {
 	return fmt.Sprintf("%x", h.Sum(nil)), nil
 }
 
+// RendererError carries safe guidance for both readiness checks and execution.
+// Never forward a subprocess error, its output or controller scratch paths.
+type RendererError struct {
+	Problem, Remedy string
+}
+
+func (e *RendererError) Error() string { return "trust.content-unavailable: " + e.Problem }
+
 func (s Store) Renderer(ctx context.Context, tool, override string, prior engine.ToolPin, revoked []string) (string, engine.ToolPin, error) {
 	policy, known := rendererPolicy[tool]
-	var pin engine.ToolPin
-	fail := func() (string, engine.ToolPin, error) {
-		return "", engine.ToolPin{}, fmt.Errorf("trust.content-unavailable: verify %s version, source and digest", tool)
+	fail := func(problem, remedy string) (string, engine.ToolPin, error) {
+		return "", engine.ToolPin{}, &RendererError{problem, remedy}
 	}
 	if !known {
-		return fail()
+		return fail("Unknown renderer.", "Review the selected add-on and its renderer.")
 	}
 	version := policy.preferred
 	if override != "" {
@@ -121,49 +128,92 @@ func (s Store) Renderer(ctx context.Context, tool, override string, prior engine
 	if prior.Version != "" {
 		version = prior.Version
 	}
-	if prior.Source != "system" {
-		match := reportedVersion.FindStringSubmatch(version)
-		if match == nil || match[1] != version || !slices.Contains(policy.families, version[:strings.LastIndexByte(version, '.')]) {
-			return fail()
+	families := strings.Join(policy.families, ", ")
+	const restore = "Restore the approved pinned tool or review an operation replan."
+	const review = "Review the approved tool and revocations before replanning."
+	const verify = "Run bootwright catalog verify and check the approved archive and cached executable."
+	match := reportedVersion.FindStringSubmatch(version)
+	if match == nil || match[1] != version || !slices.Contains(policy.families, version[:strings.LastIndexByte(version, '.')]) {
+		remedy := "Review Environment.spec.buildTools." + tool + "."
+		if prior.Version != "" {
+			remedy = restore
 		}
+		return fail("Unsupported "+tool+" selection. Accepted families are "+families+".", remedy)
 	}
+	artifact := tool + "-" + version
+	remedy := "bootwright catalog artifact add --name " + artifact + " --from-file <archive.tar.gz> --sha256 <approved-hex>"
+	if prior.Version != "" {
+		remedy = restore
+	}
+	var pin engine.ToolPin
 	var file string
 	var err error
 	if prior.Source != "system" {
 		pin, err = s.CatalogPin(tool, version)
-		if err == nil {
-			if slices.Contains(revoked, pin.ArtifactSHA256) || prior.Version != "" && pin.ArtifactSHA256 != prior.ArtifactSHA256 {
-				return fail()
+		switch {
+		case err == nil:
+			if slices.Contains(revoked, pin.ArtifactSHA256) {
+				return fail(artifact+" archive digest is revoked.", review)
+			}
+			if prior.Version != "" && pin.ArtifactSHA256 != prior.ArtifactSHA256 {
+				return fail(artifact+" archive differs from the operation pin.", restore)
 			}
 			file, err = s.Client(tool, version, pin.ArtifactSHA256)
 			if err != nil {
-				return fail()
+				return fail(artifact+" archive or cached executable failed verification.", verify)
 			}
-		} else if !os.IsNotExist(err) || prior.Source != "" || override != "" {
-			return fail()
+			remedy = verify
+		case !os.IsNotExist(err):
+			return fail(artifact+" catalog metadata is invalid or unreadable.", verify)
+		case prior.Source != "" || override != "":
+			return fail("Required catalog artifact "+artifact+" is missing.", remedy)
 		}
 	}
+	source := artifact
 	if file == "" {
 		if override != "" {
-			return fail()
+			return fail("The pinned system "+tool+" conflicts with the exact catalog override.", restore)
 		}
-		file, err = nativeexec.Qualify("/usr/bin/" + tool)
+		source = "/usr/bin/" + tool
+		file, err = nativeexec.Qualify(source)
 		if err != nil {
-			return fail()
+			reason := source + " must be an executable owned by root in protected directories."
+			if _, statErr := os.Lstat(source); os.IsNotExist(statErr) {
+				reason = source + " is missing."
+			}
+			if prior.Source == "" {
+				reason = "Catalog artifact " + artifact + " is missing. " + reason + " Accepted system versions are " + families + "."
+			}
+			return fail(reason, remedy)
 		}
 		pin.Source = "system"
 	}
 	pin.SHA256, err = fileDigest(file)
-	if err != nil || slices.Contains(revoked, pin.SHA256) || prior.Version != "" && prior.SHA256 != pin.SHA256 {
-		return fail()
+	if err != nil {
+		return fail("Cannot read the "+source+" executable digest.", remedy)
+	}
+	if slices.Contains(revoked, pin.SHA256) {
+		return fail(source+" executable digest is revoked.", review)
+	}
+	if prior.Version != "" && prior.SHA256 != pin.SHA256 {
+		return fail(source+" executable differs from the operation pin.", restore)
 	}
 	actual, err := probeVersion(ctx, file, policy.probe)
-	if err != nil || pin.Version != "" && pin.Version != actual {
-		return fail()
+	if err != nil {
+		return fail(source+" did not report a usable version. Accepted families are "+families+".", remedy)
+	}
+	if pin.Version != "" && pin.Version != actual {
+		return fail(artifact+" reports version "+actual+" instead of "+pin.Version+".", verify)
 	}
 	pin.Version = actual
-	if !slices.Contains(policy.families, actual[:strings.LastIndexByte(actual, '.')]) || prior.Version != "" && prior != pin || override != "" && actual != override {
-		return fail()
+	if !slices.Contains(policy.families, actual[:strings.LastIndexByte(actual, '.')]) {
+		return fail(source+" reports unsupported version "+actual+". Accepted families are "+families+".", remedy)
+	}
+	if prior.Version != "" && prior != pin {
+		return fail(source+" does not match the operation pin.", restore)
+	}
+	if override != "" && actual != override {
+		return fail(source+" does not match the exact renderer override.", review)
 	}
 	return file, pin, nil
 }

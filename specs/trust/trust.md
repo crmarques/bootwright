@@ -496,7 +496,7 @@ Proves: TRUST-41, TRUST-37.
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
 | `trust.source-not-declared` | refused | TRUST-3 | Declare the endpoint as a source, or add the file with `catalog artifact add`. Then run the command again. |
-| `trust.content-unavailable` | blocked | Content that a step or a session command needs is not in the catalog, and its declared source does not answer or does not hold it (TRUST-4, TRUST-6, CONTROLLER-34; a cluster's client in [access](access.md)). | Make the declared source answer, or add the file with `bootwright catalog artifact add --name <name>-<version> --from-file <file>`. Then run the same command again. |
+| `trust.content-unavailable` | blocked | Required content is missing, incompatible, changed or revoked (TRUST-4, TRUST-6, CONTROLLER-19, CONTROLLER-23, CONTROLLER-34). | Run `bootwright controller check` for the selected context. Verify the named source, version and digest. Import missing approved files with `bootwright catalog artifact add`. Restore existing pins or review a replan. |
 | `trust.tls-verification-failed` | failed | TLS verification of an endpoint failed (TRUST-7). | Declare the CA bundle of the endpoint, or correct the endpoint. Then run the command again. |
 | `trust.latest-tag` | refused | TRUST-14 | Name another tag, or a digest, in the input file. Then run the command again. |
 | `trust.sha256-mismatch` | refused | TRUST-18 | Check the file and the value. Then run `catalog ... add` again with the right file. |

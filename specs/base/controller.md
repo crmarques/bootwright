@@ -219,7 +219,11 @@ No rule reads a log, so losing the logs changes no outcome.
 - **CONTROLLER-22** Bootwright MUST NOT search `PATH` for a client.
 - **CONTROLLER-23** Missing, changed, revoked or incompatible tools MUST
   block dependent work (`trust.content-unavailable`). Replan to change
-  a selection. Unused overrides require no download.
+  a selection. Unused overrides require no download. For a renderer,
+  report the rejected source and failing check. Name the expected
+  catalog entry or protected executable, distinguish an exact pin from
+  an optional fallback and give a remedy without echoing probe output.
+  Use the same explanation during controller inspection and planning.
 
 Use `catalog artifact add` for vendor archives. The OpenShift archive
 contains both `oc` and `kubectl`. Helm uses `linux-amd64/helm`, Kustomize

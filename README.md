@@ -124,6 +124,40 @@ admits shipped add-ons and installs inactive systemd templates.
 A different build requires another installation. The controller checks
 the build and runtime before opening a context.
 
+For a new context, run these commands as the operator after installation.
+Replace `lab` and the input directory with your own. For an existing context,
+start with `bootwright context use --name lab` and skip creation.
+
+```sh
+bootwright validate --from-dir ./input-files
+bootwright context init --name lab --from-dir ./input-files --default
+bootwright context current
+bootwright controller check
+bootwright catalog verify
+bootwright git check --name blueprint
+bootwright preflight --offline
+bootwright apply --dry-run
+```
+
+Stop at a failed check. Supply the missing prerequisites and repeat it.
+Both Git compatibility checks and plan previews may render local manifests.
+Controller installation alone does not supply every blueprint's clients.
+For example, if the check requests the default Kustomize archive, verify
+the vendor tarball and use its independently approved SHA-256 digest.
+
+```sh
+bootwright catalog artifact add --name kustomize-5.8.1 \
+  --from-file ./kustomize.tar.gz --sha256 "$KUSTOMIZE_SHA256"
+bootwright controller check
+```
+
+The archive must contain the executable `kustomize` at its root. An
+exact `Environment.spec.buildTools.kustomize` selection needs the matching
+catalog version. Without an override or operation pin, the controller may
+use a qualified `/usr/bin/kustomize` if the default archive is absent.
+It never searches the shell's `PATH`. See [tool selection](specs/base/controller.md)
+for pins, accepted sources and the other client archives.
+
 Use an isolated host for acceptance. The [setup tests](internal/controller/setup_test.go)
 exercise the embedded runtime with temporary directories and simulated host
 package and service managers. Live installation and timer activation still

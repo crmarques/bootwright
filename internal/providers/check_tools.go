@@ -2,6 +2,7 @@ package providers
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"os"
 	"slices"
@@ -28,7 +29,12 @@ func CheckTools(ctx context.Context, store workspace.Store, active workspace.Con
 	if !pending && op.Commits != nil {
 		// Rendering may pin tools on this disposable operation, never on the saved one.
 		targets, e := ReleaseTargets(ctx, view, active, b, op, state)
-		record("release targets", e == nil, "local release inputs or renderer unavailable", "Verify the pinned Git copies and renderer checks.")
+		var renderer *workspace.RendererError
+		if errors.As(e, &renderer) {
+			record("release targets", false, renderer.Problem, renderer.Remedy)
+		} else {
+			record("release targets", e == nil, "local release inputs or renderer unavailable", "Verify the pinned Git copies and renderer checks.")
+		}
 		if e == nil {
 			op.ReleaseTargets = targets
 		}
@@ -65,7 +71,12 @@ func CheckTools(ctx context.Context, store workspace.Store, active workspace.Con
 			if err == nil {
 				label += " " + pin.Version
 			}
-			record(label, err == nil, "renderer unavailable or incompatible", remedy)
+			var renderer *workspace.RendererError
+			if errors.As(err, &renderer) {
+				record(label, false, renderer.Problem, renderer.Remedy)
+			} else {
+				record(label, err == nil, "renderer unavailable or incompatible", remedy)
+			}
 			continue
 		}
 		pin, err := p.clientPin(policy, key, prior)
