@@ -62,6 +62,11 @@ func TestLifecycle(t *testing.T) {
 	run(0, "context", "init", "--name", "lab", "--from-dir", dir, "--yes")
 	run(0, "context", "use", "--name", "lab")
 	run(0, "validate")
+	// Proves: COMPATIBILITY-32, COMPATIBILITY-36, OUTPUT-5
+	gitReport := run(1, "git", "check", "--name", "blueprint")
+	if !strings.Contains(gitReport, "bootwright preflight --offline --context lab") || !strings.Contains(gitReport, "\n  Findings\n") || strings.Index(gitReport, "\n  Findings\n") > strings.Index(gitReport, "\n  Releases\n") {
+		t.Fatalf("unexpected initial report: %.750s", gitReport)
+	}
 	// Check a real multi-repository graph with credentials deliberately absent.
 	report := run(1, "preflight", "--offline", "-o", "json")
 	if !strings.Contains(report, `"status":"blocked"`) || !strings.Contains(report, `"status":"unverified"`) || strings.Contains(report, "acceptanceId") {

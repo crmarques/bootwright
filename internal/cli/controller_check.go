@@ -97,40 +97,60 @@ func (c *command) controllerReport(check controller.Check) {
 	c.result = check
 	if n := len(check.Failed()); n != 0 {
 		c.code = 1
-		c.notes = append(c.notes, diagnostic{Code: "controller.not-ready", Class: "blocked", Message: fmt.Sprintf("%d of %d readiness checks failed.", n, len(check.Items)), Next: "Follow the remedies in the report and repeat bootwright controller check."})
+		next := "bootwright controller check"
+		if check.Context != "" {
+			next += " --context " + check.Context
+		}
+		c.notes = append(c.notes, diagnostic{Code: "controller.not-ready", Class: "blocked", Message: fmt.Sprintf("%d of %d readiness checks failed.", n, len(check.Items)), Next: "Follow the remedies in the report, then run " + next})
 	}
 }
 
 func (c *command) printCheck(b *strings.Builder, v controller.Check) {
-	fmt.Fprint(b, c.title("Controller readiness"))
+	c.section(b, "Controller readiness")
+	gap(b)
+	scope := "host only (no context selected)"
 	if v.Context != "" {
-		fmt.Fprintf(b, "  context %s", plain(v.Context))
+		scope = "context " + plain(v.Context)
 	}
-	fmt.Fprintln(b)
-	fmt.Fprintf(b, "  Installed  %t    Matches build  %t\n", v.Installed, v.MatchesBuild)
+	fields := []field{{"Scope", scope}, {"Installed", yesNo(v.Installed)}, {"Matches build", yesNo(v.MatchesBuild)}}
 	if v.Installed {
-		fmt.Fprintf(b, "  Build      %s\n  Runtime    %s\n", plain(v.Build), plain(v.Runtime))
+		fields = append(fields, field{"Build", plain(v.Build)}, field{"Runtime", plain(v.Runtime)})
 	}
-	fmt.Fprintln(b)
+	c.fields(b, 4, fields...)
+	c.section(b, "Checks")
 	width := lineWidth(c.Out)
 	var remedies []string
+	failed := 0
 	for _, item := range v.Items {
 		if item.OK {
-			fmt.Fprintf(b, "  %s  %s\n", c.outcomeLabel("passed"), plain(item.Item))
+			fmt.Fprintf(b, "  %s     %s\n", c.style(c.Out, success, "[OK]"), plain(item.Item))
 			continue
 		}
+		failed++
 		index := slices.Index(remedies, item.Remedy)
 		if index < 0 {
 			index = len(remedies)
 			remedies = append(remedies, item.Remedy)
 		}
 		line := fmt.Sprintf("%s — %s [%d]", plain(item.Item), plain(item.Problem), index+1)
-		fmt.Fprintf(b, "  %s  %s\n", c.outcomeLabel("failed"), wrap(line, width-10, 10))
+		fmt.Fprintf(b, "  %s   %s\n", c.style(c.Out, failure, "[FAIL]"), wrap(line, width-11, 11))
 	}
 	if len(remedies) > 0 {
-		fmt.Fprintln(b, "\n"+c.title("Remedies"))
+		c.section(b, "Remedies")
 		for i, remedy := range remedies {
-			fmt.Fprintf(b, "  [%d] %s\n", i+1, wrap(plain(remedy), width-6, 6))
+			fmt.Fprintf(b, "    [%d] %s\n", i+1, wrap(plain(remedy), width-8, 8))
 		}
+	}
+	summary := fmt.Sprintf("%d passed  %d failed", len(v.Items)-failed, failed)
+	if failed > 0 {
+		c.headline(b, "Not ready  "+summary, 1)
+		return
+	}
+	if v.Context == "" {
+		c.headline(b, "Host checks passed  "+summary, 0)
+		c.next(b, "bootwright context list")
+	} else {
+		c.headline(b, "Local checks passed  "+summary, 0)
+		c.next(b, "bootwright preflight --offline --context "+plain(v.Context))
 	}
 }

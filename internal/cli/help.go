@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/rivo/uniseg"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	"golang.org/x/term"
@@ -45,7 +46,7 @@ func wrap(text string, width, indent int) string {
 	n := 0
 	for _, word := range strings.Fields(text) {
 		if n > 0 {
-			if n+1+len(word) > width {
+			if n+1+uniseg.StringWidth(word) > width {
 				b.WriteString("\n" + strings.Repeat(" ", indent))
 				n = 0
 			} else {
@@ -54,7 +55,7 @@ func wrap(text string, width, indent int) string {
 			}
 		}
 		b.WriteString(word)
-		n += len(word)
+		n += uniseg.StringWidth(word)
 	}
 	return b.String()
 }
@@ -104,6 +105,7 @@ var examples = map[string]string{
 	"git update":                 "git update --from-dir ./blueprint --dry-run",
 	"recovery":                   "recovery inspect --from-file platform.bwbackup",
 	"preflight":                  "preflight --offline",
+	"context init":               "context init --name lab --from-dir ./input-files --default",
 	"controller check":           "controller check --context lab",
 	"access check":               "access check --user operator --kind Machine --name worker-1 --action exec -- uptime",
 	"git check":                  "git check --name blueprint",
@@ -124,7 +126,7 @@ func synopsis(cmd *cobra.Command, width int) string {
 		}
 		lines = append(lines, wrap(line, width-4, 4))
 	}
-	return strings.Join(lines, "\n  ")
+	return strings.Join(lines, "\n    ")
 }
 
 var flagLabels = map[string]string{
@@ -182,7 +184,7 @@ func mode(mark string) string {
 func (c *command) helpText(cmd *cobra.Command) string {
 	width := lineWidth(c.Out)
 	var b strings.Builder
-	heading := func(text string) { fmt.Fprintf(&b, "\n\n%s\n", c.style(c.Out, "1", text+":")) }
+	heading := func(text string) { fmt.Fprintf(&b, "\n\n  %s\n", c.style(c.Out, accent, text+":")) }
 	rows := func(title string, items []helpRow) {
 		if len(items) == 0 {
 			return
@@ -195,20 +197,20 @@ func (c *command) helpText(cmd *cobra.Command) string {
 		for _, item := range items {
 			maxLen = max(maxLen, len(item.label))
 		}
-		indent := maxLen + 4
+		indent := maxLen + 7
 		for i, item := range items {
 			if i > 0 {
 				b.WriteByte('\n')
 			}
 			if width-indent < 30 {
-				fmt.Fprintf(&b, "  %s\n    %s", item.label, wrap(item.description, width-4, 4))
+				fmt.Fprintf(&b, "    %s\n      %s", c.style(c.Out, identity, item.label), wrap(item.description, width-6, 6))
 			} else {
-				fmt.Fprintf(&b, "  %-*s  %s", maxLen, item.label, wrap(item.description, width-indent, indent))
+				fmt.Fprintf(&b, "    %s%s   %s", c.style(c.Out, identity, item.label), strings.Repeat(" ", maxLen-len(item.label)), wrap(item.description, width-indent, indent))
 			}
 		}
 	}
 	path := commandPath(cmd)
-	b.WriteString(wrap(cmd.Short, width, 0))
+	b.WriteString("  " + c.style(c.Out, identity, wrap(cmd.Short, width-2, 2)))
 	mark := specs.CommandHelp(path).Mark
 	if mark != "" {
 		meanings := map[string]string{"R": "read only", "R!": "reveals a secret and logs access", "X": "utility or direct session", "C": "changes state", "S": "sensitive change", "C/S": "may require sensitive approval"}
@@ -216,10 +218,10 @@ func (c *command) helpText(cmd *cobra.Command) string {
 		if isSession(path) {
 			meaning = "direct session, forwarded commands can change the target"
 		}
-		fmt.Fprintf(&b, "\n%s", wrap("Mode: "+mark+" ("+meaning+")", width, 0))
+		fmt.Fprintf(&b, "\n    %s", wrap("Mode: "+mark+" ("+meaning+")", width-4, 4))
 	}
 	heading("Usage")
-	b.WriteString("  " + synopsis(cmd, width))
+	b.WriteString("    " + synopsis(cmd, width))
 	commands := map[string]helpRow{}
 	for _, sub := range cmd.Commands() {
 		if sub.Hidden {
@@ -251,7 +253,7 @@ func (c *command) helpText(cmd *cobra.Command) string {
 	}
 	rows("Commands", rest)
 	if len(commands) > 0 || len(sections[path]) > 0 {
-		b.WriteString("\n\n" + wrap("R read only · R! reveal · C change · S sensitive · X utility or direct session", width, 0))
+		b.WriteString("\n\n  " + wrap("R read only · R! reveal · C change · S sensitive · X utility or direct session", width-2, 2))
 	}
 	cmd.InitDefaultHelpFlag()
 	local := flagRows(cmd.LocalNonPersistentFlags())
@@ -271,10 +273,10 @@ func (c *command) helpText(cmd *cobra.Command) string {
 	rows("Global flags", append(globals, flagRows(inherited)...))
 	if example := examples[path]; example != "" {
 		heading("Example")
-		b.WriteString("  " + wrap("bootwright "+example, width-4, 4))
+		b.WriteString("    " + c.style(c.Out, "1", wrap("bootwright "+example, width-4, 4)))
 	}
 	if cmd.HasSubCommands() {
-		b.WriteString("\n\n" + wrap("Run "+cmd.CommandPath()+" <command> --help for details.", width, 0))
+		b.WriteString("\n\n  " + wrap("Run "+cmd.CommandPath()+" <command> --help for details.", width-2, 2))
 	}
 	return b.String() + "\n"
 }

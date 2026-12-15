@@ -94,14 +94,15 @@ type command struct {
 	takesAccept                            bool
 	App
 	options
-	helpTarget *cobra.Command
-	current    *cobra.Command
-	incomplete bool
-	shown      string
-	path       string
-	result     any
-	notes      []diagnostic
-	code       int
+	helpTarget    *cobra.Command
+	current       *cobra.Command
+	incomplete    bool
+	shown         string
+	progressShown bool
+	path          string
+	result        any
+	notes         []diagnostic
+	code          int
 }
 
 func outputError(err error) error {

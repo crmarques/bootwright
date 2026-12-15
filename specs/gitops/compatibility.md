@@ -299,7 +299,10 @@ For a disagreement between a package and Git, choose one repair.
   release and each OLM operator, with the note
   `versions.running-differs-from-git` ([versions](versions.md)).
 - **COMPATIBILITY-36** If a cluster gives no answer, `git check` MUST
-  report its installed versions as `unknown`.
+  report its installed versions as `unknown`. Show failed checks ahead of
+  detailed evidence. If a new context lacks installation or publication
+  evidence, point the operator to offline preflight for initial provisioning.
+  Missing evidence still blocks compatibility verification.
 
 `git check` reports each failed level as `compatibility.not-compatible`;
 a version difference is a note and fails nothing. It reads the copy as it is

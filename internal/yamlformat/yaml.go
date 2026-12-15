@@ -18,12 +18,15 @@ import (
 // Marshal writes one document from JSON-tagged Bootwright structs and
 // string-keyed data. Callers select and redact public fields before encoding.
 func Marshal(value any) ([]byte, error) {
-	root, err := node(reflect.ValueOf(value), 0)
+	root, err := Node(value)
 	if err != nil {
 		return nil, err
 	}
 	return MarshalNode(root)
 }
+
+// Node returns the ordered public fields used by document and text views.
+func Node(value any) (*yaml.Node, error) { return node(reflect.ValueOf(value), 0) }
 
 // MarshalNode formats an already typed and redacted tree, preserving explicit
 // scalar styles required by native inspection and CLI output.

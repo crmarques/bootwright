@@ -30,7 +30,7 @@ func TestHelpTree(t *testing.T) {
 	var visit func(*cobra.Command, []string)
 	visit = func(cmd *cobra.Command, args []string) {
 		exit, out, stderr := captureCLI(t, append(args, "--help")...)
-		if exit != 0 || stderr != "" || !strings.Contains(out, "Usage:") || !strings.Contains(out, cmd.CommandPath()) || strings.Contains(out, "\n\n\n") || strings.Contains(out, " \n") || strings.TrimSpace(out)+"\n" != out || strings.Contains(out, "\x1b") {
+		if exit != 0 || stderr != "" || !strings.Contains(out, "Usage:") || !strings.Contains(out, cmd.CommandPath()) || strings.Contains(out, "\n\n\n") || strings.Contains(out, " \n") || !strings.HasPrefix(out, "  ") || strings.TrimRight(out, " \n")+"\n" != out || strings.Contains(out, "\x1b") {
 			t.Fatalf("bad help %v: %d %q %q", args, exit, out, stderr)
 		}
 		if strings.Contains(out, "__bootwright_delegate") {
@@ -190,7 +190,7 @@ func TestTextPlanAndResult(t *testing.T) {
 			t.Fatal(out.String())
 		}
 	}
-	if strings.Contains(out.String(), "internal-digest") {
+	if strings.Contains(out.String(), "internal-digest") || strings.Contains(out.String(), "\n\n\n") {
 		t.Fatal(out.String())
 	}
 	out.Reset()
@@ -205,10 +205,10 @@ func TestHumanOutputOffline(t *testing.T) {
 	app := App{Local: offlineRunner{}, Store: workspace.Store{Root: t.TempDir(), Account: "tester"}, Out: &out, Err: &stderr}
 	for _, tc := range []struct{ args, contains string }{
 		{"context init --name lab --from-dir ../../examples/cloud-platform/input-files --yes", "lab"},
-		{"context use --name lab", "lab"}, {"context list", "* lab"},
+		{"context use --name lab", "lab"}, {"context list", "Current           yes"},
 		{"get --kind Machine", "Machine/"}, {"secret list", "missing"}, {"secret list --produced", "No matching credentials"},
 		{"git list", "blueprint"}, {"git log --name blueprint", "blueprint"},
-		{"apply --dry-run", "Dry run. Nothing changed."}, {"status", "Next  bootwright apply --context lab --dry-run"},
+		{"apply --dry-run", "Dry run. Nothing changed."}, {"status", "Next     bootwright apply --context lab --dry-run"},
 	} {
 		out.Reset()
 		stderr.Reset()
@@ -280,5 +280,38 @@ func TestInitDefault(t *testing.T) {
 	app.Store.Account = "other"
 	if got, err := app.Store.OptionalContext(""); err != nil || got.Name != "" {
 		t.Fatalf("shared default: %v %v", got, err)
+	}
+}
+
+// Proves: OUTPUT-1, OUTPUT-5, OUTPUT-7
+func TestHumanBlocks(t *testing.T) {
+	c := &command{App: App{Out: &bytes.Buffer{}}, path: "context init", options: options{output: "text", makeDefault: true}}
+	got, err := c.render(workspace.Context{Name: "lab", ID: "ctx-test"})
+	if err != nil || got != "  ✓ Context initialized\n\n    Name     lab\n    ID       ctx-test\n    Current  yes\n    Next     bootwright controller check --context lab\n" {
+		t.Fatalf("%q %v", got, err)
+	}
+	c.path = "context list"
+	got, err = c.render([]workspace.Entry{{Name: "lab", Current: true, ID: "ctx-test", Keyring: true}})
+	if err != nil || !strings.HasPrefix(got, "  NAME   CURRENT   ") || !strings.Contains(got, "\n  lab    yes") {
+		t.Fatal(got, err)
+	}
+	c.path = "controller check"
+	var report controller.Check
+	report.Record("runtime", true, "", "")
+	report.Record("kustomize", false, "missing", "Import the approved archive.")
+	report.Record("release targets", false, "missing", "Import the approved archive.")
+	got, err = c.render(report)
+	if err != nil || strings.Count(got, "Import the approved archive.") != 1 || !strings.Contains(got, "Scope") || !strings.Contains(got, "host only") || !strings.Contains(got, "\n\n  Checks\n  [OK]") || !strings.Contains(got, "\n  [FAIL]") {
+		t.Fatal(got, err)
+	}
+	c.path = "operation show"
+	got, err = c.render(map[string]any{"managedRecords": 2, "repositories": map[string]string{"a\nb": "one\x1b"}})
+	if err != nil || strings.Contains(got, ": ") || !strings.Contains(got, `a\nb`) || !strings.Contains(got, `one\u001b`) {
+		t.Fatal(got, err)
+	}
+	c.color = "always"
+	colored, err := c.render(map[string]any{"managedRecords": 2, "repositories": map[string]string{"a\nb": "one\x1b"}})
+	if err != nil || colored == got || regexp.MustCompile("\x1b\\[[0-9;]*m").ReplaceAllString(colored, "") != got {
+		t.Fatal(colored, err)
 	}
 }

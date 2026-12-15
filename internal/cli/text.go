@@ -17,16 +17,16 @@ import (
 	"github.com/crmarques/bootwright/specs"
 )
 
-func (c *command) title(label string) string { return c.style(c.Out, "1", label) }
+func (c *command) title(label string) string { return c.style(c.Out, accent, label) }
 func (c *command) outcomeLabel(value string) string {
-	style := "36"
-	switch value {
-	case "done", "present", "unchanged", "passed":
-		style = "32"
-	case "failed", "blocked", "unknown", "expired":
-		style = "1;31"
-	case "waiting", "expires-soon", "unverified":
-		style = "33"
+	style := accent
+	switch strings.ToLower(strings.Trim(value, "[]")) {
+	case "done", "present", "unchanged", "pass", "passed", "verified", "ready", "current":
+		style = success
+	case "failed", "blocked", "unknown", "expired", "missing", "fail":
+		style = failure
+	case "waiting", "expires-soon", "unverified", "incomplete":
+		style = attention
 	}
 	return c.style(c.Out, style, plain(value))
 }
@@ -39,7 +39,7 @@ func quantity(n int, noun string) string {
 }
 
 func (c *command) textPlan(b *strings.Builder, values map[string]any, p *reviewPlan) error {
-	b.WriteString(c.title("Plan"))
+	b.WriteString("  " + c.title("Plan"))
 	if c.context != "" {
 		fmt.Fprintf(b, "  context %s", plain(c.context))
 	}
@@ -50,7 +50,7 @@ func (c *command) textPlan(b *strings.Builder, values map[string]any, p *reviewP
 			counts[step.Decision]++
 		}
 	}
-	fmt.Fprintf(b, "  %s", quantity(len(p.Objects), "object"))
+	fmt.Fprintf(b, "    %s", quantity(len(p.Objects), "object"))
 	for _, k := range slices.Sorted(maps.Keys(counts)) {
 		fmt.Fprintf(b, "  %d %s", counts[k], c.outcomeLabel(k))
 	}
@@ -61,24 +61,25 @@ func (c *command) textPlan(b *strings.Builder, values map[string]any, p *reviewP
 	if rest["continuation"] == false {
 		delete(rest, "continuation")
 	}
-	if files, ok := rest["seedFiles"].(map[string][]string); ok {
+	if files, ok := rest["seedFiles"].(map[string][]string); ok && len(files) > 0 {
 		delete(rest, "seedFiles")
-		fmt.Fprintln(b, c.title("Initial Git files"))
+		c.section(b, "Initial Git files")
 		for _, repo := range slices.Sorted(maps.Keys(files)) {
-			fmt.Fprintf(b, "  %s  %s\n", plain(repo), quantity(len(files[repo]), "file"))
+			fmt.Fprintf(b, "    %s  %s\n", plain(repo), quantity(len(files[repo]), "file"))
 		}
 	}
 	if len(rest) > 0 {
-		if err := writeYAML(b, rest); err != nil {
+		gap(b)
+		if err := c.details(b, rest); err != nil {
 			return err
 		}
 	}
-	fmt.Fprintln(b, c.title("Steps"))
+	c.section(b, "Steps")
 	if len(p.Objects) == 0 {
-		b.WriteString("  No steps.\n")
+		b.WriteString("    No steps.\n")
 	}
 	for _, obj := range p.Objects {
-		fmt.Fprintf(b, "  %s\n", c.title(plain(obj.Kind+"/"+obj.Name)))
+		fmt.Fprintf(b, "    %s\n", c.style(c.Out, identity, plain(obj.Kind+"/"+obj.Name)))
 		for _, step := range obj.Steps {
 			name := step.Name
 			if step.Binding != nil && step.Binding.BindingRef != obj.Name {
@@ -87,7 +88,7 @@ func (c *command) textPlan(b *strings.Builder, values map[string]any, p *reviewP
 			if step.Target != "" && step.Target != step.Object {
 				name += " on " + step.Target
 			}
-			fmt.Fprintf(b, "    %s  %s", plain(name), c.outcomeLabel(step.Decision))
+			fmt.Fprintf(b, "      %s  %s", plain(name), c.outcomeLabel(step.Decision))
 			for _, detail := range []string{step.Reason, step.Note, step.Pin} {
 				if detail != "" {
 					fmt.Fprintf(b, "  %s", plain(detail))
@@ -95,18 +96,18 @@ func (c *command) textPlan(b *strings.Builder, values map[string]any, p *reviewP
 			}
 			b.WriteByte('\n')
 			if step.Progress != nil {
-				fmt.Fprintf(b, "      %s\n", plain(step.Progress.Error()))
+				fmt.Fprintf(b, "        %s\n", plain(step.Progress.Error()))
 			}
 			contentLine(b, "Application", step.Application)
 			contentLine(b, "Candidate", step.Candidate)
 		}
 	}
-	if _, ok := values["seedFiles"]; ok {
-		fmt.Fprintln(b, "For all file paths, digests and dependencies, repeat the preview with -o json.")
+	if files, ok := values["seedFiles"].(map[string][]string); ok && len(files) > 0 {
+		fmt.Fprintln(b, "    For all file paths, digests and dependencies, repeat the preview with -o json.")
 	}
 	if len(p.Effects) > 0 {
-		fmt.Fprintln(b, c.title("Sensitive effects"))
-		if err := writeYAML(b, p.Effects); err != nil {
+		c.section(b, "Sensitive effects")
+		if err := c.details(b, p.Effects); err != nil {
 			return err
 		}
 	}
@@ -127,169 +128,259 @@ func contentLine(b *strings.Builder, label string, v *plan.Content) {
 	if v.Pending {
 		status += " pending"
 	}
-	fmt.Fprintf(b, "      %s  %s  %s  %s\n", label, plain(v.Path), plain(v.Renderer), status)
+	fmt.Fprintf(b, "        %s  %s  %s  %s\n", label, plain(v.Path), plain(v.Renderer), status)
 }
 
 func (c *command) textStatus(b *strings.Builder, v map[string]any, s *engine.State) {
 	active := v["context"].(workspace.Context)
 	backup := v["recoverable"].(workspace.BackupStatus)
-	fmt.Fprintf(b, "%s  %s  %s\n", c.title("Context"), plain(active.Name), plain(active.ID))
+	c.section(b, "Context  "+plain(active.Name))
+	c.fields(b, 4, field{"ID", plain(active.ID)})
 	heads := v["desired"].(map[string]workspace.RepositoryStatus)
-	fmt.Fprintln(b, c.title("Local repositories"))
+	c.section(b, "Local repositories")
 	for _, name := range slices.Sorted(maps.Keys(heads)) {
 		r := heads[name]
-		fmt.Fprintf(b, "  %s  %s  last sync: %s", plain(name), plain(r.Head), plain(r.SyncState))
+		fmt.Fprintf(b, "    %s  %s  last sync: %s", c.style(c.Out, identity, plain(name)), plain(r.Head), plain(r.SyncState))
 		if !r.LastSync.IsZero() {
 			fmt.Fprintf(b, "  %s", r.LastSync.Format(time.RFC3339))
 		}
 		b.WriteByte('\n')
 		if !r.LastFailure.IsZero() {
-			fmt.Fprintf(b, "    Last failure  %s\n", r.LastFailure.Format(time.RFC3339))
+			fmt.Fprintf(b, "      Last failure  %s\n", r.LastFailure.Format(time.RFC3339))
 		}
 		if r.Applied != "" {
 			delta := "diverged"
 			if r.CommitsAfter != nil {
 				delta = quantity(*r.CommitsAfter, "commit") + " after"
 			}
-			fmt.Fprintf(b, "    Applied  %s  %s\n", plain(r.Applied), delta)
+			fmt.Fprintf(b, "      Applied  %s  %s\n", plain(r.Applied), delta)
 		}
 		if r.Compatible != "" {
-			fmt.Fprintf(b, "    Compatible  %s\n", plain(r.Compatible))
+			fmt.Fprintf(b, "      Compatible  %s\n", plain(r.Compatible))
 		}
 	}
 	if op := s.Last; op != nil {
-		fmt.Fprintf(b, "%s  %s  %s  account=%s  complete=%t  busy=%t\n", c.title("Operation"), plain(op.ID), plain(op.Command), plain(op.Account), op.Complete, v["operationLockHeld"])
+		c.section(b, "Operation")
+		c.fields(b, 4, field{"ID", plain(op.ID)}, field{"Command", plain(op.Command)}, field{"Account", plain(op.Account)}, field{"Complete", yesNo(op.Complete)}, field{"Busy", yesNo(v["operationLockHeld"].(bool))})
 		for _, repo := range slices.Sorted(maps.Keys(op.Commits)) {
-			fmt.Fprintf(b, "  %s  %s\n", plain(repo), plain(op.Commits[repo]))
+			fmt.Fprintf(b, "    %s  %s\n", plain(repo), plain(op.Commits[repo]))
 		}
 	} else {
-		b.WriteString("No recorded operation.\n")
+		b.WriteString("\n  No recorded operation.\n")
 	}
 	if s.Checkpoint != nil {
-		fmt.Fprintf(b, "Checkpoint  %s  %s\n", plain(s.Checkpoint.ID), s.Checkpoint.Ended.Format(time.RFC3339))
+		fmt.Fprintf(b, "\n  Checkpoint  %s  %s\n", plain(s.Checkpoint.ID), s.Checkpoint.Ended.Format(time.RFC3339))
 	}
 	if p, ok := v["recoveryRequired"].(*workspace.Point); ok {
-		fmt.Fprintf(b, "Recovery held  %s  %s\n  Controller  %s\n  Review  %s\n", plain(p.ID), plain(p.Activation), plain(v["controller"].(string)), plain(v["controllerReviewFile"].(string)))
+		fmt.Fprintf(b, "\n  Recovery held  %s  %s\n    Controller  %s\n    Review  %s\n", plain(p.ID), plain(p.Activation), plain(v["controller"].(string)), plain(v["controllerReviewFile"].(string)))
 		for _, gap := range p.Gaps {
-			fmt.Fprintf(b, "  Gap  %s\n", plain(gap))
+			fmt.Fprintf(b, "    Gap  %s\n", plain(gap))
 		}
 	}
 	if s.Replacement != nil {
-		fmt.Fprintf(b, "Replacement pending  %s\n", plain(s.Replacement.Cluster))
+		fmt.Fprintf(b, "\n  Replacement pending  %s\n", plain(s.Replacement.Cluster))
 	}
 	if s.Rotation != nil {
-		b.WriteString("Credential rotation pending.\n")
+		b.WriteString("\n  Credential rotation pending.\n")
 	}
 	objects := map[string]string{}
 	for _, r := range s.Records {
 		objects[r.Object] = combinedOutcome(objects[r.Object], r.Outcome)
 	}
 	if len(objects) > 0 {
-		fmt.Fprintf(b, "\n%s  %d\n", c.title("Objects"), len(objects))
+		fmt.Fprintf(b, "\n  %s  %d\n", c.title("Objects"), len(objects))
 		for _, key := range slices.Sorted(maps.Keys(objects)) {
-			fmt.Fprintf(b, "  %s  %s\n", plain(key), c.outcomeLabel(objects[key]))
+			fmt.Fprintf(b, "    %s  %s\n", plain(key), c.outcomeLabel(objects[key]))
 		}
 	}
-	fmt.Fprintf(b, "\n%s  due=%t  independently verified=%t\n", c.title("Backup"), backup.Due, backup.Independent)
+	c.section(b, "Backup")
+	c.fields(b, 4, field{"Due", yesNo(backup.Due)}, field{"Independently verified", yesNo(backup.Independent)})
 	if backup.Point.ID != "" {
-		fmt.Fprintf(b, "  %s  %s\n", plain(backup.Point.ID), backup.Point.Created.Format(time.RFC3339))
+		fmt.Fprintf(b, "    %s  %s\n", plain(backup.Point.ID), backup.Point.Created.Format(time.RFC3339))
 		if checked := backup.Point.GitOpsChecked; !checked.IsZero() {
-			fmt.Fprintf(b, "  GitOps checked  %s\n", checked.Format(time.RFC3339))
+			fmt.Fprintf(b, "    GitOps checked  %s\n", checked.Format(time.RFC3339))
 		}
 		for _, gap := range backup.Point.Gaps {
-			fmt.Fprintf(b, "  Gap  %s\n", plain(gap))
+			fmt.Fprintf(b, "    Gap  %s\n", plain(gap))
 		}
 	} else {
-		b.WriteString("  No recorded recovery point.\n")
+		b.WriteString("    No recorded recovery point.\n")
 	}
 	if last := backup.LatestCopy; last != nil {
-		fmt.Fprintf(b, "  Latest independent point  %s  captured %s  verified %s\n", plain(last.Copy.ID), last.Captured.Format(time.RFC3339), last.Copy.Verified.Format(time.RFC3339))
+		fmt.Fprintf(b, "    Latest independent point  %s  captured %s  verified %s\n", plain(last.Copy.ID), last.Captured.Format(time.RFC3339), last.Copy.Verified.Format(time.RFC3339))
 		for _, gap := range last.Gaps {
-			fmt.Fprintf(b, "  Copy gap  %s\n", plain(gap))
+			fmt.Fprintf(b, "    Copy gap  %s\n", plain(gap))
 		}
 		if r := last.Rehearsal; r != nil {
-			fmt.Fprintf(b, "  Rehearsal  %s  %s\n", plain(r.Result), r.Tested.Format(time.RFC3339))
+			fmt.Fprintf(b, "    Rehearsal  %s  %s\n", plain(r.Result), r.Tested.Format(time.RFC3339))
 			for _, gap := range r.Gaps {
-				fmt.Fprintf(b, "  Gap  %s\n", plain(gap))
+				fmt.Fprintf(b, "    Gap  %s\n", plain(gap))
 			}
 		} else {
-			b.WriteString("  Rehearsal unknown for this point.\n")
+			b.WriteString("    Rehearsal unknown for this point.\n")
 		}
 	} else {
-		b.WriteString("  No verified independent copy on record.\n")
+		b.WriteString("    No verified independent copy on record.\n")
 	}
-	fmt.Fprintf(b, "\nDetails  bootwright status --context %s -o json\n%s  %s\n", plain(active.Name), c.title("Next"), plain(v["next"].(string)))
+	gap(b)
+	c.fields(b, 4, field{"Details", c.style(c.Out, "1", "bootwright status --context "+plain(active.Name)+" -o json")}, field{"Next", c.style(c.Out, "1", plain(v["next"].(string)))})
 }
 
 func (c *command) body(b *strings.Builder, result any) error {
 	switch v := result.(type) {
+	case copyCheck:
+		c.headline(b, "Git check", c.code)
+		if len(v.Commits) > 0 {
+			gap(b)
+			var rows [][]string
+			for _, name := range slices.Sorted(maps.Keys(v.Commits)) {
+				rows = append(rows, []string{name, v.Sources[name], v.Commits[name]})
+			}
+			c.table(b, []string{"Repository", "Source", "Commit"}, rows, -1)
+		}
+		if v.plan != nil {
+			checks := v.Checks
+			c.section(b, "Readiness")
+			c.fields(b, 4, field{"Candidate", c.outcomeLabel(checks.Readiness.Candidate)}, field{"Live", c.outcomeLabel(checks.Readiness.Live)}, field{"Recovery", c.outcomeLabel(checks.Readiness.Recovery)}, field{"Rendered", fmt.Sprint(checks.Rendered)}, field{"Findings", fmt.Sprint(len(checks.Failures))})
+			if len(checks.Failures) > 0 {
+				c.section(b, "Findings")
+				for _, item := range checks.Failures {
+					fmt.Fprintf(b, "    %s  %s\n      %s\n", c.style(c.Out, identity, plain(item.Step)), plain(item.Level), wrap(plain(item.Reason), lineWidth(c.Out)-6, 6))
+				}
+			}
+			evidence := map[string]any{}
+			if len(checks.Differences) > 0 {
+				evidence["differences"] = checks.Differences
+			}
+			if len(checks.Installed) > 0 {
+				evidence["installed"] = checks.Installed
+			}
+			if len(checks.Releases) > 0 {
+				evidence["releases"] = checks.Releases
+			}
+			if len(checks.Renders) > 0 {
+				evidence["renders"] = checks.Renders
+			}
+			if len(checks.Tools) > 0 {
+				evidence["tools"] = checks.Tools
+			}
+			if len(evidence) > 0 {
+				return c.details(b, evidence)
+			}
+		}
+		return nil
 	case controller.Check:
 		c.printCheck(b, v)
 		return nil
 	case nil:
 		return nil
 	case specs.Diagnostic:
-		fmt.Fprintf(b, "%s  %s\n\n%s\n  %s\n\n%s\n  %s\n", c.title(v.Code), v.Class, c.title("When"), wrap(prose(v.When), lineWidth(c.Out)-2, 2), c.title("Action"), wrap(prose(v.Action), lineWidth(c.Out)-2, 2))
+		c.section(b, plain(v.Code)+"  "+plain(v.Class))
+		for _, pair := range []field{{"When", v.When}, {"Action", v.Action}} {
+			c.section(b, pair.label)
+			fmt.Fprintf(b, "    %s\n", wrap(plain(prose(pair.value)), lineWidth(c.Out)-4, 4))
+		}
+		return nil
+	case workspace.Context:
+		if c.path == "context init" {
+			c.headline(b, "Context initialized", 0)
+			gap(b)
+		}
+		fields := []field{{"Name", plain(v.Name)}, {"ID", plain(v.ID)}}
+		if c.path == "context init" {
+			next := "bootwright controller check --context " + plain(v.Name)
+			fields = append(fields, field{"Current", yesNo(c.makeDefault)}, field{"Next", c.style(c.Out, "1", next)})
+		}
+		c.fields(b, 4, fields...)
 		return nil
 	case map[string]string:
-		if c.path == "version" {
-			fmt.Fprintf(b, "%s  %s\nCommit      %s\nSource      %s\nAPI         %s\n", c.title("Bootwright"), plain(v["version"]), plain(v["build"]), plain(v["source"]), plain(v["apiVersion"]))
+		switch c.path {
+		case "version":
+			c.fields(b, 4, field{"Bootwright", plain(v["version"])}, field{"Commit", plain(v["build"])}, field{"Source", plain(v["source"])}, field{"API", plain(v["apiVersion"])})
+			return nil
+		case "context use":
+			c.headline(b, "Current context selected", 0)
+			gap(b)
+			c.fields(b, 4, field{"Name", plain(v["current"])}, field{"Next", c.style(c.Out, "1", "bootwright controller check --context "+plain(v["current"]))})
 			return nil
 		}
 	case []workspace.OperationSummary:
-		if len(v) == 0 {
-			b.WriteString("No recorded operations.\n")
-		}
+		var rows [][]string
 		for _, op := range v {
 			status := "incomplete"
 			if op.Complete {
 				status = "done"
 			}
-			fmt.Fprintf(b, "%s  %s  %s  %s  %s\n", plain(op.ID), op.Started.UTC().Format(time.RFC3339), plain(op.Command), c.outcomeLabel(status), plain(op.Account))
+			rows = append(rows, []string{op.ID, op.Started.UTC().Format(time.RFC3339), op.Command, status, op.Account})
+		}
+		if len(rows) == 0 {
+			c.section(b, "No recorded operations.")
+		} else {
+			c.table(b, []string{"Operation", "Started", "Command", "Status", "Account"}, rows, 3)
 		}
 		return nil
 	case []workspace.Entry:
+		var rows [][]string
 		for _, e := range v {
-			mark := " "
-			if e.Current {
-				mark = "*"
-			}
-			fmt.Fprintf(b, "%s %s  %s  keyring readable=%t", mark, plain(e.Name), plain(e.ID), e.Keyring)
-			if e.Head != "" {
-				fmt.Fprintf(b, "  %s", plain(e.Head))
-			}
-			b.WriteByte('\n')
+			rows = append(rows, []string{e.Name, yesNo(e.Current), e.ID, yesNo(e.Keyring), e.Head})
 		}
-		if len(v) == 0 {
-			b.WriteString("No contexts. Run bootwright context init --help to create one.\n")
+		if len(rows) == 0 {
+			c.section(b, "No contexts. Run bootwright context init --help to create one.")
+		} else {
+			c.table(b, []string{"Name", "Current", "ID", "Keyring readable", "Head"}, rows, -1)
 		}
 		return nil
 	case []workspace.Artifact:
+		var rows [][]string
 		for _, a := range v {
-			fmt.Fprintf(b, "%s  %d bytes  %s  %s\n", plain(a.Name), a.Size, plain(a.Digest), plain(a.Origin))
+			rows = append(rows, []string{a.Name, fmt.Sprint(a.Size), a.Digest, a.Origin})
 		}
-		if len(v) == 0 {
-			b.WriteString("No artifacts.\n")
+		if len(rows) == 0 {
+			c.section(b, "No artifacts.")
+		} else {
+			c.table(b, []string{"Name", "Bytes", "Digest", "Origin"}, rows, -1)
 		}
 		return nil
 	case []addons.Package:
+		var rows [][]string
 		for _, p := range v {
-			fmt.Fprintf(b, "%s  %s  %d bytes  %s\n", plain(p.Ref.Name), plain(p.Ref.Version), p.Size, plain(p.Digest))
+			rows = append(rows, []string{p.Ref.Name, p.Ref.Version, fmt.Sprint(p.Size), p.Digest})
 		}
-		if len(v) == 0 {
-			b.WriteString("No add-ons.\n")
+		if len(rows) == 0 {
+			c.section(b, "No add-ons.")
+		} else {
+			c.table(b, []string{"Name", "Version", "Bytes", "Digest"}, rows, -1)
 		}
 		return nil
 	case map[string]any:
 		switch c.path {
+		case "controller status":
+			c.section(b, "Controller installation")
+			if err := c.details(b, v["controller"]); err != nil {
+				return err
+			}
+			gap(b)
+			c.next(b, "bootwright controller check")
+			return nil
+		case "context show":
+			active, ok := v["context"].(workspace.Context)
+			if ok {
+				c.section(b, "Context  "+plain(active.Name))
+				c.fields(b, 4, field{"ID", plain(active.ID)}, field{"Managed records", fmt.Sprint(v["managedRecords"])}, field{"Other records", fmt.Sprint(v["otherRecords"])})
+				return c.details(b, map[string]any{"repositories": v["repositories"]})
+			}
 		case "preflight":
 			counts := v["counts"].(map[string]int)
-			fmt.Fprintf(b, "%s  %s  %d passed  %d unverified  %d blocked\n", c.title("Preflight"), v["mode"], counts["passed"], counts["unverified"], counts["blocked"])
+			code := c.code
+			if code == 0 && counts["unverified"] > 0 {
+				code = 4
+			}
+			c.headline(b, fmt.Sprintf("Preflight  %s  %d passed  %d unverified  %d blocked", v["mode"], counts["passed"], counts["unverified"], counts["blocked"]), code)
 			for _, row := range v["checks"].([]map[string]string) {
 				if row["status"] == "passed" && row["reason"] == "" && row["note"] == "" {
 					continue
 				}
-				fmt.Fprintf(b, "%s  %s", c.outcomeLabel(row["status"]), plain(row["step"]))
+				fmt.Fprintf(b, "    %s  %s", c.outcomeLabel(row["status"]), plain(row["step"]))
 				for _, msg := range []string{row["reason"], row["note"]} {
 					if msg != "" {
 						fmt.Fprintf(b, "  %s", plain(msg))
@@ -298,7 +389,7 @@ func (c *command) body(b *strings.Builder, result any) error {
 				b.WriteByte('\n')
 			}
 			if !c.observe && counts["unverified"] > 0 {
-				b.WriteString("Use --observe to include native observations.\n")
+				b.WriteString("\n    Use --observe to include native observations.\n")
 			}
 			return nil
 		case "secret list":
@@ -306,26 +397,29 @@ func (c *command) body(b *strings.Builder, result any) error {
 			return nil
 		case "git list":
 			for _, row := range v["repositories"].([]map[string]string) {
-				fmt.Fprintf(b, "%s  %s  %s\n", c.title(plain(row["name"])), plain(row["branch"]), c.outcomeLabel(row["state"]))
+				gap(b)
+				fmt.Fprintf(b, "  %s  %s  %s\n", c.style(c.Out, identity, plain(row["name"])), plain(row["branch"]), c.outcomeLabel(row["state"]))
+				var fields []field
 				for _, k := range []string{"server", "head", "applied", "compatible", "lastSync", "lastFailure"} {
 					if row[k] != "" {
-						fmt.Fprintf(b, "  %-11s  %s\n", k, plain(row[k]))
+						fields = append(fields, field{fieldLabel(k), plain(row[k])})
 					}
 				}
+				c.fields(b, 4, fields...)
 			}
 			return nil
 		case "git log":
-			fmt.Fprintln(b, c.title(plain(c.name)))
+			c.section(b, plain(c.name))
 			marks := v["marks"].(map[string]string)
 			for _, k := range slices.Sorted(maps.Keys(marks)) {
-				fmt.Fprintf(b, "  %s  %s\n", plain(k), plain(marks[k]))
+				fmt.Fprintf(b, "    %s  %s\n", plain(k), plain(marks[k]))
 			}
 			entries := v["commits"].([]string)
 			if len(entries) == 0 {
-				b.WriteString("No matching commits.\n")
+				b.WriteString("    No matching commits.\n")
 			}
 			for _, entry := range entries {
-				fmt.Fprintln(b, plain(entry))
+				fmt.Fprintln(b, "    "+plain(entry))
 			}
 			return nil
 		}
@@ -337,33 +431,32 @@ func (c *command) body(b *strings.Builder, result any) error {
 			return nil
 		}
 		if list, ok := v["objects"].([]objectResult); ok {
-			fmt.Fprintf(b, "%s  %s\n", c.title("Result"), quantity(len(list), "object"))
+			c.headline(b, "Result  "+quantity(len(list), "object"), c.code)
 			for _, o := range list {
-				fmt.Fprintf(b, "  %s  %s\n", plain(o.Kind+"/"+o.Name), c.outcomeLabel(o.Outcome))
+				fmt.Fprintf(b, "    %s  %s\n", plain(o.Kind+"/"+o.Name), c.outcomeLabel(o.Outcome))
 			}
 			return nil
 		}
 		if c.path == "get" {
 			list := v["objects"].([]map[string]any)
-			fmt.Fprintf(b, "%s  %s\n", c.title("Blueprint"), plain(v["commit"].(string)))
+			fmt.Fprintf(b, "  %s  %s\n", c.title("Blueprint"), plain(v["commit"].(string)))
 			for _, item := range list {
-				fmt.Fprintf(b, "  %s  %s\n", plain(fmt.Sprint(item["kind"], "/", item["name"])), c.outcomeLabel(item["outcome"].(string)))
+				fmt.Fprintf(b, "    %s  %s\n", plain(fmt.Sprint(item["kind"], "/", item["name"])), c.outcomeLabel(item["outcome"].(string)))
 			}
 			if len(list) == 0 {
-				b.WriteString("No matching objects.\n")
+				b.WriteString("    No matching objects.\n")
 			}
 			return nil
 		}
 		if c.path == "validate" && !c.effective {
-			fmt.Fprintf(b, "%s  %s  %s\n", c.title("Valid"), quantity(v["count"].(int), "object"), plain(v["input"].(string)))
-			if runs, ok := v["bindings"].([]api.BindingPlan); ok {
+			c.headline(b, "Valid  "+quantity(v["count"].(int), "object")+"  "+plain(v["input"].(string)), 0)
+			if runs, ok := v["bindings"].([]api.BindingPlan); ok && len(runs) > 0 {
+				gap(b)
+				var rows [][]string
 				for _, run := range runs {
-					fmt.Fprintf(b, "  %s  %s/%s  %s", plain(run.BindingRef), plain(string(run.TargetKind)), plain(run.TargetName), plain(run.Delivery))
-					if run.RepositoryRef != "" {
-						fmt.Fprintf(b, "  %s", plain(run.RepositoryRef))
-					}
-					b.WriteByte('\n')
+					rows = append(rows, []string{run.BindingRef, string(run.TargetKind) + "/" + run.TargetName, run.Delivery, run.RepositoryRef})
 				}
+				c.table(b, []string{"Binding", "Target", "Delivery", "Repository"}, rows, -1)
 			}
 			return nil
 		}
@@ -372,7 +465,7 @@ func (c *command) body(b *strings.Builder, result any) error {
 				b.WriteString(c.eventLine(e))
 			}
 			if len(events) == 0 {
-				b.WriteString("No recorded events.\n")
+				b.WriteString("  No recorded events.\n")
 			}
 			return nil
 		}
@@ -382,7 +475,15 @@ func (c *command) body(b *strings.Builder, result any) error {
 			result = v
 		}
 	}
-	return writeYAML(b, result)
+	label := fieldLabel(c.path)
+	if c.dry {
+		c.headline(b, label+" preview", 4)
+	} else if c.path == "catalog verify" {
+		c.headline(b, label, c.code)
+	} else {
+		c.section(b, label)
+	}
+	return c.details(b, result)
 }
 
 func (c *command) render(result any) (string, error) {
@@ -392,7 +493,8 @@ func (c *command) render(result any) (string, error) {
 	}
 	if values, ok := result.(map[string]any); ok {
 		if id, ok := values["acceptanceId"].(string); ok {
-			fmt.Fprintf(&b, "%s  %s\n", c.title("Acceptance ID"), plain(id))
+			gap(&b)
+			c.fields(&b, 4, field{"Acceptance ID", plain(id)})
 		}
 	}
 	return b.String(), nil
@@ -418,19 +520,29 @@ func (c *command) printResult() error {
 	}
 	var b strings.Builder
 	if c.finished && c.operationInfo != nil && c.operationInfo.ID != "" {
-		fmt.Fprintf(&b, "%s  %s\n", c.title("Operation"), plain(c.operationInfo.ID))
+		c.fields(&b, 4, field{"Operation", plain(c.operationInfo.ID)})
 	}
-	if text != c.shown {
+	if text != "" && text != c.shown {
+		gap(&b)
 		b.WriteString(text)
 	}
+	if c.shown != "" && text == c.shown && c.code == 0 && !c.finished && !c.dry {
+		c.headline(&b, fieldLabel(c.path)+" completed", 0)
+	}
 	if c.dry && c.path != "preflight" {
-		b.WriteString("Dry run. Nothing changed.\n")
+		c.headline(&b, "Dry run. Nothing changed.", 4)
 	}
 	if c.finished && (c.verb() == "apply" || c.verb() == "destroy" || c.verb() == "forget") {
-		fmt.Fprintf(&b, "%s  %s\n", c.title("Next"), c.nextCommand())
+		gap(&b)
+		c.next(&b, c.nextCommand())
 	}
 	if b.Len() == 0 {
 		return nil
+	}
+	if c.shown != "" || c.progressShown {
+		if _, err = io.WriteString(c.Out, "\n"); err != nil {
+			return err
+		}
 	}
 	_, err = io.WriteString(c.Out, b.String())
 	return err
@@ -441,7 +553,7 @@ func (c *command) eventLine(e workspace.Event) string {
 	if e.Step != "" {
 		step = plain(e.Step) + "  "
 	}
-	return fmt.Sprintf("%s  %s  %s%s\n", e.Time.Format(time.RFC3339), plain(e.Operation), step, c.outcomeLabel(e.Outcome))
+	return fmt.Sprintf("  %s  %s  %s%s\n", e.Time.Format(time.RFC3339), plain(e.Operation), step, c.outcomeLabel(e.Outcome))
 }
 
 func (c *command) promptScope() string {
@@ -480,9 +592,13 @@ func (c *command) recordProgress(active workspace.Context) func(*engine.State) e
 		}
 		if event.Step != "" && (event.Outcome != last.Outcome || event.Step != last.Step) {
 			if last.Step == "" {
-				fmt.Fprintln(c.Out, c.title("Progress"))
+				if c.shown != "" {
+					fmt.Fprintln(c.Out)
+				}
+				fmt.Fprintln(c.Out, "  "+c.title("Progress"))
+				c.progressShown = true
 			}
-			fmt.Fprintf(c.Out, "  %s  %s\n", plain(event.Step), c.outcomeLabel(event.Outcome))
+			fmt.Fprintf(c.Out, "    %s   %s\n", c.outcomeLabel("["+strings.ToUpper(event.Outcome)+"]"), plain(event.Step))
 			last = event
 		}
 		return nil
@@ -532,28 +648,32 @@ func (c *command) nextCommand() string {
 
 func (c *command) secretRows(b *strings.Builder, v map[string]any) {
 	key := "secrets"
+	headers := []string{"Name", "Status", "Type", "Parts", "Expiry", "Expires"}
 	if c.produced {
 		key = "produced"
+		headers = []string{"Object", "Version", "Parts"}
 	}
-	list := v[key].([]map[string]any)
-	if len(list) == 0 {
-		b.WriteString("No matching credentials.\n")
-	}
-	for _, row := range list {
+	var rows [][]string
+	for _, row := range v[key].([]map[string]any) {
+		parts, _ := row["parts"].([]string)
 		if c.produced {
-			fmt.Fprintf(b, "%s  %s", plain(row["object"].(string)), plain(row["version"].(string)))
-		} else {
-			fmt.Fprintf(b, "%s  %s  %s", plain(row["name"].(string)), c.outcomeLabel(row["status"].(string)), plain(fmt.Sprint(row["type"])))
+			rows = append(rows, []string{row["object"].(string), row["version"].(string), strings.Join(parts, ",")})
+			continue
 		}
-		if parts := row["parts"].([]string); len(parts) > 0 {
-			fmt.Fprintf(b, "  parts=%s", plain(strings.Join(parts, ",")))
+		expiry, _ := row["expiry"].(string)
+		var expires string
+		if at, ok := row["expires"].(time.Time); ok {
+			expires = at.Format(time.RFC3339)
 		}
-		if expiry, ok := row["expiry"].(string); ok {
-			fmt.Fprintf(b, "  expiry=%s", c.outcomeLabel(expiry))
-		}
-		if expires, ok := row["expires"].(time.Time); ok {
-			fmt.Fprintf(b, "  expires=%s", expires.Format(time.RFC3339))
-		}
-		b.WriteByte('\n')
+		rows = append(rows, []string{row["name"].(string), row["status"].(string), fmt.Sprint(row["type"]), strings.Join(parts, ","), expiry, expires})
 	}
+	if len(rows) == 0 {
+		c.section(b, "No matching credentials.")
+		return
+	}
+	state := 1
+	if c.produced {
+		state = -1
+	}
+	c.table(b, headers, rows, state)
 }

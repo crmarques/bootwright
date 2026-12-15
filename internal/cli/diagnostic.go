@@ -99,6 +99,10 @@ func (c *command) guidance(d *diagnostic) {
 			}
 		}
 	}
+	if check, ok := c.result.(copyCheck); ok && check.initial && check.Checks.Readiness.Live == "unknown" && d.Code == "compatibility.not-compatible" {
+		d.Message = "This context has no installation evidence yet. Review the findings and repeat the Git check after provisioning and publication."
+		d.Next = "bootwright preflight --offline --context " + c.context
+	}
 	if d.Code == "cli.no-context" && d.Next == "" {
 		d.Next = "bootwright context list"
 	}
@@ -119,27 +123,30 @@ func (c *command) guidance(d *diagnostic) {
 }
 
 func (c *command) printDiagnostics(ds []diagnostic) {
-	for _, d := range ds {
-		style := "1;31"
-		if d.Class == "note" || d.Class == "waiting" {
-			style = "1;33"
+	for i, d := range ds {
+		if i > 0 {
+			fmt.Fprintln(c.Err)
 		}
-		fmt.Fprintf(c.Err, "%s  %s\n", c.style(c.Err, style, d.Class+" ["+plain(d.Code)+"]"), plain(d.Message))
+		mark, style := "!", failure
+		if d.Class == "note" || d.Class == "waiting" {
+			mark, style = "○", attention
+		}
+		fmt.Fprintf(c.Err, "  %s\n    %s\n", c.style(c.Err, style, mark+" "+d.Class+" ["+plain(d.Code)+"]"), wrap(plain(d.Message), lineWidth(c.Err)-4, 4))
 		if d.Code == "cli.usage" && c.current != nil {
 			cmd := c.current
 			if cmd.Name() == "help" {
 				cmd = cmd.Root()
 			}
-			fmt.Fprintf(c.Err, "%s\n  %s\n", c.style(c.Err, "1", "Usage:"), synopsis(cmd, lineWidth(c.Err)))
+			fmt.Fprintf(c.Err, "\n  %s\n    %s\n", c.style(c.Err, accent, "Usage:"), synopsis(cmd, lineWidth(c.Err)))
 		}
 		if choices, ok := d.Details["alternatives"].([]string); ok {
-			fmt.Fprintln(c.Err, c.style(c.Err, "1", "Choose one:"))
+			fmt.Fprintln(c.Err, "\n  "+c.style(c.Err, accent, "Choose one:"))
 			for _, choice := range choices {
-				fmt.Fprintf(c.Err, "  %s\n", plain(choice))
+				fmt.Fprintf(c.Err, "    %s\n", plain(choice))
 			}
 		}
 		if d.Next != "" {
-			fmt.Fprintf(c.Err, "%s  %s\n", c.style(c.Err, "1", "Next:"), plain(d.Next))
+			fmt.Fprintf(c.Err, "    %s  %s\n", c.style(c.Err, muted, "Next:"), c.style(c.Err, "1", plain(d.Next)))
 		}
 	}
 }

@@ -62,30 +62,35 @@ For example, [engine](../gitops/engine.md#diagnostics) owns `engine.not-bound`.
 Standard output of an `apply` that waits for the Git server:
 
 ```text
-Plan  context cloud-platform  blueprint 7f3a2c1  infra-basic 1c9e0aa
-  OpenShiftCluster/hub-west
-    gitops-engine/operator         create
-    gitops-engine/instance         create
-    data-foundation/operator       create (Application file in infra-basic)
-  OpenShiftCluster/ocp-east
-    load-balancer/pool             create (Application file in infra-basic)
-Progress
-  OpenShiftCluster/hub-west  gitops-engine/operator  done
-  OpenShiftCluster/hub-west  gitops-engine/instance  done
-Result
-  OpenShiftCluster/hub-west  waiting
-  OpenShiftCluster/ocp-east  waiting
-Next
-  bootwright apply --context cloud-platform
+  Plan  context cloud-platform
+    2 objects  4 create
+
+  Steps
+    OpenShiftCluster/hub-west
+      gitops-engine/operator  create
+      gitops-engine/instance  create
+      data-foundation/operator  create
+    OpenShiftCluster/ocp-east
+      load-balancer/pool  create
+
+  Progress
+    [DONE]   OpenShiftCluster/hub-west  gitops-engine/operator
+    [DONE]   OpenShiftCluster/hub-west  gitops-engine/instance
+
+  ○ Result  2 objects
+    OpenShiftCluster/hub-west  waiting
+    OpenShiftCluster/ocp-east  waiting
+
+    Next  bootwright apply --context cloud-platform --dry-run
 ```
 
 Standard error of the same command:
 
 ```text
-Apply changes to OpenShiftCluster/hub-west, OpenShiftCluster/ocp-east in context cloud-platform? [yes/no] yes
-waiting apply.waiting-for-git  GitServer/platform-git
-  Steps of 2 objects wait for the Git server at https://git.example.test.
-  next: bootwright apply --context cloud-platform
+  Proceed with apply for OpenShiftCluster/hub-west, OpenShiftCluster/ocp-east in context cloud-platform? [yes/no] yes
+  ○ waiting [apply.waiting-for-git]
+    Steps of 2 objects wait for the Git server at https://git.example.test.
+    Next:  bootwright apply --context cloud-platform --dry-run
 ```
 
 ## Rules
@@ -104,7 +109,17 @@ waiting apply.waiting-for-git  GitServer/platform-git
   OUTPUT-29, only for events that it observed, and with no guessed
   percentage or end time.
 - **OUTPUT-5** Where Bootwright uses color, it MUST also write each outcome
-  and each class as a word.
+  and each class as a word. Use the same layout with and without color.
+  Start headlines, table rows and section headings at two spaces, fields
+  at four. Indent nested groups two spaces further. Align values within
+  each group. Separate table columns by three spaces and stack wide rows
+  without dropping values. Use one blank line between groups, none at
+  the edges and one final newline. Show success with `✓`, pending work
+  or previews with `○` and failure with `!`. Keep identities bright,
+  labels muted, headings blue and next commands bold. Use green for
+  completion, amber for attention and red for failure. Render human
+  results as fields and tables, reserving serialization for documents
+  and the raw outputs listed above.
 
 ### Text output of a lifecycle command
 

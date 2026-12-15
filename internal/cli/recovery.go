@@ -52,7 +52,7 @@ func (c *command) password() ([]byte, error) {
 		return nil, invalid("pipe the backup passphrase on standard input when output is redirected or structured")
 	}
 	if c.terminal() {
-		fmt.Fprint(c.Err, "Backup passphrase: ")
+		fmt.Fprint(c.Err, "  Backup passphrase: ")
 		pass, err := term.ReadPassword(int(c.In.(*os.File).Fd()))
 		fmt.Fprintln(c.Err)
 		return pass, err
@@ -199,7 +199,7 @@ func (c *command) sensitive(owner, scope string, p *workspace.Point, pins map[st
 	if err = c.previewText(preview); err != nil {
 		return err
 	}
-	fmt.Fprintf(c.Err, "Enter the acceptance ID for %s%s: ", c.path, c.promptScope())
+	fmt.Fprintf(c.Err, "\n  Enter the acceptance ID for %s%s: ", c.path, c.promptScope())
 	var answer string
 	if _, err = fmt.Fscanln(c.In, &answer); err != nil || answer != id {
 		return errors.New("cli.not-confirmed")

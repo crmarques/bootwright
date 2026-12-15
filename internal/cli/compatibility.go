@@ -26,6 +26,7 @@ func (c *command) checkRepositories(ctx context.Context) error {
 	if err = active.RequireActive(); err != nil {
 		return err
 	}
+	c.context = active.Name
 	var result copyCheck
 	err = checkCopies(ctx, c.Store, active, candidates, c.name, &result)
 	if err == nil || strings.HasPrefix(err.Error(), "compatibility.") {
@@ -37,6 +38,7 @@ func (c *command) checkRepositories(ctx context.Context) error {
 
 type copyCheck struct {
 	plan    *plan.Plan
+	initial bool
 	Commits map[string]string    `json:"commits"`
 	Sources map[string]string    `json:"sources"`
 	Checks  providers.CopyReport `json:"checks"`
@@ -140,6 +142,7 @@ func checkCopies(ctx context.Context, store workspace.Store, active workspace.Co
 		return err
 	}
 	result.Checks = report
+	result.initial = len(candidates) == 0 && state.Last == nil && len(state.Records) == 0
 	if len(report.Failures) > 0 {
 		return fail("rebuild prerequisites could not be verified")
 	}

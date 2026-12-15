@@ -134,12 +134,18 @@ bootwright context init --name lab --from-dir ./input-files --default
 bootwright context current
 bootwright controller check
 bootwright catalog verify
-bootwright git check --name blueprint
 bootwright preflight --offline
 bootwright apply --dry-run
 ```
 
 Stop at a failed check. Supply the missing prerequisites and repeat it.
+Review blocked steps and unverified observations in the plan before applying.
+After provisioning and Git publication, run `bootwright status`, then
+`bootwright git check --name blueprint` to check the blueprint and its
+dependencies. That check can read live state. A fresh context can lack
+release evidence, installed operators and published Git contents, so
+it cannot yet prove that the platform can be rebuilt.
+
 Both Git compatibility checks and plan previews may render local manifests.
 Controller installation alone does not supply every blueprint's clients.
 For example, if the check requests the default Kustomize archive, verify

@@ -64,7 +64,7 @@ func (c *command) enroll(ctx context.Context) error {
 			if !c.terminal() {
 				return invalid("a terminal is required for --ssh-ask-password")
 			}
-			fmt.Fprint(c.Err, "SSH password: ")
+			fmt.Fprint(c.Err, "  SSH password: ")
 			password, err = term.ReadPassword(int(c.In.(*os.File).Fd()))
 			fmt.Fprintln(c.Err)
 			defer clear(password)
